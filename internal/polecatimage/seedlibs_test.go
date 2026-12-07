@@ -37,7 +37,7 @@ func TestSeedLibrariesDownloadsEveryVersion(t *testing.T) {
 		if got := strings.Join(c.Argv, " "); got != wantCmds[i] {
 			t.Errorf("command %d = %q, want %q", i, got, wantCmds[i])
 		}
-		if c.Dir != workDir || c.UID != cachevol.SeedUserID || c.GID != cachevol.SeedUserID || strings.Join(c.Env, " ") != wantEnv {
+		if c.Dir != workDir || c.UID != -1 || c.GID != -1 || strings.Join(c.Env, " ") != wantEnv {
 			t.Errorf("command %d dir/uid/gid = %q/%d/%d, or an environment other than the claim's", i, c.Dir, c.UID, c.GID)
 		}
 	}

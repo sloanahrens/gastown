@@ -27,8 +27,10 @@ func SeedLibraries(run SeedRunner, root, proxy, workDir string, modules []string
 		"GONOSUMDB=gt.local",
 		"GOFLAGS=-modcacherw",
 	}
+	// The library Job's pod already runs as the seed user, and switching credentials from there
+	// needs root, so both commands keep the pod's own user with no credential change.
 	for _, module := range modules {
-		out, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "list", "-m", "-versions", module}, Env: env, UID: cachevol.SeedUserID, GID: cachevol.SeedUserID})
+		out, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "list", "-m", "-versions", module}, Env: env, UID: -1, GID: -1})
 		if err != nil {
 			return fmt.Errorf("listing the published versions of %s: %w", module, err)
 		}
@@ -45,7 +47,7 @@ func SeedLibraries(run SeedRunner, root, proxy, workDir string, modules []string
 		}
 		for _, version := range versions {
 			pinned := module + "@" + version
-			if _, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "mod", "download", pinned}, Env: env, UID: cachevol.SeedUserID, GID: cachevol.SeedUserID}); err != nil {
+			if _, err := run(SeedCmd{Dir: workDir, Argv: []string{"go", "mod", "download", pinned}, Env: env, UID: -1, GID: -1}); err != nil {
 				return fmt.Errorf("downloading %s: %w", pinned, err)
 			}
 		}

@@ -701,6 +701,9 @@ type DispatchRecord struct {
 	// reads work. A parked ticker runs no tick to record, so without this
 	// the field reads it as a dispatcher that went silent (gt-jdnab).
 	Parked string
+	// HeldAt is when the spec dispatcher's ticker last returned on a town
+	// hold, zero when never: a lifted hold leaves no tick (gt-w61yng).
+	HeldAt time.Time
 	Ticks  []DispatchTick
 }
 
@@ -1555,6 +1558,9 @@ func seats(in Inputs) []Field {
 // patrol on and no hold and still has no tick in it is silent, which is the
 // failure this field exists to catch (gt-xiw7o).
 //
+// A lift inside the window leaves no tick, since the ticker returns on a town
+// hold without one: that gap is green whatever the daemon's age (gt-w61yng).
+//
 // A tick whose roster could not be read is not a full town: the field cannot
 // tell a free seat from a taken one, so it reads unknown rather than green
 // (gt-xiw7o).
@@ -1676,6 +1682,9 @@ func dispatchOwnState(in Inputs, rec DispatchRecord, ticks []DispatchTick, win t
 		return Field{Name: FieldDispatch, Tag: Recorded, Verdict: Red, Value: "parked", Detail: rec.Parked}
 	}
 	if len(ticks) == 0 {
+		if !rec.HeldAt.IsZero() && in.Now.Sub(rec.HeldAt) < win {
+			return Field{Name: FieldDispatch, Tag: Recorded, Verdict: Green, Value: "no ticks", Detail: "the ticker returned on a town hold " + Short(in.Now.Sub(rec.HeldAt)) + " ago and has not ticked since"}
+		}
 		if in.DaemonStarted.IsZero() {
 			return unknown(FieldDispatch, "", "", errDaemonStartUnknown)
 		}

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 )
@@ -43,7 +44,11 @@ type cloudCheckFakes struct {
 	// without reaching its report does.
 	noStatus bool
 	// err is what the next run returns.
-	err            error
+	err error
+	// source is the ledger the staleness check reads; sourceErr fails the open.
+	source         cloudledger.Source
+	sourceErr      error
+	deliverErr     error // makes the escalate and clear seams fail
 	escalations    []string
 	escalationKeys []string
 	clears         []string
@@ -57,7 +62,7 @@ type cloudCheckFakes struct {
 func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*agentconfig.CloudCheckConfig) string, stat func(string) (fs.FileInfo, error)) (*Daemon, *bytes.Buffer, *cloudCheckFakes) {
 	t.Helper()
 	townRoot := t.TempDir()
-	f := &cloudCheckFakes{now: cloudCheckNow, releasesDir: t.TempDir()}
+	f := &cloudCheckFakes{now: cloudCheckNow, releasesDir: t.TempDir(), source: fakeCloudLedgerSource{err: cloudledger.ErrNotConfigured}}
 	// The cloud source is a ledger directory the test owns, never the host's.
 	writeJSONFile(t, agentconfig.TownSettingsPath(townRoot), map[string]any{
 		"type": "town-settings", "version": 1,
@@ -97,16 +102,19 @@ func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*a
 	}
 	d.cloudCheck.stat = stat
 	d.cloudCheck.keyFile = keyFile
+	// The token directory is the test's own, never the host's.
+	d.cloudCheck.tokenDir = func() (string, error) { return t.TempDir(), nil }
 	d.cloudCheck.dispatch = func(fn func()) { fn() }
 	d.cloudCheck.escalate = func(key, message string) error {
 		f.escalationKeys = append(f.escalationKeys, key)
 		f.escalations = append(f.escalations, message)
-		return nil
+		return f.deliverErr
 	}
 	d.cloudCheck.clear = func(key string) error {
 		f.clears = append(f.clears, key)
-		return nil
+		return f.deliverErr
 	}
+	d.cloudCheck.source = func() (cloudledger.Source, error) { return f.source, f.sourceErr }
 	return d, &buf, f
 }
 
@@ -126,6 +134,63 @@ func cloudCheckConfig(enabled bool, interval, command, keyFile string) *DaemonPa
 // test the run itself without a real key.
 func cloudCheckPresentKey() (string, func(string) (fs.FileInfo, error)) {
 	return "/keys/gcp-key", func(string) (fs.FileInfo, error) { return nil, nil }
+}
+
+// TestCloudCheckLedger: the pass reads the ledger once, whatever the run's
+// result: a stale heartbeat raises one item under cloud_check:ledger_stale, a
+// fresh one clears it, and no failure turns a stale ledger into a clear.
+func TestCloudCheckLedger(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("connection refused")
+	sourceErr := errors.New("reading town settings")
+	refused := errors.New("refused")
+	cases := []struct {
+		name       string
+		source     cloudledger.Source
+		sourceErr  error
+		runErr     error
+		deliverErr error
+		wantRaise  string // the line the item must name; "" means no item
+		wantClear  bool
+	}{
+		{"stale heartbeat raises the item", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, nil, nil, "2h0m0s old", false},
+		{"fresh heartbeat clears it", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, nil, nil, "", true},
+		{"a failing run still raises a stale ledger", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, cloudCheckExitErr(1), nil, "2h0m0s old", false},
+		{"a failing run still clears a fresh ledger", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, cloudCheckExitErr(1), nil, "", true},
+		{"an unconfigured read does neither", fakeCloudLedgerSource{err: cloudledger.ErrNotConfigured}, nil, nil, nil, "", false},
+		{"a failed source raises the item", nil, sourceErr, nil, nil, sourceErr.Error(), false},
+		{"a failed read raises the item", fakeCloudLedgerSource{err: readErr}, nil, nil, nil, readErr.Error(), false},
+		{"a failed escalate is logged", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, nil, refused, "2h0m0s old", false},
+		{"a failed clear is logged", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, nil, refused, "", true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			key, stat := cloudCheckPresentKey()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			f.source, f.sourceErr, f.err = tt.source, tt.sourceErr, tt.runErr
+			f.deliverErr = tt.deliverErr
+			d.runCloudCheckPatrol()
+
+			var raised []string
+			for i, k := range f.escalationKeys {
+				if k == cloudCheckLedgerAlertKey {
+					raised = append(raised, f.escalations[i])
+				}
+			}
+			if (len(raised) != 0) != (tt.wantRaise != "") ||
+				(tt.wantRaise != "" && (len(raised) != 1 || !strings.Contains(raised[0], tt.wantRaise))) {
+				t.Errorf("ledger escalations = %q, want one naming %q (none when empty)", raised, tt.wantRaise)
+			}
+			if clear := slices.Contains(f.clears, cloudCheckLedgerAlertKey); clear != tt.wantClear {
+				t.Errorf("cleared the ledger item = %v, want %v; clears = %q", clear, tt.wantClear, f.clears)
+			}
+			if tt.deliverErr != nil && !strings.Contains(logs.String(), cloudCheckLedgerAlertKey) {
+				t.Errorf("log = %q, want the failed delivery named", logs.String())
+			}
+		})
+	}
 }
 
 // TestCloudCheckRunsEachTickWithTheKeyAndRewritesTheStatus: two ticks run the
@@ -230,11 +295,13 @@ func TestCloudCheckKeyless(t *testing.T) {
 		t.Fatalf("writing the key file: %v", err)
 	}
 	missing := filepath.Join(dir, "missing.json")
-	// defaultAbsent answers not-exist for the default key path and the devops repository.
+	// defaultAbsent answers not-exist for the default key path, the devops
+	// repository and the viewer credential file.
 	devopsTail := "/devops/" + constants.DirRepoGit
+	credTail := "/forgejo-" + agentconfig.ForgejoRoleViewer + ".env"
 	defaultAbsent := func(name string) (fs.FileInfo, error) {
-		if name != agentconfig.CloudCheckDefaultKeyFile && !strings.HasSuffix(name, devopsTail) {
-			t.Errorf("stat called for %q, want the default key path %q or the devops repository (...%s)", name, agentconfig.CloudCheckDefaultKeyFile, devopsTail)
+		if name != agentconfig.CloudCheckDefaultKeyFile && !strings.HasSuffix(name, devopsTail) && !strings.HasSuffix(name, credTail) {
+			t.Errorf("stat called for %q, want the default key path %q, the devops repository (...%s) or the viewer credential file (...%s)", name, agentconfig.CloudCheckDefaultKeyFile, devopsTail, credTail)
 		}
 		return nil, fs.ErrNotExist
 	}
@@ -422,6 +489,64 @@ func TestCloudCheckDevopsRepoEnv(t *testing.T) {
 			}
 			if tt.statErr != nil && (!strings.Contains(devops[0], repo) || !strings.Contains(devops[0], tt.statErr.Error())) {
 				t.Errorf("devops log line = %q, want it to name %q and %q", devops[0], repo, tt.statErr.Error())
+			}
+		})
+	}
+}
+
+// TestCloudCheckRunsCredentialEnv: only a regular viewer credential file in the
+// token directory reaches the child as CLOUD_CHECK_RUNS_CREDENTIAL_FILE; a
+// resolution or stat failure logs one line and still runs the check (gt-pg3xwy).
+func TestCloudCheckRunsCredentialEnv(t *testing.T) {
+	t.Parallel()
+	cred := "forgejo-" + agentconfig.ForgejoRoleViewer + ".env"
+	cases := []struct {
+		name     string
+		prepare  func(dir string) error
+		tokenErr error
+		statErr  error
+		want     bool
+		wantLog  string
+	}{
+		{"regular file", func(d string) error { return os.WriteFile(filepath.Join(d, cred), []byte("X"), 0o600) }, nil, nil, true, ""},
+		{"absent", nil, nil, nil, false, ""},
+		{"not a regular file", func(d string) error { return os.Mkdir(filepath.Join(d, cred), 0o755) }, nil, nil, false, ""},
+		{"token directory error", nil, errors.New("no home"), nil, false, "no home"},
+		{"stat error", nil, nil, fs.ErrPermission, false, fs.ErrPermission.Error()},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", ""),
+				func(*agentconfig.CloudCheckConfig) string { return "" },
+				func(name string) (fs.FileInfo, error) {
+					if !strings.HasSuffix(name, cred) {
+						return nil, fs.ErrNotExist
+					}
+					if tt.statErr != nil {
+						return nil, tt.statErr
+					}
+					return os.Stat(name)
+				})
+			dir := t.TempDir()
+			d.cloudCheck.tokenDir = func() (string, error) { return dir, nil }
+			if tt.tokenErr != nil {
+				d.cloudCheck.tokenDir = func() (string, error) { return "", tt.tokenErr }
+			} else if tt.prepare != nil {
+				if err := tt.prepare(dir); err != nil {
+					t.Fatalf("preparing the token directory: %v", err)
+				}
+			}
+			d.runCloudCheckPatrol()
+			if len(f.calls) != 1 {
+				t.Fatalf("ran %d checks, want 1", len(f.calls))
+			}
+			if got := slices.Contains(f.calls[0].env, cloudCheckRunsCredentialEnv+"="+filepath.Join(dir, cred)); got != tt.want {
+				t.Errorf("%s present = %v, want %v", cloudCheckRunsCredentialEnv, got, tt.want)
+			}
+			lines := strings.Count(logs.String(), "credential") + strings.Count(logs.String(), "token directory")
+			if (lines == 1) != (tt.wantLog != "") || (tt.wantLog != "" && !strings.Contains(logs.String(), tt.wantLog)) {
+				t.Errorf("log = %q, want one failure line naming %q", logs.String(), tt.wantLog)
 			}
 		})
 	}

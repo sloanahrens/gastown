@@ -51,6 +51,10 @@ func TestTownDeployerServeCommand(t *testing.T) { //testpolicy:allow parallel �
 			t.Errorf("--%s = %v, want a flag marked required", name, f)
 		}
 	}
+	// The town is optional: a run that names none finds it from the working directory.
+	if f := found.Flags().Lookup("town"); f == nil || f.Annotations[cobra.BashCompOneRequiredFlag] != nil {
+		t.Errorf("--town = %v, want the optional town flag", f)
+	}
 	// The run is handed the flags' values: the request answers and --state/done takes it.
 	inbox, answers, state := newServeTestDirs(t)
 	writeServeRequest(t, inbox, serveOlderID)
@@ -166,12 +170,40 @@ func TestTownDeployerServeRefusesUser(t *testing.T) { //testpolicy:allow paralle
 	})
 }
 
+// TestTownDeployerServeRefusesRelativeTown: a --town that is not an absolute path is
+// refused before the inbox is read, so the request stays in it and no step runs (gt-8pae9o).
+func TestTownDeployerServeRefusesRelativeTown(t *testing.T) { //testpolicy:allow parallel — it drives the process-wide serveSteps seam
+	// A fake steps seam keeps a run that forgot the refusal from planning for real.
+	serveSteps = &serveFakeSteps{}         //testpolicy:allow no-global-swap — the production steps seam, set for this run only
+	t.Cleanup(func() { serveSteps = nil }) //testpolicy:allow no-global-swap — restores the seam set above
+	inbox, answers, state := newServeTestDirs(t)
+	writeServeRequest(t, inbox, serveOlderID)
+	cmd := serveCmdWithValues(t, "--once", "--as-user", "deployer", "--inbox", inbox, "--answers", answers, "--state", state, "--town", "town")
+	cmd.SetOut(new(bytes.Buffer))
+	host := townDeployerServeHost{getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000")}
+
+	err := runTownDeployerServeWithHost(cmd, host)
+
+	if err == nil || !strings.Contains(err.Error(), "--town") || !strings.Contains(err.Error(), "absolute path") {
+		t.Fatalf("gt town deployer serve with --town town = %v, want a refusal naming --town and an absolute path", err)
+	}
+	if got := serveNames(t, inbox); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+		t.Errorf("the inbox holds %v, want the request left in place", got)
+	}
+	if got := serveNames(t, filepath.Join(state, "done")); len(got) != 0 {
+		t.Errorf("done holds %v, want nothing moved", got)
+	}
+	if got := serveNames(t, answers); len(got) != 0 {
+		t.Errorf("answers holds %v, want no answer written", got)
+	}
+}
+
 // serveCmdWithValues builds a command carrying serve's flags, parsed from args.
 func serveCmdWithValues(t *testing.T, args ...string) *cobra.Command {
 	t.Helper()
 	cmd := &cobra.Command{}
 	cmd.Flags().Bool("once", false, "")
-	for _, name := range []string{"as-user", "inbox", "answers", "state"} {
+	for _, name := range []string{"as-user", "inbox", "answers", "state", "town"} {
 		cmd.Flags().String(name, "", "")
 	}
 	if err := cmd.Flags().Parse(args); err != nil {

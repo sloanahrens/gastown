@@ -28,10 +28,9 @@ import (
 	"github.com/steveyegge/gastown/internal/version"
 )
 
-// updateTriggerTestTime is 03:30, inside the former nightly window: the due
-// check no longer reads the hour, so only the event rule can make a trigger
-// due here.
-var updateTriggerTestTime = time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
+// updateTriggerTestTime is 12:00, outside the 03:00 window, so a trigger is due
+// here only by the event rule.
+var updateTriggerTestTime = time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 
 // newUpdateTriggerTestDaemon builds a Daemon whose town is a temp dir and
 // whose update block is enabled. The launcher is a counter: nothing starts a
@@ -925,20 +924,16 @@ func TestUpdateTriggerReportsARepeatedHoldAfterALaunch(t *testing.T) {
 
 	// Main moves with a landing waiting: the launch retires the quiet reason.
 	moved = true
-	lf, err := land.RigLandingsFile(d.config.TownRoot, "gastown")
-	if err != nil {
-		t.Fatalf("RigLandingsFile: %v", err)
-	}
-	if err := lf.Append(land.LandingRecord{BeadID: "waiting", LandedCommit: unknownCommit, LandedAt: updateTriggerTestTime}); err != nil {
-		t.Fatalf("append waiting landing: %v", err)
-	}
+	appendWaitingLanding(t, d)
 	d.triggerUpdate()
 	if *launches != 1 {
 		t.Fatalf("launches = %d, want one while main is moved and a landing waits", *launches)
 	}
 
-	// Main comes back to the build and the same hold returns, reported again.
+	// Main comes back to the build once the launch's suppression has passed and
+	// the same hold returns, reported again.
 	moved = false
+	d.clock = clockwork.NewFakeClockAt(updateTriggerTestTime.Add(updateLaunchSuppression + time.Minute))
 	d.triggerUpdate()
 	if got := strings.Count(logs.String(), "nothing due"); got != 2 {
 		t.Errorf("quiet lines = %d, want the hold reported again after a launch; log = %q", got, logs.String())
@@ -986,6 +981,13 @@ func makeUpdateEventDueIn(t *testing.T, d *Daemon, world *gitfake.Fake, source, 
 	d.rebuildGTStaleFn = func(string) *version.StaleBinaryInfo {
 		return &version.StaleBinaryInfo{IsStale: true, BinaryCommit: build, RepoCommit: repoCommit}
 	}
+	appendWaitingLanding(t, d)
+}
+
+// appendWaitingLanding records a landing the installed build does not contain,
+// so the event rule has a landing waiting to deploy.
+func appendWaitingLanding(t *testing.T, d *Daemon) {
+	t.Helper()
 	lf, err := land.RigLandingsFile(d.config.TownRoot, "gastown")
 	if err != nil {
 		t.Fatalf("RigLandingsFile: %v", err)
@@ -996,8 +998,7 @@ func makeUpdateEventDueIn(t *testing.T, d *Daemon, world *gitfake.Fake, source, 
 }
 
 // setUpdateSource gives d's town a gt source checkout whose build is current
-// with main, so a guard that short-circuits before the event rule is reached,
-// rather than the missing checkout, answers.
+// with main, so nothing is due.
 func setUpdateSource(t *testing.T, d *Daemon) {
 	t.Helper()
 	createUpdateSource(t, d.config.TownRoot)
@@ -1379,7 +1380,7 @@ func TestUpdateLauncherBuildsADetachedCommand(t *testing.T) {
 		t.Error("the command was started; buildUpdateLaunch must only build it")
 	}
 
-	wantLog := filepath.Join(update.Dir(town), "launch-20260310T033000Z.log")
+	wantLog := filepath.Join(update.Dir(town), "launch-20260310T120000Z.log")
 	if logFile.Name() != wantLog {
 		t.Errorf("launch log = %q, want %q", logFile.Name(), wantLog)
 	}

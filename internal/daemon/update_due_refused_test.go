@@ -95,17 +95,15 @@ func TestPreRollGuardHoldsTheRefusedPair(t *testing.T) {
 }
 
 // TestPreRollGuardDueDecisionForARefusedPair holds the due check's refusal
-// rule: only the exact refused commit is held, under the event rule too; a
-// different or unknown target, and a record naming no refusal, is due only when
-// the event rule fires. The reason names the twelve-character commit and the
-// check the record names.
+// rule: only the exact refused commit is held, under either rule; a different
+// or unknown target, and a record naming no refusal, keeps today's answer. The
+// reason names the twelve-character commit and the check the record names.
 func TestPreRollGuardDueDecisionForARefusedPair(t *testing.T) {
 	t.Parallel()
 
 	const refused = "0123456789abcdef0123456789abcdef01234567"
 	const other = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	const refusal = "preflight registry-tag: the dev tag names another digest"
-	nightly := time.Date(2026, 3, 10, 3, 30, 0, 0, time.UTC)
 	noon := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	endedLongAgo := noon.Add(-4 * time.Hour)
 
@@ -118,7 +116,7 @@ func TestPreRollGuardDueDecisionForARefusedPair(t *testing.T) {
 	}{
 		{
 			name:       "the refused commit is main's target",
-			now:        nightly,
+			now:        noon,
 			facts:      UpdateFacts{MainSHA: refused, RefusedCommit: refused, RefusedReason: refusal},
 			wantDue:    false,
 			wantReason: "pair 0123456789ab was refused by " + refusal,
@@ -135,17 +133,20 @@ func TestPreRollGuardDueDecisionForARefusedPair(t *testing.T) {
 		},
 		{
 			name:       "a record naming no check still names the pre-swap check",
-			now:        nightly,
+			now:        noon,
 			facts:      UpdateFacts{MainSHA: refused, RefusedCommit: refused},
 			wantDue:    false,
 			wantReason: "pair 0123456789ab was refused by the pre-swap check",
 		},
 		{
-			name:       "a different pair commit with nothing waiting: not due",
-			now:        nightly,
-			facts:      UpdateFacts{MainSHA: other, RefusedCommit: refused, RefusedReason: refusal},
-			wantDue:    false,
-			wantReason: "nothing due",
+			name: "a different pair commit with two landings waiting: due",
+			now:  noon,
+			facts: UpdateFacts{
+				MainSHA: other, RefusedCommit: refused, RefusedReason: refusal,
+				MainMoved: true, Waiting: 2, LastEnded: endedLongAgo,
+			},
+			wantDue:    true,
+			wantReason: "main moved",
 		},
 		{
 			name: "a different pair commit with main moved is due as before",
@@ -158,18 +159,24 @@ func TestPreRollGuardDueDecisionForARefusedPair(t *testing.T) {
 			wantReason: "main moved",
 		},
 		{
-			name:       "an unknown main sha with nothing waiting: not due",
-			now:        nightly,
-			facts:      UpdateFacts{RefusedCommit: refused, RefusedReason: refusal},
-			wantDue:    false,
-			wantReason: "nothing due",
+			name: "an unknown main sha holds nothing, main moved and a landing waiting",
+			now:  noon,
+			facts: UpdateFacts{
+				RefusedCommit: refused, RefusedReason: refusal,
+				MainMoved: true, Waiting: 1, LastEnded: endedLongAgo,
+			},
+			wantDue:    true,
+			wantReason: "main moved",
 		},
 		{
-			name:       "no refused pair is recorded, nothing waiting: not due",
-			now:        nightly,
-			facts:      UpdateFacts{MainSHA: refused},
-			wantDue:    false,
-			wantReason: "nothing due",
+			name: "no refused pair is recorded, main moved and a landing waiting",
+			now:  noon,
+			facts: UpdateFacts{
+				MainSHA:   refused,
+				MainMoved: true, Waiting: 1, LastEnded: endedLongAgo,
+			},
+			wantDue:    true,
+			wantReason: "main moved",
 		},
 	}
 
