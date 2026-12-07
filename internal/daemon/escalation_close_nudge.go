@@ -171,6 +171,9 @@ type escalationCloseState struct {
 	// Watch holds the escalations seen open at an earlier tick, and the closed
 	// ones still owed a nudge (the seat was busy, or a read or the send failed).
 	Watch map[string]bool `json:"watch,omitempty"`
+	// Nudged holds the closed escalations whose seat was nudged, so a later pass
+	// can follow them up. The pass does not write it yet.
+	Nudged map[string]bool `json:"nudged,omitempty"`
 	// Announced holds the escalations already nudged, or settled without a
 	// nudge because the seat no longer held their bead or had no live session.
 	// Oldest first; only the newest escalationCloseAnnouncedMax are kept.
@@ -608,15 +611,15 @@ func readSeatOncePerPass(read func(rig, name string) (escalationSeat, error), lo
 
 // clone returns a copy that shares no map or slice with st.
 func (st escalationCloseState) clone() escalationCloseState {
-	c := escalationCloseState{Watch: map[string]bool{}, Announced: slices.Clone(st.Announced), CheckedAt: st.CheckedAt}
+	c := escalationCloseState{Watch: map[string]bool{}, Nudged: map[string]bool{}, Announced: slices.Clone(st.Announced), CheckedAt: st.CheckedAt}
 	maps.Copy(c.Watch, st.Watch)
+	maps.Copy(c.Nudged, st.Nudged)
 	return c
 }
 
-// equal reports whether two states hold the same watched and announced ids and
-// the same CheckedAt.
+// equal reports whether two states hold the same watched, nudged and announced ids and the same CheckedAt.
 func (st escalationCloseState) equal(o escalationCloseState) bool {
-	return maps.Equal(st.Watch, o.Watch) && slices.Equal(st.Announced, o.Announced) && st.CheckedAt.Equal(o.CheckedAt)
+	return maps.Equal(st.Watch, o.Watch) && maps.Equal(st.Nudged, o.Nudged) && slices.Equal(st.Announced, o.Announced) && st.CheckedAt.Equal(o.CheckedAt)
 }
 
 // closedSince reports whether e is closed after the last complete pass began.
@@ -637,12 +640,17 @@ func (st *escalationCloseState) announce(id string) {
 	st.trim()
 }
 
-// prune drops the ids a complete pass did not list: an escalation that is no
-// longer listed cannot close again, so nothing is owed it.
+// prune drops the watched, nudged and announced ids a complete pass did not
+// list: a dropped escalation cannot close again, so nothing is owed it.
 func (st *escalationCloseState) prune(listed map[string]bool) {
 	for id := range st.Watch {
 		if !listed[id] {
 			delete(st.Watch, id)
+		}
+	}
+	for id := range st.Nudged {
+		if !listed[id] {
+			delete(st.Nudged, id)
 		}
 	}
 	st.Announced = slices.DeleteFunc(st.Announced, func(id string) bool { return !listed[id] })
