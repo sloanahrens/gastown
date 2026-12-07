@@ -421,6 +421,7 @@ func (d *Daemon) cacheTrim(ctx context.Context, mode string) bool {
 				verdict = false
 			}
 		}
+		d.librarySeedPass(ctx, kubeconfig, profiles, claim, trimImage, found, mode == agentconfig.DiskMaintenanceModeApply)
 	}
 	return verdict
 }
