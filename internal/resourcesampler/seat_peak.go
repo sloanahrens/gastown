@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,9 +18,10 @@ import (
 
 // seatPeakFiles are the cgroup files one seat's end read prints. memory.peak is
 // the kernel's high-water mark and cpu.stat the CPU total the peak row carries;
-// memory.max names the limit. The read is taken before the gateway deletes the
-// seat's pod, so a 30 s sample cannot stand in for it (gt-7l5fbu, design B6).
-var seatPeakFiles = []string{"cpu.stat", "memory.peak", "memory.max"}
+// memory.max names the limit and memory.events the kill counters. The read is
+// taken before the gateway deletes the seat's pod, so a 30 s sample cannot
+// stand in for it (gt-7l5fbu, design B6).
+var seatPeakFiles = []string{"cpu.stat", "memory.peak", "memory.max", "memory.events"}
 
 // PeakRow is one row of bead-peaks.jsonl: the peak of a seat that ended. The
 // peaks reader (internal/metrics/peaks.go) takes bead, ended_at, peak_mem_bytes,
@@ -36,6 +38,7 @@ type PeakRow struct {
 	PeakMemBytes  int64    `json:"peak_mem_bytes"`
 	PeakCPUPct    *float64 `json:"peak_cpu_pct"`
 	MemLimitBytes *int64   `json:"mem_limit_bytes"`
+	OOMKills      *int64   `json:"oom_kills"` // memory.events' oom_kill count; null when it has no readable line
 	Source        string   `json:"source"`
 }
 
@@ -97,6 +100,7 @@ func SeatPeakRow(seat Seat, startedAt, endedAt time.Time, text string) (PeakRow,
 		PeakMemBytes:  peak,
 		PeakCPUPct:    seatLifetimeCPU(usage, startedAt, endedAt),
 		MemLimitBytes: limit,
+		OOMKills:      parseOOMKills(sections["memory.events"]),
 		Source:        seatSource,
 	}, nil
 }
@@ -115,6 +119,22 @@ func seatLifetimeCPU(usageUsec int64, startedAt, endedAt time.Time) *float64 {
 	}
 	pct := math.Round(float64(usageUsec)/1e6/life*100*100) / 100
 	return &pct
+}
+
+// parseOOMKills reads memory.events' oom_kill count: the seat's processes the
+// kernel killed for memory. A missing line or one that is not a count is null,
+// not an error, so the row keeps its peaks.
+func parseOOMKills(text string) *int64 {
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 2 && fields[0] == "oom_kill" {
+			if kills, err := strconv.ParseInt(fields[1], 10, 64); err == nil && kills >= 0 {
+				return &kills
+			}
+			return nil
+		}
+	}
+	return nil
 }
 
 // splitSeatPeak splits a seat's peak read into its files' texts. The read has
