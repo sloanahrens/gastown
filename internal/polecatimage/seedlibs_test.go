@@ -80,3 +80,29 @@ func TestSeedLibrariesFailsLoud(t *testing.T) {
 		})
 	}
 }
+
+func TestSeedLibrariesErrorsCarryTheChildOutput(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, out, want string
+		list            bool
+	}{
+		{"list fails", "go: module lookup disabled\n", "go: module lookup disabled", true},
+		{"download fails", "go: proxy refused the module\n", "go: proxy refused the module", false},
+		{"long", "head" + strings.Repeat("x", 500) + "tail", "tail", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			run := func(c SeedCmd) (string, error) {
+				if c.Argv[1] == "list" && !tt.list {
+					return "example.com/foo v1.0.0\n", nil
+				}
+				return tt.out, errors.New("exit status 1")
+			}
+			if err := SeedLibraries(run, "/cache", "p", "/work", []string{"example.com/foo"}, func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), tt.want) || (len(tt.out) > seedOutputTailLimit && strings.Contains(err.Error(), tt.out[:len(tt.out)-seedOutputTailLimit])) {
+				t.Fatalf("error %v does not hold %q cut to its end", err, tt.want)
+			}
+		})
+	}
+}
