@@ -33,6 +33,17 @@ const (
 // that could not be read. The hook wraps it; errors.Is finds it.
 var ErrNoRenderRecord = errors.New("no recorded render")
 
+// UnreadableError is a hook error for a live object the render could not be
+// compared with: only Resource reaches the run's line, since Err can name what
+// the read saw.
+type UnreadableError struct {
+	Resource string
+	Err      error
+}
+
+func (e UnreadableError) Error() string { return e.Err.Error() }
+func (e UnreadableError) Unwrap() error { return e.Err }
+
 // Deps is the effects one update run reaches.
 type Deps struct {
 	// Clock stamps every time the run records.
@@ -761,11 +772,15 @@ func (r *runner) renderDriftAnswer() (int, error) {
 // renderDriftLine is the line for the hook's answer: "" for a count of zero, the
 // count when it is above zero, the unreadable line for an error or a count below
 // zero, and, for an error wrapping ErrNoRenderRecord, the command that records
-// the render. The error's text is never printed, since it can name what it read.
+// the render. An UnreadableError adds the resource it could not read. The error's
+// text is never printed, since it can name what it read.
 func renderDriftLine(differing int, err error) string {
+	var unreadable UnreadableError
 	switch {
 	case errors.Is(err, ErrNoRenderRecord):
 		return "render drift: unreadable (no recorded render: run gt town cluster render --record-flags)"
+	case errors.As(err, &unreadable):
+		return "render drift: unreadable (could not read " + unreadable.Resource + ")"
 	case err != nil, differing < 0:
 		return "render drift: unreadable"
 	case differing > 0:
