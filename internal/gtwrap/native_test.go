@@ -121,7 +121,7 @@ func TestGTHostCommandRebootRecovery(t *testing.T) {
 	}
 }
 
-// TestGTHostCommandDeployer shows the five deployer commands run on the Mac and
+// TestGTHostCommandDeployer shows the six deployer commands run on the Mac and
 // the commands the set held before them still do, while the group alone does not.
 func TestGTHostCommandDeployer(t *testing.T) {
 	t.Parallel()
@@ -134,6 +134,7 @@ func TestGTHostCommandDeployer(t *testing.T) {
 		{name: "town deployer kubeconfig", path: "town deployer kubeconfig", want: true},
 		{name: "town deployer admin-check", path: "town deployer admin-check", want: true},
 		{name: "town deployer request", path: "town deployer request", want: true},
+		{name: "town deployer snapshot", path: "town deployer snapshot", want: true},
 		{name: "town deployer serve", path: "town deployer serve", want: true},
 		{name: "the town deployer group alone", path: "town deployer", want: false},
 		{name: "an unlisted town deployer leaf", path: "town deployer status", want: false},
