@@ -1192,6 +1192,45 @@ func TestPatrolScanSandboxRecordsBoundsThePodReadsPerWalk(t *testing.T) {
 	}
 }
 
+// A probe error whose pod reports an OOM kill writes the row and otherwise walks
+// as with empty output: the same asks, ends, deletes and removals, and a log that
+// adds only the row line (gt-odwj2n).
+func TestPatrolScanSandboxRecordsOOMPodReadKeepsTheWalkOutcome(t *testing.T) {
+	t.Parallel()
+	const row = "pod OOM row written"
+	withoutRow := func(logs string) string {
+		return strings.Join(slices.DeleteFunc(strings.Split(logs, "\n"), func(l string) bool { return strings.Contains(l, row) }), "\n")
+	}
+	walk := func(age time.Duration, out []byte) (string, string) {
+		r := newRecordReap(t, recordReapOpts{age: age, gateway: "gw1", exists: true, marker: true})
+		r.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
+		r.pod.out = out
+		r.host.patrolScanSandboxRecords()
+		return fmt.Sprintf("asked %v, marker asked %v, deleted %v, copied %d, removed %v", r.asked, r.markerAsked, r.deleterCalls, len(r.copied), !r.recorded()), r.logs.String()
+	}
+	for _, age := range []time.Duration{time.Minute, sandboxRecordGrace + time.Minute} {
+		want, wantLogs := walk(age, nil)
+		got, gotLogs := walk(age, []byte(podOOMJSON))
+		if got != want || strings.Count(gotLogs, row) != 1 || strings.Contains(wantLogs, row) || withoutRow(gotLogs) != wantLogs {
+			t.Errorf("age %v: outcome %s, log %q; want the empty output's outcome %s and log %q plus one row line", age, got, gotLogs, want, wantLogs)
+		}
+	}
+	stopped := func(out []byte) ([]string, bool, string) {
+		p := newStoppedSeatPatrol(t, true)
+		p.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
+		p.host.podOOMRun = (&podOOMFake{out: out}).run
+		var logs strings.Builder
+		p.host.d.logger = log.New(&logs, "", 0)
+		p.host.patrolScanSandboxRecords()
+		return p.deleted, p.recorded(), logs.String()
+	}
+	want, wantRecorded, wantLogs := stopped(nil)
+	got, recorded, logs := stopped([]byte(podOOMJSON))
+	if !reflect.DeepEqual(got, want) || recorded != wantRecorded || strings.Count(logs, row) != 1 || withoutRow(logs) != wantLogs {
+		t.Errorf("stopped seat: deleted %v, recorded %v, log %q; want the empty output's deleted %v, recorded %v, log %q plus one row line", got, recorded, logs, want, wantRecorded, wantLogs)
+	}
+}
+
 // Five erroring records leave two pods unread and log them; three leave none (gt-2ndgo3).
 func TestPatrolScanSandboxRecordsLogsThePodReadsItLeftUnread(t *testing.T) {
 	t.Parallel()
