@@ -6,7 +6,9 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/dispatch"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/style"
 )
 
@@ -335,6 +337,29 @@ func reviewRejectionLifted(blocks []rejectedAttempt, identical []unchangedReject
 	return true
 }
 
+// settledReviewFindings builds reportUnchangedSinceRejection's settled
+// callback from the source bead: the overseer's or the operator's REBUTTAL: or
+// ACCEPTED-RISK: line settles a finding id (land.FindingSettledByDecision), a
+// seat's does not. The comments are read only when the notes hold a rejection;
+// a failed read warns and settles nothing, which keeps the refusal (gt-bj73dv).
+func settledReviewFindings(bd beads.Client, issueID, notes, townRoot string) func(id string) bool {
+	never := func(string) bool { return false }
+	if bd == nil || issueID == "" || !strings.Contains(notes, dispatch.MergeRejectionNoteMarker) {
+		return never
+	}
+	comments, err := bd.Comments(issueID)
+	if err != nil {
+		style.PrintWarning("could not read %s's comments to check whether the rejected review's findings are settled: %v", issueID, err)
+		return never
+	}
+	op, err := config.LoadOperatorConfig(townRoot)
+	if err != nil {
+		style.PrintWarning("could not read the operator identities to check whether %s's rejected review findings are settled: %v", issueID, err)
+		return never
+	}
+	return func(id string) bool { return land.FindingSettledByDecision(comments, id, op) }
+}
+
 // patchIDAgainst is the patch-id of the diff a tip carries against its own
 // merge base with target — the diff the MR would have merged, whitespace
 // included, so a whitespace-only rework is not read as the rejected attempt.
@@ -372,6 +397,17 @@ func rejectedTipFromMR(bd beads.Client, mrID string) (string, bool) {
 type unchangedRejection struct {
 	attempt rejectedAttempt
 	sha     string
+}
+
+// reviewRejectionAmong reports whether any identical attempt is a review
+// rejection, the one class the settled check can lift.
+func reviewRejectionAmong(found []unchangedRejection) bool {
+	for _, f := range found {
+		if f.attempt.kind == "review" {
+			return true
+		}
+	}
+	return false
 }
 
 // unchangedSinceRejectionHeadline names what the identical rejections ask for.
@@ -413,7 +449,12 @@ func unchangedSinceRejectionRefusal(issueID, target, patchID string, found []unc
 	}
 	b.WriteString("Change the content so it answers them, then re-run gt done. What you would submit:\n")
 	fmt.Fprintf(&b, "  git diff %s...HEAD\n\n", target)
-	b.WriteString("If the findings are wrong and this diff is the right answer, escalate to your\n" +
-		"witness rather than resubmitting it unchanged.")
+	if reviewRejectionAmong(found) {
+		b.WriteString("If you think a finding is wrong, do not answer it yourself and resubmit: ask\n" +
+			"for help (gt escalate, or the HELP of your seat); the overseer or operator answers with a REBUTTAL: line per finding.")
+	} else {
+		b.WriteString("If the gate finding is wrong and this diff is the right answer, escalate to your\n" +
+			"witness rather than resubmitting it unchanged.")
+	}
 	return fmt.Errorf("%s", b.String())
 }

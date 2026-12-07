@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 )
 
 // ledgerIn is a ledger over a fresh temp dir and a fixed clock.
@@ -629,5 +630,37 @@ func TestLogRoundsNamesAnUnreadableLedgerOncePerBead(t *testing.T) {
 	}
 	if !l.firstRoundsWarning("other-bead") {
 		t.Error("a different bead is not named yet, but its warning was suppressed")
+	}
+}
+
+// TestSettledFindingByDecision: only the overseer or the operator settles a
+// finding id, for both markers; a seat's answer or another id settles nothing
+// (gt-bj73dv).
+func TestSettledFindingByDecision(t *testing.T) {
+	t.Parallel()
+	op := &config.OperatorConfig{Names: []string{"Test Operator"}}
+	const overseer = "town/crew/overseer"
+	cases := []struct {
+		name     string
+		comments []beads.Comment
+		id       string
+		want     bool
+	}{
+		{"the overseer rebuts the id", []beads.Comment{{Author: overseer, Text: "REBUTTAL: f-1 — the lock is held"}}, "f-1", true},
+		{"the operator rebuts the id", []beads.Comment{{Author: "Test Operator", Text: "REBUTTAL: f-1"}}, "f-1", true},
+		{"the overseer accepts the risk", []beads.Comment{{Author: overseer, Text: "ACCEPTED-RISK: f-1 accepted"}}, "f-1", true},
+		{"the operator accepts the risk", []beads.Comment{{Author: "Test Operator", Text: "ACCEPTED-RISK:f-1"}}, "f-1", true},
+		{"a seat's rebuttal does not count", []beads.Comment{{Author: "gastown/polecats/emerald", Text: "REBUTTAL: f-1"}}, "f-1", false},
+		{"a non-allowlisted accepted risk does not count", []beads.Comment{{Author: "gastown/polecats/emerald", Text: "ACCEPTED-RISK: f-1"}}, "f-1", false},
+		{"another id is not this one", []beads.Comment{{Author: overseer, Text: "REBUTTAL: f-10"}}, "f-1", false},
+		{"no id is never settled", []beads.Comment{{Author: overseer, Text: "REBUTTAL: f-1"}}, "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := FindingSettledByDecision(tc.comments, tc.id, op); got != tc.want {
+				t.Fatalf("FindingSettledByDecision(%q) = %v, want %v", tc.id, got, tc.want)
+			}
+		})
 	}
 }
