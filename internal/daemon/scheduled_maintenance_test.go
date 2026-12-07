@@ -221,9 +221,9 @@ func TestMaintenanceWindow(t *testing.T) {
 }
 
 // A config that still sets the retired window key loads and names it; the
-// tick's warning says the reconciler starts the cycle and the window is read
-// only for a requested cycle's deferral end, which is the end the tick records
-// when the town is too busy to run it (gt-e17res).
+// tick's warning says the reconciler starts the cycle, and a requested cycle
+// that defers is counted against the window's end, which is the end the tick
+// records when the town is too busy to run it (gt-e17res).
 func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
