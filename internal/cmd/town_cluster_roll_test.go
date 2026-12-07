@@ -835,6 +835,65 @@ func TestTownClusterRollRevisionReadRoutesOnTheCallShape(t *testing.T) {
 	}
 }
 
+// TestTownClusterRollReportsImageAndPolecatChanges: a differing container image
+// or polecat annotation is one line and counts the Deployment as changed; equal
+// values add none; a bad annotation or an absent Deployment refuses before the hold.
+func TestTownClusterRollReportsImageAndPolecatChanges(t *testing.T) {
+	t.Parallel()
+	image := "registry.example.test/gastown/daemon@sha256:" + strings.Repeat("8", 64)
+	polecat := "registry.example.test/gastown/polecat@sha256:" + strings.Repeat("2", 64)
+	cases := []struct {
+		name   string
+		mutate func(map[string]any)
+		absent bool
+		want   string
+		err    bool
+	}{
+		{"a different image", func(live map[string]any) { driftContainers(live)[0].(map[string]any)["image"] = image }, false, "container image containers/", false},
+		{"a different polecat annotation", func(live map[string]any) {
+			driftObjectAt(live, "spec", "template", "metadata", "annotations")[k8sdaemon.PolecatImageAnnotation] = polecat
+		}, false, "annotation " + k8sdaemon.PolecatImageAnnotation, false},
+		{"equal images and annotation", func(map[string]any) {}, false, "", false},
+		{"an annotation that is not a string", func(live map[string]any) {
+			driftObjectAt(live, "spec", "template", "metadata", "annotations")[k8sdaemon.PolecatImageAnnotation] = 7
+		}, false, "not a string", true},
+		{"a Deployment the cluster does not hold", nil, true, "does not hold the deployment/" + k8sdaemon.Name, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, town := driftFourDeploymentSeams(t)
+			m := driftTestRendered(t, d, driftTestFlags(t, town))
+			answer := driftAnswering(t, m, func(_ *testing.T, live map[string]any) {
+				if tc.mutate != nil && live["kind"] == "Deployment" && live["metadata"].(map[string]any)["name"] == k8sdaemon.Name {
+					tc.mutate(live)
+				}
+			})
+			f := newClusterRollFixture(t, d.render, clusterRollAnswering(t, func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+				if tc.absent && len(args) > 1 && args[0] == "get" && args[1] == "deployment/"+k8sdaemon.Name {
+					return "", 0, nil
+				}
+				return answer(ctx, dir, env, name, args...)
+			}))
+			err := runTownClusterRoll(f.deps)
+			if tc.err {
+				if err == nil || !strings.Contains(err.Error(), tc.want) || len(f.events.calls) != 0 {
+					t.Fatalf("err = %v, calls = %v, want %q before any hold", err, f.events.calls, tc.want)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("roll: %v\nprinted:\n%s", err, f.out.String())
+			}
+			line := strings.Contains(f.out.String(), "deployment/"+k8sdaemon.Name+": "+tc.want)
+			undo := strings.Contains(f.out.String(), "kubectl rollout undo deployment/"+k8sdaemon.Name)
+			if line != (tc.want != "") || undo != (tc.want != "") {
+				t.Errorf("diff line = %t, undo = %t, want %t; printed:\n%s", line, undo, tc.want != "", f.out.String())
+			}
+		})
+	}
+}
+
 // TestTownClusterRollUnreadableCompareTakesNoHold: a diff the cluster cannot
 // answer stops the roll before the hold is taken, since an unread cluster is not
 // one in step.

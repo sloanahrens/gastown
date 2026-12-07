@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -614,6 +615,7 @@ func (a clusterRollApplier) compare(ctx context.Context, m k8sdaemon.Manifests) 
 	}
 	var compare clusterRollCompare
 	for _, target := range clusterRollDeploymentTargets(m) {
+		target.extraDifferences = rollImageDiffLines
 		differences, err := target.differences(ctx, d)
 		if err != nil {
 			return clusterRollCompare{}, err
@@ -626,6 +628,29 @@ func (a clusterRollApplier) compare(ctx context.Context, m k8sdaemon.Manifests) 
 		}
 	}
 	return compare, nil
+}
+
+// rollImageDiffLines is one line per container image and per polecat annotation
+// the live Deployment carries differently; a missing container adds none, since drift reports it.
+func rollImageDiffLines(rendered, live map[string]any) ([]string, error) {
+	renderedImages, renderedImagesErr := planContainerImages(rendered)
+	renderedPolecat, renderedPolecatErr := planPolecatImage(rendered)
+	liveImages, liveImagesErr := planContainerImages(live)
+	livePolecat, livePolecatErr := planPolecatImage(live)
+	if err := errors.Join(renderedImagesErr, renderedPolecatErr, liveImagesErr, livePolecatErr); err != nil {
+		return nil, err
+	}
+	var lines []string
+	for key, image := range renderedImages {
+		if liveImage, ok := liveImages[key]; ok && liveImage != image {
+			lines = append(lines, fmt.Sprintf("container image %s: live %q, rendered %q", key, liveImage, image))
+		}
+	}
+	if renderedPolecat != livePolecat {
+		lines = append(lines, fmt.Sprintf("annotation %s: live %q, rendered %q", k8sdaemon.PolecatImageAnnotation, livePolecat, renderedPolecat))
+	}
+	slices.Sort(lines)
+	return lines, nil
 }
 
 // apply prints the undo line of every Deployment that changes, read from the
