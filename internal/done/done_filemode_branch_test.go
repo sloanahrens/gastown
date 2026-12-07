@@ -80,7 +80,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := tc.reports
-			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(t, revertClean), s.throwaway, s.binaries)
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, false, revertCheck(t, revertClean), s.throwaway, s.binaries)
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("checkFileModeBranch() = %v, want %v", err, tc.want)
 			}
@@ -95,7 +95,7 @@ func TestNoBeadAccessRefusesFirstReport(t *testing.T) {
 func TestNoBeadAccessCleanBranchReturnsNil(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{}
-	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, false, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil for a clean branch", err)
 	}
 }
@@ -106,7 +106,7 @@ func TestNoBeadAccessAllowSkipsBothWithWarning(t *testing.T) {
 	t.Parallel()
 	s := &fileModeReports{throwawayErr: errors.New("throwaway refusal"), binaryErr: errors.New("binary refusal")}
 	var warn bytes.Buffer
-	if err := checkFileModeBranch(&warn, nil, "origin/main", true, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
+	if err := checkFileModeBranch(&warn, nil, "origin/main", true, false, revertCheck(t, revertClean), s.throwaway, s.binaries); err != nil {
 		t.Fatalf("checkFileModeBranch() = %v, want nil with the allow option set", err)
 	}
 	if s.throwawayRan || s.binaryRan {
@@ -141,7 +141,7 @@ func TestNoBeadAccessRevertRunsFirst(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			s := &fileModeReports{}
-			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", tc.allow, revertCheck(t, tc.detect), s.throwaway, s.binaries)
+			err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", tc.allow, false, revertCheck(t, tc.detect), s.throwaway, s.binaries)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("checkFileModeBranch() = %v, want a refusal %v", err, tc.wantErr)
 			}
@@ -211,5 +211,50 @@ func TestFileModeRevertCheckHonorsTheWaiver(t *testing.T) {
 				t.Fatalf("fileModeRevertCheck() = %v, want a refusal containing %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// TestFileModeAllowRevertsSkipsRevertReport: allow-reverts skips the seat revert
+// report even where it would refuse, runs both file reports, and warns that the
+// host judges the reverts against the bead as it is now.
+func TestFileModeAllowRevertsSkipsRevertReport(t *testing.T) {
+	t.Parallel()
+	s := &fileModeReports{}
+	revertRan := false
+	revert := func() error {
+		revertRan = true
+		return errors.New("revert refusal")
+	}
+	var warn bytes.Buffer
+	if err := checkFileModeBranch(&warn, nil, "origin/main", false, true, revert, s.throwaway, s.binaries); err != nil {
+		t.Fatalf("checkFileModeBranch() = %v, want nil with allow-reverts set", err)
+	}
+	if revertRan {
+		t.Error("revert report ran, want it skipped with allow-reverts set")
+	}
+	if !s.throwawayRan || !s.binaryRan {
+		t.Errorf("throwaway ran = %v, binary ran = %v; want both with allow-reverts set", s.throwawayRan, s.binaryRan)
+	}
+	want := "the host judges the reverts against the bead as it is now"
+	if !strings.Contains(warn.String(), want) {
+		t.Errorf("warning = %q, want it to contain %q", warn.String(), want)
+	}
+}
+
+// TestFileModeRefusesRevertWithoutAllowReverts: without allow-reverts a reverting
+// branch with no waiver is refused before the file reports, and the refusal names
+// gt done --allow-reverts for a bead changed after the session started.
+func TestFileModeRefusesRevertWithoutAllowReverts(t *testing.T) {
+	t.Parallel()
+	s := &fileModeReports{}
+	err := checkFileModeBranch(new(bytes.Buffer), nil, "origin/main", false, false, revertCheck(t, revertDetected), s.throwaway, s.binaries)
+	if err == nil {
+		t.Fatal("checkFileModeBranch() = nil, want a refusal for an unwaived revert")
+	}
+	if !strings.Contains(err.Error(), "run gt done --allow-reverts") {
+		t.Errorf("refusal = %q, want it to name gt done --allow-reverts", err.Error())
+	}
+	if s.throwawayRan || s.binaryRan {
+		t.Errorf("throwaway ran = %v, binary ran = %v; want neither after a revert refusal", s.throwawayRan, s.binaryRan)
 	}
 }
