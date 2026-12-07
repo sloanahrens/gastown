@@ -1388,7 +1388,7 @@ func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	if len(f.gcCalls) != 0 {
 		t.Errorf("retired keys changed the schedule: gc ran on %v", f.gcCalls)
 	}
-	if !strings.Contains(logs.String(), "deprecated config ignored — patrols.scheduled_maintenance.{interval,threshold,mode,gc_min_bytes,gc_growth_ratio}") {
+	if !strings.Contains(logs.String(), "deprecated config — patrols.scheduled_maintenance.{interval,threshold,mode,gc_min_bytes,gc_growth_ratio,window}") {
 		t.Errorf("log does not name the retired keys:\n%s", logs.String())
 	}
 }

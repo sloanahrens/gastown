@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -216,6 +217,45 @@ func TestMaintenanceWindow(t *testing.T) {
 	}
 	if got := maintenanceWindow(config); got != "03:00" {
 		t.Errorf("expected 03:00, got %q", got)
+	}
+}
+
+// A config that still sets the retired window key loads and names it; the
+// tick's warning says the reconciler starts the cycle, and a requested cycle
+// that defers is counted against the window's end, which is the end the tick
+// records when the town is too busy to run it (gt-e17res).
+func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
+	t.Parallel()
+	var cfg DaemonPatrolConfig
+	if err := agentconfig.DecodeJSONFile("daemon.json", []byte(`{"type":"daemon-patrol-config","version":1,"patrols":{"scheduled_maintenance":{"enabled":true,"window":"03:00"}}}`), &cfg); err != nil {
+		t.Fatalf("decoding a config that sets window: %v", err)
+	}
+	if keys := deprecatedMaintenanceKeys(&cfg); !slices.Contains(keys, "window") {
+		t.Errorf("deprecatedMaintenanceKeys = %v, want window", keys)
+	}
+	if keys := deprecatedMaintenanceKeys(maintenanceWindowAt("")); slices.Contains(keys, "window") {
+		t.Errorf("a config without window names it: %v", keys)
+	}
+
+	d, logs := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+	f.quietUntil = 0 // the town is busy, so the requested cycle defers
+	d.patrolConfig = &cfg
+	requestedTick(t, d)
+
+	if out := logs.String(); !strings.Contains(out, "window is still read: a requested cycle's deferral is counted against its end") {
+		t.Errorf("warning does not say the window is read for a requested cycle's deferral end:\n%s", out)
+	}
+	st, err := loadMaintenanceGCState(d.config.TownRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.PendingDeferral == nil {
+		t.Fatal("a requested cycle that deferred recorded no deferral")
+	}
+	if want := maintenanceWindowEnd(gcTestNow, "03:00"); !st.PendingDeferral.WindowEnd.Equal(want) {
+		t.Errorf("PendingDeferral.WindowEnd = %v, want the window's end %v", st.PendingDeferral.WindowEnd, want)
 	}
 }
 

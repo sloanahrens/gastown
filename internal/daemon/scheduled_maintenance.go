@@ -113,7 +113,8 @@ func maintenanceWindowEnd(now time.Time, window string) time.Time {
 }
 
 // deprecatedMaintenanceKeys names the retired scheduled_maintenance keys a
-// daemon patrol config still sets. They are parsed and ignored.
+// config still sets: window is still read for a requested cycle's deferral
+// end; the other keys are inert.
 func deprecatedMaintenanceKeys(config *DaemonPatrolConfig) []string {
 	if config == nil || config.Patrols == nil || config.Patrols.ScheduledMaintenance == nil {
 		return nil
@@ -134,6 +135,9 @@ func deprecatedMaintenanceKeys(config *DaemonPatrolConfig) []string {
 	}
 	if mc.GCGrowthRatio != nil {
 		keys = append(keys, "gc_growth_ratio")
+	}
+	if mc.Window != "" {
+		keys = append(keys, "window")
 	}
 	return keys
 }
@@ -329,8 +333,8 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 	d.logger.Printf("scheduled_maintenance: %s, %d database(s) discovered", where, len(databases))
 	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
-		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config ignored — patrols.scheduled_maintenance.{%s} "+
-			"have no effect; the schedule is weekly gc plus the old-gen trigger (gt-8z769.3)", strings.Join(keys, ","))
+		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
+			"do not start the cycle; the reconciler starts it when a duty is due. window is still read: a requested cycle's deferral is counted against its end (gt-e17res)", strings.Join(keys, ","))
 	}
 	var requestedCycle *update.RequestFile
 	if requested {
