@@ -16,8 +16,9 @@ type SlingContextRecord struct {
 }
 
 // SlingContextSearchDirs returns the directories that can hold sling
-// contexts: the town root plus every registered rig's directory (and its
-// mayor/rig) that has a .beads directory.
+// contexts: the town root plus every registered rig's directory that has a
+// .beads directory, and its mayor/rig when that holds a store (see
+// mayorRigHasStore).
 //
 // The rigs come from the town's registry, read through townconfig.Load: the
 // same load the bd gateway's BuildWorkspaceDocument makes, so the scan holds
@@ -49,13 +50,24 @@ func SlingContextSearchDirs(townRoot string) ([]string, error) {
 			seen[rigDir] = true
 		}
 		mayorRigDir := filepath.Join(rigDir, "mayor", "rig")
-		mayorBeadsDir := filepath.Join(mayorRigDir, ".beads")
-		if _, err := os.Stat(mayorBeadsDir); err == nil && !seen[mayorRigDir] {
+		if mayorRigHasStore(mayorRigDir) && !seen[mayorRigDir] {
 			dirs = append(dirs, mayorRigDir)
 			seen[mayorRigDir] = true
 		}
 	}
 	return dirs, nil
+}
+
+// mayorRigHasStore reports whether a mayor/rig's .beads holds a metadata.json
+// or a redirect. A stat that fails for any reason but not-exist counts as
+// present, so the read fails loudly instead of dropping the store.
+func mayorRigHasStore(mayorRigDir string) bool {
+	for _, name := range []string{"metadata.json", "redirect"} {
+		if _, err := os.Stat(filepath.Join(mayorRigDir, ".beads", name)); !os.IsNotExist(err) {
+			return true
+		}
+	}
+	return false
 }
 
 // ListOpenSlingContextRecords returns every open sling context across the
