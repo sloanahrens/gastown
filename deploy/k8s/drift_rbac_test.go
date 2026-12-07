@@ -15,15 +15,16 @@ import (
 )
 
 // The drift compare's cluster access is a read-only ClusterRole in
-// deploy/k8s/drift-rbac.yaml, bound to the daemon's and the update Job's service
-// accounts in gt. The compare reads each in-scope rendered object by name, so
-// the grant is get and list on the kinds it reads and nothing else. The tests
-// below hold the manifest to the table and to internal/cmd/testdata/drift-reads.golden,
-// in the style of TestSweepRBACClusterGrantIsReadOnly.
+// deploy/k8s/drift-rbac.yaml, bound to the daemon's service account in gt. The
+// compare reads each in-scope rendered object by name, so the grant is get and
+// list on the kinds it reads and nothing else; internal/cmd/testdata/drift-reads.golden
+// lists those reads. The tests below hold the manifest to the table and to the
+// golden, in the style of TestSweepRBACClusterGrantIsReadOnly.
 const (
 	driftRBACManifest = "drift-rbac.yaml"
 	driftReadsGolden  = "../../internal/cmd/testdata/drift-reads.golden"
 	driftReaderRole   = "gt-drift-reader"
+	driftUpdateRole   = "gt-update-drift-reader"
 	driftDaemonSA     = "daemon"
 	driftUpdateSA     = "gt-update"
 	driftDaemonNS     = "gt"
@@ -137,8 +138,7 @@ func driftAllows(rules []driftRBACRule, group, resource, verb string) bool {
 
 // TestDriftRBACManifestParses holds the manifest to the two objects the compare
 // runs with: the read-only ClusterRole, and a ClusterRoleBinding that names it
-// and binds the daemon's and the update Job's service accounts in gt, in that
-// order, and no other subject.
+// and binds the daemon's service account in gt and no other subject.
 func TestDriftRBACManifestParses(t *testing.T) {
 	t.Parallel()
 	docs := loadDriftRBAC(t)
@@ -153,20 +153,46 @@ func TestDriftRBACManifestParses(t *testing.T) {
 		t.Errorf("ClusterRoleBinding %s refs %s %q, want ClusterRole %q",
 			driftReaderRole, binding.RoleRef.Kind, binding.RoleRef.Name, driftReaderRole)
 	}
-	want := []struct{ Kind, Name, Namespace string }{
-		{"ServiceAccount", driftDaemonSA, driftDaemonNS},
-		{"ServiceAccount", driftUpdateSA, driftDaemonNS},
-	}
-	if len(binding.Subjects) != len(want) {
-		t.Fatalf("ClusterRoleBinding %s binds %d subjects, want the daemon's and the update Job's service accounts in order and no other",
+	want := struct{ Kind, Name, Namespace string }{"ServiceAccount", driftDaemonSA, driftDaemonNS}
+	if len(binding.Subjects) != 1 {
+		t.Fatalf("ClusterRoleBinding %s binds %d subjects, want only the daemon's service account",
 			driftReaderRole, len(binding.Subjects))
 	}
-	for i, w := range want {
-		got := binding.Subjects[i]
-		if got.Kind != w.Kind || got.Name != w.Name || got.Namespace != w.Namespace {
-			t.Errorf("ClusterRoleBinding %s subject %d is %s %s/%s, want %s %s/%s",
-				driftReaderRole, i, got.Kind, got.Namespace, got.Name, w.Kind, w.Namespace, w.Name)
+	got := binding.Subjects[0]
+	if got.Kind != want.Kind || got.Name != want.Name || got.Namespace != want.Namespace {
+		t.Errorf("ClusterRoleBinding %s binds %s %s/%s, want %s %s/%s",
+			driftReaderRole, got.Kind, got.Namespace, got.Name, want.Kind, want.Namespace, want.Name)
+	}
+}
+
+// TestDriftRBACUpdateRoleIsGetOnly holds gt-update-drift-reader to the kinds
+// driftGranted lists, the verb get alone, and gt-update in gt as its one subject.
+func TestDriftRBACUpdateRoleIsGetOnly(t *testing.T) {
+	t.Parallel()
+	docs := loadDriftRBAC(t)
+	role := findDriftRBAC(docs, "ClusterRole", driftUpdateRole, "")
+	if role == nil {
+		t.Fatalf("%s has no ClusterRole %q", driftRBACManifest, driftUpdateRole)
+	}
+	for _, w := range driftWidenings(role.Rules) {
+		t.Errorf("ClusterRole %s: %s", driftUpdateRole, w)
+	}
+	for resource, group := range driftGranted {
+		if !driftAllows(role.Rules, group, resource, "get") {
+			t.Errorf("ClusterRole %s grants no get on %s/%s, so the update Job's read of it is refused", driftUpdateRole, group, resource)
 		}
+	}
+	for _, rule := range role.Rules {
+		if !slices.Equal(rule.Verbs, []string{"get"}) {
+			t.Errorf("ClusterRole %s grants verbs %q, want \"get\" alone", driftUpdateRole, rule.Verbs)
+		}
+	}
+	binding := findDriftRBAC(docs, "ClusterRoleBinding", driftUpdateRole, "")
+	if binding == nil {
+		t.Fatalf("%s has no ClusterRoleBinding %q", driftRBACManifest, driftUpdateRole)
+	}
+	if binding.RoleRef.Name != driftUpdateRole || len(binding.Subjects) != 1 || binding.Subjects[0].Kind != "ServiceAccount" || binding.Subjects[0].Name != driftUpdateSA || binding.Subjects[0].Namespace != driftDaemonNS {
+		t.Errorf("ClusterRoleBinding %s refs %q and binds %v, want ClusterRole %q and only the ServiceAccount %s/%s", driftUpdateRole, binding.RoleRef.Name, binding.Subjects, driftUpdateRole, driftDaemonNS, driftUpdateSA)
 	}
 }
 
