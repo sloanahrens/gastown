@@ -49,6 +49,9 @@ func (d *Daemon) dispatchScheduledWork(ctx context.Context) {
 		d.logger.Printf("Scheduler dispatch failed: %v", err)
 		return
 	}
+	// A pass that failed returned above, so it leaves the last record and its
+	// items standing until a pass reads every store (gt-5jgv7r).
+	schedulerStoreFor(d.config.TownRoot).record(report.SkippedStores)
 	if report.Dispatched > 0 || report.Failed > 0 {
 		d.logger.Printf("Scheduler dispatch: dispatched %d, failed %d, skipped %d (reason: %s)",
 			report.Dispatched, report.Failed, report.Skipped, report.Reason)
