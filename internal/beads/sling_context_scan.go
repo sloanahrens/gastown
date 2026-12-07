@@ -1,6 +1,7 @@
 package beads
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,17 +85,29 @@ func ListOpenSlingContextRecords(townRoot string) ([]SlingContextRecord, error) 
 	return listOpenSlingContextRecords(townRoot, nil)
 }
 
-// listOpenSlingContextRecords is ListOpenSlingContextRecords reading each
-// database once through open (nil is bd at the first search directory that
-// resolves to it).
-func listOpenSlingContextRecords(townRoot string, open func(dir string) Client) ([]SlingContextRecord, error) {
-	var records []SlingContextRecord
-	seen := make(map[string]bool)
-	queried := make(map[string]bool)
+// ListOpenSlingContextRecordsPartial returns the open sling contexts of the
+// town's stores that answered, plus one error per store that did not, naming
+// its beads directory.
+//
+// Unlike ListOpenSlingContextRecords, a store that fails does not hide the
+// records of the stores that answered. A town or registry that cannot be
+// loaded is a single error and no records.
+func ListOpenSlingContextRecordsPartial(townRoot string) ([]SlingContextRecord, []error) {
+	return listOpenSlingContextRecordsPartial(townRoot, nil)
+}
+
+// listOpenSlingContextRecordsPartial is ListOpenSlingContextRecordsPartial
+// reading each database once through open (nil is bd at the first search
+// directory that resolves to it).
+func listOpenSlingContextRecordsPartial(townRoot string, open func(dir string) Client) ([]SlingContextRecord, []error) {
 	dirs, err := SlingContextSearchDirs(townRoot)
 	if err != nil {
-		return nil, err
+		return nil, []error{err}
 	}
+	var records []SlingContextRecord
+	var errs []error
+	seen := make(map[string]bool)
+	queried := make(map[string]bool)
 	for _, dir := range dirs {
 		beadsDir := ResolveBeadsDir(dir)
 		if queried[beadsDir] {
@@ -109,7 +122,8 @@ func listOpenSlingContextRecords(townRoot string, open func(dir string) Client) 
 		}
 		contexts, err := store.List(openSlingContexts)
 		if err != nil {
-			return nil, fmt.Errorf("listing sling contexts in %s: %w", beadsDir, err)
+			errs = append(errs, fmt.Errorf("listing sling contexts in %s: %w", beadsDir, err))
+			continue
 		}
 		for _, ctx := range contexts {
 			key := beadsDir + "\x00" + ctx.ID
@@ -119,6 +133,18 @@ func listOpenSlingContextRecords(townRoot string, open func(dir string) Client) 
 			seen[key] = true
 			records = append(records, SlingContextRecord{Issue: ctx, WorkDir: dir, BeadsDir: beadsDir})
 		}
+	}
+	return records, errs
+}
+
+// listOpenSlingContextRecords is ListOpenSlingContextRecords reading each
+// database once through open (nil is bd at the first search directory that
+// resolves to it). It fails closed, so a partial list never reads as "only
+// these are scheduled".
+func listOpenSlingContextRecords(townRoot string, open func(dir string) Client) ([]SlingContextRecord, error) {
+	records, errs := listOpenSlingContextRecordsPartial(townRoot, open)
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
 	}
 	return records, nil
 }
