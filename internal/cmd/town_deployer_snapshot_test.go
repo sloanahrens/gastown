@@ -1,0 +1,122 @@
+package cmd
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/imagevalues"
+)
+
+type snapshotEnvReader func(string) (map[string]string, error)
+
+// snapshotContainerEnv is the production reader: containerEnvFor, which drops secrets.
+func snapshotContainerEnv(root string) (map[string]string, error) {
+	return containerEnvFor(root, config.LoadDaemonEnv, settingsFS{readDir: os.ReadDir, read: os.ReadFile, eval: filepath.EvalSymlinks})
+}
+
+// snapshotFixture writes a town whose four inputs are readable and whose
+// daemon.env holds DS_TOKEN; its path values sit under /var/empty, never a home.
+func snapshotFixture(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	gastownDir := filepath.Join(root, "gastown")
+	for _, dir := range []string{filepath.Join(gastownDir, "deploy", "values"), filepath.Join(gastownDir, "deploy", "daemon"), filepath.Join(root, "settings")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatalf("make %s: %v", dir, err)
+		}
+	}
+	if err := saveRenderFlags(renderFlagsPathIn(root), clusterRenderFlags{dir: "/var/empty/out", out: "/var/empty/out",
+		namespace: "snapshot-ns", mountedSecrets: []string{"settings-creds"}, mountedSecretsGiven: true}); err != nil {
+		t.Fatalf("write the recorded flags: %v", err)
+	}
+	writeTestFile(t, imagevalues.PathIn(gastownDir), "images\n")
+	writeTestFile(t, filepath.Join(gastownDir, secretsManifestRelPath), "secrets\n")
+	writeTestFile(t, config.DaemonEnvPath(root), "GT_SNAPSHOT_TWO=2\nDS_TOKEN=secret-value\nGT_SNAPSHOT_ONE=1\n")
+	return root
+}
+
+func TestDeployerSnapshotFiles(t *testing.T) {
+	t.Parallel()
+	root := snapshotFixture(t)
+	files, err := deployerSnapshotFiles(root, snapshotContainerEnv)
+	if err != nil {
+		t.Fatalf("deployerSnapshotFiles: %v", err)
+	}
+	want := []string{filepath.Join("gastown", renderFlagsRelPath), filepath.Join("gastown", imagevalues.DefaultRelPath), filepath.Join("gastown", secretsManifestRelPath), filepath.Join("settings", "daemon.env")}
+	if got := slices.Sorted(maps.Keys(files)); !slices.Equal(got, want) {
+		t.Fatalf("paths = %v, want %v", got, want)
+	}
+	var rec renderFlagsRecord
+	if err := json.Unmarshal(files[want[0]], &rec); err != nil {
+		t.Fatalf("decode the recorded flags: %v", err)
+	}
+	if rec.Dir != "" || rec.Out != "" || rec.Namespace != "snapshot-ns" {
+		t.Errorf("recorded flags = %+v, want dir and out empty and the rest unchanged", rec)
+	}
+	for path, content := range map[string]string{want[1]: "images\n", want[2]: "secrets\n", want[3]: "GT_SNAPSHOT_ONE=1\nGT_SNAPSHOT_TWO=2\n"} {
+		if got := string(files[path]); got != content {
+			t.Errorf("%s = %q, want %q", path, got, content)
+		}
+	}
+}
+
+func TestDeployerSnapshotFilesRefusals(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		wantKey string
+		missing bool
+		path    string // the input replaced with a directory, when set
+		flags   *clusterRenderFlags
+		env     snapshotEnvReader
+	}{
+		{name: "record missing", missing: true, env: snapshotContainerEnv},
+		{name: "record without mounted secrets", flags: &clusterRenderFlags{namespace: "snapshot-ns"}, env: snapshotContainerEnv},
+		{name: "record unreadable", path: "record", env: snapshotContainerEnv},
+		{name: "image values unreadable", path: "images", env: snapshotContainerEnv},
+		{name: "secrets manifest unreadable", path: "manifest", env: snapshotContainerEnv},
+		{name: "environment unreadable", env: func(string) (map[string]string, error) { return nil, errors.New("unreadable") }},
+		{name: "secret-named key", wantKey: "DS_TOKEN", env: func(string) (map[string]string, error) {
+			return map[string]string{"GT_SNAPSHOT_ONE": "1", "DS_TOKEN": "secret-value"}, nil
+		}},
+		{name: "value holding a newline", wantKey: "GT_SNAPSHOT_ONE", env: func(string) (map[string]string, error) { return map[string]string{"GT_SNAPSHOT_ONE": "1\n2"}, nil }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root := snapshotFixture(t)
+			paths := map[string]string{"record": renderFlagsPathIn(root), "images": imagevalues.PathIn(filepath.Join(root, "gastown")),
+				"manifest": filepath.Join(root, "gastown", secretsManifestRelPath)}
+			if tt.missing {
+				if err := os.Remove(paths["record"]); err != nil {
+					t.Fatal(err)
+				}
+			} else if tt.flags != nil {
+				if err := saveRenderFlags(paths["record"], *tt.flags); err != nil {
+					t.Fatal(err)
+				}
+			} else if tt.path != "" {
+				if err := os.Remove(paths[tt.path]); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(paths[tt.path], 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			files, err := deployerSnapshotFiles(root, tt.env)
+			if err == nil || files != nil {
+				t.Fatalf("deployerSnapshotFiles = %d files, %v, want a refusal with no files", len(files), err)
+			}
+			if got := err.Error(); tt.wantKey != "" && (!strings.Contains(got, tt.wantKey) || strings.Contains(got, "secret-value") || strings.Contains(got, "1\n2")) {
+				t.Errorf("the refusal does not name the key %q and nothing else: %v", tt.wantKey, got)
+			}
+		})
+	}
+}
