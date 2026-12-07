@@ -391,6 +391,62 @@ func TestSandboxSeatGitStateGoneSandboxJudgesTheHostWorktree(t *testing.T) {
 	})
 }
 
+// A shared ref whose commit another origin branch heads holds no unpushed work,
+// as the worktree HEAD does (gt-r93j9i). A commit no origin branch heads, or a
+// listing origin cannot give, keeps the count.
+func TestSandboxSeatSharedRefOnAnOriginBranch(t *testing.T) {
+	t.Parallel()
+	const recorded, sibling = "polecat/toast/gt-a+y", "polecat/nux/gt-b+x"
+	for _, tc := range []struct {
+		name                         string
+		gone, siblingAtC, dropOrigin bool
+		want                         int
+	}{
+		{name: "a present worktree whose commit a sibling origin branch heads reads zero", siblingAtC: true, want: 0},
+		{name: "a present worktree whose commit no origin branch heads keeps its count", want: 1},
+		{name: "a present worktree with a failed origin listing keeps its count", siblingAtC: true, dropOrigin: true, want: 1},
+		{name: "a missing worktree whose commit a sibling origin branch heads reads zero", gone: true, siblingAtC: true, want: 0},
+		{name: "a missing worktree whose commit no origin branch heads keeps its count", gone: true, want: 1},
+		{name: "a missing worktree with a failed origin listing keeps its count", gone: true, siblingAtC: true, dropOrigin: true, want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := newWorld()
+			root := t.TempDir()
+			buildRigIn(t, w, root, map[string]string{"README.md": "# Test\n"})
+			shared := constants.RigBareRepoPath(root)
+			mainTip := w.rev(t, shared, "refs/heads/main")
+			origin := filepath.Join(t.TempDir(), "origin")
+			w.InitBare(t, origin)
+			w.SetRef(t, origin, "refs/heads/main", mainTip)
+			w.SetRef(t, origin, "refs/heads/"+recorded, mainTip)
+			rebased := w.Commit(t, origin, recorded, "the rebased fix", map[string]string{"rebased.txt": "r\n"})
+			w.AddRemote(t, shared, "origin", origin)
+			w.SetRef(t, shared, "refs/remotes/origin/"+recorded, rebased)
+			w.SetRef(t, shared, "refs/heads/"+recorded, mainTip)
+			first := w.Commit(t, shared, recorded, "the first attempt", map[string]string{"first.txt": "f\n"})
+			if tc.siblingAtC {
+				w.SetRef(t, origin, "refs/heads/"+sibling, first)
+			}
+			host := filepath.Join(root, "polecats", "toast", "gastown")
+			if !tc.gone {
+				host = filepath.Join(t.TempDir(), "work")
+				w.Clone(t, origin, host)
+				w.SetRef(t, host, "refs/heads/"+recorded, first)
+				w.switchTo(t, host, recorded)
+			}
+			if tc.dropOrigin {
+				w.RemoveRepo(t, origin)
+			}
+			o := w.opener()
+			st := sandboxSeatHostGitState(o, SandboxSeatGitState("", false, nil, "sb"), host, root, recorded)
+			if st.Source != GitStateSourceLive || st.UnpushedCommits != tc.want {
+				t.Errorf("state = %+v, want live with %d unpushed commits", st, tc.want)
+			}
+		})
+	}
+}
+
 // A gone sandbox seat's recorded branch is read from the rig's shared .repo.git,
 // the second copy of the seat's work. A rig with no .repo.git, whether it has
 // neither repo or only a legacy mayor/rig clone, cannot prove that copy is
