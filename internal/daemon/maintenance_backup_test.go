@@ -12,7 +12,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/doltbackup"
 	"github.com/steveyegge/gastown/internal/doltpause"
-	"github.com/steveyegge/gastown/internal/estop"
 )
 
 // The nightly backup runs through the same fakes as the gc (withGCFakes):
@@ -89,8 +88,8 @@ func TestScheduledMaintenanceGCRetryDoesNotRepeatBackup(t *testing.T) {
 }
 
 // A failed copy leaves no partial night, removes the marker, escalates once,
-// skips the gc and does not retry in the window. The server is never stopped:
-// the backup has no server-lifecycle call at all.
+// and skips the gc. The server is never stopped: the backup has no
+// server-lifecycle call at all.
 func TestScheduledMaintenanceBackupFailureSkipsGCAndUnpauses(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -100,13 +99,12 @@ func TestScheduledMaintenanceBackupFailureSkipsGCAndUnpauses(t *testing.T) {
 	d.patrolConfig = gcModeConfig()
 
 	requestedTick(t, d)
-	d.runScheduledMaintenance()
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc ran after a failed backup: %v", f.gcCalls)
 	}
 	if strings.Join(f.backupCalls, ",") != "gt,hq" {
-		t.Errorf("backup calls = %v, want gt,hq once (no retry in the window)", f.backupCalls)
+		t.Errorf("backup calls = %v, want gt,hq once", f.backupCalls)
 	}
 	if f.marker != nil {
 		t.Errorf("pause marker left behind after a failed backup: %+v", f.marker)
@@ -123,6 +121,28 @@ func TestScheduledMaintenanceBackupFailureSkipsGCAndUnpauses(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "no gc tonight") {
 		t.Errorf("log does not say the gc was skipped:\n%s", logs.String())
+	}
+}
+
+// TestScheduledMaintenanceRequestLogsFailedBackup: a requested cycle whose
+// night fails before any database is copied logs the "nightly backup FAILED"
+// alert and runs no gc. This is the log assertion the deleted window-start row
+// carried, moved onto the request that now starts the cycle (gt-usb54k).
+func TestScheduledMaintenanceRequestLogsFailedBackup(t *testing.T) {
+	t.Parallel()
+	d, logs := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+	d.patrolConfig = gcModeConfig()
+	d.maint.backupRoot = func() (string, error) { return "", errors.New("backup root unavailable") }
+
+	requestedTick(t, d)
+
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc ran after a failed backup: %v", f.gcCalls)
+	}
+	if !strings.Contains(logs.String(), "nightly backup FAILED") {
+		t.Errorf("failed backup not logged:\n%s", logs.String())
 	}
 }
 
@@ -479,105 +499,12 @@ func TestScheduledMaintenanceExternalServerTakesBackupThenGC(t *testing.T) {
 		t.Errorf("gc calls = %v, want gt,hq over SQL in name order", f.gcCalls)
 	}
 	if !d.lastMaintenanceRun.Equal(gcTestNow) {
-		t.Errorf("lastMaintenanceRun = %v, want the window consumed at %v", d.lastMaintenanceRun, gcTestNow)
-	}
-
-	// The next tick in the window does not run the night again.
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != 2 || len(f.gcCalls) != 2 {
-		t.Errorf("second tick: backup calls %v, gc calls %v; want neither repeated", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.Equal(gcTestNow) {
-		t.Errorf("lastMaintenanceRun = %v, want the window consumed at %v", d.lastMaintenanceRun, gcTestNow)
-	}
-}
-
-// A night whose backup is deferred by another actor's pause keeps the window
-// open: the next tick takes the backup once the pause lifts.
-func TestScheduledMaintenanceExternalServerDeferredBackupKeepsWindowOpen(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.serverDBs = []string{"hq"}
-	f.foreignPause = &doltpause.Marker{Actor: "operator", Reason: "manual restore", Until: gcTestNow.Add(time.Hour)}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = gcModeConfig()
-
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != 0 || !d.lastMaintenanceRun.IsZero() {
-		t.Fatalf("deferred tick: backup calls %v, lastMaintenanceRun %v; want no backup and the window open",
-			f.backupCalls, d.lastMaintenanceRun)
-	}
-
-	f.foreignPause = nil
-	d.runScheduledMaintenance()
-	if strings.Join(f.backupCalls, ",") != "hq" || strings.Join(f.gcCalls, ",") != "hq" {
-		t.Errorf("retry tick: backup calls %v, gc calls %v; want hq and its gc", f.backupCalls, f.gcCalls)
-	}
-
-	// The tick after folds the finished window and runs no second night.
-	d.runScheduledMaintenance()
-	if len(f.backupCalls) != 1 {
-		t.Errorf("window tick after the backup ended repeated it: %v", f.backupCalls)
-	}
-	if !d.lastMaintenanceRun.Equal(gcTestNow) {
-		t.Errorf("lastMaintenanceRun = %v, want the window consumed at %v", d.lastMaintenanceRun, gcTestNow)
-	}
-}
-
-// An external server that cannot list its databases takes no backup and does
-// not consume the window: the next tick asks again. The data dir is not read in
-// its place.
-func TestScheduledMaintenanceExternalServerListFailureKeepsWindowOpen(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.sizes = map[string]gcMeasure{"hq": {1 * mib, 0}}
-	f.serverErr = errors.New("dolt is not answering")
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = gcModeConfig()
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 || len(f.gcCalls) != 0 {
-		t.Errorf("backup calls %v, gc calls %v; want neither when the server cannot be listed", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.IsZero() {
-		t.Errorf("window consumed with no backup: lastMaintenanceRun = %v", d.lastMaintenanceRun)
-	}
-	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "listing the databases the Dolt server serves: dolt is not answering") {
-		t.Errorf("escalations = %v, want one naming the list failure", f.escalations)
-	}
-}
-
-// An external server that serves no database fails the night and escalates; the
-// window stays open and the data dir is not read in its place.
-func TestScheduledMaintenanceExternalServerWithNoDatabasesFailsAndKeepsWindowOpen(t *testing.T) {
-	t.Parallel()
-	d, logs := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.sizes = map[string]gcMeasure{"hq": {1 * mib, 0}}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = gcModeConfig()
-
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 || len(f.gcCalls) != 0 {
-		t.Errorf("backup calls %v, gc calls %v; want neither for a server with no databases", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.IsZero() {
-		t.Errorf("window consumed by a failed backup: lastMaintenanceRun = %v", d.lastMaintenanceRun)
-	}
-	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "the Dolt server serves no databases") {
-		t.Errorf("escalations = %v, want one naming the empty server", f.escalations)
-	}
-	if !strings.Contains(logs.String(), "nightly backup FAILED") {
-		t.Errorf("failed backup not logged:\n%s", logs.String())
+		t.Errorf("lastMaintenanceRun = %v, want the cycle's completion time %v", d.lastMaintenanceRun, gcTestNow)
 	}
 }
 
 // gcExternal is asked once per tick and that one answer serves every branch:
-// an in-window tick takes its backup from the server, and an out-of-window
+// a requested cycle takes its backup from the server, and an out-of-window
 // tick's catch-ups read the same answer without asking again.
 func TestScheduledMaintenanceProbesExternalServerOncePerTick(t *testing.T) {
 	t.Parallel()
@@ -604,68 +531,6 @@ func TestScheduledMaintenanceProbesExternalServerOncePerTick(t *testing.T) {
 	d.runScheduledMaintenance()
 	if probes != 1 {
 		t.Errorf("out-of-window tick probed gcExternal %d times, want 1", probes)
-	}
-}
-
-// A standby holds the window's gc, not its backup: an external server's night is
-// taken from the server's list, and the window is consumed only once it ends.
-func TestScheduledMaintenanceStandbyTakesExternalBackupWithoutGC(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.serverDBs = []string{"gt"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = gcModeConfig()
-	if err := estop.Activate(d.config.TownRoot, "test", "standby for the test"); err != nil {
-		t.Fatal(err)
-	}
-
-	d.runScheduledMaintenance()
-
-	if strings.Join(f.backupCalls, ",") != "gt" || len(f.gcCalls) != 0 {
-		t.Errorf("backup calls %v, gc calls %v; want gt from the server and no gc", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.IsZero() {
-		t.Errorf("window consumed before the backup was read back: lastMaintenanceRun = %v", d.lastMaintenanceRun)
-	}
-
-	d.runScheduledMaintenance()
-	if strings.Join(f.backupCalls, ",") != "gt" || len(f.gcCalls) != 0 {
-		t.Errorf("second tick: backup calls %v, gc calls %v; want the one backup and no gc", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.Equal(gcTestNow) {
-		t.Errorf("lastMaintenanceRun = %v, want the window consumed at %v", d.lastMaintenanceRun, gcTestNow)
-	}
-}
-
-// Tonight's night already on disk is not taken again against an external
-// server, the window is consumed without a second copy, and the gc that would
-// follow the night still runs once over SQL (gt-lc16x3).
-func TestScheduledMaintenanceExternalServerDoesNotRepeatTakenNight(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.serverDBs = []string{"hq"}
-	if err := os.MkdirAll(doltbackup.PartialDir(f.backupRoot, gcTestNow), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := doltbackup.Commit(f.backupRoot, doltbackup.Manifest{Started: gcTestNow, Finished: gcTestNow, Databases: []string{"hq"}}); err != nil {
-		t.Fatal(err)
-	}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = gcModeConfig()
-
-	d.runScheduledMaintenance()
-	d.runScheduledMaintenance()
-
-	if len(f.backupCalls) != 0 || strings.Join(f.gcCalls, ",") != "hq" {
-		t.Errorf("taken night: backup calls %v, gc calls %v; want no second copy and one gc of hq", f.backupCalls, f.gcCalls)
-	}
-	if !d.lastMaintenanceRun.Equal(gcTestNow) {
-		t.Errorf("lastMaintenanceRun = %v, want the window consumed at %v", d.lastMaintenanceRun, gcTestNow)
-	}
-	if all, err := doltbackup.List(f.backupRoot); err != nil || len(all) != 1 {
-		t.Errorf("backups = %d (err %v), want the one taken night", len(all), err)
 	}
 }
 

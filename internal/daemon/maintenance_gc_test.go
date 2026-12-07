@@ -1367,14 +1367,6 @@ func TestScheduledMaintenanceRunsGCAndMarksRun(t *testing.T) {
 	if d.maintenanceGCRunning.Load() {
 		t.Error("gc cycle still marked running after it returned")
 	}
-
-	// The completion is folded into lastMaintenanceRun, so a second tick in
-	// the same window does nothing even though old-gen grew.
-	f.sizes["hq"] = gcMeasure{900 * mib, 800 * mib}
-	d.runScheduledMaintenance()
-	if len(f.gcCalls) != 1 {
-		t.Errorf("second tick in the same window ran gc again: %v", f.gcCalls)
-	}
 }
 
 // A live daemon.json still carries the retired mode keys: they decode, change
@@ -1391,7 +1383,7 @@ func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	sm.Interval, sm.Threshold, sm.Mode, sm.GCMinBytes, sm.GCGrowthRatio = "daily", &threshold, "flatten", &minBytes, &ratio
 	d.patrolConfig = cfg
 
-	d.runScheduledMaintenance()
+	requestedTick(t, d)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("retired keys changed the schedule: gc ran on %v", f.gcCalls)
@@ -1418,23 +1410,6 @@ func TestScheduledMaintenanceDeferralRetriesNextTick(t *testing.T) {
 	requestedTick(t, d)
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("after a deferral the next tick ran gc on %q, want hq", got)
-	}
-}
-
-func TestScheduledMaintenanceFailureDoesNotRetryInWindow(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-	f.gcErr["hq"] = errors.New("boom")
-	d.patrolConfig = gcModeConfig()
-
-	d.runScheduledMaintenance()
-	d.runScheduledMaintenance()
-
-	if len(f.gcCalls) != 1 || len(f.escalations) != 1 {
-		t.Errorf("after a failure: gc calls %v, escalations %d — want one of each per window",
-			f.gcCalls, len(f.escalations))
 	}
 }
 

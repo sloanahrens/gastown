@@ -842,27 +842,39 @@ func TestDeferredWindowStreakEscalates(t *testing.T) {
 	}
 }
 
-func TestScheduledMaintenanceGCRecordsDeferralAndCompletionResets(t *testing.T) {
+// TestScheduledMaintenanceRequestResetsDeferredStreak: a requested cycle that
+// completes resets a recorded streak of deferred windows. This is the completion
+// half of the row the window-start removal deleted: the tick no longer starts
+// the cycle, so the reset is measured from the request the reconciler files.
+func TestScheduledMaintenanceRequestResetsDeferredStreak(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
 	f := withGCFakes(t, d)
-	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-	f.quietUntil = 0 // busy
+	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 500 * mib}}
 	d.patrolConfig = gcModeConfig()
 
-	d.runScheduledMaintenance()
-	st, _ := loadMaintenanceGCState(d.config.TownRoot)
-	if st.PendingDeferral == nil || len(st.PendingDeferral.Databases) != 1 || st.PendingDeferral.Databases[0].Name != "hq" {
-		t.Fatalf("deferral not recorded: %+v", st.PendingDeferral)
+	// A window closed with the gc still deferred: one closed deferral.
+	d.recordGCDeferral(gcTestNow.Add(-time.Hour), "slot held by gastown/refinery",
+		[]gcCandidate{{name: "hq", before: gcMeasure{total: 631 * mib}}})
+	d.closeDeferredGCWindow(gcTestNow)
+	st, err := loadMaintenanceGCState(d.config.TownRoot)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !st.PendingDeferral.WindowEnd.After(gcTestNow) {
-		t.Errorf("window end %v is not in the future", st.PendingDeferral.WindowEnd)
+	if st.ConsecutiveDeferredWindows != 1 {
+		t.Fatalf("streak = %d after the closed deferred window, want 1", st.ConsecutiveDeferredWindows)
 	}
 
-	f.quietUntil = -1
-	d.runScheduledMaintenance()
-	st, _ = loadMaintenanceGCState(d.config.TownRoot)
-	if st.PendingDeferral != nil || st.ConsecutiveDeferredWindows != 0 {
-		t.Errorf("completed run did not reset the streak: %+v", st)
+	requestedTick(t, d)
+
+	if got := strings.Join(f.gcCalls, ","); got != "hq" {
+		t.Fatalf("gc calls = %q for the request, want hq", got)
+	}
+	st, err = loadMaintenanceGCState(d.config.TownRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ConsecutiveDeferredWindows != 0 || st.PendingDeferral != nil || len(st.DeferralReasons) != 0 {
+		t.Errorf("a completed request did not reset the streak: %+v", st)
 	}
 }
