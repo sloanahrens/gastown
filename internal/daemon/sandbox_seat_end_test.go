@@ -130,6 +130,10 @@ func newSeatEndFakeOn(t *testing.T, town string) *seatEndFake {
 	f.host = &patrolScanHost{
 		d:                 d,
 		openRecoveryBeads: func([]string) beads.Client { return f.agentDB },
+		// A probe error sends the walk to the pod read for its OOM row, and the
+		// unit tier starts no kubectl: the fakes report a gone pod (gt-6b66ix).
+		podOOMRun:    func([]string) ([]byte, error) { return nil, nil },
+		podOOMGetenv: func(string) string { return "" },
 		// The town's usage_records store the seat's record row is filed in: the
 		// fake the agent beads come from, so a seat end writes no bd call.
 		seatUsage: seatUsageHook{store: f.agentDB},
