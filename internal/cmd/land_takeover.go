@@ -53,9 +53,10 @@ crew/<agent>/<bead> first, then pass that branch.
 
 It refuses, writing nothing, when the branch is not a crew branch, when the
 branch is not on origin, when the bead is closed, when the bead is not
-escalated (unless --force names why), and when the caller is the human's own
-identity. A forced takeover writes its reason to the bead's notes. Any read it
-cannot make fails closed.
+escalated (unless --force names why), when the bead has an unticked acceptance
+box (--force does not skip it: the landing worker would reject the bead
+anyway), and when the caller is the human's own identity. A forced takeover
+writes its reason to the bead's notes. Any read it cannot make fails closed.
 
 It never runs gt done, and it does not change the rig's landing rules.
 
@@ -251,6 +252,10 @@ func takeOverLanding(bd landTakeoverBeads, remote landTakeoverRemote, remoteName
 	case beads.StatusOpen, beads.StatusInProgress, beads.IssueStatusHooked, beads.StatusDeferred:
 	default:
 		return fmt.Errorf("refusing takeover of %s: it is %s, which a takeover cannot make landable; change its status first", req.BeadID, issue.Status)
+	}
+	if unchecked := beads.UncheckedAcceptanceText(issue); len(unchecked) > 0 {
+		return fmt.Errorf("refusing takeover of %s: acceptance boxes are unticked, and the landing worker would reject the bead:\n  %s\ntick each with gt bead tick, then run the takeover again",
+			req.BeadID, strings.Join(unchecked, "\n  "))
 	}
 	forced := !beads.HasLabel(issue, land.LabelNeedsOverseer)
 	if forced && force == "" {

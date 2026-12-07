@@ -329,6 +329,46 @@ func TestLandTakeoverRefusesANonCrewBranchWithoutWriting(t *testing.T) {
 	}
 }
 
+// TestLandTakeoverJudgesUntickedAcceptanceBoxes: an unticked box refuses the
+// takeover before the first write, naming the box, and --force does not get
+// past it because the landing worker would reject the bead anyway; a bead
+// whose boxes are all ticked is taken over.
+func TestLandTakeoverJudgesUntickedAcceptanceBoxes(t *testing.T) {
+	t.Parallel()
+	box := "- [ ] the box the seat did not tick"
+	for _, tc := range []struct {
+		name       string
+		labels     []string
+		force      string
+		acceptance string
+		wantWrites int
+	}{
+		{name: "unticked box", labels: []string{land.LabelNeedsOverseer}, acceptance: box},
+		{name: "unticked box with --force", force: takeoverReason, acceptance: box},
+		{name: "all boxes ticked", labels: []string{land.LabelNeedsOverseer}, acceptance: "- [x] the box the seat ticked", wantWrites: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			bd := newTakeoverBeads(beads.StatusOpen, tc.labels)
+			bd.Seed(beads.Issue{ID: takeoverBeadID, Title: "the work", Type: "task", Labels: tc.labels, AcceptanceCriteria: tc.acceptance})
+			req := takeoverRequestFor(func(r *takeoverRequest) { r.Force = tc.force })
+			err := takeOverLanding(bd, &fakeTakeoverRemote{tip: takeoverTip}, "origin", req, &bytes.Buffer{})
+			if tc.wantWrites > 0 {
+				if err != nil || len(bd.updates) != tc.wantWrites {
+					t.Fatalf("takeover = %v after %d writes, want success after %d", err, len(bd.updates), tc.wantWrites)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), box) || !strings.Contains(err.Error(), "gt bead tick") {
+				t.Fatalf("takeover error = %v, want a refusal naming %q and gt bead tick", err, box)
+			}
+			if len(bd.updates) != 0 {
+				t.Errorf("a refused takeover wrote %d updates, want none", len(bd.updates))
+			}
+		})
+	}
+}
+
 func TestLandTakeoverForceTakesOverAnUnescalatedBead(t *testing.T) {
 	t.Parallel()
 	bd := newTakeoverBeads(beads.StatusOpen, nil)
