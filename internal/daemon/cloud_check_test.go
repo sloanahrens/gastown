@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 )
@@ -43,7 +44,11 @@ type cloudCheckFakes struct {
 	// without reaching its report does.
 	noStatus bool
 	// err is what the next run returns.
-	err            error
+	err error
+	// source is the ledger the staleness check reads; sourceErr fails the open.
+	source         cloudledger.Source
+	sourceErr      error
+	deliverErr     error // makes the escalate and clear seams fail
 	escalations    []string
 	escalationKeys []string
 	clears         []string
@@ -57,7 +62,7 @@ type cloudCheckFakes struct {
 func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*agentconfig.CloudCheckConfig) string, stat func(string) (fs.FileInfo, error)) (*Daemon, *bytes.Buffer, *cloudCheckFakes) {
 	t.Helper()
 	townRoot := t.TempDir()
-	f := &cloudCheckFakes{now: cloudCheckNow, releasesDir: t.TempDir()}
+	f := &cloudCheckFakes{now: cloudCheckNow, releasesDir: t.TempDir(), source: fakeCloudLedgerSource{err: cloudledger.ErrNotConfigured}}
 	// The cloud source is a ledger directory the test owns, never the host's.
 	writeJSONFile(t, agentconfig.TownSettingsPath(townRoot), map[string]any{
 		"type": "town-settings", "version": 1,
@@ -101,12 +106,13 @@ func cloudCheckTestDaemon(t *testing.T, cfg *DaemonPatrolConfig, keyFile func(*a
 	d.cloudCheck.escalate = func(key, message string) error {
 		f.escalationKeys = append(f.escalationKeys, key)
 		f.escalations = append(f.escalations, message)
-		return nil
+		return f.deliverErr
 	}
 	d.cloudCheck.clear = func(key string) error {
 		f.clears = append(f.clears, key)
-		return nil
+		return f.deliverErr
 	}
+	d.cloudCheck.source = func() (cloudledger.Source, error) { return f.source, f.sourceErr }
 	return d, &buf, f
 }
 
@@ -126,6 +132,63 @@ func cloudCheckConfig(enabled bool, interval, command, keyFile string) *DaemonPa
 // test the run itself without a real key.
 func cloudCheckPresentKey() (string, func(string) (fs.FileInfo, error)) {
 	return "/keys/gcp-key", func(string) (fs.FileInfo, error) { return nil, nil }
+}
+
+// TestCloudCheckLedger: the pass reads the ledger once, whatever the run's
+// result: a stale heartbeat raises one item under cloud_check:ledger_stale, a
+// fresh one clears it, and no failure turns a stale ledger into a clear.
+func TestCloudCheckLedger(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("connection refused")
+	sourceErr := errors.New("reading town settings")
+	refused := errors.New("refused")
+	cases := []struct {
+		name       string
+		source     cloudledger.Source
+		sourceErr  error
+		runErr     error
+		deliverErr error
+		wantRaise  string // the line the item must name; "" means no item
+		wantClear  bool
+	}{
+		{"stale heartbeat raises the item", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, nil, nil, "2h0m0s old", false},
+		{"fresh heartbeat clears it", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, nil, nil, "", true},
+		{"a failing run still raises a stale ledger", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, cloudCheckExitErr(1), nil, "2h0m0s old", false},
+		{"a failing run still clears a fresh ledger", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, cloudCheckExitErr(1), nil, "", true},
+		{"an unconfigured read does neither", fakeCloudLedgerSource{err: cloudledger.ErrNotConfigured}, nil, nil, nil, "", false},
+		{"a failed source raises the item", nil, sourceErr, nil, nil, sourceErr.Error(), false},
+		{"a failed read raises the item", fakeCloudLedgerSource{err: readErr}, nil, nil, nil, readErr.Error(), false},
+		{"a failed escalate is logged", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-2 * time.Hour)}, nil, nil, refused, "2h0m0s old", false},
+		{"a failed clear is logged", fakeCloudLedgerSource{heartbeat: cloudCheckNow.Add(-10 * time.Minute)}, nil, nil, refused, "", true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			key, stat := cloudCheckPresentKey()
+			d, logs, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			f.source, f.sourceErr, f.err = tt.source, tt.sourceErr, tt.runErr
+			f.deliverErr = tt.deliverErr
+			d.runCloudCheckPatrol()
+
+			var raised []string
+			for i, k := range f.escalationKeys {
+				if k == cloudCheckLedgerAlertKey {
+					raised = append(raised, f.escalations[i])
+				}
+			}
+			if (len(raised) != 0) != (tt.wantRaise != "") ||
+				(tt.wantRaise != "" && (len(raised) != 1 || !strings.Contains(raised[0], tt.wantRaise))) {
+				t.Errorf("ledger escalations = %q, want one naming %q (none when empty)", raised, tt.wantRaise)
+			}
+			if clear := slices.Contains(f.clears, cloudCheckLedgerAlertKey); clear != tt.wantClear {
+				t.Errorf("cleared the ledger item = %v, want %v; clears = %q", clear, tt.wantClear, f.clears)
+			}
+			if tt.deliverErr != nil && !strings.Contains(logs.String(), cloudCheckLedgerAlertKey) {
+				t.Errorf("log = %q, want the failed delivery named", logs.String())
+			}
+		})
+	}
 }
 
 // TestCloudCheckRunsEachTickWithTheKeyAndRewritesTheStatus: two ticks run the
