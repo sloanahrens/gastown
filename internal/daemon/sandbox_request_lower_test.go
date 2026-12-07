@@ -19,7 +19,7 @@ func TestSandboxRequestLowerPatch(t *testing.T) {
 	if err := newSandboxLowerDaemon(cli).lowerSandboxCPURequest(context.Background(), kubeconfig, pod); err != nil {
 		t.Fatalf("lowerSandboxCPURequest: %v", err)
 	}
-	const body = `{"spec":{"containers":[{"name":"agent","resources":{"requests":{"cpu":"10m"}}}]}}`
+	const body = `{"spec":{"containers":[{"name":"agent","resources":{"requests":{"cpu":"10m","memory":"64Mi"}}}]}}`
 	want := []string{"--kubeconfig", kubeconfig, "--context", diskMaintSandboxContext, "patch", "pod", pod, "--namespace", "openshell", "--subresource", "resize", "--type", "strategic", "-p", body}
 	calls := cli.recorded()
 	if len(calls) != 1 {
