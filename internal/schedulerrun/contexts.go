@@ -1,6 +1,7 @@
 package schedulerrun
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -160,6 +161,7 @@ func ListAllSlingContexts(townRoot string) ([]*beads.Issue, error) {
 // the open sling contexts. It answers with none without opening a store while a
 // full scan found none, no context has been created since that scan started,
 // and the scan started less than beads.SlingContextScanMaxAge ago (gt-66e5d).
+// It reads partially (gt-xhurru): failed stores are named and only an all-store failure is an error.
 //
 // The read is a literal here rather than a call to scanAllSlingContextRecords
 // so this function is the heartbeat's one read of the stores, with the skip in
@@ -168,15 +170,45 @@ func ListAllSlingContexts(townRoot string) ([]*beads.Issue, error) {
 // a read to the nearest function outside internal/beads, and
 // censusCallerBudgets keys the heartbeat's row to this name (gt-gojo0), so
 // routing the read through a helper would re-key the row.
-func listAllSlingContextRecords(townRoot string) ([]contextRecord, error) {
-	scan := func(townRoot string) ([]contextRecord, error) {
-		recs, err := beads.ListOpenSlingContextRecords(townRoot)
-		if err != nil {
-			return nil, err
+func listAllSlingContextRecords(townRoot string, w io.Writer) ([]contextRecord, []string, error) {
+	recs, errs := beads.ListOpenSlingContextRecordsPartial(townRoot)
+	return listAllSlingContextRecordsScan(townRoot, contextRecordsFrom(recs), errs, w)
+}
+
+// contextPartialScan reads the sling contexts of the stores that answered, one
+// error per store that did not.
+type contextPartialScan func(townRoot string) ([]contextRecord, []error)
+
+// listAllSlingContextRecordsScan is the heartbeat's read of records beside errs.
+func listAllSlingContextRecordsScan(townRoot string, records []contextRecord, errs []error, w io.Writer) ([]contextRecord, []string, error) {
+	var skipped []string
+	full := func(string) ([]contextRecord, error) {
+		if len(errs) == 0 {
+			return records, nil
 		}
-		return contextRecordsFrom(recs), nil
+		dirs, dirErr := beads.SlingContextSearchDirs(townRoot)
+		stores := make(map[string]bool, len(dirs))
+		for _, dir := range dirs {
+			stores[beads.ResolveBeadsDir(dir)] = true
+		}
+		// Only every store failing fails the read; answering stores with no
+		// context still dispatch from their peers.
+		if dirErr != nil || len(errs) >= len(stores) {
+			return nil, errors.Join(errs...)
+		}
+		skipped = make([]string, len(errs))
+		for i, storeErr := range errs {
+			warnf(w, "%s Warning: skipping unreadable sling-context store: %v\n", style.Dim.Render("⚠"), storeErr)
+			skipped[i] = storeErr.Error()
+		}
+		return records, nil
 	}
-	return listAllSlingContextRecordsWith(townRoot, time.Now, scan, nil, nil)
+	record := func(townRoot string, started time.Time, found bool) error {
+		// A skipped store may hold the only context: never record the scan as empty.
+		return beads.RecordSlingContextScan(townRoot, started, found || len(skipped) > 0)
+	}
+	kept, err := listAllSlingContextRecordsWith(townRoot, time.Now, full, record, w)
+	return kept, skipped, err
 }
 
 // listAllSlingContextRecordsWith is listAllSlingContextRecords reading through
@@ -255,16 +287,22 @@ type contextCloser func(rec contextRecord, reason string) error
 // steps cannot each read the town again.
 type contextStore struct {
 	scan    contextScan
+	partial contextPartialScan
 	status  workBeadInfoFetch
 	close   contextCloser
 	blocked blockedWorkQuery
 }
 
-func (s contextStore) readAll(townRoot string) ([]contextRecord, error) {
-	if s.scan != nil {
-		return s.scan(townRoot)
+func (s contextStore) readAll(townRoot string, w io.Writer) ([]contextRecord, []string, error) {
+	if s.partial != nil {
+		records, errs := s.partial(townRoot)
+		return listAllSlingContextRecordsScan(townRoot, records, errs, w)
 	}
-	return listAllSlingContextRecords(townRoot)
+	if s.scan != nil {
+		recs, err := s.scan(townRoot)
+		return recs, nil, err
+	}
+	return listAllSlingContextRecords(townRoot, w)
 }
 
 // readAllFresh reads every database without the heartbeat's skip. The operator
@@ -310,17 +348,24 @@ func (s contextStore) blockedQuery() blockedWorkQuery {
 // this read is not seen until the next cycle, and a context this cycle's
 // cleanup closed is gone from every step after it.
 func cycleContexts(townRoot string, cleanup bool, store contextStore, w io.Writer) ([]assessment, error) {
-	contexts, err := store.readAll(townRoot)
+	assessments, _, err := cycleContextsReporting(townRoot, cleanup, store, w)
+	return assessments, err
+}
+
+// cycleContextsReporting is cycleContexts also returning the unreachable stores.
+func cycleContextsReporting(townRoot string, cleanup bool, store contextStore, w io.Writer) ([]assessment, []string, error) {
+	contexts, skipped, err := store.readAll(townRoot, w)
 	if err != nil {
 		if cleanup {
-			return nil, fmt.Errorf("cleaning stale scheduler contexts: %w", err)
+			return nil, skipped, fmt.Errorf("cleaning stale scheduler contexts: %w", err)
 		}
-		return nil, err
+		return nil, skipped, err
 	}
 	if cleanup {
 		contexts = closeStaleContexts(townRoot, contexts, store, w)
 	}
-	return assessScheduledContexts(townRoot, contexts, store, w)
+	assessments, blockedErr := assessScheduledContexts(townRoot, contexts, store, w)
+	return assessments, skipped, blockedErr
 }
 
 // closeStaleContexts closes the invalid, circuit-broken and stale contexts of
