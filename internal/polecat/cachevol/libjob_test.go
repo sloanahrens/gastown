@@ -68,6 +68,8 @@ func TestBuildLibraryJobRefusesEachField(t *testing.T) {
 		{"a module outside gt.local", func(in *LibraryJobInput) { in.Modules = []string{"github.com/x/y"} }, `the library Job module "github.com/x/y"`},
 		{"a module with whitespace", func(in *LibraryJobInput) { in.Modules = []string{"gt.local/devops x"} }, `the library Job module "gt.local/devops x"`},
 		{"a module with @", func(in *LibraryJobInput) { in.Modules = []string{"gt.local/devops@v1.2.0"} }, `the library Job module "gt.local/devops@v1.2.0"`},
+		{"a module that climbs out of gt.local", func(in *LibraryJobInput) { in.Modules = []string{"gt.local/../x"} }, `the library Job module "gt.local/../x"`},
+		{"a module with a doubled slash", func(in *LibraryJobInput) { in.Modules = []string{"gt.local//x"} }, `the library Job module "gt.local//x"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
