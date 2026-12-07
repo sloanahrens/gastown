@@ -1,6 +1,12 @@
 package polecat
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+
+	"github.com/steveyegge/gastown/internal/agentpause"
+	"github.com/steveyegge/gastown/internal/constants"
+)
 
 // ErrPolecatNeedsRecovery marks an idle-looking polecat that must not be reset
 // or advertised as reusable until its preserved work is recovered or submitted.
@@ -11,6 +17,30 @@ var ErrPolecatNeedsRecovery = errors.New("polecat needs recovery before reuse")
 // ErrPolecatNeedsRecovery, so callers that only care "allocate elsewhere"
 // keep working while a named sling can tell the operator to resume the park.
 var ErrPolecatParked = errors.New("polecat is parked")
+
+// ReserveForNuke parks name under the polecat lock so no sling claims it during a nuke (gt-4j4wj6).
+// A non-empty refuse() reason errors and changes nothing; a missing or parked seat gets a no-op release.
+func (m *Manager) ReserveForNuke(name string, refuse func() string) (release func() error, err error) {
+	fl, err := m.lockPolecat(name)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = fl.Unlock() }()
+	if _, parked := m.parkedReuseBlocker(name); !m.exists(name) || parked {
+		return func() error { return nil }, nil
+	}
+	if refuse != nil {
+		if reason := refuse(); reason != "" {
+			return nil, fmt.Errorf("polecat %s not reserved for nuke: %s", name, reason)
+		}
+	}
+	if err = agentpause.Pause(m.townRoot, m.rig.Name, constants.RolePolecat, name, "being nuked", "polecat-nuke", ""); err != nil {
+		return nil, fmt.Errorf("parking polecat %s for nuke: %w", name, err)
+	}
+	return func() error {
+		return agentpause.Resume(m.townRoot, m.rig.Name, constants.RolePolecat, name)
+	}, nil
+}
 
 // SlotReuseInput is the shared input for deciding whether a polecat slot can be
 // advertised as open and destructively reused for new work. It carries raw
