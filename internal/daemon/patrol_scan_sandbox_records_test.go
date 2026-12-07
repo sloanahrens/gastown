@@ -27,6 +27,29 @@ import (
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
 
+// podOOMFake is the pod read a probe error makes, as a seam (gt-nel7b4).
+type podOOMFake struct {
+	argvs [][]string
+	out   []byte
+	err   error
+}
+
+func (f *podOOMFake) run(argv []string) ([]byte, error) {
+	f.argvs = append(f.argvs, argv)
+	return f.out, f.err
+}
+
+// installPodOOM points h's pod read at a counting fake that finds no pod (gt-nel7b4).
+func installPodOOM(h *patrolScanHost) *podOOMFake {
+	f := &podOOMFake{}
+	h.podOOMRun = f.run
+	h.podOOMGetenv = func(string) string { return "" }
+	return f
+}
+
+// podOOMJSON is a pod whose agent was OOM-killed: the read that writes a row.
+const podOOMJSON = `{"spec":{"containers":[{"name":"agent","resources":{"limits":{"memory":"4Gi"}}}]},"status":{"containerStatuses":[{"name":"agent","state":{"terminated":{"reason":"OOMKilled","finishedAt":"2026-12-07T10:00:00Z"}}}]}}`
+
 // recordReap is one reap scenario: a town with one registry record, a fake tmux
 // and a scripted gateway.
 type recordReap struct {
@@ -41,6 +64,7 @@ type recordReap struct {
 	copyErr      error                   // the outbox copy's failure, read on each call: a test may change it between passes
 	logs         strings.Builder
 	agents       *beadsfake.Fake // the town's bead store: the seat's agent bead and the seat's own bead
+	pod          *podOOMFake     // the pod reads a probe error makes
 }
 
 // recordReapResult is the seat's result.json as the outbox copy writes it: a done
@@ -144,7 +168,7 @@ func newRecordReap(t *testing.T, o recordReapOpts) *recordReap {
 			r.markerAsked = append(r.markerAsked, gateway+"|"+name)
 			return o.marker, o.markerErr
 		}, noSandboxDeleterLinked: o.noDeleter}
-	fakePodReadOn(r.host)
+	r.pod = installPodOOM(r.host)
 	// The outbox copy never reaches a real gateway: the seam writes a result
 	// file into the copy directory, as the real copy does for a seat that wrote
 	// one, and records the order against the deleter.
@@ -1072,8 +1096,7 @@ func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 		},
 		sandboxRecordBudget: 10,
 	}
-	fakePodReadOn(h)
-
+	installPodOOM(h)
 	h.patrolScanSandboxRecords()
 
 	if gatewayAsked != 0 || removeCalls != 0 {
@@ -1087,27 +1110,125 @@ func TestPatrolScanSandboxRecordsKeepsEverythingWhenTmuxErrors(t *testing.T) {
 	}
 }
 
+// A probe error reads the record's pod, young or old, and a kill that comes back
+// writes its row; a probe that answers reads none, so the walk reads it before
+// it decides (gt-nel7b4).
+func TestPatrolScanSandboxRecordsReadsThePodOnlyWhenTheProbeErrors(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		age       time.Duration
+		live      bool
+		probeErr  bool
+		out       []byte
+		wantReads int
+		wantRows  int
+	}{
+		{"young_probe_error", time.Minute, false, true, nil, 1, 0},
+		{"old_probe_error", time.Hour, false, true, nil, 1, 0},
+		{"probe_error_writes_a_row", time.Hour, false, true, []byte(podOOMJSON), 1, 1},
+		{"live_probe_answers", time.Hour, true, false, nil, 0, 0},
+		{"dead_probe_answers", time.Hour, false, false, nil, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: tt.age, gateway: "gw1", exists: true, liveTmux: tt.live})
+			if tt.probeErr {
+				r.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
+			}
+			r.pod.out = tt.out
+
+			r.host.patrolScanSandboxRecords()
+			if got := len(r.pod.argvs); got != tt.wantReads {
+				t.Errorf("pod reads = %d, want %d", got, tt.wantReads)
+			}
+			rows, err := os.ReadFile(filepath.Join(r.town, ".runtime", "metrics", "resources", "bead-peaks.jsonl"))
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("reading the peaks file: %v", err)
+			}
+			if got := strings.Count(string(rows), "\n"); got != tt.wantRows {
+				t.Errorf("peak rows = %d, want %d", got, tt.wantRows)
+			}
+		})
+	}
+}
+
+// Five records whose probe errors share one host's allowance: young and old
+// spend it alike, so the walk reads three pods and leaves the other two unread
+// (gt-nel7b4).
+func TestPatrolScanSandboxRecordsBoundsThePodReadsPerWalk(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	clk := newFixedClock()
+	// The walk reads in name order: gt-a and gt-b are young, gt-c to gt-e old.
+	for i, name := range []string{"gt-a", "gt-b", "gt-c", "gt-d", "gt-e"} {
+		age := time.Hour
+		if i < 2 {
+			age = time.Minute
+		}
+		rec := session.SandboxRecord{Session: name, CreatedAt: clk.Now().Add(-age)}
+		if err := session.WriteSandboxRecord(town, rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tm := newFakeTmux(clk)
+	tm.hasErr = errors.New("tmux: no server")
+	pod := &podOOMFake{}
+	h := &patrolScanHost{
+		d:            &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), tmux: tm, clock: clk},
+		podOOMRun:    pod.run,
+		podOOMGetenv: func(string) string { return "" },
+		sandboxStatus: func(string, string) (sandbox.Status, error) {
+			// Not Stopped: each errored record is kept after the pod read.
+			return sandbox.Status{Phase: "Running"}, nil
+		},
+	}
+
+	h.patrolScanSandboxRecords()
+
+	if got := len(pod.argvs); got != podOOMReadsPerHost {
+		t.Fatalf("pod reads = %d, want %d for five probe-error records in one walk", got, podOOMReadsPerHost)
+	}
+}
+
 // A Stopped sandbox whose session probe errors is ended on its gateway phase,
 // not kept for ever: the probe error is the same tmux error the record walk
 // meets on every Stopped sandbox, so the walk reaches the Stopped end, which
 // deletes the landed seat's sandbox and removes the record (gt-94q4eh).
 func TestPatrolScanSandboxRecordsEndsAStoppedSeatOnProbeError(t *testing.T) {
 	t.Parallel()
-	p := newStoppedSeatPatrol(t, true)
-	p.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
-	var logs strings.Builder
-	p.host.d.logger = log.New(&logs, "", 0)
-
-	p.host.patrolScanSandboxRecords()
-
-	if want := []string{session.PolecatSessionName(session.DefaultPrefix, endPolecat)}; !reflect.DeepEqual(p.deleted, want) {
-		t.Fatalf("sandboxes deleted = %v, want %v", p.deleted, want)
+	tests := []struct {
+		name   string
+		podErr error // the pod read's answer: a failing read changes nothing (gt-nel7b4)
+	}{
+		{"pod_read_answers", nil},
+		{"pod_read_fails", errors.New("kubectl: connection refused")},
 	}
-	if p.recorded() {
-		t.Error("the registry record survived the deleted sandbox")
-	}
-	if got := logs.String(); !strings.Contains(got, "warning") || !strings.Contains(got, "Stopped") {
-		t.Errorf("log %q does not warn about the Stopped sandbox", got)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := newStoppedSeatPatrol(t, true)
+			p.host.d.tmux.(*fakeTmux).hasErr = errors.New("tmux: server timed out")
+			pod := &podOOMFake{err: tt.podErr}
+			p.host.podOOMRun = pod.run
+			var logs strings.Builder
+			p.host.d.logger = log.New(&logs, "", 0)
+			p.host.patrolScanSandboxRecords()
+
+			if len(pod.argvs) != 1 {
+				t.Errorf("pod reads = %d, want 1: the probe error reads the pod", len(pod.argvs))
+			}
+			if want := []string{session.PolecatSessionName(session.DefaultPrefix, endPolecat)}; !reflect.DeepEqual(p.deleted, want) {
+				t.Fatalf("sandboxes deleted = %v, want %v", p.deleted, want)
+			}
+			if p.recorded() {
+				t.Error("the registry record survived the deleted sandbox")
+			}
+			if got := logs.String(); !strings.Contains(got, "warning") || !strings.Contains(got, "Stopped") {
+				t.Errorf("log %q does not warn about the Stopped sandbox", got)
+			}
+		})
 	}
 }
 

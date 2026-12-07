@@ -160,6 +160,13 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		// (gt-94q4eh).
 		live, err := h.sandboxSeatSessionLive(name)
 		if err != nil {
+			// A probe error may be an OOM-killed pod: read it before the walk
+			// decides, while the tick's pod-read allowance is left. The call
+			// changes nothing the walk does next: the same records are skipped,
+			// ended and kept, whether or not a row is written (gt-nel7b4).
+			if h.allowPodOOMRead() {
+				h.recordPodOOM(name, rec)
+			}
 			if young {
 				continue // a young record with a probe error is skipped, Stopped or not
 			}
