@@ -1798,7 +1798,9 @@ func TestSpecDispatchLiveLineNamesInheritance(t *testing.T) {
 			}
 		}
 	}
-	newTown := func() *fakeSpecTown { return newFakeSpecTown(cleanSpec("gt-blocker", 2, "2026-09-01T00:00:00Z"), cleanSpec("gt-plain", 2, "2026-09-02T00:00:00Z")) }
+	newTown := func() *fakeSpecTown {
+		return newFakeSpecTown(cleanSpec("gt-blocker", 2, "2026-09-01T00:00:00Z"), cleanSpec("gt-plain", 2, "2026-09-02T00:00:00Z"))
+	}
 
 	t.Run("the foreground slung line", func(t *testing.T) {
 		t.Parallel()
