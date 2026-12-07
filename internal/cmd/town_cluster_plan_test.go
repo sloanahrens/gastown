@@ -1524,6 +1524,9 @@ func TestClusterShapePlanStaticGetsOnce(t *testing.T) {
 
 // planLiveAnswer is the live Deployment kubectl prints, with revision annotated
 // and resourceVersion set to rv-<revision>, which planWantResourceVersion expects.
+// Its pod template spec is an empty object, so the plan can read the live images'
+// shape and keeps none; a row that needs a live image to keep answers from the
+// rendered file instead (planKubectlRendered).
 func planLiveAnswer(t *testing.T, resource, revision string) string {
 	t.Helper()
 	name := strings.TrimPrefix(resource, "deployment/")
@@ -1531,7 +1534,7 @@ func planLiveAnswer(t *testing.T, resource, revision string) string {
 		"name":            name,
 		"resourceVersion": "rv-" + revision,
 		"annotations":     map[string]string{"deployment.kubernetes.io/revision": revision},
-	}})
+	}, "spec": map[string]any{"template": map[string]any{"spec": map[string]any{}}}})
 	if err != nil {
 		t.Fatalf("encoding the live answer: %v", err)
 	}
@@ -3010,6 +3013,93 @@ func TestClusterShapePlanRefuseImageOnly(t *testing.T) {
 		}
 		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); statErr != nil {
 			t.Fatalf("the plan wrote no plan.json: %v", statErr)
+		}
+	})
+}
+
+// TestClusterShapePlanPlansLiveImages: a plan holding a second difference keeps the
+// live image the daemon Deployment runs, in the file it lists and plan.json's digest,
+// and prints the kept line before the differences; an image-only plan is refused
+// before any file is rewritten, and a failed kept-image write writes no plan.json.
+func TestClusterShapePlanPlansLiveImages(t *testing.T) {
+	t.Parallel()
+	rollAndDiffer := func(t *testing.T, doc map[string]any) {
+		planRollLiveImage(t, doc)
+		planChangeLiveEnv(t, doc)
+	}
+	t.Run("a kept image with a second difference", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), &bytes.Buffer{}
+		kube := planKubectlRendered(t, dir, planStaticLive(t), rollAndDiffer)
+		if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+			t.Fatalf("running the plan: %v", err)
+		}
+		rec, _ := readPlanRecord(t, dir)
+		kept := fmt.Sprintf(planKeptImageFormat, k8sdaemon.DefaultNamespace, k8sdaemon.Name, "containers/"+k8sdaemon.Name, planOldImageDigest)
+		for i, f := range planListedFiles(t, dir) {
+			if planWantDeployment(t, f) != "deployment/"+k8sdaemon.Name {
+				continue
+			}
+			sum := sha256.Sum256(f.Data)
+			if !bytes.Contains(f.Data, []byte(planOldImageDigest)) || rec.Files[i].SHA256 != hex.EncodeToString(sum[:]) {
+				t.Errorf("plan.json's %s digest %q does not carry the live image %s", f.Name, rec.Files[i].SHA256, planOldImageDigest)
+			}
+			if at := strings.Index(out.String(), kept); at < 0 || at > strings.Index(out.String(), "deployment/"+k8sdaemon.Name+": ") {
+				t.Errorf("the plan printed %q, want the kept line %q before the differences", out.String(), kept)
+			}
+			return
+		}
+		t.Fatalf("plan.json lists no daemon Deployment, so no kept image was planned")
+	})
+	t.Run("an image-only plan is still refused", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), &bytes.Buffer{}
+		kube := planKubectlRendered(t, dir, planStaticLive(t), planRollLiveImage)
+		err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+		if err == nil || !strings.Contains(err.Error(), "gt-update Job") || out.Len() != 0 {
+			t.Fatalf("runTownClusterPlan = %v, printing %q; want the image-roll refusal and no output", err, out.String())
+		}
+		for _, f := range planWrittenFiles(t, dir) {
+			if planWantDeployment(t, f) == "deployment/"+k8sdaemon.Name && bytes.Contains(f.Data, []byte(planOldImageDigest)) {
+				t.Errorf("the refused plan rewrote %s with the live image", f.Name)
+			}
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
+		}
+	})
+	t.Run("an unreadable live image refuses", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), &bytes.Buffer{}
+		kube := planKubectlRendered(t, dir, planStaticLive(t), func(t *testing.T, doc map[string]any) {
+			planObjectField(t, planObjectField(t, planObjectField(t, doc, "spec"), "template"), "spec")["containers"] = "unreadable"
+		})
+		err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+		if err == nil || !strings.Contains(err.Error(), "cannot keep the images") || out.Len() != 0 {
+			t.Fatalf("runTownClusterPlan = %v, printing %q; want the unreadable live image refused", err, out.String())
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
+		}
+	})
+	t.Run("a failed kept-image write writes no plan.json", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), &bytes.Buffer{}
+		d := clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard)
+		write := d.writeFile
+		d.writeFile = func(path string, data []byte) error {
+			if bytes.Contains(data, []byte(planOldImageDigest)) {
+				return errors.New("disk full")
+			}
+			return write(path, data)
+		}
+		kube := planKubectlRendered(t, dir, planStaticLive(t), rollAndDiffer)
+		err := runTownClusterPlan(context.Background(), d, kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+		if err == nil || !strings.Contains(err.Error(), "disk full") || out.Len() != 0 {
+			t.Fatalf("runTownClusterPlan = %v, printing %q; want the failed kept-image write and no output", err, out.String())
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
 		}
 	})
 }
