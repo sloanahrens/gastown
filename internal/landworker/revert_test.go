@@ -187,8 +187,8 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		// gate-vs-load declares no triggers, so it runs on scripts/ and the
 		// Makefile and not on the Go tree.
 		gateVsLoad = "scripts/gate-vs-load_test.sh"
-		// post-land-shell declares internal/, so it runs on the Go tree.
-		postLandShell = "scripts/post-land-shell_test.sh"
+		// pre-push declares internal/, so it runs on the Go tree.
+		prePush = ".githooks/pre-push_test.sh"
 	)
 	for _, tc := range []struct {
 		name       string
@@ -197,7 +197,7 @@ func TestRedMainBlamesAFailingScriptByItsOwnTriggers(t *testing.T) {
 		wantRevert bool
 	}{
 		{name: "a Go change and a script that runs on no Go path", changed: []string{"internal/a/a.go"}, script: gateVsLoad},
-		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: postLandShell, wantRevert: true},
+		{name: "a Go change and a script that runs on internal/", changed: []string{"internal/a/a.go"}, script: prePush, wantRevert: true},
 		{name: "the file a trigger names", changed: []string{"Makefile"}, script: gateVsLoad, wantRevert: true},
 		{name: "a file a file trigger only shares a prefix with", changed: []string{"Makefile.bak"}, script: gateVsLoad},
 	} {
@@ -270,7 +270,7 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 		{
 			name:       "one of the scripts runs on the changed path",
 			changed:    []string{"internal/a/a.go"},
-			scripts:    []string{"scripts/gate-vs-load_test.sh", "scripts/post-land-shell_test.sh"},
+			scripts:    []string{"scripts/gate-vs-load_test.sh", ".githooks/pre-push_test.sh"},
 			wantRevert: true,
 		},
 		{
@@ -282,8 +282,8 @@ func TestRedMainBlamesSeveralFailingScriptsByAnyOfTheirInputs(t *testing.T) {
 		{
 			name:    "no script runs on the changed path",
 			changed: []string{"tracker/api/actor.go"},
-			scripts: []string{"scripts/gate-vs-load_test.sh", "scripts/post-land-shell_test.sh"},
-			wantStatus: "no revert: scripts/gate-vs-load_test.sh, scripts/post-land-shell_test.sh: " +
+			scripts: []string{"scripts/gate-vs-load_test.sh", ".githooks/pre-push_test.sh"},
+			wantStatus: "no revert: scripts/gate-vs-load_test.sh, .githooks/pre-push_test.sh: " +
 				"the landing changed no input of the failing scripts (tracker/api/actor.go)",
 		},
 		{

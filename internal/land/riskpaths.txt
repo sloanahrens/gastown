@@ -40,7 +40,6 @@ internal/binaryinstall/**
 cmd/install-binary/**
 internal/uninstallgt/**
 cmd/uninstall-gt/**
-scripts/post-land-shell.sh
 cmd/tier-sweep/**
 internal/tiersweep/**
 internal/shelltier/**

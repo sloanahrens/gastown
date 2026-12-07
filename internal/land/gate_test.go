@@ -811,15 +811,14 @@ func TestShellTierInputsCoverTheManifestTriggers(t *testing.T) {
 	}
 }
 
-// TestShellTierInputsCoverTodaysRule: every path family the rule this
-// replaces covered still matches, so building the rule from the manifest
-// cannot narrow the revert's blame rule (gt-u560q.9).
+// TestShellTierInputsCoverTodaysRule: every path family a shell test can still
+// move matches, so a landing that could have moved one is never called
+// innocent (gt-u560q.9).
 func TestShellTierInputsCoverTodaysRule(t *testing.T) {
 	t.Parallel()
 	re := regexp.MustCompile(ShellTierInputs())
 	for _, path := range []string{
 		"scripts/test-makefile.sh",
-		"plugins/town-metrics/plugin.md",
 		".githooks/pre-push",
 		"Makefile",
 		"internal/shelltier/manifest.go",
@@ -871,17 +870,16 @@ func TestShellTierInputsAreTheUnionWhenItCoversTheMachinery(t *testing.T) {
 	}
 }
 
-// TestTheManifestUnionCoversTheTierMachinery: the entries' triggers reach the
-// tier's own machinery (today through the GoTriggers one entry contributes), so
-// ShellTierInputs adds no fallback and the rule stays the union (gt-u560q.9).
-func TestTheManifestUnionCoversTheTierMachinery(t *testing.T) {
+// TestShellTierInputsNameTheTierMachineryToday: the real manifest's rule names
+// every tier machinery path, whether an entry declares it or the fallback adds
+// it (gt-u560q.9).
+func TestShellTierInputsNameTheTierMachineryToday(t *testing.T) {
 	t.Parallel()
-	var union []string
-	for _, e := range shelltier.Manifest() {
-		union = append(union, e.TriggersOrDefault()...)
-	}
-	if !shellTierCovers(union, shellTierMachinery) {
-		t.Fatalf("the manifest union %v does not cover the tier machinery %v, so the rule would add paths the union lacks", union, shellTierMachinery)
+	re := regexp.MustCompile(ShellTierInputs())
+	for _, machinery := range shellTierMachinery {
+		if !re.MatchString(machinery) {
+			t.Errorf("ShellTierInputs() = %q does not match the tier machinery %q", ShellTierInputs(), machinery)
+		}
 	}
 }
 
