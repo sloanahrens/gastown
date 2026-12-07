@@ -4478,6 +4478,11 @@ func (t *Tmux) GetSessionInfo(name string) (*SessionInfo, error) {
 // GetSessionCreatedTime returns the creation time of a tmux session.
 // Uses #{session_created} (Unix timestamp) from tmux list-sessions.
 func (t *Tmux) GetSessionCreatedTime(name string) (time.Time, error) {
+	// The filter names the session only, so the router cannot pick the server
+	// from it: ask which server owns name and read the time there.
+	if rt := t.routeFor(name); rt != nil {
+		return rt.GetSessionCreatedTime(name)
+	}
 	out, err := t.run("list-sessions", "-F", "#{session_created}", "-f", fmt.Sprintf("#{==:#{session_name},%s}", name))
 	if err != nil {
 		return time.Time{}, err
