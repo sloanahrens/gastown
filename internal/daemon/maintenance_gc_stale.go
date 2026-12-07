@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -90,10 +91,15 @@ func (d *Daemon) settleStaleMaintenanceGC(now time.Time) {
 	// that would record it is the one that could not be read.
 	d.clearStaleGCStateUnreadable("the maintenance state file reads again")
 
-	databases, err := d.maintenance().gcDatabases(d.maintenanceDataDir())
-	if err != nil || len(databases) == 0 {
-		// The same discovery the gc cycle makes, and it logs its own failure.
+	// The list the gc cycle makes, so an external server's comes from the server.
+	external, _ := d.maintenance().gcExternal(d)
+	databases, err := d.backupDatabases(external)
+	if err == nil && len(databases) == 0 {
+		err = errors.New("found no databases")
+	}
+	if err != nil {
 		// No names means no database to judge and no stale key to clear.
+		d.logger.Printf("scheduled_maintenance: stale-gc check cannot list databases: %v", err)
 		return
 	}
 	stale, current := staleMaintenanceGCs(now, databases, st)

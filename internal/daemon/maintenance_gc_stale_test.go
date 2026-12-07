@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,7 @@ func staleGCTestDaemon(t *testing.T, town string) (*Daemon, *notifyfake.Recorder
 	rec := notifyfake.New()
 	d := &Daemon{logger: discardLogger, config: &Config{TownRoot: town}, notifier: rec}
 	d.maint.dispatch = func(fn func()) { fn() }
+	d.maint.gcExternal = func(*Daemon) (bool, string) { return false, "" }
 	return d, rec
 }
 
@@ -444,5 +446,63 @@ func TestCheckStaleMaintenanceGCRetriesAFailedRaiseOnALaterTick(t *testing.T) {
 	d.checkStaleMaintenanceGC(gcTestNow)
 	if got := len(rec.Escalations()) - before; got != 1 {
 		t.Errorf("an open alert was raised again: %d raises since the retry", got)
+	}
+}
+
+// On an external server the stale check lists the databases from the server.
+func TestCheckStaleMaintenanceGCExternalServer(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	d, rec := staleGCTestDaemon(t, town)
+	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+	d.maint.gcDatabases = func(string) ([]string, error) { return nil, errors.New("no data dir") }
+	d.maint.serverDatabases = func(*Daemon) ([]string, error) { return []string{"gt", "hq"}, nil }
+	recordRun(t, d, "gt", 11, 100*mib)
+	recordRun(t, d, "hq", 1, 100*mib)
+
+	d.checkStaleMaintenanceGC(gcTestNow)
+
+	if esc := rec.Escalations(); len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStaleAlertKey("gt") {
+		t.Fatalf("escalations = %+v, want one for the stale gt alone", esc)
+	}
+}
+
+// A list that fails or comes back empty raises and clears nothing, so an open
+// key stays open, and the tick logs one line.
+func TestCheckStaleMaintenanceGCUnlistableDatabases(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		list func(*Daemon) ([]string, error)
+		want string
+	}{
+		{"a failed list", func(*Daemon) ([]string, error) { return nil, errors.New("dolt is unreachable") }, "dolt is unreachable"},
+		{"an empty list", func(*Daemon) ([]string, error) { return nil, nil }, "found no databases"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			d, rec := staleGCTestDaemon(t, town)
+			d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+			d.maint.serverDatabases = func(*Daemon) ([]string, error) { return []string{"gt"}, nil }
+			var logs strings.Builder
+			d.logger = log.New(&logs, "", 0)
+			recordRun(t, d, "gt", 11, 100*mib)
+			d.checkStaleMaintenanceGC(gcTestNow) // raises gt's key
+
+			d.maint.serverDatabases = tc.list
+			d.checkStaleMaintenanceGC(gcTestNow)
+
+			if esc, clr := len(rec.Escalations()), len(rec.Clears()); esc != 1 || clr != 0 {
+				t.Errorf("escalations = %d, clears = %d on the unlistable tick, want 1 and 0", esc, clr)
+			}
+			st, err := loadMaintenanceGCState(town)
+			if err != nil || !st.StaleGCAlerts[doltGCStaleAlertKey("gt")] {
+				t.Errorf("open key gone or state unreadable (err %v): %v", err, st.StaleGCAlerts)
+			}
+			if got := logs.String(); !strings.Contains(got, "scheduled_maintenance: stale-gc check cannot list databases: "+tc.want) {
+				t.Errorf("log = %q, want the unlistable line naming %q", got, tc.want)
+			}
+		})
 	}
 }
