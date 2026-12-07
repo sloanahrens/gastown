@@ -278,14 +278,16 @@ func TestLandingsHeaderCarriesTheQueuedCount(t *testing.T) {
 }
 
 // landingsHeadView is the collapsible head as a test reads it back: whether the
-// head, its button and its body are drawn, whether the stats row and the bars
-// are inside it, whether the table is, and the state its button carries.
+// head, its button and its body are drawn, whether the stats row sits above it,
+// the body's children, the bars, the table, and the state its button carries.
 type landingsHeadView struct {
 	Head        bool   `json:"head"`
 	Button      bool   `json:"button"`
 	Body        bool   `json:"body"`
-	KVInside    bool   `json:"kvInside"`
+	KVAbove     bool   `json:"kvAbove"`
 	BarsInside  bool   `json:"barsInside"`
+	BodyLines   string `json:"bodyLines"`
+	BodyText    string `json:"bodyText"`
 	TableInside bool   `json:"tableInside"`
 	BodyHidden  bool   `json:"bodyHidden"`
 	TableDrawn  bool   `json:"tableDrawn"`
@@ -303,15 +305,18 @@ func readLandingsHead(t *testing.T, p *pageDOM) landingsHeadView {
   var head = __find(trend, ".lhead");
   var btn = head && __find(head, ".lheadbtn");
   var body = head && __find(head, ".lheadbody");
-  var kv = head && __find(head, ".kv");
+  var kv = __find(trend, ".kv");
   var bars = head && __find(head, ".hbars");
   var tbl = __find(trend, ".ltable");
   var caret = btn && __find(btn, ".caret");
   function within(node, root) { while (node) { if (node === root) return true; node = node.parentNode || null; } return false; }
+  var kids = body ? body._kids.map(function (c) { return c.className || ""; }).join(",") : "";
   return {
     head: !!head, button: !!btn, body: !!body,
-    kvInside: !!kv && within(kv, head),
+    kvAbove: !!kv && !within(kv, head) && trend._kids.indexOf(kv) < trend._kids.indexOf(head),
     barsInside: !!bars && within(bars, head),
+    bodyLines: kids,
+    bodyText: body ? body.textContent : "",
     tableInside: !!tbl && within(tbl, head),
     bodyHidden: body ? !!body.hidden : false,
     tableDrawn: !!tbl,
@@ -330,22 +335,38 @@ func readLandingsHead(t *testing.T, p *pageDOM) landingsHeadView {
 	return got
 }
 
-// The day's figures and the per-hour bars sit in one head the reader can fold
-// away; the landings table below never folds, so the queue and the finished
-// rows stay in view while the figures are put away (gt-q4cac).
+// The stats row sits above one head the reader can fold away; the bars and the
+// stage, load and follow-up lines fold away under it. The landings table below
+// never folds, so the rows stay in view while the figures are put away (gt-q4cac).
 func TestLandingsHeadFoldsTheFiguresAndBarsButNotTheTable(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 10, 31, 16, 0, 0, 0, time.Local)
+	st := landingsReading(now)
+	st["followups"] = map[string]any{"open": 2, "filed_week": 1, "share_pct": 10}
 	p := newPageDOM(t)
-	p.call(t, "renderTrend", landingsReading(now))
+	p.call(t, "renderTrend", st)
 
 	before := readLandingsHead(t, p)
 	if !before.Head || !before.Button || !before.Body {
 		t.Fatalf("the pane draws head=%v button=%v body=%v, want the collapsible head and its button", before.Head, before.Button, before.Body)
 	}
-	if !before.KVInside || !before.BarsInside {
-		t.Errorf("the stats row inside=%v and the bars inside=%v, want both in the collapsible head", before.KVInside, before.BarsInside)
+	if !before.KVAbove {
+		t.Error("the stats row is not above the collapsible head, so it would hide when the head is closed")
+	}
+	if !before.BarsInside {
+		t.Error("the bars are not inside the collapsible head")
+	}
+	// The stage, load and follow-up lines end the body, so folding it puts them
+	// away with the bars; the fixture has stages and a load, so each draws its
+	// compact line.
+	if want := "k title,hbars,axis,k title,k title,k title"; before.BodyLines != want {
+		t.Errorf("the body's children are %q, want %q", before.BodyLines, want)
+	}
+	for _, line := range []string{"gate · median", "load · now", "follow-ups: 2 open, 1 filed this week, 10% of landings"} {
+		if !strings.Contains(before.BodyText, line) {
+			t.Errorf("the body does not hold the %q line, want it inside the collapsible head", line)
+		}
 	}
 	if before.TableInside {
 		t.Error("the landings table sits inside the collapsible head")
@@ -366,6 +387,9 @@ func TestLandingsHeadFoldsTheFiguresAndBarsButNotTheTable(t *testing.T) {
 	after := readLandingsHead(t, p)
 	if !after.BodyHidden {
 		t.Error("the head's body is still shown after the reader closed it")
+	}
+	if !after.KVAbove {
+		t.Error("closing the head hid the stats row with it, want it still above the closed head")
 	}
 	if after.Aria != "false" || after.Caret != "▸" {
 		t.Errorf("the closed head's button reads aria-expanded=%q caret=%q, want false and ▸", after.Aria, after.Caret)

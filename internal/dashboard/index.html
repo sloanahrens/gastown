@@ -1983,7 +1983,6 @@ function renderTrend(s) {
     keepLandingsScroll(box, top);
     return;
   }
-  // The figures and notes gather here and go in above the Polecats section.
   const figs = [];
   const hhmm = iso => new Date(iso).toLocaleTimeString([], {hour12: false}).slice(0, 5);
   const t0 = new Date(hours[0].hour).getTime();
@@ -1996,8 +1995,8 @@ function renderTrend(s) {
   const rejected = typeof t.rejected_24h === "number" ? t.rejected_24h : hours.reduce((n, h) => n + h.rejected, 0);
   $("trendnote").textContent = [landed + " landed · " + rejected + " rejected · " + waiting.length + " queued", unreadText(unread)].filter(Boolean).join(" · ");
 
-  // The figures and the per-hour bars fold away together under a head the
-  // reader can close; the landings table below never folds (gt-q4cac).
+  // The stats row stays above a head the reader can close; the bars and the
+  // notes fold away under it; the landings table below never folds (gt-q4cac).
   const lhead = el("div", "lhead");
   const lhbtn = el("button", "lheadbtn");
   lhbtn.type = "button";
@@ -2014,7 +2013,6 @@ function renderTrend(s) {
     try { localStorage.setItem(LANDINGS_HEAD_KEY, landingsHeadFolded ? "folded" : "open"); } catch (e) {}
   });
   lhead.append(lhbtn, lhbody);
-  figs.push(lhead);
 
   // the day in numbers
   const kv = el("div", "kv");
@@ -2046,7 +2044,7 @@ function renderTrend(s) {
     add(f.now_per_hour != null ? f.now_per_hour.toFixed(1) : "–", "points/h now", "mean of the last 3 complete hours · " + avg);
     add(f.median_per_landing != null ? String(f.median_per_landing) : "–", "median points", "median points a weighted landing carried, over the last 24 hours");
   }
-  lhbody.append(kv);
+  figs.push(kv, lhead);
 
   // landings per hour: the blue part landed, the red part is rejections
   const max = Math.max(1, ...hours.map(h => h.landed + h.rejected));
@@ -2094,14 +2092,14 @@ function renderTrend(s) {
   // The gate, om and load readings are one compact stats line each, off the
   // same reading the chart above draws.
   const stageLines = [stageSummary("gate", stages.map(p => p.gate_secs)), stageSummary("om", stages.map(p => p.om_secs))].filter(Boolean);
-  if (stageLines.length) figs.push(el("div", "k title", stageLines.join("  ")));
-  else figs.push(el("div", "empty", "no stage lines in the last 24 hours"));
+  if (stageLines.length) lhbody.append(el("div", "k title", stageLines.join("  ")));
+  else lhbody.append(el("div", "empty", "no stage lines in the last 24 hours"));
 
   // hourly load average (recorded only while a page is open)
   const loads = hours.filter(h => h.load_avg != null).map(h => ({t: new Date(h.hour).getTime() + 1800e3, v: h.load_avg}));
   const loadLine = loadSummary(loads);
-  if (loadLine) figs.push(el("div", "k title", loadLine));
-  else figs.push(el("div", "empty", "no load history yet (it fills while a page is open)"));
+  if (loadLine) lhbody.append(el("div", "k title", loadLine));
+  else lhbody.append(el("div", "empty", "no load history yet (it fills while a page is open)"));
 
   // The follow-up flow in one line: the open follow-up beads, those filed this
   // week, and their share of the week's landings. The operator reads the
@@ -2109,7 +2107,7 @@ function renderTrend(s) {
   // gt-eguody). A state with no flow draws no line, never a zero flow.
   if (s.followups) {
     const fl = s.followups;
-    figs.push(el("div", "k title", "follow-ups: " + fl.open + " open, " + fl.filed_week + " filed this week, " + fl.share_pct + "% of landings"));
+    lhbody.append(el("div", "k title", "follow-ups: " + fl.open + " open, " + fl.filed_week + " filed this week, " + fl.share_pct + "% of landings"));
   }
 
   box.prepend(...figs);
