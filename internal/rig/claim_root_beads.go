@@ -6,10 +6,19 @@ import (
 	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
 // metadataWriter is doltserver.EnsureMetadataForBeadsDir; a parameter so tests fake it.
 type metadataWriter func(townRoot, beadsDir, rigName string, doltDatabase ...string) error
+
+// metadataWriterFor is the manager's metadata writer: the test seam, else the real one.
+func (m *Manager) metadataWriterFor() metadataWriter {
+	if m.writeMeta != nil {
+		return m.writeMeta
+	}
+	return doltserver.EnsureMetadataForBeadsDir
+}
 
 // claimRootBeads writes <rig>/.beads/metadata.json, naming the rig, when a tracked
 // source repo left <rig>/.beads without one (gt-tcxp3f). Otherwise RigBeadsPath

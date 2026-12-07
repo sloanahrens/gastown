@@ -122,6 +122,7 @@ type Manager struct {
 	env       []string                             // bd's base environment; nil: os.Environ()
 	bdVersion func() (deps.BeadsStatus, string)    // nil: deps.CheckBeads
 	dolt      doltDatabases                        // nil: the town's Dolt server
+	writeMeta metadataWriter                       // nil: doltserver.EnsureMetadataForBeadsDir
 }
 
 // NewManager creates a new rig manager.
@@ -662,7 +663,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 
 	// A tracked source repo's adopted .beads needs its metadata.json before
 	// InitRig picks its folder (gt-tcxp3f).
-	if err := claimRootBeads(doltserver.EnsureMetadataForBeadsDir, m.townRoot, rigPath, opts.Name); err != nil {
+	if err := claimRootBeads(m.metadataWriterFor(), m.townRoot, rigPath, opts.Name); err != nil {
 		return nil, fmt.Errorf("claiming the rig's beads directory: %w", err)
 	}
 

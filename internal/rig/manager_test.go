@@ -319,6 +319,34 @@ func TestAddRig_EmptyRepositoryReturnsFriendlyError(t *testing.T) {
 	}
 }
 
+// A metadata.json write that fails fails the add by name, before InitRig can
+// pick the legacy folder (gt-tcxp3f).
+func TestAddRig_ClaimRootBeadsFailureNamesThePath(t *testing.T) {
+	t.Parallel()
+	root, rigsConfig := setupTestTown(t)
+	manager, f, _ := testManager(root, rigsConfig)
+	remoteDir := remoteRepo(t, f, filepath.Join(t.TempDir(), "tracked-remote"), map[string]string{
+		".beads/config.yaml": "prefix: cr\n",
+	})
+	writeErr := errors.New("metadata disk full")
+	manager.writeMeta = func(string, string, string, ...string) error { return writeErr }
+
+	_, err := manager.AddRig(AddRigOptions{
+		Name:          "claimfail",
+		GitURL:        remoteDir,
+		BeadsPrefix:   "cr",
+		SkipDoltCheck: true,
+	})
+	if err == nil {
+		t.Fatal("AddRig succeeded, want the failed metadata write to fail the add")
+	}
+	for _, want := range []string{"claiming the rig's beads directory", writeErr.Error()} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("AddRig error = %q, want it to contain %q", err.Error(), want)
+		}
+	}
+}
+
 // Naming a branch makes the clone itself fail on an empty repository; the
 // error must still be the empty-repository one, not git's missing branch.
 func TestAddRig_EmptyRepositoryWithBranchReturnsFriendlyError(t *testing.T) {
