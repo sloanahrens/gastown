@@ -102,6 +102,20 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 	return kubeconfig, nil
 }
 
+// planReadKube is the run function the plan's live reads take: kube with the
+// apply kubeconfig before the verb when one is set, so the deployer, which holds
+// no default one, reads as its own identity, and kube when it is empty. A
+// kubeconfig checkClusterKubeconfig refuses is an error before any call.
+func planReadKube(kube update.RunFunc, kubeconfig string) (update.RunFunc, error) {
+	if err := checkClusterKubeconfig(kubeconfig); err != nil {
+		return nil, err
+	}
+	if kubeconfig == "" {
+		return kube, nil
+	}
+	return applyKubeconfigRunner(kube, kubeconfig), nil
+}
+
 // planDryRunResult is one file's server-side dry run and why it failed, if it did.
 type planDryRunResult struct {
 	Name   string
@@ -540,6 +554,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if cluster == clusterSbx {
 		return runSbxPlan(ctx, d, kube, out, outDir, kubeconfigs, writeJSON)
 	}
+	// Every live read is made as the deployer's apply identity; an empty flag
+	// leaves the reads on kube, and a bad kubeconfig refuses before any call.
+	readKube, err := planReadKube(kube, kubeconfigs.applyKubeconfig)
+	if err != nil {
+		return err
+	}
 	f, root, err := planRecordedFlags(d.findTown, outDir)
 	if err != nil {
 		return err
@@ -604,7 +624,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if unreviewed != "" {
 		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
 	}
-	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, kube, targets)
+	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, readKube, targets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
@@ -612,11 +632,11 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// live object the way the static set's are, before any file is listed, since
 	// its difference decides whether phase P is listed whole. Every rendered file
 	// is read once, here, and the listing below uses these reads.
-	reads, renderedTargets, err := planRenderedReads(ctx, kube, names, bodies, staticDocs)
+	reads, renderedTargets, err := planRenderedReads(ctx, readKube, names, bodies, staticDocs)
 	if err != nil {
 		return err
 	}
-	lines, renderedDiffers, _, err := planStaticDifferences(ctx, d.encode, kube, renderedTargets)
+	lines, renderedDiffers, _, err := planStaticDifferences(ctx, d.encode, readKube, renderedTargets)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}

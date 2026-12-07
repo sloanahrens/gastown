@@ -205,6 +205,79 @@ func TestClusterShapePlanKubeconfigNeedsTheFlagOfEachPhaseWithFiles(t *testing.T
 	}
 }
 
+// TestClusterShapePlanLiveReadKubeconfig: every live read, a static Role's and a
+// rendered Deployment's included, carries the apply kubeconfig when set, else none.
+func TestClusterShapePlanLiveReadKubeconfig(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name       string
+		kubeconfig string
+	}{
+		{"with the apply kubeconfig", planTestKubeconfigs.applyKubeconfig},
+		{"with none", ""}, // the plan then refuses for its phase W files
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			kube := planKubectl(t)
+			reads := map[string][]string{}
+			recording := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+				if resource, _, ok := planGetOf(name, args); ok {
+					if _, seen := reads[resource]; !seen {
+						reads[resource] = slices.Clone(args)
+					}
+				}
+				return kube(ctx, dir, env, name, args...)
+			}
+			flags := planTestKubeconfigs
+			flags.applyKubeconfig = tc.kubeconfig
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), recording, &bytes.Buffer{}, planOut(t), flags, atomicfile.WriteJSON)
+			if tc.kubeconfig == "" && err == nil {
+				t.Fatal("the plan succeeded with no --apply-kubeconfig, want the phase W refusal")
+			}
+			if tc.kubeconfig != "" && err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			role := strings.ToLower(roleKind) + "/" + updateRoleName
+			checked := [][]string{reads[role]}
+			if checked[0] == nil {
+				t.Fatalf("the plan read no %s; reads were %v", role, reads)
+			}
+			for resource, args := range reads {
+				if strings.HasPrefix(resource, "deployment/") {
+					checked = append(checked, args)
+				}
+			}
+			if len(checked) == 1 {
+				t.Fatalf("the plan read no Deployment; reads were %v", reads)
+			}
+			for _, args := range checked {
+				switch {
+				case tc.kubeconfig == "" && slices.Contains(args, "--kubeconfig"):
+					t.Errorf("a read with no apply kubeconfig named one: %v", args)
+				case tc.kubeconfig != "" && (len(args) < 2 || args[0] != "--kubeconfig" || args[1] != tc.kubeconfig):
+					t.Errorf("read args = %v, want --kubeconfig %s", args, tc.kubeconfig)
+				}
+			}
+		})
+	}
+}
+
+// TestClusterShapePlanRefusesFlagLikeApplyKubeconfig: an apply kubeconfig starting
+// with '-' refuses the plan before any cluster call.
+func TestClusterShapePlanRefusesFlagLikeApplyKubeconfig(t *testing.T) {
+	t.Parallel()
+	kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+		t.Fatalf("the plan ran %s %q, want no cluster call before the refusal", name, args)
+		return "", 0, nil
+	}
+	flags := planTestKubeconfigs
+	flags.applyKubeconfig = "-x"
+	err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, &bytes.Buffer{}, planOut(t), flags, atomicfile.WriteJSON)
+	if err == nil || !strings.Contains(err.Error(), `--kubeconfig "-x" starts with '-'`) {
+		t.Fatalf("runTownClusterPlan = %v, want a refusal naming the value that is not a path", err)
+	}
+}
+
 // TestClusterShapePlanDryRunKubeconfig: every listed file is sent as a server-side
 // dry run from the file the render wrote, under its phase's kubeconfig (P's
 // --policy-kubeconfig, W's --apply-kubeconfig).
@@ -1609,7 +1682,14 @@ func planDryRunOf(name string, args []string) (file, kubeconfig string, ok bool)
 // planGetOf reads a call as the drift read's get: its resource and namespace, empty
 // when cluster-scoped. ok is false for any other call, which the fake fails on.
 func planGetOf(name string, args []string) (resource, namespace string, ok bool) {
-	if name != "kubectl" || len(args) < 2 || args[0] != "get" {
+	if name != "kubectl" {
+		return "", "", false
+	}
+	// A read may name its kubeconfig before the verb; the resource is the same.
+	if len(args) >= 2 && args[0] == "--kubeconfig" {
+		args = args[2:]
+	}
+	if len(args) < 2 || args[0] != "get" {
 		return "", "", false
 	}
 	cluster, known := planKindScope(args[1])
@@ -2317,11 +2397,11 @@ func TestClusterShapePlanLiveGetOrDryRun(t *testing.T) {
 				if _, _, secret, ok := planSecretGetOf(name, args); ok {
 					return planSecretTable(secret), 0, nil
 				}
-				if name != "kubectl" || len(args) < 2 || args[0] != "get" {
-					t.Errorf("the plan made cluster call %q, want only a get or a server-side dry run", calls[len(calls)-1])
-					return "", 1, errors.New("planted non-get call: " + name + " " + strings.Join(args, " "))
+				resource, _, ok := planGetOf(name, args)
+				if !ok {
+					return "", 1, errors.New("planted non-get call: " + calls[len(calls)-1])
 				}
-				return tc.answer(args[1])
+				return tc.answer(resource)
 			}
 			d := clusterRenderDepsAt(t, planTown(t), io.Discard)
 			d.runHelm = func(_ context.Context, name string, args ...string) ([]byte, error) {
