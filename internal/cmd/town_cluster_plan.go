@@ -700,7 +700,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if read.Kind == "Deployment" {
 			kept, keptLines, err := planKeepLiveImages(data, read.Live, read.Absent)
 			if err != nil {
-				return fmt.Errorf("gt town cluster plan: cannot keep the images %s runs, so no plan.json was written: %w", name, err)
+				return fmt.Errorf("gt town cluster plan: cannot compare the images %s names with the cluster's, so no plan.json was written: %w", name, err)
 			}
 			if len(keptLines) > 0 {
 				data, bodies[i] = kept, kept

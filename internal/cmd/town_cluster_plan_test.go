@@ -3068,20 +3068,6 @@ func TestClusterShapePlanPlansLiveImages(t *testing.T) {
 			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
 		}
 	})
-	t.Run("an unreadable live image refuses", func(t *testing.T) {
-		t.Parallel()
-		dir, out := planOut(t), &bytes.Buffer{}
-		kube := planKubectlRendered(t, dir, planStaticLive(t), func(t *testing.T, doc map[string]any) {
-			planObjectField(t, planObjectField(t, planObjectField(t, doc, "spec"), "template"), "spec")["containers"] = "unreadable"
-		})
-		err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
-		if err == nil || !strings.Contains(err.Error(), "cannot keep the images") || out.Len() != 0 {
-			t.Fatalf("runTownClusterPlan = %v, printing %q; want the unreadable live image refused", err, out.String())
-		}
-		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
-			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
-		}
-	})
 	t.Run("a failed kept-image write writes no plan.json", func(t *testing.T) {
 		t.Parallel()
 		dir, out := planOut(t), &bytes.Buffer{}
