@@ -209,6 +209,9 @@ var ruleOwners = map[string]Owner{
 	// reads whether its agent is working or stuck before a person is woken
 	// (gt-oq4ele).
 	RuleSandboxSilent: OwnerOverseer,
+	// A seat killed for memory is the town's own seat to restart and to read
+	// why it ran past its limit, before a person is woken (gt-68u2wx).
+	RuleSeatOOM: OwnerOverseer,
 	// A stale seat sandbox is the town's own gateway object to delete before a
 	// person is woken: the overseer frees the seat name it blocks (gt-zapy97).
 	RuleSeatSandboxStale: OwnerOverseer,

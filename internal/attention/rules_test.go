@@ -209,3 +209,24 @@ func TestImagePinDurabilityDeadLayerKind(t *testing.T) {
 		})
 	}
 }
+
+// TestSeatOOMKindIsTheOverseers is the seat-oom kind's place in the tables: a
+// row per kind, mapped to its own rule that the owner table gives to the
+// overseer (gt-68u2wx).
+func TestSeatOOMKindIsTheOverseers(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		kind     Kind
+		wantRule string
+	}{
+		{KindSeatOOM, RuleSeatOOM},
+	} {
+		if got := RuleFor(Item{Kind: tc.kind, Key: "seat-oom:seat"}); got != tc.wantRule {
+			t.Fatalf("RuleFor(%q) = %q, want %q", tc.kind, got, tc.wantRule)
+		}
+		if owner, ok := ruleOwners[tc.wantRule]; !ok || owner != OwnerOverseer {
+			t.Errorf("the owner table gives %q to %q (row present %v), want %q", tc.wantRule, owner, ok, OwnerOverseer)
+		}
+	}
+}
