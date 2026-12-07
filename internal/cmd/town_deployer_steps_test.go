@@ -173,7 +173,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
 		state := filepath.Join(dir, "state")
-		s := newRealSteps(state, filepath.Join(dir, "inbox"), "")
+		s := newRealSteps(state, filepath.Join(dir, "inbox"), "", "", "")
 		want := planFlags{
 			policyKubeconfig: filepath.Join(dir, "gt-deployer-policy.kubeconfig"),
 			applyKubeconfig:  filepath.Join(dir, "gt-deployer-apply.kubeconfig"),
@@ -838,7 +838,7 @@ func TestTownDeployerStepsProduction(t *testing.T) {
 
 	t.Run("no injected steps builds the production steps with the paths the broker uses", func(t *testing.T) {
 		t.Parallel()
-		got, ok := deployerSteps(nil, state, inbox, "/srv/town").(*realSteps)
+		got, ok := deployerSteps(nil, state, inbox, "/srv/town", "", "").(*realSteps)
 		if !ok {
 			t.Fatalf("deployerSteps(nil, ...) is not the production steps")
 		}
@@ -866,8 +866,66 @@ func TestTownDeployerStepsProduction(t *testing.T) {
 	t.Run("injected steps are returned unchanged", func(t *testing.T) {
 		t.Parallel()
 		injected := &realSteps{state: "injected"}
-		if got := deployerSteps(injected, state, inbox, ""); got != injected {
+		if got := deployerSteps(injected, state, inbox, "", "", ""); got != injected {
 			t.Errorf("deployerSteps(injected, ...) = %v, want the injected steps unchanged", got)
+		}
+	})
+}
+
+// TestTownDeployerStepsCluster: control keeps the plan flags it always had;
+// gt-sbx names the cluster and its four inputs and refuses Rollback (gt-fu89x8).
+func TestTownDeployerStepsCluster(t *testing.T) {
+	t.Parallel()
+	const (
+		state = "/srv/gt-deployer/state"
+		inbox = "/srv/gt-deployer/inbox"
+		sbx   = "/srv/gt-deployer/sbx-inputs"
+	)
+	control := planFlags{
+		policyKubeconfig: "/srv/gt-deployer/gt-deployer-policy.kubeconfig",
+		applyKubeconfig:  "/srv/gt-deployer/gt-deployer-apply.kubeconfig",
+	}
+	sbxFlags := control
+	sbxFlags.cluster = clusterSbx
+	sbxFlags.sbx = planSbxInputs{
+		manifests: filepath.Join(sbx, "agent-sandbox.yaml"),
+		chart:     filepath.Join(sbx, "chart"),
+		values:    filepath.Join(sbx, "values.yaml"),
+		helm:      filepath.Join(sbx, "helm"),
+	}
+	tests := []struct{ name, cluster, sbxInputs string }{
+		{"no --cluster", "", ""},
+		{"--cluster control", clusterControl, ""},
+		{"--cluster gt-sbx", clusterSbx, sbx},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, ok := deployerSteps(nil, state, inbox, "/srv/town", tc.cluster, tc.sbxInputs).(*realSteps)
+			if !ok {
+				t.Fatalf("deployerSteps(nil, ...) with --cluster %q is not the production steps", tc.cluster)
+			}
+			want := control
+			if tc.cluster == clusterSbx {
+				want = sbxFlags
+			}
+			if s.kubeconfigs != want {
+				t.Errorf("the kubeconfigs = %+v, want %+v", s.kubeconfigs, want)
+			}
+		})
+	}
+
+	t.Run("a gt-sbx Rollback refuses and runs no command", func(t *testing.T) {
+		t.Parallel()
+		s := &realSteps{state: t.TempDir(), kubeconfigs: sbxFlags}
+		called := false
+		s.rollback = func(context.Context, update.RunFunc, io.Writer, string, string) error { called = true; return nil }
+		err := s.Rollback(context.Background(), "2026-11-19-first", clusterapproval.Plan{})
+		if err == nil || !strings.Contains(err.Error(), "StatefulSet") {
+			t.Errorf("Rollback of a gt-sbx plan = %v, want a refusal naming the StatefulSet", err)
+		}
+		if called {
+			t.Error("the rollback code ran for a gt-sbx plan")
 		}
 	})
 }
@@ -885,7 +943,7 @@ func TestTownDeployerStepsPlanTown(t *testing.T) {
 		if err := os.MkdirAll(town, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), town)
+		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), town, "", "")
 
 		_, err := s.Plan(context.Background(), "plan")
 
@@ -897,7 +955,7 @@ func TestTownDeployerStepsPlanTown(t *testing.T) {
 	t.Run("an empty --town keeps the host's town lookup", func(t *testing.T) {
 		t.Parallel()
 		dir := t.TempDir()
-		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), "")
+		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), "", "", "")
 		got := reflect.ValueOf(s.renderDeps(io.Discard).findTown).Pointer()
 		want := reflect.ValueOf(workspace.FindFromCwdOrError).Pointer()
 		if got != want {
