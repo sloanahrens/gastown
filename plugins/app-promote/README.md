@@ -30,10 +30,15 @@ gt plugin show app-promote   # the gate, the labels, the path it runs from
 ```
 
 The daemon runs it on its next heartbeat once the 10-minute cooldown gate is
-open — nothing else starts it. Adding a rig is one line in `rigs.conf` and
-another sync; edit that file in the gastown checkout, not in `~/gt/plugins/`,
-because a sync leaves a town copy carrying content the repo never had untouched,
-lists it and exits non-zero (gt-o848l).
+open — nothing else starts it. Adding a rig means setting its
+`merge_queue.forgejo.promote_target` and `promote_key_file` first, then adding
+its line to `rigs.conf` and syncing: a rig listed with either unset fails every
+run (`plugin.md`). The sync that first lists a rig whose target is set publishes
+on its own at the next run: the newest release whose prod integration job passed
+is pushed to the target, with its whole history when the target is empty. Edit
+`rigs.conf` in the gastown checkout, not in `~/gt/plugins/`, because a sync
+leaves a town copy carrying content the repo never had untouched, lists it and
+exits non-zero (gt-o848l).
 
 ## Running it, and reading what it did
 
@@ -74,5 +79,6 @@ gt promote --rig fractals --sha <commit>
 ## Setting a rig aside
 
 Removing a rig from `rigs.conf` and syncing stops promoting for it and leaves
-every other rig alone. `--clean` on the sync is what removes a plugin the
-checkout no longer holds; it takes the whole plugin, not one rig.
+every other rig alone; do it before unsetting the rig's `promote_target`, since
+a listed rig must name one (`plugin.md`). `--clean` on the sync is what removes
+a plugin the checkout no longer holds; it takes the whole plugin, not one rig.
