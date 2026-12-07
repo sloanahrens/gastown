@@ -102,20 +102,6 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 	return kubeconfig, nil
 }
 
-// planReadKube is the run function the plan's live reads take: kube with the
-// apply kubeconfig before the verb when one is set, so the deployer, which holds
-// no default one, reads as its own identity, and kube when it is empty. A
-// kubeconfig checkClusterKubeconfig refuses is an error before any call.
-func planReadKube(kube update.RunFunc, kubeconfig string) (update.RunFunc, error) {
-	if err := checkClusterKubeconfig(kubeconfig); err != nil {
-		return nil, err
-	}
-	if kubeconfig == "" {
-		return kube, nil
-	}
-	return applyKubeconfigRunner(kube, kubeconfig), nil
-}
-
 // planDryRunResult is one file's server-side dry run and why it failed, if it did.
 type planDryRunResult struct {
 	Name   string
@@ -556,9 +542,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	}
 	// Every live read is made as the deployer's apply identity; an empty flag
 	// leaves the reads on kube, and a bad kubeconfig refuses before any call.
-	readKube, err := planReadKube(kube, kubeconfigs.applyKubeconfig)
-	if err != nil {
+	if err := checkClusterKubeconfig(kubeconfigs.applyKubeconfig); err != nil {
 		return err
+	}
+	readKube := kube
+	if kubeconfigs.applyKubeconfig != "" {
+		readKube = applyKubeconfigRunner(kube, kubeconfigs.applyKubeconfig)
 	}
 	f, root, err := planRecordedFlags(d.findTown, outDir)
 	if err != nil {
