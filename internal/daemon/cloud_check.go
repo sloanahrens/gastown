@@ -43,6 +43,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 const (
@@ -73,10 +74,9 @@ const (
 	// pod. The daemon never runs elsewhere, so every run carries it.
 	cloudCheckHostEnv = "CLOUD_CHECK_HOST=pod"
 
-	// cloudCheckDevopsEnv names the town's devops repository, and
-	// cloudCheckDevopsRelPath is that bare repository inside the town root.
-	cloudCheckDevopsEnv     = "CLOUD_CHECK_DEVOPS"
-	cloudCheckDevopsRelPath = "devops/.repo.git"
+	// cloudCheckDevopsEnv names the town's devops repository: the child reads
+	// its workflow templates from the bare repository under the town root.
+	cloudCheckDevopsEnv = "CLOUD_CHECK_DEVOPS"
 
 	// cloudCheckOffDirRelPath is the off-marker directory inside the town root:
 	// one <app>.off marker per app that is off on purpose.
@@ -390,9 +390,9 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	}
 
 	// The child reads the templates' release calls from the town's devops
-	// repository; absent is fine, since the binary warns. Another stat error is
-	// logged and the check still runs.
-	devopsRepo := filepath.Join(d.config.TownRoot, cloudCheckDevopsRelPath)
+	// repository; absent, or a file rather than a directory, is fine, since the
+	// binary warns. Another stat error is logged and the check still runs.
+	devopsRepo := constants.RigBareRepoPath(filepath.Join(d.config.TownRoot, "devops"))
 	if info, err := s.stat(devopsRepo); err == nil && info != nil && info.IsDir() {
 		extraEnv = append(extraEnv, cloudCheckDevopsEnv+"="+devopsRepo)
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
