@@ -926,6 +926,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// (gt-oq4ele). The owns predicate keeps only its own items when a
 		// registry, profile or record read fails.
 		{kind: attention.KindSandboxSilent, collect: s.collectSilentSandboxSeats, owns: silentSandboxSeatItem},
+		{kind: attention.KindSeatOOM, collect: s.collectSeatOOM, owns: seatOOMItemOwned},
 		// A seat's gateway sandbox left in a failure phase, which blocks the
 		// seat name every sling draws (gt-zapy97).
 		{kind: attention.KindSeatSandboxStale, collect: s.collectStaleSeatSandboxes, owns: seatSandboxStaleItem},
