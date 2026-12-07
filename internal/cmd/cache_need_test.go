@@ -57,6 +57,7 @@ func TestCacheNeedRows(t *testing.T) {
 			run("sweep_cache_trim", 4, "failed", map[string]int64{"young_bytes": 99999}),
 		},
 		"ci_cache_trim:ci-gocache": {run("ci_cache_trim:ci-gocache", 2, "ok", map[string]int64{"young_bytes": 500})},
+		"ci_gocacheprog_store":     {run("ci_gocacheprog_store", 5, "ok", map[string]int64{"young_bytes": 800, "claim_bytes_before": 6000, "cap_bytes": 4000})},
 	}
 	deps := cacheNeedTestDeps(runs, nil, at(0).Add(7*24*time.Hour))
 
@@ -67,6 +68,7 @@ func TestCacheNeedRows(t *testing.T) {
 	want := strings.Join([]string{
 		"sweep_cache_trim runs=2 window=2026-11-27T01:00:00Z..2026-11-27T03:00:00Z young_bytes=2000 size_bytes=5000 cap_bytes=3000 need_bytes=2500",
 		"ci_cache_trim:ci-gocache runs=1 window=2026-11-27T02:00:00Z..2026-11-27T02:00:00Z young_bytes=500 size_bytes=none cap_bytes=none need_bytes=625",
+		"ci_gocacheprog_store runs=1 window=2026-11-27T05:00:00Z..2026-11-27T05:00:00Z young_bytes=800 size_bytes=6000 cap_bytes=4000 need_bytes=1000",
 		"ci_cache_trim:ci-gomod no data",
 		"ci_cache_trim:ci-npm no data",
 	}, "\n") + "\n"
@@ -88,9 +90,29 @@ func TestCacheNeedRows(t *testing.T) {
 	}
 	wantJSON := `[{"job":"sweep_cache_trim","runs":2,"first_end":"2026-11-27T01:00:00Z","last_end":"2026-11-27T03:00:00Z","young_bytes":2000,"size_bytes":5000,"cap_bytes":3000,"need_bytes":2500},` +
 		`{"job":"ci_cache_trim:ci-gocache","runs":1,"first_end":"2026-11-27T02:00:00Z","last_end":"2026-11-27T02:00:00Z","young_bytes":500,"need_bytes":625},` +
+		`{"job":"ci_gocacheprog_store","runs":1,"first_end":"2026-11-27T05:00:00Z","last_end":"2026-11-27T05:00:00Z","young_bytes":800,"size_bytes":6000,"cap_bytes":4000,"need_bytes":1000},` +
 		`{"job":"ci_cache_trim:ci-gomod","no_data":true},{"job":"ci_cache_trim:ci-npm","no_data":true}]`
 	if got, want := decode(raw), decode(wantJSON); !reflect.DeepEqual(got, want) {
 		t.Errorf("json = %s\nwant %s", raw, wantJSON)
+	}
+}
+
+func TestCacheNeedGateCacheProgramNoData(t *testing.T) {
+	t.Parallel()
+	deps := cacheNeedTestDeps(nil, nil, time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC))
+	text, _, err := runCacheNeedCommand(t, deps)
+	if err != nil {
+		t.Fatalf("text run: %v", err)
+	}
+	want := strings.Join([]string{
+		"sweep_cache_trim no data",
+		"ci_cache_trim:ci-gocache no data",
+		"ci_gocacheprog_store no data",
+		"ci_cache_trim:ci-gomod no data",
+		"ci_cache_trim:ci-npm no data",
+	}, "\n") + "\n"
+	if text != want {
+		t.Errorf("text =\n%s\nwant\n%s", text, want)
 	}
 }
 
