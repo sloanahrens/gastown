@@ -1512,10 +1512,12 @@ func (m *SessionManager) warnTaskFile(format string, args ...any) {
 
 // taskFileFor renders the TASK.md text a sandboxed seat reads its assignment
 // from, or nil when there is nothing to put in it. issue is the bead
-// validateIssue read for this launch; the dependency list comes from a Show of
-// its own, and the comments from a call because bd show --json leaves them out.
+// validateIssue read for this launch, so the launch reads the work bead once;
+// the comments come from a call of their own because bd show --json leaves
+// their bodies out. The dependency records come from issue.Dependencies, which
+// carries each dependency's status and type.
 //
-// A failed read of the work bead's comments does not stop a dolt-mode seat, which
+// A comments read that fails does not fail the start of a dolt-mode seat, which
 // keeps its Dolt access. The seat gets no file and one warning naming the bead
 // instead, so the daemon's log is where a seat left without its TASK.md shows up.
 // A file-mode seat reads its assignment from that file alone, so the sandbox spawn
@@ -1537,7 +1539,7 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 		Description: issue.Description,
 		Acceptance:  beads.AcceptanceText(issue),
 		Notes:       noteLines(issue.Notes),
-		Comments:    append(taskComments(comments), m.dependentOverseerComments(issue.ID, workDir)...),
+		Comments:    append(taskComments(comments), m.dependentOverseerComments(issue, workDir)...),
 		Rejections:  land.Rejections(issue.Notes),
 	}
 	// The unchanged fact is a rework fact: a bead no refusal has rejected gets
@@ -1554,23 +1556,19 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 	return []byte(taskfile.Assemble(taskInputFromBead(fields)))
 }
 
-// dependentOverseerComments is the OVERSEER records of the closed beads issueID
-// waited on, prefixed with their bead for a seat with no bead store (gt-qcy5oa).
-// A failed Show or dependency comment read warns naming the bead and leaves them out.
-func (m *SessionManager) dependentOverseerComments(issueID, workDir string) []beadTaskComment {
-	work, err := m.beadsFor(issueID, workDir).Show(issueID)
-	if err != nil {
-		m.warnTaskFile("starting %s: cannot read its dependency list for the task file, leaving those records out: %v", issueID, err)
-		return nil
-	}
+// dependentOverseerComments is the OVERSEER records of the closed blocking beads
+// issue waited on, prefixed with their bead for a seat with no bead store
+// (gt-qcy5oa). It reads issue's dependency list and no bead of its own. A failed
+// dependency comment read warns naming the bead and leaves its records out.
+func (m *SessionManager) dependentOverseerComments(issue *beads.Issue, workDir string) []beadTaskComment {
 	var out []beadTaskComment
-	for _, dep := range work.Dependencies {
+	for _, dep := range issue.Dependencies {
 		if dep.DependencyType != "blocks" || dep.Status != string(beads.StatusClosed) {
 			continue
 		}
 		comments, err := m.beadsFor(dep.ID, workDir).Comments(dep.ID)
 		if err != nil {
-			m.warnTaskFile("starting %s: cannot read dependency %s's comments for the task file, leaving its records out: %v", issueID, dep.ID, err)
+			m.warnTaskFile("starting %s: cannot read dependency %s's comments for the task file, leaving its records out: %v", issue.ID, dep.ID, err)
 			continue
 		}
 		var kept []beads.Comment
