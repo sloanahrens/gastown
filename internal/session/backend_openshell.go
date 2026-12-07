@@ -56,9 +56,12 @@ const (
 	unschedulableGiveUp = 90 * time.Second
 )
 
-// sandboxDroppedEnv are the host's credential and host-only variables. An
-// empty value in Prepared.Env drops the key (session.Prepared).
-var sandboxDroppedEnv = []string{"CLAUDE_CONFIG_DIR", "TMPDIR", "GOTMPDIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"}
+// sandboxDroppedEnv are the host's credential and host-only variables and the
+// Dolt endpoint keys every agent env carries: a sandbox seat reads its endpoint
+// from its skeleton. An empty value in Prepared.Env drops the key (session.Prepared).
+var sandboxDroppedEnv = append([]string{
+	"CLAUDE_CONFIG_DIR", "TMPDIR", "GOTMPDIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
+}, config.DoltEndpointEnvKeys...)
 
 // cloneScript clones the polecat branch with the Forgejo token the provider
 // put in the sandbox's environment, then fetches main into origin/main.
