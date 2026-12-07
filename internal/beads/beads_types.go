@@ -176,9 +176,29 @@ func ResolveRoutingTarget(townRoot, beadID, fallbackDir string) string {
 //
 // If the beads database does not exist (e.g., after a fresh rig add), this function
 // will attempt to initialize it automatically using bd init --server.
+//
+// Under a bd gateway (BD_GATEWAY_URL set) this function does nothing: the gateway
+// owns the database, refuses bd init and bd config set, and rig add writes both
+// type keys into the rig's config.yaml instead (gt-nxehan).
 func EnsureCustomTypes(beadsDir string) error {
+	return ensureCustomTypes(beadsDir, os.Getenv)
+}
+
+// gatewayURLEnv names the bd gateway. A non-empty value turns EnsureCustomTypes off.
+const gatewayURLEnv = "BD_GATEWAY_URL"
+
+// ensureCustomTypes is EnsureCustomTypes with the environment passed in, so a
+// test can set the gateway without setting a process variable.
+func ensureCustomTypes(beadsDir string, getenv func(string) string) error {
 	if beadsDir == "" {
 		return fmt.Errorf("empty beads directory")
+	}
+
+	// Under a gateway nothing here applies: no database check, no bd call, no
+	// sentinel file. This runs before the lock and the caches, which are only
+	// needed for the setup skipped here.
+	if getenv(gatewayURLEnv) != "" {
+		return nil
 	}
 
 	customTypes := strings.Join(constants.BeadsCustomTypesList(), ",")
