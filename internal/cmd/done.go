@@ -196,7 +196,7 @@ func runDone(cmd *cobra.Command, args []string) error {
 	}
 	seatGit := git.NewGit(cwd)
 	check := fileModeBranchCheck(cwd, func(baseRef, taskDir string) error {
-		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, taskDir)
+		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, opts.AllowReverts, taskDir)
 	})
 	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC())
 }
