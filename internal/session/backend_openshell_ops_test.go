@@ -459,6 +459,44 @@ func TestOpenShellOpsDeleteWithoutARecordReportsAFailedDelete(t *testing.T) {
 	}
 }
 
+// A record delete that stops on a failed copy returns the error and keeps the sandbox.
+func TestOpenShellOpsSandboxDeleterStoppingOnCopyFailureKeepsTheSandbox(t *testing.T) {
+	t.Parallel()
+	fake := &sandbox.Fake{
+		Err:    map[string]error{"exec": errors.New("exit status 1")},
+		Stderr: map[string]string{"exec": "connection refused"},
+	}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	rec := SandboxRecord{Session: openshellTestSession, Rig: openshellTestRig, Polecat: openshellTestPolecat}
+	err := b.deleteRecordedStoppingOnCopyFailure(rec)
+	if err == nil || !strings.Contains(err.Error(), "copying its transcripts out failed") {
+		t.Fatalf("deleteRecordedStoppingOnCopyFailure = %v, want the failed copy returned", err)
+	}
+	if deleteCallIndex(fake.Calls()) >= 0 {
+		t.Fatalf("openshell calls = %v, want no delete after a failed copy", fake.Calls())
+	}
+}
+
+// A good copy still deletes the sandbox and revokes its seat token.
+func TestOpenShellOpsSandboxDeleterStoppingOnCopyFailureDeletesAndRevokes(t *testing.T) {
+	t.Parallel()
+	fake := &sandbox.Fake{}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, true))
+	writeTrackerRoute(t, b.townRoot, openshellTestRig)
+	revoker := &revokeFake{}
+	b.revoker = revoker
+	rec := SandboxRecord{Session: openshellTestSession, Rig: openshellTestRig, Polecat: openshellTestPolecat}
+	if err := b.deleteRecordedStoppingOnCopyFailure(rec); err != nil {
+		t.Fatalf("deleteRecordedStoppingOnCopyFailure: %v", err)
+	}
+	if deleteCallIndex(fake.Calls()) < 0 {
+		t.Fatalf("openshell calls = %v, want the sandbox deleted", fake.Calls())
+	}
+	if want := wantActors(openshellTestRig, openshellTestPolecat); !slices.Equal(revoker.actors, want) {
+		t.Errorf("revoked %v, want %v", revoker.actors, want)
+	}
+}
+
 func TestOpenShellOpsHooksAreWiredToTheRecordBackend(t *testing.T) {
 	t.Parallel()
 	// A nil check passes for a hook pointed at anything, so compare the
@@ -468,6 +506,9 @@ func TestOpenShellOpsHooksAreWiredToTheRecordBackend(t *testing.T) {
 	}
 	if got, want := reflect.ValueOf(SandboxDeleter).Pointer(), reflect.ValueOf(deleteSandboxRecord).Pointer(); got != want {
 		t.Errorf("SandboxDeleter = %#x, want deleteSandboxRecord %#x", got, want)
+	}
+	if got, want := reflect.ValueOf(SandboxDeleterStoppingOnCopyFailure).Pointer(), reflect.ValueOf(deleteSandboxRecordStoppingOnCopyFailure).Pointer(); got != want {
+		t.Errorf("SandboxDeleterStoppingOnCopyFailure = %#x, want deleteSandboxRecordStoppingOnCopyFailure %#x", got, want)
 	}
 	if got, want := reflect.ValueOf(SandboxPusher).Pointer(), reflect.ValueOf(pushSandboxRecord).Pointer(); got != want {
 		t.Errorf("SandboxPusher = %#x, want pushSandboxRecord %#x", got, want)
