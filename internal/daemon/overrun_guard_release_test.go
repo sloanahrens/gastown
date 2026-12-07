@@ -584,6 +584,12 @@ type pushStubGit struct {
 	// ancestorErr fails every IsAncestor call, standing in for a repository
 	// that cannot answer the ancestry question.
 	ancestorErr error
+	// The revert detector's history reads: the stub's trees hold no files and
+	// its history no commits, so a rechecked seat branch reports nothing
+	// reverted. Each error field fails the read it names.
+	mergeBaseErr         error
+	treeFileBlobsErr     error
+	commitFileChangesErr error
 }
 
 func (g *pushStubGit) HasObject(sha string) (bool, error) {
@@ -641,6 +647,31 @@ func (g *pushStubGit) Cherry(upstream, head string) (string, error) {
 
 func (g *pushStubGit) RemoteDefaultBranch() string { return "main" }
 
+// pushStubMergeBase is the sha MergeBase answers: the history is empty, so the
+// value only has to be a stable sha.
+const pushStubMergeBase = "stubmergebase"
+
+func (g *pushStubGit) MergeBase(a, b string) (string, error) {
+	if g.mergeBaseErr != nil {
+		return "", g.mergeBaseErr
+	}
+	return pushStubMergeBase, nil
+}
+
+func (g *pushStubGit) TreeFileBlobs(rev string) (map[string]string, error) {
+	if g.treeFileBlobsErr != nil {
+		return nil, g.treeFileBlobsErr
+	}
+	return map[string]string{}, nil
+}
+
+func (g *pushStubGit) CommitFileChanges(rev string, limit int) ([]git.CommitFileChange, error) {
+	if g.commitFileChangesErr != nil {
+		return nil, g.commitFileChangesErr
+	}
+	return nil, nil
+}
+
 func (g *pushStubGit) CleanDefaultBranchBaseRef(remote, defaultBranch string) string {
 	return remote + "/" + defaultBranch
 }
@@ -651,6 +682,20 @@ func (g *pushStubGit) Push(remote, refspec string, force bool) error {
 		g.pushes = append(g.pushes, "FORCED")
 	}
 	return g.pushErr
+}
+
+// A seat submission rechecked through the stub reaches the revert detector,
+// which reads history: over a zero stub it reports nothing reverted and no
+// error instead of panicking on the nil daemonGit (gt-kgj101, gt-t1ymbo).
+func TestPushStubGitReportsNothingReverted(t *testing.T) {
+	t.Parallel()
+	report, err := git.DetectRevertedMergesFrom(&pushStubGit{}, "main", "abc123", "tree")
+	if err != nil {
+		t.Fatalf("DetectRevertedMergesFrom: %v", err)
+	}
+	if len(report.Reverted) != 0 || len(report.Relocated) != 0 {
+		t.Errorf("report = %+v, want nothing reverted or relocated", report)
+	}
 }
 
 // The production push sends the local branch's commit to the same branch name
