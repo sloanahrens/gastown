@@ -317,8 +317,7 @@ func TestStandbyTierSweep(t *testing.T) {
 }
 
 // Under each standby neither a requested cycle's gc nor the catch-up gc
-// starts, the catch-up backup still runs, and a gc already running is not
-// interrupted.
+// starts, and a gc already running is not interrupted.
 func TestStandbyMaintenanceGC(t *testing.T) {
 	t.Parallel()
 	for _, c := range standbyConditions {
@@ -356,21 +355,6 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 
 			if len(f.gcCalls) != 0 {
 				t.Errorf("catch-up gc ran under %s: %v", c.name, f.gcCalls)
-			}
-		})
-
-		t.Run("catch-up backup under "+c.name, func(t *testing.T) {
-			t.Parallel()
-			d, f := catchUpDaemon(t)
-			c.set(t, d, catchUpNow)
-
-			d.runScheduledMaintenance()
-
-			if len(f.backupCalls) != 2 {
-				t.Errorf("catch-up backup calls under %s = %v, want gt and hq", c.name, f.backupCalls)
-			}
-			if len(f.gcCalls) != 0 {
-				t.Errorf("gc ran under %s beside the backup: %v", c.name, f.gcCalls)
 			}
 		})
 

@@ -384,20 +384,21 @@ func TestScheduledMaintenanceTickStartsNoCycle(t *testing.T) {
 	}
 }
 
-// TestCatchUpPathsIgnoreTheFeatureSwitch: a missed night is still caught up
-// outside the window with the update trigger on. The catch-ups are the safety
-// net for a missed window, not a scheduled cycle the update job owns.
+// TestCatchUpPathsIgnoreTheFeatureSwitch: a database the catch-up gc takes is
+// still gc'd outside the window with the update trigger on. The catch-up is a
+// safety net for a missed window, not a scheduled cycle the update job owns.
 func TestCatchUpPathsIgnoreTheFeatureSwitch(t *testing.T) {
 	t.Parallel()
-	d, f := catchUpDaemon(t)
+	d, f := catchUpGCDaemon(t)
+	catchUpGCStale(t, d, "gt")
 	d.patrolConfig = updateOnWindow("03:00")
 
 	d.runScheduledMaintenance()
 
-	if len(f.backupCalls) != 2 {
-		t.Fatalf("backup calls = %v with the update trigger on, want gt and hq", f.backupCalls)
+	if len(f.backupCalls) != 0 {
+		t.Fatalf("backup calls = %v with the update trigger on, want none", f.backupCalls)
 	}
-	if len(f.gcCalls) != 2 {
-		t.Fatalf("gc calls = %v, want the catch-up gc for gt and hq", f.gcCalls)
+	if got := strings.Join(f.gcCalls, ","); got != "gt" {
+		t.Fatalf("gc calls = %q, want the catch-up gc for gt alone", got)
 	}
 }
