@@ -22,6 +22,10 @@ type fakeGitState struct {
 	preserveErr error
 	stashes     int
 	targets     []string
+	head        string
+	headErr     error
+	remoteRefs  []git.RemoteRef
+	listErr     error
 }
 
 func (f *fakeGitState) CheckUncommittedWork() (*git.UncommittedWorkStatus, error) {
@@ -33,7 +37,11 @@ func (f *fakeGitState) BranchPreservationStatus(branch, remote string, targets [
 	f.targets = targets
 	return f.preserved, f.preserveErr
 }
-func (f *fakeGitState) StashCountAll() (int, error) { return f.stashes, nil }
+func (f *fakeGitState) StashCountAll() (int, error)    { return f.stashes, nil }
+func (f *fakeGitState) Rev(ref string) (string, error) { return f.head, f.headErr }
+func (f *fakeGitState) ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error) {
+	return f.remoteRefs, f.listErr
+}
 
 // TestGitStateVerdicts pins what makes a worktree dirty for the nuke and
 // recovery gates: real uncommitted files (runtime artifacts do not count),
@@ -43,10 +51,12 @@ func (f *fakeGitState) StashCountAll() (int, error) { return f.stashes, nil }
 func TestGitStateVerdicts(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		fake  fakeGitState
-		clean bool
-		check func(t *testing.T, s *GitState)
+		name        string
+		fake        fakeGitState
+		clean       bool
+		unpushed    int
+		unpreserved int
+		check       func(t *testing.T, s *GitState)
 	}{
 		{name: "clean", fake: fakeGitState{branch: "polecat/a"}, clean: true},
 		{
@@ -97,13 +107,39 @@ func TestGitStateVerdicts(t *testing.T) {
 			},
 		},
 		{
-			name: "unpreserved commits",
-			fake: fakeGitState{preserved: git.BranchPreservationStatus{ComparisonBase: "upstream/main", UnpreservedPatchCount: 2}},
+			name:     "unpreserved commits",
+			fake:     fakeGitState{preserved: git.BranchPreservationStatus{ComparisonBase: "upstream/main", UnpreservedPatchCount: 2}},
+			unpushed: 2, unpreserved: 2,
 			check: func(t *testing.T, s *GitState) {
-				if s.UnpushedCommits != 2 || s.ComparisonBase != "upstream/main" {
-					t.Errorf("unpushed %d base %q, want 2 against upstream/main", s.UnpushedCommits, s.ComparisonBase)
+				if s.ComparisonBase != "upstream/main" {
+					t.Errorf("base %q, want upstream/main", s.ComparisonBase)
 				}
 			},
+		},
+		// gt-dah9j9: a HEAD that heads a branch on origin is pushed work.
+		{
+			name:  "HEAD heads an origin branch",
+			fake:  fakeGitState{preserved: git.BranchPreservationStatus{UnpreservedPatchCount: 2}, head: "ae0c2eb7", remoteRefs: []git.RemoteRef{{Hash: "ae0c2eb7", Name: "refs/heads/polecat/nux"}}},
+			clean: true,
+		},
+		{
+			name:     "HEAD heads no origin branch keeps the count",
+			fake:     fakeGitState{preserved: git.BranchPreservationStatus{UnpreservedPatchCount: 2}, head: "deadbeef", remoteRefs: []git.RemoteRef{{Hash: "ae0c2eb7", Name: "refs/heads/polecat/nux"}}},
+			unpushed: 2, unpreserved: 2,
+		},
+		{
+			name:     "failed listing keeps the count",
+			fake:     fakeGitState{preserved: git.BranchPreservationStatus{UnpreservedPatchCount: 2}, head: "ae0c2eb7", listErr: errors.New("origin unreachable")},
+			unpushed: 2, unpreserved: 2,
+		},
+		{
+			name:     "failed HEAD read keeps the count",
+			fake:     fakeGitState{preserved: git.BranchPreservationStatus{UnpreservedPatchCount: 2}, headErr: errors.New("unborn HEAD")},
+			unpushed: 2, unpreserved: 2,
+		},
+		{
+			name: "origin branch head with uncommitted files is still not clean",
+			fake: fakeGitState{work: git.UncommittedWorkStatus{HasUncommittedChanges: true, ModifiedFiles: []string{"real.go"}}, preserved: git.BranchPreservationStatus{UnpreservedPatchCount: 2}, head: "ae0c2eb7", remoteRefs: []git.RemoteRef{{Hash: "ae0c2eb7", Name: "refs/heads/polecat/nux"}}},
 		},
 		{
 			name: "preservation check fails closed",
@@ -124,6 +160,9 @@ func TestGitStateVerdicts(t *testing.T) {
 			}
 			if s.Clean != tc.clean {
 				t.Errorf("Clean = %v, want %v (%+v)", s.Clean, tc.clean, s)
+			}
+			if s.UnpushedCommits != tc.unpushed || s.UnpreservedPatchCount != tc.unpreserved {
+				t.Errorf("unpushed %d unpreserved %d, want %d and %d", s.UnpushedCommits, s.UnpreservedPatchCount, tc.unpushed, tc.unpreserved)
 			}
 			if strings.Join(fake.targets, ",") != "release" {
 				t.Errorf("preservation judged against %v, want the given targets", fake.targets)

@@ -1644,9 +1644,31 @@ type gitStateReader interface {
 	CurrentBranch() (string, error)
 	BranchPreservationStatus(localBranch, remote string, targets []string) (git.BranchPreservationStatus, error)
 	StashCountAll() (int, error)
+	Rev(ref string) (string, error)
+	ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error)
 }
 
 var _ gitStateReader = (*git.Git)(nil)
+
+// headHeadsOriginBranch reports whether HEAD's commit heads a branch origin
+// lists, in which case the worktree's commits are already on origin. A failed
+// HEAD read or listing answers false: the caller keeps its unpushed count.
+func headHeadsOriginBranch(worktreeGit gitStateReader) bool {
+	head, err := worktreeGit.Rev("HEAD")
+	if err != nil {
+		return false
+	}
+	refs, err := worktreeGit.ListRemoteRefsWithHashes("origin", "refs/heads/")
+	if err != nil {
+		return false
+	}
+	for _, ref := range refs {
+		if ref.Hash == head {
+			return true
+		}
+	}
+	return false
+}
 
 // gitStateOf is getGitStateWithTargets on a given worktree reader.
 func gitStateOf(worktreeGit gitStateReader, targets []string) (*GitState, error) {
@@ -1683,8 +1705,16 @@ func gitStateOf(worktreeGit gitStateReader, targets []string) (*GitState, error)
 		state.ComparisonBase = preservation.ComparisonBase
 		state.UnpreservedPatchCount = preservation.UnpreservedPatchCount
 		if preservation.UnpreservedPatchCount > 0 {
-			state.UnpushedCommits = preservation.UnpreservedPatchCount
-			state.Clean = false
+			// gt-dah9j9's rule: a HEAD that heads a branch on origin is pushed
+			// work, not unpushed work. A failed HEAD read or listing is not
+			// evidence either way, so the count stands and the tree stays dirty.
+			if headHeadsOriginBranch(worktreeGit) {
+				state.UnpushedCommits = 0
+				state.UnpreservedPatchCount = 0
+			} else {
+				state.UnpushedCommits = preservation.UnpreservedPatchCount
+				state.Clean = false
+			}
 		}
 	} else {
 		// gt-14a: an error here means we could not prove there are zero
