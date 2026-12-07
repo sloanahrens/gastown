@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/doltbackup"
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
@@ -85,6 +86,13 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 // never ran (gt-5x01ng). While it holds the flag it names itself in
 // maintenanceFlagHolder, as startMaintenanceGC does. A failed list clears the
 // name, releases the flag and starts nothing.
+//
+// A duty tonight's backup night already settles — backup, and the gc of a
+// database the night does not hold — starts no cycle, since the night is
+// written once and the cycle would copy nothing; it is logged as left and,
+// when nothing else keeps the cycle wanted, it starts nothing (gt-cvmsmd). A
+// backupRoot error leaves the duties unchanged: the cycle's own backup step
+// then fails and parks them.
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
 	duties := d.reconcilerCycleWanted(now, obs)
 	if len(duties) == 0 {
@@ -100,6 +108,20 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 	}
 	if len(duties) == 0 {
 		return false
+	}
+	root, err := d.maintenance().backupRoot()
+	if err != nil {
+		d.logger.Printf("reconciler: cannot read the backup root to check tonight's night: %v; the backup step decides", err)
+	} else {
+		held, taken := doltbackup.Held(root, now)
+		var left []string
+		duties, left = reconcilerNightDuties(duties, held, taken)
+		if len(left) > 0 {
+			d.logger.Printf("reconciler: not starting for %s: tonight's backup night is already on disk and is written once", strings.Join(left, ", "))
+		}
+		if len(duties) == 0 {
+			return false
+		}
 	}
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return false
