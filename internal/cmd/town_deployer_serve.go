@@ -163,7 +163,7 @@ type townDeployerServeEnv struct {
 	readFile func(string) ([]byte, error)
 	// recordStat checks whether a request is already recorded in done; nil is os.Lstat, which counts
 	// a link left in done as a record. writeRecord writes a handled request's record; nil is
-	// writeRecordFile. A test fails either, since a permission or I/O error on done is not a state a
+	// writeDoneRecord. A test fails either, since a permission or I/O error on done is not a state a
 	// unit test may make.
 	recordStat  func(string) (fs.FileInfo, error)
 	writeRecord func(string, []byte) error
@@ -199,7 +199,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	}
 	writeRecord := env.writeRecord
 	if writeRecord == nil {
-		writeRecord = writeRecordFile
+		writeRecord = writeDoneRecord
 	}
 	// os.ReadDir returns the entries sorted by name, and a request's name is its UTC stamp, so
 	// the first request-named regular file with no record in done is the oldest unhandled
@@ -281,9 +281,9 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	return nil
 }
 
-// writeRecordFile creates a record in done and fails when any entry already holds its name: O_EXCL
+// writeDoneRecord creates a record in done and fails when any entry already holds its name: O_EXCL
 // never follows a symbolic link, so a link left in done is not written through.
-func writeRecordFile(path string, data []byte) error {
+func writeDoneRecord(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
 		return err
