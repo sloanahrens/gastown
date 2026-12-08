@@ -26,9 +26,10 @@ var townDeployerServeCmd = &cobra.Command{
 	Use:   "serve",
 	Short: "Answer one request from the deployer's inbox and exit",
 	Long: `Answer the oldest request in --inbox once: run its plan, apply or rollback
-steps, write the answer into --answers and move the request into <state>/done.
-A request that is not valid is refused without a step: it is answered refused
-and moved into <state>/rejected, and the run exits non-zero.
+steps, write the answer into --answers and record the request in <state>/done,
+leaving the inbox file where the operator wrote it. A request that is not valid
+is refused without a step: it is answered refused and moved into
+<state>/rejected, and the run exits non-zero.
 
 The command runs only as the deployer user named by --as-user, and never inside
 a pod: the inbox, answers and state are the host's directories, and the deployer
@@ -180,22 +181,29 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	done := filepath.Join(env.state, "done")
 	info, err := os.Stat(done)
 	if err != nil {
-		return fmt.Errorf("gt town deployer serve needs the directory %s to move a request into: %w", done, err)
+		return fmt.Errorf("gt town deployer serve needs the directory %s to record a handled request in: %w", done, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("gt town deployer serve needs %s to be a directory to move a request into", done)
+		return fmt.Errorf("gt town deployer serve needs %s to be a directory to record a handled request in", done)
 	}
 
 	// os.ReadDir returns the entries sorted by name, and a request's name is its UTC stamp, so
-	// the first request-named regular file is the oldest. A dotfile, a directory or any name that
-	// is not a request's is not one, and stays where it is.
+	// the first request-named regular file with no record in done is the oldest unhandled
+	// request; a name done holds was handled by an earlier run and is skipped, and a dotfile, a
+	// directory or any name that is not a request's is not one and stays where it is.
 	entries, err := os.ReadDir(env.inbox)
 	if err != nil {
 		return fmt.Errorf("reading the inbox %s: %w", env.inbox, err)
 	}
 	name := ""
 	for _, e := range entries {
-		if e.Type().IsRegular() && deployerinbox.IsRequestName(e.Name()) {
+		if !e.Type().IsRegular() || !deployerinbox.IsRequestName(e.Name()) {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(done, e.Name())); err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("checking whether the request %s is recorded in %s: %w", e.Name(), done, err)
+			}
 			name = e.Name()
 			break
 		}
@@ -220,17 +228,17 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 		return refuseInvalidRequest(env, path, name, err)
 	}
 
-	// An answer already published for this request means an earlier run answered it and its move
-	// into done failed: running the steps again would plan or apply a second time and WriteAnswer
-	// would refuse to publish over the first answer, so the request would be answered on every
-	// run. Finish the move and run no step.
+	// An answer already published for this request means an earlier run answered it and its
+	// record write failed: running the steps again would plan or apply a second time and
+	// WriteAnswer would refuse to publish over the first answer, so the request would be answered
+	// on every run. Write the record and run no step.
 	answerPath := filepath.Join(env.answers, req.ID+".json")
 	if _, err := os.Stat(answerPath); err == nil {
-		if err := os.Rename(path, filepath.Join(done, name)); err != nil {
-			return fmt.Errorf("moving the already answered request %s into %s: %w", path, done, err)
+		if err := os.WriteFile(filepath.Join(done, name), data, 0o644); err != nil {
+			return fmt.Errorf("recording the already answered request %s in %s: %w", path, done, err)
 		}
-		if _, err := fmt.Fprintf(env.out, "deployer: request %s was already answered at %s; moved to done\n", req.ID, answerPath); err != nil {
-			return fmt.Errorf("the request %s was already answered and is moved, but printing that failed: %w", req.ID, err)
+		if _, err := fmt.Fprintf(env.out, "deployer: request %s was already answered at %s; recorded in done\n", req.ID, answerPath); err != nil {
+			return fmt.Errorf("the request %s was already answered and is recorded, but printing that failed: %w", req.ID, err)
 		}
 		return nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -241,14 +249,17 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	if err := deployerinbox.WriteAnswer(deployerinbox.OSAnswerFS{}, env.answers, answer); err != nil {
 		return fmt.Errorf("writing the answer to the request %s: %w", req.ID, err)
 	}
-	if err := os.Rename(path, filepath.Join(done, name)); err != nil {
-		return fmt.Errorf("moving the request %s into %s: %w", path, done, err)
-	}
 	// The answer file is world readable, so the step's error goes to the runner's log (gt-8ghj5q).
+	// The line is printed before the record: a failed record write leaves the request in the
+	// inbox, and the next run records it as already answered and runs no step.
 	if answer.Err != nil {
 		if _, err := fmt.Fprintf(env.out, "deployer: request %s failed: %s\n", req.ID, oneLine(answer.Err.Error())); err != nil {
 			return fmt.Errorf("printing the failed step's reason for the request %s: %w", req.ID, err)
 		}
+	}
+	// A handled request is recorded in done; the operator's inbox file stays where it is.
+	if err := os.WriteFile(filepath.Join(done, name), data, 0o644); err != nil {
+		return fmt.Errorf("recording the request %s in %s: %w", path, done, err)
 	}
 	if _, err := fmt.Fprintf(env.out, "id: %s\nstatus: %s\nanswer: %s\n", req.ID, answer.Status, filepath.Join(env.answers, req.ID+".json")); err != nil {
 		return fmt.Errorf("the request %s is answered, but printing its status failed: %w", req.ID, err)

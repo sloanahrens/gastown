@@ -106,7 +106,7 @@ func serveNames(t *testing.T, dir string) []string {
 func TestTownDeployerServeOnce(t *testing.T) {
 	t.Parallel()
 
-	t.Run("answers the oldest request, writes its answer and moves it to done", func(t *testing.T) {
+	t.Run("answers the oldest request and records it in done, leaving the inbox file", func(t *testing.T) {
 		t.Parallel()
 		inbox, answers, state := newServeTestDirs(t)
 		writeServeRequest(t, inbox, serveOlderID)
@@ -121,12 +121,33 @@ func TestTownDeployerServeOnce(t *testing.T) {
 		if steps.calls != 1 {
 			t.Errorf("the steps planned %d times, want 1", steps.calls)
 		}
-		if got := serveNames(t, inbox); len(got) != 1 || got[0] != serveNewerID+".json" {
-			t.Errorf("the inbox holds %v, want only the newer request", got)
+		if got := serveNames(t, inbox); !slices.Equal(got, []string{serveOlderID + ".json", serveNewerID + ".json"}) {
+			t.Errorf("the inbox holds %v, want both requests where the operator wrote them", got)
 		}
-		if got := serveNames(t, filepath.Join(state, "done")); len(got) != 1 || got[0] != serveOlderID+".json" {
-			t.Errorf("done holds %v, want only the older request", got)
+		if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+			t.Errorf("done holds %v, want only the older request's record", got)
 		}
+		if record, err := os.ReadFile(filepath.Join(state, "done", serveOlderID+".json")); err != nil || !bytes.Contains(record, []byte(`"id":"`+serveOlderID+`"`)) {
+			t.Errorf("the record is %q (read: %v), want the request's own bytes", record, err)
+		}
+		wantOut := "id: " + serveOlderID + "\nstatus: proposed\nanswer: " + filepath.Join(answers, serveOlderID+".json") + "\n"
+		if out.String() != wantOut {
+			t.Errorf("the command printed %q, want %q", out.String(), wantOut)
+		}
+
+		// The older request now has a record: a second run takes the newer one and no step for the older.
+		second := &serveFakeSteps{}
+		env.steps = second
+		if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+			t.Fatalf("the second run = %v", err)
+		}
+		if second.calls != 1 {
+			t.Errorf("the second run ran %d steps, want 1 for the newer request alone", second.calls)
+		}
+		if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json", serveNewerID + ".json"}) {
+			t.Errorf("done holds %v, want a record for both requests", got)
+		}
+
 		data, err := os.ReadFile(filepath.Join(answers, serveOlderID+".json"))
 		if err != nil {
 			t.Fatalf("reading the answer: %v", err)
@@ -141,13 +162,9 @@ func TestTownDeployerServeOnce(t *testing.T) {
 		if !answer.At.Equal(serveClock()) {
 			t.Errorf("the answer is stamped %s, want the injected clock's %s", answer.At, serveClock())
 		}
-		wantOut := "id: " + serveOlderID + "\nstatus: proposed\nanswer: " + filepath.Join(answers, serveOlderID+".json") + "\n"
-		if out.String() != wantOut {
-			t.Errorf("the command printed %q, want %q", out.String(), wantOut)
-		}
 	})
 
-	t.Run("a request whose answer is already published is moved to done and no step runs again", func(t *testing.T) {
+	t.Run("an already answered request with no record is recorded in done and no step runs again", func(t *testing.T) {
 		t.Parallel()
 		inbox, answers, state := newServeTestDirs(t)
 		writeServeRequest(t, inbox, serveOlderID)
@@ -166,11 +183,11 @@ func TestTownDeployerServeOnce(t *testing.T) {
 		if steps.calls != 0 {
 			t.Errorf("the steps ran %d times for an already answered request, want 0", steps.calls)
 		}
-		if got := serveNames(t, inbox); len(got) != 0 {
-			t.Errorf("the inbox holds %v, want it empty", got)
+		if got := serveNames(t, inbox); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+			t.Errorf("the inbox holds %v, want the request where the operator wrote it", got)
 		}
 		if got := serveNames(t, filepath.Join(state, "done")); len(got) != 1 || got[0] != serveOlderID+".json" {
-			t.Errorf("done holds %v, want the request", got)
+			t.Errorf("done holds %v, want the request's record", got)
 		}
 		after, err := os.ReadFile(answerPath)
 		if err != nil || !bytes.Equal(before, after) {
@@ -197,7 +214,7 @@ func TestTownDeployerServeOnce(t *testing.T) {
 					t.Fatalf("removing done: %v", err)
 				}
 			},
-			wantErr: "to move a request into",
+			wantErr: "to record a handled request in",
 		},
 		{
 			name: "refuses when <state>/done is a file", once: true, steps: true,
@@ -260,8 +277,8 @@ func TestTownDeployerServeOnce(t *testing.T) {
 		if steps.calls != 1 {
 			t.Errorf("the steps planned %d times, want 1", steps.calls)
 		}
-		if got := serveNames(t, inbox); !slices.Equal(got, []string{".DS_Store", "00000000T000000Z-00000000.json"}) {
-			t.Errorf("the inbox holds %v, want the dotfile and the directory untouched", got)
+		if got := serveNames(t, inbox); !slices.Equal(got, []string{".DS_Store", "00000000T000000Z-00000000.json", serveOlderID + ".json"}) {
+			t.Errorf("the inbox holds %v, want the dotfile, the directory and the request untouched", got)
 		}
 		if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json"}) {
 			t.Errorf("done holds %v, want only the valid request", got)
@@ -307,43 +324,51 @@ type serveFailingWriter struct{}
 
 func (serveFailingWriter) Write([]byte) (int, error) { return 0, errors.New("pipe closed") }
 
+// breakRecord makes <state>/done/<name> a link to nowhere: its check answers not-exist and its write fails.
+func breakRecord(t *testing.T, state, name string) {
+	t.Helper()
+	if err := os.Symlink(filepath.Join(state, "gone"), filepath.Join(state, "done", name)); err != nil {
+		t.Fatalf("breaking the record %s: %v", name, err)
+	}
+}
+
 // TestTownDeployerServeOnceFails: each step of the run that can fail is an error naming its own
-// cause: an inbox that cannot be read, a request that cannot be read, an answer that cannot be
-// written, a request that cannot be moved, and a status line that cannot be printed (gt-fqsb68).
+// cause: an inbox, request, answer or record that cannot be read or written (gt-fqsb68, gt-h4e9wd).
 func TestTownDeployerServeOnceFails(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name    string
-		prepare func(t *testing.T, env *townDeployerServeEnv)
-		wantErr string
+		name      string
+		prepare   func(t *testing.T, env *townDeployerServeEnv)
+		wantErr   string
+		wantCalls int
 	}{
 		{"an inbox that cannot be read", func(t *testing.T, env *townDeployerServeEnv) {
 			env.inbox = filepath.Join(filepath.Dir(env.inbox), "no-such-inbox")
-		}, "reading the inbox"},
+		}, "reading the inbox", 0},
 		{"a request that cannot be read", func(t *testing.T, env *townDeployerServeEnv) {
 			env.readFile = func(string) ([]byte, error) { return nil, errors.New("disk gone") }
-		}, "reading the request"},
+		}, "reading the request", 0},
 		{"an answer that cannot be written", func(t *testing.T, env *townDeployerServeEnv) {
 			env.answers = filepath.Join(filepath.Dir(env.answers), "no-such-answers", "deeper")
-		}, "writing the answer to the request"},
-		{"a request that cannot be moved", func(t *testing.T, env *townDeployerServeEnv) {
-			// The name it moves to is a non-empty directory already.
-			target := filepath.Join(env.state, "done", serveOlderID+".json")
-			if err := os.MkdirAll(filepath.Join(target, "x"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}, "moving the request"},
-		{"an already answered request that cannot be moved", func(t *testing.T, env *townDeployerServeEnv) {
+		}, "writing the answer to the request", 1},
+		{"a request whose record cannot be written", func(t *testing.T, env *townDeployerServeEnv) {
+			breakRecord(t, env.state, serveOlderID+".json")
+		}, "recording the request", 1},
+		{"an already answered request whose record cannot be written", func(t *testing.T, env *townDeployerServeEnv) {
 			writeServeAnswer(t, env.answers, serveOlderID)
-			target := filepath.Join(env.state, "done", serveOlderID+".json")
-			if err := os.MkdirAll(filepath.Join(target, "x"), 0o755); err != nil {
+			breakRecord(t, env.state, serveOlderID+".json")
+		}, "recording the already answered request", 0},
+		{"a record check that cannot answer", func(t *testing.T, env *townDeployerServeEnv) {
+			// A symlink loop: Stat answers ELOOP, which is not "no record yet".
+			link := filepath.Join(env.state, "done", serveOlderID+".json")
+			if err := os.Symlink(link, link); err != nil {
 				t.Fatal(err)
 			}
-		}, "moving the already answered request"},
-		{"an already answered request whose move cannot be printed", func(t *testing.T, env *townDeployerServeEnv) {
+		}, "checking whether the request", 0},
+		{"an already answered request whose record cannot be printed", func(t *testing.T, env *townDeployerServeEnv) {
 			writeServeAnswer(t, env.answers, serveOlderID)
 			env.out = serveFailingWriter{}
-		}, "was already answered and is moved, but printing that failed"},
+		}, "was already answered and is recorded, but printing that failed", 0},
 		{"an answer whose existence cannot be checked", func(t *testing.T, env *townDeployerServeEnv) {
 			// A path under a regular file: Stat answers ENOTDIR, which is not "no answer yet".
 			blocker := filepath.Join(filepath.Dir(env.answers), "answers-file")
@@ -351,28 +376,32 @@ func TestTownDeployerServeOnceFails(t *testing.T) {
 				t.Fatal(err)
 			}
 			env.answers = filepath.Join(blocker, "answers")
-		}, "already has an answer"},
+		}, "already has an answer", 0},
 		{"a no-request line that cannot be printed", func(t *testing.T, env *townDeployerServeEnv) {
 			if err := os.Remove(filepath.Join(env.inbox, serveOlderID+".json")); err != nil {
 				t.Fatal(err)
 			}
 			env.out = serveFailingWriter{}
-		}, "printing the no-request line"},
+		}, "printing the no-request line", 0},
 		{"a status line that cannot be printed", func(t *testing.T, env *townDeployerServeEnv) {
 			env.out = serveFailingWriter{}
-		}, "is answered, but printing its status failed"},
+		}, "is answered, but printing its status failed", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			inbox, answers, state := newServeTestDirs(t)
 			writeServeRequest(t, inbox, serveOlderID)
-			env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: &bytes.Buffer{}}
+			steps := &serveFakeSteps{}
+			env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: steps, now: serveClock, out: &bytes.Buffer{}}
 			tc.prepare(t, &env)
 
 			err := runTownDeployerServeIn(context.Background(), env)
 
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("runTownDeployerServeIn = %v, want an error containing %q", err, tc.wantErr)
+			}
+			if steps.calls != tc.wantCalls {
+				t.Errorf("the steps ran %d times, want %d", steps.calls, tc.wantCalls)
 			}
 		})
 	}
@@ -404,7 +433,7 @@ func TestTownDeployerServePrintsFailedReason(t *testing.T) {
 			env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: tc.steps, now: serveClock, out: &out}
 
 			if err := runTownDeployerServeIn(context.Background(), env); err != nil {
-				t.Fatalf("runTownDeployerServeIn = %v, want the failed answer written and moved", err)
+				t.Fatalf("runTownDeployerServeIn = %v, want the failed answer written and recorded", err)
 			}
 
 			answerPath := filepath.Join(answers, serveOlderID+".json")
@@ -422,6 +451,25 @@ func TestTownDeployerServePrintsFailedReason(t *testing.T) {
 				t.Errorf("the answer file is %s, want %s: the step's error never enters the file", got, want)
 			}
 		})
+	}
+}
+
+// TestTownDeployerServePrintsTheFailedReasonBeforeTheRecord: the reason line is
+// written before the record, so a record write that fails still leaves the reason
+// in the runner's log and returns an error (gt-h4e9wd).
+func TestTownDeployerServePrintsTheFailedReasonBeforeTheRecord(t *testing.T) {
+	t.Parallel()
+	inbox, answers, state := newServeTestDirs(t)
+	writeServeRequest(t, inbox, serveOlderID)
+	breakRecord(t, state, serveOlderID+".json")
+	var out bytes.Buffer
+	env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{planErr: errors.New("plan failed")}, now: serveClock, out: &out}
+
+	err := runTownDeployerServeIn(context.Background(), env)
+
+	want := "deployer: request " + serveOlderID + " failed: plan failed\n"
+	if err == nil || !strings.Contains(err.Error(), "recording the request") || !strings.Contains(out.String(), want) {
+		t.Errorf("runTownDeployerServeIn = %v with output %q, want a record-write error after %q", err, out.String(), want)
 	}
 }
 
