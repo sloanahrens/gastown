@@ -28,8 +28,8 @@ var townDeployerServeCmd = &cobra.Command{
 	Long: `Answer the oldest request in --inbox once: run its plan, apply or rollback
 steps, write the answer into --answers and record the request in <state>/done,
 leaving the inbox file where the operator wrote it. A request that is not valid
-is refused without a step: it is answered refused and moved into
-<state>/rejected, and the run exits non-zero.
+is refused without a step: it is answered refused and recorded in
+<state>/rejected, its inbox file left in place, and the run exits non-zero.
 
 The command runs only as the deployer user named by --as-user, and never inside
 a pod: the inbox, answers and state are the host's directories, and the deployer
@@ -161,10 +161,9 @@ type townDeployerServeEnv struct {
 	// readFile reads a request file; nil is os.ReadFile. A test fails it, since a regular file
 	// the inbox lists and the daemon cannot read is a race or a permission no unit test may make.
 	readFile func(string) ([]byte, error)
-	// recordStat checks whether a request is already recorded in done; nil is os.Lstat, which counts
-	// a link left in done as a record. writeRecord writes a handled request's record; nil is
-	// writeDoneRecord. A test fails either, since a permission or I/O error on done is not a state a
-	// unit test may make.
+	// recordStat checks whether a request is already recorded in done or rejected; nil is os.Lstat, which
+	// counts a link as a record. writeRecord writes a record; nil is writeDoneRecord. A test fails either,
+	// since a permission or I/O error there is not a state a unit test may make.
 	recordStat  func(string) (fs.FileInfo, error)
 	writeRecord func(string, []byte) error
 }
@@ -201,10 +200,9 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	if writeRecord == nil {
 		writeRecord = writeDoneRecord
 	}
-	// os.ReadDir returns the entries sorted by name, and a request's name is its UTC stamp, so
-	// the first request-named regular file with no record in done is the oldest unhandled
-	// request; a name done holds, a link included, was handled by an earlier run and is skipped,
-	// and a dotfile, a directory or any name that is not a request's is not one and stays where it is.
+	// os.ReadDir returns the entries sorted by name, and a request's name is its UTC stamp, so the first
+	// request-named regular file recorded in neither done nor rejected is the oldest unhandled request;
+	// a dotfile, a directory or any name that is not a request's is not one and stays where it is.
 	entries, err := os.ReadDir(env.inbox)
 	if err != nil {
 		return fmt.Errorf("reading the inbox %s: %w", env.inbox, err)
@@ -214,10 +212,11 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 		if !e.Type().IsRegular() || !deployerinbox.IsRequestName(e.Name()) {
 			continue
 		}
-		if _, err := recordStat(filepath.Join(done, e.Name())); err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
-				return fmt.Errorf("checking whether the request %s is recorded in %s: %w", e.Name(), done, err)
-			}
+		handled, err := requestRecorded(recordStat, e.Name(), done, filepath.Join(env.state, "rejected"))
+		if err != nil {
+			return err
+		}
+		if !handled {
 			name = e.Name()
 			break
 		}
@@ -239,7 +238,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	}
 	req, err := deployerinbox.ParseRequest(name, data)
 	if err != nil {
-		return refuseInvalidRequest(env, path, name, err)
+		return refuseInvalidRequest(env, name, data, writeRecord, err)
 	}
 
 	// An answer already published for this request means an earlier run answered it and its
@@ -281,8 +280,23 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	return nil
 }
 
-// writeDoneRecord creates a record in done and fails when any entry already holds its name: O_EXCL
-// never follows a symbolic link, so a link left in done is not written through.
+// requestRecorded reports whether any of dirs holds the request name, a link included: an earlier run
+// handled it. A check that fails for any reason but a missing name is an error, never a guess.
+func requestRecorded(recordStat func(string) (fs.FileInfo, error), name string, dirs ...string) (bool, error) {
+	for _, dir := range dirs {
+		_, err := recordStat(filepath.Join(dir, name))
+		if err == nil {
+			return true, nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return false, fmt.Errorf("checking whether the request %s is recorded in %s: %w", name, dir, err)
+		}
+	}
+	return false, nil
+}
+
+// writeDoneRecord creates a record in done or rejected and fails when any entry already holds its name:
+// O_EXCL never follows a symbolic link, so a link left there is not written through.
 func writeDoneRecord(path string, data []byte) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
 	if err != nil {
@@ -297,24 +311,20 @@ func writeDoneRecord(path string, data []byte) error {
 // the request failed goes to the command's error instead.
 const detailInvalidRequest = "the request file is not valid"
 
-// refuseInvalidRequest answers the oldest request refused and moves it into <state>/rejected, so
-// it stops holding the inbox, and it returns an error so the run exits non-zero. Nothing is
-// planned or applied. The id is the file's stem, which IsRequestName has held to the id pattern,
-// so the answer path is never built from the file's content.
-func refuseInvalidRequest(env townDeployerServeEnv, path, name string, cause error) error {
+// refuseInvalidRequest answers the oldest request refused and records its bytes in <state>/rejected,
+// so no later run takes it. The inbox file stays, and the run returns an error. Nothing is planned or
+// applied. The id is the file's stem, which IsRequestName has held to the id pattern, so the answer
+// path is never built from the file's content.
+func refuseInvalidRequest(env townDeployerServeEnv, name string, data []byte, writeRecord func(string, []byte) error, cause error) error {
 	rejected := filepath.Join(env.state, "rejected")
-	info, err := os.Stat(rejected)
-	if err != nil {
-		return fmt.Errorf("gt town deployer serve needs the directory %s to move an invalid request into: %w", rejected, err)
-	}
-	if !info.IsDir() {
-		return fmt.Errorf("gt town deployer serve needs %s to be a directory to move an invalid request into", rejected)
+	if _, err := os.Stat(rejected); err != nil {
+		return fmt.Errorf("gt town deployer serve needs the directory %s to record an invalid request in: %w", rejected, err)
 	}
 
 	id := strings.TrimSuffix(name, ".json")
 	answerPath := filepath.Join(env.answers, id+".json")
-	// An answer already published means an earlier run answered this request and its move failed;
-	// WriteAnswer would refuse to publish over it, so the move alone finishes the refusal.
+	// An answer already published means an earlier run answered this request and its record write
+	// failed; WriteAnswer would refuse to publish over it, so the record alone finishes the refusal.
 	if _, err := os.Stat(answerPath); errors.Is(err, fs.ErrNotExist) {
 		answer := deployerinbox.Answer{ID: id, Status: deployerinbox.StatusRefused, Detail: detailInvalidRequest, At: env.now()}
 		if err := deployerinbox.WriteAnswer(deployerinbox.OSAnswerFS{}, env.answers, answer); err != nil {
@@ -323,8 +333,8 @@ func refuseInvalidRequest(env townDeployerServeEnv, path, name string, cause err
 	} else if err != nil {
 		return fmt.Errorf("checking whether the invalid request %s already has an answer at %s: %w", id, answerPath, err)
 	}
-	if err := os.Rename(path, filepath.Join(rejected, name)); err != nil {
-		return fmt.Errorf("moving the invalid request %s into %s: %w", path, rejected, err)
+	if err := writeRecord(filepath.Join(rejected, name), data); err != nil {
+		return fmt.Errorf("recording the invalid request %s in %s: %w", name, rejected, err)
 	}
-	return fmt.Errorf("the oldest request %s is not valid, so it is refused: answer %s, moved to %s: %w", name, answerPath, rejected, cause)
+	return fmt.Errorf("the oldest request %s is not valid, so it is refused: answer %s, recorded in %s: %w", name, answerPath, rejected, cause)
 }
