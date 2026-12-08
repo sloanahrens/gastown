@@ -18,7 +18,7 @@ import (
 const Name = "openshell-providers"
 
 // Usage is the one-line help -h, --help and a refused argument print.
-const Usage = "usage: " + Name + " [-g NAME] [--seat NAME]..."
+const Usage = "usage: " + Name + " [-g NAME] [--seat NAME]... [--all-seats]"
 
 // Options is a command line the command accepts.
 type Options struct {
@@ -28,6 +28,8 @@ type Options struct {
 	// Seats are the --seat names whose forgejo-seat-NAME providers the run
 	// creates after the shared providers; none leaves them untouched.
 	Seats []string
+	// AllSeats says --all-seats was given: the seats are the key files in the config directory.
+	AllSeats bool
 	// Help says -h or --help asked for the usage line, which ends the parse
 	// where it stands.
 	Help bool
@@ -58,6 +60,8 @@ func Parse(args []string) (Options, error) {
 				return opts, fmt.Errorf("%s: --gateway needs a gateway name, e.g. -g k8s", Name)
 			}
 			opts.Gateway = name
+		case arg == "--all-seats":
+			opts.AllSeats = true
 		case arg == "--seat" || strings.HasPrefix(arg, "--seat="):
 			// Whatever follows --seat is the name, another flag included; only a
 			// missing or empty one is refused. A bad name is checked here, before
@@ -79,6 +83,9 @@ func Parse(args []string) (Options, error) {
 		default:
 			return opts, fmt.Errorf("%s: unknown argument: %s (%s)", Name, arg, Usage)
 		}
+	}
+	if opts.AllSeats && len(opts.Seats) > 0 {
+		return opts, fmt.Errorf("%s: --all-seats and --seat cannot be given together (%s)", Name, Usage)
 	}
 	return opts, nil
 }

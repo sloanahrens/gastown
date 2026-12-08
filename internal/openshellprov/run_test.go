@@ -528,3 +528,86 @@ func TestRunUpdatesAStaleForgejoProfile(t *testing.T) {
 		}
 	}
 }
+
+// addSeatKeyFiles lists each name in the config directory as a seat key file.
+func addSeatKeyFiles(files *memFiles, names ...string) {
+	for _, name := range names {
+		files.entries = append(files.entries, fakeEntry(name))
+		files.contents[testConfig+"/"+name] = []byte("FORGEJO_TOKEN=seat-token-zqxvjkcd\n")
+	}
+}
+
+// TestParseRefusesAllSeatsWithSeat: --all-seats and --seat are refused in either order.
+func TestParseRefusesAllSeatsWithSeat(t *testing.T) {
+	t.Parallel()
+	const want = "openshell-providers: --all-seats and --seat cannot be given together (" + Usage + ")"
+	for _, args := range [][]string{{"--all-seats", "--seat", "furiosa"}, {"--seat=furiosa", "--all-seats"}} {
+		if _, err := Parse(args); err == nil || err.Error() != want {
+			t.Errorf("Parse(%q) error = %v, want %q", args, err, want)
+		}
+	}
+}
+
+// TestExecuteAllSeatsCreatesOneProviderPerKeyFile: one provider per key file, sorted,
+// and none for the other files, which are not in the file set.
+func TestExecuteAllSeatsCreatesOneProviderPerKeyFile(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(newFreshFiles())
+	addSeatKeyFiles(gw.files, "forgejo-seat-mary.env", "forgejo-seat-b-2.env", "forgejo-seat-furiosa.env")
+	gw.files.entries = append(gw.files.entries, fakeEntry("forgejo-seat-zed.txt"), fakeEntry("forgejo-seat-mary.env.bak"), fakeEntry("seat-ignored.env"), fakeEntry("forgejo-polecat-x.env"))
+	run, _, _ := newGatewayRun(gw, gw.files, "")
+	run.AllSeats = true
+
+	if err := run.Execute(); err != nil {
+		t.Fatalf("Execute: %v", err)
+	}
+	want := []string{"deepseek", "forgejo-polecat", "forgejo-seat-b-2", "forgejo-seat-furiosa", "forgejo-seat-mary"}
+	if !slices.Equal(gw.providers, want) {
+		t.Errorf("providers = %q, want %q", gw.providers, want)
+	}
+}
+
+// TestExecuteAllSeatsRefusalsCreateNoProvider: a listing that cannot yield seats
+// fails the run with its message, and no provider create is called.
+func TestExecuteAllSeatsRefusalsCreateNoProvider(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		setup   func(files *memFiles)
+		wantErr string
+	}{
+		{
+			name:    "no matching file names the config directory",
+			setup:   func(*memFiles) {},
+			wantErr: "openshell-providers: no forgejo-seat-NAME.env file in /cfg/gt, so --all-seats has no seat to create",
+		},
+		{
+			name:    "a failed ReadDir is returned",
+			setup:   func(files *memFiles) { files.listErr = errors.New("permission denied") },
+			wantErr: "openshell-providers: reading /cfg/gt for --all-seats: permission denied",
+		},
+		{
+			name:    "a refused name fails with the --seat validation's error",
+			setup:   func(files *memFiles) { addSeatKeyFiles(files, "forgejo-seat-furiosa.env", "forgejo-seat-Fur_iosa.env") },
+			wantErr: `openshell-providers: seat name "Fur_iosa" must be at most 31 characters of lower-case letters and digits in groups joined by single hyphens`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gw := newGateway(newFreshFiles())
+			tc.setup(gw.files)
+			run, _, _ := newGatewayRun(gw, gw.files, "")
+			run.AllSeats = true
+
+			if err := run.Execute(); err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("Execute = %v, want %q", err, tc.wantErr)
+			}
+			for _, c := range gw.calls {
+				if strings.Contains(c, "provider create") {
+					t.Errorf("call %q creates a provider", c)
+				}
+			}
+		})
+	}
+}
