@@ -7,5 +7,5 @@
 # section records a pinned revision, so a bump changes no section.
 bd http://forgejo:3000/{owner}/beads.git fabe2bf4ce507045c89d630bad20c68ad61e9ae6
 om http://forgejo:3000/{owner}/organic-mechanic.git 2a5ffe269c57f48fc43d3b1b0464c610d1a98e42
-hm http://forgejo:3000/{owner}/history-man.git f8b1fb40d2e58e5bc49f66ebbe44a5cbb08447c5
+hm http://forgejo:3000/{owner}/history-man.git 8dd0415e3ff6c527c5dbda0c7f1236abdd74f569
 devops http://forgejo:3000/{owner}/devops.git 69c5a2b0f753a8322bb5c21e3c158916c1bebbf6
