@@ -66,6 +66,9 @@ type Run struct {
 	// Seats are the --seat names whose forgejo-seat-NAME providers Execute
 	// creates after the shared providers.
 	Seats []string
+	// AllSeats says the seats are every forgejo-seat-NAME.env in Paths.ConfigDir,
+	// which Execute lists, in place of Seats.
+	AllSeats bool
 	// Out receives the run's progress lines and what openshell prints to stdout.
 	Out io.Writer
 	// Err receives what openshell prints to stderr.
