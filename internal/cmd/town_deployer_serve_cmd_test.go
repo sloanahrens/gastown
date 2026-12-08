@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -258,9 +259,8 @@ func serveReadAnswer(t *testing.T, answers, id string) deployerinbox.Answer {
 	return answer
 }
 
-// TestTownDeployerServeRefusesInvalid: an invalid oldest request is answered refused and moved into
-// <state>/rejected with no step run, and an inbox that cannot be read is an error, never an empty run.
-// A refusal that cannot finish leaves the request in the inbox, so it is never lost.
+// TestTownDeployerServeRefusesInvalid: an invalid oldest request is answered refused and recorded in
+// <state>/rejected with no step run and its inbox file left in place; an unreadable inbox is an error.
 func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 	t.Parallel()
 
@@ -273,7 +273,7 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 		{"a kind it does not handle", `{"id":"` + serveOlderID + `","kind":"destroy","plan":"` + servePlan + `"}`},
 	}
 	for _, tc := range invalid {
-		t.Run("moves "+tc.name+" to rejected with a refused answer and runs no step", func(t *testing.T) {
+		t.Run("records "+tc.name+" in rejected with a refused answer, leaves it in the inbox and runs no step", func(t *testing.T) {
 			t.Parallel()
 			inbox, answers, state := newServeTestDirs(t)
 			rejected := filepath.Join(state, "rejected")
@@ -294,11 +294,14 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			if steps.calls != 0 {
 				t.Errorf("the steps planned %d times for an invalid request, want 0", steps.calls)
 			}
-			if got := serveNames(t, inbox); len(got) != 0 {
-				t.Errorf("the inbox holds %v, want the invalid request moved out", got)
+			if got := serveNames(t, inbox); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+				t.Errorf("the inbox holds %v, want the invalid request left where the operator wrote it", got)
 			}
 			if got := serveNames(t, rejected); !slices.Equal(got, []string{serveOlderID + ".json"}) {
-				t.Errorf("rejected holds %v, want the invalid request", got)
+				t.Errorf("rejected holds %v, want the invalid request recorded", got)
+			}
+			if record, err := os.ReadFile(filepath.Join(rejected, serveOlderID+".json")); err != nil || string(record) != tc.content {
+				t.Errorf("the record is %q (read: %v), want the request's own bytes %q", record, err, tc.content)
 			}
 			if got := serveNames(t, answers); !slices.Equal(got, []string{serveOlderID + ".json"}) {
 				t.Errorf("answers holds %v, want exactly the refusal", got)
@@ -313,10 +316,14 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			if !answer.At.Equal(serveClock()) {
 				t.Errorf("the answer is stamped %s, want the injected clock's %s", answer.At, serveClock())
 			}
+
+			if err := runTownDeployerServeIn(context.Background(), env); err != nil || steps.calls != 0 {
+				t.Errorf("the next run = %v after %d steps, want the recorded request skipped", err, steps.calls)
+			}
 		})
 	}
 
-	t.Run("an invalid request whose answer is already published is moved to rejected and not answered again", func(t *testing.T) {
+	t.Run("an invalid request whose answer is already published is recorded in rejected, left in the inbox and not answered again", func(t *testing.T) {
 		t.Parallel()
 		inbox, answers, state := newServeTestDirs(t)
 		rejected := filepath.Join(state, "rejected")
@@ -340,8 +347,8 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 		if got := serveNames(t, rejected); !slices.Equal(got, []string{serveOlderID + ".json"}) {
 			t.Errorf("rejected holds %v, want the invalid request", got)
 		}
-		if got := serveNames(t, inbox); len(got) != 0 {
-			t.Errorf("the inbox holds %v, want it empty", got)
+		if got := serveNames(t, inbox); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+			t.Errorf("the inbox holds %v, want the request left where the operator wrote it", got)
 		}
 		after, err := os.ReadFile(answerPath)
 		if err != nil || !bytes.Equal(before, after) {
@@ -359,7 +366,7 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			if err := os.Remove(filepath.Join(env.state, "rejected")); err != nil {
 				t.Fatal(err)
 			}
-		}, "to move an invalid request into"},
+		}, "to record an invalid request in"},
 		{"rejected is a file", func(t *testing.T, env *townDeployerServeEnv) {
 			rejected := filepath.Join(env.state, "rejected")
 			if err := os.Remove(rejected); err != nil {
@@ -368,7 +375,7 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			if err := os.WriteFile(rejected, nil, 0o644); err != nil {
 				t.Fatal(err)
 			}
-		}, "to be a directory to move an invalid request into"},
+		}, "is recorded in"},
 		{"the answer cannot be written", func(t *testing.T, env *townDeployerServeEnv) {
 			env.answers = filepath.Join(filepath.Dir(env.answers), "no-such-answers")
 		}, "writing the refusal of the invalid request"},
@@ -380,13 +387,7 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			}
 			env.answers = filepath.Join(blocker, "answers")
 		}, "already has an answer"},
-		{"the request cannot be moved", func(t *testing.T, env *townDeployerServeEnv) {
-			// The name it moves to is a non-empty directory already.
-			target := filepath.Join(env.state, "rejected", serveOlderID+".json")
-			if err := os.MkdirAll(filepath.Join(target, "x"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-		}, "moving the invalid request"},
+		{"the record cannot be written", func(t *testing.T, env *townDeployerServeEnv) { env.writeRecord = serveFailingRecord }, "disk full"},
 	}
 	for _, tc := range refusals {
 		t.Run("refuses when "+tc.name+" and leaves the request in the inbox", func(t *testing.T) {
@@ -415,6 +416,23 @@ func TestTownDeployerServeRefusesInvalid(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("a rejected check that cannot answer is an error and reads no request", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		steps := &serveFakeSteps{}
+		env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: steps, now: serveClock, out: &bytes.Buffer{}}
+		env.recordStat = func(path string) (fs.FileInfo, error) {
+			if filepath.Dir(path) == filepath.Join(state, "rejected") {
+				return nil, errors.New("disk gone")
+			}
+			return os.Lstat(path)
+		}
+		if err := runTownDeployerServeIn(context.Background(), env); err == nil || !strings.Contains(err.Error(), "is recorded in") || steps.calls != 0 {
+			t.Errorf("runTownDeployerServeIn = %v after %d steps, want the failed check returned and no step", err, steps.calls)
+		}
+	})
 
 	t.Run("an inbox that cannot be read is an error, not an empty run", func(t *testing.T) {
 		t.Parallel()
