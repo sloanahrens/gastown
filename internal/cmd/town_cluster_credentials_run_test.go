@@ -14,12 +14,17 @@ import (
 	"time"
 )
 
-// clusterCredentialsKubeconfig is the kubeconfig the fake runner prints, with a self-signed certificate.
-func clusterCredentialsKubeconfig(t *testing.T, commonName string) []byte {
+// clusterCredentialsKubeconfig returns the kubeconfig the fake runner prints, with a self-signed
+// certificate and its server line at the address kubeadm prints inside the node, and the same
+// document with that line at the address the Mac reaches.
+func clusterCredentialsKubeconfig(t *testing.T, commonName string) (printed, reachable []byte) {
 	t.Helper()
 	certPEM := deployerTestCertificate(t, commonName)
-	return []byte(fmt.Sprintf("users:\n- name: %s\n  user:\n    client-certificate-data: %q\n",
-		commonName, base64.StdEncoding.EncodeToString(certPEM)))
+	build := func(server string) []byte {
+		return []byte(fmt.Sprintf("users:\n- name: %s\n  user:\n    client-certificate-data: %q\nclusters:\n- cluster:\n    server: %s\n  name: kubernetes\n",
+			commonName, base64.StdEncoding.EncodeToString(certPEM), server))
+	}
+	return build("https://172.18.0.2:6443"), build("https://127.0.0.1:28444")
 }
 
 // TestClusterCredentialsRun drives runClusterCredentials: a role writes and prints, a refusal does neither.
@@ -29,7 +34,7 @@ func TestClusterCredentialsRun(t *testing.T) {
 	t.Run("a role writes the kubeconfig to the out path and prints the formatted line", func(t *testing.T) {
 		t.Parallel()
 		role, clientName := "apply", "gt-deployer-apply"
-		doc := clusterCredentialsKubeconfig(t, clientName)
+		doc, wantDoc := clusterCredentialsKubeconfig(t, clientName)
 		outPath := filepath.Join(t.TempDir(), "kubeconfig.yaml")
 		var argv []string
 		run := func(_ context.Context, got []string) ([]byte, error) {
@@ -47,8 +52,8 @@ func TestClusterCredentialsRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("kubeconfig was not written to the out path: %v", err)
 		}
-		if !bytes.Equal(written, doc) {
-			t.Errorf("kubeconfig written to the out path differs from the runner's output")
+		if !bytes.Equal(written, wantDoc) {
+			t.Errorf("kubeconfig written to the out path differs from the runner's output with its server line at https://127.0.0.1:28444")
 		}
 		want := role + "\tCN=" + clientName + "\t" + time.Unix(1<<31-1, 0).UTC().Format(time.RFC3339) + "\n"
 		if out.String() != want {

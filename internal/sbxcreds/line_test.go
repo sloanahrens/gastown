@@ -38,7 +38,9 @@ func TestIssueLinePrintsLine(t *testing.T) {
 	t.Parallel()
 	dir := testutil.PrivateTempDir(t)
 	path := filepath.Join(dir, "deployer.kubeconfig")
-	doc := kubeconfigDoc(testCertData(t))
+	cert := testCertData(t)
+	doc := kubeconfigWithServer(cert, "https://172.18.0.2:6443")
+	wantDoc := kubeconfigWithServer(cert, "https://127.0.0.1:28444")
 	f := &lineFormat{line: "gt-deployer-apply expires 2027-01-01"}
 	var out bytes.Buffer
 	if err := IssueLine(context.Background(), (&fakeRunner{out: doc}).run, issueRequest, path, f.format, &out); err != nil {
@@ -50,8 +52,8 @@ func TestIssueLinePrintsLine(t *testing.T) {
 	if out.String() != f.line+"\n" {
 		t.Errorf("printed %q, want %q", out.String(), f.line+"\n")
 	}
-	if got, err := os.ReadFile(path); err != nil || string(got) != string(doc) {
-		t.Errorf("kubeconfig at %s = %q (read %v), want the printed kubeconfig", path, got, err)
+	if got, err := os.ReadFile(path); err != nil || string(got) != string(wantDoc) {
+		t.Errorf("kubeconfig at %s = %q (read %v), want the printed kubeconfig with its server line replaced", path, got, err)
 	}
 	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
 		t.Errorf("%s holds %d entries (read %v), want only the kubeconfig", dir, len(entries), err)
@@ -62,7 +64,7 @@ func TestIssueLinePrintsLine(t *testing.T) {
 // nothing is printed and path is left as it was.
 func TestIssueLineIssueFailure(t *testing.T) {
 	t.Parallel()
-	doc := kubeconfigDoc(testCertData(t))
+	doc := kubeconfigWithServer(testCertData(t), "https://172.18.0.2:6443")
 	badRequest := issueRequest
 	badRequest.Validity = "soon"
 	for _, tc := range []struct {
@@ -108,7 +110,7 @@ func TestIssueLineFormatFailure(t *testing.T) {
 	path := filepath.Join(testutil.PrivateTempDir(t), "deployer.kubeconfig")
 	f := &lineFormat{err: errors.New("the line template is missing")}
 	var out bytes.Buffer
-	err := IssueLine(context.Background(), (&fakeRunner{out: kubeconfigDoc(testCertData(t))}).run, issueRequest, path, f.format, &out)
+	err := IssueLine(context.Background(), (&fakeRunner{out: kubeconfigWithServer(testCertData(t), "https://172.18.0.2:6443")}).run, issueRequest, path, f.format, &out)
 	if err == nil || !strings.Contains(err.Error(), "the line template is missing") {
 		t.Fatalf("IssueLine() = %v, want format's refusal", err)
 	}
@@ -122,7 +124,7 @@ func TestIssueLineWriteFailure(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(testutil.PrivateTempDir(t), "deployer.kubeconfig")
 	f := &lineFormat{line: "gt-deployer-apply expires 2027-01-01"}
-	err := IssueLine(context.Background(), (&fakeRunner{out: kubeconfigDoc(testCertData(t))}).run, issueRequest, path, f.format, failingWriter{})
+	err := IssueLine(context.Background(), (&fakeRunner{out: kubeconfigWithServer(testCertData(t), "https://172.18.0.2:6443")}).run, issueRequest, path, f.format, failingWriter{})
 	if err == nil || !strings.Contains(err.Error(), "could not print the line") {
 		t.Fatalf("IssueLine() = %v, want the print failure returned", err)
 	}
