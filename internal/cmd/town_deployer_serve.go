@@ -161,6 +161,12 @@ type townDeployerServeEnv struct {
 	// readFile reads a request file; nil is os.ReadFile. A test fails it, since a regular file
 	// the inbox lists and the daemon cannot read is a race or a permission no unit test may make.
 	readFile func(string) ([]byte, error)
+	// recordStat checks whether a request is already recorded in done; nil is os.Lstat, which counts
+	// a link left in done as a record. writeRecord writes a handled request's record; nil is
+	// writeRecordFile. A test fails either, since a permission or I/O error on done is not a state a
+	// unit test may make.
+	recordStat  func(string) (fs.FileInfo, error)
+	writeRecord func(string, []byte) error
 }
 
 // runTownDeployerServeIn is what `gt town deployer serve` runs. Every refusal
@@ -187,10 +193,18 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 		return fmt.Errorf("gt town deployer serve needs %s to be a directory to record a handled request in", done)
 	}
 
+	recordStat := env.recordStat
+	if recordStat == nil {
+		recordStat = os.Lstat
+	}
+	writeRecord := env.writeRecord
+	if writeRecord == nil {
+		writeRecord = writeRecordFile
+	}
 	// os.ReadDir returns the entries sorted by name, and a request's name is its UTC stamp, so
 	// the first request-named regular file with no record in done is the oldest unhandled
-	// request; a name done holds was handled by an earlier run and is skipped, and a dotfile, a
-	// directory or any name that is not a request's is not one and stays where it is.
+	// request; a name done holds, a link included, was handled by an earlier run and is skipped,
+	// and a dotfile, a directory or any name that is not a request's is not one and stays where it is.
 	entries, err := os.ReadDir(env.inbox)
 	if err != nil {
 		return fmt.Errorf("reading the inbox %s: %w", env.inbox, err)
@@ -200,7 +214,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 		if !e.Type().IsRegular() || !deployerinbox.IsRequestName(e.Name()) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(done, e.Name())); err != nil {
+		if _, err := recordStat(filepath.Join(done, e.Name())); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				return fmt.Errorf("checking whether the request %s is recorded in %s: %w", e.Name(), done, err)
 			}
@@ -234,7 +248,7 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	// on every run. Write the record and run no step.
 	answerPath := filepath.Join(env.answers, req.ID+".json")
 	if _, err := os.Stat(answerPath); err == nil {
-		if err := os.WriteFile(filepath.Join(done, name), data, 0o644); err != nil {
+		if err := writeRecord(filepath.Join(done, name), data); err != nil {
 			return fmt.Errorf("recording the already answered request %s in %s: %w", path, done, err)
 		}
 		if _, err := fmt.Fprintf(env.out, "deployer: request %s was already answered at %s; recorded in done\n", req.ID, answerPath); err != nil {
@@ -258,13 +272,24 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 		}
 	}
 	// A handled request is recorded in done; the operator's inbox file stays where it is.
-	if err := os.WriteFile(filepath.Join(done, name), data, 0o644); err != nil {
+	if err := writeRecord(filepath.Join(done, name), data); err != nil {
 		return fmt.Errorf("recording the request %s in %s: %w", path, done, err)
 	}
 	if _, err := fmt.Fprintf(env.out, "id: %s\nstatus: %s\nanswer: %s\n", req.ID, answer.Status, filepath.Join(env.answers, req.ID+".json")); err != nil {
 		return fmt.Errorf("the request %s is answered, but printing its status failed: %w", req.ID, err)
 	}
 	return nil
+}
+
+// writeRecordFile creates a record in done and fails when any entry already holds its name: O_EXCL
+// never follows a symbolic link, so a link left in done is not written through.
+func writeRecordFile(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	return errors.Join(werr, f.Close())
 }
 
 // detailInvalidRequest is the fixed detail of the refusal an invalid request earns. The answer
