@@ -20,12 +20,28 @@ import (
 // repo, so no host path (a config directory, a URL) lands in a file git sees.
 const renderFlagsRelPath = "deploy/values/render-flags.json"
 
+// renderFlagsSbxFileName is gt-sbx's recorded-flags file, beside the control's.
+const renderFlagsSbxFileName = "render-flags-gt-sbx.json"
+
 // renderFlagsPathIn is the recorded-flags file's path under townRoot, the one
 // place its location is resolved: the render writes it and the replay reads it
 // through this function, so the two cannot disagree, as imagevalues.PathIn is
 // for the values file (gt-uzllg0).
 func renderFlagsPathIn(townRoot string) string {
 	return filepath.Join(townRoot, "gastown", renderFlagsRelPath)
+}
+
+// renderFlagsPathFor is cluster's recorded-flags path under townRoot. Any
+// cluster other than the two known ones, the empty one included, is an error.
+func renderFlagsPathFor(townRoot, cluster string) (string, error) {
+	switch cluster {
+	case clusterControl:
+		return renderFlagsPathIn(townRoot), nil
+	case clusterSbx:
+		return filepath.Join(filepath.Dir(renderFlagsPathIn(townRoot)), renderFlagsSbxFileName), nil
+	default:
+		return "", fmt.Errorf("no recorded render flags file for cluster %q: the known clusters are %s and %s", cluster, clusterControl, clusterSbx)
+	}
 }
 
 // recordedFlagsNote names the recorded render flags file at path and when it
