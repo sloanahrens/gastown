@@ -85,6 +85,10 @@ func (k *podDaemonKubectl) run(_ context.Context, _ string, _ []string, _ string
 	case containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.DashboardName):
 		// The dashboard's existence read: the town this fake stands in for has one.
 		return "deployment.apps/" + k8sdaemon.DashboardName + "\n", 0, nil
+	case containsArg(args, "get") && containsArg(args, "deployment/"+k8sdaemon.TrackerName):
+		// The trackerd's existence read: this fake's town has no tracker, so
+		// --ignore-not-found prints nothing.
+		return "", 0, nil
 	case containsArg(args, "get") && containsArg(args, "cronjob/"+registryPruneCronJob):
 		// The registry prune CronJob's existence read: this fake's cluster has no
 		// CronJob, so --ignore-not-found prints nothing.

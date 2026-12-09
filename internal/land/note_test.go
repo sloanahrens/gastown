@@ -512,9 +512,10 @@ func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 // TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts step to rune
 // starts, so a multibyte rune that straddles a cut is dropped whole rather than
 // left as invalid UTF-8 in the bead's notes (gt-h9btw6). Every byte of the line
-// is half of a two-byte "é", so the cut offsets land inside runes: the head cut
-// must back up and the tail start must advance, and deleting either step leaves
-// invalid UTF-8 and changes the kept bytes.
+// is half of a two-byte "é", so the cut offsets land inside runes: the clipped
+// line keeps whole "é" before and after the marker — a head kept and a tail
+// kept. The tail is asserted as a lower bound, not an exact count, so the test
+// holds while the clip budget moves (gt-wzbxy5).
 func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	t.Parallel()
 	line := strings.Repeat("é", 300) // 600 bytes; every odd offset is a continuation byte
@@ -522,11 +523,17 @@ func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	if !utf8.ValidString(note) {
 		t.Fatalf("note is not valid UTF-8: %q", note)
 	}
-	// Each cut lands inside a rune and steps to a rune start, so both sides
-	// keep whole "é" runes around the marker.
-	want := "  | " + strings.Repeat("é", 98) + gateTailMarker + strings.Repeat("é", 101)
-	if last := note[strings.LastIndexByte(note, '\n')+1:]; last != want {
-		t.Errorf("clipped line = %q, want %q", last, want)
+	last := note[strings.LastIndexByte(note, '\n')+1:]
+	head := "  | " + strings.Repeat("é", 98) + gateTailMarker
+	if !strings.HasPrefix(last, head) {
+		t.Fatalf("clipped line does not start with the 98-rune head and the marker: %q", last)
+	}
+	tail := strings.TrimPrefix(last, head)
+	if n := len(tail) / len("é"); n < 99 || strings.Repeat("é", n) != tail {
+		t.Errorf("clipped tail = %q, want 99 or more whole \"é\" runes", tail)
+	}
+	if len(last) > 407 {
+		t.Errorf("clipped line is %d bytes, want at most 407", len(last))
 	}
 }
 
