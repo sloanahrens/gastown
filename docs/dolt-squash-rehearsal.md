@@ -6,10 +6,12 @@
 
 Before restoring, read [the restore runbook](dolt-restore.md) for what makes a night complete; never use a `.partial` directory. A glob or "newest" picks a `-pre-` directory, or a night newer than the one wanted, so name `NIGHT` here. The nightlies under `$HOME/gt-backups/dolt` are kept about two weeks; copy a night needed for a diagnosis into `$ROOT/backup` before then, a step the overseer takes rather than this doc's commands.
 
-Take `IMAGE` from the running server, not from the version pinned in `internal/templates`: the rehearsal must use the image that holds the data. The live `gt-dolt` runs on the `desktop-linux` context (`docker context ls` lists it beside three colima contexts), and a different context would inspect, start and remove in the wrong engine, so the block pins it and stops unless the container answers there. Each Bash call starts a new shell, so a variable set in one block is empty in the next: the blocks in steps 2 and 5 re-read `$ROOT/env` and stop at `no env` when it is missing.
+Take `IMAGE` from the running server, not from the version pinned in `internal/templates`: the rehearsal must use the image that holds the data. The live `gt-dolt` runs on the `desktop-linux` context (`docker context ls` lists it beside three colima contexts), and a different context would inspect, start and remove in the wrong engine, so the block pins it and stops unless the container answers there. The block also takes one stamp, prints it, and derives `ROOT`, `TOKEN` and the env file from it, so every path and name belongs to this run alone.
+
+Each Bash call starts a new shell, so a variable set in one block is empty in the next, and a typed path must never reach another run's file: every later block sets `STAMP` to the value step 1 printed and sources `$ENVF`, refusing a missing file or a stamp that does not match.
 
 ```bash
-NIGHT=2026-10-01 DB=gt TOKEN=rehearse1 PORT=13307   # TOKEN: 8 to 32 lowercase letters or digits
+NIGHT=2026-10-01 DB=gt PORT=13307
 case "$NIGHT" in
   *.partial|*-pre-*) echo "refusing: NIGHT=$NIGHT is a partial or pre- night"; exit 1 ;;
   "") echo "refusing: NIGHT is empty"; exit 1 ;;
@@ -18,20 +20,27 @@ export DOCKER_CONTEXT=desktop-linux
 IMAGE=$(docker inspect --format '{{.Config.Image}}' gt-dolt) \
   || { echo "refusing: gt-dolt does not answer on $DOCKER_CONTEXT"; exit 1; }
 [ -n "$IMAGE" ] || { echo "refusing: gt-dolt has no image on $DOCKER_CONTEXT"; exit 1; }
-ROOT="$HOME/gt/.runtime/squash-rehearsal-$(date +%Y%m%d-%H%M%S)"
+STAMP=$(date +%Y%m%d%H%M%S)
+[ -n "$STAMP" ] || { echo "refusing: empty STAMP"; exit 1; }
+echo "$STAMP"
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"
+TOKEN="t$STAMP"
+ENVF="$ROOT/env"
 NAME="squash-rehearsal-$TOKEN"
+BDWS="$ROOT/bd-workspace"
 mkdir -p "$ROOT/data" "$ROOT/backup"
-cat > "$ROOT/env" <<EOF
+cat > "$ENVF" <<EOF
 export DOCKER_CONTEXT=$DOCKER_CONTEXT
 NIGHT=$NIGHT
 DB=$DB
-TOKEN=$TOKEN
 PORT=$PORT
+STAMP=$STAMP
 ROOT=$ROOT
+TOKEN=$TOKEN
 IMAGE=$IMAGE
 NAME=$NAME
+BDWS=$BDWS
 EOF
-echo "$ROOT"
 ```
 
 ## 2. Restore into the scratch directory (touches nothing live)
@@ -39,8 +48,11 @@ echo "$ROOT"
 Restore from a writable copy under `$ROOT`, never from the night: a read-only mount fails with "fslock new /backup/gt/LOCK: read-only file system", and `$ROOT` goes with the copy in step 5. The restore needs a commit author in a fresh container, so the config comes first.
 
 ```bash
-ROOT="$HOME/gt/.runtime/squash-rehearsal-20261001-120000"   # the path step 1 printed
-[ -d "$ROOT" ] && . "$ROOT/env" || { echo "no env"; exit 1; }
+STAMP=20261001120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
 cp -R "$HOME/gt-backups/dolt/$NIGHT/$DB" "$ROOT/backup/$DB"
 docker run --rm --memory 8g --memory-swap 8g -w /data -v "$ROOT/backup:/backup" -v "$ROOT/data:/data" --entrypoint sh "$IMAGE" -c \
   "dolt config --global --add user.name rehearsal && dolt config --global --add user.email rehearsal@gastown.local && dolt backup restore file:///backup/$DB $DB"
@@ -51,7 +63,11 @@ Both 2026-12-06 failures exited 0, so read the output for an error line rather t
 ## 3. Serve it on a port other than 3307
 
 ```bash
-NAME="squash-rehearsal-$TOKEN"
+STAMP=20261001120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
 docker run -d --name "$NAME" --memory 8g --memory-swap 8g \
   -p "127.0.0.1:$PORT:3306" -e DOLT_ROOT_HOST=% -v "$ROOT/data:/var/lib/dolt" "$IMAGE"
 docker exec "$NAME" dolt sql -q "CREATE DATABASE squash_scratch_$TOKEN"
@@ -62,8 +78,13 @@ The `--token` value names the marker database `squash_scratch_<token>`, which is
 ## 4. Run the rehearsal
 
 ```bash
+STAMP=20261001120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
 BD=/absolute/path/to/bd   # before the first run, read "The bd check" below
-BDWS="$ROOT/bd-workspace"
+echo "BD=$BD" >> "$ENVF"
 go build ./cmd/gt-squash-rehearse
 ./gt-squash-rehearse --addr "127.0.0.1:$PORT" --database "$DB" --token "$TOKEN" --record "$ROOT/record.json" \
   --bd "$BD" --bd-workspace "$BDWS"
@@ -110,13 +131,21 @@ The `after-swap` step's `result` is that record after the swap, and the `gc` ste
 ## 5. Remove the container and the data
 
 ```bash
-ROOT="$HOME/gt/.runtime/squash-rehearsal-20261001-120000"   # the path step 1 printed
-[ -d "$ROOT" ] && . "$ROOT/env" || { echo "no env"; exit 1; }
+STAMP=20261001120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
+BASE=$(cd "$HOME/gt/.runtime" && pwd -P) || { echo "refusing: no base"; exit 1; }
+[ -n "$ROOT" ] && [ ! -L "$ROOT" ] || { echo "refusing: ROOT=[$ROOT] is empty or a symlink"; exit 1; }
+R=$(cd "$ROOT" && pwd -P) || { echo "refusing: cannot resolve ROOT=[$ROOT]"; exit 1; }
+case "$R" in "$BASE"/squash-rehearsal-*) ;; *) echo "refusing: $R is outside $BASE"; exit 1 ;; esac
+case "${R#"$BASE"/}" in */*) echo "refusing: $R has more than one level"; exit 1 ;; esac
 docker rm -f "$NAME"
-case "$ROOT" in "$HOME"/gt/.runtime/squash-rehearsal-*) rm -rf "$ROOT" ;; *) echo "refusing: ROOT=$ROOT" ;; esac
+rm -rf "$R"
 ```
 
-The `case` is the only path to `rm -rf`, so a `ROOT` outside `$HOME/gt/.runtime/squash-rehearsal-*` is refused instead of removed.
+`cd ... && pwd -P` resolves every `..` and every symlink, so the checks read the resolved path (`realpath` is not assumed on the host); a `ROOT` that is itself a symlink is refused before it is resolved, and the second `case` refuses a resolved path with a further slash under the base. The `rm` takes the resolved `$R`, never `$ROOT`.
 
 ## What the tool refuses
 
