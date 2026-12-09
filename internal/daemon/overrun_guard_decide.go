@@ -396,6 +396,11 @@ type overrunState struct {
 	RunEndedAt       time.Time `json:"run_ended_at,omitzero"`
 	// PushedAt is when the kept branch reached origin; the hand-back waits for it.
 	PushedAt time.Time `json:"pushed_at,omitzero"`
+	// UsageWrittenAt is when the run's usage record was written. It is saved so
+	// a stop retried on a later tick (a push or hand-back that keeps failing)
+	// writes the record once. A state file saved before the stamp existed
+	// decodes with the zero time, which runs the step.
+	UsageWrittenAt time.Time `json:"usage_written_at,omitzero"`
 
 	// CheckpointFailures counts the checkpoint attempts that failed in this
 	// stop. At overrunCheckpointMaxAttempts the stop hands the bead back
