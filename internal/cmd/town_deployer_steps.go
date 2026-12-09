@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -68,6 +69,11 @@ type realSteps struct {
 	// one run answers one request, so it needs no reset.
 	warning string
 }
+
+// The assertion makes a renamed NotUndone fail the build: Handle answers a
+// rollback from this reporter, so a missing method would turn the answer
+// silent (gt-i2snag).
+var _ deployerinbox.NotUndoneReporter = (*realSteps)(nil)
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
@@ -458,6 +464,33 @@ func (s *realSteps) Rollback(ctx context.Context, name string, verified clustera
 		return fmt.Errorf("gt town deployer steps: the plan %q on disk is %s, but %s is approved, so nothing is undone", name, rendered.SHA256, verified.SHA256)
 	}
 	return s.rollback(ctx, s.kube, io.Discard, dir, s.kubeconfigs.applyKubeconfig)
+}
+
+// NotUndone returns the names of the policy objects the rollback of the plan
+// named name left in place, from the not_undone field of the plan's last
+// rollback ledger line, which the rollback just wrote. No ledger file means the
+// rollback recorded nothing, so it returns no names. A ledger that exists but
+// cannot be read, or whose last line is not one ledger line, is an error: the
+// rollback ran, but what it left is unknown.
+func (s *realSteps) NotUndone(_ context.Context, name string) ([]string, error) {
+	dir, err := s.planDir(name)
+	if err != nil {
+		return nil, err
+	}
+	path := filepath.Join(dir, rollbackLedgerName)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	var entry applyLedgerEntry
+	if err == nil {
+		lines := strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
+		err = json.Unmarshal([]byte(lines[len(lines)-1]), &entry)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("gt town deployer steps: the rollback ran, but its ledger line in %s could not be read, so what it left undone is unknown: %w", path, err)
+	}
+	return entry.NotUndone, nil
 }
 
 // planDir is the directory the plan named name is rendered into. The name comes
