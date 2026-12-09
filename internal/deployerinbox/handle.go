@@ -32,6 +32,13 @@ func (e *CredentialError) Error() string {
 	return fmt.Sprintf("the %s credential %s; reissue it with the gt-negjz0 sitting (gt town deployer csr --name %s, then gt town deployer kubeconfig)", e.Name, e.Problem, e.Name)
 }
 
+// Warner is an optional Steps interface: Warning returns a phrase Handle
+// appends to a successful answer's detail, such as a credential near expiry
+// (gt-4lmpxs).
+type Warner interface {
+	Warning() string
+}
+
 // Steps is the deployer's work as Handle sequences it, injected so the
 // sequence runs in a test without a cluster (gt-v3nzkf).
 type Steps interface {
@@ -60,33 +67,55 @@ type Steps interface {
 // Handle runs one inbox request through steps and returns the answer it earns
 // (gt-v3nzkf). The apply kind applies only the plan value Verify checked, and
 // the rollback kind undoes the plan only on that same verified record
-// (gt-iiccy3). Every other kind is refused here.
+// (gt-iiccy3). Every other kind is refused here. Every answer leaves through
+// appendWarning, so a successful one carries a step's warning (gt-4lmpxs).
 func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer {
 	answer := Answer{ID: req.ID, At: now}
 	switch req.Kind {
 	case KindPlan:
 		plan, err := steps.Plan(ctx, req.Plan)
 		if err != nil {
-			return stepAnswer(answer, detailPlanFailed, err)
+			return appendWarning(steps, stepAnswer(answer, detailPlanFailed, err))
 		}
 		proposal, id, err := clusterapproval.NewProposal(plan)
 		if err != nil {
-			return answerRefused(answer, err)
+			return appendWarning(steps, answerRefused(answer, err))
 		}
 		if err := steps.WriteProposal(ctx, req.Plan, proposal, id); err != nil {
-			return answerFailed(answer, detailWriteFailed, err)
+			return appendWarning(steps, answerFailed(answer, detailWriteFailed, err))
 		}
 		answer.Status = StatusProposed
 		answer.PlanSHA256 = plan.SHA256
 		answer.Detail = fmt.Sprintf("proposal %s awaits approval", id)
-		return answer
+		return appendWarning(steps, answer)
 	case KindApply:
-		return handleApply(ctx, steps, req, answer, now)
+		return appendWarning(steps, handleApply(ctx, steps, req, answer, now))
 	case KindRollback:
-		return handleRollback(ctx, steps, req, answer, now)
+		return appendWarning(steps, handleRollback(ctx, steps, req, answer, now))
 	default:
-		return answerRefused(answer, fmt.Errorf("the kind %q is not handled", req.Kind))
+		return appendWarning(steps, answerRefused(answer, fmt.Errorf("the kind %q is not handled", req.Kind)))
 	}
+}
+
+// appendWarning adds a step's warning to a successful answer's detail so the
+// overseer reads it in the answer file: after the existing detail and a "; ",
+// or as the whole detail when the answer has none; a refused or failed answer,
+// an empty warning and a non-Warner are unchanged (gt-4lmpxs).
+func appendWarning(steps Steps, answer Answer) Answer {
+	warner, ok := steps.(Warner)
+	if !ok || (answer.Status != StatusProposed && answer.Status != StatusApplied && answer.Status != StatusRolledBack) {
+		return answer
+	}
+	warning := warner.Warning()
+	if warning == "" {
+		return answer
+	}
+	if answer.Detail == "" {
+		answer.Detail = warning
+	} else {
+		answer.Detail += "; " + warning
+	}
+	return answer
 }
 
 // handleApply verifies the approval, then hands Apply the plan and live versions
