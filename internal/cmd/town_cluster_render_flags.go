@@ -31,6 +31,13 @@ func renderFlagsPathIn(townRoot string) string {
 	return filepath.Join(townRoot, "gastown", renderFlagsRelPath)
 }
 
+// renderFlagsSbxPathIn is gt-sbx's recorded-flags file under townRoot, beside
+// the control one. It returns the path alone: gt-sbx is a known cluster, so
+// there is no name here the caller could pass that would fail to resolve.
+func renderFlagsSbxPathIn(townRoot string) string {
+	return filepath.Join(filepath.Dir(renderFlagsPathIn(townRoot)), renderFlagsSbxFileName)
+}
+
 // renderFlagsPathFor is cluster's recorded-flags path under townRoot. Any
 // cluster other than the two known ones, the empty one included, is an error.
 func renderFlagsPathFor(townRoot, cluster string) (string, error) {
@@ -38,7 +45,7 @@ func renderFlagsPathFor(townRoot, cluster string) (string, error) {
 	case clusterControl:
 		return renderFlagsPathIn(townRoot), nil
 	case clusterSbx:
-		return filepath.Join(filepath.Dir(renderFlagsPathIn(townRoot)), renderFlagsSbxFileName), nil
+		return renderFlagsSbxPathIn(townRoot), nil
 	default:
 		return "", fmt.Errorf("no recorded render flags file for cluster %q: the known clusters are %s and %s", cluster, clusterControl, clusterSbx)
 	}
