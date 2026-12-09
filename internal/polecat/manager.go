@@ -2311,12 +2311,23 @@ func (m *Manager) RepairWorktreeWithOptions(name string, force bool, opts AddOpt
 
 		// Create fresh worktree to a temporary path first, so we can roll back if it fails.
 		// This prevents destroying the old worktree before the new one is confirmed working.
-		if err := repoGit.WorktreeAddFromRef(tmpClonePath, branchName, startPoint); err != nil {
+		// The add writes branch.<name>.remote/.merge into the shared bare repo's
+		// config, so it runs under the rig's worktree-add lock like the create
+		// paths; a lock it cannot take fails the repair before the add runs.
+		if err := m.withWorktreeAddLock(func() error {
+			return repoGit.WorktreeAddFromRef(tmpClonePath, branchName, startPoint)
+		}); err != nil {
 			return nil, fmt.Errorf("creating fresh worktree from %s: %w", startPoint, err)
 		}
 	}
 
-	pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+	// The pin writes the same shared config, so it takes the lock too; a lock
+	// it cannot take fails the repair, leaving the old worktree in place.
+	if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
+		_ = repoGit.WorktreeRemove(tmpClonePath, true)
+		_ = os.RemoveAll(tmpClonePath)
+		return nil, err
+	}
 
 	// New worktree created successfully — now safe to remove old worktree and reset bead.
 	// Kill the existing session first: its cwd is about to disappear, and leaving
