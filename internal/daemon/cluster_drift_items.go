@@ -51,14 +51,35 @@ func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 		return []attention.Item{clusterDriftUnreadableItem(
 			"the compare's answer has a line that names no object, so no difference can be read")}
 	}
+	severity := attention.SeverityMedium
+	if clusterDriftTouchesRBAC(names) {
+		severity = attention.SeverityHigh
+	}
 	return []attention.Item{{
 		Key:  clusterDriftKey(names),
 		Kind: attention.KindClusterDrift,
 		// attention's severities are low, medium and high; medium is the warn
-		// loudness the cluster.drift rule asks for (gt-y705n1).
-		Severity: attention.SeverityMedium,
+		// loudness the cluster.drift rule asks for, and an RBAC object's
+		// difference raises the item to high (gt-y705n1, gt-wtp48d).
+		Severity: severity,
 		Summary:  clusterDriftSummary(names),
 	}}
+}
+
+// clusterDriftTouchesRBAC reports whether any differing object is a Role,
+// RoleBinding, ClusterRole or ClusterRoleBinding, whose difference changes who
+// may do what, so the drift item reads high (gt-wtp48d). It reads the full name
+// list, before the summary's cap, so an object past the tenth name still raises
+// the severity.
+func clusterDriftTouchesRBAC(names []string) bool {
+	for _, name := range names {
+		for _, prefix := range [...]string{"role/", "rolebinding/", "clusterrole/", "clusterrolebinding/"} {
+			if strings.HasPrefix(name, prefix) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // clusterDriftKey is the drift item's key: the rule id and the set of differing

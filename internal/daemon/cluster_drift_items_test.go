@@ -247,6 +247,46 @@ func TestClusterDriftItemsKeyCarriesTheObjectSet(t *testing.T) {
 	}
 }
 
+// TestClusterDriftItemsRBACReadsHigh: a drift item whose set holds a Role,
+// RoleBinding, ClusterRole or ClusterRoleBinding reads high, even past the
+// summary's ten names; a set with none, a kind-like name and the unreadable
+// item stay medium (gt-wtp48d).
+func TestClusterDriftItemsRBACReadsHigh(t *testing.T) {
+	t.Parallel()
+	line := func(name string) string { return name + ": spec.rules fingerprint a1b2 != c3d4" }
+	capped := make([]string, 0, 11)
+	for i := 0; i < 10; i++ {
+		capped = append(capped, line(fmt.Sprintf("deployment/object-%02d", i)))
+	}
+	capped = append(capped, line("role/extra"))
+	for _, tc := range []struct {
+		lines []string
+		want  attention.Severity
+	}{
+		{[]string{line("role/gt-update")}, attention.SeverityHigh},
+		{[]string{line("clusterrole/deployer-policy")}, attention.SeverityHigh},
+		{[]string{line("rolebinding/x")}, attention.SeverityHigh},
+		{[]string{line("clusterrolebinding/y")}, attention.SeverityHigh},
+		{[]string{line("deployment/gt-daemon"), line("role/gt-update")}, attention.SeverityHigh},
+		{[]string{line("deployment/gt-daemon")}, attention.SeverityMedium},
+		{[]string{line("serviceaccount/gt-daemon")}, attention.SeverityMedium},
+		{[]string{line("rolefoo/x")}, attention.SeverityMedium},
+		{[]string{line("clusterroles/x")}, attention.SeverityMedium},
+		{capped, attention.SeverityHigh},
+	} {
+		items := clusterDriftItems(clusterDriftResult{Differing: tc.lines}, nil)
+		if len(items) != 1 || items[0].Severity != tc.want {
+			t.Fatalf("clusterDriftItems(%q) = %+v, want one item at %q", tc.lines, items, tc.want)
+		}
+	}
+	if items := clusterDriftItems(clusterDriftResult{Differing: capped}, nil); len(items) != 1 || strings.Contains(items[0].Summary, "role/extra") {
+		t.Errorf("capped items = %+v, want one whose summary hides the eleventh name", items)
+	}
+	if items := clusterDriftItems(clusterDriftResult{}, errors.New("kubectl get: forbidden")); len(items) != 1 || items[0].Severity != attention.SeverityMedium {
+		t.Errorf("unreadable items = %+v, want one at %q", items, attention.SeverityMedium)
+	}
+}
+
 // TestClusterDriftItemsRefusesAnAnswerThatNamesNoObject: a line without the
 // command's "<resource>: " shape cannot be read as a difference, so the answer
 // is unreadable rather than a clear (gt-wbt9pn).
