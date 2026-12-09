@@ -974,7 +974,6 @@ func realUpdateDeps(townRoot string) (update.Deps, error) {
 		Probes: newUpdateProbes(updateProbeEnv{
 			TownRoot: townRoot,
 			RepoRoot: repoRoot,
-			Archive:  newArchiveGapFunc(townRoot),
 		}),
 		Seats:     newSeatProbe(realSeatProbeEnv(townRoot)),
 		Hold:      update.NewHold(townRoot, updateFiles{}),

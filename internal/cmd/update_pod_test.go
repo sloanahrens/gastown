@@ -1260,15 +1260,8 @@ func TestUpdatePodInstalledProbeReadsTheDaemonPod(t *testing.T) {
 // stubPlanProbes is update.Probes with fixed answers, for the pod probe test.
 type stubPlanProbes struct{ installed, main string }
 
-func (s stubPlanProbes) InstalledSHA(context.Context) (string, error) { return s.installed, nil }
-func (s stubPlanProbes) MainSHA(context.Context) (string, error)      { return s.main, nil }
-func (s stubPlanProbes) ArchiveBehind(context.Context) (int, int, error) {
-	return 0, 0, nil
-}
-func (s stubPlanProbes) BackupToday(context.Context) (bool, error) { return true, nil }
-func (s stubPlanProbes) GCDue(context.Context) (bool, string, error) {
-	return false, "", nil
-}
+func (s stubPlanProbes) InstalledSHA(context.Context) (string, error)         { return s.installed, nil }
+func (s stubPlanProbes) MainSHA(context.Context) (string, error)              { return s.main, nil }
 func (s stubPlanProbes) ImagePublished(context.Context, string) (bool, error) { return true, nil }
 
 // TestPodDaemonSwapFakesAnswerAnAbsentCronJob checks the two fakes the update pod
