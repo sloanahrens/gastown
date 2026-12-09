@@ -56,7 +56,29 @@ func TestDerivedAndStaticInputListsAgree(t *testing.T) {
 		{"names each gap in order", []string{"pkg/other", "cmd/reporter", "cmd/zeta"}, []string{"pkg/other", "cmd/zeta"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			wantDirs(t, missingFromInputList(tc.derived), tc.want)
+			wantDirs(t, missingFromInputList(tc.derived, nil), tc.want)
+		})
+	}
+}
+
+// TestMissingFromInputListHonorsTheWalksGaps: a derived directory the closure
+// walk found is covered and not reported missing, and a directory the walk did
+// not find is still reported, because only the walk's blind spots are missing
+// from the count (gt-7nzntm).
+func TestMissingFromInputListHonorsTheWalksGaps(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		derived []string
+		extra   []string
+		want    []string
+	}{
+		{"a directory the walk found is covered", []string{"internal/newthing", "cmd/reporter"}, []string{"internal/newthing"}, nil},
+		{"a directory the walk did not find is still named", []string{"internal/newthing", "pkg/zeta"}, []string{"internal/newthing"}, []string{"pkg/zeta"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wantDirs(t, missingFromInputList(tc.derived, tc.extra), tc.want)
 		})
 	}
 }

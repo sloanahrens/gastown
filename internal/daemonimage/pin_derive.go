@@ -22,14 +22,16 @@ func derivedInputPaths(out, root string) []string {
 	return paths
 }
 
-// missingFromInputList returns, in order, each derived directory that no path of
-// PinInputPaths("devops") covers, and nil when the list covers them all, so the
-// guard can name the directory a static list lacks (gt-tjfeqp).
-func missingFromInputList(derived []string) []string {
+// missingFromInputList returns, in order, each derived directory that neither
+// PinInputPaths("devops") nor extra covers, and nil when they cover them all, so
+// the guard can name the directory a static list lacks (gt-tjfeqp). extra is the
+// directories the closure walk found, which the count includes: a directory the
+// walk found is not a blind spot of the walk (gt-7nzntm).
+func missingFromInputList(derived, extra []string) []string {
 	paths := PinInputPaths("devops")
 	var missing []string
 	for _, dir := range derived {
-		if !coveredBy(paths, dir) {
+		if !coveredBy(paths, dir) && !coveredBy(extra, dir) {
 			missing = append(missing, dir)
 		}
 	}
