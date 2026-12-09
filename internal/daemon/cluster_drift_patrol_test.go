@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,14 +24,24 @@ func collectClusterDriftOnce(t *testing.T, s *attentionSources) []attention.Item
 	return items
 }
 
+// clusterDriftKeyIs reports whether got is base or base followed by a colon and
+// the set of differing objects. The drift item's key may carry that set after
+// the key bead, so an assertion on the drift key accepts either form.
+func clusterDriftKeyIs(got, base string) bool {
+	return got == base || strings.HasPrefix(got, base+":")
+}
+
 // assertClusterDriftItem fails unless items is exactly one item with key and
-// kind.
+// kind. The drift key may carry the differing object set, so it matches
+// through clusterDriftKeyIs; every other key matches exactly.
 func assertClusterDriftItem(t *testing.T, items []attention.Item, key string, kind attention.Kind) {
 	t.Helper()
 	if len(items) != 1 {
 		t.Fatalf("items = %+v, want exactly one %s item", items, key)
 	}
-	if items[0].Key != key || items[0].Kind != kind {
+	keyMatches := items[0].Key == key ||
+		(key == attention.RuleClusterDrift && clusterDriftKeyIs(items[0].Key, key))
+	if !keyMatches || items[0].Kind != kind {
 		t.Errorf("item = key %q kind %q, want key %q kind %q", items[0].Key, items[0].Kind, key, kind)
 	}
 }
@@ -283,7 +294,8 @@ func clusterDriftBeat(t *testing.T, s *attentionSources, keys ...string) {
 	for _, key := range keys {
 		found := false
 		for _, it := range items {
-			found = found || it.Key == key
+			found = found || it.Key == key ||
+				(key == attention.RuleClusterDrift && clusterDriftKeyIs(it.Key, key))
 		}
 		if !found {
 			t.Errorf("items = %+v, want an item with key %q", items, key)
@@ -340,7 +352,15 @@ func TestClusterDriftPatrolKeepsTheDriftAcrossTicks(t *testing.T) {
 		t.Fatalf("ReadState: %v", err)
 	}
 	itemByKey(t, st, attention.RuleClusterDriftUnreadable)
-	itemByKey(t, st, attention.RuleClusterDrift)
+	driftItems := 0
+	for _, it := range st.Items {
+		if it.Kind == attention.KindClusterDrift {
+			driftItems++
+		}
+	}
+	if driftItems != 1 {
+		t.Fatalf("the state carries %d drift items, want the one kept from the run before: %+v", driftItems, st.Items)
+	}
 }
 
 // TestClusterDriftPatrolNilCompareIsUnreadable: with the production wiring and
