@@ -110,6 +110,20 @@ func (r preserveTestRepo) wantClearedEnv(t *testing.T) {
 	}
 }
 
+// PreserveRefName is the one rule for the fallback ref's name: the branch, a
+// hyphen, and the short sha — seven characters, or the whole sha when shorter.
+func TestPreserveRefName(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ sha, want string }{
+		{preserveTestTip, preserveTestBranch + "-" + preserveTestTip[:7]},
+		{"abc123", preserveTestBranch + "-abc123"},
+	} {
+		if got := PreserveRefName(preserveTestBranch, tt.sha); got != tt.want {
+			t.Errorf("PreserveRefName(%q, %q) = %q, want %q", preserveTestBranch, tt.sha, got, tt.want)
+		}
+	}
+}
+
 // A tip the remote already holds — merged into main, or pushed by an earlier
 // run — is not pushed again: the branch is safe to delete, and a push here
 // would only wait on the network to learn what it was already told.
