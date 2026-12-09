@@ -1921,20 +1921,25 @@ func TestPatrolScanKeptRecordNoSandboxRunsTheEndOutsideTheLock(t *testing.T) {
 	p.host.sandboxSeatLock = func(_, _ string, fn func() error) error {
 		if held {
 			t.Error("the seat end entered the seat lock while the drop pass held it")
-			return nil
+			return polecat.ErrSandboxSeatLockBusy
 		}
 		held = true
 		defer func() { held = false }()
 		return fn()
 	}
 	ends := 0
+	var lockErr error
 	p.host.d.endSandboxSeat = func(rig, name string, _ sandboxSeatLanding) bool {
 		ends++
-		return p.host.sandboxSeatLock(rig, name, func() error { return nil }) != nil
+		lockErr = p.host.sandboxSeatLock(rig, name, func() error { return nil })
+		return removeKeptSandboxSeat(p.town, rig, name) == nil
 	}
 	p.host.patrolScanSandboxRecords()
 	if ends != 1 {
 		t.Fatalf("seat ends = %d, want 1", ends)
+	}
+	if lockErr != nil {
+		t.Errorf("the end met a held seat lock (%v), want the lock free when the pass called it", lockErr)
 	}
 }
 
