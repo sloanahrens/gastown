@@ -1013,8 +1013,12 @@ type runnerCluster struct {
 	flakyStatus int
 	statusReads int
 	goingReads  int
-	jobs        string
-	jobsErr     bool
+	// runnerExit is the run pod read's stdout (the runner container's exit code, empty while it runs); runnerExitErr fails that read; runnerReads counts it, not as a status read.
+	runnerExit    string
+	runnerExitErr bool
+	runnerReads   int
+	jobs          string
+	jobsErr       bool
 	// capacity answers the capacity preflight; empty is runnerGoldenCapacity,
 	// the live listing with a node enlarged to hold the default block, so a
 	// test about the launch itself is not declined for want of room.
@@ -1117,6 +1121,12 @@ func (c *runnerCluster) answer(argv []string) ([]byte, []byte, error) {
 			return []byte(c.capacity), nil, nil
 		}
 		return runnerGoldenCapacity(c.t), nil, nil
+	case slices.Contains(argv, "get") && slices.Contains(argv, "pods") && slices.ContainsFunc(argv, func(arg string) bool { return strings.HasPrefix(arg, "job-name=") }):
+		c.runnerReads++
+		if c.runnerExitErr {
+			return nil, []byte("Error from server (NotFound): pods not found\n"), errors.New("exit status 1")
+		}
+		return []byte(c.runnerExit), nil, nil
 	case slices.Contains(argv, "get"):
 		c.statusReads++
 		if c.statusErr || c.statusReads <= c.flakyStatus {
@@ -1184,6 +1194,39 @@ func (c *runnerCluster) answer(argv []string) ([]byte, []byte, error) {
 		}
 	}
 	return nil, nil, nil
+}
+
+// TestRunnerClusterAnswersThePodRead drives the poll's pod read and Job status read directly.
+func TestRunnerClusterAnswersThePodRead(t *testing.T) {
+	t.Parallel()
+	pod := []string{"get", "pods", "-l", "job-name=gt-sweep-x", "-o", "jsonpath={.items[0].status.containerStatuses[0].state.terminated.exitCode}"}
+	job := []string{"get", "job", "gt-sweep-x", "-o", "jsonpath={.status.conditions[0].type}"}
+	cases := []struct {
+		name, exit             string
+		pods, exitErr, wantErr bool
+		runner, status         int
+	}{
+		{name: "the run pod read answers the exit code", pods: true, exit: "0", runner: 1},
+		{name: "a run pod that is gone fails the read", pods: true, exitErr: true, wantErr: true, runner: 1},
+		{name: "the Job status read is still a status read", status: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			argv := job
+			if tc.pods {
+				argv = pod
+			}
+			cluster := &runnerCluster{t: t, runnerExit: tc.exit, runnerExitErr: tc.exitErr}
+			out, stderr, err := cluster.answer(argv)
+			if (err != nil) != tc.wantErr || string(out) != tc.exit || cluster.runnerReads != tc.runner || cluster.statusReads != tc.status {
+				t.Fatalf("argv = %q: stdout %q, stderr %q, err %v, runnerReads %d, statusReads %d; want %q, err %v, runner %d, status %d", argv, out, stderr, err, cluster.runnerReads, cluster.statusReads, tc.exit, tc.wantErr, tc.runner, tc.status)
+			}
+			if tc.wantErr && !strings.Contains(string(stderr), "NotFound") {
+				t.Errorf("stderr = %q, want it to name NotFound", stderr)
+			}
+		})
+	}
 }
 
 // runnerCalls returns the indexes of the commands whose argv holds every word.
