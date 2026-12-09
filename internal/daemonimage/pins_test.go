@@ -691,6 +691,42 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	}
 }
 
+// TestCheckPinsNamesEveryMissingImportInOneRefusal: the closure refusal names
+// every missing import in one error, once per directory with the first importer (gt-f6dhwg).
+func TestCheckPinsNamesEveryMissingImportInOneRefusal(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, reporter, release, cloudcheck, want string }{
+		{
+			"two directories named with the count",
+			`"gt.local/devops/internal/one"` + "\n" + `"gt.local/devops/internal/two"`, "", "",
+			"pin-drift guard: devops input list lacks 2 directories: internal/one (imported by cmd/reporter), internal/two (imported by cmd/reporter): add them to PinInputPaths",
+		},
+		{
+			"a directory two tools import is named once with the first",
+			`"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/other"`,
+			"pin-drift guard: devops input list lacks 2 directories: internal/shared (imported by cmd/reporter), internal/other (imported by cmd/cloudcheck): add them to PinInputPaths",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPinsGit()
+			devopsCounts(f, 54, 1, time.Hour)
+			for tool, imports := range map[string]string{"cmd/reporter": tc.reporter, "cmd/release-reporter": tc.release, "cmd/cloudcheck": tc.cloudcheck} {
+				if imports != "" {
+					f.answer[pinsTestDir+" show "+pinsTestMain+":"+tool+"/main.go"] = "package main\nimport (\n" + imports + "\n)\n"
+				}
+			}
+			for _, dir := range []string{"internal/one", "internal/two", "internal/shared", "internal/other"} {
+				f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" "+dir+"/"] = dir + "/x.go\n"
+				f.answer[pinsTestDir+" show "+pinsTestMain+":"+dir+"/x.go"] = "package x\n"
+			}
+			if _, err := checkDevopsPins(f); err == nil || err.Error() != tc.want {
+				t.Fatalf("CheckPins error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestCheckPinsRefusesAnImportWalkItCannotRead: a tool directory git cannot
 // list is a refusal naming the failure, never a pass over an unread list.
 func TestCheckPinsRefusesAnImportWalkItCannotRead(t *testing.T) {
