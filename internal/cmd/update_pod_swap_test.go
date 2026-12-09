@@ -1759,3 +1759,202 @@ func TestPodDaemonSwapTrackerdPatchCannotEncode(t *testing.T) {
 		t.Fatalf("trackerdPatch error = %v, want the trackerd patch encoding named", err)
 	}
 }
+
+// TestPodDaemonSwapMovesTrackerdAfterTheDashboard holds the trackerd's place in the
+// roll: when the cluster has one, Apply patches it to the pair's daemon digest right
+// after the dashboard's patch, and waits on its rollout right after the dashboard's
+// wait, before the CronJob's patch.
+func TestPodDaemonSwapMovesTrackerdAfterTheDashboard(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{tracker: true}
+	if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(fake.trackerCalls) != 3 {
+		t.Fatalf("trackerd calls = %+v, want the existence read, the patch and the rollout wait", fake.trackerCalls)
+	}
+	read, patch, rollout := fake.trackerCalls[0], fake.trackerCalls[1], fake.trackerCalls[2]
+	if read.at != 2 || !containsArg(read.args, "get") || !containsArg(read.args, "deployment/"+k8sdaemon.TrackerName) {
+		t.Errorf("first trackerd call = %+v at %d, want the existence read after the dashboard's and gateway's reads", read, read.at)
+	}
+	// The trackerd's patch follows the daemon's and the dashboard's: the reads and
+	// those two patches are the six calls recorded before it.
+	if patch.at != 6 {
+		t.Fatalf("trackerd patch at %d, want 6: right after the dashboard's patch", patch.at)
+	}
+	if !containsArg(fake.calls[patch.at-1].args, "patch") || !containsArg(fake.calls[patch.at-1].args, "deployment/"+k8sdaemon.DashboardName) {
+		t.Errorf("call before the trackerd patch = %q, want the dashboard's patch", fake.calls[patch.at-1].args)
+	}
+	var body podSwapPatchBody
+	if err := json.Unmarshal([]byte(patch.args[len(patch.args)-1]), &body); err != nil {
+		t.Fatalf("trackerd patch body is not JSON: %v", err)
+	}
+	containers := body.Spec.Template.Spec.Containers
+	if len(containers) != 1 || containers[0].Name != k8sdaemon.TrackerName || containers[0].Image != podSwapPair.Daemon {
+		t.Errorf("trackerd patch containers = %+v, want %s on the pair's daemon digest %s", containers, k8sdaemon.TrackerName, podSwapPair.Daemon)
+	}
+	if annotations := body.Spec.Template.Metadata.Annotations; len(annotations) != 0 {
+		t.Errorf("trackerd patch annotations = %v, want none", annotations)
+	}
+	// The trackerd's rollout follows the dashboard's, and the CronJob's patch comes
+	// after it.
+	if rollout.at != 8 {
+		t.Fatalf("trackerd rollout at %d, want 8: right after the dashboard's rollout wait", rollout.at)
+	}
+	if !containsArg(fake.calls[rollout.at-1].args, "rollout") || !containsArg(fake.calls[rollout.at-1].args, "deployment/"+k8sdaemon.DashboardName) {
+		t.Errorf("call before the trackerd rollout = %q, want the dashboard's rollout wait", fake.calls[rollout.at-1].args)
+	}
+	if want := append(slices.Clone(fake.calls[0].args[:4]), "rollout", "status", "deployment/"+k8sdaemon.TrackerName, "--timeout=5m0s"); !slices.Equal(rollout.args, want) {
+		t.Errorf("trackerd rollout argv = %q, want %q", rollout.args, want)
+	}
+	if !containsArg(fake.calls[rollout.at].args, "patch") || !containsArg(fake.calls[rollout.at].args, "cronjob/"+registryPruneCronJob) {
+		t.Errorf("call after the trackerd rollout = %q, want the CronJob's patch", fake.calls[rollout.at].args)
+	}
+}
+
+// TestPodDaemonSwapSkipsAnAbsentTrackerd holds the town with no trackerd: the
+// existence read answers absent, Apply runs no trackerd patch or wait, and prints
+// nothing extra.
+func TestPodDaemonSwapSkipsAnAbsentTrackerd(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{}
+	var out bytes.Buffer
+	swap := podSwapFor(fake)
+	swap.Out = &out
+
+	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if len(fake.trackerCalls) != 1 {
+		t.Fatalf("trackerd calls = %+v, want only the existence read", fake.trackerCalls)
+	}
+	if c := fake.trackerCalls[0]; !containsArg(c.args, "get") {
+		t.Errorf("the one trackerd call = %q, want the existence read", c.args)
+	}
+	for _, c := range fake.trackerCalls {
+		if containsArg(c.args, "patch") || containsArg(c.args, "rollout") {
+			t.Errorf("trackerd call %q moves the trackerd, want none when it is absent", c.args)
+		}
+	}
+	if got := out.String(); got != "" {
+		t.Errorf("output = %q, want nothing: an absent trackerd prints no line", got)
+	}
+}
+
+// TestPodDaemonSwapRefusesAnUnreadableTrackerdRead holds the existence read's
+// refusals: an exit, a runner error or a name other than the trackerd's stops Apply
+// before any patch runs, and the error names the step, never the command's output.
+func TestPodDaemonSwapRefusesAnUnreadableTrackerdRead(t *testing.T) {
+	t.Parallel()
+	const step = "the trackerd existence read"
+	tests := []struct {
+		name string
+		fake podSwapFake
+	}{
+		{name: "a nonzero exit", fake: podSwapFake{trackerExit: 1}},
+		{name: "a runner error", fake: podSwapFake{trackerErr: errors.New("kubectl not found")}},
+		{name: "a name other than the trackerd's", fake: podSwapFake{trackerOut: podSwapOutput}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := tt.fake
+			err := podSwapFor(&fake).Apply(context.Background(), podSwapPair)
+			if err == nil || !strings.Contains(err.Error(), step) || strings.Contains(err.Error(), podSwapOutput) {
+				t.Fatalf("Apply error = %v, want one naming %q and carrying no output", err, step)
+			}
+			if slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") }) {
+				t.Errorf("commands = %+v, want no patch before the trackerd read holds", fake.calls)
+			}
+			if slices.ContainsFunc(fake.trackerCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") }) {
+				t.Errorf("trackerd commands = %+v, want no patch before the read holds", fake.trackerCalls)
+			}
+		})
+	}
+}
+
+// TestPodDaemonSwapFailureNamesTheTrackerdStep holds a failed trackerd patch and a
+// failed trackerd rollout: each stops Apply at that step and returns an error naming
+// it, with none of the command's output.
+func TestPodDaemonSwapFailureNamesTheTrackerdStep(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name             string
+		fake             podSwapFake
+		wantStep         string
+		wantTrackerCalls int
+	}{
+		{
+			name:             "a failed trackerd patch stops before the rollout waits",
+			fake:             podSwapFake{tracker: true, trackerVerb: "patch", trackerStepExit: 1},
+			wantStep:         "kubectl for the trackerd's patch exited 1",
+			wantTrackerCalls: 2,
+		},
+		{
+			name:             "a failed trackerd rollout is named as the trackerd's rollout",
+			fake:             podSwapFake{tracker: true, trackerVerb: "rollout", trackerStepExit: 1},
+			wantStep:         "kubectl for the trackerd's rollout status exited 1",
+			wantTrackerCalls: 3,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := tt.fake
+			err := podSwapFor(&fake).Apply(context.Background(), podSwapPair)
+			if err == nil || !strings.Contains(err.Error(), tt.wantStep) || strings.Contains(err.Error(), podSwapOutput) {
+				t.Fatalf("Apply error = %v, want one naming %q and carrying no output", err, tt.wantStep)
+			}
+			if len(fake.trackerCalls) != tt.wantTrackerCalls {
+				t.Errorf("trackerd calls = %+v, want %d: the swap must stop at the failed step", fake.trackerCalls, tt.wantTrackerCalls)
+			}
+		})
+	}
+}
+
+// TestPodDaemonSwapRestoreMovesTrackerdBack: restoring the previous pair runs Apply
+// again and patches the trackerd back to the previous pair's daemon digest.
+func TestPodDaemonSwapRestoreMovesTrackerdBack(t *testing.T) {
+	t.Parallel()
+	previous := update.ImagePair{Daemon: "registry.internal:5000/town/gastown-daemon@sha256:" + strings.Repeat("a", 64), Polecat: podSwapPolecatRef}
+	fake := &podSwapFake{tracker: true}
+	swap := podSwapFor(fake)
+
+	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
+		t.Fatalf("Apply the roll: %v", err)
+	}
+	if image := lastTrackerdPatchImage(t, fake.trackerCalls); image != podSwapPair.Daemon {
+		t.Errorf("roll trackerd patch = image %q, want the pair's %q", image, podSwapPair.Daemon)
+	}
+
+	before := len(fake.trackerCalls)
+	if err := swap.Apply(context.Background(), previous); err != nil {
+		t.Fatalf("Apply the restore: %v", err)
+	}
+	if image := lastTrackerdPatchImage(t, fake.trackerCalls[before:]); image != previous.Daemon {
+		t.Errorf("restore trackerd patch = image %q, want the previous pair's %q", image, previous.Daemon)
+	}
+}
+
+// lastTrackerdPatchImage decodes the last trackerd patch in calls: the image its one
+// named container takes.
+func lastTrackerdPatchImage(t *testing.T, calls []podSwapTrackerCall) string {
+	t.Helper()
+	for i := len(calls) - 1; i >= 0; i-- {
+		args := calls[i].args
+		if !containsArg(args, "patch") {
+			continue
+		}
+		var body podSwapPatchBody
+		if err := json.Unmarshal([]byte(args[len(args)-1]), &body); err != nil {
+			t.Fatalf("trackerd patch body is not JSON: %v", err)
+		}
+		containers := body.Spec.Template.Spec.Containers
+		if len(containers) != 1 || containers[0].Name != k8sdaemon.TrackerName {
+			t.Fatalf("trackerd patch containers = %+v, want the one %s container", containers, k8sdaemon.TrackerName)
+		}
+		return containers[0].Image
+	}
+	t.Fatalf("tracker calls = %+v, want the trackerd's patch", calls)
+	return ""
+}
