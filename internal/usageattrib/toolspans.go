@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"time"
 )
 
 // toolEvent is a tool_use ("use", with Name) or tool_result ("result", ID is its tool_use_id) block.
@@ -70,4 +71,41 @@ func lineToolEvents(o map[string]json.RawMessage, line int) []toolEvent {
 		evs = append(evs, ev)
 	}
 	return evs
+}
+
+// ToolSpan is one tool call: the tool's name and the instants its tool_use line and its
+// tool_result line were logged.
+type ToolSpan struct {
+	Name       string
+	Start, End time.Time
+}
+
+// ReadToolSpans returns one span per tool_use whose non-empty id has a tool_result, in tool_use
+// order. A result with no use is ignored and a use with no result gives no span; an event whose id
+// is empty is never paired. A span whose two timestamps do not both parse is not made. bad counts
+// the lines readToolEvents could not read.
+func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
+	evs, bad, err := readToolEvents(r)
+	if err != nil {
+		return nil, bad, err
+	}
+	resultTS := map[string]string{}
+	for _, ev := range evs {
+		if _, seen := resultTS[ev.ID]; ev.Kind == "result" && ev.ID != "" && !seen {
+			resultTS[ev.ID] = ev.TS
+		}
+	}
+	var spans []ToolSpan
+	for _, ev := range evs {
+		endTS, paired := resultTS[ev.ID]
+		if ev.Kind != "use" || ev.ID == "" || !paired {
+			continue
+		}
+		start, serr := ParseTS(ev.TS)
+		end, eerr := ParseTS(endTS)
+		if serr == nil && eerr == nil {
+			spans = append(spans, ToolSpan{Name: ev.Name, Start: start, End: end})
+		}
+	}
+	return spans, bad, nil
 }
