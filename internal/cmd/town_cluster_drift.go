@@ -594,13 +594,18 @@ func compareSbxClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace, so the recorded render flags cannot be read: %w", err)
 	}
-	recordPath := renderFlagsPathIn(root)
+	// The gt-sbx render's own record, so the compare never reads the control one
+	// the daemon's unattended control drift depends on.
+	recordPath, err := renderFlagsPathFor(root, clusterSbx)
+	if err != nil {
+		return err
+	}
 	flags, ok, err := loadRenderFlags(recordPath)
 	if err != nil {
 		return err
 	}
 	if !ok {
-		return fmt.Errorf("no live render has recorded its flags at %s, so there is no gt-sbx render to compare the sandbox cluster with; nothing was read", recordPath)
+		return fmt.Errorf("no live render has recorded its flags at %s, so there is no gt-sbx render to compare the sandbox cluster with; record one with gt town cluster render --cluster %s --record-flags; nothing was read", recordPath, clusterSbx)
 	}
 	// The record must be the gt-sbx render's: a control record names no sandbox
 	// paths, so replaying it would render an empty set nothing can compare. It is

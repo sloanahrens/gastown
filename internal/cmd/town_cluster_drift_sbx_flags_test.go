@@ -50,7 +50,7 @@ func sbxCompareDeps(t *testing.T, record *clusterRenderFlags) (clusterDriftDeps,
 	t.Helper()
 	town := clusterRenderTestTown(t)
 	if record != nil {
-		if err := saveRenderFlags(renderFlagsPathIn(town), *record); err != nil {
+		if err := saveRenderFlags(sbxRecordPath(t, town), *record); err != nil {
 			t.Fatalf("recording the render flags: %v", err)
 		}
 	}
@@ -62,6 +62,74 @@ func sbxCompareDeps(t *testing.T, record *clusterRenderFlags) (clusterDriftDeps,
 		return sbxDriftSet(), nil
 	}
 	return clusterDriftDeps{render: render, cluster: clusterSbx, out: out, kubectl: seam.kubectl}, seam, out
+}
+
+// sbxRecordPath is the gt-sbx record's path under town, failing the test if it
+// cannot be resolved.
+func sbxRecordPath(t *testing.T, town string) string {
+	t.Helper()
+	path, err := renderFlagsPathFor(town, clusterSbx)
+	if err != nil {
+		t.Fatalf("resolving the gt-sbx record path: %v", err)
+	}
+	return path
+}
+
+// TestClusterDriftSbxReadsItsOwnRecord holds the compare to the gt-sbx record
+// path: a control record at the control path never stands in for it, so only
+// the gt-sbx record's presence decides whether the compare runs and what it
+// renders from.
+func TestClusterDriftSbxReadsItsOwnRecord(t *testing.T) {
+	t.Parallel()
+	inStep := `{"kind":"List","items":[` + sbxDriftService("dashboard", 8080) + "," + sbxDriftService("dashboard-runtime", 8080) + `]}`
+	for _, tc := range []struct {
+		name          string
+		sbxRecord     bool
+		controlRecord bool
+	}{
+		{name: "a gt-sbx record beside a control record", sbxRecord: true, controlRecord: true},
+		{name: "only a control record", controlRecord: true},
+		{name: "no record at all"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var record *clusterRenderFlags
+			if tc.sbxRecord {
+				record = sbxCompareRecord()
+			}
+			d, seam, out := sbxCompareDeps(t, record)
+			town, err := d.render.findTown()
+			if err != nil {
+				t.Fatalf("finding the town: %v", err)
+			}
+			sbxPath := sbxRecordPath(t, town)
+			if tc.controlRecord {
+				if err := saveRenderFlags(renderFlagsPathIn(town), clusterRenderFlags{cluster: clusterControl, dir: "/control/out"}); err != nil {
+					t.Fatalf("planting the control record: %v", err)
+				}
+			}
+			seam.answer = inStep
+			err = compareSbxClusterDrift(context.Background(), d)
+			if !tc.sbxRecord {
+				if err == nil || !strings.Contains(err.Error(), sbxPath) || !strings.Contains(err.Error(), "render --cluster gt-sbx --record-flags") {
+					t.Fatalf("compare = %v, want a refusal naming %s and the gt-sbx render's --record-flags; printed:\n%s", err, sbxPath, out)
+				}
+				if len(seam.renders) != 0 || len(seam.reads) != 0 {
+					t.Errorf("rendered %d times and read %q, want nothing", len(seam.renders), seam.reads)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("compare = %v, want a cluster in step; printed:\n%s", err, out)
+			}
+			if len(seam.renders) != 1 || seam.renders[0].ChartDir != record.sbxChart {
+				t.Errorf("rendered %q, want once from the gt-sbx record", seam.renders)
+			}
+			if want := "kubectl -n openshell get service -o json"; len(seam.reads) != 1 || seam.reads[0] != want {
+				t.Errorf("reads %q, want one plain read %q", seam.reads, want)
+			}
+		})
+	}
 }
 
 // TestClusterDriftSbxRecordIsCheckedBeforeTheRender holds the record to the
@@ -100,7 +168,7 @@ func TestClusterDriftSbxRecordIsCheckedBeforeTheRender(t *testing.T) {
 			if findErr != nil {
 				t.Fatalf("finding the town: %v", findErr)
 			}
-			if recordPath := renderFlagsPathIn(root); !strings.Contains(err.Error(), recordPath) {
+			if recordPath := sbxRecordPath(t, root); !strings.Contains(err.Error(), recordPath) {
 				t.Errorf("error %v, want one naming the record %s", err, recordPath)
 			}
 			for _, want := range tc.want {
@@ -235,7 +303,7 @@ func TestClusterDriftSbxCompareRefusesBeforeAnyRead(t *testing.T) {
 				if err != nil {
 					t.Fatalf("finding the town: %v", err)
 				}
-				if err := os.WriteFile(renderFlagsPathIn(root), []byte("not json"), 0o600); err != nil {
+				if err := os.WriteFile(sbxRecordPath(t, root), []byte("not json"), 0o600); err != nil {
 					t.Fatalf("corrupting the recorded flags: %v", err)
 				}
 			}
