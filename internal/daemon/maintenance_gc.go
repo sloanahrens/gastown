@@ -171,27 +171,22 @@ func formatBytes(n int64) string {
 // maintenanceGCState is <town>/daemon/maintenance_state.json: per database,
 // when its last patrol gc ran, its size and old-gen size right after it (the
 // old-gen size is the growth baseline), and how much that gc reclaimed.
-//
-// It also carries the skipped-window streak (see maintenance_gc_guard.go): a
-// window that closes with gc still deferred on at least one eligible database
-// counts once, and a completed or failed run resets the streak.
 type maintenanceGCState struct {
 	PostGCBytes       map[string]int64     `json:"post_gc_bytes"`
 	PostGCOldGenBytes map[string]int64     `json:"post_gc_oldgen_bytes"`
 	ReclaimedBytes    map[string]int64     `json:"reclaimed_bytes"`
 	LastGC            map[string]time.Time `json:"last_gc"`
 
-	// PendingDeferral is the current window's latest deferral, if any. It is
-	// counted into ConsecutiveDeferredWindows once its window has closed.
+	// PendingDeferral is the current window's latest deferral, if any.
 	PendingDeferral *gcDeferral `json:"pending_deferral,omitempty"`
 	// ConsecutiveDeferredWindows is how many windows in a row closed with gc
 	// deferred.
 	ConsecutiveDeferredWindows int `json:"consecutive_deferred_windows"`
 	// LastDeferralReason is the most recent quiet-guard (or lock) reason.
 	LastDeferralReason string `json:"last_deferral_reason,omitempty"`
-	// DeferralReasons counts deferred attempts per reason over the current
-	// streak. It counts attempts, not windows: a busy window can defer on
-	// every 5-minute tick, so one window can add up to ~12 to a reason.
+	// DeferralReasons counts deferred attempts per reason. It counts attempts,
+	// not windows: a busy window can defer on every 5-minute tick, so one
+	// window can add up to ~12 to a reason.
 	DeferralReasons map[string]int `json:"deferral_reasons,omitempty"`
 
 	// StaleGCAlerts is the set of stale-gc alert keys left open
@@ -1075,10 +1070,9 @@ func (d *Daemon) maintenanceDataDir() string {
 // tick retries.
 //
 // windowEnd is when the current maintenance window closes; a deferral is
-// recorded against it and counted toward the skipped-window streak once it
-// has passed. A zero windowEnd means no window is configured (a requested
-// cycle at any hour): the cycle runs, but no deferral is recorded, because
-// there is no window for the streak to count it against.
+// recorded against it. A zero windowEnd means no window is configured (a
+// requested cycle at any hour): the cycle runs, but no deferral is recorded,
+// because there is no window to record it against.
 //
 // request is the update job's request this cycle answers, or nil for a
 // scheduled one. It is answered only once the cycle will not be retried: a
@@ -1138,9 +1132,9 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 			d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 			d.maintenanceGCRunning.Store(false)
 		}()
-		// A deferral has no window to be counted against when none is
-		// configured: recording one would leave a pending entry the streak
-		// counts against a window that never existed.
+		// A deferral has no window to be recorded against when none is
+		// configured: recording one would leave a pending entry for a window
+		// that never existed.
 		recordDeferral := func(reason string, pending []gcCandidate) {
 			if windowEnd.IsZero() {
 				return
@@ -1179,7 +1173,6 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 		if res.outcome == gcOutcomeInterrupted {
 			return
 		}
-		d.resetGCDeferralStreak()
 		d.maintenanceGCFinishedAt.Store(d.maintenance().now().UnixNano())
 		d.recordPatrolRun(&d.scheduledMaintenanceRun, "scheduled_maintenance", d.maintenance().now())
 		if request != nil {
