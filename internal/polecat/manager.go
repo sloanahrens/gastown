@@ -31,6 +31,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/runtime"
 	"github.com/steveyegge/gastown/internal/seatfacts"
@@ -4734,4 +4735,20 @@ func assessStaleness(info *StalenessInfo, threshold int) (bool, string) {
 	// No session but has agent bead without special state = clean up
 	// (The session is the source of truth for liveness)
 	return true, "no active session"
+}
+
+// supersededRejectedHead reports whether head is a rejected attempt origin has
+// moved past: a MERGE REJECTION block names it and originTip is not head.
+// attempt is the first such block's attempt; an empty head is not superseded.
+func supersededRejectedHead(head, originTip, notes string) (attempt int, ok bool) {
+	head = strings.TrimSpace(head)
+	if head == "" || head == strings.TrimSpace(originTip) {
+		return 0, false
+	}
+	for _, rej := range land.Rejections(notes) {
+		if strings.TrimSpace(rej.Head) == head {
+			return rej.Attempt, true
+		}
+	}
+	return 0, false
 }
