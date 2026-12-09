@@ -161,6 +161,8 @@ type daemonControl struct {
 	spawn         func(townRoot string, env []string) (int, error)
 	stopDirect    func(townRoot string) error
 	isRunning     func(townRoot string) (bool, int, error)
+	// inPod reports whether this process runs inside a pod. nil reads podEnv.
+	inPod func() bool
 	// statusLine renders the Supervised: line of gt daemon status
 	// (supervisedLine).
 	statusLine func(townRoot string, lockPID int) string
@@ -804,6 +806,15 @@ func (c *daemonControl) waitForDaemonGone(townRoot string) error {
 	return fmt.Errorf("daemon still held its lock %s after stopping (check logs with 'gt daemon logs')", handStopConfirmBudget)
 }
 
+// inPodSignal reports whether this process runs inside a Kubernetes pod: the
+// inPod seam when set, otherwise the signal Kubernetes sets in every pod.
+func (c *daemonControl) inPodSignal() bool {
+	if c.inPod != nil {
+		return c.inPod()
+	}
+	return os.Getenv(podEnv) != ""
+}
+
 // restartDaemon brings the daemon back up on the program now on disk: through
 // the provisioned supervisor when there is one, by hand when there is not. It
 // is the primitive that makes a freshly installed binary take effect in a
@@ -844,6 +855,10 @@ func (c *daemonControl) restartDaemon(townRoot string) (via string, pid int, err
 		return "", 0, err
 	}
 	if sup == nil {
+		// The rollout is the operator's step; a pid stop cannot work in a pod.
+		if c.inPodSignal() {
+			return "", 0, errors.New("gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt rollout restart deploy/daemon")
+		}
 		if err := c.stopDirect(townRoot); err != nil {
 			return "", 0, fmt.Errorf("stopping the daemon: %w", err)
 		}
