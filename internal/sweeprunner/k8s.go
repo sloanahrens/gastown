@@ -557,6 +557,23 @@ func jobEnded(stdout []byte) bool {
 	return hasEndedCondition(strings.Fields(string(stdout)))
 }
 
+// runnerEnded reports from a run pod's runner exit codes whether the runner
+// container has terminated: its input is the exit codes of the terminated
+// runner containers, space separated, and nothing while the runner waits or
+// runs. An exit code is an unsigned decimal number, so a field with a sign is
+// not one. A terminated runner ends the run whatever the sidecar does, because
+// the pod has restartPolicy Never and the Job backoffLimit 0, so it never
+// restarts. The Job's own conditions stay the primary read of whether the run
+// ended.
+func runnerEnded(stdout []byte) bool {
+	for _, field := range strings.Fields(string(stdout)) {
+		if _, err := strconv.ParseUint(field, 10, 32); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // manifestJSON is a document as kubectl applies it.
 func manifestJSON(v any) []byte {
 	var buf bytes.Buffer
