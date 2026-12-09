@@ -68,8 +68,8 @@ func TestReadToolSpansPairsByID(t *testing.T) {
 
 func TestReadToolSpansPairsOrphans(t *testing.T) {
 	t.Parallel()
-	// A use with no result, a result with no use, a use and a result with no id, and a pair whose
-	// use or result timestamp does not parse each make no span. The two unparseable lines count in bad.
+	// A use with no result becomes an Open span ending at the last timestamp read; the other
+	// orphans make no span, and the two unparseable lines count in bad.
 	in := `{"type":"assistant","timestamp":"2026-12-09T10:00:01Z","message":{"content":[{"type":"tool_use","id":"toolu_orphan","name":"Read"},{"type":"tool_use","name":"Bash"}]}}
 {"type":"user","timestamp":"2026-12-09T10:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_ghost"},{"type":"tool_result"}]}}
 {"type":"assistant","timestamp":"not-a-time","message":{"content":[{"type":"tool_use","id":"toolu_badstart","name":"Bash"}]}}
@@ -77,9 +77,11 @@ func TestReadToolSpansPairsOrphans(t *testing.T) {
 {"type":"assistant","timestamp":"2026-12-09T10:00:07Z","message":{"content":[{"type":"tool_use","id":"toolu_badend","name":"Bash"}]}}
 {"type":"user","timestamp":"not-a-time","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_badend"}]}}
 `
+	at := func(sec int) time.Time { return time.Date(2026, 12, 9, 10, 0, sec, 0, time.UTC) }
+	want := []ToolSpan{{Name: "Read", Start: at(1), End: at(7), Open: true}}
 	got, bad, err := ReadToolSpans(strings.NewReader(in))
-	if err != nil || bad != 2 || len(got) != 0 {
-		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want no spans, bad 2 (the two not-a-time lines), no error", got, bad, err)
+	if err != nil || bad != 2 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want %+v, bad 2 (the two not-a-time lines), no error", got, bad, err, want)
 	}
 }
 
@@ -118,5 +120,36 @@ func TestReadToolSpansPairsReadError(t *testing.T) {
 	got, bad, err := ReadToolSpans(r)
 	if !errors.Is(err, boom) || got != nil || bad != 0 {
 		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want no spans, bad 0, err %v", got, bad, err, boom)
+	}
+}
+
+func TestReadToolSpansOpenCall(t *testing.T) {
+	t.Parallel()
+	// An unmatched use is Open, ending at the last timestamp read; a matched call is not Open.
+	at := func(s int) time.Time { return time.Date(2026, 12, 9, 10, 0, s, 0, time.UTC) }
+	rows := []struct {
+		name, in string
+		want     []ToolSpan
+	}{
+		{"unmatched use ends at the last timestamp read", `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u_open","name":"Bash"}]}}` + "\n" + `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u_done","name":"Read"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"u_done"}]}}` + "\n", []ToolSpan{{Name: "Bash", Start: at(0), End: at(2), Open: true}, {Name: "Read", Start: at(0), End: at(2)}}},
+		{"closed call is not Open", `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u_done","name":"Read"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"u_done"}]}}` + "\n", []ToolSpan{{Name: "Read", Start: at(0), End: at(2)}}},
+	}
+	for _, r := range rows {
+		got, bad, err := ReadToolSpans(strings.NewReader(r.in))
+		if err != nil || bad != 0 || !reflect.DeepEqual(got, r.want) {
+			t.Fatalf("%s: ReadToolSpans = %+v, bad %d, err %v; want %+v", r.name, got, bad, err, r.want)
+		}
+	}
+}
+
+func TestReadToolSpansOpenCallAtTheEnd(t *testing.T) {
+	t.Parallel()
+	// Nothing was read after the unmatched call, so its span is its start to its start.
+	at := func(s int) time.Time { return time.Date(2026, 12, 9, 10, 0, s, 0, time.UTC) }
+	in := `{"type":"assistant","timestamp":"2026-12-09T10:00:03Z","message":{"content":[{"type":"tool_use","id":"u_open","name":"Bash"}]}}` + "\n"
+	want := []ToolSpan{{Name: "Bash", Start: at(3), End: at(3), Open: true}}
+	got, bad, err := ReadToolSpans(strings.NewReader(in))
+	if err != nil || bad != 0 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want %+v", got, bad, err, want)
 	}
 }
