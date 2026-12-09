@@ -57,11 +57,6 @@ const (
 	updateHealthWait = 5 * time.Minute
 	updateHealthPoll = 10 * time.Second
 
-	// updateMaintWait and updateMaintPoll bound the wait for the daemon's
-	// maintenance cycle.
-	updateMaintWait = 30 * time.Minute
-	updateMaintPoll = 15 * time.Second
-
 	// updateRunIDSuffixBytes is how much entropy the run id's suffix carries.
 	updateRunIDSuffixBytes = 4
 
@@ -830,8 +825,6 @@ func updateOptions(req updateRequest, skip, only map[update.StepName]bool) updat
 		},
 		RestartWait: updateRestartWait,
 		RestartPoll: updateRestartPoll,
-		MaintWait:   updateMaintWait,
-		MaintPoll:   updateMaintPoll,
 		HealthWait:  updateHealthWait,
 		HealthPoll:  updateHealthPoll,
 	}

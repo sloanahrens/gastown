@@ -108,8 +108,6 @@ func newRunFixture(t *testing.T) *runFixture {
 		Drain:       DrainOptions{Timeout: 0, IdleAfter: time.Minute, Poll: time.Second},
 		RestartWait: time.Minute,
 		RestartPoll: time.Second,
-		MaintWait:   time.Minute,
-		MaintPoll:   time.Second,
 	}
 	return f
 }

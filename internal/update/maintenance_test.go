@@ -13,6 +13,7 @@ import (
 
 const (
 	maintTestDir     = "/town/.runtime/update"
+	maintTestRunID   = "20261103T102200Z-capable"
 	maintTestTimeout = 30 * time.Minute
 	maintTestPoll    = 15 * time.Second
 )

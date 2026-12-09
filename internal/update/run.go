@@ -99,9 +99,8 @@ type Options struct {
 	Source string
 	// Drain bounds the wait for working seats.
 	Drain DrainOptions
-	// RestartWait and RestartPoll bound the restart wait. MaintWait and
-	// MaintPoll are no longer read: no step asks for a maintenance cycle.
-	RestartWait, RestartPoll, MaintWait, MaintPoll time.Duration
+	// RestartWait and RestartPoll bound the restart wait.
+	RestartWait, RestartPoll time.Duration
 	// HealthWait and HealthPoll bound the wait, after the restart, for a health
 	// line that is still settling. A zero HealthWait reads the health line once.
 	HealthWait, HealthPoll time.Duration
