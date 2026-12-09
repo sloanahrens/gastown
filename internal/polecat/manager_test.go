@@ -4664,3 +4664,113 @@ func TestResumeUpstreamPinRunsUnderWorktreeAddLock(t *testing.T) {
 		}
 	}
 }
+
+// A repair's fresh worktree add takes the rig's worktree-add lock, so it cannot
+// run beside a sibling spawn's add on the same rig (gt-4sgkjz). The seam parks
+// the add inside the lock; a named create beside it must then wait, so a repair
+// that skipped the lock leaves both adds inside and the bubble settles on that.
+func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
+		held := make(chan struct{}, 1)
+		mgr.worktreeAddLocker = func(string) (func() error, error) {
+			held <- struct{}{}
+			return func() error {
+				select {
+				case <-held:
+					return nil
+				default:
+					return errors.New("released a worktree-add lock that was not held")
+				}
+			}, nil
+		}
+		var mu sync.Mutex
+		inside := 0
+		park := make(chan struct{})
+		probeRepoBase(mgr, w, func() error {
+			mu.Lock()
+			inside++
+			mu.Unlock()
+			select {
+			case <-park:
+			case <-t.Context().Done():
+			}
+			return nil
+		})
+		go func() {
+			if _, err := mgr.RepairWorktreeWithOptions("toast", true, AddOptions{}); err != nil {
+				t.Errorf("repair: %v", err)
+			}
+		}()
+		go func() {
+			if _, err := mgr.AddNamedWithOptions("slit", AddOptions{}); err != nil {
+				t.Errorf("create: %v", err)
+			}
+		}()
+		// One add is parked holding the lock and the other waits for it: both
+		// are blocked, so the bubble settles with the count readable.
+		synctest.Wait()
+		mu.Lock()
+		concurrent := inside
+		mu.Unlock()
+		if concurrent != 1 {
+			t.Errorf("%d worktree adds are inside at once; want 1", concurrent)
+		}
+		close(park)
+	})
+}
+
+// A repair that cannot take the rig's worktree-add lock fails naming the lock,
+// runs no worktree add, and leaves the old worktree as it was (gt-4sgkjz). The
+// second case lets the add run and fails the upstream pin's lock, which must
+// roll the temporary worktree back too.
+func TestWorktreeAddLockRepairUnavailable(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		lock func(t *testing.T, mgr *Manager, lockPath string)
+		adds int
+	}{
+		{"add lock", func(t *testing.T, _ *Manager, lockPath string) {
+			if err := os.Remove(lockPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink("lock", lockPath); err != nil {
+				t.Fatal(err)
+			}
+		}, 0},
+		{"pin lock", func(_ *testing.T, mgr *Manager, lockPath string) {
+			takes := 0
+			mgr.worktreeAddLocker = func(string) (func() error, error) {
+				takes++
+				if takes == 1 {
+					return func() error { return nil }, nil
+				}
+				return nil, fmt.Errorf("acquiring worktree-add lock %s: refused", lockPath)
+			}
+		}, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
+			lockPath := worktreeAddLockPath(mgr.rig.Path)
+			tt.lock(t, mgr, lockPath)
+			adds := 0
+			probeRepoBase(mgr, w, func() error { adds++; return nil })
+			oldClone := mgr.clonePath("toast")
+			if _, err := mgr.RepairWorktreeWithOptions("toast", true, AddOptions{}); err == nil || !strings.Contains(err.Error(), lockPath) {
+				t.Fatalf("repair err = %v; want a refusal naming %s", err, lockPath)
+			}
+			if adds != tt.adds {
+				t.Errorf("WorktreeAddFromRef ran %d time(s); want %d", adds, tt.adds)
+			}
+			if _, err := os.Stat(oldClone); err != nil {
+				t.Errorf("the refused repair removed the old worktree %s: %v", oldClone, err)
+			}
+			if _, err := os.Stat(oldClone + ".repair-tmp"); !os.IsNotExist(err) {
+				t.Errorf("the refused repair left its temporary worktree %s behind", oldClone+".repair-tmp")
+			}
+		})
+	}
+}
