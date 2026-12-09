@@ -172,7 +172,10 @@ type Lander struct {
 	// om's verdict, opens land/<bead> -> the target and merges it pinned to
 	// the candidate commit. It is required beside Candidate; the local
 	// force-push the two replaced is gone (gt-fn9e6.32).
-	Merger   Merger
+	Merger Merger
+	// PinCopy, when set, answers a red candidate gate with a pin commit that
+	// copies the gate's digests into the pin file; nil is off (dv-2t4cs).
+	PinCopy  *PinCopySettings
 	Reviewer Reviewer
 	Beads    Beads
 	Landings *LandingsFile
@@ -336,6 +339,15 @@ type Lander struct {
 	// is opened with, so a unit test can assert the merge commit's identity even
 	// when openRepo replaces the handle (gt-vuv2n).
 	landingEnv func(env []string)
+	// pinGit is the test seam that opens the git a pin copy is made through;
+	// nil means RevertGit(dir) (dv-2t4cs).
+	pinGit func(dir string) PinCopyGit
+}
+
+// PinCopySettings is the pin copy switch: the pin program's trusted inputs,
+// which a landing that changes any of them may not copy over (dv-2t4cs).
+type PinCopySettings struct {
+	TrustPaths []string
 }
 
 // Result describes a landing.
