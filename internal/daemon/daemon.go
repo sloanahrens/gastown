@@ -264,11 +264,6 @@ type Daemon struct {
 	// updateAlerts is the update job's alert latch (update_alerts.go): the
 	// keys this daemon run has raised and not yet cleared.
 	updateAlerts updateAlertLatch
-	// rollMaintMu guards rollMaint, the pod's pre-roll maintenance outcome
-	// (update_maintenance_before_roll.go), and rollMaintSet; the attention item reads them (gt-b3dag7).
-	rollMaintMu  sync.Mutex
-	rollMaint    update.MaintenanceOutcome
-	rollMaintSet bool
 
 	// Mass death detection: track recent session deaths
 	deathsMu     sync.Mutex

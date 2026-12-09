@@ -132,12 +132,12 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 			}
 			r.d.triggerUpdate()
 
-			outcome, ok := r.d.lastRollMaintenance()
-			if !ok || outcome.Outcome != tt.want {
-				t.Errorf("kept outcome = %q (set %v), want %q", outcome.Outcome, ok, tt.want)
+			rec, _ := readRollMaintenance(t, r.d.config.TownRoot)
+			if rec.Outcome != tt.want {
+				t.Errorf("recorded outcome = %q, want %q", rec.Outcome, tt.want)
 			}
-			if tt.wantDetail != "" && !strings.Contains(outcome.Detail, tt.wantDetail) {
-				t.Errorf("kept outcome detail = %q, want it to contain %q", outcome.Detail, tt.wantDetail)
+			if tt.wantDetail != "" && !strings.Contains(rec.Detail, tt.wantDetail) {
+				t.Errorf("recorded outcome detail = %q, want it to contain %q", rec.Detail, tt.wantDetail)
 			}
 			if logs := r.logs.String(); !strings.Contains(logs, "update: maintenance before the roll: "+tt.want) {
 				t.Errorf("log does not hold the %q outcome line:\n%s", tt.want, logs)
