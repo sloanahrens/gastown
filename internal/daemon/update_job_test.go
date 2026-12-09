@@ -1079,6 +1079,40 @@ func testUpdateJobHungCreateIsNotStacked(t *testing.T) {
 	assert.NotContains(t, secondLog, "not retrying for", "an outstanding create was counted as a failed launch")
 }
 
+// TestUpdateJobBoundedLaunchRefusesAStackedCreate: a create that ignores its
+// context is abandoned at launchUpdateJobBounded's deadline with
+// errUpdateJobNoAnswer, and a second launch made at once, while that create is
+// still out, returns errUpdateJobOutstanding and starts no second create. The
+// rule is held on the bounded launch itself, not through the retry backoff, so
+// it survives the backoff's removal.
+func TestUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, testUpdateJobBoundedLaunchRefusesAStackedCreate)
+}
+
+func testUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	r.cluster.hang = true
+	r.cluster.ignoreCtx = true
+	r.d.updateTrigger.jobBound = testUpdateJobBound
+	settings := config.UpdateSettings{MaxRuntime: time.Hour}
+	clock := r.clock
+
+	first := make(chan error, 1)
+	go func() { first <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
+	awaitOrFail(t, r.cluster.entered, "the first create to reach the cluster")
+	clock.Advance(testUpdateJobBound)
+	assert.ErrorIs(t, awaitOrFail(t, first, "the first launch to return at its deadline"), errUpdateJobNoAnswer)
+
+	// The first create is still out: the second launch must refuse at once. A
+	// second create would hang on the cluster, and the wait on second fails naming
+	// the step.
+	second := make(chan error, 1)
+	go func() { second <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
+	assert.ErrorIs(t, awaitOrFail(t, second, "the second launch to return without a create"), errUpdateJobOutstanding)
+	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
+}
+
 // TestUpdateJobRefusalsBackOff: each consecutive refusal doubles the wait before
 // the next attempt, from one minute to the five-minute cap, and no attempt comes
 // early.
