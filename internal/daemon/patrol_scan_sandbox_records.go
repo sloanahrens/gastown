@@ -268,6 +268,11 @@ func (h *patrolScanHost) endListedSandbox(name string, rec session.SandboxRecord
 // seat or gateway cannot be resolved or whose gateway does not answer. Its
 // gateway questions come out of the tick's shared budget, and a later tick
 // continues where this one stopped.
+//
+// A record that holds landing facts is released by running the seat end with
+// them (completeKeptSeatEnd), which writes the usage record the drop would lose;
+// the end clears the kept record, and the drop is logged once it is gone
+// (gt-q6qkso). A record with no landing facts is removed as before.
 func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 	seats, _, err := KeptSandboxSeats(h.town())
 	if err != nil {
@@ -312,6 +317,7 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 			delete(h.d.keptDropLogged, key)
 			continue
 		}
+		var endTheSeat bool
 		err = h.withSeatLock(seat.Rig, seat.Name, func() error {
 			// A sling that wrote the seat's sandbox record since this pass read
 			// it owns the seat again, so the walk decides it.
@@ -322,6 +328,18 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 			if ok {
 				return nil
 			}
+			kept, ok, err := h.readKeptSeatFor(seat.Rig, seat.Name)
+			if err != nil {
+				return fmt.Errorf("its kept record cannot be read: %w", err)
+			}
+			if !ok {
+				return nil // an earlier pass dropped it
+			}
+			if kept.Landing != nil {
+				endTheSeat = true
+				return nil
+			}
+			// A record with no landing facts is removed as before (gt-u51j2s).
 			if err := h.removeKeptSeatRecord(seat.Rig, seat.Name); err != nil {
 				return fmt.Errorf("its record cannot be removed: %w", err)
 			}
@@ -334,6 +352,20 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 		})
 		if err != nil {
 			h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s kept: %v", key, err))
+			continue
+		}
+		if !endTheSeat {
+			continue
+		}
+		h.completeKeptSeatEnd(session.SandboxRecord{Session: name, Rig: seat.Rig, Polecat: seat.Name})
+		// The end clears the kept record when it lets the seat go; the drop is
+		// logged once it is gone, as the pass logged it when it removed the record.
+		if _, ok, err := h.readKeptSeatFor(seat.Rig, seat.Name); err != nil {
+			h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s: cannot re-read it after its seat end: %v", key, err))
+		} else if !ok {
+			h.d.clearGatewayTally(seat.Rig, seat.Name)
+			delete(h.d.keptDropLogged, key)
+			h.d.logger.Printf("patrol_scan: kept record of %s dropped: its sandbox record is gone and the gateway has no sandbox", key)
 		}
 	}
 	// The pass ran to its end, so the next backlog is logged again.

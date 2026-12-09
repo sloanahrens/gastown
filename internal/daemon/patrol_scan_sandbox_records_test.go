@@ -1835,6 +1835,63 @@ func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 	}
 }
 
+// A gateway-silent kept record that holds landing facts runs the seat end once,
+// with those facts, in place of removing the record (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	var landed []sandboxSeatLanding
+	p.host.d.endSandboxSeat = func(_ string, _ string, l sandboxSeatLanding) bool {
+		landed = append(landed, l)
+		corruptKeptSeat(t, p) // the record cannot be re-read after the end
+		return true
+	}
+	p.host.patrolScanSandboxRecords()
+	if len(landed) != 1 || landed[0] != keptSeatLanding() {
+		t.Fatalf("seat ends = %+v, want one with the recorded facts %+v", landed, keptSeatLanding())
+	}
+	if want := "cannot re-read it after its seat end"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
+	}
+}
+
+// An end that does not complete leaves the kept record in place: the pass runs
+// the seat end in place of removing the record (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxEndFalseKeepsTheRecord(t *testing.T) {
+	t.Parallel()
+	p, _, _ := keptNoSandboxPatrol(t, map[string]bool{})
+	calls := 0
+	p.host.d.endSandboxSeat = func(string, string, sandboxSeatLanding) bool {
+		calls++
+		return false
+	}
+	p.host.patrolScanSandboxRecords()
+	if calls != 1 {
+		t.Errorf("seat ends = %d, want 1", calls)
+	}
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Errorf("kept seats = %d, want the end's keep to stand", n)
+	}
+}
+
+// A kept record that cannot be read under the seat lock is kept and logged,
+// never dropped on the read's failure (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	p.host.sandboxSeatLock = func(_ string, _ string, fn func() error) error {
+		corruptKeptSeat(t, p)
+		return fn()
+	}
+	p.host.patrolScanSandboxRecords()
+	if _, bad, err := KeptSandboxSeats(p.town); err != nil || len(bad) != 1 {
+		t.Errorf("kept seats: bad %v, %v; want the unreadable record left in place", bad, err)
+	}
+	if want := "its kept record cannot be read"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
+	}
+}
+
 // A gateway-silent kept record whose sandbox record is gone is left when the
 // seat's gateway cannot say its sandbox is gone: an error, a timeout, and a
 // gateway that still has the sandbox each keep it, and a seat whose sandbox
