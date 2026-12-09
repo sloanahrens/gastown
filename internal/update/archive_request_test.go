@@ -162,6 +162,56 @@ func TestArchiveRequestUnreadableExisting(t *testing.T) {
 	}
 }
 
+// The failure branches requestCycle shares with the maintenance request, held
+// on the archive pair. The unreadable and malformed existing request branches
+// are TestArchiveRequestUnreadableExisting and
+// TestArchiveRequestCorruptRequestFileNamesTheFileToRemove.
+func TestArchiveRequestFailureBranches(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		seed func(t *testing.T, files *fakeMaintFiles)
+		want string
+	}{
+		{
+			name: "stale result cannot be removed",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.removeErr[archiveResultFile] = errors.New("permission denied")
+			},
+			want: "clear stale archive result",
+		},
+		{
+			name: "request file cannot be created",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.createErr[archiveRequestFile] = errors.New("disk full")
+			},
+			want: "create archive request",
+		},
+		{
+			name: "stale result and the request cannot be removed",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.removeErr[archiveResultFile] = errors.New("permission denied")
+				files.removeErr[archiveRequestFile] = errors.New("permission denied")
+			},
+			want: "release request",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := newFakeMaintFiles()
+			tt.seed(t, files)
+			err := newTestArchiveRequest(files, newFakeMaintClock(maintTestStart())).Request(maintTestRunID)
+			if err == nil {
+				t.Fatalf("Request returned nil, want an error naming %q", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not name %q", err, tt.want)
+			}
+		})
+	}
+}
+
 func TestArchiveRequestSameRunIsIdempotentAndAForeignRunIsRefused(t *testing.T) {
 	t.Parallel()
 
