@@ -54,7 +54,7 @@ func TestParseWindowTime(t *testing.T) {
 }
 
 // maintenanceWindowEnd is the first instant isInMaintenanceWindow reports
-// false: the deferral streak and the window share one length.
+// false: both derive from one window length.
 func TestMaintenanceWindowEndMatchesWindow(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 2, 28, 3, 20, 0, 0, time.Local)
@@ -221,9 +221,8 @@ func TestMaintenanceWindow(t *testing.T) {
 }
 
 // A config that still sets the retired window key loads and names it; the
-// tick's warning says the reconciler starts the cycle, and a requested cycle
-// that defers is counted against the window's end, which is the end the tick
-// records when the town is too busy to run it (gt-e17res).
+// tick's warning says the reconciler starts the cycle, not that the window is
+// read for a deferral.
 func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
@@ -244,8 +243,12 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	d.patrolConfig = &cfg
 	requestedTick(t, d)
 
-	if out := logs.String(); !strings.Contains(out, "window is still read: a requested cycle's deferral is counted against its end") {
-		t.Errorf("warning does not say the window is read for a requested cycle's deferral end:\n%s", out)
+	out := logs.String()
+	if !strings.Contains(out, "do not start the cycle; the reconciler starts it when a duty is due") {
+		t.Errorf("warning does not say the keys do not start the cycle:\n%s", out)
+	}
+	if strings.Contains(out, "window is still read") {
+		t.Errorf("warning still says the window is read:\n%s", out)
 	}
 }
 
