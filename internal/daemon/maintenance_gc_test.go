@@ -160,6 +160,33 @@ func TestMaintenanceGCStateRoundTrip(t *testing.T) {
 	}
 }
 
+// A state file written by the daemon while it carried the window deferral
+// record still loads: the old deferral keys are ignored, and the last_gc
+// entries beside them are intact (gt-ff2ox8).
+func TestMaintenanceGCStateLoadsAnOldDeferralRecord(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := maintenanceGCStatePath(town)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := `{"last_gc":{"hq":"2026-10-01T03:10:00Z"},` +
+		`"pending_deferral":{"window_end":"2026-10-01T03:00:00Z","reason":"town busy"},` +
+		`"consecutive_deferred_windows":3,` +
+		`"last_deferral_reason":"town busy",` +
+		`"deferral_reasons":{"town busy":4}}`
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := loadMaintenanceGCState(town)
+	if err != nil {
+		t.Fatalf("an old deferral record failed to load: %v", err)
+	}
+	if want := time.Date(2026, 10, 1, 3, 10, 0, 0, time.UTC); !st.LastGC["hq"].Equal(want) {
+		t.Errorf("LastGC[hq] = %v, want %v from the old file", st.LastGC["hq"], want)
+	}
+}
+
 func TestReadMaintenanceGC(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

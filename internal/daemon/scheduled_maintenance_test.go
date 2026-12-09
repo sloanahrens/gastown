@@ -247,16 +247,6 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	if out := logs.String(); !strings.Contains(out, "window is still read: a requested cycle's deferral is counted against its end") {
 		t.Errorf("warning does not say the window is read for a requested cycle's deferral end:\n%s", out)
 	}
-	st, err := loadMaintenanceGCState(d.config.TownRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.PendingDeferral == nil {
-		t.Fatal("a requested cycle that deferred recorded no deferral")
-	}
-	if want := maintenanceWindowEnd(gcTestNow, "03:00"); !st.PendingDeferral.WindowEnd.Equal(want) {
-		t.Errorf("PendingDeferral.WindowEnd = %v, want the window's end %v", st.PendingDeferral.WindowEnd, want)
-	}
 }
 
 func TestIsPatrolEnabledScheduledMaintenance(t *testing.T) {
