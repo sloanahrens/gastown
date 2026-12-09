@@ -779,6 +779,7 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
 	f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
 	f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+	f.answer[gapCountKey("internal/newthing")] = "1\n"
 	_, err := checkDevopsPins(f)
 	if err == nil {
 		t.Fatal("CheckPins passed a devops pin whose tool imports a directory outside the input list")
@@ -794,22 +795,28 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 // every missing import in one error, once per directory with the first importer (gt-f6dhwg).
 func TestCheckPinsNamesEveryMissingImportInOneRefusal(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, reporter, release, cloudcheck, want string }{
+	for _, tc := range []struct {
+		name, reporter, release, cloudcheck, want string
+		gaps                                      []string
+	}{
 		{
 			"two directories named with the count",
 			`"gt.local/devops/internal/one"` + "\n" + `"gt.local/devops/internal/two"`, "", "",
 			"pin-drift guard: devops input list lacks 2 directories: internal/one (imported by cmd/reporter), internal/two (imported by cmd/reporter): add them to PinInputPaths",
+			[]string{"internal/one", "internal/two"},
 		},
 		{
 			"a directory two tools import is named once with the first",
 			`"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/other"`,
 			"pin-drift guard: devops input list lacks 2 directories: internal/shared (imported by cmd/reporter), internal/other (imported by cmd/cloudcheck): add them to PinInputPaths",
+			[]string{"internal/shared", "internal/other"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newPinsGit()
 			devopsCounts(f, 54, 1, time.Hour)
+			f.answer[gapCountKey(tc.gaps...)] = "1\n"
 			for tool, imports := range map[string]string{"cmd/reporter": tc.reporter, "cmd/release-reporter": tc.release, "cmd/cloudcheck": tc.cloudcheck} {
 				if imports != "" {
 					f.answer[pinsTestDir+" show "+pinsTestMain+":"+tool+"/main.go"] = "package main\nimport (\n" + imports + "\n)\n"
