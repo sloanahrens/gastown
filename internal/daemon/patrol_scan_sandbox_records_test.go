@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/seatfacts"
@@ -2900,6 +2901,31 @@ func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 			applied := strings.Contains(issue.Notes, land.ReadyNoteMarker)
 			if copies != tt.wantCopies || len(r.deleterCalls) != tt.wantDeletes || r.recorded() != tt.wantKept || applied != tt.wantApplied || !strings.Contains(r.logs.String(), tt.wantLog) {
 				t.Errorf("copies %d, deletes %d, kept %v, applied %v, log %q: want copies %d, deletes %d, kept %v, applied %v, log containing %q", copies, len(r.deleterCalls), r.recorded(), applied, r.logs.String(), tt.wantCopies, tt.wantDeletes, tt.wantKept, tt.wantApplied, tt.wantLog)
+			}
+		})
+	}
+}
+
+// sandboxEscalationKeep keeps an ended sandbox only while its seat waits to
+// resume; a resumed, released or unnamed seat deletes it (gt-kf9bfo).
+func TestSandboxEscalationKeep(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		v          patrolscan.SeatEscalation
+		hook, want string
+	}{
+		{"an open escalation keeps the sandbox", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationPending, ID: "hq-wisp-v3l9t"}, "gt-sr7oyz", "its seat stopped on an escalation (hq-wisp-v3l9t) that is still open; its sandbox is kept for the resume"},
+		{"a closed escalation keeps the sandbox until the resume", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationResolved, ID: "hq-wisp-v3l9t"}, "gt-sr7oyz", "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes"},
+		{"a resumed seat keeps nothing", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationNotStopped}, "gt-sr7oyz", ""},
+		{"a released seat keeps nothing", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationPending, ID: "hq-wisp-v3l9t"}, "", ""},
+		{"no escalation of the seat's names its bead", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationUnnamed}, "gt-sr7oyz", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := sandboxEscalationKeep(tt.v, tt.hook); got != tt.want {
+				t.Errorf("sandboxEscalationKeep(%+v, %q) = %q, want %q", tt.v, tt.hook, got, tt.want)
 			}
 		})
 	}

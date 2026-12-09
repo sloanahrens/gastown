@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatship"
 	"github.com/steveyegge/gastown/internal/session"
@@ -617,6 +618,24 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 		return "its ended sandbox could not be deleted: " + err.Error()
 	}
 	h.d.logger.Printf("%s: sandbox record %s deleted: its seat ended and the sandbox's ended marker is set; its outbox and transcripts are copied before the delete, and a failed transcript copy is warned (%s/%s)", caller, name, rec.Rig, rec.Polecat)
+	return ""
+}
+
+// sandboxEscalationKeep says whether an ended sandbox is kept for the resume of
+// a seat that stopped on an escalation (gt-kf9bfo), from a verdict the caller
+// read with patrolscan.SeatEscalationHold: an open, or closed but not yet
+// resumed, escalation keeps it, and a resumed, released or unnamed seat answers
+// "". It reads nothing and has no caller yet; the next bead wires it into the delete.
+func sandboxEscalationKeep(v patrolscan.SeatEscalation, hookBead string) string {
+	if hookBead == "" {
+		return ""
+	}
+	switch v.Verdict {
+	case patrolscan.EscalationPending:
+		return "its seat stopped on an escalation (" + v.ID + ") that is still open; its sandbox is kept for the resume"
+	case patrolscan.EscalationResolved:
+		return "its seat stopped on an escalation (" + v.ID + ") that is closed; its sandbox is kept until the seat resumes"
+	}
 	return ""
 }
 
