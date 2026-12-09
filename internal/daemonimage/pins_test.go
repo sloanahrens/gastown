@@ -689,6 +689,47 @@ func TestCheckPinsRefusesAnInputCountItCannotRead(t *testing.T) {
 	}
 }
 
+// TestCheckPinsCountsGapDirectories: a directory the closure walk finds outside
+// the static list is counted with it, so a pin the gap alone pushes over the
+// bound is refused with the recount; a failed walk is refused as before (gt-cgndi1).
+func TestCheckPinsCountsGapDirectories(t *testing.T) {
+	t.Parallel()
+	gapped := append(append([]string{}, devopsInputs...), "internal/newthing")
+	recount := pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain + " -- " + strings.Join(gapped, " ")
+	gapWalk := func(f *pinsGit) {
+		f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
+		f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
+		f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+	}
+	t.Run("a pin the gap alone pushes over the bound", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 50, 1, time.Hour)
+		gapWalk(f)
+		f.answer[recount] = strconv.Itoa(MaxPinBehind+1) + "\n"
+		_, err := checkDevopsPins(f)
+		want := "is 50 commits behind main " + pinsTestMain[:12] + ", " + strconv.Itoa(MaxPinBehind+1) + " touching its inputs, over the " + strconv.Itoa(MaxPinBehind) + "-commit bound"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("CheckPins error = %v, want one containing %q", err, want)
+		}
+	})
+	t.Run("a walk that fails is refused as before and nothing is recounted", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 3, 1, time.Hour)
+		f.errs[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" cmd/reporter/"] = errors.New("bad tree")
+		_, err := checkDevopsPins(f)
+		if err == nil || !strings.Contains(err.Error(), "cannot read the imports of its inputs") {
+			t.Fatalf("CheckPins error = %v, want the failed-walk refusal", err)
+		}
+		for _, call := range f.calls {
+			if strings.HasPrefix(call, pinsTestDir+" rev-list --count ") && call != inputCountKey() {
+				t.Errorf("the guard recounted after the failed walk: %q", call)
+			}
+		}
+	})
+}
+
 // TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList: a tool that imports a
 // directory the input list lacks is a refusal naming the directory and the
 // importer, not a pass the path-limited count undercounts (gt-oi66kl).

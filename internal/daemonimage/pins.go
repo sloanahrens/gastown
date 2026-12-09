@@ -245,7 +245,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 		}
 	}
 	if touching > MaxPinBehind {
-		return nil, fmt.Errorf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, over the %d-commit bound: %s", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, pinEdit(pin, pinsPath, main))
+		return nil, behindRefusal(pin, pinsPath, main, behind, touching)
 	}
 	age, err := commitAge(git, dir, pin.Commit, main)
 	if err != nil {
@@ -260,6 +260,16 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot read the imports of its inputs at main %s in %s (%v): fetch or fix that checkout, then rerun", pin.Name, short(pin.Commit), short(main), dir, err)
 		}
 		if len(gaps) != 0 {
+			// Count again with the walk's directories, so a gap that alone pushes
+			// the pin over the bound is refused with the new count. A recount that
+			// cannot be read leaves the gap refusal, which refuses the pin anyway.
+			counted, err := commitsBehind(git, dir, pin.Commit, main, countPaths(PinInputPaths(pin.Name), gaps)...)
+			if err != nil {
+				return nil, inputGapsRefusal(pin.Name, gaps)
+			}
+			if counted > MaxPinBehind {
+				return nil, behindRefusal(pin, pinsPath, main, behind, counted)
+			}
 			return nil, inputGapsRefusal(pin.Name, gaps)
 		}
 		out, err := runGoList(goList, dir)
@@ -272,6 +282,11 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 		}
 	}
 	return append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, within the %d-commit and %s bounds", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, MaxPinAge)), nil
+}
+
+// behindRefusal is the over-the-bound count refusal, shared by both counts.
+func behindRefusal(pin Pin, pinsPath, main string, behind, touching int) error {
+	return fmt.Errorf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, over the %d-commit bound: %s", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, pinEdit(pin, pinsPath, main))
 }
 
 // inputGapsRefusal names every directory the devops input list lacks in one
@@ -338,6 +353,19 @@ func commitsBehind(git bdbuild.Git, dir, pin, main string, paths ...string) (int
 		return 0, errors.New("git answered the commit count with a non-number")
 	}
 	return n, nil
+}
+
+// countPaths is what the guard recounts with once the closure walk finds
+// directories the static list lacks: the static list, then each gap directory
+// it does not cover, in the walk's order, once each (gt-cgndi1).
+func countPaths(static []string, gaps []importGap) []string {
+	paths := append([]string(nil), static...)
+	for _, gap := range gaps {
+		if !coveredBy(paths, gap.Dir) {
+			paths = append(paths, gap.Dir)
+		}
+	}
+	return paths
 }
 
 // commitAge is how long the pin has trailed main, so the check does not depend
