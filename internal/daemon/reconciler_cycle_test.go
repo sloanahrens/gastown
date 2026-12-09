@@ -251,6 +251,58 @@ func TestReconcilerCycleStartsWhenDue(t *testing.T) {
 	}
 }
 
+// TestReconcilerCycleRunsAgainstAnExternalServerInAPod covers the pod's cycle
+// started by the reconciler: a due duty over an external server lists the
+// server's databases, takes the night's backup of each and gc's the one the
+// week alone makes due, over SQL (gt-lc16x3, gt-ihvaja).
+func TestReconcilerCycleRunsAgainstAnExternalServerInAPod(t *testing.T) {
+	t.Parallel()
+	d, f, _, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+		d.podMode = true
+	})
+	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+	f.serverDBs = []string{"hq"}
+	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+	// The server's data dir is not on this host, so only the week can make the
+	// gc due: a two-hour-old seed would not be due.
+	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+
+	if !d.reconcilerStartCycle(gcTestNow, obs) {
+		t.Fatal("reconcilerStartCycle() = false, want it to start the pod's cycle")
+	}
+	if got := strings.Join(f.backupCalls, ","); got != "hq" {
+		t.Errorf("backup calls = %q, want hq: the cycle takes the night's backup", got)
+	}
+	if got := strings.Join(f.gcCalls, ","); got != "hq" {
+		t.Errorf("gc calls = %q, want hq over SQL for the week alone", got)
+	}
+}
+
+// TestReconcilerCycleRunsAtAnyHourWithNoWindow covers that the reconciler's
+// start reads no window: with no scheduled_maintenance window key set and the
+// daemon's clock at a mid-afternoon hour a 03:00 window would not name, a due
+// duty still starts the cycle.
+func TestReconcilerCycleRunsAtAnyHourWithNoWindow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 1, 14, 0, 0, 0, time.UTC)
+	d, f, _, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+		d.patrolConfig.Patrols.ScheduledMaintenance = &ScheduledMaintenanceConfig{Enabled: true}
+		d.maint.now = func() time.Time { return now }
+	})
+	seedDutyRecord(t, d.config.TownRoot, now)
+	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 500 * mib}}
+	recordCatchUpGC(t, d, "hq", now.Add(-2*time.Hour))
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+
+	if !d.reconcilerStartCycle(now, obs) {
+		t.Fatal("reconcilerStartCycle() = false, want it to start a cycle outside any window")
+	}
+	if !slices.Contains(f.gcCalls, "hq") {
+		t.Errorf("gc calls = %q, want hq: the start does not wait for a window", f.gcCalls)
+	}
+}
+
 // TestReconcilerCycleReadFails covers the refusals: a failed or empty database
 // list returns false, logs the error, dispatches nothing and leaves the running
 // flag clear, so the next pass can start.
