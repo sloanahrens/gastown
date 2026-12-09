@@ -42,10 +42,6 @@ const (
 	// before the daemon abandons the call and the two bounds agree.
 	updateJobRequestSlack = 5 * time.Second
 
-	// updateJobBackoffBase is the wait after the first failed launch. Each further
-	// consecutive failure doubles it, up to updateLaunchSuppression.
-	updateJobBackoffBase = time.Minute
-
 	// updateJobLookupTimeout bounds the gateway host lookup in gatewayURLForJob.
 	// The launch runs on the heartbeat, so a stalled resolver must not hold it for
 	// the system resolver's own retry budget; it is well under updateJobCreateTimeout.
@@ -407,17 +403,6 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 	}
 }
 
-// updateJobBackoff is the wait after the failures-th consecutive failed pod
-// launch: updateJobBackoffBase, doubled for each further failure, capped at
-// updateLaunchSuppression. The cap is the same wait a refused child launch gets.
-func updateJobBackoff(failures int) time.Duration {
-	wait := updateJobBackoffBase
-	for i := 1; i < failures && wait < updateLaunchSuppression; i++ {
-		wait *= 2
-	}
-	return min(wait, updateLaunchSuppression)
-}
-
 // pairReadySHAForRoll is the green commit a pod roll goes to: the pair-ready item
 // that is ahead of the running commit. clone returns the rig's local clone, which
 // judges ancestry with no fetch, the same read the pair check makes. Among several
@@ -538,10 +523,6 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 		d.noteUpdateNotDue(why)
 		return
 	}
-	if hold := d.updateRollHold(now, facts, pairReadyRigFor(items, sha)); hold != "" {
-		d.noteUpdateNotDue(hold)
-		return
-	}
 	// The Job outlives the roll it ran: a partial roll leaves the running values
 	// naming the same pair, so without this every window asks for a Job the
 	// cluster already holds and logs a roll that keeps starting. The record is
@@ -564,6 +545,12 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 			return
 		}
 		d.forgetUpdateJobExists(sha)
+	}
+	// The exists read above answers a hand-launched Job for a parked commit even
+	// while that Job is still active, so it comes before the active-Job hold (gt-579vrf).
+	if hold := d.updateRollHold(now, facts, pairReadyRigFor(items, sha)); hold != "" {
+		d.noteUpdateNotDue(hold)
+		return
 	}
 	if parkedSHA != "" {
 		if parkedSHA == sha {
