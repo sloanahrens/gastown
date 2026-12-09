@@ -2,8 +2,11 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -12,9 +15,11 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/usageattrib"
 )
 
 // TestSubmittedSeatEnd: only a bead wearing gt:ready-to-land with a deleter
@@ -44,6 +49,8 @@ func TestSubmittedSeatEnd(t *testing.T) {
 		h := &patrolScanHost{
 			d:                 &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logs, "", 0)},
 			openRecoveryBeads: func([]string) beads.Client { return db },
+			// No transcript is on the host, so the write reads none of the host's Claude config.
+			seatUsage: seatUsageHook{list: func(string, string) ([]string, error) { return nil, nil }},
 		}
 		calls := 0
 		deleter := func(string, session.SandboxRecord) error { calls++; return tc.deleteErr }
@@ -53,7 +60,7 @@ func TestSubmittedSeatEnd(t *testing.T) {
 		wantLog := ""
 		if tc.wantKeep == "" {
 			wantLog = "sandbox seat end gastown/toast: deleted its sandbox at submission, its bead gt-hook waits to land\n" +
-				"sandbox seat end gastown/toast: its usage record for bead gt-hook is not written: no transcript lister is wired, so its transcripts are not read\n"
+				"sandbox seat end gastown/toast: its usage record for bead gt-hook is not written: " + errSeatNoTranscriptOnHost.Error() + "\n"
 		}
 		rec := session.SandboxRecord{Session: "gt-sandbox", Rig: "gastown", Polecat: "toast"}
 		if got := h.submittedSeatEnd(rec, "gt-hook", deleter); got != tc.wantKeep || calls != tc.wantCalls || logs.String() != wantLog {
@@ -63,61 +70,96 @@ func TestSubmittedSeatEnd(t *testing.T) {
 	}
 }
 
+// subEndRowStore is the usage_records store a submitted seat's end writes its row
+// to: the call returns the error the test names for it.
+type subEndRowStore func(context.Context, beads.UsageRecordRow) error
+
+func (s subEndRowStore) WriteUsageRecord(ctx context.Context, row beads.UsageRecordRow) error {
+	return s(ctx, row)
+}
+
 // TestSubmittedSeatEndWritesTheUsageRecord: the sandbox delete takes the seat's
 // transcript copy, and the usage record for its hooked bead is written from that
-// copy once the sandbox is gone. A deleter that fails writes nothing and returns
-// its reason, and a failed usage write is logged with the bead while the end
-// still returns "" (gt-uufyer).
+// copy once the sandbox is gone. The host is the one the patrol builds, with no
+// usage seam of its own, so the daemon's wiring answers. A deleter that fails
+// writes nothing, a seat whose start is unknown writes nothing and says why, and a
+// failed usage row is logged with the bead while the end still returns "" (gt-uufyer).
 func TestSubmittedSeatEndWritesTheUsageRecord(t *testing.T) {
 	t.Parallel()
 	start := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name, wantKeep, wantEvents, wantLog string
-		deleteErr, writeErr                 error
+		name                 string
+		record, ledger       bool // the seat's sandbox record is on disk, or only the seat-end ledger names its start
+		deleteErr, rowErr    error
+		wantKeep, wantEvents string
+		wantRecord           bool
+		wantUsage            string // the usage log line; PATH stands for the record file
 	}{
-		{"deleted sandbox writes the usage record", "", "delete,usage", "wrote its usage record", nil, nil},
-		{"deleter failure writes no record", "its sandbox is not deleted: gateway refused", "delete", "", errors.New("gateway refused"), nil},
-		{"usage write failure names the bead", "", "delete,usage", "its usage record for bead gt-hook is not written: disk full", nil, errors.New("disk full")},
+		{name: "deleted sandbox writes the usage record", record: true, wantEvents: "delete,row", wantRecord: true,
+			wantUsage: "wrote its usage record PATH for bead gt-hook"},
+		{name: "ledger names the start once the record is gone", ledger: true, wantEvents: "delete,row", wantRecord: true,
+			wantUsage: "wrote its usage record PATH for bead gt-hook"},
+		{name: "unknown start writes no record", wantEvents: "delete",
+			wantUsage: "its usage record for bead gt-hook is not written: " + errNoSeatStart.Error()},
+		{name: "deleter failure writes no record", record: true, deleteErr: errors.New("gateway refused"),
+			wantKeep: "its sandbox is not deleted: gateway refused", wantEvents: "delete"},
+		{name: "usage row failure names the bead", record: true, rowErr: errors.New("disk full"), wantEvents: "delete,row", wantRecord: true,
+			wantUsage: "wrote its usage record PATH for bead gt-hook, but its usage_records row is not written: disk full"},
 	} {
 		town := t.TempDir()
 		reg := session.NewPrefixRegistry()
 		reg.Register("gt", "gastown")
 		var logs bytes.Buffer
+		var events []string
+		var rows []beads.UsageRecordRow
+		store := subEndRowStore(func(_ context.Context, row beads.UsageRecordRow) error {
+			events = append(events, "row")
+			rows = append(rows, row)
+			return tc.rowErr
+		})
 		d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0),
-			clock: clockwork.NewFakeClockAt(start.Add(2 * time.Hour)), prefixRegistryFn: func() *session.PrefixRegistry { return reg }}
+			clock: clockwork.NewFakeClockAt(start.Add(2 * time.Hour)), prefixRegistryFn: func() *session.PrefixRegistry { return reg },
+			openUsageRecords: func() usageRecordStore { return store }}
 		db := beadsfake.New()
 		if _, err := db.Create(beads.CreateOptions{ID: "gt-hook", Title: "gt-hook", Labels: []string{land.LabelReadyToLand}}); err != nil {
 			t.Fatal(err)
 		}
 		h := &patrolScanHost{d: d, openRecoveryBeads: func([]string) beads.Client { return db }}
-		// The seat's sandbox record is on disk when the end reads its start.
-		if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: "gt-toast", Rig: "gastown", Polecat: "toast", CreatedAt: start}); err != nil {
-			t.Fatal(err)
+		if tc.record {
+			if err := session.WriteSandboxRecord(town, session.SandboxRecord{Session: "gt-toast", Rig: "gastown", Polecat: "toast", CreatedAt: start}); err != nil {
+				t.Fatal(err)
+			}
 		}
-		transcript := filepath.Join(town, "transcripts", "seat-session.jsonl")
-		writeUsageTranscript(t, transcript, start.Add(time.Hour), seatCallLine("seat-session", 100, 50, 20))
-		var events []string
-		var written []dashboard.UsageRecord
-		h.seatUsage = seatUsageHook{
-			list: func(_, _ string) ([]string, error) { return []string{transcript}, nil },
-			write: func(_ string, rec dashboard.UsageRecord, _ []string) error {
-				events = append(events, "usage")
-				written = append(written, rec)
-				return tc.writeErr
-			},
+		if tc.ledger {
+			writeSeatLedgerText(t, town, fmt.Sprintf(`{"session":"gt-toast","rig":"gastown","polecat":"toast","created_at":%q,"ended_at":%q}`+"\n",
+				start.Format(time.RFC3339), start.Add(3*time.Hour).Format(time.RFC3339)))
 		}
-		got := h.submittedSeatEnd(session.SandboxRecord{Session: "gt-toast", Rig: "gastown", Polecat: "toast"}, "gt-hook",
-			func(string, session.SandboxRecord) error { events = append(events, "delete"); return tc.deleteErr })
-		if got != tc.wantKeep || strings.Join(events, ",") != tc.wantEvents || (tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog)) {
-			t.Errorf("%s: end = %q, events %q, log %q; want %q, %q and a log holding %q",
-				tc.name, got, strings.Join(events, ","), logs.String(), tc.wantKeep, tc.wantEvents, tc.wantLog)
+		// The delete takes the copy of the seat's transcripts before it removes the sandbox.
+		copyDir := filepath.Join(session.SandboxTranscriptCopyDir(town, "gastown", "toast"), session.SandboxTranscriptFolder("gastown", "toast"))
+		deleter := func(string, session.SandboxRecord) error {
+			events = append(events, "delete")
+			writeUsageTranscript(t, filepath.Join(copyDir, "seat-session.jsonl"), start.Add(time.Hour), seatCallLine("seat-session", 100, 50, 20))
+			return tc.deleteErr
 		}
-		if len(written) == 0 {
-			continue
+		got := h.submittedSeatEnd(session.SandboxRecord{Session: "gt-toast", Rig: "gastown", Polecat: "toast"}, "gt-hook", deleter)
+		recordPath := usageattrib.WorkRecordPath(filepath.Join(constants.TownRuntimePath(town), "usage"), "gt-hook")
+		wantLog := ""
+		if tc.wantKeep == "" {
+			wantLog = "sandbox seat end gastown/toast: deleted its sandbox at submission, its bead gt-hook waits to land\n"
 		}
-		if len(written) != 1 || written[0].Bead != "gt-hook" || written[0].Rig != "gastown" ||
-			written[0].Kind != dashboard.UsageKindWork || written[0].Class != dashboard.UsageClassPolecat || !written[0].Start.Equal(start) {
-			t.Errorf("%s: usage records = %+v, want its hooked bead gt-hook for gastown from %s", tc.name, written, start)
+		if tc.wantUsage != "" {
+			wantLog += "sandbox seat end gastown/toast: " + strings.ReplaceAll(tc.wantUsage, "PATH", recordPath) + "\n"
+		}
+		if got != tc.wantKeep || strings.Join(events, ",") != tc.wantEvents || logs.String() != wantLog {
+			t.Errorf("%s: end = %q, events %q, log %q; want %q, events %q, log %q",
+				tc.name, got, strings.Join(events, ","), logs.String(), tc.wantKeep, tc.wantEvents, wantLog)
+		}
+		if _, statErr := os.Stat(recordPath); (statErr == nil) != tc.wantRecord {
+			t.Errorf("%s: record file %s present = %v, want %v", tc.name, recordPath, statErr == nil, tc.wantRecord)
+		}
+		if tc.wantRecord && (len(rows) != 1 || rows[0].Record.Bead != "gt-hook" || rows[0].Record.Rig != "gastown" ||
+			rows[0].Record.Kind != dashboard.UsageKindWork || rows[0].Record.Class != dashboard.UsageClassPolecat || !rows[0].Record.Start.Equal(start)) {
+			t.Errorf("%s: usage rows = %+v, want its hooked bead gt-hook for gastown from %s", tc.name, rows, start)
 		}
 	}
 }

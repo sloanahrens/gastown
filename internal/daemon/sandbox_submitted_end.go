@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"time"
-
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/session"
@@ -35,13 +33,22 @@ func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string
 	}
 	// The start is read while the sandbox record is still there: the delete below
 	// removes the record and the sandbox together, and the copy it takes first is
-	// what the usage write reads (gt-uufyer).
-	start, startErr := h.seatStartedAt(rec.Rig, rec.Polecat, time.Time{})
+	// what the usage write reads (gt-uufyer). The submission is stamped now, which
+	// is what the ledger fallback needs when the record is already gone.
+	submitted := h.d.clk().Now()
+	start, startErr := h.seatStartedAt(rec.Rig, rec.Polecat, submitted)
 	if err := deleter(h.town(), rec); err != nil {
 		return "its sandbox is not deleted: " + err.Error()
 	}
 	log("deleted its sandbox at submission, its bead %s waits to land", hook)
-	written, incomplete, usageErr := h.writeSeatUsage(rec.Rig, rec.Polecat, sandboxSeatLanding{BeadID: hook}, start, startErr)
+	// The patrol host carries no usage seam, so the write takes the one the
+	// daemon's own seat end wires (sandboxSeatEndHost): the transcript lister and
+	// the usage_records store the landing's end reads.
+	usage := h.seatUsage
+	if usage.list == nil {
+		usage = h.d.sandboxSeatEndHost().seatUsage
+	}
+	written, incomplete, usageErr := (&patrolScanHost{d: h.d, seatUsage: usage}).writeSeatUsage(rec.Rig, rec.Polecat, sandboxSeatLanding{BeadID: hook}, start, startErr)
 	switch {
 	case usageErr != nil && written == "":
 		log("its usage record for bead %s is not written: %v", hook, usageErr)
