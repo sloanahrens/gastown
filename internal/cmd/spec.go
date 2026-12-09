@@ -5140,7 +5140,7 @@ func newSpecSlingTrace(now func() time.Time, w io.Writer) *session.SandboxTrace 
 // specSlingTraceLine is the line a sling that started a sandbox session adds to
 // the tick's log: its phases with their durations, then how the sling ended. It
 // is "" for a sling that touched no sandbox, so a tmux seat adds nothing. A
-// multi-line error is summarised by failureSummary, which keeps its reason on
+// multi-line error is summarized by failureSummary, which keeps its reason on
 // the same one log line (gt-csltr, gt-g976yz).
 func specSlingTraceLine(beadID, agent string, trace *session.SandboxTrace, err error) string {
 	summary := trace.Summary()
