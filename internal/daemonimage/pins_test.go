@@ -405,6 +405,13 @@ func inputCountKey() string {
 	return pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain + " -- " + strings.Join(devopsInputs, " ")
 }
 
+// gapCountKey is the fake git key of the recount with the gap directories the
+// closure walk found appended to the static list (gt-cgndi1).
+func gapCountKey(gaps ...string) string {
+	paths := append(append([]string{}, devopsInputs...), gaps...)
+	return pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain + " -- " + strings.Join(paths, " ")
+}
+
 // devopsCounts fills the answers a devops pin takes: pinTable's, plus the count
 // over its build inputs.
 func devopsCounts(f *pinsGit, behind, touching int, trailed time.Duration) {
@@ -498,6 +505,7 @@ func TestCheckPinsFallsBackToTheStaticListWithANoteWhenGoListFails(t *testing.T)
 		f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
 		f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
 		f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+		f.answer[gapCountKey("internal/newthing")] = "1\n"
 		if _, err := checkPins([]Pin{devopsPin}, mainOf, pinsTestPath, f.run, failingGoList); err == nil || !strings.Contains(err.Error(), "internal/newthing") {
 			t.Fatalf("checkPins = %v, want the closure walk's refusal naming internal/newthing", err)
 		}
@@ -687,6 +695,78 @@ func TestCheckPinsRefusesAnInputCountItCannotRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCheckPinsCountsGapDirectories: a directory the closure walk finds outside
+// the static list is counted with it, so a pin the gap alone pushes over the
+// bound is refused with the recount; a recount inside the bound or one git
+// cannot read leaves the gap refusal; a failed walk is refused as before with
+// no recount (gt-cgndi1).
+func TestCheckPinsCountsGapDirectories(t *testing.T) {
+	t.Parallel()
+	recount := gapCountKey("internal/newthing")
+	gapWalk := func(f *pinsGit) {
+		f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
+		f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
+		f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+	}
+	t.Run("a pin the gap alone pushes over the bound", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 50, 1, time.Hour)
+		gapWalk(f)
+		f.answer[recount] = strconv.Itoa(MaxPinBehind+1) + "\n"
+		_, err := checkDevopsPins(f)
+		want := "is 50 commits behind main " + pinsTestMain[:12] + ", " + strconv.Itoa(MaxPinBehind+1) + " touching its inputs, over the " + strconv.Itoa(MaxPinBehind) + "-commit bound"
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("CheckPins error = %v, want one containing %q", err, want)
+		}
+	})
+	t.Run("a recount inside the bound leaves the gap refusal", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 50, 1, time.Hour)
+		gapWalk(f)
+		f.answer[recount] = "1\n"
+		_, err := checkDevopsPins(f)
+		if err == nil || !strings.Contains(err.Error(), "devops input list lacks internal/newthing") {
+			t.Fatalf("CheckPins error = %v, want the gap refusal", err)
+		}
+	})
+	t.Run("a recount git cannot read leaves the gap refusal", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 50, 1, time.Hour)
+		gapWalk(f)
+		f.errs[recount] = errors.New("bad pathspec")
+		_, err := checkDevopsPins(f)
+		if err == nil || !strings.Contains(err.Error(), "devops input list lacks internal/newthing") {
+			t.Fatalf("CheckPins error = %v, want the gap refusal, not a recount error", err)
+		}
+	})
+	t.Run("a walk that fails is refused as before and nothing is recounted", func(t *testing.T) {
+		t.Parallel()
+		f := newPinsGit()
+		devopsCounts(f, 3, 1, time.Hour)
+		f.errs[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" cmd/reporter/"] = errors.New("bad tree")
+		_, err := checkDevopsPins(f)
+		if err == nil || !strings.Contains(err.Error(), "cannot read the imports of its inputs") {
+			t.Fatalf("CheckPins error = %v, want the failed-walk refusal", err)
+		}
+		var counts []string
+		for _, call := range f.calls {
+			if strings.HasPrefix(call, pinsTestDir+" rev-list --count ") {
+				counts = append(counts, call)
+			}
+		}
+		wantCounts := []string{
+			pinsTestDir + " rev-list --count " + pinsTestPin + ".." + pinsTestMain,
+			inputCountKey(),
+		}
+		if !reflect.DeepEqual(counts, wantCounts) {
+			t.Errorf("the guard's counts after the failed walk = %v, want the two ordinary counts %v", counts, wantCounts)
+		}
+	})
 }
 
 // TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList: a tool that imports a
