@@ -4798,3 +4798,103 @@ func TestWorktreeAddLockRepairUnavailable(t *testing.T) {
 		})
 	}
 }
+
+// failingConfig refuses ConfigSet for the named keys with err, a sentinel that
+// names no key, so a test can tell the caller's key naming from the fake's.
+type failingConfig struct {
+	gitRepo
+	fail []string
+	err  error
+}
+
+func (f failingConfig) ConfigSet(key, value string) error {
+	if slices.Contains(f.fail, key) {
+		return f.err
+	}
+	return f.gitRepo.ConfigSet(key, value)
+}
+
+// setupSharedBeads returns a failed beads config write, naming the key, rather
+// than dropping it: the write lands in the shared bare repo's config file, and
+// a lost one starts the polecat with bd warning about a missing prefix or role
+// (gt-sgy3g2). One row per refusing key, and both together.
+func TestSetupSharedBeadsConfigErrors(t *testing.T) {
+	t.Parallel()
+	locked := errors.New("config file is locked")
+	for _, fail := range [][]string{
+		{"beads.role"},
+		{"beads.issue-prefix"},
+		{"beads.role", "beads.issue-prefix"},
+	} {
+		t.Run(strings.Join(fail, "+"), func(t *testing.T) {
+			t.Parallel()
+			mgr, _, _, _, w := canonicalWithPolecats(t, false, "doot")
+			o := w.opener()
+			mgr.gits = gitOpener{
+				open: func(dir string) gitRepo {
+					return failingConfig{gitRepo: o.open(dir), fail: fail, err: locked}
+				},
+				repoFile: o.repoFile,
+				openDir:  o.openDir,
+			}
+			err := mgr.setupSharedBeads(mgr.clonePath("doot"))
+			if err == nil {
+				t.Fatal("setupSharedBeads succeeded; want the refused config write's error")
+			}
+			if !errors.Is(err, locked) {
+				t.Errorf("error = %v; want it to wrap %v", err, locked)
+			}
+			for _, key := range []string{"beads.role", "beads.issue-prefix"} {
+				if got, want := strings.Contains(err.Error(), key), slices.Contains(fail, key); got != want {
+					t.Errorf("error %v names %s = %v; want %v", err, key, got, want)
+				}
+			}
+		})
+	}
+}
+
+// setupSharedBeads takes the rig's worktree-add lock for its beads writes and
+// is never called inside a create's locked section: the lock is a
+// non-re-entrant flock, so the fake locker refuses a take while it is held (a
+// nested call fails the create). The seam records each beads write's held state.
+func TestSetupSharedBeadsConfigHoldsTheLock(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, w := canonicalRig(t)
+	held, takes, writes := false, 0, 0
+	mgr.worktreeAddLocker = func(string) (func() error, error) {
+		if held {
+			return nil, errors.New("worktree-add lock taken while already held")
+		}
+		takes++
+		held = true
+		return func() error { held = false; return nil }, nil
+	}
+	var outside []string
+	o := w.opener()
+	mgr.gits = gitOpener{
+		open: func(dir string) gitRepo {
+			return probeConfig{gitRepo: o.open(dir), write: func(key string) {
+				if strings.HasPrefix(key, "beads.") {
+					writes++
+					if !held {
+						outside = append(outside, key)
+					}
+				}
+			}}
+		},
+		repoFile: o.repoFile,
+		openDir:  o.openDir,
+	}
+	if _, err := mgr.AddWithOptions("doot", AddOptions{}); err != nil {
+		t.Fatalf("AddWithOptions: %v", err)
+	}
+	if writes != 2 {
+		t.Errorf("%d beads config writes; want the prefix and the role", writes)
+	}
+	if len(outside) != 0 {
+		t.Errorf("beads config written outside the worktree-add lock: %v", outside)
+	}
+	if takes < 2 {
+		t.Errorf("the worktree-add lock taken %d time(s); want the add and setupSharedBeads each to take it", takes)
+	}
+}

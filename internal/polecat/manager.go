@@ -530,14 +530,15 @@ func (m *Manager) lockPool() (*flock.Flock, error) {
 }
 
 // withWorktreeAddLock runs fn while holding the rig's worktree-add lock, which
-// serializes the worktree adds that write branch.<name>.remote and .merge into
-// the shared bare repo's config: git takes that file's lock without waiting, so
-// a sibling spawn's add fails on it (gt-nzmn4i). The lock is blocking, with no
-// timeout of its own, as lockPool has none. It is released in a defer, so a
-// panicking fn cannot leave it held, and a failing unlock is returned, joined
-// with fn's error when both fail. Only the add and the upstream pin run inside
-// fn: the origin fetch before it stays outside, because a network call can run
-// long and holding the lock would queue every spawn behind it.
+// serializes the writes to the shared bare repo's config: the worktree adds
+// that write branch.<name>.remote and .merge, the upstream pins, and the beads
+// config setupSharedBeads writes. git takes that file's lock without waiting,
+// so a sibling spawn's write fails on it (gt-nzmn4i). The lock is blocking,
+// with no timeout of its own, as lockPool has none. It is released in a defer,
+// so a panicking fn cannot leave it held, and a failing unlock is returned,
+// joined with fn's error when both fail. Only those config writers run inside
+// fn: the origin fetch before an add stays outside, because a network call can
+// run long and holding the lock would queue every spawn behind it.
 func (m *Manager) withWorktreeAddLock(fn func() error) error {
 	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add", "lock")
 	take := func() (func() error, error) {
@@ -4343,15 +4344,26 @@ func (m *Manager) setupSharedBeads(clonePath string) error {
 	}
 
 	// Propagate beads git config to the worktree so bd commands in polecat
-	// sessions don't warn about missing role/prefix.
+	// sessions don't warn about missing role/prefix. The worktree's config is
+	// the bare repo's shared config file, the one a sibling spawn's add writes,
+	// so these writes run under the rig's worktree-add lock. A failed write is
+	// returned, naming the key, rather than dropped: the polecat would start
+	// without it and bd would warn later (gt-sgy3g2).
 	g := m.gits.Open(clonePath)
 	prefix := beads.GetPrefixForRig(townRoot, m.rig.Name)
-	if prefix != "" {
-		_ = g.ConfigSet("beads.issue-prefix", prefix)
-	}
-	_ = g.ConfigSet("beads.role", "contributor")
-
-	return nil
+	return m.withWorktreeAddLock(func() error {
+		var prefixErr error
+		if prefix != "" {
+			if err := g.ConfigSet("beads.issue-prefix", prefix); err != nil {
+				prefixErr = fmt.Errorf("setting beads.issue-prefix: %w", err)
+			}
+		}
+		var roleErr error
+		if err := g.ConfigSet("beads.role", "contributor"); err != nil {
+			roleErr = fmt.Errorf("setting beads.role: %w", err)
+		}
+		return errors.Join(prefixErr, roleErr)
+	})
 }
 
 func (m *Manager) resolveSetupCommand(worktreePath string) string { //nolint:unparam // worktreePath kept for the repo-committed settings lookup the tests exercise
