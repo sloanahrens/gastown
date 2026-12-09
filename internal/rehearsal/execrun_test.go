@@ -2,6 +2,7 @@ package rehearsal
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,48 @@ func TestRehearsalExecRunRefusesWithoutProcess(t *testing.T) {
 			}
 			if tc.notIn != "" && strings.Contains(err.Error(), tc.notIn) {
 				t.Errorf("ExecRun error = %q, want no argv past the second word (%q)", err, tc.notIn)
+			}
+			var runErr *RunError
+			if errors.As(err, &runErr) {
+				t.Errorf("ExecRun error = %T, want a plain error: no process started", err)
+			}
+		})
+	}
+}
+
+// TestTailLine covers the last non-empty line, trimmed, "" for blank input, the
+// cut that keeps the start of a long line, and the scrub that runs before it.
+func TestTailLine(t *testing.T) {
+	t.Parallel()
+	token := strings.Repeat("ab", 20) // a 40-hex Forgejo-shaped seat token
+	// A long line the scrubber keeps: a lower-case slug of one-letter segments.
+	// A long run of letters or digits is key-shaped, so the scrubber would
+	// replace it with a marker before the cut; the slug is not.
+	first := strings.Repeat("a-", 50) // 100 bytes
+	mid := strings.Repeat("m-", 50)   // 100 bytes
+	last := strings.Repeat("z-", 50)  // 100 bytes
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"the last non-empty line, trimmed", "first\n  second  \n\n", "second"},
+		{"empty stderr", "", ""},
+		{"all blank lines", "  \n\t\n", ""},
+		// The first 200 bytes, not the last: the result is the first and mid
+		// runs, with no z from the line's end.
+		{"a 300-byte line keeps its first 200 bytes, not its last", first + mid + last, first + mid},
+		// A plain 200-byte cut splits a three-byte rune, so it backs up to 199
+		// bytes: the initial A plus 66 whole euro signs.
+		{"a multi-byte line is cut on a rune boundary", "A" + strings.Repeat("€", 100), "A" + strings.Repeat("€", 66)},
+		{"an Authorization header's token is redacted", "Authorization: token " + token, "Authorization: [REDACTED:auth-header]"},
+		{"a credential-named assignment's token is redacted", "FORGEJO_TOKEN=" + token, "FORGEJO_TOKEN=[REDACTED:assignment]"},
+		// The token starts before the 200-byte cut and ends past it; the scrub
+		// runs first, so it is redacted whole and no token half remains.
+		{"a token straddling the 200-byte cut is redacted before the cut",
+			strings.Repeat("x-", 79) + "x FORGEJO_TOKEN=" + token,
+			strings.Repeat("x-", 79) + "x FORGEJO_TOKEN=[REDACTED:assignment]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tailLine([]byte(tc.stderr)); got != tc.want {
+				t.Errorf("tailLine(%q) = %q, want %q", tc.stderr, got, tc.want)
 			}
 		})
 	}

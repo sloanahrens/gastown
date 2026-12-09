@@ -61,6 +61,28 @@ func TestIntegrationRehearsalExecRunReturnsStdoutOnly(t *testing.T) {
 	}
 }
 
+// TestIntegrationRehearsalExecRunFailureTail drives the started-and-failed path:
+// git clone of a missing path writes "fatal:" to stderr. The *RunError keeps the
+// old Error text, carries that line in Tail, and returns no stderr as output.
+func TestIntegrationRehearsalExecRunFailureTail(t *testing.T) {
+	t.Parallel()
+	out, err := ExecRun(context.Background(), []string{"git", "clone", filepath.Join(t.TempDir(), "missing"), filepath.Join(t.TempDir(), "dst")})
+	if err == nil || out != nil {
+		t.Fatalf("ExecRun = %q, %v, want nil stdout and an error", out, err)
+	}
+	var runErr *RunError
+	var exitErr *exec.ExitError
+	if !errors.As(err, &runErr) || !errors.As(err, &exitErr) {
+		t.Fatalf("ExecRun error = %v, want a *RunError wrapping its exit status", err)
+	}
+	if want := "run git clone: " + exitErr.Error(); err.Error() != want {
+		t.Errorf("RunError.Error() = %q, want %q: the old text, with no captured output", err, want)
+	}
+	if !strings.HasPrefix(runErr.Tail, "fatal:") {
+		t.Errorf("RunError.Tail = %q, want the last stderr line, starting %q", runErr.Tail, "fatal:")
+	}
+}
+
 func TestIntegrationRehearsalExecRunRefusesWithoutOutput(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
