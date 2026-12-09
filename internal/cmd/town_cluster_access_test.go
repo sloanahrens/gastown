@@ -88,6 +88,51 @@ func TestClusterAccessCheckPrintsRefusedEntry(t *testing.T) {
 	}
 }
 
+func TestClusterAccessCheckPrintsRefusedClusterScopedEntry(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	kube := func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+		asked = args
+		return "no", 1, nil
+	}
+	entries := []clusterAccessEntry{{Identity: deployercred.IdentityPolicy, Resource: "namespaces", Name: "gt", Verbs: []string{"get"}}}
+	var out bytes.Buffer
+	err := clusterAccessCheck(context.Background(), kube, &out, "admin.kubeconfig", entries)
+	want := "refused: " + string(deployercred.IdentityPolicy) + " may not get namespaces/gt\n"
+	if err == nil || out.String() != want {
+		t.Errorf("clusterAccessCheck error = %v, output %q: want an error and %q", err, out.String(), want)
+	}
+	wantArgs := []string{"--kubeconfig", "admin.kubeconfig", "auth", "can-i", "get", "namespaces/gt", "--as", string(deployercred.IdentityPolicy), "--as-group", "gt-deployers"}
+	if !reflect.DeepEqual(asked, wantArgs) {
+		t.Errorf("kubectl args = %q, want %q", asked, wantArgs)
+	}
+}
+
+func TestClusterAccessCheckRefusesFlagShapedValue(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		entry clusterAccessEntry
+	}{
+		{name: "flag as name", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "--all-namespaces", Verbs: []string{"get"}}},
+		{name: "flag as namespace", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "-A", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"get"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			asked := 0
+			kube := func(_ context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+				asked++
+				return "yes", 0, nil
+			}
+			err := clusterAccessCheck(context.Background(), kube, io.Discard, "admin.kubeconfig", []clusterAccessEntry{tt.entry})
+			if err == nil || asked != 0 {
+				t.Errorf("clusterAccessCheck error = %v after %d kubectl calls: want an error and no call", err, asked)
+			}
+		})
+	}
+}
+
 func TestClusterAccessCheckAsksByImpersonation(t *testing.T) {
 	t.Parallel()
 	var asked []string

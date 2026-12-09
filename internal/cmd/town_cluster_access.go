@@ -137,6 +137,9 @@ func readClusterAccessPlan(planDir string) ([]clusterAccessEntry, error) {
 func clusterAccessCheck(ctx context.Context, kube update.RunFunc, out io.Writer, kubeconfig string, entries []clusterAccessEntry) error {
 	refused := 0
 	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name, "-") || strings.HasPrefix(entry.Namespace, "-") {
+			return fmt.Errorf("gt town cluster access: %s %s in namespace %q starts with -, so kubectl would read it as a flag; nothing was checked", entry.Resource, entry.Name, entry.Namespace)
+		}
 		ref := entry.Resource + "/" + entry.Name
 		var denied []string
 		for _, verb := range entry.Verbs {
