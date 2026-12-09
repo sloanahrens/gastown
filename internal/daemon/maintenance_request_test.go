@@ -619,8 +619,8 @@ func TestMaintenanceRequestMalformedOrPatrolInactive(t *testing.T) {
 	})
 }
 
-// A request with no configured window still runs its cycle; a deferral then
-// records nothing against a window that does not exist.
+// A request with no configured window still runs its cycle; a deferral in a
+// busy town then leaves the request and writes no result.
 func TestMaintenanceRequestWithNoWindowRuns(t *testing.T) {
 	t.Parallel()
 
@@ -642,13 +642,6 @@ func TestMaintenanceRequestWithNoWindowRuns(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("request still there after a completed cycle: %v", err)
 		}
-		st, err := loadMaintenanceGCState(d.config.TownRoot)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.PendingDeferral != nil || st.ConsecutiveDeferredWindows != 0 {
-			t.Errorf("a no-window request recorded a deferral streak: %+v", st.PendingDeferral)
-		}
 	})
 
 	t.Run("a deferral records nothing", func(t *testing.T) {
@@ -668,13 +661,6 @@ func TestMaintenanceRequestWithNoWindowRuns(t *testing.T) {
 		}
 		if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
 			t.Errorf("a deferred cycle wrote a result")
-		}
-		st, err := loadMaintenanceGCState(d.config.TownRoot)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if st.PendingDeferral != nil || st.ConsecutiveDeferredWindows != 0 || len(st.DeferralReasons) != 0 {
-			t.Errorf("a deferral was recorded against a window that does not exist: %+v", st)
 		}
 	})
 }

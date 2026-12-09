@@ -358,9 +358,9 @@ func TestArchiveRequestBatchCapIsPartialNotArchived(t *testing.T) {
 	mustNotExist(t, requestFile, "the answered archive request")
 }
 
-// An archive request touches neither the window's last-run time nor the
-// deferral streak, and leaves the maintenance request alone.
-func TestArchiveRequestDoesNotConsumeTheWindow(t *testing.T) {
+// An archive request does not touch the previous maintenance run, and leaves
+// the maintenance request alone.
+func TestArchiveRequestDoesNotTouchTheMaintenanceRequest(t *testing.T) {
 	t.Parallel()
 	d, f, cf := archiveRequestDaemon(t, outsideRequestNow, "hq")
 	cf.commits = map[string][]archiveCommit{
@@ -368,12 +368,6 @@ func TestArchiveRequestDoesNotConsumeTheWindow(t *testing.T) {
 	}
 	lastRun := outsideRequestNow.Add(-48 * time.Hour)
 	d.lastMaintenanceRun = lastRun
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, d.clk().Now(), func(st *maintenanceGCState) {
-		st.PendingDeferral = &gcDeferral{WindowEnd: outsideRequestNow.Add(-time.Hour), Reason: "town busy"}
-		st.ConsecutiveDeferredWindows = 3
-	}); err != nil {
-		t.Fatal(err)
-	}
 	maintenanceFile := writeRequestFile(t, d, "run-maintenance", outsideRequestNow)
 	writeArchiveRequestFile(t, d, "run-archive", outsideRequestNow)
 
@@ -381,16 +375,6 @@ func TestArchiveRequestDoesNotConsumeTheWindow(t *testing.T) {
 
 	if !d.lastMaintenanceRun.Equal(lastRun) {
 		t.Errorf("lastMaintenanceRun = %v, want %v untouched", d.lastMaintenanceRun, lastRun)
-	}
-	st, err := loadMaintenanceGCState(d.config.TownRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.ConsecutiveDeferredWindows != 3 {
-		t.Errorf("deferral streak = %d, want 3 untouched", st.ConsecutiveDeferredWindows)
-	}
-	if st.PendingDeferral == nil || st.PendingDeferral.Reason != "town busy" {
-		t.Errorf("pending deferral = %+v, want it untouched", st.PendingDeferral)
 	}
 	if _, err := os.Stat(maintenanceFile); err != nil {
 		t.Errorf("the maintenance request was touched: %v", err)
