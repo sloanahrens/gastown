@@ -142,6 +142,11 @@ const (
 	// weaker than it is meant to be, though no pair is blocked (gt-z3q7eh).
 	RuleDeployPairGoListDegraded = "deploy.pair_golist_degraded"
 
+	// RuleDeployPairInputListGap is the input-list-gap rule: the devops input
+	// list lacks directories the build imports, so the pin it feeds is checked
+	// against an incomplete list (gt-l5ysx3).
+	RuleDeployPairInputListGap = "deploy.pair_input_list_gap"
+
 	// RuleDeployPairSkew is the skewed-pair rule: the bd commit a green
 	// commit's deploy image pins carries a schema level the live database does
 	// not, so the roll would start a daemon its handshake refuses (gt-qnjuqp).
@@ -454,6 +459,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A guard running on its static list is worth a look, not a wake: no roll is
 	// blocked and the counts and the closure walk still decide.
 	RuleDeployPairGoListDegraded: flagsInfo,
+	// The input list missing imported directories is worth a look, not a wake:
+	// no roll is blocked and the item names the file to update (gt-l5ysx3).
+	RuleDeployPairInputListGap: flagsInfo,
 	// A skewed pair cannot roll and nothing retries it by itself: the overseer
 	// is woken to move the bd pin or run the migration (gt-qnjuqp).
 	RuleDeployPairSkew: flagsWake,
@@ -725,6 +733,7 @@ var kindRules = map[Kind]string{
 	KindDeployPairStuck:               RuleDeployPairStuck,
 	KindDeployPairRefused:             RuleDeployPairRefused,
 	KindDeployPairGoListDegraded:      RuleDeployPairGoListDegraded,
+	KindDeployPairInputListGap:        RuleDeployPairInputListGap,
 	KindDeployPairSkew:                RuleDeployPairSkew,
 	KindImagesFailed:                  RuleImagesFailed,
 	KindImagesUnknown:                 RuleImagesUnknown,

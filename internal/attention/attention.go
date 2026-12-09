@@ -166,6 +166,12 @@ const (
 	// several consecutive images builds of a rig's pin, so it checked the pin
 	// against its static input list alone (gt-z3q7eh).
 	KindDeployPairGoListDegraded Kind = "deploy-pair-golist-degraded"
+	// KindDeployPairInputListGap: the devops input list lacks directories the
+	// build imports, so a pin checked against it is checked against an
+	// incomplete list; the pair check raises this item naming each missing
+	// directory and the file to update (gt-l5ysx3). It has no caller until the
+	// daemon's collector lands two beads after this one.
+	KindDeployPairInputListGap Kind = "deploy-pair-input-list-gap"
 	// KindDeployPairSkew: the bd commit a green commit's deploy image pins
 	// carries a schema level the live database does not, so the daemon the roll
 	// starts would be refused at its startup handshake (gt-qnjuqp).
@@ -342,7 +348,7 @@ func Kinds() []Kind {
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
 		KindDeployPairReady, KindDeployPairUnreadable, KindDeployPairStuck,
-		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
+		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairInputListGap, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
 		KindTierSweepImagesRetryExhausted,
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
 		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,

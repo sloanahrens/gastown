@@ -144,6 +144,10 @@ var ruleOwners = map[string]Owner{
 	// (gt-d6ok4r).
 	RuleDeployPairRefused:        OwnerOverseer,
 	RuleDeployPairGoListDegraded: OwnerOverseer,
+	// An input list missing imported directories is the town's own list to
+	// update: the item names the file, and the overseer fixes it before a
+	// person is woken (gt-l5ysx3).
+	RuleDeployPairInputListGap: OwnerOverseer,
 	// A pair whose bd schema level the database does not carry is the town's own
 	// pin or migration to fix: the overseer acts on it before a person is woken
 	// (gt-qnjuqp).
