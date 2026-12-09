@@ -64,8 +64,8 @@ func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 // clusterDriftKey is the drift item's key: the rule id and the set of differing
 // objects, so a set that grows raises a new item and an ack covers only the set
 // it was given for (gt-tb8q7o). The names are sorted and hashed, each followed
-// by a newline, so line order and a repeated line do not change the key; the
-// hash takes the full list, before the summary's cap.
+// by a newline, so line order does not change the key; clusterDriftObjectNames
+// folds repeated lines. The hash takes the full list, before the summary cap.
 func clusterDriftKey(names []string) string {
 	sorted := append([]string(nil), names...)
 	sort.Strings(sorted)
