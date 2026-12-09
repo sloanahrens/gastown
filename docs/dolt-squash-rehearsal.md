@@ -16,32 +16,30 @@ case "$NIGHT" in
   *.partial|*-pre-*) echo "refusing: NIGHT=$NIGHT is a partial or pre- night"; exit 1 ;;
   "") echo "refusing: NIGHT is empty"; exit 1 ;;
 esac
+case "$NIGHT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;; *) echo "refusing: NIGHT=$NIGHT is not YYYY-MM-DD"; exit 1 ;; esac
+case "$DB" in ''|*[!A-Za-z0-9_-]*) echo "refusing: DB=$DB is not [A-Za-z0-9_-]+"; exit 1 ;; esac
+case "$PORT" in ''|*[!0-9]*) echo "refusing: PORT=$PORT is not digits"; exit 1 ;; esac
 export DOCKER_CONTEXT=desktop-linux
+case "$DOCKER_CONTEXT" in desktop-linux) ;; *) echo "refusing: DOCKER_CONTEXT=$DOCKER_CONTEXT is not desktop-linux"; exit 1 ;; esac
 IMAGE=$(docker inspect --format '{{.Config.Image}}' gt-dolt) \
   || { echo "refusing: gt-dolt does not answer on $DOCKER_CONTEXT"; exit 1; }
 [ -n "$IMAGE" ] || { echo "refusing: gt-dolt has no image on $DOCKER_CONTEXT"; exit 1; }
+case "$IMAGE" in ''|*[!A-Za-z0-9./:@_-]*) echo "refusing: IMAGE=$IMAGE is not [A-Za-z0-9./:@_-]+"; exit 1 ;; esac
 STAMP=$(date +%Y%m%d%H%M%S)
-[ -n "$STAMP" ] || { echo "refusing: empty STAMP"; exit 1; }
+case "$STAMP" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "refusing: STAMP=$STAMP is not 14 digits"; exit 1 ;; esac
 echo "$STAMP"
 ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"
 TOKEN="t$STAMP"
 ENVF="$ROOT/env"
 NAME="squash-rehearsal-$TOKEN"
 BDWS="$ROOT/bd-workspace"
+case "$TOKEN" in ''|*[!A-Za-z0-9_-]*) echo "refusing: TOKEN=$TOKEN is not [A-Za-z0-9_-]+"; exit 1 ;; esac
+case "$NAME" in ''|*[!A-Za-z0-9_-]*) echo "refusing: NAME=$NAME is not [A-Za-z0-9_-]+"; exit 1 ;; esac
 mkdir -p "$ROOT/data" "$ROOT/backup"
-cat > "$ENVF" <<EOF
-export DOCKER_CONTEXT=$DOCKER_CONTEXT
-NIGHT=$NIGHT
-DB=$DB
-PORT=$PORT
-STAMP=$STAMP
-ROOT=$ROOT
-TOKEN=$TOKEN
-IMAGE=$IMAGE
-NAME=$NAME
-BDWS=$BDWS
-EOF
+printf 'export DOCKER_CONTEXT=%s\nNIGHT=%s\nDB=%s\nPORT=%s\nSTAMP=%s\nROOT=%s\nTOKEN=%s\nIMAGE=%s\nNAME=%s\nBDWS=%s\n' "$DOCKER_CONTEXT" "$NIGHT" "$DB" "$PORT" "$STAMP" "$ROOT" "$TOKEN" "$IMAGE" "$NAME" "$BDWS" > "$ENVF"
 ```
+
+`$ENVF` holds the ten variables every later step sources; the file tool is the way to write a fixed file in a guarded shell, which refuses a here-document, and the block writes this file with one `printf` from the checked values.
 
 ## 2. Restore into the scratch directory (touches nothing live)
 
@@ -177,18 +175,9 @@ When step 4 stops at `DOLT_REBASE('--continue')` (the 2026-12-06 rehearsal stopp
 
 `CUT` is the failed run's start in UTC minus its keep-days: take the `at` of the record's `start` line, subtract its `keep_days` and drop the sub-second part, written as Dolt's DATETIME. The block shows `CUT='YYYY-MM-DD HH:MM:SS'`, which its format check refuses; replace it with the value computed from the record.
 
-```bash
-FAILED=20261206120000
-STAMP="<the diagnostic run's stamp, 14 digits>"
-ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
-case "$STAMP" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "refusing: STAMP=[$STAMP] is not 14 digits"; exit 1 ;; esac
-[ "$STAMP" != "$FAILED" ] || { echo "refusing: STAMP is the failed run's; restore a new copy first"; exit 1; }
-[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
-. "$ENVF"
-[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
-CUT='YYYY-MM-DD HH:MM:SS'
-case "$CUT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9]) ;; *) echo "refusing: CUT=[$CUT] is not YYYY-MM-DD HH:MM:SS"; exit 1 ;; esac
-cat > "$ROOT/conflicts.sql" <<EOF
+Write this file with these exact contents — `$HOME/gt/.runtime/squash-rehearsal-<STAMP>/conflicts.template.sql` holds the session's statements in order, with the literal `__CUT__` where the cut value goes; the file tool is the way to write a fixed file in a guarded shell, which refuses a here-document.
+
+```sql
 SET @@autocommit = 0;
 SET @@dolt_allow_commit_conflicts = 1;
 SELECT @@autocommit, @@dolt_allow_commit_conflicts;
@@ -201,18 +190,35 @@ CALL DOLT_REBASE('--interactive', 'compact-base');
 SELECT active_branch();
 SET @first = (SELECT MIN(rebase_order) FROM dolt_rebase);
 UPDATE dolt_rebase SET action = 'squash' WHERE rebase_order > @first
-  AND commit_hash IN (SELECT commit_hash FROM dolt_log('main') WHERE date <= '$CUT');
+  AND commit_hash IN (SELECT commit_hash FROM dolt_log('main') WHERE date <= '__CUT__');
 CALL DOLT_REBASE('--continue');
 SELECT * FROM dolt_conflicts;
 SELECT * FROM dolt_constraint_violations;
 SELECT * FROM dolt_status;
-EOF
+```
+
+The block checks `CUT` and splices it into a copy of the template:
+
+```bash
+FAILED=20261206120000
+STAMP="<the diagnostic run's stamp, 14 digits>"
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+case "$STAMP" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "refusing: STAMP=[$STAMP] is not 14 digits"; exit 1 ;; esac
+[ "$STAMP" != "$FAILED" ] || { echo "refusing: STAMP is the failed run's; restore a new copy first"; exit 1; }
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
+CUT='YYYY-MM-DD HH:MM:SS'
+case "$CUT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9]) ;; *) echo "refusing: CUT=[$CUT] is not YYYY-MM-DD HH:MM:SS"; exit 1 ;; esac
+sed "s|__CUT__|$CUT|" "$ROOT/conflicts.template.sql" > "$ROOT/conflicts.sql"
 docker exec -i "$NAME" dolt --use-db gt sql --continue < "$ROOT/conflicts.sql" > "$ROOT/conflicts.out" 2>&1
 ```
 
 The container's `dolt` (2.7.2) runs it. The two SETs come first so the reads mean something: the first result table of conflicts.out is the settings read (`0` and `1`); whether a `SET` prints a result of its own is unverified, so find it as the first table with two columns. The next table prints `main`, the session's branch before the rebase, and the one after the interactive rebase prints the rebase branch's name, which the query below takes. Unverified: whether a script on stdin counts as batch mode for `--continue` and keeps one connection for the whole script; the first result table of conflicts.out (autocommit 0, conflicts 1) and the one printed after the interactive rebase (the rebase branch name) settle it. The name of the rebase branch (`dolt_rebase_<branch>` in Dolt's documentation) is also unverified until the output shows it. Every log read names its branch, because an unqualified `dolt_log` answers only the base inside a rebase session (gt-1w9790).
 
 Then, for each table `dolt_conflicts` listed, run this block once with that table's name and the branch name the output printed. `TABLE` and `BRANCH` are spliced into the SQL, so both are checked before any file is written, and the placeholders shown fail those checks.
+
+`$ROOT/conflicts-$TABLE.sql` holds the per-table statements with the checked values spliced in; the file tool is the way to write a fixed file in a guarded shell, which refuses a here-document, and the block writes this file with one `printf` from the checked values.
 
 ```bash
 FAILED=20261206120000
@@ -227,14 +233,7 @@ TABLE='<a table dolt_conflicts listed>'
 BRANCH='<the name active_branch() printed after the rebase>'
 case "$TABLE" in ''|*[!A-Za-z0-9_]*) echo "refusing: TABLE=[$TABLE] is not [A-Za-z0-9_]+"; exit 1 ;; esac
 case "$BRANCH" in ''|*[!A-Za-z0-9_-]*) echo "refusing: BRANCH=[$BRANCH] is not [A-Za-z0-9_-]+"; exit 1 ;; esac
-cat > "$ROOT/conflicts-$TABLE.sql" <<EOF
-CALL DOLT_CHECKOUT('$BRANCH');
-SELECT COUNT(*) FROM dolt_conflicts_$TABLE;
-SELECT * FROM dolt_conflicts_$TABLE LIMIT 5;
-SELECT r.rebase_order, r.action, r.commit_hash FROM dolt_rebase r
-WHERE r.commit_hash IN (SELECT commit_hash FROM dolt_log('$BRANCH'))
-  AND r.commit_hash NOT IN (SELECT commit_hash FROM dolt_log('compact-base')) ORDER BY r.rebase_order;
-EOF
+printf "CALL DOLT_CHECKOUT('%s');\nSELECT COUNT(*) FROM dolt_conflicts_%s;\nSELECT * FROM dolt_conflicts_%s LIMIT 5;\nSELECT r.rebase_order, r.action, r.commit_hash FROM dolt_rebase r\nWHERE r.commit_hash IN (SELECT commit_hash FROM dolt_log('%s'))\n  AND r.commit_hash NOT IN (SELECT commit_hash FROM dolt_log('compact-base')) ORDER BY r.rebase_order;\n" "$BRANCH" "$TABLE" "$TABLE" "$BRANCH" > "$ROOT/conflicts-$TABLE.sql"
 docker exec -i "$NAME" dolt --use-db gt sql < "$ROOT/conflicts-$TABLE.sql"
 ```
 
