@@ -902,6 +902,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// its own (gt-5f0kue).
 		{kind: attention.KindDeployPairSkew, collect: s.collectPairSkew},
 		{kind: attention.KindDeployPairGoListDegraded, collect: s.collectPairGoListDegraded},
+		// The devops input list lacks directories the build imports, read from
+		// the same pass, with a collector of its own (gt-6yzk6r).
+		{kind: attention.KindDeployPairInputListGap, collect: s.collectPairInputListGap},
 		{kind: attention.KindConfigEnvShadowed, collect: s.collectConfigEnvShadowed},
 		// The patrol config that does not load is raised beside the env item
 		// (gt-6frjqf).

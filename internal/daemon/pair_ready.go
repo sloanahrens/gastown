@@ -408,6 +408,7 @@ func (c *pairReadyCheck) run(ctx context.Context, townRoot string, now time.Time
 				return skew.bdPin(r, pairReadyGreen{sha: sha, sha12: greenRefShortSHA(sha)})
 			}
 			out[r.Rig] = append(items, goListUnreadOnce(items, goListDegradedItems(ctx, r, pinAt, prev[r.Rig]))...)
+			out[r.Rig] = append(out[r.Rig], inputGapItems(ctx, r, prev[r.Rig])...)
 		}
 		carryFailedRuns(nextFailed, failed, out[r.Rig])
 	}
@@ -690,6 +691,7 @@ func goListUnreadOnce(scanned, streak []attention.Item) []attention.Item {
 // rig's own unreadable item is rebuilt beside these and is not one of them.
 func pairReadyKeptItem(it attention.Item) bool {
 	return pairReadyCommitItem(it.Kind) || it.Kind == attention.KindDeployPairGoListDegraded ||
+		it.Kind == attention.KindDeployPairInputListGap ||
 		strings.HasPrefix(it.Key, pairReadySkewUnreadableKeyPrefix)
 }
 
@@ -1903,6 +1905,14 @@ func (s *attentionSources) collectPairSkew(context.Context) ([]attention.Item, e
 // (gt-joa25x). A collector of its own, like the pair's other kinds.
 func (s *attentionSources) collectPairGoListDegraded(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairGoListDegraded), nil
+}
+
+// collectPairInputListGap returns the input-list-gap items the same read finds:
+// one per rig whose newest images build's log holds the guard's note naming the
+// directories the devops input list lacks (gt-6yzk6r). A collector of its own,
+// like the pair's other kinds.
+func (s *attentionSources) collectPairInputListGap(context.Context) ([]attention.Item, error) {
+	return s.pairReadyItemsOfKind(attention.KindDeployPairInputListGap), nil
 }
 
 // pairReadyItemsOfKind is the pair check's held items of one kind.
