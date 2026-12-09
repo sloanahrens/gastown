@@ -324,9 +324,11 @@ workloads of the gt namespace, and the green refs of the image rig. For each
 image it prints every tag the plan keeps and
 every tag it would delete, one line each with its reason, then the counts.
 
-A tag is kept by the retention planner's rules, documented on PlanPrune in
-internal/update/prune.go; one of them keeps each image's newest %d tags by
-push time.
+A tag is kept by the first rule that names it, in this order: the digest named
+by --keep-digest, the installed pair, the previous pair, the bd-image keep when
+the installed pair names no bd digest, a live workload, a green ref, and one of
+the newest %d tags by push time. A tag that shares its digest with a kept tag
+is kept too. The rules are documented on PlanPrune in internal/update/prune.go.
 
 --keep-digest sha256:<hex> keeps the tag whose manifest digest it names, whatever
 the other rules say; the flag repeats. Each value must be sha256: and 64 lowercase

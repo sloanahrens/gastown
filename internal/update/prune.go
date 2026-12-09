@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -86,13 +87,14 @@ type PrunePlan struct {
 }
 
 // PlanPrune decides which tags of the three gastown images to keep and which
-// are delete candidates. A tag is kept, in priority order, when its digest is
-// named by a keep digest, the installed pair's, the previous pair's, or a live
-// workload's, when its name is a green ref's sha12, or when it is one of the
-// newest KeepNewest tags of its image. A tag that shares a digest with a kept
-// tag is kept too, and a live digest no listed tag has is ignored. Everything
-// else is a delete candidate. It returns ErrPruneRefused, and an empty plan, on
-// any input it cannot decide on.
+// are delete candidates. A tag is kept by the first rule that names it, in this
+// order: the digest --keep-digest names, the installed pair's, the previous
+// pair's, the bd-image keep when the installed pair names no bd digest, a live
+// workload's, a green ref's sha12, one of the newest KeepNewest tags of its
+// image. Each pair is matched by the digest part of its recorded reference. A
+// tag that shares a digest with a kept tag is kept too, and a live digest no
+// listed tag has is ignored. Everything else is a delete candidate. It returns
+// ErrPruneRefused, and an empty plan, on any input it cannot decide on.
 func PlanPrune(in PruneInput) (PrunePlan, error) {
 	if in.KeepNewest < 0 {
 		return PrunePlan{}, fmt.Errorf("%w: the newest-tags count is %d", ErrPruneRefused, in.KeepNewest)
@@ -115,13 +117,15 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 
 	pinned := map[string]string{}
 	for _, d := range []string{in.Installed.Daemon, in.Installed.Polecat, in.Installed.Bd} {
-		if d != "" {
-			pinned[d] = "installed pair"
+		if dg := pairDigest(d); dg != "" {
+			pinned[dg] = "installed pair"
 		}
 	}
 	for _, d := range []string{in.Previous.Daemon, in.Previous.Polecat, in.Previous.Bd} {
-		if _, ok := pinned[d]; !ok && d != "" {
-			pinned[d] = "previous pair"
+		if dg := pairDigest(d); dg != "" {
+			if _, ok := pinned[dg]; !ok {
+				pinned[dg] = "previous pair"
+			}
 		}
 	}
 
@@ -193,6 +197,16 @@ func PlanPrune(in PruneInput) (PrunePlan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// pairDigest returns the digest a recorded pair value names: the text after the
+// last '@' of a pullable reference, or the value itself when it is a bare
+// digest.
+func pairDigest(value string) string {
+	if i := strings.LastIndexByte(value, '@'); i >= 0 {
+		return value[i+1:]
+	}
+	return value
 }
 
 // keepReason names the rule that keeps t, or returns "" when no rule keeps it.

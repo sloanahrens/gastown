@@ -2094,3 +2094,54 @@ func TestUpdateImagesPruneHelp(t *testing.T) {
 		}
 	}
 }
+
+// TestUpdateImagesPrunePrintsEachReason: the printed plan gives one line per
+// keep rule, with the installed and previous pairs pinned by the digest part of
+// the record's full references rather than only by a bare digest.
+func TestUpdateImagesPrunePrintsEachReason(t *testing.T) {
+	t.Parallel()
+	reg := pruneTestPopulated()
+	// Tag 2 holds tag 5's manifest digest, so it has no reason of its own and
+	// shares a kept tag's digest.
+	reg.bodies = map[string][]byte{
+		imagevalues.DaemonImage + ":" + pruneTestName(2): pruneTestManifest(pruneTestName(5)),
+	}
+	rec := update.ImageRecord{
+		Current:  update.ImagePair{Daemon: pruneTestRef(imagevalues.DaemonImage, 1), Polecat: pruneTestRef(imagevalues.PolecatImage, 1)},
+		Previous: update.ImagePair{Daemon: pruneTestRef(imagevalues.DaemonImage, 22), Polecat: pruneTestRef(imagevalues.PolecatImage, 2)},
+	}
+	seams := pruneTestSeams(reg)
+	seams.PruneLedger = func(string) update.PruneLedger { return pruneTestLedger{rec: rec} }
+	seams.PruneGreen = func(context.Context, string) (map[string]bool, error) {
+		return map[string]bool{
+			pruneTestName(1):  true, // the installed pair outranks its green ref
+			pruneTestName(22): true, // the previous pair outranks its green ref
+			pruneTestName(4):  true,
+		}, nil
+	}
+	seams.PruneLive = func(context.Context) (map[string]string, error) {
+		return map[string]string{
+			pruneTestDigest(1): "CronJob/gt-registry-prune", // the installed pair outranks it
+			pruneTestDigest(3): "Deployment/trackerd",
+		}, nil
+	}
+
+	out, err := runUpdateImagesPruneCmd(t, seams, "--keep-digest", pruneTestDigest(6))
+	if err != nil {
+		t.Fatalf("prune printing every reason: %v", err)
+	}
+	want := []string{
+		pruneTestName(1) + " " + pruneTestDigest(1) + ": installed pair",
+		pruneTestName(22) + " " + pruneTestDigest(22) + ": previous pair",
+		pruneTestName(3) + " " + pruneTestDigest(3) + ": run by Deployment/trackerd",
+		pruneTestName(4) + " " + pruneTestDigest(4) + ": green/" + pruneTestName(4) + " ref",
+		fmt.Sprintf("%s %s: one of the newest %d tags", pruneTestName(5), pruneTestDigest(5), updateImagesPruneKeepNewest),
+		pruneTestName(6) + " " + pruneTestDigest(6) + ": named by --keep-digest",
+		pruneTestName(2) + " " + pruneTestDigest(5) + ": shares its digest with a kept tag",
+	}
+	for _, line := range want {
+		if got := strings.Count(out, line); got != 1 {
+			t.Errorf("prune output has %d of the line %q, want one:\n%s", got, line, out)
+		}
+	}
+}
