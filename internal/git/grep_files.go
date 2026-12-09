@@ -6,19 +6,18 @@ import (
 	"strings"
 )
 
-// GrepFilesAtRev lists the tracked files in rev's tree that hold any of needles
-// as a fixed string, sorted and without duplicates, with one `git grep -l -z -F`
-// and each needle the argument of its own -e. It refuses before running git on
-// an empty rev, no needle, an empty needle, and a needle holding a newline or
-// NUL. Exit status 1 is git grep's "no match" and yields an empty list; any
-// other failure is an error naming the command and wrapping the cause.
-//
-// --end-of-options keeps a rev beginning with "-" from reading as an option, as
-// -e does for a needle, and -z keeps a path with a space, quote or newline one
-// record.
+// GrepFilesAtRev lists the tracked files of rev holding any needle as a fixed
+// string, sorted and without duplicates, in one `git grep -l -z -F` with each
+// needle the argument of its own -e. It refuses before git runs on an empty rev,
+// a rev beginning with "-", no needle, an empty needle, and a needle holding a
+// newline or NUL. Exit status 1 is git grep's "no match" and yields an empty
+// list; any other failure is an error naming the command and wrapping the cause.
 func (g *Git) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
 	if rev == "" {
 		return nil, fmt.Errorf("git grep: no revision given")
+	}
+	if strings.HasPrefix(rev, "-") {
+		return nil, fmt.Errorf("git grep: revision %q begins with -", rev)
 	}
 	if len(needles) == 0 {
 		return nil, fmt.Errorf("git grep: no needle given")
@@ -33,7 +32,7 @@ func (g *Git) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
 		}
 		args = append(args, "-e", needle)
 	}
-	out, err := g.runOutput(append(args, "--end-of-options", rev)...)
+	out, err := g.runOutput(append(args, rev)...)
 	if err != nil {
 		if exitCode(err) == 1 {
 			return nil, nil
@@ -43,12 +42,10 @@ func (g *Git) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
 	return parseGrepFiles([]byte(out), rev)
 }
 
-// parseGrepFiles reads the -z listing GrepFilesAtRev runs: one "<rev>:<path>"
-// record per matching file, each ending in NUL, and nothing when none matches.
-// It strips the "<rev>:" prefix and returns the paths sorted and without
-// duplicates. A record that does not begin with the prefix is an error, never a
-// path quietly left out: the caller reads the list as every file holding its
-// needle.
+// parseGrepFiles reads a -z listing of "<rev>:<path>" records, each ending in NUL
+// and nothing at all when no file matches. It strips the prefix and returns the
+// paths sorted and without duplicates; a record without the prefix is an error,
+// never a path quietly left out.
 func parseGrepFiles(out []byte, rev string) ([]string, error) {
 	prefix := rev + ":"
 	records := strings.Split(string(out), "\x00")
