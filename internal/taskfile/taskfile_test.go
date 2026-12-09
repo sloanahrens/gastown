@@ -400,6 +400,30 @@ func TestNoBeadAccessAssembleRendersEveryAttemptsFindings(t *testing.T) {
 	}
 }
 
+// TestTaskAssembleRendersTheNewestGateTail keeps the newest attempt's tail
+// whole under the gate-printed line, quoted so no line reads as markdown of its
+// own, and leaves an older attempt's tail and the approval line out.
+func TestTaskAssembleRendersTheNewestGateTail(t *testing.T) {
+	t.Parallel()
+	out := Assemble(Input{BeadID: "gt-abc1", Rework: &Rework{Attempts: []Rejection{
+		{Attempt: 1, Kind: "gate", GateTail: "the first attempt's failure"},
+		{Attempt: 2, Kind: "gate", GateTail: "--- FAIL: TestFirst\n    x_test.go:9: the failing line\n  | a line that looks quoted"},
+	}}})
+	for _, want := range []string{
+		"What the gate printed:",
+		"  | --- FAIL: TestFirst",
+		"  |     x_test.go:9: the failing line",
+		"  |   | a line that looks quoted",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Assemble(...) = %q, want it to carry %q", out, want)
+		}
+	}
+	if strings.Contains(out, "the first attempt's failure") || strings.Contains(out, "The review approved this attempt") {
+		t.Errorf("Assemble(...) = %q, want the older tail and the approval line left out", out)
+	}
+}
+
 // The rejection-unchanged fact appears only when the host established it, and a
 // first-time seat's text carries no rework section at all.
 func TestNoBeadAccessAssembleRejectionUnchanged(t *testing.T) {
