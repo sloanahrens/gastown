@@ -13,8 +13,8 @@ var (
 
 // ReadPinLines returns the two digest values of manifest's [gt-apply] table.
 // It refuses a manifest without exactly one such table holding exactly one
-// line of each digest key in the exact form, and RewritePinLines shares every
-// one of those refusals (dv-2t4cs).
+// candidate line of each digest key, that line in the exact form, and
+// RewritePinLines shares every one of those refusals (dv-2t4cs).
 func ReadPinLines(manifest []byte) (PinDigests, error) {
 	_, _, _, d, err := locatePinLines(manifest)
 	return d, err
@@ -59,27 +59,58 @@ func locatePinLines(manifest []byte) ([]string, int, int, PinDigests, error) {
 	}
 	amdIdx, armIdx := -1, -1
 	var amd, arm []string
+	var amdCandidates, armCandidates int
 	for i := header + 1; i < len(lines); i++ {
 		text := pinLineText(lines[i])
 		if strings.HasPrefix(text, "[") {
 			break
 		}
-		if m := pinAMD64LineRE.FindStringSubmatch(text); m != nil {
-			amd, amdIdx = append(amd, m[1]), i
-		} else if m := pinARM64LineRE.FindStringSubmatch(text); m != nil {
-			arm, armIdx = append(arm, m[1]), i
+		switch {
+		case pinCandidateLine(text, "sha256-amd64"):
+			amdCandidates, amdIdx = amdCandidates+1, i
+			if m := pinAMD64LineRE.FindStringSubmatch(text); m != nil {
+				amd = append(amd, m[1])
+			}
+		case pinCandidateLine(text, "sha256-arm64"):
+			armCandidates, armIdx = armCandidates+1, i
+			if m := pinARM64LineRE.FindStringSubmatch(text); m != nil {
+				arm = append(arm, m[1])
+			}
 		}
 	}
+	if amdCandidates != 1 {
+		return nil, 0, 0, PinDigests{}, pinLineCountErr("sha256-amd64", amdCandidates)
+	}
 	if len(amd) != 1 {
-		return nil, 0, 0, PinDigests{}, pinLineCountErr("sha256-amd64", len(amd))
+		return nil, 0, 0, PinDigests{}, fmt.Errorf("[gt-apply] table's sha256-amd64 line is malformed")
+	}
+	if armCandidates != 1 {
+		return nil, 0, 0, PinDigests{}, pinLineCountErr("sha256-arm64", armCandidates)
 	}
 	if len(arm) != 1 {
-		return nil, 0, 0, PinDigests{}, pinLineCountErr("sha256-arm64", len(arm))
+		return nil, 0, 0, PinDigests{}, fmt.Errorf("[gt-apply] table's sha256-arm64 line is malformed")
 	}
 	return lines, amdIdx, armIdx, PinDigests{AMD64: amd[0], ARM64: arm[0]}, nil
 }
 
-// pinLineCountErr names the digest line a table is missing or holds twice.
+// pinCandidateLine reports whether text, a line without its ending, is a
+// candidate line for key: a bare, double-quoted or single-quoted key followed
+// by optional spaces or tabs and an equals sign. A comment line is never one.
+func pinCandidateLine(text, key string) bool {
+	s := strings.TrimLeft(text, " \t")
+	if s == "" || s[0] == '#' {
+		return false
+	}
+	for _, k := range []string{key, `"` + key + `"`, `'` + key + `'`} {
+		rest, ok := strings.CutPrefix(s, k)
+		if ok && strings.HasPrefix(strings.TrimLeft(rest, " \t"), "=") {
+			return true
+		}
+	}
+	return false
+}
+
+// pinLineCountErr names the digest key a table is missing or holds more than once.
 func pinLineCountErr(key string, n int) error {
 	if n == 0 {
 		return fmt.Errorf("[gt-apply] table has no %s line", key)
