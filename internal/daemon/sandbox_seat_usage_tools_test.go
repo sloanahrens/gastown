@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,5 +67,37 @@ func TestSeatSessionToolsBadLineIsIncomplete(t *testing.T) {
 	}
 	if got := rec.Activity.ToolCalls; got != 1 {
 		t.Errorf("record tool_calls = %d, want 1: the call whose timestamps parse", got)
+	}
+}
+
+// TestSeatSessionToolsUnreadableFileIsIncomplete: a transcript path that is a
+// directory cannot be read, so the session is incomplete, no span is made, and
+// the error names the file once for the usage read and once for the tool read.
+func TestSeatSessionToolsUnreadableFileIsIncomplete(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "main.jsonl")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Its mtime is after start, so the session is not skipped as a predecessor's.
+	if err := os.Chtimes(path, start.Add(time.Hour), start.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := seatSession(path, start)
+	if s == nil {
+		t.Fatal("session is nil, want the incomplete one")
+	}
+	if s.Complete {
+		t.Error("session is complete, want incomplete: its transcript could not be read")
+	}
+	if err == nil {
+		t.Fatal("no error, want the unreadable transcript named")
+	}
+	if got := strings.Count(err.Error(), "reading main.jsonl: "); got != 2 {
+		t.Errorf("error names the file %d times, want 2 (usage read and tool read): %v", got, err)
+	}
+	if len(s.Tools) != 0 {
+		t.Errorf("session has %d tool spans, want none", len(s.Tools))
 	}
 }

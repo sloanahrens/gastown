@@ -274,15 +274,16 @@ func readSeatUsage(path string) ([]usageattrib.Message, error) {
 }
 
 // readSeatTools reads the tool spans of one transcript file. A file that cannot
-// be read, or has a line that does not parse, is an error; the spans that were
-// read are returned all the same.
+// be read is an error with no spans; a line that does not parse is an error with
+// the spans that were read all the same.
 func readSeatTools(path string) ([]usageattrib.ToolSpan, error) {
 	f, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", filepath.Base(path), err)
+	var spans []usageattrib.ToolSpan
+	var bad int
+	if err == nil {
+		defer f.Close()
+		spans, bad, err = usageattrib.ReadToolSpans(f)
 	}
-	defer f.Close()
-	spans, bad, err := usageattrib.ReadToolSpans(f)
 	if err != nil {
 		return spans, fmt.Errorf("reading %s: %w", filepath.Base(path), err)
 	}
