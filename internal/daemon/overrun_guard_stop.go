@@ -490,6 +490,15 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		}
 	}
 
+	// The sandbox step has left the transcript copy and step 6's worktree
+	// reset removes the worktree, so the run's usage is written between them.
+	// A failed write is logged and not yet acted on (gt-nu443u, gt-lc1rd1).
+	if s.writeUsage != nil {
+		if err := s.writeUsage(seat); err != nil {
+			d.logger.Printf("overrun_guard: %s: usage write for %s: %v", who, st.Bead, err)
+		}
+	}
+
 	// The count is a read the stop is still retrying, so it is cleared on every
 	// tick that leaves none pending: the step did not run at all (no sandbox
 	// step, a save that gave up, a sandbox kept for good), or it left no read
