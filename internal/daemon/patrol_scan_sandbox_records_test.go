@@ -2046,6 +2046,35 @@ func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
 	}
 }
 
+// A kept record the listing read cleanly but that cannot be read at the drop
+// pass's early read stays, and the pass logs it once. The early read falls
+// through to the seat lock, which reads the record again and logs the failure
+// (gt-u51j2s).
+func TestPatrolScanKeptRecordNoSandboxUnreadableAtTheEarlyReadStays(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	key := endRig + "/" + endPolecat
+	// The listing reads the record before this seam is armed; it corrupts the
+	// record and reports no sandbox record, so the early read meets the bad bytes.
+	p.host.sandboxRecordRead = func(string, string) (session.SandboxRecord, bool, error) {
+		corruptKeptSeat(t, p)
+		return session.SandboxRecord{}, false, nil
+	}
+
+	p.host.patrolScanSandboxRecords()
+
+	if _, bad, err := KeptSandboxSeats(p.town); err != nil || len(bad) != 1 {
+		t.Errorf("kept seats: bad %v, %v; want the unreadable record left in place", bad, err)
+	}
+	if want := []string{"gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want %v: the early read's error falls through, so the gateway is asked as before", *asked, want)
+	}
+	want := "patrol_scan: kept record of " + key + " kept: its kept record cannot be read"
+	if got := strings.Count(logs.String(), want); got != 1 {
+		t.Fatalf("the unreadable record was logged %d times, want once:\n%s", got, logs.String())
+	}
+}
+
 // A gateway-silent kept record whose sandbox record is gone is left when the
 // seat's gateway cannot say its sandbox is gone: an error, a timeout, and a
 // gateway that still has the sandbox each keep it, and a seat whose sandbox
