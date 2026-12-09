@@ -1426,7 +1426,7 @@ func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	sm.Interval, sm.Threshold, sm.Mode, sm.GCMinBytes, sm.GCGrowthRatio = "daily", &threshold, "flatten", &minBytes, &ratio
 	d.patrolConfig = cfg
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("retired keys changed the schedule: gc ran on %v", f.gcCalls)

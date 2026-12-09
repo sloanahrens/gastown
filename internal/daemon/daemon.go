@@ -120,6 +120,10 @@ type Daemon struct {
 	// window) does not repeat it (gt-5dgbcy).
 	townStateNightlyLog logLatch
 
+	// deprecatedMaintenanceLog logs the retired scheduled_maintenance keys
+	// once per distinct key set on every tick (gt-o5qf65).
+	deprecatedMaintenanceLog logLatch
+
 	// townStateNightlyStep, when a test sets it, replaces the night's export so
 	// the wiring tests count the step's calls; production leaves it nil and the
 	// step runs maintenanceTownStateBackup (gt-i3880l).
