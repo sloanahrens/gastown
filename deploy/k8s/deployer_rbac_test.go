@@ -90,7 +90,7 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 // files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
 	"roles":        {"deployer-apply", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
-	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader"},
+	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader", "gt-update-drift-reader"},
 }
 
 // deployerReaderAllowed is the exact set the read supplement may grant: the
