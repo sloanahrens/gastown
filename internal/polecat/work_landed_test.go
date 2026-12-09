@@ -3,6 +3,7 @@ package polecat
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -133,6 +134,45 @@ func TestApplyWorkLandedClosedBeadWithoutARecordIsNotEvidence(t *testing.T) {
 	ApplyWorkLanded(&facts, w.repo(repoPath), db, "", "", "polecat/nitro/gt-seat+x1")
 	if facts.WorkLanded || facts.WorkLandedReason != land.WorkUnpushed {
 		t.Fatalf("facts = landed %v reason %q; want not landed, %s", facts.WorkLanded, facts.WorkLandedReason, land.WorkUnpushed)
+	}
+}
+
+// A seat whose head is an attempt the landing worker judged and rejected is
+// preserved: a newer attempt replaced it on the branch (gt-sr7oyz).
+func TestApplyWorkLandedSuperseded(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("dolt: connection refused")
+	tests := []struct {
+		name       string
+		rejected   bool
+		readErr    error
+		wantLanded bool
+		wantReason string
+		wantDetail string
+	}{
+		{name: "the rejected head counts as preserved", rejected: true,
+			wantLanded: true, wantReason: land.WorkSupersededAttempt, wantDetail: "attempt 1"},
+		{name: "an unreadable bead still fails the probe", readErr: readErr,
+			wantReason: land.WorkProbeFailed, wantDetail: readErr.Error()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w, repoPath, head, db := landedSeatRig(t)
+			if tt.rejected {
+				db.Seed(beads.Issue{ID: "gt-seat", Title: "seat", Status: "open", Notes: land.FormatRejectionNote(
+					land.RejectionNote{Attempt: 1, Reason: "gate failed", Head: head})})
+			}
+			db.err = tt.readErr
+			facts := WorkstateFacts{UnpushedCommits: 1}
+			ApplyWorkLanded(&facts, w.repo(repoPath), db, "", "", "polecat/nitro/gt-seat+x1")
+			if facts.WorkLanded != tt.wantLanded || facts.WorkLandedReason != tt.wantReason {
+				t.Fatalf("facts = landed %v reason %q; want landed %v reason %q", facts.WorkLanded, facts.WorkLandedReason, tt.wantLanded, tt.wantReason)
+			}
+			if !strings.Contains(facts.WorkLandedDetail, tt.wantDetail) {
+				t.Fatalf("detail = %q; want it to mention %q", facts.WorkLandedDetail, tt.wantDetail)
+			}
+		})
 	}
 }
 
