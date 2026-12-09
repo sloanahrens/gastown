@@ -3,12 +3,14 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doctor"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -58,6 +60,7 @@ Infrastructure checks:
   - dolt-pause-marker        Warn on a stale or unreadable daemon/dolt.pause marker
   - tracker                  Check the town tracker answers ready (database ping and write probe)
   - census-budget            Check every bd caller stays within its calls-per-minute budget
+  - seat-providers           Report seat names with no provider on each per-seat profile's gateway
 
 Cleanup checks (fixable):
   - orphan-sessions          Detect orphaned tmux sessions
@@ -466,6 +469,9 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 
 	// Config architecture checks
 	d.Register(doctor.NewSettingsCheck())
+	// Seat providers: every seat name the town may hand out must have a
+	// provider on each per-seat sandbox profile's gateway (gt-rbpuzs).
+	d.Register(newSeatProvidersCheck(doctor.NewSeatProvidersCheck))
 	d.Register(doctor.NewSessionHookCheck())
 	d.Register(doctor.NewRuntimeGitignoreCheck())
 	d.Register(doctor.NewBeadsExposureCheck())
@@ -526,4 +532,57 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	}
 
 	return d
+}
+
+// seatProviderRow is one sandbox profile as the seat-providers check's profiles
+// seam states it. internal/doctor's row type is unexported, so the seam is
+// generic over this row and the check's constructor supplies its type.
+type seatProviderRow struct {
+	Name    string
+	Gateway string
+	PerSeat bool
+}
+
+// seatProviderProfiles is the profiles seam: every sandbox profile of the town
+// settings at path, sorted by name, with the gateway defaults applied. A
+// settings file that does not load is an error, which the check reports as
+// unverified, never ok.
+func seatProviderProfiles[P ~seatProviderRow](path string) func() ([]P, error) {
+	return func() ([]P, error) {
+		ts, err := config.LoadTownSettings(path)
+		if err != nil || ts == nil {
+			return nil, err
+		}
+		profiles := make([]P, 0, len(ts.Sandboxes))
+		for _, name := range slices.Sorted(maps.Keys(ts.Sandboxes)) {
+			p := ts.Sandboxes[name].WithDefaults()
+			profiles = append(profiles, P{Name: name, Gateway: p.Gateway, PerSeat: p.ForgejoPerSeat})
+		}
+		return profiles, nil
+	}
+}
+
+// newSeatProvidersCheck wires the seat-providers check to the town the process
+// runs in: its sandbox profiles, its seat names, and each per-seat profile's
+// gateway. newCheck names internal/doctor's unexported row type, so P is
+// inferred from it.
+func newSeatProvidersCheck[P ~seatProviderRow](newCheck func(func() ([]P, error), func() ([]string, error), func(string, []string) ([]string, error)) *doctor.SeatProvidersCheck) *doctor.SeatProvidersCheck {
+	town := func() (string, error) { return workspace.FindFromCwdOrError() }
+	return newCheck(
+		func() ([]P, error) {
+			townRoot, err := town()
+			if err != nil {
+				return nil, err
+			}
+			return seatProviderProfiles[P](config.TownSettingsPath(townRoot))()
+		},
+		func() ([]string, error) {
+			townRoot, err := town()
+			if err != nil {
+				return nil, err
+			}
+			return townSeatNames(townRoot)
+		},
+		gatewayMissingSeatProviders,
+	)
 }

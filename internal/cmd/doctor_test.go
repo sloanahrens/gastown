@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doctor"
 )
 
@@ -52,6 +54,50 @@ func TestDoctorRegistersCensusBudgetCheck(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(r.Details, "\n"), "metrics.queueLandingColumn") {
 		t.Errorf("details %q must name the caller over budget", r.Details)
+	}
+}
+
+// TestDoctorRegistersSeatProviders drives the registered check and its profiles
+// seam: the default doctor set includes seat-providers, and the seam returns
+// each sandbox profile's name, gateway and per-seat setting from the town
+// settings; a settings file that does not load is an error, so the check
+// reports unverified and never ok (gt-rbpuzs).
+func TestDoctorRegistersSeatProviders(t *testing.T) {
+	t.Parallel()
+	if !registeredCheckNames(newDoctorForCommand(""))["seat-providers"] {
+		t.Fatal("the seat-providers check is not in the default doctor set")
+	}
+	const onAndOff = `{"type":"town-settings","version":1,"sandboxes":{` +
+		`"polecat-off":{"gateway":"gw-off"},` +
+		`"polecat-on":{"gateway":"gw-on","forgejo_per_seat":true}}}`
+	for _, tt := range []struct {
+		name     string
+		settings string
+		want     []seatProviderRow
+		wantErr  bool
+	}{
+		{"one profile on and one off", onAndOff, []seatProviderRow{
+			{Name: "polecat-off", Gateway: "gw-off"},
+			{Name: "polecat-on", Gateway: "gw-on", PerSeat: true},
+		}, false},
+		{"a settings file that does not load", `{"sandboxes":`, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := seatProviderProfiles[seatProviderRow](config.TownSettingsPath(poolTestTown(t, tt.settings, "")))()
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("profiles seam = nil error, want the settings file refused")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("profiles seam: %v", err)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("profiles = %+v, want %+v", got, tt.want)
+			}
+		})
 	}
 }
 
