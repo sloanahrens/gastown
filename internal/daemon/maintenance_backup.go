@@ -15,8 +15,8 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// scheduled_maintenance's nightly backup (gt-8z769.5): once per night, in the
-// maintenance window and before the gc, every database is copied with
+// scheduled_maintenance's nightly backup (gt-8z769.5): once per night, before
+// the gc, every database is copied with
 // CALL dolt_backup('sync-url', 'file://...') into
 // ~/gt-backups/dolt/<date>/<db> (internal/doltbackup), and rotation keeps the
 // newest fourteen. Restoring one is docs/dolt-restore.md.
@@ -46,8 +46,8 @@ const (
 // outcome reads like a gc cycle's: deferred retries on the next tick, failed
 // escalates and ends the night's maintenance. A completed result carries the
 // databases tonight's backup holds — the manifest's list when the night was
-// already on disk, else the databases copied — which is what the window's gc
-// runs over (gcWindowBackedUp).
+// already on disk, else the databases copied — which is what the gc runs over
+// (gcWindowBackedUp).
 func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 	s := d.maintenance()
 	root, err := s.backupRoot()
@@ -151,19 +151,6 @@ func (d *Daemon) backupDatabases(external bool) ([]string, error) {
 		return s.serverDatabases(d)
 	}
 	return s.gcDatabases(d.maintenanceDataDir())
-}
-
-// externalDatabasesError is the failure an external server's database list ends
-// a backup with: the list's own error, or a server that serves no database. It
-// is nil when the list names at least one.
-func externalDatabasesError(databases []string, err error) error {
-	if err != nil {
-		return fmt.Errorf("listing the databases the Dolt server serves: %w", err)
-	}
-	if len(databases) == 0 {
-		return errors.New("the Dolt server serves no databases")
-	}
-	return nil
 }
 
 // maintenanceServerDatabases lists the databases the Dolt server serves through

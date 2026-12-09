@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -13,103 +12,36 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): in the
-// configured window it runs CALL dolt_gc('--full') on each database that is
-// due — weekly, or sooner when its old generation grew more than 20% since its
-// last gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and
-// nothing rewrites history: flatten is an offline operator procedure
+// scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
+// reconciler starts a cycle when a duty is due, and a request runs one at any
+// hour. A cycle runs CALL dolt_gc('--full') on each database that is due —
+// weekly, or sooner when its old generation grew more than 20% since its last
+// gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and nothing
+// rewrites history: flatten is an offline operator procedure
 // (docs/dolt-history-offline.md). Dolt's own auto-GC stays on.
 //
-// Before the gc, the same window appends each database's new dolt_log commits
+// Before the gc, the same cycle appends each database's new dolt_log commits
 // and events rows to the history archive (scheduled_maintenance_archive.go,
 // gt-7nxj4) and takes the nightly backup of every database to
 // ~/gt-backups/dolt (maintenance_backup.go, gt-8z769.5); the gc runs only once
 // that night's backup is on disk.
 
 const (
-	// defaultMaintenanceCheckInterval is how often the daemon checks if it's
-	// within the maintenance window. Short interval (5 min) ensures we don't
-	// miss a narrow window, but the actual maintenance only runs once per window.
+	// defaultMaintenanceCheckInterval is how often the daemon runs the
+	// maintenance tick: it serves requests and the catch-up checks.
 	defaultMaintenanceCheckInterval = 5 * time.Minute
 
 	// maintenanceCycleGap is the minimum time between two completed cycles:
-	// one per daily window. Slightly under 24h so the run time cannot drift
-	// out of a one-hour window. Which databases a cycle gc's is decided per
-	// database (shouldGCDatabase); the cycle itself only measures.
+	// one per night. Slightly under 24h so a cycle started by the reconciler
+	// keeps to the nightly schedule. Which databases a cycle gc's is decided
+	// per database (shouldGCDatabase); the cycle itself only measures.
 	maintenanceCycleGap = 20 * time.Hour
 )
 
 // maintenanceCheckInterval returns the check interval (5m). It is internal:
-// the patrol only needs to poll often enough to catch the window.
+// the patrol only needs to poll often enough to serve requests.
 func maintenanceCheckInterval(config *DaemonPatrolConfig) time.Duration {
 	return defaultMaintenanceCheckInterval
-}
-
-// maintenanceWindow returns the configured window start time (HH:MM), or empty string.
-func maintenanceWindow(config *DaemonPatrolConfig) string {
-	if config != nil && config.Patrols != nil && config.Patrols.ScheduledMaintenance != nil {
-		return config.Patrols.ScheduledMaintenance.Window
-	}
-	return ""
-}
-
-// parseWindowTime parses an HH:MM string and returns the hour and minute.
-func parseWindowTime(window string) (hour, minute int, err error) {
-	parts := strings.SplitN(window, ":", 2)
-	if len(parts) != 2 {
-		return 0, 0, fmt.Errorf("invalid window format %q: expected HH:MM", window)
-	}
-	hour, err = strconv.Atoi(parts[0])
-	if err != nil || hour < 0 || hour > 23 {
-		return 0, 0, fmt.Errorf("invalid hour in window %q: expected 0-23", window)
-	}
-	minute, err = strconv.Atoi(parts[1])
-	if err != nil || minute < 0 || minute > 59 {
-		return 0, 0, fmt.Errorf("invalid minute in window %q: expected 0-59", window)
-	}
-	return hour, minute, nil
-}
-
-// maintenanceWindowLength is how long the maintenance window stays open after
-// its configured HH:MM start.
-const maintenanceWindowLength = time.Hour
-
-// maintenanceWindowBounds returns the start and end of the window containing
-// now, or of now's day's window when none is open. A window that starts late
-// in the evening runs past midnight, so yesterday's window is checked first.
-// Both isInMaintenanceWindow and maintenanceWindowEnd derive from it, so the
-// window check and the window end can never disagree.
-func maintenanceWindowBounds(now time.Time, window string) (start, end time.Time, err error) {
-	hour, minute, err := parseWindowTime(window)
-	if err != nil {
-		return time.Time{}, time.Time{}, err
-	}
-	prev := time.Date(now.Year(), now.Month(), now.Day()-1, hour, minute, 0, 0, now.Location())
-	if now.Before(prev.Add(maintenanceWindowLength)) && !now.Before(prev) {
-		return prev, prev.Add(maintenanceWindowLength), nil
-	}
-	start = time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, now.Location())
-	return start, start.Add(maintenanceWindowLength), nil
-}
-
-// isInMaintenanceWindow checks if the given time falls within the maintenance
-// window: maintenanceWindowLength starting at the configured HH:MM.
-func isInMaintenanceWindow(now time.Time, window string) bool {
-	start, end, err := maintenanceWindowBounds(now, window)
-	if err != nil {
-		return false
-	}
-	return !now.Before(start) && now.Before(end)
-}
-
-// maintenanceWindowEnd returns when the window containing now closes. Only
-// meaningful in-window.
-func maintenanceWindowEnd(now time.Time, window string) time.Time {
-	_, end, err := maintenanceWindowBounds(now, window)
-	if err != nil {
-		return now
-	}
-	return end
 }
 
 // deprecatedMaintenanceKeys names the retired scheduled_maintenance keys a
@@ -148,20 +80,20 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 }
 
 // runScheduledMaintenance serves the maintenance requests. A tick with no
-// request starts no cycle, inside the configured window or out of it: the
-// reconciler starts one when a duty is due (gt-usb54k). The stale-gc alerts
-// are settled first, in the window and out of it (maintenance_gc_stale.go); an
-// archive-now request is served only after that check. A request file from the
-// update job runs a cycle at any hour and is answered through its result file
-// (maintenance_request.go). An archive-now request runs only the history
-// archive pass and answers it (scheduled_maintenance_archive_request.go).
+// request starts no cycle: the reconciler starts one when a duty is due
+// (gt-usb54k). The stale-gc alerts are settled first, on every tick
+// (maintenance_gc_stale.go); an archive-now request is served only after that
+// check. A request file from the update job runs a cycle at any hour and is
+// answered through its result file (maintenance_request.go). An archive-now
+// request runs only the history archive pass and answers it
+// (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
 	dir := update.Dir(d.config.TownRoot)
 
 	// The archive-now request runs the history archive pass and nothing else,
-	// so a tick serving one returns before any window work. A malformed or
+	// so a tick serving one returns before any cycle work. A malformed or
 	// invalid-id archive request is settled and the tick carries on as if there
 	// were none; an unreadable one is left for the next tick. The request is
 	// served after the stale-gc check below, so it rides the tick like every
@@ -218,10 +150,9 @@ func (d *Daemon) runScheduledMaintenance() {
 	// gc cycle share it, so an external server is listed once per tick.
 	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
 
-	// The stale-gc check rides every tick, in the window and out of it: the
-	// failure it exists for is the window never opening at all, which an
-	// in-window check would sleep through (gt-2l9zd). It reads the state file,
-	// not the window, so it runs before the window is parsed.
+	// The stale-gc check rides every tick: the failure it exists for is a gc
+	// that never runs at all, which a check gated on a cycle would sleep through
+	// (gt-2l9zd). It reads the state file.
 	d.checkStaleMaintenanceGC(now, list)
 
 	// The daily squash check rides every tick too, and keeps its own daily
@@ -232,7 +163,7 @@ func (d *Daemon) runScheduledMaintenance() {
 	d.triggerSquashCheck()
 
 	// An archive-now request runs the history archive pass and nothing else,
-	// and returns before any window work. It is reached only after the
+	// and returns before any cycle work. It is reached only after the
 	// stale-gc check above, so a tick that serves one still settles the
 	// stale-gc alerts.
 	if archiveRequested {
@@ -240,16 +171,8 @@ func (d *Daemon) runScheduledMaintenance() {
 		return
 	}
 
-	window := maintenanceWindow(pc)
-	if window == "" && !requested {
-		d.logger.Printf("scheduled_maintenance: no window configured, skipping")
-		return
-	}
-
-	// A tick with no request starts no cycle, inside the configured window or
-	// out of it: the reconciler starts one when a duty is due (gt-usb54k). A
-	// request runs the cycle at any time of day, so it skips the window and the
-	// gap since the last cycle.
+	// A tick with no request starts no cycle: the reconciler starts one when a
+	// duty is due (gt-usb54k). A request runs the cycle at any time of day.
 	if !requested {
 		return
 	}
@@ -262,27 +185,20 @@ func (d *Daemon) runScheduledMaintenance() {
 		}
 	}
 
-	// A standby (the town ESTOP or a Waned Ring) starts no gc, but the
-	// night's backup still runs (startStandbyBackup). The window is consumed
-	// only once that backup ends; the reconciler starts the gc when it is due
-	// and the standby lifts. A request is answered at once instead of being
-	// left to the job's timeout.
+	// A standby (the town ESTOP or a Waned Ring) starts no gc: a requested
+	// cycle is answered deferred at once, not left to the job's timeout.
 	reason := d.standbyReason(now)
 	d.logStandby(&d.standbyMaintenance, "scheduled_maintenance", reason)
 	if reason != "" {
 		if requested {
 			d.deferRequest(request, reason)
 		}
-		if window != "" {
-			d.startStandbyBackup(window, "standby backup", external)
-		}
 		return
 	}
 
-	// A cycle that defers (town busy) leaves lastMaintenanceRun alone, so
-	// the next 5-minute tick in the window retries. A request this tick cannot
-	// serve because a cycle is already running is answered (maintenance_request.go)
-	// rather than left to the job's timeout.
+	// A cycle that defers (town busy) leaves lastMaintenanceRun alone, so the
+	// next 5-minute tick retries. A request that finds a cycle already running
+	// is answered (maintenance_request.go) rather than left to the job's timeout.
 	if d.maintenanceGCRunning.Load() {
 		if requested {
 			d.answerBusyRequest(request)
@@ -312,16 +228,7 @@ func (d *Daemon) runScheduledMaintenance() {
 		}
 		return
 	}
-	where := fmt.Sprintf("in window %s", window)
-	if requested {
-		switch {
-		case window == "":
-			where = fmt.Sprintf("on the request for run %s (no window configured)", request.RunID)
-		case !isInMaintenanceWindow(now, window):
-			where = fmt.Sprintf("outside the window on the request for run %s", request.RunID)
-		}
-	}
-	d.logger.Printf("scheduled_maintenance: %s, %d database(s) discovered", where, len(databases))
+	d.logger.Printf("scheduled_maintenance: on the request for run %s, %d database(s) discovered", request.RunID, len(databases))
 	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
 		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
 			"do not start the cycle; the reconciler starts it when a duty is due", strings.Join(keys, ","))

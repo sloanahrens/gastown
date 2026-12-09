@@ -17,8 +17,7 @@ import (
 )
 
 // Fix round 1 guards: restart suppression, the Dolt-task lock, discovery,
-// external servers, and the skipped-window streak. Fakes only; no Dolt, no
-// ~/gt, no Docker.
+// external servers. Fakes only; no Dolt, no ~/gt, no Docker.
 
 // --- Dolt health restart suppression ---------------------------------------
 
