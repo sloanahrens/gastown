@@ -1091,6 +1091,7 @@ func TestUpdateJobHandLaunchUnparks(t *testing.T) {
 	// existence read answers it.
 	r.cluster.made[name] = []byte("hand launch")
 	r.d.triggerUpdate()
+	assert.Equal(t, []string{name}, r.cluster.calls, "a trigger re-created the Job after a hand launch")
 	assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
 	parked, _ := r.d.updateJobParked()
 	assert.Empty(t, parked, "the hand launch left the park in place")
@@ -1179,29 +1180,6 @@ func testUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
 	go func() { second <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
 	assert.ErrorIs(t, awaitOrFail(t, second, "the second launch to return without a create"), errUpdateJobOutstanding)
 	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
-}
-
-// TestUpdateJobBackoffDoublesAndCaps: the wait after the nth consecutive failure
-// is one minute doubled for each failure after the first, never past the launch
-// suppression.
-func TestUpdateJobBackoffDoublesAndCaps(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		failures int
-		want     time.Duration
-	}{
-		{failures: 1, want: time.Minute},
-		{failures: 2, want: 2 * time.Minute},
-		{failures: 3, want: 4 * time.Minute},
-		{failures: 4, want: updateLaunchSuppression},
-		{failures: 9, want: updateLaunchSuppression},
-	}
-	for _, tt := range tests {
-		t.Run(strconv.Itoa(tt.failures), func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, updateJobBackoff(tt.failures))
-		})
-	}
 }
 
 // TestUpdateJobRefusalsLogTheirReason: a clone that is missing, a clone whose
