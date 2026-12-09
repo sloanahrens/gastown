@@ -2987,3 +2987,45 @@ func TestSeatEscalationVerdict(t *testing.T) {
 		})
 	}
 }
+
+// endHeldSandboxWith keeps an ended ESCALATED seat's sandbox for the resume, and
+// ends a resumed seat's sandbox as before (gt-cw95df, gt-kf9bfo).
+func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
+	t.Parallel()
+	stopped := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, WorkBead: endBead}
+	open := []patrolscan.Escalation{{ID: "hq-wisp-v3l9t", EscalatedBy: endRig + "/polecats/" + endPolecat, Title: endBead + ": decide", Open: true}}
+	tests := []struct {
+		name      string
+		facts     seatfacts.Facts
+		laterErr  error // the agent-record read's answer; the seat's fields read first
+		wantKeep  string
+		wantCalls int
+	}{
+		{"an open escalation keeps the sandbox", stopped, nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is still open", 0},
+		{"a resumed seat is copied and deleted", seatfacts.Facts{TurnState: "done", TurnEndedAt: retireFactsNow}, nil, "", 1},
+		{"an unreadable agent record keeps the sandbox", stopped, errors.New("intent record unreadable"), "cannot read its agent record: read the intent record of gastown/polecat/agate: intent record unreadable", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			reads := 0
+			f.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+				reads++
+				if reads > 1 && tt.laterErr != nil {
+					return seatfacts.Facts{}, tt.laterErr
+				}
+				return tt.facts, nil
+			}
+			f.host.readEscalations = func(string) ([]patrolscan.Escalation, error) { return open, nil }
+			copies := 0
+			f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { copies++; return nil }
+			rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
+			why := f.host.endHeldSandboxWith("patrol_scan", rec.Session, rec, true, "")
+			if (why != "") != (tt.wantKeep != "") || !strings.Contains(why, tt.wantKeep) || copies != tt.wantCalls || len(f.deleted) != tt.wantCalls {
+				t.Errorf("keep = %q, copies = %d, deletes = %v; want %q and %d of each", why, copies, f.deleted, tt.wantKeep, tt.wantCalls)
+			}
+		})
+	}
+}
