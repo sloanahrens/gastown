@@ -79,6 +79,8 @@ func stubSupervisor(t *testing.T, goos, file string, state templates.SupervisorS
 			return 1234, nil
 		},
 		stopDirect: func(townRoot string) error { calls.stopped = true; return nil },
+		// Not a pod unless a test says so: the host's pod signal is never read.
+		inPod:      func() bool { return false },
 		statusLine: func(string, int) string { return "none" },
 		sleep:      func(time.Duration) {},
 	}
@@ -758,6 +760,39 @@ func TestRestartDaemon_HandRestartWithoutASupervisor(t *testing.T) {
 	}
 	if via != "" || pid != 9999 {
 		t.Errorf("restartDaemon = (%q, %d), want (\"\", 9999)", via, pid)
+	}
+}
+
+// In its pod the daemon has no daemon.pid: a running one refuses; a stopped one starts.
+func TestRestartDaemon_PodRefusesWithTheRolloutStep(t *testing.T) {
+	t.Parallel()
+	const refusal = "gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt rollout restart deploy/daemon"
+	rows := []struct {
+		name string
+		pids []int
+	}{
+		{"daemon running refuses", []int{1111}},
+		{"daemon stopped is started", []int{0, 0}},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			c, calls := stubRestart(t, "linux", "", row.pids...)
+			c.inPod = func() bool { return true }
+			via, pid, err := c.restartDaemon(t.TempDir())
+			if row.pids[0] != 0 {
+				if err == nil || err.Error() != refusal {
+					t.Fatalf("error = %v, want %q", err, refusal)
+				}
+				if calls.stopped || calls.spawned || via != "" || pid != 0 {
+					t.Errorf("refusal touched the daemon: stopped=%v spawned=%v (%q, %d)", calls.stopped, calls.spawned, via, pid)
+				}
+				return
+			}
+			if err != nil || !calls.spawned || calls.stopped || via != "" || pid != 9999 {
+				t.Errorf("restartDaemon = (%q, %d, %v), stopped=%v spawned=%v, want (\"\", 9999, nil)", via, pid, err, calls.stopped, calls.spawned)
+			}
+		})
 	}
 }
 
