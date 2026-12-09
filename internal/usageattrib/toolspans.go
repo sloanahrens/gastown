@@ -82,12 +82,23 @@ type ToolSpan struct {
 
 // ReadToolSpans returns one span per tool_use whose non-empty id has a tool_result, in tool_use
 // order. A result with no use is ignored and a use with no result gives no span; an event whose id
-// is empty is never paired. A span whose two timestamps do not both parse is not made. bad counts
-// the lines readToolEvents could not read.
+// is empty is never paired. A span whose two timestamps do not both parse is not made, and a
+// tool_use or tool_result line whose timestamp does not parse (or is missing) counts once in bad.
+// bad also counts the lines readToolEvents could not read.
 func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
 	evs, bad, err := readToolEvents(r)
 	if err != nil {
 		return nil, bad, err
+	}
+	checked := map[int]bool{}
+	for _, ev := range evs {
+		if checked[ev.Line] {
+			continue
+		}
+		checked[ev.Line] = true
+		if _, perr := ParseTS(ev.TS); perr != nil {
+			bad++
+		}
 	}
 	resultTS := map[string]string{}
 	for _, ev := range evs {

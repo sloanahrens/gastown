@@ -69,7 +69,7 @@ func TestReadToolSpansPairsByID(t *testing.T) {
 func TestReadToolSpansPairsOrphans(t *testing.T) {
 	t.Parallel()
 	// A use with no result, a result with no use, a use and a result with no id, and a pair whose
-	// use or result timestamp does not parse each make no span.
+	// use or result timestamp does not parse each make no span. The two unparseable lines count in bad.
 	in := `{"type":"assistant","timestamp":"2026-12-09T10:00:01Z","message":{"content":[{"type":"tool_use","id":"toolu_orphan","name":"Read"},{"type":"tool_use","name":"Bash"}]}}
 {"type":"user","timestamp":"2026-12-09T10:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_ghost"},{"type":"tool_result"}]}}
 {"type":"assistant","timestamp":"not-a-time","message":{"content":[{"type":"tool_use","id":"toolu_badstart","name":"Bash"}]}}
@@ -78,8 +78,36 @@ func TestReadToolSpansPairsOrphans(t *testing.T) {
 {"type":"user","timestamp":"not-a-time","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_badend"}]}}
 `
 	got, bad, err := ReadToolSpans(strings.NewReader(in))
-	if err != nil || bad != 0 || len(got) != 0 {
-		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want no spans, bad 0, no error", got, bad, err)
+	if err != nil || bad != 2 || len(got) != 0 {
+		t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want no spans, bad 2 (the two not-a-time lines), no error", got, bad, err)
+	}
+}
+
+func TestReadToolSpansTimestampUnparseable(t *testing.T) {
+	t.Parallel()
+	at := func(sec int) time.Time { return time.Date(2026, 12, 9, 10, 0, sec, 0, time.UTC) }
+	rows := []struct {
+		name string
+		in   string
+		want []ToolSpan
+		bad  int
+	}{
+		{"unparseable use timestamp drops the span and counts", `{"type":"assistant","timestamp":"not-a-time","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"u1"}]}}` + "\n", nil, 1},
+		{"unparseable result timestamp drops the span and counts", `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash"}]}}` + "\n" + `{"type":"user","timestamp":"not-a-time","message":{"content":[{"type":"tool_result","tool_use_id":"u1"}]}}` + "\n", nil, 1},
+		{"missing use timestamp drops the span and counts", `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"u1"}]}}` + "\n", nil, 1},
+		{"missing result timestamp drops the span and counts", `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u1","name":"Bash"}]}}` + "\n" + `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"u1"}]}}` + "\n", nil, 1},
+		{"other spans unchanged", `{"type":"assistant","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_use","id":"u_ok","name":"Read"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:02Z","message":{"content":[{"type":"tool_result","tool_use_id":"u_ok"}]}}` + "\n" + `{"type":"assistant","timestamp":"not-a-time","message":{"content":[{"type":"tool_use","id":"u_bad","name":"Bash"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:04Z","message":{"content":[{"type":"tool_result","tool_use_id":"u_bad"}]}}` + "\n", []ToolSpan{{Name: "Read", Start: at(0), End: at(2)}}, 1},
+		{"two tool events on one bad line count once", `{"type":"assistant","timestamp":"not-a-time","message":{"content":[{"type":"tool_use","id":"u_a","name":"Read"},{"type":"tool_use","id":"u_b","name":"Bash"}]}}` + "\n" + `{"type":"user","timestamp":"2026-12-09T10:00:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"u_a"},{"type":"tool_result","tool_use_id":"u_b"}]}}` + "\n", nil, 1},
+		{"orphan result with unparseable timestamp counts", `{"type":"user","timestamp":"not-a-time","message":{"content":[{"type":"tool_result","tool_use_id":"u_ghost"}]}}` + "\n", nil, 1},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			got, bad, err := ReadToolSpans(strings.NewReader(row.in))
+			if err != nil || !reflect.DeepEqual(got, row.want) || bad != row.bad {
+				t.Fatalf("ReadToolSpans = %+v, bad %d, err %v; want %+v, bad %d, no error", got, bad, err, row.want, row.bad)
+			}
+		})
 	}
 }
 
