@@ -2,6 +2,7 @@ package rehearsal
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -41,6 +42,29 @@ func TestRehearsalExecRunRefusesWithoutProcess(t *testing.T) {
 			}
 			if tc.notIn != "" && strings.Contains(err.Error(), tc.notIn) {
 				t.Errorf("ExecRun error = %q, want no argv past the second word (%q)", err, tc.notIn)
+			}
+			var runErr *RunError
+			if errors.As(err, &runErr) {
+				t.Errorf("ExecRun error = %T, want a plain error: no process started", err)
+			}
+		})
+	}
+}
+
+// TestTailLine covers the last non-empty line, trimmed, "" for blank input, and the rune-safe cut.
+func TestTailLine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stderr, want string }{
+		{"the last non-empty line, trimmed", "first\n  second  \n\n", "second"},
+		{"empty stderr", "", ""},
+		{"all blank lines", "  \n\t\n", ""},
+		// 100 three-byte runes: a plain 200-byte cut splits one, so the tail keeps 66 whole runes.
+		{"a 300-byte line is cut to 200 bytes on a rune boundary", strings.Repeat("€", 100) + "\n", strings.Repeat("€", 66)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tailLine([]byte(tc.stderr)); got != tc.want {
+				t.Errorf("tailLine(%q) = %q, want %q", tc.stderr, got, tc.want)
 			}
 		})
 	}
