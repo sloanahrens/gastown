@@ -27,8 +27,8 @@ func TestClusterDriftItemsNamesEachObjectOnce(t *testing.T) {
 		t.Fatalf("clusterDriftItems returned %d items, want 1: %+v", len(items), items)
 	}
 	it := items[0]
-	if it.Key != attention.RuleClusterDrift {
-		t.Errorf("item key = %q, want %q", it.Key, attention.RuleClusterDrift)
+	if !clusterDriftKeyIs(it.Key, attention.RuleClusterDrift) {
+		t.Errorf("item key = %q, want %q or that key carrying the differing object set", it.Key, attention.RuleClusterDrift)
 	}
 	if it.Kind != attention.KindClusterDrift {
 		t.Errorf("item kind = %q, want %q", it.Kind, attention.KindClusterDrift)
