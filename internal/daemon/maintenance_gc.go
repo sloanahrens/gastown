@@ -1045,15 +1045,16 @@ func (d *Daemon) startMaintenanceGC(databases []string, localDataDir bool) {
 		return
 	}
 	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
-	d.dispatchMaintenanceGC(databases, localDataDir)
+	d.dispatchMaintenanceGC(databases, localDataDir, false)
 }
 
 // dispatchMaintenanceGC runs the cycle startMaintenanceGC dispatches: everything
 // that method does after its compare-and-swap. The caller MUST already hold
 // maintenanceGCRunning; this method does not take it, so a caller that does not
 // hold it would run its cycle beside another holder's. The dispatched func
-// clears the flag when the cycle ends.
-func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir bool) {
+// clears the flag when the cycle ends. A backupOnly cycle runs the archive and
+// the two backups and ends through reconcilerCycleEnded, but skips the gc.
+func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupOnly bool) {
 	d.maintenanceGCRequestRunID.Store("")
 	dataDir := d.maintenanceDataDir()
 	if localDataDir {
@@ -1096,11 +1097,15 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir bool) {
 		// Park the duties whose own step failed before the cycle ends, so a
 		// deferred or interrupted gc still reports them (gt-ebtwbh).
 		d.reconcilerParkSteps(archiveStepFailure(unarchived, outcomes), town)
-		if res.outcome == gcOutcomeCompleted {
+		if res.outcome == gcOutcomeCompleted && !backupOnly {
 			gcDatabases := d.gcDatabasesAfterArchive(databases, unarchived)
 			res = d.gcWindowBackedUp(gcDatabases, res.backedUp, dataDir, localDataDir)
 		}
-		d.logger.Printf("scheduled_maintenance: cycle %s", res.outcome)
+		if backupOnly {
+			d.logger.Printf("scheduled_maintenance: backup-only cycle %s", res.outcome)
+		} else {
+			d.logger.Printf("scheduled_maintenance: cycle %s", res.outcome)
+		}
 		d.reconcilerCycleEnded(res)
 		if res.outcome == gcOutcomeDeferred {
 			return
