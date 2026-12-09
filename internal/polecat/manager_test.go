@@ -4541,6 +4541,35 @@ func TestWorktreeAddLockUnlockErrorAndPanic(t *testing.T) {
 	}
 }
 
+// A create whose worktree-add lock unlocks with an error reports that error:
+// withWorktreeAddLock joins the unlock's failure into the create's result, and
+// a path that dropped it would report a clean spawn while the shared bare
+// repo's config lost its lock (om 686ae490 on gt-nzmn4i).
+func TestWorktreeAddUnlockFailureThroughCreate(t *testing.T) {
+	t.Parallel()
+	unlockErr := errors.New("releasing worktree-add lock: refused")
+	for _, tc := range []struct {
+		name   string
+		create func(*Manager) error
+	}{
+		{"allocation", func(m *Manager) error { _, _, err := m.AllocateAndAdd(AddOptions{}); return err }},
+		{"named", func(m *Manager) error { _, err := m.AddWithOptions("slit", AddOptions{}); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			mgr, _, _, _ := canonicalRig(t)
+			mgr.worktreeAddLocker = func(string) (func() error, error) {
+				return func() error { return unlockErr }, nil
+			}
+			err := tc.create(mgr)
+			if err == nil || !strings.Contains(err.Error(), unlockErr.Error()) {
+				t.Fatalf("%s after a failed worktree-add unlock = %v; want it to hold %q", tc.name, err, unlockErr.Error())
+			}
+			assertNoPolecatDirs(t, mgr)
+		})
+	}
+}
+
 // A named create whose start point exists still reports the add's own failure:
 // the check before the add says nothing about why the add itself failed.
 func TestAddWithOptionsAddFailure(t *testing.T) {
