@@ -353,7 +353,10 @@ type overrunSeams struct {
 	// and keeps the sandbox (overrunStop, step 1b). nil means nothing is saved.
 	saveWork      func(seat overrunSeat) (overrunSave, error)
 	removeSandbox func(seat overrunSeat) error
-	checkpoint    func(seat overrunSeat) error
+	// writeUsage writes the run's usage record after the sandbox step, so a
+	// stopped run records the tokens, turns and time it spent. nil means none.
+	writeUsage func(seat overrunSeat) error
+	checkpoint func(seat overrunSeat) error
 	// unsavedWork finds the sandbox session and clone of a seat whose save gave up
 	// (nil or an error: unknown), for the hand-back note.
 	unsavedWork func(seat overrunSeat) (session, workDir string, err error)

@@ -178,6 +178,10 @@ type overrunFake struct {
 	// closed lists "<bead>: <reason>" for each run bead it closed.
 	comments []string
 	closed   []string
+	// usageWrites lists the seats the stop's usage write was called with;
+	// usageErr, when set, is what it returns.
+	usageWrites []overrunSeat
+	usageErr    error
 
 	// submitted is what the submittedNow re-check answers from the start;
 	// readyAfterStop makes it answer true once the session has been stopped,
@@ -212,6 +216,10 @@ func (f *overrunFake) step(name string, seat overrunSeat) error {
 
 func (f *overrunFake) seams() overrunSeams {
 	s := f.baseSeams()
+	s.writeUsage = func(seat overrunSeat) error {
+		f.usageWrites = append(f.usageWrites, seat)
+		return f.usageErr
+	}
 	if f.resetWorktree != nil {
 		s.resetWorktree = func(seat overrunSeat) error {
 			f.calls = append(f.calls, "reset-worktree "+seat.Rig+"/"+seat.Polecat)
@@ -336,6 +344,33 @@ func newOverrunFake(elapsed time.Duration, seats ...overrunSeat) *overrunFake {
 	}
 	f.seats = seats
 	return f
+}
+
+// TestOverrunFakeUsageSeam pins the fake's usage write: it records the seat it
+// is called with and returns the fake's usageErr.
+func TestOverrunFakeUsageSeam(t *testing.T) {
+	t.Parallel()
+	seat := overrunSeat{Rig: "gastown", Polecat: "capable", Bead: "gt-aaa11", Branch: "polecat/capable/gt-aaa11+abc123"}
+	tests := []struct {
+		name     string
+		usageErr error
+	}{
+		{name: "returns the fake's error", usageErr: errors.New("usage write refused")},
+		{name: "no error set returns nil"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newOverrunFake(time.Minute, seat)
+			f.usageErr = tt.usageErr
+			if err := f.seams().writeUsage(seat); err != tt.usageErr {
+				t.Errorf("writeUsage error = %v, want %v", err, tt.usageErr)
+			}
+			if want := []overrunSeat{seat}; !slices.Equal(f.usageWrites, want) {
+				t.Errorf("usageWrites = %v, want %v", f.usageWrites, want)
+			}
+		})
+	}
 }
 
 func newOverrunDaemon(t *testing.T, dryRun bool) (*Daemon, *bytes.Buffer) {
