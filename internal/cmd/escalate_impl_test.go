@@ -223,3 +223,69 @@ func TestEscalationCloseWarningStatusUnread(t *testing.T) {
 		})
 	}
 }
+
+// escalateCloseFake holds escalation hq-esc1, whose related bead is related,
+// and the builder closeEscalation's output goes to.
+func escalateCloseFake(t *testing.T, related string) (*beadsfake.Fake, *strings.Builder) {
+	t.Helper()
+	bd := beadsfake.New(beadsfake.WithPrefix("hq"))
+	if _, err := bd.Create(beads.CreateOptions{ID: "hq-esc1", Title: "[HIGH] seat held",
+		Labels: []string{"gt:escalation"}, Description: "severity: high\nrelated_bead: " + related}); err != nil {
+		t.Fatalf("create escalation: %v", err)
+	}
+	return bd, &strings.Builder{}
+}
+
+// TestEscalateClosePrintsTheWarning: an escalation whose related bead has an
+// open blocker prints the close line and the warning after it, and the close
+// returns nil.
+func TestEscalateClosePrintsTheWarning(t *testing.T) {
+	t.Parallel()
+	bd, out := escalateCloseFake(t, "gt-related")
+	for _, id := range []string{"gt-related", "gt-blocker"} {
+		if _, err := bd.Create(beads.CreateOptions{ID: id, Title: "held work"}); err != nil {
+			t.Fatalf("create %s: %v", id, err)
+		}
+	}
+	if err := bd.AddDependency("gt-related", "gt-blocker"); err != nil {
+		t.Fatalf("add dependency: %v", err)
+	}
+
+	if err := closeEscalation(bd, out, "hq-esc1", "gastown/witness"); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	if got := out.String(); !strings.Contains(got, "Escalation closed: hq-esc1") {
+		t.Errorf("output = %q, want the close line", got)
+	} else if !strings.Contains(got, "still depends on unresolved gt-blocker (open)") {
+		t.Errorf("output = %q, want the warning after the close line", got)
+	}
+}
+
+// TestEscalateCloseWithoutAWarning: the warning's read of the related bead
+// fails, so the close prints its line and no warning, and returns nil.
+func TestEscalateCloseWithoutAWarning(t *testing.T) {
+	t.Parallel()
+	bd, out := escalateCloseFake(t, "gt-gone") // no such bead: the read fails
+
+	if err := closeEscalation(bd, out, "hq-esc1", "gastown/witness"); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "Escalation closed: hq-esc1") || strings.Contains(got, "Warning:") {
+		t.Errorf("output = %q, want the close line and no warning", got)
+	}
+}
+
+// TestEscalateCloseReturnsTheCloseError: a close the store refuses is the
+// close's error, and no close line prints.
+func TestEscalateCloseReturnsTheCloseError(t *testing.T) {
+	t.Parallel()
+	bd := beadsfake.New(beadsfake.WithPrefix("hq"))
+	var out strings.Builder
+	if err := closeEscalation(bd, &out, "hq-missing", "gastown/witness"); err == nil {
+		t.Error("close of a missing escalation = nil, want an error")
+	}
+	if out.Len() != 0 {
+		t.Errorf("output = %q, want none", out.String())
+	}
+}

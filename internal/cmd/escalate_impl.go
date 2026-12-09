@@ -796,6 +796,18 @@ func runEscalateClose(cmd *cobra.Command, args []string) error {
 	}
 
 	bd := beads.New(beads.ResolveBeadsDir(townRoot))
+	return closeEscalation(bd, os.Stdout, escalationID, closedBy)
+}
+
+// closeEscalation closes escalationID and prints its close lines and
+// unresolved-dependency warning to out. The warning is built before the close;
+// a read that cannot answer it gives no warning and is never a close error.
+func closeEscalation(bd beads.Client, out io.Writer, escalationID, closedBy string) error {
+	warning := ""
+	if escalation, err := bd.Show(escalationID); err == nil && escalation != nil {
+		warning = escalationCloseWarning(escalation, bd.Show)
+	}
+
 	if err := beads.CloseEscalation(bd, escalationID, closedBy, escalateCloseReason); err != nil {
 		return fmt.Errorf("closing escalation: %w", err)
 	}
@@ -816,10 +828,15 @@ func runEscalateClose(cmd *cobra.Command, args []string) error {
 		"reason":        escalateCloseReason,
 	})
 
-	fmt.Printf("%s Escalation closed: %s\n", style.Bold.Render("✓"), escalationID)
-	fmt.Printf("  Reason: %s\n", escalateCloseReason)
+	fmt.Fprintf(out, "%s Escalation closed: %s\n", style.Bold.Render("✓"), escalationID)
+	fmt.Fprintf(out, "  Reason: %s\n", escalateCloseReason)
 	if closedDeliveries > 0 {
-		fmt.Printf("  Delivery beads closed: %d\n", closedDeliveries)
+		fmt.Fprintf(out, "  Delivery beads closed: %d\n", closedDeliveries)
+	}
+	if warning != "" {
+		// escalationCloseWarning answers the whole plain line; the styled
+		// printer supplies the warning prefix, so drop the plain one.
+		style.FprintWarning(out, "%s", strings.TrimPrefix(warning, "warning: "))
 	}
 	return nil
 }
