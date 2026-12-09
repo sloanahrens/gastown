@@ -24,6 +24,12 @@ type podSwapCall struct {
 	args []string
 }
 
+// podSwapTrackerCall is a call that names trackerd, with the calls recorded before it.
+type podSwapTrackerCall struct {
+	podSwapCall
+	at int
+}
+
 // podSwapFake records the commands a swap runs. The verb field names the
 // kubectl subcommand that fails; exit and err are what it returns. A deployment
 // set narrows the failure to commands that name that Deployment.
@@ -42,6 +48,10 @@ type podSwapCall struct {
 // the image the Deployment runs and the name the existence read prints;
 // gatewayOut is the image read's whole answer, gatewayNameOut the existence
 // read's, and gatewayExit and gatewayErr fail either.
+//
+// A call that names deployment/trackerd goes to trackerCalls, never to calls. Its get
+// prints nothing unless tracker, trackerOut, trackerExit or trackerErr says otherwise;
+// a patch or rollout fails only with trackerVerb and trackerStepExit.
 type podSwapFake struct {
 	calls          []podSwapCall
 	verb           string
@@ -76,6 +86,14 @@ type podSwapFake struct {
 	// step, so a test holds Apply's failure there.
 	cronJobPatchExit int
 	cronJobPatchErr  error
+
+	tracker         bool
+	trackerOut      string
+	trackerExit     int
+	trackerErr      error
+	trackerVerb     string
+	trackerStepExit int
+	trackerCalls    []podSwapTrackerCall
 }
 
 // podSwapCronJobArgs is the args the default answer names: a --keep-digest with an
@@ -83,6 +101,22 @@ type podSwapFake struct {
 const podSwapCronJobArgs = "prune\n--keep-digest\nsha256:old\n--dry-run=false\n"
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+	if containsArg(args, "deployment/"+k8sdaemon.TrackerName) {
+		f.trackerCalls = append(f.trackerCalls, podSwapTrackerCall{podSwapCall: podSwapCall{name: name, args: args}, at: len(f.calls)})
+		switch {
+		case containsArg(args, f.trackerVerb):
+			return podSwapOutput, f.trackerStepExit, nil
+		case !containsArg(args, "get"):
+			return podSwapOutput, 0, nil
+		case f.trackerErr != nil || f.trackerExit != 0:
+			return podSwapOutput, f.trackerExit, f.trackerErr
+		case f.trackerOut != "":
+			return f.trackerOut, 0, nil
+		case f.tracker:
+			return "deployment.apps/" + k8sdaemon.TrackerName + "\n", 0, nil
+		}
+		return "", 0, nil
+	}
 	f.calls = append(f.calls, podSwapCall{name: name, args: args})
 	if containsArg(args, registryPruneArgsJSONPath) {
 		if f.cronJobArgsExit != 0 {
@@ -1618,5 +1652,39 @@ func TestPodDaemonSwapRestoreMovesTheCronJobBack(t *testing.T) {
 	}
 	if image, digest := lastCronJobPatchMoved(t, fake.calls[before:]); image != previous.Daemon || digest != "sha256:"+strings.Repeat("d", 64) {
 		t.Errorf("restore CronJob patch = image %q, keep-digest %q, want the previous pair's %q and its digest", image, digest, previous.Daemon)
+	}
+}
+
+func TestPodSwapFakeSetsTrackerdCallsApart(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{}
+	fake.run(context.Background(), "", nil, "kubectl", "patch", "deployment/"+k8sdaemon.Name)
+	out, exit, err := fake.run(context.Background(), "", nil, "kubectl", "get", "deployment/"+k8sdaemon.TrackerName, "-o", "name")
+	if len(fake.calls) != 1 || len(fake.trackerCalls) != 1 || fake.trackerCalls[0].at != 1 || out != "" || exit != 0 || err != nil {
+		t.Fatalf("calls = %d, trackerCalls = %+v, read = %q, %d, %v, want one call, the trackerd call at 1, and an empty read", len(fake.calls), fake.trackerCalls, out, exit, err)
+	}
+}
+
+func TestPodSwapFakeAnswersTheTrackerdRead(t *testing.T) {
+	t.Parallel()
+	get := []string{"get", "deployment/" + k8sdaemon.TrackerName, "-o", "name"}
+	tests := []struct {
+		fake     podSwapFake
+		args     []string
+		wantOut  string
+		wantExit int
+		wantErr  bool
+	}{
+		{podSwapFake{tracker: true}, get, "deployment.apps/" + k8sdaemon.TrackerName + "\n", 0, false},
+		{podSwapFake{tracker: true, trackerOut: "custom"}, get, "custom", 0, false},
+		{podSwapFake{trackerExit: 1}, get, podSwapOutput, 1, false},
+		{podSwapFake{trackerErr: errors.New("kubectl not found")}, get, podSwapOutput, 0, true},
+		{podSwapFake{trackerVerb: "patch", trackerStepExit: 1}, []string{"patch", "deployment/" + k8sdaemon.TrackerName}, podSwapOutput, 1, false},
+	}
+	for _, tt := range tests {
+		out, exit, err := tt.fake.run(context.Background(), "", nil, "kubectl", tt.args...)
+		if out != tt.wantOut || exit != tt.wantExit || (err != nil) != tt.wantErr {
+			t.Errorf("run(%v) = %q, %d, %v, want %q, %d, error %t", tt.args, out, exit, err, tt.wantOut, tt.wantExit, tt.wantErr)
+		}
 	}
 }
