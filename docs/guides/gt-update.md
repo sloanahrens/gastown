@@ -181,8 +181,19 @@ reason says to run `gt update` by hand. A town with no gt source checkout has
 no main to read and no build to install, so nothing launches there either;
 restore the checkout to bring the trigger back.
 
-The daemon reads the block at start, so a change needs a daemon restart. Restart
-it between landing passes:
+The daemon reloads the patrol config at its next heartbeat after the settings
+file changes (`reloadPatrolConfig` in `internal/daemon/patrol_reload.go`,
+gt-6frjqf), so `enabled` true or false, and the other keys the update trigger
+reads on each pass, take effect without a restart. A settings file that does not
+parse keeps the previous config in force, and the daemon raises the
+`config-parse-failed` attention item until the file loads.
+
+Two things still need a restart, and the command below is for those cases only.
+A patrol that was off when the daemon started has no ticker, so a reload that
+switches it on logs `patrol <name> is switched on by this reload` and the patrol
+starts at the next daemon restart. A value a reader keeps across ticks — an
+interval read once at start, the Dolt server manager's config — holds until a
+restart. Restart the daemon between landing passes:
 
 ```bash
 gt daemon restart
@@ -307,7 +318,9 @@ through the Job, with the overseer watching:
    through the checks the run reports at its end.
 4. Confirm the daemon came back at the new pair: `gt version` in the daemon pod
    reports the new build, and the dashboard runs the same image.
-5. Only then set `patrols.update.enabled` to true and restart the daemon.
+5. Only then set `patrols.update.enabled` to true: the daemon picks the change
+   up at its next heartbeat, since the update trigger is a heartbeat step in
+   every town, a pod included.
 
 ## When it goes wrong
 
