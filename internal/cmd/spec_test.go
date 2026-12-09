@@ -3181,6 +3181,39 @@ func TestSpecDispatchFailureNoteOnABeadWithTheOldNote(t *testing.T) {
 	}
 }
 
+// A spawn failure's error is several lines, git's progress line first and the
+// error it died of last; the dispatch-failed line and the bead's spec-dispatch
+// note must carry both (gt-g976yz).
+func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
+	f.slingErrs["gt-a"] = []error{errors.New("failed to spawn polecat: creating worktree: git worktree: Preparing worktree (new branch 'x')\nfatal: a lock is held")}
+	r := runSpecDispatchCycle(f.env())
+	if len(r.Failed) != 1 || len(f.notes["gt-a"]) != 1 {
+		t.Fatalf("failed = %+v, notes = %q, want one entry and its note", r.Failed, f.notes["gt-a"])
+	}
+	for _, got := range []string{r.Failed[0].Line, f.notes["gt-a"][0]} {
+		for _, want := range []string{"Preparing worktree", "fatal: a lock is held"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("line = %q, want it to contain %q", got, want)
+			}
+		}
+	}
+}
+
+// failureSummary returns a single line alone, and a longer error's first and
+// last non-empty lines trimmed and joined by " | ", ignoring trailing blanks
+// (gt-g976yz).
+func TestFailureSummary(t *testing.T) {
+	t.Parallel()
+	if got := failureSummary(errors.New("boom")); got != "boom" {
+		t.Errorf("failureSummary(one line) = %q, want it unchanged", got)
+	}
+	if got, want := failureSummary(errors.New("  first  \n  second  \n  third  \n\n")), "first | third"; got != want {
+		t.Errorf("failureSummary(three lines and a trailing blank) = %q, want %q", got, want)
+	}
+}
+
 func TestSpecDispatchDryRunTouchesNothing(t *testing.T) {
 	t.Parallel()
 	bad := cleanSpec("gt-bad", 1, "2026-09-29T10:00:00Z")

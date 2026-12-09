@@ -4044,7 +4044,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			why := fmt.Sprintf("database contention outlasted the %s schedule; held under %s, retry_at %s",
 				specdispatch.ContentionWindow, specdispatch.ContentionLabel, retryAt)
 			excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, firstErrLine(err), excluded)
+			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, failureSummary(err), excluded)
 			entry.Line = failLine
 			note := specDispatchNotePrefix + failLine
 			return done(specSlingOutcome{
@@ -4113,7 +4113,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 					notes: [][2]string{{marker, specDispatchNotePrefix + entry.Line}}})
 			}
 			excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, firstErrLine(err), excluded)
+			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, failureSummary(err), excluded)
 			entry.Line = failLine
 			note := specDispatchNotePrefix + failLine
 			// recordLockTimeout stays 0, so done() clears the count: a person
@@ -4124,7 +4124,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 		// session start can fail after it took effect, and the rollback is
 		// best-effort. Its seat stays charged for this tick (gt-pto2f).
 		excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-		failLine := fmt.Sprintf("%s: dispatch failed, left unassigned: %s; %s", id, firstErrLine(err), excluded)
+		failLine := fmt.Sprintf("%s: dispatch failed, left unassigned: %s; %s", id, failureSummary(err), excluded)
 		entry.Line = failLine
 		note := specDispatchNotePrefix + failLine
 		return done(specSlingOutcome{kind: specSlingFailed, entry: entry, labels: []string{specdispatch.DispatchFailedLabel}, notes: [][2]string{{note, note}}})
@@ -4263,6 +4263,28 @@ func firstErrLine(err error) string {
 		s = strings.TrimSpace(s[:i])
 	}
 	return s
+}
+
+// failureSummary keeps a multi-line error's real reason, which a git worktree
+// failure prints last, on its first line: the progress line alone hides the
+// "fatal:" line it died of (gt-g976yz). The only non-empty line is returned
+// alone; when there are more, the first and last non-empty lines are joined by
+// " | ", each trimmed, and trailing blank lines add nothing.
+func failureSummary(err error) string {
+	var first, last string
+	n := 0
+	for _, line := range strings.Split(err.Error(), "\n") {
+		if s := strings.TrimSpace(line); s != "" {
+			if n == 0 {
+				first = s
+			}
+			last, n = s, n+1
+		}
+	}
+	if n > 1 {
+		return first + " | " + last
+	}
+	return first
 }
 
 // specBudgetFor is the tick's budget: one seat per entry of polecat_pool.seats,
