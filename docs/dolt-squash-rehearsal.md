@@ -171,6 +171,66 @@ The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, a
 
 The `after-swap` step's `result` is that record after the swap, and the `gc` step's `result.record` is it after the gc. A killed run keeps the lines it wrote and can leave the database `squash_rehearsal_lock`; restore afresh for the next run.
 
+## Diagnosing a rebase conflict
+
+When step 4 stops at `DOLT_REBASE('--continue')` (the 2026-12-06 rehearsal stopped there after 77 s, gt-b1iwpa), the branches and the rebase session are left open and the record names neither the tables nor the commit that conflicted. A diagnostic run replays the tool's statements in `RebaseHistory` (`internal/doltsquash/rebase.go`) on a restore of its own and reads the state the failed continue leaves: restore the night the failed run used through steps 1 to 3 with a new `STAMP`, and step 5 removes it. The output is read and recorded on gt-b1iwpa by the overseer.
+
+`CUT` is the failed run's start in UTC minus its keep-days: take the `at` of the record's `start` line, subtract its `keep_days` and drop the sub-second part, written as Dolt's DATETIME. Set it in the block below in place of the value shown.
+
+```bash
+STAMP=20261206120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
+CUT='2026-12-06 09:00:00'
+case "$CUT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9]) ;; *) echo "refusing: CUT=[$CUT] is not YYYY-MM-DD HH:MM:SS"; exit 1 ;; esac
+cat > "$ROOT/conflicts.sql" <<EOF
+SET @@autocommit = 0;
+SET @@dolt_allow_commit_conflicts = 1;
+SET @init = (SELECT commit_hash FROM dolt_log('main') ORDER BY date ASC LIMIT 1);
+CALL DOLT_BRANCH('compact-base', @init);
+CALL DOLT_BRANCH('compact-work', 'main');
+CALL DOLT_CHECKOUT('compact-work');
+CALL DOLT_REBASE('--interactive', 'compact-base');
+SELECT @@autocommit, @@dolt_allow_commit_conflicts;
+SELECT active_branch();
+SET @first = (SELECT MIN(rebase_order) FROM dolt_rebase);
+UPDATE dolt_rebase SET action = 'squash' WHERE rebase_order > @first
+  AND commit_hash IN (SELECT commit_hash FROM dolt_log('main') WHERE date <= '$CUT');
+CALL DOLT_REBASE('--continue');
+SELECT * FROM dolt_conflicts;
+SELECT * FROM dolt_constraint_violations;
+SELECT * FROM dolt_status;
+EOF
+docker exec -i "$NAME" dolt --use-db gt sql --continue < "$ROOT/conflicts.sql" > "$ROOT/conflicts.out" 2>&1
+```
+
+The container's `dolt` (2.7.2) runs it. The two reads after the interactive rebase prove the session: `0 1` says the settings took, and `active_branch()` names the rebase branch. Unverified: whether a script on stdin counts as batch mode for `--continue` and keeps one connection for the whole script; the first two lines of conflicts.out settle it (autocommit 0 and the rebase branch name). The name of the rebase branch (`dolt_rebase_<branch>` in Dolt's documentation) is also unverified until the output shows it; the query below takes the name `active_branch()` printed. Every log read names its branch, because an unqualified `dolt_log` answers only the base inside a rebase session (gt-1w9790).
+
+Then, for each table `dolt_conflicts` lists, run this block once with that table's name and the branch name the output printed:
+
+```bash
+STAMP=20261206120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
+TABLE=beads   # one table dolt_conflicts listed
+BRANCH=dolt_rebase_compact-work   # the name active_branch() printed in conflicts.out
+[ -n "$TABLE" ] && [ -n "$BRANCH" ] || { echo "refusing: TABLE or BRANCH is empty"; exit 1; }
+cat > "$ROOT/conflicts-$TABLE.sql" <<EOF
+SELECT COUNT(*) FROM dolt_conflicts_$TABLE;
+SELECT * FROM dolt_conflicts_$TABLE LIMIT 5;
+SELECT r.rebase_order, r.action, r.commit_hash FROM dolt_rebase r
+WHERE r.commit_hash IN (SELECT commit_hash FROM dolt_log('$BRANCH'))
+  AND r.commit_hash NOT IN (SELECT commit_hash FROM dolt_log('compact-base')) ORDER BY r.rebase_order;
+EOF
+docker exec -i "$NAME" dolt --use-db gt sql < "$ROOT/conflicts-$TABLE.sql"
+```
+
+`dolt_conflicts_<table>` holds the `base`, `our` and `their` columns of each conflicting row, so the count and the first five rows say which keys and columns collided. The last query names the plan row the rebase stopped on: it matches the commits of the rebase branch above `compact-base` against `dolt_rebase` and orders by `rebase_order`. `dolt_rebase ... LIMIT 5` is not used, because it reads the first rows, not the one it stopped on.
+
 ## 5. Remove the container and the data
 
 ```bash
