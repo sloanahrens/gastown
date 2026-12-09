@@ -796,6 +796,23 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	}
 }
 
+// TestCheckPinsRefusesAGapItCannotNote: a gap whose directory the note cannot
+// carry is refused before the note would be written, naming that directory and
+// not as the gap refusal (gt-u5g0oe).
+func TestCheckPinsRefusesAGapItCannotNote(t *testing.T) {
+	t.Parallel()
+	f := newPinsGit()
+	devopsCounts(f, 54, 1, time.Hour)
+	f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/new thing\"\n"
+	f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/new thing/"] = "internal/new thing/x.go\n"
+	f.answer[pinsTestDir+" show "+pinsTestMain+":internal/new thing/x.go"] = "package newthing\n"
+	f.answer[gapCountKey("internal/new thing")] = "1\n"
+	_, err := checkDevopsPins(f)
+	if err == nil || !strings.Contains(err.Error(), "cannot write the input list gap note") || !strings.Contains(err.Error(), "internal/new thing") || strings.Contains(err.Error(), "input list lacks") {
+		t.Fatalf("CheckPins error = %v, want the note's refusal naming internal/new thing, not the gap refusal", err)
+	}
+}
+
 // TestCheckPinsNamesEveryMissingImportInOneRefusal: the closure refusal names
 // every missing import in one error, once per directory with the first importer (gt-f6dhwg).
 func TestCheckPinsNamesEveryMissingImportInOneRefusal(t *testing.T) {

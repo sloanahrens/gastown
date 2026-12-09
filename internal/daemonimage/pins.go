@@ -271,6 +271,11 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			if counted > MaxPinBehind {
 				return nil, behindRefusal(pin, pinsPath, main, behind, counted)
 			}
+			// A gap the note cannot carry is refused before the note is ever
+			// written, naming the bad directory (gt-u5g0oe).
+			if _, err := inputGapNote(pin, gaps); err != nil {
+				return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot write the input list gap note: %w", pin.Name, short(pin.Commit), err)
+			}
 			return nil, inputGapsRefusal(pin.Name, gaps)
 		}
 		out, err := runGoList(goList, dir)
