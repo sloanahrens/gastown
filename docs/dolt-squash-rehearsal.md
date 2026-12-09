@@ -62,14 +62,35 @@ Both 2026-12-06 failures exited 0, so read the output for an error line rather t
 
 ## 3. Serve it on a port other than 3307
 
+The scratch server starts from a copy of the live server's configuration file, not the image defaults. The live `gt-dolt` starts with `--config` on a managed file under `$HOME/gt/.runtime/dolt-container/`; the container's own command shows the path:
+
+```bash
+docker inspect --format '{{.Config.Cmd}}' gt-dolt
+```
+
+The block below copies that file to `$ROOT/config.yaml`, changes its `data_dir` to `/var/lib/dolt`, mounts the copy read-only and passes it with `--config`. The live file sets these, which the image defaults do not, so a timeout or a gc memory figure taken from the defaults would not be the live server's:
+
+- read and write timeouts of 300000 ms;
+- `auto_gc_behavior` on, with `archive_level: 0`;
+- `dolt_stats_enabled: 0`.
+
+The file's header says it holds no password, so the copy holds none either. The scratch server has no password (`DOLT_ROOT_HOST=%` and no root password) and is reachable only because the port is published as `127.0.0.1:$PORT`; never drop the `127.0.0.1` prefix from `-p`.
+
 ```bash
 STAMP=20261001120000
 ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
 [ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
 . "$ENVF"
 [ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
+CFG=$(docker inspect --format '{{.Config.Cmd}}' gt-dolt | tr -d '[]' | awk '{for (i = 1; i < NF; i++) if ($i == "--config") print $(i + 1)}')
+case "$CFG" in "$HOME"/gt/.runtime/dolt-container/*) ;; *) echo "refusing: live --config [$CFG] is not under dolt-container"; exit 1 ;; esac
+[ -f "$CFG" ] || { echo "refusing: no live config at [$CFG]"; exit 1; }
+sed 's|^\( *data_dir:\).*|\1 /var/lib/dolt|' "$CFG" > "$ROOT/config.yaml"
+grep -q '^ *data_dir: */var/lib/dolt *$' "$ROOT/config.yaml" || { echo "refusing: data_dir is not /var/lib/dolt in the copy"; exit 1; }
 docker run -d --name "$NAME" --memory 8g --memory-swap 8g \
-  -p "127.0.0.1:$PORT:3306" -e DOLT_ROOT_HOST=% -v "$ROOT/data:/var/lib/dolt" "$IMAGE"
+  -p "127.0.0.1:$PORT:3306" -e DOLT_ROOT_HOST=% \
+  -v "$ROOT/data:/var/lib/dolt" -v "$ROOT/config.yaml:/etc/dolt/config.yaml:ro" \
+  "$IMAGE" sql-server --config /etc/dolt/config.yaml
 docker exec "$NAME" dolt sql -q "CREATE DATABASE squash_scratch_$TOKEN"
 ```
 
@@ -92,12 +113,22 @@ go build ./cmd/gt-squash-rehearse
 
 `--keep-days` defaults to 7 and `--max-runtime` to 2h; the first interrupt or SIGTERM cancels. A clean run exits 0; a failed one exits 1, naming the record path and its error on stderr.
 
+### Retrying a failed run
+
+A failed run is retried as a new run, never re-run in place. The tool refuses a second run on one server, since the run marker `squash_rehearsal_lock` stays in that restored database, and it refuses a `--bd-workspace` that exists. A retry therefore needs a new `TOKEN`, a new `BDWS` and a fresh restore:
+
+- Run step 1 again with a new `STAMP`: it derives a new `ROOT`, `TOKEN`, `NAME` and `BDWS`.
+- Run step 2 into the new `ROOT`, then step 3 for the new container, then step 4.
+- The failed run's container publishes its `PORT` until step 5 removes it, so the retry takes a free port or waits for step 5. Step 5 also removes the failed run's record, so copy it to gt-b1iwpa first.
+
+A refusal that names the lock or the existing workspace is what a re-run gets; it is not a tool bug.
+
 ### The bd check
 
 bd traffic runs before, once per tick during and once after the `squash` step, proving a write still lands and reads back while the squash renames main; it reaches only the scratch server (gt-b1iwpa). Choose both in step 4:
 
-- `BD`: the absolute path of a real bd program built from, or copied at, the version the town's bd gateway runs. Not the Mac's `bd` on `PATH` when it forwards to the town: the rehearsal refuses any program whose own `SHOW DATABASES` lacks `squash_scratch_$TOKEN`. Record `"$BD" --version` on gt-b1iwpa.
-- `BDWS`: a path that does not exist yet, under `~/gt/.runtime`. The tool creates it, refusing one that exists, with a `.beads` naming only the target; step 5 removes it with `$ROOT`.
+- `BD`: the absolute path of a real bd program at the version the town's bd gateway runs. Build it from a worktree of a crew clone of the beads repository at the gateway's commit, or copy such a build. Never add that worktree in a rig's canonical mayor clone, the one the installer builds from: a worktree adds metadata to that clone's `.git`. Not the Mac's `bd` on `PATH` when it forwards to the town: the rehearsal refuses any program whose own `SHOW DATABASES` lacks `squash_scratch_$TOKEN`. Record `"$BD" --version` on gt-b1iwpa.
+- `BDWS` (`$ROOT/bd-workspace` from the env file): a path that does not exist yet, under `$HOME/gt/.runtime`. The tool creates it, refusing one that exists, with a `.beads` naming only the target; step 5 removes it with `$ROOT`.
 
 The `squash` step's `result` records the check: `traffic.Writes` holds one entry per surviving round with `Round`, `ID`, `Marker`, `Started` and `Millis`; `traffic.During` counts the rounds that ran while the squash renamed main; `traffic.Failures` holds each failed call, with bd's output withheld; `lost` names each write whose marker `Verify` did not read back. The run is clean only with no failure, `During` above 0 and nothing `lost`. Copy the end line's `clean` value, the counts and any failure lines to gt-b1iwpa.
 
@@ -105,9 +136,14 @@ Unproven until the first run: that this bd opens the restored database (its sche
 
 ## Recording
 
-Run these before step 5 removes the container. Stream stats for the whole of step 4, and read the database size before it starts and after it ends:
+Run these before step 5 removes the container. Stream stats for the whole of step 4, and read the database size before it starts and after it ends. The scratch server has no password and is reachable only through `127.0.0.1:$PORT`; these commands go through `docker`, so they need neither.
 
 ```bash
+STAMP=20261001120000
+ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
+[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
+. "$ENVF"
+[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
 docker stats "$NAME" > "$ROOT/docker-stats.txt" &   # start before step 4, stop it after
 docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again after it
 ```
@@ -156,4 +192,4 @@ rm -rf "$R"
 
 ## What is unproven until the first run
 
-That the image reads its data from `/var/lib/dolt`, and that root from the host reaches the server with `DOLT_ROOT_HOST=%`; the connection or the marker proof fails if either is wrong.
+That the image reads its data from `/var/lib/dolt`, and that root from the host reaches the server with `DOLT_ROOT_HOST=%`; the connection or the marker proof fails if either is wrong. Also that the image takes `sql-server --config <file>` as its command, and that the copied live config listens on the address and port the publish `127.0.0.1:$PORT:3306` reaches.
