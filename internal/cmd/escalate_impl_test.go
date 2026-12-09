@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -142,6 +143,67 @@ func TestPrintCreatedEscalationRoutedTo(t *testing.T) {
 			if !strings.Contains(out.String(), tc.want+"\n") {
 				t.Errorf("output has no line %q:\n%s", tc.want, out.String())
 			}
+		})
+	}
+}
+
+// checkCloseWarning runs escalationCloseWarning with a fake show, failing when
+// the warning or the number of show calls differs from want.
+func checkCloseWarning(t *testing.T, escalation, bead *beads.Issue, err error, want string, wantCalls int) {
+	t.Helper()
+	calls := 0
+	got := escalationCloseWarning(escalation, func(string) (*beads.Issue, error) {
+		calls++
+		return bead, err
+	})
+	if got != want {
+		t.Errorf("escalationCloseWarning() = %q, want %q", got, want)
+	}
+	if calls != wantCalls {
+		t.Errorf("show called %d time(s), want %d", calls, wantCalls)
+	}
+}
+
+// TestEscalationCloseWarningNamesTheBlocker: one open blocker names the bead,
+// the blocker and its status.
+func TestEscalationCloseWarningNamesTheBlocker(t *testing.T) {
+	t.Parallel()
+	escalation := &beads.Issue{Description: "severity: high\nrelated_bead: gt-drtxgx"}
+	bead := &beads.Issue{Dependencies: []beads.IssueDep{{ID: "gt-1gqscv", Status: "open", DependencyType: "blocks"}}}
+	checkCloseWarning(t, escalation, bead, nil,
+		"warning: gt-drtxgx still depends on unresolved gt-1gqscv (open): the patrol will defer gt-drtxgx and release the seat; close this escalation after gt-1gqscv lands", 1)
+}
+
+// TestEscalationCloseWarningNamesTheLowestBlocker: two open blockers name the
+// lowest ID only.
+func TestEscalationCloseWarningNamesTheLowestBlocker(t *testing.T) {
+	t.Parallel()
+	escalation := &beads.Issue{Description: "severity: high\nrelated_bead: gt-drtxgx"}
+	deps := []beads.IssueDep{{ID: "gt-zzz", Status: "open", DependencyType: "blocks"}, {ID: "gt-aaa", Status: "open", DependencyType: "blocks"}}
+	checkCloseWarning(t, escalation, &beads.Issue{Dependencies: deps}, nil,
+		"warning: gt-drtxgx still depends on unresolved gt-aaa (open): the patrol will defer gt-drtxgx and release the seat; close this escalation after gt-aaa lands", 1)
+}
+
+// TestEscalationCloseWarningSilentCases: a closed dependency alone, no related
+// bead (the bead is never read), a failed show and a nil issue each answer "".
+func TestEscalationCloseWarningSilentCases(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		description string
+		bead        *beads.Issue
+		err         error
+		wantCalls   int
+	}{
+		{"closed dependency alone", "related_bead: gt-drtxgx", &beads.Issue{Dependencies: []beads.IssueDep{{ID: "gt-1gqscv", Status: "closed", DependencyType: "blocks"}}}, nil, 1},
+		{"no related bead", "", &beads.Issue{Dependencies: []beads.IssueDep{{ID: "gt-1gqscv", Status: "open", DependencyType: "blocks"}}}, nil, 0},
+		{"show error", "related_bead: gt-drtxgx", nil, errors.New("bd show failed"), 1},
+		{"nil issue", "related_bead: gt-drtxgx", nil, nil, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			checkCloseWarning(t, &beads.Issue{Description: tc.description}, tc.bead, tc.err, "", tc.wantCalls)
 		})
 	}
 }
