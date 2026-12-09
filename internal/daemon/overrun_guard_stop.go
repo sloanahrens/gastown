@@ -493,11 +493,17 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 	// The sandbox step has left the transcript copy and step 6's worktree
 	// reset removes the worktree, so the run's usage is written between them.
 	// The stamp is saved with the write (UsageWrittenAt); a save that fails
-	// returns as the push's does. A failed write is logged and not yet acted on
-	// (gt-nu443u, gt-lc1rd1).
-	if s.writeUsage != nil && st.UsageWrittenAt.IsZero() {
+	// returns as the push's does. A failed write is saved as UsageLost, logged
+	// once, and does not hold the stop: the usage record is evidence, so the
+	// seat is pushed, handed back and released whatever the write did. The
+	// saved UsageLost keeps a retried stop from calling the seam again.
+	if s.writeUsage != nil && st.UsageWrittenAt.IsZero() && st.UsageLost == "" {
 		if err := s.writeUsage(seat); err != nil {
-			d.logger.Printf("overrun_guard: %s: usage write for %s: %v", who, st.Bead, err)
+			st.UsageLost = err.Error()
+			if !save() {
+				return
+			}
+			d.logger.Printf("overrun_guard: WARNING: %s: usage record not written for %s: %v", who, st.Bead, err)
 		} else {
 			st.UsageWrittenAt = now
 			if !save() {
@@ -699,6 +705,9 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		notes = append(notes, fmt.Sprintf("Branch %s exists only in the seat's worktree (%s): it could not be pushed to origin (%s); "+
 			"%s stays paused until an operator pushes it and runs gt agent resume.",
 			branch, d.overrunWorktreePath(seat), st.PushFailure, who))
+	}
+	if st.UsageLost != "" {
+		notes = append(notes, fmt.Sprintf("The run's usage record could not be written (%s), so the run is recorded as usage-lost.", st.UsageLost))
 	}
 	// The run's end is recorded once per stop, and only while the bead is still
 	// the stopped seat's. Both matter on a retry: a hand-back that keeps failing

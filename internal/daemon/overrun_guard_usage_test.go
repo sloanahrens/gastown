@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestOverrunStopUsageOrder(t *testing.T) {
 	if got := f.usageWrites[0]; got.Rig != stopSeat.Rig || got.Polecat != stopSeat.Polecat {
 		t.Errorf("usage written for %s/%s, want %s/%s", got.Rig, got.Polecat, stopSeat.Rig, stopSeat.Polecat)
 	}
-	if !strings.Contains(buf.String(), "usage write for "+stopSeat.Bead+": disk full") {
+	if !strings.Contains(buf.String(), "usage record not written for "+stopSeat.Bead+": disk full") {
 		t.Errorf("log lacks the usage-write failure:\n%s", buf.String())
 	}
 }
@@ -112,5 +113,79 @@ func TestOverrunStopUsageHeldStopDoesNotCall(t *testing.T) {
 	}
 	if !strings.Contains(buf.String(), "session stop failed") {
 		t.Errorf("the stop did not hold at its session stop:\n%s", buf.String())
+	}
+}
+
+// TestOverrunStopUsageFailureDoesNotStopTheStop: a failed usage write is logged
+// once, saved as usage-lost, and the stop still pushes, hands the bead back and
+// releases the seat.
+func TestOverrunStopUsageFailureDoesNotStopTheStop(t *testing.T) {
+	t.Parallel()
+	d, buf := newOverrunDaemon(t, false)
+	f := newOverrunFake(20*time.Minute, stopSeat)
+	f.usageErr = errors.New("disk full")
+
+	d.runOverrunGuard(f.seams())
+
+	want := "overrun_guard: WARNING: gastown/capable: usage record not written for " + stopSeat.Bead + ": disk full"
+	if n := strings.Count(buf.String(), want); n != 1 {
+		t.Errorf("log has %d usage-warning lines, want 1:\n%s", n, buf.String())
+	}
+	if st, err := readOverrunState(d.config.TownRoot, stopSeat.Bead); err != nil || st.UsageLost != "disk full" {
+		t.Errorf("state usage-lost (err %v) = %q, want %q", err, st.UsageLost, "disk full")
+	}
+	if len(f.pushed) != 1 || len(f.handedBack) != 1 || !slices.Contains(f.calls, "retire gastown/capable") {
+		t.Errorf("pushes %v hand-backs %v calls %q, want the stop to push, hand back and release", f.pushed, f.handedBack, f.calls)
+	}
+}
+
+// TestOverrunStopUsageNote: the hand-back note names a lost usage, and a stop
+// whose write succeeded keeps the old empty note.
+func TestOverrunStopUsageNote(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		usageErr error
+		want     string
+	}{
+		{name: "a failed write is named", usageErr: errors.New("disk full"),
+			want: "The run's usage record could not be written (disk full), so the run is recorded as usage-lost."},
+		{name: "a successful write keeps the old note"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := newOverrunDaemon(t, false)
+			f := newOverrunFake(20*time.Minute, stopSeat)
+			f.usageErr = tt.usageErr
+			d.runOverrunGuard(f.seams())
+			if len(f.handBackNotes) != 1 || f.handBackNotes[0] != tt.want {
+				t.Errorf("hand-back notes = %q, want one %q", f.handBackNotes, tt.want)
+			}
+		})
+	}
+}
+
+// TestOverrunStopUsageFailureIsNotRetried: a stop resumed on a later tick
+// because a step after the usage write failed does not call the seam again once
+// the failed write is saved as usage-lost.
+func TestOverrunStopUsageFailureIsNotRetried(t *testing.T) {
+	t.Parallel()
+	d, _ := newOverrunDaemon(t, false)
+	f := newOverrunFake(20*time.Minute, stopSeat)
+	f.usageErr = errors.New("disk full")
+	f.failOn = map[string]error{"retire": errors.New("disk full")}
+	d.runOverrunGuard(f.seams())
+	if len(f.usageWrites) != 1 {
+		t.Fatalf("usage writes after the first tick = %d, want 1", len(f.usageWrites))
+	}
+	f.seats, f.calls, f.failOn = nil, nil, nil
+	f.now = f.now.Add(time.Minute)
+	d.runOverrunGuard(f.seams())
+	if len(f.usageWrites) != 1 {
+		t.Errorf("usage writes after the retried tick = %d, want 1: the saved usage-lost must keep the seam from running again", len(f.usageWrites))
+	}
+	if st, _ := readOverrunState(d.config.TownRoot, stopSeat.Bead); st.StoppedAt.IsZero() {
+		t.Error("the retried tick did not finish the stop")
 	}
 }
