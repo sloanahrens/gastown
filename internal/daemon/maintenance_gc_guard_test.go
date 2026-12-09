@@ -366,12 +366,15 @@ func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %q, want hq from the server's list, not gt from the data dir", got)
 	}
-	if f.serverCalls != 1 {
-		t.Errorf("server listed %d times, want once", f.serverCalls)
+	// Two listers, one call each: the tick's stale-gc check (runScheduledMaintenance)
+	// lists, and the reconciler's start (reconcilerStartCycle, through
+	// reconcilerCycleList) lists again.
+	if f.serverCalls != 2 {
+		t.Errorf("server listed %d times, want twice: the tick's stale-gc check and the reconciler's start", f.serverCalls)
 	}
 	if !strings.Contains(logs.String(), "externally managed") {
 		t.Errorf("external gc not logged:\n%s", logs.String())
