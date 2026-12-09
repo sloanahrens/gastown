@@ -1836,6 +1836,40 @@ func TestTakeoverSeatEndEndsNothingItCannotProve(t *testing.T) {
 	}
 }
 
+// landingSeats tells its caller which refusal it gave: a bead that names no
+// polecat seat is its own error type, so a bead read that failed is never read
+// as a bead with no seat (gt-6h7gft).
+func TestLandingSeatsTellsNoSeatFromAFailedRead(t *testing.T) {
+	t.Parallel()
+	const noSeatText = `its assignee "town/crew/owl", its READY TO LAND blocks and its holder notes name no polecat seat`
+	seated := &beads.Issue{ID: endBead, Assignee: "town/crew/owl"}
+	tests := []struct {
+		name       string
+		reader     workBeadReader
+		wantNoSeat bool
+	}{
+		{"bead names no seat", workBeadStore{endBead: seated}, true},
+		{"reader error", unreadableBeads{}, false},
+		{"bead not found", quietReader{}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, err := landingSeats(tt.reader, endRig, endBead)
+			if err == nil {
+				t.Fatalf("landingSeats returned no error")
+			}
+			var noSeat noLandingSeatError
+			if got := errors.As(err, &noSeat); got != tt.wantNoSeat {
+				t.Fatalf("errors.As(err, *noLandingSeatError) = %v, want %v (err: %v)", got, tt.wantNoSeat, err)
+			}
+			if tt.wantNoSeat && err.Error() != noSeatText {
+				t.Errorf("error = %q, want the text it had before: %q", err.Error(), noSeatText)
+			}
+		})
+	}
+}
+
 // The branch-mismatch keep reason has one named prefix: keepReason builds it
 // from seatWorksKeepPrefix rather than a copy of the text, and the text stays
 // what the kept records already hold (gt-3ynei5).
