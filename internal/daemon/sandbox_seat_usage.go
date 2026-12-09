@@ -204,10 +204,10 @@ func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLan
 }
 
 // seatSession reads one transcript the seat's sessions wrote, with the messages
-// of the subagents that session started. It returns nil, and no error, when the
-// transcript was last written before start: a predecessor's, left out. A
-// transcript that cannot be read is returned incomplete, with the reasons as
-// err, so its record says its totals may understate the run.
+// and tool spans of the subagents that session started. It returns nil, and no
+// error, when the transcript was last written before start: a predecessor's,
+// left out. A transcript that cannot be read is returned incomplete, with the
+// reasons as err, so its record says its totals may understate the run.
 func seatSession(path string, start time.Time) (*usageattrib.SessionUsage, error) {
 	id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	if id == "" {
@@ -228,6 +228,11 @@ func seatSession(path string, start time.Time) (*usageattrib.SessionUsage, error
 		s.Complete = false
 		errs = append(errs, err)
 	}
+	s.Tools, err = readSeatTools(path)
+	if err != nil {
+		s.Complete = false
+		errs = append(errs, err)
+	}
 	subDir := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents")
 	entries, err := os.ReadDir(subDir)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -240,6 +245,12 @@ func seatSession(path string, start time.Time) (*usageattrib.SessionUsage, error
 		}
 		sub, err := readSeatUsage(filepath.Join(subDir, e.Name()))
 		s.Subagent = append(s.Subagent, sub...)
+		if err != nil {
+			s.Complete = false
+			errs = append(errs, err)
+		}
+		tools, err := readSeatTools(filepath.Join(subDir, e.Name()))
+		s.Tools = append(s.Tools, tools...)
 		if err != nil {
 			s.Complete = false
 			errs = append(errs, err)
@@ -260,4 +271,23 @@ func readSeatUsage(path string) ([]usageattrib.Message, error) {
 		return msgs, fmt.Errorf("%s has %d lines that do not parse", filepath.Base(path), bad)
 	}
 	return msgs, nil
+}
+
+// readSeatTools reads the tool spans of one transcript file. A file that cannot
+// be read, or has a line that does not parse, is an error; the spans that were
+// read are returned all the same.
+func readSeatTools(path string) ([]usageattrib.ToolSpan, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %w", filepath.Base(path), err)
+	}
+	defer f.Close()
+	spans, bad, err := usageattrib.ReadToolSpans(f)
+	if err != nil {
+		return spans, fmt.Errorf("reading %s: %w", filepath.Base(path), err)
+	}
+	if bad > 0 {
+		return spans, fmt.Errorf("%s has %d lines that do not parse", filepath.Base(path), bad)
+	}
+	return spans, nil
 }
