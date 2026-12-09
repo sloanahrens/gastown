@@ -41,15 +41,14 @@ type approvalVerifier func(rec clusterapproval.Record, plan planRecord) error
 // recheckApplyDeployments; one the cluster no longer holds at the plan's
 // resourceVersion refuses with nothing applied, before any apply call. Then
 // applyPlanFiles applies the files, printing out's rollback lines first.
-// Whatever the outcome, the run appends one line to the ledger beside the
-// approval record (time, plan id, the files this run applied, and the result),
-// so a refused run is recorded too. A line that cannot be written is an error: a
-// change on the cluster is never left unrecorded.
+// Whatever the outcome, the run appends one line to its ledger (time, plan id,
+// the files this run applied, and the result), so a refused run is recorded too.
+// A line that cannot be written is an error: a change on the cluster is never
+// left unrecorded.
 func runTownClusterApply(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, kubeconfigs planFlags, verify approvalVerifier) error {
 	return runTownClusterApplyLedger(ctx, kube, out, planDir, approvalPath, applyLedgerPath(approvalPath), kubeconfigs, verify)
 }
 
-// runTownClusterApplyLedger is runTownClusterApply with the ledger at ledgerPath.
 func runTownClusterApplyLedger(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath, ledgerPath string, kubeconfigs planFlags, verify approvalVerifier) (err error) {
 	var planID string
 	var applied []string
@@ -70,7 +69,7 @@ func runTownClusterApplyLedger(ctx context.Context, kube update.RunFunc, out io.
 			// The run's own error stays beside the ledger error; a good apply
 			// whose line was not written is an error, never a silent success.
 			note := "the run's outcome is not recorded: its ledger line could not be written"
-			if result != applyResultRefused {
+			if len(applied) > 0 {
 				note = "the objects were already applied, and " + note
 			}
 			err = errors.Join(err, fmt.Errorf("gt town cluster apply: %s: %w", note, ledgerErr))
@@ -131,8 +130,7 @@ type applyLedgerEntry struct {
 	Result  string    `json:"result"`
 }
 
-// applyLedgerPath is the ledger a run by hand appends to: beside the approval
-// record.
+// applyLedgerPath is the ledger a run by hand appends to, beside the approval.
 func applyLedgerPath(approvalPath string) string {
 	return filepath.Join(filepath.Dir(approvalPath), applyLedgerName)
 }

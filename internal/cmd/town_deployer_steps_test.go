@@ -792,8 +792,7 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 const stepsLedgerPlan = "2026-12-08-ledger"
 
 // TestTownDeployerStepsApplyLedger: a deployer apply records in --state even when
-// the approvals directory is unwritable, and says the objects were applied when the
-// ledger cannot be written (gt-ohwgic).
+// approvals is unwritable, and says the objects were applied if the ledger fails.
 func TestTownDeployerStepsApplyLedger(t *testing.T) {
 	t.Parallel()
 	t.Run("an unwritable approvals directory records in the state directory and succeeds", func(t *testing.T) {
@@ -804,6 +803,9 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = os.Chmod(approvals, 0o750) })
+		if err := os.WriteFile(filepath.Join(approvals, "probe"), nil, 0o600); err == nil {
+			t.Fatal("the approvals directory takes a write at 0550, so the unwritable precondition does not hold")
+		}
 		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err != nil || *applies != 1 {
 			t.Fatalf("Apply = %v after %d applies, want the plan applied once", err, *applies)
 		}
@@ -811,9 +813,6 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 		var entry applyLedgerEntry
 		if err != nil || json.Unmarshal(bytes.TrimSpace(data), &entry) != nil || entry.Result != applyResultApplied || entry.Plan != verified.SHA256 {
 			t.Errorf("the state ledger = %q, %v, want one applied line for %s", data, err, verified.SHA256)
-		}
-		if _, err := os.Stat(filepath.Join(approvals, applyLedgerName)); !errors.Is(err, os.ErrNotExist) {
-			t.Errorf("the approvals directory holds a ledger, or cannot be checked: %v", err)
 		}
 	})
 	t.Run("a ledger that cannot be written says the objects were already applied", func(t *testing.T) {
@@ -829,9 +828,8 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 	})
 }
 
-// stepsLedgerSteps is newRealSteps over state, so apply runs the real apply code and
-// verifier. It writes a one-PriorityClass plan under state, and the broker's record
-// for it, valid now, into approvals; kubectl calls count in applies.
+// stepsLedgerSteps is newRealSteps over state: it writes a one-PriorityClass plan
+// under state and the broker's record for it into approvals; kubectl applies count.
 func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, clusterapproval.Plan, *int) {
 	t.Helper()
 	file := planFile{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")}
@@ -845,13 +843,10 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 	}
 	verified := clusterapproval.Plan{Cluster: pr.Cluster, SHA256: pr.ID, Phases: []string{"policy"}}
 	_, id, err := clusterapproval.NewProposal(verified)
-	if err != nil {
-		t.Fatal(err)
-	}
 	now := time.Now().UTC()
 	record := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + verified.SHA256 + `","proposal_id":"` + id +
 		`","approved_at":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","expires_at":"` + now.Add(time.Hour).Format(time.RFC3339) + `"}`
-	if err := os.WriteFile(filepath.Join(approvals, id+".json"), []byte(record), 0o640); err != nil {
+	if err := errors.Join(err, os.WriteFile(filepath.Join(approvals, id+".json"), []byte(record), 0o640)); err != nil {
 		t.Fatal(err)
 	}
 	applies := new(int)

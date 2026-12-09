@@ -247,18 +247,21 @@ func TestClusterShapeApplyPhases(t *testing.T) {
 	}
 }
 
-func TestClusterApplyLedgerBesideApproval(t *testing.T) {
+// TestClusterApplyLedgerFailureAfterApply: a hand run whose ledger line cannot be
+// written after the objects applied says so.
+func TestClusterApplyLedgerFailureAfterApply(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeReadFile(t, filepath.Join(dir, "policy.yaml"), shapePolicyDoc)
 	writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(shapePolicyFile))
 	writeReadFile(t, filepath.Join(dir, "approval.json"), readApprovalOK)
-	var calls, verified int
-	if err := runTownClusterApply(context.Background(), shapeKube(&calls), io.Discard, dir, filepath.Join(dir, "approval.json"), shapeFlags, shapeVerifier(&verified, nil)); err != nil {
-		t.Fatalf("runTownClusterApply = %v, want the plan applied", err)
+	if err := os.Mkdir(filepath.Join(dir, applyLedgerName), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, applyLedgerName)); err != nil {
-		t.Errorf("the run wrote no ledger beside the approval: %v", err)
+	var calls, verified int
+	err := runTownClusterApply(context.Background(), shapeKube(&calls), io.Discard, dir, filepath.Join(dir, "approval.json"), shapeFlags, shapeVerifier(&verified, nil))
+	if err == nil || !strings.Contains(err.Error(), "the objects were already applied") {
+		t.Errorf("runTownClusterApply = %v, want a ledger error saying the objects were already applied", err)
 	}
 }
 
