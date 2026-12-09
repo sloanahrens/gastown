@@ -47,9 +47,8 @@ func TestPairInputGapItemNamesEachDirectory(t *testing.T) {
 	}
 }
 
-// TestPairInputGapItemClearsWhenTheBuildIsClean: a newest build whose log lacks
-// the note, or a listing that answers no successful build at all, gives no item
-// and drops the held one.
+// TestPairInputGapItemClearsWhenTheBuildIsClean: a newest build whose log was
+// read and lacks the note gives no item and drops the held one.
 func TestPairInputGapItemClearsWhenTheBuildIsClean(t *testing.T) {
 	t.Parallel()
 	held := attention.Item{Key: "deploy-pair-input-list-gap:gastown", Kind: attention.KindDeployPairInputListGap, Rig: "gastown"}
@@ -57,10 +56,41 @@ func TestPairInputGapItemClearsWhenTheBuildIsClean(t *testing.T) {
 	if got := inputGapItems(context.Background(), r, []attention.Item{held}); len(got) != 0 {
 		t.Errorf("a log without the note: items = %+v, want none", got)
 	}
-	r, api := inputGapRig(t, "")
-	api.runs = nil
-	if got := inputGapItems(context.Background(), r, []attention.Item{held}); len(got) != 0 {
-		t.Errorf("no successful build: items = %+v, want none", got)
+}
+
+// TestPairInputGapItemEmptyListingKeepsTheHeldItem: a listing that answers no run
+// at all is indistinguishable from a failed read, an ignored filter or a
+// swallowed server error, so it never clears: with a held item it keeps it and
+// adds the check's unreadable item, and a rig that has never built holds nothing
+// to raise.
+func TestPairInputGapItemEmptyListingKeepsTheHeldItem(t *testing.T) {
+	t.Parallel()
+	held := attention.Item{Key: "deploy-pair-input-list-gap:gastown", Kind: attention.KindDeployPairInputListGap, Rig: "gastown"}
+	unreadable := pairReadyUnreadableItem("gastown", errors.New("x")).Key
+	tests := []struct {
+		name string
+		prev []attention.Item
+		want []string
+	}{
+		{name: "a held item is kept and the unreadable item added", prev: []attention.Item{held}, want: []string{held.Key, unreadable}},
+		{name: "a rig that never built has nothing to raise", want: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r, api := inputGapRig(t, inputGapNoteLog)
+			api.runs = nil
+
+			items := inputGapItems(context.Background(), r, tt.prev)
+
+			var got []string
+			for _, it := range items {
+				got = append(got, it.Key)
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("item keys = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 

@@ -59,13 +59,17 @@ func inputGapDirs(log string) ([]string, bool) {
 
 // inputGapItems is the rig's input-list-gap item: raised when the newest
 // successful images build's log holds the pin-drift guard's note, naming every
-// directory the devops input list lacks and the file to update, and gone when
-// that log lacks the note or the listing holds no run at all. A listing, a job
-// list, a log or an empty log that cannot be read, a listing that holds runs but
-// none of them the build, and a note whose directory list does not read back,
-// keep the held item and add the check's unreadable item, so an unread rig never
-// looks clean. It is modeled on goListDegradedItems and has no caller until the
-// collector's bead lands.
+// directory the devops input list lacks and the file to update, and gone only
+// when that log was read and lacks the note, since only a log actually read can
+// tell a clean build from an unread one. A listing that holds no run at all
+// cannot be told from a failed read, an ignored filter or a swallowed server
+// error, so it never clears: with a held item it keeps it and adds the check's
+// unreadable item, and a rig that has never built holds nothing to raise. A
+// listing, a job list, a log or an empty log that cannot be read, a listing that
+// holds runs but none of them the build, and a note whose directory list does
+// not read back, keep the held item and add the check's unreadable item, so an
+// unread rig never looks clean. It is modeled on goListDegradedItems and has no
+// caller until the collector's bead, gt-6yzk6r, lands.
 func inputGapItems(ctx context.Context, r pairReadyRig, prev []attention.Item) []attention.Item {
 	unread := func(err error) []attention.Item {
 		return append(inputGapHeld(prev, r.Rig), pairReadyUnreadableItem(r.Rig, err))
@@ -90,13 +94,19 @@ func inputGapItems(ctx context.Context, r pairReadyRig, prev []attention.Item) [
 		}
 	}
 	if run == nil {
-		// An empty answer is no successful build, so the item is gone. An answer
-		// that holds runs none of which is the build may have had the build
-		// truncated out by an ignored filter, so it is unread, never clean.
+		err := fmt.Errorf("listing %s's images builds for the input list gap: the answer holds no successful images build", r.Rig)
+		// An empty answer is indistinguishable from a failed read, an ignored
+		// filter or a swallowed server error, so it never clears a held item; a
+		// rig that has never built holds nothing, so there is nothing to raise.
 		if len(list.Runs) == 0 {
+			if held := inputGapHeld(prev, r.Rig); len(held) > 0 {
+				return append(held, pairReadyUnreadableItem(r.Rig, err))
+			}
 			return nil
 		}
-		return unread(fmt.Errorf("listing %s's images builds for the input list gap: the answer holds no successful images build", r.Rig))
+		// An answer that holds runs none of which is the build may have had the
+		// build truncated out by an ignored filter, so it is unread, never clean.
+		return unread(err)
 	}
 	jobs, err := r.API.ListRunJobs(ctx, r.Owner, r.Repo, run.ID)
 	if err != nil {
