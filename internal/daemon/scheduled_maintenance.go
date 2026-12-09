@@ -171,6 +171,15 @@ func (d *Daemon) runScheduledMaintenance() {
 		return
 	}
 
+	// The retired-keys warning logs on every tick that gets this far, once per
+	// distinct key set, so a changed set logs again (gt-o5qf65).
+	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
+		joined := strings.Join(keys, ",")
+		d.deprecatedMaintenanceLog.logAs(d.logger.Printf, "deprecated_keys", joined,
+			fmt.Sprintf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
+				"do not start the cycle; the reconciler starts it when a duty is due", joined))
+	}
+
 	// A tick with no request starts no cycle: the reconciler starts one when a
 	// duty is due (gt-usb54k). A request runs the cycle at any time of day.
 	if !requested {
@@ -232,10 +241,6 @@ func (d *Daemon) runScheduledMaintenance() {
 		return
 	}
 	d.logger.Printf("scheduled_maintenance: on the request for run %s, %d database(s) discovered", request.RunID, len(databases))
-	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
-		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
-			"do not start the cycle; the reconciler starts it when a duty is due", strings.Join(keys, ","))
-	}
 	var requestedCycle *update.RequestFile
 	if requested {
 		requestedCycle = &request
