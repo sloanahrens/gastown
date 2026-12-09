@@ -16,7 +16,7 @@ import (
 // further sling and reads that id and the rest failed in zero seconds; started
 // slings keep their outcome. Once ctx is canceled no further sling starts, and the
 // ids it never reached read as failed in zero seconds. Seconds is the time now
-// reports across each sling.
+// reports across each sling, and Err names why a sling that ran did not succeed.
 func Release(ctx context.Context, ids []string, inFlight int, sling func(ctx context.Context, id string) error, admit func(ctx context.Context, running func() int) error, now func() time.Time) []Sling {
 	inFlight = max(inFlight, 1)
 	out := make([]Sling, len(ids))
@@ -53,11 +53,26 @@ func Release(ctx context.Context, ids []string, inFlight int, sling func(ctx con
 			defer running.Add(-1) // before the slot frees, so admit never counts a finished sling
 			start := now()
 			err := sling(ctx, id)
-			out[i] = Sling{Bead: id, Outcome: slingOutcome(err), Seconds: now().Sub(start).Seconds()}
+			out[i] = Sling{Bead: id, Outcome: slingOutcome(err), Seconds: now().Sub(start).Seconds(), Err: slingErr(err)}
 		}()
 	}
 	wg.Wait()
 	return out
+}
+
+// slingErr is the record's reason a sling failed: a killed sling's bound, a failed command's last stderr line, or the error text cut to tailMax.
+func slingErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "killed at its bound"
+	}
+	var runErr *RunError
+	if errors.As(err, &runErr) {
+		return runErr.Tail
+	}
+	return head(err.Error(), tailMax)
 }
 
 // slingOutcome is SlingOK for nil, SlingKilled for a deadline, and SlingFailed otherwise.

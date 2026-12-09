@@ -20,6 +20,8 @@ const (
 type Sling struct {
 	Bead, Outcome string
 	Seconds       float64
+	// Err names why a sling that ran did not succeed: its command's last stderr line, the error text, or "killed at its bound".
+	Err string `json:"Err,omitempty"`
 }
 type Gate struct {
 	Bead, Verdict string
