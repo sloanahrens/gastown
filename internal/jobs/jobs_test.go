@@ -825,11 +825,17 @@ func TestJobsEmptyTownRoot(t *testing.T) {
 	}
 }
 
+// builtInCadenceSteps are the steps whose built-in cadence the loop leaves
+// alone: update carries one today and a later bead adds cluster_drift's.
+var builtInCadenceSteps = map[string]bool{updateJobName: true, "cluster_drift": true}
+
 // TestJobsNoPatrolConfig is a town with neither mayor/daemon.json nor
 // settings/config.json: no step reads a cadence from a file, so each step row
-// has an empty Source and reads no_cadence. The update patrol is the one
+// has an empty Source and reads no_cadence. The update patrol is one
 // exception: its nightly cadence is built in, so with no run recorded it reads
-// never_run.
+// never_run. cluster_drift gets a last-run record and a built-in cadence from
+// a later bead, which asserts that row itself, so the loop leaves it alone
+// here.
 func TestJobsNoPatrolConfig(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -856,6 +862,10 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 			if j.State != StateNeverRun {
 				t.Errorf("%s: State = %q, want never_run", s.Name, j.State)
 			}
+		}
+		if builtInCadenceSteps[s.Name] {
+			// cluster_drift reads no_cadence today; a later bead gives it a
+			// last-run record and a built-in cadence and asserts its own row.
 			continue
 		}
 		if j.State != StateNoCadence {
