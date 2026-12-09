@@ -262,10 +262,11 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 		if len(gaps) != 0 {
 			// Count again with the walk's directories, so a gap that alone pushes
 			// the pin over the bound is refused with the new count. A recount that
-			// cannot be read leaves the gap refusal, which refuses the pin anyway.
+			// cannot be read is refused naming the count and git's error, since a
+			// read failure is not a complete walk with gaps.
 			counted, err := commitsBehind(git, dir, pin.Commit, main, countPaths(PinInputPaths(pin.Name), gaps)...)
 			if err != nil {
-				return nil, inputGapsRefusal(pin.Name, gaps)
+				return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot count the commits to main %s that touch its inputs and the directories the walk found in %s (%v): fetch or fix that checkout, then rerun", pin.Name, short(pin.Commit), short(main), dir, err)
 			}
 			if counted > MaxPinBehind {
 				return nil, behindRefusal(pin, pinsPath, main, behind, counted)
