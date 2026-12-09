@@ -78,8 +78,8 @@ type runFixture struct {
 }
 
 // newRunFixture builds a town where main is ahead of the installed build, no
-// seat is working, nothing is due for maintenance, the installer succeeds and
-// every verify probe reports the build it installed.
+// seat is working, the installer succeeds and every verify probe reports the
+// build it installed.
 func newRunFixture(t *testing.T) *runFixture {
 	t.Helper()
 	f := &runFixture{
@@ -150,29 +150,6 @@ func runVerifyProbes(sha string) *fakeVerifyProbes {
 		image:  sha,
 		health: verifyTestGreen,
 		daemon: []verifyAnswer{{version: sha}},
-	}
-}
-
-// maintDaemon makes the fake daemon answer the run's maintenance request on its
-// next wait, as the daemon does between two polls: it writes res as the result
-// and removes the request.
-func (f *runFixture) maintDaemon(t *testing.T, res MaintenanceResult) {
-	t.Helper()
-	f.clock.onSleep = func() {
-		if _, ok := f.maintFiles.entry(f.maint.requestPath()); !ok {
-			return
-		}
-		f.clock.onSleep = nil
-		f.answerMaint(t, res)
-	}
-}
-
-// answerMaint completes the request the run wrote.
-func (f *runFixture) answerMaint(t *testing.T, res MaintenanceResult) {
-	t.Helper()
-	putMaintJSON(t, f.maintFiles, f.maint.resultPath(), res)
-	if err := f.maintFiles.Remove(f.maint.requestPath()); err != nil {
-		t.Fatalf("remove maintenance request: %v", err)
 	}
 }
 
@@ -258,18 +235,6 @@ func TestRunStoreWriteFailureIsReturned(t *testing.T) {
 	t.Parallel()
 	total := publishCount(t, newRunFixture(t))
 	assertEveryPublishIsChecked(t, total, newRunFixture)
-}
-
-func TestRunStoreWriteFailureDuringMaintenanceIsReturned(t *testing.T) {
-	t.Parallel()
-	maintaining := func(t *testing.T) *runFixture {
-		f := newRunFixture(t)
-		f.probes.commits = 5
-		f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: "completed", Detail: "the archive is current"})
-		return f
-	}
-	total := publishCount(t, maintaining(t))
-	assertEveryPublishIsChecked(t, total, maintaining)
 }
 
 func TestRunStoreWriteFailureWhenTheRestartTimesOutIsReturned(t *testing.T) {
@@ -483,15 +448,11 @@ func TestRunDryRunNamesTheSkippedHostInstall(t *testing.T) {
 }
 
 // TestRunPodTargetPlansNoMaintenance: Run hands the pod target to the plan, so a
-// run whose maintenance probes would fail on the host's Dolt paths still plans
-// that step as not run and finishes.
+// pod run plans the maintenance step not to run under the pod reason and
+// finishes.
 func TestRunPodTargetPlansNoMaintenance(t *testing.T) {
 	t.Parallel()
 	f := newRunFixture(t)
-	cause := errors.New("the Dolt data directory does not exist")
-	f.probes.errArchive = cause
-	f.probes.errBackup = cause
-	f.probes.errGC = cause
 	f.opts.PodTarget = true
 
 	st, err := f.run(context.Background())
@@ -566,8 +527,8 @@ func TestRunInstallPathRecordsEveryStep(t *testing.T) {
 			t.Errorf("%s Result = %q, want %q", name, got, ResultOK)
 		}
 	}
-	if got := step(t, final, StepMaintenance); got.Result != ResultSkipped || got.Reason != "nothing is due" {
-		t.Errorf("maintenance = (%q, %q), want skipped with its reason", got.Result, got.Reason)
+	if got := step(t, final, StepMaintenance); got.Result != ResultSkipped || got.Reason != hostMaintenanceReason {
+		t.Errorf("maintenance = (%q, %q), want skipped with %q", got.Result, got.Reason, hostMaintenanceReason)
 	}
 	if f.holdExists() {
 		t.Error("the run owns the hold, so it must have released it")
@@ -812,11 +773,9 @@ func TestRunCancelledIsInterruptedAndReleasesTheHold(t *testing.T) {
 func TestRunNoInstallTakesNoHold(t *testing.T) {
 	t.Parallel()
 	f := newRunFixture(t)
-	// Nothing to install, but the archive is behind, so only maintenance is
-	// planned: with no drain there is no hold, and the lift step says so.
+	// Nothing to install, so no drain is planned: with no drain there is no
+	// hold, and the lift step says so.
 	f.probes.installed = runTestSHA
-	f.probes.commits = 5
-	f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: "completed", Detail: "the archive is current"})
 
 	final, err := f.run(context.Background())
 	if err != nil {
@@ -827,6 +786,9 @@ func TestRunNoInstallTakesNoHold(t *testing.T) {
 	}
 	if f.holdExists() {
 		t.Error("a run with nothing to install took the dispatch hold")
+	}
+	if got := step(t, final, StepMaintenance); got.Result != ResultSkipped || got.Reason != hostMaintenanceReason {
+		t.Errorf("maintenance = (%q, %q), want skipped with %q", got.Result, got.Reason, hostMaintenanceReason)
 	}
 	if got := step(t, final, StepDrain).Result; got != ResultSkipped {
 		t.Errorf("drain Result = %q, want %q", got, ResultSkipped)
@@ -961,224 +923,6 @@ func TestRunHoldReleaseFailureIsRecorded(t *testing.T) {
 			t.Errorf("lift Detail = %q, want it to say %q", lift.Detail, liftReleasedOnRetryDetail)
 		}
 	})
-}
-
-func TestRunMaintenanceRunsBetweenDrainAndInstall(t *testing.T) {
-	t.Parallel()
-	f := newRunFixture(t)
-	f.probes.commits = 5 // the archive is behind, so maintenance is planned
-
-	var events []string
-	f.seats.answer = func(int) ([]Seat, error) {
-		if f.holdExists() {
-			events = append(events, "hold")
-		}
-		events = append(events, "drain")
-		return nil, nil
-	}
-	f.inst.onCall = func(context.Context) { events = append(events, "install") }
-	// The daemon takes the request while the run waits for it, so the wait's
-	// first sleep is where it answers.
-	f.clock.onSleep = func() {
-		if _, ok := f.maintFiles.entry(f.maint.requestPath()); !ok {
-			return
-		}
-		f.clock.onSleep = nil
-		events = append(events, "maintenance")
-		f.answerMaint(t, MaintenanceResult{RunID: runTestID, Outcome: "completed", Detail: "the archive is current"})
-	}
-
-	final, err := f.run(context.Background())
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if want := []string{"hold", "drain", "maintenance", "install"}; !slices.Equal(events, want) {
-		t.Errorf("events = %v, want %v", events, want)
-	}
-	if final.Outcome != OutcomeOK {
-		t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomeOK)
-	}
-	maint := step(t, final, StepMaintenance)
-	if maint.Result != ResultOK {
-		t.Errorf("maintenance Result = %q, want %q", maint.Result, ResultOK)
-	}
-	if maint.Detail != "the archive is current" {
-		t.Errorf("maintenance Detail = %q, want the cycle's detail", maint.Detail)
-	}
-	if !strings.Contains(f.log.String(), "the archive is current") {
-		t.Errorf("log is missing the maintenance detail:\n%s", f.log.String())
-	}
-	for _, name := range []StepName{StepDrain, StepMaintenance, StepInstall, StepRestart, StepVerify, StepLift} {
-		if got := step(t, final, name).Result; got != ResultOK {
-			t.Errorf("%s Result = %q, want %q", name, got, ResultOK)
-		}
-	}
-	if f.holdExists() {
-		t.Error("the run owns the hold, so it must have released it")
-	}
-}
-
-func TestRunMaintenanceFailureOrDeferralIsPartialAndInstallStillRuns(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name       string
-		outcome    string
-		detail     string
-		requestErr error
-		wantStep   StepResult
-		wantDetail string
-	}{
-		{
-			name:       "a failed cycle",
-			outcome:    maintenanceFailed,
-			detail:     "the archive is locked",
-			wantStep:   ResultFailed,
-			wantDetail: "the archive is locked",
-		},
-		{
-			name:       "a deferred cycle",
-			outcome:    maintenanceDeferred,
-			detail:     "the quiet guard held the gc",
-			wantStep:   ResultDeferred,
-			wantDetail: "the quiet guard held the gc",
-		},
-		{
-			name:       "an outcome the protocol does not define",
-			outcome:    "half-done",
-			detail:     "the daemon wrote its own word",
-			wantStep:   ResultFailed,
-			wantDetail: "the daemon wrote its own word",
-		},
-		{
-			name:       "a request the daemon cannot take",
-			requestErr: errors.New("permission denied"),
-			wantStep:   ResultFailed,
-			wantDetail: "permission denied",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := newRunFixture(t)
-			f.probes.commits = 5
-			if tt.requestErr != nil {
-				f.maintFiles.createErr[f.maint.requestPath()] = tt.requestErr
-			} else {
-				f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: tt.outcome, Detail: tt.detail})
-			}
-
-			final, err := f.run(context.Background())
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if final.Outcome != OutcomePartial {
-				t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomePartial)
-			}
-			if f.inst.calls != 1 {
-				t.Errorf("installer called %d times, want 1: maintenance must not stop the install", f.inst.calls)
-			}
-			if got := step(t, final, StepInstall).Result; got != ResultOK {
-				t.Errorf("install Result = %q, want %q", got, ResultOK)
-			}
-			maint := step(t, final, StepMaintenance)
-			if maint.Result != tt.wantStep {
-				t.Errorf("maintenance Result = %q, want %q", maint.Result, tt.wantStep)
-			}
-			if !strings.Contains(maint.Detail, tt.wantDetail) {
-				t.Errorf("maintenance Detail = %q, want it to carry %q", maint.Detail, tt.wantDetail)
-			}
-			if !strings.Contains(f.log.String(), tt.wantDetail) {
-				t.Errorf("log is missing %q:\n%s", tt.wantDetail, f.log.String())
-			}
-			if f.holdExists() {
-				t.Error("the run owns the hold, so it must have released it")
-			}
-		})
-	}
-}
-
-func TestRunMaintenanceWithoutARequestFailsThePartialStep(t *testing.T) {
-	t.Parallel()
-	f := newRunFixture(t)
-	f.probes.commits = 5
-	f.deps.Maint = nil
-
-	final, err := f.run(context.Background())
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if final.Outcome != OutcomePartial {
-		t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomePartial)
-	}
-	if f.inst.calls != 1 {
-		t.Errorf("installer called %d times, want 1: a missing request must not stop the install", f.inst.calls)
-	}
-	maint := step(t, final, StepMaintenance)
-	if maint.Result != ResultFailed {
-		t.Errorf("maintenance Result = %q, want %q", maint.Result, ResultFailed)
-	}
-	if maint.Detail == "" {
-		t.Error("maintenance Detail is empty, want the reason the cycle could not run")
-	}
-}
-
-func TestRunMaintenanceNoteIsOneLine(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name   string
-		detail string
-		want   string
-	}{
-		{
-			name:   "a newline and a tab become spaces",
-			detail: "the archive\nis\tlocked",
-			want:   "the archive is locked",
-		},
-		{
-			name:   "an escape sequence cannot reach the log",
-			detail: "the archive is locked\x1b[2J\r\nrun again",
-			want:   "the archive is locked[2J run again",
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			f := newRunFixture(t)
-			f.probes.commits = 5
-			f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: maintenanceFailed, Detail: tt.detail})
-
-			final, err := f.run(context.Background())
-			if err != nil {
-				t.Fatalf("Run: %v", err)
-			}
-			if got := step(t, final, StepMaintenance).Detail; got != tt.want {
-				t.Errorf("maintenance Detail = %q, want %q", got, tt.want)
-			}
-			wantLog := "maintenance: " + string(ResultFailed) + ": " + tt.want + "\n"
-			if !strings.Contains(f.log.String(), wantLog) {
-				t.Errorf("log is missing the one-line note %q:\n%s", wantLog, f.log.String())
-			}
-		})
-	}
-}
-
-func TestRunMaintenanceNoteIsBounded(t *testing.T) {
-	t.Parallel()
-	f := newRunFixture(t)
-	f.probes.commits = 5
-	f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: maintenanceFailed, Detail: strings.Repeat("a", 5000)})
-
-	final, err := f.run(context.Background())
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	got := step(t, final, StepMaintenance).Detail
-	if n := len([]rune(got)); n > 200 {
-		t.Errorf("maintenance Detail is %d runes, want at most 200", n)
-	}
-	if !strings.HasSuffix(got, "...") {
-		t.Errorf("maintenance Detail does not end with %q, so the cut is not marked", "...")
-	}
 }
 
 func TestRunRestartTimeoutIsPartialInstalledRestartPending(t *testing.T) {
@@ -1505,52 +1249,31 @@ func TestRunVerifySettleSleepErrorIsReturned(t *testing.T) {
 	}
 }
 
-func TestRunMaintenanceOnlyTakesNoHold(t *testing.T) {
-	t.Parallel()
-	f := newRunFixture(t)
-	f.probes.installed = runTestSHA // nothing to install
-	f.probes.commits = 5            // but the archive is behind
-	f.maintDaemon(t, MaintenanceResult{RunID: runTestID, Outcome: "completed", Detail: "the archive is current"})
-
-	final, err := f.run(context.Background())
-	if err != nil {
-		t.Fatalf("Run: %v", err)
-	}
-	if final.Outcome != OutcomeOK {
-		t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomeOK)
-	}
-	if got := step(t, final, StepMaintenance).Result; got != ResultOK {
-		t.Errorf("maintenance Result = %q, want %q", got, ResultOK)
-	}
-	if f.inst.calls != 0 {
-		t.Errorf("installer called %d times, want 0", f.inst.calls)
-	}
-	if f.holdExists() {
-		t.Error("a run with nothing to install took the dispatch hold")
-	}
-	for _, name := range []StepName{StepDrain, StepInstall} {
-		if got := step(t, final, name).Result; got != ResultSkipped {
-			t.Errorf("%s Result = %q, want %q", name, got, ResultSkipped)
-		}
-	}
-	lift := step(t, final, StepLift)
-	if lift.Result != ResultSkipped || lift.Detail != noHoldDetail {
-		t.Errorf("lift = (%q, %q), want skipped with %q", lift.Result, lift.Detail, noHoldDetail)
-	}
-	if f.verify.gtCalls+f.verify.daemonCalls+f.verify.imageCalls+f.verify.healthCalls != 0 {
-		t.Error("verify ran on a run that installed nothing")
-	}
-}
-
 func TestRunCancelledDuringTheWaitsIsInterrupted(t *testing.T) {
 	t.Parallel()
 
-	t.Run("during maintenance", func(t *testing.T) {
+	t.Run("with maintenance skipped", func(t *testing.T) {
 		t.Parallel()
 		f := newRunFixture(t)
-		f.probes.commits = 5
 		ctx, cancel := context.WithCancel(context.Background())
-		f.clock.onSleep = func() { cancel() }
+		// The cancel lands as the skipped maintenance is published, so the
+		// walk reaches the install with the context already done.
+		f.store.Rename = func(oldpath, newpath string) error {
+			data, err := os.ReadFile(oldpath)
+			if err != nil {
+				return fmt.Errorf("read staging state: %w", err)
+			}
+			var st State
+			if err := json.Unmarshal(data, &st); err != nil {
+				return fmt.Errorf("parse staging state: %w", err)
+			}
+			for _, record := range st.Steps {
+				if record.Name == StepMaintenance && record.Result == ResultSkipped {
+					cancel()
+				}
+			}
+			return os.Rename(oldpath, newpath)
+		}
 
 		final, err := f.run(ctx)
 		if err != nil {
@@ -1559,9 +1282,8 @@ func TestRunCancelledDuringTheWaitsIsInterrupted(t *testing.T) {
 		if final.Outcome != OutcomeInterrupted {
 			t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomeInterrupted)
 		}
-		maint := step(t, final, StepMaintenance)
-		if maint.Result != ResultFailed || maint.Detail != "canceled" {
-			t.Errorf("maintenance = (%q, %q), want failed with %q", maint.Result, maint.Detail, "canceled")
+		if got := step(t, final, StepMaintenance); got.Result != ResultSkipped || got.Reason != hostMaintenanceReason {
+			t.Errorf("maintenance = (%q, %q), want skipped with %q", got.Result, got.Reason, hostMaintenanceReason)
 		}
 		if f.inst.calls != 0 {
 			t.Errorf("installer called %d times, want 0 after the cancel", f.inst.calls)

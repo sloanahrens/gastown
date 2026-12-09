@@ -116,7 +116,7 @@ func TestPlanInstallWhenMainMoved(t *testing.T) {
 	t.Parallel()
 	const installed = "1111111111111111111111111111111111111111"
 	const mainSHA = "2222222222222222222222222222222222222222"
-	p := &fakeProbes{installed: installed, main: mainSHA, published: true, backup: true}
+	p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 	steps, target, err := BuildPlan(context.Background(), p, PlanOptions{})
 	if err != nil {
@@ -154,7 +154,7 @@ func TestPlanInstallWhenMainMoved(t *testing.T) {
 
 func TestPlanNothingToDo(t *testing.T) {
 	t.Parallel()
-	p := &fakeProbes{installed: "abc1234", main: "abc1234", published: true, backup: true}
+	p := &fakeProbes{installed: "abc1234", main: "abc1234", published: true}
 
 	steps := planFor(t, p, PlanOptions{})
 	if len(steps) != 6 {
@@ -171,8 +171,8 @@ func TestPlanNothingToDo(t *testing.T) {
 	if got := stepNamed(t, steps, StepInstall).Reason; got != "installed build equals main" {
 		t.Errorf("install reason = %q, want %q", got, "installed build equals main")
 	}
-	if got := stepNamed(t, steps, StepMaintenance).Reason; got != "nothing is due" {
-		t.Errorf("maintenance reason = %q, want %q", got, "nothing is due")
+	if got := stepNamed(t, steps, StepMaintenance).Reason; got != hostMaintenanceReason {
+		t.Errorf("maintenance reason = %q, want %q", got, hostMaintenanceReason)
 	}
 	for _, name := range []StepName{StepDrain, StepRestart, StepVerify, StepLift} {
 		if got := stepNamed(t, steps, name).Reason; got != "no install is planned" {
@@ -220,78 +220,12 @@ func TestPlanInstallForcedOrImageUnpublished(t *testing.T) {
 	}
 }
 
-func TestPlanMaintenanceReasons(t *testing.T) {
-	t.Parallel()
-	cases := []struct {
-		name         string
-		configure    func(*fakeProbes)
-		wantContains string
-		wantExact    string
-		wantNot      []string
-	}{
-		{
-			name:         "commits behind",
-			configure:    func(p *fakeProbes) { p.commits = 3 },
-			wantContains: "archive",
-			wantNot:      []string{"backup", "gc"},
-		},
-		{
-			name:         "events behind",
-			configure:    func(p *fakeProbes) { p.events = 2 },
-			wantContains: "archive",
-			wantNot:      []string{"backup", "gc"},
-		},
-		{
-			name:         "backup missing",
-			configure:    func(p *fakeProbes) { p.backup = false },
-			wantContains: "backup",
-			wantNot:      []string{"archive", "gc"},
-		},
-		{
-			name:         "gc due",
-			configure:    func(p *fakeProbes) { p.gcDue = true; p.gcReason = "the watermark is a day old" },
-			wantContains: "gc",
-			wantNot:      []string{"archive", "backup"},
-		},
-		{
-			name:         "gc due without a reason",
-			configure:    func(p *fakeProbes) { p.gcDue = true },
-			wantContains: "a gc is due",
-			wantExact:    "a gc is due",
-			wantNot:      []string{"archive", "backup"},
-		},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			p := &fakeProbes{installed: "abc1234", main: "abc1234", published: true, backup: true}
-			tc.configure(p)
-
-			maintenance := stepNamed(t, planFor(t, p, PlanOptions{}), StepMaintenance)
-			if !maintenance.WillRun {
-				t.Fatalf("maintenance WillRun = false, want true (reason %q)", maintenance.Reason)
-			}
-			if !strings.Contains(maintenance.Reason, tc.wantContains) {
-				t.Errorf("maintenance reason %q does not name %q", maintenance.Reason, tc.wantContains)
-			}
-			if tc.wantExact != "" && maintenance.Reason != tc.wantExact {
-				t.Errorf("maintenance reason = %q, want %q", maintenance.Reason, tc.wantExact)
-			}
-			for _, other := range tc.wantNot {
-				if strings.Contains(maintenance.Reason, other) {
-					t.Errorf("maintenance reason %q names %q, which did not trigger", maintenance.Reason, other)
-				}
-			}
-		})
-	}
-}
-
 func TestPlanOnlyAndSkip(t *testing.T) {
 	t.Parallel()
 	// moved is a town whose installed build differs from main, so the install
 	// chain is planned before Only and Skip are applied.
 	moved := func() *fakeProbes {
-		return &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true, backup: true}
+		return &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true}
 	}
 
 	t.Run("only maintenance", func(t *testing.T) {
@@ -367,7 +301,7 @@ func TestPlanOnlyAndSkip(t *testing.T) {
 func TestPlanOnlyFalseValueIgnored(t *testing.T) {
 	t.Parallel()
 	// A false entry selects nothing, so it must not turn on the Only filter.
-	p := &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true, backup: true}
+	p := &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true}
 
 	steps := planFor(t, p, PlanOptions{Only: map[StepName]bool{StepInstall: false}})
 	for _, name := range []StepName{StepDrain, StepInstall, StepRestart, StepVerify, StepLift} {
@@ -377,10 +311,10 @@ func TestPlanOnlyFalseValueIgnored(t *testing.T) {
 	}
 	maintenance := stepNamed(t, steps, StepMaintenance)
 	if maintenance.WillRun {
-		t.Errorf("maintenance WillRun = true, want false (nothing is due)")
+		t.Errorf("maintenance WillRun = true, want false: gt update starts no maintenance")
 	}
-	if maintenance.Reason != "nothing is due" {
-		t.Errorf("maintenance reason = %q, want %q", maintenance.Reason, "nothing is due")
+	if maintenance.Reason != hostMaintenanceReason {
+		t.Errorf("maintenance reason = %q, want %q", maintenance.Reason, hostMaintenanceReason)
 	}
 }
 
@@ -492,9 +426,6 @@ func TestPlanProbeErrorNamesTheProbe(t *testing.T) {
 		{"InstalledSHA", func(p *fakeProbes) { p.errInstalled = cause }, "InstalledSHA"},
 		{"MainSHA", func(p *fakeProbes) { p.errMain = cause }, "MainSHA"},
 		{"ImagePublished", func(p *fakeProbes) { p.errImage = cause }, "ImagePublished"},
-		{"ArchiveBehind", func(p *fakeProbes) { p.errArchive = cause }, "ArchiveBehind"},
-		{"BackupToday", func(p *fakeProbes) { p.errBackup = cause }, "BackupToday"},
-		{"GCDue", func(p *fakeProbes) { p.errGC = cause }, "GCDue"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -536,24 +467,11 @@ func TestPlanPodTarget(t *testing.T) {
 	const installed = "1111111111111111111111111111111111111111"
 	const mainSHA = "2222222222222222222222222222222222222222"
 
-	t.Run("none of the Dolt probes is called and maintenance is not run", func(t *testing.T) {
+	t.Run("maintenance is not run and carries the pod reason", func(t *testing.T) {
 		t.Parallel()
-		// Each probe fails if it is called at all, so a plan that still asked
-		// them could not return: that is what the Job pod did, where the Dolt
-		// data directory does not exist.
-		cause := errors.New("the Dolt data directory does not exist")
-		p := &countedProbes{fakeProbes: &fakeProbes{
-			installed: installed, main: mainSHA, published: true,
-			errArchive: cause, errBackup: cause, errGC: cause,
-		}}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
-		steps, _, err := BuildPlan(context.Background(), p, PlanOptions{PodTarget: true})
-		if err != nil {
-			t.Fatalf("BuildPlan: %v", err)
-		}
-		if p.archive != 0 || p.backup != 0 || p.gc != 0 {
-			t.Errorf("maintenance probes called %d/%d/%d times, want none for a pod target", p.archive, p.backup, p.gc)
-		}
+		steps := planFor(t, p, PlanOptions{PodTarget: true})
 		maintenance := stepNamed(t, steps, StepMaintenance)
 		if maintenance.WillRun {
 			t.Errorf("maintenance WillRun = true, want false for a pod target (reason %q)", maintenance.Reason)
@@ -565,9 +483,7 @@ func TestPlanPodTarget(t *testing.T) {
 
 	t.Run("the install and its checks are planned as before", func(t *testing.T) {
 		t.Parallel()
-		p := &countedProbes{fakeProbes: &fakeProbes{
-			installed: installed, main: mainSHA, published: true, backup: true,
-		}}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 		steps := planFor(t, p, PlanOptions{PodTarget: true})
 		for _, name := range []StepName{StepInstall, StepRestart, StepVerify} {
@@ -589,7 +505,7 @@ func TestPlanPodTarget(t *testing.T) {
 	t.Run("a sha probe still fails the plan", func(t *testing.T) {
 		t.Parallel()
 		cause := errors.New("probe unavailable")
-		p := &countedProbes{fakeProbes: &fakeProbes{installed: installed, main: mainSHA, published: true, errMain: cause}}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true, errMain: cause}
 
 		_, _, err := BuildPlan(context.Background(), p, PlanOptions{PodTarget: true})
 		if err == nil {
@@ -704,43 +620,28 @@ func TestPlanHostTargetKeepsDrainAndLift(t *testing.T) {
 	})
 }
 
+// TestPlanHostTarget holds the host target, the documented rollback path: an
+// install plans its drain, install, restart, verify and lift, while its
+// maintenance step is planned not to run and names the reconciler that runs it.
 func TestPlanHostTarget(t *testing.T) {
 	t.Parallel()
+	const installed = "1111111111111111111111111111111111111111"
+	const mainSHA = "2222222222222222222222222222222222222222"
+	p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
-	t.Run("the three probes are called once each", func(t *testing.T) {
-		t.Parallel()
-		p := &countedProbes{fakeProbes: &fakeProbes{
-			installed: "abc1234", main: "abc1234", published: true, backup: true,
-		}}
-
-		steps := planFor(t, p, PlanOptions{})
-		if p.archive != 1 || p.backup != 1 || p.gc != 1 {
-			t.Errorf("maintenance probes called %d/%d/%d times, want once each", p.archive, p.backup, p.gc)
+	steps := planFor(t, p, PlanOptions{})
+	maintenance := stepNamed(t, steps, StepMaintenance)
+	if maintenance.WillRun {
+		t.Errorf("maintenance WillRun = true, want false for a host target (reason %q)", maintenance.Reason)
+	}
+	if maintenance.Reason != hostMaintenanceReason {
+		t.Errorf("maintenance reason = %q, want %q", maintenance.Reason, hostMaintenanceReason)
+	}
+	for _, name := range []StepName{StepDrain, StepInstall, StepRestart, StepVerify, StepLift} {
+		if s := stepNamed(t, steps, name); !s.WillRun {
+			t.Errorf("%s WillRun = false, want true beside the skipped maintenance (reason %q)", name, s.Reason)
 		}
-		maintenance := stepNamed(t, steps, StepMaintenance)
-		if maintenance.WillRun {
-			t.Errorf("maintenance WillRun = true, want false: nothing is due (reason %q)", maintenance.Reason)
-		}
-		if maintenance.Reason != "nothing is due" {
-			t.Errorf("maintenance reason = %q, want %q", maintenance.Reason, "nothing is due")
-		}
-	})
-
-	t.Run("maintenance is planned from the probes' answers", func(t *testing.T) {
-		t.Parallel()
-		p := &countedProbes{fakeProbes: &fakeProbes{
-			installed: "abc1234", main: "abc1234", published: true, backup: true,
-			gcDue: true, gcReason: "the watermark is a day old",
-		}}
-
-		maintenance := stepNamed(t, planFor(t, p, PlanOptions{}), StepMaintenance)
-		if !maintenance.WillRun {
-			t.Fatalf("maintenance WillRun = false, want true: a gc is due (reason %q)", maintenance.Reason)
-		}
-		if !strings.Contains(maintenance.Reason, "a gc is due: the watermark is a day old") {
-			t.Errorf("maintenance reason = %q, want it to name the gc trigger", maintenance.Reason)
-		}
-	})
+	}
 }
 
 func TestPlanSameCommitDifferentCommitsStillInstall(t *testing.T) {
