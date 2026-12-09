@@ -29,8 +29,10 @@ import (
 // seatUsageHook holds the seams of the seat-end usage record.
 type seatUsageHook struct {
 	// list names the transcripts under a worktree. It has no default: a nil list
-	// is refused, so a seat end never reads the host's Claude config and home
-	// unless it was wired to. sandboxSeatEndHost wires agentlog.ProjectTranscripts.
+	// refuses a run that ended normally, so a seat end never reads the host's
+	// Claude config and home unless it was wired to. A stopped run is read only
+	// from its transcript copy, so it needs no lister. sandboxSeatEndHost wires
+	// agentlog.ProjectTranscripts.
 	list func(townRoot, workDir string) ([]string, error)
 	// store is the town's usage_records rows the record is filed in beside its
 	// file. It has no default: an end that is not wired writes the file and
@@ -68,6 +70,10 @@ func errNoTranscriptSinceStart(n int, fromCopy bool, start time.Time) error {
 // why none is there, so the reason offers the sandbox location as a possibility only.
 var errSeatNoTranscriptOnHost = errors.New("no transcript of its sessions is in the host's Claude project directories for its worktree, so none is read; if its sessions ran in a sandbox, they may have written theirs under /sandbox/.claude/projects, which the host does not hold; the copy taken out of that sandbox before it was deleted holds none of them, or none was taken")
 
+// errSeatNoTranscriptCopy refuses a stopped run's record when its sandbox left
+// no copy: only the copy is read, never the host's project directories.
+var errSeatNoTranscriptCopy = errors.New("its transcript copy holds none of its transcripts, and a stopped run's usage is not read from the host's project directories, so none is recorded")
+
 // seatStartedAt is when the seat started: the creation stamp of its sandbox
 // record. When a teardown has already removed that record, the removal left the
 // stamp on the seat-end ledger line it wrote, so the start is read from the line
@@ -95,18 +101,22 @@ func (h *patrolScanHost) seatStartedAt(rig, name string, submitted time.Time) (t
 // writeSeatUsage writes the usage record of the seat rig/name, which ends now
 // and started at start, before its directories are removed. startErr is what
 // seatStartedAt reported. A seat with no transcript on the host, or none written
-// since it started, writes nothing and says why. A seat with no lister wired is
-// refused before anything is read. It returns the path of the record file when
-// one was written, and incomplete: the reasons some transcript could not be read
-// in full, which the record already says its totals may understate. Every
+// since it started, writes nothing and says why. A seat with no lister wired, on
+// a run that ended normally, is refused before anything is read. A stopped run,
+// marked by passing stopped true, is read only from its transcript copy and its
+// record is built incomplete; omitted, as the landing's end passes it, the run
+// finished and its record is complete. It returns the path of the record file
+// when one was written, and incomplete: the reasons some transcript could not be
+// read in full, which the record already says its totals may understate. Every
 // outcome that writes a record and not its row, or writes no record at all,
 // returns a non-nil err, the reason; a path beside that err means the file is
 // there and the row is not. The caller logs the outcome once: not written, the
 // file written but not its row, or written but not read in full. The removal
 // goes on either way.
-func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLanding, start time.Time, startErr error) (written string, incomplete, err error) {
+func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLanding, start time.Time, startErr error, stopped ...bool) (written string, incomplete, err error) {
+	stoppedRun := len(stopped) > 0 && stopped[0]
 	list := h.seatUsage.list
-	if list == nil {
+	if list == nil && !stoppedRun {
 		return "", nil, errSeatUsageUnlisted
 	}
 	write := h.seatUsage.write
@@ -130,6 +140,11 @@ func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLan
 		return "", nil, fmt.Errorf("its transcript copy holds none of its transcripts: the cap left out all %d of them", skippedByCap)
 	}
 	if !fromCopy {
+		// A stopped run's record is read only from the copy its sandbox left,
+		// so a missing copy is the reason rather than a host read.
+		if stoppedRun {
+			return "", nil, errSeatNoTranscriptCopy
+		}
 		paths, err = list(h.town(), clone)
 		if err != nil {
 			return "", nil, fmt.Errorf("listing its transcripts: %w", err)
@@ -183,8 +198,9 @@ func (h *patrolScanHost) writeSeatUsage(rig, name string, landing sandboxSeatLan
 		Workspace: workspace,
 		Start:     start,
 		End:       h.d.clk().Now(),
-		// The seat ends only once its landing is recorded, so its run finished.
-		Complete: true,
+		// A run that ended normally finished once its landing is recorded; a
+		// stopped run did not finish.
+		Complete: !stoppedRun,
 	}, sessions)
 	usageDir := filepath.Join(constants.TownRuntimePath(h.town()), "usage")
 	path := usageattrib.WorkRecordPath(usageDir, landing.BeadID)
