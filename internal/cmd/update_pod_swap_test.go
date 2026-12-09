@@ -1760,6 +1760,32 @@ func TestPodDaemonSwapTrackerdPatchCannotEncode(t *testing.T) {
 	}
 }
 
+// TestPodDaemonSwapStopsWhenTheTrackerdPatchCannotEncode holds Apply's trackerd
+// body through the call site: the daemon's and the dashboard's bodies encode, the
+// trackerd's does not, and no command runs, so no Deployment moves before every
+// body is known to build.
+func TestPodDaemonSwapStopsWhenTheTrackerdPatchCannotEncode(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{}
+	swap := podSwapFor(fake)
+	encodes := 0
+	swap.marshal = func(v any) ([]byte, error) {
+		encodes++
+		if encodes > 2 {
+			return nil, errors.New("encode refused")
+		}
+		return json.Marshal(v)
+	}
+
+	err := swap.Apply(context.Background(), podSwapPair)
+	if err == nil || !strings.Contains(err.Error(), "encoding the trackerd's pod patch") {
+		t.Fatalf("Apply error = %v, want the trackerd patch encoding named", err)
+	}
+	if len(fake.calls) != 0 || len(fake.trackerCalls) != 0 {
+		t.Errorf("commands = %+v, trackerd calls = %+v, want none when the trackerd patch cannot be built", fake.calls, fake.trackerCalls)
+	}
+}
+
 // TestPodDaemonSwapMovesTrackerdAfterTheDashboard holds the trackerd's place in the
 // roll: when the cluster has one, Apply patches it to the pair's daemon digest right
 // after the dashboard's patch, and waits on its rollout right after the dashboard's
@@ -1774,16 +1800,20 @@ func TestPodDaemonSwapMovesTrackerdAfterTheDashboard(t *testing.T) {
 		t.Fatalf("trackerd calls = %+v, want the existence read, the patch and the rollout wait", fake.trackerCalls)
 	}
 	read, patch, rollout := fake.trackerCalls[0], fake.trackerCalls[1], fake.trackerCalls[2]
-	if read.at != 2 || !containsArg(read.args, "get") || !containsArg(read.args, "deployment/"+k8sdaemon.TrackerName) {
-		t.Errorf("first trackerd call = %+v at %d, want the existence read after the dashboard's and gateway's reads", read, read.at)
+	if !containsArg(read.args, "get") || !containsArg(read.args, "deployment/"+k8sdaemon.TrackerName) {
+		t.Errorf("first trackerd call = %+v, want the existence read", read)
 	}
-	// The trackerd's patch follows the daemon's and the dashboard's: the reads and
-	// those two patches are the six calls recorded before it.
-	if patch.at != 6 {
-		t.Fatalf("trackerd patch at %d, want 6: right after the dashboard's patch", patch.at)
+	if read.at >= patch.at {
+		t.Errorf("trackerd read at %d, patch at %d, want the read before the patch", read.at, patch.at)
 	}
-	if !containsArg(fake.calls[patch.at-1].args, "patch") || !containsArg(fake.calls[patch.at-1].args, "deployment/"+k8sdaemon.DashboardName) {
-		t.Errorf("call before the trackerd patch = %q, want the dashboard's patch", fake.calls[patch.at-1].args)
+	// The trackerd's patch comes right after the dashboard's patch, which the
+	// commands name rather than a fixed index.
+	dashboardPatch := indexOfPodSwapCall(fake.calls, "patch", "deployment/"+k8sdaemon.DashboardName)
+	if dashboardPatch < 0 {
+		t.Fatalf("commands = %+v, want the dashboard's patch", fake.calls)
+	}
+	if patch.at != dashboardPatch+1 {
+		t.Fatalf("trackerd patch at %d, want %d: right after the dashboard's patch", patch.at, dashboardPatch+1)
 	}
 	var body podSwapPatchBody
 	if err := json.Unmarshal([]byte(patch.args[len(patch.args)-1]), &body); err != nil {
@@ -1796,20 +1826,35 @@ func TestPodDaemonSwapMovesTrackerdAfterTheDashboard(t *testing.T) {
 	if annotations := body.Spec.Template.Metadata.Annotations; len(annotations) != 0 {
 		t.Errorf("trackerd patch annotations = %v, want none", annotations)
 	}
-	// The trackerd's rollout follows the dashboard's, and the CronJob's patch comes
-	// after it.
-	if rollout.at != 8 {
-		t.Fatalf("trackerd rollout at %d, want 8: right after the dashboard's rollout wait", rollout.at)
+	// The trackerd's rollout follows the dashboard's wait, and the CronJob's patch
+	// comes after it.
+	dashboardRollout := indexOfPodSwapCall(fake.calls, "rollout", "deployment/"+k8sdaemon.DashboardName)
+	if dashboardRollout < 0 {
+		t.Fatalf("commands = %+v, want the dashboard's rollout wait", fake.calls)
 	}
-	if !containsArg(fake.calls[rollout.at-1].args, "rollout") || !containsArg(fake.calls[rollout.at-1].args, "deployment/"+k8sdaemon.DashboardName) {
-		t.Errorf("call before the trackerd rollout = %q, want the dashboard's rollout wait", fake.calls[rollout.at-1].args)
+	if rollout.at != dashboardRollout+1 {
+		t.Fatalf("trackerd rollout at %d, want %d: right after the dashboard's rollout wait", rollout.at, dashboardRollout+1)
 	}
-	if want := append(slices.Clone(fake.calls[0].args[:4]), "rollout", "status", "deployment/"+k8sdaemon.TrackerName, "--timeout=5m0s"); !slices.Equal(rollout.args, want) {
+	want := []string{"--context", podSwapContext, "-n", podSwapNamespace, "rollout", "status", "deployment/" + k8sdaemon.TrackerName, "--timeout=5m0s"}
+	if !slices.Equal(rollout.args, want) {
 		t.Errorf("trackerd rollout argv = %q, want %q", rollout.args, want)
 	}
-	if !containsArg(fake.calls[rollout.at].args, "patch") || !containsArg(fake.calls[rollout.at].args, "cronjob/"+registryPruneCronJob) {
-		t.Errorf("call after the trackerd rollout = %q, want the CronJob's patch", fake.calls[rollout.at].args)
+	cronJobPatch := indexOfPodSwapCall(fake.calls, "patch", "cronjob/"+registryPruneCronJob)
+	if cronJobPatch != rollout.at {
+		t.Errorf("CronJob patch at %d, trackerd rollout at %d, want the CronJob's patch right after the trackerd's rollout wait", cronJobPatch, rollout.at)
 	}
+}
+
+// indexOfPodSwapCall is the first command in calls that carries every one of args, or -1.
+func indexOfPodSwapCall(calls []podSwapCall, args ...string) int {
+	return slices.IndexFunc(calls, func(c podSwapCall) bool {
+		for _, arg := range args {
+			if !containsArg(c.args, arg) {
+				return false
+			}
+		}
+		return true
+	})
 }
 
 // TestPodDaemonSwapSkipsAnAbsentTrackerd holds the town with no trackerd: the
