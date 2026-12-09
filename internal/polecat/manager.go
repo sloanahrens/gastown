@@ -525,6 +525,23 @@ func (m *Manager) lockPool() (*flock.Flock, error) {
 	return fl, nil
 }
 
+// lockWorktreeAdd acquires the rig's worktree-add lock, serializing the adds
+// that write branch.<name>.remote/.merge into the shared bare repo's config:
+// git takes that file's lock without waiting, so a sibling spawn's add fails on
+// it (gt-nzmn4i). Blocking, with no timeout of its own, as lockPool. Caller must
+// fl.Unlock().
+func (m *Manager) lockWorktreeAdd() (*flock.Flock, error) {
+	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add.lock")
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
+		return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+	}
+	fl := flock.New(lockPath)
+	if err := fl.Lock(); err != nil {
+		return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+	}
+	return fl, nil
+}
+
 // LockSeatPick takes the rig's seat-pick lock, blocking while another process holds it.
 func (m *Manager) LockSeatPick() (unlock func(), err error) {
 	lockDir := filepath.Join(m.rig.Path, ".runtime", "locks")
@@ -1226,6 +1243,9 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 		style.PrintWarning("could not fetch origin: %v", err)
 	}
 
+	// addLock is held only on the fresh path below, which adds a worktree; it
+	// stays held through the upstream pin, which writes the same config file.
+	var addLock *flock.Flock
 	if opts.ResumeBranch != "" {
 		// Resume an existing branch (gh#3602): fetch its latest tip, then attach the
 		// worktree directly to it.
@@ -1259,9 +1279,16 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			startPoint = fmt.Sprintf("origin/%s", m.rig.DefaultBranch())
 		}
 
+		// The fetch above is a network call and stays outside the lock: a slow
+		// link must not queue every spawn behind it.
+		if addLock, err = m.lockWorktreeAdd(); err != nil {
+			cleanupOnError()
+			return nil, err
+		}
 		// The worktree add fails on a missing start point, so the ref is checked
 		// only to name that failure, not on every allocate (gt-dwpx1j).
 		if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+			_ = addLock.Unlock()
 			cleanupOnError()
 			exists, refErr := repoGit.RefExists(startPoint)
 			if refErr != nil {
@@ -1286,6 +1313,9 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 	// pin would write the same two values again (gt-gol613).
 	if opts.BaseBranch != "" {
 		pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+	}
+	if addLock != nil {
+		_ = addLock.Unlock()
 	}
 
 	// Provision CLAUDE.md with gt done instructions (same as AddWithOptions path).
@@ -1433,6 +1463,9 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 		style.PrintWarning("could not fetch origin: %v", err)
 	}
 
+	// addLock is held only on the fresh path below, which adds a worktree; it
+	// stays held through the upstream pin, which writes the same config file.
+	var addLock *flock.Flock
 	if opts.ResumeBranch != "" {
 		// Resume an existing branch (gh#3602): fetch its latest tip, then attach the
 		// worktree directly to it.
@@ -1481,10 +1514,17 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 				startPoint, m.rig.Path, filepath.Join(m.rig.Path, ".repo.git"))
 		}
 
+		// The fetch above is a network call and stays outside the lock: a slow
+		// link must not queue every spawn behind it.
+		if addLock, err = m.lockWorktreeAdd(); err != nil {
+			cleanupOnError()
+			return nil, err
+		}
 		// Always create fresh branch - unique name guarantees no collision
 		// git worktree add -b polecat/<name>-<timestamp> <path> <startpoint>
 		// Worktree goes in polecats/<name>/<rigname>/ for LLM ergonomics
 		if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+			_ = addLock.Unlock()
 			cleanupOnError()
 			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, err)
 		}
@@ -1492,6 +1532,9 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 	}
 
 	pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+	if addLock != nil {
+		_ = addLock.Unlock()
+	}
 
 	// Provision CLAUDE.md with gt done instructions and lifecycle context.
 	// This is the primary mechanism for polecats to learn about completion —
