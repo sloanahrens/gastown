@@ -7,7 +7,6 @@ import (
 	"io"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 )
 
@@ -62,8 +61,6 @@ type Deps struct {
 	Hold *Hold
 	// Installer puts the target build in force.
 	Installer Installer
-	// Maint asks the daemon for a maintenance cycle and waits for its result.
-	Maint *MaintenanceRequest
 	// Verify reports what the town is running once the restart is done.
 	Verify VerifyProbes
 	// RenderDrift counts the objects the cluster's render differs by. The run
@@ -102,8 +99,8 @@ type Options struct {
 	Source string
 	// Drain bounds the wait for working seats.
 	Drain DrainOptions
-	// RestartWait, RestartPoll, MaintWait and MaintPoll bound the restart and
-	// maintenance waits.
+	// RestartWait and RestartPoll bound the restart wait. MaintWait and
+	// MaintPoll are no longer read: no step asks for a maintenance cycle.
 	RestartWait, RestartPoll, MaintWait, MaintPoll time.Duration
 	// HealthWait and HealthPoll bound the wait, after the restart, for a health
 	// line that is still settling. A zero HealthWait reads the health line once.
@@ -258,8 +255,6 @@ func (r *runner) walk(start int) (Outcome, error) {
 		switch step.Name {
 		case StepDrain:
 			return r.drainHeld(i)
-		case StepMaintenance:
-			outcome, err = r.maintenance(i)
 		case StepRestart:
 			outcome, err = r.restart(i)
 		case StepVerify:
@@ -466,91 +461,6 @@ func installDetail(res InstallResult, result StepResult, err error) string {
 		return "the installer failed"
 	}
 	return ""
-}
-
-// maintenance asks the daemon for one maintenance cycle and waits for it. A
-// deferred or failed cycle does not stop the run: the install goes ahead and
-// the run ends partial, because the town is not in the state the run set out
-// to leave it in.
-func (r *runner) maintenance(i int) (Outcome, error) {
-	if err := r.beginStep(i); err != nil {
-		return "", err
-	}
-	res, err := r.maintenanceCycle()
-	if r.ctx.Err() != nil {
-		return r.failStep(i, "canceled", OutcomeInterrupted)
-	}
-	result := maintenanceStepResult(res, err)
-	detail := maintenanceDetail(res, err)
-	detail = oneLine(detail)
-	if detail != "" {
-		logf(r.d.Log, "maintenance: %s: %s\n", result, detail)
-	}
-	if err := r.endStep(i, result, detail); err != nil {
-		return "", err
-	}
-	if result != ResultOK {
-		return OutcomePartial, nil
-	}
-	return "", nil
-}
-
-// maintenanceCycle writes the run's request and waits for the daemon's answer.
-func (r *runner) maintenanceCycle() (MaintenanceResult, error) {
-	if r.d.Maint == nil {
-		return MaintenanceResult{}, errors.New("no maintenance request is wired into the run")
-	}
-	if err := r.d.Maint.Request(r.st.RunID); err != nil {
-		return MaintenanceResult{}, err
-	}
-	return r.d.Maint.Wait(r.ctx, r.d.Sleep, r.st.RunID, r.o.MaintWait, r.o.MaintPoll)
-}
-
-// maintenanceStepResult maps the cycle onto the step's result. An outcome the
-// request protocol does not define is a failure, never a success.
-func maintenanceStepResult(res MaintenanceResult, err error) StepResult {
-	switch {
-	case err != nil:
-		return ResultFailed
-	case res.Outcome == "completed":
-		return ResultOK
-	case res.Outcome == maintenanceDeferred:
-		return ResultDeferred
-	default:
-		return ResultFailed
-	}
-}
-
-// maintenanceDetail is the cycle's own note, or the error that ended it.
-func maintenanceDetail(res MaintenanceResult, err error) string {
-	if err != nil {
-		return err.Error()
-	}
-	return res.Detail
-}
-
-// maxNoteLen bounds a maintenance note in runes, the cut mark included.
-const maxNoteLen = 200
-
-// oneLine makes a maintenance note one bounded line for the log and the state
-// file. Runs of white space become one space, characters that are not printable
-// are dropped, and a note longer than maxNoteLen is cut and ends in "...". The
-// daemon writes the note, so it is not trusted to be one short line of text.
-func oneLine(note string) string {
-	note = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case unicode.IsPrint(r):
-			return r
-		}
-		return -1
-	}, note)
-	note = strings.Join(strings.Fields(note), " ")
-	if runes := []rune(note); len(runes) > maxNoteLen {
-		return string(runes[:maxNoteLen-len("...")]) + "..."
-	}
-	return note
 }
 
 // restart waits for the daemon to come up on the new build. A timeout leaves

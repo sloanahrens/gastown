@@ -62,19 +62,17 @@ func (r *removeOnce) Remove(path string) error {
 // runFixture is one test's town: a store in a temp dir, a fake clock, and the
 // fakes every Deps field takes.
 type runFixture struct {
-	store      *Store
-	clock      *fakeDrainClock
-	probes     *fakeProbes
-	seats      *fakeDrainProbe
-	files      *fakeFiles
-	hold       *Hold
-	inst       *runInstaller
-	maint      *MaintenanceRequest
-	maintFiles *fakeMaintFiles
-	verify     *fakeVerifyProbes
-	log        *bytes.Buffer
-	deps       Deps
-	opts       Options
+	store  *Store
+	clock  *fakeDrainClock
+	probes *fakeProbes
+	seats  *fakeDrainProbe
+	files  *fakeFiles
+	hold   *Hold
+	inst   *runInstaller
+	verify *fakeVerifyProbes
+	log    *bytes.Buffer
+	deps   Deps
+	opts   Options
 }
 
 // newRunFixture builds a town where main is ahead of the installed build, no
@@ -83,18 +81,16 @@ type runFixture struct {
 func newRunFixture(t *testing.T) *runFixture {
 	t.Helper()
 	f := &runFixture{
-		store:      &Store{Dir: filepath.Join(t.TempDir(), "update")},
-		clock:      &fakeDrainClock{now: drainTestStart()},
-		probes:     &fakeProbes{installed: "aaaa1111", main: runTestSHA, published: true},
-		seats:      &fakeDrainProbe{answer: func(int) ([]Seat, error) { return nil, nil }},
-		files:      newFakeFiles(),
-		inst:       &runInstaller{result: InstallResult{Event: "installed", Commit: runTestSHA, Prev: "aaaa1111"}},
-		maintFiles: newFakeMaintFiles(),
-		verify:     runVerifyProbes(runTestSHA),
-		log:        &bytes.Buffer{},
+		store:  &Store{Dir: filepath.Join(t.TempDir(), "update")},
+		clock:  &fakeDrainClock{now: drainTestStart()},
+		probes: &fakeProbes{installed: "aaaa1111", main: runTestSHA, published: true},
+		seats:  &fakeDrainProbe{answer: func(int) ([]Seat, error) { return nil, nil }},
+		files:  newFakeFiles(),
+		inst:   &runInstaller{result: InstallResult{Event: "installed", Commit: runTestSHA, Prev: "aaaa1111"}},
+		verify: runVerifyProbes(runTestSHA),
+		log:    &bytes.Buffer{},
 	}
 	f.hold = NewHold(testTownRoot, f.files)
-	f.maint = &MaintenanceRequest{Dir: maintTestDir, Files: f.maintFiles, Clock: f.clock}
 	f.deps = Deps{
 		Clock:     f.clock,
 		Sleep:     f.clock.sleep,
@@ -103,7 +99,6 @@ func newRunFixture(t *testing.T) *runFixture {
 		Seats:     f.seats,
 		Hold:      f.hold,
 		Installer: f.inst,
-		Maint:     f.maint,
 		Verify:    f.verify,
 		NewRunID:  func() string { return runTestID },
 		Log:       f.log,
@@ -471,6 +466,24 @@ func TestRunPodTargetPlansNoMaintenance(t *testing.T) {
 	}
 	if st.Outcome != OutcomeOK {
 		t.Errorf("outcome = %q, want %q", st.Outcome, OutcomeOK)
+	}
+}
+
+// TestRunWalkRefusesAMaintenanceStepItDoesNotKnow: the plan never runs the
+// maintenance step, and the walk has no case for it. A record that planned it
+// to run is refused as an unknown step rather than starting a cycle.
+func TestRunWalkRefusesAMaintenanceStepItDoesNotKnow(t *testing.T) {
+	t.Parallel()
+	f := newRunFixture(t)
+	st := newRunState(f.deps, f.opts, []StepRecord{{Name: StepMaintenance, WillRun: true}}, Target{})
+	if err := f.store.Write(st); err != nil {
+		t.Fatalf("write the plan: %v", err)
+	}
+	r := &runner{ctx: context.Background(), d: f.deps, o: f.opts, st: st}
+
+	_, err := r.walk(0)
+	if err == nil || !strings.Contains(err.Error(), "not a step this run knows") {
+		t.Fatalf("walk error = %v, want the unknown-step refusal", err)
 	}
 }
 
