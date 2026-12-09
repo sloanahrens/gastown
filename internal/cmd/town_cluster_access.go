@@ -132,13 +132,24 @@ func readClusterAccessPlan(planDir string) ([]clusterAccessEntry, error) {
 	return clusterAccessNeeds(record.Files, bodies)
 }
 
+// clusterAccessFlagShaped returns the first of an entry's kubectl values that starts with '-',
+// and "" when every one is safe to pass as an argument rather than read as a flag.
+func clusterAccessFlagShaped(entry clusterAccessEntry) string {
+	for _, value := range append([]string{entry.Resource, entry.Name, entry.Namespace}, entry.Verbs...) {
+		if strings.HasPrefix(value, "-") {
+			return value
+		}
+	}
+	return ""
+}
+
 // clusterAccessCheck asks the cluster whether each entry's identity may do each of its verbs, and prints each refused entry.
 // Only yes with exit 0 allows and no refuses; any other answer fails with kubectl's output, never read as yes.
 func clusterAccessCheck(ctx context.Context, kube update.RunFunc, out io.Writer, kubeconfig string, entries []clusterAccessEntry) error {
 	refused := 0
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name, "-") || strings.HasPrefix(entry.Namespace, "-") {
-			return fmt.Errorf("gt town cluster access: %s %s in namespace %q starts with -, so kubectl would read it as a flag; nothing was checked", entry.Resource, entry.Name, entry.Namespace)
+		if bad := clusterAccessFlagShaped(entry); bad != "" {
+			return fmt.Errorf("gt town cluster access: %q starts with -, so kubectl would read it as a flag; nothing was checked", bad)
 		}
 		ref := entry.Resource + "/" + entry.Name
 		var denied []string

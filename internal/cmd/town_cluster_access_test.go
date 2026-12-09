@@ -111,11 +111,13 @@ func TestClusterAccessCheckPrintsRefusedClusterScopedEntry(t *testing.T) {
 func TestClusterAccessCheckRefusesFlagShapedValue(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name  string
-		entry clusterAccessEntry
+		name, want string
+		entry      clusterAccessEntry
 	}{
-		{name: "flag as name", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "--all-namespaces", Verbs: []string{"get"}}},
-		{name: "flag as namespace", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "-A", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"get"}}},
+		{name: "flag as name", want: "--all-namespaces", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "--all-namespaces", Verbs: []string{"get"}}},
+		{name: "flag as namespace", want: "-A", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "-A", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"get"}}},
+		{name: "flag as resource", want: "-s", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "-s", Name: "gt-dashboard", Verbs: []string{"get"}}},
+		{name: "flag as verb", want: "-A", entry: clusterAccessEntry{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"-A"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -126,8 +128,8 @@ func TestClusterAccessCheckRefusesFlagShapedValue(t *testing.T) {
 				return "yes", 0, nil
 			}
 			err := clusterAccessCheck(context.Background(), kube, io.Discard, "admin.kubeconfig", []clusterAccessEntry{tt.entry})
-			if err == nil || asked != 0 {
-				t.Errorf("clusterAccessCheck error = %v after %d kubectl calls: want an error and no call", err, asked)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || asked != 0 {
+				t.Errorf("clusterAccessCheck error = %v after %d kubectl calls: want one containing %q and no call", err, asked, tt.want)
 			}
 		})
 	}
