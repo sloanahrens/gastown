@@ -228,6 +228,7 @@ BRANCH='<the name active_branch() printed after the rebase>'
 case "$TABLE" in ''|*[!A-Za-z0-9_]*) echo "refusing: TABLE=[$TABLE] is not [A-Za-z0-9_]+"; exit 1 ;; esac
 case "$BRANCH" in ''|*[!A-Za-z0-9_-]*) echo "refusing: BRANCH=[$BRANCH] is not [A-Za-z0-9_-]+"; exit 1 ;; esac
 cat > "$ROOT/conflicts-$TABLE.sql" <<EOF
+CALL DOLT_CHECKOUT('$BRANCH');
 SELECT COUNT(*) FROM dolt_conflicts_$TABLE;
 SELECT * FROM dolt_conflicts_$TABLE LIMIT 5;
 SELECT r.rebase_order, r.action, r.commit_hash FROM dolt_rebase r
@@ -237,7 +238,7 @@ EOF
 docker exec -i "$NAME" dolt --use-db gt sql < "$ROOT/conflicts-$TABLE.sql"
 ```
 
-`dolt_conflicts_<table>` holds the `base`, `our` and `their` columns of each conflicting row, so the count and the first five rows say which keys and columns collided. The last query lists every plan row of the rebase branch's commits above `compact-base`, in `rebase_order`, with its action; it does not mark the row the rebase stopped on. To name that row, read the error line of `DOLT_REBASE('--continue')` in conflicts.out for the commit hash Dolt names (unverified whether it names one), look the hash up in the query's rows and record its `rebase_order`; when the error line names no commit, record "stopped row not named" and record the rows as the candidates. `dolt_rebase ... LIMIT 5` is not used, because it reads the first rows, not the one it stopped on.
+`dolt_conflicts_<table>` holds the `base`, `our` and `their` columns of each conflicting row, so the count and the first five rows say which keys and columns collided. The block checks out `$BRANCH` first, because a new session opens on `main` and a `dolt_conflicts_<table>` table is the conflicts of the session's current working set, so without the checkout the reads would answer on `main`. Unverified: whether the conflicts of the failed continue are still in that branch's working set once the first session has ended, because the first script runs with `@@autocommit` 0 and commits nothing of its own, so they may have been rolled back with the session. A missing table or an empty result here therefore does not mean there was no conflict. When it is missing or empty, re-run the first script's restore and append the per-table reads to a copy of `conflicts.sql` after `SELECT * FROM dolt_conflicts;`, so they run in the same session; the first output names the tables, and the copy records the table name in its file name. The last query lists every plan row of the rebase branch's commits above `compact-base`, in `rebase_order`, with its action; it does not mark the row the rebase stopped on. To name that row, read the error line of `DOLT_REBASE('--continue')` in conflicts.out for the commit hash Dolt names (unverified whether it names one), look the hash up in the query's rows and record its `rebase_order`; when the error line names no commit, record "stopped row not named" and record the rows as the candidates. `dolt_rebase ... LIMIT 5` is not used, because it reads the first rows, not the one it stopped on.
 
 ## 5. Remove the container and the data
 
