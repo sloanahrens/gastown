@@ -4671,8 +4671,12 @@ func TestResumeUpstreamPinRunsUnderWorktreeAddLock(t *testing.T) {
 // that skipped the lock leaves both adds inside and the bubble settles on that.
 func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 	t.Parallel()
+	// The fixture is built outside the bubble, on the real clock: inside it the
+	// clock can stand still, so the repair's fresh branch, named from the time,
+	// could repeat the seat's existing branch name and fail as "already exists"
+	// (gt-dmn1je).
+	mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
 	synctest.Test(t, func(t *testing.T) {
-		mgr, _, _, _, w := canonicalWithPolecats(t, true, "toast")
 		held := make(chan struct{}, 1)
 		mgr.worktreeAddLocker = func(string) (func() error, error) {
 			held <- struct{}{}
@@ -4698,15 +4702,23 @@ func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 			}
 			return nil
 		})
+		// Each add reports its result here, so the test body sees both finish
+		// before it returns: returning earlier lets the TempDir cleanup delete
+		// the rig while git is still working in it (gt-dmn1je).
+		results := make(chan error, 2)
 		go func() {
-			if _, err := mgr.RepairWorktreeWithOptions("toast", true, AddOptions{}); err != nil {
-				t.Errorf("repair: %v", err)
+			_, err := mgr.RepairWorktreeWithOptions("toast", true, AddOptions{})
+			if err != nil {
+				err = fmt.Errorf("repair: %w", err)
 			}
+			results <- err
 		}()
 		go func() {
-			if _, err := mgr.AddNamedWithOptions("slit", AddOptions{}); err != nil {
-				t.Errorf("create: %v", err)
+			_, err := mgr.AddNamedWithOptions("slit", AddOptions{})
+			if err != nil {
+				err = fmt.Errorf("create: %w", err)
 			}
+			results <- err
 		}()
 		// One add is parked holding the lock and the other waits for it: both
 		// are blocked, so the bubble settles with the count readable.
@@ -4718,6 +4730,18 @@ func TestWorktreeAddLockCoversRepairPath(t *testing.T) {
 			t.Errorf("%d worktree adds are inside at once; want 1", concurrent)
 		}
 		close(park)
+		// A result that never comes leaves every goroutine blocked, which the
+		// bubble reports as a deadlock; the context clause is the select's bound.
+		for range 2 {
+			select {
+			case err := <-results:
+				if err != nil {
+					t.Error(err)
+				}
+			case <-t.Context().Done():
+				t.Fatal("the test context ended before both worktree adds returned")
+			}
+		}
 	})
 }
 
