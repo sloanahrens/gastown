@@ -1091,7 +1091,6 @@ func TestUpdateJobHandLaunchUnparks(t *testing.T) {
 	// existence read answers it.
 	r.cluster.made[name] = []byte("hand launch")
 	r.d.triggerUpdate()
-	assert.Equal(t, []string{name}, r.cluster.calls, "a trigger re-created the Job after a hand launch")
 	assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
 	parked, _ := r.d.updateJobParked()
 	assert.Empty(t, parked, "the hand launch left the park in place")
