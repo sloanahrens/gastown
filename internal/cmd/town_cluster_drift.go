@@ -596,10 +596,7 @@ func compareSbxClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 	}
 	// The gt-sbx render's own record, so the compare never reads the control one
 	// the daemon's unattended control drift depends on.
-	recordPath, err := renderFlagsPathFor(root, clusterSbx)
-	if err != nil {
-		return err
-	}
+	recordPath := renderFlagsSbxPathIn(root)
 	flags, ok, err := loadRenderFlags(recordPath)
 	if err != nil {
 		return err

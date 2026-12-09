@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -50,7 +49,7 @@ func sbxCompareDeps(t *testing.T, record *clusterRenderFlags) (clusterDriftDeps,
 	t.Helper()
 	town := clusterRenderTestTown(t)
 	if record != nil {
-		if err := saveRenderFlags(sbxRecordPath(t, town), *record); err != nil {
+		if err := saveRenderFlags(renderFlagsSbxPathIn(town), *record); err != nil {
 			t.Fatalf("recording the render flags: %v", err)
 		}
 	}
@@ -62,17 +61,6 @@ func sbxCompareDeps(t *testing.T, record *clusterRenderFlags) (clusterDriftDeps,
 		return sbxDriftSet(), nil
 	}
 	return clusterDriftDeps{render: render, cluster: clusterSbx, out: out, kubectl: seam.kubectl}, seam, out
-}
-
-// sbxRecordPath is the gt-sbx record's path under town, failing the test if it
-// cannot be resolved.
-func sbxRecordPath(t *testing.T, town string) string {
-	t.Helper()
-	path, err := renderFlagsPathFor(town, clusterSbx)
-	if err != nil {
-		t.Fatalf("resolving the gt-sbx record path: %v", err)
-	}
-	return path
 }
 
 // TestClusterDriftSbxReadsItsOwnRecord holds the compare to the gt-sbx record
@@ -102,7 +90,7 @@ func TestClusterDriftSbxReadsItsOwnRecord(t *testing.T) {
 			if err != nil {
 				t.Fatalf("finding the town: %v", err)
 			}
-			sbxPath := sbxRecordPath(t, town)
+			sbxPath := renderFlagsSbxPathIn(town)
 			if tc.controlRecord {
 				if err := saveRenderFlags(renderFlagsPathIn(town), clusterRenderFlags{cluster: clusterControl, dir: "/control/out"}); err != nil {
 					t.Fatalf("planting the control record: %v", err)
@@ -168,7 +156,7 @@ func TestClusterDriftSbxRecordIsCheckedBeforeTheRender(t *testing.T) {
 			if findErr != nil {
 				t.Fatalf("finding the town: %v", findErr)
 			}
-			if recordPath := sbxRecordPath(t, root); !strings.Contains(err.Error(), recordPath) {
+			if recordPath := renderFlagsSbxPathIn(root); !strings.Contains(err.Error(), recordPath) {
 				t.Errorf("error %v, want one naming the record %s", err, recordPath)
 			}
 			for _, want := range tc.want {
@@ -303,7 +291,7 @@ func TestClusterDriftSbxCompareRefusesBeforeAnyRead(t *testing.T) {
 				if err != nil {
 					t.Fatalf("finding the town: %v", err)
 				}
-				if err := os.WriteFile(sbxRecordPath(t, root), []byte("not json"), 0o600); err != nil {
+				if err := os.WriteFile(renderFlagsSbxPathIn(root), []byte("not json"), 0o600); err != nil {
 					t.Fatalf("corrupting the recorded flags: %v", err)
 				}
 			}
