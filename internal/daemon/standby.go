@@ -36,21 +36,16 @@ func (d *Daemon) bootReason() string {
 	return d.bootGate.reason()
 }
 
-// startStandbyBackup takes the window's backup, and no gc, while a standby
-// holds the window's cycle (gt-6mlik.6), and while an external Dolt server keeps
-// the gc from running on this host. external is the tick's one gcExternal
-// answer, which picks the database list. source names the caller in the log.
-// The history archive (gt-7nxj4) runs first, in the same dispatch, on a local
-// server and an external one: it reads over SQL and needs no local disk, and
-// without this it would never run during a standby, since the gc that normally
-// calls it is held or skipped. Its outcome does not gate the backup, which does
-// not depend on it.
-// maintenanceBackup is idempotent per day, and a deferral retries on the next
-// tick. Any other end consumes the window through maintenanceGCFinishedAt, as
-// a finished cycle does, so a failed backup escalates once per window rather
-// than once per tick. A list the external server cannot give, or an empty one,
-// ends the backup failed and leaves the window open.
-func (d *Daemon) startStandbyBackup(window, source string, external bool) {
+// startStandbyBackup takes the backup, with the history archive first, and no
+// gc, while a standby holds a requested cycle or an external Dolt server keeps
+// the gc from running on this host (gt-6mlik.6). external is the tick's one
+// gcExternal answer, which picks the database list. The history archive
+// (gt-7nxj4) runs first, on a local server and an external one, since the gc
+// that normally calls it is held or skipped; its outcome does not gate the
+// backup. A finished backup records its end through maintenanceGCFinishedAt,
+// as a finished cycle does. A list the external server cannot give, or an
+// empty one, ends the backup failed.
+func (d *Daemon) startStandbyBackup(external bool) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return
 	}
@@ -66,7 +61,7 @@ func (d *Daemon) startStandbyBackup(window, source string, external bool) {
 	}
 	if err != nil {
 		d.maintenanceGCRunning.Store(false)
-		d.logger.Printf("scheduled_maintenance: %s for window %s skipped: listing databases: %v", source, window, err)
+		d.logger.Printf("scheduled_maintenance: standby backup skipped: listing databases: %v", err)
 		return
 	}
 	if len(databases) == 0 {
@@ -79,7 +74,7 @@ func (d *Daemon) startStandbyBackup(window, source string, external bool) {
 		// maintenanceArchive logs its own stops and escalates its failures.
 		d.maintenanceArchive(databases)
 		res := d.maintenanceBackup(databases)
-		d.logger.Printf("scheduled_maintenance: %s %s (window %s)", source, res.outcome, window)
+		d.logger.Printf("scheduled_maintenance: standby backup %s", res.outcome)
 		if res.outcome == gcOutcomeDeferred || res.outcome == gcOutcomeInterrupted {
 			return
 		}
