@@ -1413,9 +1413,7 @@ func TestScheduledMaintenanceRunsGCAndMarksRun(t *testing.T) {
 }
 
 // A live daemon.json still carries the retired mode keys: they decode, change
-// nothing, and the warning names them. This test stays on requestedTick because
-// the warning is logged only on the requested path today; gt-o5qf65, which moves
-// it to every tick, re-points this test next.
+// nothing, and are named in the log.
 func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)

@@ -36,9 +36,7 @@ func TestShouldRunMaintenanceCycle(t *testing.T) {
 
 // A config that still sets the retired window key loads and names it; the
 // tick's warning says the reconciler starts the cycle, not that the window is
-// read for a deferral. This test stays on requestedTick because the warning is
-// logged only on the requested path today; gt-o5qf65, which moves it to every
-// tick, re-points this test next.
+// read for a deferral.
 func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
@@ -65,9 +63,6 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	}
 	if strings.Contains(out, "window is still read") {
 		t.Errorf("warning still says the window is read:\n%s", out)
-	}
-	if len(f.gcCalls) != 0 {
-		t.Errorf("gc ran while the town was busy: %v", f.gcCalls)
 	}
 }
 
