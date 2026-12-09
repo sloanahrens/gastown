@@ -388,7 +388,7 @@ func TestSquashCheckFutureLastRunRaisesAlert(t *testing.T) {
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
 	// The run record the check's gate reads is two days after its clock: past
 	// the skew Decide allows, so the gate cannot be judged.
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
 	}); err != nil {
 		t.Fatalf("writing the future last run: %v", err)
@@ -441,7 +441,7 @@ func TestSquashCheckFutureLastRunKeepsOneAlert(t *testing.T) {
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
 	// The run record the check's gate reads is two days after its clock: past
 	// the skew Decide allows, so gt's gate cannot be judged on either check.
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
 	}); err != nil {
 		t.Fatalf("writing the future last run: %v", err)
@@ -493,7 +493,7 @@ func TestSquashCheckClearsARepairedLastRunAlert(t *testing.T) {
 	calls := 0
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
 	setLastRun := func(at time.Time) {
-		if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+		if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 			st.Squash["gt"] = squashRunRecord{LastRun: at, Outcome: squashOutcomeCompleted}
 		}); err != nil {
 			t.Fatalf("writing the gt last run: %v", err)
@@ -530,7 +530,7 @@ func TestSquashCheckKeepsAStillFutureLastRunAlert(t *testing.T) {
 	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
 	calls := 0
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
 	}); err != nil {
 		t.Fatalf("writing the future last run: %v", err)
@@ -572,7 +572,7 @@ func TestSquashCheckNonFutureRefusalKeepsTheFutureAlert(t *testing.T) {
 	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
 	calls := 0
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(48 * time.Hour), Outcome: squashOutcomeCompleted}
 	}); err != nil {
 		t.Fatalf("writing the future last run: %v", err)
@@ -2956,7 +2956,7 @@ func TestSquashRecordUnreadableStateFailsClosed(t *testing.T) {
 
 	// A readable state file, its one run recorded two hours back, so no
 	// database is due when the next check reads it.
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow, Outcome: squashOutcomeCompleted}
 		// The write over the corrupt file stamped the replacement with the real
 		// time, which is ahead of this test's fixed clock: this test is about a
@@ -3059,7 +3059,7 @@ func TestSquashRecordWarnsWhenAWriteFails(t *testing.T) {
 			// cannot read now fails closed, so the write is made to fail under
 			// the run: the path becomes a directory, which no rename writes over.
 			setup: func(t *testing.T, d *Daemon) {
-				if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(*maintenanceGCState) {}); err != nil {
+				if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(*maintenanceGCState) {}); err != nil {
 					t.Fatalf("writing the readable state: %v", err)
 				}
 				d.maint.squashRun = func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error) {
@@ -4028,7 +4028,7 @@ var (
 // holds when it holds one (gt-cbm58l).
 func resetState(t *testing.T, d *Daemon, stamp time.Time, copyPath string, record time.Time) {
 	t.Helper()
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.StateResetAt, st.StateResetCopy = stamp, copyPath
 		if !record.IsZero() {
 			st.Squash["gt"] = squashRunRecord{LastRun: record, Outcome: squashOutcomeCompleted}
@@ -4275,7 +4275,7 @@ func TestSquashCheckRunsNothingOnAFutureRecord(t *testing.T) {
 	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
 	calls := 0
 	scriptSquashRun(d, &calls, doltsquash.RunResult{Summary: doltsquash.RunSummary{CommitsBefore: 900, AfterRead: true}}, nil)
-	if _, err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
+	if err := updateMaintenanceGCState(d.config.TownRoot, squashTestNow, func(st *maintenanceGCState) {
 		st.Squash["gt"] = squashRunRecord{LastRun: squashTestNow.Add(24 * time.Hour), Outcome: squashOutcomeCompleted}
 	}); err != nil {
 		t.Fatal(err)

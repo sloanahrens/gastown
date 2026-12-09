@@ -78,7 +78,7 @@ const maintenanceWindowLength = time.Hour
 // now, or of now's day's window when none is open. A window that starts late
 // in the evening runs past midnight, so yesterday's window is checked first.
 // Both isInMaintenanceWindow and maintenanceWindowEnd derive from it, so the
-// deferral streak can never disagree with the window it counts.
+// window check and the window end can never disagree.
 func maintenanceWindowBounds(now time.Time, window string) (start, end time.Time, err error) {
 	hour, minute, err := parseWindowTime(window)
 	if err != nil {
@@ -245,13 +245,6 @@ func (d *Daemon) runScheduledMaintenance() {
 	if window == "" && !requested {
 		d.logger.Printf("scheduled_maintenance: no window configured, skipping")
 		return
-	}
-
-	// Count a window that closed with gc still deferred (and escalate a
-	// streak) before anything else, including outside the window. A requested
-	// cycle with no window configured touches no window bookkeeping at all.
-	if window != "" && !d.maintenanceGCRunning.Load() {
-		d.closeDeferredGCWindow(now)
 	}
 
 	// A tick with no request starts no cycle, inside the configured window or
