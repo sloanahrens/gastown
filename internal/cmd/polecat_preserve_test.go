@@ -220,9 +220,11 @@ func TestNukePreserveForAHostSeatIsUnchanged(t *testing.T) {
 }
 
 // The preserve step's line goes through preservedRefWords: a branch whose own
-// remote copy holds the tip is a backup even when main also holds it, so the
-// operator must never read it as merged or "reachable from" a ref (gt-1k27vl).
-func TestNukePrintsTheOwnRemoteCopyWhenMainAlsoHoldsTheTip(t *testing.T) {
+// remote copy holds the tip is a backup, so the operator must never read it as
+// merged or "reachable from" a ref (gt-1k27vl). The outcome is stubbed as the
+// own ref alone; the case where main also holds the tip is
+// TestPreserveBranchPrefersTheBranchsOwnRemoteRef in internal/git/preserve_test.go.
+func TestNukePreservePrintsTheClassifiedLine(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
 	deps, out := preserveDeps(f, nukeE2EHostSeat,
