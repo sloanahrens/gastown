@@ -3,6 +3,7 @@ package update
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -235,5 +236,85 @@ func TestArchiveRequestKeepsAnotherRunsResult(t *testing.T) {
 	}
 	if !bytes.Equal(after.data, before.data) || after.mode != before.mode {
 		t.Errorf("Request changed the other run's result file: got %q mode %o, want %q mode %o", after.data, after.mode, before.data, before.mode)
+	}
+}
+
+// The archive request writes its own file and clears a result the daemon left
+// from an earlier archive run, as the maintenance request does for its pair.
+func TestArchiveRequestClearsAStaleResult(t *testing.T) {
+	t.Parallel()
+	files := newFakeMaintFiles()
+	start := maintTestStart()
+	putMaintJSON(t, files, archiveResultFile, MaintenanceResult{
+		RunID:   "earlier-run",
+		Outcome: "completed",
+		At:      start.Add(-time.Hour),
+	})
+
+	if err := newTestArchiveRequest(files, newFakeMaintClock(start)).Request("run-archive"); err != nil {
+		t.Fatalf("Request: %v", err)
+	}
+
+	entry, ok := files.entry(archiveRequestFile)
+	if !ok {
+		t.Fatalf("request file %s was not created", archiveRequestFile)
+	}
+	if entry.mode != 0o600 {
+		t.Errorf("request file mode = %o, want 600", entry.mode)
+	}
+	var req RequestFile
+	if err := json.Unmarshal(entry.data, &req); err != nil {
+		t.Fatalf("parse request file: %v", err)
+	}
+	if req.RunID != "run-archive" {
+		t.Errorf("request run id = %q, want %q", req.RunID, "run-archive")
+	}
+	if !req.At.Equal(start) {
+		t.Errorf("request At = %v, want the clock's %v", req.At, start)
+	}
+	if _, ok := files.entry(archiveResultFile); ok {
+		t.Errorf("stale result file %s survived Request", archiveResultFile)
+	}
+}
+
+// A malformed archive request file is reported with the file to remove, not
+// overwritten or read as absent.
+func TestArchiveRequestCorruptRequestFileNamesTheFileToRemove(t *testing.T) {
+	t.Parallel()
+	files := newFakeMaintFiles()
+	files.put(archiveRequestFile, []byte("{"), 0o600)
+
+	err := newTestArchiveRequest(files, newFakeMaintClock(maintTestStart())).Request("run-archive")
+	if err == nil {
+		t.Fatal("Request over a malformed request file returned nil")
+	}
+	if !strings.Contains(err.Error(), archiveRequestFile) {
+		t.Errorf("error %q does not name %s", err, archiveRequestFile)
+	}
+	if !strings.Contains(err.Error(), "remove") {
+		t.Errorf("error %q does not say to remove the file", err)
+	}
+	if entry, ok := files.entry(archiveRequestFile); !ok || !bytes.Equal(entry.data, []byte("{")) {
+		t.Errorf("Request changed the malformed request file instead of reporting it")
+	}
+}
+
+// A clock time JSON cannot carry fails the encode before any file is written.
+func TestArchiveRequestRefusesATimeThatCannotBeEncoded(t *testing.T) {
+	t.Parallel()
+	files := newFakeMaintFiles()
+	// time.Time cannot encode a year outside [0,9999], which is the one way
+	// encoding the request can fail.
+	clock := newFakeMaintClock(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC))
+
+	err := newTestArchiveRequest(files, clock).Request("run-archive")
+	if err == nil {
+		t.Fatal("Request with an unencodable time returned nil")
+	}
+	if !strings.Contains(err.Error(), "encode archive request") {
+		t.Errorf("error %q does not name the encode", err)
+	}
+	if _, ok := files.entry(archiveRequestFile); ok {
+		t.Errorf("Request wrote a request file for a time it could not encode")
 	}
 }
