@@ -135,7 +135,7 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		return false
 	}
 	d.holdDuties(duties)
-	d.dispatchMaintenanceGC(databases, nil, localDataDir)
+	d.dispatchMaintenanceGC(databases, localDataDir)
 	d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
 	return true
 }

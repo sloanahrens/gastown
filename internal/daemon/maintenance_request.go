@@ -272,26 +272,3 @@ func requestFileReplaced(files requestFiles, path, kind string) bool {
 	_, ok, err := readRequestAt(files, path, kind)
 	return ok && err == nil
 }
-
-// gcRequestAnswer is the outcome of the last request-driven cycle, persisted in
-// the maintenance state file.
-type gcRequestAnswer struct {
-	RunID   string    `json:"run_id"`
-	Outcome string    `json:"outcome"` // "completed" or "failed"
-	At      time.Time `json:"at"`
-	Detail  string    `json:"detail"`
-}
-
-// rememberRequestAnswer records a completed or failed request-driven cycle
-// before its result is written; a write failure is logged.
-func (d *Daemon) rememberRequestAnswer(runID string, outcome maintenanceGCOutcome, detail string, at time.Time) {
-	if outcome != gcOutcomeCompleted && outcome != gcOutcomeFailed {
-		return
-	}
-	err := updateMaintenanceGCState(d.config.TownRoot, at, func(st *maintenanceGCState) {
-		st.LastRequestAnswer = &gcRequestAnswer{RunID: runID, Outcome: outcome.String(), At: at, Detail: detail}
-	})
-	if err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot remember the answer for run %s: %v", runID, err)
-	}
-}

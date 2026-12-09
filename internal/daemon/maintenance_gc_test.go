@@ -803,6 +803,7 @@ func TestMaintenanceGCStateRefusesAFileThatIsNotTheDaemonsState(t *testing.T) {
 		{"a null squash map", `{"last_gc":{},"squash":null}`, false},
 		{"the state the daemon writes with no database yet", string(fresh), false},
 		{"an unknown extra key", `{"post_gc_bytes":{},"last_gc":{},"future_key":1}`, false},
+		{"the retired last_request_answer key", `{"post_gc_bytes":{},"last_gc":{},"last_request_answer":{"run_id":"r1","outcome":"completed"}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1507,7 +1508,7 @@ func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
 			f := withGCFakes(t, d)
 			tt.setup(t, d, f)
 
-			d.startMaintenanceGC([]string{"hq"}, nil, true)
+			d.startMaintenanceGC([]string{"hq"}, true)
 
 			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -1789,7 +1790,7 @@ func TestMaintenanceGCCycleShutdownNoEscalation(t *testing.T) {
 	}
 
 	// The window's dispatch: backup, then the cycle, then the finished mark.
-	d.startMaintenanceGC([]string{"hq", "gt"}, nil, true)
+	d.startMaintenanceGC([]string{"hq", "gt"}, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "gt" {
 		t.Errorf("gc calls = %s, want gt only — the run must stop at the shutdown", got)
@@ -1832,7 +1833,7 @@ func TestMaintenanceGCSkipsADatabaseTheNightsBackupLacks(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}, "newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, nil, true)
+	d.startMaintenanceGC([]string{"hq", "newdb"}, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in no backup tonight", got)
@@ -1855,7 +1856,7 @@ func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow.AddDate(0, 0, -1), "newdb")
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, nil, true)
+	d.startMaintenanceGC([]string{"hq", "newdb"}, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in yesterday's backup, not tonight's", got)
@@ -1874,7 +1875,7 @@ func TestMaintenanceGCWindowRunsADatabaseTheBackupHolds(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq"}, nil, true)
+	d.startMaintenanceGC([]string{"hq"}, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq", got)
@@ -1890,7 +1891,7 @@ func TestMaintenanceGCWindowWithNothingBackedUpIsNotAFailure(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"newdb"}, nil, true)
+	d.startMaintenanceGC([]string{"newdb"}, true)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc calls = %v, want none — no backup holds newdb", f.gcCalls)
@@ -1916,7 +1917,7 @@ func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) 
 		return "", errors.New("injected: the backup root went away")
 	}
 
-	d.startMaintenanceGC([]string{"hq"}, nil, true)
+	d.startMaintenanceGC([]string{"hq"}, true)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc ran with no readable backup root: %v", f.gcCalls)
@@ -1938,7 +1939,7 @@ func TestMaintenanceGCWindowTakesItsOwnBackupThenRunsGC(t *testing.T) {
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
 
-	d.startMaintenanceGC([]string{"hq"}, nil, true)
+	d.startMaintenanceGC([]string{"hq"}, true)
 
 	if got := strings.Join(f.backupCalls, ","); got != "hq" {
 		t.Errorf("backup calls = %s, want hq", got)
