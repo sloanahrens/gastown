@@ -1874,6 +1874,46 @@ func TestPatrolScanKeptRecordNoSandboxWithoutLandingFactsStays(t *testing.T) {
 	}
 }
 
+// A record whose landing facts are gone when the seat lock is taken stays, logged once (gt-u51j2s).
+func TestPatrolScanKeptRecordNoSandboxFactsGoneUnderTheLockStays(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	key := endRig + "/" + endPolecat
+	p.host.sandboxSeatLock = func(_, _ string, fn func() error) error {
+		if err := writeKeptSandboxSeat(p.town, endRig, endPolecat, keptSandboxSeatRecord{Bead: endBead, Reason: gatewayNoAnswerKeepReason(p.clk.Now()), Since: p.clk.Now()}); err != nil {
+			t.Fatalf("rewriting the kept record without facts: %v", err)
+		}
+		return fn()
+	}
+	ends := 0
+	p.host.d.endSandboxSeat = func(string, string, sandboxSeatLanding) bool {
+		ends++
+		return false
+	}
+
+	p.host.patrolScanSandboxRecords()
+
+	if ends != 0 {
+		t.Errorf("seat ends = %d, want none: the record's landing facts are gone", ends)
+	}
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Errorf("kept seats = %d, want the record left in place", n)
+	}
+	kept, ok, err := p.host.readKeptSeatFor(endRig, endPolecat)
+	if err != nil || !ok {
+		t.Fatalf("read kept record: ok %v, %v; want it left without facts", ok, err)
+	}
+	if kept.Landing != nil {
+		t.Errorf("kept record has landing facts %+v, want none", kept.Landing)
+	}
+	if want := []string{"gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want %v: the ask comes before the lock", *asked, want)
+	}
+	if got := strings.Count(logs.String(), keptDropNoLandingFactsLine(key)); got != 1 {
+		t.Errorf("the no-facts keep was logged %d times, want once:\n%s", got, logs.String())
+	}
+}
+
 // A gateway-silent kept record that holds landing facts runs the seat end once,
 // with those facts, in place of removing the record (gt-q6qkso).
 func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
