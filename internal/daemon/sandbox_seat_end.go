@@ -1854,6 +1854,17 @@ func seatEndsBead(fields *beads.AgentFields, beadID string) string {
 	return ""
 }
 
+// noLandingSeatError is landingSeats' answer for a bead that names no polecat
+// seat: the caller tells it from a failed bead read (gt-bf8bb2).
+type noLandingSeatError struct {
+	Assignee string
+}
+
+// Error is the text the landing line has carried for a bead with no seat.
+func (e noLandingSeatError) Error() string {
+	return fmt.Sprintf("its assignee %q, its READY TO LAND blocks and its holder notes name no polecat seat", e.Assignee)
+}
+
 // landingSeats maps each polecat seat a landed bead was built on to the branch
 // its own READY TO LAND block named, and to "" for a seat only the assignee or
 // a holder note names: the caller resolves that one from its intent record and
@@ -1915,7 +1926,7 @@ func landingSeats(reader beadReader, rig, beadID string) (map[string]string, err
 		addAddress(seat)
 	}
 	if len(seats) == 0 {
-		return nil, fmt.Errorf("its assignee %q, its READY TO LAND blocks and its holder notes name no polecat seat", issue.Assignee)
+		return nil, noLandingSeatError{Assignee: issue.Assignee}
 	}
 	return seats, nil
 }
