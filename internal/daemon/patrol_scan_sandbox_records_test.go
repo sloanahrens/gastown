@@ -682,6 +682,7 @@ func TestPatrolScanSandboxRecordsYoungMarkerQuestionIsBoundedPerTick(t *testing.
 func TestPatrolScanSandboxRecordsYoungMarkersLeaveTheDropPassItsBudget(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	installKeptDropOutcome(t, p, true)
 	p.host.sandboxRecordBudget = 2
 	names := []string{"gt-y00", "gt-y01", "gt-y02", "gt-y03", "gt-y04", "gt-y05"}
 	writeYoungRecords(t, p.town, p.clk, names)
