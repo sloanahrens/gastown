@@ -175,7 +175,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 
 // notUndoneDetail names the objects a rollback left in place. A list too long
 // for MaxDetailBytes stops at the last name that fits and counts the rest, so
-// WriteAnswer never refuses the answer (gt-tdvkz4).
+// the detail it returns never passes MaxDetailBytes (gt-tdvkz4).
 func notUndoneDetail(names []string) string {
 	if len(names) == 0 {
 		return ""
