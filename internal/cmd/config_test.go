@@ -809,27 +809,15 @@ func TestSchedulerConfigSetZero(t *testing.T) {
 
 func TestConfigMaintenanceSetGet(t *testing.T) {
 	t.Parallel()
-	t.Run("set and get maintenance.window", func(t *testing.T) {
-		townRoot := setupTestTownForConfig(t)
-
-		// Set maintenance window
-		err := setMaintenanceConfig(townRoot, "maintenance.window", "03:00")
-		if err != nil {
-			t.Fatalf("setMaintenanceConfig failed: %v", err)
-		}
-
-		// Get it back
-		err = getMaintenanceConfig(io.Discard, townRoot, "maintenance.window")
-		if err != nil {
-			t.Fatalf("getMaintenanceConfig failed: %v", err)
-		}
-	})
-
 	// A section this writer creates names the town-state backup root as
 	// explicitly empty: an unset key alerts every night (gt-l9qnva).
 	t.Run("a section the writer creates names the backup root explicitly empty", func(t *testing.T) {
 		townRoot := setupTestTownForConfig(t)
-		if err := setMaintenanceConfig(townRoot, "maintenance.window", "03:00"); err != nil {
+		if err := setMaintenanceConfig(townRoot, "maintenance.town_state_backup_root", "/srv/gt-backups"); err != nil {
+			t.Fatalf("setMaintenanceConfig failed: %v", err)
+		}
+		// Turning the backup off leaves the key explicitly empty (not absent).
+		if err := setMaintenanceConfig(townRoot, "maintenance.town_state_backup_root", ""); err != nil {
 			t.Fatalf("setMaintenanceConfig failed: %v", err)
 		}
 		pc, err := daemon.ReadPatrolConfig(townRoot)
@@ -1006,47 +994,37 @@ func TestConfigMaintenanceSetGet(t *testing.T) {
 		}
 	})
 
-	t.Run("set maintenance.window validates format", func(t *testing.T) {
-		townRoot := setupTestTownForConfig(t)
-
-		// Valid windows
-		for _, w := range []string{"03:00", "00:00", "23:59", "12:30"} {
-			if err := setMaintenanceConfig(townRoot, "maintenance.window", w); err != nil {
-				t.Errorf("setMaintenanceConfig(%q) unexpected error: %v", w, err)
-			}
-		}
-
-		// Invalid windows
-		for _, w := range []string{"25:00", "12:60", "abc", "12", ""} {
-			if err := setMaintenanceConfig(townRoot, "maintenance.window", w); err == nil {
-				t.Errorf("setMaintenanceConfig(%q) expected error", w)
-			}
-		}
-	})
-
 	t.Run("maintenance config routes through runConfigSet", func(t *testing.T) {
 		townRoot := setupTestTownForConfig(t)
 
-		err := configSet(townConfigCmdEnv(townRoot, io.Discard), []string{"maintenance.window", "04:00"})
+		err := configSet(townConfigCmdEnv(townRoot, io.Discard), []string{"maintenance.town_state_backup_root", "/srv/gt-backups"})
 		if err != nil {
-			t.Fatalf("runConfigSet(maintenance.window) failed: %v", err)
+			t.Fatalf("runConfigSet(maintenance.town_state_backup_root) failed: %v", err)
 		}
 
-		err = configGet(townConfigCmdEnv(townRoot, io.Discard), []string{"maintenance.window"})
+		err = configGet(townConfigCmdEnv(townRoot, io.Discard), []string{"maintenance.town_state_backup_root"})
 		if err != nil {
-			t.Fatalf("runConfigGet(maintenance.window) failed: %v", err)
+			t.Fatalf("runConfigGet(maintenance.town_state_backup_root) failed: %v", err)
 		}
 	})
 
-	// The schedule is policy (gt-8z769.3): the retired mode and trigger keys
-	// are refused rather than written into a daemon.json nothing reads.
+	// The schedule is policy (gt-8z769.3): the retired mode, trigger and
+	// window keys are refused rather than written into a daemon.json nothing
+	// reads.
 	t.Run("retired maintenance keys are unknown", func(t *testing.T) {
 		townRoot := setupTestTownForConfig(t)
-		for _, key := range []string{"maintenance.interval", "maintenance.threshold", "maintenance.mode",
-			"maintenance.gc_min_bytes", "maintenance.gc_growth_ratio"} {
+		keys := []string{"maintenance.interval", "maintenance.threshold", "maintenance.mode",
+			"maintenance.gc_min_bytes", "maintenance.gc_growth_ratio", "maintenance.window"}
+		for _, key := range keys {
 			err := configSet(townConfigCmdEnv(townRoot, io.Discard), []string{key, "1"})
 			if err == nil || !strings.Contains(err.Error(), "unknown config key") {
 				t.Errorf("config set %s = %v, want unknown config key", key, err)
+			}
+		}
+		for _, key := range keys {
+			err := configGet(townConfigCmdEnv(townRoot, io.Discard), []string{key})
+			if err == nil || !strings.Contains(err.Error(), "unknown config key") {
+				t.Errorf("config get %s = %v, want unknown config key", key, err)
 			}
 		}
 	})
