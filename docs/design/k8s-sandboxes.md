@@ -22,6 +22,17 @@ DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kin
 
 `deploy/k8s/kind/up.sh` builds the environment and prints the `export` line for the next shell; `--register-town` also copies the `k8s` entry and its client certificates into `~/.config/openshell`, where the daemon's `openshell -g k8s` looks. `down.sh` removes that town entry before it tears anything down, and refuses while `k8s` is the active gateway, since removing it would leave none selected (`--stop-vm` also stops the VM). `kind_test.sh` runs the stub-tool tests without a VM. `up.sh` runs helm only on a first install; a rerun on a deployed release never upgrades, since every upgrade regenerates the gateway's certificates, and chart or values changes reach the cluster through `gt town cluster apply --cluster gt-sbx` from an approved plan (`GT_K8S_FORCE_HELM` on a deployed release stops the run). Before changing a port, the profile or the directory, read the `GT_K8S_*` defaults in `deploy/k8s/kind/common.sh`.
 
+## After a rebuild
+
+`up.sh` does not do these. Run them in order after a gt-sbx rebuild; each line gives the failure seen when its step is skipped.
+
+1. Run `up.sh --register-town`. Skipped, the daemon's `openshell -g k8s` finds no `k8s` gateway. On the 12-07 rebuild its provider step failed once and passed when run again, so run it again if the provider step fails.
+2. Recreate every per-seat provider with `openshell-providers -g k8s --all-seats`. Skipped, the per-seat providers are gone and a seat has no credentials of its own.
+3. Recreate the `anthropic-oauth` provider from its token file. Skipped, the provider is absent and a seat cannot authenticate to Claude.
+4. Copy the seat image into the new registry before the first sling. The registry starts empty, so skipped, the first sling finds no seat image.
+5. Apply `deploy/k8s/gt-cache/claim.yaml`. Skipped, every sling fails with `PersistentVolumeClaim does not exist`.
+6. Add the new cluster's entry to the daemon's own container kubeconfig: server `host.docker.internal:28444`, `tls-server-name localhost`. Skipped, `disk_maintenance` cannot see the cluster.
+
 ## Node pools (town cluster)
 
 The town cluster has a control plane and two workers, `core` and `sandbox`; the labels, the sandbox taint and which workloads each pool carries are in `deploy/k8s/kind/cluster.yaml`, which `up.sh` renders with the cluster name and gateway port, and the eviction order is in `deploy/k8s/priority-classes.yaml`. A node can read only the Secrets of pods scheduled on it, so sandbox pods, which tolerate the taint, share no node with the control plane's secrets.
