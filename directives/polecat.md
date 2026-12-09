@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-09 gt-f77vi3: the rule 14 spelling bullet states the rule (-ize, -or, single l) and adds the -ise family to its examples, since a list of words always misses one (gt-g976yz was rejected at the gate for "summarised").
 - 2026-12-03 gt-t5ytof: the five om-lessons edits the operator approved 12-03: rule 1 refuses a bad input skipped, defaulted or counted as empty; rule 2 names the test and the line whose removal turns it red, because a seat cannot run the mutation; the Tests section covers a nil or default clock; rule 3 makes a returned parse, read, stat or walk error a refusal branch; rule 14 sends the author to every sentence that cites what the edit changed. Paid for by the cuts listed in the bead, rendered size 11,479 to 11,475 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-vunczd: rule 3 says a YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic; paid for by cutting rule 3's guard-mutation rejection tail and the example beads in rules 16 and 17, rendered size 12,303 to 12,288 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-4gny4c: rules 15 and 16 shrink to the bead's wording; rule 15's om flags bullet goes and rule 16 keeps its. Rendered size 12,615 to 12,303 and the ceiling lowered (seventeen rules).
@@ -139,7 +140,7 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 ## 14. Docs and comments say what the code does
 
 Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, find every other sentence in the file and its neighbors that states or cites it (cross-references, "noted under X", summary lines) and make them agree in the same change.
-- Write US spelling in code, comments and strings: the gate's lint fails `cancelled`, `behaviour`, `labelled`.
+- Write US spelling in code, comments and strings (-ize, -or, one l); the gate's lint fails `serialise`.
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
 ## 15. Rework: answer every open finding
