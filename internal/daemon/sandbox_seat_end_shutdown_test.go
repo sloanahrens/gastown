@@ -8,18 +8,18 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 )
 
-// TestSeatEndShutdownSaysSo: a gateway ask the daemon's shutdown cancelled says
+// TestSeatEndShutdownSaysSo: a gateway ask the daemon's shutdown canceled says
 // so in its keep reason, apart from a gateway that cannot be asked; both keep
 // the seat and record the gateway keep (gt-ad1uh5).
 func TestSeatEndShutdownSaysSo(t *testing.T) {
 	t.Parallel()
 	const askErr = "openshell sandbox get: signal: killed"
 	tests := []struct {
-		name      string
-		cancelled bool
-		want      string
+		name     string
+		canceled bool
+		want     string
 	}{
-		{"a cancelled daemon says the gateway was not asked", true,
+		{"a canceled daemon says the gateway was not asked", true,
 			"the daemon is shutting down, so the gateway was not asked: " + askErr},
 		{"a live daemon says the gateway cannot be asked", false,
 			`cannot ask gateway "gw1" whether the sandbox is gone: ` + askErr},
@@ -33,7 +33,7 @@ func TestSeatEndShutdownSaysSo(t *testing.T) {
 			f.seedSandboxBranch()
 			ctx, cancel := context.WithCancel(context.Background())
 			t.Cleanup(cancel)
-			if tt.cancelled {
+			if tt.canceled {
 				cancel()
 			}
 			f.host.d.ctx = ctx

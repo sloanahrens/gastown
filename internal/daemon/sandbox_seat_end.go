@@ -647,7 +647,7 @@ func (h *patrolScanHost) measureSandboxSeatEnd(rig, name string, landing sandbox
 		exists, err := h.sandboxStillExists(seat.gateway, h.sessionName(rig, name))
 		if err != nil {
 			h.recordGatewayNoAnswer(rig, name, landing, false)
-			// A cancelled daemon context cancelled the ask itself: say the
+			// A canceled daemon context canceled the ask itself: say the
 			// gateway was never asked, not that it failed.
 			if h.d.ctxOrBackground().Err() != nil {
 				return sandboxSeatEnd{}, fmt.Sprintf("the daemon is shutting down, so the gateway was not asked: %v", err)
