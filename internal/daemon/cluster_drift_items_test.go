@@ -193,6 +193,60 @@ func TestClusterDriftItemsNothing(t *testing.T) {
 	}
 }
 
+// TestClusterDriftItemsKeyCarriesTheObjectSet: the drift item's key carries the
+// set of differing objects, so a set that grows raises a new item, the same set
+// in any order or in more lines keeps the key, an ack covers only the set it was
+// given for, and a name past the summary's ten changes the key.
+func TestClusterDriftItemsKeyCarriesTheObjectSet(t *testing.T) {
+	t.Parallel()
+	const up, policy = "role/gt-update", "clusterrole/deployer-policy"
+	line := func(name string) string { return name + ": spec.rules fingerprint a1b2 != c3d4" }
+	item := func(t *testing.T, lines ...string) attention.Item {
+		t.Helper()
+		items := clusterDriftItems(clusterDriftResult{Differing: lines}, nil)
+		if len(items) != 1 {
+			t.Fatalf("clusterDriftItems(%q) returned %d items, want 1", lines, len(items))
+		}
+		return items[0]
+	}
+	first := item(t, line(up)).Key
+	second := item(t, line(up), line(policy)).Key
+	if first == second || !strings.HasPrefix(first, attention.RuleClusterDrift+":") || !strings.HasPrefix(second, attention.RuleClusterDrift+":") {
+		t.Errorf("keys %q and %q, want two different keys each starting with %q", first, second, attention.RuleClusterDrift+":")
+	}
+	for _, lines := range [][]string{
+		{line(policy), line(up)},
+		{line(up), line(policy), up + ": spec.verbs fingerprint a1b2 != e5f6"},
+	} {
+		if got := item(t, lines...).Key; got != second {
+			t.Errorf("key for %q = %q, want %q", lines, got, second)
+		}
+	}
+	acked := attention.Acks{Acks: []attention.Ack{{Key: first}}}
+	if !attention.AckedKey(acked, first) || attention.AckedKey(acked, second) || attention.AckedKey(attention.Acks{Acks: []attention.Ack{{Key: second}}}, first) {
+		t.Errorf("acks of %q and %q, want each ack to cover exactly its own set", first, second)
+	}
+	if got := item(t, line(up)).Key; got != first || !attention.AckedKey(acked, got) {
+		t.Errorf("key for the first set again = %q, want %q, which the first ack covers", got, first)
+	}
+	var base []string
+	for i := 0; i < 10; i++ {
+		base = append(base, line(fmt.Sprintf("deployment/object-%02d", i)))
+	}
+	itA := item(t, append(append([]string(nil), base...), line("role/extra-a"))...)
+	itB := item(t, append(append([]string(nil), base...), line("role/extra-b"))...)
+	if itA.Summary != itB.Summary {
+		t.Errorf("summaries %q and %q differ, want the eleventh name past the cap hidden from both", itA.Summary, itB.Summary)
+	}
+	if itA.Key == itB.Key {
+		t.Errorf("keys %q and %q are equal, want a name past the cap to change the key", itA.Key, itB.Key)
+	}
+	unreadable := clusterDriftItems(clusterDriftResult{}, errors.New("kubectl get: forbidden"))
+	if len(unreadable) != 1 || unreadable[0].Key != attention.RuleClusterDriftUnreadable {
+		t.Errorf("unreadable items = %+v, want one with key %q", unreadable, attention.RuleClusterDriftUnreadable)
+	}
+}
+
 // TestClusterDriftItemsRefusesAnAnswerThatNamesNoObject: a line without the
 // command's "<resource>: " shape cannot be read as a difference, so the answer
 // is unreadable rather than a clear (gt-wbt9pn).
