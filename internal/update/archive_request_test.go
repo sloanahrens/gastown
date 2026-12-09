@@ -438,3 +438,88 @@ func TestArchiveWaitRefusesAnUnreadableRequest(t *testing.T) {
 		}
 	})
 }
+
+// Wait reports the context error before its first poll: a canceled context is
+// not answered with a request poll or a result read.
+func TestArchiveWaitCancelledBeforeTheFirstPoll(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled", err)
+		}
+		if len(clock.sleeps) != 0 {
+			t.Errorf("Wait slept %d times after cancellation, want 0", len(clock.sleeps))
+		}
+	})
+}
+
+// A canceled context wins over a result the daemon already wrote: the wait
+// reports the context error, not the result.
+func TestArchiveWaitCancelledWithAResultAvailableReturnsTheContextError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveResultFile, MaintenanceResult{RunID: maintTestRunID, Outcome: "completed"})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled even though a result file exists", err)
+		}
+	})
+}
+
+// A context canceled between two polls is reported by the sleep that follows
+// it, not swallowed into another poll.
+func TestArchiveWaitCancelledDuringASleepReturnsTheContextError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		clock.onSleep = func(int) { cancel() }
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled", err)
+		}
+	})
+}
+
+// The sleep's own error reaches the caller instead of being read as another
+// poll.
+func TestArchiveWaitReturnsASleepError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		sentinel := errors.New("sleep failed")
+		// The sleep advances the clock so a Wait that ignored the error would
+		// reach its timeout and fail, not poll forever.
+		sleep := func(_ context.Context, d time.Duration) error {
+			clock.now = clock.now.Add(d)
+			return sentinel
+		}
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(context.Background(), sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Wait error = %v, want %v", err, sentinel)
+		}
+	})
+}
