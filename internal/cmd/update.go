@@ -57,11 +57,6 @@ const (
 	updateHealthWait = 5 * time.Minute
 	updateHealthPoll = 10 * time.Second
 
-	// updateMaintWait and updateMaintPoll bound the wait for the daemon's
-	// maintenance cycle.
-	updateMaintWait = 30 * time.Minute
-	updateMaintPoll = 15 * time.Second
-
 	// updateRunIDSuffixBytes is how much entropy the run id's suffix carries.
 	updateRunIDSuffixBytes = 4
 
@@ -830,8 +825,6 @@ func updateOptions(req updateRequest, skip, only map[update.StepName]bool) updat
 		},
 		RestartWait: updateRestartWait,
 		RestartPoll: updateRestartPoll,
-		MaintWait:   updateMaintWait,
-		MaintPoll:   updateMaintPoll,
 		HealthWait:  updateHealthWait,
 		HealthPoll:  updateHealthPoll,
 	}
@@ -955,8 +948,8 @@ func updateHeartbeatError(w io.Writer) func(error) {
 }
 
 // realUpdateDeps wires the run's real effects: the state store, the plan and
-// verify probes, the seat probe, the hold, the installer and the daemon
-// request, all under one clock.
+// verify probes, the seat probe, the hold and the installer, all under one
+// clock.
 func realUpdateDeps(townRoot string) (update.Deps, error) {
 	clock := updateClock{}
 	repoRoot, err := installer.SourceCheckout(townRoot)
@@ -978,11 +971,6 @@ func realUpdateDeps(townRoot string) (update.Deps, error) {
 		Seats:     newSeatProbe(realSeatProbeEnv(townRoot)),
 		Hold:      update.NewHold(townRoot, updateFiles{}),
 		Installer: installer,
-		Maint: &update.MaintenanceRequest{
-			Dir:   update.Dir(townRoot),
-			Files: updateMaintFiles{},
-			Clock: clock,
-		},
 		Verify: newVerifyProbes(verifyProbeEnv{
 			// The CI-built values file sits in the rig's repository, which the
 			// town keeps under its gastown directory.
@@ -1383,7 +1371,7 @@ func (updateFiles) WriteFile(path string, data []byte, mode os.FileMode) error {
 func (updateFiles) Remove(path string) error { return os.Remove(path) }
 
 // updateMaintFiles is update.MaintFiles over the real file system: the
-// maintenance request and result files the run writes and reads.
+// archive-now request and result files the command writes and reads.
 type updateMaintFiles struct{}
 
 func (updateMaintFiles) ReadFile(path string) ([]byte, error) { return os.ReadFile(path) }

@@ -710,7 +710,7 @@ func TestUpdateRealDepsBuildsTheTown(t *testing.T) {
 			t.Errorf("Store = %+v, want Dir %q", deps.Store, update.Dir(townRoot))
 		}
 		if deps.Probes == nil || deps.Seats == nil || deps.Hold == nil || deps.Installer == nil ||
-			deps.Maint == nil || deps.Verify == nil || deps.Clock == nil || deps.Sleep == nil || deps.NewRunID == nil {
+			deps.Verify == nil || deps.Clock == nil || deps.Sleep == nil || deps.NewRunID == nil {
 			t.Fatalf("realUpdateDeps() left a nil effect: %+v", deps)
 		}
 		if deps.Log == nil {
