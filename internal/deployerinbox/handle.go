@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/clusterapproval"
@@ -37,6 +38,13 @@ func (e *CredentialError) Error() string {
 // (gt-4lmpxs).
 type Warner interface {
 	Warning() string
+}
+
+// NotUndoneReporter is an optional Steps interface: NotUndone returns the names
+// ("<Kind>/<name>") the rollback of the plan named name left in place, so
+// Handle answers with them rather than a silent rollback (gt-tdvkz4).
+type NotUndoneReporter interface {
+	NotUndone(ctx context.Context, name string) ([]string, error)
 }
 
 // Steps is the deployer's work as Handle sequences it, injected so the
@@ -148,9 +156,36 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 	if err := steps.Rollback(ctx, req.Plan, plan); err != nil {
 		return stepAnswer(answer, detailRollbackFailed, err)
 	}
+	reporter, ok := steps.(NotUndoneReporter)
+	if !ok {
+		answer.Status = StatusRolledBack
+		answer.PlanSHA256 = plan.SHA256
+		answer.Detail = detailNotUndoneUnreported
+		return answer
+	}
+	notUndone, err := reporter.NotUndone(ctx, req.Plan)
+	if err != nil {
+		return answerFailed(answer, detailNotUndoneFailed, err)
+	}
 	answer.Status = StatusRolledBack
 	answer.PlanSHA256 = plan.SHA256
+	answer.Detail = notUndoneDetail(notUndone)
 	return answer
+}
+
+// notUndoneDetail names the objects a rollback left in place. A list too long
+// for MaxDetailBytes stops at the last name that fits and counts the rest, so
+// WriteAnswer never refuses the answer (gt-tdvkz4).
+func notUndoneDetail(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	const prefix = "rolled back; not undone, restore by hand: "
+	detail := prefix + strings.Join(names, ", ")
+	for k := len(names) - 1; len(detail) > MaxDetailBytes; k-- {
+		detail = prefix + strings.Join(names[:k], ", ") + fmt.Sprintf(" and %d more", len(names)-k)
+	}
+	return detail
 }
 
 // verifyApproval plans once, reads the approval record for that plan, and
@@ -195,6 +230,12 @@ const (
 	detailLiveFailed     = "reading the live versions failed"
 	detailApplyFailed    = "the apply failed"
 	detailRollbackFailed = "the rollback failed"
+
+	// detailNotUndoneFailed answers a reporter that failed after the rollback
+	// ran, so the requester looks; the cause stays out of the answer file.
+	// detailNotUndoneUnreported answers a runner that cannot say what it left.
+	detailNotUndoneFailed     = "reading what the rollback left failed"
+	detailNotUndoneUnreported = "rolled back; objects not undone are not reported by this runner"
 )
 
 // answerFailed records that a step errored and nothing further ran (gt-8ghj5q).

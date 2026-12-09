@@ -882,6 +882,97 @@ func TestDeployerInboxRollbackNotAuto(t *testing.T) {
 	}
 }
 
+// notUndoneSteps is fakeSteps that also reports what its rollback left in
+// place, recording the plan name Handle asks about.
+type notUndoneSteps struct {
+	*fakeSteps
+	notUndone    []string
+	notUndoneErr error
+	lastPlan     string
+}
+
+func (s *notUndoneSteps) NotUndone(_ context.Context, name string) ([]string, error) {
+	s.lastPlan = name
+	return s.notUndone, s.notUndoneErr
+}
+
+// TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo: a rollback answer names
+// what the reporter left in place, cuts a list over MaxDetailBytes, fails with
+// fixed text when the reporter fails, and flags a runner that cannot report.
+func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
+	t.Parallel()
+
+	plan := handlePlan()
+	ready := func() *fakeSteps {
+		return &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan)}
+	}
+	// Ten 1000-byte names: at MaxDetailBytes 4096 the detail keeps the first four and ends " and 6 more".
+	longNames := make([]string, 10)
+	for i := range longNames {
+		longNames[i] = "ClusterRole/" + fmt.Sprintf("%03d", i) + strings.Repeat("x", 985)
+	}
+	const (
+		prefix  = "rolled back; not undone, restore by hand: "
+		failed  = "reading what the rollback left failed"
+		missing = "rolled back; objects not undone are not reported by this runner"
+	)
+	reporterErr := errors.New("read the rollback ledger: token=" + handleToken)
+	reporting := func(names []string, err error) *notUndoneSteps {
+		return &notUndoneSteps{fakeSteps: ready(), notUndone: names, notUndoneErr: err}
+	}
+	cut := func(t *testing.T, answer deployerinbox.Answer) {
+		t.Helper()
+		if want := prefix + strings.Join(longNames[:4], ", ") + " and 6 more"; answer.Detail != want {
+			t.Errorf("detail = %q, want the first four names and \" and 6 more\"", answer.Detail)
+		}
+		if len(answer.Detail) > deployerinbox.MaxDetailBytes {
+			t.Errorf("detail is %d bytes, want at most %d", len(answer.Detail), deployerinbox.MaxDetailBytes)
+		}
+		if err := deployerinbox.WriteAnswer(newMemFS(), "/state/answers", answer); err != nil {
+			t.Errorf("WriteAnswer = %v, want the cut detail to publish", err)
+		}
+	}
+	cases := []struct {
+		name                 string
+		steps                deployerinbox.Steps
+		status, detail, hash string
+		err                  error
+		check                func(*testing.T, deployerinbox.Answer)
+	}{
+		{"one name", reporting([]string{"ClusterRole/deployer-policy"}, nil), deployerinbox.StatusRolledBack, prefix + "ClusterRole/deployer-policy", plan.SHA256, nil, nil},
+		{"no names", reporting(nil, nil), deployerinbox.StatusRolledBack, "", plan.SHA256, nil, nil},
+		{"a list over the limit", reporting(longNames, nil), deployerinbox.StatusRolledBack, "", plan.SHA256, nil, cut},
+		{"a reporter error", reporting(nil, reporterErr), deployerinbox.StatusFailed, failed, "", reporterErr, nil},
+		{"a steps without the reporter", ready(), deployerinbox.StatusRolledBack, missing, plan.SHA256, nil, nil},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := deployerinbox.Request{ID: handleRequestID, Kind: deployerinbox.KindRollback, Plan: "p"}
+			answer := deployerinbox.Handle(context.Background(), tc.steps, req, handleNow)
+			if answer.ID != req.ID || !answer.At.Equal(handleNow) || answer.Status != tc.status || answer.PlanSHA256 != tc.hash {
+				t.Errorf("answer = %q %q at %s, want %q %q at %s", answer.ID, answer.Status, answer.At, req.ID, tc.status, handleNow)
+			}
+			if tc.check != nil {
+				tc.check(t, answer)
+			} else if answer.Detail != tc.detail {
+				t.Errorf("detail = %q, want %q", answer.Detail, tc.detail)
+			}
+			if tc.err != nil {
+				if !errors.Is(answer.Err, tc.err) || strings.Contains(answer.Detail, tc.err.Error()) {
+					t.Errorf("Err = %v, want the reporter's error outside the detail %q", answer.Err, answer.Detail)
+				}
+			} else if answer.Err != nil {
+				t.Errorf("Err = %v, want none", answer.Err)
+			}
+			if reporter, ok := tc.steps.(*notUndoneSteps); ok && reporter.lastPlan != req.Plan {
+				t.Errorf("NotUndone asked about %q, want %q after the rollback", reporter.lastPlan, req.Plan)
+			}
+		})
+	}
+}
+
 // TestDeployerInboxRollbackFails: a failed step answers failed with fixed text, never its own error, and no step runs after it.
 func TestDeployerInboxRollbackFails(t *testing.T) {
 	t.Parallel()
