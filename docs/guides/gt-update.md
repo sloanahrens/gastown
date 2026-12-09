@@ -27,7 +27,7 @@ plan.
 | Step | What it does | When it skips |
 |------|--------------|---------------|
 | drain | Takes the dispatch hold if no hold exists, then waits up to 30 minutes for working polecats to finish. A working seat silent for 5 minutes counts as drained; no seat is ever stopped. | No install is planned; or the daemon runs as a pod, which drains itself on stop. |
-| maintenance | Nothing: `gt update` starts no maintenance cycle. The daemon's reconciler runs the nightly maintenance; a pod ran its own before the roll. | Never. |
+| maintenance | Nothing: `gt update` starts no maintenance cycle. The daemon's reconciler runs the nightly maintenance; a pod ran its own before the roll. | Always. |
 | install | Builds and installs the target build and publishes its sandbox image. | The installed build is main and its image is published. |
 | restart | Waits up to 15 minutes for the daemon to report the new build. | No install is planned. |
 | verify | Checks the installed gt, the running daemon and the image label against the target build, and that the town health line reads green. | No install is planned, or the restart timed out. |

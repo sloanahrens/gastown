@@ -58,7 +58,7 @@ type updateProbeEnv struct {
 
 // newUpdateProbes returns the plan's probes over env, filling each nil seam
 // with the real one. It never fetches and never writes.
-func newUpdateProbes(env updateProbeEnv) update.Probes {
+func newUpdateProbes(env updateProbeEnv) *updateProbes {
 	if env.Run == nil {
 		env.Run = update.ExecRun
 	}
