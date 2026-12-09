@@ -26,8 +26,10 @@ type gated struct {
 	cand      *CandidateResult
 }
 
-// gateCar runs the candidate gate for a car whose om review passed, and
-// refuses the landing when the gate is red or reaches no verdict.
+// gateCar runs the candidate gate for a car whose om review passed. A red gate
+// refuses the landing unless the pin copy (tryPinCopy) lands a pin commit that
+// the second gate on it passes; a gate that reaches no verdict refuses too
+// (dv-2t4cs, option A2).
 func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error) {
 	w, wt, dir, merged, base, issue := c.w, c.wt, c.dir, c.merged, c.base, c.issue
 	// om passed, so the candidate is pushed and its CI waited on. A red gate
@@ -77,9 +79,57 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 	stageLine += r.reusedSuffix
 	l.logf("%s: %s", w.BeadID, stageLine)
 	if !gateRes.Passed {
+		commit, refusal := l.tryPinCopy(c, *candRes)
+		pinLine := ""
+		if commit != "" {
+			// A pin commit is the new merged commit: the gate runs once more on
+			// it, and that one run alone decides the landing (dv-2t4cs, option
+			// A2). w2 clears PendingGate so the second run reads its own status,
+			// not a previous attempt's.
+			l.stage(w, StageCI)
+			w2 := w
+			w2.PendingGate = ""
+			gctx, gdone := l.Slow.watch(ctx, l, w2, dir, StageCI)
+			run, second, err := l.candidateGate(gctx, c.wt, c.dir, w2, commit)
+			gdone()
+			if err != nil {
+				l.discardCandidate(ctx, w, &run)
+				return gated{}, err
+			}
+			if !second.Passed {
+				gateRes, candRes = second, &run
+				pinLine = fmt.Sprintf("pin copy applied (%s to %s) and the second gate still failed", shortSHA(c.merged), shortSHA(commit))
+			} else {
+				// The second run pushed the same branch as the first, so
+				// discarding its result cleans up both. c.merged moves only once
+				// the patch-id read lands: a failed landing keeps the commit the
+				// first gate judged.
+				patchID, err := c.wt.PatchID(c.base, commit)
+				if err != nil {
+					l.discardCandidate(ctx, w, &run)
+					return gated{}, &InfraError{Stage: "patch-id", Err: err}
+				}
+				c.merged = commit
+				c.patchID = patchID
+				l.logf("%s: %s", w.BeadID, stageTimes(second, r.omTime, r.omRetried)+r.reusedSuffix)
+				if err := l.Beads.AppendNotes(w.BeadID, "pin copy: the gate's pin-check digests were copied into the pin by commit "+shortSHA(commit)); err != nil {
+					l.logf("%s: could not append the pin copy note (%v)", w.BeadID, err)
+				}
+				return gated{res: second, ciContext: ciGateContext(second), cand: &run}, nil
+			}
+		}
 		reason, tail := "gate failed on the merged tree: "+gateRes.Summary(), gateRes.FailureTail()
 		if len(gateRes.Steps) > 0 {
 			reason = fmt.Sprintf("the candidate gate %s failed on the merged tree", gateRes.Steps[0].Command)
+		}
+		switch {
+		case pinLine != "":
+			tail += "\n" + pinLine
+		case refusal != "":
+			if tail != "" {
+				tail += "\n"
+			}
+			tail += refusal
 		}
 		l.discardCandidate(ctx, w, candRes)
 		// The refusal carries the verdict it followed, though that verdict
