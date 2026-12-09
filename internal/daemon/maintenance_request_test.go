@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/reconcile"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -86,6 +88,39 @@ func requestedTick(t *testing.T, d *Daemon) {
 	t.Helper()
 	writeRequestFile(t, d, fmt.Sprintf("run-test-%d", requestTickSeq.Add(1)), d.maintenance().now())
 	d.runScheduledMaintenance()
+}
+
+// dueCycleTick runs the production tick and then starts the maintenance cycle
+// the way the reconciler does (gt-auuivw). The tick has no request file, so the
+// stale-gc check, the squash check and its other per-tick work run exactly as
+// production runs them; the cycle is started by reconcilerStartCycle, which
+// lists the databases and dispatches it. The observation it starts for is one
+// overdue archive duty: no backup night on disk settles that duty, so a test
+// that seeds tonight's backup still starts its cycle. The reconciler patrol is
+// made live by setting only Enabled and Shadow on d.patrolConfig's reconciler
+// block, leaving the test's other settings in place. The duty record the
+// reconciler pass writes before starting is recorded here, holding this one
+// archive observation and nothing else, since reconcilerStartable refuses a
+// duty the record does not hold.
+func dueCycleTick(t *testing.T, d *Daemon) {
+	t.Helper()
+	d.runScheduledMaintenance()
+
+	if d.patrolConfig == nil || d.patrolConfig.Patrols == nil {
+		t.Fatal("dueCycleTick needs a patrol config with patrols; none was set")
+	}
+	live := false
+	if d.patrolConfig.Patrols.Reconciler == nil {
+		d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{}
+	}
+	d.patrolConfig.Patrols.Reconciler.Enabled = true
+	d.patrolConfig.Patrols.Reconciler.Shadow = &live
+	now := d.maintenance().now()
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyArchive, Verdict: reconcile.VerdictOverdue}}
+	if err := WriteDutyState(d.config.TownRoot, now, obs, nil); err != nil {
+		t.Fatalf("record the archive duty the reconciler starts from: %v", err)
+	}
+	d.reconcilerStartCycle(now, obs)
 }
 
 // blockResultPath puts a directory where the result belongs, so the answer's

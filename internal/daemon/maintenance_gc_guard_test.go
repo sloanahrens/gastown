@@ -348,7 +348,7 @@ func TestScheduledMaintenanceGCUsesDiscoveryNotCompactorList(t *testing.T) {
 	// The compactor list names only hq; discovery finds both.
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 	if strings.Join(f.gcCalls, ",") != "gt,hq" {
 		t.Errorf("gc calls = %v, want gt,hq from discovery, largest first", f.gcCalls)
 	}

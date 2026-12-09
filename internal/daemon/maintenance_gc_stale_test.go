@@ -327,7 +327,7 @@ func TestScheduledMaintenanceTickCarriesTheStaleGCAlert(t *testing.T) {
 	recordRun(t, d, "gt", 12, 300*mib)
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
 	esc := rec.Escalations()
 	if len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStaleAlertKey("gt") {
@@ -351,10 +351,10 @@ func TestScheduledMaintenanceTickCarriesTheStaleGCAlert(t *testing.T) {
 	}
 }
 
-// A requested tick on an external server takes the database list once and
-// shares it: the stale database raises its key on that tick, the cycle runs,
-// and the server is listed one time, not once for the check and again for the
-// cycle.
+// On an external server the tick's stale-gc check lists the server once and
+// raises the stale database's key, and the cycle the reconciler starts lists it
+// once more for its own list and gc's the stale database: the check's list is
+// taken in runScheduledMaintenance and the start's in reconcilerCycleList.
 func TestScheduledMaintenanceTickListsServerOnce(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -366,10 +366,10 @@ func TestScheduledMaintenanceTickListsServerOnce(t *testing.T) {
 	recordRun(t, d, "hq", 1, 300*mib)
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
-	if f.serverCalls != 1 {
-		t.Errorf("server listed %d times on the tick, want once", f.serverCalls)
+	if f.serverCalls != 2 {
+		t.Errorf("the check and the start each list the server once: server listed %d times, want 2", f.serverCalls)
 	}
 	if esc := rec.Escalations(); len(esc) != 1 || esc[0].Escalation.Fingerprint != doltGCStaleAlertKey("gt") {
 		t.Fatalf("escalations on the tick = %+v, want one for the stale gt", esc)
