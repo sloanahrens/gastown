@@ -665,6 +665,11 @@ const (
 	UpdateWindowKey      = "patrols.update.window"
 	UpdateMinIntervalKey = "patrols.update.min_interval"
 	UpdateMaxRuntimeKey  = "patrols.update.max_runtime"
+
+	// MaintenanceWindowKey is the scheduled maintenance block's retired window
+	// key: it still loads, and the load warns that it is ignored
+	// (warnMaintenanceWindow).
+	MaintenanceWindowKey = "patrols.scheduled_maintenance.window"
 )
 
 // The update block's defaults and bounds.
@@ -1142,9 +1147,8 @@ type ScheduledMaintenanceConfig struct {
 	// Enabled controls whether scheduled maintenance runs.
 	Enabled bool `json:"enabled"`
 
-	// Window no longer starts the cycle (the reconciler does). It is still read:
-	// a requested cycle's deferral is counted against the window's end. 24-hour
-	// HH:MM local time (gt-e17res).
+	// Window is retired: no window is read. The key still loads, and the load
+	// warns that it is ignored (warnMaintenanceWindow).
 	Window string `json:"window,omitempty"`
 
 	// ArchiveDir is where the history archive writes each database's new

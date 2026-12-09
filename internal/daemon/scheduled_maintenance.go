@@ -156,10 +156,10 @@ func (d *Daemon) runScheduledMaintenance() {
 	d.checkStaleMaintenanceGC(now, list)
 
 	// The daily squash check rides every tick too, and keeps its own daily
-	// gate: it reads the backup and Dolt numbers and is not tied to the window
-	// or to the quiet-window guard, because a reading taken only in a quiet
-	// instant would almost never be taken (gt-y6ovz). The block it is built
-	// from decides whether any of it runs (maintenance_squash.go).
+	// gate: it reads the backup and Dolt numbers and is not tied to the
+	// quiet-window guard, because a reading taken only in a quiet instant would
+	// almost never be taken (gt-y6ovz). The block it is built from decides
+	// whether any of it runs (maintenance_squash.go).
 	d.triggerSquashCheck()
 
 	// An archive-now request runs the history archive pass and nothing else,

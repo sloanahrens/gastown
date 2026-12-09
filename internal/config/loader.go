@@ -620,10 +620,11 @@ func LoadDaemonPatrolConfig(path string) (*DaemonPatrolConfig, error) {
 }
 
 // loadDaemonPatrolConfig is LoadDaemonPatrolConfig with the warnings it emits
-// on a bad overrun guard or story points value, and on the retired update
-// window, written to warn. The daemon's own reader (ReadPatrolConfig) goes
-// through here, so a typo in a duration or line-count setting is reported each
-// time the config is read rather than silently replaced by the default.
+// on a bad overrun guard or story points value, and on the retired update and
+// maintenance windows, written to warn. The daemon's own reader
+// (ReadPatrolConfig) goes through here, so a typo in a duration or line-count
+// setting is reported each time the config is read rather than silently
+// replaced by the default.
 func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, error) {
 	data, label, err := readConfigFile(path)
 	if err != nil {
@@ -643,6 +644,7 @@ func loadDaemonPatrolConfig(path string, warn io.Writer) (*DaemonPatrolConfig, e
 	warnBadSplitAddedLines(warn, &config)
 	warnBadStoryPointsLintBudgetMaxLines(warn, &config)
 	warnUpdateWindow(warn, &config)
+	warnMaintenanceWindow(warn, &config)
 	if err := validateDaemonPatrolConfigIdentity(&config); err != nil {
 		return nil, err
 	}
@@ -796,6 +798,15 @@ func warnBadStoryPointsLintBudgetMaxLines(warn io.Writer, c *DaemonPatrolConfig)
 func warnUpdateWindow(warn io.Writer, c *DaemonPatrolConfig) {
 	if c.Patrols != nil && c.Patrols.Update != nil && c.Patrols.Update.Window != "" {
 		fmt.Fprintf(warn, "warning: %s is deprecated and ignored: the update job has no window; remove the key\n", UpdateWindowKey)
+	}
+}
+
+// warnMaintenanceWindow says on warn that
+// patrols.scheduled_maintenance.window is deprecated and ignored. The value
+// stays as written, so a save does not erase it.
+func warnMaintenanceWindow(warn io.Writer, c *DaemonPatrolConfig) {
+	if c.Patrols != nil && c.Patrols.ScheduledMaintenance != nil && c.Patrols.ScheduledMaintenance.Window != "" {
+		fmt.Fprintf(warn, "warning: %s is deprecated and ignored: the reconciler starts the maintenance cycle when a duty is due; remove the key\n", MaintenanceWindowKey)
 	}
 }
 
