@@ -27,8 +27,9 @@ type rollMaintenanceRecord struct {
 }
 
 // maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
-// logs the outcome, keeps it for the attention item (gt-b3dag7), and lets the roll
-// launch on every outcome. ctx is the daemon's, which New sets before Run starts.
+// logs the outcome, records it for the attention item (gt-b3dag7), keeps it in memory
+// until this daemon exits so a failed record write still raises the item, and lets the
+// roll launch on every outcome. ctx is the daemon's, which New sets before Run starts.
 func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
 	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)

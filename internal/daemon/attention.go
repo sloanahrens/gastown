@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -28,6 +29,7 @@ import (
 	"github.com/steveyegge/gastown/internal/slot"
 	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/townhealth"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // The attention queue's thresholds (gt-vsct7.2). They are compiled in, not
@@ -984,7 +986,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// the collector, and a host daemon's nil raises nothing (gt-autq32,
 		// gt-xz1bwr).
 		{kind: attention.KindStaleWrapper, collect: s.collectStaleWrapper},
-		// The maintenance outcome the pre-roll step last kept (gt-b3dag7).
+		// The maintenance outcome the pre-roll step recorded; a record older
+		// than updateMaintenanceItemMaxAge raises nothing (gt-b3dag7,
+		// gt-3y4ete).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
 		// One item per parked reconciler duty, the alert its failed cycle
 		// raises until the overseer acknowledges it (gt-uk2n37).
@@ -1027,18 +1031,52 @@ func (s *attentionSources) collectGateRunLog(context.Context) ([]attention.Item,
 	}}, nil
 }
 
+// updateMaintenanceItemMaxAge is how long a recorded maintenance outcome raises
+// the pre-roll item. An older record raises nothing, so one deferral does not
+// stand forever (gt-3y4ete).
+const updateMaintenanceItemMaxAge = 24 * time.Hour
+
 // collectUpdateMaintenance raises the item for the maintenance outcome the
-// pre-roll step last kept, and nothing before it ran or when the outcome is
-// done. A sources value without a daemon raises nothing (gt-b3dag7).
+// pre-roll step recorded, and nothing when the outcome is done or none ran.
+// The outcome this daemon ran is read from memory first, so a failed record
+// write still raises it and a stale record on disk is never raised in its
+// place. A daemon holding no such outcome (the daemon the roll started) reads
+// roll-maintenance.json instead: a missing record is nothing to raise, an
+// unreadable or unparseable one returns the error so the queue keeps its
+// previous item instead of reading it as nothing wrong, and a record older
+// than updateMaintenanceItemMaxAge raises nothing, so one deferral does not
+// stand forever. A sources value without a daemon raises nothing (gt-b3dag7,
+// gt-3y4ete).
 func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
 	}
-	out, kept := s.d.lastRollMaintenance()
-	if !kept {
+	if out, kept := s.d.lastRollMaintenance(); kept {
+		item, ok := attention.UpdateMaintenanceItem(out.Outcome)
+		if !ok {
+			return nil, nil
+		}
+		return []attention.Item{item}, nil
+	}
+	path := filepath.Join(update.Dir(s.d.config.TownRoot), rollMaintenanceFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	item, ok := attention.UpdateMaintenanceItem(out.Outcome)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", rollMaintenanceFile, err)
+	}
+	var rec rollMaintenanceRecord
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", rollMaintenanceFile, err)
+	}
+	if rec.Outcome == "" || rec.Outcome == update.MaintenanceDone {
+		return nil, nil
+	}
+	if s.d.clk().Now().Sub(rec.At) > updateMaintenanceItemMaxAge {
+		return nil, nil
+	}
+	item, ok := attention.UpdateMaintenanceItem(rec.Outcome)
 	if !ok {
 		return nil, nil
 	}

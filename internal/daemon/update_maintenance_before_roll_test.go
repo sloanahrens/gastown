@@ -13,6 +13,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/update"
@@ -132,12 +133,12 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 			}
 			r.d.triggerUpdate()
 
-			outcome, ok := r.d.lastRollMaintenance()
-			if !ok || outcome.Outcome != tt.want {
-				t.Errorf("kept outcome = %q (set %v), want %q", outcome.Outcome, ok, tt.want)
+			rec, _ := readRollMaintenance(t, r.d.config.TownRoot)
+			if rec.Outcome != tt.want {
+				t.Errorf("recorded outcome = %q, want %q", rec.Outcome, tt.want)
 			}
-			if tt.wantDetail != "" && !strings.Contains(outcome.Detail, tt.wantDetail) {
-				t.Errorf("kept outcome detail = %q, want it to contain %q", outcome.Detail, tt.wantDetail)
+			if tt.wantDetail != "" && !strings.Contains(rec.Detail, tt.wantDetail) {
+				t.Errorf("recorded outcome detail = %q, want it to contain %q", rec.Detail, tt.wantDetail)
 			}
 			if logs := r.logs.String(); !strings.Contains(logs, "update: maintenance before the roll: "+tt.want) {
 				t.Errorf("log does not hold the %q outcome line:\n%s", tt.want, logs)
@@ -225,6 +226,64 @@ func TestMaintenanceBeforeRollWriteFailureIsLogged(t *testing.T) {
 	if out.Outcome != update.MaintenanceDone || !strings.Contains(r.logs.String(), "update: maintenance outcome not recorded: ") {
 		t.Errorf("outcome %q, log:\n%s", out.Outcome, r.logs.String())
 	}
+}
+
+// TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem: when the record
+// cannot be written, the outcome this daemon ran is kept in memory and the
+// attention collector raises it; a stale record on disk is not raised in its
+// place (gt-3y4ete).
+func TestMaintenanceBeforeRollWriteFailureStillRaisesTheItem(t *testing.T) {
+	t.Parallel()
+	unreadable := func() (string, error) { return "", errors.New("unreadable") }
+	collect := func(t *testing.T, r *maintenanceRollRig) ([]attention.Item, error) {
+		t.Helper()
+		return collectorFor(t, &attentionSources{d: r.d}, attention.KindUpdateMaintenance).collect(context.Background())
+	}
+	t.Run("the update directory is a file", func(t *testing.T) {
+		t.Parallel()
+		r := newMaintenanceRollRig(t)
+		r.d.maint.backupRoot = unreadable
+		if err := errors.Join(os.MkdirAll(filepath.Dir(update.Dir(r.d.config.TownRoot)), 0o755), os.WriteFile(update.Dir(r.d.config.TownRoot), nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+		if out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound); out.Outcome != update.MaintenanceFailed {
+			t.Fatalf("outcome = %q, want %q", out.Outcome, update.MaintenanceFailed)
+		}
+		items, err := collect(t, r)
+		if err != nil || len(items) != 1 || items[0].Key != "update-maintenance:"+update.MaintenanceFailed {
+			t.Fatalf("collect = %+v, %v; want the failed item kept in memory", items, err)
+		}
+		r.d.rollMaintMu.Lock()
+		r.d.rollMaint, r.d.rollMaintSet = update.MaintenanceOutcome{Outcome: update.MaintenanceDone}, true
+		r.d.rollMaintMu.Unlock()
+		if items, err := collect(t, r); err != nil || len(items) != 0 {
+			t.Fatalf("collect on a done outcome in memory = %+v, %v; want no items and no error", items, err)
+		}
+	})
+	t.Run("a stale record is not raised in its place", func(t *testing.T) {
+		t.Parallel()
+		r := newMaintenanceRollRig(t)
+		root := r.d.config.TownRoot
+		writeUpdateMaintenanceRecord(t, root, rollMaintenanceRecord{Outcome: update.MaintenanceDeferred, Detail: "stale", At: r.d.clk().Now()})
+		dir := update.Dir(root)
+		//testpolicy:allow no-exec-files — the target is the fixture directory: a read-only dir needs its search bit
+		if err := os.Chmod(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		//testpolicy:allow no-exec-files — the target is the fixture directory: restores its write bit for t.TempDir cleanup
+		t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+		r.d.maint.backupRoot = unreadable
+		if out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound); out.Outcome != update.MaintenanceFailed {
+			t.Fatalf("outcome = %q, want %q", out.Outcome, update.MaintenanceFailed)
+		}
+		if !strings.Contains(r.logs.String(), "update: maintenance outcome not recorded: ") {
+			t.Fatalf("log does not hold the failed record write:\n%s", r.logs.String())
+		}
+		items, err := collect(t, r)
+		if err != nil || len(items) != 1 || items[0].Key != "update-maintenance:"+update.MaintenanceFailed {
+			t.Fatalf("collect = %+v, %v; want the in-memory failed item, not the stale deferred record", items, err)
+		}
+	})
 }
 
 // TestMaintenanceBeforeRollOverwritesTheRecord: a second run replaces the first run's record whole.
