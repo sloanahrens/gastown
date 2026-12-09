@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/steveyegge/gastown/internal/testutil"
 )
 
 // The deployer credentials' cluster access is written down in
@@ -186,6 +188,24 @@ type deployerRBACDoc struct {
 	} `yaml:"subjects"`
 }
 
+// parseDeployerRBAC decodes the objects of one manifest file; a file that is not
+// valid YAML is an error.
+func parseDeployerRBAC(raw []byte) ([]deployerRBACDoc, error) {
+	dec := yaml.NewDecoder(bytes.NewReader(raw))
+	var docs []deployerRBACDoc
+	var err error
+	for !errors.Is(err, io.EOF) {
+		var doc deployerRBACDoc
+		if err = dec.Decode(&doc); err != nil && !errors.Is(err, io.EOF) {
+			return nil, err
+		}
+		if doc.Kind != "" {
+			docs = append(docs, doc)
+		}
+	}
+	return docs, nil
+}
+
 // loadDeployerRBAC parses every document of the manifest. A file that is not
 // valid YAML fails here, and so does an empty one, which would otherwise pass
 // every check for the wrong reason.
@@ -195,20 +215,9 @@ func loadDeployerRBAC(t *testing.T) []deployerRBACDoc {
 	if err != nil {
 		t.Fatalf("reading %s: %v", deployerRBACManifest, err)
 	}
-	dec := yaml.NewDecoder(bytes.NewReader(raw))
-	var docs []deployerRBACDoc
-	for {
-		var doc deployerRBACDoc
-		err := dec.Decode(&doc)
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			t.Fatalf("%s is not valid YAML: %v", deployerRBACManifest, err)
-		}
-		if doc.Kind != "" {
-			docs = append(docs, doc)
-		}
+	docs, err := parseDeployerRBAC(raw)
+	if err != nil {
+		t.Fatalf("%s is not valid YAML: %v", deployerRBACManifest, err)
 	}
 	if len(docs) == 0 {
 		t.Fatalf("%s holds no objects, so the checks would pass for the wrong reason", deployerRBACManifest)
@@ -973,4 +982,148 @@ func TestDeployerRBACSubjects(t *testing.T) {
 			}
 		}
 	})
+}
+
+// deployerDaemonRenderedRoles is the one list name no deploy/k8s file defines:
+// the daemon render's Role (SecretNamesRole), bound to gt-deployers by the render.
+var deployerDaemonRenderedRoles = []string{"deployer-secret-names"}
+
+// deployerBindLists returns the bind and escalate resourceNames of docs, keyed by
+// the resource each rule names: "roles" and "clusterroles".
+func deployerBindLists(docs []deployerRBACDoc) map[string]map[string]bool {
+	lists := map[string]map[string]bool{"roles": {}, "clusterroles": {}}
+	for _, d := range docs {
+		for _, r := range d.Rules {
+			if !slices.Contains(r.Verbs, "escalate") && !slices.Contains(r.Verbs, "bind") {
+				continue
+			}
+			for _, res := range r.Resources {
+				for _, name := range r.ResourceNames {
+					if lists[res] != nil {
+						lists[res][name] = true
+					}
+				}
+			}
+		}
+	}
+	return lists
+}
+
+// deployerBindProblems holds the bind and escalate resourceNames in docs to the
+// Roles and ClusterRoles the named files define under dir.
+func deployerBindProblems(dir string, files []string, docs []deployerRBACDoc) []string {
+	lists := deployerBindLists(docs)
+	kinds := map[string]string{"Role": "roles", "ClusterRole": "clusterroles"}
+	defined := map[string]map[string]bool{"roles": {}, "clusterroles": {}}
+	var problems []string
+	for _, file := range files {
+		raw, err := os.ReadFile(filepath.Join(dir, file))
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s cannot be read: %v", file, err))
+			continue
+		}
+		objs, err := parseDeployerRBAC(raw)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("%s is not valid YAML: %v", file, err))
+			continue
+		}
+		for _, o := range objs {
+			res, ok := kinds[o.Kind]
+			if !ok {
+				continue
+			}
+			defined[res][o.Metadata.Name] = true
+			if !lists[res][o.Metadata.Name] {
+				problems = append(problems, fmt.Sprintf("%s defines %s %q, which no bind or escalate list names", file, o.Kind, o.Metadata.Name))
+			}
+		}
+	}
+	for _, res := range []string{"roles", "clusterroles"} {
+		for _, name := range slices.Sorted(maps.Keys(lists[res])) {
+			if !defined[res][name] && !slices.Contains(deployerDaemonRenderedRoles, name) {
+				problems = append(problems, fmt.Sprintf("%s lists %q for %s, which no file defines", deployerRBACManifest, name, res))
+			}
+		}
+	}
+	for _, name := range deployerDaemonRenderedRoles {
+		if !lists["roles"][name] && !lists["clusterroles"][name] {
+			problems = append(problems, fmt.Sprintf("deployerDaemonRenderedRoles names %q, which no list carries", name))
+		}
+	}
+	return problems
+}
+
+// TestDeployerPolicyBindsEveryRole holds deployer-policy's bind and escalate
+// resourceNames to the Roles and ClusterRoles of the files the deployer applies,
+// so a role added under deploy/k8s joins the lists in the same change (gt-924m6x).
+// want holds a substring each problem must contain, in order.
+func TestDeployerPolicyBindsEveryRole(t *testing.T) {
+	t.Parallel()
+	docs := loadDeployerRBAC(t)
+	lists := deployerBindLists(docs)
+	var base strings.Builder
+	for kind, res := range map[string]string{"Role": "roles", "ClusterRole": "clusterroles"} {
+		for _, name := range slices.Sorted(maps.Keys(lists[res])) {
+			if !slices.Contains(deployerDaemonRenderedRoles, name) {
+				fmt.Fprintf(&base, "---\nkind: %s\nmetadata: {name: %s}\n", kind, name)
+			}
+		}
+	}
+	rolesEscalate := deployerEscalateRule(t, docs, deployerPolicyRole, "roles")
+	clusterrolesEscalate := deployerEscalateRule(t, docs, deployerPolicyRole, "clusterroles")
+	tests := []struct {
+		name       string
+		repo       bool              // the files of staticFileNames, in the package directory
+		files      map[string]string // fixture files beside bind-fixture.yaml
+		unreadable []string          // names the helper reads that no fixture writes
+		edit       func([]deployerRBACDoc) []deployerRBACDoc
+		want       []string
+	}{
+		{name: "the repo's own set", repo: true},
+		{name: "a list carrying deployer-secret-names with no file"},
+		{name: "a Role the lists do not name", files: map[string]string{"extra.yaml": "kind: Role\nmetadata: {name: gt-extra}\n"}, want: []string{`extra.yaml defines Role "gt-extra"`}},
+		{name: "a ClusterRole the lists do not name", files: map[string]string{"extra.yaml": "kind: ClusterRole\nmetadata: {name: gt-extra}\n"}, want: []string{`extra.yaml defines ClusterRole "gt-extra"`}},
+		{name: "a list name no file defines", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			return editDeployerRole(docs, deployerPolicyRole, func(d *deployerRBACDoc) {
+				d.Rules[clusterrolesEscalate-1].ResourceNames = append(d.Rules[clusterrolesEscalate-1].ResourceNames, "gt-ghost")
+			})
+		}, want: []string{`lists "gt-ghost" for clusterroles`}},
+		{name: "an allowance name no list carries", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			return editDeployerRole(docs, deployerPolicyRole, func(d *deployerRBACDoc) {
+				d.Rules[rolesEscalate-1].ResourceNames = slices.DeleteFunc(d.Rules[rolesEscalate-1].ResourceNames, func(n string) bool { return n == "deployer-secret-names" })
+			})
+		}, want: []string{`deployerDaemonRenderedRoles names "deployer-secret-names"`}},
+		{name: "a fixture file that is not YAML", files: map[string]string{"broken.yaml": "kind: [\n"}, want: []string{"broken.yaml is not valid YAML"}},
+		{name: "a fixture file that cannot be read", unreadable: []string{"missing.yaml"}, want: []string{"missing.yaml cannot be read"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rowDocs := docs
+			if tc.edit != nil {
+				rowDocs = tc.edit(cloneDeployerDocs(docs))
+			}
+			dir, files := ".", staticFileNames
+			if !tc.repo {
+				dir = testutil.PrivateTempDir(t)
+				contents := map[string]string{"bind-fixture.yaml": base.String()}
+				maps.Copy(contents, tc.files)
+				for name, body := range contents {
+					if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				files = slices.Sorted(maps.Keys(contents))
+			}
+			got := deployerBindProblems(dir, slices.Concat(files, tc.unreadable), rowDocs)
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d problems %q, want %d", len(got), got, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(got[i], w) {
+					t.Errorf("problem %d is %q, want one containing %q", i, got[i], w)
+				}
+			}
+		})
+	}
 }
