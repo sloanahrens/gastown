@@ -135,3 +135,33 @@ func TestCollectUpdateMaintenanceSurvivesARestart(t *testing.T) {
 		t.Fatalf("items = %+v, %v; want the failed item from the first daemon's record", items, err)
 	}
 }
+
+// TestCollectUpdateMaintenanceFutureStampIsAnError: a record stamped more than
+// updateMaintenanceFutureSlack ahead of the daemon's clock raises no item and
+// an error naming the file and the stamp (gt-6gsggy).
+func TestCollectUpdateMaintenanceFutureStampIsAnError(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	at := updateMaintenanceNow.Add(2 * time.Minute)
+	writeUpdateMaintenanceRecord(t, root, rollMaintenanceRecord{Outcome: update.MaintenanceFailed, Detail: "because", At: at})
+	items, err := updateMaintenanceCollector(t, root).collect(context.Background())
+	if err == nil || len(items) != 0 {
+		t.Fatalf("collect on a record stamped two minutes ahead = %+v, %v; want no items and the future-stamp error", items, err)
+	}
+	if want := rollMaintenanceFile + " is stamped in the future: " + at.Format(time.RFC3339); err.Error() != want {
+		t.Fatalf("error = %q, want %q", err, want)
+	}
+}
+
+// TestCollectUpdateMaintenanceNearFutureStampCountsAsNow: a record stamped up
+// to updateMaintenanceFutureSlack ahead is judged as stamped now and raises its
+// outcome's item (gt-6gsggy).
+func TestCollectUpdateMaintenanceNearFutureStampCountsAsNow(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeUpdateMaintenanceRecord(t, root, rollMaintenanceRecord{Outcome: update.MaintenanceDeferred, Detail: "because", At: updateMaintenanceNow.Add(time.Minute)})
+	items, err := updateMaintenanceCollector(t, root).collect(context.Background())
+	if err != nil || len(items) != 1 || items[0].Key != "update-maintenance:"+update.MaintenanceDeferred {
+		t.Fatalf("items = %+v, %v; want the deferred item for a record stamped one minute ahead", items, err)
+	}
+}
