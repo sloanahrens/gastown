@@ -74,6 +74,14 @@ func TestTailLine(t *testing.T) {
 		{"a multi-byte line is cut on a rune boundary", "A" + strings.Repeat("€", 100), "A" + strings.Repeat("€", 66)},
 		{"an Authorization header's token is redacted", "Authorization: token " + token, "Authorization: [REDACTED:auth-header]"},
 		{"a credential-named assignment's token is redacted", "FORGEJO_TOKEN=" + token, "FORGEJO_TOKEN=[REDACTED:assignment]"},
+		// A bare 40-hex run right after the credential word "token" is key
+		// material, so the scrubber replaces it instead of keeping it as a
+		// commit id.
+		{"a 40-hex token after the word token is redacted", "remote: invalid token " + token, "remote: invalid token [REDACTED:long-token]"},
+		// The same 40-hex run with no credential word before it reads as a
+		// commit id, so the scrubber keeps it. The row states that gap on
+		// purpose: a change to the scrubber's rule shows up here.
+		{"a bare 40-hex run with no credential word is kept", "fatal: bad object " + token, "fatal: bad object " + token},
 		// The token starts before the 200-byte cut and ends past it; the scrub
 		// runs first, so it is redacted whole and no token half remains.
 		{"a token straddling the 200-byte cut is redacted before the cut",
