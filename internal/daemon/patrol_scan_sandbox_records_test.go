@@ -2930,3 +2930,60 @@ func TestSandboxEscalationKeep(t *testing.T) {
 		})
 	}
 }
+
+// TestSeatEscalationVerdict reads a stopped seat's escalation verdict through
+// the host, the keep naming a failed read, or nothing for an empty hook bead
+// (gt-08u2ka).
+func TestSeatEscalationVerdict(t *testing.T) {
+	t.Parallel()
+	const rig, name, bead = "gastown", "capable", "gt-08u2ka"
+	stopped := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow}
+	open := []patrolscan.Escalation{{ID: "gt-esc1", EscalatedBy: rig + "/polecats/" + name, Title: bead + ": decide", Open: true}}
+	recordErr, raisedErr := errors.New("record unreadable"), errors.New("store down")
+	tests := []struct {
+		name                  string
+		hookBead              string
+		factsErr              error
+		raisedErr             error
+		wantVerdict           patrolscan.EscalationVerdict
+		wantKeep, wantErr     string
+		wantFacts, wantRaised int
+	}{
+		{"pending", bead, nil, nil, patrolscan.EscalationPending, "", "", 1, 1},
+		{"agent record fails", bead, recordErr, nil, "", "cannot read its agent record", "record unreadable", 1, 0},
+		{"escalations fail", bead, nil, raisedErr, "", "cannot read its escalations", "store down", 1, 1},
+		{"empty hook reads nothing", "", nil, nil, "", "", "", 0, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			factsCalls, raisedCalls := 0, 0
+			h := &patrolScanHost{
+				d: &Daemon{config: &Config{TownRoot: t.TempDir()}, openWorkBeads: newWorkBD(t).open, clock: newFixedClock()},
+				seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) {
+					factsCalls++
+					return stopped, tc.factsErr
+				},
+				readEscalations: func(string) ([]patrolscan.Escalation, error) {
+					raisedCalls++
+					return open, tc.raisedErr
+				},
+			}
+			v, keep := h.seatEscalationVerdict(rig, name, tc.hookBead)
+			if factsCalls != tc.wantFacts || raisedCalls != tc.wantRaised || v.Verdict != tc.wantVerdict ||
+				(tc.wantVerdict == "" && v != (patrolscan.SeatEscalation{})) {
+				t.Errorf("reads = %d agent records, %d escalations, verdict %q; want %d, %d, %q",
+					factsCalls, raisedCalls, v.Verdict, tc.wantFacts, tc.wantRaised, tc.wantVerdict)
+			}
+			if tc.wantKeep == "" {
+				if keep != "" {
+					t.Errorf("keep = %q, want none", keep)
+				}
+				return
+			}
+			if !strings.Contains(keep, tc.wantKeep) || !strings.Contains(keep, tc.wantErr) {
+				t.Errorf("keep = %q, want it to name %q and the error %q", keep, tc.wantKeep, tc.wantErr)
+			}
+		})
+	}
+}

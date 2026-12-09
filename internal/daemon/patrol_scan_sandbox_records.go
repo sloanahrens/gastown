@@ -639,6 +639,29 @@ func sandboxEscalationKeep(v patrolscan.SeatEscalation, hookBead string) string 
 	return ""
 }
 
+// seatEscalationVerdict reads an ended seat's escalation verdict, or a keep naming
+// the failed read; an empty hookBead reads nothing (gt-08u2ka).
+func (h *patrolScanHost) seatEscalationVerdict(rig, polecat, hookBead string) (v patrolscan.SeatEscalation, keep string) {
+	if hookBead == "" {
+		return patrolscan.SeatEscalation{}, ""
+	}
+	rec, err := h.AgentRecord(rig, polecat)
+	if err != nil {
+		return patrolscan.SeatEscalation{}, "cannot read its agent record: " + err.Error()
+	}
+	readRaised := h.readEscalations
+	if readRaised == nil {
+		readRaised = h.PolecatEscalations
+	}
+	v, err = patrolscan.SeatEscalationHold(rec, rig, polecat, hookBead, func() ([]patrolscan.Escalation, error) {
+		return readRaised(rig)
+	})
+	if err != nil {
+		return patrolscan.SeatEscalation{}, "cannot read its escalations: " + err.Error()
+	}
+	return v, ""
+}
+
 // endStoppedSandbox ends a held sandbox the gateway reports Stopped, with no
 // ended-marker read: a Stopped sandbox cannot answer that question, so the
 // marker never decides it. The sandbox is deleted through the record deleter
