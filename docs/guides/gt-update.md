@@ -271,15 +271,17 @@ clears when the level reads again, and an unverified pair never reads as one
 whose levels agree.
 
 The Job's init container records the pair's digests in
-`.runtime/update/images.yaml`. Its `update` container moves up to three
+`.runtime/update/images.yaml`. Its `update` container moves up to four
 Deployments. The bd gateway's moves first, when the cluster has one and the pair
 names its image, because a gateway change runs with the previous daemon for one
 roll. The daemon's moves next. Its container takes the daemon image. Its pod
-template takes the polecat image annotation. The dashboard's moves last, when
-the cluster has one. The Job waits for each rollout, so the daemon is not
-patched until the gateway is new and Ready. A step that fails, the gateway's
-included, puts the recorded previous pair back on all three Deployments. The
-run then verifies the installed build and the town's health.
+template takes the polecat image annotation. The dashboard's moves after it,
+when the cluster has one. The trackerd's moves last, after the dashboard's, and
+a cluster with none skips it without a printed line. The Job waits for each
+rollout, so the daemon is not patched until the gateway is new and Ready. A step
+that fails, the gateway's included, puts the recorded previous pair back on all
+four Deployments. The run then verifies the installed build and the town's
+health.
 
 After an ok run on a pod, the run writes the pair, with its commit line, into
 the town's own `<town>/gastown/deploy/values/images.yaml`. That is the running
