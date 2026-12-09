@@ -78,6 +78,14 @@ func TestJudgeTestWaits(t *testing.T) {
 		{"a synctest.Wait with no such import is a finding", "", src("\tsynctest.Wait()"), []int{4}, []int{4}},
 		{"a synctest.Wait under another import name is a finding", "", srcImport("st", "testing/synctest", "\tsynctest.Wait()"), []int{6}, []int{6}},
 		{"a wg.Wait in a file importing synctest is still a finding", "", srcImport("", "testing/synctest", "\twg.Wait()"), []int{6}, []int{6}},
+		{"a Wait inside the synctest.Test bubble is not a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\treq.Wait()", "\t})"), []int{7}, nil},
+		{"a Wait after the synctest.Test bubble is a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\t_ = t", "\t})", "\treq.Wait()"), []int{9}, []int{9}},
+		{"a Wait in a goroutine inside the bubble is not a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\tgo func() {", "\t\t\treq.Wait()", "\t\t}()", "\t})"), []int{8}, nil},
+		{"a wg.Wait inside the bubble is not a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\twg.Wait()", "\t})"), []int{7}, nil},
+		{"a Wait inside synctest.Test's literal without the import is a finding", "", src("\tsynctest.Test(t, func(t *testing.T) {", "\t\treq.Wait()", "\t})"), []int{5}, []int{5}},
+		{"a Wait inside synctest.Test's literal under another import name is a finding", "", srcImport("st", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\treq.Wait()", "\t})"), []int{7}, []int{7}},
+		{"a bare receive inside the bubble is still a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\t<-ch", "\t})"), []int{7}, []int{7}},
+		{"a for loop inside the bubble is still a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\tfor {", "\t\t}", "\t})"), []int{7}, []int{7}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
