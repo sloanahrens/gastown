@@ -1,11 +1,13 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var (
@@ -155,5 +157,83 @@ func TestArchiveRequestUnreadableExisting(t *testing.T) {
 	err := newTestArchiveRequest(files, clock).Request("run-archive")
 	if !errors.Is(err, boom) {
 		t.Fatalf("error = %v, want the read error", err)
+	}
+}
+
+func TestArchiveRequestSameRunIsIdempotentAndAForeignRunIsRefused(t *testing.T) {
+	t.Parallel()
+
+	t.Run("same run id", func(t *testing.T) {
+		t.Parallel()
+		files := newFakeMaintFiles()
+		start := maintTestStart()
+		clock := newFakeMaintClock(start)
+		req := newTestArchiveRequest(files, clock)
+		if err := req.Request(maintTestRunID); err != nil {
+			t.Fatalf("first Request: %v", err)
+		}
+		first, ok := files.entry(archiveRequestFile)
+		if !ok {
+			t.Fatalf("first Request did not create %s", archiveRequestFile)
+		}
+		clock.now = start.Add(time.Minute)
+		if err := req.Request(maintTestRunID); err != nil {
+			t.Fatalf("second Request for the same run: %v", err)
+		}
+		second, ok := files.entry(archiveRequestFile)
+		if !ok {
+			t.Fatalf("second Request removed %s", archiveRequestFile)
+		}
+		if !bytes.Equal(second.data, first.data) {
+			t.Errorf("second Request rewrote the request file: %q, want %q", second.data, first.data)
+		}
+	})
+
+	t.Run("foreign run id", func(t *testing.T) {
+		t.Parallel()
+		files := newFakeMaintFiles()
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: "other-run", At: maintTestStart()})
+		err := newTestArchiveRequest(files, newFakeMaintClock(maintTestStart())).Request(maintTestRunID)
+		if err == nil {
+			t.Fatal("Request over another run's request returned nil")
+		}
+		if !strings.Contains(err.Error(), "other-run") {
+			t.Errorf("error %q does not name the run that holds the request", err)
+		}
+		if entry, ok := files.entry(archiveRequestFile); !ok || !bytes.Contains(entry.data, []byte("other-run")) {
+			t.Errorf("Request overwrote the other run's request file")
+		}
+	})
+}
+
+func TestArchiveRequestKeepsAnotherRunsResult(t *testing.T) {
+	t.Parallel()
+	files := newFakeMaintFiles()
+	start := maintTestStart()
+	putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: "other-run", At: start})
+	putMaintJSON(t, files, archiveResultFile, MaintenanceResult{
+		RunID:   "other-run",
+		Outcome: "completed",
+		At:      start,
+		Detail:  "the other run's cycle",
+	})
+	before, ok := files.entry(archiveResultFile)
+	if !ok {
+		t.Fatalf("seed did not write %s", archiveResultFile)
+	}
+
+	err := newTestArchiveRequest(files, newFakeMaintClock(start)).Request(maintTestRunID)
+	if err == nil {
+		t.Fatal("Request over another run's request returned nil")
+	}
+	if !strings.Contains(err.Error(), "other-run") {
+		t.Errorf("error %q does not name the run that holds the request", err)
+	}
+	after, ok := files.entry(archiveResultFile)
+	if !ok {
+		t.Fatalf("Request removed the other run's result file %s", archiveResultFile)
+	}
+	if !bytes.Equal(after.data, before.data) || after.mode != before.mode {
+		t.Errorf("Request changed the other run's result file: got %q mode %o, want %q mode %o", after.data, after.mode, before.data, before.mode)
 	}
 }
