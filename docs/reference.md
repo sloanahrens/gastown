@@ -275,6 +275,16 @@ daemon starts, so a change needs a daemon restart. Switching it on also needs
 the gate runner's capacity at 2, so both gate jobs run at once; switching it off
 puts the capacity back to 1.
 
+**Pin copy (`patrols.landing_worker.pin_copy`).** Pin copy writes the gate's
+gt-apply digests into the landed repository's pin file for the rigs the block
+lists (dv-2t4cs). The overseer sets both keys with `gt config daemon set`; an
+unlisted rig or an empty or unclean `trust_paths` leaves pin copy off.
+
+| Key | Default | Description |
+|-----|---------|-------------|
+| `patrols.landing_worker.pin_copy.rigs` | none | The rigs whose landing copies the pins; a rig not listed keeps the hand re-pin. |
+| `patrols.landing_worker.pin_copy.trust_paths` | none | The files and directories whose change makes the gate's pin check untrustworthy, so the landing falls back to the hand re-pin. |
+
 See [Integration Branches](concepts/integration-branches.md) for integration branch details.
 
 **Container opt-in and the container-gate slot (`gt done`'s gate).** Container-backed
