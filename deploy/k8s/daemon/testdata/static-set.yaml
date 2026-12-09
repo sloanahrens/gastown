@@ -647,9 +647,16 @@ rules:
     verbs: ["get", "list", "watch", "create", "update", "patch"]
   # Creating or updating a role that grants verbs the caller does not hold is an
   # escalation, and binding a role is what makes it reach a subject; both need
-  # their own verb.
+  # their own verb. resourceNames bounds each to the named gt roles, so
+  # deployer-policy cannot bind the built-in cluster-admin ClusterRole to itself
+  # (gt-924m6x).
   - apiGroups: ["rbac.authorization.k8s.io"]
-    resources: ["roles", "clusterroles"]
+    resources: ["roles"]
+    resourceNames: ["deployer-apply", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
+    verbs: ["escalate", "bind"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    resourceNames: ["deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["admissionregistration.k8s.io"]
     resources: ["validatingadmissionpolicies", "validatingadmissionpolicybindings"]
@@ -955,15 +962,17 @@ subjects:
 # allowlist, the bindings to the subjects the certificates carry, and every rule
 # here to a no-secrets refusal.
 #
-# That refusal is not a boundary for deployer-policy. It holds escalate and bind
-# on roles and clusterroles and create on clusterrolebindings (operator decision
-# 2026-11-18, map ticket claude-30uf), so it can bind the built-in cluster-admin
-# ClusterRole to itself. Its real reach is cluster-admin, not only secrets. The
-# control is not this file: its certificate is issued per use through an
-# operator-approved CertificateSigningRequest in a root window with the
-# break-glass credential, a one-day lifetime against 30 days for deployer-apply
-# (gt-negjz0). escalate and bind stay in the role; narrowing them is the
-# operator's call, filed as the open decision bead gt-924m6x.
+# That refusal is not a boundary for deployer-policy on its own. It holds
+# escalate and bind on roles and clusterroles and create on clusterrolebindings
+# (operator decision 2026-11-18, map ticket claude-30uf), so without a bound it
+# could bind the built-in cluster-admin ClusterRole to itself and reach what
+# cluster-admin reaches, not only secrets. The bound is resourceNames: escalate
+# and bind name only the gt Roles and ClusterRoles below, and cluster-admin is in
+# neither list (operator decision 2026-11-19, option B; gt-924m6x). A role joins
+# the list in the same change that adds it. What still bounds a deployer-policy
+# certificate is its use: it is issued per use through an operator-approved
+# CertificateSigningRequest in a root window with the break-glass credential, a
+# one-day lifetime against 30 days for deployer-apply (gt-negjz0).
 #
 # The same refusal does not bound deployer-apply either. It may create and update
 # Deployments, CronJobs and ServiceAccounts in gt, so it can apply a Deployment
