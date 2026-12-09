@@ -76,12 +76,19 @@ func clusterDriftKeepingTheDifference(prev attention.State, items []attention.It
 // clusterDriftRun is the compare the cache runs: the injected one, or the
 // unreadable answer a nil compare stands for, so a setting that is on with no
 // compare wired raises the unreadable item rather than a false clear
-// (gt-menvlj).
+// (gt-menvlj). Every real run records the patrol's last-run time, whatever the
+// compare answered: a refused or failed run still ran, and the record says the
+// patrol is alive (gt-djod2x).
 func (d *Daemon) clusterDriftRun() func(context.Context) (clusterDriftResult, error) {
-	if d.clusterDriftCompare != nil {
-		return d.clusterDriftCompare
+	run := d.clusterDriftCompare
+	if run == nil {
+		run = func(context.Context) (clusterDriftResult, error) {
+			return clusterDriftResult{}, errClusterDriftNoAnswer
+		}
 	}
-	return func(context.Context) (clusterDriftResult, error) {
-		return clusterDriftResult{}, errClusterDriftNoAnswer
+	return func(ctx context.Context) (clusterDriftResult, error) {
+		res, err := run(ctx)
+		d.recordPatrolRun(&d.clusterDriftRunMem, clusterDriftPatrol, d.clk().Now())
+		return res, err
 	}
 }
