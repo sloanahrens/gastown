@@ -217,10 +217,11 @@ finds the first and starts nothing.
   whether it is running, completed or failed. So a commit whose Job failed is
   not rolled again by the daemon. To retry it, delete that Job first:
   `kubectl -n gt delete job gt-update-<sha12>`.
-- A create the cluster refuses, or does not answer within 30 seconds, starts
-  nothing and is logged with its reason. The next attempt waits one minute, then
-  doubles the wait to five minutes. The Job's name makes the retry safe: a create
-  that the server took after the daemon gave up is found, not made again.
+- A create the cluster refuses, or does not answer within 30 seconds, parks the
+  commit after that first failure: it starts nothing, is logged once, and is not
+  created again. A newer pair-ready commit un-parks it, and so does an update Job
+  for the commit in the cluster, created by the daemon or by hand; a restart
+  drops the park.
 - A daemon outside a pod keeps the detached `gt update --from-daemon` child.
 
 The Job's pod runs the commit's images through `gt update images` and then

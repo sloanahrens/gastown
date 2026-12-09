@@ -1006,6 +1006,68 @@ func TestUpdateJobRefusedLaunchParksTheCommit(t *testing.T) {
 	assert.NotContains(t, r.logs.String(), "created Job")
 }
 
+// TestUpdateJobNewerPairUnparks: a park holds only the commit whose create
+// failed; a newer pair-ready commit launches at the next trigger and clears it.
+func TestUpdateJobNewerPairUnparks(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	writeRunningImages(t, r.town, r.commits[0])
+	r.setBuildCommit(r.commits[0])
+	r.cluster.refuse = errors.New("cluster unreachable")
+	r.pairFor(t, r.commits[1], true, true)
+	r.d.triggerUpdate()
+	r.d.triggerUpdate()
+	require.Contains(t, r.logs.String(), "not due — the update Job for "+r.commits[1][:12]+" failed and is parked")
+	later := max(pairReadyInterval, updateLaunchSuppression) + time.Minute
+	r.pairForAt(t, r.commits[2], updateTriggerTestTime.Add(later), true, true)
+	r.clock.Advance(later)
+	r.cluster.refuse = nil
+	r.d.triggerUpdate()
+
+	assert.Equal(t, []string{updateJobName(r.commits[1]), updateJobName(r.commits[2])}, r.cluster.calls, "a newer pair did not launch over the park")
+	assert.Contains(t, r.logs.String(), "created Job "+updateJobName(r.commits[2]))
+	parked, _ := r.d.updateJobParked()
+	assert.Empty(t, parked, "the older commit's park was left in place")
+}
+
+// TestUpdateJobHandLaunchUnparks: an update Job for the parked commit that the
+// cluster holds, as a hand launch that has run puts one there, reads as already
+// ran and clears the park.
+func TestUpdateJobHandLaunchUnparks(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	r.cluster.refuse = errors.New("cluster unreachable")
+	green := r.commits[2]
+	name := updateJobName(green)
+	r.pairFor(t, green, true, true)
+	r.d.triggerUpdate() // the create is refused and the commit parked
+	// A person launches the Job by hand and it has finished: the cluster still
+	// holds it under the same name, so the roll hold names nothing and the
+	// existence read answers it.
+	r.cluster.made[name] = []byte("hand launch")
+	r.d.triggerUpdate()
+	assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
+	parked, _ := r.d.updateJobParked()
+	assert.Empty(t, parked, "the hand launch left the park in place")
+}
+
+// TestUpdateJobParkedCommitIsNotRetriedOnAClock: no clock advance, an hour
+// included, asks the cluster for the parked commit again, since only a newer
+// pair, an update Job in the cluster or a daemon restart ends a park.
+func TestUpdateJobParkedCommitIsNotRetriedOnAClock(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	r.cluster.refuse = errors.New("cluster unreachable")
+	r.pairFor(t, r.commits[2], true, true)
+	r.d.triggerUpdate()
+	for _, step := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, time.Hour} {
+		r.clock.Advance(step)
+		r.d.triggerUpdate()
+	}
+	assert.Equal(t, []string{updateJobName(r.commits[2])}, r.cluster.calls, "a parked commit was asked of the cluster again on the clock")
+	assert.Contains(t, r.logs.String(), "not due — the update Job for "+r.commits[2][:12]+" failed and is parked")
+}
+
 // TestUpdateJobBlockingCreateTimesOut: a cluster that never answers holds the
 // create until its context ends. The heartbeat returns at the daemon's deadline
 // with no launch recorded, the create carried kubectl's bound less the slack, and
