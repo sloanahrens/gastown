@@ -20,6 +20,7 @@ type windowFake struct {
 	mu       sync.Mutex
 	readErr  error // fails every bd read when set
 	err      error // fails every side run when set
+	slingErr error // fails every sling when set
 	slings   []string
 	sideDirs []string
 
@@ -48,7 +49,7 @@ func (f *windowFake) run(_ context.Context, argv []string) ([]byte, error) {
 		if f.advance != nil {
 			f.advance(time.Second)
 		}
-		return nil, nil
+		return nil, f.slingErr
 	}
 	if f.readErr != nil {
 		return nil, f.readErr
@@ -194,5 +195,21 @@ func TestRehearsalRunWindowSeat(t *testing.T) {
 				t.Errorf("error = %v; want nil", err)
 			}
 		})
+	}
+}
+
+// TestRehearsalRunWindowStopsWithoutWaiting checks that a run whose slings all
+// fail returns the streak error instead of waiting: Wait's closed tick would add
+// its own error.
+func TestRehearsalRunWindowStopsWithoutWaiting(t *testing.T) {
+	t.Parallel()
+	f := &windowFake{seats: []int{8}, slingErr: errors.New("refused: rig is parked")}
+	o := Options{Town: Town{Rig: "rehearsal", Run: f.run}, Agent: "claude",
+		Now: func() time.Time { return time.Time{} }, Tick: waitTicks(0),
+		Deadline: func(time.Duration) <-chan time.Time { return waitDeadline(false) }}
+	_, _, err := runWindow(context.Background(), o, []string{"b1", "b2", "b3"})
+	want := "run window: 3 slings in a row failed: b3: gt sling b3: refused: rig is parked"
+	if err == nil || err.Error() != want {
+		t.Errorf("error = %v; want %q", err, want)
 	}
 }
