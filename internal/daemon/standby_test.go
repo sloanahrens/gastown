@@ -222,7 +222,7 @@ func TestStandbyMaintenanceLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 
 	ringtest.Waned(t, d.config.TownRoot, standbyKey, gcTestNow)
 	for i := 0; i < 3; i++ {
-		requestedTick(t, d)
+		standbyRequestTick(t, d)
 	}
 	if n := strings.Count(logs.String(), "scheduled_maintenance: standing by"); n != 1 {
 		t.Errorf("waned Ring logged %d times over 3 ticks, want once; log: %s", n, logs.String())
@@ -230,7 +230,7 @@ func TestStandbyMaintenanceLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 
 	ringtest.Valid(t, d.config.TownRoot, standbyKey, gcTestNow)
 	for i := 0; i < 3; i++ {
-		requestedTick(t, d)
+		standbyRequestTick(t, d)
 	}
 	if n := strings.Count(logs.String(), "scheduled_maintenance: standby lifted"); n != 1 {
 		t.Errorf("standby lift logged %d times over 3 ticks, want once; log: %s", n, logs.String())
@@ -250,7 +250,7 @@ func TestStandbyBackupLogsDiscoveryFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requestedTick(t, d)
+	standbyRequestTick(t, d)
 
 	if len(f.backupCalls) != 0 {
 		t.Errorf("a backup ran with no databases discovered: %v", f.backupCalls)
@@ -330,7 +330,7 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 			d.maint.now = func() time.Time { return gcTestNow }
 			c.set(t, d, gcTestNow)
 
-			requestedTick(t, d)
+			standbyRequestTick(t, d)
 
 			if len(f.gcCalls) != 0 {
 				t.Errorf("requested gc ran under %s: %v", c.name, f.gcCalls)
@@ -355,7 +355,7 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 			c.set(t, d, gcTestNow)
 			d.maintenanceGCRunning.Store(true)
 
-			requestedTick(t, d)
+			standbyRequestTick(t, d)
 
 			if !d.maintenanceGCRunning.Load() {
 				t.Errorf("the running gc was cleared under %s", c.name)
@@ -381,7 +381,7 @@ func TestStandbyBackupRunsWithNoWindowConfigured(t *testing.T) {
 			d.patrolConfig.Patrols.ScheduledMaintenance.Window = ""
 			d.maint.now = func() time.Time { return gcTestNow }
 			c.set(t, d, gcTestNow)
-			requestedTick(t, d)
+			standbyRequestTick(t, d)
 			if len(f.gcCalls) != 0 {
 				t.Errorf("gc ran under %s with no window: %v", c.name, f.gcCalls)
 			}
@@ -473,12 +473,12 @@ func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 	tierSweepRunsUnderTheDispatchHoldFile(t)
 }
 
-// The operator's dispatch hold file parks dispatch only: a requested
-// maintenance cycle runs its archive, backup and gc under it (gt-5cl4i). A
-// waned Ring and the town ESTOP still stand them by (TestStandbyMaintenanceGC).
+// The operator's dispatch hold file parks dispatch only: a due maintenance
+// cycle runs its archive, backup and gc under it (gt-5cl4i). A waned Ring and
+// the town ESTOP still stand them by (TestStandbyMaintenanceGC).
 func TestScheduledMaintenanceIgnoresTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
-	t.Run("the requested cycle runs", func(t *testing.T) {
+	t.Run("the due cycle runs", func(t *testing.T) {
 		t.Parallel()
 		maintenanceCycleRunsUnderTheDispatchHoldFile(t)
 	})
@@ -486,7 +486,7 @@ func TestScheduledMaintenanceIgnoresTheDispatchHoldFile(t *testing.T) {
 
 // The operator's dispatch hold file parks dispatch only: no daemon background
 // job reads it (gt-5cl4i). Under it alone the heartbeat, the tier sweep and the
-// requested maintenance cycle all run.
+// due maintenance cycle all run.
 func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
 	t.Run("the heartbeat runs every step", func(t *testing.T) {
@@ -505,7 +505,7 @@ func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 		t.Parallel()
 		tierSweepRunsUnderTheDispatchHoldFile(t)
 	})
-	t.Run("the requested cycle runs", func(t *testing.T) {
+	t.Run("the due cycle runs", func(t *testing.T) {
 		t.Parallel()
 		maintenanceCycleRunsUnderTheDispatchHoldFile(t)
 	})
@@ -531,7 +531,7 @@ func tierSweepRunsUnderTheDispatchHoldFile(t *testing.T) {
 	}
 }
 
-// maintenanceCycleRunsUnderTheDispatchHoldFile proves a requested maintenance
+// maintenanceCycleRunsUnderTheDispatchHoldFile proves a due maintenance
 // cycle runs its archive, backup and gc with the hold file present.
 func maintenanceCycleRunsUnderTheDispatchHoldFile(t *testing.T) {
 	t.Helper()
@@ -551,7 +551,7 @@ func maintenanceCycleRunsUnderTheDispatchHoldFile(t *testing.T) {
 	}
 	writeOperatorHold(t, d.config.TownRoot)
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
 	if len(archived) != 2 {
 		t.Errorf("archive read %v, want gt and hq", archived)
@@ -586,7 +586,7 @@ func TestStandbyBackupArchivesOnALocalServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requestedTick(t, d)
+	standbyRequestTick(t, d)
 
 	want := [][]string{
 		archiveCSVHeader,
@@ -625,7 +625,7 @@ func TestStandbyBackupArchiveFailureEscalatesAndStillBacksUp(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	requestedTick(t, d)
+	standbyRequestTick(t, d)
 
 	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "maintenance.archive_dir") {
 		t.Errorf("escalations = %v, want one naming maintenance.archive_dir", f.escalations)

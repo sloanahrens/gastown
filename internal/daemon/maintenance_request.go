@@ -154,12 +154,6 @@ func answerRequestAt(files requestFiles, reqPath, resPath, kind, runID string, a
 	return removeAnsweredRequestAt(files, reqPath, kind, runID)
 }
 
-// removeAnsweredRequest removes dir's maintenance request only while it still
-// holds runID.
-func removeAnsweredRequest(files requestFiles, dir, runID string) error {
-	return removeAnsweredRequestAt(files, requestPath(dir), "maintenance", runID)
-}
-
 // removeAnsweredRequestAt removes the request at path only while it still holds
 // runID. A cycle answers the request it started with, and a request written
 // meanwhile is another job's: removing it by name would answer that job with
@@ -185,8 +179,8 @@ func removeAnsweredRequestAt(files requestFiles, path, kind, runID string) error
 	return nil
 }
 
-// finishMaintenanceRequest answers a cycle the next tick will not retry: a
-// completed or failed cycle writes its result and removes the request. A
+// finishMaintenanceRequest answers a request the next tick will not retry: a
+// completed or failed outcome writes its result and removes the request. A
 // deferred or interrupted cycle leaves both, so the requested work happens on
 // the next tick rather than being reported as finished.
 func finishMaintenanceRequest(files requestFiles, dir string, at time.Time, runID string, outcome maintenanceGCOutcome, detail string) error {
@@ -279,82 +273,8 @@ func requestFileReplaced(files requestFiles, path, kind string) bool {
 	return ok && err == nil
 }
 
-// answerBusyRequest answers a request that arrives while a cycle is already
-// running, which this tick cannot serve. Only the request the running cycle is
-// serving gets a "deferred" result, and its file is removed, so its job does
-// not wait out a cycle that can hold one database's gc for minutes; that
-// cycle's own result then replaces the deferral. Any other waiting request
-// gets no result and keeps its file: the result file is one file shared by
-// every job and may hold the running cycle's answer, and the request's own
-// cycle runs on the next tick and writes a real result.
-//
-// The request mutex makes the check and the write one step against the cycle's
-// own answer: a deferral is never written over a non-deferred answer for the
-// same run id.
-func (d *Daemon) answerBusyRequest(req update.RequestFile) {
-	d.maintenanceRequestMu.Lock()
-	defer d.maintenanceRequestMu.Unlock()
-	if !d.maintenanceGCRunning.Load() {
-		return
-	}
-	running := d.runningRequestRunID()
-	if running != req.RunID {
-		// The result file is shared and holds one answer, so a request the
-		// running cycle is not serving gets none now: it keeps its file and its
-		// own cycle writes a real result on a later tick.
-		return
-	}
-	files := osRequestFiles{}
-	dir := update.Dir(d.config.TownRoot)
-	existing, found, err := readMaintenanceResult(files, dir)
-	if err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot answer request for run %s: reading the result: %v — the request stays", req.RunID, err)
-		return
-	}
-	if found && existing.Outcome != "deferred" && existing.RunID == req.RunID {
-		return
-	}
-	if err := writeMaintenanceResult(files, dir, req.RunID, d.maintenance().now(), "deferred", "a maintenance cycle is already running"); err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot answer request for run %s: %v — the request stays", req.RunID, err)
-		return
-	}
-	if err := removeAnsweredRequest(files, dir, req.RunID); err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot remove the answered request for run %s: %v", req.RunID, err)
-	}
-}
-
-// readMaintenanceResult reads dir's result file. A missing file is (zero,
-// false, nil); an unreadable or unparseable one is an error, so the caller does
-// not write over a result it could not see.
-func readMaintenanceResult(files requestFiles, dir string) (update.MaintenanceResult, bool, error) {
-	data, err := files.ReadFile(resultPath(dir))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return update.MaintenanceResult{}, false, nil
-	case err != nil:
-		return update.MaintenanceResult{}, false, err
-	}
-	var res update.MaintenanceResult
-	if err := json.Unmarshal(data, &res); err != nil {
-		return update.MaintenanceResult{}, false, fmt.Errorf("parse %s: %w", resultPath(dir), err)
-	}
-	return res, true, nil
-}
-
-// runningRequestRunID is the run id of the request the in-flight cycle is
-// answering, empty when that cycle is a scheduled one (or none is running).
-func (d *Daemon) runningRequestRunID() string {
-	if v := d.maintenanceGCRequestRunID.Load(); v != nil {
-		return v.(string)
-	}
-	return ""
-}
-
 // gcRequestAnswer is the outcome of the last request-driven cycle, persisted in
-// the maintenance state file so a request whose result write failed is
-// re-answered on a later tick instead of running the cycle again. It assumes a
-// run id names one job: a request that reuses a completed run id is answered
-// from this record without a cycle, so the update job mints a fresh id per run.
+// the maintenance state file.
 type gcRequestAnswer struct {
 	RunID   string    `json:"run_id"`
 	Outcome string    `json:"outcome"` // "completed" or "failed"
@@ -363,8 +283,7 @@ type gcRequestAnswer struct {
 }
 
 // rememberRequestAnswer records a completed or failed request-driven cycle
-// before its result is written. A write failure is logged: the next tick then
-// reruns the cycle, which is safe but costs a cycle.
+// before its result is written; a write failure is logged.
 func (d *Daemon) rememberRequestAnswer(runID string, outcome maintenanceGCOutcome, detail string, at time.Time) {
 	if outcome != gcOutcomeCompleted && outcome != gcOutcomeFailed {
 		return
@@ -373,35 +292,6 @@ func (d *Daemon) rememberRequestAnswer(runID string, outcome maintenanceGCOutcom
 		st.LastRequestAnswer = &gcRequestAnswer{RunID: runID, Outcome: outcome.String(), At: at, Detail: detail}
 	})
 	if err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot remember the answer for run %s: %v — a later tick may rerun the cycle", runID, err)
+		d.logger.Printf("scheduled_maintenance: WARNING: cannot remember the answer for run %s: %v", runID, err)
 	}
-}
-
-// reanswerRememberedRequest delivers the remembered outcome when req is the
-// cycle that already ran for its run id. It reports true whenever the request
-// belongs to a remembered cycle, whether or not the result write succeeds: a
-// failed write leaves the request for the next tick's re-answer and must never
-// run the cycle again.
-//
-// It also reports true when the state cannot be read: an unreadable state
-// cannot show that this request was not already answered, and running the
-// cycle again is the one outcome it must never produce. The request is
-// answered failed with the reason instead.
-func (d *Daemon) reanswerRememberedRequest(files requestFiles, dir string, req update.RequestFile) bool {
-	st, err := loadMaintenanceGCState(d.config.TownRoot)
-	if err != nil {
-		d.answerRequest(req, gcOutcomeFailed, fmt.Sprintf("cannot read the maintenance state: %v", err))
-		return true
-	}
-	ans := st.LastRequestAnswer
-	if ans == nil || ans.RunID != req.RunID || !validRequestRunID(ans.RunID) {
-		return false
-	}
-	if ans.Outcome != "completed" && ans.Outcome != "failed" {
-		return false
-	}
-	if err := answerMaintenanceRequest(files, dir, ans.RunID, ans.At, ans.Outcome, ans.Detail); err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot answer request for run %s: %v — the request stays", ans.RunID, err)
-	}
-	return true
 }

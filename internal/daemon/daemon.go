@@ -940,14 +940,12 @@ type Daemon struct {
 	// (startMaintenanceGC, reconcilerStartCycle, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
-	// request the in-flight cycle answers, empty for a scheduled cycle. A tick
-	// that finds a cycle running uses it to tell a request already being served
-	// from a newer one (maintenance_request.go).
+	// request the in-flight cycle answers, empty for a scheduled cycle.
 	maintenanceGCRequestRunID atomic.Value // string
-	// maintenanceRequestMu serializes every write of the shared result file
-	// with the removal of the request it answers (maintenance_request.go): a
-	// busy tick's deferral can then never land between a cycle's result and
-	// the removal that tells its job to read it.
+	// maintenanceRequestMu serializes the writes of the shared result file with
+	// the removal of the request each answer belongs to (maintenance_request.go),
+	// so no answer's write lands between another's result and its request's
+	// removal.
 	maintenanceRequestMu sync.Mutex
 	// maintenanceGCFinishedAt is the UnixNano time a gc cycle completed or
 	// failed (0 = none pending). The loop goroutine folds it into

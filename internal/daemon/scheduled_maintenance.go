@@ -13,18 +13,26 @@ import (
 )
 
 // scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
-// reconciler starts a cycle when a duty is due, and a request runs one at any
-// hour. A cycle runs CALL dolt_gc('--full') on each database that is
-// due — weekly, or sooner when its old generation grew more than 20% since its
-// last gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and nothing
-// rewrites history: flatten is an offline operator procedure
-// (docs/dolt-history-offline.md). Dolt's own auto-GC stays on.
+// reconciler starts a cycle when a duty is due, and a maintenance request no
+// longer runs one — the tick answers it retired (gt-vlmlus). A cycle runs
+// CALL dolt_gc('--full') on each database that is due — weekly, or sooner when
+// its old generation grew more than 20% since its last gc (maintenance_gc.go).
+// Nothing else in gt runs a manual gc, and nothing rewrites history: flatten is
+// an offline operator procedure (docs/dolt-history-offline.md). Dolt's own
+// auto-GC stays on.
 //
 // Before the gc, the same cycle appends each database's new dolt_log commits
 // and events rows to the history archive (scheduled_maintenance_archive.go,
 // gt-7nxj4) and takes the nightly backup of every database to
 // ~/gt-backups/dolt (maintenance_backup.go, gt-8z769.5); the gc runs only once
 // that night's backup is on disk.
+//
+// The tick otherwise serves the catch-up checks and the requests that start no
+// cycle: the stale-gc check (maintenance_gc_stale.go), the daily squash check
+// (maintenance_squash.go), an archive-now request
+// (scheduled_maintenance_archive_request.go), the retired-request answer
+// (maintenance_request.go) and the standby block, which defers the request and
+// takes the night's backup.
 
 const (
 	// defaultMaintenanceCheckInterval is how often the daemon runs the
@@ -83,10 +91,9 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 // request starts no cycle: the reconciler starts one when a duty is due
 // (gt-usb54k). The stale-gc alerts are settled first on every tick
 // (maintenance_gc_stale.go); an archive-now request is served only after that
-// check. A request file from the update job runs a cycle at any hour and is
-// answered through its result file (maintenance_request.go). An archive-now
-// request runs only the history archive pass and answers it
-// (scheduled_maintenance_archive_request.go).
+// check. A maintenance request is answered failed as retired and runs no cycle
+// (maintenance_request.go, gt-vlmlus). An archive-now request runs only the
+// history archive pass and answers it (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
@@ -123,13 +130,6 @@ func (d *Daemon) runScheduledMaintenance() {
 		requested = false
 	}
 
-	// A request whose cycle already ran but whose result write failed is
-	// answered from the remembered outcome, never rerun. An unreadable state
-	// is answered failed for the same reason: neither may start a cycle.
-	if requested && d.reanswerRememberedRequest(files, dir, request) {
-		return
-	}
-
 	if !d.isPatrolActive("scheduled_maintenance") {
 		if requested {
 			d.answerRequest(request, gcOutcomeFailed, "the scheduled_maintenance patrol is not active")
@@ -142,12 +142,12 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	now := d.maintenance().now()
 
-	// The external-server answer is read once per tick, here, and every branch
-	// below takes this one answer, so the gc gate and the backup's database
-	// list cannot disagree about where the Dolt server is.
-	external, why := d.maintenance().gcExternal(d)
-	// The tick's database list is taken at most once: the stale-gc check and the
-	// gc cycle share it, so an external server is listed once per tick.
+	// The external-server answer is read once per tick, here, and the branches
+	// below take this one answer, so the stale-gc check and the standby backup
+	// agree about where the Dolt server is.
+	external, _ := d.maintenance().gcExternal(d)
+	// The stale-gc check takes the tick's database list from this one reading,
+	// so an external server is listed once per tick.
 	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
 
 	// The stale-gc check rides every tick: the failure it exists for is a gc
@@ -181,7 +181,7 @@ func (d *Daemon) runScheduledMaintenance() {
 	}
 
 	// A tick with no request starts no cycle: the reconciler starts one when a
-	// duty is due (gt-usb54k). A request runs the cycle at any time of day.
+	// duty is due (gt-usb54k).
 	if !requested {
 		return
 	}
@@ -207,48 +207,11 @@ func (d *Daemon) runScheduledMaintenance() {
 		return
 	}
 
-	// A cycle that defers (town busy) leaves lastMaintenanceRun alone, so
-	// the next 5-minute tick retries. A request this tick cannot serve because a
-	// cycle is already running is answered (maintenance_request.go) rather than
-	// left to the job's timeout.
-	if d.maintenanceGCRunning.Load() {
-		if requested {
-			d.answerBusyRequest(request)
-		}
-		return
-	}
-	// The Dolt server's data dir is on this host unless it is external: then it
-	// is the pod's gt-dolt on the Mac (gt-lc16x3), and the gc still runs over
-	// SQL — only the database list and "due" change source. The list is the
-	// tick's own (list above), from the server (SHOW DATABASES, the backup's own
-	// lister) or the data dir, and with no data dir here there is no old-gen
-	// size to read, so the cycle's week alone decides and records no sizes.
-	dataDir := d.maintenanceDataDir()
-	localDataDir := !external
-	if !localDataDir {
-		d.logger.Printf("scheduled_maintenance: %s — listing the databases from the server; the gc runs over SQL, due weekly only", why)
-	}
-	databases, err := list()
-	if err != nil || len(databases) == 0 {
-		d.logger.Printf("scheduled_maintenance: no databases discovered for %s (err=%v)", dataDir, err)
-		if requested {
-			detail := fmt.Sprintf("no databases discovered for %s", dataDir)
-			if err != nil {
-				detail = fmt.Sprintf("%s: %v", detail, err)
-			}
-			d.answerRequest(request, gcOutcomeFailed, detail)
-		}
-		return
-	}
-	d.logger.Printf("scheduled_maintenance: on the request for run %s, %d database(s) discovered", request.RunID, len(databases))
-	var requestedCycle *update.RequestFile
-	if requested {
-		requestedCycle = &request
-	}
-	d.startMaintenanceGC(databases, requestedCycle, localDataDir)
-	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
-		d.lastMaintenanceRun = time.Unix(0, finished)
-	}
+	// A maintenance request runs no cycle at any hour: the reconciler starts
+	// every cycle when a duty is due, so the request is answered failed as
+	// retired and the job waiting on it stops waiting (gt-vlmlus).
+	d.answerRequest(request, gcOutcomeFailed, "the maintenance request is retired: the reconciler starts the cycle when a duty is due")
+	d.logger.Printf("scheduled_maintenance: the maintenance request for run %s is retired: the reconciler starts the cycle when a duty is due", request.RunID)
 }
 
 // The nightly town-state backup (gt-5dgbcy): the cycle takes one verified night

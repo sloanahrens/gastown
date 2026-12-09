@@ -124,10 +124,10 @@ func TestScheduledMaintenanceBackupFailureSkipsGCAndUnpauses(t *testing.T) {
 	}
 }
 
-// TestScheduledMaintenanceRequestLogsFailedBackup: a requested cycle whose
-// night fails before any database is copied logs the "nightly backup FAILED"
-// alert and runs no gc. This is the log assertion the deleted window-start row
-// carried, moved onto the request that now starts the cycle (gt-usb54k).
+// TestScheduledMaintenanceRequestLogsFailedBackup: a due cycle whose night
+// fails before any database is copied logs the "nightly backup FAILED" alert
+// and runs no gc. This is the log assertion the deleted window-start row
+// carried, now driven through dueCycleTick (gt-usb54k).
 func TestScheduledMaintenanceRequestLogsFailedBackup(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)

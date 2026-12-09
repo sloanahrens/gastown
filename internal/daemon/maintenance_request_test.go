@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -76,17 +77,16 @@ func requestTickAndCycle(t *testing.T, d *Daemon) {
 	}
 }
 
-// requestTickSeq keeps every request a test files on its own run id: the daemon
-// answers a reused, already-completed id from its record without running the
-// cycle again.
+// requestTickSeq assigns a fresh run id to the request each test files.
 var requestTickSeq atomic.Int64
 
-// requestedTick starts the maintenance cycle the way the update job does: it
-// files a request and runs one scheduled_maintenance tick, so a test asserting
-// the cycle's work starts it here rather than from the window (gt-pahd2z).
-func requestedTick(t *testing.T, d *Daemon) {
+// standbyRequestTick runs one scheduled_maintenance tick with a fresh request
+// file. The cycle itself is tested through dueCycleTick; the standby tests use
+// this to drive the tick that answers the request.
+func standbyRequestTick(t *testing.T, d *Daemon) {
 	t.Helper()
-	writeRequestFile(t, d, fmt.Sprintf("run-test-%d", requestTickSeq.Add(1)), d.maintenance().now())
+	now := d.maintenance().now()
+	writeRequestFile(t, d, fmt.Sprintf("run-test-%d", requestTickSeq.Add(1)), now)
 	d.runScheduledMaintenance()
 }
 
@@ -170,104 +170,6 @@ func readRequestResult(t *testing.T, d *Daemon) update.MaintenanceResult {
 	return res
 }
 
-// A request runs the cycle at any hour; the same tick without one leaves the
-// day's scheduled work alone.
-func TestMaintenanceRequestRunsOutsideTheWindow(t *testing.T) {
-	t.Parallel()
-
-	t.Run("a request starts the cycle", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		path := writeRequestFile(t, d, "run-1", outsideRequestNow)
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Fatalf("gc calls = %q, want hq: a request must run the cycle outside the window", got)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-1" || res.Outcome != "completed" {
-			t.Errorf("result = %+v, want run-1 completed", res)
-		}
-		if !res.At.Equal(outsideRequestNow) {
-			t.Errorf("result at = %v, want the daemon's clock %v", res.At, outsideRequestNow)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("request file still there after a completed cycle: %v", err)
-		}
-	})
-
-	t.Run("no request does nothing outside the window", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Fatalf("gc calls = %v without a request outside the window", f.gcCalls)
-		}
-		if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
-			t.Errorf("a result file was written without a request")
-		}
-	})
-
-	// The gap since the last cycle is the other rule a request suspends.
-	t.Run("a request runs though a cycle finished two hours ago", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow) // inside the 03:00 window
-		d.lastMaintenanceRun = gcTestNow.Add(-2 * time.Hour)
-		writeRequestFile(t, d, "run-2", gcTestNow)
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Fatalf("gc calls = %q, want hq — a request ignores the 20-hour gap", got)
-		}
-		if res := readRequestResult(t, d); res.RunID != "run-2" || res.Outcome != "completed" {
-			t.Errorf("result = %+v, want run-2 completed", res)
-		}
-	})
-
-	t.Run("no request respects the gap", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow)
-		d.lastMaintenanceRun = gcTestNow.Add(-2 * time.Hour)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Fatalf("gc calls = %v although a cycle finished two hours ago", f.gcCalls)
-		}
-	})
-}
-
-// A request over an external server — the pod, where the roll's maintenance
-// step asks for the night — runs the cycle: the list comes from the server and
-// the week alone decides (gt-lc16x3).
-func TestMaintenanceRequestRunsAgainstAnExternalServer(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, gcTestNow)
-	f.serverDBs = []string{"hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	// Weekly-only is the rule here, so the database must be a week stale: the
-	// two-hour-old seed is not due.
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-	path := writeRequestFile(t, d, "run-pod", gcTestNow)
-
-	requestTickAndCycle(t, d)
-
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Fatalf("gc calls = %q, want hq over SQL for the request", got)
-	}
-	res := readRequestResult(t, d)
-	if res.RunID != "run-pod" || res.Outcome != "completed" {
-		t.Errorf("result = %+v, want run-pod completed", res)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("request file still there after a completed cycle: %v", err)
-	}
-}
-
 // Under either standby the tick starts no cycle and answers the request
 // deferred, naming the standby, instead of leaving the job to time out.
 func TestMaintenanceRequestUnderStandbyAnswersDeferred(t *testing.T) {
@@ -303,24 +205,30 @@ func TestMaintenanceRequestUnderStandbyAnswersDeferred(t *testing.T) {
 	}
 }
 
-// A busy town defers the cycle; the request waits for the next tick, and no
-// result says otherwise.
-func TestMaintenanceRequestDeferredByTheQuietGuardKeepsTheFile(t *testing.T) {
+// A maintenance request found outside a standby is answered failed as retired
+// and runs no cycle: the reconciler starts the cycle when a duty is due.
+func TestMaintenanceRequestOutsideStandbyIsAnsweredRetired(t *testing.T) {
 	t.Parallel()
 	d, f := requestDaemon(t, outsideRequestNow)
-	f.quietUntil = 0 // the next quiet probe finds the town busy
-	path := writeRequestFile(t, d, "run-busy", outsideRequestNow)
-
-	requestTickAndCycle(t, d)
-
-	if len(f.gcCalls) != 0 {
-		t.Fatalf("gc ran while the town was busy: %v", f.gcCalls)
+	archived := 0
+	d.maint.archiveRead = func(context.Context, *Daemon, string, map[string]struct{}) ([]archiveCommit, error) {
+		archived++
+		return nil, nil
 	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("request file is gone after a deferral: %v", err)
+	path := writeRequestFile(t, d, "run-retired", outsideRequestNow)
+
+	d.runScheduledMaintenance()
+
+	const detail = "the maintenance request is retired: the reconciler starts the cycle when a duty is due"
+	res := readRequestResult(t, d)
+	if res.RunID != "run-retired" || res.Outcome != "failed" || res.Detail != detail {
+		t.Errorf("result = %+v, want run-retired failed with %q", res, detail)
 	}
-	if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
-		t.Errorf("a deferred cycle wrote a result file")
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("request file still there after the retired answer: %v", err)
+	}
+	if len(f.gcCalls) != 0 || len(f.backupCalls) != 0 || archived != 0 {
+		t.Errorf("a retired request ran gc %v, backup %v, archive %d; want no cycle", f.gcCalls, f.backupCalls, archived)
 	}
 }
 
@@ -654,164 +562,6 @@ func TestMaintenanceRequestMalformedOrPatrolInactive(t *testing.T) {
 	})
 }
 
-// A request with no configured window still runs its cycle; a deferral in a
-// busy town then leaves the request and writes no result.
-func TestMaintenanceRequestWithNoWindowRuns(t *testing.T) {
-	t.Parallel()
-
-	t.Run("the requested cycle runs", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.patrolConfig = maintenanceWindowAt("")
-		path := writeRequestFile(t, d, "run-nowindow", outsideRequestNow)
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Fatalf("gc calls = %q, want hq with no window configured", got)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-nowindow" || res.Outcome != "completed" {
-			t.Errorf("result = %+v, want run-nowindow completed", res)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("request still there after a completed cycle: %v", err)
-		}
-	})
-
-	t.Run("a deferral records nothing", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.patrolConfig = maintenanceWindowAt("")
-		f.quietUntil = 0
-		path := writeRequestFile(t, d, "run-nowindow-busy", outsideRequestNow)
-
-		requestTickAndCycle(t, d)
-
-		if len(f.gcCalls) != 0 {
-			t.Fatalf("gc ran while the town was busy: %v", f.gcCalls)
-		}
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("request gone after a deferral: %v", err)
-		}
-		if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
-			t.Errorf("a deferred cycle wrote a result")
-		}
-	})
-}
-
-// A completed cycle whose result write fails is re-answered from the state on
-// a later tick; the cycle itself is not run again.
-func TestMaintenanceRequestResultWriteFailureDoesNotRerun(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, outsideRequestNow)
-	dir := update.Dir(d.config.TownRoot)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	// A directory where the result belongs makes the first write fail.
-	blocked := resultPath(dir)
-	if err := os.Mkdir(blocked, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	path := writeRequestFile(t, d, "run-retry", outsideRequestNow)
-
-	requestTickAndCycle(t, d)
-
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Fatalf("first tick gc calls = %q, want hq", got)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("request removed although the result write failed: %v", err)
-	}
-	st, err := loadMaintenanceGCState(d.config.TownRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st.LastRequestAnswer == nil || st.LastRequestAnswer.RunID != "run-retry" || st.LastRequestAnswer.Outcome != "completed" {
-		t.Fatalf("remembered answer = %+v, want run-retry completed", st.LastRequestAnswer)
-	}
-
-	// Clear the obstruction; the next tick must answer, not gc.
-	if err := os.Remove(blocked); err != nil {
-		t.Fatal(err)
-	}
-	// Move the clock on, so a rerun would answer with this tick's time.
-	later := outsideRequestNow.Add(30 * time.Hour)
-	d.maint.now = func() time.Time { return later }
-	d.runScheduledMaintenance()
-
-	if len(f.gcCalls) != 1 {
-		t.Fatalf("gc calls = %v after the re-answer, want only the first tick's cycle", f.gcCalls)
-	}
-	res := readRequestResult(t, d)
-	if res.RunID != "run-retry" || res.Outcome != "completed" {
-		t.Errorf("result = %+v, want run-retry completed", res)
-	}
-	// A rerun would answer with the second tick's clock; the remembered answer
-	// carries the first cycle's.
-	if !res.At.Equal(outsideRequestNow) {
-		t.Errorf("result at = %v, want the remembered cycle's %v — the cycle reran", res.At, outsideRequestNow)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("request still there after the re-answer: %v", err)
-	}
-}
-
-// A cycle the daemon cannot run at all is answered failed with the reason and
-// removed, so the job never waits out its timeout for a request.
-func TestMaintenanceRequestUnanswerablePathsWriteFailed(t *testing.T) {
-	t.Parallel()
-
-	t.Run("no databases", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		f.sizes = map[string]gcMeasure{}
-		path := writeRequestFile(t, d, "run-nodb", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Errorf("gc calls = %v with no databases", f.gcCalls)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-nodb" || res.Outcome != "failed" || !strings.Contains(res.Detail, "no databases") {
-			t.Errorf("result = %+v, want run-nodb failed naming the missing databases", res)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("request still there: %v", err)
-		}
-	})
-
-	t.Run("server cannot list its databases", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-		f.serverErr = errors.New("dolt is not answering")
-		// A failed request is not the scheduled window: it must not consume the
-		// gap a later cycle would have to wait out.
-		lastRun := outsideRequestNow.Add(-48 * time.Hour)
-		d.lastMaintenanceRun = lastRun
-		path := writeRequestFile(t, d, "run-remote", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Errorf("gc calls = %v with no database list", f.gcCalls)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-remote" || res.Outcome != "failed" || !strings.Contains(res.Detail, "dolt is not answering") {
-			t.Errorf("result = %+v, want run-remote failed naming the list failure", res)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("request still there: %v", err)
-		}
-		if !d.lastMaintenanceRun.Equal(lastRun) {
-			t.Errorf("lastMaintenanceRun = %v, want %v — a failed request must not count as a cycle", d.lastMaintenanceRun, lastRun)
-		}
-	})
-}
-
 // The untrusted run id is never echoed: an id over the bound or outside
 // [A-Za-z0-9._-] is answered with an id-less failed result and removed.
 func TestMaintenanceRequestRunIDIsBounded(t *testing.T) {
@@ -850,173 +600,6 @@ func TestMaintenanceRequestRunIDIsBounded(t *testing.T) {
 	}
 }
 
-// A cycle answers the request it started with. A request written while it runs
-// belongs to another job and must survive, then be answered by its own cycle.
-func TestMaintenanceRequestAnswerKeepsANewerRequest(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, outsideRequestNow)
-	var cycle func()
-	d.maint.dispatch = func(fn func()) { cycle = fn }
-	path := writeRequestFile(t, d, "run-a", outsideRequestNow)
-
-	d.runScheduledMaintenance() // starts A's cycle; it has not run yet
-
-	if cycle == nil {
-		t.Fatal("the tick dispatched no cycle for the request")
-	}
-	// Request B replaces A's while A's cycle is still in flight.
-	if err := os.WriteFile(path, requestBytes(t, "run-b"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	cycle()
-
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Fatalf("gc calls = %q, want hq", got)
-	}
-	if res := readRequestResult(t, d); res.RunID != "run-a" || res.Outcome != "completed" {
-		t.Errorf("result = %+v, want run-a completed", res)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("answering run-a removed run-b's request: %v", err)
-	}
-
-	// B's own cycle runs on a later tick and answers it.
-	d.maint.dispatch = func(fn func()) { fn() }
-	later := outsideRequestNow.Add(7 * 24 * time.Hour)
-	d.maint.now = func() time.Time { return later }
-	requestTickAndCycle(t, d)
-
-	if got := strings.Join(f.gcCalls, ","); got != "hq,hq" {
-		t.Errorf("gc calls = %q, want a second cycle for run-b", got)
-	}
-	res := readRequestResult(t, d)
-	if res.RunID != "run-b" || res.Outcome != "completed" || !res.At.Equal(later) {
-		t.Errorf("result = %+v, want run-b completed by its own cycle at %v", res, later)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("run-b's request is still there after its cycle answered it: %v", err)
-	}
-}
-
-// A request that arrives while a cycle is already running cannot always be
-// served by this tick: the tick answers it rather than leaving it to the job's
-// timeout.
-func TestMaintenanceRequestBusyCycleAnswersDeferred(t *testing.T) {
-	t.Parallel()
-
-	t.Run("a request the running cycle is not serving gets no result and is kept", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.maintenanceGCRunning.Store(true)
-		d.maintenanceGCRequestRunID.Store("run-running")
-		path := writeRequestFile(t, d, "run-waiting", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Errorf("gc calls = %v while a cycle is already running", f.gcCalls)
-		}
-		if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
-			t.Errorf("a result was written for a request the running cycle is not serving: %v", err)
-		}
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("the request the running cycle is not serving was removed: %v", err)
-		}
-	})
-
-	t.Run("the running cycle's own request is answered and released", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.maintenanceGCRunning.Store(true)
-		d.maintenanceGCRequestRunID.Store("run-own")
-		path := writeRequestFile(t, d, "run-own", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Errorf("gc calls = %v while a cycle is already running", f.gcCalls)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-own" || res.Outcome != "deferred" {
-			t.Errorf("result = %+v, want run-own deferred", res)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("the request the running cycle is serving was kept: %v", err)
-		}
-	})
-
-	t.Run("a scheduled cycle serves no request", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, outsideRequestNow)
-		d.maintenanceGCRunning.Store(true) // no request run id recorded
-		path := writeRequestFile(t, d, "run-scheduled", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if len(f.gcCalls) != 0 {
-			t.Errorf("gc calls = %v while a cycle is already running", f.gcCalls)
-		}
-		if _, err := os.Stat(resultPath(update.Dir(d.config.TownRoot))); !os.IsNotExist(err) {
-			t.Errorf("a result was written for a request a scheduled cycle is not serving: %v", err)
-		}
-		if _, err := os.Stat(path); err != nil {
-			t.Errorf("the request a scheduled cycle is not serving was removed: %v", err)
-		}
-	})
-}
-
-// An unreadable maintenance state could hide an answer already given. The tick
-// answers the request failed instead of running the cycle again.
-func TestMaintenanceRequestUnreadableStateDefers(t *testing.T) {
-	t.Parallel()
-	// Inside the window with a week-old gc, a tick that went on as if it were
-	// scheduled would find work and run it: the early return is what makes an
-	// unreadable state stop the whole tick.
-	d, f := requestDaemon(t, gcTestNow)
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-	d.lastMaintenanceRun = gcTestNow.Add(-48 * time.Hour)
-	if err := os.WriteFile(maintenanceGCStatePath(d.config.TownRoot), []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	path := writeRequestFile(t, d, "run-state", gcTestNow)
-
-	d.runScheduledMaintenance()
-
-	if len(f.gcCalls) != 0 {
-		t.Fatalf("gc calls = %v with an unreadable state: a rerun is the one thing it must not do", f.gcCalls)
-	}
-	res := readRequestResult(t, d)
-	if res.RunID != "run-state" || res.Outcome != "failed" || !strings.Contains(res.Detail, "maintenance state") {
-		t.Errorf("result = %+v, want run-state failed naming the unreadable state", res)
-	}
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Errorf("the request is still there after the tick answered it: %v", err)
-	}
-}
-
-// A state file holding {} is not the daemon's: the remembered-answer read refuses
-// it like an unparseable one, so the request is answered failed and the cycle is
-// not run (gt-u43s2r).
-func TestMaintenanceRequestEmptyObjectStateDefers(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, gcTestNow)
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-	d.lastMaintenanceRun = gcTestNow.Add(-48 * time.Hour)
-	if err := os.WriteFile(maintenanceGCStatePath(d.config.TownRoot), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	writeRequestFile(t, d, "run-empty", gcTestNow)
-
-	d.runScheduledMaintenance()
-
-	if len(f.gcCalls) != 0 {
-		t.Fatalf("gc calls = %v over a {} state file, want none", f.gcCalls)
-	}
-	if res := readRequestResult(t, d); res.RunID != "run-empty" || res.Outcome != "failed" || !strings.Contains(res.Detail, "maintenance state") {
-		t.Errorf("result = %+v, want run-empty failed naming the unreadable state", res)
-	}
-}
-
 // Every way an answer can fail leaves an alarm in the log; a silent failure
 // would read exactly like an answered request.
 func TestMaintenanceRequestAnswerFailuresAreLogged(t *testing.T) {
@@ -1038,18 +621,16 @@ func TestMaintenanceRequestAnswerFailuresAreLogged(t *testing.T) {
 		}
 	})
 
-	t.Run("the busy-cycle answer", func(t *testing.T) {
+	t.Run("a request outside a standby is answered retired", func(t *testing.T) {
 		t.Parallel()
 		d, _, logs := requestDaemonWithLogs(t, outsideRequestNow)
-		d.maintenanceGCRunning.Store(true)
-		d.maintenanceGCRequestRunID.Store("run-busy")
 		blockResultPath(t, d)
-		path := writeRequestFile(t, d, "run-busy", outsideRequestNow)
+		path := writeRequestFile(t, d, "run-retired", outsideRequestNow)
 
 		d.runScheduledMaintenance()
 
-		if !strings.Contains(logs.String(), "cannot answer request for run run-busy") {
-			t.Errorf("the failed busy-cycle answer was not logged:\n%s", logs.String())
+		if !strings.Contains(logs.String(), "cannot answer request for run run-retired") {
+			t.Errorf("the failed retired answer was not logged:\n%s", logs.String())
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the request was removed although no result was written: %v", err)
@@ -1073,30 +654,6 @@ func TestMaintenanceRequestAnswerFailuresAreLogged(t *testing.T) {
 		}
 	})
 
-	t.Run("the remembered answer", func(t *testing.T) {
-		t.Parallel()
-		d, _, logs := requestDaemonWithLogs(t, outsideRequestNow)
-		// The state is readable when the tick starts and unwritable once the
-		// cycle runs: a directory takes the state file's place.
-		statePath := maintenanceGCStatePath(d.config.TownRoot)
-		d.maint.dispatch = func(fn func()) {
-			if err := os.Remove(statePath); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(statePath, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			fn()
-		}
-		writeRequestFile(t, d, "run-remember", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		if !strings.Contains(logs.String(), "cannot remember the answer for run run-remember") {
-			t.Errorf("the failed state write was not logged:\n%s", logs.String())
-		}
-	})
-
 	t.Run("the invalid run id answer", func(t *testing.T) {
 		t.Parallel()
 		d, _, logs := requestDaemonWithLogs(t, outsideRequestNow)
@@ -1112,34 +669,6 @@ func TestMaintenanceRequestAnswerFailuresAreLogged(t *testing.T) {
 			t.Errorf("the unanswerable request was removed: %v", err)
 		}
 	})
-}
-
-// The shared result file may already hold the running cycle's own answer for
-// its job. A busy tick must not write a deferral over it, and a request the
-// cycle serves whose answer is already there is left for the cycle's removal.
-func TestMaintenanceRequestBusyTickKeepsTheCyclesCompletedResult(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, outsideRequestNow)
-	d.maintenanceGCRunning.Store(true)
-	d.maintenanceGCRequestRunID.Store("run-own")
-	path := writeRequestFile(t, d, "run-own", outsideRequestNow)
-	done := outsideRequestNow.Add(time.Minute)
-	if err := writeMaintenanceResult(osRequestFiles{}, update.Dir(d.config.TownRoot), "run-own", done, "completed", "gc done"); err != nil {
-		t.Fatal(err)
-	}
-
-	d.runScheduledMaintenance()
-
-	if len(f.gcCalls) != 0 {
-		t.Errorf("gc calls = %v while a cycle is already running", f.gcCalls)
-	}
-	res := readRequestResult(t, d)
-	if res.RunID != "run-own" || res.Outcome != "completed" || !res.At.Equal(done) {
-		t.Errorf("result = %+v, want the cycle's completed answer untouched", res)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the request was removed by the busy tick, not the cycle that answered it: %v", err)
-	}
 }
 
 // replacingRequestFiles reads a malformed request the first time and a valid
@@ -1185,53 +714,4 @@ func TestMaintenanceRequestDropKeepsAReplacementRequest(t *testing.T) {
 			t.Errorf("removed %v: a valid request had replaced the invalid one", files.removed)
 		}
 	})
-}
-
-// A result file the busy tick cannot read or parse could hold the running
-// cycle's answer, so nothing is written over it and the failure is logged.
-func TestMaintenanceRequestBusyTickLeavesAnUnparseableResult(t *testing.T) {
-	t.Parallel()
-	d, _, logs := requestDaemonWithLogs(t, outsideRequestNow)
-	d.maintenanceGCRunning.Store(true)
-	d.maintenanceGCRequestRunID.Store("run-own")
-	path := writeRequestFile(t, d, "run-own", outsideRequestNow)
-	resultFile := resultPath(update.Dir(d.config.TownRoot))
-	if err := os.WriteFile(resultFile, []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	d.runScheduledMaintenance()
-
-	if got, err := os.ReadFile(resultFile); err != nil || string(got) != "{not json" {
-		t.Errorf("result file = %q, %v; want it left exactly as it was", got, err)
-	}
-	if !strings.Contains(logs.String(), "cannot answer request for run run-own: reading the result") {
-		t.Errorf("the unreadable result was not logged:\n%s", logs.String())
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the request was removed although the result could not be read: %v", err)
-	}
-}
-
-// A deferral for a request the running cycle is not serving must not replace
-// the running cycle's completed answer that its job has not read yet.
-func TestMaintenanceRequestBusyTickKeepsTheRunningCyclesResultForAnotherRequest(t *testing.T) {
-	t.Parallel()
-	d, _ := requestDaemon(t, outsideRequestNow)
-	d.maintenanceGCRunning.Store(true)
-	d.maintenanceGCRequestRunID.Store("run-own")
-	path := writeRequestFile(t, d, "run-waiting", outsideRequestNow)
-	done := outsideRequestNow.Add(time.Minute)
-	if err := writeMaintenanceResult(osRequestFiles{}, update.Dir(d.config.TownRoot), "run-own", done, "completed", "gc done"); err != nil {
-		t.Fatal(err)
-	}
-
-	d.runScheduledMaintenance()
-
-	if res := readRequestResult(t, d); res.RunID != "run-own" || res.Outcome != "completed" || !res.At.Equal(done) {
-		t.Errorf("result = %+v, want the running cycle's completed answer untouched", res)
-	}
-	if _, err := os.Stat(path); err != nil {
-		t.Errorf("the waiting request was removed: %v", err)
-	}
 }
