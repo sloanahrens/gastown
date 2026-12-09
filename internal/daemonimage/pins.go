@@ -277,7 +277,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			// The derivation is the better check, not the only one: the counts,
 			// the age and the closure walk above decided without it. Say so, loudly.
 			notes = append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s: %s in %s (%v); the static input list and the closure walk were used instead", pin.Name, short(pin.Commit), GoListNoteMarker, dir, err))
-		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir)); len(missing) != 0 {
+		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir), nil); len(missing) != 0 {
 			return nil, derivedGapsRefusal(pin.Name, missing)
 		}
 	}
