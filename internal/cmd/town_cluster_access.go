@@ -146,6 +146,12 @@ func clusterAccessFlagShaped(entry clusterAccessEntry) string {
 // clusterAccessCheck asks the cluster whether each entry's identity may do each of its verbs, and prints each refused entry.
 // Only yes with exit 0 allows and no refuses; any other answer fails with kubectl's output, never read as yes.
 func clusterAccessCheck(ctx context.Context, kube update.RunFunc, out io.Writer, kubeconfig string, entries []clusterAccessEntry) error {
+	if kubeconfig == "" {
+		return errors.New("gt town cluster access: --kubeconfig is empty, so kubectl would read its own default config; nothing was checked")
+	}
+	if len(entries) == 0 {
+		return errors.New("gt town cluster access: the plan needs no permissions, so nothing was checked")
+	}
 	refused := 0
 	for _, entry := range entries {
 		if bad := clusterAccessFlagShaped(entry); bad != "" {
@@ -182,30 +188,37 @@ func clusterAccessCheck(ctx context.Context, kube update.RunFunc, out io.Writer,
 	return nil
 }
 
-// townClusterAccessPlan and townClusterAccessKubeconfig hold the flags of `gt town cluster access`.
-var townClusterAccessPlan, townClusterAccessKubeconfig string
+// newTownClusterAccessCmd builds `gt town cluster access` over kube, the runner it asks kubectl through.
+// Its flags are locals, so a test can build a command without touching package state.
+func newTownClusterAccessCmd(kube update.RunFunc) *cobra.Command {
+	var planDir, kubeconfig string
+	cmd := &cobra.Command{
+		Use:   "access",
+		Short: "Check whether each deployer identity may do what a plan needs",
+		Long:  "Ask the cluster, by impersonating each deployer identity in gt-deployers, whether it may do each verb a saved plan needs. Each refused entry is printed and the command exits non-zero. It changes nothing.",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runTownClusterAccess(cmd.Context(), kube, cmd.OutOrStdout(), planDir, kubeconfig)
+		},
+	}
+	cmd.Flags().StringVar(&planDir, "plan", "", "the plan directory holding plan.json and its files (required)")
+	cmd.Flags().StringVar(&kubeconfig, "kubeconfig", "", "an admin kubeconfig that may impersonate the deployer identities (required)")
+	// Each flag is defined just above, and MarkFlagRequired's only error is an unknown name.
+	_ = cmd.MarkFlagRequired("plan")
+	_ = cmd.MarkFlagRequired("kubeconfig")
+	return cmd
+}
 
-// townClusterAccessCmd is `gt town cluster access`: it asks the cluster, by impersonating each deployer identity,
-// whether it may do what a saved plan needs. It changes nothing.
-var townClusterAccessCmd = &cobra.Command{
-	Use:   "access",
-	Short: "Check whether each deployer identity may do what a plan needs",
-	Long:  "Ask the cluster, by impersonating each deployer identity in gt-deployers, whether it may do each verb a saved plan needs. Each refused entry is printed and the command exits non-zero. It changes nothing.",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, _ []string) error {
-		entries, err := readClusterAccessPlan(townClusterAccessPlan)
-		if err != nil {
-			return err
-		}
-		return clusterAccessCheck(cmd.Context(), realRunFunc(), cmd.OutOrStdout(), townClusterAccessKubeconfig, entries)
-	},
+// runTownClusterAccess reads the plan's permissions, then asks the cluster about each entry.
+// A plan it cannot read is an error, never a plan with nothing to check.
+func runTownClusterAccess(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, kubeconfig string) error {
+	entries, err := readClusterAccessPlan(planDir)
+	if err != nil {
+		return err
+	}
+	return clusterAccessCheck(ctx, kube, out, kubeconfig, entries)
 }
 
 func init() {
-	townClusterAccessCmd.Flags().StringVar(&townClusterAccessPlan, "plan", "", "the plan directory holding plan.json and its files (required)")
-	townClusterAccessCmd.Flags().StringVar(&townClusterAccessKubeconfig, "kubeconfig", "", "an admin kubeconfig that may impersonate the deployer identities (required)")
-	// Each flag is defined just above, and MarkFlagRequired's only error is an unknown name.
-	_ = townClusterAccessCmd.MarkFlagRequired("plan")
-	_ = townClusterAccessCmd.MarkFlagRequired("kubeconfig")
-	townClusterCmd.AddCommand(townClusterAccessCmd)
+	townClusterCmd.AddCommand(newTownClusterAccessCmd(realRunFunc()))
 }

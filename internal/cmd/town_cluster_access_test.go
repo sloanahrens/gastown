@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/taskmap"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -176,6 +177,70 @@ func TestClusterAccessCheckRefusesUnreadableAnswer(t *testing.T) {
 				t.Fatalf("clusterAccessCheck error = %v, want one containing %q", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+// TestClusterAccessCheckRefusesUnusableInput holds an empty --kubeconfig and a plan that needs
+// nothing to a refusal before kubectl is asked; without each guard the answer would read as clean.
+func TestClusterAccessCheckRefusesUnusableInput(t *testing.T) {
+	t.Parallel()
+	entry := clusterAccessEntry{Identity: deployercred.IdentityPolicy, Resource: "namespaces", Name: "gt", Verbs: []string{"get"}}
+	tests := []struct {
+		name, kubeconfig, wantErr string
+		entries                   []clusterAccessEntry
+	}{
+		{name: "empty kubeconfig", entries: []clusterAccessEntry{entry}, wantErr: "--kubeconfig is empty"},
+		{name: "plan with no entries", kubeconfig: "admin.kubeconfig", wantErr: "needs no permissions"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			asked := 0
+			kube := func(_ context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+				asked++
+				return "yes", 0, nil
+			}
+			err := clusterAccessCheck(context.Background(), kube, io.Discard, tt.kubeconfig, tt.entries)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) || asked != 0 {
+				t.Errorf("clusterAccessCheck = %v after %d kubectl calls, want an error containing %q and no call", err, asked, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestRunClusterAccessRefusesUnreadablePlan holds a plan directory with no plan.json to the
+// reader's error, with kubectl never asked: without the error return the empty list would pass.
+func TestRunClusterAccessRefusesUnreadablePlan(t *testing.T) {
+	t.Parallel()
+	asked := 0
+	kube := func(_ context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+		asked++
+		return "yes", 0, nil
+	}
+	err := runTownClusterAccess(context.Background(), kube, io.Discard, t.TempDir(), "admin.kubeconfig")
+	if err == nil || !strings.Contains(err.Error(), "the plan record cannot be read") {
+		t.Fatalf("runTownClusterAccess error = %v, want one containing %q", err, "the plan record cannot be read")
+	}
+	if asked != 0 {
+		t.Errorf("kubectl was asked %d times, want 0", asked)
+	}
+}
+
+// TestClusterAccessTaskmapUseNamesTheSituation holds the task map's Use line to the situation, so it
+// does not repeat the command's Long, which --help already shows.
+func TestClusterAccessTaskmapUseNamesTheSituation(t *testing.T) {
+	t.Parallel()
+	entry, ok := taskmap.Lookup("town cluster access")
+	if !ok {
+		t.Fatal("the task map has no town cluster access entry")
+	}
+	if !strings.HasPrefix(entry.Use, "Use this when") {
+		t.Errorf("Use = %q; want a line starting \"Use this when\"", entry.Use)
+	}
+	for _, restated := range []string{"impersonat", "exits non-zero", "changes nothing", "refused"} {
+		if strings.Contains(entry.Use, restated) {
+			t.Errorf("Use = %q; it repeats the Long's %q", entry.Use, restated)
+		}
 	}
 }
 
