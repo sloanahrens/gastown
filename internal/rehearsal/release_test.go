@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,7 +35,29 @@ func TestRehearsalReleaseOutcomesAndSeconds(t *testing.T) {
 			sling := func(context.Context, string) error { clk.Advance(2 * time.Second); return tc.err }
 			got := Release(t.Context(), []string{"bead-1"}, 1, sling, nil, clk.Now)
 			want := []Sling{{Bead: "bead-1", Outcome: tc.outcome, Seconds: 2}}
-			if !slices.Equal(got, want) {
+			if !slices.EqualFunc(got, want, func(a, b Sling) bool { return a.Bead == b.Bead && a.Outcome == b.Outcome && a.Seconds == b.Seconds }) {
+				t.Errorf("Release = %+v, want %+v, ignoring Err", got, want)
+			}
+		})
+	}
+}
+
+func TestRehearsalReleaseRecordsTheFailureLine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, wantErr, outcome string
+		err                    error
+	}{
+		{"a failed command's last stderr line", "refused: rig is parked", SlingFailed, fmt.Errorf("gt sling b1: %w", &RunError{Cmd: "gt sling", Tail: "refused: rig is parked", Err: errors.New("exit status 1")})},
+		{"a plain error's text cut to 200 bytes", strings.Repeat("x", 200), SlingFailed, errors.New(strings.Repeat("x", 300))},
+		{"a killed sling names its bound", "killed at its bound", SlingKilled, fmt.Errorf("sling: %w", context.DeadlineExceeded)},
+		{"a killed command names its bound, not its tail", "killed at its bound", SlingKilled, errors.Join(&RunError{Cmd: "gt sling", Tail: "boom", Err: errors.New("signal: killed")}, context.DeadlineExceeded)},
+		{"a successful sling has no Err", "", SlingOK, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Release(t.Context(), []string{"bead-1"}, 1, func(context.Context, string) error { return tc.err }, nil, clockwork.NewFakeClockAt(releaseEpoch).Now)
+			if want := (Sling{Bead: "bead-1", Outcome: tc.outcome, Err: tc.wantErr}); len(got) != 1 || got[0] != want {
 				t.Errorf("Release = %+v, want %+v", got, want)
 			}
 		})
@@ -148,7 +171,7 @@ func TestRehearsalReleaseReportsInIdOrderWhenSlingsFinishOutOfOrder(t *testing.T
 		return nil
 	}
 	got := Release(ctx, []string{"b1", "b2", "b3", "b4"}, 4, sling, nil, clockwork.NewFakeClockAt(releaseEpoch).Now)
-	if got[0] != (Sling{Bead: "b1", Outcome: SlingOK}) || got[3] != (Sling{Bead: "b4", Outcome: SlingFailed}) {
+	if got[0] != (Sling{Bead: "b1", Outcome: SlingOK}) || got[3] != (Sling{Bead: "b4", Outcome: SlingFailed, Err: "boom"}) {
 		t.Errorf("Release = %+v, want b1 ok first and b4 failed last", got)
 	}
 }
@@ -213,6 +236,9 @@ func TestRehearsalReleaseStopsStartingAfterCancel(t *testing.T) {
 			want := make([]Sling, len(ids))
 			for i, id := range ids {
 				want[i] = Sling{Bead: id, Outcome: SlingFailed}
+			}
+			if slices.Contains(tc.wantStarted, ids[0]) { // the started sling returns ctx.Err()
+				want[0].Err = context.Canceled.Error()
 			}
 			if !slices.Equal(got, want) {
 				t.Errorf("Release = %+v, want %+v", got, want)

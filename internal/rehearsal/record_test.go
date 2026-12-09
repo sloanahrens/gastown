@@ -12,7 +12,7 @@ func fullRecord() Record {
 	return Record{
 		RunID: "run-1", Tag: "tag", ChangeSet: "cs", Start: time.Unix(1795729500, 0).UTC(), End: time.Unix(1795730400, 0).UTC(),
 		Stopped: true, StopReason: "stop", CacheBytes: 1, Interventions: []string{"i"},
-		Slings: []Sling{{Bead: "b", Seconds: 1, Outcome: SlingOK}}, Gates: []Gate{{Bead: "b", Seconds: 2, Verdict: GatePass}},
+		Slings: []Sling{{Bead: "b", Seconds: 1, Outcome: SlingFailed, Err: "refused: rig is parked"}}, Gates: []Gate{{Bead: "b", Seconds: 2, Verdict: GatePass}},
 		Landings: []Landing{{Bead: "b", Landed: true, CIFailed: true}}, FailedCalls: []string{"f"}, Stranded: []string{"s"},
 		SideRuns: []SideRun{{Seconds: 3, ExitCode: 1}}, Load: Load{Samples: 4, Max1: 5, P90One: 6}, SweepRan: true,
 	}
@@ -54,6 +54,18 @@ func TestRehearsalRecordReadRefuses(t *testing.T) {
 				t.Fatalf("Read(%q) = %+v, %v; want an error and no record", tt.body, got, err)
 			}
 		})
+	}
+}
+
+func TestRehearsalRecordLoadsASlingWithoutErr(t *testing.T) {
+	t.Parallel()
+	// A record saved before Sling had Err has no such key and loads with Err "".
+	path := filepath.Join(t.TempDir(), "record.json")
+	if err := os.WriteFile(path, []byte(`{"Slings":[{"Bead":"b","Outcome":"failed","Seconds":1}]}`), 0o600); err != nil {
+		t.Fatalf("write fixture: %v", err)
+	}
+	if got, err := Read(path); err != nil || !reflect.DeepEqual(got.Slings, []Sling{{Bead: "b", Outcome: SlingFailed, Seconds: 1}}) {
+		t.Fatalf("Read = %+v, %v; want one sling with Err \"\"", got.Slings, err)
 	}
 }
 
