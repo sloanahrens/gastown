@@ -224,17 +224,39 @@ func enabledJevBatteries(cfg *daemon.DaemonPatrolConfig) []string {
 // exportAllJevDatasets writes one dataset per question each named battery's log
 // answers, into out, over the window from. It goes past a battery or question
 // that fails, so one pair cannot hold back the rest, and returns the number
-// written and each failure as its own error naming the pair.
+// written and each failure as its own error naming the pair. When the context
+// carries a timing, each battery's read and export times print to its writer.
 func exportAllJevDatasets(ctx context.Context, townRoot, out string, batteries []string, from time.Time) (int, []error) {
 	var failures []error
 	written := 0
+	timing, timed := datasetTimingFrom(ctx)
+	// stamp reads the carried clock, or returns the zero time without a timing.
+	stamp := func() time.Time {
+		if !timed {
+			return time.Time{}
+		}
+		return timing.now()
+	}
+	// note prints one phase's duration for the battery when a timing is carried.
+	// A line that does not print is one more failure for the battery.
+	note := func(name, phase string, start time.Time) {
+		if !timed {
+			return
+		}
+		line := fmt.Sprintf("[town-metrics] jev dataset %s %s took %s\n", name, phase, stamp().Sub(start).Round(time.Millisecond))
+		if _, err := io.WriteString(timing.out, line); err != nil {
+			failures = append(failures, fmt.Errorf("battery %q: printing its %s time: %w", name, phase, err))
+		}
+	}
 	for _, name := range batteries {
 		a, err := scorecard.Open(name, townRoot)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("battery %q: %w", name, err))
 			continue
 		}
+		readStart := stamp()
 		read, err := scorecard.Read(ctx, a, from)
+		note(name, "read", readStart)
 		if err != nil {
 			failures = append(failures, fmt.Errorf("battery %q: reading its log: %w", name, err))
 			continue
@@ -245,6 +267,7 @@ func exportAllJevDatasets(ctx context.Context, townRoot, out string, batteries [
 			failures = append(failures, fmt.Errorf("battery %q: its log is missing, so there is nothing to export", name))
 			continue
 		}
+		exportStart := stamp()
 		for _, q := range scorecard.Questions(read) {
 			if _, _, _, err := dataset.Export(read, name, q, out); err != nil {
 				failures = append(failures, fmt.Errorf("%s.%s: %w", name, q, err))
@@ -252,6 +275,7 @@ func exportAllJevDatasets(ctx context.Context, townRoot, out string, batteries [
 			}
 			written++
 		}
+		note(name, "export", exportStart)
 	}
 	return written, failures
 }
