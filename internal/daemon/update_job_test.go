@@ -1031,7 +1031,8 @@ func TestUpdateJobNewerPairUnparks(t *testing.T) {
 }
 
 // TestUpdateJobHandLaunchUnparks: an update Job for the parked commit that the
-// cluster holds, as a hand launch puts one there, reads as already ran.
+// cluster holds, as a hand launch that has run puts one there, reads as already
+// ran and clears the park.
 func TestUpdateJobHandLaunchUnparks(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -1040,17 +1041,19 @@ func TestUpdateJobHandLaunchUnparks(t *testing.T) {
 	name := updateJobName(green)
 	r.pairFor(t, green, true, true)
 	r.d.triggerUpdate() // the create is refused and the commit parked
-	// A person launches the Job by hand: the cluster holds it under the same name, still active.
+	// A person launches the Job by hand and it has finished: the cluster still
+	// holds it under the same name, so the roll hold names nothing and the
+	// existence read answers it.
 	r.cluster.made[name] = []byte("hand launch")
-	r.cluster.active = []string{name}
 	r.d.triggerUpdate()
 	assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
 	parked, _ := r.d.updateJobParked()
 	assert.Empty(t, parked, "the hand launch left the park in place")
 }
 
-// TestUpdateJobParkedCommitIsNotRetriedOnAClock: a park ends on a newer pair, an
-// update Job in the cluster or a daemon restart, never on time, an hour included.
+// TestUpdateJobParkedCommitIsNotRetriedOnAClock: no clock advance, an hour
+// included, asks the cluster for the parked commit again, since only a newer
+// pair, an update Job in the cluster or a daemon restart ends a park.
 func TestUpdateJobParkedCommitIsNotRetriedOnAClock(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -1131,6 +1134,29 @@ func testUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
 	go func() { second <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
 	assert.ErrorIs(t, awaitOrFail(t, second, "the second launch to return without a create"), errUpdateJobOutstanding)
 	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
+}
+
+// TestUpdateJobBackoffDoublesAndCaps: the wait after the nth consecutive failure
+// is one minute doubled for each failure after the first, never past the launch
+// suppression.
+func TestUpdateJobBackoffDoublesAndCaps(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		failures int
+		want     time.Duration
+	}{
+		{failures: 1, want: time.Minute},
+		{failures: 2, want: 2 * time.Minute},
+		{failures: 3, want: 4 * time.Minute},
+		{failures: 4, want: updateLaunchSuppression},
+		{failures: 9, want: updateLaunchSuppression},
+	}
+	for _, tt := range tests {
+		t.Run(strconv.Itoa(tt.failures), func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, updateJobBackoff(tt.failures))
+		})
+	}
 }
 
 // TestUpdateJobRefusalsLogTheirReason: a clone that is missing, a clone whose

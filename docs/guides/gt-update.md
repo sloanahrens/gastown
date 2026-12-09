@@ -223,7 +223,7 @@ finds the first and starts nothing.
   commit after that first failure: it starts nothing, is logged once, and is not
   created again. A newer pair-ready commit un-parks it, and so does an update Job
   for the commit in the cluster, created by the daemon or by hand; a restart
-  drops the park. A roll left parked raises an update attention item.
+  drops the park.
 - A daemon outside a pod keeps the detached `gt update --from-daemon` child.
 
 The Job's pod runs the commit's images through `gt update images` and then
