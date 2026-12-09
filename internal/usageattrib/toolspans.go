@@ -74,30 +74,36 @@ func lineToolEvents(o map[string]json.RawMessage, line int) []toolEvent {
 }
 
 // ToolSpan is one tool call: the tool's name and the instants its tool_use line and its
-// tool_result line were logged.
+// tool_result line were logged. Open is true when no result came: End is then the last timestamp
+// read from a tool event, a lower bound on the call's length.
 type ToolSpan struct {
 	Name       string
 	Start, End time.Time
+	Open       bool
 }
 
-// ReadToolSpans returns one span per tool_use whose non-empty id has a tool_result, in tool_use
-// order. A result with no use is ignored and a use with no result gives no span; an event whose id
-// is empty is never paired. A span whose two timestamps do not both parse is not made, and a
-// tool_use or tool_result line whose timestamp does not parse (or is missing) counts once in bad.
-// bad also counts the lines readToolEvents could not read.
+// ReadToolSpans returns one span per tool_use with a non-empty id, in tool_use order: closed when
+// a tool_result names its id, Open when none does. An open span ends at the last tool event's
+// timestamp, or at its start when no event was read after it. A result with no use, and an event
+// whose id is empty, make no span; a closed span whose two timestamps do not both parse is not
+// made, and a tool_use or tool_result line whose timestamp does not parse counts once in bad, as
+// do lines readToolEvents cannot decode.
 func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
 	evs, bad, err := readToolEvents(r)
 	if err != nil {
 		return nil, bad, err
 	}
 	checked := map[int]bool{}
+	var last time.Time
 	for _, ev := range evs {
 		if checked[ev.Line] {
 			continue
 		}
 		checked[ev.Line] = true
-		if _, perr := ParseTS(ev.TS); perr != nil {
+		if t, perr := ParseTS(ev.TS); perr != nil {
 			bad++
+		} else {
+			last = t
 		}
 	}
 	resultTS := map[string]string{}
@@ -108,13 +114,23 @@ func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
 	}
 	var spans []ToolSpan
 	for _, ev := range evs {
-		endTS, paired := resultTS[ev.ID]
-		if ev.Kind != "use" || ev.ID == "" || !paired {
+		if ev.Kind != "use" || ev.ID == "" {
 			continue
 		}
 		start, serr := ParseTS(ev.TS)
-		end, eerr := ParseTS(endTS)
-		if serr == nil && eerr == nil {
+		if serr != nil {
+			continue
+		}
+		endTS, paired := resultTS[ev.ID]
+		if !paired {
+			end := start
+			if last.After(start) {
+				end = last
+			}
+			spans = append(spans, ToolSpan{Name: ev.Name, Start: start, End: end, Open: true})
+			continue
+		}
+		if end, eerr := ParseTS(endTS); eerr == nil {
 			spans = append(spans, ToolSpan{Name: ev.Name, Start: start, End: end})
 		}
 	}
