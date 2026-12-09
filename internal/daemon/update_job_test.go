@@ -937,6 +937,51 @@ func TestUpdateJobJobReadFailureHoldsTheRoll(t *testing.T) {
 		"not due — the update Job for "+green[:12]+" cannot be read: kubectl cannot get jobs; not starting a roll")
 }
 
+// TestTriggerPodUpdateParkedUnreadableKeepsThePark: a commit parked by a failed
+// launch whose Job the cluster cannot be read for keeps both in the not-due
+// reason: the park, the failure it was parked for and the read error. The cycle
+// starts no roll.
+func TestTriggerPodUpdateParkedUnreadableKeepsThePark(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	green := r.commits[2]
+	r.cluster.refuse = errors.New("cluster unreachable")
+	r.pairFor(t, green, true, true)
+	r.d.triggerUpdate() // the create is refused and the commit parked
+	r.cluster.jobGetErr = errors.New("kubectl cannot get jobs")
+	before := r.logs.Len()
+
+	r.d.triggerUpdate()
+
+	assert.Equal(t, []string{updateJobName(green)}, r.cluster.calls, "a roll was started for a parked commit")
+	assert.Contains(t, r.logs.String()[before:],
+		"not due — the update Job for "+green[:12]+" failed and is parked: cluster unreachable; its update Job cannot be read: kubectl cannot get jobs; not starting a roll")
+}
+
+// TestTriggerPodUpdateUnparkedUnreadableUnchanged: with no park held, a Job the
+// cluster cannot be read for gives the reason it gave before the park was added
+// to it: the read error alone. The cycle starts no roll.
+func TestTriggerPodUpdateUnparkedUnreadableUnchanged(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	green := r.commits[2]
+	r.pairFor(t, green, true, true)
+	r.d.triggerUpdate() // the Job is created and recorded, so no park is held
+	require.Equal(t, []string{updateJobName(green)}, r.cluster.calls, "the patrol did not create the pair's Job")
+	r.cluster.jobGetErr = errors.New("kubectl cannot get jobs")
+	// A launch buys a suppression the state file does not show yet; wait it out
+	// so the recorded Job is the next cycle's reason, not the launch.
+	r.clock.Advance(updateLaunchSuppression + time.Minute)
+	before := r.logs.Len()
+
+	r.d.triggerUpdate()
+
+	assert.Equal(t, []string{updateJobName(green)}, r.cluster.calls, "a roll was started without the recorded Job's read")
+	assert.Contains(t, r.logs.String()[before:],
+		"not due — the update Job for "+green[:12]+" cannot be read: kubectl cannot get jobs; not starting a roll")
+	assert.NotContains(t, r.logs.String()[before:], "parked", "an unparked commit's read error carried the park text")
+}
+
 // TestUpdateJobPresentRefusesNoClient: the existence read refuses a daemon with
 // no cluster client instead of calling into a nil one. The roll hold refuses the
 // same daemon before this read runs, so the guard is exercised here directly.

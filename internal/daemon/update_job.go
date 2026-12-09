@@ -554,6 +554,10 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 	if d.updateJobKnownExists(sha) || parkedSHA == sha {
 		held, err := d.updateJobPresent(sha)
 		if err != nil {
+			if parkedSHA == sha {
+				d.noteUpdateNotDue(fmt.Sprintf("the update Job for %s failed and is parked: %s; its update Job cannot be read: %v; not starting a roll", greenRefShortSHA(sha), parkedWhy, err))
+				return
+			}
 			d.noteUpdateNotDue(fmt.Sprintf("the update Job for %s cannot be read: %v; not starting a roll", greenRefShortSHA(sha), err))
 			return
 		}
