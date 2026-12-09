@@ -331,13 +331,7 @@ func (d *Daemon) runScheduledMaintenance() {
 	if requested {
 		requestedCycle = &request
 	}
-	// No window means no window end to record a deferral against; the cycle
-	// still runs on the request.
-	var windowEnd time.Time
-	if window != "" {
-		windowEnd = maintenanceWindowEnd(now, window)
-	}
-	d.startMaintenanceGC(databases, windowEnd, requestedCycle, localDataDir)
+	d.startMaintenanceGC(databases, requestedCycle, localDataDir)
 	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
 		d.lastMaintenanceRun = time.Unix(0, finished)
 	}

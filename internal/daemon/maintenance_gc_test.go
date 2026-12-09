@@ -1099,15 +1099,6 @@ func TestMaintenanceGCCycleLargestFirstTiesByName(t *testing.T) {
 	}
 }
 
-// candidateNames renders the pending databases of a deferral, in order.
-func candidateNames(cs []gcCandidate) string {
-	var names []string
-	for _, c := range cs {
-		names = append(names, c.name)
-	}
-	return strings.Join(names, ",")
-}
-
 func TestMaintenanceGCCycleWeeklyAndOldGenTriggers(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -1158,9 +1149,6 @@ func TestMaintenanceGCCycleDefersWhenNotQuiet(t *testing.T) {
 	}
 	if got := strings.Join(f.gcCalls, ","); got != "om" {
 		t.Errorf("gc calls = %s, want om only — the run must stop when the town gets busy", got)
-	}
-	if got := candidateNames(out.pending); got != "gt,hq" {
-		t.Errorf("pending = %s, want gt,hq — the ones the deferral left, largest first", got)
 	}
 	if len(f.escalations) != 0 {
 		t.Errorf("a deferral escalated: %v", f.escalations)
@@ -1519,7 +1507,7 @@ func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
 			f := withGCFakes(t, d)
 			tt.setup(t, d, f)
 
-			d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+			d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -1801,7 +1789,7 @@ func TestMaintenanceGCCycleShutdownNoEscalation(t *testing.T) {
 	}
 
 	// The window's dispatch: backup, then the cycle, then the finished mark.
-	d.startMaintenanceGC([]string{"hq", "gt"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq", "gt"}, nil, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "gt" {
 		t.Errorf("gc calls = %s, want gt only — the run must stop at the shutdown", got)
@@ -1844,7 +1832,7 @@ func TestMaintenanceGCSkipsADatabaseTheNightsBackupLacks(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}, "newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq", "newdb"}, nil, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in no backup tonight", got)
@@ -1867,7 +1855,7 @@ func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow.AddDate(0, 0, -1), "newdb")
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq", "newdb"}, nil, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in yesterday's backup, not tonight's", got)
@@ -1886,7 +1874,7 @@ func TestMaintenanceGCWindowRunsADatabaseTheBackupHolds(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq", got)
@@ -1902,7 +1890,7 @@ func TestMaintenanceGCWindowWithNothingBackedUpIsNotAFailure(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"newdb"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"newdb"}, nil, true)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc calls = %v, want none — no backup holds newdb", f.gcCalls)
@@ -1928,7 +1916,7 @@ func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) 
 		return "", errors.New("injected: the backup root went away")
 	}
 
-	d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc ran with no readable backup root: %v", f.gcCalls)
@@ -1950,7 +1938,7 @@ func TestMaintenanceGCWindowTakesItsOwnBackupThenRunsGC(t *testing.T) {
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
 
-	d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 	if got := strings.Join(f.backupCalls, ","); got != "hq" {
 		t.Errorf("backup calls = %s, want hq", got)

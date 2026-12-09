@@ -323,7 +323,7 @@ func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
 		}
 
 		logs.Reset()
-		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		d.startMaintenanceGC([]string{"hq"}, nil, true)
 		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
 		if got := strings.TrimSpace(logs.String()); got != want {
 			t.Errorf("the refused tick logged %q, want %q", got, want)

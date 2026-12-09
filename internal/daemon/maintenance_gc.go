@@ -177,18 +177,6 @@ type maintenanceGCState struct {
 	ReclaimedBytes    map[string]int64     `json:"reclaimed_bytes"`
 	LastGC            map[string]time.Time `json:"last_gc"`
 
-	// PendingDeferral is the current window's latest deferral, if any.
-	PendingDeferral *gcDeferral `json:"pending_deferral,omitempty"`
-	// ConsecutiveDeferredWindows is how many windows in a row closed with gc
-	// deferred.
-	ConsecutiveDeferredWindows int `json:"consecutive_deferred_windows"`
-	// LastDeferralReason is the most recent quiet-guard (or lock) reason.
-	LastDeferralReason string `json:"last_deferral_reason,omitempty"`
-	// DeferralReasons counts deferred attempts per reason. It counts attempts,
-	// not windows: a busy window can defer on every 5-minute tick, so one
-	// window can add up to ~12 to a reason.
-	DeferralReasons map[string]int `json:"deferral_reasons,omitempty"`
-
 	// StaleGCAlerts is the set of stale-gc alert keys left open
 	// (maintenance_gc_stale.go). It is persisted because a daemon restarts
 	// every few hours and an alert whose condition ended while it was down
@@ -230,20 +218,6 @@ type maintenanceGCState struct {
 	// for a day after the stamp (gt-yvh1vv). Zero and empty on a state never reset.
 	StateResetAt   time.Time `json:"state_reset_at,omitzero"`
 	StateResetCopy string    `json:"state_reset_copy,omitempty"`
-}
-
-// gcDeferral records one window's deferral: when the window closes, why the
-// cycle stopped, and the databases still waiting.
-type gcDeferral struct {
-	WindowEnd time.Time      `json:"window_end"`
-	Reason    string         `json:"reason"`
-	Databases []gcDeferredDB `json:"databases"`
-}
-
-// gcDeferredDB is a database a deferred cycle did not reach.
-type gcDeferredDB struct {
-	Name  string `json:"name"`
-	Bytes int64  `json:"bytes"`
 }
 
 // maintenanceGCStateMu serializes the state file's read-modify-write.
@@ -390,10 +364,6 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	for k, v := range parsed.LastGC {
 		st.LastGC[k] = v
 	}
-	st.PendingDeferral = parsed.PendingDeferral
-	st.ConsecutiveDeferredWindows = parsed.ConsecutiveDeferredWindows
-	st.LastDeferralReason = parsed.LastDeferralReason
-	st.DeferralReasons = parsed.DeferralReasons
 	for k, v := range parsed.StaleGCAlerts {
 		st.StaleGCAlerts[k] = v
 	}
@@ -818,12 +788,10 @@ type gcCandidate struct {
 	before gcMeasure
 }
 
-// maintenanceGCResult is a cycle's outcome plus, for a deferral, why and what
-// is still waiting.
+// maintenanceGCResult is a cycle's outcome plus, for a deferral, why.
 type maintenanceGCResult struct {
 	outcome maintenanceGCOutcome
 	reason  string
-	pending []gcCandidate
 	// backedUp is the databases a Completed backup holds: tonight's manifest
 	// list when the night was already on disk, else the databases copied. The
 	// window's gc runs over this set alone (gcWindowBackedUp).
@@ -934,7 +902,7 @@ func (d *Daemon) maintenanceGCCycle(databases []string, dataDir string, localDat
 		}
 		d.logger.Printf("scheduled_maintenance: gc held: %s — deferring gc of %s to a later tick",
 			why, strings.Join(rest, ", "))
-		return maintenanceGCResult{outcome: gcOutcomeDeferred, reason: why, pending: eligible[i:]}
+		return maintenanceGCResult{outcome: gcOutcomeDeferred, reason: why}
 	}
 
 	for i, c := range eligible {
@@ -1068,11 +1036,6 @@ func (d *Daemon) maintenanceDataDir() string {
 // loop goroutine; a deferred cycle leaves it untouched so the next 5-minute
 // tick retries.
 //
-// windowEnd is when the current maintenance window closes; a deferral is
-// recorded against it. A zero windowEnd means no window is configured (a
-// requested cycle at any hour): the cycle runs, but no deferral is recorded,
-// because there is no window to record it against.
-//
 // request is the update job's request this cycle answers, or nil for a
 // scheduled one. It is answered only once the cycle will not be retried: a
 // deferred or interrupted cycle leaves the request for the next tick
@@ -1083,7 +1046,7 @@ func (d *Daemon) maintenanceDataDir() string {
 // localDataDir is the tick's external-server answer inverted: false means the
 // server's data dir is not on this host (the pod), so the cycle decides "due"
 // by the week alone.
-func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, request *update.RequestFile, localDataDir bool) {
+func (d *Daemon) startMaintenanceGC(databases []string, request *update.RequestFile, localDataDir bool) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
 			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
@@ -1096,7 +1059,7 @@ func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, req
 		return
 	}
 	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
-	d.dispatchMaintenanceGC(databases, windowEnd, request, localDataDir)
+	d.dispatchMaintenanceGC(databases, request, localDataDir)
 }
 
 // dispatchMaintenanceGC runs the cycle startMaintenanceGC dispatches: everything
@@ -1104,7 +1067,7 @@ func (d *Daemon) startMaintenanceGC(databases []string, windowEnd time.Time, req
 // maintenanceGCRunning; this method does not take it, so a caller that does not
 // hold it would run its cycle beside another holder's. The dispatched func
 // clears the flag when the cycle ends.
-func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, request *update.RequestFile, localDataDir bool) {
+func (d *Daemon) dispatchMaintenanceGC(databases []string, request *update.RequestFile, localDataDir bool) {
 	d.maintenanceGCRequestRunID.Store("")
 	if request != nil {
 		d.maintenanceGCRequestRunID.Store(request.RunID)
@@ -1131,15 +1094,6 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 			d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 			d.maintenanceGCRunning.Store(false)
 		}()
-		// A deferral has no window to be recorded against when none is
-		// configured: recording one would leave a pending entry for a window
-		// that never existed.
-		recordDeferral := func(reason string, pending []gcCandidate) {
-			if windowEnd.IsZero() {
-				return
-			}
-			d.recordGCDeferral(windowEnd, reason, pending)
-		}
 		// Archive first (scheduled_maintenance_archive.go): dolt_log is copied to
 		// the history archive before the gc it has to survive. The archive only
 		// reads, so nothing the town is doing defers it (gt-3b4iou); the gc's
@@ -1166,7 +1120,6 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, windowEnd time.Time, 
 		d.logger.Printf("scheduled_maintenance: cycle %s", res.outcome)
 		d.reconcilerCycleEnded(res)
 		if res.outcome == gcOutcomeDeferred {
-			recordDeferral(res.reason, res.pending)
 			return
 		}
 		if res.outcome == gcOutcomeInterrupted {
