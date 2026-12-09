@@ -37,6 +37,7 @@ func stepsRollbackProduction(t *testing.T, name string) (*realSteps, string, str
 	writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(files...))
 	kube := &shapeLiveKube{answer: shapeAnswering(shapeDaemonHeld(), "True")}
 	s := newRealSteps(filepath.Dir(dir), filepath.Join(filepath.Dir(approvals), "inbox"), "", "", "")
+	s.now, s.kubeconfigs.applyKubeconfig = stepsNow, stepsKubeconfigPath(t)
 	s.kube = kube.run
 	return s, dir, approvals, kube
 }

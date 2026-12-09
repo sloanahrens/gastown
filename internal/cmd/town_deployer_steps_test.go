@@ -3,12 +3,17 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"maps"
+	"math/big"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -20,6 +25,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/clusterapproval"
+	"github.com/steveyegge/gastown/internal/deployercred"
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/update"
 	"github.com/steveyegge/gastown/internal/workspace"
@@ -30,14 +36,14 @@ import (
 // Plan returns the plan the record names (gt-1afrbd).
 func TestTownDeployerStepsCalls(t *testing.T) {
 	t.Parallel()
-	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: "/d/apply.kubeconfig"}
+	kubeconfigs := stepsKubeconfigs(t)
 	name := "2026-11-19-first"
 	sentinel := errors.New("the code failed")
 
 	t.Run("Plan calls the plan code once with the deployer's kubeconfigs", func(t *testing.T) {
 		t.Parallel()
 		state := t.TempDir()
-		s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+		s := &realSteps{state: state, kubeconfigs: kubeconfigs, now: stepsNow}
 		id := strings.Repeat("a1", 32)
 		var calls int
 		var dir string
@@ -68,7 +74,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 	t.Run("Apply calls the apply code once with the deployer's kubeconfigs", func(t *testing.T) {
 		t.Parallel()
 		state, approvals := t.TempDir(), "/d/state/approvals"
-		s := &realSteps{state: state, approvals: approvals, kubeconfigs: kubeconfigs}
+		s := &realSteps{state: state, approvals: approvals, kubeconfigs: kubeconfigs, now: stepsNow}
 		verified := writeStepsRealPlan(t, filepath.Join(state, name))
 		_, id, err := clusterapproval.NewProposal(verified)
 		if err != nil {
@@ -98,7 +104,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 	t.Run("refuses a plan that is not a directory name or a proposal, and runs no code", func(t *testing.T) {
 		t.Parallel()
 		for _, bad := range []string{"", ".", "..", "../x", "a/b"} {
-			s := &realSteps{state: t.TempDir()}
+			s := &realSteps{state: t.TempDir(), kubeconfigs: kubeconfigs, now: stepsNow}
 			called := false
 			s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error { called = true; return nil }
 			s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error {
@@ -119,7 +125,7 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 				t.Errorf("the code ran for the name %q, want nothing", bad)
 			}
 		}
-		s := &realSteps{state: t.TempDir()}
+		s := &realSteps{state: t.TempDir(), kubeconfigs: kubeconfigs, now: stepsNow}
 		called := false
 		s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error {
 			called = true
@@ -140,17 +146,17 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 		if err := os.WriteFile(file, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (&realSteps{state: file}).Plan(context.Background(), name); err == nil || !strings.Contains(err.Error(), "clear the plan directory") {
+		if _, err := (&realSteps{state: file, kubeconfigs: kubeconfigs, now: stepsNow}).Plan(context.Background(), name); err == nil || !strings.Contains(err.Error(), "clear the plan directory") {
 			t.Errorf("Plan over a state file = %v, want a refusal naming the plan directory", err)
 		}
 		dangling := filepath.Join(root, "dangling")
 		if err := os.Symlink(filepath.Join(root, "missing"), dangling); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (&realSteps{state: dangling}).Plan(context.Background(), name); err == nil || !strings.Contains(err.Error(), "make the plan directory") {
+		if _, err := (&realSteps{state: dangling, kubeconfigs: kubeconfigs, now: stepsNow}).Plan(context.Background(), name); err == nil || !strings.Contains(err.Error(), "make the plan directory") {
 			t.Errorf("Plan over a dangling state = %v, want a refusal naming the plan directory", err)
 		}
-		s := &realSteps{state: t.TempDir(), kubeconfigs: kubeconfigs}
+		s := &realSteps{state: t.TempDir(), kubeconfigs: kubeconfigs, now: stepsNow}
 		s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error { return nil }
 		if _, err := s.Plan(context.Background(), name); err == nil || !strings.Contains(err.Error(), "plan record") {
 			t.Errorf("Plan without a plan.json = %v, want a refusal naming the plan record", err)
@@ -323,11 +329,12 @@ func TestTownDeployerStepsLiveObject(t *testing.T) {
 // a plan with no versions is an empty map (gt-awk1iw).
 func TestTownDeployerStepsLiveVersions(t *testing.T) {
 	t.Parallel()
-	const kubeconfig, daemon, web = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web"
+	const daemon, web = "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web"
+	kubeconfig := stepsKubeconfigPath(t)
 	plan := clusterapproval.Plan{Versions: map[string]string{daemon: "7", web: "9"}}
 	answers := map[string]string{"deployment/gt-daemon": `{"metadata":{"resourceVersion":"7"}}`, "deployment/gt-web": `{"metadata":{"resourceVersion":"9"}}`}
 	steps := func(kubeconfig string, kube update.RunFunc) *realSteps {
-		return &realSteps{kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: kubeconfig}, kube: kube}
+		return &realSteps{kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: kubeconfig}, kube: kube, now: stepsNow}
 	}
 
 	t.Run("every key is read with a get through the apply kubeconfig", func(t *testing.T) {
@@ -655,12 +662,12 @@ func TestTownDeployerStepsProposalID(t *testing.T) {
 // plan's digest and an unreadable plan with no apply call, and applies the verified plan (gt-61x4wp).
 func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 	t.Parallel()
-	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: "/d/apply.kubeconfig"}
+	kubeconfigs := stepsKubeconfigs(t)
 	name, deployment := "2026-11-19-first", "02-deployment-gt-daemon.yaml"
 	// steps is the steps over state; an Apply that returns sentinel reached its apply code.
 	sentinel := errors.New("the apply code ran")
 	steps := func(state string) *realSteps {
-		s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+		s := &realSteps{state: state, kubeconfigs: kubeconfigs, now: stepsNow}
 		s.kube = func(context.Context, string, []string, string, ...string) (string, int, error) {
 			return `{"metadata":{"resourceVersion":"7"}}`, 0, nil
 		}
@@ -718,7 +725,8 @@ func TestTownDeployerStepsApplyRefuses(t *testing.T) {
 // nil and empty included (gt-j1qe29).
 func TestTownDeployerStepsApplyLive(t *testing.T) {
 	t.Parallel()
-	const kubeconfig, daemon, web, plan = "/d/apply.kubeconfig", "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web", "2026-11-19-first"
+	const daemon, web, plan = "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web", "2026-11-19-first"
+	kubeconfig := stepsKubeconfigPath(t)
 	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: kubeconfig}
 	sentinel := errors.New("the apply code ran")
 	// live answers each get; want names the refusal, or "" wants the apply code.
@@ -746,7 +754,7 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 				verified.Versions = tt.planVersions
 			}
 			calls := 0
-			s := &realSteps{state: state, kubeconfigs: kubeconfigs}
+			s := &realSteps{state: state, kubeconfigs: kubeconfigs, now: stepsNow}
 			s.kube = func(_ context.Context, _ string, _ []string, program string, args ...string) (string, int, error) {
 				calls++
 				if tt.kubeErr != nil {
@@ -840,6 +848,7 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 	t.Run("an empty --state refuses rather than writing the ledger in the working directory", func(t *testing.T) {
 		t.Parallel()
 		s := newRealSteps("", filepath.Join(stepsTempDir(t), "inbox"), "", "", "")
+		s.now, s.kubeconfigs.applyKubeconfig = stepsNow, stepsKubeconfigPath(t)
 		if err := s.Apply(context.Background(), stepsLedgerPlan, clusterapproval.Plan{}, nil); err == nil || !strings.Contains(err.Error(), "--state") {
 			t.Errorf("Apply with no --state = %v, want a refusal naming --state", err)
 		}
@@ -869,6 +878,7 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 	}
 	applies := new(int)
 	s := newRealSteps(state, filepath.Join(filepath.Dir(approvals), "inbox"), "", "", "")
+	s.now, s.kubeconfigs.applyKubeconfig = stepsNow, stepsKubeconfigPath(t)
 	s.kube = func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
 		if slices.Contains(args, "apply") {
 			*applies++
@@ -883,7 +893,7 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 // directory holding another digest or no plan record undoes nothing (gt-ws27qr).
 func TestTownDeployerStepsRollback(t *testing.T) {
 	t.Parallel()
-	kubeconfigs := planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: "/d/apply.kubeconfig"}
+	kubeconfigs := stepsKubeconfigs(t)
 	approved, other := strings.Repeat("a1", 32), strings.Repeat("b2", 32)
 	sentinel := errors.New("the rollback failed")
 	dir := filepath.Join(t.TempDir(), "plan")
@@ -891,7 +901,7 @@ func TestTownDeployerStepsRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls, kubeconfig := 0, ""
-	s := &realSteps{state: filepath.Dir(dir), kubeconfigs: kubeconfigs}
+	s := &realSteps{state: filepath.Dir(dir), kubeconfigs: kubeconfigs, now: stepsNow}
 	s.rollback = func(_ context.Context, _ update.RunFunc, _ io.Writer, _, k string) error {
 		calls, kubeconfig = calls+1, k
 		return sentinel
@@ -1006,7 +1016,8 @@ func TestTownDeployerStepsCluster(t *testing.T) {
 
 	t.Run("a gt-sbx Rollback refuses and runs no command", func(t *testing.T) {
 		t.Parallel()
-		s := &realSteps{state: t.TempDir(), kubeconfigs: sbxFlags}
+		s := &realSteps{state: t.TempDir(), kubeconfigs: sbxFlags, now: stepsNow}
+		s.kubeconfigs.applyKubeconfig = stepsKubeconfigPath(t)
 		called := false
 		s.rollback = func(context.Context, update.RunFunc, io.Writer, string, string) error { called = true; return nil }
 		err := s.Rollback(context.Background(), "2026-11-19-first", clusterapproval.Plan{})
@@ -1033,6 +1044,7 @@ func TestTownDeployerStepsPlanTown(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := newRealSteps(filepath.Join(dir, "state"), filepath.Join(dir, "inbox"), town, "", "")
+		s.now, s.kubeconfigs.applyKubeconfig = stepsNow, stepsKubeconfigPath(t)
 
 		_, err := s.Plan(context.Background(), "plan")
 
@@ -1161,4 +1173,234 @@ func writeStepsApprovals(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// stepsClock is the fixed time the apply-credential tests check certificates
+// against; stepsNow reads it.
+var stepsClock = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func stepsNow() time.Time { return stepsClock }
+
+// stepsCertPEM returns a self-signed CERTIFICATE PEM that expires at notAfter.
+func stepsCertPEM(t *testing.T, notAfter time.Time) []byte {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate the test key: %v", err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: notAfter.Add(-time.Hour), NotAfter: notAfter}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, priv)
+	if err != nil {
+		t.Fatalf("create the test certificate: %v", err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// stepsWriteKubeconfig writes at path the production writer's kubeconfig whose
+// client certificate, in the file beside it, expires at notAfter; it returns the
+// certificate's path.
+func stepsWriteKubeconfig(t *testing.T, path string, notAfter time.Time) string {
+	t.Helper()
+	certPath := path + ".crt"
+	if err := os.WriteFile(certPath, stepsCertPEM(t, notAfter), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := deployercred.Kubeconfig("https://127.0.0.1:6443", stepsCertPEM(t, time.Date(2035, 1, 1, 0, 0, 0, 0, time.UTC)), certPath, path+".key", "gt-deployer-apply")
+	if err != nil {
+		t.Fatalf("the kubeconfig writer refused the fixture: %v", err)
+	}
+	if err := os.WriteFile(path, doc, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return certPath
+}
+
+// stepsKubeconfigPath writes a fresh apply kubeconfig into a new temp directory
+// and returns its path.
+func stepsKubeconfigPath(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(stepsTempDir(t), "gt-deployer-apply.kubeconfig")
+	stepsWriteKubeconfig(t, path, stepsClock.Add(365*24*time.Hour))
+	return path
+}
+
+// stepsKubeconfigs is planFlags whose apply kubeconfig holds a fresh certificate.
+func stepsKubeconfigs(t *testing.T) planFlags {
+	return planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: stepsKubeconfigPath(t)}
+}
+
+// stepsCredentialSteps is a realSteps over a state plan whose apply kubeconfig
+// holds a client certificate expiring at notAfter. Its render, apply, rollback
+// and kubectl seams name themselves in *ran and return sentinel (kubectl returns
+// the plan's held Deployment version), so a test sees which steps ran.
+func stepsCredentialSteps(t *testing.T, notAfter time.Time, ran *[]string) (*realSteps, clusterapproval.Plan, error) {
+	t.Helper()
+	sentinel := errors.New("the step ran")
+	dir := stepsTempDir(t)
+	path := filepath.Join(dir, "gt-deployer-apply.kubeconfig")
+	stepsWriteKubeconfig(t, path, notAfter)
+	state := filepath.Join(dir, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	verified := writeStepsRealPlan(t, filepath.Join(state, "plan"))
+	s := &realSteps{state: state, kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: path}, now: stepsNow}
+	s.kube = func(context.Context, string, []string, string, ...string) (string, int, error) {
+		*ran = append(*ran, "kubectl")
+		return `{"metadata":{"resourceVersion":"7"}}`, 0, nil
+	}
+	s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error {
+		*ran = append(*ran, "render")
+		return sentinel
+	}
+	s.apply = func(context.Context, update.RunFunc, io.Writer, string, string, planFlags) error {
+		*ran = append(*ran, "apply")
+		return sentinel
+	}
+	s.rollback = func(context.Context, update.RunFunc, io.Writer, string, string) error {
+		*ran = append(*ran, "rollback")
+		return sentinel
+	}
+	return s, verified, sentinel
+}
+
+// TestRealStepsRefuseAnExpiredApplyCredential: Plan, LiveVersions, Apply and
+// Rollback refuse with a CredentialError naming gt-deployer-apply and its
+// not-after time, and run no render, apply, rollback or kubectl call (gt-fo061b).
+func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
+	t.Parallel()
+	notAfter := stepsClock.Add(-24 * time.Hour)
+	var ran []string
+	s, plan, _ := stepsCredentialSteps(t, notAfter, &ran)
+	for _, method := range []struct {
+		name string
+		call func() error
+	}{
+		{"Plan", func() error { _, err := s.Plan(context.Background(), "plan"); return err }},
+		{"LiveVersions", func() error { _, err := s.LiveVersions(context.Background(), plan); return err }},
+		{"Apply", func() error { return s.Apply(context.Background(), "plan", plan, plan.Versions) }},
+		{"Rollback", func() error { return s.Rollback(context.Background(), "plan", plan) }},
+	} {
+		t.Run(method.name, func(t *testing.T) {
+			err := method.call()
+			var credential *deployerinbox.CredentialError
+			if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "expired "+notAfter.UTC().Format(time.RFC3339) {
+				t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply and the expired %s", method.name, err, notAfter.UTC().Format(time.RFC3339))
+			}
+		})
+	}
+	if len(ran) != 0 {
+		t.Errorf("the refused methods ran %v, want no render, apply, rollback or kubectl call", ran)
+	}
+}
+
+// TestRealStepsRefuseAnUnreadableApplyCredential: an unreadable kubeconfig, a
+// kubeconfig holding other content, a missing certificate, a certificate that
+// does not parse and a CertStatus that returns StateUnknown with no error each
+// refuse Plan, LiveVersions, Apply and Rollback with the problem "cannot be
+// read", quoting neither the file's content nor its path (gt-fo061b). The
+// StateUnknown rows set certStatus on their own realSteps, so no test overwrites
+// shared state and every row runs in parallel.
+func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
+	t.Parallel()
+	const secret = "the certificate bytes must never reach the answer"
+	dir := stepsTempDir(t)
+	missing := filepath.Join(dir, "missing.kubeconfig")
+	withContent := filepath.Join(dir, "content.kubeconfig")
+	if err := os.WriteFile(withContent, []byte(secret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missingCert := filepath.Join(dir, "missing-cert.kubeconfig")
+	if err := os.Remove(stepsWriteKubeconfig(t, missingCert, stepsClock.Add(365*24*time.Hour))); err != nil {
+		t.Fatal(err)
+	}
+	notParse := filepath.Join(dir, "not-parse.kubeconfig")
+	notParseCert := stepsWriteKubeconfig(t, notParse, stepsClock.Add(365*24*time.Hour))
+	if err := os.WriteFile(notParseCert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte(secret)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, kubeconfig string
+		unknown          bool
+	}{
+		{"an unreadable kubeconfig", missing, false},
+		{"a kubeconfig that holds other content", withContent, false},
+		{"a missing certificate file", missingCert, false},
+		{"a certificate that does not parse", notParse, false},
+		{"a StateUnknown with no error", notParse, true},
+	}
+	verbs := []struct {
+		name string
+		call func(*realSteps, clusterapproval.Plan) error
+	}{
+		{"Plan", func(s *realSteps, _ clusterapproval.Plan) error {
+			_, err := s.Plan(context.Background(), "2026-12-09-plan")
+			return err
+		}},
+		{"LiveVersions", func(s *realSteps, plan clusterapproval.Plan) error {
+			_, err := s.LiveVersions(context.Background(), plan)
+			return err
+		}},
+		{"Apply", func(s *realSteps, plan clusterapproval.Plan) error {
+			return s.Apply(context.Background(), "2026-12-09-plan", plan, plan.Versions)
+		}},
+		{"Rollback", func(s *realSteps, plan clusterapproval.Plan) error {
+			return s.Rollback(context.Background(), "2026-12-09-plan", plan)
+		}},
+	}
+	for _, tt := range tests {
+		for _, verb := range verbs {
+			t.Run(tt.name+"/"+verb.name, func(t *testing.T) {
+				t.Parallel()
+				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
+				if tt.unknown {
+					s.certStatus = func([]byte, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
+						return deployercred.StateUnknown, time.Time{}, nil
+					}
+				}
+				err := verb.call(s, clusterapproval.Plan{})
+				var credential *deployerinbox.CredentialError
+				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "cannot be read" {
+					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is cannot be read", verb.name, err)
+				}
+				if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), dir) {
+					t.Errorf("%s = %v, want neither the file's content nor its path quoted", verb.name, err)
+				}
+			})
+		}
+	}
+}
+
+// TestRealStepsLetAUsableApplyCredentialThrough: a fresh or near-expiry apply
+// certificate lets Plan, LiveVersions, Apply and Rollback reach their step
+// unchanged (gt-fo061b).
+func TestRealStepsLetAUsableApplyCredentialThrough(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		notAfter time.Time
+	}{
+		{"fresh", stepsClock.Add(60 * 24 * time.Hour)},
+		{"near", stepsClock.Add(2 * 24 * time.Hour)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var ran []string
+			s, verified, sentinel := stepsCredentialSteps(t, tt.notAfter, &ran)
+			ctx := context.Background()
+
+			if _, err := s.LiveVersions(ctx, verified); err != nil {
+				t.Errorf("LiveVersions = %v, want the live versions read", err)
+			}
+			if err := s.Apply(ctx, "plan", verified, verified.Versions); err != sentinel {
+				t.Errorf("Apply = %v, want the apply step's error", err)
+			}
+			if err := s.Rollback(ctx, "plan", verified); err != sentinel {
+				t.Errorf("Rollback = %v, want the rollback step's error", err)
+			}
+			if _, err := s.Plan(ctx, "plan"); err != sentinel {
+				t.Errorf("Plan = %v, want the render step's error", err)
+			}
+		})
+	}
 }

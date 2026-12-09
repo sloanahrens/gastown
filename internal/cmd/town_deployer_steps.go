@@ -29,6 +29,11 @@ const (
 	recordOwnerGroup   = "gt-deployer"
 )
 
+// applyCredentialWarn is how long before its not-after time the gt-deployer-apply
+// certificate counts as near expiry. This bead refuses only expired and
+// unreadable certificates; the near-expiry warning is a later bead.
+const applyCredentialWarn = 7 * 24 * time.Hour
+
 // realSteps is deployerinbox.Steps over the real plan, apply and rollback code:
 // each plan is a directory under the runner's state, and the runs take the
 // deployer's own kubeconfigs. render, apply, rollback and the two record-owner
@@ -48,6 +53,50 @@ type realSteps struct {
 	// by name; nil is os/user's Lookup and LookupGroup. Tests set them.
 	lookupUser  func(string) (*user.User, error)
 	lookupGroup func(string) (*user.Group, error)
+
+	// now is the clock the apply certificate is checked against; nil is
+	// time.Now. Tests set it so a certificate's state is fixed.
+	now func() time.Time
+
+	// certStatus reads the apply certificate's state; nil is
+	// deployercred.CertStatus. It is a field, not a package variable, so a test
+	// sets it on its own realSteps and none overwrites shared state.
+	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
+}
+
+// checkApplyCredential refuses when the gt-deployer-apply certificate is expired
+// or cannot be read, naming the credential and its not-after time so the answer
+// tells the overseer to reissue it (gt-fo061b). A gt-sbx run is checked the same
+// way: its apply kubeconfig is the same field. Only a fresh or near-expiry
+// state passes, so StateUnknown, the zero value, never does. Every error is a
+// deployerinbox.CredentialError, which Handle answers as refused; the
+// kubeconfig's content and path are not quoted.
+func (s *realSteps) checkApplyCredential() error {
+	now := s.now
+	if now == nil {
+		now = time.Now
+	}
+	name := string(deployercred.IdentityApply)
+	unreadable := &deployerinbox.CredentialError{Name: name, Problem: "cannot be read"}
+	kubeconfig, err := os.ReadFile(s.kubeconfigs.applyKubeconfig)
+	if err != nil {
+		return unreadable
+	}
+	status := s.certStatus
+	if status == nil {
+		status = deployercred.CertStatus
+	}
+	state, notAfter, err := status(kubeconfig, os.ReadFile, now(), applyCredentialWarn)
+	switch {
+	case err != nil:
+		return unreadable
+	case state == deployercred.StateExpired:
+		return &deployerinbox.CredentialError{Name: name, Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
+	case state == deployercred.StateFresh, state == deployercred.StateNear:
+		return nil
+	default:
+		return unreadable
+	}
 }
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
@@ -105,9 +154,13 @@ func (s *realSteps) renderDeps(out io.Writer) clusterRenderDeps {
 }
 
 // Plan renders the plan named name into <state>/<name>, replacing the earlier
-// rendering, and reads the plan its approval record will name. The code's
+// rendering, and reads the plan its approval record will name. An apply
+// credential that is expired or cannot be read is refused first; the code's
 // error is returned unchanged.
 func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan, error) {
+	if err := s.checkApplyCredential(); err != nil {
+		return clusterapproval.Plan{}, err
+	}
 	dir, err := s.planDir(name)
 	if err != nil {
 		return clusterapproval.Plan{}, err
@@ -154,6 +207,9 @@ func isProposalID(id string) bool {
 // disk, and the full id those bytes make against verified.SHA256. It only
 // applies while the live versions are still verifiedLive's, re-read just before.
 func (s *realSteps) Apply(ctx context.Context, name string, verified clusterapproval.Plan, verifiedLive map[string]string) error {
+	if err := s.checkApplyCredential(); err != nil {
+		return err
+	}
 	dir, err := s.planDir(name)
 	if err != nil {
 		return err
@@ -234,8 +290,10 @@ func (s *realSteps) readApproval(uid, gid int, proposalID string) (clusterapprov
 // LiveVersions reads the live resourceVersion of every object the plan names,
 // one namespaced get each through the deployer's apply kubeconfig, and returns
 // the key to version map. An empty apply kubeconfig, and one
-// checkClusterKubeconfig refuses, are errors with no call; the first key whose
-// read fails ends the read with a nil map; a plan with no versions is an empty map.
+// checkClusterKubeconfig refuses, are refused before any call with no cluster
+// read; an apply credential that is expired or cannot be read is refused next;
+// the first key whose read fails ends the read with a nil map; a plan with no
+// versions is an empty map.
 func (s *realSteps) LiveVersions(ctx context.Context, plan clusterapproval.Plan) (map[string]string, error) {
 	kubeconfig := s.kubeconfigs.applyKubeconfig
 	if kubeconfig == "" {
@@ -243,6 +301,9 @@ func (s *realSteps) LiveVersions(ctx context.Context, plan clusterapproval.Plan)
 	}
 	if err := checkClusterKubeconfig(kubeconfig); err != nil {
 		return nil, fmt.Errorf("gt town deployer steps: %w", err)
+	}
+	if err := s.checkApplyCredential(); err != nil {
+		return nil, err
 	}
 	live := make(map[string]string, len(plan.Versions))
 	for _, key := range slices.Sorted(maps.Keys(plan.Versions)) {
@@ -360,9 +421,13 @@ func recordID(name, id string) (int, error) {
 
 // Rollback undoes name only while the plan on disk is the one verified, and
 // returns the rollback code's error unchanged: what is approved is what is undone.
-// A gt-sbx plan is refused before anything is read: the rollback code undoes
+// An apply credential that is expired or cannot be read is refused first; then a
+// gt-sbx plan is refused before the plan is read: the rollback code undoes
 // Deployments, and a gt-sbx plan also holds a StatefulSet.
 func (s *realSteps) Rollback(ctx context.Context, name string, verified clusterapproval.Plan) error {
+	if err := s.checkApplyCredential(); err != nil {
+		return err
+	}
 	if s.kubeconfigs.cluster == clusterSbx {
 		return errors.New("gt town deployer steps: a gt-sbx plan is not rolled back: the rollback code undoes Deployments, and a gt-sbx plan also holds a StatefulSet")
 	}
