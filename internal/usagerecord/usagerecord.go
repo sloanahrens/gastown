@@ -46,6 +46,20 @@ type Activity struct {
 	Edits          int64 `json:"edits"`
 	TestRuns       int64 `json:"test_runs"`
 	FailedTestRuns int64 `json:"failed_test_runs"`
+	// ToolS is the run's tool time in seconds, absent from a record that measured none.
+	ToolS int64 `json:"tool_s,omitempty"`
+	// OpenToolCalls counts the tool calls whose result never came back.
+	OpenToolCalls int64 `json:"open_tool_calls,omitempty"`
+	// LongestTools is the run's slowest tool calls, absent from a record that has none.
+	LongestTools []ToolSpanRecord `json:"longest_tools,omitempty"`
+}
+
+// ToolSpanRecord is one tool call as a record keeps it.
+type ToolSpanRecord struct {
+	Tool string `json:"tool"`
+	Cmd  string `json:"cmd"`
+	S    int64  `json:"s"`
+	Open bool   `json:"open"`
 }
 
 // Record is one scan file: a bead's run of one kind. Its fields carry the

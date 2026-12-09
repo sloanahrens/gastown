@@ -27,6 +27,8 @@ type SessionUsage struct {
 	// subagents/agent-*.jsonl file the session started.
 	Main     []Message
 	Subagent []Message
+	// Tools holds the session's tool calls. Build counts them as the run's tool activity.
+	Tools []ToolSpan
 	// Complete is false when a transcript was missing or unreadable, or had a
 	// line that did not parse: its totals may understate the run.
 	Complete bool
@@ -98,6 +100,7 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 	complete := f.Complete && len(sessions) > 0
 	seen := map[string]bool{}
 	var subCalls, subUncached int64
+	var activity dashboard.UsageActivity
 	for _, s := range sessions {
 		if s.ID == "" {
 			complete = false
@@ -149,6 +152,18 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 		for _, m := range s.Subagent {
 			add(m, true)
 		}
+		// Tool activity is every span of the sessions counted here. The first word of a
+		// command cannot tell a test from a build, so no run is counted as a test.
+		for _, sp := range s.Tools {
+			activity.ToolCalls++
+			switch sp.Name {
+			case "Edit", "Write", "MultiEdit", "NotebookEdit":
+				activity.Edits++
+			}
+			if sp.Open {
+				activity.OpenToolCalls++
+			}
+		}
 		// Wall time is the span of each session's own timestamps, summed over sessions, so
 		// a second session adds its own minutes rather than the gap between the two.
 		if len(stamps) > 0 {
@@ -164,6 +179,7 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 			rec.WallS += int64(math.RoundToEven(hi.Sub(lo).Seconds()))
 		}
 	}
+	rec.Activity = activity
 	rec.Totals = totalsOf(rec.Models)
 	rec.Subagents = dashboard.UsageSubagents{
 		Calls:    subCalls,
@@ -603,6 +619,7 @@ func mergeRecords(a, b dashboard.UsageRecord) dashboard.UsageRecord {
 		Edits:          a.Activity.Edits + b.Activity.Edits,
 		TestRuns:       a.Activity.TestRuns + b.Activity.TestRuns,
 		FailedTestRuns: a.Activity.FailedTestRuns + b.Activity.FailedTestRuns,
+		OpenToolCalls:  a.Activity.OpenToolCalls + b.Activity.OpenToolCalls,
 	}
 	if !sameSeat(a.Seat, b.Seat) {
 		m.Seat = nil
