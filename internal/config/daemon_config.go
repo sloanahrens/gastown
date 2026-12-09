@@ -1137,12 +1137,9 @@ func (c *OverrunGuardConfig) SplitAddedLinesOrOff() int {
 }
 
 // ScheduledMaintenanceConfig holds configuration for the scheduled_maintenance
-// patrol, the town's one Dolt GC actor. User opts in via:
-//
-//	gt config set maintenance.window 03:00
-//
-// The reconciler starts a cycle when a duty is due; the window no longer
-// starts it, and the schedule is fixed by policy (gt-8z769.3).
+// patrol, the town's one Dolt GC actor: the reconciler starts a cycle when a
+// duty is due, the window key is retired, and the schedule is fixed by policy
+// (gt-8z769.3).
 type ScheduledMaintenanceConfig struct {
 	// Enabled controls whether scheduled maintenance runs.
 	Enabled bool `json:"enabled"`

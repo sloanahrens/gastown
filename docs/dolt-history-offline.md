@@ -40,9 +40,8 @@ A flatten discards the history `bd history` reads; see
 ## The GC actor
 
 `scheduled_maintenance` (internal/daemon/scheduled_maintenance.go and
-maintenance_gc.go) runs in the window set by `gt config set
-maintenance.window HH:MM` (default 03:00, one hour long). Per database it
-runs `CALL dolt_gc('--full')` when either holds:
+maintenance_gc.go) runs when the reconciler starts a cycle because a duty is
+due. Per database it runs `CALL dolt_gc('--full')` when either holds:
 
 - **weekly**: its last patrol GC is a week old, or none is recorded;
 - **old-gen growth**: `.dolt/noms/oldgen` grew more than 20% since right
