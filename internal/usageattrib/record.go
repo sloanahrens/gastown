@@ -619,6 +619,7 @@ func mergeRecords(a, b dashboard.UsageRecord) dashboard.UsageRecord {
 		Edits:          a.Activity.Edits + b.Activity.Edits,
 		TestRuns:       a.Activity.TestRuns + b.Activity.TestRuns,
 		FailedTestRuns: a.Activity.FailedTestRuns + b.Activity.FailedTestRuns,
+		OpenToolCalls:  a.Activity.OpenToolCalls + b.Activity.OpenToolCalls,
 	}
 	if !sameSeat(a.Seat, b.Seat) {
 		m.Seat = nil
