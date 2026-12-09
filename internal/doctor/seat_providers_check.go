@@ -1,6 +1,9 @@
 package doctor
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // The seat-providers check: its name, its details cap, and the operator fix.
 const (
@@ -28,4 +31,62 @@ func seatProvidersVerdict(profile, gateway string, missing []string) *CheckResul
 // seatProvidersUnverified is the warning for a gateway that could not be asked.
 func seatProvidersUnverified(err error) *CheckResult {
 	return &CheckResult{Name: seatProvidersCheckName, Status: StatusWarning, Message: fmt.Sprintf("unverified: %v", err)}
+}
+
+// seatProviderProfile is one sandbox profile's seat-provider setting.
+type seatProviderProfile struct {
+	Name    string
+	Gateway string
+	PerSeat bool
+}
+
+// SeatProvidersCheck asks each per-seat profile's gateway which seat names have
+// no provider; internal/cmd wires its seams (gt-rbpuzs).
+type SeatProvidersCheck struct {
+	BaseCheck
+	profiles  func() ([]seatProviderProfile, error)
+	seatNames func() ([]string, error)
+	missing   func(gateway string, names []string) ([]string, error)
+}
+
+// NewSeatProvidersCheck creates the check over its profile, seat-name and
+// gateway-question seams.
+func NewSeatProvidersCheck(profiles func() ([]seatProviderProfile, error), seatNames func() ([]string, error), missing func(gateway string, names []string) ([]string, error)) *SeatProvidersCheck {
+	return &SeatProvidersCheck{
+		BaseCheck: BaseCheck{
+			CheckName:        seatProvidersCheckName,
+			CheckDescription: "Report seat names with no provider on each per-seat profile's gateway",
+			CheckCategory:    CategoryInfrastructure,
+		},
+		profiles: profiles, seatNames: seatNames, missing: missing,
+	}
+}
+
+// Run asks every profile with per-seat providers on its gateway once and
+// returns the first verdict that is not OK. A failed read or question is
+// unverified, never OK and never a skip.
+func (c *SeatProvidersCheck) Run(_ *CheckContext) *CheckResult {
+	profiles, err := c.profiles()
+	if err != nil {
+		return seatProvidersUnverified(fmt.Errorf("reading profiles: %w", err))
+	}
+	on := slices.DeleteFunc(slices.Clone(profiles), func(p seatProviderProfile) bool { return !p.PerSeat })
+	if len(on) == 0 {
+		return &CheckResult{Name: seatProvidersCheckName, Status: StatusSkipped,
+			Message: "no profile has per-seat providers on, so no gateway was asked"}
+	}
+	names, err := c.seatNames()
+	if err != nil {
+		return seatProvidersUnverified(fmt.Errorf("reading seat names: %w", err))
+	}
+	for _, p := range on {
+		missing, err := c.missing(p.Gateway, names)
+		if err != nil {
+			return seatProvidersUnverified(fmt.Errorf("asking gateway %s: %w", p.Gateway, err))
+		}
+		if verdict := seatProvidersVerdict(p.Name, p.Gateway, missing); verdict.Status != StatusOK {
+			return verdict
+		}
+	}
+	return seatProvidersVerdict(on[0].Name, on[0].Gateway, nil)
 }
