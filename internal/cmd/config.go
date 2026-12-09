@@ -690,10 +690,6 @@ Supported keys:
   polecat.target_clean_policy When to delete <polecat>/target/ on reuse
                               ("per_bead", "every_n_beads:<N>", "never";
                               default: per_bead)
-  maintenance.window          Window start in HH:MM (e.g., "03:00"). In the window
-                              the daemon runs CALL dolt_gc('--full') on each
-                              database due for it (weekly, or old-gen grew >20%
-                              since its last gc), only while the town is quiet
   maintenance.town_state_backup_root
                               Directory the nightly town-state backup writes
                               into. An absolute path, or "" to turn the backup
@@ -726,7 +722,6 @@ Examples:
   gt config set dolt.port 3308
   gt config set tracker.port 7434
   gt config set scheduler.max_polecats 5
-  gt config set maintenance.window 03:00
   gt config set lifecycle.reaper.delete_age 336h
   gt config set lifecycle.compactor.threshold 1000`,
 	Args: cobra.ExactArgs(2),
@@ -747,7 +742,6 @@ Supported keys:
   scheduler.spawn_delay       Delay between spawns
   polecat.target_clean_policy When to delete <polecat>/target/ on reuse
                               (per_bead, every_n_beads:<N>, never)
-  maintenance.window          Maintenance window start time (HH:MM)
   maintenance.town_state_backup_root
                               Nightly town-state backup directory, or (off)
   secrets.refuse_literals     Literal tokens refused instead of warned (true/false)
@@ -769,7 +763,6 @@ Supported keys:
 
 Examples:
   gt config get cli_theme
-  gt config get maintenance.window
   gt config get lifecycle.reaper.delete_age`,
 	Args: cobra.ExactArgs(1),
 	RunE: runConfigGet,
@@ -981,7 +974,7 @@ func configSet(e configCmdEnv, args []string) error {
 		}
 		townSettings.Polecat.TargetCleanPolicy = parsed.String()
 
-	case "maintenance.window", "maintenance.town_state_backup_root":
+	case "maintenance.town_state_backup_root":
 		return setMaintenanceConfig(townRoot, key, value)
 
 	case "secrets.refuse_literals":
@@ -1043,7 +1036,7 @@ func configSet(e configCmdEnv, args []string) error {
 		}
 		err := setPolecatPoolValue(townSettings, key, value)
 		if errors.Is(err, errNotAPolecatPoolKey) {
-			return fmt.Errorf("unknown config key: %q\n\nSupported keys:\n  cli_theme\n  default_agent\n  dolt.port\n  tracker.port\n  tracker.host\n  scheduler.max_polecats\n  scheduler.batch_size\n  scheduler.spawn_delay\n  polecat.target_clean_policy\n  maintenance.window\n  maintenance.town_state_backup_root\n  secrets.refuse_literals\n  lifecycle.reaper.*\n  lifecycle.compactor.*\n  lifecycle.doctor.*\n  lifecycle.backup.*\n%s", key, polecatPoolKeyHelp)
+			return fmt.Errorf("unknown config key: %q\n\nSupported keys:\n  cli_theme\n  default_agent\n  dolt.port\n  tracker.port\n  tracker.host\n  scheduler.max_polecats\n  scheduler.batch_size\n  scheduler.spawn_delay\n  polecat.target_clean_policy\n  maintenance.town_state_backup_root\n  secrets.refuse_literals\n  lifecycle.reaper.*\n  lifecycle.compactor.*\n  lifecycle.doctor.*\n  lifecycle.backup.*\n%s", key, polecatPoolKeyHelp)
 		}
 		if err != nil {
 			return err
@@ -1118,7 +1111,7 @@ func configGet(e configCmdEnv, args []string) error {
 			value = polecat.DefaultTargetCleanPolicy().String()
 		}
 
-	case "maintenance.window", "maintenance.town_state_backup_root":
+	case "maintenance.town_state_backup_root":
 		return getMaintenanceConfig(e.out, townRoot, key)
 
 	case "secrets.refuse_literals":
@@ -1150,7 +1143,7 @@ func configGet(e configCmdEnv, args []string) error {
 		}
 		poolValue, handled := polecatPoolValue(townSettings.PolecatPool, key)
 		if !handled {
-			return fmt.Errorf("unknown config key: %q\n\nSupported keys:\n  cli_theme\n  default_agent\n  dolt.port\n  tracker.port\n  tracker.host\n  scheduler.max_polecats\n  scheduler.batch_size\n  scheduler.spawn_delay\n  polecat.target_clean_policy\n  maintenance.window\n  maintenance.town_state_backup_root\n  secrets.refuse_literals\n  lifecycle.reaper.*\n  lifecycle.compactor.*\n  lifecycle.doctor.*\n  lifecycle.backup.*\n%s", key, polecatPoolKeyHelp)
+			return fmt.Errorf("unknown config key: %q\n\nSupported keys:\n  cli_theme\n  default_agent\n  dolt.port\n  tracker.port\n  tracker.host\n  scheduler.max_polecats\n  scheduler.batch_size\n  scheduler.spawn_delay\n  polecat.target_clean_policy\n  maintenance.town_state_backup_root\n  secrets.refuse_literals\n  lifecycle.reaper.*\n  lifecycle.compactor.*\n  lifecycle.doctor.*\n  lifecycle.backup.*\n%s", key, polecatPoolKeyHelp)
 		}
 		value = poolValue
 	}
@@ -1183,23 +1176,6 @@ func setMaintenanceConfig(townRoot, key, value string) error {
 	mc := patrolConfig.Patrols.ScheduledMaintenance
 
 	switch key {
-	case "maintenance.window":
-		// Validate HH:MM format
-		parts := strings.SplitN(value, ":", 2)
-		if len(parts) != 2 {
-			return fmt.Errorf("invalid window format %q: expected HH:MM (e.g., 03:00)", value)
-		}
-		hour, err := strconv.Atoi(parts[0])
-		if err != nil || hour < 0 || hour > 23 {
-			return fmt.Errorf("invalid hour in %q: expected 0-23", value)
-		}
-		minute, err := strconv.Atoi(parts[1])
-		if err != nil || minute < 0 || minute > 59 {
-			return fmt.Errorf("invalid minute in %q: expected 0-59", value)
-		}
-		mc.Window = fmt.Sprintf("%02d:%02d", hour, minute)
-		mc.Enabled = true // Setting window enables the patrol
-
 	case "maintenance.town_state_backup_root":
 		// Leaving Enabled alone: the root is independent of the window. The
 		// empty string is the off state, and a relative root is refused with
@@ -1219,9 +1195,6 @@ func setMaintenanceConfig(townRoot, key, value string) error {
 	}
 
 	fmt.Printf("Set %s = %s\n", style.Bold.Render(key), value)
-	if key == "maintenance.window" {
-		fmt.Printf("Scheduled maintenance enabled (window: %s)\n", mc.Window)
-	}
 	return nil
 }
 
@@ -1234,14 +1207,6 @@ func getMaintenanceConfig(out io.Writer, townRoot, key string) error {
 
 	var value string
 	switch key {
-	case "maintenance.window":
-		if patrolConfig != nil && patrolConfig.Patrols != nil && patrolConfig.Patrols.ScheduledMaintenance != nil {
-			value = patrolConfig.Patrols.ScheduledMaintenance.Window
-		}
-		if value == "" {
-			value = "(not set)"
-		}
-
 	case "maintenance.town_state_backup_root":
 		// Three states, not two: an absent key alerts every night and an
 		// explicit empty string is the operator's off (gt-l9qnva).
