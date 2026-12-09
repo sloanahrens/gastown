@@ -2139,6 +2139,92 @@ func TestLandOMJSONUnreadableDiffIsRefused(t *testing.T) {
 	}
 }
 
+// baseWithFiles commits files onto origin/main as the fixture's base and roots
+// the work branch there.
+func (f *landFixture) baseWithFiles(files map[string]string) {
+	f.t.Helper()
+	f.base = f.git.Commit(f.t, f.origin, "main", "main: seed the base", files)
+	f.git.SetRef(f.t, f.origin, "refs/heads/"+fixtureBranch, f.base)
+	f.ready(f.git.Commit(f.t, f.origin, fixtureBranch, "feat: add b", map[string]string{"b.txt": "work\n"}))
+}
+
+// omConfigReadFailsRepo is a landing repo whose .om.json read at base fails.
+type omConfigReadFailsRepo struct {
+	Repo
+	err error
+}
+
+func (r omConfigReadFailsRepo) ShowFileAtRev(ref, path string) (string, error) {
+	if path == omConfigFile {
+		return "", r.err
+	}
+	return r.Repo.ShowFileAtRev(ref, path)
+}
+
+// TestLandOMContextFileEditWaitsForOverseerReview: a merge that edits the file
+// the base .om.json names as context_file waits for the overseer like an edit
+// to .om.json itself (gt-afstjz). Mutant: deleting the context_file check lands
+// the first two rows through om instead of refusing them.
+func TestLandOMContextFileEditWaitsForOverseerReview(t *testing.T) {
+	t.Parallel()
+	const ctx = "docs/ctx.md"
+	withCtx := map[string]string{omConfigFile: `{"context_file":"` + ctx + `"}`, ctx: "old\n"}
+	rows := []struct {
+		name    string
+		base    map[string]string
+		edit    string
+		readErr error
+		want    string // substring of the refusal reason; "" means the head lands
+	}{
+		{"the context file is edited", withCtx, ctx, nil, ctx},
+		{"the key names it with a leading dot-slash", map[string]string{omConfigFile: `{"context_file":"./` + ctx + `"}`, ctx: "old\n"}, ctx, nil, ctx},
+		{"a different file lands", withCtx, "other.txt", nil, ""},
+		{"no context_file key lands", map[string]string{omConfigFile: `{"threshold":0.8}`}, ctx, nil, ""},
+		{"no base .om.json lands", nil, ctx, nil, ""},
+		{"an unreadable base .om.json is refused", nil, ctx, errors.New("fatal: bad object"), "could not be read"},
+		{"an unparseable base .om.json is refused", map[string]string{omConfigFile: `{"context_file":`}, ctx, nil, "could not be read"},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			if tc.base != nil {
+				f.baseWithFiles(tc.base)
+			}
+			f.branchEditing(tc.edit, "new\n")
+			reviewed := false
+			f.review.fn = func(string) (Verdict, error) {
+				reviewed = true
+				if tc.want != "" {
+					t.Error("om ran on a head that edits the context file om reviews under")
+				}
+				return Verdict{Verdict: VerdictApprove, Score: 0.9}, nil
+			}
+			l := f.lander()
+			if tc.readErr != nil {
+				l.openRepo = func(dir string) Repo { return omConfigReadFailsRepo{Repo: f.git.Open(dir), err: tc.readErr} }
+			}
+			res, err := l.Land(context.Background(), f.work)
+			if tc.want == "" {
+				if err != nil {
+					t.Fatalf("Land: %v", err)
+				}
+				if !reviewed || f.originMain() != res.LandedCommit {
+					t.Errorf("reviewed=%v origin/main=%s, want a review and the landing %s", reviewed, f.originMain(), res.LandedCommit)
+				}
+				return
+			}
+			rej := f.assertRejected(t, err, RejectPolicy, LabelNeedsOverseer)
+			if !strings.Contains(rej.Reason, tc.want) {
+				t.Errorf("reason %q, want it to name %q", rej.Reason, tc.want)
+			}
+			if tc.readErr != nil && strings.Contains(rej.Reason, tc.readErr.Error()) {
+				t.Errorf("reason %q carries git's error text", rej.Reason)
+			}
+		})
+	}
+}
+
 // TestLandRevertLandsWhenOMHasNoVerdict: a revert of a red main lands a green
 // tree with om_verdict error rather than wait on om (gt-b5ugw review).
 func TestLandRevertLandsWhenOMHasNoVerdict(t *testing.T) {
