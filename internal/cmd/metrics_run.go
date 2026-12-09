@@ -318,7 +318,7 @@ func refreshDatasets(ctx context.Context, out io.Writer, town, period string, da
 		return
 	}
 	start := now()
-	written, failures := dataset(ctx, town)
+	written, failures := dataset(withDatasetTiming(ctx, out, now), town)
 	fmt.Fprintf(out, "[town-metrics] jev dataset: %d written\n", written)
 	fmt.Fprintf(out, "[town-metrics] jev dataset refresh took %s\n", now().Sub(start).Round(time.Millisecond))
 	for _, f := range failures {
