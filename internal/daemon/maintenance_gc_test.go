@@ -1413,12 +1413,12 @@ func TestScheduledMaintenanceRunsGCAndMarksRun(t *testing.T) {
 }
 
 // A live daemon.json still carries the retired mode keys: they decode, change
-// nothing, and deprecatedMaintenanceKeys names them. The tick's warning line is
-// emitted only on a requested tick, which the reconciler's start does not run,
-// so the naming is asserted on the function the tick warns from.
+// nothing, and the warning names them. This test stays on requestedTick because
+// the warning is logged only on the requested path today; gt-o5qf65, which moves
+// it to every tick, re-points this test next.
 func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	t.Parallel()
-	d, _ := gcTestDaemon(t)
+	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	recordRun(t, d, "hq", 1, 100*mib)
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 105 * mib}}
@@ -1428,13 +1428,13 @@ func TestScheduledMaintenanceIgnoresAndNamesRetiredKeys(t *testing.T) {
 	sm.Interval, sm.Threshold, sm.Mode, sm.GCMinBytes, sm.GCGrowthRatio = "daily", &threshold, "flatten", &minBytes, &ratio
 	d.patrolConfig = cfg
 
-	dueCycleTick(t, d)
+	requestedTick(t, d)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("retired keys changed the schedule: gc ran on %v", f.gcCalls)
 	}
-	if got := strings.Join(deprecatedMaintenanceKeys(d.patrolConfig), ","); got != "interval,threshold,mode,gc_min_bytes,gc_growth_ratio,window" {
-		t.Errorf("deprecatedMaintenanceKeys = %q, want the retired keys named", got)
+	if !strings.Contains(logs.String(), "deprecated config — patrols.scheduled_maintenance.{interval,threshold,mode,gc_min_bytes,gc_growth_ratio,window}") {
+		t.Errorf("log does not name the retired keys:\n%s", logs.String())
 	}
 }
 

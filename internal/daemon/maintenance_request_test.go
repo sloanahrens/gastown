@@ -106,14 +106,15 @@ func dueCycleTick(t *testing.T, d *Daemon) {
 	t.Helper()
 	d.runScheduledMaintenance()
 
-	if d.patrolConfig != nil && d.patrolConfig.Patrols != nil {
-		live := false
-		if d.patrolConfig.Patrols.Reconciler == nil {
-			d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{}
-		}
-		d.patrolConfig.Patrols.Reconciler.Enabled = true
-		d.patrolConfig.Patrols.Reconciler.Shadow = &live
+	if d.patrolConfig == nil || d.patrolConfig.Patrols == nil {
+		t.Fatal("dueCycleTick needs a patrol config with patrols; none was set")
 	}
+	live := false
+	if d.patrolConfig.Patrols.Reconciler == nil {
+		d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{}
+	}
+	d.patrolConfig.Patrols.Reconciler.Enabled = true
+	d.patrolConfig.Patrols.Reconciler.Shadow = &live
 	now := d.maintenance().now()
 	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyArchive, Verdict: reconcile.VerdictOverdue}}
 	if err := WriteDutyState(d.config.TownRoot, now, obs, nil); err != nil {
