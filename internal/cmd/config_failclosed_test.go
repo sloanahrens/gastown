@@ -17,13 +17,15 @@ func TestDaemonJSONSettersRefuseAnUnparseableFile(t *testing.T) {
 	t.Parallel()
 	const broken = "{\"patrols\": {\"witness\": {\"enabled\": false},}}"
 	for name, set := range map[string]func(town string) error{
-		"lifecycle":   func(town string) error { return setLifecycleConfig(town, "lifecycle.reaper.enabled", "true") },
-		"maintenance": func(town string) error { return setMaintenanceConfig(town, "maintenance.window", "03:00") },
+		"lifecycle": func(town string) error { return setLifecycleConfig(town, "lifecycle.reaper.enabled", "true") },
+		"maintenance": func(town string) error {
+			return setMaintenanceConfig(town, "maintenance.town_state_backup_root", "/var/backup/town-state")
+		},
 		"get lifecycle": func(town string) error {
 			return getLifecycleConfig(io.Discard, town, "lifecycle.reaper.enabled")
 		},
 		"get maintenance": func(town string) error {
-			return getMaintenanceConfig(io.Discard, town, "maintenance.window")
+			return getMaintenanceConfig(io.Discard, town, "maintenance.town_state_backup_root")
 		},
 	} {
 		town := t.TempDir()
