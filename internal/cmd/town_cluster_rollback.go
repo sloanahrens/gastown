@@ -60,9 +60,13 @@ const (
 // stops the run. A refusal of the flags or the kubeconfig path returns before any
 // record. A stop at a failed undo or wait prints the Deployments undone and not
 // undone, in rollback order, so the overseer knows the cluster's state without
-// reading the ledger. Past those, the run appends one ledger line beside plan.json
-// on every outcome; a line that cannot be written is an error, so a cluster change
-// is never unrecorded.
+// reading the ledger. A phase P object is never undone: the run prints a "not
+// undone" line for each, naming its kind and name, before the first undo and
+// records them in the ledger line's not_undone field whatever the result; a plan
+// with no phase P file carries neither. The deployer path passes io.Discard for
+// out, so there the ledger field is the record. Past those, the run appends one
+// ledger line beside plan.json on every outcome; a line that cannot be written is
+// an error, so a cluster change is never unrecorded.
 func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, kubeconfig string) (err error) {
 	// An empty plan path would read the working directory, and an empty kubeconfig
 	// would fall back to the operator's default cluster; both refuse before any read.
@@ -73,6 +77,7 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 		return err
 	}
 	planID, undone := "", []string{}
+	var notUndone []string
 	defer func() {
 		result := rollbackResultRefused
 		switch {
@@ -81,7 +86,7 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 		case len(undone) > 0:
 			result = rollbackResultPartial
 		}
-		entry := applyLedgerEntry{TS: time.Now().UTC(), Plan: planID, Objects: undone, Result: result}
+		entry := applyLedgerEntry{TS: time.Now().UTC(), Plan: planID, Objects: undone, Result: result, NotUndone: notUndone}
 		if ledgerErr := (applyLedger{path: filepath.Join(planDir, rollbackLedgerName), open: openApplyLedger}).append(entry); ledgerErr != nil {
 			err = errors.Join(err, fmt.Errorf("gt town cluster rollback: the run's outcome is not recorded, and its ledger line could not be written: %w", ledgerErr))
 		}
@@ -103,6 +108,15 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 	if err != nil {
 		return err
 	}
+	// The rollback undoes Deployments only, so every phase P object the plan holds
+	// keeps the apply's rules; name each in the reverse of the undo's walk.
+	for i := len(ordered) - 1; i >= 0; i-- {
+		step := ordered[i]
+		if step.file.file.Phase != planPhaseStatic {
+			continue
+		}
+		notUndone = append(notUndone, step.file.doc.Kind+"/"+step.file.doc.Metadata.Name)
+	}
 	// Walking the apply's order backwards undoes the bd gateway last. A Deployment
 	// the plan marks absent was never applied, so there is nothing to undo.
 	var steps []applyStep
@@ -115,6 +129,9 @@ func runTownClusterRollback(ctx context.Context, kube update.RunFunc, out io.Wri
 			return fmt.Errorf("gt town cluster rollback: plan.json records no revision for the plan file %s, so the undo of deployment/%s would name none, and nothing was rolled back", step.file.file.Name, step.deployment)
 		}
 		steps = append(steps, step)
+	}
+	for _, name := range notUndone {
+		fmt.Fprintf(out, "not undone: %s (a policy-phase object: the rollback undoes Deployments only, so restore it by hand)\n", name)
 	}
 	runner := applyKubeconfigRunner(kube, kubeconfig)
 	for _, step := range steps {

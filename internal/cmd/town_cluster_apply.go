@@ -122,12 +122,14 @@ const (
 
 // applyLedgerEntry is one line of the apply's ledger: when the run happened, the
 // plan it applied, the files it applied in order, and the result. A refused run
-// names no files, and its plan id is empty until plan.json has read.
+// names no files, and its plan id is empty until plan.json has read. A rollback
+// line also names the policy-phase objects it left undone.
 type applyLedgerEntry struct {
-	TS      time.Time `json:"ts"`
-	Plan    string    `json:"plan"`
-	Objects []string  `json:"objects"`
-	Result  string    `json:"result"`
+	TS        time.Time `json:"ts"`
+	Plan      string    `json:"plan"`
+	Objects   []string  `json:"objects"`
+	Result    string    `json:"result"`
+	NotUndone []string  `json:"not_undone,omitempty"`
 }
 
 // applyLedgerPath is the ledger a run by hand appends to, beside the approval.
