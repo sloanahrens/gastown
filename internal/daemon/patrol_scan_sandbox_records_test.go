@@ -1899,6 +1899,60 @@ func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 	}
 }
 
+// A gateway ask that is killed keeps the kept record and logs the seat once: the
+// same failing ask on the next pass logs nothing more and asks again, and a later
+// pass whose gateway has no sandbox removes the record through removeKeptSeat.
+// The row pins what the drop pass does today; no timeout or retry is involved
+// (gt-76p8dm).
+func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	killed := errors.New("openshell sandbox get: signal: killed")
+	gone := false
+	p.host.sandboxExists = func(gateway, name string) (bool, error) {
+		*asked = append(*asked, gateway)
+		if gone {
+			return false, nil
+		}
+		return false, killed
+	}
+	var removed []string
+	p.host.removeKeptSeat = func(town, rig, name string) error {
+		removed = append(removed, rig+"/"+name)
+		return removeKeptSandboxSeat(town, rig, name)
+	}
+	seat := endRig + "/" + endPolecat
+
+	p.host.patrolScanSandboxRecords()
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Fatalf("kept seats after the killed ask = %d, want the record kept", n)
+	}
+	if want := "kept record of " + seat + " kept: cannot ask gateway \"gw1\" whether it has its sandbox: openshell sandbox get: signal: killed"; !strings.Contains(logs.String(), want) || strings.Count(logs.String(), seat) != 1 {
+		t.Fatalf("log = %q, want the seat named once in %q", logs.String(), want)
+	}
+	once := logs.String()
+
+	p.host.patrolScanSandboxRecords()
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Errorf("kept seats after the second pass = %d, want the record kept", n)
+	}
+	if logs.String() != once {
+		t.Errorf("the second pass logged %q, want nothing more", strings.TrimPrefix(logs.String(), once))
+	}
+	if want := []string{"gw1", "gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want the second pass to ask again: %v", *asked, want)
+	}
+
+	gone = true
+	p.host.patrolScanSandboxRecords()
+	if n := keptSeatCount(t, p.town); n != 0 {
+		t.Errorf("kept seats after the gateway has no sandbox = %d, want the record removed", n)
+	}
+	if want := []string{seat}; !slices.Equal(removed, want) {
+		t.Errorf("removeKeptSeat calls = %v, want %v", removed, want)
+	}
+}
+
 // A kept record whose seat's agent cannot be resolved to a gateway is kept and
 // no gateway is asked (gt-5lel7f).
 func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
