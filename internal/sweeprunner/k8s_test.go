@@ -1268,6 +1268,35 @@ func TestK8sPollEndedIsTrueOnlyOnAnEndedJob(t *testing.T) {
 	}
 }
 
+// TestK8sRunnerEnded reads the run pod's runner exit codes: a terminated
+// runner's exit code ends the run, and an empty or non-integer reading does not.
+func TestK8sRunnerEnded(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		stdout string
+		want   bool
+	}{
+		{"the runner is waiting or running", "", false},
+		{"a blank reading", "\n", false},
+		{"a clean exit", "0", true},
+		{"a failed exit", "1", true},
+		{"a signal exit", "137", true},
+		{"a clean exit with a trailing newline", "0\n", true},
+		{"several fields", "0 1", true},
+		{"an unreadable field", "x", false},
+		{"a field that only starts like a number", "0x", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := runnerEnded([]byte(tc.stdout)); got != tc.want {
+				t.Errorf("runnerEnded(%q) = %v, want %v", tc.stdout, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestKubernetesProgress holds the progress read to the Job's runner container:
 // the exec names the Job from the plan's own name, cats progress.json out of the
 // runner's output directory, and runs with no shell. A plan with no poll has no
