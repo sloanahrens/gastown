@@ -565,6 +565,17 @@ func (m *Manager) withWorktreeAddLock(fn func() error) error {
 	return errors.Join(fnErr, unlockErr)
 }
 
+// pinUpstreamLocked points branch at base's tracking pair while holding the
+// rig's worktree-add lock: the pin writes branch.<name>.merge and .remote into
+// the shared bare repo's config, the same file a sibling spawn's add writes.
+// Only a lock it cannot take fails the spawn; a failed pin stays a warning.
+func (m *Manager) pinUpstreamLocked(repoGit gitRepo, branch, base string) error {
+	return m.withWorktreeAddLock(func() error {
+		pinBranchUpstream(repoGit, branch, m.branchBaseRef(base))
+		return nil
+	})
+}
+
 // LockSeatPick takes the rig's seat-pick lock, blocking while another process holds it.
 func (m *Manager) LockSeatPick() (unlock func(), err error) {
 	lockDir := filepath.Join(m.rig.Path, ".runtime", "locks")
@@ -1277,11 +1288,11 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			// Offline is a supported resume: continue from the refs already here.
 			style.PrintWarning("could not fetch resume branch %s: %v", opts.ResumeBranch, err)
 		}
-		// No worktree-add lock here (see withWorktreeAddLock): this adds a worktree
-		// for a branch that already exists, so git creates no branch and writes no
-		// branch.<name>.remote or .merge; the branch it then makes with
-		// CheckoutNewBranch starts at HEAD, a local start point autoSetupMerge does
-		// not track. Its worktree admin directory is per name.
+		// The add itself takes no worktree-add lock: it attaches a branch that
+		// already exists, so git writes no branch.<name>.remote or .merge, and the
+		// branch CheckoutNewBranch then makes starts at HEAD, which autoSetupMerge
+		// does not track. The upstream pin below does write that config, so it
+		// runs under the lock (see withWorktreeAddLock).
 		if err := repoGit.WorktreeAddExistingForce(clonePath, opts.ResumeBranch); err != nil {
 			cleanupOnError()
 			return nil, fmt.Errorf("creating worktree on existing branch %s: %w", opts.ResumeBranch, err)
@@ -1297,7 +1308,10 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			return nil, err
 		}
 		if opts.BaseBranch != "" {
-			pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+			if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
+				cleanupOnError()
+				return nil, err
+			}
 		}
 	} else {
 		var startPoint string
@@ -1502,8 +1516,7 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 		if err := repoGit.FetchBranch("origin", opts.ResumeBranch); err != nil {
 			style.PrintWarning("could not fetch resume branch %s: %v", opts.ResumeBranch, err)
 		}
-		// No worktree-add lock: this add writes no branch config, for the reason
-		// at the resume call in addWithOptionsLocked.
+		// The add takes no lock and the pin does, as in addWithOptionsLocked.
 		if err := repoGit.WorktreeAddExistingForce(clonePath, opts.ResumeBranch); err != nil {
 			cleanupOnError()
 			return nil, fmt.Errorf("creating worktree on existing branch %s: %w", opts.ResumeBranch, err)
@@ -1518,7 +1531,10 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 			cleanupOnError()
 			return nil, err
 		}
-		pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+		if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
+			cleanupOnError()
+			return nil, err
+		}
 	} else {
 		// Determine the start point for the new worktree
 		var startPoint string

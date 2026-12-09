@@ -1764,7 +1764,7 @@ func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 		beads.Issue{ID: workB, Title: "the second sling's bead", Status: string(beads.StatusOpen)},
 	)
 
-	// The claim names an agent and a hook bead: a sling that names never claims
+	// The claim names an agent and a hook bead: a sling that names neither claims
 	// nothing, so both calls name the agent. The claim lands on the seat's intent
 	// record at the manager's clock, inside the spawn grace.
 	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA, Agent: "sbx-flash"}); err != nil {
@@ -1920,7 +1920,7 @@ func TestAddWithOptions_OwnBranchFailureNamesBothBranches(t *testing.T) {
 		t.Fatal("AddWithOptions succeeded with an own branch that cannot be created")
 	}
 	if msg := err.Error(); !strings.Contains(msg, own) || !strings.Contains(msg, resume) {
-		t.Errorf("error names never or only one of %q and %q: %v", own, resume, err)
+		t.Errorf("error names neither or only one of %q and %q: %v", own, resume, err)
 	}
 	if mgr.exists("toast") {
 		t.Error("a failed own-branch creation left the polecat behind")
@@ -2406,7 +2406,7 @@ func (r *agentWriteRecorder) wrote(id string) bool {
 
 // TestAgentBeadRetireSeatReuseNoBead: the add path and the reuse path claim
 // their seat on the intent record alone. Each runs against an agent-bead client
-// that records every create and update: never writes an agent bead, and each
+// that records every create and update: neither writes an agent bead, and each
 // seat's record names the agent and the bead the sling gave it (gt-1v6uq5).
 func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 	t.Parallel()
@@ -2890,7 +2890,7 @@ func TestRepairWorktreeWithOptions_OwnBranchFailureKeepsOldWorktree(t *testing.T
 		t.Fatal("the repair succeeded with an own branch that cannot be created")
 	}
 	if msg := err.Error(); !strings.Contains(msg, own) || !strings.Contains(msg, resume) {
-		t.Errorf("error names never or only one of %q and %q: %v", own, resume, err)
+		t.Errorf("error names neither or only one of %q and %q: %v", own, resume, err)
 	}
 	if !mgr.exists("toast") {
 		t.Fatal("a failed own-branch creation removed the old worktree")
@@ -3984,7 +3984,7 @@ func TestCheckDoltHealth_DatabaseNotFoundIsUnhealthy(t *testing.T) {
 // git.Git returns once no comparison ref could be resolved — the shape a clone
 // sees when another clone advanced the remote branch past its object store, so
 // whether the commit is already preserved is unknown (gt-gy5ro). The fake world
-// produces never refs nor that error, so a test spells it out here.
+// produces neither refs nor that error, so a test spells it out here.
 type unjudgeableProbe struct {
 	gitRepo
 	facts git.UncommittedWorkStatus
@@ -4301,50 +4301,74 @@ func TestWorktreeAddsOnOneRigDoNotOverlap(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		mgr, _, _, w := canonicalRig(t)
 
-		// never does not close: as a second arm it puts each receive below in a
-		// select the test-wait check reads as bounded, without a clock.
-		never := make(chan struct{})
-
-		// A capacity-1 channel as the fake locker: taking sends, releasing
-		// receives, so a second take blocks durably in the bubble.
+		// A capacity-1 channel as the fake locker: taking sends, so a second take
+		// blocks durably in the bubble; releasing takes the token back without
+		// waiting, and a release with no token is an error.
 		held := make(chan struct{}, 1)
 		mgr.worktreeAddLocker = func(string) (func() error, error) {
 			held <- struct{}{}
 			return func() error {
 				select {
 				case <-held:
-				case <-never:
+					return nil
+				default:
+					return errors.New("released a worktree-add lock that was not held")
 				}
-				return nil
 			}, nil
 		}
 
+		// While parking is on, an add parks in the seam on a send to park; a
+		// parked send is durably blocked, so synctest.Wait settles the bubble with
+		// it in place, and no receive here ever waits. Only the first add parks:
+		// the create path also takes real flocks, and a goroutine waiting on one
+		// is not durably blocked, so the second add must not park too.
 		var mu sync.Mutex
-		inFlight, peak := 0, 0
-		release := make(chan struct{})
+		inFlight, peak, parking := 0, 0, true
+		park := make(chan struct{})
 		probeRepoBase(mgr, w, func() error {
 			mu.Lock()
 			inFlight++
 			if inFlight > peak {
 				peak = inFlight
 			}
+			parks := parking
 			mu.Unlock()
-			select {
-			case <-release:
-			case <-never:
+			if parks {
+				park <- struct{}{}
 			}
 			mu.Lock()
 			inFlight--
 			mu.Unlock()
 			return nil
 		})
-		releaseOnce := sync.OnceFunc(func() { close(release) })
-		t.Cleanup(releaseOnce) // runs inside the bubble, before synctest.Test returns
+		stopParking := func() {
+			mu.Lock()
+			parking = false
+			mu.Unlock()
+		}
+		unpark := func() bool {
+			select {
+			case <-park:
+				return true
+			default:
+				return false
+			}
+		}
+		// On a failed assertion, free whatever is still parked so the bubble's
+		// goroutines exit; runs inside the bubble, before synctest.Test returns.
+		t.Cleanup(func() {
+			stopParking()
+			unpark()
+			synctest.Wait()
+		})
 
+		// Two named creates, not two allocations: an allocation sweeps the pool
+		// for half-built seats under the pool lock and waits on the parked seat's
+		// flock, a real file lock no synctest bubble can settle around.
 		results := make(chan error, 2)
-		for i := 0; i < 2; i++ {
+		for _, name := range []string{"slit", "nux"} {
 			go func() {
-				_, _, err := mgr.AllocateAndAdd(AddOptions{})
+				_, err := mgr.AddWithOptions(name, AddOptions{})
 				results <- err
 			}()
 		}
@@ -4358,17 +4382,24 @@ func TestWorktreeAddsOnOneRigDoNotOverlap(t *testing.T) {
 		default:
 		}
 		mu.Lock()
-		inside, most := inFlight, peak
+		inside := inFlight
 		mu.Unlock()
 		if inside != 1 {
-			t.Errorf("%d worktree adds are inside the seam at once; want 1", inside)
+			t.Fatalf("%d worktree adds are inside the seam at once; want 1", inside)
 		}
+
+		// Let the parked add go; the second then takes the lock and runs through.
+		stopParking()
+		if !unpark() {
+			t.Fatal("no worktree add is parked in the seam")
+		}
+		synctest.Wait()
+		mu.Lock()
+		most := peak
+		mu.Unlock()
 		if most != 1 {
 			t.Errorf("%d worktree adds ran at once; a rig's spawns must add one at a time", most)
 		}
-
-		releaseOnce()
-		synctest.Wait()
 		for i := 0; i < 2; i++ {
 			select {
 			case err := <-results:
@@ -4556,5 +4587,80 @@ func TestWorktreeAddMissingStartPoint(t *testing.T) {
 				t.Errorf("the worktree-add lock was taken %d time(s) for a start point refused before the add; want 0", locks)
 			}
 		})
+	}
+}
+
+// probeConfig reports each config key written through the bare repo's seam.
+type probeConfig struct {
+	gitRepo
+	write func(key string)
+}
+
+func (p probeConfig) ConfigSet(key, value string) error {
+	p.write(key)
+	return p.gitRepo.ConfigSet(key, value)
+}
+
+// A resumed seat's upstream pin writes branch.<name>.merge and .remote into the
+// shared bare repo's config, the file a sibling spawn's add writes, so it runs
+// under the rig's worktree-add lock like a fresh add; a lock it cannot take fails
+// the create and leaves no polecat behind (gt-nzmn4i).
+func TestResumeUpstreamPinRunsUnderWorktreeAddLock(t *testing.T) {
+	t.Parallel()
+	creates := []struct {
+		name   string
+		create func(*Manager, AddOptions) error
+	}{
+		{"allocation", func(m *Manager, o AddOptions) error { _, _, err := m.AllocateAndAdd(o); return err }},
+		{"named", func(m *Manager, o AddOptions) error { _, err := m.AddWithOptions("slit", o); return err }},
+	}
+	for _, c := range creates {
+		for _, lockFails := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, lock fails %v", c.name, lockFails), func(t *testing.T) {
+				t.Parallel()
+				mgr, mayorRig, _, w := canonicalRig(t)
+				resume := "polecat/example/gt-resume+abc"
+				w.SetRef(t, mayorRig, "refs/heads/"+resume, w.rev(t, mayorRig, "main"))
+				held, takes := false, 0
+				mgr.worktreeAddLocker = func(string) (func() error, error) {
+					takes++
+					if lockFails {
+						return nil, errors.New("worktree-add lock refused")
+					}
+					held = true
+					return func() error { held = false; return nil }, nil
+				}
+				var unlocked []string
+				o := w.opener()
+				mgr.gits = gitOpener{
+					open:     o.open,
+					repoFile: o.repoFile,
+					openDir: func(gitDir, workDir string) gitRepo {
+						return probeConfig{gitRepo: o.openDir(gitDir, workDir), write: func(key string) {
+							if strings.HasPrefix(key, "branch.") && !held {
+								unlocked = append(unlocked, key)
+							}
+						}}
+					},
+				}
+				err := c.create(mgr, AddOptions{ResumeBranch: resume, BaseBranch: "origin/main"})
+				if lockFails {
+					if err == nil || !strings.Contains(err.Error(), "worktree-add lock refused") {
+						t.Fatalf("create with the lock refused = %v, want the lock's error", err)
+					}
+					assertNoPolecatDirs(t, mgr)
+					return
+				}
+				if err != nil {
+					t.Fatalf("create with a resume branch: %v", err)
+				}
+				if takes == 0 {
+					t.Error("the resume took no worktree-add lock for its upstream pin")
+				}
+				if len(unlocked) != 0 {
+					t.Errorf("branch config written outside the worktree-add lock: %v", unlocked)
+				}
+			})
+		}
 	}
 }
