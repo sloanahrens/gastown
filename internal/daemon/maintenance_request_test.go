@@ -77,7 +77,7 @@ func requestTickAndCycle(t *testing.T, d *Daemon) {
 	}
 }
 
-// requestTickSeq gives every request a test files a fresh run id.
+// requestTickSeq assigns a fresh run id to the request each test files.
 var requestTickSeq atomic.Int64
 
 // standbyRequestTick runs one scheduled_maintenance tick with a fresh request

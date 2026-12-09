@@ -93,8 +93,7 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 // (maintenance_gc_stale.go); an archive-now request is served only after that
 // check. A maintenance request is answered failed as retired and runs no cycle
 // (maintenance_request.go, gt-vlmlus). An archive-now request runs only the
-// history archive pass and answers it
-// (scheduled_maintenance_archive_request.go).
+// history archive pass and answers it (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
