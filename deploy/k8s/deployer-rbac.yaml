@@ -79,7 +79,7 @@ rules:
     verbs: ["escalate", "bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
-    resourceNames: ["deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader"]
+    resourceNames: ["deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader", "gt-update-drift-reader"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["admissionregistration.k8s.io"]
     resources: ["validatingadmissionpolicies", "validatingadmissionpolicybindings"]
