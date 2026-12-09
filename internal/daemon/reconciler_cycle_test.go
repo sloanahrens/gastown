@@ -18,15 +18,18 @@ import (
 )
 
 // TestReconcilerCycleWanted covers which due duties a maintenance cycle may
-// start for: a live patrol names them, while a shadow patrol, a standby reason
-// and a set running flag each answer nothing, and the town_state duty is left
-// out when its root cannot be read.
+// start for: a live patrol names them, while a shadow patrol and a set running
+// flag each answer nothing, a standby reason names no gc duty, and the
+// town_state duty is left out when its root cannot be read.
 func TestReconcilerCycleWanted(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	live := false
 	overdueBackup := []reconcile.Observation{
 		{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue},
+	}
+	overdueGC := []reconcile.Observation{
+		{Duty: config.ReconcilerDutyGC + ":hq", Verdict: reconcile.VerdictOverdue},
 	}
 	overdueTownState := []reconcile.Observation{
 		{Duty: config.ReconcilerDutyTownState, Verdict: reconcile.VerdictOverdue},
@@ -56,11 +59,11 @@ func TestReconcilerCycleWanted(t *testing.T) {
 			// An unset shadow key is the shipped default, and reads shadow.
 			d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true}
 		}, overdueBackup, nil},
-		{"a town ESTOP names nothing", func(t *testing.T, d *Daemon) {
+		{"a town ESTOP names no gc duty", func(t *testing.T, d *Daemon) {
 			if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
 				t.Fatal(err)
 			}
-		}, overdueBackup, nil},
+		}, overdueGC, nil},
 		{"a set running flag names nothing", func(t *testing.T, d *Daemon) {
 			d.maintenanceGCRunning.Store(true)
 		}, overdueBackup, nil},
