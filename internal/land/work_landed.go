@@ -21,8 +21,6 @@ const (
 	// WorkLandedByRecord: the closed bead's LANDING RECORD names content the
 	// worktree matches for every file its commits touched.
 	WorkLandedByRecord = "landed-record"
-	// WorkSupersededAttempt: the head is an attempt the landing worker rejected.
-	WorkSupersededAttempt = "superseded-attempt"
 	// WorkLandedDiffers: the bead landed, but not as this worktree's content;
 	// Detail names the files to compare.
 	WorkLandedDiffers = "landed-differs"
@@ -78,9 +76,6 @@ type WorkLandedQuery struct {
 //
 //   - Head is an ancestor of refs/landed/<BeadID> (WorkLandedByRef);
 //   - Head's own patches are already on origin/<Target> (WorkLandedByTarget);
-//   - Head is named by a MERGE REJECTION block of the bead, so the landing
-//     worker judged it on origin and it is not unique unpushed work
-//     (WorkSupersededAttempt);
 //   - the bead is closed with a LANDING RECORD and every file the worktree's
 //     commits touched has the content the record names (WorkLandedByRecord).
 //
@@ -139,19 +134,6 @@ func WorkLandedOnTarget(g WorkLandedRepo, q WorkLandedQuery) WorkLandedVerdict {
 	}
 	if g.CommitLandedOnTarget("origin", target, head) {
 		return WorkLandedVerdict{Landed: true, Reason: WorkLandedByTarget}
-	}
-
-	// A head a MERGE REJECTION block names was on origin when the landing
-	// worker judged it, so a head origin has since replaced is a superseded
-	// attempt, and the newer attempt carries the work on (gt-sr7oyz). The bead
-	// may still be open: a rejection is not a landing.
-	if q.Issue != nil {
-		for _, rej := range Rejections(q.Issue.Notes) {
-			if rejected := strings.TrimSpace(rej.Head); rejected != "" && rejected == head {
-				return WorkLandedVerdict{Landed: true, Reason: WorkSupersededAttempt,
-					Detail: fmt.Sprintf("head %s is the head rejected in attempt %d", shortSHA(head), rej.Attempt)}
-			}
-		}
 	}
 
 	v := worktreeMatchesLandingRecord(g, head, target, q.Issue)

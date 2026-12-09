@@ -174,56 +174,6 @@ func TestWorkLandedOnTargetRefusesAnOpenBeadWithNoEvidence(t *testing.T) {
 	}
 }
 
-// rejectedNotes is one MERGE REJECTION block per head, numbered from attempt 1.
-func rejectedNotes(heads ...string) string {
-	blocks := make([]string, len(heads))
-	for i, head := range heads {
-		blocks[i] = FormatRejectionNote(RejectionNote{Attempt: i + 1, Reason: "gate failed", Head: head})
-	}
-	return strings.Join(blocks, "\n\n")
-}
-
-// A head the landing worker judged and rejected was on origin when judged, so
-// a seat left at it holds no unique unpushed work: a newer attempt replaced it
-// on the branch (gt-sr7oyz).
-func TestWorkLandedSupersededAttempt(t *testing.T) {
-	t.Parallel()
-	w := newLandedWorld(t)
-	issue := &beads.Issue{ID: "gt-abc", Status: "open", Notes: rejectedNotes(w.earlier, w.later)}
-	v := WorkLandedOnTarget(w.worktree(), WorkLandedQuery{Head: w.earlier, BeadID: "gt-abc", Issue: issue})
-	if !v.Landed || v.Reason != WorkSupersededAttempt || !strings.Contains(v.Detail, "attempt 1") {
-		t.Fatalf("WorkLandedOnTarget(head rejected in attempt 1) = %+v; want landed %s naming attempt 1", v, WorkSupersededAttempt)
-	}
-}
-
-// Only a block naming this head proves it was judged; every other input stays unpushed.
-func TestWorkLandedSupersededNoMatch(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name    string
-		notes   string
-		noIssue bool
-	}{
-		{name: "head in no rejection block", notes: rejectedNotes(strings.Repeat("a", 40), strings.Repeat("b", 40))},
-		{name: "a block with an empty head never matches", notes: rejectedNotes("")},
-		{name: "a nil issue never matches", noIssue: true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			w := newLandedWorld(t)
-			var issue *beads.Issue
-			if !tt.noIssue {
-				issue = &beads.Issue{ID: "gt-abc", Status: "open", Notes: tt.notes}
-			}
-			v := WorkLandedOnTarget(w.worktree(), WorkLandedQuery{Head: w.earlier, BeadID: "gt-abc", Issue: issue})
-			if v.Landed || v.Reason != WorkUnpushed {
-				t.Fatalf("WorkLandedOnTarget() = %+v; want not landed, %s", v, WorkUnpushed)
-			}
-		})
-	}
-}
-
 // When main already holds the work, the worktree's own commit is an ancestor
 // of it and the question is answered without a bead or a landed ref.
 func TestWorkLandedOnTargetSeesTheCommitOnTheTarget(t *testing.T) {
