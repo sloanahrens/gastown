@@ -984,19 +984,25 @@ func TestUpdateJobNewerPairLaunchesItsOwnJob(t *testing.T) {
 	assert.Contains(t, r.logs.String(), "created Job "+newName)
 }
 
-// TestUpdateJobRefusedLaunchWaitsOutTheBackoff: a cluster that refuses the create
-// logs the refusal and is not asked again inside the first backoff.
-func TestUpdateJobRefusedLaunchWaitsOutTheBackoff(t *testing.T) {
+// TestUpdateJobRefusedLaunchParksTheCommit: a cluster that refuses the create
+// logs the refusal once and parks the commit; the next heartbeat makes no create
+// and reports the park as the not-due reason.
+func TestUpdateJobRefusedLaunchParksTheCommit(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
 	r.cluster.refuse = errors.New("cluster unreachable")
-	r.pairFor(t, r.commits[2], true, true)
+	green := r.commits[2]
+	r.pairFor(t, green, true, true)
 
 	r.d.triggerUpdate()
+	before := r.logs.Len()
 	r.d.triggerUpdate()
 
-	assert.Len(t, r.cluster.calls, 1, "a refused launch was retried inside its backoff")
-	assert.Contains(t, r.logs.String(), "launch of the update Job failed: cluster unreachable")
+	assert.Len(t, r.cluster.calls, 1, "a parked commit was asked of the cluster again")
+	assert.Contains(t, r.logs.String(),
+		"launch of the update Job for "+green[:12]+" failed: cluster unreachable; parked: "+updateJobParkedNote)
+	assert.Contains(t, r.logs.String()[before:],
+		"not due — the update Job for "+green[:12]+" failed and is parked: cluster unreachable")
 	assert.NotContains(t, r.logs.String(), "created Job")
 }
 
@@ -1034,51 +1040,6 @@ func testUpdateJobBlockingCreateTimesOut(t *testing.T) {
 	assert.NotContains(t, r.logs.String(), "created Job")
 }
 
-// TestUpdateJobHungCreateIsNotStacked: a create that ignores its context is
-// abandoned at the deadline, and the next attempt, past its backoff, does not
-// start a second create while the first is still out. That attempt is a wait on
-// the outstanding create: it is logged as one and does not count as a failed
-// launch, so no backoff is noted for it.
-func TestUpdateJobHungCreateIsNotStacked(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testUpdateJobHungCreateIsNotStacked)
-}
-
-func testUpdateJobHungCreateIsNotStacked(t *testing.T) {
-	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
-	r.cluster.hang = true
-	r.cluster.ignoreCtx = true
-	r.d.updateTrigger.jobBound = testUpdateJobBound
-	r.pairFor(t, r.commits[2], true, true)
-	clock := r.clock
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.d.triggerUpdate()
-	}()
-	awaitOrFail(t, r.cluster.entered, "the first create to reach the cluster")
-	clock.Advance(testUpdateJobBound)
-	awaitOrFail(t, done, "the heartbeat to return at the first create's deadline")
-
-	// Past the backoff, the next attempt must return at once with the outstanding
-	// refusal. A second create would hang on the cluster until the test released
-	// it, and then the wait on second fails naming the step.
-	clock.Advance(updateJobBackoff(1))
-	before := r.logs.Len()
-	second := make(chan struct{})
-	go func() {
-		defer close(second)
-		r.d.triggerUpdate()
-	}()
-	awaitOrFail(t, second, "the second attempt to return without a create while the first is out")
-
-	secondLog := r.logs.String()[before:]
-	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
-	assert.Contains(t, secondLog, "waiting on an outstanding Job create")
-	assert.NotContains(t, secondLog, "not retrying for", "an outstanding create was counted as a failed launch")
-}
-
 // TestUpdateJobBoundedLaunchRefusesAStackedCreate: a create that ignores its
 // context is abandoned at launchUpdateJobBounded's deadline with
 // errUpdateJobNoAnswer, and a second launch made at once, while that create is
@@ -1111,42 +1072,6 @@ func testUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
 	go func() { second <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
 	assert.ErrorIs(t, awaitOrFail(t, second, "the second launch to return without a create"), errUpdateJobOutstanding)
 	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
-}
-
-// TestUpdateJobRefusalsBackOff: each consecutive refusal doubles the wait before
-// the next attempt, from one minute to the five-minute cap, and no attempt comes
-// early.
-func TestUpdateJobRefusalsBackOff(t *testing.T) {
-	t.Parallel()
-	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
-	r.cluster.refuse = errors.New("cluster unreachable")
-	r.pairFor(t, r.commits[2], true, true)
-	clock := r.clock
-
-	steps := []struct {
-		after       time.Duration
-		wantAttempt bool
-	}{
-		// The first refusal waits 1m, the second 2m, the third 4m; the fourth
-		// would wait 8m and is capped at 5m.
-		{after: 0, wantAttempt: true},
-		{after: 59 * time.Second, wantAttempt: false},
-		{after: time.Second, wantAttempt: true},
-		{after: 119 * time.Second, wantAttempt: false},
-		{after: time.Second, wantAttempt: true},
-		{after: 239 * time.Second, wantAttempt: false},
-		{after: time.Second, wantAttempt: true},
-		{after: 299 * time.Second, wantAttempt: false},
-		{after: time.Second, wantAttempt: true},
-	}
-	for i, st := range steps {
-		clock.Advance(st.after)
-		before := len(r.cluster.calls)
-		r.d.triggerUpdate()
-		attempted := len(r.cluster.calls) > before
-		require.Equal(t, st.wantAttempt, attempted, "step %d", i)
-	}
-	assert.Contains(t, r.logs.String(), "not retrying for 5m0s")
 }
 
 // TestUpdateJobBackoffDoublesAndCaps: the wait after the nth consecutive failure
@@ -1213,7 +1138,7 @@ func TestUpdateJobRefusalsLogTheirReason(t *testing.T) {
 				r.d.getenv = gatewayURLEnv("http://gateway-host.example:7440")
 				r.d.lookupHost = func(context.Context, string) ([]string, error) { return nil, errors.New("no such host") }
 			},
-			wantReason: "launch of the update Job failed: resolve the gateway host gateway-host.example",
+			wantReason: "failed: resolve the gateway host gateway-host.example",
 		},
 	}
 	for _, tt := range tests {
@@ -1554,7 +1479,7 @@ func TestUpdateJobCreateBoundedByContext(t *testing.T) {
 // outstanding channel before it sends the answer, so the next attempt, which
 // can start the moment the caller has the answer, never gets errUpdateJobOutstanding
 // for a create that is over. The gate failed on the ordering under load
-// (TestUpdateJobRefusalsBackOff, gt-wot51s).
+// (gt-wot51s).
 func TestLaunchUpdateJobBoundedNeverFindsItsOwnFinishedCreateOutstanding(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})

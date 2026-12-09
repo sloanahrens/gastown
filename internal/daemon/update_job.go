@@ -52,6 +52,10 @@ const (
 	updateJobLookupTimeout = 5 * time.Second
 )
 
+// updateJobParkedNote ends the log line of a parked launch: what ends the park.
+// A clock never does (gt-k7k4wf).
+const updateJobParkedNote = "no retry until a newer pair-ready commit, an update Job for it in the cluster, or a daemon restart"
+
 // errUpdateJobExists is what a cluster client returns when the Job it was asked
 // to create is already there: the roll for that commit was launched already.
 var errUpdateJobExists = errors.New("the update Job already exists")
@@ -543,23 +547,33 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 	// cluster already holds and logs a roll that keeps starting. The record is
 	// checked against the cluster first: the sweep after ttlSecondsAfterFinished
 	// (or an operator's delete) can take the Job away, and a Job that is gone is
-	// no evidence the roll ran, so the pair is due again.
-	if d.updateJobKnownExists(sha) {
+	// no evidence the roll ran, so the pair is due again. A parked commit is
+	// checked the same way, so a Job a person launched for it by hand reads as
+	// already ran and clears the park (gt-k7k4wf).
+	parkedSHA, parkedWhy := d.updateJobParked()
+	if d.updateJobKnownExists(sha) || parkedSHA == sha {
 		held, err := d.updateJobPresent(sha)
 		if err != nil {
 			d.noteUpdateNotDue(fmt.Sprintf("the update Job for %s cannot be read: %v; not starting a roll", greenRefShortSHA(sha), err))
 			return
 		}
 		if held {
+			d.noteUpdateJobSuccess()
+			d.noteUpdateJobExists(sha)
 			d.noteUpdateNotDue(updateJobAlreadyRan(sha))
 			return
 		}
 		d.forgetUpdateJobExists(sha)
 	}
-	d.clearUpdateNotDue()
-	if d.updateJobBackingOff(now) {
-		return
+	if parkedSHA != "" {
+		if parkedSHA == sha {
+			d.noteUpdateNotDue(fmt.Sprintf("the update Job for %s failed and is parked: %s", greenRefShortSHA(sha), parkedWhy))
+			return
+		}
+		// A newer pair-ready commit is a new roll, so the old commit's park ends.
+		d.clearUpdateJobPark()
 	}
+	d.clearUpdateNotDue()
 	d.logger.Printf("update: due (%s); pair-ready %s; starting the update Job", reason, greenRefShortSHA(sha))
 	// The pod's due maintenance runs before the roll replaces the daemon; the
 	// roll launches on every outcome of that step.
@@ -575,15 +589,16 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 		d.noteUpdateNotDue(updateJobAlreadyRan(sha))
 		d.logger.Printf("update: Job %s is already launched", updateJobName(sha))
 	case errors.Is(err, errUpdateJobNoAnswer):
-		wait := d.noteUpdateJobFailure(now)
-		d.logger.Printf("update: launch of the update Job timed out after %s; not launched; not retrying for %s", d.updateJobBound(), wait)
+		why := fmt.Sprintf("timed out after %s", d.updateJobBound())
+		d.noteUpdateJobFailure(sha, why)
+		d.logger.Printf("update: launch of the update Job %s; parked: %s", why, updateJobParkedNote)
 	case errors.Is(err, errUpdateJobOutstanding):
 		// An earlier create is still out on the cluster. That is a wait, not a
-		// refused launch of this commit, so it does not raise the failure count.
+		// refused launch of this commit, so it parks nothing.
 		d.logger.Printf("update: waiting on an outstanding Job create; %s not started", updateJobName(sha))
 	case err != nil:
-		wait := d.noteUpdateJobFailure(now)
-		d.logger.Printf("update: launch of the update Job failed: %v; not launched; not retrying for %s", err, wait)
+		d.noteUpdateJobFailure(sha, err.Error())
+		d.logger.Printf("update: launch of the update Job for %s failed: %v; parked: %s", greenRefShortSHA(sha), err, updateJobParkedNote)
 	default:
 		d.noteUpdateJobSuccess()
 		d.noteUpdateLaunch(now)
@@ -718,34 +733,39 @@ func pairReadyRigFor(items []attention.Item, sha string) string {
 	return ""
 }
 
-// updateJobBackingOff reports whether the last failed pod launch is recent
-// enough that this heartbeat waits out its backoff rather than trying again.
-func (d *Daemon) updateJobBackingOff(now time.Time) bool {
+// updateJobParked names the commit a failed pod launch parked and the failure it
+// was parked for; both empty when none is parked.
+func (d *Daemon) updateJobParked() (sha, why string) {
 	d.updateTrigger.mu.Lock()
 	defer d.updateTrigger.mu.Unlock()
-	if d.updateTrigger.jobFailedAt.IsZero() {
-		return false
-	}
-	return now.Sub(d.updateTrigger.jobFailedAt) < updateJobBackoff(d.updateTrigger.jobFailures)
+	return d.updateTrigger.jobParkedSHA, d.updateTrigger.jobParkedWhy
 }
 
-// noteUpdateJobFailure records a pod launch that timed out or was refused, so the
-// next attempt waits out the doubled backoff. It returns that wait for the log.
-func (d *Daemon) noteUpdateJobFailure(now time.Time) time.Duration {
+// noteUpdateJobFailure parks the commit a pod launch failed for, so no later
+// heartbeat creates the Job again until something changes.
+func (d *Daemon) noteUpdateJobFailure(sha, why string) {
 	d.updateTrigger.mu.Lock()
 	defer d.updateTrigger.mu.Unlock()
-	d.updateTrigger.jobFailures++
-	d.updateTrigger.jobFailedAt = now
-	return updateJobBackoff(d.updateTrigger.jobFailures)
+	d.updateTrigger.jobParkedSHA = sha
+	d.updateTrigger.jobParkedWhy = why
 }
 
-// noteUpdateJobSuccess clears the pod launch failures once a Job is created or
-// found, so the next failure starts the backoff again from its first step.
+// clearUpdateJobPark ends the park once a newer pair-ready commit is the roll's
+// target, so the old commit's failure no longer holds the roll.
+func (d *Daemon) clearUpdateJobPark() {
+	d.updateTrigger.mu.Lock()
+	defer d.updateTrigger.mu.Unlock()
+	d.updateTrigger.jobParkedSHA = ""
+	d.updateTrigger.jobParkedWhy = ""
+}
+
+// noteUpdateJobSuccess clears the park once the commit's Job is in the cluster,
+// whether this daemon created it or a person did.
 func (d *Daemon) noteUpdateJobSuccess() {
 	d.updateTrigger.mu.Lock()
 	defer d.updateTrigger.mu.Unlock()
-	d.updateTrigger.jobFailures = 0
-	d.updateTrigger.jobFailedAt = time.Time{}
+	d.updateTrigger.jobParkedSHA = ""
+	d.updateTrigger.jobParkedWhy = ""
 }
 
 // updateJobAlreadyRan is the not-due reason for a pair whose Job the cluster

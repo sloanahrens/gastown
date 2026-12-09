@@ -52,7 +52,8 @@ const (
 
 // updateTriggerState is the trigger's state between heartbeats: the launch
 // seam, when this daemon last launched the job, when a launch was last
-// refused, and the settings error it last logged.
+// refused, the commit a failed pod launch parked, and the settings error it
+// last logged.
 type updateTriggerState struct {
 	mu sync.Mutex
 	// launch starts the update job from the heartbeat's update block. New
@@ -89,11 +90,12 @@ type updateTriggerState struct {
 	remoteFailedAt time.Time
 	// offLog logs the pod's off-switch line once per start (see triggerUpdate).
 	offLog logLatch
-	// jobFailedAt is the clock reading of the last pod launch that timed out or was
-	// refused, zero when none is pending. jobFailures counts the consecutive ones;
-	// the backoff after the next failure doubles with it (update_job.go).
-	jobFailedAt time.Time
-	jobFailures int
+	// jobParkedSHA is the commit whose pod launch last failed and was parked, and
+	// jobParkedWhy the failure it was parked for; both empty when none is parked.
+	// A park ends only on a newer pair-ready commit, an update Job for the commit
+	// appearing in the cluster, or a daemon restart (update_job.go).
+	jobParkedSHA string
+	jobParkedWhy string
 	// jobExistsFor is the sha whose update Job this daemon knows the cluster
 	// holds, from a create that succeeded or answered AlreadyExists. The roll for
 	// that pair ran already, so it is reported not due rather than started again
