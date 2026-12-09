@@ -2854,12 +2854,78 @@ func (m *Manager) releaseHolder(holderPath, branch, bead string) error {
 			return err
 		}
 	} else if decision := m.reuseDecisionForPolecat(name, current.State); !decision.Reusable {
-		return fmt.Errorf("polecat %s is not reusable: %s", name, decision.Reason)
+		// A holder on an attempt the landing worker already rejected, with
+		// origin moved past it, holds no unique work: preserve that head on the
+		// preserve ref nuke uses, then let the reuse gate judge again (gt-sr7oyz).
+		if decision.Reason == "git-unpushed" {
+			if err := m.preserveSupersededHead(holderPath, branch, bead); err != nil {
+				return fmt.Errorf("polecat %s is not reusable: %s; preserving its head failed: %w", name, decision.Reason, err)
+			}
+			decision = m.reuseDecisionForPolecat(name, current.State)
+		}
+		if !decision.Reusable {
+			return fmt.Errorf("polecat %s is not reusable: %s", name, decision.Reason)
+		}
 	}
 	if err := m.gits.Open(holderPath).CheckoutDetachForce("HEAD"); err != nil {
 		return fmt.Errorf("detaching polecat %s: %w", name, err)
 	}
 	return nil
+}
+
+// preserveSupersededHead pushes the holder's HEAD to the preserve ref nuke
+// uses when bead records that head as a rejected attempt origin has since
+// moved past. It returns nil without pushing when the head is not one, so the
+// caller keeps refusing exactly as before. Every read failure, a refused push
+// and a read-back that is not the pushed head return their error.
+func (m *Manager) preserveSupersededHead(holderPath, branch, bead string) error {
+	g := m.gits.Open(holderPath)
+	head, err := g.Rev("HEAD")
+	if err != nil {
+		return fmt.Errorf("reading the holder's HEAD: %w", err)
+	}
+	head = strings.TrimSpace(head)
+	issue, err := m.beads.Show(bead)
+	if err != nil {
+		return fmt.Errorf("reading bead %s: %w", bead, err)
+	}
+	if issue == nil {
+		return fmt.Errorf("reading bead %s: no such bead", bead)
+	}
+	originTip, err := remoteRefHash(g, "origin", "refs/heads/"+branch)
+	if err != nil {
+		return err
+	}
+	if _, ok := supersededRejectedHead(head, originTip, issue.Notes); !ok {
+		return nil
+	}
+	ref := git.PreserveRefName(branch, head)
+	if err := g.Push("origin", head+":"+ref, false); err != nil {
+		return fmt.Errorf("pushing %s to %s: %w", head, ref, err)
+	}
+	got, err := remoteRefHash(g, "origin", "refs/heads/"+ref)
+	if err != nil {
+		return err
+	}
+	if got != head {
+		return fmt.Errorf("pushing %s to %s: origin holds %q there", head, ref, got)
+	}
+	return nil
+}
+
+// remoteRefHash is the hash of ref on remote, or "" when remote has no such
+// ref. A failed listing is an error, never an absent ref.
+func remoteRefHash(g gitRepo, remote, ref string) (string, error) {
+	refs, err := g.ListRemoteRefsWithHashes(remote, ref)
+	if err != nil {
+		return "", fmt.Errorf("listing %s on %s: %w", ref, remote, err)
+	}
+	for _, r := range refs {
+		if r.Name == ref {
+			return r.Hash, nil
+		}
+	}
+	return "", nil
 }
 
 // stalledHolderReleasable says whether a stalled polecat's checkout of branch
