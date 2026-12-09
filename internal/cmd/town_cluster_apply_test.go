@@ -247,6 +247,54 @@ func TestClusterShapeApplyPhases(t *testing.T) {
 	}
 }
 
+// TestClusterApplyLedgerBesideApproval: a run by hand keeps its ledger beside the
+// approval record — one applied line when it can be written, and an error saying
+// the objects were applied when it cannot.
+func TestClusterApplyLedgerBesideApproval(t *testing.T) {
+	t.Parallel()
+	t.Run("an applied run records beside the approval", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeReadFile(t, filepath.Join(dir, "policy.yaml"), shapePolicyDoc)
+		writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(shapePolicyFile))
+		approvalPath := filepath.Join(dir, "approval.json")
+		writeReadFile(t, approvalPath, readApprovalOK)
+		var calls, verified int
+		if err := runTownClusterApply(context.Background(), shapeKube(&calls), io.Discard, dir, approvalPath, shapeFlags, shapeVerifier(&verified, nil)); err != nil {
+			t.Fatalf("runTownClusterApply returned %v, want the plan applied", err)
+		}
+		data, err := os.ReadFile(applyLedgerPath(approvalPath))
+		var entry applyLedgerEntry
+		if err != nil || json.Unmarshal(bytes.TrimSpace(data), &entry) != nil || entry.Result != applyResultApplied {
+			t.Errorf("the ledger beside the approval = %q, %v, want one applied line", data, err)
+		}
+	})
+	t.Run("a ledger that cannot be written says the objects were already applied", func(t *testing.T) {
+		t.Parallel()
+		dir := t.TempDir()
+		writeReadFile(t, filepath.Join(dir, "policy.yaml"), shapePolicyDoc)
+		writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(shapePolicyFile))
+		writeReadFile(t, filepath.Join(dir, "approval.json"), readApprovalOK)
+		if err := os.Mkdir(filepath.Join(dir, applyLedgerName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		var applied, verified int
+		kube := func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+			if slices.Contains(args, "apply") {
+				applied++
+			}
+			return "", 0, nil
+		}
+		err := runTownClusterApply(context.Background(), kube, io.Discard, dir, filepath.Join(dir, "approval.json"), shapeFlags, shapeVerifier(&verified, nil))
+		if applied != 1 {
+			t.Errorf("runTownClusterApply applied %d files, want the one file applied before the ledger failed", applied)
+		}
+		if err == nil || !strings.Contains(err.Error(), "the objects were already applied") {
+			t.Errorf("runTownClusterApply = %v, want a ledger error saying the objects were already applied", err)
+		}
+	})
+}
+
 // TestClusterShapeApplyDocumentKinds: a plan file holding a Secret in either
 // phase, or a static policy document or Role in phase W, is refused before any
 // cluster call, so verify never runs and nothing is applied. A Secret after a

@@ -82,8 +82,9 @@ func newRealSteps(state, inbox, town, cluster, sbxInputs string) *realSteps {
 	s.render = func(ctx context.Context, kube update.RunFunc, out io.Writer, dir string, f planFlags) error {
 		return runTownClusterPlan(ctx, s.renderDeps(out), kube, out, dir, f, atomicfile.WriteJSON)
 	}
+	// The ledger goes in --state: the broker owns the approvals directory.
 	s.apply = func(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, f planFlags) error {
-		return runTownClusterApply(ctx, kube, out, planDir, approvalPath, f, applyRecordVerifier(time.Now))
+		return runTownClusterApplyLedger(ctx, kube, out, planDir, approvalPath, filepath.Join(s.state, applyLedgerName), f, applyRecordVerifier(time.Now))
 	}
 	s.rollback = func(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, kubeconfig string) error {
 		return runTownClusterRollback(ctx, kube, out, planDir, kubeconfig)
@@ -381,8 +382,13 @@ func (s *realSteps) Rollback(ctx context.Context, name string, verified clustera
 
 // planDir is the directory the plan named name is rendered into. The name comes
 // from a request file, so it is held to a plain directory name before it reaches
-// a path: a name that is a path, ".", "..", or empty is refused.
+// a path: a name that is a path, ".", "..", or empty is refused. An empty
+// --state is refused too: filepath.Join would put the plan directory and the
+// ledger in the working directory.
 func (s *realSteps) planDir(name string) (string, error) {
+	if s.state == "" {
+		return "", errors.New("gt town deployer steps: no --state directory, so the plan and its ledger have no directory")
+	}
 	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
 		return "", fmt.Errorf("gt town deployer steps: the plan %q is not a plan directory name", name)
 	}

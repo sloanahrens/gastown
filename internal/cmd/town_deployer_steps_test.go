@@ -789,6 +789,95 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 	}
 }
 
+const stepsLedgerPlan = "2026-12-08-ledger"
+
+// TestTownDeployerStepsApplyLedger: a deployer apply records in --state even when
+// the approvals directory refuses its ledger write, and says the objects were
+// applied if the ledger fails.
+func TestTownDeployerStepsApplyLedger(t *testing.T) {
+	t.Parallel()
+	t.Run("an approvals directory that refuses the ledger write records in the state directory and succeeds", func(t *testing.T) {
+		t.Parallel()
+		state, approvals := stepsTempDir(t), stepsApprovalsDir(t)
+		s, verified, applies := stepsLedgerSteps(t, state, approvals)
+		// Drop write from the approvals directory for a non-root writer, and put
+		// a directory at the ledger path, which refuses an append for root too,
+		// where a mode bit denies nothing. The apply reads the record, not the
+		// directory's mode, so the read still succeeds.
+		if err := os.Mkdir(filepath.Join(approvals, applyLedgerName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		//testpolicy:allow no-exec-files — the target is the approvals directory, and its search bit must stay to read the record inside: the write bit is what the test drops
+		if err := os.Chmod(approvals, 0o550); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			//testpolicy:allow no-exec-files — the same directory, and its search bit must stay so the temp tree can be walked and removed
+			if err := os.Chmod(approvals, 0o750); err != nil {
+				t.Errorf("restore the approvals directory mode for cleanup: %v", err)
+			}
+		})
+		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err != nil || *applies != 1 {
+			t.Fatalf("Apply = %v after %d applies, want the plan applied once", err, *applies)
+		}
+		data, err := os.ReadFile(filepath.Join(state, applyLedgerName))
+		var entry applyLedgerEntry
+		if err != nil || json.Unmarshal(bytes.TrimSpace(data), &entry) != nil || entry.Result != applyResultApplied || entry.Plan != verified.SHA256 {
+			t.Errorf("the state ledger = %q, %v, want one applied line for %s", data, err, verified.SHA256)
+		}
+	})
+	t.Run("a ledger that cannot be written says the objects were already applied", func(t *testing.T) {
+		t.Parallel()
+		state := stepsTempDir(t)
+		if err := os.Mkdir(filepath.Join(state, applyLedgerName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		s, verified, applies := stepsLedgerSteps(t, state, stepsApprovalsDir(t))
+		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err == nil || !strings.Contains(err.Error(), "the objects were already applied") || *applies != 1 {
+			t.Errorf("Apply = %v after %d applies, want a ledger refusal saying the objects were already applied after one apply", err, *applies)
+		}
+	})
+	t.Run("an empty --state refuses rather than writing the ledger in the working directory", func(t *testing.T) {
+		t.Parallel()
+		s := newRealSteps("", filepath.Join(stepsTempDir(t), "inbox"), "", "", "")
+		if err := s.Apply(context.Background(), stepsLedgerPlan, clusterapproval.Plan{}, nil); err == nil || !strings.Contains(err.Error(), "--state") {
+			t.Errorf("Apply with no --state = %v, want a refusal naming --state", err)
+		}
+	})
+}
+
+// stepsLedgerSteps is newRealSteps over state: it writes a one-PriorityClass plan
+// under state and the broker's record for it into approvals; kubectl applies count.
+func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, clusterapproval.Plan, *int) {
+	t.Helper()
+	file := planFile{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")}
+	sum := sha256.Sum256(file.Data)
+	pr := planRecord{Cluster: clusterapproval.ClusterControl, Files: []planRecordFile{{Name: file.Name, Phase: planPhaseStatic, SHA256: hex.EncodeToString(sum[:]), DryRun: "ok"}}}
+	pr.ID, _ = planIDFor(pr.Cluster, []planFile{file})
+	dir := filepath.Join(state, stepsLedgerPlan)
+	data, err := json.Marshal(pr)
+	if err := errors.Join(err, os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644), os.WriteFile(filepath.Join(dir, planFileName), data, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	verified := clusterapproval.Plan{Cluster: pr.Cluster, SHA256: pr.ID, Phases: []string{"policy"}}
+	_, id, err := clusterapproval.NewProposal(verified)
+	now := time.Now().UTC()
+	record := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + verified.SHA256 + `","proposal_id":"` + id +
+		`","approved_at":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","expires_at":"` + now.Add(time.Hour).Format(time.RFC3339) + `"}`
+	if err := errors.Join(err, os.WriteFile(filepath.Join(approvals, id+".json"), []byte(record), 0o640)); err != nil {
+		t.Fatal(err)
+	}
+	applies := new(int)
+	s := newRealSteps(state, filepath.Join(filepath.Dir(approvals), "inbox"), "", "", "")
+	s.kube = func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+		if slices.Contains(args, "apply") {
+			*applies++
+		}
+		return "", 0, nil
+	}
+	return s, verified, applies
+}
+
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once
 // with the deployer-apply kubeconfig and its error is returned unchanged; a plan
 // directory holding another digest or no plan record undoes nothing (gt-ws27qr).
