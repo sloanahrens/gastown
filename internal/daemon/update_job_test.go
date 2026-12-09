@@ -1181,29 +1181,6 @@ func testUpdateJobBoundedLaunchRefusesAStackedCreate(t *testing.T) {
 	assert.Len(t, r.cluster.calls, 1, "a second create started while the first was outstanding")
 }
 
-// TestUpdateJobBackoffDoublesAndCaps: the wait after the nth consecutive failure
-// is one minute doubled for each failure after the first, never past the launch
-// suppression.
-func TestUpdateJobBackoffDoublesAndCaps(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		failures int
-		want     time.Duration
-	}{
-		{failures: 1, want: time.Minute},
-		{failures: 2, want: 2 * time.Minute},
-		{failures: 3, want: 4 * time.Minute},
-		{failures: 4, want: updateLaunchSuppression},
-		{failures: 9, want: updateLaunchSuppression},
-	}
-	for _, tt := range tests {
-		t.Run(strconv.Itoa(tt.failures), func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, updateJobBackoff(tt.failures))
-		})
-	}
-}
-
 // TestUpdateJobRefusalsLogTheirReason: a clone that is missing, a clone whose
 // ancestry check fails, and a running commit that cannot be read each stop the
 // launch with its own logged reason, so an operator can tell a refusal from a wait.

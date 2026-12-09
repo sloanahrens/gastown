@@ -42,10 +42,6 @@ const (
 	// before the daemon abandons the call and the two bounds agree.
 	updateJobRequestSlack = 5 * time.Second
 
-	// updateJobBackoffBase is the wait after the first failed launch. Each further
-	// consecutive failure doubles it, up to updateLaunchSuppression.
-	updateJobBackoffBase = time.Minute
-
 	// updateJobLookupTimeout bounds the gateway host lookup in gatewayURLForJob.
 	// The launch runs on the heartbeat, so a stalled resolver must not hold it for
 	// the system resolver's own retry budget; it is well under updateJobCreateTimeout.
@@ -405,17 +401,6 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 	case <-ctx.Done():
 		return errUpdateJobNoAnswer
 	}
-}
-
-// updateJobBackoff is the wait after the failures-th consecutive failed pod
-// launch: updateJobBackoffBase, doubled for each further failure, capped at
-// updateLaunchSuppression. The cap is the same wait a refused child launch gets.
-func updateJobBackoff(failures int) time.Duration {
-	wait := updateJobBackoffBase
-	for i := 1; i < failures && wait < updateLaunchSuppression; i++ {
-		wait *= 2
-	}
-	return min(wait, updateLaunchSuppression)
 }
 
 // pairReadySHAForRoll is the green commit a pod roll goes to: the pair-ready item
