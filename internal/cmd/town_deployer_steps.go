@@ -382,8 +382,13 @@ func (s *realSteps) Rollback(ctx context.Context, name string, verified clustera
 
 // planDir is the directory the plan named name is rendered into. The name comes
 // from a request file, so it is held to a plain directory name before it reaches
-// a path: a name that is a path, ".", "..", or empty is refused.
+// a path: a name that is a path, ".", "..", or empty is refused. An empty
+// --state is refused too: filepath.Join would put the plan directory and the
+// ledger in the working directory.
 func (s *realSteps) planDir(name string) (string, error) {
+	if s.state == "" {
+		return "", errors.New("gt town deployer steps: no --state directory, so the plan and its ledger have no directory")
+	}
 	if name == "" || name != filepath.Base(name) || name == "." || name == ".." {
 		return "", fmt.Errorf("gt town deployer steps: the plan %q is not a plan directory name", name)
 	}

@@ -792,19 +792,18 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 const stepsLedgerPlan = "2026-12-08-ledger"
 
 // TestTownDeployerStepsApplyLedger: a deployer apply records in --state even when
-// approvals is unwritable, and says the objects were applied if the ledger fails.
+// the approvals directory refuses its ledger write, and says the objects were
+// applied if the ledger fails.
 func TestTownDeployerStepsApplyLedger(t *testing.T) {
 	t.Parallel()
-	t.Run("an unwritable approvals directory records in the state directory and succeeds", func(t *testing.T) {
+	t.Run("an approvals directory that refuses the ledger write records in the state directory and succeeds", func(t *testing.T) {
 		t.Parallel()
 		state, approvals := stepsTempDir(t), stepsApprovalsDir(t)
 		s, verified, applies := stepsLedgerSteps(t, state, approvals)
-		if err := os.Chmod(approvals, 0o550); err != nil {
+		// A directory at the ledger path refuses the append for every user, root
+		// included, where an 0550 approvals directory denies only a non-root one.
+		if err := os.Mkdir(filepath.Join(approvals, applyLedgerName), 0o700); err != nil {
 			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = os.Chmod(approvals, 0o750) })
-		if err := os.WriteFile(filepath.Join(approvals, "probe"), nil, 0o600); err == nil {
-			t.Fatal("the approvals directory takes a write at 0550, so the unwritable precondition does not hold")
 		}
 		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err != nil || *applies != 1 {
 			t.Fatalf("Apply = %v after %d applies, want the plan applied once", err, *applies)
@@ -826,6 +825,13 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 			t.Errorf("Apply = %v after %d applies, want a ledger refusal saying the objects were already applied after one apply", err, *applies)
 		}
 	})
+	t.Run("an empty --state refuses rather than writing the ledger in the working directory", func(t *testing.T) {
+		t.Parallel()
+		s := newRealSteps("", filepath.Join(stepsTempDir(t), "inbox"), "", "", "")
+		if err := s.Apply(context.Background(), stepsLedgerPlan, clusterapproval.Plan{}, nil); err == nil || !strings.Contains(err.Error(), "--state") {
+			t.Errorf("Apply with no --state = %v, want a refusal naming --state", err)
+		}
+	})
 }
 
 // stepsLedgerSteps is newRealSteps over state: it writes a one-PriorityClass plan
@@ -835,7 +841,11 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 	file := planFile{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")}
 	sum := sha256.Sum256(file.Data)
 	pr := planRecord{Cluster: clusterapproval.ClusterControl, Files: []planRecordFile{{Name: file.Name, Phase: planPhaseStatic, SHA256: hex.EncodeToString(sum[:]), DryRun: "ok"}}}
-	pr.ID, _ = planIDFor(pr.Cluster, []planFile{file})
+	planID, err := planIDFor(pr.Cluster, []planFile{file})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pr.ID = planID
 	dir := filepath.Join(state, stepsLedgerPlan)
 	data, err := json.Marshal(pr)
 	if err := errors.Join(err, os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644), os.WriteFile(filepath.Join(dir, planFileName), data, 0o644)); err != nil {
