@@ -122,6 +122,80 @@ func TestRenderSecretNamesRoleGolden(t *testing.T) {
 	compareGolden(t, dir, "rolebinding-deployer-secret-names.yaml", document(t, binding))
 }
 
+// grantedSecretName reports whether any rule of the grant names the Secret.
+func grantedSecretName(m Manifests, name string) bool {
+	for _, rule := range m.SecretNamesRole.Rules {
+		if slices.Contains(rule.ResourceNames, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestSecretNamesCoverGatewayMounts fails when a rendered Deployment's Secret is not granted.
+func TestSecretNamesCoverGatewayMounts(t *testing.T) {
+	t.Parallel()
+	v := bdGatewayDashboardValues(t)
+	v.BdGatewayImage, v.BdGatewayTokenSecret = testBdGatewayImage, testBdGatewayTokenSecret
+	v.BdGatewayDoltCredentialSecret, v.DaemonBdGatewayURL = testBdGatewayDoltCredentialSecret, testBdGatewayURL
+	m := mustBuild(t, v)
+	for _, d := range []Deployment{m.Deployment, m.DashboardDeployment, m.TrackerDeployment, m.BdGatewayDeployment} {
+		for _, vol := range d.Spec.Template.Spec.Volumes {
+			if vol.Secret != nil && !grantedSecretName(m, vol.Secret.SecretName) {
+				t.Errorf("a rendered Deployment mounts the Secret %q, which the grant does not name", vol.Secret.SecretName)
+			}
+		}
+		for _, cs := range [][]Container{d.Spec.Template.Spec.InitContainers, d.Spec.Template.Spec.Containers} {
+			for _, c := range cs {
+				for _, e := range c.Env {
+					if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil && !grantedSecretName(m, e.ValueFrom.SecretKeyRef.Name) {
+						t.Errorf("a rendered container mounts the Secret %q as an environment value, which the grant does not name", e.ValueFrom.SecretKeyRef.Name)
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestSecretNamesWithoutGatewayAddsNone holds that a render without the gateway adds none.
+func TestSecretNamesWithoutGatewayAddsNone(t *testing.T) {
+	t.Parallel()
+	m := mustBuild(t, goldenValues(t))
+	for _, name := range []string{testBdGatewayTokenSecret, testBdGatewayDoltCredentialSecret, BdGatewayDashboardSecretName, BdGatewayDaemonSecretName} {
+		if grantedSecretName(m, name) {
+			t.Errorf("a render without the gateway names the bd-gateway Secret %q", name)
+		}
+	}
+}
+
+// TestSecretNamesBdGatewayNames holds that a value names its Secret only when rendered.
+func TestSecretNamesBdGatewayNames(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		set  func(*Values)
+		want []string
+	}{
+		{"a token with no gateway image names none", func(v *Values) { v.BdGatewayTokenSecret = testBdGatewayTokenSecret }, nil},
+		{"an empty Dolt credential adds no name", func(v *Values) {
+			v.BdGatewayImage, v.BdGatewayTokenSecret = testBdGatewayImage, testBdGatewayTokenSecret
+		}, []string{testBdGatewayTokenSecret}},
+		{"a dashboard URL without the dashboard names none", func(v *Values) { v.BdGatewayURL = testBdGatewayURL }, nil},
+		{"a dashboard with no gateway URL names none", func(v *Values) { v.Dashboard = true }, nil},
+		{"the daemon alone names its token", func(v *Values) { v.DaemonBdGatewayURL = testBdGatewayURL }, []string{BdGatewayDaemonSecretName}},
+		{"the dashboard and the daemon name their tokens", func(v *Values) {
+			v.Dashboard, v.BdGatewayURL, v.DaemonBdGatewayURL = true, testBdGatewayURL, testBdGatewayURL
+		}, []string{BdGatewayDashboardSecretName, BdGatewayDaemonSecretName}},
+	}
+	for _, tc := range tests {
+		var v Values
+		tc.set(&v)
+		if got := bdGatewaySecretNames(v); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: bdGatewaySecretNames = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestRenderSecretNamesRoleRefusals holds what the grant never does: a render
 // with no Secrets writes neither object, and a bulk verb fails the test whether
 // the build or a later edit put it there. Run:

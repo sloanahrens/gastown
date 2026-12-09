@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -223,6 +224,24 @@ func BdGatewayEnv(url string) []EnvVar {
 // URL is url. The value is a URL the render validated, never a credential.
 func BdGatewayPushEnv(url string) []EnvVar {
 	return []EnvVar{{Name: BdGatewayPushURLEnv, Value: url}}
+}
+
+// bdGatewaySecretNames are the operator-created bd-gateway Secrets the render's
+// Deployments mount: the gateway's token and Dolt credential by their values, and the
+// dashboard's and the daemon's tokens by fixed name, each only when the Deployment
+// that mounts it is rendered. An empty value adds no name.
+func bdGatewaySecretNames(v Values) []string {
+	var names []string
+	if v.BdGatewayImage != "" {
+		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret)
+	}
+	if v.Dashboard && v.BdGatewayURL != "" {
+		names = append(names, BdGatewayDashboardSecretName)
+	}
+	if v.DaemonBdGatewayURL != "" {
+		names = append(names, BdGatewayDaemonSecretName)
+	}
+	return slices.DeleteFunc(names, func(name string) bool { return name == "" })
 }
 
 // BdGatewayVolume is the Secret volume that carries one gateway token. Its items

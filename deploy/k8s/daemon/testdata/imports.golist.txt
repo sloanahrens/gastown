@@ -12,10 +12,6 @@ internal/goexperiment|
 internal/goos|
 internal/profilerecord|
 internal/runtime/atomic|internal/cpu internal/goarch unsafe
-internal/runtime/syscall/linux|internal/goarch unsafe
-math/bits|unsafe
-internal/strconv|math/bits unsafe
-internal/runtime/cgroup|internal/bytealg internal/runtime/syscall/linux internal/strconv unsafe
 internal/runtime/exithook|internal/runtime/atomic unsafe
 internal/runtime/gc|internal/goarch
 internal/runtime/sys|internal/cpu internal/goarch internal/goos unsafe
@@ -24,11 +20,13 @@ internal/asan|unsafe
 internal/msan|unsafe
 internal/race|internal/abi unsafe
 internal/runtime/math|internal/goarch
+math/bits|unsafe
 internal/runtime/maps|internal/abi internal/asan internal/byteorder internal/cpu internal/goarch internal/goexperiment internal/msan internal/race internal/runtime/math internal/runtime/sys math/bits unsafe
 internal/runtime/pprof/label|
+internal/strconv|math/bits unsafe
 internal/stringslite|internal/bytealg unsafe
 internal/trace/tracev2|
-runtime|internal/abi internal/bytealg internal/byteorder internal/chacha8rand internal/coverage/rtcov internal/cpu internal/goarch internal/godebugs internal/goexperiment internal/goos internal/profilerecord internal/runtime/atomic internal/runtime/cgroup internal/runtime/exithook internal/runtime/gc internal/runtime/gc/scan internal/runtime/maps internal/runtime/math internal/runtime/pprof/label internal/runtime/sys internal/runtime/syscall/linux internal/strconv internal/stringslite internal/trace/tracev2 math/bits unsafe
+runtime|internal/abi internal/bytealg internal/byteorder internal/chacha8rand internal/coverage/rtcov internal/cpu internal/goarch internal/godebugs internal/goexperiment internal/goos internal/profilerecord internal/runtime/atomic internal/runtime/exithook internal/runtime/gc internal/runtime/gc/scan internal/runtime/maps internal/runtime/math internal/runtime/pprof/label internal/runtime/sys internal/strconv internal/stringslite internal/trace/tracev2 math/bits unsafe
 internal/reflectlite|internal/abi internal/goarch internal/unsafeheader runtime unsafe
 errors|internal/reflectlite unsafe
 sync/atomic|unsafe
@@ -48,15 +46,15 @@ slices|cmp iter math/bits unsafe
 internal/fmtsort|cmp reflect slices
 internal/oserror|errors
 path|errors internal/bytealg unicode/utf8
-syscall|errors internal/asan internal/bytealg internal/byteorder internal/goarch internal/msan internal/oserror internal/race internal/runtime/syscall/linux internal/strconv runtime slices sync sync/atomic unsafe
+syscall|errors internal/abi internal/asan internal/bytealg internal/byteorder internal/goarch internal/msan internal/oserror internal/race internal/strconv runtime sync sync/atomic unsafe
 time|errors internal/bytealg internal/stringslite math/bits runtime sync syscall unsafe
 io/fs|errors internal/bytealg internal/oserror io path slices time unicode/utf8
 internal/filepathlite|errors internal/bytealg internal/stringslite io/fs slices
-internal/syscall/unix|internal/strconv runtime sync/atomic syscall unsafe
+internal/syscall/unix|internal/abi runtime syscall unsafe
 internal/poll|errors internal/strconv internal/syscall/unix io runtime sync sync/atomic syscall time unsafe
 internal/syscall/execenv|syscall
 internal/testlog|sync sync/atomic unsafe
-os|errors internal/bytealg internal/byteorder internal/filepathlite internal/goarch internal/poll internal/strconv internal/stringslite internal/syscall/execenv internal/syscall/unix internal/testlog io io/fs runtime slices sync sync/atomic syscall time unsafe
+os|errors internal/bytealg internal/filepathlite internal/poll internal/strconv internal/stringslite internal/syscall/execenv internal/syscall/unix internal/testlog io io/fs runtime slices sync sync/atomic syscall time unsafe
 fmt|errors internal/fmtsort internal/stringslite io math os reflect slices strconv sync unicode/utf8
 embed|errors internal/bytealg internal/stringslite io io/fs time
 encoding|
@@ -69,4 +67,4 @@ gopkg.in/yaml.v3|bytes encoding encoding/base64 errors fmt io math reflect regex
 github.com/steveyegge/gastown/deploy/k8s|bytes embed errors fmt gopkg.in/yaml.v3 io io/fs strings
 path/filepath|errors internal/bytealg internal/filepathlite io/fs os runtime slices strings syscall unicode/utf8
 github.com/steveyegge/gastown/internal/manifestdata|bytes errors fmt gopkg.in/yaml.v3 io path path/filepath regexp slices strings time
-github.com/steveyegge/gastown/deploy/k8s/daemon|bytes errors fmt github.com/steveyegge/gastown/deploy/k8s github.com/steveyegge/gastown/internal/manifestdata gopkg.in/yaml.v3 io path/filepath regexp sort strconv strings time
+github.com/steveyegge/gastown/deploy/k8s/daemon|bytes errors fmt github.com/steveyegge/gastown/deploy/k8s github.com/steveyegge/gastown/internal/manifestdata gopkg.in/yaml.v3 io path/filepath regexp slices sort strconv strings time
