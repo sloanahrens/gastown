@@ -272,16 +272,12 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			}
 			return nil, inputGapsRefusal(pin.Name, gaps)
 		}
-		// The gap refusal above returned for every gap, so gaps is empty here
-		// today; the cross-check takes the walk's directories anyway, so a gap
-		// the count includes is not refused as a blind spot of the walk
-		// (gt-7nzntm).
 		out, err := runGoList(goList, dir)
 		if err != nil {
 			// The derivation is the better check, not the only one: the counts,
 			// the age and the closure walk above decided without it. Say so, loudly.
 			notes = append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s: %s in %s (%v); the static input list and the closure walk were used instead", pin.Name, short(pin.Commit), GoListNoteMarker, dir, err))
-		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir), gapDirs(gaps)); len(missing) != 0 {
+		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir), nil); len(missing) != 0 {
 			return nil, derivedGapsRefusal(pin.Name, missing)
 		}
 	}
@@ -370,16 +366,6 @@ func countPaths(static []string, gaps []importGap) []string {
 		}
 	}
 	return paths
-}
-
-// gapDirs is the directories the closure walk found, in the walk's order, for
-// the go list cross-check to treat as already seen (gt-7nzntm).
-func gapDirs(gaps []importGap) []string {
-	dirs := make([]string, 0, len(gaps))
-	for _, gap := range gaps {
-		dirs = append(dirs, gap.Dir)
-	}
-	return dirs
 }
 
 // commitAge is how long the pin has trailed main, so the check does not depend

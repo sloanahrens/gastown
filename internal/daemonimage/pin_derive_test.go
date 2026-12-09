@@ -61,10 +61,9 @@ func TestDerivedAndStaticInputListsAgree(t *testing.T) {
 	}
 }
 
-// TestMissingFromInputListHonorsTheWalksGaps: a derived directory the closure
-// walk found is covered and not reported missing, and a directory the walk did
-// not find is still reported, because only the walk's blind spots are missing
-// from the count (gt-7nzntm).
+// TestMissingFromInputListHonorsTheWalksGaps: a derived directory in extra is
+// covered and not reported missing; one not in extra and not in the static list
+// is still reported, in order (gt-7nzntm).
 func TestMissingFromInputListHonorsTheWalksGaps(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
