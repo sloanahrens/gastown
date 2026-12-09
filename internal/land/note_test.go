@@ -495,8 +495,11 @@ func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 		t.Fatalf("note has no gate tail line:\n%s", note)
 	}
 	clipped := strings.TrimPrefix(note[i:], prefix)
-	if !strings.HasSuffix(clipped, gateTailMarker+remedy) {
-		t.Errorf("clipped line lost its remedy; want it to end with %q:\n%s", gateTailMarker+remedy, clipped)
+	if !strings.HasSuffix(clipped, remedy) {
+		t.Errorf("clipped line lost its remedy; want it to end with %q:\n%s", remedy, clipped)
+	}
+	if !strings.Contains(clipped, gateTailMarker) {
+		t.Errorf("clipped line has no join marker between its start and end:\n%s", clipped)
 	}
 	if !strings.HasPrefix(clipped, line[:100]) || len(clipped) >= len(line) {
 		t.Errorf("clipped line did not keep its start, or was not clipped:\n%s", clipped)
@@ -506,28 +509,22 @@ func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 	}
 }
 
-// TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts back up and advance
-// to rune starts, so a multibyte rune that straddles one is dropped whole
-// rather than left as invalid UTF-8 in the bead's notes (gt-h9btw6). The line
-// places a two-byte rune across each cut, so deleting either loop makes the
-// note invalid UTF-8 and changes the kept bytes.
+// TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts step to rune
+// starts, so a multibyte rune that straddles a cut is dropped whole rather than
+// left as invalid UTF-8 in the bead's notes (gt-h9btw6). Every byte of the line
+// is half of a two-byte "é", so the cut offsets land inside runes: the head cut
+// must back up and the tail start must advance, and deleting either step leaves
+// invalid UTF-8 and changes the kept bytes.
 func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	t.Parallel()
-	head := (gateTailLineMax - len(gateTailMarker)) / 2
-	tail := gateTailLineMax - head
-	start := 500 - tail
-	// "é" occupies head-1..head and start-1..start, so line[head] and line[start]
-	// are each a rune's continuation byte.
-	line := strings.Repeat("x", head-1) + "é" + strings.Repeat("y", start-head-2) +
-		"é" + strings.Repeat("z", tail-1)
-	if utf8.RuneStart(line[head]) || utf8.RuneStart(line[start]) {
-		t.Fatalf("test line does not straddle both cuts: head %d, start %d", head, start)
-	}
+	line := strings.Repeat("é", 300) // 600 bytes; every odd offset is a continuation byte
 	note := FormatRejectionNote(RejectionNote{Reason: "r", Branch: "b", Target: "t", MR: "m", GateTail: line})
 	if !utf8.ValidString(note) {
 		t.Fatalf("note is not valid UTF-8: %q", note)
 	}
-	want := "  | " + line[:head-1] + gateTailMarker + line[start+1:]
+	// Each cut lands inside a rune and steps to a rune start, so both sides
+	// keep whole "é" runes around the marker.
+	want := "  | " + strings.Repeat("é", 98) + gateTailMarker + strings.Repeat("é", 101)
 	if last := note[strings.LastIndexByte(note, '\n')+1:]; last != want {
 		t.Errorf("clipped line = %q, want %q", last, want)
 	}

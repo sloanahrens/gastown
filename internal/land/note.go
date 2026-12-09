@@ -135,15 +135,18 @@ const gateTailLineMax = 400
 // gateTailMarker joins a clipped line's start and end.
 const gateTailMarker = " … "
 
-// clipGateTailLine shortens a line longer than gateTailLineMax, keeping its
-// start and its end: a gate message often puts the remedy in its last words
-// ("regenerate it with ..."), and a front-only cut drops it (gt-h9btw6). The
-// parts share the byte budget and both cuts land on rune starts.
+// clipGateTailLine shortens a line that the caller found longer than
+// gateTailLineMax. It keeps the line's first part and its last, joining them
+// with gateTailMarker: a gate message often puts the remedy in its last words
+// ("regenerate it with ..."), which a front-only cut drops (gt-h9btw6). Both
+// cuts step to a rune start, so no multibyte rune is split, and the kept bytes
+// stay within gateTailLineMax.
 func clipGateTailLine(line string) string {
 	head := (gateTailLineMax - len(gateTailMarker)) / 2
 	tail := gateTailLineMax - head
-	// Back up / advance to a rune start so no multibyte rune is split; len(line)
-	// > gateTailLineMax keeps the head's last byte before the tail's first.
+	// Back up the head cut and advance the tail start to rune starts, so no
+	// multibyte rune is split. A line longer than gateTailLineMax keeps the head
+	// cut before the tail's start.
 	cut := head
 	for cut > 0 && !utf8.RuneStart(line[cut]) {
 		cut--
