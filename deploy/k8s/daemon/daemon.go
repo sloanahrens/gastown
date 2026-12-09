@@ -183,7 +183,7 @@ const (
 	CacheTrimRole      = "gt-ci-cache-trim"
 	// SecretNamesRole is the Role in the render's namespace that lets a deployer
 	// read the render's own Secrets by name, and DeployerGroup is the group its
-	// binding grants it to. The rule names exactly the Secrets the render writes,
+	// binding grants it to. The rule names the Secrets the render writes or mounts,
 	// because RBAC cannot grant existence without data: the deployer's Secret
 	// preflight gets each name, and get returns the Secret object, values included,
 	// so the group can read the values of those Secrets. list or watch would read
@@ -980,9 +980,8 @@ type Manifests struct {
 	BdGatewayService     Service
 	BdGatewayPushService Service
 	Secrets              []Secret
-	// SecretNamesRole grants DeployerGroup get on the names Secrets holds and the
-	// bd-gateway Secrets its Deployments mount, and SecretNamesBinding binds it. Both
-	// are zero when neither names a Secret.
+	// SecretNamesRole grants DeployerGroup get on the Secret names it lists, and
+	// SecretNamesBinding binds it. Both are zero when it lists none.
 	SecretNamesRole      Role
 	SecretNamesBinding   RoleBinding
 	Deployment           Deployment
@@ -1118,8 +1117,7 @@ func Build(v Values) (Manifests, error) {
 	if !v.Rehearsal {
 		m.Secrets = append(m.Secrets, openShellSecret(namespace))
 	}
-	// The deployer reads the render's Secrets and the bd-gateway Secrets its Deployments
-	// mount by name, so the grant is built last; a render with neither grants nothing.
+	// The deployer reads the render's Secrets and the bd-gateway Secrets by name.
 	names := append(secretNames(m.Secrets), bdGatewaySecretNames(v)...)
 	slices.Sort(names)
 	names = slices.Compact(names)
