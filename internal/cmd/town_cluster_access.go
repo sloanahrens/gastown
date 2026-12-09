@@ -1,12 +1,20 @@
 package cmd
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
+	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // clusterAccessEntry is one permission a saved plan needs from one deployer identity:
@@ -94,4 +102,96 @@ func clusterAccessObject(file planRecordFile, body []byte) (clusterAccessEntry, 
 		verbs = append(verbs, "list", "watch")
 	}
 	return clusterAccessEntry{Identity: identity, Namespace: namespace, Resource: resource, Name: name, Verbs: verbs}, nil
+}
+
+// clusterAccessGroup is the organization every deployer certificate carries; deployercred keeps it unexported.
+const clusterAccessGroup = "gt-deployers"
+
+// readClusterAccessPlan lists the permissions the plan in planDir needs, from plan.json and each file it names.
+// A file must be one name in planDir. It calls no cluster.
+func readClusterAccessPlan(planDir string) ([]clusterAccessEntry, error) {
+	data, err := os.ReadFile(filepath.Join(planDir, planFileName))
+	if err != nil {
+		return nil, fmt.Errorf("gt town cluster access: the plan record cannot be read, so nothing was checked: %w", err)
+	}
+	var record planRecord
+	if err := json.Unmarshal(data, &record); err != nil {
+		return nil, errors.New("gt town cluster access: the plan record is not a plan record, so nothing was checked")
+	}
+	bodies := make(map[string][]byte, len(record.Files))
+	for _, file := range record.Files {
+		if filepath.Base(file.Name) != file.Name {
+			return nil, fmt.Errorf("gt town cluster access: the plan names %q, which is not a file in the plan directory", file.Name)
+		}
+		body, err := os.ReadFile(filepath.Join(planDir, file.Name))
+		if err != nil {
+			return nil, fmt.Errorf("gt town cluster access: the plan file %s cannot be read, so nothing was checked: %w", file.Name, err)
+		}
+		bodies[file.Name] = body
+	}
+	return clusterAccessNeeds(record.Files, bodies)
+}
+
+// clusterAccessCheck asks the cluster whether each entry's identity may do each of its verbs, and prints each refused entry.
+// Only yes with exit 0 allows and no refuses; any other answer fails with kubectl's output, never read as yes.
+func clusterAccessCheck(ctx context.Context, kube update.RunFunc, out io.Writer, kubeconfig string, entries []clusterAccessEntry) error {
+	refused := 0
+	for _, entry := range entries {
+		ref := entry.Resource + "/" + entry.Name
+		var denied []string
+		for _, verb := range entry.Verbs {
+			args := []string{"--kubeconfig", kubeconfig, "auth", "can-i", verb, ref, "--as", string(entry.Identity), "--as-group", clusterAccessGroup}
+			if entry.Namespace != "" {
+				args = append(args, "-n", entry.Namespace)
+			}
+			output, exit, err := kube(ctx, "", nil, "kubectl", args...)
+			switch answer := strings.TrimSpace(output); {
+			case err == nil && answer == "yes" && exit == 0:
+			case err == nil && answer == "no":
+				denied = append(denied, verb)
+			default:
+				return fmt.Errorf("gt town cluster access: kubectl printed %q (exit %d, error %v) for whether %s may %s %s, which is neither yes nor no", output, exit, err, entry.Identity, verb, ref)
+			}
+		}
+		if len(denied) > 0 {
+			refused++
+			target := ref
+			if entry.Namespace != "" {
+				target += " in namespace " + entry.Namespace
+			}
+			fmt.Fprintf(out, "refused: %s may not %s %s\n", entry.Identity, strings.Join(denied, ", "), target)
+		}
+	}
+	if refused > 0 {
+		return fmt.Errorf("gt town cluster access: %d of %d entries are refused, so the plan's deployers lack permissions it needs", refused, len(entries))
+	}
+	return nil
+}
+
+// townClusterAccessPlan and townClusterAccessKubeconfig hold the flags of `gt town cluster access`.
+var townClusterAccessPlan, townClusterAccessKubeconfig string
+
+// townClusterAccessCmd is `gt town cluster access`: it asks the cluster, by impersonating each deployer identity,
+// whether it may do what a saved plan needs. It changes nothing.
+var townClusterAccessCmd = &cobra.Command{
+	Use:   "access",
+	Short: "Check whether each deployer identity may do what a plan needs",
+	Long:  "Ask the cluster, by impersonating each deployer identity in gt-deployers, whether it may do each verb a saved plan needs. Each refused entry is printed and the command exits non-zero. It changes nothing.",
+	Args:  cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, _ []string) error {
+		entries, err := readClusterAccessPlan(townClusterAccessPlan)
+		if err != nil {
+			return err
+		}
+		return clusterAccessCheck(cmd.Context(), realRunFunc(), cmd.OutOrStdout(), townClusterAccessKubeconfig, entries)
+	},
+}
+
+func init() {
+	townClusterAccessCmd.Flags().StringVar(&townClusterAccessPlan, "plan", "", "the plan directory holding plan.json and its files (required)")
+	townClusterAccessCmd.Flags().StringVar(&townClusterAccessKubeconfig, "kubeconfig", "", "an admin kubeconfig that may impersonate the deployer identities (required)")
+	// Each flag is defined just above, and MarkFlagRequired's only error is an unknown name.
+	_ = townClusterAccessCmd.MarkFlagRequired("plan")
+	_ = townClusterAccessCmd.MarkFlagRequired("kubeconfig")
+	townClusterCmd.AddCommand(townClusterAccessCmd)
 }

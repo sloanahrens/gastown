@@ -1,11 +1,18 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 func TestClusterAccessNeeds(t *testing.T) {
@@ -53,6 +60,110 @@ func TestClusterAccessNeeds(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("clusterAccessNeeds = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+// clusterAccessRefusing answers no to the one "verb resource/name" it names, and yes to every other check.
+func clusterAccessRefusing(refused string) update.RunFunc {
+	return func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+		if args[4]+" "+args[5] == refused {
+			return "no", 1, nil
+		}
+		return "yes", 0, nil
+	}
+}
+
+func TestClusterAccessCheckPrintsRefusedEntry(t *testing.T) {
+	t.Parallel()
+	entries := []clusterAccessEntry{
+		{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"get", "patch"}},
+		{Identity: deployercred.IdentityPolicy, Resource: "namespaces", Name: "gt", Verbs: []string{"get"}},
+	}
+	var out bytes.Buffer
+	err := clusterAccessCheck(context.Background(), clusterAccessRefusing("patch deployments/gt-dashboard"), &out, "admin.kubeconfig", entries)
+	if err == nil || out.String() != "refused: gt-deployer-apply may not patch deployments/gt-dashboard in namespace gt\n" {
+		t.Errorf("clusterAccessCheck error = %v, output %q: want an error and only the refused line", err, out.String())
+	}
+}
+
+func TestClusterAccessCheckAsksByImpersonation(t *testing.T) {
+	t.Parallel()
+	var asked []string
+	kube := func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+		asked = args
+		return "yes", 0, nil
+	}
+	entries := []clusterAccessEntry{{Identity: deployercred.IdentityApply, Namespace: "gt", Resource: "deployments", Name: "gt-dashboard", Verbs: []string{"patch"}}}
+	if err := clusterAccessCheck(context.Background(), kube, io.Discard, "admin.kubeconfig", entries); err != nil {
+		t.Fatalf("clusterAccessCheck: %v", err)
+	}
+	want := []string{"--kubeconfig", "admin.kubeconfig", "auth", "can-i", "patch", "deployments/gt-dashboard", "--as", "gt-deployer-apply", "--as-group", "gt-deployers", "-n", "gt"}
+	if !reflect.DeepEqual(asked, want) {
+		t.Errorf("kubectl args = %q, want %q", asked, want)
+	}
+}
+
+func TestClusterAccessCheckRefusesUnreadableAnswer(t *testing.T) {
+	t.Parallel()
+	entries := []clusterAccessEntry{{Identity: deployercred.IdentityApply, Resource: "namespaces", Name: "gt", Verbs: []string{"get"}}}
+	tests := []struct {
+		name, output, wantErr string
+		exit                  int
+		err                   error
+	}{
+		{name: "kubectl error text", output: "error: You must be logged in", exit: 1, wantErr: "You must be logged in"},
+		{name: "yes with a nonzero exit", output: "yes", exit: 1, wantErr: `"yes"`},
+		{name: "neither yes nor no", output: "maybe", wantErr: `"maybe"`},
+		{name: "runner error", output: "yes", err: errors.New("exec: kubectl not found"), wantErr: "not found"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			kube := func(_ context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+				return tt.output, tt.exit, tt.err
+			}
+			err := clusterAccessCheck(context.Background(), kube, io.Discard, "admin.kubeconfig", entries)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("clusterAccessCheck error = %v, want one containing %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestClusterAccessReadsPlan(t *testing.T) {
+	t.Parallel()
+	const ns = `{"files":[{"name":"ns.yaml","phase":"P"}]}`
+	tests := []struct{ name, record, body, wantErr string }{
+		{name: "namespace in the plan", record: ns, body: "kind: Namespace\nmetadata:\n  name: gt\n"},
+		{name: "no plan record", wantErr: "the plan record cannot be read"},
+		{name: "plan record that is not JSON", record: "{", wantErr: "is not a plan record"},
+		{name: "file name with a directory", record: `{"files":[{"name":"../ns.yaml","phase":"P"}]}`, wantErr: "not a file in the plan directory"},
+		{name: "file the record names is missing", record: ns, wantErr: "cannot be read"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			for name, data := range map[string]string{planFileName: tt.record, "ns.yaml": tt.body} {
+				if data == "" {
+					continue
+				}
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := readClusterAccessPlan(dir)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("readClusterAccessPlan error = %v, want one containing %q", err, tt.wantErr)
+				}
+				return
+			}
+			want := []clusterAccessEntry{{Identity: deployercred.IdentityPolicy, Resource: "namespaces", Name: "gt", Verbs: []string{"get", "create", "patch"}}}
+			if err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("readClusterAccessPlan = %+v, %v; want %+v", got, err, want)
 			}
 		})
 	}
