@@ -479,20 +479,53 @@ func TestParseRejectionNotePathWithSeparator(t *testing.T) {
 	}
 }
 
-// TestFormatRejectionNoteTruncatesOnRuneBoundary: the 400-byte cut backs up to
-// a rune start, so a multibyte rune that straddles it is dropped whole rather
-// than left as invalid UTF-8 in the bead's notes.
+// TestFormatRejectionNoteKeepsGateLineRemedy: a gate message that ends with
+// the remedy keeps those last words, because the line is clipped to its start
+// and its end rather than from the front alone (gt-h9btw6). The gt-q59cxc gate
+// line ended with the command that refreshes a stale import list.
+func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
+	t.Parallel()
+	remedy := "regenerate it with `go list -deps ./... > testdata/imports.golist.txt`"
+	line := "testdata/imports.golist.txt is stale: " + strings.Repeat("detail ", 80) + "; " + remedy
+	note := FormatRejectionNote(RejectionNote{Reason: "r", Branch: "b", Target: "t", MR: "m", GateTail: line})
+
+	const prefix = "\n  | "
+	i := strings.Index(note, prefix)
+	if i < 0 {
+		t.Fatalf("note has no gate tail line:\n%s", note)
+	}
+	clipped := strings.TrimPrefix(note[i:], prefix)
+	if !strings.HasSuffix(clipped, gateTailMarker+remedy) {
+		t.Errorf("clipped line lost its remedy; want it to end with %q:\n%s", gateTailMarker+remedy, clipped)
+	}
+	if !strings.HasPrefix(clipped, line[:100]) || len(clipped) >= len(line) {
+		t.Errorf("clipped line did not keep its start, or was not clipped:\n%s", clipped)
+	}
+	if got := len(strings.Replace(clipped, gateTailMarker, "", 1)); got > gateTailLineMax {
+		t.Errorf("clipped content is %d bytes, over the %d-byte budget", got, gateTailLineMax)
+	}
+}
+
+// TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts back up and advance
+// to rune starts, so a multibyte rune that straddles one is dropped whole
+// rather than left as invalid UTF-8 in the bead's notes (gt-h9btw6).
 func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	t.Parallel()
+	line := strings.Repeat("é", gateTailLineMax) // 2 bytes each: well over the limit
 	note := FormatRejectionNote(RejectionNote{
 		Reason: "r", Branch: "b", Target: "t", MR: "m",
-		GateTail: strings.Repeat("x", gateTailLineMax-1) + "é" + "yyy",
+		GateTail: line,
 	})
 	if !utf8.ValidString(note) {
 		t.Fatalf("note is not valid UTF-8: %q", note)
 	}
-	if want := "\n  | " + strings.Repeat("x", gateTailLineMax-1) + " …"; !strings.HasSuffix(note, want) {
-		t.Errorf("truncated line does not end with the ellipsis after 399 x:\n%q", note)
+	last := note[strings.LastIndexByte(note, '\n')+1:]
+	if !strings.HasPrefix(last, "  | ") {
+		t.Fatalf("note has no gate tail line: %q", note)
+	}
+	clipped := strings.TrimPrefix(last, "  | ")
+	if !strings.HasPrefix(clipped, "é") || !strings.HasSuffix(clipped, "é") {
+		t.Errorf("clipped line does not keep its start and end at rune boundaries: %q", clipped)
 	}
 }
 
