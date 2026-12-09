@@ -26,8 +26,10 @@ type gated struct {
 	cand      *CandidateResult
 }
 
-// gateCar runs the candidate gate for a car whose om review passed, and
-// refuses the landing when the gate is red or reaches no verdict.
+// gateCar runs the candidate gate for a car whose om review passed. A red gate
+// refuses the landing unless the pin copy (tryPinCopy) lands a pin commit that
+// the second gate on it passes; a gate that reaches no verdict refuses too
+// (dv-2t4cs, option A2).
 func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error) {
 	w, wt, dir, merged, base, issue := c.w, c.wt, c.dir, c.merged, c.base, c.issue
 	// om passed, so the candidate is pushed and its CI waited on. A red gate
@@ -98,11 +100,16 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 				gateRes, candRes = second, &run
 				pinLine = fmt.Sprintf("pin copy applied (%s to %s) and the second gate still failed", shortSHA(c.merged), shortSHA(commit))
 			} else {
-				c.merged = commit
+				// The second run pushed the same branch as the first, so
+				// discarding its result cleans up both. c.merged moves only once
+				// the patch-id read lands: a failed landing keeps the commit the
+				// first gate judged.
 				patchID, err := c.wt.PatchID(c.base, commit)
 				if err != nil {
+					l.discardCandidate(ctx, w, &run)
 					return gated{}, &InfraError{Stage: "patch-id", Err: err}
 				}
+				c.merged = commit
 				c.patchID = patchID
 				l.logf("%s: %s", w.BeadID, stageTimes(second, r.omTime, r.omRetried)+r.reusedSuffix)
 				if err := l.Beads.AppendNotes(w.BeadID, "pin copy: the gate's pin-check digests were copied into the pin by commit "+shortSHA(commit)); err != nil {
