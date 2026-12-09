@@ -3,8 +3,10 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/reconcile"
 	"github.com/steveyegge/gastown/internal/update"
@@ -16,16 +18,36 @@ const updateMaintenanceBeforeRollBound = 10 * time.Minute
 // rollMaintenancePoll is one wait step of the step's loop on the cycle.
 const rollMaintenancePoll = 10 * time.Second
 
+const rollMaintenanceFile = "roll-maintenance.json"
+
+type rollMaintenanceRecord struct {
+	Outcome string    `json:"outcome"`
+	Detail  string    `json:"detail"`
+	At      time.Time `json:"at"`
+}
+
 // maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
 // logs the outcome, keeps it for the attention item (gt-b3dag7), and lets the roll
 // launch on every outcome. ctx is the daemon's, which New sets before Run starts.
 func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
 	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)
+	d.writeRollMaintenance(out)
 	d.rollMaintMu.Lock()
 	d.rollMaint, d.rollMaintSet = out, true
 	d.rollMaintMu.Unlock()
 	return out
+}
+
+// writeRollMaintenance replaces the record with out; a failed write is logged, never returned.
+func (d *Daemon) writeRollMaintenance(out update.MaintenanceOutcome) {
+	if d.config.TownRoot == "" {
+		return
+	}
+	rec := rollMaintenanceRecord{Outcome: out.Outcome, Detail: out.Detail, At: d.clk().Now()}
+	if err := atomicfile.EnsureDirAndWriteJSONWithPerm(filepath.Join(update.Dir(d.config.TownRoot), rollMaintenanceFile), rec, 0o600); err != nil {
+		d.logger.Printf("update: maintenance outcome not recorded: %v", err)
+	}
 }
 
 // lastRollMaintenance returns the outcome the pre-roll step last kept, and whether one has run.
