@@ -226,9 +226,10 @@ func BdGatewayPushEnv(url string) []EnvVar {
 	return []EnvVar{{Name: BdGatewayPushURLEnv, Value: url}}
 }
 
-// bdGatewaySecretNames are the operator-created Secrets the bd-gateway pods mount, by
-// value for the gateway's own and by fixed name for the dashboard's and the daemon's,
-// each only when the Deployment that mounts it is rendered; an empty name adds none.
+// bdGatewaySecretNames are the operator-created bd-gateway Secrets the render's
+// Deployments mount: the gateway's token and Dolt credential by their values, and the
+// dashboard's and the daemon's tokens by fixed name, each only when the Deployment
+// that mounts it is rendered. An empty value adds no name.
 func bdGatewaySecretNames(v Values) []string {
 	var names []string
 	if v.BdGatewayImage != "" {
