@@ -768,11 +768,14 @@ func TestRestartDaemon_PodRefusesWithTheRolloutStep(t *testing.T) {
 	t.Parallel()
 	const refusal = "gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt rollout restart deploy/daemon"
 	rows := []struct {
-		name string
-		pids []int
+		name      string
+		pids      []int
+		wantErr   string
+		wantPid   int
+		wantStart bool
 	}{
-		{"daemon running refuses", []int{1111}},
-		{"daemon stopped is started", []int{0, 0}},
+		{"daemon running refuses", []int{1111}, refusal, 0, false},
+		{"daemon stopped is started", []int{0, 0}, "", 9999, true},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -780,17 +783,14 @@ func TestRestartDaemon_PodRefusesWithTheRolloutStep(t *testing.T) {
 			c, calls := stubRestart(t, "linux", "", row.pids...)
 			c.inPod = func() bool { return true }
 			via, pid, err := c.restartDaemon(t.TempDir())
-			if row.pids[0] != 0 {
-				if err == nil || err.Error() != refusal {
-					t.Fatalf("error = %v, want %q", err, refusal)
-				}
-				if calls.stopped || calls.spawned || via != "" || pid != 0 {
-					t.Errorf("refusal touched the daemon: stopped=%v spawned=%v (%q, %d)", calls.stopped, calls.spawned, via, pid)
-				}
-				return
+			if row.wantErr != "" && (err == nil || err.Error() != row.wantErr) {
+				t.Fatalf("error = %v, want %q", err, row.wantErr)
 			}
-			if err != nil || !calls.spawned || calls.stopped || via != "" || pid != 9999 {
-				t.Errorf("restartDaemon = (%q, %d, %v), stopped=%v spawned=%v, want (\"\", 9999, nil)", via, pid, err, calls.stopped, calls.spawned)
+			if row.wantErr == "" && err != nil {
+				t.Fatalf("error = %v, want none", err)
+			}
+			if calls.stopped || calls.spawned != row.wantStart || via != "" || pid != row.wantPid {
+				t.Errorf("restartDaemon = (%q, %d, %v), stopped=%v started=%v; want stopped=false started=%v, (%q, %d, %q)", via, pid, err, calls.stopped, calls.spawned, row.wantStart, "", row.wantPid, row.wantErr)
 			}
 		})
 	}
