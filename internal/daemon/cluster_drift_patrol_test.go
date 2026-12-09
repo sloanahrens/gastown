@@ -377,3 +377,60 @@ func TestClusterDriftPatrolNilCompareIsUnreadable(t *testing.T) {
 			attention.RuleClusterDriftUnreadable, attention.KindClusterDriftUnreadable)
 	}
 }
+
+// TestClusterDriftRunRecordsTheLastRun is the bead's two boxes: a real compare
+// run -- answering a difference or an error -- writes the cluster_drift entry of
+// the patrol last-run record with the clock's time, and a second call inside the
+// cache interval runs no compare and leaves the first run's time (gt-djod2x).
+func TestClusterDriftRunRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
+	rows := []struct {
+		name     string
+		answer   clusterDriftAnswer
+		viaCache bool
+	}{
+		{"a difference records the run", clusterDriftDiffers, false},
+		{"an error records the run", clusterDriftFailed, false},
+		{"a cached answer records nothing", clusterDriftDiffers, true},
+	}
+	for _, row := range rows {
+		row := row
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			d, fc := clusterDriftDaemon(t, base)
+			calls := 0
+			d.clusterDriftCompare = func(context.Context) (clusterDriftResult, error) {
+				calls++
+				return clusterDriftResult{Differing: row.answer.differing}, row.answer.err
+			}
+			ctx := context.Background()
+			firstRun := fc.Now()
+			if row.viaCache {
+				if _, err := d.clusterDriftCache.Answer(ctx, firstRun, d.clusterDriftRun()); err != nil {
+					t.Fatalf("the first Answer: %v", err)
+				}
+				fc.Advance(5 * time.Minute)
+				if _, err := d.clusterDriftCache.Answer(ctx, fc.Now(), d.clusterDriftRun()); err != nil {
+					t.Fatalf("the second Answer: %v", err)
+				}
+			} else if _, err := d.clusterDriftRun()(ctx); err != nil && row.answer.err == nil {
+				t.Fatalf("the compare answered %v, want the scripted difference", err)
+			}
+			if calls != 1 {
+				t.Errorf("the compare ran %d times, want 1", calls)
+			}
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			got, ok := runs[clusterDriftPatrol]
+			if !ok {
+				t.Fatalf("the record carries no %q entry, want the run's time: %+v", clusterDriftPatrol, runs)
+			}
+			if !got.Equal(firstRun) {
+				t.Errorf("%s recorded as %v, want the clock's time of the real run %v", clusterDriftPatrol, got, firstRun)
+			}
+		})
+	}
+}

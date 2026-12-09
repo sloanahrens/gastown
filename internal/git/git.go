@@ -972,11 +972,17 @@ func (g *Git) wrapError(err error, stdout, stderr string, args []string) error {
 	stdout = strings.TrimSpace(stdout)
 	stderr = strings.TrimSpace(stderr)
 
-	// Determine command name (first arg, or first non-flag arg)
+	// Determine command name (first arg, or first non-flag arg). A "-c"
+	// option's value is not the command, so it is skipped with its value
+	// (gt-17xtc5).
 	command := ""
-	for _, arg := range args {
-		if !strings.HasPrefix(arg, "-") {
-			command = arg
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-c" {
+			i++ // skip the option's value
+			continue
+		}
+		if !strings.HasPrefix(args[i], "-") {
+			command = args[i]
 			break
 		}
 	}

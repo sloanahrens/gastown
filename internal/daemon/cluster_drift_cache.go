@@ -10,6 +10,10 @@ import (
 // long from the run that took it (gt-0cdmgq).
 const clusterDriftInterval = 15 * time.Minute
 
+// clusterDriftPatrol is the patrol's name in config.DaemonSteps and in the
+// patrol last-run record (gt-djod2x).
+const clusterDriftPatrol = "cluster_drift"
+
 // clusterDriftCache keeps the drift patrol's last answer for
 // clusterDriftInterval: the compare runs once per cadence however many times the
 // heartbeat asks in between, a failed run kept and returned like any answer

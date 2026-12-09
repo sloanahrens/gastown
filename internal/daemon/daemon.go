@@ -464,6 +464,9 @@ type Daemon struct {
 	// builds without that step keeps the unreadable answer for a nil compare
 	// (gt-menvlj).
 	clusterDriftCompare func(ctx context.Context) (clusterDriftResult, error)
+	// clusterDriftRunMem is the drift patrol's last-run time as this process
+	// recorded it, written by each real compare run (gt-djod2x).
+	clusterDriftRunMem patrolLastRunMemory
 
 	// seatUnreachable is the polecat-health pass's outage tracker, and the
 	// items the attention tick's collector reads from it
