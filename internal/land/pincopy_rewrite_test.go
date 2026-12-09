@@ -28,10 +28,26 @@ var pinMalformedManifests = []struct {
 	{"missing arm64", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\n", "no sha256-arm64"},
 	{"doubled amd64", "[gt-apply]\n" + pinTableLines + "sha256-amd64 = \"" + pinAMD64 + "\"\n", "2 sha256-amd64"},
 	{"doubled arm64", "[gt-apply]\n" + pinTableLines + "sha256-arm64 = \"" + pinARM64 + "\"\n", "2 sha256-arm64"},
-	{"single quotes", "[gt-apply]\nsha256-amd64 = '" + pinAMD64 + "'\nsha256-arm64 = \"" + pinARM64 + "\"\n", "no sha256-amd64"},
-	{"extra spaces", "[gt-apply]\nsha256-amd64  = \"" + pinAMD64 + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "no sha256-amd64"},
-	{"uppercase", "[gt-apply]\nsha256-amd64 = \"" + strings.ToUpper(pinAMD64) + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "no sha256-amd64"},
-	{"63 characters", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64[:63] + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "no sha256-amd64"},
+	{"single quotes", "[gt-apply]\nsha256-amd64 = '" + pinAMD64 + "'\nsha256-arm64 = \"" + pinARM64 + "\"\n", "sha256-amd64 line is malformed"},
+	{"extra spaces", "[gt-apply]\nsha256-amd64  = \"" + pinAMD64 + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "sha256-amd64 line is malformed"},
+	{"uppercase", "[gt-apply]\nsha256-amd64 = \"" + strings.ToUpper(pinAMD64) + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "sha256-amd64 line is malformed"},
+	{"63 characters", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64[:63] + "\"\nsha256-arm64 = \"" + pinARM64 + "\"\n", "sha256-amd64 line is malformed"},
+	{"amd64 trailing comment", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\" # stale\nsha256-arm64 = \"" + pinARM64 + "\"\n", "sha256-amd64 line is malformed"},
+	{"arm64 single quotes", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\nsha256-arm64 = '" + pinARM64 + "'\n", "sha256-arm64 line is malformed"},
+	{"arm64 extra spaces", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\nsha256-arm64  = \"" + pinARM64 + "\"\n", "sha256-arm64 line is malformed"},
+	{"arm64 uppercase", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\nsha256-arm64 = \"" + strings.ToUpper(pinARM64) + "\"\n", "sha256-arm64 line is malformed"},
+	{"arm64 63 characters", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\nsha256-arm64 = \"" + pinARM64[:63] + "\"\n", "sha256-arm64 line is malformed"},
+	{"arm64 trailing comment", "[gt-apply]\nsha256-amd64 = \"" + pinAMD64 + "\"\nsha256-arm64 = \"" + pinARM64 + "\" # stale\n", "sha256-arm64 line is malformed"},
+	{"amd64 single-quoted duplicate", "[gt-apply]\n" + pinTableLines + "sha256-amd64 = '" + pinAMD64 + "'\n", "2 sha256-amd64"},
+	{"amd64 uppercase duplicate", "[gt-apply]\n" + pinTableLines + "sha256-amd64 = \"" + strings.ToUpper(pinAMD64) + "\"\n", "2 sha256-amd64"},
+	{"amd64 63-character duplicate", "[gt-apply]\n" + pinTableLines + "sha256-amd64 = \"" + pinAMD64[:63] + "\"\n", "2 sha256-amd64"},
+	{"amd64 extra-spaces duplicate", "[gt-apply]\n" + pinTableLines + "sha256-amd64  = \"" + pinAMD64 + "\"\n", "2 sha256-amd64"},
+	{"amd64 trailing-comment duplicate", "[gt-apply]\n" + pinTableLines + "sha256-amd64 = \"" + pinAMD64 + "\" # stale\n", "2 sha256-amd64"},
+	{"arm64 single-quoted duplicate", "[gt-apply]\n" + pinTableLines + "sha256-arm64 = '" + pinARM64 + "'\n", "2 sha256-arm64"},
+	{"arm64 uppercase duplicate", "[gt-apply]\n" + pinTableLines + "sha256-arm64 = \"" + strings.ToUpper(pinARM64) + "\"\n", "2 sha256-arm64"},
+	{"arm64 63-character duplicate", "[gt-apply]\n" + pinTableLines + "sha256-arm64 = \"" + pinARM64[:63] + "\"\n", "2 sha256-arm64"},
+	{"arm64 extra-spaces duplicate", "[gt-apply]\n" + pinTableLines + "sha256-arm64  = \"" + pinARM64 + "\"\n", "2 sha256-arm64"},
+	{"arm64 trailing-comment duplicate", "[gt-apply]\n" + pinTableLines + "sha256-arm64 = \"" + pinARM64 + "\" # stale\n", "2 sha256-arm64"},
 }
 
 // pinRefused asserts a rewrite refused with an error naming wantErr and
@@ -61,6 +77,10 @@ func TestRewritePinLines(t *testing.T) {
 			strings.Replace(pinRewriteManifest, "[gt-apply]\n", "[gt-apply]\n# keep this comment\n\n", 1),
 			newD,
 			strings.Replace(pinRewriteWant, "[gt-apply]\n", "[gt-apply]\n# keep this comment\n\n", 1), ""},
+		{"comments mention the keys",
+			strings.Replace(pinRewriteManifest, "[gt-apply]\n", "[gt-apply]\n# sha256-amd64 = \""+pinAMD64+"\"\n  # sha256-arm64 = \""+pinARM64+"\"\n", 1),
+			newD,
+			strings.Replace(pinRewriteWant, "[gt-apply]\n", "[gt-apply]\n# sha256-amd64 = \""+pinAMD64+"\"\n  # sha256-arm64 = \""+pinARM64+"\"\n", 1), ""},
 		{"CRLF line endings", strings.ReplaceAll(pinRewriteManifest, "\n", "\r\n"), newD, strings.ReplaceAll(pinRewriteWant, "\n", "\r\n"), ""},
 		{"no final newline", strings.TrimSuffix(pinRewriteManifest, "\n"), newD, strings.TrimSuffix(pinRewriteWant, "\n"), ""},
 		{"the same digests again", pinRewriteManifest, PinDigests{AMD64: pinAMD64, ARM64: pinARM64}, pinRewriteManifest, ""},
@@ -94,12 +114,12 @@ func TestRewritePinLines(t *testing.T) {
 
 func TestReadPinLines(t *testing.T) {
 	t.Parallel()
-	got, err := ReadPinLines([]byte(pinRewriteManifest))
-	if err != nil {
-		t.Fatalf("ReadPinLines error: %v", err)
-	}
-	if want := (PinDigests{AMD64: pinAMD64, ARM64: pinARM64}); got != want {
-		t.Errorf("ReadPinLines = %+v, want %+v", got, want)
+	comments := strings.Replace(pinRewriteManifest, "[gt-apply]\n", "[gt-apply]\n# sha256-amd64 = \""+pinAMD64+"\"\n  # sha256-arm64 = \""+pinARM64+"\"\n", 1)
+	for _, manifest := range []string{pinRewriteManifest, strings.ReplaceAll(pinRewriteManifest, "\n", "\r\n"), comments} {
+		got, err := ReadPinLines([]byte(manifest))
+		if err != nil || got != (PinDigests{AMD64: pinAMD64, ARM64: pinARM64}) {
+			t.Errorf("ReadPinLines(%q) = %+v, %v", manifest, got, err)
+		}
 	}
 	for _, tc := range pinMalformedManifests {
 		t.Run(tc.name, func(t *testing.T) {
