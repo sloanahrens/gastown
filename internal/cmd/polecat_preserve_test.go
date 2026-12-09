@@ -220,10 +220,9 @@ func TestNukePreserveForAHostSeatIsUnchanged(t *testing.T) {
 }
 
 // The preserve step's line goes through preservedRefWords: a branch whose own
-// remote copy holds the tip is a backup, so the operator must never read it as
-// "reachable from" a ref. Only the rig's target branch reads as a merge
-// (gt-1k27vl).
-func TestNukePreservePrintsTheClassifiedLine(t *testing.T) {
+// remote copy holds the tip is a backup even when main also holds it, so the
+// operator must never read it as merged or "reachable from" a ref (gt-1k27vl).
+func TestNukePrintsTheOwnRemoteCopyWhenMainAlsoHoldsTheTip(t *testing.T) {
 	t.Parallel()
 	f := newNukeE2E(t)
 	deps, out := preserveDeps(f, nukeE2EHostSeat,
@@ -241,6 +240,9 @@ func TestNukePreservePrintsTheClassifiedLine(t *testing.T) {
 	}
 	if strings.Contains(report, "reachable from") {
 		t.Errorf("report still prints the unclassified preserve line:\n%s", report)
+	}
+	if strings.Contains(report, "already merged") {
+		t.Errorf("report calls the branch's own remote copy merged:\n%s", report)
 	}
 }
 
