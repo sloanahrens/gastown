@@ -10,6 +10,10 @@ import (
 // long from the run that took it (gt-0cdmgq).
 const clusterDriftInterval = 15 * time.Minute
 
+// ClusterDriftInterval is the drift patrol's cadence, exported because the jobs
+// list reads it to give the cluster_drift row the same cadence (gt-sik4mh).
+const ClusterDriftInterval = clusterDriftInterval
+
 // clusterDriftPatrol is the patrol's name in config.DaemonSteps and in the
 // patrol last-run record (gt-djod2x).
 const clusterDriftPatrol = "cluster_drift"

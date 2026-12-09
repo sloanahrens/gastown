@@ -414,6 +414,46 @@ func TestStateOfSwitchedOffPatrol(t *testing.T) {
 	}
 }
 
+// TestJobsClusterDriftHasTheBuiltInCadence is bead gt-sik4mh: the cluster_drift
+// row takes the drift patrol's 15 minute cadence when the config names no
+// interval, so a stopped patrol reads overdue instead of no_cadence. A config
+// interval still wins, an unreadable entry still reads unknown, and another
+// step gains no cadence from it.
+func TestJobsClusterDriftHasTheBuiltInCadence(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, step, patrols string
+		lastRun             *time.Time // nil: no last-run entry for the step
+		wantCadence         time.Duration
+		wantState           State
+	}{
+		{"built-in cadence with no run reads never_run", "cluster_drift", `{"cluster_drift":{"enabled":true}}`, nil, daemon.ClusterDriftInterval, StateNeverRun},
+		{"a run five minutes ago reads ok", "cluster_drift", `{"cluster_drift":{"enabled":true}}`, ptrTime(testNow.Add(-5 * time.Minute)), daemon.ClusterDriftInterval, StateOK},
+		{"a run two hours ago reads overdue", "cluster_drift", `{"cluster_drift":{"enabled":true}}`, ptrTime(testNow.Add(-2 * time.Hour)), daemon.ClusterDriftInterval, StateOverdue},
+		{"disabled reads off", "cluster_drift", `{"cluster_drift":{"enabled":false}}`, nil, daemon.ClusterDriftInterval, StateOff},
+		{"a config interval wins", "cluster_drift", `{"cluster_drift":{"enabled":true,"interval":"1h"}}`, nil, time.Hour, StateNeverRun},
+		{"an unreadable entry reads unknown", "cluster_drift", `{"cluster_drift":"x"}`, nil, 0, StateUnknown},
+		{"another step with no interval gains no cadence", "image_pins", `{"image_pins":{"enabled":true}}`, nil, 0, StateNoCadence},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeMayorDaemon(t, root, c.patrols)
+			if c.lastRun != nil {
+				writeLastRun(t, root, map[string]time.Time{c.step: *c.lastRun})
+			}
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: c.step, Kind: config.DaemonStepPatrol}}, c.step)
+			if job.Cadence != c.wantCadence {
+				t.Errorf("Cadence = %v, want %v", job.Cadence, c.wantCadence)
+			}
+			if job.State != c.wantState {
+				t.Errorf("State = %q, want %q", job.State, c.wantState)
+			}
+		})
+	}
+}
+
 func TestJobsRowPerStep(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
