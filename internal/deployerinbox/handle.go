@@ -19,6 +19,19 @@ var ErrNoApproval = errors.New("deployerinbox: the broker has written no approva
 // value; Handle answers the request refused rather than failed (gt-sj8wdq).
 var ErrApplyRefused = errors.New("deployerinbox: the plan or a live version moved after the verify")
 
+// CredentialError reports that a step cannot use the deployer's credential.
+// Handle answers the request refused with its text, which the answer file shows
+// (gt-b1ou9r).
+type CredentialError struct {
+	Name    string // the deployer identity, such as gt-deployer-apply
+	Problem string // a fixed phrase, such as "expired 2027-01-06T13:46:00Z"
+}
+
+// Error names the credential and how to reissue it.
+func (e *CredentialError) Error() string {
+	return fmt.Sprintf("the %s credential %s; reissue it with the gt-negjz0 sitting (gt town deployer csr --name %s, then gt town deployer kubeconfig)", e.Name, e.Problem, e.Name)
+}
+
 // Steps is the deployer's work as Handle sequences it, injected so the
 // sequence runs in a test without a cluster (gt-v3nzkf).
 type Steps interface {
@@ -54,7 +67,7 @@ func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer
 	case KindPlan:
 		plan, err := steps.Plan(ctx, req.Plan)
 		if err != nil {
-			return answerFailed(answer, detailPlanFailed, err)
+			return stepAnswer(answer, detailPlanFailed, err)
 		}
 		proposal, id, err := clusterapproval.NewProposal(plan)
 		if err != nil {
@@ -87,7 +100,7 @@ func handleApply(ctx context.Context, steps Steps, req Request, answer Answer, n
 		if errors.Is(err, ErrApplyRefused) {
 			return answerRefused(answer, ErrApplyRefused)
 		}
-		return answerFailed(answer, detailApplyFailed, err)
+		return stepAnswer(answer, detailApplyFailed, err)
 	}
 	answer.Status = StatusApplied
 	answer.PlanSHA256 = plan.SHA256
@@ -104,7 +117,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 		return answer
 	}
 	if err := steps.Rollback(ctx, req.Plan, plan); err != nil {
-		return answerFailed(answer, detailRollbackFailed, err)
+		return stepAnswer(answer, detailRollbackFailed, err)
 	}
 	answer.Status = StatusRolledBack
 	answer.PlanSHA256 = plan.SHA256
@@ -119,7 +132,7 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) (clusterapproval.Plan, map[string]string, Answer, bool) {
 	plan, err := steps.Plan(ctx, req.Plan)
 	if err != nil {
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailPlanFailed, err), false
+		return clusterapproval.Plan{}, nil, stepAnswer(answer, detailPlanFailed, err), false
 	}
 	_, id, err := clusterapproval.NewProposal(plan)
 	if err != nil {
@@ -131,11 +144,11 @@ func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer
 			// ErrNoApproval's own text, never the callee's wrapping of it.
 			return clusterapproval.Plan{}, nil, answerRefused(answer, fmt.Errorf("the plan %q is not approved yet: %w", req.Plan, ErrNoApproval)), false
 		}
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailRecordFailed, err), false
+		return clusterapproval.Plan{}, nil, stepAnswer(answer, detailRecordFailed, err), false
 	}
 	live, err := steps.LiveVersions(ctx, plan)
 	if err != nil {
-		return clusterapproval.Plan{}, nil, answerFailed(answer, detailLiveFailed, err), false
+		return clusterapproval.Plan{}, nil, stepAnswer(answer, detailLiveFailed, err), false
 	}
 	if err := clusterapproval.Verify(record, plan, live, now); err != nil {
 		return clusterapproval.Plan{}, nil, answerRefused(answer, err), false
@@ -168,4 +181,15 @@ func answerRefused(answer Answer, cause error) Answer {
 	answer.Status = StatusRefused
 	answer.Detail = cause.Error()
 	return answer
+}
+
+// stepAnswer answers a step that errored. A CredentialError, bare or wrapped, is
+// refused with its own text, never the wrapper's, which can carry a callee's
+// stderr; any other error fails with the fixed detail (gt-b1ou9r).
+func stepAnswer(answer Answer, detail string, err error) Answer {
+	var credential *CredentialError
+	if errors.As(err, &credential) {
+		return answerRefused(answer, credential)
+	}
+	return answerFailed(answer, detail, err)
 }
