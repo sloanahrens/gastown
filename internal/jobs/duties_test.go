@@ -55,6 +55,23 @@ func TestJobsDutiesUnknownRaises(t *testing.T) {
 	}
 }
 
+// TestJobsDutiesGCName pins the gc duty row's name: it starts with
+// daemon.JobOverdueDutyGCPrefix, so the packages cannot drift (gt-n3cwnr).
+func TestJobsDutiesGCName(t *testing.T) {
+	t.Parallel()
+	duty := config.ReconcilerDutyGC + ":hm"
+	root := t.TempDir()
+	if err := daemon.WriteDutyState(root, testNow,
+		[]reconcile.Observation{{Duty: duty, Verdict: reconcile.VerdictOverdue, LastGood: testNow.Add(-time.Hour)}},
+		map[string]time.Duration{duty: 192 * time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	j := jobsRow(t, root, Options{}, nil, dutyPrefix+duty)
+	if !strings.HasPrefix(j.Name, daemon.JobOverdueDutyGCPrefix) {
+		t.Errorf("gc duty row name = %q, want a name starting with the daemon's wake prefix %q", j.Name, daemon.JobOverdueDutyGCPrefix)
+	}
+}
+
 // TestJobsDutiesStaleRecord covers the record as a whole: a record the pass
 // stopped writing raises every duty, a fresh one keeps its verdicts, an absent
 // record is no duties yet, and a record that exists but cannot be decoded is

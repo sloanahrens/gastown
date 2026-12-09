@@ -229,6 +229,62 @@ func TestJobOverdueWake(t *testing.T) {
 	}
 }
 
+// An overdue per-database gc duty raises the wake key on its state alone, so
+// the overseer wakes even with a recent last run; an ok one raises nothing
+// (gt-n3cwnr).
+func TestJobOverdueDutyGCWake(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name    string
+		reading JobReading
+		key     string
+		rule    string
+	}{
+		{
+			// The last run is recent and the cadence large: only the state wakes it.
+			name:    "overdue gc duty wakes",
+			reading: JobReading{Name: JobOverdueDutyGCPrefix + "hm", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 192 * time.Hour},
+			key:     jobOverdueWakePrefix + JobOverdueDutyGCPrefix + "hm",
+			rule:    attention.RuleJobOverdueWake,
+		},
+		{
+			name:    "overdue backup duty keeps the info key",
+			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 24 * time.Hour},
+			key:     "job-overdue:duty:backup",
+			rule:    attention.RuleJobOverdue,
+		},
+		{
+			name:    "overdue archive duty keeps the info key",
+			reading: JobReading{Name: "duty:archive", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 7 * 24 * time.Hour},
+			key:     "job-overdue:duty:archive",
+			rule:    attention.RuleJobOverdue,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			items := jobOverdueItems(t, newAttentionFixture(t, jobOverdueNow), []JobReading{tc.reading})
+			if len(items) != 1 {
+				t.Fatalf("items = %+v, want one for %s", items, tc.reading.Name)
+			}
+			if got := items[0].Key; got != tc.key {
+				t.Errorf("key = %q, want %q", got, tc.key)
+			}
+			if rule := attention.RuleFor(items[0]); rule != tc.rule {
+				t.Errorf("RuleFor(%q) = %q, want %q", items[0].Key, rule, tc.rule)
+			}
+		})
+	}
+
+	t.Run("ok gc duty raises nothing", func(t *testing.T) {
+		t.Parallel()
+		reading := JobReading{Name: JobOverdueDutyGCPrefix + "hm", State: "ok", LastRun: jobOverdueNow.Add(-time.Minute), Cadence: 192 * time.Hour}
+		if items := jobOverdueItems(t, newAttentionFixture(t, jobOverdueNow), []JobReading{reading}); len(items) != 0 {
+			t.Errorf("items = %+v, want none for an ok gc duty", items)
+		}
+	})
+}
+
 // A job whose newest outcome failed raises one item even when it is not
 // overdue; a job both overdue and failed raises one item, not two; a later ok
 // outcome clears it, and a row neither overdue nor failed raises nothing.
