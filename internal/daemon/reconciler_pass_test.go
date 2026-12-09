@@ -98,6 +98,7 @@ func TestReconcilerPassLogsWouldRun(t *testing.T) {
 			wantLog: func(o reconcile.Observation) string {
 				return "reconciler: pass (live)\n" +
 					"reconciler: backup overdue age " + o.Age.String() + " limit 1h0m0s\n" +
+					"reconciler: stub — listing the databases from the server; the gc runs over SQL, due weekly only\n" +
 					"reconciler: started the maintenance cycle: backup"
 			},
 		},
