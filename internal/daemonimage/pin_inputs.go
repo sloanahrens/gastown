@@ -10,7 +10,7 @@ package daemonimage
 // update this list (gt-f3rjtl).
 var devopsInputPaths = []string{
 	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "apps", "internal/forgeowner", "internal/ledgerdb",
-	"internal/runnerlive", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "go.mod", "go.sum",
+	"internal/runnerlive", "pkg/appregistry", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "go.mod", "go.sum",
 }
 
 // PinInputPaths returns the repository paths the image builds the named pin
