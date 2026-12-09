@@ -580,6 +580,65 @@ func TestDeployerInboxHandleFails(t *testing.T) {
 	}
 }
 
+// credentialDetail is the answer a CredentialError earns: its own text (gt-b1ou9r).
+const credentialDetail = "the gt-deployer-apply credential expired 2027-01-06T13:46:00Z; reissue it with the gt-negjz0 sitting (gt town deployer csr --name gt-deployer-apply, then gt town deployer kubeconfig)"
+
+// TestHandleRefusesACredentialError: a step's CredentialError, bare or wrapped, answers refused with its own text; any other step error still answers failed (gt-b1ou9r).
+func TestHandleRefusesACredentialError(t *testing.T) {
+	t.Parallel()
+
+	plan := handlePlan()
+	_, id, err := clusterapproval.NewProposal(plan)
+	if err != nil {
+		t.Fatalf("NewProposal(%+v) = %v, want a valid plan to have a proposal", plan, err)
+	}
+	credential := &deployerinbox.CredentialError{Name: "gt-deployer-apply", Problem: "expired 2027-01-06T13:46:00Z"}
+	wrapped := fmt.Errorf("kubectl: %w; token=%s", credential, handleToken)
+	live := maps.Clone(plan.Versions)
+	cases := []struct {
+		name   string
+		kind   string
+		steps  *fakeSteps
+		calls  []string
+		status string
+		detail string
+	}{
+		{"the plan step errors", deployerinbox.KindPlan, &fakeSteps{planErr: credential}, []string{"Plan p"}, deployerinbox.StatusRefused, credentialDetail},
+		{"the plan step errors during an apply", deployerinbox.KindApply, &fakeSteps{planErr: credential}, []string{"Plan p"}, deployerinbox.StatusRefused, credentialDetail},
+		{"the record cannot be read", deployerinbox.KindApply, &fakeSteps{plan: plan, recordErr: credential}, []string{"Plan p", "ReadRecord " + id}, deployerinbox.StatusRefused, credentialDetail},
+		{"the live versions cannot be read", deployerinbox.KindApply, &fakeSteps{plan: plan, record: handleRecord(plan), liveErr: credential}, []string{"Plan p", "ReadRecord " + id, "LiveVersions"}, deployerinbox.StatusRefused, credentialDetail},
+		{"the apply fails", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: credential}, applyCalls(id), deployerinbox.StatusRefused, credentialDetail},
+		{"the apply fails with a wrapped credential error", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: wrapped}, applyCalls(id), deployerinbox.StatusRefused, credentialDetail},
+		{"the apply fails with an ordinary error", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: errors.New("kubectl: " + handleToken)}, applyCalls(id), deployerinbox.StatusFailed, "the apply failed"},
+		{"the rollback fails", deployerinbox.KindRollback, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), rollbackErr: credential}, []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Rollback p"}, deployerinbox.StatusRefused, credentialDetail},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			req := deployerinbox.Request{ID: handleRequestID, Kind: tc.kind, Plan: "p"}
+
+			answer := deployerinbox.Handle(context.Background(), tc.steps, req, handleNow)
+
+			if answer.Status != tc.status || answer.Detail != tc.detail {
+				t.Errorf("answer = %q %q, want %q %q", answer.Status, answer.Detail, tc.status, tc.detail)
+			}
+			if strings.Contains(answer.Detail, handleToken) {
+				t.Errorf("detail %q carries the wrapper's token; the answer file holds only the error's own text", answer.Detail)
+			}
+			if !slices.Equal(tc.steps.calls, tc.calls) {
+				t.Errorf("calls = %v, want %v: no step runs after the failing one", tc.steps.calls, tc.calls)
+			}
+		})
+	}
+}
+
+// applyCalls is the sequence of steps an apply runs before Apply.
+func applyCalls(id string) []string {
+	return []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Apply"}
+}
+
 // TestDeployerInboxHandleApplyRefusesAnUnverifiedPlan: no record, or a record for another digest, is refused and Apply is not reached.
 func TestDeployerInboxHandleApplyRefusesAnUnverifiedPlan(t *testing.T) {
 	t.Parallel()
