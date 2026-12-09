@@ -15,8 +15,13 @@ type datasetTiming struct {
 
 type datasetTimingKey struct{}
 
-// withDatasetTiming returns ctx carrying a timing that prints to out on now.
+// withDatasetTiming returns ctx carrying a timing that prints to out on now. A
+// nil out or nil now carries no timing, so an export never prints to a nil
+// writer or reads a nil clock.
 func withDatasetTiming(ctx context.Context, out io.Writer, now func() time.Time) context.Context {
+	if out == nil || now == nil {
+		return ctx
+	}
 	return context.WithValue(ctx, datasetTimingKey{}, datasetTiming{out: out, now: now})
 }
 

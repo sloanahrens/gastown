@@ -691,11 +691,6 @@ func stepClock(step time.Duration) func() time.Time {
 	return func() time.Time { at = at.Add(step); return at }
 }
 
-// failingWriter is a writer whose every write fails.
-type failingWriter struct{}
-
-func (failingWriter) Write([]byte) (int, error) { return 0, errors.New("disk full") }
-
 // With a timing each battery prints its read time, and its export time when the
 // export ran. A failed read prints no export time, and a battery that does not
 // open prints nothing. The clock steps 250ms per call.
@@ -706,20 +701,23 @@ func TestExportAllJevDatasetsPrintsEachBatterysTimes(t *testing.T) {
 	for _, tt := range []struct {
 		name       string
 		unreadable bool
+		missing    bool
 		batteries  []string
 		want       string
 	}{
-		{"both times for a readable battery, none for one that does not open", false, []string{scorecard.FixtureBattery, "no-such-battery"}, read + export},
-		{"a failed read prints its read time and no export time", true, []string{scorecard.FixtureBattery}, read},
+		{"both times for a readable battery, none for one that does not open", false, false, []string{scorecard.FixtureBattery, "no-such-battery"}, read + export},
+		{"a failed read prints its read time and no export time", true, false, []string{scorecard.FixtureBattery}, read},
+		{"a missing log prints its read time and no export time", false, true, []string{scorecard.FixtureBattery}, read},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
-			if tt.unreadable {
+			switch {
+			case tt.unreadable:
 				if err := os.MkdirAll(scorecard.FixtureLogPath(town), 0o700); err != nil {
 					t.Fatal(err)
 				}
-			} else {
+			case !tt.missing:
 				writeScorecardFixture(t, town)
 			}
 			var buf bytes.Buffer
@@ -732,10 +730,10 @@ func TestExportAllJevDatasetsPrintsEachBatterysTimes(t *testing.T) {
 	}
 }
 
-// Without a timing exportAllJevDatasets returns what a timed run returns over the
-// same town: the timing only adds the lines it prints, and a plain context has
-// no writer to print to.
-func TestExportAllJevDatasetsWithoutTimingPrintsNothing(t *testing.T) {
+// Without a timing exportAllJevDatasets returns the same written count and
+// failures as a timed run over the same town: the timing changes only what
+// prints.
+func TestExportAllJevDatasetsWithoutTimingReturnsTheSame(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeScorecardFixture(t, town)
@@ -744,7 +742,7 @@ func TestExportAllJevDatasetsWithoutTimingPrintsNothing(t *testing.T) {
 	var buf bytes.Buffer
 	ctx := withDatasetTiming(context.Background(), &buf, stepClock(time.Millisecond))
 	timedWritten, timedFailures := exportAllJevDatasets(ctx, town, filepath.Join(town, "timed"), batteries, time.Time{})
-	if plainWritten == 0 || plainWritten != timedWritten || len(plainFailures)+len(timedFailures) != 0 {
+	if plainWritten == 0 || plainWritten != timedWritten || len(plainFailures) != 0 || len(timedFailures) != 0 {
 		t.Errorf("plain run wrote %d and failed %v; timed run wrote %d and failed %v; want the same, with none failed",
 			plainWritten, plainFailures, timedWritten, timedFailures)
 	}
@@ -753,15 +751,64 @@ func TestExportAllJevDatasetsWithoutTimingPrintsNothing(t *testing.T) {
 	}
 }
 
-// A timing line that cannot print is a failure naming its battery, and the
-// battery's datasets still write.
-func TestExportAllJevDatasetsNamesATimingThatWillNotPrint(t *testing.T) {
+// A nil writer or a nil clock carries no timing, so the export prints nothing
+// and does not panic.
+func TestWithDatasetTimingDropsANilWriterOrClock(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name   string
+		nilOut bool
+		nilNow bool
+	}{
+		{"a nil clock", false, true},
+		{"a nil writer", true, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeScorecardFixture(t, town)
+			var buf bytes.Buffer
+			var out io.Writer = &buf
+			if tt.nilOut {
+				out = nil
+			}
+			now := stepClock(time.Millisecond)
+			if tt.nilNow {
+				now = nil
+			}
+			ctx := withDatasetTiming(context.Background(), out, now)
+			if _, ok := datasetTimingFrom(ctx); ok {
+				t.Fatal("a timing was carried for a nil writer or clock")
+			}
+			exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), []string{scorecard.FixtureBattery}, time.Time{})
+			if buf.Len() != 0 {
+				t.Errorf("printed %q through a nil timing, want nothing", buf.String())
+			}
+		})
+	}
+}
+
+// A timing line that cannot print is a failure naming its battery and phase,
+// wrapping the write error, and the battery's datasets still write.
+func TestExportAllJevDatasetsReportsALineThatFailedToPrint(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	writeScorecardFixture(t, town)
+	batteries := []string{scorecard.FixtureBattery}
+	plainWritten, _ := exportAllJevDatasets(context.Background(), town, filepath.Join(town, "plain"), batteries, time.Time{})
 	ctx := withDatasetTiming(context.Background(), failingWriter{}, stepClock(time.Millisecond))
-	written, failures := exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), []string{scorecard.FixtureBattery}, time.Time{})
-	if written == 0 || !anyErrContains(failures, "printing its read time") {
-		t.Errorf("written = %d, failures = %v; want datasets written and a failure naming the read time", written, failures)
+	written, failures := exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), batteries, time.Time{})
+	if plainWritten == 0 || written != plainWritten {
+		t.Errorf("written = %d with a failing writer, want the plain run's %d", written, plainWritten)
+	}
+	for _, phase := range []string{"read", "export"} {
+		if !anyErrContains(failures, "printing its "+phase+" time") {
+			t.Errorf("failures = %v, want one naming the %s time", failures, phase)
+		}
+	}
+	for _, err := range failures {
+		if !strings.Contains(err.Error(), scorecard.FixtureBattery) || errors.Unwrap(err) == nil {
+			t.Errorf("failure %v does not name the battery or wrap the write error", err)
+		}
 	}
 }
