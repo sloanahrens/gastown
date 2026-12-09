@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/steveyegge/gastown/internal/jev/scrub"
 )
 
 const tailKeep = 8 << 10 // stderr kept: the tail of the stream, so memory stays bounded
@@ -15,7 +17,9 @@ const tailMax = 200      // RunError.Tail's byte cap
 
 // RunError is the error ExecRun returns when a command started and failed. Cmd
 // is the first two words of argv that Error names; Err is the cause. Tail is the
-// last non-empty stderr line, trimmed and cut to at most tailMax bytes.
+// last non-empty stderr line, trimmed, scrubbed and cut to at most tailMax bytes
+// from its start. The scrub keeps a bare 40-hex run (it reads as a commit id),
+// so Tail is not proof that stderr held no credential.
 type RunError struct {
 	Cmd  string
 	Tail string
@@ -39,20 +43,33 @@ func (b *stderrTail) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// tailLine returns the last non-empty stderr line, trimmed and cut to at most
-// tailMax bytes on a rune boundary, or "" when every line is blank.
+// tailLine returns the last non-empty stderr line, trimmed, scrubbed and cut to
+// at most tailMax bytes from its start, or "" when every line is blank. The
+// scrub runs before the cut so a credential the cut would split is redacted
+// whole instead of half shown.
 func tailLine(stderr []byte) string {
 	lines := strings.Split(string(stderr), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
-		if line := strings.TrimSpace(lines[i]); line != "" {
-			for len(line) > tailMax {
-				_, size := utf8.DecodeRuneInString(line)
-				line = line[size:]
-			}
-			return line
+		line := strings.TrimSpace(lines[i])
+		if line == "" {
+			continue
 		}
+		line, _ = scrub.Default().Scrub(line)
+		return head(line, tailMax)
 	}
 	return ""
+}
+
+// head returns the first max bytes of s, cut back to a rune boundary.
+func head(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // ExecRun runs argv in the process's working directory, or in the directory a
