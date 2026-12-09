@@ -81,3 +81,14 @@ func TestMissingFromInputListHonorsTheWalksGaps(t *testing.T) {
 		})
 	}
 }
+
+func TestGapDirsKeepsTheWalksOrderOnce(t *testing.T) {
+	t.Parallel()
+	gaps := []importGap{{Dir: "pkg/b", Importer: "cmd/x"}, {Dir: "pkg/a", Importer: "cmd/y"}, {Dir: "pkg/b", Importer: "cmd/z"}}
+	wantDirs(t, gapDirs(gaps), []string{"pkg/b", "pkg/a"})
+}
+
+func TestGapDirsNoGapsGiveNil(t *testing.T) {
+	t.Parallel()
+	wantDirs(t, gapDirs(nil), nil)
+}
