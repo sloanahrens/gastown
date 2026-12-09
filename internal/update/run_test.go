@@ -85,7 +85,7 @@ func newRunFixture(t *testing.T) *runFixture {
 	f := &runFixture{
 		store:      &Store{Dir: filepath.Join(t.TempDir(), "update")},
 		clock:      &fakeDrainClock{now: drainTestStart()},
-		probes:     &fakeProbes{installed: "aaaa1111", main: runTestSHA, backup: true, published: true},
+		probes:     &fakeProbes{installed: "aaaa1111", main: runTestSHA, published: true},
 		seats:      &fakeDrainProbe{answer: func(int) ([]Seat, error) { return nil, nil }},
 		files:      newFakeFiles(),
 		inst:       &runInstaller{result: InstallResult{Event: "installed", Commit: runTestSHA, Prev: "aaaa1111"}},
@@ -1252,28 +1252,16 @@ func TestRunVerifySettleSleepErrorIsReturned(t *testing.T) {
 func TestRunCancelledDuringTheWaitsIsInterrupted(t *testing.T) {
 	t.Parallel()
 
-	t.Run("with maintenance skipped", func(t *testing.T) {
+	t.Run("during the drain", func(t *testing.T) {
 		t.Parallel()
 		f := newRunFixture(t)
-		ctx, cancel := context.WithCancel(context.Background())
-		// The cancel lands as the skipped maintenance is published, so the
-		// walk reaches the install with the context already done.
-		f.store.Rename = func(oldpath, newpath string) error {
-			data, err := os.ReadFile(oldpath)
-			if err != nil {
-				return fmt.Errorf("read staging state: %w", err)
-			}
-			var st State
-			if err := json.Unmarshal(data, &st); err != nil {
-				return fmt.Errorf("parse staging state: %w", err)
-			}
-			for _, record := range st.Steps {
-				if record.Name == StepMaintenance && record.Result == ResultSkipped {
-					cancel()
-				}
-			}
-			return os.Rename(oldpath, newpath)
+		f.opts.Drain.Timeout = time.Minute
+		// A working seat holds the drain in its wait, so the cancel lands there.
+		f.seats.answer = func(int) ([]Seat, error) {
+			return []Seat{{Name: "furiosa", Working: true, LastActive: drainTestStart()}}, nil
 		}
+		ctx, cancel := context.WithCancel(context.Background())
+		f.clock.onSleep = func() { cancel() }
 
 		final, err := f.run(ctx)
 		if err != nil {
@@ -1282,8 +1270,9 @@ func TestRunCancelledDuringTheWaitsIsInterrupted(t *testing.T) {
 		if final.Outcome != OutcomeInterrupted {
 			t.Errorf("Outcome = %q, want %q", final.Outcome, OutcomeInterrupted)
 		}
-		if got := step(t, final, StepMaintenance); got.Result != ResultSkipped || got.Reason != hostMaintenanceReason {
-			t.Errorf("maintenance = (%q, %q), want skipped with %q", got.Result, got.Reason, hostMaintenanceReason)
+		drain := step(t, final, StepDrain)
+		if drain.Result != ResultFailed || drain.Detail != "canceled" {
+			t.Errorf("drain = (%q, %q), want failed with %q", drain.Result, drain.Detail, "canceled")
 		}
 		if f.inst.calls != 0 {
 			t.Errorf("installer called %d times, want 0 after the cancel", f.inst.calls)

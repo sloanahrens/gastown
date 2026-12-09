@@ -11,18 +11,11 @@ import (
 // fakeProbes is a town whose state each test sets directly.
 type fakeProbes struct {
 	installed, main string
-	commits, events int
-	backup          bool
-	gcDue           bool
-	gcReason        string
 	published       bool
 	queriedSHA      string
 
 	errInstalled error
 	errMain      error
-	errArchive   error
-	errBackup    error
-	errGC        error
 	errImage     error
 }
 
@@ -40,55 +33,12 @@ func (p *fakeProbes) MainSHA(context.Context) (string, error) {
 	return p.main, nil
 }
 
-func (p *fakeProbes) ArchiveBehind(context.Context) (int, int, error) {
-	if p.errArchive != nil {
-		return 0, 0, p.errArchive
-	}
-	return p.commits, p.events, nil
-}
-
-func (p *fakeProbes) BackupToday(context.Context) (bool, error) {
-	if p.errBackup != nil {
-		return false, p.errBackup
-	}
-	return p.backup, nil
-}
-
-func (p *fakeProbes) GCDue(context.Context) (bool, string, error) {
-	if p.errGC != nil {
-		return false, "", p.errGC
-	}
-	return p.gcDue, p.gcReason, nil
-}
-
 func (p *fakeProbes) ImagePublished(_ context.Context, sha string) (bool, error) {
 	p.queriedSHA = sha
 	if p.errImage != nil {
 		return false, p.errImage
 	}
 	return p.published, nil
-}
-
-// countedProbes is fakeProbes that counts the maintenance probe calls, so a
-// test can tell a plan that asked them from one that did not.
-type countedProbes struct {
-	*fakeProbes
-	archive, backup, gc int
-}
-
-func (p *countedProbes) ArchiveBehind(ctx context.Context) (int, int, error) {
-	p.archive++
-	return p.fakeProbes.ArchiveBehind(ctx)
-}
-
-func (p *countedProbes) BackupToday(ctx context.Context) (bool, error) {
-	p.backup++
-	return p.fakeProbes.BackupToday(ctx)
-}
-
-func (p *countedProbes) GCDue(ctx context.Context) (bool, string, error) {
-	p.gc++
-	return p.fakeProbes.GCDue(ctx)
 }
 
 // planFor builds a plan and fails the test on an error.
@@ -206,7 +156,7 @@ func TestPlanInstallForcedOrImageUnpublished(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := &fakeProbes{installed: sha, main: sha, published: true, backup: true}
+			p := &fakeProbes{installed: sha, main: sha, published: true}
 			tc.configure(p)
 
 			install := stepNamed(t, planFor(t, p, tc.options), StepInstall)
@@ -321,7 +271,7 @@ func TestPlanOnlyFalseValueIgnored(t *testing.T) {
 func TestPlanSkipFalseValueIgnored(t *testing.T) {
 	t.Parallel()
 	// A false Skip entry skips nothing, so the install chain still runs.
-	p := &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true, backup: true}
+	p := &fakeProbes{installed: "11111111aaaa", main: "22222222bbbb", published: true}
 
 	steps := planFor(t, p, PlanOptions{Skip: map[StepName]bool{StepInstall: false}})
 	for _, name := range []StepName{StepDrain, StepInstall, StepRestart, StepVerify, StepLift} {
@@ -340,22 +290,22 @@ func TestPlanEmptyShaIsAnError(t *testing.T) {
 	}{
 		{
 			name:   "installed empty",
-			probes: &fakeProbes{installed: "", main: "abc123", published: true, backup: true},
+			probes: &fakeProbes{installed: "", main: "abc123", published: true},
 			want:   "InstalledSHA",
 		},
 		{
 			name:   "installed blank",
-			probes: &fakeProbes{installed: "   ", main: "abc123", published: true, backup: true},
+			probes: &fakeProbes{installed: "   ", main: "abc123", published: true},
 			want:   "InstalledSHA",
 		},
 		{
 			name:   "main empty",
-			probes: &fakeProbes{installed: "abc123", main: "", published: true, backup: true},
+			probes: &fakeProbes{installed: "abc123", main: "", published: true},
 			want:   "MainSHA",
 		},
 		{
 			name:   "both empty",
-			probes: &fakeProbes{installed: "", main: "", published: true, backup: true},
+			probes: &fakeProbes{installed: "", main: "", published: true},
 			want:   "empty sha",
 		},
 	}
@@ -382,7 +332,7 @@ func TestPlanShasAreTrimmed(t *testing.T) {
 
 	t.Run("equal shas with whitespace plan no install", func(t *testing.T) {
 		t.Parallel()
-		p := &fakeProbes{installed: "  " + sha + "\n", main: sha, published: true, backup: true}
+		p := &fakeProbes{installed: "  " + sha + "\n", main: sha, published: true}
 
 		install := stepNamed(t, planFor(t, p, PlanOptions{}), StepInstall)
 		if install.WillRun {
@@ -394,7 +344,7 @@ func TestPlanShasAreTrimmed(t *testing.T) {
 		t.Parallel()
 		const installed = " 111111111111 \n"
 		const mainSHA = "\n222222222222 "
-		p := &fakeProbes{installed: installed, main: mainSHA, published: true, backup: true}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 		steps, target, err := BuildPlan(context.Background(), p, PlanOptions{})
 		if err != nil {
@@ -430,7 +380,7 @@ func TestPlanProbeErrorNamesTheProbe(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := &fakeProbes{installed: "abc123", main: "abc123", published: true, backup: true}
+			p := &fakeProbes{installed: "abc123", main: "abc123", published: true}
 			tc.fail(p)
 
 			_, _, err := BuildPlan(context.Background(), p, PlanOptions{})
@@ -451,7 +401,7 @@ func TestPlanSameCommitShortInstalledMatchesFullMain(t *testing.T) {
 	t.Parallel()
 	const installed = "4a731df23"
 	const mainSHA = "4a731df23db607104ea1cd2e1300a117f2e2e364"
-	p := &fakeProbes{installed: installed, main: mainSHA, published: true, backup: true}
+	p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 	install := stepNamed(t, planFor(t, p, PlanOptions{}), StepInstall)
 	if install.WillRun {
@@ -532,7 +482,7 @@ func TestPlanPodTargetSkipsDrainAndLift(t *testing.T) {
 
 	t.Run("the drain and lift steps are planned not to run", func(t *testing.T) {
 		t.Parallel()
-		p := &fakeProbes{installed: installed, main: mainSHA, published: true, backup: true}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 		steps := planFor(t, p, PlanOptions{PodTarget: true})
 		for _, name := range []StepName{StepDrain, StepLift} {
@@ -592,7 +542,7 @@ func TestPlanHostTargetKeepsDrainAndLift(t *testing.T) {
 
 	t.Run("an install plans the drain and the lift", func(t *testing.T) {
 		t.Parallel()
-		p := &fakeProbes{installed: installed, main: mainSHA, published: true, backup: true}
+		p := &fakeProbes{installed: installed, main: mainSHA, published: true}
 
 		steps := planFor(t, p, PlanOptions{})
 		for _, name := range []StepName{StepDrain, StepLift} {
@@ -608,7 +558,7 @@ func TestPlanHostTargetKeepsDrainAndLift(t *testing.T) {
 
 	t.Run("no install leaves both not run", func(t *testing.T) {
 		t.Parallel()
-		p := &fakeProbes{installed: mainSHA, main: mainSHA, published: true, backup: true}
+		p := &fakeProbes{installed: mainSHA, main: mainSHA, published: true}
 
 		steps := planFor(t, p, PlanOptions{})
 		for _, name := range []StepName{StepDrain, StepLift} {
@@ -656,7 +606,7 @@ func TestPlanSameCommitDifferentCommitsStillInstall(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := &fakeProbes{installed: tc.installed, main: tc.main, published: true, backup: true}
+			p := &fakeProbes{installed: tc.installed, main: tc.main, published: true}
 
 			install := stepNamed(t, planFor(t, p, PlanOptions{}), StepInstall)
 			if !install.WillRun {
@@ -725,7 +675,7 @@ func TestPodTargetSkipsInstallWhenThePodAlreadyRunsIt(t *testing.T) {
 func TestHostTargetStillTargetsMainTip(t *testing.T) {
 	t.Parallel()
 	const mainSHA = "c8c9de6f5f66de384ddddaa5433e8036febc177a"
-	p := &fakeProbes{installed: "0e8ccc35a", main: mainSHA, published: true, backup: true}
+	p := &fakeProbes{installed: "0e8ccc35a", main: mainSHA, published: true}
 
 	steps, target, err := BuildPlan(context.Background(), p, PlanOptions{ImagesCommit: "fda3fa1aa921511beed3a0fcb6b7243958930764"})
 	if err != nil {
