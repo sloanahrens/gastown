@@ -76,6 +76,22 @@ To restore a night:
      --secrets-manifest deploy/daemon/secrets.yaml
    ```
 
+For a rehearsal, extract the archive into a fresh directory under the town's own
+`.runtime` tree, and seed the rehearsal's claim from that scratch root. Name the
+pod's town root (the Deployment's town root value) as `--pod-town`:
+
+```bash
+tar -xzf <archive> -C <scratch root>
+gt town state seed --town <scratch root> --pod-town <the pod's town root> \
+  --rehearsal --namespace <rehearsal namespace> --pod <seed-helper-pod> \
+  --context <kubectl-context> --secrets-manifest deploy/daemon/secrets.yaml
+```
+
+`--pod-town` is accepted only with `--rehearsal`; the live copy reads the
+dispatch hold and the daemon container from the host's real town, so a real
+restore into the live claim keeps steps 2 and 3 as written. The archive holds no
+Dolt data and no Secrets, so a rehearsal started on it has no beads.
+
 The archive holds no Secrets: the backup export leaves out every entry whose
 path has a secret shape, and `--secrets-manifest` keeps the manifest's
 files out of the seed's stream and of its listing. Before changing what counts
