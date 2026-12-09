@@ -137,6 +137,11 @@ type warningSteps struct {
 
 func (w *warningSteps) Warning() string { return w.warning }
 
+// NotUndone reports nothing undone: these rows test warning propagation, and a
+// runner without the reporter would add the unreported notice to the answer
+// (gt-tdvkz4).
+func (w *warningSteps) NotUndone(context.Context, string) ([]string, error) { return nil, nil }
+
 // TestHandleAppendsAStepWarning: a step's Warning reaches only a successful answer (gt-4lmpxs).
 func TestHandleAppendsAStepWarning(t *testing.T) {
 	t.Parallel()
@@ -882,8 +887,7 @@ func TestDeployerInboxRollbackNotAuto(t *testing.T) {
 	}
 }
 
-// notUndoneSteps is fakeSteps that also reports what its rollback left in
-// place, recording the plan name Handle asks about.
+// notUndoneSteps is fakeSteps that also reports what its rollback left in place.
 type notUndoneSteps struct {
 	*fakeSteps
 	notUndone    []string
@@ -897,11 +901,10 @@ func (s *notUndoneSteps) NotUndone(_ context.Context, name string) ([]string, er
 }
 
 // TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo: a rollback answer names
-// what the reporter left in place, cuts a list over MaxDetailBytes, fails with
-// fixed text when the reporter fails, and flags a runner that cannot report.
+// what the reporter left in place, cuts a long list, fails fixed on a reporter
+// error, and flags a runner that cannot report.
 func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 	t.Parallel()
-
 	plan := handlePlan()
 	ready := func() *fakeSteps {
 		return &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan)}
@@ -911,22 +914,16 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 	for i := range longNames {
 		longNames[i] = "ClusterRole/" + fmt.Sprintf("%03d", i) + strings.Repeat("x", 985)
 	}
-	const (
-		prefix  = "rolled back; not undone, restore by hand: "
-		failed  = "reading what the rollback left failed"
-		missing = "rolled back; objects not undone are not reported by this runner"
-	)
+	const prefix = "rolled back; not undone, restore by hand: "
 	reporterErr := errors.New("read the rollback ledger: token=" + handleToken)
 	reporting := func(names []string, err error) *notUndoneSteps {
 		return &notUndoneSteps{fakeSteps: ready(), notUndone: names, notUndoneErr: err}
 	}
 	cut := func(t *testing.T, answer deployerinbox.Answer) {
 		t.Helper()
-		if want := prefix + strings.Join(longNames[:4], ", ") + " and 6 more"; answer.Detail != want {
-			t.Errorf("detail = %q, want the first four names and \" and 6 more\"", answer.Detail)
-		}
-		if len(answer.Detail) > deployerinbox.MaxDetailBytes {
-			t.Errorf("detail is %d bytes, want at most %d", len(answer.Detail), deployerinbox.MaxDetailBytes)
+		want := prefix + strings.Join(longNames[:4], ", ") + " and 6 more"
+		if answer.Detail != want || len(answer.Detail) > deployerinbox.MaxDetailBytes {
+			t.Errorf("detail = %q, want %q within %d bytes", answer.Detail, want, deployerinbox.MaxDetailBytes)
 		}
 		if err := deployerinbox.WriteAnswer(newMemFS(), "/state/answers", answer); err != nil {
 			t.Errorf("WriteAnswer = %v, want the cut detail to publish", err)
@@ -942,8 +939,8 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 		{"one name", reporting([]string{"ClusterRole/deployer-policy"}, nil), deployerinbox.StatusRolledBack, prefix + "ClusterRole/deployer-policy", plan.SHA256, nil, nil},
 		{"no names", reporting(nil, nil), deployerinbox.StatusRolledBack, "", plan.SHA256, nil, nil},
 		{"a list over the limit", reporting(longNames, nil), deployerinbox.StatusRolledBack, "", plan.SHA256, nil, cut},
-		{"a reporter error", reporting(nil, reporterErr), deployerinbox.StatusFailed, failed, "", reporterErr, nil},
-		{"a steps without the reporter", ready(), deployerinbox.StatusRolledBack, missing, plan.SHA256, nil, nil},
+		{"a reporter error", reporting(nil, reporterErr), deployerinbox.StatusFailed, "reading what the rollback left failed", "", reporterErr, nil},
+		{"a steps without the reporter", ready(), deployerinbox.StatusRolledBack, "rolled back; objects not undone are not reported by this runner", plan.SHA256, nil, nil},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -959,11 +956,9 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 			} else if answer.Detail != tc.detail {
 				t.Errorf("detail = %q, want %q", answer.Detail, tc.detail)
 			}
-			if tc.err != nil {
-				if !errors.Is(answer.Err, tc.err) || strings.Contains(answer.Detail, tc.err.Error()) {
-					t.Errorf("Err = %v, want the reporter's error outside the detail %q", answer.Err, answer.Detail)
-				}
-			} else if answer.Err != nil {
+			if tc.err != nil && (!errors.Is(answer.Err, tc.err) || strings.Contains(answer.Detail, tc.err.Error())) {
+				t.Errorf("Err = %v, want the reporter's error outside the detail %q", answer.Err, answer.Detail)
+			} else if tc.err == nil && answer.Err != nil {
 				t.Errorf("Err = %v, want none", answer.Err)
 			}
 			if reporter, ok := tc.steps.(*notUndoneSteps); ok && reporter.lastPlan != req.Plan {
