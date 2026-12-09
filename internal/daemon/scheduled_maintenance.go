@@ -113,8 +113,7 @@ func maintenanceWindowEnd(now time.Time, window string) time.Time {
 }
 
 // deprecatedMaintenanceKeys names the retired scheduled_maintenance keys a
-// config still sets: window is still read for a requested cycle's deferral
-// end; the other keys are inert.
+// config still sets: none starts the cycle and none is read for a deferral.
 func deprecatedMaintenanceKeys(config *DaemonPatrolConfig) []string {
 	if config == nil || config.Patrols == nil || config.Patrols.ScheduledMaintenance == nil {
 		return nil
@@ -325,19 +324,13 @@ func (d *Daemon) runScheduledMaintenance() {
 	d.logger.Printf("scheduled_maintenance: %s, %d database(s) discovered", where, len(databases))
 	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
 		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
-			"do not start the cycle; the reconciler starts it when a duty is due. window is still read: a requested cycle's deferral is counted against its end (gt-e17res)", strings.Join(keys, ","))
+			"do not start the cycle; the reconciler starts it when a duty is due", strings.Join(keys, ","))
 	}
 	var requestedCycle *update.RequestFile
 	if requested {
 		requestedCycle = &request
 	}
-	// No window means no window end to record a deferral against; the cycle
-	// still runs on the request.
-	var windowEnd time.Time
-	if window != "" {
-		windowEnd = maintenanceWindowEnd(now, window)
-	}
-	d.startMaintenanceGC(databases, windowEnd, requestedCycle, localDataDir)
+	d.startMaintenanceGC(databases, requestedCycle, localDataDir)
 	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
 		d.lastMaintenanceRun = time.Unix(0, finished)
 	}

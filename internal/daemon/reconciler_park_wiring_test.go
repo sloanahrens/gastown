@@ -64,7 +64,7 @@ func TestReconcilerParkWiringWindowCycle(t *testing.T) {
 	d, f, _ := parkWiringDaemon(t)
 	f.backupErr = map[string]error{"hq": errors.New("the backup failed")}
 
-	d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+	d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 	if got, err := DutyParked(d.config.TownRoot, config.ReconcilerDutyBackup); err != nil || got != nil {
 		t.Errorf("backup parked = %+v, %v; want running", got, err)

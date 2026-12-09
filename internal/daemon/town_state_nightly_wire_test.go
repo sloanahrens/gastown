@@ -491,7 +491,7 @@ func TestTownStateNightlyWireDoltBackupFailureStillTakesTheNight(t *testing.T) {
 		ScheduledMaintenance: &ScheduledMaintenanceConfig{TownStateBackupRoot: nightlyRoot(root)},
 	}}
 
-	d.startMaintenanceGC([]string{"gt"}, time.Time{}, nil, true)
+	d.startMaintenanceGC([]string{"gt"}, nil, true)
 
 	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "injected: backup") {
 		t.Fatalf("Dolt backup escalations = %v, want the injected failure", f.escalations)

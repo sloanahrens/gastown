@@ -3,7 +3,6 @@ package daemon
 import (
 	"strings"
 	"testing"
-	"time"
 )
 
 // A gc tick refused while a squash run holds maintenanceGCRunning names the
@@ -36,7 +35,7 @@ func TestMaintenanceGCRefusedNames(t *testing.T) {
 				d.maintenanceFlagHolder.Store(tt.holder)
 			}
 
-			d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+			d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 			if got := strings.TrimSpace(logs.String()); got != tt.want {
 				t.Errorf("refused tick logged %q, want %q", got, tt.want)

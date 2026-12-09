@@ -1836,7 +1836,7 @@ func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 		withGCFakes(t, d)
 		var cycle func()
 		d.maint.dispatch = func(fn func()) { cycle = fn }
-		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		d.startMaintenanceGC([]string{"hq"}, nil, true)
 		if cycle == nil {
 			t.Fatal("startMaintenanceGC dispatched no cycle")
 		}
@@ -1848,7 +1848,7 @@ func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 		d, logs, _ := startHeldCycle(t)
 
 		logs.Reset()
-		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
 		if got := strings.TrimSpace(logs.String()); got != want {
@@ -1862,7 +1862,7 @@ func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 		// A take that stores no name, such as the catch-up backup.
 		d.maintenanceGCRunning.Store(true)
 
-		d.startMaintenanceGC([]string{"hq"}, gcTestNow.Add(time.Hour), nil, true)
+		d.startMaintenanceGC([]string{"hq"}, nil, true)
 
 		want := "scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick"
 		if got := strings.TrimSpace(logs.String()); got != want {
@@ -1953,7 +1953,7 @@ func TestSquashRunInFlightRefusesAGCCycle(t *testing.T) {
 		t.Fatal("the run did not hold the maintenance gc flag")
 	}
 
-	d.startMaintenanceGC([]string{"gt"}, time.Time{}, nil, true)
+	d.startMaintenanceGC([]string{"gt"}, nil, true)
 
 	if dispatched != 0 {
 		t.Errorf("a gc cycle was dispatched %d time(s) while a squash run was in flight", dispatched)

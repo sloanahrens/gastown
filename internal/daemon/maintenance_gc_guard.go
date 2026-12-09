@@ -256,23 +256,3 @@ func isLoopbackHostBy(host string, lookup func(host string) ([]string, error)) b
 	}
 	return false
 }
-
-// recordGCDeferral stores the current window's deferral. The latest deferral
-// in a window wins.
-func (d *Daemon) recordGCDeferral(windowEnd time.Time, reason string, pending []gcCandidate) {
-	dbs := make([]gcDeferredDB, 0, len(pending))
-	for _, c := range pending {
-		dbs = append(dbs, gcDeferredDB{Name: c.name, Bytes: c.before.total})
-	}
-	err := updateMaintenanceGCState(d.config.TownRoot, d.clk().Now(), func(st *maintenanceGCState) {
-		st.PendingDeferral = &gcDeferral{WindowEnd: windowEnd, Reason: reason, Databases: dbs}
-		st.LastDeferralReason = reason
-		if st.DeferralReasons == nil {
-			st.DeferralReasons = map[string]int{}
-		}
-		st.DeferralReasons[reason]++
-	})
-	if err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot record gc deferral: %v", err)
-	}
-}
