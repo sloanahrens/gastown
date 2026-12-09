@@ -376,12 +376,12 @@ counts commits and measures store size, escalating on either.
 
 **The one GC actor.** `scheduled_maintenance` (scheduled_maintenance.go,
 maintenance_gc.go) is the only path in gt that runs a manual gc. Dolt's own
-auto-GC stays on. In the window (`maintenance.window`, one hour) it measures
-each database under the Dolt data dir and runs `CALL dolt_gc('--full')` on one
-when either holds:
+auto-GC stays on. The reconciler starts a cycle when a duty is due; the cycle
+measures each database under the Dolt data dir and runs `CALL dolt_gc('--full')`
+on one when either holds:
 
 - weekly: its last patrol gc is a week old (7 days less 4 hours of slack, so
-  the run does not drift a window later each week), or none is recorded;
+  the run does not drift a day later each week), or none is recorded;
 - old-gen growth: `.dolt/noms/oldgen` is more than 20% larger than right after
   its last patrol gc.
 
@@ -475,12 +475,12 @@ Around each database's gc the patrol also:
   under its 10-minute timeout (plus 2 minutes' grace). Past that it escalates
   once and lets the restart proceed. A dead server is still started.
 
-A window that closes with gc still deferred on at least one due database
-counts toward a streak kept in `maintenance_state.json`
-(`consecutive_deferred_windows`, `last_deferral_reason`). The patrol
-escalates once at 3 consecutive windows, with the waiting databases, their
-sizes and the top deferral reasons, then at most every further 3 windows. A
-completed or failed run resets the streak.
+A cycle that finds the town busy defers, and the duty stays due, so the
+reconciler starts a cycle again on a later pass. A database whose gc did not
+run — overdue past the duty limit plus the reconciler's grace — raises
+`job-overdue:wake:duty:gc:<db>`, which the `job.overdue_wake` rule hands to the
+overseer. The old deferral-streak keys in `maintenance_state.json` are gone; a
+file that still holds them loads.
 
 `--full` matters: Dolt's gc is generational, and auto-gc and plain
 `dolt_gc()` only collect the new generation. Chunks promoted to the old
@@ -489,13 +489,14 @@ generation stay until a `--full` pass.
 Settings (`daemon.patrols.scheduled_maintenance` in `settings/config.json`):
 
 ```json
-"scheduled_maintenance": { "enabled": true, "window": "03:00", "town_state_backup_root": "" }
+"scheduled_maintenance": { "enabled": true, "town_state_backup_root": "" }
 ```
 
 `town_state_backup_root` must be present: an empty string leaves the nightly
 town-state backup off, and a path there turns it on (a section without the key
-raises the `town_state_backup:nightly` alert every night). Set the window with
-`gt config set maintenance.window 03:00`. Before
+raises the `town_state_backup:nightly` alert every night). The `window` key is
+retired: it still loads, the load warns that it is ignored, and the CLI
+refuses it. Before
 `gt config migrate` (historical layout) that patrol block lived in `mayor/daemon.json`. The
 schedule and trigger are
 policy, not settings. The retired keys (`interval`, `threshold`, `mode`,
