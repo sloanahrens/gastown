@@ -260,7 +260,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot read the imports of its inputs at main %s in %s (%v): fetch or fix that checkout, then rerun", pin.Name, short(pin.Commit), short(main), dir, err)
 		}
 		if len(gaps) != 0 {
-			return nil, fmt.Errorf("pin-drift guard: %s input list lacks %s, imported by %s: add it to PinInputPaths", pin.Name, gaps[0].Dir, gaps[0].Importer)
+			return nil, inputGapsRefusal(pin.Name, gaps)
 		}
 		out, err := runGoList(goList, dir)
 		if err != nil {
@@ -272,6 +272,27 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 		}
 	}
 	return append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, within the %d-commit and %s bounds", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, MaxPinAge)), nil
+}
+
+// inputGapsRefusal names every directory the devops input list lacks in one
+// error, one per directory: a directory several tools import appears once, with
+// the first importer, and the names keep the walk's order. A single directory
+// keeps the singular sentence.
+func inputGapsRefusal(pinName string, gaps []importGap) error {
+	importer := make(map[string]string, len(gaps))
+	var dirs, named []string
+	for _, gap := range gaps {
+		if _, seen := importer[gap.Dir]; seen {
+			continue
+		}
+		importer[gap.Dir] = gap.Importer
+		dirs = append(dirs, gap.Dir)
+		named = append(named, fmt.Sprintf("%s (imported by %s)", gap.Dir, gap.Importer))
+	}
+	if len(dirs) == 1 {
+		return fmt.Errorf("pin-drift guard: %s input list lacks %s, imported by %s: add it to PinInputPaths", pinName, dirs[0], importer[dirs[0]])
+	}
+	return fmt.Errorf("pin-drift guard: %s input list lacks %d directories: %s: add them to PinInputPaths", pinName, len(dirs), strings.Join(named, ", "))
 }
 
 // pinEdit is the exact edit a refused pin needs, for the reader to paste from
