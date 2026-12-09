@@ -351,3 +351,31 @@ func TestRemoteGitRefusesAMutationInTheRemoteTownRoot(t *testing.T) {
 		})
 	}
 }
+
+// TestWrapErrorNamesTheSubcommand: a failed git call is named by its
+// subcommand, not by the value of a leading "-c name=value" option
+// (gt-17xtc5).
+func TestWrapErrorNamesTheSubcommand(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"-c", "branch.autoSetupMerge=true", "worktree", "add", "-b", "x", "y"}, "worktree"},
+		{[]string{"worktree", "add"}, "worktree"},
+		{[]string{"-c", "k=v"}, "-c"},
+	}
+	var g Git
+	for _, tc := range tests {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			t.Parallel()
+			var ge *GitError
+			if err := g.wrapError(errors.New("exit status 1"), "", "", tc.args); !errors.As(err, &ge) {
+				t.Fatalf("wrapError returned %T, want *GitError", err)
+			}
+			if ge.Command != tc.want {
+				t.Errorf("Command = %q over %v, want %q", ge.Command, tc.args, tc.want)
+			}
+		})
+	}
+}
