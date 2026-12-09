@@ -17,8 +17,8 @@ import (
 // The pod daemon's kubectl calls are written down in deploy/k8s/update-rbac.yaml
 // and held to testdata/pod-update-reads.golden, which lists one line per distinct
 // call as `verb resource` in the gt namespace. The gt-update Role must grant every
-// golden line and nothing else, and its Deployment rule is bound to the three
-// Deployments the roll moves (gt-360i18, gt-mmr0vo). The gt-update-launch Role grants
+// golden line and nothing else, and its Deployment rule is bound to the four
+// Deployments the roll may move (gt-360i18, gt-mmr0vo). The gt-update-launch Role grants
 // the daemon's Job verbs and nothing else (gt-1qnr01).
 const (
 	podRBACManifest   = "../../deploy/k8s/update-rbac.yaml"
@@ -40,12 +40,12 @@ var podRBACGroup = map[string]string{
 }
 
 // podRBACBoundNames are the resources a rule may bind by resourceNames, and the names
-// the gt-update Role binds each to: the three Deployments the roll moves, the bd
+// the gt-update Role binds each to: the four Deployments the roll may move, the bd
 // gateway first among them because the gateway step reads, patches and waits on it
 // before the daemon is touched. A rule on a bound resource must name exactly these,
 // and a rule on any other resource names none. The registry prune CronJob is bound alone.
 var podRBACBoundNames = map[string][]string{
-	"deployments": {"daemon", "dashboard", "bd-gateway"},
+	"deployments": {"daemon", "dashboard", "bd-gateway", "trackerd"},
 	"cronjobs":    {"gt-registry-prune"},
 }
 
@@ -658,7 +658,7 @@ var podRBACGrantWidenings = []podRBACRefusal{
 		want: "not bound to resourceNames",
 	},
 	{
-		name: "a deployments rule bound to one of the three Deployments",
+		name: "a deployments rule bound to one of the four Deployments",
 		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
 			podRBACRuleNamed(t, docs, "deployments").ResourceNames = []string{"daemon"}
 			return docs
@@ -881,7 +881,7 @@ func TestPodUpdateRBACGatewayReadsAreInCoveredSet(t *testing.T) {
 
 // podRBACGatewayRefusals are Role edits that take the gateway step's reads out of the
 // Role's reach, and the problem the whole-manifest check must name: the gateway
-// dropped from resourceNames, a fourth Deployment added, or one of the gateway's
+// dropped from resourceNames, an unbound Deployment added, or one of the gateway's
 // verbs no longer granted.
 var podRBACGatewayRefusals = []podRBACRefusal{
 	{
@@ -893,7 +893,7 @@ var podRBACGatewayRefusals = []podRBACRefusal{
 		want: "not bound to resourceNames",
 	},
 	{
-		name: "a deployments rule naming a fourth Deployment",
+		name: "a deployments rule naming an unbound Deployment",
 		edit: func(t *testing.T, docs []podRBACDoc) []podRBACDoc {
 			podRBACRuleNamed(t, docs, "deployments").ResourceNames = []string{"daemon", "dashboard", podRBACGatewayName, "gt-other"}
 			return docs
@@ -919,7 +919,7 @@ var podRBACGatewayRefusals = []podRBACRefusal{
 }
 
 // TestPodUpdateRBACGatewayRefusals holds the gateway binding to its refusals: a
-// deployments rule that drops the gateway, adds a fourth Deployment, or stops granting
+// deployments rule that drops the gateway, adds an unbound Deployment, or stops granting
 // one of the gateway step's verbs is refused by name, not passed.
 func TestPodUpdateRBACGatewayRefusals(t *testing.T) {
 	t.Parallel()

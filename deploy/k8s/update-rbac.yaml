@@ -4,19 +4,19 @@
 # read of whether the dashboard's and the bd gateway's Deployments exist and of the
 # gateway image the cluster runs, a strategic patch of the gateway's, the daemon's
 # and the dashboard's Deployment, the rollout waits on all three, and an exec into
-# the daemon's pod to read the build. The Deployment rule names the three Deployments
-# it moves, bd-gateway, daemon and dashboard, so its get, list, watch and patch reach
-# no other Deployment in gt. kubectl rollout status sends a metadata.name field
-# selector on its list and watch, which the API server authorizes by the name, so
-# the rollout waits are bound too. The pods rules reach every pod in gt, because the
-# exec resolves its pod from the Deployment's selector, so the pod's name is not known
-# when the grant is written.
+# the daemon's pod to read the build. The Deployment rule names the four Deployments
+# the roll may move, bd-gateway, daemon, dashboard and trackerd, so its get, list,
+# watch and patch reach no other Deployment in gt. kubectl rollout status sends a
+# metadata.name field selector on its list and watch, which the API server authorizes
+# by the name, so the rollout waits are bound too. The pods rules reach every pod in
+# gt, because the exec resolves its pod from the Deployment's selector, so the pod's
+# name is not known when the grant is written.
 #
 # The gt-update-launch Role lets the daemon's ServiceAccount create, get, list, watch
 # and delete Jobs in gt, so the daemon can start the roll as a Job that outlives the
 # pod it replaces. WHAT THIS REACHES: through a Job the daemon can (1) run a pod as
 # the gt-update ServiceAccount and use its grants above (patch and get on the
-# Deployments daemon, dashboard and bd-gateway, get and list pods, create pods/exec in
+# Deployments daemon, dashboard, trackerd and bd-gateway, get and list pods, create pods/exec in
 # gt); (2) mount any Secret in gt, because the kubelet mounts what the pod's own spec
 # names, which includes gt-cloud-check-gcp, the cloud check's key, which the daemon
 # pod mounts only when the operator's key file is set; (3) run any image the nodes
@@ -48,10 +48,10 @@ metadata:
 rules:
   # The strategic patches, the rollout waits, the dashboard's and the bd gateway's
   # existence reads, the running pair's gateway image read and the exec's Deployment
-  # read, each bound to the three Deployments the roll moves.
+  # read, each bound to the four Deployments the roll may move.
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    resourceNames: ["daemon", "dashboard", "bd-gateway"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
     verbs: ["get", "list", "watch", "patch"]
   # The exec's pod read, and the list of the pods its Deployment's selector matches.
   - apiGroups: [""]
