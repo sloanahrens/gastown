@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/usagerecord"
 )
 
 func TestBuildToolsCounts(t *testing.T) {
@@ -42,6 +45,31 @@ func TestBuildToolsNoneIsOmitted(t *testing.T) {
 		if _, ok := activity[key]; ok {
 			t.Errorf("activity of a session with no spans has %q: %s", key, data)
 		}
+	}
+}
+
+// TestBuildToolsUnionOfOverlap: overlapping spans count as their union, not their sum.
+func TestBuildToolsUnionOfOverlap(t *testing.T) {
+	t.Parallel()
+	tools := []ToolSpan{{Start: t0, End: t0.Add(10 * time.Second)}, {Start: t0.Add(5 * time.Second), End: t0.Add(15 * time.Second)}}
+	if got := Build(factsIn("ws-a"), []SessionUsage{{ID: "s-a", Complete: true, Tools: tools}}).Activity.ToolS; got != 15 {
+		t.Errorf("tool_s = %d, want 15: the spans overlap, so their union counts once", got)
+	}
+}
+
+// TestBuildToolsLongestThree: longest_tools is the three longest spans, the earlier Start first on a tie, each with its tool, command word and open flag.
+func TestBuildToolsLongestThree(t *testing.T) {
+	t.Parallel()
+	tools := []ToolSpan{
+		{Name: "Bash", Cmd: "go", Start: t0, End: t0.Add(40 * time.Second), Open: true},
+		{Name: "Edit", Start: t0.Add(time.Minute), End: t0.Add(time.Minute + 30*time.Second)},
+		{Name: "Read", Start: t0.Add(2 * time.Minute), End: t0.Add(2*time.Minute + 30*time.Second)},
+		{Name: "Grep", Start: t0.Add(3 * time.Minute), End: t0.Add(3*time.Minute + 10*time.Second)},
+	}
+	want := []usagerecord.ToolSpanRecord{{Tool: "Bash", Cmd: "go", S: 40, Open: true}, {Tool: "Edit", S: 30}, {Tool: "Read", S: 30}}
+	got := Build(factsIn("ws-a"), []SessionUsage{{ID: "s-a", Complete: true, Tools: tools}}).Activity.LongestTools
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("longest_tools = %+v, want %+v", got, want)
 	}
 }
 
