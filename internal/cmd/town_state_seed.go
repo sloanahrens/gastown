@@ -67,9 +67,11 @@ helper Pod mounts, then compare both sides by sha256 and link target, as
 
 The stream is "gt town state export" on this host, piped into "gt town state
 import" in the pod through kubectl exec. The secret-named files are left out of
-the stream and of the listing. The host tree is only read. The claim is mounted
-in the pod at the --town path, so the pod's import and listing name the same
-path the host does.
+the stream and of the listing. The host tree is only read. --pod-town names the
+path the seed helper Pod mounts the claim at when it differs from --town, so a
+rehearsal can read a scratch root on the host; without it the pod path is --town.
+The live copy takes no --pod-town, since it reads the dispatch hold and the daemon
+container from the host's real town.
 
 --context names the kubectl context every exec runs in, and it is required: the
 shell's default context is not used, since it may name a cluster that is not
@@ -115,7 +117,8 @@ Examples:
 
 func init() {
 	townStateCmd.AddCommand(townStateSeedCmd)
-	townStateSeedCmd.Flags().String("town", "", "the town root to copy from, an absolute path the pod mounts the claim at (required)")
+	townStateSeedCmd.Flags().String("town", "", "the town root to copy from on this host, an absolute path (required); the pod mounts the claim here unless --pod-town is set")
+	townStateSeedCmd.Flags().String("pod-town", "", "the path the seed helper Pod mounts the claim at, when it is not --town (optional; --rehearsal only)")
 	townStateSeedCmd.Flags().String("namespace", "", "the namespace of the seed helper Pod (required)")
 	townStateSeedCmd.Flags().String("pod", "", "the seed helper Pod that mounts the town-state claim (required)")
 	townStateSeedCmd.Flags().String("context", "", "the kubectl context every exec runs in (required)")
@@ -143,8 +146,9 @@ type podEngine struct {
 	// context is the kubectl context each exec runs in, checked by validSeedContext
 	// before any exec.
 	context string
-	// town is the path the pod mounts the claim at. Each argv entry that is
-	// townstate.VolumeMount names it.
+	// town is the path the pod mounts the claim at: --pod-town when set, else the
+	// host root --town names. Each argv entry that is townstate.VolumeMount names
+	// it.
 	town string
 	run  kubectlRun
 	// timeout bounds one exec. Zero means migrateHelperTimeout; a test sets it
@@ -273,7 +277,16 @@ func runTownStateSeed(cmd *cobra.Command, _ []string) error {
 // seedFlags is the seed command's flag values, read once.
 type seedFlags struct {
 	town, namespace, pod, context, since, secretsPath string
-	rehearsal, allowNoRigs                            bool
+	// podTown is --pod-town: the path the seed helper Pod mounts the claim at
+	// when it is not the host root --town names. It is the seed's one pod path,
+	// the value given to podEngine.town, which every exec argv that names a town
+	// path carries. Every other path the seed builds from --town is a host path,
+	// read through readHost, statHost or the filesystem: the export and verify
+	// reads, the settings file, the churn stats, the cut-over probes and the
+	// profile's settings path. Empty means the pod mounts the claim at --town.
+	podTown     string
+	rehearsal   bool
+	allowNoRigs bool
 }
 
 // readSeedFlags reads every flag the seed command defines. A flag the command
@@ -285,6 +298,7 @@ func readSeedFlags(cmd *cobra.Command) (seedFlags, error) {
 		dst  *string
 	}{
 		{"town", &f.town},
+		{"pod-town", &f.podTown},
 		{"namespace", &f.namespace},
 		{"pod", &f.pod},
 		{"context", &f.context},
@@ -326,6 +340,9 @@ func townStateSeedEnvFromFlags(cmd *cobra.Command) (townStateSeedEnv, error) {
 	if err := validSeedTarget(f.namespace, f.pod, f.town); err != nil {
 		return townStateSeedEnv{}, err
 	}
+	if err := validSeedPodTown(f.podTown, f.rehearsal); err != nil {
+		return townStateSeedEnv{}, err
+	}
 	if err := validSeedContext(f.context); err != nil {
 		return townStateSeedEnv{}, err
 	}
@@ -347,11 +364,20 @@ func townStateSeedEnvFromFlags(cmd *cobra.Command) (townStateSeedEnv, error) {
 		patrolWritePath: config.PatrolWritePath,
 		readHost:        os.ReadFile,
 		statHost:        os.Lstat,
-		engine:          podEngine{namespace: f.namespace, pod: f.pod, claim: seedClaim, context: f.context, town: f.town, run: execKubectl},
+		engine:          podEngine{namespace: f.namespace, pod: f.pod, claim: seedClaim, context: f.context, town: seedPodTown(f), run: execKubectl},
 		probes:          productionMigrateProbes(),
 		now:             time.Now,
 		out:             cmd.OutOrStdout(),
 	}, nil
+}
+
+// seedPodTown is the path the pod's execs name: --pod-town when set, else --town,
+// which is both the host root and the pod's mount path in that case.
+func seedPodTown(f seedFlags) string {
+	if f.podTown != "" {
+		return f.podTown
+	}
+	return f.town
 }
 
 // parseSeedSince reads --since: empty keeps every file, else an RFC 3339 time.
@@ -378,7 +404,7 @@ func seedSecretExclusion(path string) (func(string) bool, error) {
 }
 
 // validSeedTarget refuses a namespace, a pod name or a town root that cannot be
-// used in a kubectl argv or as the path a pod mounts the claim at.
+// used in a kubectl argv or as a host path the seed reads.
 func validSeedTarget(namespace, pod, town string) error {
 	if !seedNamespacePattern.MatchString(namespace) {
 		return fmt.Errorf("--namespace %q is not a Kubernetes namespace name", namespace)
@@ -387,7 +413,23 @@ func validSeedTarget(namespace, pod, town string) error {
 		return fmt.Errorf("--pod %q is not a pod name", pod)
 	}
 	if !filepath.IsAbs(town) {
-		return fmt.Errorf("--town %q is not an absolute path: the pod mounts the claim at that same path", town)
+		return fmt.Errorf("--town %q is not an absolute path: the seed reads the host tree there", town)
+	}
+	return nil
+}
+
+// validSeedPodTown refuses a --pod-town that is not an absolute path, and a
+// --pod-town given without --rehearsal: the live copy reads the dispatch hold and
+// the daemon container from the host's real town, so it has no other pod path.
+func validSeedPodTown(podTown string, rehearsal bool) error {
+	if podTown == "" {
+		return nil
+	}
+	if !filepath.IsAbs(podTown) {
+		return fmt.Errorf("--pod-town %q is not an absolute path", podTown)
+	}
+	if !rehearsal {
+		return errors.New("--pod-town requires --rehearsal: the live copy reads the dispatch hold and the daemon container from the host's real town")
 	}
 	return nil
 }

@@ -974,16 +974,16 @@ func (listingEngine) CreateVolume(string) error { return errors.New("not used") 
 
 // seedFlagValues is what each flag of the seed command is given in a test.
 type seedFlagValues struct {
-	town, namespace, pod, context, since, secrets string
-	rehearsal, allowNoRigs                        bool
+	town, podTown, namespace, pod, context, since, secrets string
+	rehearsal, allowNoRigs                                 bool
 }
 
 // seedFlagCommand is a command with every flag the seed reads, each given its
 // value from v. A flag named in mistyped is defined with the other type.
 func seedFlagCommand(v seedFlagValues, mistyped string) *cobra.Command {
 	c := &cobra.Command{Use: "seed"}
-	strs := map[string]string{"town": v.town, "namespace": v.namespace, "pod": v.pod, "context": v.context, "since": v.since, "secrets-manifest": v.secrets}
-	for _, name := range []string{"town", "namespace", "pod", "context", "since", "secrets-manifest"} {
+	strs := map[string]string{"town": v.town, "pod-town": v.podTown, "namespace": v.namespace, "pod": v.pod, "context": v.context, "since": v.since, "secrets-manifest": v.secrets}
+	for _, name := range []string{"town", "pod-town", "namespace", "pod", "context", "since", "secrets-manifest"} {
 		if name == mistyped {
 			c.Flags().Bool(name, true, "")
 			continue
@@ -1004,15 +1004,17 @@ func seedFlagCommand(v seedFlagValues, mistyped string) *cobra.Command {
 }
 
 // TestTownStateSeedReadsItsFlags: a command whose flags are valid builds the
-// session they name, with --since parsed.
+// session they name, with --since parsed and --pod-town on the engine alone.
 func TestTownStateSeedReadsItsFlags(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
+	podTown := filepath.Join(t.TempDir(), "pod-town")
 	secrets := filepath.Join(t.TempDir(), "secrets.yaml")
 	writeProfileFile(t, secrets, secretsYAML)
-	env, err := townStateSeedEnvFromFlags(seedFlagCommand(seedFlagValues{
-		town: town, namespace: seedNamespace, pod: seedPod, context: seedContext, since: "2026-11-06T14:30:00Z", secrets: secrets, rehearsal: true,
-	}, ""))
+	vals := seedFlagValues{
+		town: town, podTown: podTown, namespace: seedNamespace, pod: seedPod, context: seedContext, since: "2026-11-06T14:30:00Z", secrets: secrets, rehearsal: true,
+	}
+	env, err := townStateSeedEnvFromFlags(seedFlagCommand(vals, ""))
 	if err != nil {
 		t.Fatalf("townStateSeedEnvFromFlags: %v", err)
 	}
@@ -1025,8 +1027,18 @@ func TestTownStateSeedReadsItsFlags(t *testing.T) {
 	if env.exclude == nil || env.engine == nil || env.patrolWritePath == nil {
 		t.Error("the session is missing its exclusion, engine or settings path")
 	}
-	if eng, ok := env.engine.(podEngine); !ok || eng.context != seedContext {
-		t.Errorf("engine = %#v, want the --context flag's name on the pod engine", env.engine)
+	if eng, ok := env.engine.(podEngine); !ok || eng.context != seedContext || eng.town != podTown {
+		t.Errorf("engine = %#v, want the --context flag's name and --pod-town on the pod engine", env.engine)
+	}
+
+	// Without --pod-town the pod mounts the claim at the host root, as before.
+	vals.podTown = ""
+	plain, err := townStateSeedEnvFromFlags(seedFlagCommand(vals, ""))
+	if err != nil {
+		t.Fatalf("townStateSeedEnvFromFlags without --pod-town: %v", err)
+	}
+	if eng, ok := plain.engine.(podEngine); !ok || eng.town != town {
+		t.Errorf("engine = %#v without --pod-town, want the host root %q", plain.engine, town)
 	}
 }
 
@@ -1052,6 +1064,9 @@ func TestTownStateSeedRefusesABadFlag(t *testing.T) {
 		{name: "a namespace that reads as a flag", v: with(func(v *seedFlagValues) { v.namespace = "--rm" }), want: "--namespace"},
 		{name: "a pod name with a slash", v: with(func(v *seedFlagValues) { v.pod = "a/b" }), want: "--pod"},
 		{name: "a relative town root", v: with(func(v *seedFlagValues) { v.town = "gt" }), want: "absolute path"},
+		{name: "a relative pod town", v: with(func(v *seedFlagValues) { v.podTown = "pod/gt"; v.rehearsal = true }), want: `--pod-town "pod/gt" is not an absolute path`},
+		{name: "a pod town without rehearsal", v: with(func(v *seedFlagValues) { v.podTown = filepath.Join(t.TempDir(), "pod-town") }), want: "--pod-town requires --rehearsal"},
+		{name: "a string flag pod-town of the other type", v: valid, mistyped: "pod-town", want: "reading --pod-town"},
 		{name: "a since that is not RFC 3339", v: with(func(v *seedFlagValues) { v.since = "yesterday" }), want: "RFC 3339"},
 		{name: "a secrets manifest that is missing", v: with(func(v *seedFlagValues) { v.secrets = filepath.Join(t.TempDir(), "missing.yaml") }), want: "reading the secrets manifest"},
 		{name: "a secrets manifest that does not parse", v: with(func(v *seedFlagValues) {
@@ -1137,6 +1152,42 @@ func assertExecsRan(t *testing.T, calls, must [][]string) {
 		})
 		if !found {
 			t.Errorf("no exec ran %q", want)
+		}
+	}
+}
+
+// TestTownStateSeedPodTownMapsTheExecArgv: a rehearsal whose host root differs
+// from the pod's mount path makes every exec name the pod town, and none of them
+// name the host root.
+func TestTownStateSeedPodTownMapsTheExecArgv(t *testing.T) {
+	t.Parallel()
+	town := seedTown(t)
+	podTown := filepath.Join(t.TempDir(), "pod-town")
+	s := newSeedSession(t, town)
+	s.env.rehearsal = true
+	s.env.engine = podEngine{namespace: seedNamespace, pod: seedPod, claim: seedClaim, context: seedContext, town: podTown, run: s.kube.run}
+	s.kube.town = podTown
+	if err := runTownStateSeedIn(s.env); err != nil {
+		t.Fatalf("rehearsal seed: %v\n%s", err, s.out.String())
+	}
+	assertExecsRan(t, s.kube.calls, [][]string{
+		withTown(townstate.ImportArgv, podTown),
+		withTown(townstate.ListArgv, podTown),
+		withTown(seedSettingsArgv, podTown),
+		withTown(seedProfileArgv, podTown),
+	})
+	for i, call := range s.kube.calls {
+		namesPodTown := false
+		for _, a := range call {
+			if a == town || strings.HasPrefix(a, town+"/") {
+				t.Errorf("exec %d = %q names the host root %s", i, call, town)
+			}
+			if a == podTown || strings.HasPrefix(a, podTown+"/") {
+				namesPodTown = true
+			}
+		}
+		if !namesPodTown {
+			t.Errorf("exec %d = %q names no path at the pod town %s", i, call, podTown)
 		}
 	}
 }
