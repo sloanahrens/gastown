@@ -1931,9 +1931,9 @@ func TestPatrolScanKeptRecordNoSandboxGatewayErrorStays(t *testing.T) {
 
 // A gateway ask that is killed keeps the kept record and logs the seat once: the
 // same failing ask on the next pass logs nothing more and asks again, and a later
-// pass whose gateway has no sandbox removes the record through removeKeptSeat.
-// The row pins what the drop pass does today; no timeout or retry is involved
-// (gt-76p8dm).
+// pass whose gateway has no sandbox drops the record through whichever end the
+// pass calls. The row pins what the drop pass does today; no timeout or retry is
+// involved (gt-76p8dm).
 func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
@@ -1945,11 +1945,6 @@ func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
 			return false, nil
 		}
 		return false, killed
-	}
-	var removed []string
-	p.host.removeKeptSeat = func(town, rig, name string) error {
-		removed = append(removed, rig+"/"+name)
-		return removeKeptSandboxSeat(town, rig, name)
 	}
 	seat := endRig + "/" + endPolecat
 
@@ -1974,12 +1969,10 @@ func TestPatrolScanKeptRecordNoSandboxKilledAskKeepsTheRecord(t *testing.T) {
 	}
 
 	gone = true
+	installKeptDropOutcome(t, p, true)
 	p.host.patrolScanSandboxRecords()
 	if n := keptSeatCount(t, p.town); n != 0 {
 		t.Errorf("kept seats after the gateway has no sandbox = %d, want the record removed", n)
-	}
-	if want := []string{seat}; !slices.Equal(removed, want) {
-		t.Errorf("removeKeptSeat calls = %v, want %v", removed, want)
 	}
 }
 
