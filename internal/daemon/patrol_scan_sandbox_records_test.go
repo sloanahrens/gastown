@@ -1835,6 +1835,154 @@ func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 	}
 }
 
+// A gateway-silent kept record that holds landing facts runs the seat end once,
+// with those facts, in place of removing the record (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	var landed []sandboxSeatLanding
+	p.host.d.endSandboxSeat = func(_ string, _ string, l sandboxSeatLanding) bool {
+		landed = append(landed, l)
+		corruptKeptSeat(t, p) // the record cannot be re-read after the end
+		return true
+	}
+	p.host.patrolScanSandboxRecords()
+	if len(landed) != 1 || landed[0] != keptSeatLanding() {
+		t.Fatalf("seat ends = %+v, want one with the recorded facts %+v", landed, keptSeatLanding())
+	}
+	if want := "cannot re-read it after its seat end"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
+	}
+}
+
+// An end that does not complete leaves the kept record in place: the pass runs
+// the seat end in place of removing the record, and adds no drop line of its own
+// (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxEndFalseKeepsTheRecord(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	calls := 0
+	p.host.d.endSandboxSeat = func(rig, name string, _ sandboxSeatLanding) bool {
+		calls++
+		p.host.d.logger.Printf("sandbox seat end %s/%s: kept: its gateway is silent", rig, name)
+		return false
+	}
+	p.host.patrolScanSandboxRecords()
+	if calls != 1 {
+		t.Errorf("seat ends = %d, want 1", calls)
+	}
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Errorf("kept seats = %d, want the end's keep to stand", n)
+	}
+	if got := strings.Count(logs.String(), "kept: its gateway is silent"); got != 1 {
+		t.Errorf("the end's keep line was logged %d times, want once:\n%s", got, logs.String())
+	}
+	if strings.Contains(logs.String(), "dropped: its sandbox record is gone") {
+		t.Errorf("the pass logged a drop for a record the end kept:\n%s", logs.String())
+	}
+}
+
+// An end that lets the seat go clears the kept record; the pass logs the drop
+// once, clears the seat's tally and forgets its remembered keep (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxEndClearsTheRecord(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	key := endRig + "/" + endPolecat
+	tallyKey := gatewayTallyKey(endRig, endPolecat)
+	p.host.d.gatewayTallies = map[string]gatewayTally{tallyKey: {tries: 3}}
+	p.host.d.keptDropLogged = map[string]string{key: "a keep logged before"}
+	ends := 0
+	p.host.d.endSandboxSeat = func(rig, name string, _ sandboxSeatLanding) bool {
+		ends++
+		return removeKeptSandboxSeat(p.town, rig, name) == nil
+	}
+	p.host.patrolScanSandboxRecords()
+	if ends != 1 {
+		t.Fatalf("seat ends = %d, want 1", ends)
+	}
+	want := "patrol_scan: kept record of " + key + " dropped: its sandbox record is gone and the gateway has no sandbox"
+	if got := strings.Count(logs.String(), want); got != 1 {
+		t.Errorf("the drop was logged %d times, want once:\n%s", got, logs.String())
+	}
+	if _, ok := p.host.d.gatewayTallySnapshot()[tallyKey]; ok {
+		t.Error("the seat's silent-gateway tally survived the drop")
+	}
+	if _, ok := p.host.d.keptDropLogged[key]; ok {
+		t.Error("the pass still remembers a keep for a dropped seat")
+	}
+}
+
+// The pass offers the seat's end after leaving its own seat lock: the end takes
+// that lock itself, and it is not re-entrant (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxRunsTheEndOutsideTheLock(t *testing.T) {
+	t.Parallel()
+	p, _, _ := keptNoSandboxPatrol(t, map[string]bool{})
+	held := false
+	p.host.sandboxSeatLock = func(_, _ string, fn func() error) error {
+		if held {
+			t.Error("the seat end entered the seat lock while the drop pass held it")
+			return polecat.ErrSandboxSeatLockBusy
+		}
+		held = true
+		defer func() { held = false }()
+		return fn()
+	}
+	ends := 0
+	var lockErr error
+	p.host.d.endSandboxSeat = func(rig, name string, _ sandboxSeatLanding) bool {
+		ends++
+		lockErr = p.host.sandboxSeatLock(rig, name, func() error { return nil })
+		return removeKeptSandboxSeat(p.town, rig, name) == nil
+	}
+	p.host.patrolScanSandboxRecords()
+	if ends != 1 {
+		t.Fatalf("seat ends = %d, want 1", ends)
+	}
+	if lockErr != nil {
+		t.Errorf("the end met a held seat lock (%v), want the lock free when the pass called it", lockErr)
+	}
+}
+
+// A kept record that cannot be read is logged with the seat's name and stays,
+// both when the pass reads it under the seat lock and when it re-reads it after
+// the end (gt-q6qkso).
+func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
+	t.Parallel()
+	key := endRig + "/" + endPolecat
+	tests := []struct {
+		name string
+		arm  func(p *keptSeatPatrol)
+		want string
+	}{
+		{"under the seat lock", func(p *keptSeatPatrol) {
+			p.host.sandboxSeatLock = func(_, _ string, fn func() error) error {
+				corruptKeptSeat(t, p)
+				return fn()
+			}
+		}, "patrol_scan: kept record of " + key + " kept: its kept record cannot be read"},
+		{"after the end", func(p *keptSeatPatrol) {
+			p.host.d.endSandboxSeat = func(string, string, sandboxSeatLanding) bool {
+				corruptKeptSeat(t, p)
+				return true
+			}
+		}, "patrol_scan: kept record of " + key + ": cannot re-read it after its seat end"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+			tt.arm(p)
+			p.host.patrolScanSandboxRecords()
+			if _, bad, err := KeptSandboxSeats(p.town); err != nil || len(bad) != 1 {
+				t.Errorf("kept seats: bad %v, %v; want the unreadable record left in place", bad, err)
+			}
+			if !strings.Contains(logs.String(), tt.want) {
+				t.Errorf("log lacks %q:\n%s", tt.want, logs.String())
+			}
+		})
+	}
+}
+
 // A gateway-silent kept record whose sandbox record is gone is left when the
 // seat's gateway cannot say its sandbox is gone: an error, a timeout, and a
 // gateway that still has the sandbox each keep it, and a seat whose sandbox
