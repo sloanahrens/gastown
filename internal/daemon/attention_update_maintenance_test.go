@@ -106,6 +106,23 @@ func TestCollectUpdateMaintenanceUnparseableRecordIsAnError(t *testing.T) {
 	}
 }
 
+// TestCollectUpdateMaintenanceReadFailureIsAnError: a record path that cannot
+// be read fails the collection, so the previous item stands (gt-3y4ete).
+func TestCollectUpdateMaintenanceReadFailureIsAnError(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(update.Dir(root)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(update.Dir(root), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	items, err := updateMaintenanceCollector(t, root).collect(context.Background())
+	if err == nil || len(items) != 0 {
+		t.Fatalf("collect with the update directory a file = %+v, %v; want no items and the read failure", items, err)
+	}
+}
+
 // TestCollectUpdateMaintenanceSurvivesARestart: a record one daemon value
 // writes is read by a second over the same town root (gt-3y4ete).
 func TestCollectUpdateMaintenanceSurvivesARestart(t *testing.T) {

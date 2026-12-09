@@ -1037,15 +1037,26 @@ func (s *attentionSources) collectGateRunLog(context.Context) ([]attention.Item,
 const updateMaintenanceItemMaxAge = 24 * time.Hour
 
 // collectUpdateMaintenance raises the item for the maintenance outcome the
-// pre-roll step recorded in roll-maintenance.json, rather than from daemon
-// memory, so the daemon the roll started still raises it after a restart. A
-// missing record is nothing to raise; an unreadable or unparseable one returns
-// the error so the queue keeps its previous item instead of reading it as
-// nothing wrong. A sources value without a daemon raises nothing (gt-b3dag7,
+// pre-roll step recorded, and nothing when the outcome is done or none ran.
+// The outcome this daemon ran is read from memory first, so a failed record
+// write still raises it and a stale record on disk is never raised in its
+// place. A daemon holding no such outcome (the daemon the roll started) reads
+// roll-maintenance.json instead: a missing record is nothing to raise, an
+// unreadable or unparseable one returns the error so the queue keeps its
+// previous item instead of reading it as nothing wrong, and a record older
+// than updateMaintenanceItemMaxAge raises nothing, so one deferral does not
+// stand forever. A sources value without a daemon raises nothing (gt-b3dag7,
 // gt-3y4ete).
 func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
+	}
+	if out, kept := s.d.lastRollMaintenance(); kept {
+		item, ok := attention.UpdateMaintenanceItem(out.Outcome)
+		if !ok {
+			return nil, nil
+		}
+		return []attention.Item{item}, nil
 	}
 	path := filepath.Join(update.Dir(s.d.config.TownRoot), rollMaintenanceFile)
 	data, err := os.ReadFile(path)

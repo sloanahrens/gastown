@@ -27,12 +27,16 @@ type rollMaintenanceRecord struct {
 }
 
 // maintenanceBeforeRoll runs the maintenance due before the pod's roll, inside bound,
-// logs the outcome, records it for the attention item (gt-b3dag7), and lets the roll
-// launch on every outcome. ctx is the daemon's, which New sets before Run starts.
+// logs the outcome, records it for the attention item (gt-b3dag7), keeps it in memory
+// until this daemon exits so a failed record write still raises the item, and lets the
+// roll launch on every outcome. ctx is the daemon's, which New sets before Run starts.
 func (d *Daemon) maintenanceBeforeRoll(ctx context.Context, bound time.Duration) update.MaintenanceOutcome {
 	out := update.MaintenanceBeforeRoll(ctx, &rollMaintenance{d: d}, bound)
 	d.logger.Printf("update: maintenance before the roll: %s", out.Outcome)
 	d.writeRollMaintenance(out)
+	d.rollMaintMu.Lock()
+	d.rollMaint, d.rollMaintSet = out, true
+	d.rollMaintMu.Unlock()
 	return out
 }
 
@@ -45,6 +49,13 @@ func (d *Daemon) writeRollMaintenance(out update.MaintenanceOutcome) {
 	if err := atomicfile.EnsureDirAndWriteJSONWithPerm(filepath.Join(update.Dir(d.config.TownRoot), rollMaintenanceFile), rec, 0o600); err != nil {
 		d.logger.Printf("update: maintenance outcome not recorded: %v", err)
 	}
+}
+
+// lastRollMaintenance returns the outcome the pre-roll step last kept, and whether one has run.
+func (d *Daemon) lastRollMaintenance() (update.MaintenanceOutcome, bool) {
+	d.rollMaintMu.Lock()
+	defer d.rollMaintMu.Unlock()
+	return d.rollMaint, d.rollMaintSet
 }
 
 // rollMaintenance is update.MaintenanceSeams over the daemon's reconciler: live while
