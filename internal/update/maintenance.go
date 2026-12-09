@@ -36,10 +36,6 @@ type requestPair struct {
 	kind    string
 }
 
-func maintenancePair() requestPair {
-	return requestPair{request: RequestFileName, result: ResultFileName, kind: "maintenance"}
-}
-
 func archivePair() requestPair {
 	return requestPair{request: ArchiveRequestFileName, result: ArchiveResultFileName, kind: "archive"}
 }
@@ -83,20 +79,9 @@ type MaintFiles interface {
 	Remove(path string) error
 }
 
-// MaintenanceRequest is one run's handle on the request and result files in
-// the update directory.
-type MaintenanceRequest struct {
-	// Dir is the .runtime/update directory.
-	Dir string
-	// Files is the file system both files are read and written through.
-	Files MaintFiles
-	// Clock stamps the request and measures the wait.
-	Clock Clock
-}
-
 // ArchiveRequest is the archive-now command's handle on the archive request and
-// result files: the same exclusive-create and wait protocol as
-// MaintenanceRequest, over the archive pair (gt-xr2byt).
+// result files: an exclusive-create and wait protocol over the archive pair
+// (gt-xr2byt).
 type ArchiveRequest struct {
 	// Dir is the .runtime/update directory.
 	Dir string
@@ -106,19 +91,13 @@ type ArchiveRequest struct {
 	Clock Clock
 }
 
-// Request asks the daemon for a maintenance cycle for runID.
+// Request asks the daemon for the history archive pass for runID.
 //
 // A request file already holding runID makes the call a no-op; one holding
 // another run id is an error, because that job is still waiting for it. Only
 // once this call owns the request does it clear a result file left by an
 // earlier run, so a result another job is still waiting to read is never
 // destroyed.
-func (m *MaintenanceRequest) Request(runID string) error {
-	return requestCycle(m.Dir, maintenancePair(), m.Files, m.Clock, runID)
-}
-
-// Request asks the daemon for the history archive pass for runID, with the
-// same rules as MaintenanceRequest.Request.
 func (a *ArchiveRequest) Request(runID string) error {
 	return requestCycle(a.Dir, archivePair(), a.Files, a.Clock, runID)
 }
@@ -179,21 +158,9 @@ func settleExistingRequest(files MaintFiles, p requestPair, path, runID string) 
 // no result at all, is reported as Outcome "failed" rather than passed on. At
 // timeout the result is Outcome "deferred" with the request left in place for
 // the daemon's next tick. A canceled context returns its error.
-func (m *MaintenanceRequest) Wait(ctx context.Context, sleep func(context.Context, time.Duration) error, runID string, timeout, poll time.Duration) (MaintenanceResult, error) {
-	return waitForCycle(ctx, m.Dir, maintenancePair(), m.Files, m.Clock, sleep, runID, timeout, poll)
-}
-
-// Wait polls the archive request file exactly as MaintenanceRequest.Wait polls
-// the maintenance one and returns the daemon's answer.
 func (a *ArchiveRequest) Wait(ctx context.Context, sleep func(context.Context, time.Duration) error, runID string, timeout, poll time.Duration) (MaintenanceResult, error) {
 	return waitForCycle(ctx, a.Dir, archivePair(), a.Files, a.Clock, sleep, runID, timeout, poll)
 }
-
-// requestPath is the maintenance request file inside Dir.
-func (m *MaintenanceRequest) requestPath() string { return maintenancePair().requestPath(m.Dir) }
-
-// resultPath is the maintenance result file inside Dir.
-func (m *MaintenanceRequest) resultPath() string { return maintenancePair().resultPath(m.Dir) }
 
 // waitForCycle is Wait over one file pair.
 func waitForCycle(ctx context.Context, dir string, p requestPair, files MaintFiles, clock Clock, sleep func(context.Context, time.Duration) error, runID string, timeout, poll time.Duration) (MaintenanceResult, error) {

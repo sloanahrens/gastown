@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -48,14 +51,47 @@ func clusterDriftItems(res clusterDriftResult, err error) []attention.Item {
 		return []attention.Item{clusterDriftUnreadableItem(
 			"the compare's answer has a line that names no object, so no difference can be read")}
 	}
+	severity := attention.SeverityMedium
+	if clusterDriftTouchesRBAC(names) {
+		severity = attention.SeverityHigh
+	}
 	return []attention.Item{{
-		Key:  attention.RuleClusterDrift,
+		Key:  clusterDriftKey(names),
 		Kind: attention.KindClusterDrift,
 		// attention's severities are low, medium and high; medium is the warn
-		// loudness the cluster.drift rule asks for (gt-y705n1).
-		Severity: attention.SeverityMedium,
+		// loudness the cluster.drift rule asks for, and an RBAC object's
+		// difference raises the item to high (gt-y705n1, gt-wtp48d).
+		Severity: severity,
 		Summary:  clusterDriftSummary(names),
 	}}
+}
+
+// clusterDriftTouchesRBAC reports whether any differing object is a Role,
+// RoleBinding, ClusterRole or ClusterRoleBinding, whose difference changes who
+// may do what, so the drift item reads high (gt-wtp48d). It reads the full name
+// list, before the summary's cap, so an object past the tenth name still raises
+// the severity.
+func clusterDriftTouchesRBAC(names []string) bool {
+	for _, name := range names {
+		for _, prefix := range [...]string{"role/", "rolebinding/", "clusterrole/", "clusterrolebinding/"} {
+			if strings.HasPrefix(name, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// clusterDriftKey is the drift item's key: the rule id and the set of differing
+// objects, so a set that grows raises a new item and an ack covers only the set
+// it was given for (gt-tb8q7o). The names are sorted and hashed, each followed
+// by a newline, so line order does not change the key; clusterDriftObjectNames
+// folds repeated lines. The hash takes the full list, before the summary cap.
+func clusterDriftKey(names []string) string {
+	sorted := append([]string(nil), names...)
+	sort.Strings(sorted)
+	sum := sha256.Sum256([]byte(strings.Join(sorted, "\n") + "\n"))
+	return attention.RuleClusterDrift + ":" + hex.EncodeToString(sum[:6])
 }
 
 // clusterDriftErrorReason is the unreadable item's reason: the sentinel's words

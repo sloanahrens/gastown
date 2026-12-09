@@ -824,6 +824,34 @@ func runEscalateClose(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
+// escalationCloseWarning answers the one line `gt escalate close` prints when
+// the escalation's related bead still has an unresolved blocking dependency,
+// and "" when there is no such bead, no such blocker, or the bead cannot be read.
+func escalationCloseWarning(escalation *beads.Issue, show func(id string) (*beads.Issue, error)) string {
+	related := beads.ParseEscalationFields(escalation.Description).RelatedBead
+	if related == "" {
+		return ""
+	}
+	bead, err := show(related)
+	if err != nil || bead == nil {
+		return ""
+	}
+	blockers := beads.UnresolvedBlockerIDs(bead.Dependencies)
+	if len(blockers) == 0 {
+		return ""
+	}
+	blocker := slices.Min(blockers)
+	status := "status unread"
+	for _, dep := range bead.Dependencies {
+		if beads.ExtractIssueID(dep.ID) == blocker && strings.TrimSpace(dep.Status) != "" {
+			status = strings.TrimSpace(dep.Status)
+			break
+		}
+	}
+	return fmt.Sprintf("warning: %s still depends on unresolved %s (%s): the patrol will defer %s and release the seat; close this escalation after %s lands",
+		related, blocker, status, related, blocker)
+}
+
 // closeEscalationDeliveryBeads closes the open mail-delivery beads routed for
 // an escalation (identified by thread:<escalationID>), so they don't linger
 // as phantom open escalations in `bd ready`. Returns the number closed.

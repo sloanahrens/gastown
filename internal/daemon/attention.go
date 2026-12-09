@@ -1039,17 +1039,23 @@ func (s *attentionSources) collectGateRunLog(context.Context) ([]attention.Item,
 // stand forever (gt-3y4ete).
 const updateMaintenanceItemMaxAge = 24 * time.Hour
 
+// updateMaintenanceFutureSlack is how far ahead of the daemon's clock a record
+// may be stamped and still count as now: a stamp past it is a clock step
+// backwards or a hand edit, and its age would be negative (gt-6gsggy).
+const updateMaintenanceFutureSlack = time.Minute
+
 // collectUpdateMaintenance raises the item for the maintenance outcome the
 // pre-roll step recorded, and nothing when the outcome is done or none ran.
 // The outcome this daemon ran is read from memory first, so a failed record
 // write still raises it and a stale record on disk is never raised in its
 // place. A daemon holding no such outcome (the daemon the roll started) reads
-// roll-maintenance.json instead: a missing record is nothing to raise, an
-// unreadable or unparseable one returns the error so the queue keeps its
-// previous item instead of reading it as nothing wrong, and a record older
+// roll-maintenance.json instead: a missing record is nothing to raise; an
+// unreadable, unparseable or future-stamped one returns an error and no item,
+// the future-stamped one naming the file and the stamp when it is more than
+// updateMaintenanceFutureSlack ahead of the daemon's clock; and a record older
 // than updateMaintenanceItemMaxAge raises nothing, so one deferral does not
 // stand forever. A sources value without a daemon raises nothing (gt-b3dag7,
-// gt-3y4ete).
+// gt-3y4ete, gt-6gsggy).
 func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attention.Item, error) {
 	if s.d == nil {
 		return nil, nil
@@ -1073,10 +1079,14 @@ func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attentio
 	if err := json.Unmarshal(data, &rec); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", rollMaintenanceFile, err)
 	}
+	now := s.d.clk().Now()
+	if rec.At.Sub(now) > updateMaintenanceFutureSlack {
+		return nil, fmt.Errorf("%s is stamped in the future: %s", rollMaintenanceFile, rec.At.Format(time.RFC3339))
+	}
 	if rec.Outcome == "" || rec.Outcome == update.MaintenanceDone {
 		return nil, nil
 	}
-	if s.d.clk().Now().Sub(rec.At) > updateMaintenanceItemMaxAge {
+	if now.Sub(rec.At) > updateMaintenanceItemMaxAge {
 		return nil, nil
 	}
 	item, ok := attention.UpdateMaintenanceItem(rec.Outcome)

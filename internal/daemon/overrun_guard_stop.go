@@ -899,6 +899,16 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	s.removeSandbox = func(seat overrunSeat) error {
 		return d.overrunRemoveSandbox(seat, session.SandboxPusher, session.SandboxDeleter)
 	}
+	// The stopped run is recorded from its sandbox's transcript copy, with
+	// Complete false: it never finished. No lister is wired, since a stopped
+	// run is never read from the host's project directories.
+	s.writeUsage = func(seat overrunSeat) error {
+		h := &patrolScanHost{d: d, seatUsage: seatUsageHook{store: d.usageRecords()}}
+		start, startErr := h.seatStartedAt(seat.Rig, seat.Polecat, time.Time{})
+		_, _, err := h.writeSeatUsage(seat.Rig, seat.Polecat,
+			sandboxSeatLanding{BeadID: seat.Bead}, start, startErr, true)
+		return err
+	}
 	s.unsavedWork = d.overrunUnsavedWorkLocation
 	s.submittedNow = d.overrunSubmittedNow
 	s.checkpoint = func(seat overrunSeat) error {

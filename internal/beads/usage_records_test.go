@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -151,7 +152,7 @@ func assertUsageRecord(t *testing.T, want, got usagerecord.Record) {
 	if got.Subagents != want.Subagents {
 		t.Errorf("Subagents = %+v, want %+v", got.Subagents, want.Subagents)
 	}
-	if got.Activity != want.Activity {
+	if !reflect.DeepEqual(got.Activity, want.Activity) {
 		t.Errorf("Activity = %+v, want %+v", got.Activity, want.Activity)
 	}
 }

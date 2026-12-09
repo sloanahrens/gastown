@@ -27,8 +27,8 @@ func TestClusterDriftItemsNamesEachObjectOnce(t *testing.T) {
 		t.Fatalf("clusterDriftItems returned %d items, want 1: %+v", len(items), items)
 	}
 	it := items[0]
-	if it.Key != attention.RuleClusterDrift {
-		t.Errorf("item key = %q, want %q", it.Key, attention.RuleClusterDrift)
+	if !clusterDriftKeyIs(it.Key, attention.RuleClusterDrift) {
+		t.Errorf("item key = %q, want %q or that key carrying the differing object set", it.Key, attention.RuleClusterDrift)
 	}
 	if it.Kind != attention.KindClusterDrift {
 		t.Errorf("item kind = %q, want %q", it.Kind, attention.KindClusterDrift)
@@ -190,6 +190,100 @@ func TestClusterDriftItemsNothing(t *testing.T) {
 		if items := clusterDriftItems(res, nil); len(items) != 0 {
 			t.Errorf("clusterDriftItems(%+v, nil) = %+v, want no items", res, items)
 		}
+	}
+}
+
+// TestClusterDriftItemsKeyCarriesTheObjectSet: the drift item's key carries the
+// set of differing objects, so a set that grows raises a new item, the same set
+// in any order or in more lines keeps the key, an ack covers only the set it was
+// given for, and a name past the summary's ten changes the key.
+func TestClusterDriftItemsKeyCarriesTheObjectSet(t *testing.T) {
+	t.Parallel()
+	const up, policy = "role/gt-update", "clusterrole/deployer-policy"
+	line := func(name string) string { return name + ": spec.rules fingerprint a1b2 != c3d4" }
+	item := func(t *testing.T, lines ...string) attention.Item {
+		t.Helper()
+		items := clusterDriftItems(clusterDriftResult{Differing: lines}, nil)
+		if len(items) != 1 {
+			t.Fatalf("clusterDriftItems(%q) returned %d items, want 1", lines, len(items))
+		}
+		return items[0]
+	}
+	first := item(t, line(up)).Key
+	second := item(t, line(up), line(policy)).Key
+	if first == second || !strings.HasPrefix(first, attention.RuleClusterDrift+":") || !strings.HasPrefix(second, attention.RuleClusterDrift+":") {
+		t.Errorf("keys %q and %q, want two different keys each starting with %q", first, second, attention.RuleClusterDrift+":")
+	}
+	for _, lines := range [][]string{
+		{line(policy), line(up)},
+		{line(up), line(policy), up + ": spec.verbs fingerprint a1b2 != e5f6"},
+	} {
+		if got := item(t, lines...).Key; got != second {
+			t.Errorf("key for %q = %q, want %q", lines, got, second)
+		}
+	}
+	acked := attention.Acks{Acks: []attention.Ack{{Key: first}}}
+	if !attention.AckedKey(acked, first) || attention.AckedKey(acked, second) || attention.AckedKey(attention.Acks{Acks: []attention.Ack{{Key: second}}}, first) {
+		t.Errorf("acks of %q and %q, want each ack to cover exactly its own set", first, second)
+	}
+	if got := item(t, line(up)).Key; got != first || !attention.AckedKey(acked, got) {
+		t.Errorf("key for the first set again = %q, want %q, which the first ack covers", got, first)
+	}
+	var base []string
+	for i := 0; i < 10; i++ {
+		base = append(base, line(fmt.Sprintf("deployment/object-%02d", i)))
+	}
+	itA := item(t, append(append([]string(nil), base...), line("role/extra-a"))...)
+	itB := item(t, append(append([]string(nil), base...), line("role/extra-b"))...)
+	if itA.Summary != itB.Summary {
+		t.Errorf("summaries %q and %q differ, want the eleventh name past the cap hidden from both", itA.Summary, itB.Summary)
+	}
+	if itA.Key == itB.Key {
+		t.Errorf("keys %q and %q are equal, want a name past the cap to change the key", itA.Key, itB.Key)
+	}
+	unreadable := clusterDriftItems(clusterDriftResult{}, errors.New("kubectl get: forbidden"))
+	if len(unreadable) != 1 || unreadable[0].Key != attention.RuleClusterDriftUnreadable {
+		t.Errorf("unreadable items = %+v, want one with key %q", unreadable, attention.RuleClusterDriftUnreadable)
+	}
+}
+
+// TestClusterDriftItemsRBACReadsHigh: a drift item whose set holds a Role,
+// RoleBinding, ClusterRole or ClusterRoleBinding reads high, even past the
+// summary's ten names; a set with none, a kind-like name and the unreadable
+// item stay medium (gt-wtp48d).
+func TestClusterDriftItemsRBACReadsHigh(t *testing.T) {
+	t.Parallel()
+	line := func(name string) string { return name + ": spec.rules fingerprint a1b2 != c3d4" }
+	capped := make([]string, 0, 11)
+	for i := 0; i < 10; i++ {
+		capped = append(capped, line(fmt.Sprintf("deployment/object-%02d", i)))
+	}
+	capped = append(capped, line("role/extra"))
+	for _, tc := range []struct {
+		lines []string
+		want  attention.Severity
+	}{
+		{[]string{line("role/gt-update")}, attention.SeverityHigh},
+		{[]string{line("clusterrole/deployer-policy")}, attention.SeverityHigh},
+		{[]string{line("rolebinding/x")}, attention.SeverityHigh},
+		{[]string{line("clusterrolebinding/y")}, attention.SeverityHigh},
+		{[]string{line("deployment/gt-daemon"), line("role/gt-update")}, attention.SeverityHigh},
+		{[]string{line("deployment/gt-daemon")}, attention.SeverityMedium},
+		{[]string{line("serviceaccount/gt-daemon")}, attention.SeverityMedium},
+		{[]string{line("rolefoo/x")}, attention.SeverityMedium},
+		{[]string{line("clusterroles/x")}, attention.SeverityMedium},
+		{capped, attention.SeverityHigh},
+	} {
+		items := clusterDriftItems(clusterDriftResult{Differing: tc.lines}, nil)
+		if len(items) != 1 || items[0].Severity != tc.want {
+			t.Fatalf("clusterDriftItems(%q) = %+v, want one item at %q", tc.lines, items, tc.want)
+		}
+	}
+	if items := clusterDriftItems(clusterDriftResult{Differing: capped}, nil); len(items) != 1 || strings.Contains(items[0].Summary, "role/extra") {
+		t.Errorf("capped items = %+v, want one whose summary hides the eleventh name", items)
+	}
+	if items := clusterDriftItems(clusterDriftResult{}, errors.New("kubectl get: forbidden")); len(items) != 1 || items[0].Severity != attention.SeverityMedium {
+		t.Errorf("unreadable items = %+v, want one at %q", items, attention.SeverityMedium)
 	}
 }
 

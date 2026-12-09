@@ -1042,6 +1042,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// A rig the depth-2 switch lists gates a candidate ahead of its turn; one it
 	// does not keeps the Lander and Worker built above (gt-cy4tbe).
 	d.wireGateAhead(rigName, cfg, lander, w)
+	// A rig the pin copy switch lists gets the Lander's PinCopy set; one it does
+	// not keeps the Lander as built above (dv-2t4cs).
+	d.wirePinCopy(rigName, cfg, lander)
 	return w, nil
 }
 

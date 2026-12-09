@@ -6,14 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"path"
+	"regexp"
+	"strings"
 	"time"
 )
 
-// toolEvent is a tool_use ("use", with Name) or tool_result ("result", ID is its tool_use_id) block.
-// TS is the line's timestamp, unparsed; Line is 1-based. Inputs and result content are never kept.
+// toolEvent is a tool_use ("use", with Name and, for Bash, a cleaned Cmd) or tool_result ("result",
+// ID is its tool_use_id) block. TS is the line's timestamp, unparsed; Line is 1-based.
 type toolEvent struct {
-	Kind, ID, Name, TS string
-	Line               int
+	Kind, ID, Name, TS, Cmd string
+	Line                    int
 }
 
 // readToolEvents returns the tool events in r, in line order. A line that is not a JSON object counts
@@ -65,6 +68,11 @@ func lineToolEvents(o map[string]json.RawMessage, line int) []toolEvent {
 		if ev.Kind == "use" {
 			ev.ID, _ = stringValue(b, "id")
 			ev.Name, _ = stringValue(b, "name")
+			if ev.Name == "Bash" {
+				in, _ := objectField(b, "input")
+				cmd, _ := stringValue(in, "command")
+				ev.Cmd = commandWord(cmd)
+			}
 		} else {
 			ev.ID, _ = stringValue(b, "tool_use_id")
 		}
@@ -78,6 +86,7 @@ func lineToolEvents(o map[string]json.RawMessage, line int) []toolEvent {
 // read from a tool event, a lower bound on the call's length.
 type ToolSpan struct {
 	Name       string
+	Cmd        string // first word of a Bash call's command, cleaned; empty for another tool
 	Start, End time.Time
 	Open       bool
 }
@@ -87,7 +96,8 @@ type ToolSpan struct {
 // timestamp, or at its start when no event was read after it. A result with no use, and an event
 // whose id is empty, make no span; a closed span whose two timestamps do not both parse is not
 // made, and a tool_use or tool_result line whose timestamp does not parse counts once in bad, as
-// do lines readToolEvents cannot decode.
+// do lines readToolEvents cannot decode. A Bash span's Cmd is its command's first word, cleaned by
+// commandWord; an empty or non-string command reads "other", and any other tool's is empty.
 func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
 	evs, bad, err := readToolEvents(r)
 	if err != nil {
@@ -127,12 +137,33 @@ func ReadToolSpans(r io.Reader) ([]ToolSpan, int, error) {
 			if last.After(start) {
 				end = last
 			}
-			spans = append(spans, ToolSpan{Name: ev.Name, Start: start, End: end, Open: true})
+			spans = append(spans, ToolSpan{Name: ev.Name, Cmd: ev.Cmd, Start: start, End: end, Open: true})
 			continue
 		}
 		if end, eerr := ParseTS(endTS); eerr == nil {
-			spans = append(spans, ToolSpan{Name: ev.Name, Start: start, End: end})
+			spans = append(spans, ToolSpan{Name: ev.Name, Cmd: ev.Cmd, Start: start, End: end})
 		}
 	}
 	return spans, bad, nil
+}
+
+var (
+	wordRE   = regexp.MustCompile(`^[A-Za-z0-9._+-]{1,32}$`)
+	assignRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+)
+
+// commandWord returns the first word of a shell command, cleaned: leading NAME=value words are
+// skipped and a path is cut to its base name; a word outside [A-Za-z0-9._+-]{1,32}, an empty
+// command, and a command with no word read "other". No argument is kept.
+func commandWord(command string) string {
+	for _, w := range strings.Fields(command) {
+		if assignRE.MatchString(w) {
+			continue
+		}
+		if b := path.Base(w); wordRE.MatchString(b) {
+			return b
+		}
+		return "other"
+	}
+	return "other"
 }

@@ -31,6 +31,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/runtime"
 	"github.com/steveyegge/gastown/internal/seatfacts"
@@ -530,14 +531,15 @@ func (m *Manager) lockPool() (*flock.Flock, error) {
 }
 
 // withWorktreeAddLock runs fn while holding the rig's worktree-add lock, which
-// serializes the worktree adds that write branch.<name>.remote and .merge into
-// the shared bare repo's config: git takes that file's lock without waiting, so
-// a sibling spawn's add fails on it (gt-nzmn4i). The lock is blocking, with no
-// timeout of its own, as lockPool has none. It is released in a defer, so a
-// panicking fn cannot leave it held, and a failing unlock is returned, joined
-// with fn's error when both fail. Only the add and the upstream pin run inside
-// fn: the origin fetch before it stays outside, because a network call can run
-// long and holding the lock would queue every spawn behind it.
+// serializes the writes to the shared bare repo's config: the worktree adds
+// that write branch.<name>.remote and .merge, the upstream pins, and the beads
+// config setupSharedBeads writes. git takes that file's lock without waiting,
+// so a sibling spawn's write fails on it (gt-nzmn4i). The lock is blocking,
+// with no timeout of its own, as lockPool has none. It is released in a defer,
+// so a panicking fn cannot leave it held, and a failing unlock is returned,
+// joined with fn's error when both fail. Only those config writers run inside
+// fn: the origin fetch before an add stays outside, because a network call can
+// run long and holding the lock would queue every spawn behind it.
 func (m *Manager) withWorktreeAddLock(fn func() error) error {
 	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add", "lock")
 	take := func() (func() error, error) {
@@ -2311,12 +2313,23 @@ func (m *Manager) RepairWorktreeWithOptions(name string, force bool, opts AddOpt
 
 		// Create fresh worktree to a temporary path first, so we can roll back if it fails.
 		// This prevents destroying the old worktree before the new one is confirmed working.
-		if err := repoGit.WorktreeAddFromRef(tmpClonePath, branchName, startPoint); err != nil {
+		// The add writes branch.<name>.remote/.merge into the shared bare repo's
+		// config, so it runs under the rig's worktree-add lock like the create
+		// paths; a lock it cannot take fails the repair before the add runs.
+		if err := m.withWorktreeAddLock(func() error {
+			return repoGit.WorktreeAddFromRef(tmpClonePath, branchName, startPoint)
+		}); err != nil {
 			return nil, fmt.Errorf("creating fresh worktree from %s: %w", startPoint, err)
 		}
 	}
 
-	pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+	// The pin writes the same shared config, so it takes the lock too; a lock
+	// it cannot take fails the repair, leaving the old worktree in place.
+	if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
+		_ = repoGit.WorktreeRemove(tmpClonePath, true)
+		_ = os.RemoveAll(tmpClonePath)
+		return nil, err
+	}
 
 	// New worktree created successfully — now safe to remove old worktree and reset bead.
 	// Kill the existing session first: its cwd is about to disappear, and leaving
@@ -2841,12 +2854,78 @@ func (m *Manager) releaseHolder(holderPath, branch, bead string) error {
 			return err
 		}
 	} else if decision := m.reuseDecisionForPolecat(name, current.State); !decision.Reusable {
-		return fmt.Errorf("polecat %s is not reusable: %s", name, decision.Reason)
+		// A holder on an attempt the landing worker already rejected, with
+		// origin moved past it, holds no unique work: preserve that head on the
+		// preserve ref nuke uses, then let the reuse gate judge again (gt-sr7oyz).
+		if decision.Reason == "git-unpushed" {
+			if err := m.preserveSupersededHead(holderPath, branch, bead); err != nil {
+				return fmt.Errorf("polecat %s is not reusable: %s; preserving its head failed: %w", name, decision.Reason, err)
+			}
+			decision = m.reuseDecisionForPolecat(name, current.State)
+		}
+		if !decision.Reusable {
+			return fmt.Errorf("polecat %s is not reusable: %s", name, decision.Reason)
+		}
 	}
 	if err := m.gits.Open(holderPath).CheckoutDetachForce("HEAD"); err != nil {
 		return fmt.Errorf("detaching polecat %s: %w", name, err)
 	}
 	return nil
+}
+
+// preserveSupersededHead pushes the holder's HEAD to the preserve ref nuke
+// uses when bead records that head as a rejected attempt origin has since
+// moved past. It returns nil without pushing when the head is not one, so the
+// caller keeps refusing exactly as before. Every read failure, a refused push
+// and a read-back that is not the pushed head return their error.
+func (m *Manager) preserveSupersededHead(holderPath, branch, bead string) error {
+	g := m.gits.Open(holderPath)
+	head, err := g.Rev("HEAD")
+	if err != nil {
+		return fmt.Errorf("reading the holder's HEAD: %w", err)
+	}
+	head = strings.TrimSpace(head)
+	issue, err := m.beads.Show(bead)
+	if err != nil {
+		return fmt.Errorf("reading bead %s: %w", bead, err)
+	}
+	if issue == nil {
+		return fmt.Errorf("reading bead %s: no such bead", bead)
+	}
+	originTip, err := remoteRefHash(g, "origin", "refs/heads/"+branch)
+	if err != nil {
+		return err
+	}
+	if _, ok := supersededRejectedHead(head, originTip, issue.Notes); !ok {
+		return nil
+	}
+	ref := git.PreserveRefName(branch, head)
+	if err := g.Push("origin", head+":"+ref, false); err != nil {
+		return fmt.Errorf("pushing %s to %s: %w", head, ref, err)
+	}
+	got, err := remoteRefHash(g, "origin", "refs/heads/"+ref)
+	if err != nil {
+		return err
+	}
+	if got != head {
+		return fmt.Errorf("pushing %s to %s: origin holds %q there", head, ref, got)
+	}
+	return nil
+}
+
+// remoteRefHash is the hash of ref on remote, or "" when remote has no such
+// ref. A failed listing is an error, never an absent ref.
+func remoteRefHash(g gitRepo, remote, ref string) (string, error) {
+	refs, err := g.ListRemoteRefsWithHashes(remote, ref)
+	if err != nil {
+		return "", fmt.Errorf("listing %s on %s: %w", ref, remote, err)
+	}
+	for _, r := range refs {
+		if r.Name == ref {
+			return r.Hash, nil
+		}
+	}
+	return "", nil
 }
 
 // stalledHolderReleasable says whether a stalled polecat's checkout of branch
@@ -4332,15 +4411,26 @@ func (m *Manager) setupSharedBeads(clonePath string) error {
 	}
 
 	// Propagate beads git config to the worktree so bd commands in polecat
-	// sessions don't warn about missing role/prefix.
+	// sessions don't warn about missing role/prefix. The worktree's config is
+	// the bare repo's shared config file, the one a sibling spawn's add writes,
+	// so these writes run under the rig's worktree-add lock. A failed write is
+	// returned, naming the key, rather than dropped: the polecat would start
+	// without it and bd would warn later (gt-sgy3g2).
 	g := m.gits.Open(clonePath)
 	prefix := beads.GetPrefixForRig(townRoot, m.rig.Name)
-	if prefix != "" {
-		_ = g.ConfigSet("beads.issue-prefix", prefix)
-	}
-	_ = g.ConfigSet("beads.role", "contributor")
-
-	return nil
+	return m.withWorktreeAddLock(func() error {
+		var prefixErr error
+		if prefix != "" {
+			if err := g.ConfigSet("beads.issue-prefix", prefix); err != nil {
+				prefixErr = fmt.Errorf("setting beads.issue-prefix: %w", err)
+			}
+		}
+		var roleErr error
+		if err := g.ConfigSet("beads.role", "contributor"); err != nil {
+			roleErr = fmt.Errorf("setting beads.role: %w", err)
+		}
+		return errors.Join(prefixErr, roleErr)
+	})
 }
 
 func (m *Manager) resolveSetupCommand(worktreePath string) string { //nolint:unparam // worktreePath kept for the repo-committed settings lookup the tests exercise
@@ -4711,4 +4801,20 @@ func assessStaleness(info *StalenessInfo, threshold int) (bool, string) {
 	// No session but has agent bead without special state = clean up
 	// (The session is the source of truth for liveness)
 	return true, "no active session"
+}
+
+// supersededRejectedHead reports whether head is a rejected attempt origin has
+// moved past: a MERGE REJECTION block names it and originTip is not head.
+// attempt is the first such block's attempt; an empty head is not superseded.
+func supersededRejectedHead(head, originTip, notes string) (attempt int, ok bool) {
+	head = strings.TrimSpace(head)
+	if head == "" || head == strings.TrimSpace(originTip) {
+		return 0, false
+	}
+	for _, rej := range land.Rejections(notes) {
+		if strings.TrimSpace(rej.Head) == head {
+			return rej.Attempt, true
+		}
+	}
+	return 0, false
 }

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/reconcile"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -59,9 +61,10 @@ func recordCatchUpGC(t *testing.T, d *Daemon, db string, at time.Time) {
 }
 
 // requestTickAndCycle runs one poll tick and then the gc cycle it dispatched,
-// if any, so a test's assertions never depend on how fast the dispatch seam
-// runs it. A test asserting that no cycle was dispatched uses
-// runScheduledMaintenance directly with the inline fake.
+// if any. Production dispatches a cycle off the heartbeat loop; holding it
+// here and running it after the tick returns means a test's assertions never
+// depend on how fast the dispatch seam runs it. A test asserting that no cycle
+// was dispatched uses runScheduledMaintenance directly with the inline fake.
 func requestTickAndCycle(t *testing.T, d *Daemon) {
 	t.Helper()
 	var cycle func()
@@ -77,51 +80,47 @@ func requestTickAndCycle(t *testing.T, d *Daemon) {
 // requestTickSeq gives every request a test files a fresh run id.
 var requestTickSeq atomic.Int64
 
-// requestedTick runs one scheduled_maintenance tick and then starts the cycle a
-// due duty would start. A request is answered retired instead of running the
-// cycle, so a test that asserts a cycle's work starts it here, reusing the
-// tick's one external-server answer and one database list so a tick still
-// probes and lists once.
-func requestedTick(t *testing.T, d *Daemon) {
+// standbyRequestTick runs one scheduled_maintenance tick with a fresh request
+// file. The cycle itself is tested through dueCycleTick; the standby tests use
+// this to drive the tick that answers the request.
+func standbyRequestTick(t *testing.T, d *Daemon) {
 	t.Helper()
 	now := d.maintenance().now()
 	writeRequestFile(t, d, fmt.Sprintf("run-test-%d", requestTickSeq.Add(1)), now)
-
-	var external bool
-	prevExternal := d.maint.gcExternal
-	d.maint.gcExternal = func(sd *Daemon) (bool, string) {
-		e, why := prevExternal(sd)
-		external = e
-		return e, why
-	}
-	var databases []string
-	var listErr error
-	listed := false
-	capture := func(dbs []string, err error) ([]string, error) {
-		databases, listErr, listed = dbs, err, true
-		return dbs, err
-	}
-	prevLocal, prevServer := d.maint.gcDatabases, d.maint.serverDatabases
-	d.maint.gcDatabases = func(dir string) ([]string, error) { return capture(prevLocal(dir)) }
-	d.maint.serverDatabases = func(sd *Daemon) ([]string, error) { return capture(prevServer(sd)) }
 	d.runScheduledMaintenance()
-	d.maint.gcExternal, d.maint.gcDatabases, d.maint.serverDatabases = prevExternal, prevLocal, prevServer
+}
 
-	if !d.isPatrolActive("scheduled_maintenance") || d.standbyReason(now) != "" {
-		return
+// dueCycleTick runs the production tick and then starts the maintenance cycle
+// the way the reconciler does (gt-auuivw). The tick has no request file, so the
+// stale-gc check, the squash check and its other per-tick work run exactly as
+// production runs them; the cycle is started by reconcilerStartCycle, which
+// lists the databases and dispatches it. The observation it starts for is one
+// overdue archive duty: no backup night on disk settles that duty, so a test
+// that seeds tonight's backup still starts its cycle. The reconciler patrol is
+// made live by setting only Enabled and Shadow on d.patrolConfig's reconciler
+// block, leaving the test's other settings in place. The duty record the
+// reconciler pass writes before starting is recorded here, holding this one
+// archive observation and nothing else, since reconcilerStartable refuses a
+// duty the record does not hold.
+func dueCycleTick(t *testing.T, d *Daemon) {
+	t.Helper()
+	d.runScheduledMaintenance()
+
+	if d.patrolConfig == nil || d.patrolConfig.Patrols == nil {
+		t.Fatal("dueCycleTick needs a patrol config with patrols; none was set")
 	}
-	if !listed {
-		databases, listErr = d.backupDatabases(external)
+	live := false
+	if d.patrolConfig.Patrols.Reconciler == nil {
+		d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{}
 	}
-	if listErr != nil || len(databases) == 0 {
-		return
+	d.patrolConfig.Patrols.Reconciler.Enabled = true
+	d.patrolConfig.Patrols.Reconciler.Shadow = &live
+	now := d.maintenance().now()
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyArchive, Verdict: reconcile.VerdictOverdue}}
+	if err := WriteDutyState(d.config.TownRoot, now, obs, nil); err != nil {
+		t.Fatalf("record the archive duty the reconciler starts from: %v", err)
 	}
-	d.startMaintenanceGC(databases, nil, !external)
-	// The tick folds a finished cycle's completion time on its next run; fold
-	// it here too, so a test reads lastMaintenanceRun as the tick that starts it.
-	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
-		d.lastMaintenanceRun = time.Unix(0, finished)
-	}
+	d.reconcilerStartCycle(now, obs)
 }
 
 // blockResultPath puts a directory where the result belongs, so the answer's
@@ -622,18 +621,16 @@ func TestMaintenanceRequestAnswerFailuresAreLogged(t *testing.T) {
 		}
 	})
 
-	t.Run("the busy-cycle answer", func(t *testing.T) {
+	t.Run("a request outside a standby is answered retired", func(t *testing.T) {
 		t.Parallel()
 		d, _, logs := requestDaemonWithLogs(t, outsideRequestNow)
-		d.maintenanceGCRunning.Store(true)
-		d.maintenanceGCRequestRunID.Store("run-busy")
 		blockResultPath(t, d)
-		path := writeRequestFile(t, d, "run-busy", outsideRequestNow)
+		path := writeRequestFile(t, d, "run-retired", outsideRequestNow)
 
 		d.runScheduledMaintenance()
 
-		if !strings.Contains(logs.String(), "cannot answer request for run run-busy") {
-			t.Errorf("the failed busy-cycle answer was not logged:\n%s", logs.String())
+		if !strings.Contains(logs.String(), "cannot answer request for run run-retired") {
+			t.Errorf("the failed retired answer was not logged:\n%s", logs.String())
 		}
 		if _, err := os.Stat(path); err != nil {
 			t.Errorf("the request was removed although no result was written: %v", err)

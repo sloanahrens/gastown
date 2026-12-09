@@ -77,7 +77,7 @@ func (g *Git) PreserveBranch(branch, remote, workRoot string) (PreserveResult, e
 		// Non-fast-forward: the remote branch is at a commit this tip is not a
 		// descendant of. A side ref cannot conflict, so it is the fallback —
 		// not a reason to delete the branch anyway.
-		pushTo = branch + "-" + preserveSuffix(tip)
+		pushTo = PreserveRefName(branch, tip)
 		if fallbackErr := push.Push(remote, branch+":"+pushTo, false); fallbackErr != nil {
 			return PreserveResult{}, fmt.Errorf("%w: push %s:%s failed (%v) and fallback push %s:%s failed (%v)",
 				ErrBranchNotPreserved, branch, branch, err, branch, pushTo, fallbackErr)
@@ -170,11 +170,13 @@ func preserveTempDir(workRoot string) (string, error) {
 	return dir, nil
 }
 
-// preserveSuffix is the short-sha suffix of a fallback preserve ref
-// (<branch>-<sha7>): enough to identify the commit, short enough to read.
-func preserveSuffix(sha string) string {
+// PreserveRefName is the name of the fallback ref a preserve pushes a head to
+// when the branch's own name is refused: the branch, a hyphen, and the first
+// seven characters of sha (the whole sha when it is shorter). It is the one rule
+// for that name, so every caller that pushes under a side ref names it here.
+func PreserveRefName(branch, sha string) string {
 	if len(sha) > 7 {
-		return sha[:7]
+		sha = sha[:7]
 	}
-	return sha
+	return branch + "-" + sha
 }

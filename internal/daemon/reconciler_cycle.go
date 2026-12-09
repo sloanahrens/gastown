@@ -141,13 +141,18 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 }
 
 // reconcilerCycleList lists the databases a due-duty cycle runs over, through
-// backupDatabases for the one gcExternal answer it reads. localDataDir is the
-// negation of that answer. A list error is returned wrapped; an empty list is
-// an error too. It starts nothing and does not touch maintenanceGCRunning
+// backupDatabases for the one gcExternal answer it reads. An external answer is
+// logged once with its reason, when the daemon has a logger: the list comes
+// from the server and the gc runs over SQL, due weekly only. localDataDir is
+// the negation of that answer. A list error is returned wrapped; an empty list
+// is an error too. It starts nothing and does not touch maintenanceGCRunning
 // (gt-q51bzr).
 func (d *Daemon) reconcilerCycleList() (databases []string, localDataDir bool, err error) {
-	external, _ := d.maintenance().gcExternal(d)
+	external, why := d.maintenance().gcExternal(d)
 	localDataDir = !external
+	if !localDataDir && d.logger != nil {
+		d.logger.Printf("reconciler: %s — listing the databases from the server; the gc runs over SQL, due weekly only", why)
+	}
 	databases, err = d.backupDatabases(external)
 	if err != nil {
 		return nil, localDataDir, fmt.Errorf("listing the databases the due-duty cycle runs over: %w", err)

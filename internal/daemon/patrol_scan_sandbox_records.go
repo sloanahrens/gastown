@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatship"
 	"github.com/steveyegge/gastown/internal/session"
@@ -547,6 +548,7 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // seat on, is ended as one with no hook (gt-hcccy1); an empty rejectedBead keeps
 // a hook no landing rejected (gt-dd66pj). caller labels the delete it logs,
 // since both the record pass and the landing's end call it.
+// A seat that stopped on an escalation keeps its sandbox for the resume (gt-kf9bfo).
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
 	if err != nil {
@@ -585,6 +587,16 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 				rejectedBead = fields.HookBead
 			}
 		}
+		// A stopped-on-escalation seat keeps its sandbox for the resume (gt-kf9bfo).
+		if fields != nil && rejectedBead == "" {
+			verdict, keep := h.seatEscalationVerdict(rec.Rig, rec.Polecat, fields.HookBead)
+			if keep == "" {
+				keep = sandboxEscalationKeep(verdict, fields.HookBead)
+			}
+			if keep != "" {
+				return keep
+			}
+		}
 		if fields != nil && rejectedSeatHookKeeps(fields.HookBead, rejectedBead) {
 			// A seat that ended after a good gt done still hooks its bead until it
 			// lands, and a file-mode seat's submission reaches the bead only by this
@@ -618,6 +630,47 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 	}
 	h.d.logger.Printf("%s: sandbox record %s deleted: its seat ended and the sandbox's ended marker is set; its outbox and transcripts are copied before the delete, and a failed transcript copy is warned (%s/%s)", caller, name, rec.Rig, rec.Polecat)
 	return ""
+}
+
+// sandboxEscalationKeep says whether an ended sandbox is kept for the resume of
+// a seat that stopped on an escalation (gt-kf9bfo), from a verdict the caller
+// read with patrolscan.SeatEscalationHold: an open, or closed but not yet
+// resumed, escalation keeps it, and a resumed, released or unnamed seat answers
+// "". It reads nothing.
+func sandboxEscalationKeep(v patrolscan.SeatEscalation, hookBead string) string {
+	if hookBead == "" {
+		return ""
+	}
+	switch v.Verdict {
+	case patrolscan.EscalationPending:
+		return "its seat stopped on an escalation (" + v.ID + ") that is still open; its sandbox is kept for the resume"
+	case patrolscan.EscalationResolved:
+		return "its seat stopped on an escalation (" + v.ID + ") that is closed; its sandbox is kept until the seat resumes"
+	}
+	return ""
+}
+
+// seatEscalationVerdict reads an ended seat's escalation verdict, or a keep naming
+// the failed read; an empty hookBead reads nothing (gt-08u2ka).
+func (h *patrolScanHost) seatEscalationVerdict(rig, polecat, hookBead string) (v patrolscan.SeatEscalation, keep string) {
+	if hookBead == "" {
+		return patrolscan.SeatEscalation{}, ""
+	}
+	rec, err := h.AgentRecord(rig, polecat)
+	if err != nil {
+		return patrolscan.SeatEscalation{}, "cannot read its agent record: " + err.Error()
+	}
+	readRaised := h.readEscalations
+	if readRaised == nil {
+		readRaised = h.PolecatEscalations
+	}
+	v, err = patrolscan.SeatEscalationHold(rec, rig, polecat, hookBead, func() ([]patrolscan.Escalation, error) {
+		return readRaised(rig)
+	})
+	if err != nil {
+		return patrolscan.SeatEscalation{}, "cannot read its escalations: " + err.Error()
+	}
+	return v, ""
 }
 
 // endStoppedSandbox ends a held sandbox the gateway reports Stopped, with no

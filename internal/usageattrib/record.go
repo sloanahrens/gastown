@@ -1,6 +1,7 @@
 package usageattrib
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/usagerecord"
 	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
@@ -27,6 +29,8 @@ type SessionUsage struct {
 	// subagents/agent-*.jsonl file the session started.
 	Main     []Message
 	Subagent []Message
+	// Tools holds the session's tool calls. Build counts them as the run's tool activity.
+	Tools []ToolSpan
 	// Complete is false when a transcript was missing or unreadable, or had a
 	// line that did not parse: its totals may understate the run.
 	Complete bool
@@ -98,6 +102,8 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 	complete := f.Complete && len(sessions) > 0
 	seen := map[string]bool{}
 	var subCalls, subUncached int64
+	var activity dashboard.UsageActivity
+	var toolSpans []ToolSpan
 	for _, s := range sessions {
 		if s.ID == "" {
 			complete = false
@@ -149,6 +155,19 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 		for _, m := range s.Subagent {
 			add(m, true)
 		}
+		// Tool activity is every span of the sessions counted here. The first word of a
+		// command cannot tell a test from a build, so no run is counted as a test.
+		for _, sp := range s.Tools {
+			activity.ToolCalls++
+			switch sp.Name {
+			case "Edit", "Write", "MultiEdit", "NotebookEdit":
+				activity.Edits++
+			}
+			if sp.Open {
+				activity.OpenToolCalls++
+			}
+		}
+		toolSpans = append(toolSpans, s.Tools...)
 		// Wall time is the span of each session's own timestamps, summed over sessions, so
 		// a second session adds its own minutes rather than the gap between the two.
 		if len(stamps) > 0 {
@@ -164,6 +183,9 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 			rec.WallS += int64(math.RoundToEven(hi.Sub(lo).Seconds()))
 		}
 	}
+	activity.ToolS = toolUnionS(toolSpans)
+	activity.LongestTools = longestTools(toolSpans, 3)
+	rec.Activity = activity
 	rec.Totals = totalsOf(rec.Models)
 	rec.Subagents = dashboard.UsageSubagents{
 		Calls:    subCalls,
@@ -172,6 +194,42 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 	}
 	rec.Complete = complete
 	return rec
+}
+
+// toolUnionS is the whole seconds the spans cover together; an Open span counts to its End.
+func toolUnionS(spans []ToolSpan) int64 {
+	ivs := slices.Clone(spans)
+	slices.SortFunc(ivs, func(a, b ToolSpan) int { return a.Start.Compare(b.Start) })
+	var total time.Duration
+	for i := 0; i < len(ivs); {
+		start, end := ivs[i].Start, ivs[i].End
+		j := i + 1
+		for ; j < len(ivs) && !ivs[j].Start.After(end); j++ {
+			if ivs[j].End.After(end) {
+				end = ivs[j].End
+			}
+		}
+		total += end.Sub(start)
+		i = j
+	}
+	return int64(math.RoundToEven(total.Seconds()))
+}
+
+// longestTools is the n longest spans as records, longest first; the earlier Start wins a tie.
+func longestTools(spans []ToolSpan, n int) []usagerecord.ToolSpanRecord {
+	sec := func(sp ToolSpan) int64 { return int64(math.RoundToEven(sp.End.Sub(sp.Start).Seconds())) }
+	ranked := slices.Clone(spans)
+	slices.SortStableFunc(ranked, func(a, b ToolSpan) int {
+		if as, bs := sec(a), sec(b); as != bs {
+			return cmp.Compare(bs, as)
+		}
+		return a.Start.Compare(b.Start)
+	})
+	var out []usagerecord.ToolSpanRecord
+	for _, sp := range ranked[:min(n, len(ranked))] {
+		out = append(out, usagerecord.ToolSpanRecord{Tool: sp.Name, Cmd: sp.Cmd, S: sec(sp), Open: sp.Open})
+	}
+	return out
 }
 
 // totalsOf sums the per-model rows. Uncached is input, cache creation and output, the tokens
@@ -603,11 +661,26 @@ func mergeRecords(a, b dashboard.UsageRecord) dashboard.UsageRecord {
 		Edits:          a.Activity.Edits + b.Activity.Edits,
 		TestRuns:       a.Activity.TestRuns + b.Activity.TestRuns,
 		FailedTestRuns: a.Activity.FailedTestRuns + b.Activity.FailedTestRuns,
+		// The two runs do not overlap, so their tool time adds rather than needing a union.
+		ToolS:         a.Activity.ToolS + b.Activity.ToolS,
+		OpenToolCalls: a.Activity.OpenToolCalls + b.Activity.OpenToolCalls,
+		LongestTools:  mergeLongestTools(a.Activity.LongestTools, b.Activity.LongestTools),
 	}
 	if !sameSeat(a.Seat, b.Seat) {
 		m.Seat = nil
 	}
 	return m
+}
+
+// mergeLongestTools is the three longest spans of both lists, longest first; a tie keeps
+// the first record's span first, since the already-ranked lists stay ordered in a stable sort.
+func mergeLongestTools(a, b []usagerecord.ToolSpanRecord) []usagerecord.ToolSpanRecord {
+	all := append(slices.Clone(a), b...)
+	slices.SortStableFunc(all, func(x, y usagerecord.ToolSpanRecord) int { return cmp.Compare(y.S, x.S) })
+	if len(all) > 3 {
+		all = all[:3]
+	}
+	return all
 }
 
 func sameSeat(a, b *string) bool {

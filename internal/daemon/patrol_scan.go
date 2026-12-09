@@ -479,6 +479,8 @@ type patrolScanHost struct {
 	// when nil: session.SandboxEndedMarkerPresent. A seam for the unit tier,
 	// which has no gateway to exec in (gt-yck7hz).
 	sandboxEndedMarker func(gateway, name string) (bool, error)
+	// readEscalations reads the rig's escalations when nil: h.PolecatEscalations (gt-08u2ka).
+	readEscalations func(rig string) ([]patrolscan.Escalation, error)
 	// sandboxSeatLock takes a polecat's seat lock when nil:
 	// polecat.WithSandboxSeatLock. The record pass holds it around a held
 	// sandbox's delete, so it cannot race the landing's own end on one record

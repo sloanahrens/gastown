@@ -293,8 +293,7 @@ func truncateChars(s string, max int) string {
 
 // printable drops each control character in s, except a tab. The installer's
 // output can carry an escape sequence or a bell, and those are kept out of the
-// state file, `gt update status` and an escalation. oneLine, which cleans
-// maintenance notes, drops such characters too.
+// state file, `gt update status` and an escalation.
 func printable(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r != '\t' && unicode.IsControl(r) {

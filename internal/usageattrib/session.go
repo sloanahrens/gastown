@@ -14,7 +14,7 @@ import (
 // ReadSession reads one session's transcript and the subagent files it started, and returns the
 // session with the transcript's last-write time, which decides which run the session belongs to.
 // A file that cannot be read, or has a line that does not parse, makes the session incomplete and
-// is returned as err; the messages that were read are kept.
+// is returned as err; the messages and tool spans that were read are kept.
 func ReadSession(path string) (SessionUsage, time.Time, error) {
 	base := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	if base == "" {
@@ -26,8 +26,8 @@ func ReadSession(path string) (SessionUsage, time.Time, error) {
 	}
 	s := SessionUsage{ID: base, Complete: true}
 	var errs []error
-	own, err := readMessages(path)
-	s.Main = own
+	own, tools, err := readFile(path)
+	s.Main, s.Tools = own, tools
 	if err != nil {
 		s.Complete = false
 		errs = append(errs, err)
@@ -42,8 +42,9 @@ func ReadSession(path string) (SessionUsage, time.Time, error) {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), "agent-") || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		sub, err := readMessages(filepath.Join(subDir, e.Name()))
+		sub, tools, err := readFile(filepath.Join(subDir, e.Name()))
 		s.Subagent = append(s.Subagent, sub...)
+		s.Tools = append(s.Tools, tools...)
 		if err != nil {
 			s.Complete = false
 			errs = append(errs, err)
@@ -63,6 +64,32 @@ func readMessages(path string) ([]Message, error) {
 		return msgs, fmt.Errorf("%s has %d lines that do not parse", filepath.Base(path), bad)
 	}
 	return msgs, nil
+}
+
+// readFile reads one transcript file's messages and tool spans. A file that cannot be read, or has
+// a line that does not parse, is an error; what was read before it is kept.
+func readFile(path string) ([]Message, []ToolSpan, error) {
+	msgs, err := readMessages(path)
+	spans, serr := readSpans(path)
+	return msgs, spans, errors.Join(err, serr)
+}
+
+// readSpans reads the tool spans of one transcript file. A file that cannot be read, or has a line
+// that does not parse, is an error; the spans read so far are returned.
+func readSpans(path string) ([]ToolSpan, error) {
+	f, err := os.Open(path)
+	var spans []ToolSpan
+	if err != nil {
+		err = fmt.Errorf("reading %s: %w", filepath.Base(path), err)
+	} else {
+		defer f.Close()
+		var bad int
+		spans, bad, err = ReadToolSpans(f)
+		if err == nil && bad > 0 {
+			err = fmt.Errorf("%s has %d lines that do not parse", filepath.Base(path), bad)
+		}
+	}
+	return spans, err
 }
 
 // copyOrder places one session's copy of a repeated message id against the other sessions' copies.

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -158,6 +159,56 @@ func TestArchiveRequestUnreadableExisting(t *testing.T) {
 	err := newTestArchiveRequest(files, clock).Request("run-archive")
 	if !errors.Is(err, boom) {
 		t.Fatalf("error = %v, want the read error", err)
+	}
+}
+
+// The failure branches requestCycle shares with the maintenance request, held
+// on the archive pair. The unreadable and malformed existing request branches
+// are TestArchiveRequestUnreadableExisting and
+// TestArchiveRequestCorruptRequestFileNamesTheFileToRemove.
+func TestArchiveRequestFailureBranches(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		seed func(t *testing.T, files *fakeMaintFiles)
+		want string
+	}{
+		{
+			name: "stale result cannot be removed",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.removeErr[archiveResultFile] = errors.New("permission denied")
+			},
+			want: "clear stale archive result",
+		},
+		{
+			name: "request file cannot be created",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.createErr[archiveRequestFile] = errors.New("disk full")
+			},
+			want: "create archive request",
+		},
+		{
+			name: "stale result and the request cannot be removed",
+			seed: func(_ *testing.T, files *fakeMaintFiles) {
+				files.removeErr[archiveResultFile] = errors.New("permission denied")
+				files.removeErr[archiveRequestFile] = errors.New("permission denied")
+			},
+			want: "release request",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			files := newFakeMaintFiles()
+			tt.seed(t, files)
+			err := newTestArchiveRequest(files, newFakeMaintClock(maintTestStart())).Request(maintTestRunID)
+			if err == nil {
+				t.Fatalf("Request returned nil, want an error naming %q", tt.want)
+			}
+			if !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error %q does not name %q", err, tt.want)
+			}
+		})
 	}
 }
 
@@ -317,4 +368,208 @@ func TestArchiveRequestRefusesATimeThatCannotBeEncoded(t *testing.T) {
 	if _, ok := files.entry(archiveRequestFile); ok {
 		t.Errorf("Request wrote a request file for a time it could not encode")
 	}
+}
+
+func TestArchiveWaitMissingOrForeignResultIsFailed(t *testing.T) {
+	t.Parallel()
+	foreign := MaintenanceResult{RunID: "other-run", Outcome: "completed", At: maintTestStart()}
+	for _, tt := range []struct {
+		name     string
+		foreign  *MaintenanceResult
+		wantLies []string
+	}{
+		{"no result file", nil, []string{"without writing " + ArchiveResultFileName}},
+		{"result for another run", &foreign, []string{"other-run", maintTestRunID}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				files := newFakeMaintFiles()
+				clock := newFakeMaintClock(maintTestStart())
+				putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+				clock.onSleep = func(n int) {
+					if n != 1 {
+						return
+					}
+					if err := files.Remove(archiveRequestFile); err != nil {
+						t.Fatalf("remove request: %v", err)
+					}
+					if tt.foreign != nil {
+						putMaintJSON(t, files, archiveResultFile, *tt.foreign)
+					}
+				}
+				got, err := newTestArchiveRequest(files, clock).Wait(context.Background(), clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+				if err != nil {
+					t.Fatalf("Wait: %v", err)
+				}
+				if got.Outcome != "failed" {
+					t.Errorf("Outcome = %q, want %q", got.Outcome, "failed")
+				}
+				for _, lie := range tt.wantLies {
+					if !strings.Contains(got.Detail, lie) {
+						t.Errorf("Detail = %q, want it to name %q", got.Detail, lie)
+					}
+				}
+			})
+		})
+	}
+}
+
+func TestArchiveWaitRefusesAnUnreadableOrMalformedResult(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name       string
+		seed       func(t *testing.T, files *fakeMaintFiles)
+		wantDetail string
+	}{
+		{"unreadable result", func(t *testing.T, files *fakeMaintFiles) {
+			putMaintJSON(t, files, archiveResultFile, MaintenanceResult{RunID: maintTestRunID, Outcome: "completed"})
+			files.readErr[archiveResultFile] = errors.New("input/output error")
+		}, "read archive result"},
+		{"malformed result", func(_ *testing.T, files *fakeMaintFiles) {
+			files.put(archiveResultFile, []byte("{"), 0o600)
+		}, "parse archive result"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				files := newFakeMaintFiles()
+				tt.seed(t, files)
+				clock := newFakeMaintClock(maintTestStart())
+				got, err := newTestArchiveRequest(files, clock).Wait(context.Background(), clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+				if err != nil {
+					t.Fatalf("Wait: %v", err)
+				}
+				if got.Outcome != "failed" || !strings.Contains(got.Detail, tt.wantDetail) {
+					t.Errorf("Wait = %+v, want failed naming %q", got, tt.wantDetail)
+				}
+			})
+		})
+	}
+}
+
+func TestArchiveWaitTimeoutIsDeferredAndLeavesTheRequest(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		start := maintTestStart()
+		clock := newFakeMaintClock(start)
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: start})
+		got, err := newTestArchiveRequest(files, clock).Wait(context.Background(), clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if err != nil {
+			t.Fatalf("Wait: %v", err)
+		}
+		want := MaintenanceResult{Outcome: "deferred", Detail: "the daemon did not finish in time"}
+		if got != want {
+			t.Errorf("Wait = %+v, want %+v", got, want)
+		}
+		if _, ok := files.entry(archiveRequestFile); !ok {
+			t.Errorf("request file %s was removed on timeout", archiveRequestFile)
+		}
+		if sleepsWant := int(maintTestTimeout / maintTestPoll); len(clock.sleeps) != sleepsWant {
+			t.Errorf("Wait slept %d times, want %d", len(clock.sleeps), sleepsWant)
+		}
+		if waited := clock.now.Sub(start); waited != maintTestTimeout {
+			t.Errorf("Wait waited %v, want %v", waited, maintTestTimeout)
+		}
+	})
+}
+
+func TestArchiveWaitRefusesAnUnreadableRequest(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		files.readErr[archiveRequestFile] = errors.New("input/output error")
+		_, err := newTestArchiveRequest(files, clock).Wait(context.Background(), clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if err == nil || !strings.Contains(err.Error(), "read archive request") {
+			t.Fatalf("Wait = %v, want an error naming the request read", err)
+		}
+	})
+}
+
+// Wait reports the context error before its first poll: a canceled context is
+// not answered with a request poll or a result read.
+func TestArchiveWaitCancelledBeforeTheFirstPoll(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled", err)
+		}
+		if len(clock.sleeps) != 0 {
+			t.Errorf("Wait slept %d times after cancellation, want 0", len(clock.sleeps))
+		}
+	})
+}
+
+// A canceled context wins over a result the daemon already wrote: the wait
+// reports the context error, not the result.
+func TestArchiveWaitCancelledWithAResultAvailableReturnsTheContextError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveResultFile, MaintenanceResult{RunID: maintTestRunID, Outcome: "completed"})
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled even though a result file exists", err)
+		}
+	})
+}
+
+// A context canceled between two polls is reported by the sleep that follows
+// it, not swallowed into another poll.
+func TestArchiveWaitCancelledDuringASleepReturnsTheContextError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		clock.onSleep = func(int) { cancel() }
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(ctx, clock.sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Wait error = %v, want context.Canceled", err)
+		}
+	})
+}
+
+// The sleep's own error reaches the caller instead of being read as another
+// poll.
+func TestArchiveWaitReturnsASleepError(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		files := newFakeMaintFiles()
+		clock := newFakeMaintClock(maintTestStart())
+		putMaintJSON(t, files, archiveRequestFile, RequestFile{RunID: maintTestRunID, At: clock.now})
+		sentinel := errors.New("sleep failed")
+		// The sleep advances the clock so a Wait that ignored the error would
+		// reach its timeout and fail, not poll forever.
+		sleep := func(_ context.Context, d time.Duration) error {
+			clock.now = clock.now.Add(d)
+			return sentinel
+		}
+		req := newTestArchiveRequest(files, clock)
+
+		_, err := req.Wait(context.Background(), sleep, maintTestRunID, maintTestTimeout, maintTestPoll)
+		if !errors.Is(err, sentinel) {
+			t.Fatalf("Wait error = %v, want %v", err, sentinel)
+		}
+	})
 }

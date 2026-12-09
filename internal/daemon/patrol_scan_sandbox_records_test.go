@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/seatfacts"
@@ -2900,6 +2901,130 @@ func TestPatrolScanEndFreesARejectedHook(t *testing.T) {
 			applied := strings.Contains(issue.Notes, land.ReadyNoteMarker)
 			if copies != tt.wantCopies || len(r.deleterCalls) != tt.wantDeletes || r.recorded() != tt.wantKept || applied != tt.wantApplied || !strings.Contains(r.logs.String(), tt.wantLog) {
 				t.Errorf("copies %d, deletes %d, kept %v, applied %v, log %q: want copies %d, deletes %d, kept %v, applied %v, log containing %q", copies, len(r.deleterCalls), r.recorded(), applied, r.logs.String(), tt.wantCopies, tt.wantDeletes, tt.wantKept, tt.wantApplied, tt.wantLog)
+			}
+		})
+	}
+}
+
+// sandboxEscalationKeep keeps an ended sandbox only while its seat waits to
+// resume; a resumed, released or unnamed seat deletes it (gt-kf9bfo).
+func TestSandboxEscalationKeep(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		v          patrolscan.SeatEscalation
+		hook, want string
+	}{
+		{"an open escalation keeps the sandbox", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationPending, ID: "hq-wisp-v3l9t"}, "gt-sr7oyz", "its seat stopped on an escalation (hq-wisp-v3l9t) that is still open; its sandbox is kept for the resume"},
+		{"a closed escalation keeps the sandbox until the resume", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationResolved, ID: "hq-wisp-v3l9t"}, "gt-sr7oyz", "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes"},
+		{"a resumed seat keeps nothing", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationNotStopped}, "gt-sr7oyz", ""},
+		{"a released seat keeps nothing", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationPending, ID: "hq-wisp-v3l9t"}, "", ""},
+		{"no escalation of the seat's names its bead", patrolscan.SeatEscalation{Verdict: patrolscan.EscalationUnnamed}, "gt-sr7oyz", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := sandboxEscalationKeep(tt.v, tt.hook); got != tt.want {
+				t.Errorf("sandboxEscalationKeep(%+v, %q) = %q, want %q", tt.v, tt.hook, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSeatEscalationVerdict reads a stopped seat's escalation verdict through
+// the host, the keep naming a failed read, or nothing for an empty hook bead
+// (gt-08u2ka).
+func TestSeatEscalationVerdict(t *testing.T) {
+	t.Parallel()
+	const rig, name, bead = "gastown", "capable", "gt-08u2ka"
+	stopped := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow}
+	open := []patrolscan.Escalation{{ID: "gt-esc1", EscalatedBy: rig + "/polecats/" + name, Title: bead + ": decide", Open: true}}
+	recordErr, raisedErr := errors.New("record unreadable"), errors.New("store down")
+	tests := []struct {
+		name                  string
+		hookBead              string
+		factsErr              error
+		raisedErr             error
+		wantVerdict           patrolscan.EscalationVerdict
+		wantKeep, wantErr     string
+		wantFacts, wantRaised int
+	}{
+		{"pending", bead, nil, nil, patrolscan.EscalationPending, "", "", 1, 1},
+		{"agent record fails", bead, recordErr, nil, "", "cannot read its agent record", "record unreadable", 1, 0},
+		{"escalations fail", bead, nil, raisedErr, "", "cannot read its escalations", "store down", 1, 1},
+		{"empty hook reads nothing", "", nil, nil, "", "", "", 0, 0},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			factsCalls, raisedCalls := 0, 0
+			h := &patrolScanHost{
+				d: &Daemon{config: &Config{TownRoot: t.TempDir()}, openWorkBeads: newWorkBD(t).open, clock: newFixedClock()},
+				seatFacts: func(string, intent.Seat) (seatfacts.Facts, error) {
+					factsCalls++
+					return stopped, tc.factsErr
+				},
+				readEscalations: func(string) ([]patrolscan.Escalation, error) {
+					raisedCalls++
+					return open, tc.raisedErr
+				},
+			}
+			v, keep := h.seatEscalationVerdict(rig, name, tc.hookBead)
+			if factsCalls != tc.wantFacts || raisedCalls != tc.wantRaised || v.Verdict != tc.wantVerdict ||
+				(tc.wantVerdict == "" && v != (patrolscan.SeatEscalation{})) {
+				t.Errorf("reads = %d agent records, %d escalations, verdict %q; want %d, %d, %q",
+					factsCalls, raisedCalls, v.Verdict, tc.wantFacts, tc.wantRaised, tc.wantVerdict)
+			}
+			if tc.wantKeep == "" {
+				if keep != "" {
+					t.Errorf("keep = %q, want none", keep)
+				}
+				return
+			}
+			if !strings.Contains(keep, tc.wantKeep) || !strings.Contains(keep, tc.wantErr) {
+				t.Errorf("keep = %q, want it to name %q and the error %q", keep, tc.wantKeep, tc.wantErr)
+			}
+		})
+	}
+}
+
+// endHeldSandboxWith keeps an ended ESCALATED seat's sandbox for the resume, and
+// ends a resumed seat's sandbox as before (gt-cw95df, gt-kf9bfo).
+func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
+	t.Parallel()
+	stopped := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, WorkBead: endBead}
+	open := []patrolscan.Escalation{{ID: "hq-wisp-v3l9t", EscalatedBy: endRig + "/polecats/" + endPolecat, Title: endBead + ": decide", Open: true}}
+	tests := []struct {
+		name      string
+		facts     seatfacts.Facts
+		laterErr  error // the agent-record read's answer; the seat's fields read first
+		wantKeep  string
+		wantCalls int
+	}{
+		{"an open escalation keeps the sandbox", stopped, nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is still open", 0},
+		{"a resumed seat is copied and deleted", seatfacts.Facts{TurnState: "done", TurnEndedAt: retireFactsNow}, nil, "", 1},
+		{"an unreadable agent record keeps the sandbox", stopped, errors.New("intent record unreadable"), "cannot read its agent record: read the intent record of gastown/polecat/agate: intent record unreadable", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			reads := 0
+			f.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) {
+				reads++
+				if reads > 1 && tt.laterErr != nil {
+					return seatfacts.Facts{}, tt.laterErr
+				}
+				return tt.facts, nil
+			}
+			f.host.readEscalations = func(string) ([]patrolscan.Escalation, error) { return open, nil }
+			copies := 0
+			f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { copies++; return nil }
+			rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
+			why := f.host.endHeldSandboxWith("patrol_scan", rec.Session, rec, true, "")
+			if (why != "") != (tt.wantKeep != "") || !strings.Contains(why, tt.wantKeep) || copies != tt.wantCalls || len(f.deleted) != tt.wantCalls {
+				t.Errorf("keep = %q, copies = %d, deletes = %v; want %q and %d of each", why, copies, f.deleted, tt.wantKeep, tt.wantCalls)
 			}
 		})
 	}

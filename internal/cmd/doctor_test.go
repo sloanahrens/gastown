@@ -1,13 +1,16 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doctor"
 )
 
@@ -52,6 +55,65 @@ func TestDoctorRegistersCensusBudgetCheck(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(r.Details, "\n"), "metrics.queueLandingColumn") {
 		t.Errorf("details %q must name the caller over budget", r.Details)
+	}
+}
+
+// TestDoctorRegistersSeatProviders drives the registered check and its profiles
+// seam: the default doctor set includes seat-providers, the seam returns each
+// sandbox profile's name, gateway and per-seat setting from the town settings,
+// and a settings file that does not load or is missing makes the registered
+// check report unverified, never ok (gt-rbpuzs).
+//
+//testpolicy:allow parallel — the cwd is the input under test: the registered check resolves its town from the working directory
+func TestDoctorRegistersSeatProviders(t *testing.T) {
+	var check *doctor.SeatProvidersCheck
+	for _, c := range newDoctorForCommand("").Checks() {
+		if sc, ok := c.(*doctor.SeatProvidersCheck); ok {
+			check = sc
+		}
+	}
+	if check == nil {
+		t.Fatal("the seat-providers check is not in the default doctor set")
+	}
+	const onAndOff = `{"type":"town-settings","version":1,"sandboxes":{` +
+		`"polecat-off":{"gateway":"gw-off"},` +
+		`"polecat-on":{"gateway":"gw-on","forgejo_per_seat":true}}}`
+	for _, tt := range []struct {
+		name     string
+		settings string
+		want     []seatProviderRow
+		wantErr  bool
+	}{
+		{"one profile on and one off", onAndOff, []seatProviderRow{
+			{Name: "polecat-off", Gateway: "gw-off"},
+			{Name: "polecat-on", Gateway: "gw-on", PerSeat: true},
+		}, false},
+		{"a settings file that does not load", `{"sandboxes":`, nil, true},
+		{"a missing settings file", "", nil, true},
+	} {
+		got, err := seatProviderProfiles[seatProviderRow](config.TownSettingsPath(poolTestTown(t, tt.settings, "")))()
+		if (err != nil) != tt.wantErr {
+			t.Errorf("%s: profiles seam error = %v, wantErr %v", tt.name, err, tt.wantErr)
+		}
+		if !tt.wantErr && !slices.Equal(got, tt.want) {
+			t.Errorf("%s: profiles = %+v, want %+v", tt.name, got, tt.want)
+		}
+	}
+
+	// A failed town resolution is the seam's error, so it is unverified too.
+	findTown := func() (string, error) { return "", errors.New("no town") }
+	if r := newSeatProvidersCheck(findTown, doctor.NewSeatProvidersCheck).Run(&doctor.CheckContext{}); r.Status != doctor.StatusWarning || !strings.Contains(r.Message, "unverified") {
+		t.Errorf("failed town resolution: %v (%s), want unverified", r.Status, r.Message)
+	}
+
+	// The same settings read failure through the registered check itself,
+	// whose town comes from the working directory.
+	bad := poolTestTown(t, `{"sandboxes":`, "")
+	writeTownRoot(t, bad)
+	//testpolicy:allow no-chdir — the registered check resolves its town from the working directory
+	t.Chdir(bad)
+	if r := check.Run(&doctor.CheckContext{TownRoot: bad}); r.Status != doctor.StatusWarning || !strings.Contains(r.Message, "unverified") {
+		t.Fatalf("registered check = %v (%s), want unverified", r.Status, r.Message)
 	}
 }
 

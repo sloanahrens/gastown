@@ -53,9 +53,9 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-	f.quietUntil = 0 // the town is busy, so the cycle the tick starts defers
+	f.quietUntil = 0 // the town is busy, so the reconciler's cycle defers
 	d.patrolConfig = &cfg
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
 	out := logs.String()
 	if !strings.Contains(out, "do not start the cycle; the reconciler starts it when a duty is due") {
@@ -63,6 +63,30 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	}
 	if strings.Contains(out, "window is still read") {
 		t.Errorf("warning still says the window is read:\n%s", out)
+	}
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc ran on a busy town: %v", f.gcCalls)
+	}
+}
+
+// The retired-keys warning logs once per distinct key set on the plain tick.
+func TestScheduledMaintenanceDeprecatedKeysLogOncePerKeySet(t *testing.T) {
+	t.Parallel()
+	d, logs := gcTestDaemon(t)
+	withGCFakes(t, d)
+	cfg := gcModeConfig()
+	d.patrolConfig = cfg
+
+	d.runScheduledMaintenance()
+	d.runScheduledMaintenance()
+	if n := strings.Count(logs.String(), "deprecated config"); n != 1 {
+		t.Fatalf("two ticks with one retired key set logged the warning %d times, want once:\n%s", n, logs.String())
+	}
+
+	cfg.Patrols.ScheduledMaintenance.Mode = "flatten"
+	d.runScheduledMaintenance()
+	if n := strings.Count(logs.String(), "deprecated config"); n != 2 {
+		t.Errorf("a changed key set logged the warning %d times total, want twice:\n%s", n, logs.String())
 	}
 }
 

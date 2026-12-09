@@ -13,19 +13,26 @@ import (
 )
 
 // scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
-// reconciler starts a cycle when a duty is due. A maintenance request no longer
-// runs one; the tick answers it retired (gt-vlmlus). A cycle runs
-// CALL dolt_gc('--full') on each database that is
-// due — weekly, or sooner when its old generation grew more than 20% since its
-// last gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and nothing
-// rewrites history: flatten is an offline operator procedure
-// (docs/dolt-history-offline.md). Dolt's own auto-GC stays on.
+// reconciler starts a cycle when a duty is due, and a maintenance request no
+// longer runs one — the tick answers it retired (gt-vlmlus). A cycle runs
+// CALL dolt_gc('--full') on each database that is due — weekly, or sooner when
+// its old generation grew more than 20% since its last gc (maintenance_gc.go).
+// Nothing else in gt runs a manual gc, and nothing rewrites history: flatten is
+// an offline operator procedure (docs/dolt-history-offline.md). Dolt's own
+// auto-GC stays on.
 //
 // Before the gc, the same cycle appends each database's new dolt_log commits
 // and events rows to the history archive (scheduled_maintenance_archive.go,
 // gt-7nxj4) and takes the nightly backup of every database to
 // ~/gt-backups/dolt (maintenance_backup.go, gt-8z769.5); the gc runs only once
 // that night's backup is on disk.
+//
+// The tick otherwise serves the catch-up checks and the requests that start no
+// cycle: the stale-gc check (maintenance_gc_stale.go), the daily squash check
+// (maintenance_squash.go), an archive-now request
+// (scheduled_maintenance_archive_request.go), the retired-request answer
+// (maintenance_request.go) and the standby block, which defers the request and
+// takes the night's backup.
 
 const (
 	// defaultMaintenanceCheckInterval is how often the daemon runs the
@@ -93,14 +100,6 @@ func (d *Daemon) runScheduledMaintenance() {
 	files := osRequestFiles{}
 	dir := update.Dir(d.config.TownRoot)
 
-	// A config that still sets a retired scheduled_maintenance key is named on
-	// every tick: none of them starts the cycle, and none is read for a
-	// deferral.
-	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
-		d.logger.Printf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
-			"do not start the cycle; the reconciler starts it when a duty is due", strings.Join(keys, ","))
-	}
-
 	// The archive-now request runs the history archive pass and nothing else,
 	// so a tick serving one returns before any cycle work. A malformed or
 	// invalid-id archive request is settled and the tick carries on as if there
@@ -144,12 +143,12 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	now := d.maintenance().now()
 
-	// The external-server answer is read once per tick, here, and every branch
-	// below takes this one answer, so the gc gate and the backup's database
-	// list cannot disagree about where the Dolt server is.
+	// The external-server answer is read once per tick, here, and the branches
+	// below take this one answer, so the stale-gc check and the standby backup
+	// agree about where the Dolt server is.
 	external, _ := d.maintenance().gcExternal(d)
-	// The tick's database list is taken at most once: the stale-gc check and the
-	// gc cycle share it, so an external server is listed once per tick.
+	// The stale-gc check takes the tick's database list from this one reading,
+	// so an external server is listed once per tick.
 	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
 
 	// The stale-gc check rides every tick: the failure it exists for is a gc
@@ -171,6 +170,15 @@ func (d *Daemon) runScheduledMaintenance() {
 	if archiveRequested {
 		d.serveArchiveRequest(archiveRequest)
 		return
+	}
+
+	// The retired-keys warning logs on every tick that gets this far, once per
+	// distinct key set, so a changed set logs again (gt-o5qf65).
+	if keys := deprecatedMaintenanceKeys(pc); len(keys) > 0 {
+		joined := strings.Join(keys, ",")
+		d.deprecatedMaintenanceLog.logAs(d.logger.Printf, "deprecated_keys", joined,
+			fmt.Sprintf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
+				"do not start the cycle; the reconciler starts it when a duty is due", joined))
 	}
 
 	// A tick with no request starts no cycle: the reconciler starts one when a
