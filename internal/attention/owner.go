@@ -179,6 +179,9 @@ var ruleOwners = map[string]Owner{
 	// Maintenance left undone before a roll is the overseer's to read: it finds
 	// what stopped it before the next roll (gt-1mqpcb).
 	RuleUpdateMaintenance: OwnerOverseer,
+	// A parked update Job launch is the overseer's to read: it names the
+	// failure, and one of three events un-parks the roll (gt-we2wrr).
+	RuleUpdateJobParked: OwnerOverseer,
 	// A stale hold is the overseer's to release: it reads the hold's reason and
 	// releases the label or closes the bead (gt-j669b4.19).
 	RuleHoldStale: OwnerOverseer,

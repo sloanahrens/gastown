@@ -193,6 +193,11 @@ const (
 	// (gt-1mqpcb).
 	RuleUpdateMaintenance = "update.maintenance_not_done"
 
+	// RuleUpdateJobParked is a parked update Job launch: the roll waits until a
+	// newer pair-ready commit, a hand-launched update Job or a daemon restart
+	// un-parks it (gt-we2wrr).
+	RuleUpdateJobParked = "update.job_parked"
+
 	// RuleHoldStale is a bead held for the overseer that nobody has released:
 	// the hold must say why, and a stale one must be seen (gt-j669b4.19).
 	RuleHoldStale = "hold.stale"
@@ -484,6 +489,10 @@ var ruleFlags = map[string]RuleFlags{
 	// page: the item records the outcome for the overseer's next look
 	// (gt-1mqpcb).
 	RuleUpdateMaintenance: flagsInfo,
+	// A parked update Job launch stops the roll until a newer pair-ready
+	// commit, a hand-launched update Job or a daemon restart un-parks it: the
+	// overseer is woken to read the failure (gt-we2wrr).
+	RuleUpdateJobParked: flagsWake,
 	// A held bead nobody has released is the overseer's to release or act on:
 	// the overseer is woken, so a hold cannot sit forgotten (gt-j669b4.19).
 	RuleHoldStale: flagsWake,
@@ -724,6 +733,7 @@ var kindRules = map[Kind]string{
 	KindSeatEndNoRecord:               RuleSeatEndNoRecord,
 	KindUpdateRolledBack:              RuleUpdateRolledBack,
 	KindUpdateMaintenance:             RuleUpdateMaintenance,
+	KindUpdateJobParked:               RuleUpdateJobParked,
 	KindHoldStale:                     RuleHoldStale,
 	KindBdGatewayRefusals:             RuleBdGatewayRefusals,
 	KindStoryPoints:                   RuleStoryPoints,

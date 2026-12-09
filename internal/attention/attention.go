@@ -10,7 +10,10 @@
 // clears needs no code path to clear it.
 package attention
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // Kind is what an item is about. Each is the class written to
 // events.jsonl and the classifier a reader groups by.
@@ -200,6 +203,10 @@ const (
 	// before the roll, so the roll went ahead with that work undone
 	// (gt-1mqpcb).
 	KindUpdateMaintenance Kind = "update-maintenance"
+	// KindUpdateJobParked: an update Job launch is parked for a commit, so the
+	// roll waits until a newer pair-ready commit, a hand-launched update Job or
+	// a daemon restart un-parks it (gt-we2wrr).
+	KindUpdateJobParked Kind = "update-job-parked"
 	// KindHoldStale: a bead wears a hold label (overseer-only, needs-overseer or
 	// held) and nobody has released it: over one day with every dependency
 	// closed, or over three days whatever its dependencies (gt-j669b4.19).
@@ -339,7 +346,7 @@ func Kinds() []Kind {
 		KindTierSweepImagesRetryExhausted,
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
 		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,
-		KindUpdateRolledBack, KindUpdateMaintenance, KindStoryPointsDrift,
+		KindUpdateRolledBack, KindUpdateMaintenance, KindUpdateJobParked, KindStoryPointsDrift,
 		KindImagePinsStale, KindImagePinsUnreadable, KindImagePinsRefreshStuck,
 		KindImagePinsDeadLayer, KindGateSlow, KindGateRunLog, KindGateThrottleUnread, KindSeatFinishedLingering,
 		KindClusterDrift, KindClusterDriftUnreadable,
@@ -355,6 +362,28 @@ func Kinds() []Kind {
 		KindSeatEndNoRecord,
 		KindDutyFailed,
 		KindSchedulerStoreUnreadable,
+	}
+}
+
+// UpdateJobParkedItem returns the medium item a parked update Job launch
+// raises, naming the commit, the failure that parked it and the three events
+// that un-park it: a newer pair-ready commit, a hand-launched update Job or a
+// daemon restart (gt-we2wrr). An empty commit or failure reads as unknown, so
+// a parked launch whose record is unreadable still raises its item.
+func UpdateJobParkedItem(sha12, why string) Item {
+	if sha12 == "" {
+		sha12 = "unknown"
+	}
+	if why == "" {
+		why = "unknown"
+	}
+	return Item{
+		Key:      "update-job-parked:" + sha12,
+		Kind:     KindUpdateJobParked,
+		Severity: SeverityMedium,
+		Summary: fmt.Sprintf("update Job launch for commit %s is parked: %s; "+
+			"it un-parks on a newer pair-ready commit, a hand-launched update Job, or a daemon restart",
+			sha12, why),
 	}
 }
 
