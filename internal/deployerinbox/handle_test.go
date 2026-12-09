@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/clusterapproval"
 	"github.com/steveyegge/gastown/internal/deployerinbox"
@@ -900,9 +901,22 @@ func (s *notUndoneSteps) NotUndone(_ context.Context, name string) ([]string, er
 	return s.notUndone, s.notUndoneErr
 }
 
+func (s *notUndoneSteps) asked() string { return s.lastPlan }
+
+// warningNotUndoneSteps both reports what its rollback left in place and warns,
+// so one answer's detail carries the name list and the warning.
+type warningNotUndoneSteps struct {
+	*notUndoneSteps
+	warning string
+}
+
+func (s *warningNotUndoneSteps) Warning() string { return s.warning }
+func (s *warningNotUndoneSteps) asked() string   { return s.lastPlan }
+
 // TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo: a rollback answer names
 // what the reporter left in place, cuts a long list, fails fixed on a reporter
-// error, and flags a runner that cannot report.
+// error, floors a name too long to list, and leaves room for a step warning,
+// flagging a runner that cannot report.
 func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 	t.Parallel()
 	plan := handlePlan()
@@ -929,6 +943,30 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 			t.Errorf("WriteAnswer = %v, want the cut detail to publish", err)
 		}
 	}
+	// The warning takes bytes from the list's budget: three names fit and seven
+	// are left out, one more than the 300-byte-free cut above.
+	warning := strings.Repeat("w", 300)
+	both := func(t *testing.T, answer deployerinbox.Answer) {
+		t.Helper()
+		if len(answer.Detail) > deployerinbox.MaxDetailBytes || !strings.HasSuffix(answer.Detail, "; "+warning) || !strings.Contains(answer.Detail, " and 7 more") {
+			t.Errorf("detail = %q, want at most %d bytes, ending %q and naming 7 more", answer.Detail, deployerinbox.MaxDetailBytes, "; "+warning)
+		}
+		if err := deployerinbox.WriteAnswer(newMemFS(), "/state/answers", answer); err != nil {
+			t.Errorf("WriteAnswer = %v, want the warned detail to publish", err)
+		}
+	}
+	// 5000 bytes of 2-byte runes: more than MaxDetailBytes on its own, so the
+	// backstop must cut it without splitting a rune.
+	multibyte := strings.Repeat(string(rune(0x00e9)), 2500)
+	longWarning := func(t *testing.T, answer deployerinbox.Answer) {
+		t.Helper()
+		if len(answer.Detail) > deployerinbox.MaxDetailBytes || !utf8.ValidString(answer.Detail) || !strings.HasPrefix(answer.Detail, prefix) {
+			t.Errorf("detail = %q, want at most %d bytes of valid UTF-8 after the prefix", answer.Detail, deployerinbox.MaxDetailBytes)
+		}
+		if err := deployerinbox.WriteAnswer(newMemFS(), "/state/answers", answer); err != nil {
+			t.Errorf("WriteAnswer = %v, want the cut warning to publish", err)
+		}
+	}
 	cases := []struct {
 		name                 string
 		steps                deployerinbox.Steps
@@ -941,6 +979,9 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 		{"a list over the limit", reporting(longNames, nil), deployerinbox.StatusRolledBack, "", plan.SHA256, nil, cut},
 		{"a reporter error", reporting(nil, reporterErr), deployerinbox.StatusFailed, "reading what the rollback left failed", "", reporterErr, nil},
 		{"a steps without the reporter", ready(), deployerinbox.StatusRolledBack, "rolled back; objects not undone are not reported by this runner", plan.SHA256, nil, nil},
+		{"a list over the limit with a warning", &warningNotUndoneSteps{notUndoneSteps: reporting(longNames, nil), warning: warning}, deployerinbox.StatusRolledBack, "", plan.SHA256, nil, both},
+		{"a warning over the limit", &warningNotUndoneSteps{notUndoneSteps: reporting([]string{"ClusterRole/deployer-policy"}, nil), warning: multibyte}, deployerinbox.StatusRolledBack, "", plan.SHA256, nil, longWarning},
+		{"a name over the limit", reporting([]string{strings.Repeat("x", deployerinbox.MaxDetailBytes+1)}, nil), deployerinbox.StatusRolledBack, prefix + "1 objects, not listed here", plan.SHA256, nil, nil},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -961,8 +1002,8 @@ func TestDeployerInboxRollbackAnswerNamesWhatItDidNotUndo(t *testing.T) {
 			} else if tc.err == nil && answer.Err != nil {
 				t.Errorf("Err = %v, want none", answer.Err)
 			}
-			if reporter, ok := tc.steps.(*notUndoneSteps); ok && reporter.lastPlan != req.Plan {
-				t.Errorf("NotUndone asked about %q, want %q after the rollback", reporter.lastPlan, req.Plan)
+			if ask, ok := tc.steps.(interface{ asked() string }); ok && ask.asked() != req.Plan {
+				t.Errorf("NotUndone asked about %q, want %q after the rollback", ask.asked(), req.Plan)
 			}
 		})
 	}

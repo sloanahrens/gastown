@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/clusterapproval"
 )
@@ -108,7 +109,9 @@ func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer
 // appendWarning adds a step's warning to a successful answer's detail so the
 // overseer reads it in the answer file: after the existing detail and a "; ",
 // or as the whole detail when the answer has none; a refused or failed answer,
-// an empty warning and a non-Warner are unchanged (gt-4lmpxs).
+// an empty warning and a non-Warner are unchanged. The answer never passes
+// MaxDetailBytes (gt-4lmpxs, gt-tdvkz4): when the detail and warning together
+// would, the warning is cut on a UTF-8 rune boundary to the bytes that fit.
 func appendWarning(steps Steps, answer Answer) Answer {
 	warner, ok := steps.(Warner)
 	if !ok || (answer.Status != StatusProposed && answer.Status != StatusApplied && answer.Status != StatusRolledBack) {
@@ -119,10 +122,17 @@ func appendWarning(steps Steps, answer Answer) Answer {
 		return answer
 	}
 	if answer.Detail == "" {
-		answer.Detail = warning
-	} else {
-		answer.Detail += "; " + warning
+		answer.Detail = cutToFit(warning, MaxDetailBytes)
+		return answer
 	}
+	const separator = "; "
+	room := MaxDetailBytes - len(answer.Detail) - len(separator)
+	if room < 0 {
+		// The detail alone is over the limit, which notUndoneDetail's budget
+		// rules out on the rollback path: add nothing rather than overflow.
+		return answer
+	}
+	answer.Detail += separator + cutToFit(warning, room)
 	return answer
 }
 
@@ -169,23 +179,51 @@ func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer
 	}
 	answer.Status = StatusRolledBack
 	answer.PlanSHA256 = plan.SHA256
-	answer.Detail = notUndoneDetail(notUndone)
+	// Leave room for the warning appendWarning adds to this answer afterwards.
+	budget := MaxDetailBytes
+	if warner, ok := steps.(Warner); ok {
+		if warning := warner.Warning(); warning != "" {
+			budget -= len("; ") + len(warning)
+		}
+	}
+	answer.Detail = notUndoneDetail(notUndone, budget)
 	return answer
 }
 
-// notUndoneDetail names the objects a rollback left in place. A list too long
-// for MaxDetailBytes stops at the last name that fits and counts the rest, so
-// the detail it returns never passes MaxDetailBytes (gt-tdvkz4).
-func notUndoneDetail(names []string) string {
+// notUndoneDetail names the objects a rollback left in place within budget
+// bytes, so the warning appendWarning appends after it still fits under
+// MaxDetailBytes. A list too long stops at the last name that fits and counts
+// the rest; when not even one name fits, the detail names the count alone, so
+// the loop never forms an index below zero (gt-tdvkz4).
+func notUndoneDetail(names []string, budget int) string {
 	if len(names) == 0 {
 		return ""
 	}
 	const prefix = "rolled back; not undone, restore by hand: "
-	detail := prefix + strings.Join(names, ", ")
-	for k := len(names) - 1; len(detail) > MaxDetailBytes; k-- {
-		detail = prefix + strings.Join(names[:k], ", ") + fmt.Sprintf(" and %d more", len(names)-k)
+	for k := len(names); k >= 1; k-- {
+		detail := prefix + strings.Join(names[:k], ", ")
+		if k < len(names) {
+			detail += fmt.Sprintf(" and %d more", len(names)-k)
+		}
+		if len(detail) <= budget {
+			return detail
+		}
 	}
-	return detail
+	return prefix + fmt.Sprintf("%d objects, not listed here", len(names))
+}
+
+// cutToFit returns s cut to at most n bytes, never splitting a UTF-8 rune.
+func cutToFit(s string, n int) string {
+	if n >= len(s) {
+		return s
+	}
+	if n < 0 {
+		n = 0
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // verifyApproval plans once, reads the approval record for that plan, and
