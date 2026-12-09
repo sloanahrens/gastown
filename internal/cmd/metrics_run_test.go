@@ -804,6 +804,35 @@ func TestRefreshDatasets(t *testing.T) {
 	}
 }
 
+// TestRefreshDatasetsCarriesTheTiming pins that the dataset call gets the hour's
+// output and clock, so a battery's own timing line reaches the hour's log before
+// the refresh's receipt.
+func TestRefreshDatasetsCarriesTheTiming(t *testing.T) {
+	t.Parallel()
+	clock := time.Date(2026, 11, 12, 3, 0, 0, 0, time.UTC)
+	steps := fakeHourSteps(new([]string), true, nil)
+	steps.now = func() time.Time { return clock }
+	steps.dataset = func(ctx context.Context, _ string) (int, []error) {
+		timing, ok := datasetTimingFrom(ctx)
+		if !ok {
+			t.Fatalf("the dataset call carries no timing")
+		}
+		line := "[town-metrics] battery read at " + timing.now().Format(time.RFC3339) + "\n"
+		if _, err := io.WriteString(timing.out, line); err != nil {
+			t.Fatalf("write the battery timing line: %v", err)
+		}
+		return 2, nil
+	}
+	var out bytes.Buffer
+	if err := runMetricsHourWith(context.Background(), &out, t.TempDir(), steps); err != nil {
+		t.Fatalf("runMetricsHourWith: %v", err)
+	}
+	want := "[town-metrics] battery read at 2026-11-12T03:00:00Z\n[town-metrics] jev dataset: 2 written\n"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("output %q does not contain %q", out.String(), want)
+	}
+}
+
 // TestRefreshDatasetsCurrent pins that current datasets print no dataset line at all.
 func TestRefreshDatasetsCurrent(t *testing.T) {
 	t.Parallel()
