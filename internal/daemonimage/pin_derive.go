@@ -37,6 +37,20 @@ func missingFromInputList(derived, extra []string) []string {
 	return missing
 }
 
+// gapDirs returns each gap's Dir once in the walk's order, nil for no gaps; no caller uses it yet (gt-ee9y96 does).
+func gapDirs(gaps []importGap) []string {
+	var dirs []string
+	seen := make(map[string]bool)
+	for _, gap := range gaps {
+		if seen[gap.Dir] {
+			continue
+		}
+		seen[gap.Dir] = true
+		dirs = append(dirs, gap.Dir)
+	}
+	return dirs
+}
+
 // moduleRelative returns dir relative to root, with the root itself as ".", and
 // false when dir is neither root nor under it.
 func moduleRelative(dir, root string) (string, bool) {
