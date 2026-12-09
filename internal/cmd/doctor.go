@@ -3,12 +3,14 @@ package cmd
 import (
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doctor"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -58,6 +60,7 @@ Infrastructure checks:
   - dolt-pause-marker        Warn on a stale or unreadable daemon/dolt.pause marker
   - tracker                  Check the town tracker answers ready (database ping and write probe)
   - census-budget            Check every bd caller stays within its calls-per-minute budget
+  - seat-providers           Report seat names with no provider on each per-seat profile's gateway
 
 Cleanup checks (fixable):
   - orphan-sessions          Detect orphaned tmux sessions
@@ -466,6 +469,9 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 
 	// Config architecture checks
 	d.Register(doctor.NewSettingsCheck())
+	// Seat providers: every seat name the town may hand out must have a
+	// provider on each per-seat sandbox profile's gateway (gt-rbpuzs).
+	d.Register(newSeatProvidersCheck(workspace.FindFromCwdOrError, doctor.NewSeatProvidersCheck))
 	d.Register(doctor.NewSessionHookCheck())
 	d.Register(doctor.NewRuntimeGitignoreCheck())
 	d.Register(doctor.NewBeadsExposureCheck())
@@ -526,4 +532,61 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	}
 
 	return d
+}
+
+// seatProviderRow is one sandbox profile as the seat-providers check's profiles
+// seam states it. internal/doctor's own row type is unexported, so this aliases
+// its underlying struct and the check's constructor supplies it by inference.
+type seatProviderRow = struct {
+	Name    string
+	Gateway string
+	PerSeat bool
+}
+
+// townSeam turns a seam over the town root into one the check can call: a
+// failed resolution is the seam's error, which the check reports as unverified.
+func townSeam[T any](town func() (string, error), use func(string) (T, error)) func() (T, error) {
+	return func() (T, error) {
+		root, err := town()
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return use(root)
+	}
+}
+
+// seatProviderProfiles is the profiles seam: every sandbox profile of the town
+// settings at path, sorted by name, with the gateway defaults applied. A
+// settings file that does not load, or is missing, is an error the check
+// reports as unverified, never ok.
+func seatProviderProfiles[P ~seatProviderRow](path string) func() ([]P, error) {
+	return func() ([]P, error) {
+		ts, err := config.LoadTownSettings(path)
+		if err == nil && ts == nil {
+			err = fmt.Errorf("no town settings at %s", path)
+		}
+		if err != nil {
+			return nil, err
+		}
+		profiles := make([]P, 0, len(ts.Sandboxes))
+		for _, name := range slices.Sorted(maps.Keys(ts.Sandboxes)) {
+			p := ts.Sandboxes[name].WithDefaults()
+			profiles = append(profiles, P{Name: name, Gateway: p.Gateway, PerSeat: p.ForgejoPerSeat})
+		}
+		return profiles, nil
+	}
+}
+
+// newSeatProvidersCheck wires the seat-providers check to the town the process
+// runs in: its sandbox profiles, the seat names any rig may hand out, and each
+// per-seat profile's gateway.
+func newSeatProvidersCheck[P ~seatProviderRow](findTown func() (string, error), newCheck func(func() ([]P, error), func() ([]string, error), func(string, []string) ([]string, error)) *doctor.SeatProvidersCheck) *doctor.SeatProvidersCheck {
+	return newCheck(
+		townSeam(findTown, func(root string) ([]P, error) {
+			return seatProviderProfiles[P](config.TownSettingsPath(root))()
+		}),
+		townSeam(findTown, townSeatNames),
+		gatewayMissingSeatProviders,
+	)
 }
