@@ -8,10 +8,14 @@ import (
 
 // GrepFilesAtRev lists the tracked files of rev holding any needle as a fixed
 // string, sorted and without duplicates, in one `git grep -l -z -F` with each
-// needle the argument of its own -e. It refuses before git runs on an empty rev,
-// a rev beginning with "-", no needle, an empty needle, and a needle holding a
-// newline or NUL. Exit status 1 is git grep's "no match" and yields an empty
-// list; any other failure is an error naming the command and wrapping the cause.
+// needle the argument of its own -e. The rev is the last argument before "--",
+// which ends the revisions so a rev that is also a path is never read as one.
+// It refuses before git runs on an empty rev, a rev beginning with "-", no
+// needle, an empty needle, and a needle holding a newline or NUL: git grep does
+// not honor --end-of-options (gt-uc1aan), so the rev guard is what keeps a
+// dash-prefixed rev from reading as an option. Exit status 1 is git grep's
+// "no match" and yields an empty list; any other failure is an error naming the
+// command and wrapping the cause.
 func (g *Git) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
 	if rev == "" {
 		return nil, fmt.Errorf("git grep: no revision given")
@@ -32,7 +36,7 @@ func (g *Git) GrepFilesAtRev(rev string, needles ...string) ([]string, error) {
 		}
 		args = append(args, "-e", needle)
 	}
-	out, err := g.runOutput(append(args, rev)...)
+	out, err := g.runOutput(append(args, rev, "--")...)
 	if err != nil {
 		if exitCode(err) == 1 {
 			return nil, nil

@@ -2,6 +2,7 @@ package git
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -62,13 +63,36 @@ func TestGrepFilesAtRevRefusesBadInput(t *testing.T) {
 	}
 }
 
+// TestGrepFilesAtRevArgv pins the exact argv: each needle is the argument of
+// its own -e, and the rev is followed by "--" so a rev that is also a path is
+// never read as one.
+func TestGrepFilesAtRevArgv(t *testing.T) {
+	t.Parallel()
+	const call = "grep -l -z -F -e needle -e other HEAD --"
+	s := newScripted(map[string]reply{call: ok("HEAD:b.txt\x00HEAD:a.txt\x00")})
+	got, err := newTestGit(t, s).GrepFilesAtRev("HEAD", "needle", "other")
+	if err != nil {
+		t.Fatalf("GrepFilesAtRev: %v", err)
+	}
+	if calls := s.sent(); !slices.Equal(calls, []string{call}) {
+		t.Errorf("GrepFilesAtRev ran %q, want exactly %q", calls, call)
+	}
+	if want := []string{"a.txt", "b.txt"}; !slices.Equal(got, want) {
+		t.Errorf("GrepFilesAtRev = %v, want %v", got, want)
+	}
+}
+
 // TestGrepFilesAtRevFail drives the branch that wraps a git grep failure other
 // than no match; the real git behavior is the integration test's.
 func TestGrepFilesAtRevFail(t *testing.T) {
 	t.Parallel()
-	s := newScripted(map[string]reply{"grep -l -z -F -e needle HEAD": fail(128, "fatal: bad revision")})
+	s := newScripted(map[string]reply{"grep -l -z -F -e needle HEAD --": fail(128, "fatal: bad revision")})
 	got, err := newTestGit(t, s).GrepFilesAtRev("HEAD", "needle")
 	if err == nil || got != nil {
 		t.Fatalf("GrepFilesAtRev = %v, %v; want an error and no list", got, err)
 	}
+	if !strings.Contains(err.Error(), "git grep -l -z -F") {
+		t.Errorf("error %q does not name git grep -l -z -F", err)
+	}
+	s.noUnscripted(t)
 }
