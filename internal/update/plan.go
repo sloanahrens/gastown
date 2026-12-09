@@ -12,9 +12,6 @@ import (
 type Probes interface {
 	InstalledSHA(ctx context.Context) (string, error)
 	MainSHA(ctx context.Context) (string, error)
-	ArchiveBehind(ctx context.Context) (commits, events int, err error)
-	BackupToday(ctx context.Context) (bool, error)
-	GCDue(ctx context.Context) (due bool, reason string, err error)
 	ImagePublished(ctx context.Context, sha string) (bool, error)
 }
 
@@ -23,10 +20,9 @@ type Probes interface {
 // steps that depend on it: skipping install also drops drain, restart, verify
 // and lift, and skipping drain also drops lift. Force plans an install even
 // when the installed build equals main and that image is published. PodTarget
-// reports that the daemon runs as a pod: its Dolt stays on the host, so the
-// plan reads no host Dolt directory and plans the maintenance step not to run,
-// and its daemon drains itself when it is stopped, so the plan runs neither the
-// drain nor the lift and the run takes no dispatch hold.
+// reports that the daemon runs as a pod: its daemon drains itself when it is
+// stopped, so the plan runs neither the drain nor the lift and the run takes no
+// dispatch hold, and its maintenance step carries the pod reason.
 type PlanOptions struct {
 	Skip      map[StepName]bool
 	Only      map[StepName]bool
@@ -46,6 +42,11 @@ type PlanOptions struct {
 // roll (gt-tiwems), so the roll has none left to do.
 const podMaintenanceReason = "the daemon ran its due maintenance before launching this roll"
 
+// hostMaintenanceReason is the maintenance step's reason for every other
+// target: the daemon's reconciler runs the nightly maintenance, so gt update
+// starts no cycle of its own.
+const hostMaintenanceReason = "the daemon's reconciler runs maintenance; gt update starts none"
+
 // podDrainReason is the drain and lift steps' reason for a pod target: a pod's
 // daemon finishes its landing step and starts nothing new when it is stopped
 // (gt-99ys4n), so the run takes no dispatch hold and has nothing to drain or
@@ -56,11 +57,10 @@ const podDrainReason = "the daemon runs as a pod: it drains itself on stop"
 // with a reason for each, alongside the build the run targets. It does no I/O:
 // every fact comes from p. Both shas are trimmed of surrounding whitespace
 // before they are compared, queried and recorded. A probe that fails, or that
-// reports a blank sha, fails the plan with that probe named. A pod target is
-// asked none of the maintenance probes, since the Dolt data they read is not in
-// the pod: its maintenance step is planned not to run. A pod target also plans
-// its drain and lift not to run, since its daemon drains itself on stop and the
-// run takes no dispatch hold.
+// reports a blank sha, fails the plan with that probe named. The maintenance
+// step is planned not to run for every target, since gt update starts no
+// maintenance cycle. A pod target also plans its drain and lift not to run,
+// since its daemon drains itself on stop and the run takes no dispatch hold.
 func BuildPlan(ctx context.Context, p Probes, o PlanOptions) ([]StepRecord, Target, error) {
 	var target Target
 
@@ -91,21 +91,9 @@ func BuildPlan(ctx context.Context, p Probes, o PlanOptions) ([]StepRecord, Targ
 		return nil, target, fmt.Errorf("ImagePublished: %w", err)
 	}
 
-	maintenance, maintenanceReason := false, podMaintenanceReason
-	if !o.PodTarget {
-		commits, events, err := p.ArchiveBehind(ctx)
-		if err != nil {
-			return nil, target, fmt.Errorf("ArchiveBehind: %w", err)
-		}
-		backup, err := p.BackupToday(ctx)
-		if err != nil {
-			return nil, target, fmt.Errorf("BackupToday: %w", err)
-		}
-		gcDue, gcReason, err := p.GCDue(ctx)
-		if err != nil {
-			return nil, target, fmt.Errorf("GCDue: %w", err)
-		}
-		maintenance, maintenanceReason = planMaintenance(commits, events, backup, gcDue, gcReason)
+	maintenanceReason := hostMaintenanceReason
+	if o.PodTarget {
+		maintenanceReason = podMaintenanceReason
 	}
 
 	install, installReason := planInstall(installed, targetSHA, targetName, published, o.Force)
@@ -124,7 +112,7 @@ func BuildPlan(ctx context.Context, p Probes, o PlanOptions) ([]StepRecord, Targ
 
 	steps := []StepRecord{
 		{Name: StepDrain, WillRun: drain, Reason: drainReason},
-		{Name: StepMaintenance, WillRun: maintenance, Reason: maintenanceReason},
+		{Name: StepMaintenance, WillRun: false, Reason: maintenanceReason},
 		{Name: StepInstall, WillRun: install, Reason: installReason},
 		{Name: StepRestart, WillRun: install, Reason: followReason},
 		{Name: StepVerify, WillRun: install, Reason: followReason},
@@ -149,29 +137,6 @@ func planInstall(installed, targetSHA, targetName string, published, force bool)
 	default:
 		return false, "installed build equals " + targetName
 	}
-}
-
-// planMaintenance decides whether the archive, backup or gc need this run and
-// names every trigger that fired.
-func planMaintenance(commits, events int, backup, gcDue bool, gcReason string) (bool, string) {
-	var reasons []string
-	if commits > 0 || events > 0 {
-		reasons = append(reasons, fmt.Sprintf("the archive is behind: %d commits and %d events", commits, events))
-	}
-	if !backup {
-		reasons = append(reasons, "today's backup is missing")
-	}
-	if gcDue {
-		reason := "a gc is due"
-		if gcReason != "" {
-			reason += ": " + gcReason
-		}
-		reasons = append(reasons, reason)
-	}
-	if len(reasons) == 0 {
-		return false, "nothing is due"
-	}
-	return true, strings.Join(reasons, "; ")
 }
 
 // applySelection applies Only and Skip after the probe decisions. Both maps

@@ -489,13 +489,14 @@ func newUpdateCmdOn(req *updateRequest, seams updateSeams) *cobra.Command {
 	c := &cobra.Command{
 		Use:     "update",
 		GroupID: GroupConfig,
-		Short:   "Install the latest build and run the town's maintenance as one job",
-		Long: `Install the latest build and run the town's maintenance as one job.
+		Short:   "Install the latest build as one job; the daemon's reconciler runs maintenance",
+		Long: `Install the latest build as one job. gt update does not run maintenance: the
+daemon's reconciler does.
 
 A run takes the update lock, plans which steps have work, then drains the
-polecats, asks the daemon for its maintenance cycle, builds and installs the
-new binary, waits for the daemon's restart, verifies the town and releases its
-hold. The plan is printed first, and --dry-run stops there.
+polecats, builds and installs the new binary, waits for the daemon's restart,
+verifies the town and releases its hold. The plan is printed first, and
+--dry-run stops there.
 
 With --images, the install also moves the container daemon to the daemon and
 polecat image pair the values file names, by digest. The pair the daemon ran
