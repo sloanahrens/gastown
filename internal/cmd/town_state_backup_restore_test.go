@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -142,6 +143,75 @@ func TestTownStateBackupRestoreIsAcceptedBySeed(t *testing.T) {
 			t.Errorf("a refused archive left a root at %s (stat: %v), so a seed could run over it", root, statErr)
 		}
 	})
+}
+
+// TestTownStateBackupRestoreSeedsARehearsalAtAnotherPodTown proves a nightly
+// archive restores a rehearsal the way one runs at another pod town: the night's
+// archive extracts into a scratch root A, the seed reads it from there while the
+// fake pod mounts the claim at a different path B, and the claim verifies with
+// the archive's files, except the settings the pod's profile rewrote. A pod town
+// the pod does not mount fails the run instead, so the test fails if the pod town
+// stops reaching the claim.
+func TestTownStateBackupRestoreSeedsARehearsalAtAnotherPodTown(t *testing.T) {
+	t.Parallel()
+	// A: the scratch root the night's archive extracts into on the host.
+	town := seedTown(t)
+	writeTownStateFileContent(t, town, "mayor/town.json", `{"registry":{"version":1,"rigs":{"gastown":{}}}}`)
+	root := filepath.Join(t.TempDir(), "restored")
+	if err := restoreBackupNight(backupNightArchive(t, town), root, io.Discard); err != nil {
+		t.Fatalf("restoring the night's archive: %v", err)
+	}
+	restored := townTreeSnapshot(t, root)
+	archiveSettings, ok := restored["settings/config.json"]
+	if !ok {
+		t.Fatalf("the restored root has no settings/config.json: %v", restored)
+	}
+	profiled, _, err := townstate.RehearsalProfile([]byte(archiveSettings), profilePatrolKeys())
+	if err != nil {
+		t.Fatalf("profiling the archive's settings: %v", err)
+	}
+
+	// B: the path the fake pod mounts its claim at, a different path from A.
+	podTown := filepath.Join(t.TempDir(), "pod-town")
+	s := newSeedSession(t, root)
+	s.env.rehearsal = true
+	s.env.engine = podEngine{namespace: seedNamespace, pod: seedPod, claim: seedClaim, context: seedContext, town: podTown, run: s.kube.run}
+	s.kube.town = podTown
+	if err := runTownStateSeedIn(s.env); err != nil {
+		t.Fatalf("rehearsal seed at pod town %s: %v\n%s", podTown, err, s.out.String())
+	}
+	if !strings.Contains(s.out.String(), "claim town-state matches the host copy set") {
+		t.Errorf("output does not report the claim matches:\n%s", s.out.String())
+	}
+
+	// The claim holds the archive's files, except the settings the pod's profile
+	// rewrote. The profile keeps the archive's bytes beside them, as the backup
+	// it writes before replacing the file, so that entry is the archive's too.
+	want := make(map[string]string, len(restored)+1)
+	for name, body := range restored {
+		want[name] = body
+	}
+	want["settings/config.json"] = string(profiled)
+	want["settings/config.json"+rehearsalBackupSuffix] = archiveSettings
+	if claim := townTreeSnapshot(t, s.fv.dir); !reflect.DeepEqual(claim, want) {
+		t.Errorf("the claim differs from the archive:\nclaim: %v\nwant:  %v", claim, want)
+	}
+
+	// A pod town the fake pod does not mount is a wrong mapping: the pod's claim
+	// is at B, so every exec that names another path misses it, and the run fails
+	// instead of reporting the verify.
+	unmapped := newSeedSession(t, root)
+	unmapped.env.rehearsal = true
+	notTheClaim := filepath.Join(t.TempDir(), "not-the-claim")
+	unmapped.env.engine = podEngine{namespace: seedNamespace, pod: seedPod, claim: seedClaim, context: seedContext, town: notTheClaim, run: unmapped.kube.run}
+	unmapped.kube.town = podTown
+	err = runTownStateSeedIn(unmapped.env)
+	if err == nil || !strings.Contains(err.Error(), notTheClaim) {
+		t.Fatalf("seed at pod town %s = %v, want the unmounted pod town refused", notTheClaim, err)
+	}
+	if strings.Contains(unmapped.out.String(), "matches the host copy set") {
+		t.Errorf("a seed at an unmounted pod town reported the verify:\n%s", unmapped.out.String())
+	}
 }
 
 // restoreBackupNight is the restore a test performs by hand, as the runbook has
