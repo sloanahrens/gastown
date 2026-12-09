@@ -262,7 +262,7 @@ func (h *patrolScanHost) endListedSandbox(name string, rec session.SandboxRecord
 	}
 }
 
-// dropKeptSandboxSeatsWithoutRecord drops the gateway-silent kept record of a
+// dropKeptSandboxSeatsWithoutRecord settles the gateway-silent kept record of a
 // seat whose sandbox record is gone and whose sandbox its own gateway no longer
 // has (gt-5lel7f). A keep for another reason is left, and so is a record whose
 // seat or gateway cannot be resolved or whose gateway does not answer. Its
@@ -272,7 +272,8 @@ func (h *patrolScanHost) endListedSandbox(name string, rec session.SandboxRecord
 // A record that holds landing facts is released by running the seat end with
 // them (completeKeptSeatEnd), which writes the usage record the drop would lose;
 // the end clears the kept record, and the drop is logged once it is gone
-// (gt-q6qkso). A record with no landing facts is removed as before.
+// (gt-q6qkso). A record with no landing facts has no end to run, so the keep
+// stands, logged once, and keeps its bead id for the usage record (gt-u51j2s).
 func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 	seats, _, err := KeptSandboxSeats(h.town())
 	if err != nil {
@@ -293,6 +294,11 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 			continue
 		}
 		key := seat.Rig + "/" + seat.Name
+		// No landing facts means no end to run, so nothing is asked of the gateway (gt-u51j2s).
+		if kept, ok, err := h.readKeptSeatFor(seat.Rig, seat.Name); err == nil && ok && kept.Landing == nil {
+			h.keptDropLogOnce(key, keptDropNoLandingFactsLine(key))
+			continue
+		}
 		info, sandboxed, err := h.openshellSeat(seat.Rig, seat.Name)
 		if err != nil {
 			h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s kept: cannot resolve its gateway: %v", key, err))
@@ -339,15 +345,8 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 				endTheSeat = true
 				return nil
 			}
-			// A record with no landing facts is removed as before (gt-u51j2s).
-			if err := h.removeKeptSeatRecord(seat.Rig, seat.Name); err != nil {
-				return fmt.Errorf("its record cannot be removed: %w", err)
-			}
-			// The gateway answered, so the seat's silent-gateway count ends with
-			// the record; an alarm left behind would raise the seat on its own.
-			h.d.clearGatewayTally(seat.Rig, seat.Name)
-			delete(h.d.keptDropLogged, key)
-			h.d.logger.Printf("patrol_scan: kept record of %s dropped: its sandbox record is gone and the gateway has no sandbox", key)
+			// The facts are gone since the pass read the record: still no end to run (gt-u51j2s).
+			h.keptDropLogOnce(key, keptDropNoLandingFactsLine(key))
 			return nil
 		})
 		if err != nil {
@@ -359,7 +358,7 @@ func (h *patrolScanHost) dropKeptSandboxSeatsWithoutRecord() {
 		}
 		h.completeKeptSeatEnd(session.SandboxRecord{Session: name, Rig: seat.Rig, Polecat: seat.Name})
 		// The end clears the kept record when it lets the seat go; the drop is
-		// logged once it is gone, as the pass logged it when it removed the record.
+		// logged once it is gone.
 		if _, ok, err := h.readKeptSeatFor(seat.Rig, seat.Name); err != nil {
 			h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s: cannot re-read it after its seat end: %v", key, err))
 		} else if !ok {
@@ -384,6 +383,11 @@ func (h *patrolScanHost) readSandboxRecord(name string) (session.SandboxRecord, 
 // keptDropBudgetKey is the keptDropLogged key of the budget-stop line, which is
 // not a seat's.
 const keptDropBudgetKey = "\x00budget"
+
+// keptDropNoLandingFactsLine is the keep line of a record whose end cannot run (gt-u51j2s).
+func keptDropNoLandingFactsLine(key string) string {
+	return "patrol_scan: kept record of " + key + " kept: no landing facts, so its end cannot run; the keep stands"
+}
 
 // keptDropLogOnce logs a keep once per record until the reason changes, so a
 // seat that stays unresolved is not logged again every tick.

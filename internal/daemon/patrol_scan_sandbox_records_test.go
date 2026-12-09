@@ -1835,6 +1835,44 @@ func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 	}
 }
 
+// A gateway-silent kept record with no landing facts is left in place: there is
+// no end to run, so the pass asks the gateway nothing and logs the seat once; a
+// second pass logs nothing more (gt-u51j2s).
+func TestPatrolScanKeptRecordNoSandboxWithoutLandingFactsStays(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	key := endRig + "/" + endPolecat
+	if err := writeKeptSandboxSeat(p.town, endRig, endPolecat, keptSandboxSeatRecord{Bead: endBead, Reason: gatewayNoAnswerKeepReason(p.clk.Now()), Since: p.clk.Now()}); err != nil {
+		t.Fatal(err)
+	}
+
+	p.host.patrolScanSandboxRecords()
+
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Fatalf("kept seats = %d, want the record with no landing facts left in place", n)
+	}
+	if len(*asked) != 0 {
+		t.Errorf("gateways asked = %v, want none: a record with no landing facts has no end to run", *asked)
+	}
+	want := "patrol_scan: kept record of " + key + " kept: no landing facts, so its end cannot run; the keep stands"
+	if got := strings.Count(logs.String(), want); got != 1 {
+		t.Fatalf("the keep was logged %d times, want once:\n%s", got, logs.String())
+	}
+	once := logs.String()
+
+	p.host.patrolScanSandboxRecords()
+
+	if n := keptSeatCount(t, p.town); n != 1 {
+		t.Errorf("kept seats after the second pass = %d, want the record left", n)
+	}
+	if len(*asked) != 0 {
+		t.Errorf("gateways asked after the second pass = %v, want none", *asked)
+	}
+	if logs.String() != once {
+		t.Errorf("the second pass logged %q, want nothing more", strings.TrimPrefix(logs.String(), once))
+	}
+}
+
 // A gateway-silent kept record that holds landing facts runs the seat end once,
 // with those facts, in place of removing the record (gt-q6qkso).
 func TestPatrolScanKeptRecordNoSandboxRunsTheEndOnce(t *testing.T) {
@@ -2005,6 +2043,35 @@ func TestPatrolScanKeptRecordNoSandboxUnreadableRecordStays(t *testing.T) {
 				t.Errorf("log lacks %q:\n%s", tt.want, logs.String())
 			}
 		})
+	}
+}
+
+// A kept record the listing read cleanly but that cannot be read at the drop
+// pass's early read stays, and the pass logs it once. The early read falls
+// through to the seat lock, which reads the record again and logs the failure
+// (gt-u51j2s).
+func TestPatrolScanKeptRecordNoSandboxUnreadableAtTheEarlyReadStays(t *testing.T) {
+	t.Parallel()
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	key := endRig + "/" + endPolecat
+	// The listing reads the record before this seam is armed; it corrupts the
+	// record and reports no sandbox record, so the early read meets the bad bytes.
+	p.host.sandboxRecordRead = func(string, string) (session.SandboxRecord, bool, error) {
+		corruptKeptSeat(t, p)
+		return session.SandboxRecord{}, false, nil
+	}
+
+	p.host.patrolScanSandboxRecords()
+
+	if _, bad, err := KeptSandboxSeats(p.town); err != nil || len(bad) != 1 {
+		t.Errorf("kept seats: bad %v, %v; want the unreadable record left in place", bad, err)
+	}
+	if want := []string{"gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want %v: the early read's error falls through, so the gateway is asked as before", *asked, want)
+	}
+	want := "patrol_scan: kept record of " + key + " kept: its kept record cannot be read"
+	if got := strings.Count(logs.String(), want); got != 1 {
+		t.Fatalf("the unreadable record was logged %d times, want once:\n%s", got, logs.String())
 	}
 }
 
@@ -2198,7 +2265,10 @@ func TestPatrolScanKeptRecordNoSandboxUnremovableStays(t *testing.T) {
 func TestPatrolScanKeptRecordNoSandboxAsksShareOneBudget(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{"gw1": true})
-	rec := keptSandboxSeatRecord{Bead: "gt-other", Reason: gatewayNoAnswerKeepReason(p.clk.Now()), Since: p.clk.Now()}
+	// The second seat holds landing facts so the pass reaches its budget stop: a
+	// record with no landing facts is skipped before it asks anything (gt-u51j2s).
+	landing := keptSeatLanding()
+	rec := keptSandboxSeatRecord{Bead: "gt-other", Reason: gatewayNoAnswerKeepReason(p.clk.Now()), Since: p.clk.Now(), Landing: &landing}
 	if err := writeKeptSandboxSeat(p.town, endRig, "basalt", rec); err != nil {
 		t.Fatal(err)
 	}
