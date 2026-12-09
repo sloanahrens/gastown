@@ -292,3 +292,76 @@ func TestTownClusterRollbackNoPlanRecord(t *testing.T) {
 		t.Errorf("the rollback ledger = %+v, want one refused line naming no plan", entry)
 	}
 }
+
+// TestTownClusterRollbackNamesPolicyObjectsItDoesNotUndo: a phase P object is named
+// as not undone on out before the first undo and in the ledger line's not_undone
+// whatever the outcome; a plan with no phase P file carries neither.
+func TestTownClusterRollbackNamesPolicyObjectsItDoesNotUndo(t *testing.T) {
+	t.Parallel()
+	policyDoc := []byte("apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata:\n  name: deployer-policy\n")
+	policyFile := planRecordFile{Name: "10-clusterrole-deployer-policy.yaml", Phase: planPhaseStatic, SHA256: clusterApplyFileSHA(policyDoc)}
+	const policyName = "ClusterRole/deployer-policy"
+	const policyLine = "not undone: " + policyName + " (a policy-phase object: the rollback undoes Deployments only, so restore it by hand)"
+	for _, tc := range []struct {
+		name        string
+		policy      bool
+		failSecond  bool
+		wantErr     string
+		wantResult  string
+		wantObjects int
+		wantNotDone []string
+	}{
+		{"names a policy object it leaves", true, false, "", rollbackResultUndone, 4, []string{policyName}},
+		{"names none when the plan holds none", false, false, "", rollbackResultUndone, 4, nil},
+		{"names it though a later undo fails", true, true, "the undo of deployment/" + k8sdaemon.DashboardName + " failed", rollbackResultPartial, 1, []string{policyName}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			docs, files := shapeDaemonPlan()
+			if tc.policy {
+				docs[policyFile.Name] = policyDoc
+				files = append(files, policyFile)
+			}
+			dir, _ := shapeWritePlan(t, docs, files)
+			ready := shapeAnswering(shapeDaemonHeld(), "True")
+			kube := &shapeLiveKube{answer: func(args []string) (string, int, error) {
+				if v := shapeVerb(args); tc.failSecond && len(v) > 2 && v[0] == "rollout" && v[1] == "undo" && v[2] == "deployment/"+k8sdaemon.DashboardName {
+					return "", 1, nil
+				}
+				return ready(args)
+			}}
+			var out strings.Builder
+			err := runTownClusterRollback(context.Background(), kube.run, &out, dir, "/keys/apply.kubeconfig")
+			var gotErr string
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if !strings.Contains(gotErr, tc.wantErr) || (tc.wantErr == "" && err != nil) {
+				t.Fatalf("runTownClusterRollback = %v, want an error naming %q", err, tc.wantErr)
+			}
+			if !tc.failSecond {
+				want := []string{
+					"undo deployment/" + k8sdaemon.TrackerName + " --to-revision=5", "wait deployment/" + k8sdaemon.TrackerName, "ready " + k8sdaemon.TrackerName,
+					"undo deployment/" + k8sdaemon.DashboardName + " --to-revision=4", "wait deployment/" + k8sdaemon.DashboardName, "ready " + k8sdaemon.DashboardName,
+					"undo deployment/" + k8sdaemon.Name + " --to-revision=3", "wait deployment/" + k8sdaemon.Name, "ready " + k8sdaemon.Name,
+					"undo deployment/" + k8sdaemon.BdGatewayName + " --to-revision=6", "wait deployment/" + k8sdaemon.BdGatewayName, "ready " + k8sdaemon.BdGatewayName,
+				}
+				if got := rollbackSteps(kube.calls); !slices.Equal(got, want) {
+					t.Errorf("the rollback's steps = %v, want %v", got, want)
+				}
+			}
+			if (tc.policy && strings.Count(out.String(), policyLine+"\n") != 1) || (!tc.policy && strings.Contains(out.String(), "not undone")) {
+				t.Errorf("the rollback printed %q, want exactly one %q line only with a phase P file", out.String(), policyLine)
+			}
+			entry := rollbackLedgerLine(t, dir)
+			if entry.Result != tc.wantResult || len(entry.Objects) != tc.wantObjects || !slices.Equal(entry.NotUndone, tc.wantNotDone) {
+				t.Errorf("the rollback ledger = %+v, want result %s, %d objects and not_undone %v", entry, tc.wantResult, tc.wantObjects, tc.wantNotDone)
+			}
+			if raw, err := os.ReadFile(filepath.Join(dir, rollbackLedgerName)); err != nil {
+				t.Fatalf("reading the rollback ledger: %v", err)
+			} else if strings.Contains(string(raw), `"not_undone"`) != tc.policy {
+				t.Errorf("the rollback ledger line %q carries not_undone contrary to %v", raw, tc.policy)
+			}
+		})
+	}
+}
