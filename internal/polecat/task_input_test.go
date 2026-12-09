@@ -2,6 +2,7 @@ package polecat
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -253,6 +254,75 @@ func TestNoBeadAccessTaskInputFromBeadCarriesEveryAttempt(t *testing.T) {
 	}
 	if !reflect.DeepEqual(in.Rework, want) {
 		t.Errorf("taskInputFromBead(...).Rework = %+v, want %+v", in.Rework, want)
+	}
+}
+
+// gateRejectedNotes is a bead's notes after a gate refusal: an approved review's
+// block, then the gate's output tail whose closing lines filled the notes window.
+func gateRejectedNotes(failing, detail string) string {
+	return "MERGE REJECTION (attempt 2): gate - the candidate gate make gate failed on the merged tree\n" +
+		"Branch: polecat/furiosa/gt-abc\nTarget: main\nMR: gt-mr2\n" +
+		"- id:gt-abc.9 sev:minor internal/x.go:3 — a note the approved review raised\n" +
+		"Approved: om\nHead: 2222222222222222222222222222222222222222\nGate tail:\n" +
+		"  | " + failing + "\n  | " + detail + "\n" +
+		strings.Repeat("  | closing noise\n", 24)
+}
+
+// TestNoBeadAccessTaskInputGateRejectionCarriesTheFailingLine is the acceptance
+// box for a gate refusal: the failing test's line, which the note window cut,
+// reaches the assembled text under the gate-printed line and the approval.
+func TestNoBeadAccessTaskInputGateRejectionCarriesTheFailingLine(t *testing.T) {
+	t.Parallel()
+	const failing = "--- FAIL: TestTaskWidget (0.00s)"
+	const detail = "widget_test.go:42: the failure the last attempt was refused for"
+	notes := gateRejectedNotes(failing, detail)
+	out := taskfile.Assemble(taskInputFromBead(beadTaskFields{
+		ID:         "gt-abc1",
+		Notes:      noteLines(notes),
+		Rejections: land.Rejections(notes),
+	}))
+	for _, want := range []string{
+		"## Earlier rejections",
+		"What the gate printed:",
+		"  | " + failing,
+		"  | " + detail,
+		"The review approved this attempt",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Assemble(...) = %q, want it to carry %q", out, want)
+		}
+	}
+}
+
+// TestNoBeadAccessTaskInputNotesKeepANoteTheGateTailWouldPushOut is the
+// acceptance box for the notes cap: a real note the tail lines would have
+// pushed out of the newest-20 window stays, a note after the tail stays, and
+// the tail itself stays out of Notes.
+func TestNoBeadAccessTaskInputNotesKeepANoteTheGateTailWouldPushOut(t *testing.T) {
+	t.Parallel()
+	const early = "an earlier fix note the next seat needs"
+	const later = "a note written after the gate refused"
+	notes := early + "\n" + gateRejectedNotes("--- FAIL: TestTaskWidget (0.00s)", "widget_test.go:42: detail") + later + "\n"
+	out := taskfile.Assemble(taskInputFromBead(beadTaskFields{
+		ID:         "gt-abc1",
+		Notes:      noteLines(notes),
+		Rejections: land.Rejections(notes),
+	}))
+	start, end := strings.Index(out, "## Notes"), strings.Index(out, "## Earlier rejections")
+	if start < 0 || end < start {
+		t.Fatalf("assembled text has no Notes section before Earlier rejections:\n%s", out)
+	}
+	section := out[start:end]
+	if !strings.HasPrefix(section, "## Notes\n\n- "+early+"\n") {
+		t.Errorf("Notes section = %q, want it to open with %q", section, early)
+	}
+	if !strings.Contains(section, "- "+later) {
+		t.Errorf("Notes section = %q, want it to carry the note after the tail %q", section, later)
+	}
+	for _, notWant := range []string{"closing noise", "Gate tail:"} {
+		if strings.Contains(section, notWant) {
+			t.Errorf("Notes section = %q, want no %q", section, notWant)
+		}
 	}
 }
 

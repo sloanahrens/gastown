@@ -86,6 +86,11 @@ type Rejection struct {
 	Kind     string
 	Reason   string
 	Findings []Finding
+	// Approved says the review approved this attempt before it was refused, so
+	// its findings were not the cause; GateTail is what the gate printed instead.
+	// Only a gate refusal records either, and only the newest tail is rendered.
+	Approved bool
+	GateTail string
 }
 
 // Rework is a re-slung seat's rework context. A first-time seat carries none,
@@ -243,12 +248,22 @@ func assembleComments(comments []Comment) string {
 // Each finding says what the next attempt has to answer: its id, severity, the
 // place it points at and its title. The attempt header names the refusal's
 // class and reason, which a block with neither leaves as the bare number.
+//
+// The newest attempt carrying a gate tail renders it, whole, under a line
+// saying it is what the gate printed; older attempts' tails are not repeated.
+// A seat with no bead access has nowhere else to read the failing line.
 func assembleRejections(rw *Rework) string {
 	if rw == nil {
 		return ""
 	}
+	newestTail := -1
+	for i, r := range rw.Attempts {
+		if strings.TrimSpace(r.GateTail) != "" {
+			newestTail = i
+		}
+	}
 	var blocks []string
-	for _, r := range rw.Attempts {
+	for i, r := range rw.Attempts {
 		var sb strings.Builder
 		header := fmt.Sprintf("### Attempt %d", r.Attempt)
 		var parts []string
@@ -265,9 +280,31 @@ func assembleRejections(rw *Rework) string {
 		for _, f := range r.Findings {
 			writeItem(&sb, "- ", findingItem(f))
 		}
+		if r.Approved {
+			sb.WriteString(approvedRefusalLine + "\n")
+		}
+		if i == newestTail {
+			sb.WriteString("\n" + gateTailHeader + "\n\n")
+			writeGateTail(&sb, r.GateTail)
+		}
 		blocks = append(blocks, strings.TrimRight(sb.String(), "\n"))
 	}
 	return section("Earlier rejections", strings.Join(blocks, "\n\n"))
+}
+
+// approvedRefusalLine tells a seat reading an approved attempt's findings that
+// they are not what refused it: the review had approved, and the gate refused.
+const approvedRefusalLine = "The review approved this attempt; the findings listed are not why it was refused."
+
+// gateTailHeader introduces the gate's output, not a reviewer's summary.
+const gateTailHeader = "What the gate printed:"
+
+// writeGateTail quotes every output line behind "  | ", the shape the rejection
+// note keeps: no line reads as markdown of its own and none is cut.
+func writeGateTail(sb *strings.Builder, tail string) {
+	for _, line := range strings.Split(strings.TrimRight(tail, "\n"), "\n") {
+		sb.WriteString(strings.TrimRight("  | "+line, " ") + "\n")
+	}
 }
 
 // findingItem is one finding's line after the bullet, in the shape the bead's

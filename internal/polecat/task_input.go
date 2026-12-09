@@ -62,11 +62,14 @@ func taskInputFromBead(f beadTaskFields) taskfile.Input {
 
 // taskRework maps the bead's refusal blocks, and the one naming the seat's
 // starting commit, onto the TASK.md rework section. A first-time seat has no
-// block and gets no section at all.
+// block and gets no section at all. Each block carries its gate tail and
+// whether a review approved before the gate refused, so the seat reads what the
+// gate printed and that the listed findings were not why it was refused.
 func taskRework(rejections []land.RejectionNote, unchanged *land.RejectionNote) *taskfile.Rework {
 	rw := &taskfile.Rework{Attempts: make([]taskfile.Rejection, 0, len(rejections))}
 	for _, note := range rejections {
-		rejection := taskfile.Rejection{Attempt: note.Attempt, Kind: note.Kind, Reason: note.Reason}
+		rejection := taskfile.Rejection{Attempt: note.Attempt, Kind: note.Kind, Reason: note.Reason,
+			Approved: note.Approved, GateTail: note.GateTail}
 		for _, f := range note.Findings {
 			rejection.Findings = append(rejection.Findings, taskfile.Finding{
 				ID: f.ID, Severity: f.Severity, Path: f.Path, Line: f.Line, Title: f.Title,
@@ -99,13 +102,35 @@ func unchangedRejectedHead(rejections []land.RejectionNote, head string) *land.R
 	return nil
 }
 
+// The gate tail markers land.FormatRejectionNote writes and its reader parses.
+const (
+	gateTailHeader     = "Gate tail:"
+	gateTailLinePrefix = "  | "
+)
+
 // noteLines splits a bead's notes text into one note per non-blank line: the
 // notes field is a block of text, and a line is the one entry this read can
 // tell apart. A blank line carries no text and is dropped, so an empty notes
 // field yields no notes at all.
+//
+// The gate tail lines of every rejection block are left out too: TASK.md
+// renders the newest tail whole in its Earlier rejections section, so leaving a
+// tail here would fill the notes cap with a gate's closing output and push the
+// bead's own notes out (gt-1q0dum).
 func noteLines(notes string) []string {
 	var lines []string
+	inTail := false
 	for _, line := range strings.Split(notes, "\n") {
+		if inTail {
+			if strings.HasPrefix(line, gateTailLinePrefix) {
+				continue
+			}
+			inTail = false
+		}
+		if strings.TrimSpace(line) == gateTailHeader {
+			inTail = true
+			continue
+		}
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
