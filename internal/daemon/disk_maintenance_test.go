@@ -1461,6 +1461,8 @@ func testDiskMaintBlockedNotifierKeepsNoLaterTrimOff(t *testing.T) {
 	}()
 	awaitOrFail(t, blocked.entered, "the first pass's alert to reach the notifier")
 	awaitOrFail(t, firstTrimmed, "the first trim")
+	// The first pass hands its guard back after its trim returns, so wait for it to reach alerts.Wait behind the notifier before the clock moves.
+	synctest.Wait()
 
 	// Two hours on the trim is due again, while the first pass is still waiting
 	// on its notifier: the guard was handed back, so a second trim pass starts.
