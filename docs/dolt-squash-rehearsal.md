@@ -136,7 +136,7 @@ Unproven until the first run: that this bd opens the restored database (its sche
 
 ## Recording
 
-Run these before step 5 removes the container. Stream stats for the whole of step 4, and read the database size before it starts and after it ends. The scratch server has no password and is reachable only through `127.0.0.1:$PORT`; these commands go through `docker`, so they need neither.
+Run these before step 5 removes the container. Record stats for the whole of step 4, and read the database size before it starts and after it ends. The scratch server has no password and is reachable only through `127.0.0.1:$PORT`; these commands go through `docker`, so they need neither.
 
 ```bash
 STAMP=20261001120000
@@ -144,11 +144,16 @@ ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP
 [ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
 . "$ENVF"
 [ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
-docker stats --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | while IFS= read -r line; do echo "$(date +%T) $line"; done > "$ROOT/docker-stats.txt" &   # start before step 4
+nohup sh -c 'i=0; while [ "$i" -lt 720 ]; do t=$(date +%T); docker stats --no-stream --format "{{.Name}} {{.MemUsage}} {{.CPUPerc}}" | sed "s/^/$t /"; i=$((i+1)); sleep 10; done >> "$1/docker-stats.txt"' sh "$ROOT" >/dev/null 2>&1 &   # start before step 4
+echo $! > "$ROOT/stats.pid"
 docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again after it
 ```
 
-The stats command takes no container name, so the file holds every running container, the live ones beside the scratch server; a peak can then be read against the load the town was under, since a measurement is taken under normal load and the load is recorded with it. A bare `docker stats > file` holds neither names nor times and repeats ANSI cursor codes from one line to the next: in the 2026-12-06 file a peak cannot be tied to its container or to the restore, the squash, the swap or the gc. The shell that started the recording stops it, after the tool exits and before step 5 removes the container.
+The loop takes 720 samples 10 s apart, so it ends by itself after two hours; a longer rehearsal raises the one number 720 and never removes the bound. `timeout` is not used because it is not on a stock macOS host. `nohup` execs the shell, so `$!` is the pid of the one `sh` that holds the whole loop, and step 5 stops it from `$ROOT/stats.pid`.
+
+The stop leaves nothing behind: the loop's `sh` has no trap, so a TERM ends it at once; each sample is `docker stats --no-stream`, which exits by itself after one reading, so the only things alive when the `sh` is killed are the one `docker stats | sed` of that second and one `sleep 10`, and both end on their own within seconds and write no further sample. A run that is never stopped ends by itself at the bound.
+
+The stats command takes no container name, so the file holds every running container, the live ones beside the scratch server; a peak can then be read against the load the town was under, since a measurement is taken under normal load and the load is recorded with it. A bare `docker stats > file` holds neither names nor times and repeats ANSI cursor codes from one line to the next: in the 2026-12-06 file a peak cannot be tied to its container or to the restore, the squash, the swap or the gc. `--no-stream` also avoids the cursor-control output of the streaming form.
 
 Then, with the recording stopped and once the tool has exited, read the cgroup peak and events from the scratch container and inspect it:
 
@@ -179,6 +184,12 @@ BASE=$(cd "$HOME/gt/.runtime" && pwd -P) || { echo "refusing: no base"; exit 1; 
 R=$(cd "$ROOT" && pwd -P) || { echo "refusing: cannot resolve ROOT=[$ROOT]"; exit 1; }
 case "$R" in "$BASE"/squash-rehearsal-*) ;; *) echo "refusing: $R is outside $BASE"; exit 1 ;; esac
 case "${R#"$BASE"/}" in */*) echo "refusing: $R has more than one level"; exit 1 ;; esac
+[ -s "$ROOT/stats.pid" ] || { echo "refusing: $ROOT/stats.pid is missing or empty: the recording was not started or is already stopped"; exit 1; }
+SP=$(cat "$ROOT/stats.pid")
+case "$(ps -p "$SP" -o command=)" in *"docker stats"*) ;; *) echo "refusing: pid $SP is not the recording loop (pid reused or the loop already ended); $ROOT/docker-stats.txt is complete to the bound"; exit 1 ;; esac
+kill "$SP"
+i=0; while kill -0 "$SP" 2>/dev/null; do i=$((i+1)); [ "$i" -ge 20 ] && { echo "refusing: pid $SP did not end"; exit 1; }; sleep 0.5; done
+rm -f "$ROOT/stats.pid"
 docker rm -f "$NAME"
 rm -rf "$R"
 ```
@@ -195,3 +206,5 @@ rm -rf "$R"
 ## What is unproven until the first run
 
 That the image reads its data from `/var/lib/dolt`, and that root from the host reaches the server with `DOLT_ROOT_HOST=%`; the connection or the marker proof fails if either is wrong. Also that the image takes `sql-server --config <file>` as its command, and that the copied live config listens on the address and port the publish `127.0.0.1:$PORT:3306` reaches.
+
+The Recording items are proven only by a run: whether the 10 s interval and the file size over a rehearsal's length are acceptable; whether `docker stats --no-stream --format` still writes any escape code (if the file carries them, `sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$ROOT/docker-stats.txt"` is the cleaner read); and that `ps -p ... -o command=` shows `docker stats` for the loop's `sh` on the host. The first real rehearsal records the answers.
