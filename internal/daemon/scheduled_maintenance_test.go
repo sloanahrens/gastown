@@ -163,8 +163,9 @@ func TestMaintenanceRequestPodRunsTheCycleWithUpdateEnabled(t *testing.T) {
 }
 
 // TestScheduledMaintenanceTickStartsNoCycle: a tick with no request starts no
-// cycle. The reconciler starts the cycle when a duty is due; the tick's own
-// work is the catch-ups (gt-usb54k).
+// cycle even inside the configured window. The reconciler starts the cycle
+// when a duty is due; the tick's own work is the catch-ups (gt-usb54k). The
+// daemon's clock reads inside its 03:00 window, where the old code started one.
 func TestScheduledMaintenanceTickStartsNoCycle(t *testing.T) {
 	t.Parallel()
 	d, f := requestDaemon(t, gcTestNow)

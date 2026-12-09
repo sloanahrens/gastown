@@ -367,6 +367,31 @@ func TestStandbyMaintenanceGC(t *testing.T) {
 	}
 }
 
+// TestStandbyBackupRunsWithNoWindowConfigured: a requested cycle under a
+// standby takes the backup whether or not the retired window key is set.
+func TestStandbyBackupRunsWithNoWindowConfigured(t *testing.T) {
+	t.Parallel()
+	for _, c := range standbyConditions {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}, "hq": {631 * mib, 0}}
+			d.patrolConfig = gcModeConfig()
+			d.patrolConfig.Patrols.ScheduledMaintenance.Window = ""
+			d.maint.now = func() time.Time { return gcTestNow }
+			c.set(t, d, gcTestNow)
+			requestedTick(t, d)
+			if len(f.gcCalls) != 0 {
+				t.Errorf("gc ran under %s with no window: %v", c.name, f.gcCalls)
+			}
+			if got := strings.Join(f.backupCalls, ","); got != "gt,hq" {
+				t.Errorf("standby backup under %s = %v, want gt and hq", c.name, f.backupCalls)
+			}
+		})
+	}
+}
+
 // The lifecycle flags are pinned to today's set, and the Dolt step and the
 // landing worker read no standby check.
 func TestStandbyExceptions(t *testing.T) {

@@ -14,9 +14,9 @@ import (
 
 // scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
 // reconciler starts a cycle when a duty is due, and a request runs one at any
-// hour. A cycle runs CALL dolt_gc('--full') on each database that is due —
-// weekly, or sooner when its old generation grew more than 20% since its last
-// gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and nothing
+// hour. A cycle runs CALL dolt_gc('--full') on each database that is
+// due — weekly, or sooner when its old generation grew more than 20% since its
+// last gc (maintenance_gc.go). Nothing else in gt runs a manual gc, and nothing
 // rewrites history: flatten is an offline operator procedure
 // (docs/dolt-history-offline.md). Dolt's own auto-GC stays on.
 //
@@ -39,7 +39,7 @@ const (
 )
 
 // maintenanceCheckInterval returns the check interval (5m). It is internal:
-// the patrol only needs to poll often enough to serve requests.
+// the patrol only needs to poll often enough to serve requests and run its checks.
 func maintenanceCheckInterval(config *DaemonPatrolConfig) time.Duration {
 	return defaultMaintenanceCheckInterval
 }
@@ -81,7 +81,7 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 
 // runScheduledMaintenance serves the maintenance requests. A tick with no
 // request starts no cycle: the reconciler starts one when a duty is due
-// (gt-usb54k). The stale-gc alerts are settled first, on every tick
+// (gt-usb54k). The stale-gc alerts are settled first on every tick
 // (maintenance_gc_stale.go); an archive-now request is served only after that
 // check. A request file from the update job runs a cycle at any hour and is
 // answered through its result file (maintenance_request.go). An archive-now
@@ -185,20 +185,23 @@ func (d *Daemon) runScheduledMaintenance() {
 		}
 	}
 
-	// A standby (the town ESTOP or a Waned Ring) starts no gc: a requested
-	// cycle is answered deferred at once, not left to the job's timeout.
+	// A standby (the town ESTOP or a Waned Ring) starts no gc, but the
+	// night's backup still runs (startStandbyBackup). A request is answered
+	// deferred at once instead of being left to the job's timeout.
 	reason := d.standbyReason(now)
 	d.logStandby(&d.standbyMaintenance, "scheduled_maintenance", reason)
 	if reason != "" {
 		if requested {
 			d.deferRequest(request, reason)
 		}
+		d.startStandbyBackup(external)
 		return
 	}
 
-	// A cycle that defers (town busy) leaves lastMaintenanceRun alone, so the
-	// next 5-minute tick retries. A request that finds a cycle already running
-	// is answered (maintenance_request.go) rather than left to the job's timeout.
+	// A cycle that defers (town busy) leaves lastMaintenanceRun alone, so
+	// the next 5-minute tick retries. A request this tick cannot serve because a
+	// cycle is already running is answered (maintenance_request.go) rather than
+	// left to the job's timeout.
 	if d.maintenanceGCRunning.Load() {
 		if requested {
 			d.answerBusyRequest(request)
