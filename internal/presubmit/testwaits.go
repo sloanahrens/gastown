@@ -46,9 +46,12 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
 // no key or value over anything but an integer literal, each outside a select statement with a second clause; a line
-// already on the base is not judged (gt-4ndz7z, gt-whjd81). synctest.Wait in a file that imports testing/synctest is
-// the bubble barrier and is not a wait (gt-10cacr). `for range 3` is a count loop that ends on its own, so it is not a
-// finding (gt-20kl5n).
+// already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
+// synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
+// literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
+// in the bubble, which panics. The bubble exemption covers Wait calls only; a channel receive or a loop inside the
+// literal is judged exactly as outside it. `for range 3` is a count loop that ends on its own, so it is not a finding
+// (gt-20kl5n).
 func JudgeTestWaits(diff io.Reader, read FileReader) (TestWaitResult, error) {
 	var res TestWaitResult
 	added, err := addedLines(diff)
@@ -100,14 +103,30 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	synctestBounded := importsSynctest(file)
 	// stack says, for each node being walked, whether it is a select that bounds the waits inside it.
 	var stack []bool
+	// bubble says, for each node being walked, whether it is inside the func literal of a synctest.Test call, where a
+	// Wait that never returns is a deadlock the bubble panics on rather than a hang.
+	var bubble []bool
+	bubbleLits := map[*ast.FuncLit]bool{}
 	bounded := func() bool { return slices.Contains(stack, true) }
 	ast.Inspect(file, func(n ast.Node) bool {
 		if n == nil {
 			stack = stack[:len(stack)-1]
+			bubble = bubble[:len(bubble)-1]
 			return false
 		}
+		inBubble := len(bubble) > 0 && bubble[len(bubble)-1]
+		if lit, ok := n.(*ast.FuncLit); ok && bubbleLits[lit] {
+			inBubble = true
+		}
+		if call, ok := n.(*ast.CallExpr); ok && isSynctestTest(call) {
+			for _, arg := range call.Args {
+				if lit, ok := arg.(*ast.FuncLit); ok {
+					bubbleLits[lit] = true
+				}
+			}
+		}
 		if !bounded() {
-			if line, ok := waitNodeLine(fset, n, synctestBounded); ok {
+			if line, ok := waitNodeLine(fset, n, synctestBounded, inBubble); ok {
 				if lineText, wanted := text[line]; wanted && !reported[line] {
 					reported[line] = true
 					out = append(out, TestWaitFinding{Path: path, Line: line, Text: strings.TrimSpace(lineText)})
@@ -116,14 +135,16 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 		}
 		sel, isSelect := n.(*ast.SelectStmt)
 		stack = append(stack, isSelect && sel.Body != nil && len(sel.Body.List) >= 2)
+		bubble = append(bubble, inBubble)
 		return true
 	})
 	slices.SortFunc(out, func(a, b TestWaitFinding) int { return a.Line - b.Line })
 	return out, nil
 }
 
-// importsSynctest reports whether file imports testing/synctest as synctest, which makes synctest.Wait the
-// bubble barrier. An import under another name is not the package this file calls, so it does not count.
+// importsSynctest reports whether file imports testing/synctest as synctest, the name that makes synctest.Wait the
+// bubble barrier and marks the func literal of a synctest.Test call as a bubble. An import under another name is not
+// the package this file calls, so it does not count.
 func importsSynctest(file *ast.File) bool {
 	for _, imp := range file.Imports {
 		path, err := strconv.Unquote(imp.Path.Value)
@@ -135,15 +156,29 @@ func importsSynctest(file *ast.File) bool {
 	return false
 }
 
+// isSynctestTest reports whether call is a call to synctest.Test, recognized by syntax alone as a selector named Test
+// on the identifier synctest; the func literals among its arguments are the bubble.
+func isSynctestTest(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Test" {
+		return false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	return ok && ident.Name == "synctest"
+}
+
 // waitNodeLine reports the line of n when n waits with no bound: a channel receive, a call to a method named Wait,
 // a `for` loop with no condition, or a `for range x` loop that names no key or value and does not range over an
 // integer literal. The judge reads syntax alone, so it judges any method named Wait whatever its receiver, since it
 // cannot tell a sync.WaitGroup or exec.Cmd from a type with a Wait that never returns. A range loop that binds the
 // element is left alone: syntax cannot tell a channel, which ends only on close, from a table, which ends on its own,
 // and table loops are the common case. `for range 3` counts to a literal bound, so it is left alone too (gt-20kl5n).
-// synctest.Wait in a file that imports the package is the exception: that barrier returns once every goroutine in
-// the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr).
-func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded bool) (int, bool) {
+// In a file that imports the package, synctest.Wait is the exception: that barrier returns once every goroutine in
+// the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr). A Wait on any receiver inside
+// the func literal of a synctest.Test call is bounded the same way: a wait that never returns there is a deadlock the
+// bubble panics on, whatever its type (gt-nhbeeb). A channel receive and a loop inside that literal are still judged:
+// the exemption names Wait calls only.
+func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble bool) (int, bool) {
 	switch n := n.(type) {
 	case *ast.UnaryExpr:
 		if n.Op == token.ARROW {
@@ -152,6 +187,9 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded bool) (int, b
 	case *ast.CallExpr:
 		if sel, ok := n.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Wait" {
 			if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "synctest" && synctestBounded {
+				return 0, false
+			}
+			if inBubble && synctestBounded {
 				return 0, false
 			}
 			return fset.Position(sel.Sel.Pos()).Line, true
