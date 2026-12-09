@@ -666,42 +666,80 @@ func TestClusterRenderSbxClusterRefusals(t *testing.T) {
 	}
 }
 
-// TestClusterRenderSbxClusterRefusesRecordFlags: --record-flags with --cluster
-// gt-sbx is refused by name before the town, the engine or any write, so a gt-sbx
-// run never reads as recorded when nothing was written.
-func TestClusterRenderSbxClusterRefusesRecordFlags(t *testing.T) {
+// TestClusterRenderSbxRecordsItsFlags: a gt-sbx render with --record-flags saves
+// its flags once, at the gt-sbx record path, and never at the control path. It
+// replaces TestClusterRenderSbxClusterRefusesRecordFlags, which gt-6lat2z removed.
+func TestClusterRenderSbxRecordsItsFlags(t *testing.T) {
 	t.Parallel()
-	out := t.TempDir()
-	d := clusterRenderDeps{
-		findTown: func() (string, error) {
-			t.Error("the gt-sbx render looked up the town before it refused --record-flags")
-			return "", errors.New("planted town")
-		},
-		renderSbx: func(context.Context, sbx.Inputs) (sbx.Set, error) {
-			t.Error("the engine ran before it refused --record-flags")
-			return sbx.Set{}, errors.New("planted render")
-		},
-		writeFile: func(string, []byte) error {
-			t.Error("a gt-sbx run with --record-flags wrote a manifest")
-			return errors.New("planted write")
-		},
-		saveRecord: func(string, clusterRenderFlags) error {
-			t.Error("a gt-sbx run with --record-flags wrote the recorded flags")
-			return errors.New("planted save")
-		},
-		record: clusterRenderRecordOptions{record: true},
-		out:    io.Discard,
+	town := clusterRenderTestTown(t)
+	var saved []string
+	var savedFlags clusterRenderFlags
+	d := clusterRenderDepsAt(t, town, io.Discard)
+	d.renderSbx = func(context.Context, sbx.Inputs) (sbx.Set, error) { return sbx.Set{Objects: sbxEngineObjects}, nil }
+	d.saveRecord = func(path string, f clusterRenderFlags) error {
+		saved, savedFlags = append(saved, path), f
+		return saveRenderFlags(path, f)
 	}
-	f := clusterRenderFlags{cluster: clusterSbx, out: out, sbxManifests: "m", sbxChart: "c", sbxValues: "v"}
-	err := runClusterRender(d, f)
-	if err == nil {
-		t.Fatalf("runClusterRender(--cluster %s --record-flags) = nil, want a refusal naming --record-flags", clusterSbx)
+	d.record = clusterRenderRecordOptions{record: true}
+	f := clusterRenderFlags{cluster: clusterSbx, out: t.TempDir(), sbxManifests: "m", sbxChart: "c", sbxValues: "v"}
+	if err := runClusterRender(d, f); err != nil {
+		t.Fatalf("runClusterRender(--cluster %s --record-flags): %v", clusterSbx, err)
 	}
-	if !strings.Contains(err.Error(), "--record-flags") {
-		t.Errorf("error %q does not name --record-flags", err)
+	want, _ := renderFlagsPathFor(town, clusterSbx)
+	if len(saved) != 1 || saved[0] != want || savedFlags.cluster != clusterSbx || savedFlags.sbxManifests != "m" || savedFlags.sbxChart != "c" || savedFlags.sbxValues != "v" {
+		t.Fatalf("saved at %v with flags %+v, want once at %s with the gt-sbx cluster and three paths", saved, savedFlags, want)
 	}
-	if names := dirNames(t, out); names != nil {
-		t.Errorf("files in %s = %q, want none", out, names)
+	if _, err := os.Stat(renderFlagsPathIn(town)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a gt-sbx render wrote the control record %s", renderFlagsPathIn(town))
+	}
+}
+
+// TestClusterRenderSbxRecordFailures: a failed render writes no record, and a
+// failed town lookup, path lookup or save is returned with "no record was
+// written"; the save error also names the path.
+func TestClusterRenderSbxRecordFailures(t *testing.T) {
+	t.Parallel()
+	town := clusterRenderTestTown(t)
+	recordPath, _ := renderFlagsPathFor(town, clusterSbx)
+	for _, tc := range []struct {
+		name  string
+		plant func(*clusterRenderDeps)
+		want  string
+	}{
+		{"a failed render", func(d *clusterRenderDeps) {
+			d.renderSbx = func(context.Context, sbx.Inputs) (sbx.Set, error) { return sbx.Set{}, errors.New("planted render") }
+		}, "planted render"},
+		{"a failed town lookup", func(d *clusterRenderDeps) {
+			d.findTown = func() (string, error) { return "", errors.New("planted town") }
+		}, "planted town"},
+		{"a failed path lookup", func(d *clusterRenderDeps) {
+			d.recordPathFor = func(string, string) (string, error) { return "", errors.New("planted path") }
+		}, "planted path"},
+		{"a failed save", func(d *clusterRenderDeps) {
+			d.saveRecord = func(string, clusterRenderFlags) error { return errors.New("read-only") }
+		}, "read-only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := clusterRenderDepsAt(t, town, io.Discard)
+			d.renderSbx = func(context.Context, sbx.Inputs) (sbx.Set, error) { return sbx.Set{Objects: sbxEngineObjects}, nil }
+			d.record = clusterRenderRecordOptions{record: true}
+			tc.plant(&d)
+			f := clusterRenderFlags{cluster: clusterSbx, out: t.TempDir(), sbxManifests: "m", sbxChart: "c", sbxValues: "v"}
+			err := runClusterRender(d, f)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("runClusterRender() = %v, want an error naming %q", err, tc.want)
+			}
+			if tc.want != "planted render" && !strings.Contains(err.Error(), "no record was written") {
+				t.Errorf("error %q does not say no record was written", err)
+			}
+			if tc.want == "read-only" && !strings.Contains(err.Error(), recordPath) {
+				t.Errorf("error %q does not name the record path %s", err, recordPath)
+			}
+			if _, err := os.Stat(recordPath); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("a failed gt-sbx run wrote the record at %s", recordPath)
+			}
+		})
 	}
 }
 

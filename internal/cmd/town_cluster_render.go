@@ -263,8 +263,11 @@ type clusterRenderDeps struct {
 	mkdirAll   func(path string) error
 	writeFile  func(path string, data []byte) error
 	saveRecord func(path string, f clusterRenderFlags) error
-	record     clusterRenderRecordOptions
-	out        io.Writer
+	// recordPathFor is the recorded-flags path of the cluster a run names. Nil is
+	// renderFlagsPathFor; a test plants a failure the known cluster cannot raise.
+	recordPathFor func(root, cluster string) (string, error)
+	record        clusterRenderRecordOptions
+	out           io.Writer
 	// writeTownValues writes the town's running values file, the one the pair-ready
 	// check reads. A caller that must not settle a running pair replaces it.
 	writeTownValues func(path string, v imagevalues.Values) error
@@ -689,13 +692,30 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	// town and no control-cluster flag, so it is dispatched before any of the
 	// control-only defaults and checks below.
 	if f.cluster == clusterSbx {
-		// The gt-sbx run does not save the recorded-flags file, though the file now
-		// holds its cluster and paths, so a gt-sbx run that recorded would write
-		// nothing and report success: refused.
-		if d.record.record {
-			return errors.New("--record-flags is for the control render: a gt-sbx run does not write the recorded flags yet, so it would write no record and report success; drop --record-flags")
+		if err := runSbxRender(d, sbxRenderInputs{OutDir: f.out, Manifests: f.sbxManifests, Chart: f.sbxChart, Values: f.sbxValues, Helm: f.helm}); err != nil {
+			return err
 		}
-		return runSbxRender(d, sbxRenderInputs{OutDir: f.out, Manifests: f.sbxManifests, Chart: f.sbxChart, Values: f.sbxValues, Helm: f.helm})
+		if !d.record.record {
+			return nil
+		}
+		// The record is written at the gt-sbx file after the render, so it never
+		// overwrites the control record and a run that writes none leaves the old one.
+		root, err := d.findTown()
+		if err != nil {
+			return fmt.Errorf("cannot record the flags of the %s render: the town the record lives under cannot be found: %w; no record was written", clusterSbx, err)
+		}
+		pathFor := d.recordPathFor
+		if pathFor == nil {
+			pathFor = renderFlagsPathFor
+		}
+		path, err := pathFor(root, clusterSbx)
+		if err != nil {
+			return fmt.Errorf("cannot record the flags of the %s render: %w; no record was written", clusterSbx, err)
+		}
+		if err := d.saveRecord(path, f); err != nil {
+			return fmt.Errorf("cannot write the recorded render flags %s, and the %s render wrote its files: %w; no record was written", path, clusterSbx, err)
+		}
+		return nil
 	}
 	// A run with either record flag needs the town before its flags resolve: the
 	// record is under the town root, and --use-recorded fills --dir, --out and the
