@@ -123,7 +123,7 @@ func TestClusterDriftSbxReadsItsOwnRecord(t *testing.T) {
 				t.Fatalf("compare = %v, want a cluster in step; printed:\n%s", err, out)
 			}
 			if len(seam.renders) != 1 || seam.renders[0].ChartDir != record.sbxChart {
-				t.Errorf("rendered %q, want once from the gt-sbx record", seam.renders)
+				t.Errorf("rendered %+v, want once from the gt-sbx record", seam.renders)
 			}
 			if want := "kubectl -n openshell get service -o json"; len(seam.reads) != 1 || seam.reads[0] != want {
 				t.Errorf("reads %q, want one plain read %q", seam.reads, want)
