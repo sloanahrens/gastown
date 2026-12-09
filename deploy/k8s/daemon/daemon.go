@@ -97,6 +97,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -979,8 +980,9 @@ type Manifests struct {
 	BdGatewayService     Service
 	BdGatewayPushService Service
 	Secrets              []Secret
-	// SecretNamesRole grants DeployerGroup get on the names Secrets holds, and
-	// SecretNamesBinding binds it. Both are zero when Secrets is empty.
+	// SecretNamesRole grants DeployerGroup get on the names Secrets holds and the
+	// bd-gateway Secrets its Deployments mount, and SecretNamesBinding binds it. Both
+	// are zero when neither names a Secret.
 	SecretNamesRole      Role
 	SecretNamesBinding   RoleBinding
 	Deployment           Deployment
@@ -1116,9 +1118,12 @@ func Build(v Values) (Manifests, error) {
 	if !v.Rehearsal {
 		m.Secrets = append(m.Secrets, openShellSecret(namespace))
 	}
-	// The deployer reads the render's Secrets by name, so the grant is built last,
-	// from every Secret Render writes; a render with none grants nothing.
-	if names := secretNames(m.Secrets); len(names) > 0 {
+	// The deployer reads the render's Secrets and the bd-gateway Secrets its Deployments
+	// mount by name, so the grant is built last; a render with neither grants nothing.
+	names := append(secretNames(m.Secrets), bdGatewaySecretNames(v)...)
+	slices.Sort(names)
+	names = slices.Compact(names)
+	if len(names) > 0 {
 		m.SecretNamesRole = Role{
 			TypeMeta: TypeMeta{APIVersion: "rbac.authorization.k8s.io/v1", Kind: "Role"},
 			Metadata: objectMeta(SecretNamesRole, namespace),
