@@ -268,7 +268,7 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 			// the age and the closure walk above decided without it. Say so, loudly.
 			notes = append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s: %s in %s (%v); the static input list and the closure walk were used instead", pin.Name, short(pin.Commit), GoListNoteMarker, dir, err))
 		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir)); len(missing) != 0 {
-			return nil, fmt.Errorf("pin-drift guard: %s input list lacks %s, which go list derives from the build: add it to PinInputPaths", pin.Name, missing[0])
+			return nil, derivedGapsRefusal(pin.Name, missing)
 		}
 	}
 	return append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, within the %d-commit and %s bounds", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, MaxPinAge)), nil
@@ -293,6 +293,16 @@ func inputGapsRefusal(pinName string, gaps []importGap) error {
 		return fmt.Errorf("pin-drift guard: %s input list lacks %s, imported by %s: add it to PinInputPaths", pinName, dirs[0], importer[dirs[0]])
 	}
 	return fmt.Errorf("pin-drift guard: %s input list lacks %d directories: %s: add them to PinInputPaths", pinName, len(dirs), strings.Join(named, ", "))
+}
+
+// derivedGapsRefusal names every directory go list derived that the input list
+// lacks in one error, in the order missingFromInputList found them; a single
+// directory keeps the singular sentence (gt-d598qu).
+func derivedGapsRefusal(pinName string, missing []string) error {
+	if len(missing) == 1 {
+		return fmt.Errorf("pin-drift guard: %s input list lacks %s, which go list derives from the build: add it to PinInputPaths", pinName, missing[0])
+	}
+	return fmt.Errorf("pin-drift guard: %s input list lacks %d directories which go list derives from the build: %s: add them to PinInputPaths", pinName, len(missing), strings.Join(missing, ", "))
 }
 
 // pinEdit is the exact edit a refused pin needs, for the reader to paste from
