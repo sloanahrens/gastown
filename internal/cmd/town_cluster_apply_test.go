@@ -247,6 +247,21 @@ func TestClusterShapeApplyPhases(t *testing.T) {
 	}
 }
 
+func TestClusterApplyLedgerBesideApproval(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	writeReadFile(t, filepath.Join(dir, "policy.yaml"), shapePolicyDoc)
+	writeReadFile(t, filepath.Join(dir, planFileName), readPlanJSON(shapePolicyFile))
+	writeReadFile(t, filepath.Join(dir, "approval.json"), readApprovalOK)
+	var calls, verified int
+	if err := runTownClusterApply(context.Background(), shapeKube(&calls), io.Discard, dir, filepath.Join(dir, "approval.json"), shapeFlags, shapeVerifier(&verified, nil)); err != nil {
+		t.Fatalf("runTownClusterApply = %v, want the plan applied", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, applyLedgerName)); err != nil {
+		t.Errorf("the run wrote no ledger beside the approval: %v", err)
+	}
+}
+
 // TestClusterShapeApplyDocumentKinds: a plan file holding a Secret in either
 // phase, or a static policy document or Role in phase W, is refused before any
 // cluster call, so verify never runs and nothing is applied. A Secret after a

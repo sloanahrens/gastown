@@ -789,6 +789,82 @@ func TestTownDeployerStepsApplyLive(t *testing.T) {
 	}
 }
 
+const stepsLedgerPlan = "2026-12-08-ledger"
+
+// TestTownDeployerStepsApplyLedger: a deployer apply records in --state even when
+// the approvals directory is unwritable, and says the objects were applied when the
+// ledger cannot be written (gt-ohwgic).
+func TestTownDeployerStepsApplyLedger(t *testing.T) {
+	t.Parallel()
+	t.Run("an unwritable approvals directory records in the state directory and succeeds", func(t *testing.T) {
+		t.Parallel()
+		state, approvals := stepsTempDir(t), stepsApprovalsDir(t)
+		s, verified, applies := stepsLedgerSteps(t, state, approvals)
+		if err := os.Chmod(approvals, 0o550); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(approvals, 0o750) })
+		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err != nil || *applies != 1 {
+			t.Fatalf("Apply = %v after %d applies, want the plan applied once", err, *applies)
+		}
+		data, err := os.ReadFile(filepath.Join(state, applyLedgerName))
+		var entry applyLedgerEntry
+		if err != nil || json.Unmarshal(bytes.TrimSpace(data), &entry) != nil || entry.Result != applyResultApplied || entry.Plan != verified.SHA256 {
+			t.Errorf("the state ledger = %q, %v, want one applied line for %s", data, err, verified.SHA256)
+		}
+		if _, err := os.Stat(filepath.Join(approvals, applyLedgerName)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("the approvals directory holds a ledger, or cannot be checked: %v", err)
+		}
+	})
+	t.Run("a ledger that cannot be written says the objects were already applied", func(t *testing.T) {
+		t.Parallel()
+		state := stepsTempDir(t)
+		if err := os.Mkdir(filepath.Join(state, applyLedgerName), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		s, verified, applies := stepsLedgerSteps(t, state, stepsApprovalsDir(t))
+		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err == nil || !strings.Contains(err.Error(), "the objects were already applied") || *applies != 1 {
+			t.Errorf("Apply = %v after %d applies, want a ledger refusal saying the objects were already applied after one apply", err, *applies)
+		}
+	})
+}
+
+// stepsLedgerSteps is newRealSteps over state, so apply runs the real apply code and
+// verifier. It writes a one-PriorityClass plan under state, and the broker's record
+// for it, valid now, into approvals; kubectl calls count in applies.
+func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, clusterapproval.Plan, *int) {
+	t.Helper()
+	file := planFile{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")}
+	sum := sha256.Sum256(file.Data)
+	pr := planRecord{Cluster: clusterapproval.ClusterControl, Files: []planRecordFile{{Name: file.Name, Phase: planPhaseStatic, SHA256: hex.EncodeToString(sum[:]), DryRun: "ok"}}}
+	pr.ID, _ = planIDFor(pr.Cluster, []planFile{file})
+	dir := filepath.Join(state, stepsLedgerPlan)
+	data, err := json.Marshal(pr)
+	if err := errors.Join(err, os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644), os.WriteFile(filepath.Join(dir, planFileName), data, 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	verified := clusterapproval.Plan{Cluster: pr.Cluster, SHA256: pr.ID, Phases: []string{"policy"}}
+	_, id, err := clusterapproval.NewProposal(verified)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	record := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + verified.SHA256 + `","proposal_id":"` + id +
+		`","approved_at":"` + now.Add(-time.Hour).Format(time.RFC3339) + `","expires_at":"` + now.Add(time.Hour).Format(time.RFC3339) + `"}`
+	if err := os.WriteFile(filepath.Join(approvals, id+".json"), []byte(record), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	applies := new(int)
+	s := newRealSteps(state, filepath.Join(filepath.Dir(approvals), "inbox"), "", "", "")
+	s.kube = func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+		if slices.Contains(args, "apply") {
+			*applies++
+		}
+		return "", 0, nil
+	}
+	return s, verified, applies
+}
+
 // TestTownDeployerStepsRollback: the verified plan calls the rollback code once
 // with the deployer-apply kubeconfig and its error is returned unchanged; a plan
 // directory holding another digest or no plan record undoes nothing (gt-ws27qr).

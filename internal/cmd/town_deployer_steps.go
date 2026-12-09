@@ -82,8 +82,9 @@ func newRealSteps(state, inbox, town, cluster, sbxInputs string) *realSteps {
 	s.render = func(ctx context.Context, kube update.RunFunc, out io.Writer, dir string, f planFlags) error {
 		return runTownClusterPlan(ctx, s.renderDeps(out), kube, out, dir, f, atomicfile.WriteJSON)
 	}
+	// The ledger goes in --state: the broker owns the approvals directory.
 	s.apply = func(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, f planFlags) error {
-		return runTownClusterApply(ctx, kube, out, planDir, approvalPath, f, applyRecordVerifier(time.Now))
+		return runTownClusterApplyLedger(ctx, kube, out, planDir, approvalPath, filepath.Join(s.state, applyLedgerName), f, applyRecordVerifier(time.Now))
 	}
 	s.rollback = func(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, kubeconfig string) error {
 		return runTownClusterRollback(ctx, kube, out, planDir, kubeconfig)

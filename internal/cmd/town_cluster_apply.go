@@ -45,7 +45,12 @@ type approvalVerifier func(rec clusterapproval.Record, plan planRecord) error
 // approval record (time, plan id, the files this run applied, and the result),
 // so a refused run is recorded too. A line that cannot be written is an error: a
 // change on the cluster is never left unrecorded.
-func runTownClusterApply(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, kubeconfigs planFlags, verify approvalVerifier) (err error) {
+func runTownClusterApply(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath string, kubeconfigs planFlags, verify approvalVerifier) error {
+	return runTownClusterApplyLedger(ctx, kube, out, planDir, approvalPath, applyLedgerPath(approvalPath), kubeconfigs, verify)
+}
+
+// runTownClusterApplyLedger is runTownClusterApply with the ledger at ledgerPath.
+func runTownClusterApplyLedger(ctx context.Context, kube update.RunFunc, out io.Writer, planDir, approvalPath, ledgerPath string, kubeconfigs planFlags, verify approvalVerifier) (err error) {
 	var planID string
 	var applied []string
 	defer func() {
@@ -61,10 +66,14 @@ func runTownClusterApply(ctx context.Context, kube update.RunFunc, out io.Writer
 			objects = []string{}
 		}
 		entry := applyLedgerEntry{TS: time.Now().UTC(), Plan: planID, Objects: objects, Result: result}
-		if ledgerErr := appendApplyLedger(applyLedgerPath(approvalPath), entry); ledgerErr != nil {
+		if ledgerErr := appendApplyLedger(ledgerPath, entry); ledgerErr != nil {
 			// The run's own error stays beside the ledger error; a good apply
 			// whose line was not written is an error, never a silent success.
-			err = errors.Join(err, fmt.Errorf("gt town cluster apply: the run's outcome is not recorded, and its ledger line could not be written: %w", ledgerErr))
+			note := "the run's outcome is not recorded: its ledger line could not be written"
+			if result != applyResultRefused {
+				note = "the objects were already applied, and " + note
+			}
+			err = errors.Join(err, fmt.Errorf("gt town cluster apply: %s: %w", note, ledgerErr))
 		}
 	}()
 	record, held, err := loadApplyPlan(planDir, kubeconfigs)
@@ -98,9 +107,9 @@ func runTownClusterApply(ctx context.Context, kube update.RunFunc, out io.Writer
 	return err
 }
 
-// applyLedgerName is the ledger `gt town cluster apply` appends one line to per
-// run. It sits beside the approval record, in the approvals directory the
-// deployer owns, and its 0644 create mode lets the operator read it.
+// applyLedgerName is the ledger an apply appends one line to per run: beside the
+// approval for a run by hand, in --state for a deployer. Its 0644 mode lets the
+// operator read it.
 const applyLedgerName = "apply-ledger.jsonl"
 
 // The result a ledger line records: applied is a run that applied every file,
@@ -122,8 +131,8 @@ type applyLedgerEntry struct {
 	Result  string    `json:"result"`
 }
 
-// applyLedgerPath is the ledger a run appends to: beside the approval record,
-// the file whose directory the deployer owns.
+// applyLedgerPath is the ledger a run by hand appends to: beside the approval
+// record.
 func applyLedgerPath(approvalPath string) string {
 	return filepath.Join(filepath.Dir(approvalPath), applyLedgerName)
 }
