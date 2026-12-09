@@ -1286,6 +1286,7 @@ func TestK8sRunnerEnded(t *testing.T) {
 		{"several fields", "0 1", true},
 		{"an unreadable field", "x", false},
 		{"a field that only starts like a number", "0x", false},
+		{"a signed field is not an exit code", "-1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
