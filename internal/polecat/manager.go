@@ -205,6 +205,10 @@ type Manager struct {
 	// directory exists and before the flock is taken, so a test can see a
 	// caller reach the seat-pick lock while it is still free.
 	seatPickAttempt func()
+	// worktreeAddLocker, when set, takes the rig's worktree-add lock at path in
+	// place of the flock on disk, returning its release, so a test can drive an
+	// overlap, an unlock error and a panic inside the locked section.
+	worktreeAddLocker func(path string) (release func() error, err error)
 	// getwd is the process working directory the shell check compares against
 	// the worktree; nil means os.Getwd. A test sets it instead of moving the
 	// whole process with a chdir.
@@ -523,6 +527,53 @@ func (m *Manager) lockPool() (*flock.Flock, error) {
 		return nil, fmt.Errorf("acquiring pool lock: %w", err)
 	}
 	return fl, nil
+}
+
+// withWorktreeAddLock runs fn while holding the rig's worktree-add lock, which
+// serializes the worktree adds that write branch.<name>.remote and .merge into
+// the shared bare repo's config: git takes that file's lock without waiting, so
+// a sibling spawn's add fails on it (gt-nzmn4i). The lock is blocking, with no
+// timeout of its own, as lockPool has none. It is released in a defer, so a
+// panicking fn cannot leave it held, and a failing unlock is returned, joined
+// with fn's error when both fail. Only the add and the upstream pin run inside
+// fn: the origin fetch before it stays outside, because a network call can run
+// long and holding the lock would queue every spawn behind it.
+func (m *Manager) withWorktreeAddLock(fn func() error) error {
+	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add", "lock")
+	take := func() (func() error, error) {
+		if m.worktreeAddLocker != nil {
+			return m.worktreeAddLocker(lockPath)
+		}
+		if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
+			return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+		}
+		fl := flock.New(lockPath)
+		if err := fl.Lock(); err != nil {
+			return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+		}
+		return fl.Unlock, nil
+	}
+	release, err := take()
+	if err != nil {
+		return err
+	}
+	var fnErr, unlockErr error
+	func() {
+		defer func() { unlockErr = release() }()
+		fnErr = fn()
+	}()
+	return errors.Join(fnErr, unlockErr)
+}
+
+// pinUpstreamLocked points branch at base's tracking pair while holding the
+// rig's worktree-add lock: the pin writes branch.<name>.merge and .remote into
+// the shared bare repo's config, the same file a sibling spawn's add writes.
+// Only a lock it cannot take fails the spawn; a failed pin stays a warning.
+func (m *Manager) pinUpstreamLocked(repoGit gitRepo, branch, base string) error {
+	return m.withWorktreeAddLock(func() error {
+		pinBranchUpstream(repoGit, branch, m.branchBaseRef(base))
+		return nil
+	})
 }
 
 // LockSeatPick takes the rig's seat-pick lock, blocking while another process holds it.
@@ -1237,6 +1288,11 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			// Offline is a supported resume: continue from the refs already here.
 			style.PrintWarning("could not fetch resume branch %s: %v", opts.ResumeBranch, err)
 		}
+		// The add itself takes no worktree-add lock: it attaches a branch that
+		// already exists, so git writes no branch.<name>.remote or .merge, and the
+		// branch CheckoutNewBranch then makes starts at HEAD, which autoSetupMerge
+		// does not track. The upstream pin below does write that config, so it
+		// runs under the lock (see withWorktreeAddLock).
 		if err := repoGit.WorktreeAddExistingForce(clonePath, opts.ResumeBranch); err != nil {
 			cleanupOnError()
 			return nil, fmt.Errorf("creating worktree on existing branch %s: %w", opts.ResumeBranch, err)
@@ -1251,6 +1307,12 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			cleanupOnError()
 			return nil, err
 		}
+		if opts.BaseBranch != "" {
+			if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
+				cleanupOnError()
+				return nil, err
+			}
+		}
 	} else {
 		var startPoint string
 		if opts.BaseBranch != "" {
@@ -1259,13 +1321,32 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 			startPoint = fmt.Sprintf("origin/%s", m.rig.DefaultBranch())
 		}
 
-		// The worktree add fails on a missing start point, so the ref is checked
-		// only to name that failure, not on every allocate (gt-dwpx1j).
-		if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+		// see withWorktreeAddLock
+		addFailed := false
+		addErr := m.withWorktreeAddLock(func() error {
+			if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+				addFailed = true
+				return err
+			}
+			worktreeCreated = true
+			// With no base the start point is origin/<default>, a remote-tracking ref,
+			// and the worktree add above already recorded it as the branch's upstream:
+			// the pin would write the same two values again (gt-gol613).
+			if opts.BaseBranch != "" {
+				pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+			}
+			return nil
+		})
+		if addErr != nil {
 			cleanupOnError()
+			if !addFailed {
+				return nil, addErr
+			}
+			// The worktree add fails on a missing start point, so the ref is checked
+			// only to name that failure, not on every allocate (gt-dwpx1j).
 			exists, refErr := repoGit.RefExists(startPoint)
 			if refErr != nil {
-				return nil, fmt.Errorf("creating worktree from %s: %w (checking the ref afterwards failed too: %v)", startPoint, err, refErr)
+				return nil, fmt.Errorf("creating worktree from %s: %w (checking the ref afterwards failed too: %v)", startPoint, addErr, refErr)
 			}
 			if !exists {
 				return nil, fmt.Errorf("configured default_branch not found as %s in bare repo\n\n"+
@@ -1276,16 +1357,8 @@ func (m *Manager) addWithOptionsLocked(name string, opts AddOptions, polecatDir 
 					"Run 'gt doctor' to diagnose.",
 					startPoint, m.rig.Path, filepath.Join(m.rig.Path, ".repo.git"))
 			}
-			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, err)
+			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, addErr)
 		}
-		worktreeCreated = true
-	}
-
-	// With no base the start point is origin/<default>, a remote-tracking ref, and
-	// the worktree add above already recorded it as the branch's upstream: the
-	// pin would write the same two values again (gt-gol613).
-	if opts.BaseBranch != "" {
-		pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
 	}
 
 	// Provision CLAUDE.md with gt done instructions (same as AddWithOptions path).
@@ -1443,6 +1516,7 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 		if err := repoGit.FetchBranch("origin", opts.ResumeBranch); err != nil {
 			style.PrintWarning("could not fetch resume branch %s: %v", opts.ResumeBranch, err)
 		}
+		// The add takes no lock and the pin does, as in addWithOptionsLocked.
 		if err := repoGit.WorktreeAddExistingForce(clonePath, opts.ResumeBranch); err != nil {
 			cleanupOnError()
 			return nil, fmt.Errorf("creating worktree on existing branch %s: %w", opts.ResumeBranch, err)
@@ -1454,6 +1528,10 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 		}
 		branchName, err = m.ownBranchForResume(clonePath, name, opts.ResumeBranch, opts.HookBead)
 		if err != nil {
+			cleanupOnError()
+			return nil, err
+		}
+		if err := m.pinUpstreamLocked(repoGit, branchName, opts.BaseBranch); err != nil {
 			cleanupOnError()
 			return nil, err
 		}
@@ -1481,17 +1559,23 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 				startPoint, m.rig.Path, filepath.Join(m.rig.Path, ".repo.git"))
 		}
 
-		// Always create fresh branch - unique name guarantees no collision
-		// git worktree add -b polecat/<name>-<timestamp> <path> <startpoint>
-		// Worktree goes in polecats/<name>/<rigname>/ for LLM ergonomics
-		if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+		// see withWorktreeAddLock
+		addErr := m.withWorktreeAddLock(func() error {
+			// Always create fresh branch - unique name guarantees no collision
+			// git worktree add -b polecat/<name>-<timestamp> <path> <startpoint>
+			// Worktree goes in polecats/<name>/<rigname>/ for LLM ergonomics
+			if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
+				return err
+			}
+			worktreeCreated = true
+			pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
+			return nil
+		})
+		if addErr != nil {
 			cleanupOnError()
-			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, err)
+			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, addErr)
 		}
-		worktreeCreated = true
 	}
-
-	pinBranchUpstream(repoGit, branchName, m.branchBaseRef(opts.BaseBranch))
 
 	// Provision CLAUDE.md with gt done instructions and lifecycle context.
 	// This is the primary mechanism for polecats to learn about completion —
