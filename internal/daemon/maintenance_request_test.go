@@ -96,16 +96,23 @@ func requestedTick(t *testing.T, d *Daemon) {
 // production runs them; the cycle is started by reconcilerStartCycle, which
 // lists the databases and dispatches it. The observation it starts for is one
 // overdue archive duty: no backup night on disk settles that duty, so a test
-// that seeds tonight's backup still starts its cycle. The duty record the
-// reconciler pass writes before starting is recorded here, since the start
-// refuses a duty the record does not hold.
+// that seeds tonight's backup still starts its cycle. The reconciler patrol is
+// made live by setting only Enabled and Shadow on d.patrolConfig's reconciler
+// block, leaving the test's other settings in place. The duty record the
+// reconciler pass writes before starting is recorded here, holding this one
+// archive observation and nothing else, since reconcilerStartable refuses a
+// duty the record does not hold.
 func dueCycleTick(t *testing.T, d *Daemon) {
 	t.Helper()
 	d.runScheduledMaintenance()
 
 	if d.patrolConfig != nil && d.patrolConfig.Patrols != nil {
 		live := false
-		d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Shadow: &live}
+		if d.patrolConfig.Patrols.Reconciler == nil {
+			d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{}
+		}
+		d.patrolConfig.Patrols.Reconciler.Enabled = true
+		d.patrolConfig.Patrols.Reconciler.Shadow = &live
 	}
 	now := d.maintenance().now()
 	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyArchive, Verdict: reconcile.VerdictOverdue}}

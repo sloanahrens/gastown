@@ -356,8 +356,8 @@ func TestScheduledMaintenanceGCUsesDiscoveryNotCompactorList(t *testing.T) {
 
 // The pod's gc takes its database set from the server, not from a data dir
 // this host does not have: with local discovery naming a different database,
-// only the server's list is gc'd (gt-lc16x3). The tick's stale-gc check and the
-// reconciler's start each take their own list, so the count is not asserted.
+// only the server's list is gc'd (gt-lc16x3). The tick's stale-gc check lists
+// the server once and the reconciler's start lists it once more for its cycle.
 func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -370,6 +370,9 @@ func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	dueCycleTick(t, d)
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %q, want hq from the server's list, not gt from the data dir", got)
+	}
+	if f.serverCalls != 2 {
+		t.Errorf("the check and the start each list the server once: server listed %d times, want 2", f.serverCalls)
 	}
 	if !strings.Contains(logs.String(), "externally managed") {
 		t.Errorf("external gc not logged:\n%s", logs.String())

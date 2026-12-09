@@ -503,9 +503,11 @@ func TestScheduledMaintenanceExternalServerTakesBackupThenGC(t *testing.T) {
 	}
 }
 
-// A tick takes one gcExternal answer for its own branches, and the cycle the
-// reconciler starts takes the one it lists from: the cycle's backup comes from
-// the server's list, and a tick with no request probes once.
+// A tick takes one gcExternal answer for its own branches and then starts the
+// cycle the reconciler would start, whose own list asks once more: the tick
+// asks in runScheduledMaintenance and the start asks in reconcilerCycleList.
+// The cycle's backup comes from the server's list, and a later tick with no
+// request probes once.
 func TestScheduledMaintenanceProbesExternalServerOncePerTick(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
@@ -519,6 +521,9 @@ func TestScheduledMaintenanceProbesExternalServerOncePerTick(t *testing.T) {
 	d.patrolConfig = gcModeConfig()
 
 	dueCycleTick(t, d)
+	if probes != 2 {
+		t.Errorf("the tick and the start each probe once: gcExternal probed %d times, want 2", probes)
+	}
 	if strings.Join(f.backupCalls, ",") != "hq" {
 		t.Errorf("in-window backup calls = %v, want hq", f.backupCalls)
 	}
