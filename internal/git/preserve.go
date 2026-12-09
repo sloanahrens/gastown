@@ -61,7 +61,17 @@ func (g *Git) PreserveBranch(branch, remote, workRoot string) (PreserveResult, e
 	// push, which verifies the tip on the remote and cannot preserve less than
 	// this check would.
 	if refs, err := g.RemoteRefsContaining(tip); err == nil && len(refs) > 0 {
-		return PreserveResult{RemoteRef: refs[0], AlreadyThere: true}, nil
+		// The branch's own remote copy names the seat's work; the target branch
+		// may hold only an older local tip, so reporting refs[0] can call work
+		// merged that merged nothing (gt-ylga4f).
+		ref := refs[0]
+		for _, candidate := range refs {
+			if candidate == remote+"/"+branch {
+				ref = candidate
+				break
+			}
+		}
+		return PreserveResult{RemoteRef: ref, AlreadyThere: true}, nil
 	}
 
 	push, cleanup, err := g.preserveCheckout(branch, workRoot)

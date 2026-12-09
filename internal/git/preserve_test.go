@@ -146,6 +146,49 @@ func TestPreserveBranchSkipsAPushTheRemoteAlreadyHolds(t *testing.T) {
 	r.s.noUnscripted(t)
 }
 
+// A tip held by main and the branch's own remote ref reports the own ref; nothing is pushed (gt-ylga4f).
+func TestPreserveBranchPrefersTheBranchsOwnRemoteRef(t *testing.T) {
+	t.Parallel()
+	r := newPreserveTestRepo(t)
+	r.s.on(r.prefix+"branch -r --contains "+preserveTestTip,
+		ok("  origin/main\n  origin/"+preserveTestBranch+"\n"))
+	result, err := r.g.PreserveBranch(preserveTestBranch, "origin", r.workRoot())
+	if err != nil {
+		t.Fatalf("PreserveBranch: %v", err)
+	}
+	if want := "origin/" + preserveTestBranch; result.RemoteRef != want || !result.AlreadyThere {
+		t.Fatalf("result = %+v, want %s and AlreadyThere", result, want)
+	}
+	if pushes := r.pushes(); len(pushes) != 0 {
+		t.Fatalf("pushes = %q, want none", pushes)
+	}
+	r.s.noUnscripted(t)
+}
+
+// With no own remote copy among the refs, the first (the target branch) keeps
+// today's answer: a tip held by main alone, or by main and another branch.
+func TestPreserveBranchKeepsMainWhenTheOwnRefIsAbsent(t *testing.T) {
+	t.Parallel()
+	for _, refs := range []string{
+		"  origin/main\n",
+		"  origin/main\n  origin/polecat/other/gt-2\n",
+	} {
+		r := newPreserveTestRepo(t)
+		r.s.on(r.prefix+"branch -r --contains "+preserveTestTip, ok(refs))
+		result, err := r.g.PreserveBranch(preserveTestBranch, "origin", r.workRoot())
+		if err != nil {
+			t.Fatalf("PreserveBranch(%q): %v", refs, err)
+		}
+		if result.RemoteRef != "origin/main" || !result.AlreadyThere {
+			t.Fatalf("refs %q: result = %+v, want origin/main and AlreadyThere", refs, result)
+		}
+		if pushes := r.pushes(); len(pushes) != 0 {
+			t.Fatalf("refs %q: pushes = %q, want none", refs, pushes)
+		}
+		r.s.noUnscripted(t)
+	}
+}
+
 // The seat's own worktree stands on the branch, so the push runs from it: that
 // is the checkout whose HEAD the pre-push guard reads (gt-7cps5).
 func TestPreserveBranchPushesFromTheWorktreeStandingOnTheBranch(t *testing.T) {
