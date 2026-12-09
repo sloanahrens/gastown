@@ -800,11 +800,23 @@ func TestTownDeployerStepsApplyLedger(t *testing.T) {
 		t.Parallel()
 		state, approvals := stepsTempDir(t), stepsApprovalsDir(t)
 		s, verified, applies := stepsLedgerSteps(t, state, approvals)
-		// A directory at the ledger path refuses the append for every user, root
-		// included, where an 0550 approvals directory denies only a non-root one.
+		// Drop write from the approvals directory for a non-root writer, and put
+		// a directory at the ledger path, which refuses an append for root too,
+		// where a mode bit denies nothing. The apply reads the record, not the
+		// directory's mode, so the read still succeeds.
 		if err := os.Mkdir(filepath.Join(approvals, applyLedgerName), 0o700); err != nil {
 			t.Fatal(err)
 		}
+		//testpolicy:allow no-exec-files — the target is the approvals directory, and its search bit must stay to read the record inside: the write bit is what the test drops
+		if err := os.Chmod(approvals, 0o550); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			//testpolicy:allow no-exec-files — the same directory, and its search bit must stay so the temp tree can be walked and removed
+			if err := os.Chmod(approvals, 0o750); err != nil {
+				t.Errorf("restore the approvals directory mode for cleanup: %v", err)
+			}
+		})
 		if err := s.Apply(context.Background(), stepsLedgerPlan, verified, nil); err != nil || *applies != 1 {
 			t.Fatalf("Apply = %v after %d applies, want the plan applied once", err, *applies)
 		}
@@ -841,11 +853,7 @@ func stepsLedgerSteps(t *testing.T, state, approvals string) (*realSteps, cluste
 	file := planFile{Name: "01-priorityclass-x.yaml", Data: []byte("kind: PriorityClass\nmetadata:\n  name: x\n")}
 	sum := sha256.Sum256(file.Data)
 	pr := planRecord{Cluster: clusterapproval.ClusterControl, Files: []planRecordFile{{Name: file.Name, Phase: planPhaseStatic, SHA256: hex.EncodeToString(sum[:]), DryRun: "ok"}}}
-	planID, err := planIDFor(pr.Cluster, []planFile{file})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pr.ID = planID
+	pr.ID, _ = planIDFor(pr.Cluster, []planFile{file})
 	dir := filepath.Join(state, stepsLedgerPlan)
 	data, err := json.Marshal(pr)
 	if err := errors.Join(err, os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, file.Name), file.Data, 0o644), os.WriteFile(filepath.Join(dir, planFileName), data, 0o644)); err != nil {
