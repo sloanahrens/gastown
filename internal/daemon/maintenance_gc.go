@@ -24,7 +24,6 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/slot"
-	"github.com/steveyegge/gastown/internal/update"
 )
 
 // scheduled_maintenance's gc: history-preserving garbage collection, the
@@ -201,11 +200,6 @@ type maintenanceGCState struct {
 	// survives a daemon restart (maintenance_squash.go, gt-5v1fye).
 	Squash map[string]squashRunRecord `json:"squash,omitempty"`
 
-	// LastRequestAnswer is the outcome of the last request-driven cycle
-	// (maintenance_request.go). It lets a request whose result write failed be
-	// re-answered on the next tick instead of rerunning the cycle.
-	LastRequestAnswer *gcRequestAnswer `json:"last_request_answer,omitempty"`
-
 	// LastUpdateAlertRunID is the run id of the last failed, partial or
 	// aborted update run whose ended-badly alert was announced
 	// (update_alerts.go). A daemon restart reads it, so the same run is not
@@ -376,7 +370,6 @@ func readMaintenanceGCState(townRoot string) (maintenanceGCState, error) {
 	for k, v := range parsed.Squash {
 		st.Squash[k] = v
 	}
-	st.LastRequestAnswer = parsed.LastRequestAnswer
 	st.LastUpdateAlertRunID = parsed.LastUpdateAlertRunID
 	st.StateResetAt, st.StateResetCopy = parsed.StateResetAt, parsed.StateResetCopy
 	return st, nil
@@ -1036,15 +1029,10 @@ func (d *Daemon) maintenanceDataDir() string {
 // loop goroutine; a deferred cycle leaves it untouched so the next 5-minute
 // tick retries.
 //
-// request is the update job's request this cycle answers, or nil for a
-// scheduled one. It is answered only once the cycle will not be retried: a
-// deferred or interrupted cycle leaves the request for the next tick
-// (maintenance_request.go).
-//
 // localDataDir is the tick's external-server answer inverted: false means the
 // server's data dir is not on this host (the pod), so the cycle decides "due"
 // by the week alone.
-func (d *Daemon) startMaintenanceGC(databases []string, request *update.RequestFile, localDataDir bool) {
+func (d *Daemon) startMaintenanceGC(databases []string, localDataDir bool) {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
 			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
@@ -1057,7 +1045,7 @@ func (d *Daemon) startMaintenanceGC(databases []string, request *update.RequestF
 		return
 	}
 	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
-	d.dispatchMaintenanceGC(databases, request, localDataDir)
+	d.dispatchMaintenanceGC(databases, localDataDir)
 }
 
 // dispatchMaintenanceGC runs the cycle startMaintenanceGC dispatches: everything
@@ -1065,11 +1053,8 @@ func (d *Daemon) startMaintenanceGC(databases []string, request *update.RequestF
 // maintenanceGCRunning; this method does not take it, so a caller that does not
 // hold it would run its cycle beside another holder's. The dispatched func
 // clears the flag when the cycle ends.
-func (d *Daemon) dispatchMaintenanceGC(databases []string, request *update.RequestFile, localDataDir bool) {
+func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir bool) {
 	d.maintenanceGCRequestRunID.Store("")
-	if request != nil {
-		d.maintenanceGCRequestRunID.Store(request.RunID)
-	}
 	dataDir := d.maintenanceDataDir()
 	if localDataDir {
 		d.logger.Printf("scheduled_maintenance: gc cycle — weekly, or old-gen >%.0f%% since last gc; data_dir=%s",
@@ -1125,13 +1110,6 @@ func (d *Daemon) dispatchMaintenanceGC(databases []string, request *update.Reque
 		}
 		d.maintenanceGCFinishedAt.Store(d.maintenance().now().UnixNano())
 		d.recordPatrolRun(&d.scheduledMaintenanceRun, "scheduled_maintenance", d.maintenance().now())
-		if request != nil {
-			// Remember the answer before writing it: a write that fails leaves
-			// the request behind, and the next tick re-answers from here rather
-			// than running the cycle again.
-			d.rememberRequestAnswer(request.RunID, res.outcome, res.reason, d.maintenance().now())
-			d.answerRequest(*request, res.outcome, res.reason)
-		}
 	})
 }
 

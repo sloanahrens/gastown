@@ -22,7 +22,7 @@ func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 	}
 
 	d.maintenanceGCRunning.Store(true)
-	d.dispatchMaintenanceGC([]string{"hq"}, nil, true)
+	d.dispatchMaintenanceGC([]string{"hq"}, true)
 
 	if dispatched != 1 {
 		t.Fatalf("dispatchMaintenanceGC dispatched %d cycle(s) while the caller held the flag, want 1", dispatched)
@@ -32,7 +32,7 @@ func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 	}
 
 	d.maintenanceGCRunning.Store(true)
-	d.startMaintenanceGC([]string{"hq"}, nil, true)
+	d.startMaintenanceGC([]string{"hq"}, true)
 
 	if dispatched != 1 {
 		t.Errorf("startMaintenanceGC dispatched a cycle beside the running one: dispatches = %d, want still 1", dispatched)

@@ -35,7 +35,7 @@ func TestMaintenanceGCRefusedNames(t *testing.T) {
 				d.maintenanceFlagHolder.Store(tt.holder)
 			}
 
-			d.startMaintenanceGC([]string{"hq"}, nil, true)
+			d.startMaintenanceGC([]string{"hq"}, true)
 
 			if got := strings.TrimSpace(logs.String()); got != tt.want {
 				t.Errorf("refused tick logged %q, want %q", got, tt.want)
