@@ -1762,9 +1762,12 @@ func (d *Daemon) runSandboxSeatEnd(rigName string, landings *land.LandingsFile, 
 
 // endSandboxSeatsOfBead offers the end to each polecat seat the landed bead was
 // built on, with the landing's own facts, so every guard in keepReason still
-// decides. A seat the bead names no seat for is left alone; that is one log
-// line and no end. The bead is named as "bead <id>" in every line, never in
-// the seat-name slot of "sandbox seat end <rig>/<name>" (gt-m1qf31).
+// decides. The bead names its seats through its assignee, its READY TO LAND
+// blocks and its holder notes, and its sandbox records name the seats it was
+// slung to; a name both name is offered once, with the branch its block gave.
+// A bead and a registry that both name no seat are left alone: one log line
+// and no end. The bead is named as "bead <id>" in every line, never in the
+// seat-name slot of "sandbox seat end <rig>/<name>" (gt-m1qf31, gt-bf8bb2).
 func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFile, w land.Work) {
 	if strings.TrimSpace(w.BeadID) == "" {
 		d.logger.Printf("sandbox seat end: kept: the landing names no bead, so no polecat seat is resolved")
@@ -1772,6 +1775,28 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 	}
 	seats, err := landingSeats(d.rigWorkBeads(rigName), rigName, w.BeadID)
 	if err != nil {
+		// A bead that names no seat may still be one whose seat only a sandbox
+		// record names; any other refusal ends the search (gt-bf8bb2).
+		var noSeat noLandingSeatError
+		if !errors.As(err, &noSeat) {
+			d.logger.Printf("sandbox seat end bead %s: kept: %v", w.BeadID, err)
+			return
+		}
+		seats = map[string]string{}
+	}
+	// The bead's sandbox records name the seats it was slung to; a name both
+	// the bead and a record name keeps its block's branch (gt-bf8bb2).
+	recordSeats, recordErr := sandboxSeatsOfBead(d.config.TownRoot, rigName, w.BeadID)
+	if recordErr != nil {
+		// A registry that cannot be listed costs only its names.
+		d.logger.Printf("sandbox seat end bead %s: sandbox records not read: %v", w.BeadID, recordErr)
+	}
+	for _, name := range recordSeats {
+		if _, dup := seats[name]; !dup {
+			seats[name] = ""
+		}
+	}
+	if len(seats) == 0 {
 		d.logger.Printf("sandbox seat end bead %s: kept: %v", w.BeadID, err)
 		return
 	}
@@ -1787,9 +1812,10 @@ func (d *Daemon) endSandboxSeatsOfBead(rigName string, landings *land.LandingsFi
 	for name, branch := range seats {
 		agentNotDone := false
 		if branch == "" {
-			// Only the assignee names this seat: its own branch is the one its
-			// sandbox record holds, and only while its intent record still hooks
-			// this bead. A seat re-slung to other work is not this bead's seat.
+			// The assignee, a holder note or a sandbox record names this seat with
+			// no branch: its own branch is the one its sandbox record holds, and
+			// only while its intent record still hooks this bead. A seat re-slung
+			// to other work is not this bead's seat.
 			resolved, reason, notDone, err := d.assigneeSeatBranch(rigName, name, w.BeadID)
 			switch {
 			case err != nil:
