@@ -508,24 +508,28 @@ func TestFormatRejectionNoteKeepsGateLineRemedy(t *testing.T) {
 
 // TestFormatRejectionNoteTruncatesOnRuneBoundary: both cuts back up and advance
 // to rune starts, so a multibyte rune that straddles one is dropped whole
-// rather than left as invalid UTF-8 in the bead's notes (gt-h9btw6).
+// rather than left as invalid UTF-8 in the bead's notes (gt-h9btw6). The line
+// places a two-byte rune across each cut, so deleting either loop makes the
+// note invalid UTF-8 and changes the kept bytes.
 func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	t.Parallel()
-	line := strings.Repeat("é", gateTailLineMax) // 2 bytes each: well over the limit
-	note := FormatRejectionNote(RejectionNote{
-		Reason: "r", Branch: "b", Target: "t", MR: "m",
-		GateTail: line,
-	})
+	head := (gateTailLineMax - len(gateTailMarker)) / 2
+	tail := gateTailLineMax - head
+	start := 500 - tail
+	// "é" occupies head-1..head and start-1..start, so line[head] and line[start]
+	// are each a rune's continuation byte.
+	line := strings.Repeat("x", head-1) + "é" + strings.Repeat("y", start-head-2) +
+		"é" + strings.Repeat("z", tail-1)
+	if utf8.RuneStart(line[head]) || utf8.RuneStart(line[start]) {
+		t.Fatalf("test line does not straddle both cuts: head %d, start %d", head, start)
+	}
+	note := FormatRejectionNote(RejectionNote{Reason: "r", Branch: "b", Target: "t", MR: "m", GateTail: line})
 	if !utf8.ValidString(note) {
 		t.Fatalf("note is not valid UTF-8: %q", note)
 	}
-	last := note[strings.LastIndexByte(note, '\n')+1:]
-	if !strings.HasPrefix(last, "  | ") {
-		t.Fatalf("note has no gate tail line: %q", note)
-	}
-	clipped := strings.TrimPrefix(last, "  | ")
-	if !strings.HasPrefix(clipped, "é") || !strings.HasSuffix(clipped, "é") {
-		t.Errorf("clipped line does not keep its start and end at rune boundaries: %q", clipped)
+	want := "  | " + line[:head-1] + gateTailMarker + line[start+1:]
+	if last := note[strings.LastIndexByte(note, '\n')+1:]; last != want {
+		t.Errorf("clipped line = %q, want %q", last, want)
 	}
 }
 

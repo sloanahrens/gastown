@@ -132,21 +132,18 @@ const approvedBy = "om"
 // dumped blob, a minified file) cannot bloat the bead's notes.
 const gateTailLineMax = 400
 
-// gateTailMarker joins a clipped line's start and end. It is written between
-// them, so a clipped line runs to gateTailLineMax bytes plus the marker.
+// gateTailMarker joins a clipped line's start and end.
 const gateTailMarker = " … "
 
-// clipGateTailLine shortens a line over gateTailLineMax, keeping its start and
-// its end: a gate message often puts the remedy in its last words ("regenerate
-// it with ..."), and a cut from the front alone drops it (gt-h9btw6). The two
-// kept parts share the byte budget, cuts land on rune starts, and a line of
-// gateTailLineMax bytes or fewer is returned unchanged by the caller.
+// clipGateTailLine shortens a line longer than gateTailLineMax, keeping its
+// start and its end: a gate message often puts the remedy in its last words
+// ("regenerate it with ..."), and a front-only cut drops it (gt-h9btw6). The
+// parts share the byte budget and both cuts land on rune starts.
 func clipGateTailLine(line string) string {
 	head := (gateTailLineMax - len(gateTailMarker)) / 2
 	tail := gateTailLineMax - head
-	// Back up / advance to a rune start: a cut inside a multibyte rune leaves
-	// invalid UTF-8 in the note. len(line) > gateTailLineMax, so the tail's
-	// first kept byte lies after the head's last and the parts never overlap.
+	// Back up / advance to a rune start so no multibyte rune is split; len(line)
+	// > gateTailLineMax keeps the head's last byte before the tail's first.
 	cut := head
 	for cut > 0 && !utf8.RuneStart(line[cut]) {
 		cut--
