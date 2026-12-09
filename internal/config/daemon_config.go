@@ -4299,6 +4299,9 @@ type LandingWorkerConfig struct {
 	// GateAhead is the per-rig switch for the depth-2 train (gt-s47qp4):
 	// GateAheadFor reads it; nil, an empty list and a rig not listed are off.
 	GateAhead *GateAheadConfig `json:"gate_ahead,omitempty"`
+
+	// PinCopy is the per-rig switch for the pin copy (dv-2t4cs); off by default.
+	PinCopy *PinCopyConfig `json:"pin_copy,omitempty"`
 }
 
 // ReviewPoolConfig is the review_pool block of the landing worker. Its Rigs
@@ -4398,6 +4401,39 @@ func (c *LandingWorkerConfig) GateAheadFor(rig string) (on bool, minReady int) {
 		minReady = gateAheadMinReady
 	}
 	return true, minReady
+}
+
+// PinCopyConfig is the pin_copy block: on for listed rigs only, so an empty
+// list means none (dv-2t4cs).
+type PinCopyConfig struct {
+	// Rigs are the rigs that may copy the pins; an unlisted rig keeps the hand re-pin.
+	Rigs []string `json:"rigs,omitempty"`
+	// TrustPaths are the files and directories whose change makes the pin check untrustworthy.
+	TrustPaths []string `json:"trust_paths,omitempty"`
+}
+
+// PinCopyFor reports whether rig's landing may copy the gate's pin digests, and
+// the trust paths that make it fall back. A nil config or block, an empty rig
+// name, an unlisted rig, an empty trust_paths and any unclean path are off; the
+// paths are a copy, so a caller cannot change the config.
+func (c *LandingWorkerConfig) PinCopyFor(rig string) (on bool, trustPaths []string) {
+	if c == nil || c.PinCopy == nil || rig == "" || !slices.Contains(c.PinCopy.Rigs, rig) || len(c.PinCopy.TrustPaths) == 0 {
+		return false, nil
+	}
+	for _, p := range c.PinCopy.TrustPaths {
+		if !cleanTrustPath(p) {
+			return false, nil
+		}
+	}
+	return true, slices.Clone(c.PinCopy.TrustPaths)
+}
+
+// cleanTrustPath reports whether p is non-empty, relative, and holds no backslash, glob or "..".
+func cleanTrustPath(p string) bool {
+	if p == "" || filepath.IsAbs(p) || strings.ContainsAny(p, `\*?[`) {
+		return false
+	}
+	return !slices.Contains(strings.Split(p, "/"), "..")
 }
 
 // ForgejoWorkerConfig is the landing worker's town-level Forgejo block. The
