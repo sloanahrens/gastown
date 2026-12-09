@@ -649,7 +649,9 @@ rules:
   # escalation, and binding a role is what makes it reach a subject; both need
   # their own verb. resourceNames bounds each to the named gt roles, so
   # deployer-policy cannot bind the built-in cluster-admin ClusterRole to itself
-  # (gt-924m6x).
+  # (gt-924m6x). deployer-secret-names is the daemon render's Role
+  # (SecretNamesRole), not one of deploy/k8s's files; it is in the list because
+  # the render binds it to gt-deployers.
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
     resourceNames: ["deployer-apply", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]

@@ -84,9 +84,10 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 }
 
 // deployerEscalateAllowed is the exact resourceNames an escalate or bind rule
-// must carry, per resource: the gt Roles and ClusterRoles in deploy/k8s, with
-// cluster-admin excluded (gt-924m6x). A role joins its list in the same change
-// that adds it.
+// must carry, per resource: the gt Roles and ClusterRoles the deployer bind
+// list names, with cluster-admin excluded (gt-924m6x). deployer-secret-names is
+// the daemon render's Role (daemon.SecretNamesRole), not one of deploy/k8s's
+// files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
 	"roles":        {"deployer-apply", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
 	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader"},
@@ -383,8 +384,8 @@ func deployerMissingGrants(rules []deployerRBACRule, role string, allowed map[st
 }
 
 // deployerEscalateNameViolations reports every rule that grants escalate or bind
-// on a resource whose allowedNames it does not name exactly. A resource the
-// allowlist gives no names grants neither verb; a rule naming another set,
+// on a resource the allowlist does not name, or whose resourceNames are not
+// exactly the names the allowlist gives it. A rule naming another set,
 // cluster-admin among them, is refused.
 func deployerEscalateNameViolations(rules []deployerRBACRule, role string) []deployerViolation {
 	var violations []deployerViolation
@@ -576,6 +577,26 @@ func editDeployerRole(docs []deployerRBACDoc, name string, edit func(*deployerRB
 	return docs
 }
 
+// deployerEscalateRule returns the 1-based position of the escalate or bind
+// rule of the Role or ClusterRole named that grants resource, so a test names
+// the rule by what it grants, not by where it sits.
+func deployerEscalateRule(t *testing.T, docs []deployerRBACDoc, name, resource string) int {
+	t.Helper()
+	for _, d := range docs {
+		if (d.Kind != "Role" && d.Kind != "ClusterRole") || d.Metadata.Name != name {
+			continue
+		}
+		for i, rule := range d.Rules {
+			if slices.Contains(rule.Resources, resource) &&
+				(slices.Contains(rule.Verbs, "escalate") || slices.Contains(rule.Verbs, "bind")) {
+				return i + 1
+			}
+		}
+	}
+	t.Fatalf("%s has no Role or ClusterRole %q granting escalate or bind on %q", deployerRBACManifest, name, resource)
+	return 0
+}
+
 // appendDeployerRule returns docs with one rule added to the role named, so a
 // mutation is one deliberate widening.
 func appendDeployerRule(docs []deployerRBACDoc, name string, rule deployerRBACRule) []deployerRBACDoc {
@@ -602,6 +623,8 @@ func TestDeployerRBACRoles(t *testing.T) {
 	applyRules := len(deployerRoleRules(t, docs, deployerApplyRole))
 	policyRules := len(deployerRoleRules(t, docs, deployerPolicyRole))
 	readerRules := len(deployerRoleRules(t, docs, deployerReaderRole))
+	rolesEscalate := deployerEscalateRule(t, docs, deployerPolicyRole, "roles")
+	clusterrolesEscalate := deployerEscalateRule(t, docs, deployerPolicyRole, "clusterroles")
 	tests := []struct {
 		name string
 		edit func(docs []deployerRBACDoc) []deployerRBACDoc
@@ -707,19 +730,19 @@ func TestDeployerRBACRoles(t *testing.T) {
 			name: "a name removed from the roles escalate list",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
 				return editDeployerRole(docs, deployerPolicyRole, func(d *deployerRBACDoc) {
-					d.Rules[2].ResourceNames = slices.DeleteFunc(slices.Clone(d.Rules[2].ResourceNames), func(name string) bool { return name == "sweep-runner" })
+					d.Rules[rolesEscalate-1].ResourceNames = slices.DeleteFunc(slices.Clone(d.Rules[rolesEscalate-1].ResourceNames), func(name string) bool { return name == "sweep-runner" })
 				})
 			},
-			want: deployerViolation{Role: deployerPolicyRole, Rule: 3, Kind: deployerEscalateNameMismatch, Resource: "roles"},
+			want: deployerViolation{Role: deployerPolicyRole, Rule: rolesEscalate, Kind: deployerEscalateNameMismatch, Resource: "roles"},
 		},
 		{
 			name: "the resourceNames removed from the clusterroles escalate rule",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
 				return editDeployerRole(docs, deployerPolicyRole, func(d *deployerRBACDoc) {
-					d.Rules[3].ResourceNames = nil
+					d.Rules[clusterrolesEscalate-1].ResourceNames = nil
 				})
 			},
-			want: deployerViolation{Role: deployerPolicyRole, Rule: 4, Kind: deployerEscalateNameMismatch, Resource: "clusterroles"},
+			want: deployerViolation{Role: deployerPolicyRole, Rule: clusterrolesEscalate, Kind: deployerEscalateNameMismatch, Resource: "clusterroles"},
 		},
 	}
 	for _, tc := range tests {
@@ -747,6 +770,7 @@ func TestDeployerRBACRefusals(t *testing.T) {
 	applyRules := len(deployerRoleRules(t, docs, deployerApplyRole))
 	policyRules := len(deployerRoleRules(t, docs, deployerPolicyRole))
 	readerRules := len(deployerRoleRules(t, docs, deployerReaderRole))
+	rolesEscalate := deployerEscalateRule(t, docs, deployerPolicyRole, "roles")
 	tests := []struct {
 		name string
 		edit func(docs []deployerRBACDoc) []deployerRBACDoc
@@ -828,10 +852,10 @@ func TestDeployerRBACRefusals(t *testing.T) {
 			name: "cluster-admin added to the roles escalate list",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
 				return editDeployerRole(docs, deployerPolicyRole, func(d *deployerRBACDoc) {
-					d.Rules[2].ResourceNames = append(d.Rules[2].ResourceNames, "cluster-admin")
+					d.Rules[rolesEscalate-1].ResourceNames = append(d.Rules[rolesEscalate-1].ResourceNames, "cluster-admin")
 				})
 			},
-			want: deployerViolation{Role: deployerPolicyRole, Rule: 3, Kind: deployerEscalateNameMismatch, Resource: "roles"},
+			want: deployerViolation{Role: deployerPolicyRole, Rule: rolesEscalate, Kind: deployerEscalateNameMismatch, Resource: "roles"},
 		},
 	}
 	for _, tc := range tests {
