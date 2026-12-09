@@ -156,6 +156,12 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name)}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		j.Cadence = cadence
+		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
+			// The drift patrol's cadence is a constant in the daemon, not a
+			// config key: the list reads that constant, so a patrol that
+			// stopped running reads overdue rather than no_cadence (gt-sik4mh).
+			j.Cadence = daemon.ClusterDriftInterval
+		}
 		if s.Name == updateJobName {
 			// The update patrol records its runs in history.jsonl, so that
 			// file, not the daemon's last-run record, says when it last ran.
