@@ -28,6 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/seatship"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/supervisor"
+	"github.com/steveyegge/gastown/internal/usageattrib"
 )
 
 // A sandbox seat is single-use. Its work lives in the sandbox: the sling's host
@@ -382,7 +383,18 @@ func (h *patrolScanHost) endFinishedSandboxSeat(rig, name string, landing sandbo
 		if hasRecord {
 			written = recordPath
 		} else {
-			written, incomplete, usageErr = h.writeSeatUsage(rig, name, landing, start, startErr)
+			// The submission-time write already left this bead's record; the seat's
+			// transcript copy holds the next bead's run after a re-sling (gt-2a2m56).
+			usageDir := filepath.Join(constants.TownRuntimePath(h.town()), "usage")
+			if _, readErr := usageattrib.ReadWork(usageDir, landing.BeadID); readErr == nil {
+				log("its usage record is already written")
+			} else {
+				if !errors.Is(readErr, os.ErrNotExist) {
+					// A write that may repeat is better than a record lost.
+					log("its usage record for bead %s cannot be read, so the landing writes it again: %v", landing.BeadID, readErr)
+				}
+				written, incomplete, usageErr = h.writeSeatUsage(rig, name, landing, start, startErr)
+			}
 		}
 		switch {
 		case usageErr != nil && written == "":
