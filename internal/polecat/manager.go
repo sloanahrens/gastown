@@ -205,10 +205,10 @@ type Manager struct {
 	// directory exists and before the flock is taken, so a test can see a
 	// caller reach the seat-pick lock while it is still free.
 	seatPickAttempt func()
-	// worktreeAddLock, when set, takes the rig's worktree-add lock in place of
-	// the flock on disk, returning its release, so a test can drive an unlock
-	// error and a panic inside the locked section.
-	worktreeAddLock func() (release func() error, err error)
+	// worktreeAddLocker, when set, takes the rig's worktree-add lock at path in
+	// place of the flock on disk, returning its release, so a test can drive an
+	// overlap, an unlock error and a panic inside the locked section.
+	worktreeAddLocker func(path string) (release func() error, err error)
 	// getwd is the process working directory the shell check compares against
 	// the worktree; nil means os.Getwd. A test sets it instead of moving the
 	// whole process with a chdir.
@@ -539,7 +539,21 @@ func (m *Manager) lockPool() (*flock.Flock, error) {
 // fn: the origin fetch before it stays outside, because a network call can run
 // long and holding the lock would queue every spawn behind it.
 func (m *Manager) withWorktreeAddLock(fn func() error) error {
-	release, err := m.takeWorktreeAddLock()
+	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add", "lock")
+	take := func() (func() error, error) {
+		if m.worktreeAddLocker != nil {
+			return m.worktreeAddLocker(lockPath)
+		}
+		if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
+			return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+		}
+		fl := flock.New(lockPath)
+		if err := fl.Lock(); err != nil {
+			return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
+		}
+		return fl.Unlock, nil
+	}
+	release, err := take()
 	if err != nil {
 		return err
 	}
@@ -549,23 +563,6 @@ func (m *Manager) withWorktreeAddLock(fn func() error) error {
 		fnErr = fn()
 	}()
 	return errors.Join(fnErr, unlockErr)
-}
-
-// takeWorktreeAddLock takes the lock withWorktreeAddLock holds and returns its
-// release.
-func (m *Manager) takeWorktreeAddLock() (func() error, error) {
-	if m.worktreeAddLock != nil {
-		return m.worktreeAddLock()
-	}
-	lockPath := filepath.Join(m.rig.Path, ".runtime", "locks", "worktree-add", "lock")
-	if err := os.MkdirAll(filepath.Dir(lockPath), 0755); err != nil {
-		return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
-	}
-	fl := flock.New(lockPath)
-	if err := fl.Lock(); err != nil {
-		return nil, fmt.Errorf("acquiring worktree-add lock %s: %w", lockPath, err)
-	}
-	return fl.Unlock, nil
 }
 
 // LockSeatPick takes the rig's seat-pick lock, blocking while another process holds it.
@@ -1531,14 +1528,27 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 			startPoint = fmt.Sprintf("origin/%s", m.rig.DefaultBranch())
 		}
 
+		// Validate that startPoint ref exists before attempting worktree creation
+		if exists, err := repoGit.RefExists(startPoint); err != nil {
+			cleanupOnError()
+			return nil, fmt.Errorf("checking ref %s: %w", startPoint, err)
+		} else if !exists {
+			cleanupOnError()
+			return nil, fmt.Errorf("configured default_branch not found as %s in bare repo\n\n"+
+				"Possible causes:\n"+
+				"  - Branch doesn't exist on the remote (create it there first)\n"+
+				"  - default_branch is misconfigured (check %s/config.json)\n"+
+				"  - Bare repo fetch failed (try: git -C %s fetch origin)\n\n"+
+				"Run 'gt doctor' to diagnose.",
+				startPoint, m.rig.Path, filepath.Join(m.rig.Path, ".repo.git"))
+		}
+
 		// see withWorktreeAddLock
-		addFailed := false
 		addErr := m.withWorktreeAddLock(func() error {
 			// Always create fresh branch - unique name guarantees no collision
 			// git worktree add -b polecat/<name>-<timestamp> <path> <startpoint>
 			// Worktree goes in polecats/<name>/<rigname>/ for LLM ergonomics
 			if err := repoGit.WorktreeAddFromRef(clonePath, branchName, startPoint); err != nil {
-				addFailed = true
 				return err
 			}
 			worktreeCreated = true
@@ -1547,24 +1557,6 @@ func (m *Manager) AddWithOptions(name string, opts AddOptions) (_ *Polecat, retE
 		})
 		if addErr != nil {
 			cleanupOnError()
-			if !addFailed {
-				return nil, addErr
-			}
-			// The worktree add fails on a missing start point, so the ref is checked
-			// only to name that failure, not on every allocate (gt-dwpx1j).
-			exists, refErr := repoGit.RefExists(startPoint)
-			if refErr != nil {
-				return nil, fmt.Errorf("creating worktree from %s: %w (checking the ref afterwards failed too: %v)", startPoint, addErr, refErr)
-			}
-			if !exists {
-				return nil, fmt.Errorf("configured default_branch not found as %s in bare repo\n\n"+
-					"Possible causes:\n"+
-					"  - Branch doesn't exist on the remote (create it there first)\n"+
-					"  - default_branch is misconfigured (check %s/config.json)\n"+
-					"  - Bare repo fetch failed (try: git -C %s fetch origin)\n\n"+
-					"Run 'gt doctor' to diagnose.",
-					startPoint, m.rig.Path, filepath.Join(m.rig.Path, ".repo.git"))
-			}
 			return nil, fmt.Errorf("creating worktree from %s: %w", startPoint, addErr)
 		}
 	}

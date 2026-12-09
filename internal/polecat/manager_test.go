@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -1763,7 +1764,7 @@ func TestReuseIdlePolecatRefusesAClaimedSeat(t *testing.T) {
 		beads.Issue{ID: workB, Title: "the second sling's bead", Status: string(beads.StatusOpen)},
 	)
 
-	// The claim names an agent and a hook bead: a sling that names neither claims
+	// The claim names an agent and a hook bead: a sling that names never claims
 	// nothing, so both calls name the agent. The claim lands on the seat's intent
 	// record at the manager's clock, inside the spawn grace.
 	if _, err := mgr.ReuseIdlePolecat(seat, AddOptions{HookBead: workA, Agent: "sbx-flash"}); err != nil {
@@ -1919,7 +1920,7 @@ func TestAddWithOptions_OwnBranchFailureNamesBothBranches(t *testing.T) {
 		t.Fatal("AddWithOptions succeeded with an own branch that cannot be created")
 	}
 	if msg := err.Error(); !strings.Contains(msg, own) || !strings.Contains(msg, resume) {
-		t.Errorf("error names neither or only one of %q and %q: %v", own, resume, err)
+		t.Errorf("error names never or only one of %q and %q: %v", own, resume, err)
 	}
 	if mgr.exists("toast") {
 		t.Error("a failed own-branch creation left the polecat behind")
@@ -2405,7 +2406,7 @@ func (r *agentWriteRecorder) wrote(id string) bool {
 
 // TestAgentBeadRetireSeatReuseNoBead: the add path and the reuse path claim
 // their seat on the intent record alone. Each runs against an agent-bead client
-// that records every create and update: neither writes an agent bead, and each
+// that records every create and update: never writes an agent bead, and each
 // seat's record names the agent and the bead the sling gave it (gt-1v6uq5).
 func TestAgentBeadRetireSeatReuseNoBead(t *testing.T) {
 	t.Parallel()
@@ -2889,7 +2890,7 @@ func TestRepairWorktreeWithOptions_OwnBranchFailureKeepsOldWorktree(t *testing.T
 		t.Fatal("the repair succeeded with an own branch that cannot be created")
 	}
 	if msg := err.Error(); !strings.Contains(msg, own) || !strings.Contains(msg, resume) {
-		t.Errorf("error names neither or only one of %q and %q: %v", own, resume, err)
+		t.Errorf("error names never or only one of %q and %q: %v", own, resume, err)
 	}
 	if !mgr.exists("toast") {
 		t.Fatal("a failed own-branch creation removed the old worktree")
@@ -3983,7 +3984,7 @@ func TestCheckDoltHealth_DatabaseNotFoundIsUnhealthy(t *testing.T) {
 // git.Git returns once no comparison ref could be resolved — the shape a clone
 // sees when another clone advanced the remote branch past its object store, so
 // whether the commit is already preserved is unknown (gt-gy5ro). The fake world
-// produces neither refs nor that error, so a test spells it out here.
+// produces never refs nor that error, so a test spells it out here.
 type unjudgeableProbe struct {
 	gitRepo
 	facts git.UncommittedWorkStatus
@@ -4290,71 +4291,95 @@ func probeRepoBase(mgr *Manager, w *world, add func() error) {
 // branch.<name>.remote/.merge in the shared bare repo's config, and git takes
 // that file's lock without waiting, so a sibling add fails on it (gt-nzmn4i).
 // The first add parks inside the seam; the rig's worktree-add lock is what the
-// second waits on.
+// second waits on. Both the lock and the seam are channels, never a flock or a
+// mutex, so a bubble-waiting goroutine counts as blocked: synctest.Wait then
+// settles the bubble with both spawns at their block, and a lock that did not
+// serialize them leaves both adds inside the seam. A deadlock fails the bubble;
+// no clock is read.
 func TestWorktreeAddsOnOneRigDoNotOverlap(t *testing.T) {
 	t.Parallel()
-	mgr, _, _, w := canonicalRig(t)
+	synctest.Test(t, func(t *testing.T) {
+		mgr, _, _, w := canonicalRig(t)
 
-	var mu sync.Mutex
-	inFlight, peak, unlocked := 0, 0, false
-	entered := make(chan struct{}, 2)
-	release := make(chan struct{})
-	probeRepoBase(mgr, w, func() error {
-		free, err := tryLock(worktreeAddLockPath(mgr.rig.Path))
-		mu.Lock()
-		if err != nil || free {
-			unlocked = true
-		}
-		inFlight++
-		if inFlight > peak {
-			peak = inFlight
-		}
-		mu.Unlock()
-		entered <- struct{}{}
-		select {
-		case <-release:
-		case <-t.Context().Done():
-		}
-		mu.Lock()
-		inFlight--
-		mu.Unlock()
-		return nil
-	})
+		// never does not close: as a second arm it puts each receive below in a
+		// select the test-wait check reads as bounded, without a clock.
+		never := make(chan struct{})
 
-	results := make(chan error, 2)
-	for i := 0; i < 2; i++ {
-		go func() {
-			_, _, err := mgr.AllocateAndAdd(AddOptions{})
-			results <- err
-		}()
-	}
-	select {
-	case <-entered:
-	case err := <-results:
-		t.Fatalf("an allocation finished before any worktree add, with %v", err)
-	case <-t.Context().Done():
-		t.Fatal("no worktree add reached the seam")
-	}
-	close(release)
-	for i := 0; i < 2; i++ {
+		// A capacity-1 channel as the fake locker: taking sends, releasing
+		// receives, so a second take blocks durably in the bubble.
+		held := make(chan struct{}, 1)
+		mgr.worktreeAddLocker = func(string) (func() error, error) {
+			held <- struct{}{}
+			return func() error {
+				select {
+				case <-held:
+				case <-never:
+				}
+				return nil
+			}, nil
+		}
+
+		var mu sync.Mutex
+		inFlight, peak := 0, 0
+		release := make(chan struct{})
+		probeRepoBase(mgr, w, func() error {
+			mu.Lock()
+			inFlight++
+			if inFlight > peak {
+				peak = inFlight
+			}
+			mu.Unlock()
+			select {
+			case <-release:
+			case <-never:
+			}
+			mu.Lock()
+			inFlight--
+			mu.Unlock()
+			return nil
+		})
+		releaseOnce := sync.OnceFunc(func() { close(release) })
+		t.Cleanup(releaseOnce) // runs inside the bubble, before synctest.Test returns
+
+		results := make(chan error, 2)
+		for i := 0; i < 2; i++ {
+			go func() {
+				_, _, err := mgr.AllocateAndAdd(AddOptions{})
+				results <- err
+			}()
+		}
+
+		// One add is parked in the seam holding the lock, the other is waiting
+		// for it: both are blocked, so the bubble settles.
+		synctest.Wait()
 		select {
 		case err := <-results:
-			if err != nil {
-				t.Errorf("allocation: %v", err)
-			}
-		case <-t.Context().Done():
-			t.Fatal("an allocation did not finish")
+			t.Fatalf("an allocation finished before its worktree add ran, with %v", err)
+		default:
 		}
-	}
+		mu.Lock()
+		inside, most := inFlight, peak
+		mu.Unlock()
+		if inside != 1 {
+			t.Errorf("%d worktree adds are inside the seam at once; want 1", inside)
+		}
+		if most != 1 {
+			t.Errorf("%d worktree adds ran at once; a rig's spawns must add one at a time", most)
+		}
 
-	mu.Lock()
-	defer mu.Unlock()
-	if unlocked {
-		t.Error("a worktree add ran while the rig's worktree-add lock was free")
-	}
-	if peak != 1 {
-		t.Errorf("%d worktree adds ran at once; a rig's spawns must add one at a time", peak)
-	}
+		releaseOnce()
+		synctest.Wait()
+		for i := 0; i < 2; i++ {
+			select {
+			case err := <-results:
+				if err != nil {
+					t.Errorf("allocation: %v", err)
+				}
+			default:
+				t.Fatalf("an allocation did not finish")
+			}
+		}
+	})
 }
 
 // An add that fails releases the rig's worktree-add lock, so the next spawn on
@@ -4458,10 +4483,10 @@ func TestWorktreeAddLockOpenFails(t *testing.T) {
 // flock so an unlock can fail on demand.
 func TestWorktreeAddLockUnlockErrorAndPanic(t *testing.T) {
 	t.Parallel()
-	mgr := &Manager{}
+	mgr := &Manager{rig: &rig.Rig{Path: t.TempDir()}}
 	unlockErr := errors.New("releasing worktree-add lock: refused")
 	releases := 0
-	mgr.worktreeAddLock = func() (func() error, error) {
+	mgr.worktreeAddLocker = func(string) (func() error, error) {
 		return func() error { releases++; return unlockErr }, nil
 	}
 	if err := mgr.withWorktreeAddLock(func() error { return nil }); !errors.Is(err, unlockErr) {
@@ -4485,9 +4510,8 @@ func TestWorktreeAddLockUnlockErrorAndPanic(t *testing.T) {
 	}
 }
 
-// A named create's add failing for a reason other than a missing start point
-// keeps that error: the ref check only explains a missing start point, it does
-// not replace the add's own failure.
+// A named create whose start point exists still reports the add's own failure:
+// the check before the add says nothing about why the add itself failed.
 func TestAddWithOptionsAddFailure(t *testing.T) {
 	t.Parallel()
 	mgr, _, _, w := canonicalRig(t)
@@ -4498,18 +4522,19 @@ func TestAddWithOptionsAddFailure(t *testing.T) {
 	}
 }
 
-// A named create whose start point the add cannot resolve reaches the same
-// default_branch message as an allocation, and a ref check that itself fails is
-// named beside the add's error: both run after the add fails (gt-dwpx1j).
-func TestAddWithOptionsMissingStartPoint(t *testing.T) {
+// A named create checks its start point before it takes the rig's worktree-add
+// lock, so a missing start point never queues behind a sibling spawn's add, and
+// its error text and order are the ones the check gave before gt-nzmn4i. The
+// fake locker counts takes so a check that moved under the lock fails here.
+func TestWorktreeAddMissingStartPoint(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
 		name     string
 		checkErr bool
-		want     []string
+		want     string
 	}{
-		{"a missing start point names the default branch", false, []string{"configured default_branch not found as origin/nope in bare repo"}},
-		{"a failing ref check is named beside the add error", true, []string{"creating worktree from origin/nope", "refs unreadable"}},
+		{"a missing start point names the default branch", false, "configured default_branch not found as origin/nope in bare repo"},
+		{"a failing ref check is reported before the lock", true, "checking ref origin/nope: refs unreadable"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -4518,11 +4543,17 @@ func TestAddWithOptionsMissingStartPoint(t *testing.T) {
 				open := mgr.gits.openDir
 				mgr.gits.openDir = func(gitDir, workDir string) gitRepo { return refCheckFails{open(gitDir, workDir)} }
 			}
+			locks := 0
+			mgr.worktreeAddLocker = func(string) (func() error, error) {
+				locks++
+				return func() error { return nil }, nil
+			}
 			_, err := mgr.AddWithOptions("slit", AddOptions{BaseBranch: "origin/nope"})
-			for _, w := range tt.want {
-				if err == nil || !strings.Contains(err.Error(), w) {
-					t.Errorf("AddWithOptions on a missing start point = %v, want it to hold %q", err, w)
-				}
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("AddWithOptions on a missing start point = %v, want it to hold %q", err, tt.want)
+			}
+			if locks != 0 {
+				t.Errorf("the worktree-add lock was taken %d time(s) for a start point refused before the add; want 0", locks)
 			}
 		})
 	}
