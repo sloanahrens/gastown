@@ -207,3 +207,19 @@ func TestEscalationCloseWarningSilentCases(t *testing.T) {
 		})
 	}
 }
+
+// TestEscalationCloseWarningStatusUnread: a blocker whose status is empty or
+// only spaces has no status to name, so the warning reads "status unread".
+func TestEscalationCloseWarningStatusUnread(t *testing.T) {
+	t.Parallel()
+	want := "warning: gt-drtxgx still depends on unresolved gt-1gqscv (status unread): the patrol will defer gt-drtxgx and release the seat; close this escalation after gt-1gqscv lands"
+	cases := []struct{ name, status string }{{"empty", ""}, {"blank", "   "}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			escalation := &beads.Issue{Description: "severity: high\nrelated_bead: gt-drtxgx"}
+			bead := &beads.Issue{Dependencies: []beads.IssueDep{{ID: "gt-1gqscv", Status: tc.status, DependencyType: "blocks"}}}
+			checkCloseWarning(t, escalation, bead, nil, want, 1)
+		})
+	}
+}
