@@ -324,9 +324,9 @@ func TestTownDeployerStepsLiveObject(t *testing.T) {
 
 // TestTownDeployerStepsLiveVersions: LiveVersions reads every key of the plan
 // with one get through the apply kubeconfig and returns the key to version map;
-// an unreadable apply credential and one checkClusterKubeconfig refuses give an
-// error and a nil map with no call, the first key whose read fails ends the read
-// with a nil map, and a plan with no versions is an empty map (gt-awk1iw).
+// an empty kubeconfig and one that is not a path give an error and a nil map
+// with no call, the first key whose read fails ends the read with a nil map, and
+// a plan with no versions is an empty map (gt-awk1iw).
 func TestTownDeployerStepsLiveVersions(t *testing.T) {
 	t.Parallel()
 	const daemon, web = "deployment/gt-system/gt-daemon", "deployment/gt-system/gt-web"
@@ -366,8 +366,8 @@ func TestTownDeployerStepsLiveVersions(t *testing.T) {
 			want                   []string
 			calls                  int
 		}{
-			{"no apply kubeconfig", "", "", []string{"gt-deployer-apply", "cannot be read"}, 0},
-			{"a missing apply kubeconfig", filepath.Join(stepsTempDir(t), "missing.kubeconfig"), "", []string{"gt-deployer-apply", "cannot be read"}, 0},
+			{"no apply kubeconfig", "", "", []string{"no apply kubeconfig"}, 0},
+			{"a kubeconfig that is not a path", "-evil", "", []string{"not a path"}, 0},
 			{"the first key's read fails", kubeconfig, "deployment/gt-daemon", []string{daemon, kubeconfig}, 1},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
@@ -1297,11 +1297,12 @@ func TestRealStepsRefuseAnExpiredApplyCredential(t *testing.T) {
 // TestRealStepsRefuseAnUnreadableApplyCredential: an unreadable kubeconfig, a
 // kubeconfig holding other content, a missing certificate, a certificate that
 // does not parse and a CertStatus that returns StateUnknown with no error each
-// refuse with the problem "cannot be read", quoting neither the file's content
-// nor its path (gt-fo061b). It is sequential because the last row replaces the
-// package's applyCertStatus seam, and a sequential test never runs beside a
-// parallel one.
+// refuse Plan, LiveVersions, Apply and Rollback with the problem "cannot be
+// read", quoting neither the file's content nor its path (gt-fo061b). The
+// StateUnknown rows set certStatus on their own realSteps, so no test overwrites
+// shared state and every row runs in parallel.
 func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
+	t.Parallel()
 	const secret = "the certificate bytes must never reach the answer"
 	dir := stepsTempDir(t)
 	missing := filepath.Join(dir, "missing.kubeconfig")
@@ -1328,25 +1329,45 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 		{"a certificate that does not parse", notParse, false},
 		{"a StateUnknown with no error", notParse, true},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if tt.unknown {
-				previous := applyCertStatus
-				applyCertStatus = func([]byte, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
-					return deployercred.StateUnknown, time.Time{}, nil
-				}
-				t.Cleanup(func() { applyCertStatus = previous })
-			}
-			s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
+	verbs := []struct {
+		name string
+		call func(*realSteps, clusterapproval.Plan) error
+	}{
+		{"Plan", func(s *realSteps, _ clusterapproval.Plan) error {
 			_, err := s.Plan(context.Background(), "2026-12-09-plan")
-			var credential *deployerinbox.CredentialError
-			if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "cannot be read" {
-				t.Fatalf("Plan = %v, want a CredentialError naming gt-deployer-apply whose problem is cannot be read", err)
-			}
-			if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), dir) {
-				t.Errorf("Plan = %v, want neither the file's content nor its path quoted", err)
-			}
-		})
+			return err
+		}},
+		{"LiveVersions", func(s *realSteps, plan clusterapproval.Plan) error {
+			_, err := s.LiveVersions(context.Background(), plan)
+			return err
+		}},
+		{"Apply", func(s *realSteps, plan clusterapproval.Plan) error {
+			return s.Apply(context.Background(), "2026-12-09-plan", plan, plan.Versions)
+		}},
+		{"Rollback", func(s *realSteps, plan clusterapproval.Plan) error {
+			return s.Rollback(context.Background(), "2026-12-09-plan", plan)
+		}},
+	}
+	for _, tt := range tests {
+		for _, verb := range verbs {
+			t.Run(tt.name+"/"+verb.name, func(t *testing.T) {
+				t.Parallel()
+				s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{applyKubeconfig: tt.kubeconfig}, now: stepsNow}
+				if tt.unknown {
+					s.certStatus = func([]byte, func(string) ([]byte, error), time.Time, time.Duration) (deployercred.State, time.Time, error) {
+						return deployercred.StateUnknown, time.Time{}, nil
+					}
+				}
+				err := verb.call(s, clusterapproval.Plan{})
+				var credential *deployerinbox.CredentialError
+				if !errors.As(err, &credential) || credential.Name != "gt-deployer-apply" || credential.Problem != "cannot be read" {
+					t.Fatalf("%s = %v, want a CredentialError naming gt-deployer-apply whose problem is cannot be read", verb.name, err)
+				}
+				if strings.Contains(err.Error(), secret) || strings.Contains(err.Error(), dir) {
+					t.Errorf("%s = %v, want neither the file's content nor its path quoted", verb.name, err)
+				}
+			})
+		}
 	}
 }
 

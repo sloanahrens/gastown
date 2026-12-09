@@ -34,10 +34,6 @@ const (
 // unreadable certificates; the near-expiry warning is a later bead.
 const applyCredentialWarn = 7 * 24 * time.Hour
 
-// applyCertStatus is deployercred.CertStatus, held here so a test can replace it
-// with a state the real certificate reader never returns.
-var applyCertStatus = deployercred.CertStatus
-
 // realSteps is deployerinbox.Steps over the real plan, apply and rollback code:
 // each plan is a directory under the runner's state, and the runs take the
 // deployer's own kubeconfigs. render, apply, rollback and the two record-owner
@@ -61,12 +57,18 @@ type realSteps struct {
 	// now is the clock the apply certificate is checked against; nil is
 	// time.Now. Tests set it so a certificate's state is fixed.
 	now func() time.Time
+
+	// certStatus reads the apply certificate's state; nil is
+	// deployercred.CertStatus. It is a field, not a package variable, so a test
+	// sets it on its own realSteps and none overwrites shared state.
+	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
 }
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
 // tells the overseer to reissue it (gt-fo061b). A gt-sbx run is checked the same
-// way: its apply kubeconfig is the same field. Every error is a
+// way: its apply kubeconfig is the same field. Only a fresh or near-expiry
+// state passes, so StateUnknown, the zero value, never does. Every error is a
 // deployerinbox.CredentialError, which Handle answers as refused; the
 // kubeconfig's content and path are not quoted.
 func (s *realSteps) checkApplyCredential() error {
@@ -74,21 +76,27 @@ func (s *realSteps) checkApplyCredential() error {
 	if now == nil {
 		now = time.Now
 	}
+	name := string(deployercred.IdentityApply)
+	unreadable := &deployerinbox.CredentialError{Name: name, Problem: "cannot be read"}
 	kubeconfig, err := os.ReadFile(s.kubeconfigs.applyKubeconfig)
 	if err != nil {
-		return &deployerinbox.CredentialError{Name: string(deployercred.IdentityApply), Problem: "cannot be read"}
+		return unreadable
 	}
-	state, notAfter, err := applyCertStatus(kubeconfig, os.ReadFile, now(), applyCredentialWarn)
-	if err != nil || state == deployercred.StateUnknown {
-		return &deployerinbox.CredentialError{Name: string(deployercred.IdentityApply), Problem: "cannot be read"}
+	status := s.certStatus
+	if status == nil {
+		status = deployercred.CertStatus
 	}
-	if state == deployercred.StateExpired {
-		return &deployerinbox.CredentialError{Name: string(deployercred.IdentityApply), Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
+	state, notAfter, err := status(kubeconfig, os.ReadFile, now(), applyCredentialWarn)
+	switch {
+	case err != nil:
+		return unreadable
+	case state == deployercred.StateExpired:
+		return &deployerinbox.CredentialError{Name: name, Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
+	case state == deployercred.StateFresh, state == deployercred.StateNear:
+		return nil
+	default:
+		return unreadable
 	}
-	if state != deployercred.StateFresh && state != deployercred.StateNear {
-		return &deployerinbox.CredentialError{Name: string(deployercred.IdentityApply), Problem: "cannot be read"}
-	}
-	return nil
 }
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
@@ -281,16 +289,21 @@ func (s *realSteps) readApproval(uid, gid int, proposalID string) (clusterapprov
 
 // LiveVersions reads the live resourceVersion of every object the plan names,
 // one namespaced get each through the deployer's apply kubeconfig, and returns
-// the key to version map. An apply credential that is expired or cannot be read
-// is refused before any call; the first key whose read fails ends the read with
-// a nil map; a plan with no versions is an empty map.
+// the key to version map. An empty apply kubeconfig, and one
+// checkClusterKubeconfig refuses, are refused before any call with no cluster
+// read; an apply credential that is expired or cannot be read is refused next;
+// the first key whose read fails ends the read with a nil map; a plan with no
+// versions is an empty map.
 func (s *realSteps) LiveVersions(ctx context.Context, plan clusterapproval.Plan) (map[string]string, error) {
-	if err := s.checkApplyCredential(); err != nil {
-		return nil, err
-	}
 	kubeconfig := s.kubeconfigs.applyKubeconfig
+	if kubeconfig == "" {
+		return nil, errors.New("gt town deployer steps: no apply kubeconfig is wired, so no live version was read")
+	}
 	if err := checkClusterKubeconfig(kubeconfig); err != nil {
 		return nil, fmt.Errorf("gt town deployer steps: %w", err)
+	}
+	if err := s.checkApplyCredential(); err != nil {
+		return nil, err
 	}
 	live := make(map[string]string, len(plan.Versions))
 	for _, key := range slices.Sorted(maps.Keys(plan.Versions)) {
