@@ -9,7 +9,7 @@ package daemonimage
 // cmd/cloudcheck changes its imports, read them in the devops repository and
 // update this list (gt-f3rjtl).
 var devopsInputPaths = []string{
-	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "internal/forgeowner", "internal/ledgerdb",
+	"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "apps", "internal/forgeowner", "internal/ledgerdb",
 	"internal/runnerlive", "pkg/manifest", "pkg/patrol", "pkg/releasebot", "ops/cloud-check.apps", "go.mod", "go.sum",
 }
 
