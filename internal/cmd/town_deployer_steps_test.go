@@ -1371,6 +1371,36 @@ func TestRealStepsRefuseAnUnreadableApplyCredential(t *testing.T) {
 	}
 }
 
+// TestRealStepsWarnOfANearExpiryApplyCredential: after a step has run, Warning
+// names gt-deployer-apply and its date when near expiry, and is empty when fresh (gt-4lmpxs).
+func TestRealStepsWarnOfANearExpiryApplyCredential(t *testing.T) {
+	t.Parallel()
+
+	near := stepsClock.Add(2 * 24 * time.Hour)
+	cases := []struct {
+		name     string
+		notAfter time.Time
+		want     string
+	}{
+		{"near", near, "the gt-deployer-apply credential expires " + near.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then"},
+		{"fresh", stepsClock.Add(60 * 24 * time.Hour), ""},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var ran []string
+			s, plan, _ := stepsCredentialSteps(t, tc.notAfter, &ran)
+			if _, err := s.LiveVersions(context.Background(), plan); err != nil {
+				t.Fatalf("LiveVersions = %v, want the live versions read so the credential check ran", err)
+			}
+			if got := s.Warning(); got != tc.want {
+				t.Errorf("Warning = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestRealStepsLetAUsableApplyCredentialThrough: a fresh or near-expiry apply
 // certificate lets Plan, LiveVersions, Apply and Rollback reach their step
 // unchanged (gt-fo061b).

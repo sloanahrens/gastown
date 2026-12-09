@@ -128,6 +128,56 @@ func (f *fakeSteps) Rollback(_ context.Context, name string, verified clusterapp
 	return f.rollbackErr
 }
 
+// warningSteps is Steps in memory that also implements deployerinbox.Warner; a
+// bare fakeSteps does not, so the non-Warner row is unchanged (gt-4lmpxs).
+type warningSteps struct {
+	*fakeSteps
+	warning string
+}
+
+func (w *warningSteps) Warning() string { return w.warning }
+
+// TestHandleAppendsAStepWarning: a step's Warning reaches only a successful answer (gt-4lmpxs).
+func TestHandleAppendsAStepWarning(t *testing.T) {
+	t.Parallel()
+
+	const warning = "the gt-deployer-apply credential expires 2026-12-16T12:00:00Z; reissue it with the gt-negjz0 sitting before then"
+	plan := handlePlan()
+	_, id, err := clusterapproval.NewProposal(plan)
+	if err != nil {
+		t.Fatalf("NewProposal(%+v) = %v, want a valid plan to have a proposal", plan, err)
+	}
+	ready := func() *fakeSteps {
+		return &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan)}
+	}
+	cases := []struct {
+		name   string
+		steps  deployerinbox.Steps
+		kind   string
+		status string
+		detail string
+	}{
+		{"proposed", &warningSteps{fakeSteps: &fakeSteps{plan: plan}, warning: warning}, deployerinbox.KindPlan, deployerinbox.StatusProposed, fmt.Sprintf("proposal %s awaits approval; %s", id, warning)},
+		{"applied", &warningSteps{fakeSteps: ready(), warning: warning}, deployerinbox.KindApply, deployerinbox.StatusApplied, warning},
+		{"rolled-back", &warningSteps{fakeSteps: ready(), warning: warning}, deployerinbox.KindRollback, deployerinbox.StatusRolledBack, warning},
+		{"refused", &warningSteps{fakeSteps: ready(), warning: warning}, "", deployerinbox.StatusRefused, fmt.Sprintf("the kind %q is not handled", "")},
+		{"failed", &warningSteps{fakeSteps: &fakeSteps{planErr: errors.New("read the plan directory")}, warning: warning}, deployerinbox.KindApply, deployerinbox.StatusFailed, "the plan step failed"},
+		{"an empty warning", &warningSteps{fakeSteps: ready(), warning: ""}, deployerinbox.KindApply, deployerinbox.StatusApplied, ""},
+		{"not a Warner", ready(), deployerinbox.KindApply, deployerinbox.StatusApplied, ""},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := deployerinbox.Request{ID: handleRequestID, Kind: tc.kind, Plan: "p"}
+			answer := deployerinbox.Handle(context.Background(), tc.steps, req, handleNow)
+			if answer.Status != tc.status || answer.Detail != tc.detail {
+				t.Errorf("answer = %q %q, want %q %q", answer.Status, answer.Detail, tc.status, tc.detail)
+			}
+		})
+	}
+}
+
 func TestDeployerInboxHandlePlan(t *testing.T) {
 	t.Parallel()
 

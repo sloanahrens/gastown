@@ -30,8 +30,9 @@ const (
 )
 
 // applyCredentialWarn is how long before its not-after time the gt-deployer-apply
-// certificate counts as near expiry. This bead refuses only expired and
-// unreadable certificates; the near-expiry warning is a later bead.
+// certificate counts as near expiry. The check refuses an expired or unreadable
+// certificate and warns, in a successful answer, of one that is near expiry
+// (gt-fo061b, gt-4lmpxs).
 const applyCredentialWarn = 7 * 24 * time.Hour
 
 // realSteps is deployerinbox.Steps over the real plan, apply and rollback code:
@@ -62,6 +63,10 @@ type realSteps struct {
 	// deployercred.CertStatus. It is a field, not a package variable, so a test
 	// sets it on its own realSteps and none overwrites shared state.
 	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
+
+	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
+	// one run answers one request, so it needs no reset.
+	warning string
 }
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
@@ -92,11 +97,21 @@ func (s *realSteps) checkApplyCredential() error {
 		return unreadable
 	case state == deployercred.StateExpired:
 		return &deployerinbox.CredentialError{Name: name, Problem: "expired " + notAfter.UTC().Format(time.RFC3339)}
-	case state == deployercred.StateFresh, state == deployercred.StateNear:
+	case state == deployercred.StateFresh:
+		return nil
+	case state == deployercred.StateNear:
+		s.warning = "the " + name + " credential expires " + notAfter.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then"
 		return nil
 	default:
 		return unreadable
 	}
+}
+
+// Warning is the near-expiry phrase checkApplyCredential stores, so the answer
+// names the date and the overseer reissues the certificate before it lapses; it
+// is empty for a fresh certificate and until the check has run (gt-4lmpxs).
+func (s *realSteps) Warning() string {
+	return s.warning
 }
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
