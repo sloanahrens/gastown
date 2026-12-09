@@ -264,7 +264,7 @@ func (d *Daemon) recordGCDeferral(windowEnd time.Time, reason string, pending []
 	for _, c := range pending {
 		dbs = append(dbs, gcDeferredDB{Name: c.name, Bytes: c.before.total})
 	}
-	_, err := updateMaintenanceGCState(d.config.TownRoot, d.clk().Now(), func(st *maintenanceGCState) {
+	err := updateMaintenanceGCState(d.config.TownRoot, d.clk().Now(), func(st *maintenanceGCState) {
 		st.PendingDeferral = &gcDeferral{WindowEnd: windowEnd, Reason: reason, Databases: dbs}
 		st.LastDeferralReason = reason
 		if st.DeferralReasons == nil {

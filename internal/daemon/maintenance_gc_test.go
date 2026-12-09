@@ -591,7 +591,7 @@ func TestMaintenanceGCStateReplacementEdges(t *testing.T) {
 		t.Parallel()
 		town := t.TempDir()
 		stamp := gcTestNow.Add(-time.Hour)
-		if _, err := updateMaintenanceGCState(town, gcTestNow, func(st *maintenanceGCState) { st.StateResetAt, st.StateResetCopy = stamp, "kept" }); err != nil {
+		if err := updateMaintenanceGCState(town, gcTestNow, func(st *maintenanceGCState) { st.StateResetAt, st.StateResetCopy = stamp, "kept" }); err != nil {
 			t.Fatal(err)
 		}
 		if err := recordMaintenanceGCRun(town, "hq", gcMeasure{total: 2 * mib}, gcMeasure{total: mib}, gcTestNow); err != nil {

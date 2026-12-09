@@ -1188,7 +1188,7 @@ func writeArchiveMember(dst io.Writer, columns []string, rows [][]string, newFil
 
 // recordArchiveWatermark advances one database's commit archive watermark.
 func recordArchiveWatermark(townRoot, db string, wm ArchiveWatermark, now time.Time) error {
-	_, err := updateMaintenanceGCState(townRoot, now, func(st *maintenanceGCState) {
+	err := updateMaintenanceGCState(townRoot, now, func(st *maintenanceGCState) {
 		st.ArchiveWatermarks[db] = wm
 	})
 	return err
@@ -1197,7 +1197,7 @@ func recordArchiveWatermark(townRoot, db string, wm ArchiveWatermark, now time.T
 // recordEventsArchiveWatermark advances one database's events archive
 // watermark.
 func recordEventsArchiveWatermark(townRoot, db string, wm EventsArchiveWatermark, now time.Time) error {
-	_, err := updateMaintenanceGCState(townRoot, now, func(st *maintenanceGCState) {
+	err := updateMaintenanceGCState(townRoot, now, func(st *maintenanceGCState) {
 		st.ArchiveEventsWatermarks[db] = wm
 	})
 	return err
