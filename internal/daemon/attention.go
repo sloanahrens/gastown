@@ -990,6 +990,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// than updateMaintenanceItemMaxAge raises nothing (gt-b3dag7,
 		// gt-3y4ete).
 		{kind: attention.KindUpdateMaintenance, collect: s.collectUpdateMaintenance},
+		// A parked update Job launch, naming the commit and its failure while
+		// the park is held; it raises nothing once the park clears (gt-76vc7o).
+		{kind: attention.KindUpdateJobParked, collect: s.collectUpdateJobParked},
 		// One item per parked reconciler duty, the alert its failed cycle
 		// raises until the overseer acknowledges it (gt-uk2n37).
 		{kind: attention.KindDutyFailed, collect: s.collectDutyFailed},
@@ -1081,6 +1084,21 @@ func (s *attentionSources) collectUpdateMaintenance(context.Context) ([]attentio
 		return nil, nil
 	}
 	return []attention.Item{item}, nil
+}
+
+// collectUpdateJobParked raises the item a parked update Job launch stands for,
+// naming the commit and the failure that parked it; it raises nothing when no
+// park is held, so the queue drops the item on the pass after the park clears.
+// A sources value without a daemon raises nothing (gt-76vc7o).
+func (s *attentionSources) collectUpdateJobParked(context.Context) ([]attention.Item, error) {
+	if s.d == nil {
+		return nil, nil
+	}
+	sha, why := s.d.updateJobParked()
+	if sha == "" {
+		return nil, nil
+	}
+	return []attention.Item{attention.UpdateJobParkedItem(sha12(sha), why)}, nil
 }
 
 // gatewayRefusalsGrowthBar is the growth in refused calls over the hour the
