@@ -605,6 +605,40 @@ func TestRenderFlagsPathIsBesideTheImageValues(t *testing.T) {
 	}
 }
 
+// TestRenderFlagsPathFor: gt-sbx's file sits beside the control's, and a
+// cluster with no file is an error naming it.
+func TestRenderFlagsPathFor(t *testing.T) {
+	t.Parallel()
+	const town = "/town"
+	control := renderFlagsPathIn(town)
+	tests := []struct {
+		name    string
+		cluster string
+		want    string
+		wantErr string
+	}{
+		{name: "control", cluster: clusterControl, want: control},
+		{name: "gt-sbx", cluster: clusterSbx, want: filepath.Join(filepath.Dir(control), "render-flags-gt-sbx.json")},
+		{name: "empty", cluster: "", wantErr: `""`},
+		{name: "unknown", cluster: "gt-prod", wantErr: `"gt-prod"`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := renderFlagsPathFor(town, tt.cluster)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Errorf("renderFlagsPathFor(%q) = (%q, %v), want an error naming %s", tt.cluster, got, err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tt.want {
+				t.Errorf("renderFlagsPathFor(%q) = (%q, %v), want (%q, nil)", tt.cluster, got, err, tt.want)
+			}
+		})
+	}
+}
+
 // renderFlagRecordNames pairs each field of clusterRenderFlags with the
 // renderFlagsRecord field that holds it. The flag struct's fields are
 // unexported so it can be a default value verbatim, and the record's are
