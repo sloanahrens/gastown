@@ -151,7 +151,7 @@ docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again a
 
 The loop takes 720 samples 10 s apart, so it ends by itself after two hours; a longer rehearsal raises the one number 720 and never removes the bound. `timeout` is not used because it is not on a stock macOS host. `nohup` execs the shell, so `$!` is the pid of the one `sh` that holds the whole loop, and step 5 stops it from `$ROOT/stats.pid`.
 
-The stop leaves nothing behind: the loop's `sh` has no trap, so a TERM ends it at once; each sample is `docker stats --no-stream`, which exits by itself after one reading, so the only things alive when the `sh` is killed are the one `docker stats | sed` of that second and one `sleep 10`, and both end on their own within seconds and write no further sample. A run that is never stopped ends by itself at the bound.
+The stop leaves nothing behind: the loop's `sh` has no trap, so a TERM ends it at once; each sample is `docker stats --no-stream`, which exits by itself after one reading, so the only things alive when the `sh` is killed are the one `docker stats | sed` of that second and one `sleep 10`, and both end on their own within seconds and write no further sample. A run that is never stopped ends by itself at the bound and leaves `$ROOT/stats.pid` naming a pid that no longer runs the loop; step 5 treats that as an ended recording and still removes the container.
 
 The stats command takes no container name, so the file holds every running container, the live ones beside the scratch server; a peak can then be read against the load the town was under, since a measurement is taken under normal load and the load is recorded with it. A bare `docker stats > file` holds neither names nor times and repeats ANSI cursor codes from one line to the next: in the 2026-12-06 file a peak cannot be tied to its container or to the restore, the squash, the swap or the gc. `--no-stream` also avoids the cursor-control output of the streaming form.
 
@@ -184,17 +184,23 @@ BASE=$(cd "$HOME/gt/.runtime" && pwd -P) || { echo "refusing: no base"; exit 1; 
 R=$(cd "$ROOT" && pwd -P) || { echo "refusing: cannot resolve ROOT=[$ROOT]"; exit 1; }
 case "$R" in "$BASE"/squash-rehearsal-*) ;; *) echo "refusing: $R is outside $BASE"; exit 1 ;; esac
 case "${R#"$BASE"/}" in */*) echo "refusing: $R has more than one level"; exit 1 ;; esac
-[ -s "$ROOT/stats.pid" ] || { echo "refusing: $ROOT/stats.pid is missing or empty: the recording was not started or is already stopped"; exit 1; }
+[ -f "$ROOT/stats.pid" ] || { echo "refusing: $ROOT/stats.pid is missing: the recording was not started in this run, or a stop already removed it"; exit 1; }
 SP=$(cat "$ROOT/stats.pid")
-case "$(ps -p "$SP" -o command=)" in *"docker stats"*) ;; *) echo "refusing: pid $SP is not the recording loop (pid reused or the loop already ended); $ROOT/docker-stats.txt is complete to the bound"; exit 1 ;; esac
-kill "$SP"
-i=0; while kill -0 "$SP" 2>/dev/null; do i=$((i+1)); [ "$i" -ge 20 ] && { echo "refusing: pid $SP did not end"; exit 1; }; sleep 0.5; done
+if [ -n "$SP" ]; then
+  case "$(ps -p "$SP" -o command=)" in
+    *"docker stats"*) kill "$SP"
+      i=0; while kill -0 "$SP" 2>/dev/null; do i=$((i+1)); [ "$i" -ge 20 ] && { echo "refusing: pid $SP did not end"; exit 1; }; sleep 0.5; done ;;
+    *) echo "pid $SP is not the recording loop (the loop ended at its bound or the pid was reused); nothing was killed, and $ROOT/docker-stats.txt is complete to the bound" ;;
+  esac
+fi
 rm -f "$ROOT/stats.pid"
 docker rm -f "$NAME"
 rm -rf "$R"
 ```
 
 `cd ... && pwd -P` resolves every `..` and every symlink, so the checks read the resolved path (`realpath` is not assumed on the host); a `ROOT` that is itself a symlink is refused before it is resolved, and the second `case` refuses a resolved path with a further slash under the base. The `rm` takes the resolved `$R`, never `$ROOT`.
+
+The pid file reads four ways. Missing, it refuses: the recording was never started in this run, or a stop already removed it. Empty, it means no recording was wanted; a reader who wants none runs `: > "$ROOT/stats.pid"` once before this step, and the block goes on without stopping anything. Holding the loop's pid, whose command shows `docker stats`, the block kills it and waits up to ten seconds, refusing a pid that does not end. Holding any other pid, the loop ended at its bound or the number was reused: the block says so, removes the file and goes on, and it never kills a pid whose command does not show `docker stats`.
 
 ## What the tool refuses
 
