@@ -469,6 +469,39 @@ func TestRunDaemonStop_UnloadedJobSignalsTheDaemon(t *testing.T) {
 	}
 }
 
+// The daemon's pod has no daemon.pid and cannot scale down its own Deployment:
+// a running daemon refuses with the scale step, a stopped one is not running.
+func TestRunDaemonStop_PodRefusesWithTheScaleStep(t *testing.T) {
+	t.Parallel()
+	const refusal = "gt daemon stop cannot stop the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt scale deploy/daemon --replicas=0 (and --replicas=1 to start it again)"
+	rows := []struct {
+		name    string
+		running bool
+		wantErr string
+	}{
+		{"daemon running refuses", true, refusal},
+		{"daemon stopped is not running", false, "daemon is not running"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			unit := writeSupervisorFile(t, "gastown-daemon.service", town)
+			c, calls := stubSupervisor(t, "linux", unit, loadedJob(), nil)
+			c.inPod = func() bool { return true }
+			c.isRunning = func(string) (bool, int, error) { return row.running, 4242, nil }
+
+			err := c.stopDaemon(io.Discard, town)
+			if err == nil || err.Error() != row.wantErr {
+				t.Fatalf("error = %v, want %q", err, row.wantErr)
+			}
+			if calls.stopped || len(calls.argv) != 0 {
+				t.Errorf("stopped=%v ran=%v, want neither in a pod", calls.stopped, calls.argv)
+			}
+		})
+	}
+}
+
 // A supervisor that cannot stop the job leaves the daemon's fate unproven:
 // the signal still goes out, so a stop is never a no-op, but the command must
 // not report the stop it could not confirm (gt-ojbb).
