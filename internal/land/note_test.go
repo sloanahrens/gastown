@@ -537,6 +537,31 @@ func TestFormatRejectionNoteTruncatesOnRuneBoundary(t *testing.T) {
 	}
 }
 
+// TestFormatRejectionNoteClippedLineFitsTheBudget: a clipped gate-tail line is
+// at most gateTailLineMax bytes with the join marker included, so one runaway
+// line cannot bloat the note past the bound (gt-wzbxy5).
+func TestFormatRejectionNoteClippedLineFitsTheBudget(t *testing.T) {
+	t.Parallel()
+	const prefix = "\n  | "
+	clipped := func(line string) string {
+		note := FormatRejectionNote(RejectionNote{GateTail: line})
+		i := strings.Index(note, prefix)
+		if i < 0 {
+			t.Fatalf("note has no gate tail line:\n%s", note)
+		}
+		return strings.TrimPrefix(note[i:], prefix)
+	}
+	ascii := clipped(strings.Repeat("x", 5000))
+	if len(ascii) != gateTailLineMax {
+		t.Errorf("clipped ASCII line is %d bytes, want exactly %d", len(ascii), gateTailLineMax)
+	}
+	multibyte := clipped(strings.Repeat("€", 201) + "x")
+	want := strings.Repeat("€", 65) + gateTailMarker + strings.Repeat("€", 65) + "x"
+	if len(multibyte) > gateTailLineMax || !utf8.ValidString(multibyte) || multibyte != want {
+		t.Errorf("clipped multibyte line = %q, want valid UTF-8, at most %d bytes, equal to %q", multibyte, gateTailLineMax, want)
+	}
+}
+
 // TestEmptyMergeReasonLeadCoversWholeScanWindow: the report lists the newest
 // 8 commits, but the removes-lines lead reads every scanned commit, so a wipe
 // older than the listing is still named.
