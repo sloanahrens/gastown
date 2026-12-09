@@ -50,23 +50,38 @@ func omRepoConfigAt(g Repo, base string) (omJSON, contextFile string, err error)
 	if err != nil {
 		return "", "", fmt.Errorf("reading %s at %s: %w", omConfigFile, base, err)
 	}
+	name, present, err := omContextFileOf([]byte(omJSON))
+	if err != nil {
+		return "", "", fmt.Errorf("%s at %s: %w", omConfigFile, base, err)
+	}
+	if !present {
+		return omJSON, "", nil
+	}
+	if name == "" {
+		return "", "", fmt.Errorf("%s at %s names an empty context_file", omConfigFile, base)
+	}
+	contextFile, err = g.ShowFileAtRev(base, name)
+	if err != nil {
+		return "", "", fmt.Errorf("reading context_file %s at %s: %w", name, base, err)
+	}
+	return omJSON, contextFile, nil
+}
+
+// omContextFileOf parses the context_file key out of one .om.json's bytes.
+// present is false when the key is absent, the one case that names no file;
+// an empty value is present with an empty name. Invalid JSON is an error
+// (gt-afstjz).
+func omContextFileOf(data []byte) (name string, present bool, err error) {
 	var cfg struct {
 		ContextFile *string `json:"context_file"`
 	}
-	if err = json.Unmarshal([]byte(omJSON), &cfg); err != nil {
-		return "", "", fmt.Errorf("parsing %s at %s: %w", omConfigFile, base, err)
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		return "", false, fmt.Errorf("parsing %s: %w", omConfigFile, err)
 	}
 	if cfg.ContextFile == nil {
-		return omJSON, "", nil
+		return "", false, nil
 	}
-	if *cfg.ContextFile == "" {
-		return "", "", fmt.Errorf("%s at %s names an empty context_file", omConfigFile, base)
-	}
-	contextFile, err = g.ShowFileAtRev(base, *cfg.ContextFile)
-	if err != nil {
-		return "", "", fmt.Errorf("reading context_file %s at %s: %w", *cfg.ContextFile, base, err)
-	}
-	return omJSON, contextFile, nil
+	return *cfg.ContextFile, true, nil
 }
 
 // reviewDigestFn is how a review key turns the input om is given into
