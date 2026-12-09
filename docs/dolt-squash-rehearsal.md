@@ -144,11 +144,13 @@ ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP
 [ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
 . "$ENVF"
 [ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
-docker stats "$NAME" > "$ROOT/docker-stats.txt" &   # start before step 4, stop it after
+docker stats --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' | while IFS= read -r line; do echo "$(date +%T) $line"; done > "$ROOT/docker-stats.txt" &   # start before step 4
 docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again after it
 ```
 
-Then, once the tool has exited, read the cgroup peak and events and inspect the container:
+The stats command takes no container name, so the file holds every running container, the live ones beside the scratch server; a peak can then be read against the load the town was under, since a measurement is taken under normal load and the load is recorded with it. A bare `docker stats > file` holds neither names nor times and repeats ANSI cursor codes from one line to the next: in the 2026-12-06 file a peak cannot be tied to its container or to the restore, the squash, the swap or the gc. The shell that started the recording stops it, after the tool exits and before step 5 removes the container.
+
+Then, with the recording stopped and once the tool has exited, read the cgroup peak and events from the scratch container and inspect it:
 
 ```bash
 docker exec "$NAME" cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
