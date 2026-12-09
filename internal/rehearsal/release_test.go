@@ -313,3 +313,36 @@ func TestRehearsalReleaseAdmits(t *testing.T) {
 		})
 	}
 }
+
+// TestRehearsalReleaseStopsAfterFailedSlingsInARow checks the stop and its refusal.
+func TestRehearsalReleaseStopsAfterFailedSlingsInARow(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("gt sling refused")
+	killed := fmt.Errorf("sling: %w", context.DeadlineExceeded)
+	refusal := "not started: 3 slings in a row failed"
+	ids := []string{"b1", "b2", "b3", "b4", "b5", "b6", "b7", "b8"}
+	for _, tc := range []struct {
+		name string
+		n    int
+		errs []error // the error the nth started sling returns; the last repeats
+		want int
+	}{
+		{"three failures in a row stop the rest", 8, []error{boom}, 3},
+		{"a success between failures resets the count", 5, []error{boom, boom, nil, boom, boom}, 5},
+		{"a killed sling counts as failed", 8, []error{killed}, 3},
+	} {
+		ran := 0
+		got := Release(t.Context(), ids[:tc.n], 1, func(context.Context, string) error {
+			ran++
+			return tc.errs[min(ran-1, len(tc.errs)-1)]
+		}, nil, clockwork.NewFakeClockAt(releaseEpoch).Now)
+		if ran != tc.want {
+			t.Errorf("%s: started %d slings, want %d", tc.name, ran, tc.want)
+		}
+		for i := tc.want; i < len(got); i++ {
+			if want := (Sling{Bead: ids[i], Outcome: SlingFailed, Err: refusal}); got[i] != want {
+				t.Errorf("%s: sling %d = %+v, want %+v", tc.name, i, got[i], want)
+			}
+		}
+	}
+}

@@ -46,9 +46,11 @@ type Options struct {
 // returns one Sling per id in ids order and one SideRun per worktree. Each sling
 // waits for a free seat for o.Agent on its own deadline, so gt sling never refuses
 // one past the cap; a fired seat deadline fails the ids never slung and is not a
-// window error, while a failed seat read is joined as one. Ids still open at the
-// deadline are not an error. The side load always ends before it returns, and
-// Wait, seat and side load errors come back wrapped and joined.
+// window error, while a failed seat read is joined as one. Once failedSlingsInARow
+// slings have failed in a row, or when no sling succeeded, no bead can close, so it
+// returns the streak error naming the last failed sling instead of waiting. Ids
+// still open at the deadline are not an error. The side load always ends before it
+// returns, and Wait, seat and side load errors come back wrapped and joined.
 func runWindow(ctx context.Context, o Options, ids []string) ([]Sling, []SideRun, error) {
 	deadline := o.Deadline(windowBound)
 	seatDeadline := o.Deadline(windowBound) // its own channel, so a fired one is not also Wait's
@@ -70,12 +72,24 @@ func runWindow(ctx context.Context, o Options, ids []string) ([]Sling, []SideRun
 		}
 		return err
 	}, o.Now)
-	_, waitErr := Wait(ctx, ids, closedState(o.Town), o.Tick, deadline)
-	<-done
 	var errs []error
-	if waitErr != nil {
+	streak, ok, ran, last := false, false, false, Sling{}
+	for _, s := range slings {
+		switch {
+		case s.Err == notStarted: // the streak refused this id
+			streak = true
+		case s.Outcome == SlingOK:
+			ok = true
+		case s.Outcome == SlingKilled || s.Err != "": // it ran and failed
+			ran, last = true, s
+		}
+	}
+	if streak || (ran && !ok) {
+		errs = append(errs, fmt.Errorf("run window: %d slings in a row failed: %s: %s", failedSlingsInARow, last.Bead, last.Err))
+	} else if _, waitErr := Wait(ctx, ids, closedState(o.Town), o.Tick, deadline); waitErr != nil {
 		errs = append(errs, fmt.Errorf("run window: wait: %w", waitErr))
 	}
+	<-done
 	if sideErr != nil {
 		errs = append(errs, fmt.Errorf("run window: %w", sideErr))
 	}
