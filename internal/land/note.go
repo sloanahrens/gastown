@@ -116,13 +116,7 @@ func FormatRejectionNote(n RejectionNote) string {
 		note += "\nGate tail:"
 		for _, line := range strings.Split(tail, "\n") {
 			if len(line) > gateTailLineMax {
-				// Back up to a rune start: a cut inside a multibyte rune
-				// leaves invalid UTF-8 in the note.
-				cut := gateTailLineMax
-				for cut > 0 && !utf8.RuneStart(line[cut]) {
-					cut--
-				}
-				line = line[:cut] + " …"
+				line = clipGateTailLine(line)
 			}
 			note += "\n  | " + defuseMarkers(line)
 		}
@@ -137,6 +131,32 @@ const approvedBy = "om"
 // gateTailLineMax bounds each quoted output line, so one runaway line (a
 // dumped blob, a minified file) cannot bloat the bead's notes.
 const gateTailLineMax = 400
+
+// gateTailMarker joins a clipped line's start and end.
+const gateTailMarker = " … "
+
+// clipGateTailLine shortens a line that the caller found longer than
+// gateTailLineMax. It keeps the line's first part and its last, joining them
+// with gateTailMarker: a gate message often puts the remedy in its last words
+// ("regenerate it with ..."), which a front-only cut drops (gt-h9btw6). Both
+// cuts step to a rune start, so no multibyte rune is split, and the kept bytes
+// stay within gateTailLineMax.
+func clipGateTailLine(line string) string {
+	head := (gateTailLineMax - len(gateTailMarker)) / 2
+	tail := gateTailLineMax - head
+	// Back up the head cut and advance the tail start to rune starts, so no
+	// multibyte rune is split. A line longer than gateTailLineMax keeps the head
+	// cut before the tail's start.
+	cut := head
+	for cut > 0 && !utf8.RuneStart(line[cut]) {
+		cut--
+	}
+	start := len(line) - tail
+	for start < len(line) && !utf8.RuneStart(line[start]) {
+		start++
+	}
+	return line[:cut] + gateTailMarker + line[start:]
+}
 
 // defuseMarkers keeps a quoted output line from carrying a block marker that
 // another reader splits the notes on.
