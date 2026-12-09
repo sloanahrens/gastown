@@ -3181,19 +3181,14 @@ func TestSpecDispatchFailureNoteOnABeadWithTheOldNote(t *testing.T) {
 	}
 }
 
-// A spawn failure's error is several lines, git's progress line first and the
-// error it died of last; the dispatch-failed line and the bead's spec-dispatch
-// note must carry both (gt-g976yz).
-func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
-	t.Parallel()
-	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
-	f.slingErrs["gt-a"] = []error{errors.New("failed to spawn polecat: creating worktree: git worktree: Preparing worktree (new branch 'x')\nfatal: a lock is held")}
-	r := runSpecDispatchCycle(f.env())
+// assertFailedLineCarriesBoth checks the failed line and bead note each carry every want (gt-g976yz).
+func assertFailedLineCarriesBoth(t *testing.T, f *fakeSpecTown, r specDispatchReport, wants ...string) {
+	t.Helper()
 	if len(r.Failed) != 1 || len(f.notes["gt-a"]) != 1 {
 		t.Fatalf("failed = %+v, notes = %q, want one entry and its note", r.Failed, f.notes["gt-a"])
 	}
 	for _, got := range []string{r.Failed[0].Line, f.notes["gt-a"][0]} {
-		for _, want := range []string{"Preparing worktree", "fatal: a lock is held"} {
+		for _, want := range wants {
 			if !strings.Contains(got, want) {
 				t.Errorf("line = %q, want it to contain %q", got, want)
 			}
@@ -3201,16 +3196,57 @@ func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
 	}
 }
 
-// failureSummary returns a single line alone, and a longer error's first and
-// last non-empty lines trimmed and joined by " | ", ignoring trailing blanks
-// (gt-g976yz).
+// A spawn failure's error is several lines, git's progress line first and the
+// error it died of last; the dispatch-failed line and the bead's spec-dispatch
+// note must carry both (gt-g976yz).
+func TestDispatchFailedLineKeepsLastErrorLine(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"))
+	f.slingErrs["gt-a"] = []error{errors.New("failed to spawn polecat: creating worktree: git worktree: Preparing worktree (new branch 'x')\nfatal: a lock is held")}
+	assertFailedLineCarriesBoth(t, f, runSpecDispatchCycle(f.env()), "Preparing worktree", "fatal: a lock is held")
+}
+
+// The contention-failure line carries the first line and tail too: the bead's
+// contention schedule is spent, so its loss fails rather than defers (gt-g976yz).
+func TestDispatchFailedLineContentionKeepsLastErrorLine(t *testing.T) {
+	t.Parallel()
+	spec := cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z")
+	spec.Metadata = contentionMetadata(specTestNow.Add(-11*time.Minute), 1, specTestNow.Add(-time.Minute))
+	f := newFakeSpecTown(spec)
+	f.slingErrs["gt-a"] = slices.Repeat([]error{errors.New("formula failed: bd mol bond: Error 1213 (40001): serialization failure\nretrying\nfatal: deadlock found")}, specdispatch.RetryAttempts)
+	assertFailedLineCarriesBoth(t, f, runSpecDispatchCycle(f.env()), "serialization failure", "fatal: deadlock found")
+}
+
+// The stuck-assignee-lock failure line carries the first line and tail too: two
+// recorded timeouts make this third one reach the bound (gt-g976yz).
+func TestDispatchFailedLineAssigneeLockKeepsLastErrorLine(t *testing.T) {
+	t.Parallel()
+	f := newFakeSpecTown(withLockTimeouts(cleanSpec("gt-a", 1, "2026-09-29T10:00:00Z"), 2))
+	f.seats = []specdispatch.Seat{{Agent: "sbx-flash", Cap: 1}}
+	f.slingErrs["gt-a"] = []error{fmt.Errorf("serializing hook write for gastown/polecats/sbx-flash-1: %w\nerror: lock wait timeout", ErrAssigneeLockTimeout)}
+	assertFailedLineCarriesBoth(t, f, runSpecDispatchCycle(f.env()), "serializing hook write", "error: lock wait timeout")
+}
+
+// failureSummary keeps a multi-line error's reason on its first line: git
+// prints a progress line first and the reason ("fatal:" or "error:") after it,
+// and a trailing "hint:" never replaces the reason (gt-g976yz).
 func TestFailureSummary(t *testing.T) {
 	t.Parallel()
-	if got := failureSummary(errors.New("boom")); got != "boom" {
-		t.Errorf("failureSummary(one line) = %q, want it unchanged", got)
+	tests := []struct{ name, text, want string }{
+		{"one line is returned alone", "boom", "boom"},
+		{"blank lines only give nothing", "   \n\t\n  ", ""},
+		{"three lines and a trailing blank keep the first and last", "  first  \n  second  \n  third  \n\n", "first | third"},
+		{"an error line outranks a hint after it", "Preparing worktree (new branch 'x')\nerror: failed to lock\nhint: see 'git help'", "Preparing worktree (new branch 'x') | error: failed to lock"},
+		{"a fatal line outranks an error line after it", "Preparing worktree (new branch 'x')\nfatal: dead\nerror: also dead", "Preparing worktree (new branch 'x') | fatal: dead"},
+		{"only hints after the first leave it alone", "Preparing worktree (new branch 'x')\nhint: try again\nhint: run git gc", "Preparing worktree (new branch 'x')"},
 	}
-	if got, want := failureSummary(errors.New("  first  \n  second  \n  third  \n\n")), "first | third"; got != want {
-		t.Errorf("failureSummary(three lines and a trailing blank) = %q, want %q", got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := failureSummary(errors.New(tt.text)); got != tt.want {
+				t.Errorf("failureSummary(%q) = %q, want %q", tt.text, got, tt.want)
+			}
+		})
 	}
 }
 

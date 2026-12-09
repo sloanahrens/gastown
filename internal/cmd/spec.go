@@ -4265,26 +4265,37 @@ func firstErrLine(err error) string {
 	return s
 }
 
-// failureSummary keeps a multi-line error's real reason, which a git worktree
-// failure prints last, on its first line: the progress line alone hides the
-// "fatal:" line it died of (gt-g976yz). The only non-empty line is returned
-// alone; when there are more, the first and last non-empty lines are joined by
-// " | ", each trimmed, and trailing blank lines add nothing.
+// failureSummary names a multi-line error's reason, which git prints after a
+// progress line that alone hides the "fatal:" or "error:" that killed it
+// (gt-g976yz). Lines are trimmed, blanks dropped, and after the first the tail
+// is the last "fatal:", else last "error:", else last non-"hint:" line, or none
+// when only hints follow; the result is "first | tail", or the first alone.
 func failureSummary(err error) string {
-	var first, last string
-	n := 0
-	for _, line := range strings.Split(err.Error(), "\n") {
-		if s := strings.TrimSpace(line); s != "" {
-			if n == 0 {
-				first = s
-			}
-			last, n = s, n+1
+	var lines []string
+	for _, raw := range strings.Split(err.Error(), "\n") {
+		if s := strings.TrimSpace(raw); s != "" {
+			lines = append(lines, s)
 		}
 	}
-	if n > 1 {
-		return first + " | " + last
+	if len(lines) == 0 {
+		return ""
 	}
-	return first
+	rest := lines[1:]
+	for _, prefix := range []string{"fatal:", "error:", ""} {
+		for i := len(rest) - 1; i >= 0; i-- {
+			line := rest[i]
+			if prefix == "" {
+				if !strings.HasPrefix(line, "hint:") {
+					return lines[0] + " | " + line
+				}
+				continue
+			}
+			if strings.HasPrefix(line, prefix) {
+				return lines[0] + " | " + line
+			}
+		}
+	}
+	return lines[0]
 }
 
 // specBudgetFor is the tick's budget: one seat per entry of polecat_pool.seats,
@@ -5129,8 +5140,8 @@ func newSpecSlingTrace(now func() time.Time, w io.Writer) *session.SandboxTrace 
 // specSlingTraceLine is the line a sling that started a sandbox session adds to
 // the tick's log: its phases with their durations, then how the sling ended. It
 // is "" for a sling that touched no sandbox, so a tmux seat adds nothing. A
-// multi-line error is cut to its first line so the notice stays one log line
-// (gt-csltr).
+// multi-line error is summarised by failureSummary, which keeps its reason on
+// the same one log line (gt-csltr, gt-g976yz).
 func specSlingTraceLine(beadID, agent string, trace *session.SandboxTrace, err error) string {
 	summary := trace.Summary()
 	if summary == "" {
@@ -5138,7 +5149,7 @@ func specSlingTraceLine(beadID, agent string, trace *session.SandboxTrace, err e
 	}
 	outcome := "started"
 	if err != nil {
-		outcome = "error: " + firstErrLine(err)
+		outcome = "error: " + failureSummary(err)
 	}
 	return fmt.Sprintf("sling %s seat %s: %s; outcome: %s", beadID, agent, summary, outcome)
 }
