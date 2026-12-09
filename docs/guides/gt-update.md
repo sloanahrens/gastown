@@ -298,31 +298,29 @@ builds a new image or resumes a publish that did not finish.
 
 #### Proof before the switch is turned on
 
-Turn `patrols.update.enabled` on in a pod only after one roll has run by hand
-through the Job, with the overseer watching:
+Turn `patrols.update.enabled` on in a pod only under the overseer's watch, as
+one proof roll through the Job:
 
 1. Apply the update manifests: `deploy/k8s/update-rbac.yaml`,
    `deploy/k8s/update-admission.yaml`, `deploy/k8s/bd-gateway-service-admission.yaml`
-   (the guard on the gateway Service the Job's `BD_GATEWAY_URL` names), and the Job and the suspended CronJob
-   `gt-update` rendered from `deploy/k8s/update-job`. Before you apply the
+   (the guard on the gateway Service the Job's `BD_GATEWAY_URL` names), and the Job
+   the daemon renders from `deploy/k8s/update-job`. Before you apply the
    policy, read the cluster-version requirement in the header of
    `deploy/k8s/update-admission.yaml`; that header carries the check command.
-2. Start the roll from the suspended CronJob, which copies its template:
-
-   ```bash
-   kubectl -n gt create job --from=cronjob/gt-update gt-update-manual-<date>
-   ```
-
-   The template carries the green commit it was rendered for, so this roll goes
-   to that commit.
-3. Watch it through the swap, `kubectl -n gt logs -f job/gt-update-manual-<date>`,
+2. The proof roll is the daemon's own first Job, started under the overseer's
+   watch. The overseer sets `patrols.update.enabled` true only inside a held
+   window and watches the Job the daemon creates
+   (`kubectl -n gt get jobs -l app.kubernetes.io/name=gt-update`, the label
+   `internal/daemon/update_job.go` lists by) through steps 3 and 4. If anything
+   is wrong, the overseer sets it false again, which stops further launches.
+3. Watch it through the swap, `kubectl -n gt logs -f job/gt-update-<sha12>`,
    through the rollout of both the `daemon` and `dashboard` Deployments, and
    through the checks the run reports at its end.
 4. Confirm the daemon came back at the new pair: `gt version` in the daemon pod
    reports the new build, and the dashboard runs the same image.
-5. Only then set `patrols.update.enabled` to true: the daemon picks the change
-   up at its next heartbeat, since the update trigger is a heartbeat step in
-   every town, a pod included.
+5. Leave `patrols.update.enabled` true: the daemon picks the change up at its
+   next heartbeat, since the update trigger is a heartbeat step in every town, a
+   pod included.
 
 ## When it goes wrong
 

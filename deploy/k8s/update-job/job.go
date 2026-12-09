@@ -1,11 +1,9 @@
-// Package updatejob renders the Kubernetes objects of the pod update's Job on the
-// control cluster (gt-1qnr01): one Job and a CronJob named gt-update, suspended,
-// that carry the same pod template. The roll runs as a Job, not in the daemon's
-// pod; the reason, and what the daemon's grant to start it reaches, are in the
-// header of deploy/k8s/update-rbac.yaml. The overseer starts a hand run with
-// `kubectl -n gt create job --from=cronjob/gt-update gt-update-manual`, and the
-// daemon creates its Jobs from the same template. It renders only, so no apply path
-// and no Kubernetes client lives here.
+// Package updatejob renders the Kubernetes object of the pod update's Job on the
+// control cluster (gt-1qnr01): one Job named gt-update. The roll runs as a Job, not
+// in the daemon's pod; the reason, and what the daemon's grant to start it reaches,
+// are in the header of deploy/k8s/update-rbac.yaml. The daemon is the only
+// launcher: it creates the Job for each pair-ready green commit. It renders only,
+// so no apply path and no Kubernetes client lives here.
 //
 // The pod runs the daemon image by digest, the image the Deployment runs now, which
 // already holds gt and kubectl. Its init container records the images of one green
@@ -36,7 +34,7 @@ import (
 )
 
 const (
-	// Name names the Job and the CronJob, and labels their pods.
+	// Name names the Job and labels its pod.
 	Name = "gt-update"
 	// JobNamePrefix starts the name the daemon gives each Job it creates from the
 	// template: Name, a hyphen, and the green commit's short sha. The admission
@@ -52,9 +50,6 @@ const (
 	// PriorityClassName is the class the pod runs at, defined in
 	// deploy/k8s/priority-classes.yaml, which sandboxes and CI never preempt.
 	PriorityClassName = "gt-control-plane"
-	// Schedule is the CronJob's cron expression. The CronJob is suspended, so it
-	// never fires; the API needs a schedule to accept it, and @yearly reads as one.
-	Schedule = "@yearly"
 	// BackoffLimit is zero: the cluster does not retry a failed roll, so a retry is
 	// the daemon's decision and not a second pod's.
 	BackoffLimit = 0
@@ -122,11 +117,9 @@ type Values struct {
 	FromDaemon bool
 }
 
-// Manifests is what Build returns: the Job, and the CronJob that carries the same
-// pod template.
+// Manifests is what Build returns: the Job the daemon starts.
 type Manifests struct {
-	Job     Job
-	CronJob CronJob
+	Job Job
 }
 
 // Build returns the manifests for v, or the reason v cannot be rendered.
@@ -137,23 +130,11 @@ func Build(v Values) (Manifests, error) {
 	if err := v.validate(); err != nil {
 		return Manifests{}, err
 	}
-	spec := jobSpec(v)
 	return Manifests{
 		Job: Job{
 			TypeMeta: TypeMeta{APIVersion: "batch/v1", Kind: "Job"},
 			Metadata: objectMeta(Name, v.Namespace),
-			Spec:     spec,
-		},
-		CronJob: CronJob{
-			TypeMeta: TypeMeta{APIVersion: "batch/v1", Kind: "CronJob"},
-			Metadata: objectMeta(Name, v.Namespace),
-			Spec: CronJobSpec{
-				Schedule: Schedule,
-				// Suspended: the daemon and the overseer create the Jobs, and the
-				// CronJob's only use is the template they copy.
-				Suspend:     true,
-				JobTemplate: JobTemplate{Spec: spec},
-			},
+			Spec:     jobSpec(v),
 		},
 	}, nil
 }
@@ -185,8 +166,7 @@ func (v Values) validate() error {
 	return nil
 }
 
-// jobSpec is the Job's spec, and the CronJob's job template. Build gives both the
-// one value, so the two pod templates cannot drift apart.
+// jobSpec is the Job's spec.
 func jobSpec(v Values) JobSpec {
 	automount := true
 	return JobSpec{
@@ -306,8 +286,8 @@ func gitCredentialEnv() []EnvVar {
 	}
 }
 
-// labels are the labels on the Job, the CronJob and their pods. They name the update,
-// not the daemon, so the daemon's selector never matches them.
+// labels are the labels on the Job and its pod. They name the update, not the
+// daemon, so the daemon's selector never matches them.
 func labels() map[string]string {
 	return map[string]string{"app.kubernetes.io/name": Name}
 }
@@ -354,25 +334,6 @@ type Job struct {
 	TypeMeta `yaml:",inline"`
 	Metadata ObjectMeta `yaml:"metadata"`
 	Spec     JobSpec    `yaml:"spec"`
-}
-
-// CronJob is the batch/v1 CronJob whose job template is the Job's spec.
-type CronJob struct {
-	TypeMeta `yaml:",inline"`
-	Metadata ObjectMeta  `yaml:"metadata"`
-	Spec     CronJobSpec `yaml:"spec"`
-}
-
-// CronJobSpec is the subset of a CronJob's spec the builder sets.
-type CronJobSpec struct {
-	Schedule    string      `yaml:"schedule"`
-	Suspend     bool        `yaml:"suspend"`
-	JobTemplate JobTemplate `yaml:"jobTemplate"`
-}
-
-// JobTemplate is a CronJob's template for the Jobs it creates.
-type JobTemplate struct {
-	Spec JobSpec `yaml:"spec"`
 }
 
 // JobSpec is the subset of a Job's spec the builder sets.
