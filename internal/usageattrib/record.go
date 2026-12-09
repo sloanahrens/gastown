@@ -1,6 +1,7 @@
 package usageattrib
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/usagerecord"
 	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
@@ -101,6 +103,7 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 	seen := map[string]bool{}
 	var subCalls, subUncached int64
 	var activity dashboard.UsageActivity
+	var toolSpans []ToolSpan
 	for _, s := range sessions {
 		if s.ID == "" {
 			complete = false
@@ -164,6 +167,7 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 				activity.OpenToolCalls++
 			}
 		}
+		toolSpans = append(toolSpans, s.Tools...)
 		// Wall time is the span of each session's own timestamps, summed over sessions, so
 		// a second session adds its own minutes rather than the gap between the two.
 		if len(stamps) > 0 {
@@ -179,6 +183,8 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 			rec.WallS += int64(math.RoundToEven(hi.Sub(lo).Seconds()))
 		}
 	}
+	activity.ToolS = toolUnionS(toolSpans)
+	activity.LongestTools = longestTools(toolSpans, 3)
 	rec.Activity = activity
 	rec.Totals = totalsOf(rec.Models)
 	rec.Subagents = dashboard.UsageSubagents{
@@ -188,6 +194,42 @@ func Build(f Facts, sessions []SessionUsage) dashboard.UsageRecord {
 	}
 	rec.Complete = complete
 	return rec
+}
+
+// toolUnionS is the whole seconds the spans cover together; an Open span counts to its End.
+func toolUnionS(spans []ToolSpan) int64 {
+	ivs := slices.Clone(spans)
+	slices.SortFunc(ivs, func(a, b ToolSpan) int { return a.Start.Compare(b.Start) })
+	var total time.Duration
+	for i := 0; i < len(ivs); {
+		start, end := ivs[i].Start, ivs[i].End
+		j := i + 1
+		for ; j < len(ivs) && !ivs[j].Start.After(end); j++ {
+			if ivs[j].End.After(end) {
+				end = ivs[j].End
+			}
+		}
+		total += end.Sub(start)
+		i = j
+	}
+	return int64(math.RoundToEven(total.Seconds()))
+}
+
+// longestTools is the n longest spans as records, longest first; the earlier Start wins a tie.
+func longestTools(spans []ToolSpan, n int) []usagerecord.ToolSpanRecord {
+	sec := func(sp ToolSpan) int64 { return int64(math.RoundToEven(sp.End.Sub(sp.Start).Seconds())) }
+	ranked := slices.Clone(spans)
+	slices.SortStableFunc(ranked, func(a, b ToolSpan) int {
+		if as, bs := sec(a), sec(b); as != bs {
+			return cmp.Compare(bs, as)
+		}
+		return a.Start.Compare(b.Start)
+	})
+	var out []usagerecord.ToolSpanRecord
+	for _, sp := range ranked[:min(n, len(ranked))] {
+		out = append(out, usagerecord.ToolSpanRecord{Tool: sp.Name, Cmd: sp.Cmd, S: sec(sp), Open: sp.Open})
+	}
+	return out
 }
 
 // totalsOf sums the per-model rows. Uncached is input, cache creation and output, the tokens
