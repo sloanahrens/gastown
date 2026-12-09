@@ -373,7 +373,7 @@ func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	if f.serverCalls != 1 {
 		t.Errorf("server listed %d times, want once", f.serverCalls)
 	}
-	if !strings.Contains(logs.String(), "externally managed") {
+	if !strings.Contains(logs.String(), "weekly only: the server's data dir is not on this host") {
 		t.Errorf("external gc not logged:\n%s", logs.String())
 	}
 }

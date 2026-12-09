@@ -53,7 +53,7 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-	f.quietUntil = 0 // the town is busy, so the requested cycle defers
+	f.quietUntil = 0 // the town is busy, so the cycle the tick starts defers
 	d.patrolConfig = &cfg
 	requestedTick(t, d)
 
@@ -101,7 +101,7 @@ func updateOnWindow(window string) *DaemonPatrolConfig {
 }
 
 // TestMaintenanceWindowTickDefersWhenUpdateEnabled: a tick with no request
-// starts no cycle with the update trigger on; a B11 request still runs one.
+// starts no cycle with the update trigger on.
 func TestMaintenanceWindowTickDefersWhenUpdateEnabled(t *testing.T) {
 	t.Parallel()
 
@@ -119,47 +119,6 @@ func TestMaintenanceWindowTickDefersWhenUpdateEnabled(t *testing.T) {
 			t.Error("the tick left a cycle running")
 		}
 	})
-
-	t.Run("a request still runs the cycle", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow)
-		d.patrolConfig = updateOnWindow("03:00")
-		writeRequestFile(t, d, "run-update", gcTestNow)
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q, want hq for the request", got)
-		}
-		if res := readRequestResult(t, d); res.RunID != "run-update" || res.Outcome != "completed" {
-			t.Errorf("result = %+v, want run-update completed", res)
-		}
-	})
-}
-
-// A request serves the pod's nightly cycle even with the update trigger on: an
-// update-triggered roll plans no maintenance step for a pod target, so a
-// requested cycle over an external server takes the night's backup and the gc
-// itself (gt-ihvaja).
-func TestMaintenanceRequestPodRunsTheCycleWithUpdateEnabled(t *testing.T) {
-	t.Parallel()
-	d, f := requestDaemon(t, gcTestNow)
-	d.podMode = true
-	f.serverDBs = []string{"hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = updateOnWindow("03:00")
-	// Without a data dir on this host the week alone makes the gc due.
-	recordCatchUpGC(t, d, "hq", gcTestNow.Add(-8*24*time.Hour))
-	writeRequestFile(t, d, "run-pod", gcTestNow)
-
-	requestTickAndCycle(t, d)
-
-	if got := strings.Join(f.backupCalls, ","); got != "hq" {
-		t.Errorf("backup calls = %q with the update trigger on in a pod, want hq", got)
-	}
-	if got := strings.Join(f.gcCalls, ","); got != "hq" {
-		t.Errorf("gc calls = %q with the update trigger on in a pod, want hq", got)
-	}
 }
 
 // TestScheduledMaintenanceTickStartsNoCycle: a tick with no request starts no

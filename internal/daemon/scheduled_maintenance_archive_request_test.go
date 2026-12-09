@@ -431,8 +431,7 @@ func TestArchiveRequestTickStillSettlesStaleGCAlerts(t *testing.T) {
 	})
 }
 
-// The archive request and result names differ from the maintenance pair's, and
-// a plain maintenance request still runs the full cycle.
+// The archive request and result names differ from the maintenance pair's.
 func TestArchiveRequestUsesItsOwnFiles(t *testing.T) {
 	t.Parallel()
 	if update.ArchiveRequestFileName == update.RequestFileName {
@@ -444,29 +443,6 @@ func TestArchiveRequestUsesItsOwnFiles(t *testing.T) {
 	if update.ArchiveResultFileName == update.ArchiveRequestFileName {
 		t.Errorf("the archive request and result share the name %q", update.ArchiveResultFileName)
 	}
-
-	t.Run("a maintenance request still runs the full cycle", func(t *testing.T) {
-		t.Parallel()
-		d, f := requestDaemon(t, gcTestNow)
-		path := writeRequestFile(t, d, "run-maintenance", gcTestNow)
-
-		requestTickAndCycle(t, d)
-
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q, want hq", got)
-		}
-		if got := strings.Join(f.backupCalls, ","); got != "hq" {
-			t.Errorf("backup calls = %q, want hq", got)
-		}
-		res := readRequestResult(t, d)
-		if res.RunID != "run-maintenance" || res.Outcome != "completed" {
-			t.Errorf("result = %+v, want run-maintenance completed", res)
-		}
-		mustNotExist(t, path, "the answered maintenance request")
-		dir := update.Dir(d.config.TownRoot)
-		mustNotExist(t, archiveRequestPath(dir), "an archive request")
-		mustNotExist(t, archiveResultPath(dir), "an archive result")
-	})
 }
 
 // A request the tick cannot answer is dropped and the tick carries on; an

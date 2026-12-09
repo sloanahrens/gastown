@@ -1039,9 +1039,7 @@ func (d *Daemon) maintenanceDataDir() string {
 // request is the update job's request this cycle answers, or nil for a
 // scheduled one. It is answered only once the cycle will not be retried: a
 // deferred or interrupted cycle leaves the request for the next tick
-// (maintenance_request.go). The run id is published while the cycle runs so a
-// tick that finds it in flight can tell a request it is serving from a newer
-// one (answerBusyRequest).
+// (maintenance_request.go).
 //
 // localDataDir is the tick's external-server answer inverted: false means the
 // server's data dir is not on this host (the pod), so the cycle decides "due"
