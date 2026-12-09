@@ -1882,6 +1882,31 @@ func TestPatrolScanKeptRecordNoSandboxEndFalseKeepsTheRecord(t *testing.T) {
 	}
 }
 
+// An end that does not complete rewrites the kept record with the reason it
+// decided on now; the pass reads the record again, so the keep stands with that
+// new reason and the log names the seat and it (gt-jlfz5x).
+func TestPatrolScanKeptRecordNoSandboxEndKeepsTheSeat(t *testing.T) {
+	t.Parallel()
+	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	const endReason = "the seat's work is not pushed"
+	p.host.d.endSandboxSeat = func(rig, name string, landing sandboxSeatLanding) bool {
+		p.host.recordKeptSeat(rig, name, landing, endReason)
+		return false
+	}
+	p.host.patrolScanSandboxRecords()
+	seats, bad, err := KeptSandboxSeats(p.town)
+	if err != nil || len(bad) != 0 || len(seats) != 1 {
+		t.Fatalf("kept seats = %+v, bad %v, %v; want the end's keep to stand", seats, bad, err)
+	}
+	if seats[0].Reason != endReason {
+		t.Errorf("keep reason = %q, want the end's new reason %q", seats[0].Reason, endReason)
+	}
+	want := "sandbox seat end " + endRig + "/" + endPolecat + ": its seat end did not complete after its sandbox was deleted; the keep stands (" + endReason + ")"
+	if !strings.Contains(logs.String(), want) {
+		t.Errorf("log lacks %q:\n%s", want, logs.String())
+	}
+}
+
 // An end that lets the seat go clears the kept record; the pass logs the drop
 // once, clears the seat's tally and forgets its remembered keep (gt-q6qkso).
 func TestPatrolScanKeptRecordNoSandboxEndClearsTheRecord(t *testing.T) {
