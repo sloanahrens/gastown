@@ -348,7 +348,7 @@ func TestScheduledMaintenanceGCUsesDiscoveryNotCompactorList(t *testing.T) {
 	// The compactor list names only hq; discovery finds both.
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 	if strings.Join(f.gcCalls, ",") != "gt,hq" {
 		t.Errorf("gc calls = %v, want gt,hq from discovery, largest first", f.gcCalls)
 	}
@@ -356,7 +356,8 @@ func TestScheduledMaintenanceGCUsesDiscoveryNotCompactorList(t *testing.T) {
 
 // The pod's gc takes its database set from the server, not from a data dir
 // this host does not have: with local discovery naming a different database,
-// only the server's list is gc'd (gt-lc16x3).
+// only the server's list is gc'd (gt-lc16x3). The tick's stale-gc check and the
+// reconciler's start each take their own list, so the count is not asserted.
 func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	t.Parallel()
 	d, logs := gcTestDaemon(t)
@@ -366,12 +367,9 @@ func TestScheduledMaintenanceGCRunsAgainstExternalServer(t *testing.T) {
 	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
 	d.patrolConfig = gcModeConfig()
 
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %q, want hq from the server's list, not gt from the data dir", got)
-	}
-	if f.serverCalls != 1 {
-		t.Errorf("server listed %d times, want once", f.serverCalls)
 	}
 	if !strings.Contains(logs.String(), "externally managed") {
 		t.Errorf("external gc not logged:\n%s", logs.String())

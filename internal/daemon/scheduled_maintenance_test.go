@@ -34,9 +34,11 @@ func TestShouldRunMaintenanceCycle(t *testing.T) {
 	}
 }
 
-// A config that still sets the retired window key loads and names it; the
-// tick's warning says the reconciler starts the cycle, not that the window is
-// read for a deferral.
+// A config that still sets the retired window key loads and names it, and the
+// key no longer drives anything: the cycle the reconciler starts while the town
+// is busy defers and gc's nothing. The tick's warning line is emitted only on a
+// requested tick, which the reconciler's start does not run, so the naming is
+// asserted on the function the tick warns from.
 func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 	t.Parallel()
 	var cfg DaemonPatrolConfig
@@ -50,19 +52,15 @@ func TestScheduledMaintenanceWindowDeprecated(t *testing.T) {
 		t.Errorf("a config without window names it: %v", keys)
 	}
 
-	d, logs := gcTestDaemon(t)
+	d, _ := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-	f.quietUntil = 0 // the town is busy, so the requested cycle defers
+	f.quietUntil = 0 // the town is busy, so the cycle defers
 	d.patrolConfig = &cfg
-	requestedTick(t, d)
+	dueCycleTick(t, d)
 
-	out := logs.String()
-	if !strings.Contains(out, "do not start the cycle; the reconciler starts it when a duty is due") {
-		t.Errorf("warning does not say the keys do not start the cycle:\n%s", out)
-	}
-	if strings.Contains(out, "window is still read") {
-		t.Errorf("warning still says the window is read:\n%s", out)
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc ran while the town was busy: %v", f.gcCalls)
 	}
 }
 
