@@ -661,12 +661,26 @@ func mergeRecords(a, b dashboard.UsageRecord) dashboard.UsageRecord {
 		Edits:          a.Activity.Edits + b.Activity.Edits,
 		TestRuns:       a.Activity.TestRuns + b.Activity.TestRuns,
 		FailedTestRuns: a.Activity.FailedTestRuns + b.Activity.FailedTestRuns,
-		OpenToolCalls:  a.Activity.OpenToolCalls + b.Activity.OpenToolCalls,
+		// The two runs do not overlap, so their tool time adds rather than needing a union.
+		ToolS:         a.Activity.ToolS + b.Activity.ToolS,
+		OpenToolCalls: a.Activity.OpenToolCalls + b.Activity.OpenToolCalls,
+		LongestTools:  mergeLongestTools(a.Activity.LongestTools, b.Activity.LongestTools),
 	}
 	if !sameSeat(a.Seat, b.Seat) {
 		m.Seat = nil
 	}
 	return m
+}
+
+// mergeLongestTools is the three longest spans of both lists, longest first; a tie keeps
+// the first record's span first, since the already-ranked lists stay ordered in a stable sort.
+func mergeLongestTools(a, b []usagerecord.ToolSpanRecord) []usagerecord.ToolSpanRecord {
+	all := append(slices.Clone(a), b...)
+	slices.SortStableFunc(all, func(x, y usagerecord.ToolSpanRecord) int { return cmp.Compare(y.S, x.S) })
+	if len(all) > 3 {
+		all = all[:3]
+	}
+	return all
 }
 
 func sameSeat(a, b *string) bool {
