@@ -1786,11 +1786,41 @@ func keptSeatCount(t *testing.T, town string) int {
 	return len(seats)
 }
 
+// installKeptDropOutcome installs both seams that end a kept seat's record, so a
+// row asserting the drop's outcome holds whichever the drop pass calls: the
+// removal seam (removeKeptSeat) and the seat end (endSandboxSeat, read through
+// sandboxSeatEnder). On main only the removal seam is called, and the seat end
+// is never reached. release true makes both clear the kept record and report
+// success. false makes both fail with "injected removal failure": the removal
+// returns that error, and the seat end logs it and returns false, leaving the
+// record.
+func installKeptDropOutcome(t *testing.T, p *keptSeatPatrol, release bool) {
+	t.Helper()
+	p.host.removeKeptSeat = func(town, rig, name string) error {
+		if !release {
+			return errors.New("injected removal failure")
+		}
+		return removeKeptSandboxSeat(town, rig, name)
+	}
+	p.host.d.endSandboxSeat = func(rig, name string, _ sandboxSeatLanding) bool {
+		if !release {
+			p.host.d.logger.Print("injected removal failure")
+			return false
+		}
+		if err := removeKeptSandboxSeat(p.town, rig, name); err != nil {
+			t.Errorf("clearing the kept record of %s/%s: %v", rig, name, err)
+			return false
+		}
+		return true
+	}
+}
+
 // A gateway-silent kept record whose seat has no sandbox record and whose
 // sandbox the seat's own gateway no longer has is dropped (gt-5lel7f).
 func TestPatrolScanKeptRecordNoSandboxIsDropped(t *testing.T) {
 	t.Parallel()
 	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	installKeptDropOutcome(t, p, true)
 	p.host.patrolScanSandboxRecords()
 
 	if n := keptSeatCount(t, p.town); n != 0 {
@@ -1973,18 +2003,21 @@ func TestPatrolScanKeptRecordNoSandboxUnknownGatewayStays(t *testing.T) {
 }
 
 // A kept record the pass cannot remove is kept, and the failure is logged. The
-// removal fails through the seam, not file permissions, which a root process
-// ignores (gt-5lel7f).
+// removal and the seat end both fail through their seams, not file permissions,
+// which a root process ignores (gt-5lel7f).
 func TestPatrolScanKeptRecordNoSandboxUnremovableStays(t *testing.T) {
 	t.Parallel()
-	p, _, logs := keptNoSandboxPatrol(t, map[string]bool{})
-	p.host.removeKeptSeat = func(string, string, string) error { return errors.New("injected removal failure") }
+	p, asked, logs := keptNoSandboxPatrol(t, map[string]bool{})
+	installKeptDropOutcome(t, p, false)
 	p.host.patrolScanSandboxRecords()
 
 	if n := keptSeatCount(t, p.town); n != 1 {
 		t.Errorf("kept seats = %d, want the record kept", n)
 	}
-	if want := "kept record of " + endRig + "/" + endPolecat + " kept: its record cannot be removed: injected removal failure"; !strings.Contains(logs.String(), want) {
+	if want := []string{"gw1"}; !slices.Equal(*asked, want) {
+		t.Errorf("gateways asked = %v, want the seat's own gateway %v", *asked, want)
+	}
+	if want := "injected removal failure"; !strings.Contains(logs.String(), want) {
 		t.Errorf("log lacks %q:\n%s", want, logs.String())
 	}
 }
