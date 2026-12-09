@@ -6,13 +6,12 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"gopkg.in/yaml.v3"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
@@ -26,12 +25,11 @@ func updatingGoldens() bool {
 	return f != nil && f.Value.String() == "true"
 }
 
-// goldenValues is the hand-run configuration the CronJob goldens record: the
-// template `kubectl create job --from=cronjob/gt-update` copies, whose update
+// goldenValues is the manual render the pod-level checks build from: its update
 // container carries no --from-daemon. The image is the town registry and daemon
 // image name the admission policy admits (deploy/k8s/update-admission.yaml), so the
-// golden Job is one the policy lets through and a change to the image's form fails
-// the admission test.
+// Job is one the policy lets through and a change to the image's form fails the
+// admission test.
 func goldenValues() Values {
 	return Values{
 		Image:       "forgejo:3000/bot-registry/" + imagevalues.DaemonImage + "@sha256:" + strings.Repeat("0123456789abcdef", 4),
@@ -51,8 +49,7 @@ func bdGatewayValues() Values {
 }
 
 // daemonValues is goldenValues as the daemon renders the Job: the update container
-// ends with --from-daemon, the run's source. The CronJob goldens stay on
-// goldenValues because a hand run launched from the CronJob carries no flag.
+// ends with --from-daemon, the run's source.
 func daemonValues() Values {
 	v := goldenValues()
 	v.FromDaemon = true
@@ -95,7 +92,7 @@ func compareGolden(t *testing.T, file string, got []byte) {
 	}
 }
 
-// podOf returns the Job's pod spec, the one the CronJob's template must equal.
+// podOf returns the Job's pod spec.
 func podOf(m Manifests) PodSpec {
 	return m.Job.Spec.Template.Spec
 }
@@ -128,21 +125,31 @@ func TestRenderJobGolden(t *testing.T) {
 	compareGolden(t, "job.yaml", buf.Bytes())
 }
 
-// TestRenderCronJobGolden holds the CronJob to its golden. It stays on goldenValues
-// because a hand run launched from the CronJob carries no --from-daemon.
-func TestRenderCronJobGolden(t *testing.T) {
+// TestBuildEmitsNoCronJob holds the render to one Job: no field of Manifests has
+// the CronJob type, and testdata holds no CronJob golden. The CronJob was
+// suspended and never fired, so a field or golden naming one is a template nothing
+// starts, and a hand run from it would roll the town back.
+func TestBuildEmitsNoCronJob(t *testing.T) {
 	t.Parallel()
-	m := mustBuild(t, goldenValues())
-	var buf bytes.Buffer
-	if err := YAML(&buf, m.CronJob); err != nil {
-		t.Fatalf("YAML: %v", err)
+	typ := reflect.TypeOf(Manifests{})
+	for i := 0; i < typ.NumField(); i++ {
+		if name := typ.Field(i).Type.Name(); name == "CronJob" {
+			t.Errorf("Manifests.%s has type %s, want no CronJob field", typ.Field(i).Name, name)
+		}
 	}
-	compareGolden(t, "cronjob.yaml", buf.Bytes())
+	entries, err := os.ReadDir("testdata")
+	if err != nil {
+		t.Fatalf("reading testdata: %v", err)
+	}
+	for _, e := range entries {
+		if strings.Contains(e.Name(), "cronjob") {
+			t.Errorf("testdata holds %s, a golden of the CronJob the render no longer emits", e.Name())
+		}
+	}
 }
 
-// TestBuildBdGateway renders the Job the daemon starts and the CronJob a hand run is
-// launched from with the gateway set and holds them to their goldens: the Job's
-// update container ends with --from-daemon and the hand run's does not. Both
+// TestBuildBdGateway renders the Job the daemon starts with the gateway set and
+// holds it to its golden: its update container ends with --from-daemon. Both
 // containers carry the forwarder's pair naming the token file, and the pod's third
 // volume is the daemon-class token Secret, read-only at the directory the daemon's
 // pod mounts it.
@@ -155,7 +162,6 @@ func TestBuildBdGateway(t *testing.T) {
 		doc  any
 	}{
 		{file: "job-bdgateway.yaml", doc: daemon.Job},
-		{file: "cronjob-bdgateway.yaml", doc: m.CronJob},
 	} {
 		var buf bytes.Buffer
 		if err := YAML(&buf, tc.doc); err != nil {
@@ -198,9 +204,9 @@ func TestBuildBdGateway(t *testing.T) {
 	}
 }
 
-// TestBuildNoBdGateway holds an empty BdGatewayURL to the goldens and to a pod that
+// TestBuildNoBdGateway holds an empty BdGatewayURL to the golden and to a pod that
 // carries none of the gateway's parts: the daemon's Job golden ends with
-// --from-daemon and the CronJob golden, the hand run's, does not.
+// --from-daemon.
 func TestBuildNoBdGateway(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
@@ -209,7 +215,6 @@ func TestBuildNoBdGateway(t *testing.T) {
 		doc  any
 	}{
 		{file: "job.yaml", doc: mustBuild(t, daemonValues()).Job},
-		{file: "cronjob.yaml", doc: m.CronJob},
 	} {
 		var buf bytes.Buffer
 		if err := YAML(&buf, tc.doc); err != nil {
@@ -231,29 +236,6 @@ func TestBuildNoBdGateway(t *testing.T) {
 		if slices.Contains(c.VolumeMounts, VolumeMount{Name: "bd-gateway-token", MountPath: "/run/gt/bd-gateway", ReadOnly: true}) {
 			t.Errorf("%s mounts the gateway token with BdGatewayURL empty", c.Name)
 		}
-	}
-}
-
-// TestCronJobIsSuspendedAndSharesTheJobPodTemplate holds the CronJob to the Job: it
-// is suspended, and for one Values its job template's spec encodes to the same bytes
-// as the Job's spec, so Build gives both the one template. The daemon's Job adds only
-// the update container's trailing --from-daemon, which its own Values set.
-func TestCronJobIsSuspendedAndSharesTheJobPodTemplate(t *testing.T) {
-	t.Parallel()
-	m := mustBuild(t, goldenValues())
-	if !m.CronJob.Spec.Suspend {
-		t.Error("the CronJob is not suspended, so it would fire on its schedule")
-	}
-	jobPod, err := yaml.Marshal(m.Job.Spec)
-	if err != nil {
-		t.Fatalf("marshal Job spec: %v", err)
-	}
-	cronPod, err := yaml.Marshal(m.CronJob.Spec.JobTemplate.Spec)
-	if err != nil {
-		t.Fatalf("marshal CronJob job template: %v", err)
-	}
-	if !bytes.Equal(jobPod, cronPod) {
-		t.Errorf("the CronJob's job template differs from the Job's spec\n--- job\n%s--- cronjob\n%s", jobPod, cronPod)
 	}
 }
 
@@ -359,8 +341,7 @@ func TestUpdateContainerFromDaemon(t *testing.T) {
 }
 
 // TestUpdateJobBdInitArgsEndWithBd holds the images init container to record the bd
-// gateway image: its args end with --bd with the gateway off and on, and the CronJob's
-// template carries the same args, so a Job the daemon creates from it records bd too.
+// gateway image: its args end with --bd with the gateway off and on.
 func TestUpdateJobBdInitArgsEndWithBd(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -373,12 +354,10 @@ func TestUpdateJobBdInitArgsEndWithBd(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			m := mustBuild(t, tt.v)
-			for _, pod := range []PodSpec{podOf(m), m.CronJob.Spec.JobTemplate.Spec.Template.Spec} {
-				images := containerNamed(t, pod, InitContainerName)
-				if n := len(images.Args); n == 0 || images.Args[n-1] != "--bd" {
-					t.Errorf("init container args = %v, want them to end with --bd", images.Args)
-				}
+			pod := podOf(mustBuild(t, tt.v))
+			images := containerNamed(t, pod, InitContainerName)
+			if n := len(images.Args); n == 0 || images.Args[n-1] != "--bd" {
+				t.Errorf("init container args = %v, want them to end with --bd", images.Args)
 			}
 		})
 	}
@@ -533,12 +512,12 @@ func TestBuildBdGatewayRefusesABadURL(t *testing.T) {
 }
 
 // TestNamespaceDefaultsToTheDaemonNamespace holds an empty Namespace to the namespace
-// the daemon runs in, so the Job and the CronJob land beside the Deployments they move.
+// the daemon runs in, so the Job lands beside the Deployments it moves.
 func TestNamespaceDefaultsToTheDaemonNamespace(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, goldenValues())
-	if m.Job.Metadata.Namespace != "gt" || m.CronJob.Metadata.Namespace != "gt" {
-		t.Errorf("namespaces = %q and %q, want gt for both", m.Job.Metadata.Namespace, m.CronJob.Metadata.Namespace)
+	if m.Job.Metadata.Namespace != "gt" {
+		t.Errorf("namespace = %q, want gt", m.Job.Metadata.Namespace)
 	}
 }
 

@@ -180,17 +180,20 @@ spec:
 #   kubectl api-resources --api-group=admissionregistration.k8s.io
 #   kubectl apply --dry-run=server -f deploy/k8s/update-admission.yaml
 #   kubectl apply -f deploy/k8s/update-admission.yaml
-#   kubectl -n gt create job --from=cronjob/gt-update gt-update-probe \
-#     --dry-run=client -o yaml > scratch/real.yaml
-#   kubectl -n gt create --dry-run=server \
-#     --as=system:serviceaccount:gt:daemon -f scratch/real.yaml      # must be admitted
 #
-# Run the last command again on each mutated Job (an extra Secret volume, a hostPath,
-# another ServiceAccount, a name outside gt-update-, another Secret, a hostAlias, a
-# stray environment variable, an extra mount); each must be refused, and the same
-# command on the gateway Job must be admitted. If the
-# API server refuses this file at apply, or refuses the real Job, stop and report
-# the message: failurePolicy Fail then denies every Job the daemon creates.
+# With the policy applied, the proof that it admits the real Job is the first Job
+# the daemon creates: a refusal shows as that create failing, which parks the
+# commit and logs `update: ... parked`. One negative probe, a Job named outside
+# gt-update-, must be refused:
+#   kubectl -n gt create job gt-admission-probe --image=busybox \
+#     --dry-run=server --as=system:serviceaccount:gt:daemon -- true
+#
+# The mutated-Job refusals — an extra Secret volume, a hostPath, another
+# ServiceAccount, another Secret, a hostAlias, a stray environment variable, an
+# extra mount — are held by TestUpdateAdmissionPolicy, which holds the policy's
+# expressions and the rendered Job to the renderer's own output. If the API server
+# refuses this file at apply, or refuses the real Job, stop and report the message:
+# failurePolicy Fail then denies every Job the daemon creates.
 #
 # TestUpdateAdmissionPolicy holds these expressions to the renderer's own output
 # (its containers, environment and constants) and the rendered Job to the same
