@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -170,5 +173,70 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 				t.Errorf("escalation fingerprints = %q, want none", fps)
 			}
 		})
+	}
+}
+
+func readRollMaintenance(t *testing.T, town string) (rollMaintenanceRecord, os.FileMode) {
+	info, serr := os.Stat(filepath.Join(update.Dir(town), rollMaintenanceFile))
+	data, rerr := os.ReadFile(filepath.Join(update.Dir(town), rollMaintenanceFile))
+	var rec rollMaintenanceRecord
+	if err := errors.Join(serr, rerr, json.Unmarshal(data, &rec)); err != nil {
+		t.Fatal(err)
+	}
+	return rec, info.Mode().Perm()
+}
+
+// TestMaintenanceBeforeRollRecordsEachOutcome: each outcome lands with its detail, the clock's time and mode 0600.
+func TestMaintenanceBeforeRollRecordsEachOutcome(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, want string
+		setup      func(*maintenanceRollRig)
+	}{
+		{"done", update.MaintenanceDone, func(*maintenanceRollRig) {}},
+		{"deferred", update.MaintenanceDeferred, func(r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
+		{"failed", update.MaintenanceFailed, func(r *maintenanceRollRig) {
+			r.d.maint.backupRoot = func() (string, error) { return "", errors.New("unreadable") }
+		}},
+		{"timed out", update.MaintenanceTimedOut, func(r *maintenanceRollRig) { r.holdCycle = true }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newMaintenanceRollRig(t)
+			tt.setup(r)
+			out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+			rec, mode := readRollMaintenance(t, r.d.config.TownRoot)
+			if out.Outcome != tt.want || rec.Outcome != tt.want || rec.Detail != out.Detail || !rec.At.Equal(r.d.clk().Now()) || mode != 0o600 {
+				t.Errorf("record = %q %q at %v mode %v, want %q %q at the clock's %v mode 0600", rec.Outcome, rec.Detail, rec.At, mode, tt.want, out.Detail, r.d.clk().Now())
+			}
+		})
+	}
+}
+
+// TestMaintenanceBeforeRollWriteFailureIsLogged: the update directory is a file, so the record cannot be written; it is logged and the outcome still returned.
+func TestMaintenanceBeforeRollWriteFailureIsLogged(t *testing.T) {
+	t.Parallel()
+	r := newMaintenanceRollRig(t)
+	if err := errors.Join(os.MkdirAll(filepath.Dir(update.Dir(r.d.config.TownRoot)), 0o755), os.WriteFile(update.Dir(r.d.config.TownRoot), nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	out := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	if out.Outcome != update.MaintenanceDone || !strings.Contains(r.logs.String(), "update: maintenance outcome not recorded: ") {
+		t.Errorf("outcome %q, log:\n%s", out.Outcome, r.logs.String())
+	}
+}
+
+// TestMaintenanceBeforeRollOverwritesTheRecord: a second run replaces the first run's record whole.
+func TestMaintenanceBeforeRollOverwritesTheRecord(t *testing.T) {
+	t.Parallel()
+	r := newMaintenanceRollRig(t)
+	r.d.maintenanceGCRunning.Store(true)
+	first := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	r.d.maintenanceGCRunning.Store(false)
+	second := r.d.maintenanceBeforeRoll(r.d.ctx, updateMaintenanceBeforeRollBound)
+	rec, _ := readRollMaintenance(t, r.d.config.TownRoot)
+	if first.Outcome == second.Outcome || rec.Outcome != second.Outcome || rec.Detail != second.Detail {
+		t.Errorf("first %q, second %q, record %q %q: want the record to hold the second run whole", first.Outcome, second.Outcome, rec.Outcome, rec.Detail)
 	}
 }
