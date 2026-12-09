@@ -297,6 +297,28 @@ func (s podDaemonSwap) gatewayPresent(ctx context.Context) (bool, error) {
 	}
 }
 
+// trackerdPresent asks the cluster whether the trackerd Deployment exists. The
+// renderer creates it only for a town that renders a tracker, and the cluster is
+// the fact, so the caller does not decide from the values. An empty answer is
+// absent, the trackerd's own name is present, and any other answer, a nonzero exit
+// or a runner error is an error: an unreadable cluster never reads as a trackerd
+// that is not there.
+func (s podDaemonSwap) trackerdPresent(ctx context.Context) (bool, error) {
+	const step = "the trackerd existence read"
+	out, err := s.kubectlOutput(ctx, step, "get", "deployment/"+k8sdaemon.TrackerName, "-o", "name", "--ignore-not-found")
+	if err != nil {
+		return false, err
+	}
+	switch strings.TrimSpace(out) {
+	case "":
+		return false, nil
+	case "deployment.apps/" + k8sdaemon.TrackerName, "deployment/" + k8sdaemon.TrackerName:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s printed a name other than the trackerd's", step)
+	}
+}
+
 // registryPruneMove is the registry prune CronJob's step: whether the cluster has
 // the CronJob and, when it does, the patch that moves its prune container to the
 // pair. Apply asks before any patch runs.
@@ -378,6 +400,17 @@ func (s podDaemonSwap) dashboardPatch(pair update.ImagePair) (string, error) {
 // a gateway roll keeps the annotations the pod template already carries.
 func (s podDaemonSwap) gatewayPatch(pair update.ImagePair) (string, error) {
 	return s.encode(podTemplatePatch(nil, k8sdaemon.BdGatewayName, pair.Bd))
+}
+
+// trackerdPatch is the strategic-merge patch that puts the daemon image of pair on
+// the trackerd container. trackerd runs the daemon image, so the daemon half of the
+// pair is its image. It sets no annotation, as the dashboard's does not.
+func (s podDaemonSwap) trackerdPatch(pair update.ImagePair) (string, error) {
+	patch, err := s.encode(podTemplatePatch(nil, k8sdaemon.TrackerName, pair.Daemon))
+	if err != nil {
+		return "", fmt.Errorf("encoding the trackerd's pod patch: %w", err)
+	}
+	return patch, nil
 }
 
 // podTemplatePatch is the body that sets container's image, by name, in a

@@ -1688,3 +1688,74 @@ func TestPodSwapFakeAnswersTheTrackerdRead(t *testing.T) {
 		}
 	}
 }
+
+// TestPodDaemonSwapTrackerdPresent holds the cluster's answers to the trackerd
+// existence read: no answer means the tracker is not there, either name form means
+// it is, and anything else, a nonzero exit or a runner error is an error that
+// carries none of the command's output.
+func TestPodDaemonSwapTrackerdPresent(t *testing.T) {
+	t.Parallel()
+	const step = "the trackerd existence read"
+	tests := []struct {
+		name        string
+		fake        podSwapFake
+		want        bool
+		wantRefused bool
+	}{
+		{name: "an empty answer is absent", fake: podSwapFake{}},
+		{name: "the apps name form is present", fake: podSwapFake{trackerOut: "deployment.apps/" + k8sdaemon.TrackerName + "\n"}, want: true},
+		{name: "the short name form is present", fake: podSwapFake{trackerOut: "deployment/" + k8sdaemon.TrackerName + "\n"}, want: true},
+		{name: "another name is an error, never a present Deployment", fake: podSwapFake{trackerOut: podSwapOutput}, wantRefused: true},
+		{name: "a nonzero exit is an error", fake: podSwapFake{trackerExit: 1}, wantRefused: true},
+		{name: "a runner error is an error", fake: podSwapFake{trackerErr: errors.New("kubectl not found")}, wantRefused: true},
+	}
+	for _, tt := range tests {
+		fake := tt.fake
+		present, err := podSwapFor(&fake).trackerdPresent(context.Background())
+		if tt.wantRefused {
+			if err == nil || !strings.Contains(err.Error(), step) || strings.Contains(err.Error(), podSwapOutput) {
+				t.Errorf("%s: trackerdPresent = %t, %v, want an error naming %q and carrying no output", tt.name, present, err, step)
+			}
+			continue
+		}
+		if err != nil || present != tt.want {
+			t.Errorf("%s: trackerdPresent = %t, %v, want %t and no error", tt.name, present, err, tt.want)
+		}
+	}
+}
+
+// TestPodDaemonSwapTrackerdPatch holds the trackerd body: one container named
+// trackerd on the pair's daemon image, and no annotation, so the pod template's
+// own annotations are kept.
+func TestPodDaemonSwapTrackerdPatch(t *testing.T) {
+	t.Parallel()
+	patch, err := podSwapFor(&podSwapFake{}).trackerdPatch(podSwapPair)
+	if err != nil {
+		t.Fatalf("trackerdPatch: %v", err)
+	}
+	var body podSwapPatchBody
+	if err := json.Unmarshal([]byte(patch), &body); err != nil {
+		t.Fatalf("trackerdPatch body %q is not JSON: %v", patch, err)
+	}
+	containers := body.Spec.Template.Spec.Containers
+	if len(containers) != 1 || containers[0].Name != k8sdaemon.TrackerName || containers[0].Image != podSwapPair.Daemon {
+		t.Errorf("trackerdPatch containers = %+v, want one named %s on %s", containers, k8sdaemon.TrackerName, podSwapPair.Daemon)
+	}
+	if annotations := body.Spec.Template.Metadata.Annotations; len(annotations) != 0 {
+		t.Errorf("trackerdPatch annotations = %v, want none", annotations)
+	}
+}
+
+// TestPodDaemonSwapTrackerdPatchCannotEncode holds the trackerd body's encoding:
+// a marshal that refuses is an error naming the trackerd's pod patch, never a
+// patch built from nothing.
+func TestPodDaemonSwapTrackerdPatchCannotEncode(t *testing.T) {
+	t.Parallel()
+	swap := podSwapFor(&podSwapFake{})
+	swap.marshal = func(any) ([]byte, error) { return nil, errors.New("encode refused") }
+
+	_, err := swap.trackerdPatch(podSwapPair)
+	if err == nil || !strings.Contains(err.Error(), "encoding the trackerd's pod patch") {
+		t.Fatalf("trackerdPatch error = %v, want the trackerd patch encoding named", err)
+	}
+}
