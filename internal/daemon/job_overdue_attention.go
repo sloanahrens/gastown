@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/config"
 )
 
 // JobReading is one maintenance job as the job-overdue collector reads it: the
@@ -52,6 +54,10 @@ var jobOverdueWakeJobs = map[string]bool{
 	"dolt_gc":     true,
 	"dolt_backup": true,
 }
+
+// JobOverdueDutyGCPrefix names a per-database gc duty row; internal/jobs pins
+// it so its rows and the daemon's wake key cannot drift (gt-n3cwnr).
+const JobOverdueDutyGCPrefix = "duty:" + config.ReconcilerDutyGC + ":"
 
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
@@ -257,12 +263,17 @@ func jobOverdueSummary(r JobReading, now time.Time) string {
 		r.Name, parkedAge(now.Sub(r.LastRun)), r.Cadence)
 }
 
-// jobOverdueKey is the item key one overdue job raises. A job in
-// jobOverdueWakeJobs raises the wake key once now is more than twice its
-// cadence past its last run; every other job, and a wake job short of that,
-// raises the info key. A cadence that says nothing (zero or negative) proves
-// no missed cadence, so it stays the info key.
+// jobOverdueKey is the item key one overdue job raises. An overdue
+// per-database gc duty wakes on its state alone: a duty row's cadence is its
+// limit, so the two-cadence rule would delay the alarm by days (gt-n3cwnr). A
+// job in jobOverdueWakeJobs raises the wake key once now is more than twice
+// its cadence past its last run; every other job, and a wake job short of
+// that, raises the info key. A cadence that says nothing (zero or negative)
+// proves no missed cadence, so it stays the info key.
 func jobOverdueKey(r JobReading, now time.Time) string {
+	if strings.HasPrefix(r.Name, JobOverdueDutyGCPrefix) && r.State == jobStateOverdue {
+		return jobOverdueWakePrefix + r.Name
+	}
 	if jobOverdueWakeJobs[r.Name] && r.Cadence > 0 && now.Sub(r.LastRun) > 2*r.Cadence {
 		return jobOverdueWakePrefix + r.Name
 	}
