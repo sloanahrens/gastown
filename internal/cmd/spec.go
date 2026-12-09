@@ -4044,7 +4044,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			why := fmt.Sprintf("database contention outlasted the %s schedule; held under %s, retry_at %s",
 				specdispatch.ContentionWindow, specdispatch.ContentionLabel, retryAt)
 			excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, firstErrLine(err), excluded)
+			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, failureSummary(err), excluded)
 			entry.Line = failLine
 			note := specDispatchNotePrefix + failLine
 			return done(specSlingOutcome{
@@ -4113,7 +4113,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 					notes: [][2]string{{marker, specDispatchNotePrefix + entry.Line}}})
 			}
 			excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, firstErrLine(err), excluded)
+			failLine := fmt.Sprintf("%s: dispatch failed, %s: %s; %s", id, why, failureSummary(err), excluded)
 			entry.Line = failLine
 			note := specDispatchNotePrefix + failLine
 			// recordLockTimeout stays 0, so done() clears the count: a person
@@ -4124,7 +4124,7 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 		// session start can fail after it took effect, and the rollback is
 		// best-effort. Its seat stays charged for this tick (gt-pto2f).
 		excluded := fmt.Sprintf("excluded from the queue until label %s is cleared", specdispatch.DispatchFailedLabel)
-		failLine := fmt.Sprintf("%s: dispatch failed, left unassigned: %s; %s", id, firstErrLine(err), excluded)
+		failLine := fmt.Sprintf("%s: dispatch failed, left unassigned: %s; %s", id, failureSummary(err), excluded)
 		entry.Line = failLine
 		note := specDispatchNotePrefix + failLine
 		return done(specSlingOutcome{kind: specSlingFailed, entry: entry, labels: []string{specdispatch.DispatchFailedLabel}, notes: [][2]string{{note, note}}})
@@ -4263,6 +4263,39 @@ func firstErrLine(err error) string {
 		s = strings.TrimSpace(s[:i])
 	}
 	return s
+}
+
+// failureSummary names a multi-line error's reason, which git prints after a
+// progress line that alone hides the "fatal:" or "error:" that killed it
+// (gt-g976yz). Lines are trimmed, blanks dropped, and after the first the tail
+// is the last "fatal:", else last "error:", else last non-"hint:" line, or none
+// when only hints follow; the result is "first | tail", or the first alone.
+func failureSummary(err error) string {
+	var lines []string
+	for _, raw := range strings.Split(err.Error(), "\n") {
+		if s := strings.TrimSpace(raw); s != "" {
+			lines = append(lines, s)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	rest := lines[1:]
+	for _, prefix := range []string{"fatal:", "error:", ""} {
+		for i := len(rest) - 1; i >= 0; i-- {
+			line := rest[i]
+			if prefix == "" {
+				if !strings.HasPrefix(line, "hint:") {
+					return lines[0] + " | " + line
+				}
+				continue
+			}
+			if strings.HasPrefix(line, prefix) {
+				return lines[0] + " | " + line
+			}
+		}
+	}
+	return lines[0]
 }
 
 // specBudgetFor is the tick's budget: one seat per entry of polecat_pool.seats,
@@ -5107,8 +5140,8 @@ func newSpecSlingTrace(now func() time.Time, w io.Writer) *session.SandboxTrace 
 // specSlingTraceLine is the line a sling that started a sandbox session adds to
 // the tick's log: its phases with their durations, then how the sling ended. It
 // is "" for a sling that touched no sandbox, so a tmux seat adds nothing. A
-// multi-line error is cut to its first line so the notice stays one log line
-// (gt-csltr).
+// multi-line error is summarized by failureSummary, which keeps its reason on
+// the same one log line (gt-csltr, gt-g976yz).
 func specSlingTraceLine(beadID, agent string, trace *session.SandboxTrace, err error) string {
 	summary := trace.Summary()
 	if summary == "" {
@@ -5116,7 +5149,7 @@ func specSlingTraceLine(beadID, agent string, trace *session.SandboxTrace, err e
 	}
 	outcome := "started"
 	if err != nil {
-		outcome = "error: " + firstErrLine(err)
+		outcome = "error: " + failureSummary(err)
 	}
 	return fmt.Sprintf("sling %s seat %s: %s; outcome: %s", beadID, agent, summary, outcome)
 }

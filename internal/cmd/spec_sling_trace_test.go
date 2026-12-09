@@ -45,10 +45,10 @@ func TestSpecSlingTraceLine(t *testing.T) {
 			want:  "sling gt-0uh64 seat deepseek-flash-sandbox-k8s: push 2s, create 18s, total 20s; outcome: error: sandbox gt-x: image drift",
 		},
 		{
-			name:  "a multi-line error is cut to its first line",
+			name:  "a multi-line error keeps its first and last lines",
 			trace: slingTraceAt(phases, "push", "create"),
 			err:   errors.New("sandbox gt-x: image drift\n  see: gt sandbox logs gt-x\n  exit status 1"),
-			want:  "sling gt-0uh64 seat deepseek-flash-sandbox-k8s: push 2s, create 18s, total 20s; outcome: error: sandbox gt-x: image drift",
+			want:  "sling gt-0uh64 seat deepseek-flash-sandbox-k8s: push 2s, create 18s, total 20s; outcome: error: sandbox gt-x: image drift | exit status 1",
 		},
 		{
 			name:  "a sling that touched no sandbox logs nothing",
