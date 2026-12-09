@@ -688,6 +688,34 @@ func TestMaintenanceGCStateUpdateLeavesAFileItCannotRead(t *testing.T) {
 	}
 }
 
+// TestMaintenanceGCStateUpdateReportsAnUncreatableDirectory drives the write's
+// directory-creation error: the state file's parent is a dangling symlink, so
+// the load reads no file and os.MkdirAll cannot make the parent. fn still runs,
+// and the failed write reports the error and leaves no state file behind.
+func TestMaintenanceGCStateUpdateReportsAnUncreatableDirectory(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	target := filepath.Join(town, "missing-target")
+	if err := os.Symlink(target, filepath.Dir(maintenanceGCStatePath(town))); err != nil {
+		t.Fatal(err)
+	}
+
+	called := false
+	err := updateMaintenanceGCState(town, gcTestNow, func(*maintenanceGCState) { called = true })
+	if err == nil {
+		t.Fatal("updateMaintenanceGCState reported success with no directory to write into")
+	}
+	if !called {
+		t.Error("fn was not called, want it run before the write failed")
+	}
+	if _, statErr := os.Stat(target); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("the symlink target exists (%v), want it still missing", statErr)
+	}
+	if _, statErr := os.Stat(maintenanceGCStatePath(town)); !errors.Is(statErr, fs.ErrNotExist) {
+		t.Errorf("a state file exists after the failed write (%v)", statErr)
+	}
+}
+
 // stateCopyFault is a copy file whose write or close fails.
 type stateCopyFault struct{ writeErr, closeErr error }
 
