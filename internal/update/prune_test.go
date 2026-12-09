@@ -84,6 +84,109 @@ func TestPruneKeepsInstalledAndPreviousPairs(t *testing.T) {
 	}
 }
 
+// pruneRecordedRef is a pair value as the digest install records it: the image
+// reference a pull reads, then the digest.
+func pruneRecordedRef(digest string) string {
+	return "registry.example/gastown-daemon@" + digest
+}
+
+// pruneHex is a bare sha256 digest of 64 repeated hex digits.
+func pruneHex(digit string) string { return "sha256:" + strings.Repeat(digit, 64) }
+
+// pruneRefPair is a recorded pair whose daemon reference names digest.
+func pruneRefPair(digest string) ImagePair {
+	return ImagePair{Daemon: pruneRecordedRef(digest), Polecat: pruneRecordedRef(pruneHex("f"))}
+}
+
+// planPruneRef plans in, whose pairs are full references, and fails on a
+// refusal.
+func planPruneRef(t *testing.T, in PruneInput) PrunePlan {
+	t.Helper()
+	plan, err := PlanPrune(in)
+	if err != nil {
+		t.Fatalf("PlanPrune with recorded references: %v", err)
+	}
+	return plan
+}
+
+// TestPlanPruneInstalledPairByRecordedReference: the installed pair's recorded
+// reference pins its digest, so a tag holding that digest reads "installed
+// pair" even when a live workload names it and a green ref covers it.
+func TestPlanPruneInstalledPairByRecordedReference(t *testing.T) {
+	t.Parallel()
+	installed := pruneHex("1")
+	in := PruneInput{
+		Installed:  pruneRefPair(installed),
+		Previous:   pruneRefPair(pruneHex("3")),
+		KeepNewest: 1,
+		Live:       map[string]string{installed: "CronJob/gt-registry-prune"},
+		Green:      map[string]bool{"dinstalled11": true},
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {
+				pruneTag("dinstalled11", installed, 1),
+				pruneTag("dnewer111111", "sha256:d-newer", 2),
+			},
+		},
+	}
+	plan := planPruneRef(t, in)
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dnewer111111", "gastown-daemon/dinstalled11")
+	wantPruneKeys(t, "Delete", plan.Delete)
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dinstalled11"); got != "installed pair" {
+		t.Errorf("installed reference tag reason = %q, want %q", got, "installed pair")
+	}
+}
+
+// TestPlanPrunePreviousPairByRecordedReference: the previous pair's recorded
+// reference pins its digest, so a tag holding that digest reads "previous pair"
+// even when it is a green ref and one of the newest tags.
+func TestPlanPrunePreviousPairByRecordedReference(t *testing.T) {
+	t.Parallel()
+	previous := pruneHex("3")
+	in := PruneInput{
+		Installed:  pruneRefPair(pruneHex("1")),
+		Previous:   pruneRefPair(previous),
+		KeepNewest: 1,
+		Green:      map[string]bool{"dprevious1111": true},
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {
+				pruneTag("dprevious1111", previous, 2),
+				pruneTag("dolder111111", "sha256:d-older", 1),
+			},
+		},
+	}
+	plan := planPruneRef(t, in)
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dprevious1111")
+	wantPruneKeys(t, "Delete", plan.Delete, "gastown-daemon/dolder111111")
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dprevious1111"); got != "previous pair" {
+		t.Errorf("previous reference tag reason = %q, want %q", got, "previous pair")
+	}
+}
+
+// TestPlanPruneKeepsThePreviousPairOutsideTheNewest: a tag holding the previous
+// pair's digest, outside the newest tags, not green and not live, is kept by
+// the pair pin instead of listed for delete.
+func TestPlanPruneKeepsThePreviousPairOutsideTheNewest(t *testing.T) {
+	t.Parallel()
+	previous := pruneHex("3")
+	in := PruneInput{
+		Installed:  pruneRefPair(pruneHex("1")),
+		Previous:   pruneRefPair(previous),
+		KeepNewest: 1,
+		Images: map[string][]PruneTag{
+			"gastown-daemon": {
+				pruneTag("dnewest11111", "sha256:d-newest", 3),
+				pruneTag("dprevious1111", previous, 0),
+			},
+		},
+	}
+	plan := planPruneRef(t, in)
+	wantPruneKeys(t, "Keep", plan.Keep, "gastown-daemon/dnewest11111", "gastown-daemon/dprevious1111")
+	wantPruneKeys(t, "Delete", plan.Delete)
+	if got := pruneReason(t, plan.Keep, "gastown-daemon", "dprevious1111"); got != "previous pair" {
+		t.Errorf("previous reference tag reason = %q, want %q", got, "previous pair")
+	}
+}
+
 func TestPruneKeepsTagsWithAGreenRef(t *testing.T) {
 	t.Parallel()
 	in := PruneInput{
