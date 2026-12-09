@@ -401,6 +401,10 @@ type overrunState struct {
 	// writes the record once. A state file saved before the stamp existed
 	// decodes with the zero time, which runs the step.
 	UsageWrittenAt time.Time `json:"usage_written_at,omitzero"`
+	// UsageLost is the error a failed usage write left, saved so the hand-back
+	// note names it and a retried stop does not call the seam again. The usage
+	// record is evidence, so a lost one never holds the stop.
+	UsageLost string `json:"usage_lost,omitempty"`
 
 	// CheckpointFailures counts the checkpoint attempts that failed in this
 	// stop. At overrunCheckpointMaxAttempts the stop hands the bead back
