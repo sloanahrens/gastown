@@ -492,10 +492,17 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 
 	// The sandbox step has left the transcript copy and step 6's worktree
 	// reset removes the worktree, so the run's usage is written between them.
-	// A failed write is logged and not yet acted on (gt-nu443u, gt-lc1rd1).
-	if s.writeUsage != nil {
+	// The stamp is saved with the write (UsageWrittenAt); a save that fails
+	// returns as the push's does. A failed write is logged and not yet acted on
+	// (gt-nu443u, gt-lc1rd1).
+	if s.writeUsage != nil && st.UsageWrittenAt.IsZero() {
 		if err := s.writeUsage(seat); err != nil {
 			d.logger.Printf("overrun_guard: %s: usage write for %s: %v", who, st.Bead, err)
+		} else {
+			st.UsageWrittenAt = now
+			if !save() {
+				return
+			}
 		}
 	}
 
