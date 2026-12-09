@@ -699,9 +699,9 @@ func TestCheckPinsRefusesAnInputCountItCannotRead(t *testing.T) {
 
 // TestCheckPinsCountsGapDirectories: a directory the closure walk finds outside
 // the static list is counted with it, so a pin the gap alone pushes over the
-// bound is refused with the recount; a recount inside the bound or one git
-// cannot read leaves the gap refusal; a failed walk is refused as before with
-// no recount (gt-cgndi1).
+// bound is refused with the recount; a recount inside the bound leaves the gap
+// refusal, and a recount git cannot read is refused naming the count; a failed
+// walk is refused as before with no recount (gt-cgndi1, gt-rzdax8).
 func TestCheckPinsCountsGapDirectories(t *testing.T) {
 	t.Parallel()
 	recount := gapCountKey("internal/newthing")
@@ -733,15 +733,20 @@ func TestCheckPinsCountsGapDirectories(t *testing.T) {
 			t.Fatalf("CheckPins error = %v, want the gap refusal", err)
 		}
 	})
-	t.Run("a recount git cannot read leaves the gap refusal", func(t *testing.T) {
+	t.Run("a recount git cannot read is refused naming the count", func(t *testing.T) {
 		t.Parallel()
 		f := newPinsGit()
 		devopsCounts(f, 50, 1, time.Hour)
 		gapWalk(f)
 		f.errs[recount] = errors.New("bad pathspec")
 		_, err := checkDevopsPins(f)
-		if err == nil || !strings.Contains(err.Error(), "devops input list lacks internal/newthing") {
-			t.Fatalf("CheckPins error = %v, want the gap refusal, not a recount error", err)
+		for _, want := range []string{"cannot count the commits to main", "that touch its inputs and the directories the walk found", "bad pathspec"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("CheckPins error = %v, want it to contain %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "input list lacks") {
+			t.Fatalf("CheckPins error = %v, want the count refusal, not the gap refusal", err)
 		}
 	})
 	t.Run("a walk that fails is refused as before and nothing is recounted", func(t *testing.T) {
