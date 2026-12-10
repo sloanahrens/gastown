@@ -638,28 +638,35 @@ func TestDoltHistoryDocArchiveNowExitCodes(t *testing.T) {
 	}
 }
 
-// TestDoltHistoryDocPlansAfterAWindow: the runbook plans the flatten for the
-// morning after a maintenance window, names the daemon's clock and how to
-// confirm it, and waits for the window's cycle to finish, so the archive the
-// pre-flatten check reads is the window's pass plus archive-now (gt-xr2byt.3).
-func TestDoltHistoryDocPlansAfterAWindow(t *testing.T) {
+// TestDoltHistoryDocPlansAfterACycle: the runbook plans the flatten for after
+// a maintenance cycle, names the daemon's clock and how to confirm it, and
+// waits for the cycle to log completion, so the archive the pre-flatten check
+// reads is the cycle's pass plus archive-now (gt-xr2byt.3).
+func TestDoltHistoryDocPlansAfterACycle(t *testing.T) {
 	t.Parallel()
-	section := historyDocSection(t, "## Plan the flatten for the morning after a window")
+	section := historyDocSection(t, "## Plan the flatten after a maintenance cycle")
+	// The runbook wraps its lines, so match the unwrapped prose.
+	prose := strings.Join(strings.Fields(section), " ")
 
 	for _, want := range []string{
-		"morning after a maintenance window",
+		"after a maintenance cycle",
 		"gt dolt archive-now",
+		"no fixed hour",
 		"daemon's clock",
-		"in window HH:MM",
 		"daemon container's own timezone",
 		"until gt-gg9hv.34",
 		"confirm the clock with `date`",
 		"docker exec <daemon container> date",
-		"cycle completed",
+		"scheduled_maintenance: cycle completed",
 		"before parking the town",
 	} {
-		if !strings.Contains(section, want) {
+		if !strings.Contains(prose, want) {
 			t.Errorf("the planning section does not carry %q:\n%s", want, section)
+		}
+	}
+	for _, stale := range []string{"in window HH:MM", "maintenance window"} {
+		if strings.Contains(prose, stale) {
+			t.Errorf("the planning section still names the window %q:\n%s", stale, section)
 		}
 	}
 }
