@@ -245,6 +245,65 @@ func TestReconcilerCycleList(t *testing.T) {
 	}
 }
 
+// TestReconcilerCycleUnderAStandbyEscalatesAnExternalListFailure covers a
+// standby cycle whose list fails or is empty: an external server's list is the
+// whole backup's database set, so it escalates once, as the old standby path
+// did, and starts no backup; a local server's failure is only logged
+// (gt-jgtk0c).
+func TestReconcilerCycleUnderAStandbyEscalatesAnExternalListFailure(t *testing.T) {
+	t.Parallel()
+	listErr := errors.New("dolt is not answering")
+	overdueBackup := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+	tests := []struct {
+		name      string
+		external  bool
+		fail      func(d *Daemon)
+		wantCause string
+	}{
+		{"an external list failure escalates", true, func(d *Daemon) {
+			d.maint.serverDatabases = func(*Daemon) ([]string, error) { return nil, listErr }
+		}, "dolt is not answering"},
+		{"an external empty list escalates", true, func(d *Daemon) {
+			d.maint.serverDatabases = func(*Daemon) ([]string, error) { return nil, nil }
+		}, "the Dolt server serves no databases"},
+		{"a local list failure only logs", false, func(d *Daemon) {
+			d.maint.gcDatabases = func(string) ([]string, error) { return nil, listErr }
+		}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, f, logs, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+				tt.fail(d)
+				if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+					t.Fatal(err)
+				}
+			})
+			seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+			d.maint.gcExternal = func(*Daemon) (bool, string) { return tt.external, "stub" }
+
+			if d.reconcilerStartCycle(gcTestNow, overdueBackup) {
+				t.Fatal("reconcilerStartCycle() = true, want false on a failed list")
+			}
+			if len(f.backupCalls) != 0 {
+				t.Errorf("backup calls = %v, want none: no backup starts on a failed list", f.backupCalls)
+			}
+			if tt.wantCause == "" {
+				if len(f.escalations) != 0 {
+					t.Errorf("escalations = %q, want none: a local server's failure is only logged", f.escalations)
+				}
+			} else if len(f.escalations) != 1 {
+				t.Errorf("escalations = %q, want exactly one", f.escalations)
+			} else if got := f.escalations[0]; !strings.Contains(got, "nightly backup") || !strings.Contains(got, tt.wantCause) {
+				t.Errorf("escalation = %q, want it to name the nightly backup and %q", got, tt.wantCause)
+			}
+			if n := strings.Count(logs.String(), "reconciler: no maintenance cycle:"); n != 1 {
+				t.Errorf("the failed-list log ran %d time(s), want once; log:\n%s", n, logs.String())
+			}
+		})
+	}
+}
+
 func TestReconcilerDueDuties(t *testing.T) {
 	t.Parallel()
 	obs := func(duty string, verdict reconcile.Verdict) reconcile.Observation {

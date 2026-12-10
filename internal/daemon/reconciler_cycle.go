@@ -172,6 +172,14 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		d.maintenanceFlagHolder.CompareAndSwap(maintenanceGCHolder, "")
 		d.maintenanceGCRunning.Store(false)
 		d.logger.Printf("reconciler: no maintenance cycle: %v", err)
+		if plan.BackupOnly && !localDataDir {
+			// An external server's list is the whole backup's database set,
+			// and a standby is when nobody reads the log: a failed or empty
+			// one escalates, as the old standby path did. The wrapper's cause
+			// is nil for the empty list, which externalDatabasesError names
+			// as a server serving no databases (gt-jgtk0c).
+			d.maintenanceBackupFailed(externalDatabasesError(nil, errors.Unwrap(err)), "")
+		}
 		return false
 	}
 	d.holdDuties(duties)
