@@ -239,29 +239,6 @@ func TestStandbyMaintenanceLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	}
 }
 
-// A standby backup whose database discovery fails says so: the backup does
-// not run, and the error is logged rather than dropped.
-func TestStandbyBackupLogsDiscoveryFailure(t *testing.T) {
-	t.Parallel()
-	d, logs := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	d.patrolConfig = gcModeConfig()
-	d.maint.now = func() time.Time { return gcTestNow }
-	d.maint.gcDatabases = func(string) ([]string, error) { return nil, errors.New("dolt is not answering") }
-	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
-		t.Fatal(err)
-	}
-
-	standbyRequestTick(t, d)
-
-	if len(f.backupCalls) != 0 {
-		t.Errorf("a backup ran with no databases discovered: %v", f.backupCalls)
-	}
-	if n := countContaining(strings.Split(strings.TrimSpace(logs.String()), "\n"), "standby backup", "dolt is not answering"); n != 1 {
-		t.Errorf("the discovery failure was logged %d times, want once; log: %s", n, logs.String())
-	}
-}
-
 // tierCycleStarts makes d's cycle record that it started: the first seam a
 // cycle reads origin/main through (on both the due and the early path) counts
 // the call, and the worktree seam is stubbed so no real checkout is taken.
@@ -316,82 +293,6 @@ func TestStandbyTierSweep(t *testing.T) {
 			t.Fatal("a due cycle with no standby did not start")
 		}
 	})
-}
-
-// Under each standby neither a requested cycle's gc starts, and a gc already
-// running is not interrupted.
-func TestStandbyMaintenanceGC(t *testing.T) {
-	t.Parallel()
-	for _, c := range standbyConditions {
-		t.Run("requested gc under "+c.name, func(t *testing.T) {
-			t.Parallel()
-			d, _ := gcTestDaemon(t)
-			f := withGCFakes(t, d)
-			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}, "hq": {631 * mib, 0}}
-			d.patrolConfig = gcModeConfig()
-			d.maint.now = func() time.Time { return gcTestNow }
-			c.set(t, d, gcTestNow)
-
-			standbyRequestTick(t, d)
-
-			if len(f.gcCalls) != 0 {
-				t.Errorf("requested gc ran under %s: %v", c.name, f.gcCalls)
-			}
-			if len(f.backupCalls) != 2 {
-				t.Errorf("standby backup under %s = %v, want gt and hq", c.name, f.backupCalls)
-			}
-			// The window is consumed by its backup: the next tick takes no second one.
-			d.runScheduledMaintenance()
-			if len(f.backupCalls) != 2 {
-				t.Errorf("second tick in the window backed up again under %s: %v", c.name, f.backupCalls)
-			}
-		})
-
-		t.Run("running gc is not interrupted under "+c.name, func(t *testing.T) {
-			t.Parallel()
-			d, _ := gcTestDaemon(t)
-			f := withGCFakes(t, d)
-			f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
-			d.patrolConfig = gcModeConfig()
-			d.maint.now = func() time.Time { return gcTestNow }
-			c.set(t, d, gcTestNow)
-			d.maintenanceGCRunning.Store(true)
-
-			standbyRequestTick(t, d)
-
-			if !d.maintenanceGCRunning.Load() {
-				t.Errorf("the running gc was cleared under %s", c.name)
-			}
-			if len(f.gcCalls) != 0 {
-				t.Errorf("a second gc started under %s: %v", c.name, f.gcCalls)
-			}
-		})
-	}
-}
-
-// TestStandbyBackupRunsWithNoWindowConfigured: a requested cycle under a
-// standby takes the backup whether or not the retired window key is set.
-func TestStandbyBackupRunsWithNoWindowConfigured(t *testing.T) {
-	t.Parallel()
-	for _, c := range standbyConditions {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			d, _ := gcTestDaemon(t)
-			f := withGCFakes(t, d)
-			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}, "hq": {631 * mib, 0}}
-			d.patrolConfig = gcModeConfig()
-			d.patrolConfig.Patrols.ScheduledMaintenance.Window = ""
-			d.maint.now = func() time.Time { return gcTestNow }
-			c.set(t, d, gcTestNow)
-			standbyRequestTick(t, d)
-			if len(f.gcCalls) != 0 {
-				t.Errorf("gc ran under %s with no window: %v", c.name, f.gcCalls)
-			}
-			if got := strings.Join(f.backupCalls, ","); got != "gt,hq" {
-				t.Errorf("standby backup under %s = %v, want gt and hq", c.name, f.backupCalls)
-			}
-		})
-	}
 }
 
 // The lifecycle flags are pinned to today's set, and the Dolt step and the
@@ -477,7 +378,9 @@ func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 
 // The operator's dispatch hold file parks dispatch only: a due maintenance
 // cycle runs its archive, backup and gc under it (gt-5cl4i). A waned Ring and
-// the town ESTOP still stand them by (TestStandbyMaintenanceGC).
+// the town ESTOP still hold the cycle's gc while its backup runs
+// (TestStandbyReconcilerBackupRunsWithNoWindowConfigured,
+// TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse).
 func TestScheduledMaintenanceIgnoresTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
 	t.Run("the due cycle runs", func(t *testing.T) {
@@ -566,77 +469,6 @@ func maintenanceCycleRunsUnderTheDispatchHoldFile(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "standing by") {
 		t.Errorf("the cycle logged a standby under the dispatch hold file: %s", logs.String())
-	}
-}
-
-// TestStandbyBackupArchivesOnALocalServer: under a standby the night's backup
-// still runs, and it takes the history archive first on a local server too,
-// since the archive reads over SQL and the gc that normally calls it is held
-// (gt-il6fuf). No gc runs.
-func TestStandbyBackupArchivesOnALocalServer(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}}
-	dir := t.TempDir()
-	d.patrolConfig = archiveConfig(dir)
-	commits := []archiveCommit{
-		{Hash: "h1", Committer: "gastown/crew/overseer", Date: gcTestNow.Add(-time.Hour), Message: "first"},
-	}
-	withArchiveFakes(d, f, map[string][]archiveCommit{"gt": commits}, nil)
-	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
-		t.Fatal(err)
-	}
-
-	standbyRequestTick(t, d)
-
-	want := [][]string{
-		archiveCSVHeader,
-		{"h1", "gastown/crew/overseer", commits[0].Date.UTC().Format(time.RFC3339), "first"},
-	}
-	if got := readArchiveCSV(t, archiveFile(dir, "gt")); !csvRowsEqual(got, want) {
-		t.Errorf("archive rows = %v\nwant %v", got, want)
-	}
-	if strings.Join(f.backupCalls, ",") != "gt" {
-		t.Errorf("backup calls = %v, want gt", f.backupCalls)
-	}
-	if len(f.gcCalls) != 0 {
-		t.Errorf("gc calls = %v under a standby, want none", f.gcCalls)
-	}
-	archiveAt, backupAt := slices.Index(f.events, "archive gt"), slices.Index(f.events, "backup gt")
-	if archiveAt < 0 || backupAt < 0 || archiveAt > backupAt {
-		t.Errorf("events = %v; want the archive of gt before its backup", f.events)
-	}
-}
-
-// TestStandbyBackupArchiveFailureEscalatesAndStillBacksUp: a history archive
-// that cannot run on an external server is raised, and the backup behind it
-// still runs, since the backup does not depend on the archive (gt-il6fuf).
-func TestStandbyBackupArchiveFailureEscalatesAndStillBacksUp(t *testing.T) {
-	t.Parallel()
-	d, _ := gcTestDaemon(t)
-	f := withGCFakes(t, d)
-	f.serverDBs = []string{"gt", "hq"}
-	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-	d.patrolConfig = archiveConfig("relative/archive") // refused: not absolute
-	d.maint.archiveRead = func(context.Context, *Daemon, string, map[string]struct{}) ([]archiveCommit, error) {
-		t.Error("the dolt_log read ran with a relative archive_dir")
-		return nil, nil
-	}
-	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
-		t.Fatal(err)
-	}
-
-	standbyRequestTick(t, d)
-
-	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "maintenance.archive_dir") {
-		t.Errorf("escalations = %v, want one naming maintenance.archive_dir", f.escalations)
-	}
-	if got := strings.Join(f.backupCalls, ","); got != "gt,hq" {
-		t.Errorf("backup calls = %v, want gt,hq: an archive failure must not stop the backup", f.backupCalls)
-	}
-	if len(f.gcCalls) != 0 {
-		t.Errorf("gc calls = %v under a standby, want none", f.gcCalls)
 	}
 }
 

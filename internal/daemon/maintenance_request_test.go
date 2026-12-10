@@ -170,41 +170,6 @@ func readRequestResult(t *testing.T, d *Daemon) update.MaintenanceResult {
 	return res
 }
 
-// Under either standby the tick starts no cycle and answers the request
-// deferred, naming the standby, instead of leaving the job to time out.
-func TestMaintenanceRequestUnderStandbyAnswersDeferred(t *testing.T) {
-	t.Parallel()
-	for _, c := range standbyConditions {
-		c := c
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			d, f := requestDaemon(t, outsideRequestNow)
-			c.set(t, d, outsideRequestNow)
-			path := writeRequestFile(t, d, "run-standby", outsideRequestNow)
-
-			d.runScheduledMaintenance()
-
-			if len(f.gcCalls) != 0 {
-				t.Errorf("gc calls = %v under %s, want none", f.gcCalls, c.name)
-			}
-			res := readRequestResult(t, d)
-			if res.RunID != "run-standby" || res.Outcome != "deferred" {
-				t.Errorf("result = %+v, want run-standby deferred", res)
-			}
-			wantDetail := "ESTOP"
-			if c.name == "waned Ring" {
-				wantDetail = "Ring waned"
-			}
-			if !strings.Contains(res.Detail, wantDetail) {
-				t.Errorf("detail = %q, want it to name %q", res.Detail, wantDetail)
-			}
-			if _, err := os.Stat(path); !os.IsNotExist(err) {
-				t.Errorf("request file still there under %s: %v", c.name, err)
-			}
-		})
-	}
-}
-
 // A maintenance request found outside a standby is answered failed as retired
 // and runs no cycle: the reconciler starts the cycle when a duty is due.
 func TestMaintenanceRequestOutsideStandbyIsAnsweredRetired(t *testing.T) {
