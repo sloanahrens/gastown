@@ -1555,6 +1555,56 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 		}
 	})
 
+	t.Run("a refused trackerd dry run stops the swap before any real patch", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{tracker: true, dryRunDeployment: k8sdaemon.TrackerName, dryRunExit: 1}
+		err := podSwapFor(fake).Apply(context.Background(), podSwapPair)
+		var notStarted update.SwapNotStartedError
+		if !errors.As(err, &notStarted) || !strings.Contains(err.Error(), "the trackerd's patch (server dry run)") || strings.Contains(err.Error(), podSwapOutput) {
+			t.Fatalf("Apply error = %v, want a SwapNotStartedError naming the trackerd's server dry run, without output", err)
+		}
+		if slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") }) || slices.ContainsFunc(fake.trackerCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") }) {
+			t.Errorf("calls = %+v, trackerd calls = %+v, want no real patch after the refused trackerd dry run", fake.calls, fake.trackerCalls)
+		}
+	})
+
+	t.Run("the trackerd's dry run joins the others in the real patches' order", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{tracker: true}
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		want := []string{
+			"the daemon's patch (server dry run)",
+			"the dashboard's patch (server dry run)",
+			"the trackerd's patch (server dry run)",
+			"the registry prune CronJob's patch (server dry run)",
+		}
+		if len(fake.dryRuns) != len(want) {
+			t.Fatalf("dry runs = %+v, want one per real patch, the trackerd's included", fake.dryRuns)
+		}
+		for i, step := range want {
+			if fake.dryRuns[i].name != step || !containsArg(fake.dryRuns[i].args, "--dry-run=server") {
+				t.Errorf("dry run %d = %+v, want %q with --dry-run=server", i, fake.dryRuns[i], step)
+			}
+		}
+		dashboard := indexOfPodSwapCall(fake.calls, "patch", "deployment/"+k8sdaemon.DashboardName)
+		if len(fake.trackerCalls) < 2 || !containsArg(fake.trackerCalls[1].args, "patch") || dashboard < 0 || fake.trackerCalls[1].at != dashboard+1 {
+			t.Fatalf("trackerd calls = %+v, dashboard patch at %d, want the trackerd's patch right after the dashboard's", fake.trackerCalls, dashboard)
+		}
+	})
+
+	t.Run("an absent trackerd has no dry run, patch or wait", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{}
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if len(fake.dryRuns) != 3 || slices.ContainsFunc(fake.dryRuns, func(c podSwapCall) bool { return containsArg(c.args, "deployment/"+k8sdaemon.TrackerName) }) || slices.ContainsFunc(fake.trackerCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") || containsArg(c.args, "rollout") }) {
+			t.Errorf("dry runs = %+v, trackerd calls = %+v, want only the others' dry runs and no trackerd patch or wait", fake.dryRuns, fake.trackerCalls)
+		}
+	})
+
 	t.Run("every dry run passes, then the real patches and waits run as before", func(t *testing.T) {
 		t.Parallel()
 		fake := &podSwapFake{}
