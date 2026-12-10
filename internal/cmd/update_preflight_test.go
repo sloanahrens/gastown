@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
@@ -137,7 +138,8 @@ func preflightDigestInstallerTo(t *testing.T, townRoot string, run func(context.
 		Ancestry:   ancestry,
 	}
 	target := podPairTarget()
-	deps := update.Deps{Verify: verify}
+	clock := &rollbackTestClock{now: time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)}
+	deps := update.Deps{Clock: clock, Sleep: clock.sleep, Verify: verify}
 	installer, err := digestInstaller(seams, townRoot, deps, path, &target, out, allowRollback)
 	if err != nil {
 		t.Fatalf("digestInstaller: %v", err)
