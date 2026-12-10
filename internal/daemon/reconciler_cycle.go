@@ -109,8 +109,9 @@ func isGCDuty(duty string) bool {
 }
 
 // reconcilerStartCycle starts a maintenance cycle for the due duties
-// reconcilerCycleWanted names that reconcilerStartable may start, and reports
-// whether it dispatched one. The observations keep their verdict, so a parked
+// reconcilerCyclePlan names that reconcilerStartable may start, and reports
+// whether it dispatched one. The plan's backup-only flag travels with those
+// duties (gt-2ld8e9). The observations keep their verdict, so a parked
 // duty still reads due in the record. It releases acknowledged parks before it
 // reads them; a failed release is logged and its parks stand. It holds
 // maintenanceGCRunning from the list through the dispatch: releasing it before
@@ -126,7 +127,8 @@ func isGCDuty(duty string) bool {
 // backupRoot error leaves the duties unchanged: the cycle's own backup step
 // then fails and parks them.
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
-	duties := d.reconcilerCycleWanted(now, obs)
+	plan := d.reconcilerCyclePlan(now, obs)
+	duties := plan.Duties
 	if len(duties) == 0 {
 		return false
 	}
@@ -167,10 +169,9 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		return false
 	}
 	d.holdDuties(duties)
-	backupReason := d.standbyReason(now)
-	d.dispatchMaintenanceGC(databases, localDataDir, backupReason != "")
-	if backupReason != "" {
-		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, standing by: %s): %s", backupReason, strings.Join(duties, ", "))
+	d.dispatchMaintenanceGC(databases, localDataDir, plan.BackupOnly)
+	if plan.BackupOnly {
+		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, standing by: %s): %s", plan.Standby, strings.Join(duties, ", "))
 	} else {
 		d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
 	}

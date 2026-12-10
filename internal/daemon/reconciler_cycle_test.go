@@ -404,6 +404,88 @@ func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
 	}
 }
 
+// TestReconcilerStartCycleFlagFollowsThePlan covers the flag the start
+// dispatches with: it is the one the plan chose with its duties, so a standby
+// that appears or clears between the plan and the dispatch cannot change it
+// (gt-2ld8e9). Each case flips the standby inside the backupRoot seam, which
+// the start reads after the plan and before the dispatch.
+func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
+	t.Parallel()
+	obs := []reconcile.Observation{
+		{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue},
+		{Duty: config.ReconcilerDutyGC + ":hq", Verdict: reconcile.VerdictOverdue},
+	}
+	startDaemon := func(t *testing.T) (*Daemon, *gcFakes, *bytes.Buffer) {
+		t.Helper()
+		d, f, logs, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+			d.patrolConfig.Patrols.ScheduledMaintenance = &ScheduledMaintenanceConfig{
+				ArchiveDir: t.TempDir(), TownStateBackupRoot: nightlyRoot(t.TempDir()),
+			}
+		})
+		withArchiveFakes(d, f, nil, nil)
+		d.townStateNightlyStep = func(string, time.Time) error { return nil }
+		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+		f.sizes = map[string]gcMeasure{"hq": {631 * mib, 500 * mib}}
+		recordCatchUpGC(t, d, "hq", gcTestNow.Add(-2*time.Hour))
+		return d, f, logs
+	}
+
+	t.Run("an ESTOP that appears after the plan keeps the cycle full", func(t *testing.T) {
+		t.Parallel()
+		d, f, logs := startDaemon(t)
+		flipStandbyInBackupRoot(t, d, f, func() error {
+			return estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill")
+		})
+
+		if !d.reconcilerStartCycle(gcTestNow, obs) {
+			t.Fatal("reconcilerStartCycle() = false, want the full cycle to start")
+		}
+		if got := strings.Join(f.gcCalls, ","); got != "hq" {
+			t.Errorf("gc calls = %q, want hq: the flag followed the plan, not the ESTOP that appeared after it", got)
+		}
+		if strings.Contains(logs.String(), "(backup-only") {
+			t.Errorf("log names a backup-only cycle:\n%s", logs.String())
+		}
+	})
+
+	t.Run("an ESTOP that clears after the plan keeps the cycle backup-only", func(t *testing.T) {
+		t.Parallel()
+		d, f, logs := startDaemon(t)
+		if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+			t.Fatal(err)
+		}
+		flipStandbyInBackupRoot(t, d, f, func() error {
+			return estop.Deactivate(d.config.TownRoot, false)
+		})
+
+		if !d.reconcilerStartCycle(gcTestNow, obs) {
+			t.Fatal("reconcilerStartCycle() = false, want the backup-only cycle to start")
+		}
+		if len(f.gcCalls) != 0 {
+			t.Errorf("gc calls = %q, want none: the flag followed the plan, not the cleared ESTOP", f.gcCalls)
+		}
+		if !strings.Contains(logs.String(), "(backup-only, standing by: ") {
+			t.Errorf("log does not name the backup-only cycle:\n%s", logs.String())
+		}
+	})
+}
+
+// flipStandbyInBackupRoot runs flip once, the first time the start reads the
+// backup root: that read sits after the plan and before the dispatch.
+func flipStandbyInBackupRoot(t *testing.T, d *Daemon, f *gcFakes, flip func() error) {
+	t.Helper()
+	root, flipped := f.backupRoot, false
+	d.maint.backupRoot = func() (string, error) {
+		if !flipped {
+			flipped = true
+			if err := flip(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return root, nil
+	}
+}
+
 // TestReconcilerCycleRunsAgainstAnExternalServerInAPod covers the pod's cycle
 // started by the reconciler: a due duty over an external server lists the
 // server's databases, takes the night's backup of each and gc's the one the
