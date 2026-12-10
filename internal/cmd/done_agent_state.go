@@ -193,19 +193,19 @@ func doneTurnEndSeat(roleInfo RoleInfo) (intent.Seat, error) {
 //
 // A failed write only warns and never stops gt done: the rest of the run is
 // still owed.
-func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd) {
-	seat, err := doneTurnEndSeat(roleInfo)
+func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd, seat bool) {
+	turnSeat, err := doneTurnEndSeat(roleInfo)
 	if err != nil {
 		e.warnf("couldn't record the turn's end in the intent record: %v", err)
 		return
 	}
-	if seat.Role == "" {
+	if turnSeat.Role == "" {
 		return
 	}
-	if err := intent.MarkTurnEnded(townRoot, seat, turnEnd, "gt done", time.Now()); err != nil {
-		e.warnf("couldn't record the turn's end in the intent record of %s: %v", seat, err)
+	if err := intent.MarkTurnEnded(townRoot, turnSeat, turnEnd, "gt done", time.Now()); err != nil {
+		e.warnf("couldn't record the turn's end in the intent record of %s: %v", turnSeat, err)
 	}
-	e.recordTurnEndNote(townRoot, roleInfo, turnEnd)
+	e.recordTurnEndNote(townRoot, roleInfo, turnEnd, seat)
 }
 
 // recordTurnEndNote appends the TURN END block to the work bead the turn was
@@ -216,8 +216,9 @@ func (e doneStateEnv) recordTurnEnd(townRoot string, roleInfo RoleInfo, turnEnd 
 // records the attempt's exit type and cleanup status for a turn the session is
 // still up to retry, so a reader does not take it as a finished turn. An empty
 // State is a defined case of this design, not a cleanup-only note (gt-t5dwjm).
-func (e doneStateEnv) recordTurnEndNote(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd) {
-	if roleInfo.Role != RolePolecat || turnEnd.WorkBead == "" {
+func (e doneStateEnv) recordTurnEndNote(townRoot string, roleInfo RoleInfo, turnEnd intent.TurnEnd, seat bool) {
+	// A file-mode seat has no route to Dolt, so it writes no note (gt-jgefmt).
+	if seat || roleInfo.Role != RolePolecat || turnEnd.WorkBead == "" {
 		return
 	}
 	noteBd, _, _ := done.RoutedIssueBeadsIn(filepath.Join(townRoot, roleInfo.Rig), turnEnd.WorkBead, e.sourceOpener())
@@ -278,6 +279,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 		// Can't determine role, skip agent state update
 		return false, nil
 	}
+	seat := fileModeSeatCwd(cwd) // no bd route: skip bd calls (gt-jgefmt)
 
 	ctx := RoleContext{
 		Role:     roleInfo.Role,
@@ -302,7 +304,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			ExitType:      exitType,
 			CleanupStatus: cleanupStatusFromPending(pending),
 			WorkBead:      hookedBeadID,
-		})
+		}, seat)
 		style.PrintWarning("no agent bead ID found for %s/%s, skipping agent state update", ctx.Rig, ctx.Polecat)
 		return false, nil
 	}
@@ -349,7 +351,7 @@ func updateAgentStateOnDoneIn(e doneStateEnv, cwd, townRoot, exitType, issueID s
 			CleanupStatus: cleanupStatusFromPending(pending),
 			ExitType:      exitType,
 			WorkBead:      hookedBeadID,
-		})
+		}, seat)
 		// A refused close that carried completion metadata returns its error with
 		// the turn's end recorded here: the caller owes no second record, whose
 		// turn_state would replace the empty one this attempt left.
@@ -583,8 +585,10 @@ doneStateUpdate:
 	// sessions; without this, closed wisps from mol-polecat-work steps etc.
 	// accumulate across sessions and pollute bd ready/list output (hq-6161m).
 	// Best-effort: failures are non-fatal since the work is already done.
-	for _, dir := range wispPurgeDirs(beadsPath, townRoot) {
-		e.purgeClosedWisps(dir, townRoot)
+	if !seat {
+		for _, dir := range wispPurgeDirs(beadsPath, townRoot) {
+			e.purgeClosedWisps(dir, townRoot)
+		}
 	}
 
 	// The turn's end is recorded on the seat's intent record, and nowhere
@@ -603,7 +607,7 @@ doneStateUpdate:
 		ExitType:      finalExit,
 		CleanupStatus: cleanupStatusFromPending(pending),
 		WorkBead:      hookedBeadID,
-	})
+	}, seat)
 	turnEndRecorded = true
 	// The turn end is recorded, so pending is owed no further write: consumed
 	// is true here, and the caller must not record it again (gt-l6ynbl).
