@@ -37,19 +37,13 @@ func sbxPlanObjects(t *testing.T) []k8s.StaticObject {
 }
 
 // sbxPlanKube fails a call with no --kubeconfig, so a read through the operator's
-// default cluster is caught; a get records the kubeconfig under its resource. Every
-// kubectl fake of the plan's tests was read for the diff call: those whose files
-// answer configured the same way as this one are the inline fakes in
-// TestClusterShapePlanDryRunFailureIsTheFilesResult,
-// TestClusterShapePlanDryRunIssuesNoWriteBeyondTheDryRun,
-// TestClusterShapePlanDryRunReturnsEachFilesResult,
-// TestClusterShapePlanDryRunResultIsRecordedPerFile, TestPlanDryRunsChangeClass,
-// TestClusterShapePlanLiveGetOrDryRun and TestTownClusterPlanChangeIsRecordedAndPrinted,
-// beside planKubectlReading and planKubectlRecording (which planKubectl and its
-// variants use) and sbxPlanStatefulSetKube; the fakes in
-// TestClusterShapePlanDryRunFailureWritesNoPlan and
-// TestClusterShapePlanDryRunLeavesAnEarlierPlanStanding return a failed dry run, so
-// they never reach the diff.
+// default cluster is caught; a get records the kubeconfig under its resource, a
+// diff answers exit 0 (no difference), and a dry run answers configured in
+// kubectl's own form. Every kubectl fake of the plan's tests whose file answers
+// configured was read for the diff call and answers it too: the inline runners of
+// the dry-run and whole-plan tests, beside planKubectlReading, planKubectlRecording
+// (which planKubectl and its variants use) and sbxPlanStatefulSetKube. Fakes that
+// return a failed dry run never reach the diff.
 func sbxPlanKube(t *testing.T, gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if name != "kubectl" || len(args) < 3 || args[0] != "--kubeconfig" {

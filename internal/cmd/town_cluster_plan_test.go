@@ -680,6 +680,53 @@ func TestTownClusterPlanChangeIsRecordedAndPrinted(t *testing.T) {
 	}
 }
 
+// TestTownClusterPlanRefusesADryRunNamingNoVerb: a dry-run output holding a
+// well-formed line with a verb the plan does not know, or no line at all, fails the
+// plan before any diff or plan.json, naming the file and never echoing its output.
+func TestTownClusterPlanRefusesADryRunNamingNoVerb(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, output, leak string }{
+		{"an unknown verb", "deployment.apps/x patched (server dry run)", "patched"},
+		{"no output", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out := planOut(t), &bytes.Buffer{}
+			gets := planKubectl(t)
+			failed, diffs := "", 0
+			kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+				if _, _, ok := planDiffOf(name, args); ok {
+					diffs++
+					return "", 0, nil
+				}
+				if file, _, ok := planDryRunOf(name, args); ok {
+					if failed == "" {
+						failed = filepath.Base(file)
+					}
+					return tc.output, 0, nil
+				}
+				return gets(ctx, cwd, env, name, args...)
+			}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			if failed == "" {
+				t.Fatal("the plan sent no server-side dry run, so the refusal below proves nothing")
+			}
+			if err == nil || !strings.Contains(err.Error(), failed) || !strings.Contains(err.Error(), "printed no verb the plan knows") {
+				t.Fatalf("runTownClusterPlan = %v, want the refusal naming %s and the unknown verb", err, failed)
+			}
+			if tc.leak != "" && strings.Contains(err.Error(), tc.leak) {
+				t.Errorf("the refusal echoed the dry-run output %q", tc.leak)
+			}
+			if diffs != 0 {
+				t.Errorf("the plan ran %d diffs for an output it could not class, want none", diffs)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+				t.Fatalf("plan.json exists after an unclassifiable dry run (stat error %v), want none written", statErr)
+			}
+		})
+	}
+}
+
 // TestClusterShapePlanKubeconfigHelpSaysItDoesNotRunInTheDaemonPod: the help text
 // says, beside the per-phase flags, that the command does not run inside the
 // daemon pod, so an operator does not expect the plan to run there.

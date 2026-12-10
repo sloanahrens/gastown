@@ -41,7 +41,7 @@ func sbxPlanStatefulSetKube(t *testing.T, stateful, controller func() (string, i
 			return "", 0, nil
 		}
 		if name != "kubectl" || len(args) < 4 || args[0] != "--kubeconfig" || args[1] == "" || args[2] != "get" {
-			t.Fatalf("kubectl %s %v: a sandbox plan makes only dry runs and gets under --kubeconfig", name, args)
+			t.Fatalf("kubectl %s %v: a sandbox plan makes only dry runs, diffs and gets under --kubeconfig", name, args)
 			return "", 1, nil
 		}
 		gets[args[3]] = args[1]

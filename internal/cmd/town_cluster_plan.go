@@ -253,14 +253,15 @@ var townClusterPlanCmd = &cobra.Command{
 with --include-static, and print the short form of the plan's id. Nothing is
 applied. The plan reads the cluster's Deployments, the static objects and its own
 admission, RBAC, priority class and Namespace documents with get only and writes
-nothing to any cluster, and sends each file as a server-side dry run. A Secret is
-compared on the fields its document declares and never on its data, which the
-cluster fills. After the phases, the plan prints, in the drift command's form,
-the compare's lines for the Deployments and the documents that differ from the
-live cluster. Each planned Deployment is kept on the live images the cluster runs,
-and one line per kept image prints before the differences. A StatefulSet and the
-ControllerRevision its status.updateRevision names are read with get only, the
-same way.
+nothing to any cluster, and sends each file as a server-side dry run. A file the
+dry run reports configured also goes to kubectl diff, and the dry run and the
+diff both write nothing. A Secret is compared on the fields its document
+declares and never on its data, which the cluster fills. After the phases, the
+plan prints, in the drift command's form, the compare's lines for the
+Deployments and the documents that differ from the live cluster. Each planned
+Deployment is kept on the live images the cluster runs, and one line per kept
+image prints before the differences. A StatefulSet and the ControllerRevision
+its status.updateRevision names are read with get only, the same way.
 
 Only --out is written: unlike a replay of the recorded flags, the plan does not
 settle the town's running values file, which a live render writes. Last, the
@@ -268,18 +269,17 @@ plan writes plan.json into --out with the full id, each file's name, phase,
 SHA-256, server-side dry-run output and change class, and the revision the
 cluster holds for each Deployment and StatefulSet, a StatefulSet's being its
 ControllerRevision's number; one the cluster does not hold is recorded absent,
-with no revision. For a file whose dry run reports configured, the plan also
-sends it to kubectl diff, which writes nothing to any cluster. A dry run
-that fails for any file ends the plan non-zero, and no plan.json is written. A
-plan holding a Secret document deploy/k8s does not review is refused the same
-way, since Secrets stay operator-created. A plan whose only differences are
-container image digests and the gastown.dev/polecat-image annotation is refused,
-naming the gt-update Job (Role gt-update) that rolls an image; revisit that
-refusal after the first five deployer applies. A phase P file is listed only
-when a document other than the static Secret or a ServiceAccount differs from
-the cluster's, and then the id names it too; a document of a phase P kind the
-render writes itself is phase P and compared the way a static object is. A
-static ServiceAccount in the render's namespace is phase W, whose certificate
+with no revision. A dry run that fails for any file ends the plan non-zero,
+and no plan.json is written. A plan holding a Secret document deploy/k8s
+does not review is refused the same way, since Secrets stay operator-created.
+A plan whose only differences are container image digests and the
+gastown.dev/polecat-image annotation is refused, naming the gt-update Job
+(Role gt-update) that rolls an image; revisit that refusal after the first
+five deployer applies. A phase P file is listed only when a document
+other than the static Secret or a ServiceAccount differs from the cluster's,
+and then the id names it too; a document of a phase P kind the render
+writes itself is phase P and compared the way a static object is. A static
+ServiceAccount in the render's namespace is phase W, whose certificate
 writes ServiceAccounts there; one in another namespace is left out of plan.json,
 the id, the phase counts and the dry runs, as a rendered Secret or Pod is. The
 plan prints one line per omitted object saying it is not planned and is applied
