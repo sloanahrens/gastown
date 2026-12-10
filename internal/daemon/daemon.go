@@ -1146,12 +1146,11 @@ type Daemon struct {
 	scheduledSlingsHold dispatch.HoldLatch
 	queuedWorkHold      dispatch.HoldLatch
 
-	// standbyHeartbeat, standbyTierSweep and standbyMaintenance remember the
-	// standby (standby.go) each site last saw, so a standby is logged once when
-	// it appears and once when it lifts, per site (gt-6mlik.6).
-	standbyHeartbeat   dispatch.HoldLatch
-	standbyTierSweep   dispatch.HoldLatch
-	standbyMaintenance dispatch.HoldLatch
+	// standbyHeartbeat and standbyTierSweep remember the standby (standby.go)
+	// each site last saw, so a standby is logged once when it appears and once
+	// when it lifts, per site (gt-6mlik.6).
+	standbyHeartbeat dispatch.HoldLatch
+	standbyTierSweep dispatch.HoldLatch
 
 	// dispatchHoldView remembers the summary of the hold view the last
 	// heartbeat read, so a change in what the daemon sees of the dispatch hold
