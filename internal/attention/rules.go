@@ -203,6 +203,11 @@ const (
 	// un-parks it (gt-we2wrr).
 	RuleUpdateJobParked = "update.job_parked"
 
+	// RuleUpdateRunFailed is an update run that ended failed or aborted: the
+	// run stopped at that outcome and the daemon stays on the same commit until
+	// the next run replaces the record (gt-7xuvfi).
+	RuleUpdateRunFailed = "update.run_failed"
+
 	// RuleHoldStale is a bead held for the overseer that nobody has released:
 	// the hold must say why, and a stale one must be seen (gt-j669b4.19).
 	RuleHoldStale = "hold.stale"
@@ -501,6 +506,10 @@ var ruleFlags = map[string]RuleFlags{
 	// commit, a hand-launched update Job or a daemon restart un-parks it: the
 	// overseer is woken to read the failure (gt-we2wrr).
 	RuleUpdateJobParked: flagsWake,
+	// An update run that ended failed or aborted stops the roll at that outcome
+	// and the failed-run hold keeps the same commit from restarting: the
+	// overseer is woken to read the failure (gt-7xuvfi).
+	RuleUpdateRunFailed: flagsWake,
 	// A held bead nobody has released is the overseer's to release or act on:
 	// the overseer is woken, so a hold cannot sit forgotten (gt-j669b4.19).
 	RuleHoldStale: flagsWake,
@@ -743,6 +752,7 @@ var kindRules = map[Kind]string{
 	KindUpdateRolledBack:              RuleUpdateRolledBack,
 	KindUpdateMaintenance:             RuleUpdateMaintenance,
 	KindUpdateJobParked:               RuleUpdateJobParked,
+	KindUpdateRunFailed:               RuleUpdateRunFailed,
 	KindHoldStale:                     RuleHoldStale,
 	KindBdGatewayRefusals:             RuleBdGatewayRefusals,
 	KindStoryPoints:                   RuleStoryPoints,

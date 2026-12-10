@@ -213,6 +213,11 @@ const (
 	// roll waits until a newer pair-ready commit, a hand-launched update Job or
 	// a daemon restart un-parks it (gt-we2wrr).
 	KindUpdateJobParked Kind = "update-job-parked"
+	// KindUpdateRunFailed: an update run ended failed or aborted without a
+	// rollback, so the daemon stays on the same commit and the failed-run hold
+	// quietly keeps it from restarting until the next run replaces the record
+	// (gt-7xuvfi).
+	KindUpdateRunFailed Kind = "update-run-failed"
 	// KindHoldStale: a bead wears a hold label (overseer-only, needs-overseer or
 	// held) and nobody has released it: over one day with every dependency
 	// closed, or over three days whatever its dependencies (gt-j669b4.19).
@@ -352,7 +357,7 @@ func Kinds() []Kind {
 		KindTierSweepImagesRetryExhausted,
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
 		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,
-		KindUpdateRolledBack, KindUpdateMaintenance, KindUpdateJobParked, KindStoryPointsDrift,
+		KindUpdateRolledBack, KindUpdateMaintenance, KindUpdateJobParked, KindUpdateRunFailed, KindStoryPointsDrift,
 		KindImagePinsStale, KindImagePinsUnreadable, KindImagePinsRefreshStuck,
 		KindImagePinsDeadLayer, KindGateSlow, KindGateRunLog, KindGateThrottleUnread, KindSeatFinishedLingering,
 		KindClusterDrift, KindClusterDriftUnreadable,
@@ -390,6 +395,33 @@ func UpdateJobParkedItem(sha12, why string) Item {
 		Summary: fmt.Sprintf("update Job launch for commit %s is parked: %s; "+
 			"it un-parks on a newer pair-ready commit, a hand-launched update Job, or a daemon restart",
 			sha12, why),
+	}
+}
+
+// UpdateRunFailedItem returns the medium item an update run that ended failed
+// or aborted raises, naming the commit, the outcome, the step and the detail,
+// and saying the next run clears it (gt-7xuvfi). An empty argument reads as
+// unknown, so a run whose record is partly unreadable still raises its item.
+func UpdateRunFailedItem(sha12, outcome, step, detail string) Item {
+	if sha12 == "" {
+		sha12 = "unknown"
+	}
+	if outcome == "" {
+		outcome = "unknown"
+	}
+	if step == "" {
+		step = "unknown"
+	}
+	if detail == "" {
+		detail = "unknown"
+	}
+	return Item{
+		Key:      "update-run-failed:" + sha12,
+		Kind:     KindUpdateRunFailed,
+		Severity: SeverityMedium,
+		Summary: fmt.Sprintf("gt update %s ended %s at the %s step: %s; "+
+			"the next run replaces this record and clears the item",
+			sha12, outcome, step, detail),
 	}
 }
 
