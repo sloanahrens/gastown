@@ -1170,16 +1170,28 @@ func (d *Daemon) tierSweepMainReader() func(context.Context, string) (string, er
 }
 
 // tierSweepRedBeadsOpen reports whether rig has a sweep bead that is open or
-// in progress: its fix has not landed.
-func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig string) (bool, error) {
-	prefix := tierSweepRigBeadPrefix(rig)
+// in progress: its fix has not landed. It decides a bead's rig by its id
+// prefix and the red label, not its title: shaping rewrites a red bead's title
+// (gt-67d5ke). An empty idPrefix means the rig's prefix is unknown, and the
+// title test stands, so the guard is never looser than before.
+func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, error) {
+	titlePrefix := tierSweepRigBeadPrefix(rig)
 	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
 		if err != nil {
 			return false, err
 		}
 		for _, is := range issues {
-			if is != nil && strings.HasPrefix(is.Title, prefix) {
+			if is == nil {
+				continue
+			}
+			if idPrefix != "" {
+				if strings.HasPrefix(is.ID, idPrefix+"-") {
+					return true, nil
+				}
+				continue
+			}
+			if strings.HasPrefix(is.Title, titlePrefix) {
 				return true, nil
 			}
 		}
@@ -1229,7 +1241,7 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 		if bd == nil {
 			continue
 		}
-		open, err := tierSweepRedBeadsOpen(bd, rig)
+		open, err := tierSweepRedBeadsOpen(bd, rig, config.GetRigPrefix(d.config.TownRoot, rig))
 		if err != nil {
 			d.logger.Printf("tier_sweep: %s: listing %s beads: %v", rig, tierSweepRedLabel, err)
 			continue
