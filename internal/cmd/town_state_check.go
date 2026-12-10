@@ -27,6 +27,10 @@ cut-over. The thresholds are named in internal/townstate.
 The command exits 1 when any check did not pass. A check that could not run
 reports "not run: <reason>" and counts as a failure. --json prints the same rows.
 
+--rehearsal prints only the rows a restore rehearsal can prove: the daemon is
+running, it started once, and it did not panic. The other rows are left out
+because a rehearsal pod has no Dolt, no cut-over record and no landings to read.
+
 Before the move, record the baseline the git speed is judged against:
   gt town state check --record-baseline
 
@@ -47,6 +51,7 @@ func init() {
 	townStateCheckCmd.Flags().Bool("record-baseline", false, "time the git commands in each rig now and write the baseline, instead of checking")
 	townStateCheckCmd.Flags().Bool("force", false, "with --record-baseline, replace an existing baseline")
 	townStateCheckCmd.Flags().Bool("json", false, "print the rows as JSON")
+	townStateCheckCmd.Flags().Bool("rehearsal", false, "print the rows a restore rehearsal can prove: the daemon is running, it started once, it did not panic")
 }
 
 // townStateCheckEnv is what the check command reads from its session: the flags,
@@ -74,14 +79,19 @@ func runTownStateCheck(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
+	rehearsal, err := cmd.Flags().GetBool("rehearsal")
+	if err != nil {
+		return err
+	}
 	return runTownStateCheckIn(cmd.Context(), townStateCheckEnv{
-		record:   record,
-		force:    force,
-		asJSON:   asJSON,
-		findTown: workspace.FindFromCwdOrError,
-		run:      runDayOneCommand,
-		now:      time.Now,
-		out:      cmd.OutOrStdout(),
+		record:    record,
+		force:     force,
+		asJSON:    asJSON,
+		rehearsal: rehearsal,
+		findTown:  workspace.FindFromCwdOrError,
+		run:       runDayOneCommand,
+		now:       time.Now,
+		out:       cmd.OutOrStdout(),
 	})
 }
 
@@ -90,6 +100,9 @@ func runTownStateCheck(cmd *cobra.Command, _ []string) error {
 func runTownStateCheckIn(ctx context.Context, env townStateCheckEnv) error {
 	if env.force && !env.record {
 		return errors.New("--force applies only with --record-baseline")
+	}
+	if env.rehearsal && env.record {
+		return errors.New("--rehearsal applies only to the checks, not --record-baseline")
 	}
 	town, err := env.findTown()
 	if err != nil {

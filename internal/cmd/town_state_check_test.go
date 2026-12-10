@@ -111,6 +111,19 @@ func TestRunTownStateCheckIn(t *testing.T) {
 		}
 	})
 
+	t.Run("rehearsal with the record is refused before the town is found", func(t *testing.T) {
+		t.Parallel()
+		var buf bytes.Buffer
+		err := runTownStateCheckIn(context.Background(), townStateCheckEnv{
+			record: true, rehearsal: true,
+			findTown: func() (string, error) { t.Fatal("the town was looked up for a refused flag set"); return "", nil },
+			run:      silent, now: instant, out: &buf,
+		})
+		if err == nil || !strings.Contains(err.Error(), "--rehearsal applies only to the checks, not --record-baseline") {
+			t.Fatalf("err = %v, want the rehearsal refusal", err)
+		}
+	})
+
 	t.Run("a town root that cannot be found is named", func(t *testing.T) {
 		var buf bytes.Buffer
 		err := runTownStateCheckIn(context.Background(), townStateCheckEnv{
@@ -225,6 +238,7 @@ func TestRunTownStateCheckRefusesAFlagItCannotRead(t *testing.T) {
 		{name: "no flag defined", defined: nil, missing: "record-baseline"},
 		{name: "force not defined", defined: []string{"record-baseline"}, missing: "force"},
 		{name: "json not defined", defined: []string{"record-baseline", "force"}, missing: "json"},
+		{name: "rehearsal not defined", defined: []string{"record-baseline", "force", "json"}, missing: "rehearsal"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
