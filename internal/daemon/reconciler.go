@@ -21,12 +21,12 @@ func (d *Daemon) runReconciler() {
 		return
 	}
 
-	mode := "live"
 	var rc *config.ReconcilerConfig
 	if pc := d.patrol(); pc != nil && pc.Patrols != nil {
 		rc = pc.Patrols.Reconciler
 	}
-	if rc.ParseShadow() {
+	mode := "live"
+	if d.reconcilerShadow() {
 		mode = "shadow"
 	}
 	d.logger.Printf("reconciler: pass (%s)", mode)

@@ -52,9 +52,15 @@ func (d *Daemon) reconcilerCyclePlan(now time.Time, obs []reconcile.Observation)
 }
 
 // reconcilerShadow reports whether the reconciler patrol only judges and logs:
-// the Reconciler block's shadow setting, read as runReconciler reads it. No
-// block at all reads shadow.
+// a rehearsal daemon always does, and otherwise the Reconciler block's shadow
+// setting does, read as runReconciler reads it. A rehearsal daemon is one
+// started with --skip-build-checkout (SkipBuildCheckout, set only by the
+// container entrypoint's rehearsal pod), so its pass never plans or starts a
+// maintenance cycle. No block at all reads shadow.
 func (d *Daemon) reconcilerShadow() bool {
+	if d.config.SkipBuildCheckout {
+		return true
+	}
 	if pc := d.patrol(); pc != nil && pc.Patrols != nil {
 		return pc.Patrols.Reconciler.ParseShadow()
 	}
