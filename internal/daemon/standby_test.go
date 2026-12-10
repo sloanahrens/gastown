@@ -747,3 +747,38 @@ func TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce(t *testing.T) {
 		t.Errorf("the discovery failure was logged %d times, want once; log: %s", n, logs.String())
 	}
 }
+
+// TestStandbyReconcilerRunningGCIsNotInterrupted: a reconciler start under a
+// standby with a gc already running returns false, leaves the flag held and
+// starts no gc and no backup, so a running cycle is not doubled (gt-yv9alf).
+func TestStandbyReconcilerRunningGCIsNotInterrupted(t *testing.T) {
+	t.Parallel()
+	for _, c := range standbyConditions {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			d.patrolConfig = gcModeConfig()
+			live := false
+			d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Shadow: &live}
+			d.maint.now = func() time.Time { return gcTestNow }
+			c.set(t, d, gcTestNow)
+			d.maintenanceGCRunning.Store(true)
+
+			started := d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}})
+
+			if started {
+				t.Errorf("a cycle started under %s with a gc already running", c.name)
+			}
+			if !d.maintenanceGCRunning.Load() {
+				t.Errorf("the running gc was cleared under %s", c.name)
+			}
+			if len(f.gcCalls) != 0 {
+				t.Errorf("a second gc started under %s: %v", c.name, f.gcCalls)
+			}
+			if len(f.backupCalls) != 0 {
+				t.Errorf("a backup started under %s with a gc already running: %v", c.name, f.backupCalls)
+			}
+		})
+	}
+}
