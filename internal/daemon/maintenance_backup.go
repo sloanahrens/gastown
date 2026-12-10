@@ -15,8 +15,9 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// scheduled_maintenance's nightly backup (gt-8z769.5): once per night, in the
-// maintenance window and before the gc, every database is copied with
+// scheduled_maintenance's nightly backup (gt-8z769.5): once a day, when the
+// backup duty is due, in the maintenance cycle and before the gc, every
+// database is copied with
 // CALL dolt_backup('sync-url', 'file://...') into
 // ~/gt-backups/dolt/<date>/<db> (internal/doltbackup), and rotation keeps the
 // newest fourteen. Restoring one is docs/dolt-restore.md.
