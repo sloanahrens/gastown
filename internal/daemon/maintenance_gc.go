@@ -1022,37 +1022,12 @@ func (d *Daemon) maintenanceDataDir() string {
 	return filepath.Join(d.config.TownRoot, ".dolt-data")
 }
 
-// startMaintenanceGC dispatches a gc cycle unless one is already running. While
-// the cycle holds the flag it names itself in maintenanceFlagHolder, so a tick
-// it refuses can say who holds it. The cycle records its completion time in
-// maintenanceGCFinishedAt; a deferred cycle leaves it untouched so the next
-// 5-minute tick retries.
-//
-// localDataDir is the tick's external-server answer inverted: false means the
-// server's data dir is not on this host (the pod), so the cycle decides "due"
-// by the week alone.
-func (d *Daemon) startMaintenanceGC(databases []string, localDataDir bool) {
-	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
-		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
-			d.logger.Printf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder)
-			return
-		}
-		// An unnamed take (the catch-up backup, the catch-up gc, the archive
-		// request, the standby path, the archive pass) never stores a name, so
-		// its hold reads as another maintenance task.
-		d.logger.Printf("scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick")
-		return
-	}
-	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
-	d.dispatchMaintenanceGC(databases, localDataDir, false)
-}
-
-// dispatchMaintenanceGC runs the cycle startMaintenanceGC dispatches: everything
-// that method does after its compare-and-swap. The caller MUST already hold
-// maintenanceGCRunning; this method does not take it, so a caller that does not
-// hold it would run its cycle beside another holder's. The dispatched func
-// clears the flag when the cycle ends. A backupOnly cycle runs the archive and
-// the two backups and ends through reconcilerCycleEnded, but skips the gc.
+// dispatchMaintenanceGC starts a maintenance cycle on its own goroutine and
+// logs its trigger. The caller MUST already hold maintenanceGCRunning; this
+// method does not take it, so a caller that does not hold it would run its
+// cycle beside another holder's. The dispatched func clears the flag when the
+// cycle ends. A backupOnly cycle runs the archive and the two backups and ends
+// through reconcilerCycleEnded, but skips the gc.
 func (d *Daemon) dispatchMaintenanceGC(databases []string, localDataDir, backupOnly bool) {
 	d.maintenanceGCRequestRunID.Store("")
 	dataDir := d.maintenanceDataDir()

@@ -122,8 +122,8 @@ func isGCDuty(duty string) bool {
 // maintenanceGCRunning from the list through the dispatch: releasing it before
 // dispatchMaintenanceGC lets another starter take it and reports a cycle that
 // never ran (gt-5x01ng). While it holds the flag it names itself in
-// maintenanceFlagHolder, as startMaintenanceGC does. A failed list clears the
-// name, releases the flag and starts nothing.
+// maintenanceFlagHolder. A failed list clears the name, releases the flag and
+// starts nothing.
 //
 // A duty tonight's backup night already settles — backup, and the gc of a
 // database the night does not hold — starts no cycle, since the night is
