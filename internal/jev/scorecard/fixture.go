@@ -19,9 +19,20 @@ import (
 // and the dashboard never offer it.
 const FixtureBattery = "fixture"
 
+// FixtureDetailBattery is the fixture adapter under a second test-only name,
+// reporting a fixed read detail so a test can assert the detail line.
+const FixtureDetailBattery = "fixture-detail"
+
 func init() {
 	RegisterTestOnly(FixtureBattery, func(townRoot string) Adapter { return fixture{town: townRoot} })
+	RegisterTestOnly(FixtureDetailBattery, func(townRoot string) Adapter { return fixtureDetail{fixture{town: townRoot}} })
 }
+
+type fixtureDetail struct{ fixture }
+
+func (fixtureDetail) Battery() string { return FixtureDetailBattery }
+
+func (fixtureDetail) ReadDetail() string { return "sync 1 in 250ms, diff 2 in 500ms, cache hit 3" }
 
 // FixtureLogPath is the fixture log under townRoot.
 func FixtureLogPath(townRoot string) string {
