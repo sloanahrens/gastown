@@ -77,11 +77,6 @@ func (h *handle) CommitTime(rev string) (time.Time, error) {
 	return commitTime(h.f.objects[id]), nil
 }
 
-// The daemonGit implementer grep, `git grep -n -E
-// 'daemonGit|IsAncestor\(ancestor' -- 'internal/**/*_test.go'`, finds no fake
-// that lists CommitSubject by hand: every daemonGit fake embeds the interface,
-// and the IsAncestor methods elsewhere belong to other interfaces.
-
 // CommitSubject returns the first line of rev's message. A revision the model
 // does not hold, or a directory that is no repository, is an error with no
 // subject.

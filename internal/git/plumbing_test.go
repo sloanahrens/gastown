@@ -727,6 +727,7 @@ func TestCommitSubject(t *testing.T) {
 			if call, found := s.sentCall(strings.Join(wantArgs, " ")); !found || !reflect.DeepEqual(call.args, wantArgs) {
 				t.Fatalf("CommitSubject(%q) sent %q; want %q", tc.rev, call.args, wantArgs)
 			}
+			s.noUnscripted(t)
 			if tc.stderr != "" {
 				var gitErr *GitError
 				if !errors.As(err, &gitErr) || gitErr.Stderr != tc.stderr || subject != "" {
@@ -737,7 +738,6 @@ func TestCommitSubject(t *testing.T) {
 			if err != nil || subject != tc.want {
 				t.Fatalf("CommitSubject(%q) = %q, %v; want %q", tc.rev, subject, err, tc.want)
 			}
-			s.noUnscripted(t)
 		})
 	}
 }
