@@ -57,10 +57,10 @@ func TestReconcilerParkWiringDeferred(t *testing.T) {
 	}
 }
 
-// TestReconcilerParkWiringBackupNotHeldSoNotParked: a reconciler cycle started
-// for the archive duty alone holds no backup duty: the record its start leaves
-// holds it running, and the failed backup parks that held duty (gt-d4ku52).
-func TestReconcilerParkWiringBackupNotHeldSoNotParked(t *testing.T) {
+// TestReconcilerParkWiringFailedBackupParksTheDutyItHeld: a reconciler cycle
+// started for the archive duty alone leaves a record holding that duty running,
+// and the failed backup then parks it for "the backup failed" (gt-d4ku52).
+func TestReconcilerParkWiringFailedBackupParksTheDutyItHeld(t *testing.T) {
 	t.Parallel()
 	d, f, logs, _ := reconcilerStartDaemon(t, nil)
 	f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
