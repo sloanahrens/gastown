@@ -459,14 +459,14 @@ func TestNoBeadAccessSeatEndRetryWritesTheTicksBeforeTheReadyBlock(t *testing.T)
 	seedSeatBead(t, f, "- [ ] the one criterion")
 	result := strings.Replace(seatOutboxSubmission(), `"status":"done",`, `"status":"done","ticked_boxes":[0],`, 1)
 	writeSeatOutbox(t, f.town, result, "")
-	client := &orderedWritesClient{Client: f.agentDB, refused: map[string]bool{}}
+	// The ready write is never refused here: the first pass holds it behind the
+	// refused acceptance write and does not make it (gt-9k6vnx), so the retry
+	// makes both, and the order is what this case checks.
+	client := &orderedWritesClient{Client: f.agentDB, refused: map[string]bool{"ready": true}}
 	f.host.openRecoveryBeads = func([]string) beads.Client { return client }
 
 	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason == "" {
-		// The first pass refuses both writes, so it keeps the seat. Which write
-		// it reports is not the point: the retry makes both, and the order is
-		// what this case checks.
-		t.Fatal("first pass did not keep the seat for the refused writes")
+		t.Fatal("first pass did not keep the seat for the refused acceptance write")
 	}
 	issue, err := f.agentDB.Show(endBead)
 	if err != nil {
@@ -487,6 +487,108 @@ func TestNoBeadAccessSeatEndRetryWritesTheTicksBeforeTheReadyBlock(t *testing.T)
 	}
 	if got := strings.Join(client.writes, ","); got != "acceptance,ready" {
 		t.Errorf("successful writes = %q, want the ticks written before the ready label", got)
+	}
+}
+
+// refusedAcceptanceClient refuses the first refusals acceptance writes and makes
+// every other write, recording the acceptance and ready writes that succeed in
+// the order made. orderedWritesClient refuses the first ready write as well, so
+// it cannot model a retry whose ticks are refused again.
+type refusedAcceptanceClient struct {
+	beads.Client
+	refusals int
+	writes   []string
+}
+
+func (c *refusedAcceptanceClient) Update(id string, opts beads.UpdateOptions) error {
+	kind := ""
+	switch {
+	case opts.Acceptance != nil:
+		kind = "acceptance"
+		if c.refusals > 0 {
+			c.refusals--
+			return errors.New("dolt unavailable")
+		}
+	case len(opts.AddLabels) > 0:
+		kind = "ready"
+	default:
+		return c.Client.Update(id, opts)
+	}
+	if err := c.Client.Update(id, opts); err != nil {
+		return err
+	}
+	c.writes = append(c.writes, kind)
+	return nil
+}
+
+// A first pass whose acceptance write the store refused holds the ready label
+// with the ticks unwritten, and keeps the seat: the landing worker rejects a bead
+// with unchecked boxes. The next pass writes the ticks, then the label. A retry
+// whose acceptance write is refused again writes no label (gt-9k6vnx).
+func TestNoBeadAccessSeatEndFirstPassHoldsTheLabelWhenTheTicksFail(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		refusals int
+		// retryReasons are the keep reasons of the passes after the first, each
+		// a prefix of its reason; "" is a pass that keeps no seat.
+		retryReasons []string
+	}{
+		{
+			name:         "the acceptance write is refused once, and the next pass writes the ticks and then the label",
+			refusals:     1,
+			retryReasons: []string{""},
+		},
+		{
+			name:         "the acceptance write is refused on the retry too, and a healthy third pass writes both",
+			refusals:     2,
+			retryReasons: []string{outboxApplyReason, ""},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			seedSeatBead(t, f, "- [ ] the one criterion")
+			result := strings.Replace(seatOutboxSubmission(), `"status":"done",`, `"status":"done","ticked_boxes":[0],`, 1)
+			writeSeatOutbox(t, f.town, result, "")
+			client := &refusedAcceptanceClient{Client: f.agentDB, refusals: tt.refusals}
+			f.host.openRecoveryBeads = func([]string) beads.Client { return client }
+
+			if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxReadyReason) {
+				t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxReadyReason)
+			}
+			issue, err := f.agentDB.Show(endBead)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if beads.HasLabel(issue, land.LabelReadyToLand) || strings.Contains(issue.Notes, land.ReadyNoteMarker) {
+				t.Fatalf("first pass wrote labels %v or notes %q: want no %s label or block", issue.Labels, issue.Notes, land.LabelReadyToLand)
+			}
+			applied, haveApplied, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+			if err != nil || !haveApplied || applied.Ready || len(applied.Pending) != 1 || applied.Pending[0] != seatOutboxAcceptanceWrite {
+				t.Fatalf("applied record = %+v (have %v, read %v): want Ready false and the acceptance write pending", applied, haveApplied, err)
+			}
+			for i, want := range tt.retryReasons {
+				reason := f.host.applySeatOutbox(endRig, endPolecat, endBead)
+				if (want == "" && reason != "") || (want != "" && !strings.HasPrefix(reason, want)) {
+					t.Fatalf("pass %d reason = %q, want %q", i+2, reason, want)
+				}
+				issue, err = f.agentDB.Show(endBead)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got := beads.HasLabel(issue, land.LabelReadyToLand); got != (want == "") {
+					t.Errorf("pass %d: ready label = %t, want %t", i+2, got, want == "")
+				}
+			}
+			if !strings.Contains(issue.AcceptanceCriteria, "- [x] the one criterion") {
+				t.Errorf("after the last pass acceptance = %q, want the ticked box", issue.AcceptanceCriteria)
+			}
+			if got := strings.Join(client.writes, ","); got != "acceptance,ready" {
+				t.Errorf("successful writes = %q, want the ticks written before the ready label", got)
+			}
+		})
 	}
 }
 
