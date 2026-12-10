@@ -18,21 +18,23 @@ func TestEntryRehearsalFlagIsRegistered(t *testing.T) {
 	}
 }
 
-// Unset, or set over a profiled town, the start runs the same commands and
-// execs [self, daemon, run].
-func TestEntryRehearsalFlagChangesNoArgv(t *testing.T) {
+// Unset, or set over a profiled town, the start runs the same commands; set, the
+// daemon exec adds only the bd handshake skip (TestEntrySkipExecs).
+func TestEntryRehearsalFlagAddsOnlyTheSkip(t *testing.T) {
 	t.Parallel()
-	want := [][]string{
+	start := [][]string{
 		{"git", "config", "--global", "user.name", "daemon"},
 		{"git", "config", "--global", "user.email", "daemon@example.invalid"},
-		{entrypointBin, "daemon", "run"},
 	}
 	for _, set := range []bool{false, true} {
 		r := townRig()
+		exec := []string{entrypointBin, "daemon", "run"}
 		if set {
 			// A rehearsal starts only a profiled town (TestEntryProfiledRefuses).
 			r.patrols = entryProfiledConfig(t)
+			exec = append(exec, "--"+skipBDHandshakeFlag)
 		}
+		want := append(append([][]string{}, start...), exec)
 		e := r.entrypoint()
 		e.rehearsal = set
 		if err := runContainerEntrypoint(e); err != nil || !reflect.DeepEqual(r.calls, want) {
