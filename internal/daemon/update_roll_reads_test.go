@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -12,14 +13,21 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// kubectlJobsFake answers the two kubectl calls a roll makes: a `get jobs` returns
-// listing, and a `create` succeeds and is recorded by the Job it names.
+// kubectlJobsFake answers the kubectl calls a roll makes: a `get jobs` returns
+// listing, a `get job <name>` returns it only when listing holds that name (the
+// cluster's NotFound otherwise), and a `create` succeeds and records the Job it names.
 type kubectlJobsFake struct {
 	listing string
 	creates []string
 }
 
 func (k *kubectlJobsFake) run(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+	if len(args) > 2 && args[0] == "get" && args[1] == "job" {
+		if strings.Contains(k.listing, `"name":"`+args[2]+`"`) {
+			return k.listing, 0, nil
+		}
+		return fmt.Sprintf(`Error from server (NotFound): jobs.batch %q not found`, args[2]), 1, nil
+	}
 	if len(args) > 0 && args[0] == "get" {
 		return k.listing, 0, nil
 	}
@@ -102,6 +110,36 @@ func TestUpdateRollHeldByTheJobFixtures(t *testing.T) {
 				assert.Empty(t, kubectl.creates, "a held roll created a Job")
 			}
 			assert.Contains(t, r.logs.String(), tt.wantReason)
+		})
+	}
+}
+
+// TestJobsFakeAnswersAGetOfOneJob: the production existence read finds a Job only
+// when the listing holds that name, and the whole-listing read answers as before.
+func TestJobsFakeAnswersAGetOfOneJob(t *testing.T) {
+	t.Parallel()
+	const name = "gt-update-abcdef012345"
+	tests := []struct {
+		name        string
+		listing     string
+		wantExists  bool
+		wantListing []string
+	}{
+		{"the listing holds the Job", `{"items":[{"metadata":{"name":"` + name + `"}}]}`, true, []string{name}},
+		{"the listing holds another Job", `{"items":[{"metadata":{"name":"other-job"}}]}`, false, nil},
+		{"an empty cluster", `{"items":[]}`, false, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			k := &kubectlJobsFake{listing: tt.listing}
+			job := kubectlUpdateJob{dir: t.TempDir(), run: k.run}
+			exists, err := job.JobExists(context.Background(), name)
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantExists, exists)
+			active, err := job.ActiveJobs(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantListing, active)
 		})
 	}
 }
