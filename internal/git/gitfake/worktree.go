@@ -12,6 +12,7 @@ import (
 // consumer asserts it from Repo. RunWorkTreeContract pins it to real git.
 type WorkTree interface {
 	CommitTime(rev string) (time.Time, error)
+	CommitSubject(rev string) (string, error)
 
 	Status() (*git.GitStatus, error)
 	Add(pathspecs ...string) error
@@ -74,4 +75,22 @@ func (h *handle) CommitTime(rev string) (time.Time, error) {
 		return time.Time{}, gitErr(128, "fatal: ambiguous argument '"+rev+"': unknown revision or path not in the working tree.", args...)
 	}
 	return commitTime(h.f.objects[id]), nil
+}
+
+// CommitSubject returns the first line of rev's message. A revision the model
+// does not hold, or a directory that is no repository, is an error with no
+// subject.
+func (h *handle) CommitSubject(rev string) (string, error) {
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	args := []string{"log", "-1", "--format=%s", "--end-of-options", rev}
+	r, wt, err := h.locate(args...)
+	if err != nil {
+		return "", err
+	}
+	id, ok := h.resolve(r, wt, rev)
+	if !ok || h.f.objects[id] == nil {
+		return "", gitErr(128, "fatal: ambiguous argument '"+rev+"': unknown revision or path not in the working tree.", args...)
+	}
+	return firstLine(h.f.objects[id].message), nil
 }

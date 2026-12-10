@@ -701,3 +701,43 @@ func TestDiffLineChangesEmptyAndFailure(t *testing.T) {
 		})
 	}
 }
+
+// CommitSubject reads one commit's subject line. The revision follows
+// --end-of-options, so a revision that starts with "-" stays a revision and
+// never becomes a git option (gt-6q7i82). `git grep -n 'log -1 --format=%s'
+// -- internal` finds no earlier scripted call of the old argv to update.
+func TestCommitSubject(t *testing.T) {
+	t.Parallel()
+	const optionStderr = "fatal: ambiguous argument '--output=x': unknown revision or path not in the working tree."
+	for _, tc := range []struct {
+		name, rev, want, stderr string
+		answer                  reply
+	}{
+		{name: "reads the subject of a commit", rev: "abc1234", answer: ok("feat: add b\n"), want: "feat: add b"},
+		{name: "an option-shaped revision stays a revision", rev: "--output=x",
+			answer: fail(128, optionStderr), stderr: optionStderr},
+		{name: "a failed read has no subject", rev: "dead",
+			answer: fail(128, "fatal: bad revision 'dead'"), stderr: "fatal: bad revision 'dead'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			wantArgs := []string{"log", "-1", "--format=%s", "--end-of-options", tc.rev}
+			s := newScripted(map[string]reply{strings.Join(wantArgs, " "): tc.answer})
+			subject, err := newTestGit(t, s).CommitSubject(tc.rev)
+			if call, found := s.sentCall(strings.Join(wantArgs, " ")); !found || !reflect.DeepEqual(call.args, wantArgs) {
+				t.Fatalf("CommitSubject(%q) sent %q; want %q", tc.rev, call.args, wantArgs)
+			}
+			s.noUnscripted(t)
+			if tc.stderr != "" {
+				var gitErr *GitError
+				if !errors.As(err, &gitErr) || gitErr.Stderr != tc.stderr || subject != "" {
+					t.Fatalf("CommitSubject(%q) = %q, %v; want the scripted error unchanged and no subject", tc.rev, subject, err)
+				}
+				return
+			}
+			if err != nil || subject != tc.want {
+				t.Fatalf("CommitSubject(%q) = %q, %v; want %q", tc.rev, subject, err, tc.want)
+			}
+		})
+	}
+}
