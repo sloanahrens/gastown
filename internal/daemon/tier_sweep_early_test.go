@@ -19,7 +19,6 @@ type earlyCase struct {
 	lastSHA      string // the last cycle's tip
 	lastGreenSHA string
 	openTitles   []string
-	openID       string // the open bead's id; empty means "gt-red"
 	mainSHA      string
 	sinceLastRun time.Duration
 	wantRun      bool
@@ -34,12 +33,8 @@ func setupEarly(t *testing.T, c earlyCase) (*Daemon, *tierSweepRunRecorder, *tie
 	rec.green()
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return c.mainSHA, nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
-	id := c.openID
-	if id == "" {
-		id = "gt-red"
-	}
 	for _, title := range c.openTitles {
-		bd.open = append(bd.open, &beads.Issue{ID: id, Title: title})
+		bd.open = append(bd.open, &beads.Issue{ID: "gt-red", Title: title})
 	}
 	if err := savePatrolLastRun(d.config.TownRoot, "tier_sweep", now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -66,8 +61,7 @@ func TestTriggerTierSweep_EarlyReRunAfterRedBeadsLand(t *testing.T) {
 		},
 		{
 			name: "another rig's open bead does not hold this rig", lastSHA: "red1", lastGreenSHA: "green0",
-			// The guard decides by id, so another rig's bead needs that id (gt-67d5ke).
-			openTitles: []string{otherRigBead}, openID: "dv-red", mainSHA: "new2", sinceLastRun: 15 * time.Minute, wantRun: true,
+			openTitles: []string{otherRigBead}, mainSHA: "new2", sinceLastRun: 15 * time.Minute, wantRun: true,
 		},
 		{
 			name: "beads closed but main unmoved waits", lastSHA: "red1", lastGreenSHA: "green0",
@@ -170,8 +164,7 @@ func TestTierSweepRedBeadsOpen_CountsEveryUnlandedStatus(t *testing.T) {
 	}
 }
 
-// The guard decides a bead's rig by its id prefix and label, not its title,
-// which shaping rewrites; an unknown prefix keeps the title test (gt-67d5ke).
+// The guard decides by id, not title, when the prefix is known (gt-67d5ke).
 func TestTierSweepRedBeadsOpenDecidesByIdNotTitle(t *testing.T) {
 	t.Parallel()
 	shaped := &beads.Issue{ID: "gt-enz1k4", Title: "gate: fix TestFoo"}
@@ -187,7 +180,6 @@ func TestTierSweepRedBeadsOpenDecidesByIdNotTitle(t *testing.T) {
 		{"another rig's bead does not count", "open", &beads.Issue{ID: "dv-y1", Title: thisRigTitle}, "gt", false},
 		{"an unknown prefix keeps the title test", "hooked", shaped, "", false},
 		{"an unknown prefix reads the title", "open", &beads.Issue{ID: "gt-x", Title: thisRigTitle}, "", true},
-		{"a trailing dash counts the same as a bare prefix", "hooked", shaped, "gt-", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

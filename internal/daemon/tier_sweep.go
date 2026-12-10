@@ -1169,14 +1169,12 @@ func (d *Daemon) tierSweepMainReader() func(context.Context, string) (string, er
 	return tierSweepMainSHA
 }
 
-// tierSweepRedBeadsOpen reports whether rig has a sweep bead that is open or
-// in progress: its fix has not landed. It decides a bead's rig by its id
-// prefix and the red label, not its title: shaping rewrites a red bead's title
-// (gt-67d5ke). A trailing dash on idPrefix is stripped, so a prefix written
-// with its dash counts the same. An empty idPrefix means the rig's prefix is
-// unknown, and the title test stands, so the guard is never looser than before.
+// tierSweepRedBeadsOpen reports whether rig has a sweep bead whose fix has not
+// landed. When idPrefix (the rig's configured beads prefix) is known it decides
+// by a bead's id, not its title, which shaping rewrites (gt-67d5ke); that is
+// looser for a bead whose id lacks the prefix, intentionally. When idPrefix is
+// empty the prefix is not configured, and the title test decides.
 func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, error) {
-	idPrefix = strings.TrimSuffix(idPrefix, "-")
 	titlePrefix := tierSweepRigBeadPrefix(rig)
 	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
@@ -1191,9 +1189,7 @@ func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, e
 				if strings.HasPrefix(is.ID, idPrefix+"-") {
 					return true, nil
 				}
-				continue
-			}
-			if strings.HasPrefix(is.Title, titlePrefix) {
+			} else if strings.HasPrefix(is.Title, titlePrefix) {
 				return true, nil
 			}
 		}
@@ -1243,9 +1239,13 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 		if bd == nil {
 			continue
 		}
-		// GetRigPrefix gives the bare prefix ("gt"), else "" when rigs.json
-		// cannot be read; the guard keeps the title test for "".
-		open, err := tierSweepRedBeadsOpen(bd, rig, config.GetRigPrefix(d.config.TownRoot, rig))
+		// Only a prefix rigs.json configures for the rig is used; "" keeps the
+		// title test rather than GetRigPrefix's default.
+		prefix, ok := config.ConfiguredRigPrefix(d.config.TownRoot, rig)
+		if !ok {
+			prefix = ""
+		}
+		open, err := tierSweepRedBeadsOpen(bd, rig, prefix)
 		if err != nil {
 			d.logger.Printf("tier_sweep: %s: listing %s beads: %v", rig, tierSweepRedLabel, err)
 			continue
