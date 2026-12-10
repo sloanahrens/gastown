@@ -66,9 +66,11 @@ snapshot alone (30s per source, `metrics.SourceTimeout`) finished in 5m.
 The hourly analysis leaves the box search off: `gt metrics run` never sets
 `AnalysisOptions.BoxSearch`, so no mango command runs and the panel's `targets`
 is an empty list, while the extract, the join and the stamp still publish. The
-search is the quarterly offline re-run, `gt metrics analyse --box-search`. That
-is the command's only flag, and it has no force flag, so the re-run acts only on
-a run that is due.
+search is the quarterly offline re-run, `gt metrics analyse --box-search`: that
+flag turns the search on, while `--within-era` and `--under-minutes <bound>`
+narrow the search's split and are refused without `--box-search`. The command
+has no force flag, so the re-run acts only on a run that is due. To learn what
+the two narrowing flags cut, run `gt metrics analyse --help`.
 
 Run it directly, from inside the town or with `GT_TOWN_ROOT` set:
 
