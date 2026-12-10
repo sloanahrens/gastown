@@ -37,9 +37,9 @@ A run ends:
 
 - **ok** when the run finished with nothing failed, deferred or aborted; work
   that was not due was skipped.
-- **partial** when a step fell short without stopping the run: a maintenance
-  cycle that deferred or failed, a restart that timed out, or a verify check
-  that failed. An install the plan made still happened.
+- **partial** when a step fell short without stopping the run: a restart that
+  timed out, or a verify check that failed. An install the plan made still
+  happened.
 - **aborted** when the run stopped without installing: the drain did not
   finish, the hold could not be taken, or the installer was busy.
 - **failed** when the install failed — the town keeps running on the old
@@ -137,8 +137,8 @@ Files under `~/gt/.runtime/update/`:
 | `state.json.next` | The staging file of a write in progress; absent except during a publish. |
 | `history.jsonl` | One JSON line per finished run: the same record plus `durations_ms` for each step. |
 | `lock` | The exclusive lock a running job holds. The kernel drops it when the process exits, so a dead job leaves no lock. |
-| `maintenance-request` | The job's request for a maintenance cycle, with the run id. The daemon removes it when it answers completed or failed; a deferred or interrupted cycle leaves it for the next tick. |
-| `maintenance-result.json` | The daemon's answer — completed, deferred or failed — with the detail. Written before the request it answers is removed; a deferred or interrupted cycle leaves it in place. |
+| `roll-maintenance.json` | The pre-roll maintenance outcome the daemon writes before it launches a pod roll: JSON with `outcome`, `detail` and `at`, mode 0600, replaced atomically. The daemon the roll starts reads it, because the old pod's memory dies with it, and raises the pre-roll attention item for an outcome other than done. A record older than 24 hours, or an empty or `done` outcome, raises nothing; one that does not parse, or is stamped more than a minute in the future, is an error named in the attention source, never a silent skip. |
+| `archive-request`, `archive-result.json` | The archive-now command's request and the daemon's answer. The names are their own so a daemon that predates archive-now never reads them. |
 | `launch-<timestamp>.log` | The output of a run the daemon launched, one file per launch. A hand run writes its output to the terminal. |
 
 ## The daemon trigger
@@ -415,6 +415,3 @@ together.
 - A run that could not take or release the dispatch hold names the hold in its
   step detail. Check `~/gt/seat-refill.hold`: fix its permissions, or remove it
   if it is stale. Dispatch stays stopped while the file is there.
-- A partial maintenance means the maintenance cycle fell short; an install the
-  plan made still went ahead, and a later maintenance cycle picks the work up.
-  The step's detail says what stopped.
