@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/landworker"
+	"github.com/steveyegge/gastown/internal/reconcile"
 	"github.com/steveyegge/gastown/internal/ring/ringtest"
 )
 
@@ -635,5 +637,113 @@ func TestStandbyBackupArchiveFailureEscalatesAndStillBacksUp(t *testing.T) {
 	}
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc calls = %v under a standby, want none", f.gcCalls)
+	}
+}
+
+// reconcilerStandbyDaemon is a daemon with a live reconciler and the backup duty recorded, on cfg.
+func reconcilerStandbyDaemon(t *testing.T, cfg *DaemonPatrolConfig) (*Daemon, *gcFakes, *bytes.Buffer) {
+	t.Helper()
+	d, logs := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	d.patrolConfig = cfg
+	live := false
+	cfg.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true, Shadow: &live}
+	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+	return d, f, logs
+}
+
+// TestStandbyReconcilerBackupArchivesOnALocalServer: a reconciler-started
+// backup under a standby archives first on a local server too, and runs no gc (gt-il6fuf, gt-gtv2j5).
+func TestStandbyReconcilerBackupArchivesOnALocalServer(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	d, f, _ := reconcilerStandbyDaemon(t, archiveConfig(dir))
+	f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}}
+	withArchiveFakes(d, f, map[string][]archiveCommit{"gt": {{Hash: "h1", Committer: "gastown/crew/overseer", Date: gcTestNow.Add(-time.Hour), Message: "first"}}}, nil)
+	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+		t.Fatal(err)
+	}
+	d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}})
+	want := [][]string{archiveCSVHeader, {"h1", "gastown/crew/overseer", gcTestNow.Add(-time.Hour).UTC().Format(time.RFC3339), "first"}}
+	if got := readArchiveCSV(t, archiveFile(dir, "gt")); !csvRowsEqual(got, want) {
+		t.Errorf("archive rows = %v\nwant %v", got, want)
+	}
+	if strings.Join(f.backupCalls, ",") != "gt" {
+		t.Errorf("backup calls = %v, want gt", f.backupCalls)
+	}
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc calls = %v under a standby, want none", f.gcCalls)
+	}
+	archiveAt, backupAt := slices.Index(f.events, "archive gt"), slices.Index(f.events, "backup gt")
+	if archiveAt < 0 || backupAt < 0 || archiveAt > backupAt {
+		t.Errorf("events = %v; want the archive of gt before its backup", f.events)
+	}
+}
+
+// TestStandbyReconcilerBackupArchiveFailureEscalatesAndStillBacksUp: a relative
+// archive_dir is raised once, and the backup behind it still runs (gt-il6fuf, gt-gtv2j5).
+func TestStandbyReconcilerBackupArchiveFailureEscalatesAndStillBacksUp(t *testing.T) {
+	t.Parallel()
+	d, f, _ := reconcilerStandbyDaemon(t, archiveConfig("relative/archive")) // refused: not absolute
+	f.serverDBs = []string{"gt", "hq"}
+	d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+	d.maint.archiveRead = func(context.Context, *Daemon, string, map[string]struct{}) ([]archiveCommit, error) {
+		t.Error("the dolt_log read ran with a relative archive_dir")
+		return nil, nil
+	}
+	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+		t.Fatal(err)
+	}
+	d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}})
+	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "maintenance.archive_dir") {
+		t.Errorf("escalations = %v, want one naming maintenance.archive_dir", f.escalations)
+	}
+	if got := strings.Join(f.backupCalls, ","); got != "gt,hq" {
+		t.Errorf("backup calls = %v, want gt,hq: an archive failure must not stop the backup", f.backupCalls)
+	}
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc calls = %v under a standby, want none", f.gcCalls)
+	}
+}
+
+// TestStandbyReconcilerBackupRunsWithNoWindowConfigured: each standby backs up with no window and no gc.
+func TestStandbyReconcilerBackupRunsWithNoWindowConfigured(t *testing.T) {
+	t.Parallel()
+	for _, c := range standbyConditions {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, f, _ := reconcilerStandbyDaemon(t, gcModeConfig())
+			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}, "hq": {631 * mib, 0}}
+			d.patrolConfig.Patrols.ScheduledMaintenance.Window = ""
+			c.set(t, d, gcTestNow)
+			d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}})
+			if len(f.gcCalls) != 0 {
+				t.Errorf("gc ran under %s with no window: %v", c.name, f.gcCalls)
+			}
+			if got := strings.Join(f.backupCalls, ","); got != "gt,hq" {
+				t.Errorf("standby backup under %s = %v, want gt and hq", c.name, f.backupCalls)
+			}
+		})
+	}
+}
+
+// TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce: a local discovery
+// failure runs no backup, raises no escalation, and logs the cycle-list error once (gt-jgtk0c, gt-gtv2j5).
+func TestStandbyReconcilerBackupDiscoveryFailureIsLoggedOnce(t *testing.T) {
+	t.Parallel()
+	d, f, logs := reconcilerStandbyDaemon(t, gcModeConfig())
+	d.maint.gcDatabases = func(string) ([]string, error) { return nil, errors.New("dolt is not answering") }
+	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+		t.Fatal(err)
+	}
+	d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}})
+	if len(f.backupCalls) != 0 {
+		t.Errorf("a backup ran with no databases discovered: %v", f.backupCalls)
+	}
+	if len(f.escalations) != 0 {
+		t.Errorf("escalations = %v, want none: a local server's failed list is only logged", f.escalations)
+	}
+	if n := countContaining(strings.Split(strings.TrimSpace(logs.String()), "\n"), "reconciler: no maintenance cycle: listing the databases", "dolt is not answering"); n != 1 {
+		t.Errorf("the discovery failure was logged %d times, want once; log: %s", n, logs.String())
 	}
 }
