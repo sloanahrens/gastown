@@ -191,6 +191,16 @@ var (
 	daemonStartTakeover bool
 )
 
+// registerSkipBDHandshakeFlag registers --skip-bd-handshake on cmd and hides
+// it. Only gt daemon run calls this: that is the one command the container
+// entrypoint execs, so no other gated command can skip the handshake. The flag
+// is hidden, so gt daemon run --help does not offer it.
+func registerSkipBDHandshakeFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool(skipBDHandshakeFlag, false,
+		"Skip the bd startup handshake in a restore rehearsal pod: the pod renders no bd gateway and its seeded town holds no Dolt data, so the handshake cannot pass there; the gate prints a SKIPPED line when it is set")
+	cmd.Flags().Lookup(skipBDHandshakeFlag).Hidden = true
+}
+
 func init() {
 	daemonCmd.AddCommand(daemonStartCmd)
 	daemonCmd.AddCommand(daemonStopCmd)
@@ -198,6 +208,7 @@ func init() {
 	daemonCmd.AddCommand(daemonStatusCmd)
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonRunCmd)
+	registerSkipBDHandshakeFlag(daemonRunCmd)
 	daemonCmd.AddCommand(daemonEnableSupervisorCmd)
 	daemonCmd.AddCommand(daemonClearBackoffCmd)
 	daemonCmd.AddCommand(daemonRotateLogsCmd)
