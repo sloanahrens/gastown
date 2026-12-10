@@ -8,6 +8,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doltbackup"
+	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
@@ -111,9 +112,13 @@ func isGCDuty(duty string) bool {
 // reconcilerStartCycle starts a maintenance cycle for the due duties
 // reconcilerCyclePlan names that reconcilerStartable may start, and reports
 // whether it dispatched one. The plan's backup-only flag travels with those
-// duties (gt-2ld8e9). The observations keep their verdict, so a parked
-// duty still reads due in the record. It releases acknowledged parks before it
-// reads them; a failed release is logged and its parks stand. It holds
+// duties, and after the plan it may only tighten: one estop.IsActive read right
+// before the dispatch makes the cycle backup-only when an ESTOP was raised
+// after the plan, while a cleared ESTOP, a Ring or the boot gate never undo the
+// plan's flag, since only the plan reads them (gt-2ld8e9). The observations
+// keep their verdict, so a parked duty still reads due in the record. It
+// releases acknowledged parks before it reads them; a failed release is logged
+// and its parks stand. It holds
 // maintenanceGCRunning from the list through the dispatch: releasing it before
 // dispatchMaintenanceGC lets another starter take it and reports a cycle that
 // never ran (gt-5x01ng). While it holds the flag it names itself in
@@ -129,6 +134,7 @@ func isGCDuty(duty string) bool {
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
 	plan := d.reconcilerCyclePlan(now, obs)
 	duties := plan.Duties
+	backupOnly := plan.BackupOnly
 	if len(duties) == 0 {
 		return false
 	}
@@ -169,10 +175,17 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		return false
 	}
 	d.holdDuties(duties)
-	d.dispatchMaintenanceGC(databases, localDataDir, plan.BackupOnly)
-	if plan.BackupOnly {
+	if !backupOnly && estop.IsActive(d.config.TownRoot) {
+		backupOnly = true
+		d.logger.Printf("reconciler: ESTOP raised after the plan; dispatching backup-only")
+	}
+	d.dispatchMaintenanceGC(databases, localDataDir, backupOnly)
+	switch {
+	case plan.BackupOnly:
 		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, standing by: %s): %s", plan.Standby, strings.Join(duties, ", "))
-	} else {
+	case backupOnly:
+		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, ESTOP raised after the plan): %s", strings.Join(duties, ", "))
+	default:
 		d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
 	}
 	return true

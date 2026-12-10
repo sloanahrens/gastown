@@ -406,9 +406,10 @@ func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
 
 // TestReconcilerStartCycleFlagFollowsThePlan covers the flag the start
 // dispatches with: it is the one the plan chose with its duties, so a standby
-// that appears or clears between the plan and the dispatch cannot change it
-// (gt-2ld8e9). Each case flips the standby inside the backupRoot seam, which
-// the start reads after the plan and before the dispatch.
+// that clears between the plan and the dispatch cannot loosen it, while an
+// ESTOP raised after the plan tightens it to backup-only (gt-2ld8e9). Each
+// case flips the standby inside the backupRoot seam, which the start reads
+// after the plan and before the dispatch.
 func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 	t.Parallel()
 	obs := []reconcile.Observation{
@@ -430,7 +431,7 @@ func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 		return d, f, logs
 	}
 
-	t.Run("an ESTOP that appears after the plan keeps the cycle full", func(t *testing.T) {
+	t.Run("an ESTOP raised after the plan makes the cycle backup-only", func(t *testing.T) {
 		t.Parallel()
 		d, f, logs := startDaemon(t)
 		flipStandbyInBackupRoot(t, d, f, func() error {
@@ -438,13 +439,22 @@ func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 		})
 
 		if !d.reconcilerStartCycle(gcTestNow, obs) {
-			t.Fatalf("reconcilerStartCycle() = false, want the full cycle to start\nlogs:\n%s\ngc calls: %v", logs.String(), f.gcCalls)
+			t.Fatalf("reconcilerStartCycle() = false, want the backup-only cycle to start\nlogs:\n%s\ngc calls: %v", logs.String(), f.gcCalls)
 		}
-		if got := strings.Join(f.gcCalls, ","); got != "hq" {
-			t.Errorf("gc calls = %q, want hq: the flag followed the plan, not the ESTOP that appeared after it", got)
+		if len(f.gcCalls) != 0 {
+			t.Errorf("gc calls = %q, want none: an ESTOP raised after the plan tightens the cycle to backup-only", f.gcCalls)
 		}
-		if strings.Contains(logs.String(), "(backup-only") {
-			t.Errorf("log names a backup-only cycle:\n%s", logs.String())
+		if archived := slices.Index(f.events, "archive hq"); archived < 0 {
+			t.Errorf("events = %v, want hq archived", f.events)
+		}
+		if backedUp := slices.Index(f.events, "backup hq"); backedUp < 0 {
+			t.Errorf("events = %v, want hq backed up", f.events)
+		}
+		if !strings.Contains(logs.String(), "reconciler: ESTOP raised after the plan; dispatching backup-only") {
+			t.Errorf("log does not name the late ESTOP:\n%s", logs.String())
+		}
+		if !strings.Contains(logs.String(), "(backup-only, ESTOP raised after the plan)") {
+			t.Errorf("start line does not name the late ESTOP:\n%s", logs.String())
 		}
 	})
 
