@@ -234,6 +234,42 @@ func TestRigConfigCoverage_Settings(t *testing.T) {
 	}
 }
 
+// TestRigConfigCoveragePostLandStatusContext: a status context is the verdict,
+// so an empty post_land_command is not a missing key.
+func TestRigConfigCoveragePostLandStatusContext(t *testing.T) {
+	t.Parallel()
+	mq := &config.MergeQueueConfig{Forgejo: &config.ForgejoConfig{}, PostLandStatusContext: "ci/forgejo"}
+	f := fakeRigTown{rigs: []string{"hm"}, settings: map[string]*config.RigSettings{"hm": {MergeQueue: mq}}}
+	if res := runRigConfigCoverage(t, f); res.Status != StatusOK || len(res.Details) != 0 {
+		t.Errorf("status = %s, details = %q, want OK with no details", res.Status, res.Details)
+	}
+}
+
+// TestRigConfigCoveragePostLandNeither: the post-landing problem is reported
+// only when neither the command nor the status context is set.
+func TestRigConfigCoveragePostLandNeither(t *testing.T) {
+	t.Parallel()
+	const noPostLand = "rig hm: settings/config.json lacks merge_queue.post_land_command"
+	cases := []struct {
+		name string
+		mq   *config.MergeQueueConfig
+		want []string
+	}{
+		{"command set, no status context", &config.MergeQueueConfig{Forgejo: &config.ForgejoConfig{}, PostLandCommand: "make test"}, nil},
+		{"neither set", &config.MergeQueueConfig{Forgejo: &config.ForgejoConfig{}}, []string{noPostLand}},
+		{"status context set, forgejo missing", &config.MergeQueueConfig{PostLandStatusContext: "ci/forgejo"}, []string{"rig hm: settings/config.json lacks merge_queue.forgejo"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := fakeRigTown{rigs: []string{"hm"}, settings: map[string]*config.RigSettings{"hm": {MergeQueue: tc.mq}}}
+			if res := runRigConfigCoverage(t, f); !slices.Equal(res.Details, tc.want) {
+				t.Errorf("details = %q, want %q", res.Details, tc.want)
+			}
+		})
+	}
+}
+
 // TestRigConfigCoverage_UnreadableInputsWarn: an input the check cannot read
 // is a warning naming it, never a clean result for the rigs it would cover.
 func TestRigConfigCoverage_UnreadableInputsWarn(t *testing.T) {
