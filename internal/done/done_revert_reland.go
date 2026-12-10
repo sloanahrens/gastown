@@ -9,16 +9,32 @@ import (
 )
 
 // relandedMerges splits the merges a branch undoes into kept (still refused) and
-// relanded (a revert naming bead): undoing that revert restores the bead's own work.
-// reverted is the target's history only (DetectRevertedMergesFrom lists commits of
-// the target), so a subject written on a branch commit is never read here.
-func relandedMerges(g revertReportGit, reverted []git.RevertedMerge, bead string) (kept, relanded []git.RevertedMerge) {
+// relanded: undoing a revert restores the work the revert removed, so it is a
+// re-landing of that work, not a revert of it. An undone commit is re-landing
+// only when all three hold:
+//
+//  1. its subject, trimmed and lowercased, starts with "revert:" or `revert "`;
+//  2. the subject names bead as a whole token, bounded by a character outside
+//     letters, digits, '-' and '_' or by an end of the subject;
+//  3. it is an ancestor of target, asked of git and never inferred.
+//
+// Everything else stays kept, so it is still refused: an unreadable subject, an
+// empty bead, a subject naming another bead or only part of this one, an
+// ancestry error, and an ancestry answer of no. A revert authored on the branch
+// is never an ancestor of target, so it waives nothing.
+func relandedMerges(g revertReportGit, reverted []git.RevertedMerge, bead, target string) (kept, relanded []git.RevertedMerge) {
 	for _, f := range reverted {
-		if subject, err := g.CommitSubject(f.Commit); err == nil && isRevertNaming(subject, bead) {
-			relanded = append(relanded, f)
-		} else {
+		subject, err := g.CommitSubject(f.Commit)
+		if err != nil || !isRevertNaming(subject, bead) {
 			kept = append(kept, f)
+			continue
 		}
+		onTarget, err := g.IsAncestor(f.Commit, target)
+		if err != nil || !onTarget {
+			kept = append(kept, f)
+			continue
+		}
+		relanded = append(relanded, f)
 	}
 	return kept, relanded
 }

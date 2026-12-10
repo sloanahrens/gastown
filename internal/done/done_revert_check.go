@@ -57,9 +57,11 @@ const revertPathsPerCommit = 4
 // Changes the branch merely relocated are printed and accepted: their code is
 // still in the tree, so there is nothing to refuse (gt-x748o).
 //
-// A merged revert whose subject starts `revert:` or `Revert "` and names the
-// submitted bead is a re-landing: accepted with a printed line. A revert on the
-// branch itself is never read.
+// A revert commit merged on the target whose subject starts `revert:` or
+// `Revert "` and names the submitted bead is a re-landing: it restores that
+// bead's own work and is accepted with a printed line. A revert that is not on
+// the target is never accepted, so a revert authored on the branch waives
+// nothing.
 func reportRevertedMerges(g *git.Git, target string) error {
 	return reportRevertedMergesWith(g, func() (git.RevertReport, error) { return git.DetectRevertedMerges(g, target, "HEAD") }, target)
 }
@@ -69,6 +71,7 @@ type revertReportGit interface {
 	DiffStatThreeDot(base, head string) (string, error)
 	CommitSubject(rev string) (string, error)
 	Rev(ref string) (string, error)
+	IsAncestor(ancestor, descendant string) (bool, error)
 }
 
 // reportRevertedMergesWith is reportRevertedMerges with the detection given,
@@ -104,7 +107,7 @@ func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, er
 	if note := relocatedMergesNote(g, report.Relocated); note != "" {
 		fmt.Print(note)
 	}
-	kept, relanded := relandedMerges(g, report.Reverted, waive.bead)
+	kept, relanded := relandedMerges(g, report.Reverted, waive.bead, target)
 	for _, f := range relanded {
 		fmt.Print(relandingLine(g, f, waive.bead))
 	}
