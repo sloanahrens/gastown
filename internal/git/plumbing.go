@@ -234,9 +234,10 @@ func (g *Git) BlobContent(sha string) (string, error) {
 	return g.run("cat-file", "blob", sha)
 }
 
-// CommitSubject returns the subject line of a single commit.
+// CommitSubject returns a commit's subject line. The revision follows
+// --end-of-options, so a leading "-" is never read as a git option.
 func (g *Git) CommitSubject(rev string) (string, error) {
-	return g.run("log", "-1", "--format=%s", rev)
+	return g.run("log", "-1", "--format=%s", "--end-of-options", rev)
 }
 
 // CommitAuthorSubject returns one commit's author name and subject line

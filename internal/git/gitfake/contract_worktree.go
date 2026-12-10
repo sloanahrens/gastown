@@ -401,11 +401,12 @@ func RunWorkTreeContract(t *testing.T, newEnv func(t *testing.T) Env) {
 		if subject, err := g.CommitSubject("origin/" + fixtureBranch); err != nil || subject != "feat: add b" {
 			t.Errorf("CommitSubject = %q, %v; want the subject line feat: add b", subject, err)
 		}
-		if _, err := g.CommitSubject(strings.Repeat("1", 40)); err == nil {
-			t.Error("CommitSubject of an unknown commit succeeded")
-		}
-		if _, err := g.CommitSubject("no-such-branch"); err == nil {
-			t.Error("CommitSubject of an unknown rev succeeded")
+		// An unknown commit, an unknown ref and an option-shaped revision each
+		// answer an error and no subject: the revision never becomes an option.
+		for _, rev := range []string{strings.Repeat("1", 40), "no-such-branch", "--no-such-option"} {
+			if subject, err := g.CommitSubject(rev); err == nil || subject != "" {
+				t.Errorf("CommitSubject(%q) = %q, %v; want an error and no subject", rev, subject, err)
+			}
 		}
 	})
 

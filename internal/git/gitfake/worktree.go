@@ -77,15 +77,18 @@ func (h *handle) CommitTime(rev string) (time.Time, error) {
 	return commitTime(h.f.objects[id]), nil
 }
 
-// CommitSubject returns the first line of rev's message, and an error with an
-// empty subject when rev is not a commit the repository holds or the directory
-// is no repository. It is daemonGit's CommitSubject (internal/daemon/git_seam.go),
-// read by the seat revert recheck. The daemon's hand-written test fakes list no
-// CommitSubject: each either embeds daemonGit or is typed as another interface.
+// The daemonGit implementer grep, `git grep -n -E
+// 'daemonGit|IsAncestor\(ancestor' -- 'internal/**/*_test.go'`, finds no fake
+// that lists CommitSubject by hand: every daemonGit fake embeds the interface,
+// and the IsAncestor methods elsewhere belong to other interfaces.
+
+// CommitSubject returns the first line of rev's message. A revision the model
+// does not hold, or a directory that is no repository, is an error with no
+// subject.
 func (h *handle) CommitSubject(rev string) (string, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()
-	args := []string{"log", "-1", "--format=%s", rev}
+	args := []string{"log", "-1", "--format=%s", "--end-of-options", rev}
 	r, wt, err := h.locate(args...)
 	if err != nil {
 		return "", err
