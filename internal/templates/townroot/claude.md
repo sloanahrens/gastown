@@ -69,11 +69,10 @@ production server and degrade performance. This is a recurring problem.
 
 ### Communication hygiene
 
-Every `{{cmd}} mail send` creates a permanent bead + Dolt commit. Every `{{cmd}} nudge`
-creates nothing. **Default to nudge for routine agent-to-agent communication.**
-
-Only use mail when the message MUST survive the recipient's session death
-(handoffs, structured protocol messages, escalations).
+Do not `{{cmd}} mail` or `{{cmd}} nudge` another session: nothing reads them, and
+every `{{cmd}} mail send` leaves a permanent bead and Dolt commit. Reach the operator
+and overseer with `{{cmd}} escalate`, `{{cmd}} ask` (a question for the operator) or a
+comment on the bead you are working.
 
 ## Agent Memory
 
@@ -97,4 +96,4 @@ joint (gt-04h).
 
 ### Escalation
 Active incidents are tracked in beads. Before escalating by hand, read the full
-protocol in `gastown/mayor/rig/docs/design/escalation.md`.
+protocol in `docs/design/escalation.md` in the gastown repo.
