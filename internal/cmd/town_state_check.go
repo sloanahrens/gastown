@@ -54,6 +54,7 @@ func init() {
 // the table or the baseline line goes to.
 type townStateCheckEnv struct {
 	record, force, asJSON bool
+	rehearsal             bool
 	findTown              func() (string, error)
 	run                   func(ctx context.Context, dir, name string, args ...string) (string, int, error)
 	now                   func() time.Time
@@ -102,6 +103,10 @@ func runTownStateCheckIn(ctx context.Context, env townStateCheckEnv) error {
 		}
 		fmt.Fprintf(env.out, "recorded the git speed baseline at %s\n", path)
 		return nil
+	}
+	if env.rehearsal {
+		rows := append([]townstate.Row{townstate.CheckDaemonRunning(ctx, dayEnv)}, townstate.RehearsalLogRows(dayEnv)...)
+		return reportDayOne(env.out, rows, env.asJSON)
 	}
 	return reportDayOne(env.out, townstate.DayOneChecks(ctx, dayEnv), env.asJSON)
 }
