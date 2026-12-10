@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -1076,6 +1077,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 // pass wrote are not written again: the retry applies the outbox through a store
 // that skips every write outside Pending (gt-s4gfph, gt-kj60e4).
 //
+// The pending writes are made before the ready block, so the ticks are on the
+// bead before its ready label (gt-owflby).
+//
 // The ready retry reads the bead and rechecks its branch for reverted work: a
 // refusal is escalated from the seat's address and settles the step; a failed
 // read or escalation keeps the seat (gt-e1sd0v, gt-qmwe3r, gt-21con4).
@@ -1085,6 +1089,41 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 			return outboxEscalationReason + ": " + err.Error()
 		}
 		rec.Escalated = true
+	}
+	// The pending writes come first: the landing worker rejects a bead whose
+	// acceptance still holds unchecked boxes, so the ticks precede the label
+	// (gt-owflby). A pending acceptance write keeps the ready step for the next
+	// pass, which makes both in this order. Any other pending write that failed
+	// is returned after the ready block.
+	var pendingReason string
+	if len(rec.Pending) > 0 {
+		bd := h.recoveryBeads()
+		issue, err := bd.Show(beadID)
+		if err != nil {
+			pendingReason = outboxNotReadReason + ": cannot read its bead: " + err.Error()
+		} else {
+			store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
+			// The first pass's holder, not this read's: a claim made since is kept.
+			store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
+			who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
+			rest := decoded
+			rest.Submission = nil // the ready write is made above or settled, never pending
+			if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
+				rest.Status = outbox.StatusDone
+			}
+			if err := outbox.Apply(store, beadID, who, beads.AcceptanceText(issue), rest, outbox.OriginTip{}); err != nil {
+				// The record keeps the writes this pass could not make pending, so
+				// the next pass makes those alone; those it made stay recorded.
+				rec.Pending = store.pending
+				pendingReason = outboxApplyReason + ": " + err.Error()
+			} else {
+				rec.Pending = nil
+			}
+		}
+		if slices.Contains(rec.Pending, seatOutboxAcceptanceWrite) {
+			h.recordAppliedSeatOutbox(rig, name, rec)
+			return pendingReason
+		}
 	}
 	if !rec.Ready {
 		bd := h.recoveryBeads()
@@ -1126,32 +1165,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		}
 		rec.Ready = true
 	}
-	if len(rec.Pending) > 0 {
-		bd := h.recoveryBeads()
-		issue, err := bd.Show(beadID)
-		if err != nil {
-			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
-		}
-		store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
-		// The first pass's holder, not this read's: a claim made since is kept.
-		store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
-		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
-		rest := decoded
-		rest.Submission = nil // the ready write is made above or settled, never pending
-		if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
-			rest.Status = outbox.StatusDone
-		}
-		if err := outbox.Apply(store, beadID, who, beads.AcceptanceText(issue), rest, outbox.OriginTip{}); err != nil {
-			// The record keeps the writes this pass could not make pending, so
-			// the next pass makes those alone; those it made stay recorded.
-			rec.Pending = store.pending
-			h.recordAppliedSeatOutbox(rig, name, rec)
-			return outboxApplyReason + ": " + err.Error()
-		}
-		rec.Pending = nil
-	}
 	h.recordAppliedSeatOutbox(rig, name, rec)
-	return ""
+	return pendingReason
 }
 
 // readyBeadKeepsStatus reports whether a bead already waiting to land keeps its
