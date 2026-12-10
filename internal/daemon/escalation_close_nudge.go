@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/nudge/deliver"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/session"
@@ -267,6 +268,9 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 		},
 		seat:   d.escalationSeatState,
 		resume: func(rig, name string) { d.patrolScanSeat(h, rig, name) },
+		unpark: func(bead, holder string) (bool, error) {
+			return unparkDeferredBead(h.recoveryBeads(), bead, holder)
+		},
 		nudge: func(target, msg string, timeout time.Duration) error {
 			ctx, cancel := context.WithTimeout(context.Background(), timeout)
 			defer cancel()
@@ -279,6 +283,17 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 		logf: d.logger.Printf,
 	}
 	runEscalationCloseNudges(seams, st, rigs)
+}
+
+// unparkDeferredBead returns a deferred bead to open while holder still owns
+// it (gt-yyee9d); another status or assignee is left alone. A failed read or
+// write is returned.
+func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
+	issue, err := bd.Show(beadID)
+	if err != nil || issue.Status != string(beads.StatusDeferred) || issue.Assignee != holder {
+		return false, err
+	}
+	return bd.ReleaseIfAssignee(beadID, holder)
 }
 
 // runEscalationCloseNudges is one tick's pass over the rigs. It starts from st
