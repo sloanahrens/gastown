@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/townbackup"
 	"github.com/steveyegge/gastown/internal/townstate"
 )
@@ -184,15 +185,17 @@ func TestTownStateBackupRestoreSeedsARehearsalAtAnotherPodTown(t *testing.T) {
 		t.Errorf("output does not report the claim matches:\n%s", s.out.String())
 	}
 
-	// The claim holds the archive's files, except the settings the pod's profile
-	// rewrote. The profile keeps the archive's bytes beside them, as the backup
-	// it writes before replacing the file, so that entry is the archive's too.
-	want := make(map[string]string, len(restored)+1)
+	// The claim holds the archive's files and the empty dispatch hold the
+	// rehearsal places, except the settings the pod's profile rewrote. The profile
+	// keeps the archive's bytes beside them, as the backup it writes before
+	// replacing the file, so that entry is the archive's too.
+	want := make(map[string]string, len(restored)+2)
 	for name, body := range restored {
 		want[name] = body
 	}
 	want["settings/config.json"] = string(profiled)
 	want["settings/config.json"+rehearsalBackupSuffix] = archiveSettings
+	want[dispatch.HoldFileName] = ""
 	if claim := townTreeSnapshot(t, s.fv.dir); !reflect.DeepEqual(claim, want) {
 		t.Errorf("the claim differs from the archive:\nclaim: %v\nwant:  %v", claim, want)
 	}

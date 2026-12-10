@@ -471,7 +471,8 @@ func TestTownStateSeedPartialStreamIsReported(t *testing.T) {
 		t.Parallel()
 		s := newSeedSession(t, seedTown(t))
 		s.env.rehearsal = true
-		s.kube.settingsFails = errors.New("exec refused")
+		// The dispatch hold is the first stream; the settings step is the second.
+		s.kube.failSettingsCall = 2
 		err := runTownStateSeedIn(s.env)
 		if err == nil || !strings.Contains(err.Error(), partial) || !strings.Contains(err.Error(), notUsed) {
 			t.Fatalf("seed = %v, want the claim named partial", err)
@@ -573,7 +574,11 @@ func TestTownStateSeedRehearsalCopiesAndProfilesSettingsThroughTheFlagPath(t *te
 	var out bytes.Buffer
 	env.out = &out
 	var copied string
-	kube.onSettings = func(dir string) {
+	// The dispatch hold is the first stream; the settings step is the second.
+	kube.onSettingsCall = func(n int, dir string) {
+		if n != 2 {
+			return
+		}
 		data, err := os.ReadFile(filepath.Join(dir, "settings", "config.json"))
 		if err != nil {
 			t.Errorf("the settings file is not in the claim after its step: %v", err)
@@ -590,8 +595,20 @@ func TestTownStateSeedRehearsalCopiesAndProfilesSettingsThroughTheFlagPath(t *te
 		t.Errorf("the claim's landing_worker patrol is %v after the profile, want false", got)
 	}
 
-	settingsAt := slices.IndexFunc(kube.calls, func(a []string) bool { return podArgvIs(a, withTown(seedSettingsArgv, town)) })
-	profileAt := slices.IndexFunc(kube.calls, func(a []string) bool { return podArgvIs(a, withTown(seedProfileArgv, town)) })
+	// The dispatch hold and the settings step share the pod's unpack command; the
+	// settings step is the second of them.
+	settingsAt, profileAt, streams := -1, -1, 0
+	for i, a := range kube.calls {
+		switch {
+		case podArgvIs(a, withTown(seedSettingsArgv, town)):
+			streams++
+			if streams == 2 {
+				settingsAt = i
+			}
+		case podArgvIs(a, withTown(seedProfileArgv, town)):
+			profileAt = i
+		}
+	}
 	if settingsAt < 0 || profileAt < 0 || settingsAt > profileAt {
 		t.Fatalf("pod commands %q: want the settings step before the profile", kube.calls)
 	}
@@ -675,7 +692,11 @@ func TestTownStateSeedRehearsalSettingsCompareFailureIsPartial(t *testing.T) {
 			name: "a host settings file removed before the compare says the claim is partial",
 			setup: func(t *testing.T, s *seedSession) {
 				town := s.env.town
-				s.kube.onSettings = func(string) {
+				// The dispatch hold is the first stream; the settings step is the second.
+				s.kube.onSettingsCall = func(n int, _ string) {
+					if n != 2 {
+						return
+					}
 					if err := os.Remove(filepath.Join(town, "settings", "config.json")); err != nil {
 						t.Errorf("removing the host settings file: %v", err)
 					}
@@ -685,8 +706,9 @@ func TestTownStateSeedRehearsalSettingsCompareFailureIsPartial(t *testing.T) {
 		{
 			name: "a claim listing that fails at the settings compare says the claim is partial",
 			setup: func(t *testing.T, s *seedSession) {
-				// The first listing is the daemon verify; the second is the compare.
-				s.fv.failListFrom = 2
+				// The first listing is the daemon verify, the second the dispatch
+				// hold's verify, and the third is the compare.
+				s.fv.failListFrom = 3
 			},
 		},
 	}
@@ -721,14 +743,18 @@ func TestTownStateSeedRehearsalSettingsDifferenceFails(t *testing.T) {
 		want  string
 	}{
 		{
-			name:  "a settings file the stream never delivers is missing",
-			setup: func(t *testing.T, s *seedSession) { s.kube.settingsDrop = true },
+			name: "a settings file the stream never delivers is missing",
+			// The dispatch hold is the first stream; the settings step is the second.
+			setup: func(t *testing.T, s *seedSession) { s.kube.dropSettingsCall = 2 },
 			want:  "missing settings/config.json",
 		},
 		{
 			name: "a settings file the pod changes after the unpack is changed",
 			setup: func(t *testing.T, s *seedSession) {
-				s.kube.onSettings = func(dir string) {
+				s.kube.onSettingsCall = func(n int, dir string) {
+					if n != 2 {
+						return
+					}
 					if err := os.WriteFile(filepath.Join(dir, "settings", "config.json"), []byte("edited in the pod\n"), 0o644); err != nil {
 						t.Errorf("editing the pod's settings: %v", err)
 					}
@@ -739,7 +765,10 @@ func TestTownStateSeedRehearsalSettingsDifferenceFails(t *testing.T) {
 		{
 			name: "a settings path the pod turns into a directory is changed",
 			setup: func(t *testing.T, s *seedSession) {
-				s.kube.onSettings = func(dir string) {
+				s.kube.onSettingsCall = func(n int, dir string) {
+					if n != 2 {
+						return
+					}
 					file := filepath.Join(dir, "settings", "config.json")
 					if err := os.Remove(file); err != nil {
 						t.Errorf("removing the pod's settings file: %v", err)
@@ -1665,7 +1694,7 @@ func TestTownStateSeedRehearsalWritesNoCutoverRecord(t *testing.T) {
 }
 
 // TestTownStateSeedRehearsalSettingsStepUnchanged: a rehearsal still copies and
-// profiles its one settings file: one settings stream, one profile, and no rig file
+// profiles its one settings file: one settings step, one profile, and no rig file
 // in the claim.
 func TestTownStateSeedRehearsalSettingsStepUnchanged(t *testing.T) {
 	t.Parallel()
@@ -1676,18 +1705,17 @@ func TestTownStateSeedRehearsalSettingsStepUnchanged(t *testing.T) {
 	if err := runTownStateSeedIn(env); err != nil {
 		t.Fatalf("rehearsal seed: %v\n%s", err, out.String())
 	}
-	settings := 0
+	// The dispatch hold shares the pod's unpack command, so the settings step is
+	// counted by its own line rather than by the stream argv.
+	settings := strings.Count(out.String(), "settings settings/config.json streamed into claim")
 	profiles := 0
 	for _, call := range kube.calls {
-		switch {
-		case podArgvIs(call, withTown(seedSettingsArgv, town)):
-			settings++
-		case podArgvIs(call, withTown(seedProfileArgv, town)):
+		if podArgvIs(call, withTown(seedProfileArgv, town)) {
 			profiles++
 		}
 	}
 	if settings != 1 || profiles != 1 {
-		t.Errorf("pod ran the settings step %d times and the profile %d times, want 1 and 1", settings, profiles)
+		t.Errorf("the rehearsal ran the settings step %d times and the profile %d times, want 1 and 1\n%s", settings, profiles, out.String())
 	}
 	if _, err := os.Stat(filepath.Join(fv.dir, "alpha", "settings", "config.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the rehearsal copied a rig settings file: %v", err)
@@ -1902,24 +1930,5 @@ func TestTownStateSeedHoldFailureUnwinds(t *testing.T) {
 				t.Errorf("the claim still holds the dispatch hold (stat %v)", statErr)
 			}
 		})
-	}
-}
-
-// TestTownStateSeedRehearsalPlacesNoHold: a rehearsal seed leaves no dispatch hold
-// in the claim, and reports none.
-func TestTownStateSeedRehearsalPlacesNoHold(t *testing.T) {
-	t.Parallel()
-	town := cutoverTown(t)
-	env, fv, _ := flagPathSession(t, town, true)
-	var out bytes.Buffer
-	env.out = &out
-	if err := runTownStateSeedIn(env); err != nil {
-		t.Fatalf("rehearsal seed: %v\n%s", err, out.String())
-	}
-	if _, err := os.Stat(filepath.Join(fv.dir, dispatch.HoldFileName)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the rehearsal left a dispatch hold in the claim (stat %v)", err)
-	}
-	if strings.Contains(out.String(), "dispatch hold") {
-		t.Errorf("the rehearsal reports a dispatch hold:\n%s", out.String())
 	}
 }
