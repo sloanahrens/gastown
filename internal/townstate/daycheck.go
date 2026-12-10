@@ -359,6 +359,23 @@ func loadGitBaseline(town string) (GitBaseline, error) {
 	return gb, nil
 }
 
+// CheckDaemonRunning runs gt daemon status once. It is the day-one row a
+// rehearsal pod can prove: a daemon that answers exit 0 is running.
+func CheckDaemonRunning(ctx context.Context, env Env) Row {
+	const check = "daemon running (gt daemon status)"
+	threshold := fmt.Sprintf("exit 0 within %s", DaemonProbeBound)
+	p, err := runBounded(ctx, env, DaemonProbeBound, "", env.GT, "daemon", "status")
+	switch {
+	case p.timedOut:
+		return failed(check, "no answer", threshold, fmt.Sprintf("no answer within %s", DaemonProbeBound))
+	case err != nil:
+		return notRun(check, threshold, err)
+	case p.exit != 0:
+		return failed(check, fmt.Sprintf("exit %d in %.2fs", p.exit, p.took.Seconds()), threshold, fmt.Sprintf("exit %d", p.exit))
+	}
+	return passed(check, fmt.Sprintf("exit 0 in %.2fs", p.took.Seconds()), threshold)
+}
+
 // CheckDaemonStart asks the daemon's health probe for the town line once, and
 // reads the daemon log from the cut-over. The probe is the first line of
 // gt status --line, which the update cycle reads as the health probe: it must
