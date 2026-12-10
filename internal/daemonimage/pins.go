@@ -221,8 +221,10 @@ func checkFetchedPin(git bdbuild.Git, goList goListRunner, notes io.Writer, dir 
 // MaxPinBehind commits behind it counting only the commits that touch its inputs
 // (every commit, for a source with no input list), or whose oldest missing
 // commit is more than MaxPinAge older than main's tip is refused; one inside
-// both bounds passes with one note. The note and each refusal print both the
-// commits it is behind main by and how many of them touch its inputs.
+// both bounds passes with a note naming the counts, plus the input-list gap
+// note or the go list failure note when either applies. The count note and the
+// bound refusals print both the commits it is behind main by and how many of
+// them touch its inputs.
 func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin Pin, main, pinsPath string) (notes []string, err error) {
 	if pin.Commit == main {
 		return nil, nil
@@ -272,18 +274,24 @@ func checkPinAgainstMain(git bdbuild.Git, goList goListRunner, dir string, pin P
 				return nil, behindRefusal(pin, pinsPath, main, behind, counted)
 			}
 			// A gap the note cannot carry is refused before the note is ever
-			// written, naming the bad directory (gt-u5g0oe).
-			if _, err := inputGapNote(pin, gaps); err != nil {
+			// written, naming the bad directory (gt-u5g0oe). A complete walk's
+			// gaps are counted above, so a note that can be written reports them
+			// instead of refusing the pin.
+			note, err := inputGapNote(pin, gaps)
+			if err != nil {
 				return nil, fmt.Errorf("pin-drift guard: rig %s pin %s: cannot write the input list gap note: %w", pin.Name, short(pin.Commit), err)
 			}
-			return nil, inputGapsRefusal(pin.Name, gaps)
+			notes = append(notes, note)
 		}
+		// The walk's gaps are counted, so a directory go list derives that the
+		// walk already found is not a blind spot of the walk; only a directory
+		// neither list nor walk names is refused.
 		out, err := runGoList(goList, dir)
 		if err != nil {
 			// The derivation is the better check, not the only one: the counts,
 			// the age and the closure walk above decided without it. Say so, loudly.
 			notes = append(notes, fmt.Sprintf("pin-drift guard: rig %s pin %s: %s in %s (%v); the static input list and the closure walk were used instead", pin.Name, short(pin.Commit), GoListNoteMarker, dir, err))
-		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir), nil); len(missing) != 0 {
+		} else if missing := missingFromInputList(derivedInputPaths(string(out), dir), gapDirs(gaps)); len(missing) != 0 {
 			return nil, derivedGapsRefusal(pin.Name, missing)
 		}
 	}

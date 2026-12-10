@@ -498,7 +498,7 @@ func TestCheckPinsFallsBackToTheStaticListWithANoteWhenGoListFails(t *testing.T)
 			t.Errorf("notes = %q, want the go list failure and the static list first", notes)
 		}
 	})
-	t.Run("the closure walk still refuses a gap", func(t *testing.T) {
+	t.Run("the closure walk's gap passes with the note when go list fails", func(t *testing.T) {
 		t.Parallel()
 		f := newPinsGit()
 		devopsCounts(f, 54, 1, time.Hour)
@@ -506,8 +506,21 @@ func TestCheckPinsFallsBackToTheStaticListWithANoteWhenGoListFails(t *testing.T)
 		f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
 		f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
 		f.answer[gapCountKey("internal/newthing")] = "1\n"
-		if _, err := checkPins([]Pin{devopsPin}, mainOf, pinsTestPath, f.run, failingGoList); err == nil || !strings.Contains(err.Error(), "internal/newthing") {
-			t.Fatalf("checkPins = %v, want the closure walk's refusal naming internal/newthing", err)
+		notes, err := checkPins([]Pin{devopsPin}, mainOf, pinsTestPath, f.run, failingGoList)
+		if err != nil {
+			t.Fatalf("checkPins = %v, want the gap to pass with the note", err)
+		}
+		gapNote, goListNote := false, false
+		for _, note := range notes {
+			if strings.Contains(note, InputListGapNoteMarker) && strings.Contains(note, "internal/newthing") {
+				gapNote = true
+			}
+			if strings.Contains(note, GoListNoteMarker) {
+				goListNote = true
+			}
+		}
+		if !gapNote || !goListNote {
+			t.Errorf("notes = %q, want the gap note and the go list note", notes)
 		}
 	})
 	t.Run("a fetched pin writes the note where the build prints it", func(t *testing.T) {
@@ -699,9 +712,9 @@ func TestCheckPinsRefusesAnInputCountItCannotRead(t *testing.T) {
 
 // TestCheckPinsCountsGapDirectories: a directory the closure walk finds outside
 // the static list is counted with it, so a pin the gap alone pushes over the
-// bound is refused with the recount; a recount inside the bound leaves the gap
-// refusal, and a recount git cannot read is refused naming the count; a failed
-// walk is refused as before with no recount (gt-cgndi1, gt-rzdax8).
+// bound is refused with the recount; a recount inside the bound passes with the
+// note, and a recount git cannot read is refused naming the count; a failed walk
+// is refused as before with no recount (gt-cgndi1, gt-rzdax8, gt-ee9y96).
 func TestCheckPinsCountsGapDirectories(t *testing.T) {
 	t.Parallel()
 	recount := gapCountKey("internal/newthing")
@@ -722,15 +735,26 @@ func TestCheckPinsCountsGapDirectories(t *testing.T) {
 			t.Fatalf("CheckPins error = %v, want one containing %q", err, want)
 		}
 	})
-	t.Run("a recount inside the bound leaves the gap refusal", func(t *testing.T) {
+	t.Run("a recount inside the bound passes with the note", func(t *testing.T) {
 		t.Parallel()
 		f := newPinsGit()
 		devopsCounts(f, 50, 1, time.Hour)
 		gapWalk(f)
 		f.answer[recount] = "1\n"
-		_, err := checkDevopsPins(f)
-		if err == nil || !strings.Contains(err.Error(), "devops input list lacks internal/newthing") {
-			t.Fatalf("CheckPins error = %v, want the gap refusal", err)
+		notes, err := checkDevopsPins(f)
+		if err != nil {
+			t.Fatalf("CheckPins = %v, want the gap to pass with the note", err)
+		}
+		gapNote := ""
+		for _, note := range notes {
+			if strings.Contains(note, InputListGapNoteMarker) {
+				gapNote = note
+			}
+		}
+		for _, want := range []string{InputListGapNoteMarker, "internal/newthing", "imported by cmd/reporter"} {
+			if !strings.Contains(gapNote, want) {
+				t.Errorf("gap note = %q, want it to contain %q", gapNote, want)
+			}
 		}
 	})
 	t.Run("a recount git cannot read is refused naming the count", func(t *testing.T) {
@@ -775,8 +799,10 @@ func TestCheckPinsCountsGapDirectories(t *testing.T) {
 }
 
 // TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList: a tool that imports a
-// directory the input list lacks is a refusal naming the directory and the
-// importer, not a pass the path-limited count undercounts (gt-oi66kl).
+// directory the input list lacks no longer refuses a complete walk: the guard
+// counts that directory's commits, passes, and returns the loud note naming the
+// directory and its importer, so the daemon turns it into an attention item
+// (gt-ee9y96).
 func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	t.Parallel()
 	f := newPinsGit()
@@ -785,13 +811,58 @@ func TestCheckPinsFailsLoudlyOnAnImportOutsideTheDevopsList(t *testing.T) {
 	f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
 	f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
 	f.answer[gapCountKey("internal/newthing")] = "1\n"
-	_, err := checkDevopsPins(f)
-	if err == nil {
-		t.Fatal("CheckPins passed a devops pin whose tool imports a directory outside the input list")
+	notes, err := checkDevopsPins(f)
+	if err != nil {
+		t.Fatalf("CheckPins = %v, want the complete walk's gap to pass with the note", err)
 	}
-	for _, want := range []string{"pin-drift guard:", "devops input list lacks internal/newthing", "imported by cmd/reporter", "add it to PinInputPaths"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("CheckPins error = %q, want it to contain %q", err, want)
+	if !hasCall(f, gapCountKey("internal/newthing")) {
+		t.Errorf("the guard did not count the gap directory's commits: calls %v", f.calls)
+	}
+	gapNote := ""
+	for _, note := range notes {
+		if strings.Contains(note, InputListGapNoteMarker) {
+			gapNote = note
+		}
+	}
+	for _, want := range []string{InputListGapNoteMarker, "internal/newthing", "imported by cmd/reporter"} {
+		if !strings.Contains(gapNote, want) {
+			t.Errorf("gap note = %q, want it to contain %q", gapNote, want)
+		}
+	}
+	want := "rig devops pin " + pinsTestPin[:12] + " is 54 commits behind main " + pinsTestMain[:12] + ", 1 touching its inputs"
+	if len(notes) == 0 || !strings.Contains(notes[len(notes)-1], want) {
+		t.Errorf("notes = %q, want the closing note to contain %q", notes, want)
+	}
+}
+
+// TestCheckPinsGapDirectoriesAreNotBlindSpots: a directory the closure walk
+// found is counted with the input list, so a go list that also derives it is
+// not refused; replacing gapDirs(gaps) with nil would refuse the very directory
+// the note just passed (gt-ee9y96).
+func TestCheckPinsGapDirectoriesAreNotBlindSpots(t *testing.T) {
+	t.Parallel()
+	f := newPinsGit()
+	devopsCounts(f, 54, 1, time.Hour)
+	f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
+	f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
+	f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+	f.answer[gapCountKey("internal/newthing")] = "1\n"
+	goList := func(dir string, _ ...string) ([]byte, error) {
+		return []byte(dir + "/cmd/reporter\n" + dir + "/internal/newthing\n"), nil
+	}
+	notes, err := checkPins([]Pin{devopsPin}, func(Pin) (string, error) { return pinsTestDir, nil }, pinsTestPath, f.run, goList)
+	if err != nil {
+		t.Fatalf("checkPins = %v, want the walk's gap to cover the derived directory", err)
+	}
+	gapNote := ""
+	for _, note := range notes {
+		if strings.Contains(note, InputListGapNoteMarker) {
+			gapNote = note
+		}
+	}
+	for _, want := range []string{InputListGapNoteMarker, "internal/newthing", "imported by cmd/reporter"} {
+		if !strings.Contains(gapNote, want) {
+			t.Errorf("gap note = %q, want it to contain %q", gapNote, want)
 		}
 	}
 }
@@ -810,48 +881,6 @@ func TestCheckPinsRefusesAGapItCannotNote(t *testing.T) {
 	_, err := checkDevopsPins(f)
 	if err == nil || !strings.Contains(err.Error(), "cannot write the input list gap note") || !strings.Contains(err.Error(), "internal/new thing") || strings.Contains(err.Error(), "input list lacks") {
 		t.Fatalf("CheckPins error = %v, want the note's refusal naming internal/new thing, not the gap refusal", err)
-	}
-}
-
-// TestCheckPinsNamesEveryMissingImportInOneRefusal: the closure refusal names
-// every missing import in one error, once per directory with the first importer (gt-f6dhwg).
-func TestCheckPinsNamesEveryMissingImportInOneRefusal(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, reporter, release, cloudcheck, want string
-		gaps                                      []string
-	}{
-		{
-			"two directories named with the count",
-			`"gt.local/devops/internal/one"` + "\n" + `"gt.local/devops/internal/two"`, "", "",
-			"pin-drift guard: devops input list lacks 2 directories: internal/one (imported by cmd/reporter), internal/two (imported by cmd/reporter): add them to PinInputPaths",
-			[]string{"internal/one", "internal/two"},
-		},
-		{
-			"a directory two tools import is named once with the first",
-			`"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/shared"`, `"gt.local/devops/internal/other"`,
-			"pin-drift guard: devops input list lacks 2 directories: internal/shared (imported by cmd/reporter), internal/other (imported by cmd/cloudcheck): add them to PinInputPaths",
-			[]string{"internal/shared", "internal/other"},
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			f := newPinsGit()
-			devopsCounts(f, 54, 1, time.Hour)
-			f.answer[gapCountKey(tc.gaps...)] = "1\n"
-			for tool, imports := range map[string]string{"cmd/reporter": tc.reporter, "cmd/release-reporter": tc.release, "cmd/cloudcheck": tc.cloudcheck} {
-				if imports != "" {
-					f.answer[pinsTestDir+" show "+pinsTestMain+":"+tool+"/main.go"] = "package main\nimport (\n" + imports + "\n)\n"
-				}
-			}
-			for _, dir := range []string{"internal/one", "internal/two", "internal/shared", "internal/other"} {
-				f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" "+dir+"/"] = dir + "/x.go\n"
-				f.answer[pinsTestDir+" show "+pinsTestMain+":"+dir+"/x.go"] = "package x\n"
-			}
-			if _, err := checkDevopsPins(f); err == nil || err.Error() != tc.want {
-				t.Fatalf("CheckPins error = %v, want %q", err, tc.want)
-			}
-		})
 	}
 }
 
