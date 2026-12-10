@@ -531,9 +531,14 @@ func runTownStateSeedIn(env townStateSeedEnv) error {
 		}
 	}
 
-	// The rehearsal's state record is written after the daemon verify, which compares
-	// the record as the host has it, and before the settings step.
+	// The rehearsal places the dispatch hold after the daemon verify, as the live
+	// copy does, so a rehearsal daemon starts held. The state record is written
+	// after the hold and before the settings step, which compares the record as the
+	// host has it.
 	if env.rehearsal {
+		if err := seedHoldStep(env); err != nil {
+			return err
+		}
 		if stateRewritten, err = seedStateRecordStep(env); err != nil {
 			return err
 		}

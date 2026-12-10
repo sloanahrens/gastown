@@ -33,15 +33,16 @@ const seedHostStateRecord = `{
 `
 
 // stateRecordForms are the two seed forms a state record step runs in. The
-// rehearsal writes the record before its settings stream, which is the first
-// settings stream it sends; the live copy writes it last, the fourth.
+// rehearsal writes the record before its settings stream, after the dispatch
+// hold's stream, which is the first it sends; the live copy writes it last, the
+// fourth.
 var stateRecordForms = []struct {
 	name      string
 	rehearsal bool
 	// call is the settings stream the record step sends, 1-based.
 	call int
 }{
-	{"rehearsal", true, 1},
+	{"rehearsal", true, 2},
 	{"live", false, 4},
 }
 
