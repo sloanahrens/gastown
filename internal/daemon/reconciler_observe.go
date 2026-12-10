@@ -34,7 +34,7 @@ type dutyInputs struct {
 	logf           func(format string, args ...any)
 	// clock is the time read after the archive directory is listed; nil keeps
 	// the pass's now. The archive duty judges at it when it is later than now,
-	// so a file the nightly window wrote during the pass is not dated after it.
+	// so a file the maintenance cycle wrote during the pass is not dated after it.
 	clock func() time.Time
 }
 
@@ -232,8 +232,8 @@ func observeBackupDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInput
 // refused setting, a relative directory and a missing filesystem reach
 // reconcile.Evaluate as its read error, so none of them reads as fresh; a read
 // error is judged by Evaluate as it says. The result is judged at now, or at a
-// later clock read when one is wired, so a file the nightly window wrote while
-// the pass ran is not dated after the judge.
+// later clock read when one is wired, so a file the maintenance cycle wrote
+// while the pass ran is not dated after the judge.
 func observeArchiveDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInputs) reconcile.Observation {
 	duty := reconcile.Duty{Name: config.ReconcilerDutyArchive}
 	fail := func(err error) reconcile.Observation {
@@ -263,7 +263,7 @@ func observeArchiveDuty(now time.Time, cfg *config.ReconcilerConfig, in dutyInpu
 		rel = "."
 	}
 	lastGood, err := reconcile.ArchiveLastGood(in.fsys, rel)
-	// The directory was listed after the pass took now, and the nightly window
+	// The directory was listed after the pass took now, and the maintenance cycle
 	// may have written the file since. Judge at a later clock read, but never
 	// at an earlier one, so a file dated after the read is still unknown.
 	at := now
