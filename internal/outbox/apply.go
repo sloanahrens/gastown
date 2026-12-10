@@ -73,6 +73,22 @@ type OriginReadError struct{ reason error }
 
 func (e *OriginReadError) Error() string { return e.reason.Error() }
 
+// ReadyHeldError is a ready write held because the acceptance write before it
+// failed: the bead is not marked ready to land, and a later pass makes the
+// ticks and then the label (gt-ujizn3). Bead is the bead whose ready write was
+// held, and Err the acceptance write's failure that held it.
+type ReadyHeldError struct {
+	Bead string
+	Err  error
+}
+
+func (e *ReadyHeldError) Error() string {
+	return fmt.Sprintf("outbox: mark %s ready to land: held, the acceptance write failed: %v", e.Bead, e.Err)
+}
+
+// Unwrap returns the acceptance write's failure the ready write was held by.
+func (e *ReadyHeldError) Unwrap() error { return e.Err }
+
 // submissionOnOrigin returns why origin's tip does not show s's branch at the
 // head it reported, or why the host refuses it, or nil; a failed read is an
 // OriginReadError, every other answer a ReadyRefusal.

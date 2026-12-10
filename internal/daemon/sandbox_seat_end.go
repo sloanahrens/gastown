@@ -1028,12 +1028,11 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		h.d.logger.Printf("sandbox seat end %s/%s: its outbox is not applied in full: %v; the copy it was read from stays at %s", rig, name, applyErr, dir)
 	}
 	// A refusal never reaches the store: origin's final answer settles the ready
-	// step without a block, while a failed read keeps the seat (gt-e1sd0v).
-	readyErr := store.readyErr
+	// step without a block, while a failed read or a held ready write keeps the
+	// seat (gt-e1sd0v, gt-ujizn3).
+	readyErr := firstPassReadyErr(applyErr, store.readyErr)
 	var readErr *outbox.OriginReadError
-	if readyErr == nil && errors.As(applyErr, &readErr) {
-		readyErr = readErr
-	}
+	errors.As(readyErr, &readErr)
 	rec := appliedSeatOutbox{
 		Bead:      beadID,
 		Digest:    digest,
@@ -1067,6 +1066,27 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxApplyReason + ": " + applyErr.Error()
 	}
 	return ""
+}
+
+// firstPassReadyErr is the ready error a first pass reads from an outbox
+// application: the store's own ready write when it failed, else origin's
+// failed read of the submission, else a ready write held because the acceptance
+// write failed, else nil. A held write is neither the store's failure nor a
+// failed read: the pass records the ready step as unsettled, with the
+// acceptance write pending, and keeps the seat (gt-ujizn3).
+func firstPassReadyErr(applyErr, storeReadyErr error) error {
+	if storeReadyErr != nil {
+		return storeReadyErr
+	}
+	var readErr *outbox.OriginReadError
+	if errors.As(applyErr, &readErr) {
+		return readErr
+	}
+	var held *outbox.ReadyHeldError
+	if errors.As(applyErr, &held) {
+		return held
+	}
+	return nil
 }
 
 // finishSeatOutbox makes the writes an earlier pass recorded as unwritten: the
