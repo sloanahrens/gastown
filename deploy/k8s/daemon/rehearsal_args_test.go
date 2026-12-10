@@ -1,7 +1,9 @@
 package daemon
 
-import "slices"
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // TestRehearsalArgsCarryTheFlag holds RehearsalFlag last on a rehearsal's args and absent from a live render's.
 func TestRehearsalArgsCarryTheFlag(t *testing.T) {
