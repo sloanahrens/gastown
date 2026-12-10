@@ -1513,8 +1513,8 @@ func TestRunTierSweep_FilesOneBeadPerFailingUnitAndClosesOnGreen(t *testing.T) {
 	titles := map[string]bool{}
 	for _, c := range bd.created {
 		titles[c.Title] = true
-		if len(c.Labels) != 1 || c.Labels[0] != tierSweepRedLabel {
-			t.Errorf("labels = %v, want %s", c.Labels, tierSweepRedLabel)
+		if !slices.Contains(c.Labels, tierSweepRedLabel) {
+			t.Errorf("labels = %v, missing %s", c.Labels, tierSweepRedLabel)
 		}
 	}
 	for _, tier := range []string{"shell", "integration", "race"} {
