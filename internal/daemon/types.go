@@ -36,6 +36,12 @@ type Config struct {
 
 	// PidFile is the path to the PID file.
 	PidFile string `json:"pid_file"`
+
+	// SkipBuildCheckout skips the start check's gt source checkout and sandbox
+	// policy file check. A rehearsal pod runs it: its town archive is older
+	// than the daemon rolled to run it, so the checkout can never hold that
+	// daemon's commit. It is a run flag, never persisted.
+	SkipBuildCheckout bool `json:"-"`
 }
 
 // DefaultConfig returns the default daemon configuration.
