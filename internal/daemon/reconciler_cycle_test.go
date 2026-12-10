@@ -413,6 +413,68 @@ func TestReconcilerCycleStartsWhenDue(t *testing.T) {
 	}
 }
 
+// TestReconcilerCycleFlagHeldLogsOncePerHolder covers a held flag's refusal: the
+// holder is named once, named or unnamed (gt-y93ft9).
+func TestReconcilerCycleFlagHeldLogsOncePerHolder(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, holder, want string }{
+		{"a named holder", maintenanceGCHolder, "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"},
+		{"an unnamed hold", "", "scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, logs, _ := reconcilerStartDaemon(t, nil)
+			d.maintenanceGCRunning.Store(true)
+			d.maintenanceFlagHolder.Store(tt.holder)
+			obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+			if d.reconcilerStartCycle(gcTestNow, obs) || d.reconcilerStartCycle(gcTestNow, obs) {
+				t.Fatal("reconcilerStartCycle() = true, want false: the flag is held")
+			}
+			if n := strings.Count(logs.String(), tt.want); n != 1 {
+				t.Errorf("the held-flag line ran %d time(s) over two calls, want once; log:\n%s", n, logs.String())
+			}
+		})
+	}
+}
+
+// TestReconcilerCycleFlagHeldQuietCases covers the passes that say nothing
+// about a held flag: a free flag, a shadow pass and a pass with no due duty.
+func TestReconcilerCycleFlagHeldQuietCases(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		shadow bool
+		held   bool
+		obs    []reconcile.Observation
+	}{
+		{"a free flag starts a cycle", false, false, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}},
+		{"a held flag under a shadow reconciler says nothing", true, true, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}},
+		{"a held flag with no due duty says nothing", false, true, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOK}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, f, logs, _ := reconcilerStartDaemon(t, nil)
+			seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+			f.sizes = map[string]gcMeasure{"gastown": {mib, mib}, "hq": {mib, mib}}
+			if tt.shadow {
+				d.patrolConfig.Patrols.Reconciler = &config.ReconcilerConfig{Enabled: true}
+			}
+			if tt.held {
+				d.maintenanceGCRunning.Store(true)
+				d.maintenanceFlagHolder.Store(maintenanceGCHolder)
+			}
+			if got := d.reconcilerStartCycle(gcTestNow, tt.obs); got == tt.held {
+				t.Fatalf("reconcilerStartCycle() = %v, want %v", got, !tt.held)
+			}
+			if strings.Contains(logs.String(), "the maintenance flag is held by") {
+				t.Errorf("log names a held flag, want none:\n%s", logs.String())
+			}
+		})
+	}
+}
+
 // TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse covers a standby
 // start: under a town ESTOP an overdue backup and gc start one backup-only
 // cycle that archives and backs up each database and takes the town-state step,

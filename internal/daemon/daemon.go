@@ -124,6 +124,9 @@ type Daemon struct {
 	// once per distinct key set on every tick (gt-o5qf65).
 	deprecatedMaintenanceLog logLatch
 
+	// flagHeldLog logs a held maintenance flag's refusal (gt-y93ft9).
+	flagHeldLog logLatch
+
 	// townStateNightlyStep, when a test sets it, replaces the night's export so
 	// the wiring tests count the step's calls; production leaves it nil and the
 	// step runs maintenanceTownStateBackup (gt-i3880l).
