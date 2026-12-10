@@ -18,13 +18,21 @@ type Proposal struct {
 	// TooFew is true when the class has fewer than ProposeMinFindings findings
 	// in the window. A too-few entry carries no Coverage, so it reads as no draft.
 	TooFew bool
+	// NoSeatAction copies the class's flag: like a too-few entry, no Coverage.
+	NoSeatAction bool
 	// Coverage names the class's rule coverage: covered by a rule the directive
-	// carries, or a gap. It is empty when TooFew.
+	// carries, or a gap. It is empty when TooFew or NoSeatAction.
 	Coverage string
 	Current  ClassCounts
 	Prior    ClassCounts
 	// Examples are the class's example bead ids, as ExampleBeads holds them.
 	Examples []string
+}
+
+// Drafts reports whether a draft is filed or printed for p. The daemon and
+// `gt land om-lessons --propose` do so only when it is true.
+func (p Proposal) Drafts() bool {
+	return !p.TooFew && !p.NoSeatAction
 }
 
 // Proposals returns one Proposal per class of the report, in the report's
@@ -41,9 +49,10 @@ func Proposals(report Report, rules map[string]bool) []Proposal {
 			Prior:    c.Prior,
 			Examples: c.ExampleBeads,
 		}
+		p.NoSeatAction = c.NoSeatAction
 		if c.Current.Findings < ProposeMinFindings {
 			p.TooFew = true
-		} else {
+		} else if !c.NoSeatAction {
 			p.Coverage = coverage(c, rules)
 		}
 		out = append(out, p)
@@ -58,8 +67,8 @@ func Proposals(report Report, rules map[string]bool) []Proposal {
 //
 // The daemon files this text in its weekly bead and `gt land om-lessons
 // --propose` prints it, so the two read the same. Callers print the heading
-// that names the class themselves; a too-few proposal has no draft and is
-// left out before this is called.
+// that names the class themselves; a proposal whose Drafts is false has no
+// draft and is left out before this is called.
 func ProposalDraft(p Proposal, directivesDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Coverage: %s\n", p.Coverage)
@@ -85,8 +94,7 @@ func ProposalDraft(p Proposal, directivesDir string) string {
 // It carries no shaped section, so the shape lint refuses the filed bead and
 // no dispatcher slings the overseer's directive edit to a seat (gt-dw2vj2).
 // ProposalDraft stays the shaped text `gt land om-lessons --propose` prints on
-// purpose. A too-few proposal is left out before this is called, as with
-// ProposalDraft.
+// purpose. A proposal whose Drafts is false is left out, as with ProposalDraft.
 func ProposalNote(p Proposal, window, directivesDir string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "The om lessons pass read the window %s.\n", window)

@@ -42,6 +42,8 @@ type Class struct {
 	// Rule is the number the class's rule carries in the directive's "What om
 	// rejects" list, or 0 when no numbered rule covers it.
 	Rule int `json:"rule,omitempty"`
+	// NoSeatAction marks a class no seat can act on: its Proposal drafts nothing.
+	NoSeatAction bool `json:"-"`
 	// Title and Claim are the lowercase substrings a finding is matched by,
 	// against its title and its claim: one hit in either is a match.
 	Title []string `json:"-"`
@@ -115,7 +117,7 @@ var classes = []Class{
 		Claim: []string{"no output", "not shown", "without showing", "did not show", "unfalsifiable"},
 	},
 	{
-		ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", Rule: 0,
+		ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", Rule: 0, NoSeatAction: true,
 		Title: []string{"gate not run", "gate not executed", "gate commands not executed", "test not run here", "test-first order", "integration-tagged tests not checked"},
 		Claim: []string{"not run during this review", "not executed during this review", "not re-run here"},
 	},
@@ -207,6 +209,8 @@ type ClassRow struct {
 	Rule    int         `json:"rule,omitempty"`
 	Current ClassCounts `json:"current"`
 	Prior   ClassCounts `json:"prior"`
+	// NoSeatAction copies the class's flag: Proposals drafts nothing for it.
+	NoSeatAction bool `json:"-"`
 	// ExampleBeads are the first ExampleBeadLimit bead ids, in sorted order, of
 	// the current window's findings in the class. They are the first ids, not a
 	// sample, so a rerun over the same log names the same beads.
@@ -259,7 +263,7 @@ func Cluster(records []land.ReviewRecord, sp Span) Report {
 	}
 	for _, c := range classes {
 		rep.Classes = append(rep.Classes, ClassRow{
-			ID: c.ID, Name: c.Name, Rule: c.Rule,
+			ID: c.ID, Name: c.Name, Rule: c.Rule, NoSeatAction: c.NoSeatAction,
 			Current: cur.counts(c.ID), Prior: pri.counts(c.ID),
 			ExampleBeads: cur.examples(c.ID),
 		})
