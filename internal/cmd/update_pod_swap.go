@@ -40,8 +40,11 @@ func isDNSLabel(name string) bool {
 // Deployment exists and moves it only when it does and the pair names its image.
 // It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
-// container daemon. It also moves the registry prune CronJob, when the cluster
-// has one, after the daemon's rollout and the dashboard's step, with no wait.
+// container daemon. Before the first real patch it issues each patch once with
+// --dry-run=server, in the order the real patches run, so a patch the cluster
+// refuses fails the swap with nothing moved. It also moves the registry prune
+// CronJob, when the cluster has one, after the daemon's rollout and the
+// dashboard's step, with no wait.
 // RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
@@ -185,8 +188,12 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 // names its image, waits for that rollout, then patches the daemon's Deployment
 // and the dashboard's when the cluster has one, and waits for each of those. All
 // the bodies are encoded, and the cluster is asked which Deployments and registry
-// prune CronJob exist, before any patch runs, and a failed step stops the swap at
-// that step. The drain wait comes before the first patch, so a restore cannot
+// prune CronJob exist, before any patch runs. Each patch is then issued once with
+// --dry-run=server, in the order the real patches run, so a patch the cluster
+// refuses fails the swap before the first real patch. A failure before the first
+// real patch, the drain wait and the existence reads included, is returned as
+// update.SwapNotStartedError; a failed step stops the swap at that step. The drain
+// wait comes before the first patch, so a restore cannot
 // patch the draining pod's own ReplicaSet up beside it. After the daemon's
 // rollout and the dashboard's step, a CronJob the cluster has is patched to the
 // pair and not waited on; when the cluster has none Apply prints
@@ -195,38 +202,59 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 // Deployments and CronJob exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err := s.validate(pair); err != nil {
-		return err
+		return update.SwapNotStartedError{Err: err}
 	}
 	daemonPatch, err := s.daemonPatch(pair)
 	if err != nil {
-		return fmt.Errorf("encoding the daemon's pod patch: %w", err)
+		return update.SwapNotStartedError{Err: fmt.Errorf("encoding the daemon's pod patch: %w", err)}
 	}
 	dashboardPatch, err := s.dashboardPatch(pair)
 	if err != nil {
-		return fmt.Errorf("encoding the dashboard's pod patch: %w", err)
+		return update.SwapNotStartedError{Err: fmt.Errorf("encoding the dashboard's pod patch: %w", err)}
 	}
 	gatewayPatch := ""
 	if pair.Bd != "" {
 		if gatewayPatch, err = s.gatewayPatch(pair); err != nil {
-			return fmt.Errorf("encoding the bd gateway's pod patch: %w", err)
+			return update.SwapNotStartedError{Err: fmt.Errorf("encoding the bd gateway's pod patch: %w", err)}
 		}
 	}
 	if err := s.waitDaemonDrain(ctx); err != nil {
-		return err
+		return update.SwapNotStartedError{Err: err}
 	}
 	present, err := s.dashboardPresent(ctx)
 	if err != nil {
-		return err
+		return update.SwapNotStartedError{Err: err}
 	}
 	gatewayPresent, err := s.gatewayPresent(ctx)
 	if err != nil {
-		return err
+		return update.SwapNotStartedError{Err: err}
 	}
 	move, err := s.pruneCronJob(ctx, pair)
 	if err != nil {
-		return err
+		return update.SwapNotStartedError{Err: err}
 	}
 	movesGateway := gatewayPresent && pair.Bd != ""
+	daemon, dashboard := s.deployment(), k8sdaemon.DashboardName
+	// Every patch is proved against the cluster server-side, in the order the real
+	// patches run, before the first real patch changes anything. A server dry run
+	// authorizes the verb as the real patch does, so a Role without it refuses here
+	// and the swap has moved nothing.
+	var writes []swapPatch
+	if movesGateway {
+		writes = append(writes, swapPatch{"the bd gateway's patch", "deployment/" + k8sdaemon.BdGatewayName, gatewayPatch})
+	}
+	writes = append(writes, swapPatch{"the daemon's patch", "deployment/" + daemon, daemonPatch})
+	if present {
+		writes = append(writes, swapPatch{"the dashboard's patch", "deployment/" + dashboard, dashboardPatch})
+	}
+	if move.present {
+		writes = append(writes, swapPatch{"the registry prune CronJob's patch", "cronjob/" + registryPruneCronJob, move.patch})
+	}
+	for _, write := range writes {
+		if err := s.dryRunPatch(ctx, write); err != nil {
+			return update.SwapNotStartedError{Err: err}
+		}
+	}
 	if movesGateway {
 		// The gateway is new before the daemon that needs it: the daemon's patch
 		// waits on this rollout, whose completion requires the bdgw ready probe.
@@ -238,7 +266,6 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 			return update.GatewayStepError{Err: err}
 		}
 	}
-	daemon, dashboard := s.deployment(), k8sdaemon.DashboardName
 	timeout := "--timeout=" + s.RolloutTimeout.String()
 	if err := s.kubectl(ctx, "the daemon's patch", "patch", "deployment/"+daemon, "--type=strategic", "-p", daemonPatch); err != nil {
 		return err
@@ -265,6 +292,19 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	}
 	fmt.Fprintln(s.out(), registryPruneAbsentLine)
 	return nil
+}
+
+// swapPatch is one patch the swap will make: the step that names it, the resource
+// it patches and the encoded body.
+type swapPatch struct{ step, resource, body string }
+
+// dryRunPatch issues p with --dry-run=server, the real patch's argv plus the flag,
+// so the cluster authorizes the verb without changing anything and starts no
+// rollout. The step names the failure with the server dry run suffix; the
+// command's output is never in the error. The flag sits among the argv's flags so
+// the patch body stays the last argument, as the real patch's is.
+func (s podDaemonSwap) dryRunPatch(ctx context.Context, p swapPatch) error {
+	return s.kubectl(ctx, p.step+" (server dry run)", "patch", "--dry-run=server", p.resource, "--type=strategic", "-p", p.body)
 }
 
 // waitDaemonDrain keeps every patch of this run back while a daemon pod is still

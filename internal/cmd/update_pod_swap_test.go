@@ -88,6 +88,16 @@ type podSwapFake struct {
 	cronJobPatchExit int
 	cronJobPatchErr  error
 
+	// A server dry run is recorded in dryRuns, apart from calls as the drain
+	// wait's lists are, so the older rows' indexes still read the real patches.
+	// dryRunDeployment scopes dryRunExit and dryRunErr to the dry run of that
+	// Deployment; unset fails the first dry run. A dry run never matches verb, so
+	// a real patch's failure is still the real patch's.
+	dryRuns          []podSwapCall
+	dryRunDeployment string
+	dryRunExit       int
+	dryRunErr        error
+
 	tracker         bool
 	trackerOut      string
 	trackerExit     int
@@ -115,6 +125,15 @@ type podSwapFake struct {
 const podSwapCronJobArgs = "prune\n--keep-digest\nsha256:old\n--dry-run=false\n"
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+	if containsArg(args, "patch") && containsArg(args, "--dry-run=server") {
+		f.dryRuns = append(f.dryRuns, podSwapCall{name: name, args: args})
+		if f.dryRunErr != nil || f.dryRunExit != 0 {
+			if f.dryRunDeployment == "" || containsArg(args, "deployment/"+f.dryRunDeployment) {
+				return podSwapOutput, f.dryRunExit, f.dryRunErr
+			}
+		}
+		return podSwapOutput, 0, nil
+	}
 	if containsArg(args, "patch") {
 		f.steps = append(f.steps, "patch")
 	}
@@ -1509,6 +1528,87 @@ func TestPodDaemonSwapFailureNamesTheStepNotTheOutput(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch holds the swap's
+// server dry runs: each patch the swap will make is issued once with
+// --dry-run=server, in the order the real patches run, before the first real
+// patch. A dry run that fails stops the swap as update.SwapNotStartedError
+// naming the step, so a patch the cluster refuses (a Role without the verb)
+// moves nothing.
+func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a refused dashboard dry run stops the swap before any real patch", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{dryRunDeployment: k8sdaemon.DashboardName, dryRunExit: 1}
+		err := podSwapFor(fake).Apply(context.Background(), podSwapPair)
+		var notStarted update.SwapNotStartedError
+		if !errors.As(err, &notStarted) || !strings.Contains(err.Error(), "the dashboard's patch (server dry run)") || strings.Contains(err.Error(), podSwapOutput) {
+			t.Fatalf("Apply error = %v, want a SwapNotStartedError naming the dashboard's server dry run, without output", err)
+		}
+		if len(fake.dryRuns) != 2 || slices.ContainsFunc(fake.dryRuns, func(c podSwapCall) bool { return !containsArg(c.args, "--dry-run=server") }) {
+			t.Errorf("dry runs = %+v, want the daemon's and the refused dashboard's, each with --dry-run=server", fake.dryRuns)
+		}
+		if slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") }) {
+			t.Errorf("real calls = %+v, want no patch without --dry-run=server before every dry run passes", fake.calls)
+		}
+	})
+
+	t.Run("every dry run passes, then the real patches and waits run as before", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{}
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if len(fake.calls) != 9 || len(fake.dryRuns) != 3 {
+			t.Fatalf("calls = %+v, dry runs = %+v, want the nine calls a swap made before and one dry run per patch", fake.calls, fake.dryRuns)
+		}
+		for i, at := range []int{4, 5, 8} {
+			real := fake.calls[at].args
+			atPatch := slices.Index(real, "patch")
+			if atPatch < 0 {
+				t.Fatalf("call %d = %q is not a patch", at, real)
+			}
+			if want := slices.Insert(slices.Clone(real), atPatch+1, "--dry-run=server"); !slices.Equal(fake.dryRuns[i].args, want) {
+				t.Errorf("dry run %d = %q, want the real patch's argv %q plus --dry-run=server", i, fake.dryRuns[i].args, want)
+			}
+		}
+		for i, want := range [][]string{
+			{"patch", "deployment/" + k8sdaemon.Name},
+			{"patch", "deployment/" + k8sdaemon.DashboardName},
+			{"rollout", "status", "deployment/" + k8sdaemon.Name},
+			{"rollout", "status", "deployment/" + k8sdaemon.DashboardName},
+			{"patch", "cronjob/" + registryPruneCronJob},
+		} {
+			for _, arg := range want {
+				if !containsArg(fake.calls[4+i].args, arg) {
+					t.Errorf("call %d = %q, want the old order's %q", 4+i, fake.calls[4+i].args, want)
+				}
+			}
+		}
+	})
+
+	t.Run("an absent gateway, dashboard and CronJob leave only the daemon's patch dry-run", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{absent: true, cronJobAbsent: true}
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if len(fake.dryRuns) != 1 || !containsArg(fake.dryRuns[0].args, "deployment/"+k8sdaemon.Name) || !containsArg(fake.dryRuns[0].args, "--dry-run=server") {
+			t.Errorf("dry runs = %+v, want only the daemon's patch with --dry-run=server", fake.dryRuns)
+		}
+	})
+
+	t.Run("a dry run the runner cannot start is a swap not started without output", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{dryRunErr: errors.New("kubectl not found")}
+		err := podSwapFor(fake).Apply(context.Background(), podSwapPair)
+		var notStarted update.SwapNotStartedError
+		if !errors.As(err, &notStarted) || !strings.Contains(err.Error(), "running kubectl for the daemon's patch (server dry run)") || strings.Contains(err.Error(), podSwapOutput) {
+			t.Fatalf("Apply error = %v, want a SwapNotStartedError naming the daemon's server dry run, without output", err)
+		}
+	})
 }
 
 // TestPodDaemonSwapInClusterOmitsContext: an InCluster swap runs the patch and
