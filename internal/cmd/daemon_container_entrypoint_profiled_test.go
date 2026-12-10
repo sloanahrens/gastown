@@ -30,13 +30,19 @@ func entryProfiledConfig(t *testing.T) *config.DaemonPatrolConfig {
 // A rehearsal refuses before any command runs unless its settings show nothing
 // can run: each patrol still on and a supervisor are named, along with
 // "nothing was started" and the profile command. A profiled town starts as it
-// does today, and with the flag unset the settings are never read.
+// does today, and with the flag unset the settings are never read. A profiled
+// rehearsal starts the daemon with the bd handshake skipped (TestEntrySkipExecs).
 func TestEntryProfiledRefuses(t *testing.T) {
 	t.Parallel()
 	start := [][]string{
 		{"git", "config", "--global", "user.name", "daemon"},
 		{"git", "config", "--global", "user.email", "daemon@example.invalid"},
 		{entrypointBin, "daemon", "run"},
+	}
+	skipStart := [][]string{
+		{"git", "config", "--global", "user.name", "daemon"},
+		{"git", "config", "--global", "user.email", "daemon@example.invalid"},
+		{entrypointBin, "daemon", "run", "--" + skipBDHandshakeFlag},
 	}
 	oneOn := func(t *testing.T) *config.DaemonPatrolConfig {
 		cfg := entryProfiledConfig(t)
@@ -119,8 +125,12 @@ func TestEntryProfiledRefuses(t *testing.T) {
 			e.rehearsal = tc.rehearsal
 			err := runContainerEntrypoint(e)
 			if tc.wantOn == nil && tc.wantErr == nil {
-				if err != nil || !reflect.DeepEqual(r.calls, start) {
-					t.Fatalf("rehearsal=%v: err %v, commands %v; want the start %v", tc.rehearsal, err, r.calls, start)
+				want := start
+				if tc.rehearsal {
+					want = skipStart
+				}
+				if err != nil || !reflect.DeepEqual(r.calls, want) {
+					t.Fatalf("rehearsal=%v: err %v, commands %v; want the start %v", tc.rehearsal, err, r.calls, want)
 				}
 				return
 			}
