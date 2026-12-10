@@ -1575,17 +1575,17 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 			t.Fatalf("Apply: %v", err)
 		}
 		want := []string{
-			"the daemon's patch (server dry run)",
-			"the dashboard's patch (server dry run)",
-			"the trackerd's patch (server dry run)",
-			"the registry prune CronJob's patch (server dry run)",
+			"deployment/" + k8sdaemon.Name,
+			"deployment/" + k8sdaemon.DashboardName,
+			"deployment/" + k8sdaemon.TrackerName,
+			"cronjob/" + registryPruneCronJob,
 		}
 		if len(fake.dryRuns) != len(want) {
 			t.Fatalf("dry runs = %+v, want one per real patch, the trackerd's included", fake.dryRuns)
 		}
-		for i, step := range want {
-			if fake.dryRuns[i].name != step || !containsArg(fake.dryRuns[i].args, "--dry-run=server") {
-				t.Errorf("dry run %d = %+v, want %q with --dry-run=server", i, fake.dryRuns[i], step)
+		for i, resource := range want {
+			if !containsArg(fake.dryRuns[i].args, "patch") || !containsArg(fake.dryRuns[i].args, resource) || !containsArg(fake.dryRuns[i].args, "--dry-run=server") {
+				t.Errorf("dry run %d = %+v, want a patch of %q with --dry-run=server", i, fake.dryRuns[i], resource)
 			}
 		}
 		dashboard := indexOfPodSwapCall(fake.calls, "patch", "deployment/"+k8sdaemon.DashboardName)
