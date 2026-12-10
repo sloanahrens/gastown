@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/forgejo"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // PostLandStatusPollInterval is the least time between two reads of one
@@ -920,16 +921,31 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 	case PostLandStatusRed:
 		p.logf("RED at %s (%s): status %q is %s: %s", short(pl.Commit), pl.by(), name, res.State, res.Description)
 		p.commentRed(pl, name, res)
+		result := statusRedResult(res, "no post_land_command is configured to rerun the check, and a red status names no failing unit")
+		if p.FailureLog != nil {
+			log, err := p.FailureLog(ctx, pl)
+			if err != nil {
+				result.Tail += "\n" + err.Error()
+				p.logf("reading the failed job's log for %s (%s): %v", short(pl.Commit), pl.by(), err)
+			} else {
+				result.Packages = land.PackagesFromLog(log)
+				if excerpt := land.FailureExcerptFromLog(log, 40); excerpt != "" {
+					result.Tail = excerpt
+				}
+			}
+		}
 		if p.OnRed != nil {
-			p.OnRed(ctx, name, pl, statusRedResult(res, "no post_land_command is configured to rerun the check, and a red status names no failing unit"))
+			p.OnRed(ctx, name, pl, result)
 		}
 	}
 }
 
 // statusRedResult is the PostLandResult for a red status that no rerun
-// confirmed. It names no package, and it carries the reason no revert follows:
-// a red status alone never reverts, since CI can fail on a commit that is
-// innocent (a docs-only landing, a runner restart or eviction).
+// confirmed. It carries the status's description and the reason no revert
+// follows: a red status alone never reverts, since CI can fail on a commit
+// that is innocent (a docs-only landing, a runner restart or eviction). The
+// caller adds the packages the failed job's log names when it can read them
+// (gt-9jgomf).
 func statusRedResult(res PostLandStatusResult, noRevert string) PostLandResult {
 	return PostLandResult{ExitCode: 1, Tail: res.Description, NoRevert: noRevert}
 }

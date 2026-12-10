@@ -41,9 +41,10 @@ type PostLandResult struct {
 	LogPath string
 	Err     error
 	// NoRevert, when set, says why this red verdict must not build a revert
-	// whatever the diff shows: status mode's red carries no failing unit, and
-	// a red status alone never reverts (gt-gg9hv.7.1). RedMain files or
-	// comments the red-main bead as always and states the reason in its line.
+	// whatever the diff shows: a red status has no command to rerun it and
+	// never reverts on its own (gt-gg9hv.7.1). It may name failing packages
+	// read from the job log (gt-9jgomf). RedMain files or comments the
+	// red-main bead as always and states the reason in its line.
 	NoRevert string
 }
 
@@ -100,6 +101,10 @@ type PostLandRunner struct {
 	// mode. It is read at most once per PostLandStatusPollInterval per pending
 	// commit.
 	Status func(ctx context.Context, pl PostLand) (*forgejo.CombinedStatus, error)
+	// FailureLog reads the failed job's log behind a red status, so the status
+	// names its failing packages; nil leaves the status's description as the
+	// whole result, exactly as before.
+	FailureLog func(ctx context.Context, pl PostLand) (string, error)
 	// RunEnded reports whether the run behind a pending commit's check ended
 	// without a verdict; nil disables the check, and an error is not an end.
 	RunEnded func(ctx context.Context, pl PostLand) (RunEnd, error)
