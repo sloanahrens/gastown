@@ -66,6 +66,45 @@ func TestBoxCheckRefusesDockerKubectlColima(t *testing.T) {
 	}
 }
 
+// A hyphen-joined identifier built on a tool's name is a program the box may
+// name, not the tool to run; a bare word, a path segment and a command stay
+// refused (gt-5422eb).
+func TestBoxCheckToolNameIdentifiers(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		item   string
+		phrase string // the refusing phrase; empty means the box passes
+	}{
+		{"program named after docker", "the program /usr/local/bin/gt-docker is installed root-owned", ""},
+		{"program named after colima", "gt-colima daemon is renamed", ""},
+		{"docker-compose is named", "docker-compose is not required", ""},
+		{"docker as a bare word", "docker ps shows the pool", "docker"},
+		{"kubectl as an absolute path", "the CLI at /usr/bin/kubectl runs", "kubectl"},
+		{"kubectl as a relative path", "./bin/kubectl prints the pods", "kubectl"},
+		{"docker in a path", "docker/docker is unpacked", "docker"},
+		{"colima as a bare word", "colima start runs the virtual machine", "colima"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := lintAcceptance("- [ ] " + tc.item)
+			if tc.phrase == "" {
+				if !v.Clean() {
+					t.Fatalf("hyphen-joined identifier refused: %s", v.Line("gt-good"))
+				}
+				return
+			}
+			if v.Route != RouteRefuse || v.Field != acceptanceBoxField {
+				t.Fatalf("Lint = %+v, want a refusal on %s", v, acceptanceBoxField)
+			}
+			if !strings.Contains(v.Reason, `"`+tc.phrase+`"`) {
+				t.Errorf("reason %q does not name the phrase %q", v.Reason, tc.phrase)
+			}
+		})
+	}
+}
+
 // An item naming a Go test with a narrow -run filter is a check the polecat
 // runs itself, so it passes (gt-hgt9j.3).
 func TestBoxCheckPassesNamedTests(t *testing.T) {

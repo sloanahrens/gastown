@@ -47,6 +47,15 @@ func makeTargetRe(target string) *regexp.Regexp {
 	return regexp.MustCompile(`(?i)\bmake\s+` + regexp.QuoteMeta(target) + makeTargetEnd)
 }
 
+// toolNameRe matches a tool's name case-insensitively as its own word: not
+// directly preceded or followed by a letter, a digit or a hyphen. A hyphen is
+// in the excluded set too, so a hyphen-joined identifier built on the name,
+// such as gt-docker, is a program a box may name, not the tool to run
+// (gt-5422eb).
+func toolNameRe(name string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(?:^|[^A-Za-z0-9-])` + regexp.QuoteMeta(name) + `(?:$|[^A-Za-z0-9-])`)
+}
+
 // makeCommandMatch reports whether subject runs the target: one occurrence of
 // re that the text before it does not negate.
 func makeCommandMatch(re *regexp.Regexp, subject string) bool {
@@ -70,11 +79,12 @@ var acceptanceBoxPhrases = []boxPhrase{
 	{text: "make gate", re: makeTargetRe("gate"), command: true, hint: makeTargetHint},
 	{text: "make lint", re: makeTargetRe("lint"), command: true, hint: makeTargetHint},
 	{text: "make test", re: makeTargetRe("test"), command: true, hint: makeTargetHint},
-	// The boundary keeps a repository file named for the tool out: a
-	// dockerfile is a file to change, not a container to run.
-	{text: "docker", re: regexp.MustCompile(`(?i)\bdocker\b`)},
-	{text: "kubectl"},
-	{text: "colima"},
+	// Each tool name is matched as its own word, so a repository file named
+	// for the tool (a dockerfile) and a hyphen-joined identifier built on the
+	// name (gt-docker) are not the tool to run (gt-5422eb).
+	{text: "docker", re: toolNameRe("docker")},
+	{text: "kubectl", re: toolNameRe("kubectl")},
+	{text: "colima", re: toolNameRe("colima")},
 	{text: "live town"},
 	{text: "the live"},
 	{
