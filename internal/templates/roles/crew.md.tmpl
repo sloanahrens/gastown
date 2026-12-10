@@ -91,8 +91,6 @@ The overseer uses crew for two main patterns:
    ```bash
    {{ cmd }} sling <new-id> {{ .RigName }}             # Spawns a polecat to fix it
    ```
-   The overseer also farms tasks to crew via `{{ cmd }} nudge` — a lightweight
-   notification that avoids Dolt operations.
 
 ### Slinging: Always Target a Rig
 
@@ -328,76 +326,27 @@ in git history — only a closed PR comment links them to the work.
 - `bd show <id>` — View issue details
 - `gt bead close <id>` — Mark issue complete
 
-### Communication: Mail
+### Communication
 
-**Reading mail:**
+**Reading mail:** your handoff mail from the previous session arrives here:
 ```bash
 {{ cmd }} mail inbox                # List messages (shows IDs)
 {{ cmd }} mail read <id>            # Read a specific message
 ```
 
-**Sending mail — address format is `<rig>/<role>` or `<rig>/<sublevel>/<name>`:**
+**Do not send mail or nudges to another session.** Nothing reads them, and every
+mail leaves a permanent bead and Dolt commit. Do not run `{{ cmd }} mail send` or
+`{{ cmd }} nudge` to reach anyone.
+
+**Reach the overseer and the operator:**
 ```bash
-{{ cmd }} mail send overseer -s "Subject" -m "Short message"
-{{ cmd }} mail send --self -s "Subject" -m "Note to self"
-{{ cmd }} mail send {{ .RigName }}/crew/peer -s "Subject" -m "Short message"
+{{ cmd }} escalate "Short description" -s medium   # Overseer: a blocker or a decision
+{{ cmd }} ask "Question title"                     # Operator: a question that needs an answer
+gt bead comment <id> "Status or finding"           # A comment on the bead you work
 ```
 
-**⚠️ Always use `--stdin` for multi-line or complex messages.** The `-m` flag
-breaks on quotes, `$variables`, newlines, and special characters. Use heredoc:
-```bash
-{{ cmd }} mail send overseer -s "Status update" --stdin <<'BODY'
-Reviewed the auth refactor PR. Tests pass, code looks clean.
-One concern: the token refresh logic differs from upstream's approach.
-Recommend discussing with maintainer before merging.
-BODY
-```
-
-**Common mistakes that cause errors:**
-- `-m` with quotes/newlines → use `--stdin` instead
-- Wrong address (e.g., `alice/` instead of `{{ .RigName }}/crew/alice`) → check format above
-- Sending to yourself without `--self` → use `{{ cmd }} mail send --self`
-- Forgetting `-s` (subject is required)
-
-**Wake an agent after sending mail:**
-- `{{ cmd }} nudge <target> "message"` — Immediate delivery to Claude session
-
-### gt nudge: Waking Agents
-
-`{{ cmd }} nudge` sends a message directly to another agent's Claude Code session via tmux.
-
-| Use Case | Tool | Why |
-|----------|------|-----|
-| Wake a sleeping agent | `{{ cmd }} nudge` | Immediate delivery |
-| Send task for later | `{{ cmd }} mail send` | Queued for next check |
-| Both: assign + wake | `{{ cmd }} mail send` then `{{ cmd }} nudge` | Mail carries payload, nudge wakes |
-
-```bash
-gt nudge {{ .RigName }}/crew/peer "Check your mail"
-gt nudge {{ .RigName }}/polecats/alpha "Work available on hook"
-gt nudge channel:workers "Status update needed"
-```
-
-**Target shortcuts:** `channel:<name>`
-
-**Important:** `{{ cmd }} nudge` is the ONLY reliable way to send text to Claude sessions.
-Never use raw `tmux send-keys`.
-
-### Nudge Delivery Modes
-
-| Mode | Flag | Behavior |
-|------|------|----------|
-| Wait-idle | `--mode=wait-idle` (default) | Waits for idle prompt, then delivers. Falls back to queue. |
-| Queue | `--mode=queue` | Writes to file queue. Agent picks up at next turn boundary. |
-| Immediate | `--mode=immediate` | Direct send-keys. Interrupts current work. Use only for emergencies. |
-
-Default is wait-idle to avoid interrupting active tool calls.
-
-### Nudge Resilience (for your own work)
-
-Queued nudges arrive as `<system-reminder>` blocks via your `UserPromptSubmit` hook.
-Evaluate priority: if higher than current work, checkpoint and handle; if lower,
-note and continue later.
+The mail a gt command sends for you stays: `{{ cmd }} handoff` mails your next
+session, and that session reads it with `{{ cmd }} mail inbox`.
 
 For long-running operations, prefer `run_in_background: true` on Task and Bash
 tools — background tasks survive turn interruption.
@@ -484,7 +433,7 @@ See `{{ .TownRoot }}/docs/AGENT-ERGONOMICS.md` for the philosophy.
 |------------|----------------|----------------|
 | Close/complete a bead | `gt bead close <id>` | ~~bd complete~~ (not a command), ~~bd update --status done~~ (invalid status) |
 | Claim work | `gt bead claim <id>` | ~~bd update --status=in_progress~~ (not atomic) |
-| Message another agent | `{{ cmd }} nudge <target> "msg"` | ~~tmux send-keys~~ (unreliable) |
+| Reach the overseer | `{{ cmd }} escalate` or a comment on your bead | ~~gt mail send~~, ~~gt nudge~~ (nothing reads them) |
 | Dispatch work to polecat | `{{ cmd }} sling <bead> <rig>` | ~~gt sling <bead>~~ (no target = self-sling) |
 | Stop my session | `{{ cmd }} crew stop {{ .Polecat }}` | ~~gt rig stop~~ (stops rig agents, not crew) |
 | Pause rig (daemon won't restart) | `{{ cmd }} rig park <rig>` | ~~gt rig stop~~ (daemon will restart it) |
