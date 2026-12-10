@@ -77,9 +77,8 @@ spec:
             exec:
               command:
                 - gt
+                - daemon
                 - status
-                - --line
-                - --ready
             initialDelaySeconds: 30
             periodSeconds: 30
             timeoutSeconds: 10
