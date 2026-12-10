@@ -19,8 +19,8 @@ const (
 )
 
 var (
-	maintRequestFile = filepath.Join(maintTestDir, RequestFileName)
-	maintResultFile  = filepath.Join(maintTestDir, ResultFileName)
+	maintRequestFile = filepath.Join(maintTestDir, "maintenance-request")
+	maintResultFile  = filepath.Join(maintTestDir, "maintenance-result.json")
 )
 
 // fakeMaintFiles is an in-memory MaintFiles. It implements only that
@@ -142,12 +142,14 @@ func maintTestStart() time.Time {
 	return time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
 }
 
-func TestMaintenanceFileNames(t *testing.T) {
+// The archive names are the wire between the command and a daemon of another
+// version, so a rename is a protocol change rather than a local edit.
+func TestArchiveFileNames(t *testing.T) {
 	t.Parallel()
-	if RequestFileName != "maintenance-request" {
-		t.Errorf("RequestFileName = %q, want %q", RequestFileName, "maintenance-request")
+	if ArchiveRequestFileName != "archive-request" {
+		t.Errorf("ArchiveRequestFileName = %q, want %q", ArchiveRequestFileName, "archive-request")
 	}
-	if ResultFileName != "maintenance-result.json" {
-		t.Errorf("ResultFileName = %q, want %q", ResultFileName, "maintenance-result.json")
+	if ArchiveResultFileName != "archive-result.json" {
+		t.Errorf("ArchiveResultFileName = %q, want %q", ArchiveResultFileName, "archive-result.json")
 	}
 }
