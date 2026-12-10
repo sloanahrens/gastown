@@ -88,6 +88,12 @@ const trackerProbeBodyLimit = 64 << 10
 // else is a trackerd that answers but is not ready, and it is refused.
 const trackerReadyStatus = "ready"
 
+// skipBDHandshakeFlag is the flag that skips the bd handshake for a rehearsal pod.
+const skipBDHandshakeFlag = "skip-bd-handshake"
+
+// skipBDHandshakeLine is printed once when the gate skips the handshake.
+const skipBDHandshakeLine = "bd handshake SKIPPED: this process was started with --skip-bd-handshake (a rehearsal pod); the bd build and the store's schema level were not checked"
+
 // townStartGate is the startup gate for town-running commands and agent
 // session starts: the town config files must parse (checked on every call,
 // so a file broken while the daemon runs stops its next session start), then
@@ -102,9 +108,13 @@ type townStartGate struct {
 	config func(townRoot string) error
 	// handshake runs the startup handshake against townRoot's store.
 	handshake func(ctx context.Context, townRoot string) error
+	// skipHandshake skips handshake without recording a pass; out takes skipBDHandshakeLine once.
+	skipHandshake bool
+	out           io.Writer
 
-	mu     sync.Mutex
-	passed bool
+	mu      sync.Mutex
+	passed  bool
+	skipped bool
 }
 
 // processTownStartGate is the gate of this process: the cwd's town (or
@@ -113,6 +123,7 @@ var processTownStartGate = &townStartGate{
 	townRoot:  detectTownRootFromCwd,
 	config:    checkTownConfig,
 	handshake: runTownStartHandshake,
+	out:       os.Stderr,
 }
 
 // runTownStartHandshake runs the startup handshake for the store the town's
@@ -334,6 +345,13 @@ func (g *townStartGate) requireHandshake() error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.passed {
+		return nil
+	}
+	if g.skipHandshake {
+		if !g.skipped && g.out != nil {
+			fmt.Fprintln(g.out, skipBDHandshakeLine)
+		}
+		g.skipped = true
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), bdHandshakeTimeout)
