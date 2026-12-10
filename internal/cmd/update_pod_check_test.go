@@ -722,8 +722,12 @@ func TestUpdatePodDigestInstallRestoresPreviousWhenPodRunsAnotherImage(t *testin
 		t.Errorf("reason = %q, want the failed check and the restore named", res.Reason)
 	}
 	// Each Deployment is patched to the new pair, then restored to the previous one.
+	// The swap's server dry runs are the dry-run rows' concern, not the real moves.
 	var daemonPatches, dashboardPatches [][]string
 	for _, p := range kube.patches() {
+		if containsArg(p, "--dry-run=server") {
+			continue
+		}
 		switch {
 		case slices.Contains(p, "deployment/"+k8sdaemon.Name):
 			daemonPatches = append(daemonPatches, p)
