@@ -210,35 +210,6 @@ func TestStandbyTierSweepLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	}
 }
 
-// The scheduled maintenance site logs its standby once when it appears and
-// once when it lifts, over a Ring that wanes and is then renewed. Each tick
-// carries a request, so each reaches the site; a town with no databases to back
-// up leaves the window unconsumed.
-func TestStandbyMaintenanceLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
-	t.Parallel()
-	d, logs := gcTestDaemon(t)
-	withGCFakes(t, d)
-	d.patrolConfig = gcModeConfig()
-	d.maint.now = func() time.Time { return gcTestNow }
-	withStandbyRingKey(t, d)
-
-	ringtest.Waned(t, d.config.TownRoot, standbyKey, gcTestNow)
-	for i := 0; i < 3; i++ {
-		standbyRequestTick(t, d)
-	}
-	if n := strings.Count(logs.String(), "scheduled_maintenance: standing by"); n != 1 {
-		t.Errorf("waned Ring logged %d times over 3 ticks, want once; log: %s", n, logs.String())
-	}
-
-	ringtest.Valid(t, d.config.TownRoot, standbyKey, gcTestNow)
-	for i := 0; i < 3; i++ {
-		standbyRequestTick(t, d)
-	}
-	if n := strings.Count(logs.String(), "scheduled_maintenance: standby lifted"); n != 1 {
-		t.Errorf("standby lift logged %d times over 3 ticks, want once; log: %s", n, logs.String())
-	}
-}
-
 // tierCycleStarts makes d's cycle record that it started: the first seam a
 // cycle reads origin/main through (on both the due and the early path) counts
 // the call, and the worktree seam is stubbed so no real checkout is taken.

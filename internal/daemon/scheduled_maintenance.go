@@ -30,9 +30,8 @@ import (
 // The tick otherwise serves the catch-up checks and the requests that start no
 // cycle: the stale-gc check (maintenance_gc_stale.go), the daily squash check
 // (maintenance_squash.go), an archive-now request
-// (scheduled_maintenance_archive_request.go), the retired-request answer
-// (maintenance_request.go) and the standby block, which defers the request and
-// takes the night's backup.
+// (scheduled_maintenance_archive_request.go) and the retired-request answer
+// (maintenance_request.go).
 
 const (
 	// defaultMaintenanceCheckInterval is how often the daemon runs the
@@ -142,12 +141,10 @@ func (d *Daemon) runScheduledMaintenance() {
 
 	now := d.maintenance().now()
 
-	// The external-server answer is read once per tick, here, and the branches
-	// below take this one answer, so the stale-gc check and the standby backup
-	// agree about where the Dolt server is.
+	// The external-server answer is read once per tick, here, and the stale-gc
+	// check's database list takes this one answer, so an external server is
+	// listed once per tick.
 	external, _ := d.maintenance().gcExternal(d)
-	// The stale-gc check takes the tick's database list from this one reading,
-	// so an external server is listed once per tick.
 	list := sync.OnceValues(func() ([]string, error) { return d.backupDatabases(external) })
 
 	// The stale-gc check rides every tick: the failure it exists for is a gc
@@ -192,19 +189,6 @@ func (d *Daemon) runScheduledMaintenance() {
 		if at := time.Unix(0, finished); at.After(d.lastMaintenanceRun) {
 			d.lastMaintenanceRun = at
 		}
-	}
-
-	// A standby (the town ESTOP or a Waned Ring) starts no gc, but the
-	// night's backup still runs (startStandbyBackup). A request is answered
-	// deferred at once instead of being left to the job's timeout.
-	reason := d.standbyReason(now)
-	d.logStandby(&d.standbyMaintenance, "scheduled_maintenance", reason)
-	if reason != "" {
-		if requested {
-			d.deferRequest(request, reason)
-		}
-		d.startStandbyBackup(external)
-		return
 	}
 
 	// A maintenance request runs no cycle at any hour: the reconciler starts

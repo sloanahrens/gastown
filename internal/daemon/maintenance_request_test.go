@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -75,19 +74,6 @@ func requestTickAndCycle(t *testing.T, d *Daemon) {
 	if cycle != nil {
 		cycle()
 	}
-}
-
-// requestTickSeq assigns a fresh run id to the request each test files.
-var requestTickSeq atomic.Int64
-
-// standbyRequestTick runs one scheduled_maintenance tick with a fresh request
-// file. The cycle itself is tested through dueCycleTick; the standby tests use
-// this to drive the tick that answers the request.
-func standbyRequestTick(t *testing.T, d *Daemon) {
-	t.Helper()
-	now := d.maintenance().now()
-	writeRequestFile(t, d, fmt.Sprintf("run-test-%d", requestTickSeq.Add(1)), now)
-	d.runScheduledMaintenance()
 }
 
 // dueCycleTick runs the production tick and then starts the maintenance cycle
