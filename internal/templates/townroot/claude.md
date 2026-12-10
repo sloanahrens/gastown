@@ -69,7 +69,7 @@ production server and degrade performance. This is a recurring problem.
 
 ### Communication hygiene
 
-Do not `{{cmd}} mail` or `{{cmd}} nudge` another session: nothing reads them, and
+Do not `{{cmd}} mail send` or `{{cmd}} nudge` another session: nothing reads them, and
 every `{{cmd}} mail send` leaves a permanent bead and Dolt commit. Reach the operator
 and overseer with `{{cmd}} escalate`, `{{cmd}} ask` (a question for the operator) or a
 comment on the bead you are working.
