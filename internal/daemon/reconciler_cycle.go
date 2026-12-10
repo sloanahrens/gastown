@@ -11,24 +11,50 @@ import (
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
-// reconcilerCycleWanted answers which due duties a maintenance cycle may start
-// for now: reconcilerDueDuties' names, and nothing while the patrol is
-// shadow, while the town stands by (the ESTOP, a Waned Ring, the boot gate), or
-// while a maintenance gc already runs. The town_state duty is judged with
-// townStateNightlyRoot's error, so a duty whose root cannot be read is left
-// out. It starts nothing (gt-y9xml3).
-func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
+// reconcilerPlan is a maintenance cycle decision: the duties the cycle may
+// start for, whether a standby makes it backup-only, and the standby reason
+// that made it so.
+type reconcilerPlan struct {
+	Duties     []string
+	BackupOnly bool
+	Standby    string
+}
+
+// reconcilerCyclePlan returns a maintenance cycle's decision for now: the due
+// duties a cycle may start for, whether a standby makes it backup-only, and the
+// standby reason. The guards run in order: a shadow patrol names nothing; a
+// running maintenance gc names nothing; a standby names nothing under the boot
+// gate (infrastructure not answering) and is backup-only — the backup-class
+// duties, never a gc — under a town ESTOP or a Waned Ring; otherwise the
+// town_state duty is judged with townStateNightlyRoot's error, so a duty whose
+// root cannot be read is left out. It starts nothing (gt-y9xml3, gt-vejzoo).
+func (d *Daemon) reconcilerCyclePlan(now time.Time, obs []reconcile.Observation) reconcilerPlan {
 	if d.reconcilerShadow() {
-		return nil
-	}
-	if d.standbyReason(now) != "" {
-		return nil
+		return reconcilerPlan{}
 	}
 	if d.maintenanceGCRunning.Load() {
-		return nil
+		return reconcilerPlan{}
 	}
-	_, err := d.townStateNightlyRoot()
-	return reconcilerDueDuties(obs, err)
+	reason, bootGate := d.standbyState(now)
+	if bootGate {
+		return reconcilerPlan{}
+	}
+	_, rootErr := d.townStateNightlyRoot()
+	plan := reconcilerPlan{BackupOnly: reason != "", Standby: reason}
+	for _, duty := range reconcilerDueDuties(obs, rootErr) {
+		if plan.BackupOnly && isGCDuty(duty) {
+			continue
+		}
+		plan.Duties = append(plan.Duties, duty)
+	}
+	return plan
+}
+
+// reconcilerCycleWanted answers which due duties a maintenance cycle may start
+// for now: reconcilerCyclePlan's duties. See reconcilerCyclePlan for the guard
+// order. It starts nothing (gt-y9xml3, gt-vejzoo).
+func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
+	return d.reconcilerCyclePlan(now, obs).Duties
 }
 
 // reconcilerShadow reports whether the reconciler patrol only judges and logs:
@@ -141,8 +167,13 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		return false
 	}
 	d.holdDuties(duties)
-	d.dispatchMaintenanceGC(databases, localDataDir, false)
-	d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
+	backupReason := d.standbyReason(now)
+	d.dispatchMaintenanceGC(databases, localDataDir, backupReason != "")
+	if backupReason != "" {
+		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, standing by: %s): %s", backupReason, strings.Join(duties, ", "))
+	} else {
+		d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
+	}
 	return true
 }
 
