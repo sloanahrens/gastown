@@ -716,20 +716,20 @@ func TestReconcilerCycleReadFails(t *testing.T) {
 }
 
 // TestMaintenanceGCReconcilerCycleNamesItself pins that a cycle the reconciler
-// starts names itself in the maintenance flag's holder (gt-iukjfo): a gc tick
-// refused beside it names the cycle, the name clears when the cycle ends, and a
-// failed database list clears it before the flag is released.
+// starts names itself in the maintenance flag's holder (gt-iukjfo): the holder
+// is the cycle's name while it runs and clears when the cycle ends, and a failed
+// database list also clears it before the flag is released.
 func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
 	t.Parallel()
 	overdueBackup := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
 
 	t.Run("a reconciler cycle's hold names the cycle", func(t *testing.T) {
 		t.Parallel()
-		d, f, logs, _ := reconcilerStartDaemon(t, nil)
+		d, f, _, _ := reconcilerStartDaemon(t, nil)
 		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 		f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
 		// Capture the dispatched body so the flag stays held while the test
-		// refuses a tick beside it.
+		// observes the holder.
 		var cycle func()
 		d.maint.dispatch = func(fn func()) { cycle = fn }
 
@@ -739,12 +739,8 @@ func TestMaintenanceGCReconcilerCycleNamesItself(t *testing.T) {
 		if cycle == nil {
 			t.Fatal("reconcilerStartCycle dispatched no cycle")
 		}
-
-		logs.Reset()
-		d.startMaintenanceGC([]string{"hq"}, true)
-		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
-		if got := strings.TrimSpace(logs.String()); got != want {
-			t.Errorf("the refused tick logged %q, want %q", got, want)
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "gc cycle" {
+			t.Errorf("the holder = %q while the cycle runs, want %q", holder, "gc cycle")
 		}
 
 		cycle()

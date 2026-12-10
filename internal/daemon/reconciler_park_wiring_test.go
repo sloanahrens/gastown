@@ -57,15 +57,18 @@ func TestReconcilerParkWiringDeferred(t *testing.T) {
 	}
 }
 
-// TestReconcilerParkWiringWindowCycle: a failed cycle the window starts holds
-// nothing, so nothing is parked for it.
-func TestReconcilerParkWiringWindowCycle(t *testing.T) {
+// TestReconcilerParkWiringBackupNotHeldSoNotParked: a cycle that does not hold
+// the backup duty parks nothing for a backup failure (gt-d4ku52).
+func TestReconcilerParkWiringBackupNotHeldSoNotParked(t *testing.T) {
 	t.Parallel()
-	d, f, _ := parkWiringDaemon(t)
+	d, f, logs, _ := reconcilerStartDaemon(t, nil)
+	f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
+	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
 	f.backupErr = map[string]error{"hq": errors.New("the backup failed")}
 
-	d.startMaintenanceGC([]string{"hq"}, true)
-
+	if started := dueCycleStart(t, d); !started || len(f.backupCalls) != 1 || f.backupCalls[0] != "hq" {
+		t.Fatalf("started = %v, backup step ran for %v, want true and [hq]: %s", started, f.backupCalls, logs)
+	}
 	if got, err := DutyParked(d.config.TownRoot, config.ReconcilerDutyBackup); err != nil || got != nil {
 		t.Errorf("backup parked = %+v, %v; want running", got, err)
 	}
