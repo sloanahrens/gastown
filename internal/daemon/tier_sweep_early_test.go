@@ -3,6 +3,8 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +21,7 @@ type earlyCase struct {
 	lastSHA      string // the last cycle's tip
 	lastGreenSHA string
 	openTitles   []string
+	prefix       string // the rig's configured beads prefix; "" leaves the town unconfigured
 	mainSHA      string
 	sinceLastRun time.Duration
 	wantRun      bool
@@ -33,8 +36,21 @@ func setupEarly(t *testing.T, c earlyCase) (*Daemon, *tierSweepRunRecorder, *tie
 	rec.green()
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return c.mainSHA, nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
+	// A configured prefix is proved through the bead's id, so the fixture bead
+	// bears it; the unconfigured town's bead takes another rig's "dv-" id, which
+	// only the title test, not a lookup defaulting to "gt", can hold (gt-e7casd).
+	id := "dv-enz1"
+	if c.prefix != "" {
+		id = c.prefix + "-red"
+	}
 	for _, title := range c.openTitles {
-		bd.open = append(bd.open, &beads.Issue{ID: "gt-red", Title: title})
+		bd.open = append(bd.open, &beads.Issue{ID: id, Title: title})
+	}
+	if c.prefix != "" {
+		rigs := `{"rigs": {"gastown": {"beads": {"prefix": "` + c.prefix + `"}}}}`
+		if err := os.WriteFile(filepath.Join(d.config.TownRoot, "mayor", "rigs.json"), []byte(rigs), 0o644); err != nil {
+			t.Fatalf("write rigs.json: %v", err)
+		}
 	}
 	if err := savePatrolLastRun(d.config.TownRoot, "tier_sweep", now.Add(-20*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -74,6 +90,18 @@ func TestTriggerTierSweep_EarlyReRunAfterRedBeadsLand(t *testing.T) {
 		{
 			name: "green record keeps the interval", lastSHA: "green0", lastGreenSHA: "green0",
 			mainSHA: "new2", sinceLastRun: 15 * time.Minute, wantRun: false,
+		},
+		{
+			// The configured "dv" prefix decides by id, so a shaped title that no
+			// longer matches the rig's title prefix still holds the re-run.
+			name: "a configured prefix holds by id though the title was shaped", lastSHA: "red1", lastGreenSHA: "green0",
+			prefix: "dv", openTitles: []string{"gate: fix TestFoo"}, mainSHA: "new2", sinceLastRun: 15 * time.Minute, wantRun: false,
+		},
+		{
+			// Unconfigured, the guard must keep the title test: the bead's "dv-"
+			// id is another rig's, so a lookup defaulting to "gt" would miss it.
+			name: "an unconfigured prefix keeps the title test", lastSHA: "red1", lastGreenSHA: "green0",
+			openTitles: []string{redBead}, mainSHA: "new2", sinceLastRun: 15 * time.Minute, wantRun: false,
 		},
 	}
 	for _, c := range cases {
