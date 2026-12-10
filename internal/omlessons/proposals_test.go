@@ -303,3 +303,42 @@ func TestReworkProgramProposalsTooFew(t *testing.T) {
 		}
 	}
 }
+
+// TestClusterMarksOnlyTheReviewerClassNoSeatAction: only reviewer-did-not-run is flagged.
+func TestClusterMarksOnlyTheReviewerClassNoSeatAction(t *testing.T) {
+	t.Parallel()
+	var flagged []string
+	for _, row := range Cluster(nil, Span{}).Classes {
+		if row.NoSeatAction {
+			flagged = append(flagged, row.ID)
+		}
+	}
+	if want := []string{"reviewer-did-not-run"}; !reflect.DeepEqual(flagged, want) {
+		t.Errorf("classes marked NoSeatAction = %v, want %v", flagged, want)
+	}
+}
+
+// TestProposalsDraftsNothingForANoSeatActionClass: a flagged class keeps its
+// counts and drafts nothing; 6 findings draft, 2 are too few.
+func TestProposalsDraftsNothingForANoSeatActionClass(t *testing.T) {
+	t.Parallel()
+	report := Report{Classes: []ClassRow{
+		{ID: "reviewer-did-not-run", NoSeatAction: true, ExampleBeads: []string{"gt-a"},
+			Current: ClassCounts{Findings: 168}, Prior: ClassCounts{Findings: 150}},
+		{ID: "fail-open", Rule: 1, Current: ClassCounts{Findings: 6}},
+		{ID: "secret-in-output", Rule: 11, Current: ClassCounts{Findings: 2}},
+	}}
+	got := Proposals(report, map[string]bool{"1": true})
+	flagged, drafted, few := got[0], got[1], got[2]
+	if !flagged.NoSeatAction || flagged.Coverage != "" || flagged.Drafts() ||
+		flagged.Current.Findings != 168 || flagged.Prior.Findings != 150 ||
+		!reflect.DeepEqual(flagged.Examples, []string{"gt-a"}) {
+		t.Errorf("flagged class = %+v, want NoSeatAction, no coverage, no draft, counts and examples kept", flagged)
+	}
+	if drafted.NoSeatAction || !drafted.Drafts() {
+		t.Errorf("6-finding class = %+v, want a draft", drafted)
+	}
+	if few.Drafts() {
+		t.Errorf("2-finding class = %+v, want no draft", few)
+	}
+}
