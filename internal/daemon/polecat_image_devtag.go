@@ -60,10 +60,18 @@ type polecatDevTagSeams struct {
 // reads the label back, and logs one line. A step that fails files one
 // escalation, and puts back the dev tag it found when a copy did not read back.
 // A daemon with no image_registry has no registry to move, so the step does
-// nothing.
+// nothing, and neither does a rehearsal daemon (SkipBuildCheckout).
 func (d *Daemon) publishPolecatDevTag() {
 	cfg := tierSweepRunnerConfig(d.patrol())
 	if cfg == nil || cfg.ImageRegistry == "" {
+		return
+	}
+	// SkipBuildCheckout is set only by a daemon started with --skip-build-checkout,
+	// which the container entrypoint passes only for a rehearsal pod (gt-jk2wx5), so
+	// it is this daemon's rehearsal marker: a rehearsal daemon must not move a
+	// registry tag or file an escalation.
+	if d.config.SkipBuildCheckout {
+		d.logger.Printf("polecat image: dev tag step skipped, this daemon is a rehearsal (--skip-build-checkout)")
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), polecatDevTagBudget)
