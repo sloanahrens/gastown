@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -30,6 +31,45 @@ func NewRigBeadsCheck() *RigBeadsCheck {
 	}
 }
 
+// routeRigs builds the unique rigs the routes name, keeping only routes to a
+// registered rig when the town registry lists any: a route to a bead store that
+// is no rig (claude-beads) is neither checked nor fixed. A missing, empty or
+// unreadable registry drops nothing, so a town whose registry is absent behaves
+// as it always did (gt-2upol9).
+func routeRigs(townRoot string, routes []beads.Route) map[string]struct {
+	prefix    string
+	beadsPath string
+} {
+	// An unreadable registry names no rig to keep.
+	registered, err := registeredRigNames(townRoot)
+	if err != nil {
+		registered = nil
+	}
+	rigSet := make(map[string]struct {
+		prefix    string
+		beadsPath string
+	})
+	for _, r := range routes {
+		rigName := strings.Split(r.Path, "/")[0]
+		if rigName == "." {
+			continue
+		}
+		if len(registered) > 0 && !slices.Contains(registered, rigName) {
+			continue
+		}
+		if _, exists := rigSet[rigName]; !exists {
+			rigSet[rigName] = struct {
+				prefix    string
+				beadsPath string
+			}{
+				prefix:    strings.TrimSuffix(r.Prefix, "-"),
+				beadsPath: r.Path,
+			}
+		}
+	}
+	return rigSet
+}
+
 // Run checks if rig identity beads exist for all rigs.
 func (c *RigBeadsCheck) Run(ctx *CheckContext) *CheckResult {
 	// Load routes to get rig info
@@ -43,29 +83,7 @@ func (c *RigBeadsCheck) Run(ctx *CheckContext) *CheckResult {
 		}
 	}
 
-	// Build unique rig list from routes
-	// Routes have format: prefix "gt-" -> path "gastown/mayor/rig"
-	rigSet := make(map[string]struct {
-		prefix    string
-		beadsPath string
-	})
-	for _, r := range routes {
-		// Extract rig name from path (first component)
-		parts := strings.Split(r.Path, "/")
-		if len(parts) >= 1 && parts[0] != "." {
-			rigName := parts[0]
-			prefix := strings.TrimSuffix(r.Prefix, "-")
-			if _, exists := rigSet[rigName]; !exists {
-				rigSet[rigName] = struct {
-					prefix    string
-					beadsPath string
-				}{
-					prefix:    prefix,
-					beadsPath: r.Path,
-				}
-			}
-		}
-	}
+	rigSet := routeRigs(ctx.TownRoot, routes)
 
 	if len(rigSet) == 0 {
 		return &CheckResult{
@@ -116,27 +134,7 @@ func (c *RigBeadsCheck) Fix(ctx *CheckContext) error {
 		return fmt.Errorf("loading routes.jsonl: %w", err)
 	}
 
-	// Build unique rig list from routes
-	rigSet := make(map[string]struct {
-		prefix    string
-		beadsPath string
-	})
-	for _, r := range routes {
-		parts := strings.Split(r.Path, "/")
-		if len(parts) >= 1 && parts[0] != "." {
-			rigName := parts[0]
-			prefix := strings.TrimSuffix(r.Prefix, "-")
-			if _, exists := rigSet[rigName]; !exists {
-				rigSet[rigName] = struct {
-					prefix    string
-					beadsPath string
-				}{
-					prefix:    prefix,
-					beadsPath: r.Path,
-				}
-			}
-		}
-	}
+	rigSet := routeRigs(ctx.TownRoot, routes)
 
 	if len(rigSet) == 0 {
 		return nil // No rigs to process
