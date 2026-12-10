@@ -187,6 +187,7 @@ func TestTierSweepRedBeadsOpenDecidesByIdNotTitle(t *testing.T) {
 		{"another rig's bead does not count", "open", &beads.Issue{ID: "dv-y1", Title: thisRigTitle}, "gt", false},
 		{"an unknown prefix keeps the title test", "hooked", shaped, "", false},
 		{"an unknown prefix reads the title", "open", &beads.Issue{ID: "gt-x", Title: thisRigTitle}, "", true},
+		{"a trailing dash counts the same as a bare prefix", "hooked", shaped, "gt-", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
