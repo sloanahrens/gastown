@@ -55,23 +55,32 @@ func recordCatchUpGC(t *testing.T, d *Daemon, db string, at time.Time) {
 }
 
 // dueCycleTick runs the production tick and then starts the maintenance cycle
-// the way the reconciler does (gt-auuivw). The tick has no request file, so the
-// stale-gc check, the squash check and its other per-tick work run exactly as
-// production runs them; the cycle is started by reconcilerStartCycle, which
-// lists the databases and dispatches it. The observation it starts for is one
-// overdue archive duty: no backup night on disk settles that duty, so a test
-// that seeds tonight's backup still starts its cycle. The reconciler patrol is
-// made live by setting only Enabled and Shadow on d.patrolConfig's reconciler
-// block, leaving the test's other settings in place. The duty record the
-// reconciler pass writes before starting is recorded here, holding this one
-// archive observation and nothing else, since reconcilerStartable refuses a
-// duty the record does not hold.
+// the way the reconciler does (gt-auuivw). The tick's per-tick work (the
+// stale-gc check, the squash check) runs exactly as production runs it.
+// Running the whole tick is intended here: a test that wants only the cycle
+// uses dueCycleStart.
 func dueCycleTick(t *testing.T, d *Daemon) {
 	t.Helper()
 	d.runScheduledMaintenance()
+	dueCycleStart(t, d)
+}
 
+// dueCycleStart starts the maintenance cycle the way the reconciler does,
+// without the tick's per-tick work (gt-auuivw). The cycle is started by
+// reconcilerStartCycle, which lists the databases and dispatches it. The
+// observation it starts for is one overdue archive duty: no backup night on
+// disk settles that duty, so a test that seeds tonight's backup still starts
+// its cycle. The reconciler patrol is made live by setting only Enabled and
+// Shadow on d.patrolConfig's reconciler block, leaving the test's other
+// settings in place. The duty record the reconciler pass writes before starting
+// is recorded here, holding this one archive observation and nothing else,
+// since reconcilerStartable refuses a duty the record does not hold. It reports
+// whether reconcilerStartCycle dispatched a cycle, so a test asserting a
+// negative outcome can refuse to pass when no cycle started.
+func dueCycleStart(t *testing.T, d *Daemon) bool {
+	t.Helper()
 	if d.patrolConfig == nil || d.patrolConfig.Patrols == nil {
-		t.Fatal("dueCycleTick needs a patrol config with patrols; none was set")
+		t.Fatal("dueCycleStart needs a patrol config with patrols; none was set")
 	}
 	live := false
 	if d.patrolConfig.Patrols.Reconciler == nil {
@@ -84,7 +93,7 @@ func dueCycleTick(t *testing.T, d *Daemon) {
 	if err := WriteDutyState(d.config.TownRoot, now, obs, nil); err != nil {
 		t.Fatalf("record the archive duty the reconciler starts from: %v", err)
 	}
-	d.reconcilerStartCycle(now, obs)
+	return d.reconcilerStartCycle(now, obs)
 }
 
 // writeRequestFile puts a request for runID in d's update directory.

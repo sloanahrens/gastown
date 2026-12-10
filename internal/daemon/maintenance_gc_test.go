@@ -1504,11 +1504,14 @@ func TestMaintenanceCycleRecordsTheLastRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d, _ := gcTestDaemon(t)
+			d, logs := gcTestDaemon(t)
 			f := withGCFakes(t, d)
 			tt.setup(t, d, f)
+			d.patrolConfig = gcModeConfig()
 
-			d.startMaintenanceGC([]string{"hq"}, true)
+			if started := dueCycleStart(t, d); !started {
+				t.Fatalf("no maintenance cycle started, so the record assertion would pass vacuously:\n%s", logs.String())
+			}
 
 			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -1790,7 +1793,9 @@ func TestMaintenanceGCCycleShutdownNoEscalation(t *testing.T) {
 	}
 
 	// The window's dispatch: backup, then the cycle, then the finished mark.
-	d.startMaintenanceGC([]string{"hq", "gt"}, true)
+	// A caller takes the flag first, as reconcilerStartCycle does.
+	d.maintenanceGCRunning.Store(true)
+	d.dispatchMaintenanceGC([]string{"hq", "gt"}, true, false)
 
 	if got := strings.Join(f.gcCalls, ","); got != "gt" {
 		t.Errorf("gc calls = %s, want gt only — the run must stop at the shutdown", got)
@@ -1833,7 +1838,8 @@ func TestMaintenanceGCSkipsADatabaseTheNightsBackupLacks(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}, "newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, true)
+	d.maintenanceGCRunning.Store(true)
+	d.dispatchMaintenanceGC([]string{"hq", "newdb"}, true, false)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in no backup tonight", got)
@@ -1856,7 +1862,8 @@ func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow.AddDate(0, 0, -1), "newdb")
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"hq", "newdb"}, true)
+	d.maintenanceGCRunning.Store(true)
+	d.dispatchMaintenanceGC([]string{"hq", "newdb"}, true, false)
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq only — newdb is in yesterday's backup, not tonight's", got)
@@ -1870,12 +1877,15 @@ func TestMaintenanceGCWindowIgnoresAPreviousNightsBackup(t *testing.T) {
 // list leaves a normal night unchanged (gt-gd75is).
 func TestMaintenanceGCWindowRunsADatabaseTheBackupHolds(t *testing.T) {
 	t.Parallel()
-	d, _ := gcTestDaemon(t)
+	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
+	d.patrolConfig = gcModeConfig()
 
-	d.startMaintenanceGC([]string{"hq"}, true)
+	if started := dueCycleStart(t, d); !started {
+		t.Fatalf("no maintenance cycle started, so the gc assertion would pass vacuously:\n%s", logs.String())
+	}
 
 	if got := strings.Join(f.gcCalls, ","); got != "hq" {
 		t.Errorf("gc calls = %s, want hq", got)
@@ -1891,7 +1901,8 @@ func TestMaintenanceGCWindowWithNothingBackedUpIsNotAFailure(t *testing.T) {
 	f.sizes = map[string]gcMeasure{"newdb": {10 * mib, 0}}
 	writeWindowNightBackup(t, f.backupRoot, gcTestNow, "hq")
 
-	d.startMaintenanceGC([]string{"newdb"}, true)
+	d.maintenanceGCRunning.Store(true)
+	d.dispatchMaintenanceGC([]string{"newdb"}, true, false)
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc calls = %v, want none — no backup holds newdb", f.gcCalls)
@@ -1916,8 +1927,16 @@ func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) 
 	d.maint.backupRoot = func() (string, error) {
 		return "", errors.New("injected: the backup root went away")
 	}
+	d.patrolConfig = gcModeConfig()
 
-	d.startMaintenanceGC([]string{"hq"}, true)
+	if started := dueCycleStart(t, d); !started {
+		t.Fatalf("no maintenance cycle started, so the no-gc assertion would pass vacuously:\n%s", logs.String())
+	}
+	// The cycle reached the step under test: the reconciler read the backup
+	// root and logged the failure the test set up before it started the cycle.
+	if !strings.Contains(logs.String(), "reconciler: cannot read the backup root to check tonight's night") {
+		t.Fatalf("the cycle did not reach the backup-root read this test is about:\n%s", logs.String())
+	}
 
 	if len(f.gcCalls) != 0 {
 		t.Errorf("gc ran with no readable backup root: %v", f.gcCalls)
@@ -1935,11 +1954,14 @@ func TestMaintenanceGCWindowRunsNoGCWhenTheBackupRootCannotBeRead(t *testing.T) 
 // (gt-gd75is).
 func TestMaintenanceGCWindowTakesItsOwnBackupThenRunsGC(t *testing.T) {
 	t.Parallel()
-	d, _ := gcTestDaemon(t)
+	d, logs := gcTestDaemon(t)
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
+	d.patrolConfig = gcModeConfig()
 
-	d.startMaintenanceGC([]string{"hq"}, true)
+	if started := dueCycleStart(t, d); !started {
+		t.Fatalf("no maintenance cycle started, so the backup and gc assertions would pass vacuously:\n%s", logs.String())
+	}
 
 	if got := strings.Join(f.backupCalls, ","); got != "hq" {
 		t.Errorf("backup calls = %s, want hq", got)
