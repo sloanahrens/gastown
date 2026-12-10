@@ -6,6 +6,9 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/done"
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 // raceClient is the bead store of a race: a read answers with the holder seen,
@@ -41,10 +44,19 @@ func setHolder(t *testing.T, f *seatEndFake, holder string) {
 	}
 }
 
+// setStatus parks the bead at status, as a bead nobody holds already sits.
+func setStatus(t *testing.T, f *seatEndFake, status beads.IssueStatus) {
+	t.Helper()
+	s := string(status)
+	if err := f.agentDB.Update(endBead, beads.UpdateOptions{Status: &s}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A deferred result releases its bead to open with no assignee and keeps the
-// seat's note. A bead another actor took since the host read it keeps that
-// actor's status and assignee. A HELP escalation keeps the deferred status
-// (gt-xz5oi2, gt-qxlclw).
+// seat's note, whether the seat held the bead or nobody did. A bead another
+// actor took since the host read it keeps that actor's status and assignee. A
+// HELP escalation keeps the deferred status (gt-xz5oi2, gt-qxlclw).
 func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 	t.Parallel()
 	const (
@@ -53,15 +65,29 @@ func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 		deferred  = `{"bead_id":"` + endBead + `","status":"deferred"}`
 		escalated = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: high"}}`
 	)
-	for _, tc := range []struct{ name, result, holder, status, assignee string }{
-		{"released", deferred, seat, string(beads.StatusOpen), ""},
-		{"another holder", deferred, other, string(beads.StatusOpen), other},
-		{"with an escalation", escalated, seat, string(beads.StatusDeferred), seat},
+	for _, tc := range []struct {
+		name, result, holder, seen, status, assignee string
+		before                                       func(t *testing.T, f *seatEndFake)
+	}{
+		// The first two are red on base: it writes status deferred on a deferred result.
+		{"released", deferred, seat, seat, string(beads.StatusOpen), "", nil},
+		{"nobody holds it", deferred, "", "", string(beads.StatusOpen), "", func(t *testing.T, f *seatEndFake) {
+			setStatus(t, f, beads.StatusDeferred)
+		}},
+		{"another holder", deferred, other, seat, string(beads.StatusOpen), other, nil},
+		// The seat read does not read ESCALATED for the bead, so the deferred result reaches the status write (gt-qxlclw).
+		{"with an escalation", escalated, seat, seat, string(beads.StatusDeferred), seat, func(t *testing.T, f *seatEndFake) {
+			writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town),
+				intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred, LastWorkBead: endBead})
+		}},
 	} {
 		f := slungSeatEnd(t, tc.result)
 		writeSeatOutbox(t, f.town, tc.result, "the seat's note\n")
 		setHolder(t, f, tc.holder)
-		f.host.openRecoveryBeads = func([]string) beads.Client { return &raceClient{Client: f.agentDB, seen: seat} }
+		if tc.before != nil {
+			tc.before(t, f)
+		}
+		f.host.openRecoveryBeads = func([]string) beads.Client { return &raceClient{Client: f.agentDB, seen: tc.seen} }
 		if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
 			t.Errorf("%s: the seat end refused its outbox: %s", tc.name, reason)
 		}

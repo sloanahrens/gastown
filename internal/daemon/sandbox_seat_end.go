@@ -984,7 +984,8 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID), releaseOnDefer: seatEndReleaseHolder(issue, decoded)}
+	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
+	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
 	toApply := decoded
 	if decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
@@ -1083,7 +1084,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
 			return outboxReadyReason + ": " + err.Error()
 		}
-		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID), releaseOnDefer: seatEndReleaseHolder(issue, decoded)}
+		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		err = outbox.MarkReady(store, beadID, who, decoded, tip)
 		var refusal *outbox.ReadyRefusal
@@ -1118,7 +1119,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		if err != nil {
 			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		}
-		store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending), releaseOnDefer: seatEndReleaseHolder(issue, decoded)}
+		store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
+		store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		rest := decoded
 		rest.Submission = nil // the ready write is made above or settled, never pending
@@ -1253,9 +1255,13 @@ type seatOutboxStore struct {
 	// findings counts AddComment calls, so a refused finding is named by the
 	// index Apply read it at.
 	findings int
-	// releaseOnDefer is the assignee the bead held when the host read it: a
-	// deferred status releases the bead from it. Empty keeps the plain write.
-	releaseOnDefer string
+	// releaseOnDefer says a deferred status releases the bead rather than
+	// writing status deferred: a result with no escalation. releaseHolder is the
+	// assignee the host read when it built the store; empty is a bead nobody
+	// holds, which the release opens too, since dispatch skips a bead at status
+	// deferred whether or not anyone holds it (gt-xz5oi2).
+	releaseOnDefer bool
+	releaseHolder  string
 }
 
 // The writes an outbox application makes, as the applied record names the ones
@@ -1314,26 +1320,36 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 	})
 }
 
-// SetStatus sets the bead's status, the seat's deferred result. Over a bead the
-// seat holds, a deferred result releases it to open with no assignee (gt-xz5oi2).
+// SetStatus sets the bead's status, the seat's deferred result. A deferred
+// result with releaseOnDefer releases the bead to open with no assignee instead
+// (gt-xz5oi2): from the holder the host read, and only while the bead is still
+// assigned to that holder. Another actor who took the bead since is left alone,
+// and that is not a failure. A bead nobody held is opened directly, since there
+// is no assignee to clear.
 func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 	return s.write(seatOutboxStatusWrite, func() error {
-		if status == string(outbox.StatusDeferred) && s.releaseOnDefer != "" {
-			_, err := s.bd.ReleaseIfAssignee(beadID, s.releaseOnDefer)
-			return err
+		if status == string(outbox.StatusDeferred) && s.releaseOnDefer {
+			if s.releaseHolder != "" {
+				_, err := s.bd.ReleaseIfAssignee(beadID, s.releaseHolder)
+				return err
+			}
+			open := string(beads.StatusOpen)
+			return s.bd.Update(beadID, beads.UpdateOptions{Status: &open})
 		}
 		return s.bd.Update(beadID, beads.UpdateOptions{Status: &status})
 	})
 }
 
-// seatEndReleaseHolder is the assignee a seat's deferred result releases its
-// bead from: the holder the host read. A result that carries an escalation keeps
-// its deferred status, which the seat's own record decides (gt-qxlclw).
-func seatEndReleaseHolder(issue *beads.Issue, decoded outbox.Result) string {
+// seatEndRelease says whether a seat's deferred result releases its bead, and
+// the holder it gives up: a result with no escalation releases, from the assignee
+// the host read (empty is a bead nobody holds). A result that carries an
+// escalation keeps its deferred status, which the seat's own record decides
+// (gt-qxlclw).
+func seatEndRelease(issue *beads.Issue, decoded outbox.Result) (release bool, holder string) {
 	if decoded.Escalation != nil {
-		return ""
+		return false, ""
 	}
-	return issue.Assignee
+	return true, issue.Assignee
 }
 
 // Escalate files the seat's HELP request as an escalation bead, remembering a
