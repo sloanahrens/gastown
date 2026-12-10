@@ -72,6 +72,9 @@ const (
 	daemonStartText = "Daemon starting"
 	// daemonPanicText is the prefix of a Go panic the daemon's log carries.
 	daemonPanicText = "panic:"
+	// daemonStartsCheck and daemonPanicCheck name the two daemon-log rows.
+	daemonStartsCheck = "daemon log: starts in the window"
+	daemonPanicCheck  = "daemon log: panics in the window"
 )
 
 // gitSpeedCommands are the two git commands timed in each rig. Both run in the
@@ -425,26 +428,46 @@ func CheckDaemonStart(ctx context.Context, env Env) []Row {
 // daemonLogRows reads the daemon log from the first start at or after the
 // cut-over: the starts in the following DaemonLogWindow, and any panic in it.
 func daemonLogRows(env Env) []Row {
-	const (
-		startsCheck = "daemon log: starts in the window"
-		panicCheck  = "daemon log: panics in the window"
-	)
 	startsThreshold := fmt.Sprintf("<= %d start in %s after the cut-over", DaemonStartsInWindow, DaemonLogWindow)
 	panicThreshold := fmt.Sprintf("no panic in %s after the cut-over", DaemonLogWindow)
 
 	cut, err := readCutover(env.Town)
 	if err != nil {
-		return []Row{notRun(startsCheck, startsThreshold, err), notRun(panicCheck, panicThreshold, err)}
+		return []Row{notRun(daemonStartsCheck, startsThreshold, err), notRun(daemonPanicCheck, panicThreshold, err)}
 	}
 	lines, err := readDaemonLog(env.Town)
 	if err != nil {
-		return []Row{notRun(startsCheck, startsThreshold, err), notRun(panicCheck, panicThreshold, err)}
+		return []Row{notRun(daemonStartsCheck, startsThreshold, err), notRun(daemonPanicCheck, panicThreshold, err)}
 	}
 	anchor, ok := firstStartAtOrAfter(lines, cut)
 	if !ok {
 		reason := fmt.Sprintf("no daemon start since the cut-over at %s", cut.Format(time.RFC3339))
-		return []Row{failed(startsCheck, "0 starts", startsThreshold, reason), failed(panicCheck, "-", panicThreshold, reason)}
+		return []Row{failed(daemonStartsCheck, "0 starts", startsThreshold, reason), failed(daemonPanicCheck, "-", panicThreshold, reason)}
 	}
+	return logRowsFrom(lines, anchor, startsThreshold, panicThreshold)
+}
+
+// RehearsalLogRows is the daemon-log rows for a rehearsal pod, which has no
+// cut-over record: they anchor on the log's first start instead.
+func RehearsalLogRows(env Env) []Row {
+	startsThreshold := fmt.Sprintf("<= %d start in %s after the first start", DaemonStartsInWindow, DaemonLogWindow)
+	panicThreshold := fmt.Sprintf("no panic in %s after the first start", DaemonLogWindow)
+
+	lines, err := readDaemonLog(env.Town)
+	if err != nil {
+		return []Row{notRun(daemonStartsCheck, startsThreshold, err), notRun(daemonPanicCheck, panicThreshold, err)}
+	}
+	anchor, ok := firstStartAtOrAfter(lines, time.Time{})
+	if !ok {
+		reason := "no daemon start in the log"
+		return []Row{failed(daemonStartsCheck, "0 starts", startsThreshold, reason), failed(daemonPanicCheck, "-", panicThreshold, reason)}
+	}
+	return logRowsFrom(lines, anchor, startsThreshold, panicThreshold)
+}
+
+// logRowsFrom counts the starts and panics in the DaemonLogWindow after anchor
+// and builds the starts and panics rows, held to the threshold texts given.
+func logRowsFrom(lines []logLine, anchor time.Time, startsThreshold, panicThreshold string) []Row {
 	end := anchor.Add(DaemonLogWindow)
 	starts, panics := 0, 0
 	for _, l := range lines {
@@ -462,14 +485,14 @@ func daemonLogRows(env Env) []Row {
 	panicMeasured := fmt.Sprintf("%d panic line(s)", panics)
 	var startsRow, panicRow Row
 	if starts > DaemonStartsInWindow {
-		startsRow = failed(startsCheck, startsMeasured, startsThreshold, fmt.Sprintf("%d starts in %s: a restart loop", starts, DaemonLogWindow))
+		startsRow = failed(daemonStartsCheck, startsMeasured, startsThreshold, fmt.Sprintf("%d starts in %s: a restart loop", starts, DaemonLogWindow))
 	} else {
-		startsRow = passed(startsCheck, startsMeasured, startsThreshold)
+		startsRow = passed(daemonStartsCheck, startsMeasured, startsThreshold)
 	}
 	if panics > 0 {
-		panicRow = failed(panicCheck, panicMeasured, panicThreshold, fmt.Sprintf("%d panic line(s) in the window", panics))
+		panicRow = failed(daemonPanicCheck, panicMeasured, panicThreshold, fmt.Sprintf("%d panic line(s) in the window", panics))
 	} else {
-		panicRow = passed(panicCheck, panicMeasured, panicThreshold)
+		panicRow = passed(daemonPanicCheck, panicMeasured, panicThreshold)
 	}
 	return []Row{startsRow, panicRow}
 }
