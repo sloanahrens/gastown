@@ -11,44 +11,50 @@ import (
 	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
-// reconcilerCycleWanted answers which due duties a maintenance cycle may start
-// for now: reconcilerDueDuties' names, and nothing while the patrol is shadow
-// or a maintenance gc already runs. Under a town ESTOP or a Waned Ring it names
-// only the backup-class duties, never a gc, so the night's backup runs and
-// nothing else; while the boot gate holds (infrastructure not answering) it
-// names nothing. The town_state duty is judged with townStateNightlyRoot's
-// error, so a duty whose root cannot be read is left out. It starts nothing
-// (gt-y9xml3, gt-vejzoo).
-func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
-	if d.reconcilerShadow() {
-		return nil
-	}
-	if d.maintenanceGCRunning.Load() {
-		return nil
-	}
-	if d.standbyReason(now) != "" {
-		if d.bootReason() != "" {
-			return nil
-		}
-		_, err := d.townStateNightlyRoot()
-		return reconcilerStandbyDuties(reconcilerDueDuties(obs, err))
-	}
-	_, err := d.townStateNightlyRoot()
-	return reconcilerDueDuties(obs, err)
+// reconcilerPlan is a maintenance cycle decision: the duties the cycle may
+// start for, whether a standby makes it backup-only, and the standby reason
+// that made it so.
+type reconcilerPlan struct {
+	Duties     []string
+	BackupOnly bool
+	Standby    string
 }
 
-// reconcilerStandbyDuties drops the gc duties a standing-by town may not start:
-// when an ESTOP or a Waned Ring holds the town, only the backup-class duties
-// run (gt-vejzoo).
-func reconcilerStandbyDuties(duties []string) []string {
-	var kept []string
-	for _, duty := range duties {
-		if strings.HasPrefix(duty, config.ReconcilerDutyGC+":") {
+// reconcilerCyclePlan returns a maintenance cycle's decision for now: the due
+// duties a cycle may start for, whether a standby makes it backup-only, and the
+// standby reason. The guards run in order: a shadow patrol names nothing; a
+// running maintenance gc names nothing; a standby names nothing under the boot
+// gate (infrastructure not answering) and is backup-only — the backup-class
+// duties, never a gc — under a town ESTOP or a Waned Ring; otherwise the
+// town_state duty is judged with townStateNightlyRoot's error, so a duty whose
+// root cannot be read is left out. It starts nothing (gt-y9xml3, gt-vejzoo).
+func (d *Daemon) reconcilerCyclePlan(now time.Time, obs []reconcile.Observation) reconcilerPlan {
+	if d.reconcilerShadow() {
+		return reconcilerPlan{}
+	}
+	if d.maintenanceGCRunning.Load() {
+		return reconcilerPlan{}
+	}
+	reason, bootGate := d.standbyState(now)
+	if bootGate {
+		return reconcilerPlan{}
+	}
+	_, rootErr := d.townStateNightlyRoot()
+	plan := reconcilerPlan{BackupOnly: reason != "", Standby: reason}
+	for _, duty := range reconcilerDueDuties(obs, rootErr) {
+		if plan.BackupOnly && isGCDuty(duty) {
 			continue
 		}
-		kept = append(kept, duty)
+		plan.Duties = append(plan.Duties, duty)
 	}
-	return kept
+	return plan
+}
+
+// reconcilerCycleWanted answers which due duties a maintenance cycle may start
+// for now: reconcilerCyclePlan's duties. See reconcilerCyclePlan for the guard
+// order. It starts nothing (gt-y9xml3, gt-vejzoo).
+func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
+	return d.reconcilerCyclePlan(now, obs).Duties
 }
 
 // reconcilerShadow reports whether the reconciler patrol only judges and logs:

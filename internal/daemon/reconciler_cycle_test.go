@@ -121,6 +121,74 @@ func TestReconcilerCycleWanted(t *testing.T) {
 	}
 }
 
+// TestReconcilerCyclePlanCarriesBackupOnly covers the plan the cycle start
+// reads: under a town ESTOP it is backup-only, names the standby and drops the
+// gc duty; with no standby it keeps the gc duty and is not backup-only; under
+// the boot gate it names no duty at all (gt-vejzoo).
+func TestReconcilerCyclePlanCarriesBackupOnly(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	live := false
+	liveDaemon := func(t *testing.T) *Daemon {
+		t.Helper()
+		return &Daemon{
+			config: &Config{TownRoot: t.TempDir()},
+			logger: log.New(io.Discard, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				Reconciler: &config.ReconcilerConfig{Enabled: true, Shadow: &live},
+			}},
+		}
+	}
+	overdueBackupAndGC := []reconcile.Observation{
+		{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue},
+		{Duty: config.ReconcilerDutyGC + ":hq", Verdict: reconcile.VerdictOverdue},
+	}
+
+	t.Run("an ESTOP makes the plan backup-only and drops the gc duty", func(t *testing.T) {
+		t.Parallel()
+		d := liveDaemon(t)
+		if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+			t.Fatal(err)
+		}
+		plan := d.reconcilerCyclePlan(now, overdueBackupAndGC)
+		if !plan.BackupOnly {
+			t.Error("plan.BackupOnly = false, want true under an ESTOP")
+		}
+		if want := "town ESTOP active (" + estop.FilePath(d.config.TownRoot) + ")"; plan.Standby != want {
+			t.Errorf("plan.Standby = %q, want %q", plan.Standby, want)
+		}
+		if want := []string{config.ReconcilerDutyBackup}; !slices.Equal(plan.Duties, want) {
+			t.Errorf("plan.Duties = %q, want %q: a standby names no gc duty", plan.Duties, want)
+		}
+	})
+
+	t.Run("no standby keeps the gc duty and is not backup-only", func(t *testing.T) {
+		t.Parallel()
+		d := liveDaemon(t)
+		plan := d.reconcilerCyclePlan(now, overdueBackupAndGC)
+		if plan.BackupOnly {
+			t.Error("plan.BackupOnly = true, want false with no standby")
+		}
+		if plan.Standby != "" {
+			t.Errorf("plan.Standby = %q, want empty with no standby", plan.Standby)
+		}
+		if want := []string{config.ReconcilerDutyBackup, config.ReconcilerDutyGC + ":hq"}; !slices.Equal(plan.Duties, want) {
+			t.Errorf("plan.Duties = %q, want %q", plan.Duties, want)
+		}
+	})
+
+	t.Run("the boot gate names nothing", func(t *testing.T) {
+		t.Parallel()
+		d := liveDaemon(t)
+		dolt := &fakeProbe{}
+		gate, _ := bootGateOver(t, now, dolt.probe("dolt"))
+		d.bootGate = gate
+		if plan := d.reconcilerCyclePlan(now, overdueBackupAndGC); len(plan.Duties) != 0 || plan.BackupOnly {
+			t.Errorf("plan = %+v, want no duties and not backup-only under the boot gate", plan)
+		}
+	})
+}
+
 // TestReconcilerCycleList covers the databases a due-duty cycle runs over: a
 // local answer lists through the data-dir lister and returns localDataDir true,
 // an external answer through the server lister and returns false, and a failed
@@ -324,7 +392,10 @@ func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
 	if len(f.escalations) != 0 {
 		t.Errorf("escalations = %v, want none: the standby cycle starts no seat, session or bead write", f.escalations)
 	}
-	rec := d.notifier.(*notifyfake.Recorder)
+	rec, ok := d.notifier.(*notifyfake.Recorder)
+	if !ok {
+		t.Fatalf("daemon notifier = %T, want *notifyfake.Recorder", d.notifier)
+	}
 	if nudge, mail, esc := len(rec.Nudges()), len(rec.Mails()), len(rec.Escalations()); nudge+mail+esc != 0 {
 		t.Errorf("notifications = %d nudge(s), %d mail(s), %d escalation(s), want none: the standby cycle starts no seat, session or bead write", nudge, mail, esc)
 	}
