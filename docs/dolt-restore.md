@@ -1,7 +1,7 @@
 # Restoring a Dolt database from the nightly backup
 
-The daemon's `scheduled_maintenance` window takes a backup of every Dolt
-database each night, before its gc (gt-8z769.5,
+The daemon's `scheduled_maintenance` cycle takes a backup of every Dolt database,
+before its gc, whenever the backup duty is due (about once a night) (gt-8z769.5,
 `internal/daemon/maintenance_backup.go`). This page is how to get one back.
 
 ## Where the backups are written
@@ -122,7 +122,7 @@ gt dolt unpause
 
 Then bring the town back. The nightly gc's baselines in
 `~/gt/daemon/maintenance_state.json` still describe the old copy; the old-gen
-trigger may gc the restored database on the next window, which is harmless.
+trigger may gc the restored database in the next cycle, which is harmless.
 
 ## What the backup does not cover
 
