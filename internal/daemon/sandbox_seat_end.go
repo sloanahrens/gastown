@@ -1129,11 +1129,15 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		bd := h.recoveryBeads()
 		issue, err := bd.Show(beadID)
 		if err != nil {
+			// The pending writes this pass made are recorded here too: the next
+			// pass must not make them again (gt-owflby).
+			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		}
 		tip := h.seatSubmissionOrigin(rig, issue, decoded)
 		// The escalation belongs to the ready step: until it is filed, the refusal is unraised.
 		if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
+			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxReadyReason + ": " + err.Error()
 		}
 		store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
