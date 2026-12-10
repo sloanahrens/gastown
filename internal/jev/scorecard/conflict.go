@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/guard"
@@ -142,6 +143,13 @@ type conflictAdapter struct {
 	// rejection with no tip at all is in neither.
 	conflicts, unattributed int
 	rejectionsRead          bool
+	// now is the clock the read's timings are taken on; time.Now unless a test
+	// replaces it.
+	now func() time.Time
+	// The read's cost: syncs and diffs with their counts and times, and cache
+	// answers counted.
+	syncs, diffs, cacheHits int
+	syncTook, diffTook      time.Duration
 }
 
 func newConflictAdapter(town string, openClone func() (ConflictRepo, error)) *conflictAdapter {
@@ -153,6 +161,7 @@ func newConflictAdapter(town string, openClone func() (ConflictRepo, error)) *co
 		rejections: map[string][]string{},
 		ownTips:    map[string][]string{},
 		rejected:   map[string]bool{},
+		now:        time.Now,
 	}
 }
 
@@ -355,6 +364,7 @@ func (a *conflictAdapter) landedFiles(ctx context.Context, bead string, rec *lan
 	cache := a.landingFilesCache()
 	if cache != nil {
 		if cached, ok := cache.Get(rec.Base, rec.Head); ok {
+			a.cacheHits++
 			files := map[string]bool{}
 			for _, f := range cached {
 				files[f] = true
@@ -367,7 +377,10 @@ func (a *conflictAdapter) landedFiles(ctx context.Context, bead string, rec *lan
 	if err != nil {
 		return nil, err
 	}
+	start := a.now()
 	out, err := repo.Run(ctx, "diff", "--name-only", "--no-renames", rec.Base+"..."+rec.Head)
+	a.diffTook += a.now().Sub(start)
+	a.diffs++
 	if err != nil {
 		return nil, fmt.Errorf("listing the files of %s: %w", bead, err)
 	}
@@ -503,7 +516,11 @@ func (a *conflictAdapter) clone(ctx context.Context) (ConflictRepo, error) {
 		a.repo = r
 	}
 	if !a.synced && !a.readOnly {
-		if err := a.repo.Sync(ctx); err != nil {
+		a.syncs++
+		start := a.now()
+		err := a.repo.Sync(ctx)
+		a.syncTook += a.now().Sub(start)
+		if err != nil {
 			return nil, fmt.Errorf("fetching the bare clone: %w", err)
 		}
 		a.synced = true
