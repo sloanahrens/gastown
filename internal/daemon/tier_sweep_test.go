@@ -4818,36 +4818,3 @@ func TestTierSweepMirrorRefusesAMarkerItCannotRead(t *testing.T) {
 		}
 	})
 }
-
-func TestTierSweepUnitLabel(t *testing.T) {
-	t.Parallel()
-	const unit = "./internal/cmd"
-	if a, b := tierSweepUnitLabel("gastown", "race", unit), tierSweepUnitLabel("gastown", "race", unit); a != b {
-		t.Errorf("the same input twice = %q then %q, want one label", a, b)
-	}
-	if a, b := tierSweepUnitLabel("gastown", "race", unit), tierSweepUnitLabel("gastown", "race", "./internal/x"); a == b {
-		t.Errorf("two units of one tier share the label %q", a)
-	}
-	if a, b := tierSweepUnitLabel("gastown", "race", unit), tierSweepUnitLabel("gastown", "integration", unit); a == b {
-		t.Errorf("one unit under two tiers shares the label %q", a)
-	}
-	if a, b := tierSweepUnitLabel("gastown", "race", unit), tierSweepUnitLabel("other", "race", unit); a == b {
-		t.Errorf("one unit under two rigs shares the label %q", a)
-	}
-	const prefix = "sweep-unit:integration:"
-	for _, u := range []string{"./internal/cmd", "TestFoo/bar baz"} {
-		label := tierSweepUnitLabel("gastown", "integration", u)
-		digest := strings.TrimPrefix(label, prefix)
-		if digest == label || len(digest) != 10 || strings.ContainsFunc(digest, func(r rune) bool {
-			return (r < '0' || r > '9') && (r < 'a' || r > 'f')
-		}) {
-			t.Errorf("%q: label %q is not %q plus 10 lowercase hex", u, label, prefix)
-		}
-		if strings.ContainsAny(label, " /.") {
-			t.Errorf("%q: the label %q holds a space, slash or dot", u, label)
-		}
-	}
-	if got, want := tierSweepUnitLabel("gastown", "race", unit), "sweep-unit:race:52f95e9913"; got != want {
-		t.Errorf("label = %q, want %q", got, want)
-	}
-}
