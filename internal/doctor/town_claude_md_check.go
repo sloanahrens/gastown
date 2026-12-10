@@ -21,6 +21,14 @@ type TownCLAUDEmdCheck struct {
 	FixableCheck
 	missingSections []templates.TownRootRequiredSection
 	fileMissing     bool
+	// inContainer reports the pod's container mode; nil reads false.
+	inContainer func() bool
+}
+
+// InContainer sets the container-mode predicate and returns the check.
+func (c *TownCLAUDEmdCheck) InContainer(f func() bool) *TownCLAUDEmdCheck {
+	c.inContainer = f
+	return c
 }
 
 // NewTownCLAUDEmdCheck creates a new town-root CLAUDE.md version check.
@@ -40,6 +48,11 @@ func NewTownCLAUDEmdCheck() *TownCLAUDEmdCheck {
 func (c *TownCLAUDEmdCheck) Run(ctx *CheckContext) *CheckResult {
 	c.missingSections = nil
 	c.fileMissing = false
+
+	// The pod's town root holds no CLAUDE.md; nothing there reads one.
+	if c.inContainer != nil && c.inContainer() {
+		return &CheckResult{Name: c.Name(), Status: StatusSkipped, Message: "the pod's town root holds no CLAUDE.md; the Mac tree's file is the one Claude Code reads"}
+	}
 
 	claudePath := filepath.Join(ctx.TownRoot, "CLAUDE.md")
 

@@ -485,10 +485,10 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewSparseCheckoutCheck())
 
 	// Priming subsystem check
-	d.Register(doctor.NewPrimingCheck())
+	d.Register(doctor.NewPrimingCheck().InContainer(config.InContainerMode))
 
 	// Town-root CLAUDE.md version check (migration check for behavioral norms)
-	d.Register(doctor.NewTownCLAUDEmdCheck())
+	d.Register(doctor.NewTownCLAUDEmdCheck().InContainer(config.InContainerMode))
 
 	// Crew workspace checks
 	d.Register(doctor.NewCrewStateCheck())

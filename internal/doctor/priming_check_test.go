@@ -728,3 +728,19 @@ func TestPrimingRegistryStillChecksRig(t *testing.T) {
 		t.Errorf("want one missing_prime_md issue at gastown, got %+v", check.issues)
 	}
 }
+
+func TestTownClaudeMdContainerPrimingRow(t *testing.T) {
+	t.Parallel()
+	// The pod's town holds no CLAUDE.md: container mode silences only the town-root row.
+	town := t.TempDir()
+	raised := func(inContainer bool) bool {
+		check := primingCheck().InContainer(func() bool { return inContainer })
+		check.Run(&CheckContext{TownRoot: town})
+		return slices.ContainsFunc(check.issues, func(iss primingIssue) bool { return iss.issueType == "missing_town_claude_md" })
+	}
+	for _, tt := range []struct{ in, want bool }{{true, false}, {false, true}} {
+		if got := raised(tt.in); got != tt.want {
+			t.Errorf("raised(%v) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}
