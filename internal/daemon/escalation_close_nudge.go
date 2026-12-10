@@ -211,6 +211,8 @@ type escalationCloseSeams struct {
 	// escalation whose seat holds the bead and has no live session, and settles
 	// the escalation whether or not it acted. nil does nothing.
 	resume func(rig, name string)
+	// unpark returns beadID to open when holder, the seat that parked it, holds nothing.
+	unpark func(beadID, holder string) (released bool, err error)
 	// nudge types msg into target's pane, a "rig/name" seat address, using
 	// the default wait-idle delivery rather than the target's file queue. The
 	// send gives up after timeout, its share of what is left of the pass's send
@@ -431,6 +433,16 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 	if err != nil {
 		s.logf("escalation_close: %s: cannot read the held bead for %s, will retry: %s", seat, e.ID, sanitizeEscalationLogField(err.Error()))
 		return escalationPending
+	}
+	if strings.TrimSpace(holds) == "" && s.unpark != nil {
+		released, unparkErr := s.unpark(e.RelatedBead, raw)
+		if unparkErr != nil {
+			s.logf("escalation_close: %s: %s cannot return bead %s from deferred to open, will retry: %s", seat, e.ID, e.RelatedBead, sanitizeEscalationLogField(unparkErr.Error()))
+			return escalationPending
+		}
+		if released {
+			s.logf("escalation_close: %s: %s returned bead %s from deferred to open", seat, e.ID, e.RelatedBead)
+		}
 	}
 	if strings.TrimSpace(holds) != strings.TrimSpace(e.RelatedBead) {
 		s.logf("escalation_close: %s: %s settled without a nudge: seat no longer holds related bead %s", seat, e.ID, e.RelatedBead)
