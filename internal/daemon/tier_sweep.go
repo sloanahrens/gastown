@@ -1169,17 +1169,27 @@ func (d *Daemon) tierSweepMainReader() func(context.Context, string) (string, er
 	return tierSweepMainSHA
 }
 
-// tierSweepRedBeadsOpen reports whether rig has a sweep bead that is open or
-// in progress: its fix has not landed.
-func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig string) (bool, error) {
-	prefix := tierSweepRigBeadPrefix(rig)
+// tierSweepRedBeadsOpen reports whether rig has a sweep bead whose fix has not
+// landed. When idPrefix (the rig's configured beads prefix) is known it decides
+// by a bead's id, not its title, which shaping rewrites (gt-67d5ke); that is
+// looser for a bead whose id lacks the prefix, intentionally. When idPrefix is
+// empty the prefix is not configured, and the title test decides.
+func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, error) {
+	titlePrefix := tierSweepRigBeadPrefix(rig)
 	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
 		if err != nil {
 			return false, err
 		}
 		for _, is := range issues {
-			if is != nil && strings.HasPrefix(is.Title, prefix) {
+			if is == nil {
+				continue
+			}
+			if idPrefix != "" {
+				if strings.HasPrefix(is.ID, idPrefix+"-") {
+					return true, nil
+				}
+			} else if strings.HasPrefix(is.Title, titlePrefix) {
 				return true, nil
 			}
 		}
@@ -1229,7 +1239,13 @@ func (d *Daemon) runTierSweepEarly(rigs []string, now time.Time) {
 		if bd == nil {
 			continue
 		}
-		open, err := tierSweepRedBeadsOpen(bd, rig)
+		// Only a prefix rigs.json configures for the rig is used; "" keeps the
+		// title test rather than GetRigPrefix's default.
+		prefix, ok := config.ConfiguredRigPrefix(d.config.TownRoot, rig)
+		if !ok {
+			prefix = ""
+		}
+		open, err := tierSweepRedBeadsOpen(bd, rig, prefix)
 		if err != nil {
 			d.logger.Printf("tier_sweep: %s: listing %s beads: %v", rig, tierSweepRedLabel, err)
 			continue

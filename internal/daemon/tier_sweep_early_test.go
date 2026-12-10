@@ -154,12 +154,44 @@ func TestTierSweepRedBeadsOpen_CountsEveryUnlandedStatus(t *testing.T) {
 	bead := []*beads.Issue{{ID: "gt-x", Title: tierSweepBeadPrefix("gastown", "race") + "TestBar"}}
 	for _, status := range []string{"open", "in_progress", "hooked", "closed"} {
 		bd := &byStatusBeads{byStatus: map[string][]*beads.Issue{status: bead}}
-		open, err := tierSweepRedBeadsOpen(bd, "gastown")
+		open, err := tierSweepRedBeadsOpen(bd, "gastown", "gt")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if want := status != "closed"; open != want {
 			t.Errorf("bead held as %q: open = %v, want %v", status, open, want)
 		}
+	}
+}
+
+// The guard decides by id, not title, when the prefix is known (gt-67d5ke).
+func TestTierSweepRedBeadsOpenDecidesByIdNotTitle(t *testing.T) {
+	t.Parallel()
+	shaped := &beads.Issue{ID: "gt-enz1k4", Title: "gate: fix TestFoo"}
+	thisRigTitle := tierSweepBeadPrefix("gastown", "race") + "TestBar"
+	cases := []struct {
+		name   string
+		status string
+		bead   *beads.Issue
+		prefix string
+		want   bool
+	}{
+		{"a shaped title still counts by id", "hooked", shaped, "gt", true},
+		{"another rig's bead does not count", "open", &beads.Issue{ID: "dv-y1", Title: thisRigTitle}, "gt", false},
+		{"an unknown prefix keeps the title test", "hooked", shaped, "", false},
+		{"an unknown prefix reads the title", "open", &beads.Issue{ID: "gt-x", Title: thisRigTitle}, "", true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			bd := &byStatusBeads{byStatus: map[string][]*beads.Issue{c.status: {c.bead}}}
+			open, err := tierSweepRedBeadsOpen(bd, "gastown", c.prefix)
+			if err != nil {
+				t.Fatalf("tierSweepRedBeadsOpen: %v", err)
+			}
+			if open != c.want {
+				t.Errorf("bead %s with title %q and prefix %q: open = %v, want %v", c.bead.ID, c.bead.Title, c.prefix, open, c.want)
+			}
+		})
 	}
 }
