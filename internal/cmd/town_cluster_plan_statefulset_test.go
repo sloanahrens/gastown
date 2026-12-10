@@ -35,10 +35,13 @@ func sbxPlanStatefulSet() k8s.StaticObject {
 func sbxPlanStatefulSetKube(t *testing.T, stateful, controller func() (string, int, error), gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if _, _, ok := planDryRunOf(name, args); ok {
-			return "configured (server dry run)", 0, nil
+			return "statefulset.apps/openshell configured (server dry run)", 0, nil
+		}
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
 		}
 		if name != "kubectl" || len(args) < 4 || args[0] != "--kubeconfig" || args[1] == "" || args[2] != "get" {
-			t.Fatalf("kubectl %s %v: a sandbox plan makes only dry runs and gets under --kubeconfig", name, args)
+			t.Fatalf("kubectl %s %v: a sandbox plan makes only dry runs, diffs and gets under --kubeconfig", name, args)
 			return "", 1, nil
 		}
 		gets[args[3]] = args[1]

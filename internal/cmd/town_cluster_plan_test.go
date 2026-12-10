@@ -320,7 +320,7 @@ func TestClusterShapePlanDryRunFailureIsTheFilesResult(t *testing.T) {
 		runErr  error
 		wantErr string
 	}{
-		{name: "passes", output: "configured (server dry run)"},
+		{name: "passes", output: "deployment.apps/daemon configured (server dry run)"},
 		{name: "exits non-zero", output: "error: forbidden", exit: 1, wantErr: "kubectl exited 1"},
 		{name: "cannot run", runErr: errors.New("exec: kubectl: not found"), wantErr: "could not run"},
 	}
@@ -330,6 +330,9 @@ func TestClusterShapePlanDryRunFailureIsTheFilesResult(t *testing.T) {
 			files := []planRecordFile{{Name: "a.yaml", Phase: planPhaseStatic}, {Name: "b.yaml", Phase: planPhaseWorkloads}}
 			var sent []string
 			kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+				if _, _, ok := planDiffOf(name, args); ok {
+					return "", 0, nil
+				}
 				file, _, ok := planDryRunOf(name, args)
 				if !ok {
 					t.Fatalf("the plan ran %s %q, want only a server-side dry run", name, args)
@@ -376,6 +379,9 @@ func TestClusterShapePlanDryRunIssuesNoWriteBeyondTheDryRun(t *testing.T) {
 			dry++
 			return answer(ctx, cwd, env, name, args...)
 		}
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
+		}
 		if _, _, ok := planGetOf(name, args); ok {
 			return answer(ctx, cwd, env, name, args...)
 		}
@@ -407,11 +413,14 @@ func TestClusterShapePlanDryRunReturnsEachFilesResult(t *testing.T) {
 		runErr  error
 		wantErr string
 	}{
-		"a.yaml": {output: "configured (server dry run)"},
+		"a.yaml": {output: "deployment.apps/daemon configured (server dry run)"},
 		"b.yaml": {output: "error: forbidden: cannot apply", exit: 1, wantErr: "kubectl exited 1"},
 		"c.yaml": {runErr: errors.New("exec: kubectl: not found"), wantErr: "could not run"},
 	}
 	kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
+		}
 		file, _, ok := planDryRunOf(name, args)
 		if !ok {
 			t.Fatalf("the plan ran %s %q, want only a server-side dry run", name, args)
@@ -454,8 +463,11 @@ func TestClusterShapePlanDryRunResultIsRecordedPerFile(t *testing.T) {
 	dir := planOut(t)
 	gets := planKubectl(t)
 	kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
+		}
 		if file, _, ok := planDryRunOf(name, args); ok {
-			return "dry run of " + filepath.Base(file) + ": configured (server dry run)", 0, nil
+			return "deployment.apps/" + filepath.Base(file) + " configured (server dry run)", 0, nil
 		}
 		return gets(ctx, cwd, env, name, args...)
 	}
@@ -468,7 +480,7 @@ func TestClusterShapePlanDryRunResultIsRecordedPerFile(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, rf := range rec.Files {
-		want := "dry run of " + rf.Name + ": configured (server dry run)"
+		want := "deployment.apps/" + rf.Name + " configured (server dry run)"
 		if rf.DryRun != want {
 			t.Errorf("plan.json dry_run for %s = %q, want its own dry run's output %q", rf.Name, rf.DryRun, want)
 		}
@@ -554,6 +566,164 @@ func TestClusterShapePlanDryRunLeavesAnEarlierPlanStanding(t *testing.T) {
 	}
 	if !bytes.Equal(body, earlier) {
 		t.Fatalf("plan.json = %s, want the earlier run's record unchanged", body)
+	}
+}
+
+// TestPlanDryRunsChangeClass: a configured file's diff names its class under the
+// phase's kubeconfig; unchanged and created name theirs with no diff; a failed diff
+// or an unknown verb fails the file, and its error holds no output.
+func TestPlanDryRunsChangeClass(t *testing.T) {
+	t.Parallel()
+	const configured = "deployment.apps/daemon configured (server dry run)"
+	cases := []struct {
+		name, output, diff, want, wantErr, leak string
+		diffExit, diffs                         int
+		diffErr                                 error
+	}{
+		{"annotation-only", configured, planDiffAnnotation, "annotation-only", "", "", 1, 1, nil},
+		{"a replicas change", configured, planDiffSpec, "spec", "", "", 1, 1, nil},
+		{"unchanged", "deployment.apps/daemon unchanged (server dry run)", "", "none", "", "", 0, 0, nil},
+		{"created", "deployment.apps/daemon created (server dry run)", "", "spec", "", "", 0, 0, nil},
+		{"a resource named configured is unchanged", "deployment.apps/configured unchanged (server dry run)", "", "none", "", "", 0, 0, nil},
+		{"a resource named created is configured", "deployment.apps/created configured (server dry run)", planDiffSpec, "spec", "", "", 1, 1, nil},
+		{"a multi-line output takes the worse class", "deployment.apps/a unchanged (server dry run)\ndeployment.apps/b configured (server dry run)", planDiffAnnotation, "annotation-only", "", "", 1, 1, nil},
+		{"a line that is not a kind/name and a verb", "daemon configured", "", "", "printed no verb the plan knows", "daemon", 0, 0, nil},
+		{"the diff exits 2", configured, "boom: kubectl diff failed", "", "the server-side diff of a.yaml", "boom", 2, 1, nil},
+		{"the diff cannot run", configured, "", "", "the server-side diff of a.yaml", "", 0, 1, errors.New("exec: kubectl: not found")},
+		{"an unknown verb", "deployment.apps/daemon pruned (server dry run)", "", "", "printed no verb the plan knows", "pruned", 0, 0, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var diffs []string
+			kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+				if _, kubeconfig, ok := planDiffOf(name, args); ok {
+					diffs = append(diffs, kubeconfig)
+					return tc.diff, tc.diffExit, tc.diffErr
+				}
+				if _, _, ok := planDryRunOf(name, args); !ok {
+					t.Fatalf("the plan ran %s %q, want only a server-side dry run or a diff", name, args)
+				}
+				return tc.output, 0, nil
+			}
+			files := []planRecordFile{{Name: "a.yaml", Phase: planPhaseWorkloads}}
+			results, err := planDryRuns(context.Background(), kube, t.TempDir(), files, planTestKubeconfigs)
+			if err != nil || len(diffs) != tc.diffs || (tc.diffs > 0 && diffs[0] != planTestKubeconfigs.applyKubeconfig) {
+				t.Fatalf("planDryRuns = %v after %d diffs %v, want %d diffs under the apply kubeconfig", err, len(diffs), diffs, tc.diffs)
+			}
+			r := results[0]
+			failed := r.Err != nil && strings.Contains(r.Err.Error(), tc.wantErr) && (tc.leak == "" || !strings.Contains(r.Err.Error(), tc.leak))
+			if tc.wantErr == "" && (r.Err != nil || string(r.Change) != tc.want) || tc.wantErr != "" && (!failed || r.Change != "") {
+				t.Fatalf("a.yaml: change %q with error %v, want %q, or an error holding %q and no class", r.Change, r.Err, tc.want, tc.wantErr)
+			}
+		})
+	}
+}
+
+// TestTownClusterPlanChangeIsRecordedAndPrinted: plan.json records each file's class
+// and the printed plan names each file whose class is not none; a failed diff writes
+// no plan.json.
+func TestTownClusterPlanChangeIsRecordedAndPrinted(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, diff, wantErr string
+		exit                int
+	}{
+		{"the first file's diff is annotation-only", planDiffAnnotation, "", 1},
+		{"the first file's diff exits 2", "boom: kubectl diff failed", "the server-side diff of ", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out, first, gets := planOut(t), &bytes.Buffer{}, "", planKubectl(t)
+			kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+				if file, _, ok := planDiffOf(name, args); ok {
+					if filepath.Base(file) == first {
+						return tc.diff, tc.exit, nil
+					}
+					return "", 0, nil
+				}
+				if file, _, ok := planDryRunOf(name, args); ok {
+					if first == "" {
+						first = filepath.Base(file)
+					}
+					return "deployment.apps/daemon configured (server dry run)", 0, nil
+				}
+				return gets(ctx, cwd, env, name, args...)
+			}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || strings.Contains(err.Error(), "boom") {
+					t.Fatalf("runTownClusterPlan = %v, want an error naming the diff and not its output", err)
+				}
+				if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+					t.Fatalf("plan.json exists after a failed diff (stat error %v), want none written", statErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			rec, _ := readPlanRecord(t, dir)
+			for _, rf := range rec.Files {
+				want := "none"
+				if rf.Name == first {
+					want = "annotation-only"
+				}
+				if rf.Change != want {
+					t.Errorf("plan.json change for %s = %q, want %q", rf.Name, rf.Change, want)
+				}
+				if printed := strings.Contains(out.String(), "\n"+rf.Name+": "+want+"\n"); printed != (want != "none") {
+					t.Errorf("the plan printed %q for %s, want its class line only when the class is not none", out.String(), rf.Name)
+				}
+			}
+		})
+	}
+}
+
+// TestTownClusterPlanRefusesADryRunNamingNoVerb: a dry-run output holding a
+// well-formed line with a verb the plan does not know, or no line at all, fails the
+// plan before any diff or plan.json, naming the file and never echoing its output.
+func TestTownClusterPlanRefusesADryRunNamingNoVerb(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, output, leak string }{
+		{"an unknown verb", "deployment.apps/x patched (server dry run)", "patched"},
+		{"no output", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out := planOut(t), &bytes.Buffer{}
+			gets := planKubectl(t)
+			failed, diffs := "", 0
+			kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+				if _, _, ok := planDiffOf(name, args); ok {
+					diffs++
+					return "", 0, nil
+				}
+				if file, _, ok := planDryRunOf(name, args); ok {
+					if failed == "" {
+						failed = filepath.Base(file)
+					}
+					return tc.output, 0, nil
+				}
+				return gets(ctx, cwd, env, name, args...)
+			}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			if failed == "" {
+				t.Fatal("the plan sent no server-side dry run, so the refusal below proves nothing")
+			}
+			if err == nil || !strings.Contains(err.Error(), failed) || !strings.Contains(err.Error(), "printed no verb the plan knows") {
+				t.Fatalf("runTownClusterPlan = %v, want the refusal naming %s and the unknown verb", err, failed)
+			}
+			if tc.leak != "" && strings.Contains(err.Error(), tc.leak) {
+				t.Errorf("the refusal echoed the dry-run output %q", tc.leak)
+			}
+			if diffs != 0 {
+				t.Errorf("the plan ran %d diffs for an output it could not class, want none", diffs)
+			}
+			if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+				t.Fatalf("plan.json exists after an unclassifiable dry run (stat error %v), want none written", statErr)
+			}
+		})
 	}
 }
 
@@ -1133,7 +1303,7 @@ func TestClusterShapePlanIdWritesTheFullIdAndPrintsTheShortOne(t *testing.T) {
 	static := planStaticDocs(t)
 	for i, f := range files {
 		sum := sha256.Sum256(f.Data)
-		want := planRecordFile{Name: f.Name, Phase: planWantPhase(t, static, f), SHA256: hex.EncodeToString(sum[:]), Revision: planWantRevision(t, f), ResourceVersion: planWantResourceVersion(t, f), DryRun: "configured (server dry run)"}
+		want := planRecordFile{Name: f.Name, Phase: planWantPhase(t, static, f), SHA256: hex.EncodeToString(sum[:]), Revision: planWantRevision(t, f), ResourceVersion: planWantResourceVersion(t, f), DryRun: "deployment.apps/daemon configured (server dry run)", Change: "none"}
 		if rec.Files[i] != want {
 			t.Errorf("plan.json file %d = %+v, want %+v", i, rec.Files[i], want)
 		}
@@ -1608,7 +1778,10 @@ func planKubectlReading(t planFailer, static map[string]string, answer func(reso
 	t.Helper()
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if _, _, ok := planDryRunOf(name, args); ok {
-			return "configured (server dry run)", 0, nil
+			return "deployment.apps/daemon configured (server dry run)", 0, nil
+		}
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
 		}
 		if _, _, secret, ok := planSecretGetOf(name, args); ok {
 			return planSecretTable(secret), 0, nil
@@ -1646,7 +1819,10 @@ func planKubectlRecording(kube update.RunFunc, dry map[string]string) update.Run
 	return func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
 		if file, kubeconfig, ok := planDryRunOf(name, args); ok {
 			dry[file] = kubeconfig
-			return "configured (server dry run)", 0, nil
+			return "deployment.apps/daemon configured (server dry run)", 0, nil
+		}
+		if _, _, ok := planDiffOf(name, args); ok {
+			return "", 0, nil
 		}
 		return kube(ctx, dir, env, name, args...)
 	}
@@ -1662,17 +1838,34 @@ func planDryRunOf(name string, args []string) (file, kubeconfig string, ok bool)
 	return args[5], args[1], true
 }
 
-// planGuardCall passes a get (with or without a leading --kubeconfig), a Secret get
-// or a server-side dry run; any other call is reported through report and refused.
+// planDiffOf reads a call as the plan's server-side diff of a file, and the
+// kubeconfig it carries; ok is false for any other call.
+func planDiffOf(name string, args []string) (file, kubeconfig string, ok bool) {
+	if name != "kubectl" || len(args) != 5 || args[0] != "--kubeconfig" || args[2] != "diff" || args[3] != "-f" {
+		return "", "", false
+	}
+	return args[4], args[1], true
+}
+
+// planDiffAnnotation is a diff that changes only a Deployment's last-applied
+// annotation, and planDiffSpec one that changes its replicas.
+const (
+	planDiffAnnotation = "-    kubectl.kubernetes.io/last-applied-configuration: |\n-      {\"rev\":\"1\"}\n+    kubectl.kubernetes.io/last-applied-configuration: |\n+      {\"rev\":\"2\"}"
+	planDiffSpec       = "-  replicas: 1\n+  replicas: 2"
+)
+
+// planGuardCall passes a get (with or without a leading --kubeconfig), a Secret get,
+// a server-side dry run or a diff; any other call is reported through report and refused.
 func planGuardCall(report func(format string, args ...any), name string, args []string) error {
 	_, _, dry := planDryRunOf(name, args)
+	_, _, diff := planDiffOf(name, args)
 	_, _, _, secret := planSecretGetOf(name, args)
 	_, _, get := planGetOf(name, args)
-	if dry || secret || get {
+	if dry || diff || secret || get {
 		return nil
 	}
 	call := strings.Join(append([]string{name}, args...), " ")
-	report("the plan made cluster call %q, want only a get or a server-side dry run", call)
+	report("the plan made cluster call %q, want only a get, a server-side dry run or a diff", call)
 	return errors.New("planted non-get call: " + call)
 }
 
@@ -2384,7 +2577,10 @@ func TestClusterShapePlanLiveGetOrDryRun(t *testing.T) {
 					return "", 1, err
 				}
 				if _, _, ok := planDryRunOf(name, args); ok {
-					return "configured (server dry run)", 0, nil
+					return "deployment.apps/daemon configured (server dry run)", 0, nil
+				}
+				if _, _, ok := planDiffOf(name, args); ok {
+					return "", 0, nil
 				}
 				if _, _, secret, ok := planSecretGetOf(name, args); ok {
 					return planSecretTable(secret), 0, nil
@@ -2427,6 +2623,7 @@ func TestClusterShapePlanLiveGuardRefusesStrayCalls(t *testing.T) {
 		{[]string{"delete", "deployment/gt-gateway"}, true},
 		{[]string{"--kubeconfig", "/kube/apply.yaml", "delete", "deployment/gt-gateway"}, true},
 		{get, false},
+		{[]string{"--kubeconfig", "/kube/apply.yaml", "diff", "-f", "x.yaml"}, false},
 		{append([]string{"--kubeconfig", "/kube/apply.yaml"}, get...), false},
 	} {
 		var reported []string

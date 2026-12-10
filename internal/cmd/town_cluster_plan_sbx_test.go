@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -36,7 +37,13 @@ func sbxPlanObjects(t *testing.T) []k8s.StaticObject {
 }
 
 // sbxPlanKube fails a call with no --kubeconfig, so a read through the operator's
-// default cluster is caught; a get records the kubeconfig under its resource.
+// default cluster is caught; a get records the kubeconfig under its resource, a
+// diff answers exit 0 (no difference), and a dry run answers configured in
+// kubectl's own form. Every kubectl fake of the plan's tests whose file answers
+// configured was read for the diff call and answers it too: the inline runners of
+// the dry-run and whole-plan tests, beside planKubectlReading, planKubectlRecording
+// (which planKubectl and its variants use) and sbxPlanStatefulSetKube. Fakes that
+// return a failed dry run never reach the diff.
 func sbxPlanKube(t *testing.T, gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if name != "kubectl" || len(args) < 3 || args[0] != "--kubeconfig" {
@@ -44,12 +51,14 @@ func sbxPlanKube(t *testing.T, gets map[string]string) update.RunFunc {
 		}
 		switch args[2] {
 		case "apply":
-			return "configured", 0, nil
+			return "deployment.apps/x configured (server dry run)", 0, nil
+		case "diff":
+			return "", 0, nil
 		case "get":
 			gets[args[3]] = args[1]
 			return "", 0, nil
 		}
-		t.Fatalf("kubectl %v: a sandbox plan makes only dry runs and gets", args)
+		t.Fatalf("kubectl %v: a sandbox plan makes only dry runs, diffs and gets", args)
 		return "", 1, nil
 	}
 }
@@ -122,6 +131,56 @@ func TestClusterShapeSbxPlanReadsThroughPhaseKubeconfig(t *testing.T) {
 	}
 	if static == 0 || workloads == 0 {
 		t.Fatalf("read %d cluster-scoped and %d namespaced objects, want both", static, workloads)
+	}
+}
+
+// TestClusterShapeSbxPlanChange: every sandbox file answers configured and is diffed
+// under its own phase's kubeconfig; a diff with no difference records class none and
+// prints nothing, and one that changes only the annotation records and prints
+// annotation-only.
+func TestClusterShapeSbxPlanChange(t *testing.T) {
+	t.Parallel()
+	diffs := map[string]string{}
+	first := ""
+	answer := sbxPlanKube(t, map[string]string{})
+	kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if file, kubeconfig, ok := planDiffOf(name, args); ok {
+			base := filepath.Base(file)
+			diffs[base] = kubeconfig
+			if first == "" {
+				first = base
+				return planDiffAnnotation, 1, nil
+			}
+			return "", 0, nil
+		}
+		return answer(ctx, cwd, env, name, args...)
+	}
+	dir, out := t.TempDir(), &bytes.Buffer{}
+	if err := runTownClusterPlan(context.Background(), sbxPlanDeps(t, sbxPlanObjects(t)), kube, out, dir, sbxPlanFlags(), atomicfile.WriteJSON); err != nil {
+		t.Fatalf("runTownClusterPlan: %v", err)
+	}
+	rec, _ := readPlanRecord(t, dir)
+	if len(rec.Files) == 0 || len(diffs) != len(rec.Files) {
+		t.Fatalf("the plan ran %d diffs for %d configured files, want one each", len(diffs), len(rec.Files))
+	}
+	for _, f := range rec.Files {
+		want := string(planChangeNone)
+		if f.Name == first {
+			want = string(planChangeAnnotation)
+		}
+		if f.Change != want {
+			t.Errorf("plan.json change for %s = %q, want %q", f.Name, f.Change, want)
+		}
+		if printed := strings.Contains(out.String(), "\n"+f.Name+": "+want+"\n"); printed != (want != string(planChangeNone)) {
+			t.Errorf("the plan printed %q for %s, want its class line only when the class is not none", out.String(), f.Name)
+		}
+		kubeconfig := sbxPlanFlags().applyKubeconfig
+		if f.Phase == planPhaseStatic {
+			kubeconfig = sbxPlanFlags().policyKubeconfig
+		}
+		if got := diffs[f.Name]; got != kubeconfig {
+			t.Errorf("%s's diff ran under %q, want its phase %s kubeconfig %q", f.Name, got, f.Phase, kubeconfig)
+		}
 	}
 }
 

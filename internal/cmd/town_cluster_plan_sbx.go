@@ -85,6 +85,8 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 	if !differs && rolls > 0 && comparable == deployments {
 		return planImageRollRefusal()
 	}
+	// The change class is not part of the id: each dry run derives it after the id is
+	// fixed, and planID hashes only each file's name and bytes (gt-usk4vr).
 	full, short := planIDFor(clusterSbx, listed)
 	for _, phase := range []string{planPhaseStatic, planPhaseWorkloads} {
 		if counts[phase] == 0 {
@@ -111,6 +113,7 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 			return fmt.Errorf("%w, so no plan.json was written", results[i].Err)
 		}
 		record.Files[i].DryRun = results[i].Output
+		record.Files[i].Change = string(results[i].Change)
 	}
 	if err := writeJSON(filepath.Join(outDir, planFileName), record); err != nil {
 		return fmt.Errorf("gt town cluster plan: cannot write %s, so the plan is not whole and no id was printed: %w", filepath.Join(outDir, planFileName), err)
@@ -125,6 +128,11 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 	fmt.Fprintf(out, "Phases in apply order: %s\n", strings.Join(held, ", then "))
 	for _, line := range differences {
 		fmt.Fprintln(out, line)
+	}
+	for _, rf := range record.Files {
+		if rf.Change != string(planChangeNone) {
+			fmt.Fprintf(out, "%s: %s\n", rf.Name, rf.Change)
+		}
 	}
 	fmt.Fprintln(out, short)
 	return nil
