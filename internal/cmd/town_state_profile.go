@@ -102,7 +102,10 @@ type townStateProfileEnv struct {
 	// readPatrols is the daemon's own loader, which --check reads the file back
 	// through; a test replaces it to drive the case the loader cannot produce.
 	readPatrols func(town string) (*daemon.DaemonPatrolConfig, error)
-	out         io.Writer
+	// readElsewhere is the table of patrol switches the daemon reads some other
+	// way; nil is the production table. A test replaces it to drop a row.
+	readElsewhere map[string]string
+	out           io.Writer
 }
 
 func runTownStateProfile(cmd *cobra.Command, _ []string) error {
@@ -221,6 +224,13 @@ func checkRehearsal(env townStateProfileEnv, path string, changes []string) erro
 			add("daemon.patrols." + key + ".enabled")
 		}
 	}
+	readElsewhere := env.readElsewhere
+	if readElsewhere == nil {
+		readElsewhere = patrolSwitchReadElsewhere
+	}
+	for _, key := range unreadPatrolSwitches(readElsewhere) {
+		add("daemon.patrols." + key + ".enabled")
+	}
 	if cfg.Patrols != nil && cfg.Patrols.Reconciler != nil && !cfg.Patrols.Reconciler.ParseShadow() {
 		add("daemon.patrols.reconciler.shadow")
 	}
@@ -279,6 +289,54 @@ func patrolOwnFlag(patrols *config.PatrolsConfig, key string) (on, ok bool) {
 		return false, false
 	}
 	return false, false
+}
+
+// patrolSwitchReadElsewhere are the profiled patrol keys whose enabled switch the
+// daemon reads some other way than IsPatrolEnabled, each with its reader.
+var patrolSwitchReadElsewhere = map[string]string{
+	"update":        "the update trigger reads patrols.update",
+	"dolt_server":   "the Dolt server manager reads patrols.dolt_server",
+	"cluster_drift": "the attention source reads ClusterDriftEnabled",
+	"reconciler":    "a rehearsal daemon reads patrols.reconciler.shadow, which the profile writes (gt-qnkbuo) and the daemon forces (gt-o5ickl)",
+}
+
+// unreadPatrolSwitches are the profiled patrol keys, not named in readElsewhere,
+// that the daemon would still run with their own block disabled. Sorted.
+func unreadPatrolSwitches(readElsewhere map[string]string) []string {
+	var out []string
+	for _, key := range profilePatrolKeys() {
+		cfg := &daemon.DaemonPatrolConfig{Patrols: &config.PatrolsConfig{}}
+		if _, ok := readElsewhere[key]; !ok && disablePatrolBlock(cfg.Patrols, key) && daemon.IsPatrolEnabled(cfg, key) {
+			out = append(out, key)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// disablePatrolBlock sets the enabled flag of the patrol key's own config struct
+// to false, creating the struct. It reports false, and changes nothing, when the
+// key's field is not a pointer to a struct with an Enabled bool.
+func disablePatrolBlock(patrols *config.PatrolsConfig, key string) bool {
+	v := reflect.ValueOf(patrols).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Type().Field(i)
+		if name, _, _ := strings.Cut(f.Tag.Get("json"), ","); name != key {
+			continue
+		}
+		if f.Type.Kind() != reflect.Pointer || f.Type.Elem().Kind() != reflect.Struct {
+			return false
+		}
+		block := reflect.New(f.Type.Elem())
+		enabled := block.Elem().FieldByName("Enabled")
+		if !enabled.IsValid() || enabled.Kind() != reflect.Bool {
+			return false
+		}
+		enabled.SetBool(false)
+		v.Field(i).Set(block)
+		return true
+	}
+	return false
 }
 
 // writeRehearsalSettings keeps old beside path as the rehearsal backup, then
