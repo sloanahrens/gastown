@@ -57,9 +57,11 @@ and fail nothing.
 With --propose, the command prints instead one shaped directive-edit bead draft
 for each class with at least 5 findings in the window: the counts, three example
 bead ids, the rule that covers the class or the word gap, and the landing rounds
-it burned. A class under 5 findings is listed as too few to say. The rules come
-from the directive files named by --directives, and a directive with no numbered
-rules is an error. The drafts go to stdout; the command files nothing.
+it burned. A class under 5 findings is listed as too few to say. A class with
+enough findings that no seat can act on is listed in one line and gets no
+draft, as the daemon files none. The rules come from the directive files named
+by --directives, and a directive with no numbered rules is an error. The drafts
+go to stdout; the command files nothing.
 
 The command reads only: it writes no file.
 
@@ -183,8 +185,11 @@ func readLandOmLessonsRules(dir string) (map[string]bool, error) {
 }
 
 // writeLandOmLessonsProposals prints a draft for each class with enough
-// findings, and a too-few line for each class without. The drafts are text for
-// the overseer, who writes the edit itself.
+// findings, and a too-few line for each class without. A class with enough
+// findings that no seat can act on prints one line and no draft, because the
+// daemon files none; under the findings floor it is too few to say like any
+// other class. The drafts are text for the overseer, who writes the edit
+// itself (gt-q24n1d).
 func writeLandOmLessonsProposals(w io.Writer, report omlessons.Report, rules map[string]bool, directivesDir string) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "om lessons proposals: %s (%d days), against %s\n",
@@ -194,6 +199,10 @@ func writeLandOmLessonsProposals(w io.Writer, report omlessons.Report, rules map
 	for _, p := range omlessons.Proposals(report, rules) {
 		if p.TooFew {
 			fmt.Fprintf(&b, "\ntoo few to say: %s (%d finding(s) in the window)\n", p.Name, p.Current.Findings)
+			continue
+		}
+		if p.NoSeatAction {
+			fmt.Fprintf(&b, "\nno seat can act: %s (%d finding(s) in the window)\n", p.Name, p.Current.Findings)
 			continue
 		}
 		fmt.Fprintf(&b, "\n--- %s (%s)\n", p.Name, p.ID)

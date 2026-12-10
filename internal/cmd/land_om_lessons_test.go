@@ -480,6 +480,44 @@ func writeLandOmLessonsDirectives(t *testing.T, files map[string]string) string 
 	return dir
 }
 
+// TestLandOmLessonsProposeSkipsANoSeatActionClass: a no-seat class with enough
+// findings gets one line and no draft, while an under-floor no-seat class is
+// too few to say; an ordinary class keeps its draft (gt-q24n1d).
+func TestLandOmLessonsProposeSkipsANoSeatActionClass(t *testing.T) {
+	t.Parallel()
+	const flagged = "om could not run the gate or check test-first order"
+	const flaggedFew = "om could not re-run the gate"
+	const ordinary = "an error reads as success"
+	report := omlessons.Report{Classes: []omlessons.ClassRow{
+		{ID: "reviewer-did-not-run", Name: flagged, NoSeatAction: true,
+			Current: omlessons.ClassCounts{Findings: 168}},
+		{ID: "reviewer-did-not-run", Name: flaggedFew, NoSeatAction: true,
+			Current: omlessons.ClassCounts{Findings: 2}},
+		{ID: "fail-open", Name: ordinary, Rule: 1,
+			Current: omlessons.ClassCounts{Findings: 6, Beads: 2}},
+	}}
+	var out bytes.Buffer
+	if err := writeLandOmLessonsProposals(&out, report, map[string]bool{"1": true}, "directives"); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if !strings.Contains(got, "no seat can act: "+flagged+" (168 finding(s) in the window)") {
+		t.Errorf("output has no no-seat line for the flagged class:\n%s", got)
+	}
+	if strings.Contains(got, "--- "+flagged) {
+		t.Errorf("output headings a class no seat can act on:\n%s", got)
+	}
+	if !strings.Contains(got, "too few to say: "+flaggedFew+" (2 finding(s) in the window)") {
+		t.Errorf("output does not say too few for the under-floor flagged class:\n%s", got)
+	}
+	if strings.Contains(got, "no seat can act: "+flaggedFew) {
+		t.Errorf("output says no seat can act for an under-floor class:\n%s", got)
+	}
+	if !strings.Contains(got, "--- "+ordinary+" (fail-open)\nCoverage: violated-anyway: rule #1 covers it and it still appears") {
+		t.Errorf("output has no draft for the ordinary class:\n%s", got)
+	}
+}
+
 // TestLandOmLessonsProposeRunE drives the cobra command, so the --propose
 // dispatch and its refusal of --json are wired to the flags. It sets the
 // command's flags, which are package state, so it does not run in parallel and
