@@ -20,6 +20,14 @@ type PrimingCheck struct {
 	issues []primingIssue
 	// lookPath finds gt on PATH; nil is exec.LookPath.
 	lookPath func(string) (string, error)
+	// inContainer reports the pod's container mode; nil reads false.
+	inContainer func() bool
+}
+
+// InContainer sets the container-mode predicate and returns the check.
+func (c *PrimingCheck) InContainer(f func() bool) *PrimingCheck {
+	c.inContainer = f
+	return c
 }
 
 type primingIssue struct {
@@ -66,8 +74,9 @@ func (c *PrimingCheck) Run(ctx *CheckContext) *CheckResult {
 	// Claude Code rebases CWD to git root (~/gt/), so role-specific CLAUDE.md
 	// in subdirectories (mayor/) won't be loaded. A generic CLAUDE.md
 	// at the town root prevents identity drift after compaction.
+	// The pod's town root holds no CLAUDE.md; container mode does not raise this row.
 	townRootClaude := filepath.Join(ctx.TownRoot, "CLAUDE.md")
-	if !fileExists(townRootClaude) {
+	if (c.inContainer == nil || !c.inContainer()) && !fileExists(townRootClaude) {
 		c.issues = append(c.issues, primingIssue{
 			location:    "town-root",
 			issueType:   "missing_town_claude_md",

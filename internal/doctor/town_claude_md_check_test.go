@@ -311,6 +311,35 @@ func TestIsIdentityAnchor_ExpandedCLAUDEmd(t *testing.T) {
 	}
 }
 
+func TestTownClaudeMdContainerSkips(t *testing.T) {
+	t.Parallel()
+	// The pod's town holds no CLAUDE.md: container mode names that and skips; a false predicate keeps the missing-file error.
+	tests := []struct {
+		name      string
+		container func() bool
+		want      CheckStatus
+	}{
+		{"container", func() bool { return true }, StatusSkipped},
+		{"not container", func() bool { return false }, StatusError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			check := NewTownCLAUDEmdCheck()
+			if tt.container != nil {
+				check = check.InContainer(tt.container)
+			}
+			result := check.Run(&CheckContext{TownRoot: t.TempDir()})
+			if result.Status != tt.want {
+				t.Fatalf("Status = %v, want %v: %s", result.Status, tt.want, result.Message)
+			}
+			if tt.want == StatusSkipped && result.Message != "the pod's town root holds no CLAUDE.md; the Mac tree's file is the one Claude Code reads" {
+				t.Errorf("Message = %q", result.Message)
+			}
+		})
+	}
+}
+
 func TestIsIdentityAnchor_NonGasTownFile(t *testing.T) {
 	t.Parallel()
 	tmpDir := t.TempDir()
