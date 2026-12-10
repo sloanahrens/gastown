@@ -186,6 +186,10 @@ var ruleOwners = map[string]Owner{
 	// A parked update Job launch is the overseer's to read: it names the
 	// failure, and one of three events un-parks the roll (gt-we2wrr).
 	RuleUpdateJobParked: OwnerOverseer,
+	// A failed or aborted update run is the overseer's to read: it names the
+	// outcome, the step and the detail, and decides whether the roll is tried
+	// again (gt-7xuvfi).
+	RuleUpdateRunFailed: OwnerOverseer,
 	// A stale hold is the overseer's to release: it reads the hold's reason and
 	// releases the label or closes the bead (gt-j669b4.19).
 	RuleHoldStale: OwnerOverseer,
