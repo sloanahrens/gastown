@@ -33,6 +33,7 @@ spec:
             - forgejo:3000
             - --forge-token-file
             - /run/secrets/forge-token
+            - --rehearsal
           workingDir: /Users/sloan/gt
           env:
             - name: GT_TOWN_ROOT

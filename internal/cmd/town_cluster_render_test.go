@@ -2164,8 +2164,8 @@ func TestTownClusterRenderRehearsalCarriesNeitherToken(t *testing.T) {
 		t.Fatalf("render: %v", err)
 	}
 	args, mounts, env := daemonContainer(t, f.out)
-	if len(args) != 0 {
-		t.Fatalf("a rehearsal daemon carries args %v, want none", args)
+	if !slices.Equal(args, []string{k8sdaemon.RehearsalFlag}) {
+		t.Fatalf("a rehearsal daemon carries args %v, want [%s]", args, k8sdaemon.RehearsalFlag)
 	}
 	for _, path := range []string{"/run/secrets/om-token", "/run/secrets/forge-token"} {
 		if sub, ok := mounts[path]; ok {
