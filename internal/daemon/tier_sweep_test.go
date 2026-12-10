@@ -1858,6 +1858,45 @@ func TestTierSweepFileRedLabelsTheUnit(t *testing.T) {
 	}
 }
 
+// A sweep bead is found by its unit label whatever its title says, so a
+// rewritten title is not filed again; a bead filed before the label is still
+// found by its title, and another tier's labeled bead is not taken.
+func TestTierSweepOpenBeadsFindsALabelledBeadWhateverItsTitle(t *testing.T) {
+	t.Parallel()
+	const rig, unit = "gastown", "TestFoo"
+	for _, tc := range []struct {
+		name      string
+		bead      *beads.Issue
+		created   int
+		commented int
+	}{
+		{"labeled bead with a rewritten title", &beads.Issue{ID: "gt-retitled", Title: "gate: fix " + unit, Labels: []string{tierSweepRedLabel, tierSweepUnitLabel(rig, "race", unit)}}, 0, 1},
+		{"old bead found by its title", &beads.Issue{ID: "gt-old", Title: tierSweepBeadPrefix(rig, "race") + unit}, 0, 1},
+		{"another tier's labeled bead", &beads.Issue{ID: "gt-integration", Title: "gate: fix " + unit, Labels: []string{tierSweepRedLabel, tierSweepUnitLabel(rig, "integration", unit)}}, 1, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), rig)
+			bd.open = []*beads.Issue{tc.bead}
+			d.tierSweepRecordBeads(rig, "abc123def456", map[string]tierSweepTierResult{
+				"race": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{unit}},
+			})
+			if len(bd.created) != tc.created || len(bd.comments) != tc.commented {
+				t.Fatalf("created = %+v, comments = %v, want %d and %d", bd.created, bd.comments, tc.created, tc.commented)
+			}
+			if tc.commented == 1 && !strings.HasPrefix(bd.comments[0], tc.bead.ID+": still red") {
+				t.Errorf("comment = %q, want a still-red comment on %s", bd.comments[0], tc.bead.ID)
+			}
+		})
+	}
+	if _, ok := tierSweepUnitFor(map[string]tierSweepUnitBead{"TestBar": {id: "gt-bar"}}, rig, "race", unit); ok {
+		t.Error("tierSweepUnitFor found a unit under neither key")
+	}
+	if _, ok := tierSweepUnitFor(map[string]tierSweepUnitBead{tierSweepUnitLabel(rig, "race", "TestBar"): {id: "gt-bar"}}, rig, "race", unit); ok {
+		t.Error("tierSweepUnitFor found another unit's label")
+	}
+}
+
 // redFilingEscalation runs the red sweep for ./internal/x through bd and
 // returns the escalation it raised, if any, with the daemon's log.
 func redFilingEscalation(t *testing.T, bd tierSweepBeadStore, logPath string) (*notifyfake.Call, *bytes.Buffer) {
