@@ -438,6 +438,45 @@ func TestReconcilerCycleFlagHeldLogsOncePerHolder(t *testing.T) {
 	}
 }
 
+// TestReconcilerCycleFlagHeldLogsANewHolder pins a held flag's new holder
+// logging its own line (gt-p9me5z).
+func TestReconcilerCycleFlagHeldLogsANewHolder(t *testing.T) {
+	t.Parallel()
+	d, _, logs, _ := reconcilerStartDaemon(t, nil)
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+	d.maintenanceGCRunning.Store(true)
+	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
+	d.reconcilerStartCycle(gcTestNow, obs)
+	d.reconcilerStartCycle(gcTestNow, obs)
+	d.maintenanceFlagHolder.Store("squash run of hq")
+	d.reconcilerStartCycle(gcTestNow, obs)
+	wantGC := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
+	wantSquash := "scheduled_maintenance: the maintenance flag is held by squash run of hq — skipping this tick"
+	if g, s := strings.Count(logs.String(), wantGC), strings.Count(logs.String(), wantSquash); g != 1 || s != 1 {
+		t.Errorf("held-flag lines = %d gc cycle, %d squash run of hq, want 1 each; log:\n%s", g, s, logs.String())
+	}
+}
+
+// TestReconcilerCycleFlagHeldLogsAgainAfterRelease pins a released flag, taken
+// anew, logging again (gt-p9me5z).
+func TestReconcilerCycleFlagHeldLogsAgainAfterRelease(t *testing.T) {
+	t.Parallel()
+	d, _, logs, _ := reconcilerStartDaemon(t, nil)
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}}
+	d.maintenanceGCRunning.Store(true)
+	d.maintenanceFlagHolder.Store(maintenanceGCHolder)
+	d.reconcilerStartCycle(gcTestNow, obs)
+	// Released: a start forgets the latch, and nothing is due to start.
+	d.maintenanceGCRunning.Store(false)
+	d.reconcilerStartCycle(gcTestNow, []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOK}})
+	d.maintenanceGCRunning.Store(true)
+	d.reconcilerStartCycle(gcTestNow, obs)
+	want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
+	if n := strings.Count(logs.String(), want); n != 2 {
+		t.Errorf("the held-flag line ran %d time(s), want twice; log:\n%s", n, logs.String())
+	}
+}
+
 // TestReconcilerCycleFlagHeldQuietCases covers the passes that say nothing
 // about a held flag: a free flag, a shadow pass and a pass with no due duty.
 func TestReconcilerCycleFlagHeldQuietCases(t *testing.T) {
