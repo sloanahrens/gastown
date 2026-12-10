@@ -12,11 +12,11 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// The daemon side of the update job's run-now request (gt-o4sk8.12): the job
-// writes maintenance-request in the town's update directory and waits for it
-// to disappear, then reads maintenance-result.json. The result is written
-// before the request is removed, so the job never sees the request gone
-// without an answer.
+// The request/result protocol the archive-now request uses
+// (scheduled_maintenance_archive_request.go): a job writes a request file in
+// the town's update directory and waits for it to disappear, then reads the
+// result. The result is written before the request is removed, so a job never
+// sees the request gone without an answer.
 
 // errMalformedRequest marks a request file that exists but cannot be answered
 // (bad JSON or no run id). The tick removes it rather than retrying it every
@@ -29,9 +29,8 @@ var errMalformedRequest = errors.New("malformed request")
 var errInvalidRunID = errors.New("invalid run id")
 
 // kindError is one of the sentinels above with a message naming the request
-// pair. errors.Is still matches the sentinel it wraps, while the maintenance
-// request's text stays exactly what it was before the archive pair existed and
-// an archive request's text says "archive".
+// pair. errors.Is still matches the sentinel it wraps, and an archive request's
+// text says "archive".
 type kindError struct {
 	sentinel error
 	message  string
@@ -66,11 +65,6 @@ func (osRequestFiles) Remove(path string) error { return os.Remove(path) }
 func requestPath(dir string) string { return filepath.Join(dir, update.RequestFileName) }
 
 func resultPath(dir string) string { return filepath.Join(dir, update.ResultFileName) }
-
-// readMaintenanceRequest reads dir's maintenance request.
-func readMaintenanceRequest(files requestFiles, dir string) (update.RequestFile, bool, error) {
-	return readRequestAt(files, requestPath(dir), "maintenance")
-}
 
 // readRequestAt reads the request file at path. ok is false when the file does
 // not exist; a file that exists but cannot be read or parsed returns an error,
@@ -120,11 +114,6 @@ func validRequestRunID(runID string) bool {
 	return true
 }
 
-// writeMaintenanceResult writes dir's maintenance result file for runID.
-func writeMaintenanceResult(files requestFiles, dir, runID string, at time.Time, outcome, detail string) error {
-	return writeResultAt(files, resultPath(dir), "maintenance", runID, at, outcome, detail)
-}
-
 // writeResultAt writes the result file at path for runID. kind names the pair
 // in the error text.
 func writeResultAt(files requestFiles, path, kind, runID string, at time.Time, outcome, detail string) error {
@@ -136,12 +125,6 @@ func writeResultAt(files requestFiles, path, kind, runID string, at time.Time, o
 		return fmt.Errorf("write %s result %s: %w", kind, path, err)
 	}
 	return nil
-}
-
-// answerMaintenanceRequest writes the maintenance result and only then removes
-// the request it served.
-func answerMaintenanceRequest(files requestFiles, dir, runID string, at time.Time, outcome, detail string) error {
-	return answerRequestAt(files, requestPath(dir), resultPath(dir), "maintenance", runID, at, outcome, detail)
 }
 
 // answerRequestAt writes the result at resPath and only then removes the
@@ -179,48 +162,6 @@ func removeAnsweredRequestAt(files requestFiles, path, kind, runID string) error
 	return nil
 }
 
-// finishMaintenanceRequest answers a request the next tick will not retry: a
-// completed or failed outcome writes its result and removes the request. A
-// deferred or interrupted cycle leaves both, so the requested work happens on
-// the next tick rather than being reported as finished.
-func finishMaintenanceRequest(files requestFiles, dir string, at time.Time, runID string, outcome maintenanceGCOutcome, detail string) error {
-	switch outcome {
-	case gcOutcomeCompleted:
-		return answerMaintenanceRequest(files, dir, runID, at, "completed", detail)
-	case gcOutcomeFailed:
-		return answerMaintenanceRequest(files, dir, runID, at, "failed", detail)
-	}
-	return nil
-}
-
-// answerRequest applies finishMaintenanceRequest to the town's update
-// directory. The tick has no caller to return to, so a failure is logged with
-// the run id: the request stays and the job sees its timeout.
-func (d *Daemon) answerRequest(req update.RequestFile, outcome maintenanceGCOutcome, detail string) {
-	d.maintenanceRequestMu.Lock()
-	defer d.maintenanceRequestMu.Unlock()
-	if err := finishMaintenanceRequest(osRequestFiles{}, update.Dir(d.config.TownRoot), d.maintenance().now(), req.RunID, outcome, detail); err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot answer request for run %s: %v — the request stays", req.RunID, err)
-	}
-}
-
-// deferRequest answers a request under a standby with a "deferred" result
-// naming the standby, so the waiting job does not sit out its timeout for a
-// cycle this tick will not start.
-func (d *Daemon) deferRequest(req update.RequestFile, reason string) {
-	d.maintenanceRequestMu.Lock()
-	defer d.maintenanceRequestMu.Unlock()
-	if err := answerMaintenanceRequest(osRequestFiles{}, update.Dir(d.config.TownRoot), req.RunID, d.maintenance().now(), "deferred", reason); err != nil {
-		d.logger.Printf("scheduled_maintenance: WARNING: cannot answer request for run %s: %v — the request stays", req.RunID, err)
-	}
-}
-
-// dropMalformedRequest removes dir's maintenance request, which the tick cannot
-// answer, and logs why.
-func (d *Daemon) dropMalformedRequest(files requestFiles, dir string, cause error) {
-	d.dropUnanswerableRequest(files, requestPath(dir), "maintenance", cause)
-}
-
 // dropUnanswerableRequest removes the request at path and logs why.
 func (d *Daemon) dropUnanswerableRequest(files requestFiles, path, kind string, cause error) {
 	if requestFileReplaced(files, path, kind) {
@@ -232,12 +173,6 @@ func (d *Daemon) dropUnanswerableRequest(files requestFiles, path, kind string, 
 		return
 	}
 	d.logger.Printf("scheduled_maintenance: WARNING: %v — dropped", cause)
-}
-
-// answerInvalidRequest answers dir's maintenance request whose run id is
-// untrusted with an id-less failed result, then removes it.
-func (d *Daemon) answerInvalidRequest(files requestFiles, dir string, cause error) {
-	d.answerInvalidRequestAt(files, requestPath(dir), resultPath(dir), "maintenance", d.maintenance().now(), cause)
 }
 
 // answerInvalidRequestAt answers a request whose run id is untrusted with an

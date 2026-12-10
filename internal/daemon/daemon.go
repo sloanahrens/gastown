@@ -942,14 +942,8 @@ type Daemon struct {
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
 	// request the in-flight cycle answers, empty for a scheduled cycle.
 	maintenanceGCRequestRunID atomic.Value // string
-	// maintenanceRequestMu serializes the writes of the shared result file with
-	// the removal of the request each answer belongs to (maintenance_request.go),
-	// so no answer's write lands between another's result and its request's
-	// removal.
-	maintenanceRequestMu sync.Mutex
 	// maintenanceGCFinishedAt is the UnixNano time a gc cycle completed or
-	// failed (0 = none pending). The loop goroutine folds it into
-	// lastMaintenanceRun; a deferred cycle never sets it.
+	// failed (0 = none pending); a deferred cycle never sets it.
 	maintenanceGCFinishedAt atomic.Int64
 	// maintenanceGCCallStartedAt is the UnixNano start of the dolt_gc call in
 	// flight (0 = none); the Dolt health check defers restarts while it is
