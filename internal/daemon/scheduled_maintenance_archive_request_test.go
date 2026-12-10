@@ -434,11 +434,11 @@ func TestArchiveRequestTickStillSettlesStaleGCAlerts(t *testing.T) {
 // The archive request and result names differ from the maintenance pair's.
 func TestArchiveRequestUsesItsOwnFiles(t *testing.T) {
 	t.Parallel()
-	if update.ArchiveRequestFileName == update.RequestFileName {
-		t.Errorf("ArchiveRequestFileName = %q, the maintenance request's name", update.ArchiveRequestFileName)
+	if update.ArchiveRequestFileName == retiredRequestName {
+		t.Errorf("ArchiveRequestFileName = %q, the retired maintenance request's name", update.ArchiveRequestFileName)
 	}
-	if update.ArchiveResultFileName == update.ResultFileName {
-		t.Errorf("ArchiveResultFileName = %q, the maintenance result's name", update.ArchiveResultFileName)
+	if update.ArchiveResultFileName == retiredResultName {
+		t.Errorf("ArchiveResultFileName = %q, the retired maintenance result's name", update.ArchiveResultFileName)
 	}
 	if update.ArchiveResultFileName == update.ArchiveRequestFileName {
 		t.Errorf("the archive request and result share the name %q", update.ArchiveResultFileName)
