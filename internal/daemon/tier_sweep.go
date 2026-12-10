@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -136,6 +137,9 @@ const (
 	// is deliberately not landworker.LabelRedMain: the post-land runner's
 	// close-on-green would close a sweep bead on an unrelated landing.
 	tierSweepRedLabel = "tier-sweep-red"
+
+	// tierSweepUnitLabelPrefix starts the label keying one failing unit (tierSweepUnitLabel).
+	tierSweepUnitLabelPrefix = "sweep-unit:"
 
 	// tierSweepLedgerJob is the job name a cycle's run carries in the town's job
 	// ledger, which the job list and the overdue rule read.
@@ -4639,6 +4643,13 @@ func tierSweepBeadPrefix(rig, tier string) string {
 // tierSweepRigBeadPrefix is the title prefix every sweep bead for rig shares.
 func tierSweepRigBeadPrefix(rig string) string {
 	return fmt.Sprintf("tier sweep (%s): ", rig)
+}
+
+// tierSweepUnitLabel keys one failing unit of a rig's tier. The tier stays in
+// the clear; the digest keeps whitespace and slashes out of the label.
+func tierSweepUnitLabel(rig, tier, unit string) string {
+	sum := sha256.Sum256([]byte(rig + "\x00" + tier + "\x00" + unit))
+	return tierSweepUnitLabelPrefix + tier + ":" + fmt.Sprintf("%x", sum)[:10]
 }
 
 // tierSweepBeads opens the rig's writable bead store, or nil when none opens.
