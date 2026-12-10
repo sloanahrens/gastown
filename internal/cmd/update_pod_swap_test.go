@@ -134,7 +134,7 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 		}
 		return "", 0, nil
 	}
-	if containsArg(args, "get") && containsArg(args, "pods") {
+	if containsArg(args, "get") && containsArg(args, "pods") && containsArg(args, podDaemonSelector) {
 		f.steps = append(f.steps, "list")
 		switch {
 		case f.podListErr != nil || f.podListExit != 0:
@@ -506,6 +506,23 @@ func TestPodDaemonSwapWaitsForTheDrainingDaemonPod(t *testing.T) {
 		}
 		if !containsArg(fake.calls[4].args, "patch") || !containsArg(fake.calls[4].args, "deployment/"+k8sdaemon.Name) {
 			t.Errorf("fifth command = %q, want the daemon's patch as before", fake.calls[4].args)
+		}
+	})
+
+	t.Run("a draining pod holds the bd gateway's patch back too", func(t *testing.T) {
+		t.Parallel()
+		grace := int64(60)
+		fake := &podSwapFake{
+			clock:    podSwapStart,
+			podLists: []string{podSwapDeletingPod(&grace), podSwapNoPods},
+			gateway:  podSwapBdNext,
+		}
+
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapBdPair()); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if want := []string{"list", "sleep", "list", "patch", "patch", "patch", "patch"}; !slices.Equal(fake.steps, want) {
+			t.Fatalf("steps = %q, want the drain wait, then the gateway's, daemon's, dashboard's and CronJob's patches", fake.steps)
 		}
 	})
 }

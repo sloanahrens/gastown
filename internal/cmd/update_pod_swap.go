@@ -325,7 +325,9 @@ func daemonDrainBound(items []podCrashItem) (time.Time, bool, error) {
 		}
 		deleted, err := time.Parse(time.RFC3339, *pod.Metadata.DeletionTimestamp)
 		if err != nil {
-			return time.Time{}, false, fmt.Errorf("the daemon pod %s reports no readable deletion time", pod.Metadata.Name)
+			// The pod's name is left out of the error: it is the cluster's text,
+			// and the step already names what failed.
+			return time.Time{}, false, errors.New("a listed daemon pod reports no readable deletion time")
 		}
 		grace := time.Duration(k8sdaemon.MinimumTerminationGraceSeconds) * time.Second
 		if stated := pod.Spec.TerminationGracePeriodSeconds; stated != nil {
