@@ -3325,7 +3325,9 @@ func (d *Daemon) heartbeat(state *State) {
 type heartbeatStep struct {
 	name      string
 	lifecycle bool
-	run       func(d *Daemon)
+	// outside: the step writes outside the town root: a rehearsal daemon, marked by `Config.SkipBuildCheckout`, runs none of them.
+	outside bool
+	run     func(d *Daemon)
 }
 
 // heartbeatSteps is the recovery work of one heartbeat, in order.
@@ -3412,7 +3414,7 @@ var heartbeatSteps = []heartbeatStep{
 	// waiting for its landing stops reserving a seat-sized request (gt-y3lxve).
 	// lifecycle: it changes the seats the scheduler places, which the town
 	// E-stop holds.
-	{name: "sandbox-request", lifecycle: true, run: (*Daemon).sandboxRequestStep},
+	{name: "sandbox-request", lifecycle: true, outside: true, run: (*Daemon).sandboxRequestStep},
 
 	// Prune stale local polecat tracking branches across all rig clones.
 	// When polecats push branches to origin, other clones create local tracking
@@ -3424,7 +3426,7 @@ var heartbeatSteps = []heartbeatStep{
 	// ask about its submission again, so the seat goes once the ask has
 	// happened or its one-hour window has closed (gt-381oj). Non-lifecycle:
 	// it removes leftovers, and an E-stopped town still wants them gone.
-	{name: "sandbox-seat-ends", run: (*Daemon).retryPendingSandboxSeatEnds},
+	{name: "sandbox-seat-ends", outside: true, run: (*Daemon).retryPendingSandboxSeatEnds},
 
 	// Dispatch scheduled work (capacity-controlled polecat dispatch).
 	// Runs internal/schedulerrun in process; package cmd installs the deps.
@@ -3594,9 +3596,9 @@ var heartbeatSteps = []heartbeatStep{
 	// Tell the human once about each escalation the overseer left open past
 	// its unhandled window (gt-71714). Last, so it reads the escalations the
 	// steps above filed this tick.
-	{name: "unhandled-escalations", run: (*Daemon).pushUnhandledEscalations},
+	{name: "unhandled-escalations", outside: true, run: (*Daemon).pushUnhandledEscalations},
 	// Text or email the owed red hold (gt-e678p8); non-lifecycle, so the E-stop does not hold it.
-	{name: "red-hold-push", run: (*Daemon).pushRedHold},
+	{name: "red-hold-push", outside: true, run: (*Daemon).pushRedHold},
 }
 
 // OwnerKindManual is the owner of a daemon nobody's service manager started,
@@ -3689,6 +3691,9 @@ func (d *Daemon) heartbeatWork(state *State, lifecycle bool) {
 
 	for _, step := range heartbeatSteps {
 		if step.lifecycle && !lifecycle {
+			continue
+		}
+		if step.outside && d.config.SkipBuildCheckout {
 			continue
 		}
 		// A canceled context means shutdown has begun: start no further step.
