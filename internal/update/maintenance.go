@@ -11,14 +11,6 @@ import (
 	"time"
 )
 
-// RequestFileName is the file the job uses to ask the daemon for a
-// maintenance cycle.
-const RequestFileName = "maintenance-request"
-
-// ResultFileName is the file the daemon writes the cycle's outcome to before
-// it removes the request.
-const ResultFileName = "maintenance-result.json"
-
 // ArchiveRequestFileName is the archive-now command's request file: the
 // history archive pass alone, under a name of its own so a daemon that predates
 // archive-now never reads it and the command times out still pending
