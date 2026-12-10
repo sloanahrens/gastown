@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/update"
@@ -61,10 +60,6 @@ func (osRequestFiles) WriteFile(path string, data []byte, mode os.FileMode) erro
 }
 
 func (osRequestFiles) Remove(path string) error { return os.Remove(path) }
-
-func requestPath(dir string) string { return filepath.Join(dir, update.RequestFileName) }
-
-func resultPath(dir string) string { return filepath.Join(dir, update.ResultFileName) }
 
 // readRequestAt reads the request file at path. ok is false when the file does
 // not exist; a file that exists but cannot be read or parsed returns an error,
