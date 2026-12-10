@@ -271,11 +271,12 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 // terminating, so a restore that patches the draining pod's own ReplicaSet up
 // cannot start a second daemon beside it (gt-bim9vg). It lists the daemon's pods
 // the way the crash probe does and, while any has a deletion timestamp, waits one
-// podDrainPoll and lists again. The bound is the pod's own
-// terminationGracePeriodSeconds, or MinimumTerminationGraceSeconds when it states
-// none, plus 30s past its deletionTimestamp. A list that fails, a listing that
-// does not decode, and a pod still listed past its bound are errors naming the
-// step before any patch runs; the command's output is never one.
+// podDrainPoll and lists again. The bound is the latest of every deleting pod's
+// deletionTimestamp plus its own terminationGracePeriodSeconds, or
+// MinimumTerminationGraceSeconds when it states none, plus 30s, so the wait ends
+// only when every deleting pod is gone. A list that fails, a listing that does
+// not decode, and a deleting pod still listed past that bound are errors naming
+// the step before any patch runs; the command's output is never one.
 func (s podDaemonSwap) waitDaemonDrain(ctx context.Context) error {
 	const step = "the daemon pod drain wait"
 	for {
@@ -308,11 +309,11 @@ func (s podDaemonSwap) waitDaemonDrain(ctx context.Context) error {
 	}
 }
 
-// daemonDrainBound is the earliest time every listed pod the cluster is deleting
-// is certainly gone: each pod's deletionTimestamp plus its own
-// terminationGracePeriodSeconds, or the render's minimum when it states none,
-// plus 30s, the margin past the kubelet's stop when the pod's disappearance
-// follows. That margin is not a bound of its own; the bound is the pod's. It
+// daemonDrainBound is the latest time by which every listed pod the cluster is
+// deleting is certainly gone: the maximum over each pod's deletionTimestamp plus
+// its own terminationGracePeriodSeconds, or the render's minimum when it states
+// none, plus 30s. A pod deleted later or with a longer grace holds the bound
+// past the others, so the wait ends only when every deleting pod is gone. It
 // reports whether any pod is deleting at all, and a deletion time that does not
 // parse is an error: the wait cannot bound a pod it cannot read.
 func daemonDrainBound(items []podCrashItem) (time.Time, bool, error) {
@@ -331,7 +332,7 @@ func daemonDrainBound(items []podCrashItem) (time.Time, bool, error) {
 			grace = time.Duration(*stated) * time.Second
 		}
 		podBound := deleted.Add(grace + 30*time.Second)
-		if !terminating || podBound.Before(bound) {
+		if !terminating || podBound.After(bound) {
 			bound = podBound
 		}
 		terminating = true

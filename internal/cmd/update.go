@@ -1264,10 +1264,14 @@ func imageDeps(seams updateSeams, townRoot string, deps update.Deps, pod *podDae
 func daemonImageSwap(seams updateSeams, townRoot string, deps update.Deps, pod *podDaemonTarget, out io.Writer) (update.ImageSwap, update.ImageRunningPair, error) {
 	if pod != nil {
 		// The drain wait's clock and sleep are the run's own, as the crash probe's
-		// clock is, so the wait reads one clock the run can fake in a test.
-		now := time.Now
-		if deps.Clock != nil {
-			now = deps.Clock.Now
+		// clock is, so the wait reads one clock the run can fake in a test. Both
+		// are required, as the installer's wired requires its own: a swap that
+		// waits on a seam nobody chose is refused rather than given a real clock.
+		if deps.Clock == nil {
+			return nil, nil, errors.New("no clock is wired for the pod swap's drain wait")
+		}
+		if deps.Sleep == nil {
+			return nil, nil, errors.New("no sleep is wired for the pod swap's drain wait")
 		}
 		swap := podDaemonSwap{
 			Context:        pod.Context,
@@ -1281,7 +1285,7 @@ func daemonImageSwap(seams updateSeams, townRoot string, deps update.Deps, pod *
 			// default it did not choose.
 			GatewayRolloutTimeout: gatewayRolloutTimeout,
 			Sleep:                 deps.Sleep,
-			Now:                   now,
+			Now:                   deps.Clock.Now,
 			Out:                   out,
 		}
 		return swap, swap, nil

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -276,19 +277,30 @@ func (f *podSwapFake) sleep(_ context.Context, d time.Duration) error {
 // now is the fake clock the drain wait's bound is measured against.
 func (f *podSwapFake) now() time.Time { return f.clock }
 
-// podSwapDeletingPod is the JSON a daemon pod list prints with one pod the
-// cluster started deleting at podSwapStart, stating grace when non-nil.
-func podSwapDeletingPod(grace *int64) string {
+// podSwapDeletingAt is a daemon pod the cluster started deleting at deleted,
+// stating grace when non-nil.
+func podSwapDeletingAt(name string, deleted time.Time, grace *int64) podCrashItem {
 	item := podCrashItem{}
-	item.Metadata.Name = "daemon-a"
-	deleted := podSwapStart.Format(time.RFC3339)
-	item.Metadata.DeletionTimestamp = &deleted
+	item.Metadata.Name = name
+	stamp := deleted.Format(time.RFC3339)
+	item.Metadata.DeletionTimestamp = &stamp
 	item.Spec.TerminationGracePeriodSeconds = grace
-	data, err := json.Marshal(podCrashListing{Items: []podCrashItem{item}})
+	return item
+}
+
+// podSwapPodList is the JSON a daemon pod list prints with items.
+func podSwapPodList(items ...podCrashItem) string {
+	data, err := json.Marshal(podCrashListing{Items: items})
 	if err != nil {
 		panic(err)
 	}
 	return string(data)
+}
+
+// podSwapDeletingPod is the JSON a daemon pod list prints with one pod the
+// cluster started deleting at podSwapStart, stating grace when non-nil.
+func podSwapDeletingPod(grace *int64) string {
+	return podSwapPodList(podSwapDeletingAt("daemon-a", podSwapStart, grace))
 }
 
 // podSwapNoPods is the JSON a daemon pod list prints with no pod.
@@ -498,6 +510,40 @@ func TestPodDaemonSwapWaitsForTheDrainingDaemonPod(t *testing.T) {
 	})
 }
 
+// TestPodDaemonSwapDrainWaitUsesTheLatestPodBound holds the bound over several
+// deleting pods: with an early-deleted short-grace pod and a later-deleted
+// long-grace pod both still listed, the wait polls past the early pod's bound
+// and fails only at the later one's. A bound from the earliest pod would stop it
+// while the later pod is still inside its grace, and the swap could start a
+// second daemon beside it.
+func TestPodDaemonSwapDrainWaitUsesTheLatestPodBound(t *testing.T) {
+	t.Parallel()
+	earlyGrace, lateGrace := int64(60), int64(120)
+	earlyDeleted := podSwapStart
+	lateDeleted := podSwapStart.Add(60 * time.Second)
+	list := podSwapPodList(
+		podSwapDeletingAt("daemon-early", earlyDeleted, &earlyGrace),
+		podSwapDeletingAt("daemon-late", lateDeleted, &lateGrace),
+	)
+	fake := &podSwapFake{clock: podSwapStart, podLists: []string{list}}
+
+	err := podSwapFor(fake).Apply(context.Background(), podSwapPair)
+	if err == nil || !strings.Contains(err.Error(), "the daemon pod drain wait") {
+		t.Fatalf("Apply error = %v, want the drain wait named", err)
+	}
+	// The latest bound: the late pod's deletion (60s) plus its own grace (120s)
+	// plus 30s. The early pod's bound is 90s, so a bound from the earliest pod
+	// would fail the wait 120s sooner.
+	const want = 210 * time.Second
+	const earliest = 90 * time.Second
+	if got := fake.clock.Sub(podSwapStart); got != want {
+		t.Errorf("waited %v of fake time, want the latest pod's bound %v, not the earliest pod's %v", got, want, earliest)
+	}
+	if len(fake.calls) != 0 {
+		t.Errorf("commands = %+v, want no patch while either pod drains", fake.calls)
+	}
+}
+
 // TestPodDaemonSwapDrainWaitFailsBeforeAnyPatch holds the wait's refusals: a list
 // that exits nonzero or cannot run, a listing that does not decode, a deletion
 // time that does not parse and a poll that cannot wait each fail before any
@@ -527,6 +573,44 @@ func TestPodDaemonSwapDrainWaitFailsBeforeAnyPatch(t *testing.T) {
 			}
 			if len(tt.fake.calls) != 0 {
 				t.Errorf("commands = %+v, want no patch before the wait's error", tt.fake.calls)
+			}
+		})
+	}
+}
+
+// TestDaemonImageSwapRequiresTheDrainWaitSeams holds daemonImageSwap's wiring:
+// a pod-target run with no clock or no sleep is refused by name before any swap
+// is built, as the installer's wired refuses its own effects. Neither seam falls
+// back to the real clock or a real sleep.
+func TestDaemonImageSwapRequiresTheDrainWaitSeams(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		deps update.Deps
+		want string
+	}{
+		{
+			name: "a run with no clock is refused by name",
+			deps: update.Deps{Sleep: func(context.Context, time.Duration) error { return nil }},
+			want: "no clock is wired for the pod swap's drain wait",
+		},
+		{
+			name: "a run with no sleep is refused by name",
+			deps: update.Deps{Clock: updateClock{}},
+			want: "no sleep is wired for the pod swap's drain wait",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pod := &podDaemonTarget{Context: podSwapContext, Namespace: podSwapNamespace}
+			seams := updateSeams{PodRun: (&podSwapFake{}).run}
+			swap, running, err := daemonImageSwap(seams, t.TempDir(), tt.deps, pod, io.Discard)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("daemonImageSwap error = %v, want one containing %q", err, tt.want)
+			}
+			if swap != nil || running != nil {
+				t.Errorf("daemonImageSwap returned swap %v, running %v with the error, want neither", swap, running)
 			}
 		})
 	}
