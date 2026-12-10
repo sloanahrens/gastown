@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -96,6 +97,14 @@ func dueCycleStart(t *testing.T, d *Daemon) bool {
 	return d.reconcilerStartCycle(now, obs)
 }
 
+// The retired maintenance request and result file names, spelled as literals
+// so these tests name the files directly instead of through the path helpers
+// the deletion bead removes.
+const (
+	retiredRequestName = "maintenance-request"
+	retiredResultName  = "maintenance-result.json"
+)
+
 // writeRequestFile puts a request for runID in d's update directory.
 func writeRequestFile(t *testing.T, d *Daemon, runID string, at time.Time) string {
 	t.Helper()
@@ -107,7 +116,7 @@ func writeRequestFile(t *testing.T, d *Daemon, runID string, at time.Time) strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := requestPath(dir)
+	path := filepath.Join(dir, retiredRequestName)
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
