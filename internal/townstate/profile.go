@@ -17,16 +17,19 @@ import (
 // object under daemon.patrols set to enabled false: a patrol the file leaves
 // out gets an object with enabled false, because the daemon enables some
 // patrols by default. Every other object directly under daemon.patrols is set
-// to enabled false (a missing enabled becomes an explicit false), and
-// daemon.supervisor is deleted. Every other key and value is left as it was:
-// numbers are kept as their text, and keys come out sorted.
+// to enabled false (a missing enabled becomes an explicit false), the
+// reconciler object also gets shadow true, and daemon.supervisor is deleted.
+// Every other key and value is left as it was: numbers are kept as their text,
+// and keys come out sorted.
 //
 // changes names each key it changed, in patrol-name order with the supervisor
-// last; a patrol that was already disabled is not a change. A settings file
-// that is not valid JSON, has no daemon.patrols object, or has a patrol that is
-// not an object is refused, with an error that names what is wrong. This differs
-// from the gt-gvr05p constraint's signature, which had no known list, and adds
-// RehearsalDaemonProfile for the five-file daemon document.
+// last; a patrol that was already disabled is not a change, and neither is a
+// reconciler that is already observing (enabled false, shadow true). A
+// settings file that is not valid JSON, has no daemon.patrols object, or has a
+// patrol that is not an object is refused, with an error that names what is
+// wrong. This differs from the gt-gvr05p constraint's signature, which had no
+// known list, and adds RehearsalDaemonProfile for the five-file daemon
+// document.
 func RehearsalProfile(settings []byte, known []string) (out []byte, changes []string, err error) {
 	root, err := decodeSettings(settings)
 	if err != nil {
@@ -84,7 +87,9 @@ func RemoveSupervisor(settings []byte) (out []byte, changes []string, err error)
 
 // profileDaemon applies the rehearsal rules to a daemon object in place and
 // returns the keys it changed. where names the object in the error for a daemon
-// object that has no patrols.
+// object that has no patrols. A reconciler patrol is also set to observe only
+// (shadow true), since the daemon reads shadow, not enabled, for whether a pass
+// acts.
 func profileDaemon(daemon map[string]any, where string, known []string) ([]string, error) {
 	patrols, ok := daemon["patrols"].(map[string]any)
 	if !ok {
@@ -104,6 +109,12 @@ func profileDaemon(daemon map[string]any, where string, known []string) ([]strin
 		if enabled, has := patrol["enabled"]; !has || enabled != false {
 			patrol["enabled"] = false
 			changes = append(changes, "daemon.patrols."+name+".enabled")
+		}
+		if name == "reconciler" {
+			if shadow, has := patrol["shadow"]; !has || shadow != true {
+				patrol["shadow"] = true
+				changes = append(changes, "daemon.patrols.reconciler.shadow")
+			}
 		}
 	}
 	if removeSupervisor(daemon) {
