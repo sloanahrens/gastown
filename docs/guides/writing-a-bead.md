@@ -139,7 +139,7 @@ does not change the exit code. The check reads `Defines:` and `Uses:` from
    behaviours is more than one worker lands in one small change, and the lint
    routes more than six acceptance items to the planner.
 6. **Write the Gate as a command that selects the tests the boxes name**, for
-   example `go test ./internal/daemon -run 'MaintenanceRequest|ScheduledMaintenance'
+   example `go test ./internal/daemon -run 'ReconcilerCycle|ScheduledMaintenance'
    -count=1`, not the whole package. The landing gate runs the repo's full gate;
    the bead's Gate selects what this diff's boxes need.
 
