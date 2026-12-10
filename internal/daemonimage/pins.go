@@ -303,27 +303,6 @@ func behindRefusal(pin Pin, pinsPath, main string, behind, touching int) error {
 	return fmt.Errorf("pin-drift guard: rig %s pin %s is %d commits behind main %s, %d touching its inputs, over the %d-commit bound: %s", pin.Name, short(pin.Commit), behind, short(main), touching, MaxPinBehind, pinEdit(pin, pinsPath, main))
 }
 
-// inputGapsRefusal names every directory the devops input list lacks in one
-// error, one per directory: a directory several tools import appears once, with
-// the first importer, and the names keep the walk's order. A single directory
-// keeps the singular sentence.
-func inputGapsRefusal(pinName string, gaps []importGap) error {
-	importer := make(map[string]string, len(gaps))
-	var dirs, named []string
-	for _, gap := range gaps {
-		if _, seen := importer[gap.Dir]; seen {
-			continue
-		}
-		importer[gap.Dir] = gap.Importer
-		dirs = append(dirs, gap.Dir)
-		named = append(named, fmt.Sprintf("%s (imported by %s)", gap.Dir, gap.Importer))
-	}
-	if len(dirs) == 1 {
-		return fmt.Errorf("pin-drift guard: %s input list lacks %s, imported by %s: add it to PinInputPaths", pinName, dirs[0], importer[dirs[0]])
-	}
-	return fmt.Errorf("pin-drift guard: %s input list lacks %d directories: %s: add them to PinInputPaths", pinName, len(dirs), strings.Join(named, ", "))
-}
-
 // derivedGapsRefusal names every directory go list derived that the input list
 // lacks in one error, in the order missingFromInputList found them; a single
 // directory keeps the singular sentence (gt-d598qu).
