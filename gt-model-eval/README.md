@@ -2,15 +2,15 @@
 
 Promptfoo-based model comparison framework for Gas Town patrol agents. Compare Claude Opus, Sonnet, and Haiku on patrol decision tasks to find where cheaper models match Opus quality.
 
-> **Status:** historical snapshot. The deacon, witness and dog agent roles
-> these suites exercise have since been retired from Gas Town (no deacon,
-> witness or dog sessions run, and `gt dog` no longer exists); their test files
-> are kept as a record of the protocols they measured. Only the refinery suites
-> describe a role that still runs.
+> **Status:** historical snapshot. The deacon, witness, refinery and dog agent
+> roles these suites exercise have since been retired from Gas Town (no deacon,
+> witness, refinery or dog sessions run, `gt dog` no longer exists, and the daemon
+> lands work with no refinery agent, see `docs/adr/0004-daemon-lands-work.md`);
+> every test file is kept as a record of the protocols they measured.
 
 ## Why
 
-Gas Town multi-agent setups burned through Opus budget on patrol agents (deacon, witness, dogs — all since retired) that followed prescriptive formulas. These agents parsed shell output and made rule-based decisions — they may not need Opus-level reasoning. This framework provides **evidence** for safely downgrading roles to Sonnet or Haiku.
+Gas Town multi-agent setups burned through Opus budget on patrol agents (deacon, witness, dogs, refinery — all since retired) that followed prescriptive formulas. These agents parsed shell output and made rule-based decisions — they may not need Opus-level reasoning. This framework provides **evidence** for safely downgrading roles to Sonnet or Haiku.
 
 See [Discussion #1542](https://github.com/steveyegge/gastown/discussions/1542) and [Issue #1545](https://github.com/steveyegge/gastown/issues/1545).
 

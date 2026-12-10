@@ -2,11 +2,11 @@
 
 This eval framework is a **snapshot** of Gas Town patrol protocols. When patrol formulas, role definitions, or infrastructure change, these tests must be updated to stay aligned.
 
-> **Status:** historical snapshot. The deacon, witness and dog agent roles
-> these suites exercise have since been retired from Gas Town (no deacon,
-> witness or dog sessions run, and `gt dog` no longer exists); their test files
-> are kept as a record of the protocols they measured. Only the refinery suites
-> describe a role that still runs.
+> **Status:** historical snapshot. The deacon, witness, refinery and dog agent
+> roles these suites exercise have since been retired from Gas Town (no deacon,
+> witness, refinery or dog sessions run, `gt dog` no longer exists, and the daemon
+> lands work with no refinery agent, see `docs/adr/0004-daemon-lands-work.md`);
+> every test file is kept as a record of the protocols they measured.
 
 ## What to Update When
 
