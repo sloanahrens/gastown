@@ -40,7 +40,10 @@ func TestSkipFlagGatesDaemonRun(t *testing.T) {
 	t.Parallel()
 	gate, calls, out := skipFlagGate()
 	cmd := skipFlagCmd(t, "gt daemon run")
-	cmd.Flags().Bool(skipBDHandshakeFlag, true, "skip the handshake")
+	registerSkipBDHandshakeFlag(cmd)
+	if err := cmd.Flags().Set(skipBDHandshakeFlag, "true"); err != nil {
+		t.Fatalf("set --%s on a fresh gt daemon run: %v", skipBDHandshakeFlag, err)
+	}
 	if err := gateTownCommand(cmd, gate); err != nil {
 		t.Fatalf("gateTownCommand(gt daemon run --skip-bd-handshake) = %v, want nil", err)
 	}
@@ -85,29 +88,22 @@ func TestSkipFlagUnsetHandshakes(t *testing.T) {
 	}
 }
 
-func TestSkipFlagRealDaemonRun(t *testing.T) {
+func TestRegisterSkipBDHandshakeFlag(t *testing.T) {
 	t.Parallel()
-	f := daemonRunCmd.Flags().Lookup(skipBDHandshakeFlag)
+	cmd := skipFlagCmd(t, "gt daemon run")
+	registerSkipBDHandshakeFlag(cmd)
+	f := cmd.Flags().Lookup(skipBDHandshakeFlag)
 	if f == nil {
-		t.Fatalf("gt daemon run does not register --%s", skipBDHandshakeFlag)
+		t.Fatalf("registerSkipBDHandshakeFlag did not register --%s", skipBDHandshakeFlag)
 	}
-	if err := f.Value.Set("true"); err != nil {
-		t.Fatalf("set --%s on gt daemon run: %v", skipBDHandshakeFlag, err)
-	}
-	t.Cleanup(func() {
-		if err := f.Value.Set("false"); err != nil {
-			t.Errorf("reset --%s on gt daemon run: %v", skipBDHandshakeFlag, err)
-		}
-	})
-	gate, calls, out := skipFlagGate()
-	if err := gateTownCommand(daemonRunCmd, gate); err != nil {
-		t.Fatalf("gateTownCommand(the real gt daemon run, --%s) = %v, want nil", skipBDHandshakeFlag, err)
-	}
-	if *calls != 0 || !gate.skipHandshake || out.String() != skipBDHandshakeLine+"\n" {
-		t.Errorf("handshake calls = %d, skip field = %v, output = %q; want 0 calls, field true, the skip line", *calls, gate.skipHandshake, out.String())
+	if !f.Hidden || f.DefValue != "false" || f.Value.Type() != "bool" {
+		t.Errorf("--%s: hidden = %v, default = %q, type = %q; want true, false, bool", skipBDHandshakeFlag, f.Hidden, f.DefValue, f.Value.Type())
 	}
 }
 
+// TestDaemonRunRegistersTheSkipFlag reads the real command's registration and
+// never writes it: the package-level daemonRunCmd is process-wide state that a
+// parallel test must not set.
 func TestDaemonRunRegistersTheSkipFlag(t *testing.T) {
 	t.Parallel()
 	f := daemonRunCmd.Flags().Lookup(skipBDHandshakeFlag)
@@ -115,10 +111,13 @@ func TestDaemonRunRegistersTheSkipFlag(t *testing.T) {
 		t.Fatalf("gt daemon run does not register --%s", skipBDHandshakeFlag)
 	}
 	if !f.Hidden || f.DefValue != "false" || f.Value.Type() != "bool" {
-		t.Errorf("--%s: hidden = %v, default = %q, type = %q; want true, false, bool", skipBDHandshakeFlag, f.Hidden, f.DefValue, f.Value.Type())
+		t.Errorf("gt daemon run --%s: hidden = %v, default = %q, type = %q; want true, false, bool", skipBDHandshakeFlag, f.Hidden, f.DefValue, f.Value.Type())
 	}
 	for path := range bdHandshakeGatedCommands {
-		if path != "gt daemon run" && findCommand(t, path).Flags().Lookup(skipBDHandshakeFlag) != nil {
+		if path == "gt daemon run" {
+			continue
+		}
+		if findCommand(t, path).Flags().Lookup(skipBDHandshakeFlag) != nil {
 			t.Errorf("%q registers --%s; only gt daemon run may", path, skipBDHandshakeFlag)
 		}
 	}

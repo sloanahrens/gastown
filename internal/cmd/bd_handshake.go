@@ -332,28 +332,28 @@ func requiresBDHandshake(cmd *cobra.Command) bool {
 
 // gateTownCommand runs gate for a town-running cmd and passes every other
 // command through. A gated cmd that registers skipBDHandshakeFlag sets the
-// gate's skip to the flag's value, so a skip left by an earlier command never
-// carries into one that did not ask for it. A command with no such flag leaves
-// the gate as it was.
+// gate's skip to the flag's value, so an unset flag clears a skip an earlier
+// command left set. A command with no such flag leaves the gate as it was.
 func gateTownCommand(cmd *cobra.Command, gate *townStartGate) error {
 	if !requiresBDHandshake(cmd) {
 		return nil
 	}
-	if cmd.Flags().Lookup(skipBDHandshakeFlag) != nil {
-		gate.setSkipHandshake(commandSkipsHandshake(cmd))
+	if skip, registered := commandSkipFlag(cmd); registered {
+		gate.setSkipHandshake(skip)
 	}
 	return gate.require()
 }
 
-// commandSkipsHandshake reports whether cmd registers skipBDHandshakeFlag and
-// set it. A command with no such flag, or one that is not a bool, does not
-// skip: the handshake runs and decides.
-func commandSkipsHandshake(cmd *cobra.Command) bool {
+// commandSkipFlag reads skipBDHandshakeFlag off cmd once and reports its value
+// and whether cmd registers it at all. registered is false when the command has
+// no such flag; skip is false when the flag is not a bool or the caller left it
+// unset. A command that does not skip still runs the handshake, which decides.
+func commandSkipFlag(cmd *cobra.Command) (skip, registered bool) {
 	if cmd.Flags().Lookup(skipBDHandshakeFlag) == nil {
-		return false
+		return false, false
 	}
 	set, err := cmd.Flags().GetBool(skipBDHandshakeFlag)
-	return err == nil && set
+	return err == nil && set, true
 }
 
 // setSkipHandshake records that a gated command asked to skip the handshake.
