@@ -85,11 +85,13 @@ so the daemon stream leaves it out; the rehearsal's copy is one file, compared b
 sha256 before the profile runs, and a difference in it still fails. Then the
 command runs "gt town state profile --rehearsal" in the pod, which turns every
 daemon patrol off in that file, and the file is reported as "profiled", not as a
-difference. Before that settings copy, the claim's daemon/state.json is rewritten
-as stopped and owned by the pod, as the live copy writes it last. The claim also
-gets the empty dispatch hold file (seat-refill.hold) before that record, so the
-rehearsal's dispatcher starts held; nothing in the pod lifts it. A rehearsal
-refuses the live namespace "gt".
+difference. The claim's copy of the daemon log (daemon/daemon.log) is removed
+first, so the rehearsal daemon writes its own and the rehearsal's day-one check
+reads only that. Before that settings copy, the claim's daemon/state.json is
+rewritten as stopped and owned by the pod, as the live copy writes it last. The
+claim also gets the empty dispatch hold file (seat-refill.hold) before that
+record, so the rehearsal's dispatcher starts held; nothing in the pod lifts it. A
+rehearsal refuses the live namespace "gt".
 
 Without --rehearsal (the live copy) the command refuses unless the dispatch hold
 file exists and the daemon container is stopped. The live copy also sends the
