@@ -279,8 +279,9 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 	return nil
 }
 
-// runDoneFileMode submits a COMPLETED file-mode exit: it pushes the seat's
-// branch with git once, then writes result.json, never running the dolt
+// runDoneFileMode handles a file-mode exit: COMPLETED pushes the seat's branch
+// with git once, then writes result.json; DEFERRED writes the deferred result
+// and stops, submitting nothing. It never runs the dolt
 // submission, whose bead calls a seat without bead access cannot make
 // (gt-ekxgzt). handled reports that the seat owns the exit, so the caller skips
 // the dolt push; a refusal returns false beside its error, checked first. check
@@ -291,7 +292,7 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // nothing.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
-	if strings.ToUpper(status) != ExitCompleted {
+	if s := strings.ToUpper(status); s != ExitCompleted && s != ExitDeferred {
 		return false, nil
 	}
 	root, err := taskfile.FindSeatRoot(cwd)
@@ -308,6 +309,15 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	beadID, err := taskBeadID(string(data))
 	if err != nil {
 		return false, fmt.Errorf("cannot submit: %w", err)
+	}
+	// A deferred exit submits nothing, so it records the deferral and skips the submission checks.
+	if strings.ToUpper(status) == ExitDeferred {
+		seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
+		if err := (&beadVerbs{}).writeDeferredExitOutboxResult(seat); err != nil {
+			return false, err
+		}
+		fmt.Fprintln(warn, "deferred: the result is in the outbox; the daemon applies it when it next reads the outbox, so a bead still showing hooked is expected and neither gt done nor an escalation should be repeated")
+		return true, nil
 	}
 	// The seat's acceptance boxes are in its own files, so they are judged before
 	// the push: a refusal here pushes nothing and leaves result.json as it was.
