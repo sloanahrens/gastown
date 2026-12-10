@@ -38,6 +38,7 @@ func (fileModeRevertGit) CommitSubject(string) (string, error)            { retu
 func (fileModeRevertGit) Rev(string) (string, error) {
 	return "0000000000000000000000000000000000000000", nil
 }
+func (fileModeRevertGit) IsAncestor(string, string) (bool, error) { return false, nil }
 
 // revertDetected is a detection that finds one merged commit undone.
 func revertDetected() (git.RevertReport, error) {

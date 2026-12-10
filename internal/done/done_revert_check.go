@@ -56,6 +56,12 @@ const revertPathsPerCommit = 4
 //
 // Changes the branch merely relocated are printed and accepted: their code is
 // still in the tree, so there is nothing to refuse (gt-x748o).
+//
+// A revert commit merged on the target whose subject starts `revert:` or
+// `Revert "` and names the submitted bead is a re-landing: it restores that
+// bead's own work and is accepted with a printed line. A revert that is not on
+// the target is never accepted, so a revert authored on the branch waives
+// nothing.
 func reportRevertedMerges(g *git.Git, target string) error {
 	return reportRevertedMergesWith(g, func() (git.RevertReport, error) { return git.DetectRevertedMerges(g, target, "HEAD") }, target)
 }
@@ -65,6 +71,7 @@ type revertReportGit interface {
 	DiffStatThreeDot(base, head string) (string, error)
 	CommitSubject(rev string) (string, error)
 	Rev(ref string) (string, error)
+	IsAncestor(ancestor, descendant string) (bool, error)
 }
 
 // reportRevertedMergesWith is reportRevertedMerges with the detection given,
@@ -100,6 +107,11 @@ func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, er
 	if note := relocatedMergesNote(g, report.Relocated); note != "" {
 		fmt.Print(note)
 	}
+	kept, relanded := relandedMerges(g, report.Reverted, waive.bead, target)
+	for _, f := range relanded {
+		fmt.Print(relandingLine(g, f, waive.bead))
+	}
+	report.Reverted = kept
 	if len(report.Reverted) == 0 {
 		return report, nil
 	}
@@ -117,9 +129,13 @@ func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, er
 // revertWaiver is the source bead's deletes-by-spec claim. The label alone
 // waives nothing: the description must also name every path the branch deletes,
 // because the author of a bead can label it (gt-b8f9z).
+//
+// bead is the submitted bead's id, the one a revert commit must name for the
+// branch to be re-landing that bead's work (relandedMerges). Empty names none.
 type revertWaiver struct {
 	claimed     bool
 	description string
+	bead        string
 }
 
 // waiverFromIssue reads the claim off the source bead. No bead, or no label,
@@ -149,6 +165,7 @@ func reportRevertedMergesRecording(r *doneRun, target string) error {
 // detection given and the warning writer taken, so a test reads both.
 func reportRevertedMergesRecordingTo(warn io.Writer, r *doneRun, g revertReportGit, detect func() (git.RevertReport, error), target string) error {
 	waive := waiverFromIssue(r.sourceIssue)
+	waive.bead = r.issueID
 	report, err := revertedMergesReport(g, detect, target, waive)
 	if err == nil && waive.claimed && len(report.Reverted) > 0 {
 		recordDeletesBySpecWaiver(warn, r, report.Reverted)

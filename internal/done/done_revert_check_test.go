@@ -24,6 +24,7 @@ type fakeRevertGit struct {
 	stat     string
 	head     string
 	subjects map[string]string
+	*fakeAncestors
 }
 
 func (f fakeRevertGit) DiffStatThreeDot(base, head string) (string, error) { return f.stat, nil }
@@ -40,6 +41,23 @@ func (f fakeRevertGit) CommitSubject(rev string) (string, error) {
 		return s, nil
 	}
 	return "", errors.New("unknown revision")
+}
+
+// fakeAncestors answers IsAncestor and records each call. It is embedded by
+// pointer so a fakeRevertGit passed by value still satisfies revertReportGit
+// while the calls it records stay visible to the row.
+type fakeAncestors struct {
+	ancestors     map[string]bool // commits reported as on the target; absent means no
+	ancestorErr   error
+	ancestorCalls [][2]string
+}
+
+func (f *fakeAncestors) IsAncestor(ancestor, descendant string) (bool, error) {
+	if f == nil {
+		return false, nil
+	}
+	f.ancestorCalls = append(f.ancestorCalls, [2]string{ancestor, descendant})
+	return f.ancestors[ancestor], f.ancestorErr
 }
 
 func detected(r git.RevertReport, err error) func() (git.RevertReport, error) {
@@ -567,5 +585,31 @@ func TestRevertGuardRefusesATopLevelDirectoryWaiver(t *testing.T) {
 	}
 	if len(bd.notes) != 0 {
 		t.Errorf("notes = %v, want none on a refusal", bd.notes)
+	}
+}
+
+// TestRevertGuardUsesTheSubmittedBeadsID: the recording path takes the
+// re-landing bead from the run's issue id; without waive.bead = r.issueID the
+// gt-b row is refused. The commit is on the target, so the only thing row gt-b
+// needs is the bead the run carries.
+func TestRevertGuardUsesTheSubmittedBeadsID(t *testing.T) {
+	t.Parallel()
+	g := fakeRevertGit{
+		head:          "abcdef1234567890",
+		subjects:      map[string]string{"aaaaaaaaaaaa": "revert: x (gt-b)"},
+		fakeAncestors: &fakeAncestors{ancestors: map[string]bool{"aaaaaaaaaaaa": true}},
+	}
+	rev := []git.RevertedMerge{{Commit: "aaaaaaaaaaaa", Paths: []string{"reader.go"}}}
+	for _, c := range []struct {
+		bead    string
+		refused bool
+	}{{"gt-b", false}, {"gt-c", true}} {
+		bd := &fakeNotesClient{}
+		r := &doneRun{townRoot: t.TempDir(), rigName: "g", issueID: c.bead,
+			sourceIssue: &beads.Issue{ID: c.bead}, sourceBD: bd}
+		err := reportRevertedMergesRecordingTo(&strings.Builder{}, r, g, detected(git.RevertReport{Reverted: rev}, nil), "origin/main")
+		if (err != nil) != c.refused || len(bd.notes) != 0 {
+			t.Errorf("%s: err=%v notes=%v, want refused=%v and no note", c.bead, err, bd.notes, c.refused)
+		}
 	}
 }
