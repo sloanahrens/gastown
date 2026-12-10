@@ -419,6 +419,126 @@ func TestNoBeadAccessSeatEndReadyRetryWritesARefusedBlock(t *testing.T) {
 	}
 }
 
+// orderedWritesClient refuses the first acceptance write and the first ready
+// write, and records each of those writes once it succeeds, in the order made:
+// the store of a first pass that leaves both pending.
+type orderedWritesClient struct {
+	beads.Client
+	refused map[string]bool
+	writes  []string
+}
+
+func (c *orderedWritesClient) Update(id string, opts beads.UpdateOptions) error {
+	kind := ""
+	switch {
+	case opts.Acceptance != nil:
+		kind = "acceptance"
+	case len(opts.AddLabels) > 0:
+		kind = "ready"
+	default:
+		return c.Client.Update(id, opts)
+	}
+	if !c.refused[kind] {
+		c.refused[kind] = true
+		return errors.New("dolt unavailable")
+	}
+	if err := c.Client.Update(id, opts); err != nil {
+		return err
+	}
+	c.writes = append(c.writes, kind)
+	return nil
+}
+
+// A retry that finds both the ticks and the ready label unwritten writes the
+// ticks first: the landing worker reads the bead when the label lands, and a
+// label on a bead with unchecked criteria sends good work back as a rework
+// (gt-owflby).
+func TestNoBeadAccessSeatEndRetryWritesTheTicksBeforeTheReadyBlock(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "- [ ] the one criterion")
+	result := strings.Replace(seatOutboxSubmission(), `"status":"done",`, `"status":"done","ticked_boxes":[0],`, 1)
+	writeSeatOutbox(t, f.town, result, "")
+	client := &orderedWritesClient{Client: f.agentDB, refused: map[string]bool{}}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return client }
+
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason == "" {
+		// The first pass refuses both writes, so it keeps the seat. Which write
+		// it reports is not the point: the retry makes both, and the order is
+		// what this case checks.
+		t.Fatal("first pass did not keep the seat for the refused writes")
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if beads.HasLabel(issue, land.LabelReadyToLand) || strings.Contains(issue.AcceptanceCriteria, "- [x]") {
+		t.Fatalf("the refused first pass wrote labels %v or acceptance %q", issue.Labels, issue.AcceptanceCriteria)
+	}
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	issue, err = f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !beads.HasLabel(issue, land.LabelReadyToLand) || !strings.Contains(issue.AcceptanceCriteria, "- [x] the one criterion") {
+		t.Errorf("after the retry labels = %v, acceptance = %q: want %s and the ticked box", issue.Labels, issue.AcceptanceCriteria, land.LabelReadyToLand)
+	}
+	if got := strings.Join(client.writes, ","); got != "acceptance,ready" {
+		t.Errorf("successful writes = %q, want the ticks written before the ready label", got)
+	}
+}
+
+// failedNoteClient refuses every note write and the first ready write: the
+// store of a first pass whose note and label were both refused, and a retry
+// whose note is refused again while its label is written.
+type failedNoteClient struct {
+	beads.Client
+	readyRefused bool
+}
+
+func (c *failedNoteClient) AppendNotes(string, string) error {
+	return errors.New("dolt unavailable")
+}
+
+func (c *failedNoteClient) Update(id string, opts beads.UpdateOptions) error {
+	if len(opts.AddLabels) > 0 && !c.readyRefused {
+		c.readyRefused = true
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.Update(id, opts)
+}
+
+// A pending write that is not the acceptance does not hold the ready step: the
+// retry makes the label after the failed note, and returns the note's reason so
+// the seat is kept for the note alone (gt-owflby).
+func TestNoBeadAccessSeatEndRetryWritesTheReadyBlockForAFailedNote(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "the seat's notes")
+	client := &failedNoteClient{Client: f.agentDB}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return client }
+
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason == "" {
+		t.Fatal("first pass did not keep the seat for the refused writes")
+	}
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("retry reason = %q, want the seat kept for %q", reason, outboxApplyReason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !beads.HasLabel(issue, land.LabelReadyToLand) {
+		t.Errorf("bead labels = %v, want %s: a failed note must not hold the ready write", issue.Labels, land.LabelReadyToLand)
+	}
+	if strings.Contains(issue.Notes, "the seat's notes") {
+		t.Errorf("bead notes = %q, want no note the store refused", issue.Notes)
+	}
+}
+
 // unreadableBeforeReadyClient answers the outbox's own read of the bead and
 // fails every later one: the store of a pass that cannot read the bead before
 // the ready write.
