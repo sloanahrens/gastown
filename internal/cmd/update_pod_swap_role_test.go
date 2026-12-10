@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -31,23 +33,31 @@ type podSwapRoleDoc struct {
 	Rules    []podSwapRoleRule
 }
 
-// podSwapRoleRules returns the Role gt-update/gt's rules; unreadable yields none.
-func podSwapRoleRules(roleYAML []byte) []podSwapRoleRule {
+// podSwapRoleRules returns the rules of the Role named gt-update in namespace gt.
+// It errors when a document is unreadable or the stream holds no such Role, so a
+// caller never reads an unreadable Role as one that grants nothing.
+func podSwapRoleRules(roleYAML []byte) ([]podSwapRoleRule, error) {
 	dec := yaml.NewDecoder(strings.NewReader(string(roleYAML)))
-	for {
-		var doc podSwapRoleDoc
-		if dec.Decode(&doc) != nil {
-			return nil
+	var doc podSwapRoleDoc
+	for err := dec.Decode(&doc); !errors.Is(err, io.EOF); err = dec.Decode(&doc) {
+		if err != nil {
+			return nil, fmt.Errorf("the gt-update Role YAML is unreadable: %w", err)
 		}
 		if doc.Kind == "Role" && doc.Metadata.Name == "gt-update" && doc.Metadata.Namespace == "gt" {
-			return doc.Rules
+			return doc.Rules, nil
 		}
+		doc = podSwapRoleDoc{}
 	}
+	return nil, errors.New("the YAML holds no Role named gt-update in namespace gt")
 }
 
-// podSwapUngranted names each call the Role does not grant, and each it cannot read.
-func podSwapUngranted(roleYAML []byte, calls []podSwapCall) []string {
-	rules := podSwapRoleRules(roleYAML)
+// podSwapUngranted names each call the Role does not grant, and each it cannot
+// read. An unreadable Role is an error, never an ungranted call.
+func podSwapUngranted(roleYAML []byte, calls []podSwapCall) ([]string, error) {
+	rules, err := podSwapRoleRules(roleYAML)
+	if err != nil {
+		return nil, err
+	}
 	var lines []string
 	for _, call := range calls {
 		var tokens []string
@@ -90,7 +100,7 @@ func podSwapUngranted(roleYAML []byte, calls []podSwapCall) []string {
 			lines = append(lines, strings.Join(missing, ",")+" "+k[1]+"/"+name)
 		}
 	}
-	return lines
+	return lines, nil
 }
 
 // TestPodDaemonSwapCallsAreGrantedByTheUpdateRole holds every call Apply makes to
@@ -105,7 +115,11 @@ func TestPodDaemonSwapCallsAreGrantedByTheUpdateRole(t *testing.T) {
 	for _, call := range fake.trackerCalls {
 		calls = append(calls, call.podSwapCall)
 	}
-	if lines := podSwapUngranted(k8s.UpdateRBACYAML, calls); len(lines) != 0 {
+	lines, err := podSwapUngranted(k8s.UpdateRBACYAML, calls)
+	if err != nil {
+		t.Fatalf("read the gt-update Role: %v", err)
+	}
+	if len(lines) != 0 {
 		t.Errorf("the gt-update Role does not grant %d call(s) Apply makes:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
 	for _, target := range []string{"deployment/daemon", "deployment/dashboard", "deployment/bd-gateway", "cronjob/" + registryPruneCronJob} {
@@ -118,30 +132,49 @@ func TestPodDaemonSwapCallsAreGrantedByTheUpdateRole(t *testing.T) {
 // TestPodSwapUngrantedNamesTheCallsNoRuleGrants holds each row to its problem line.
 func TestPodSwapUngrantedNamesTheCallsNoRuleGrants(t *testing.T) {
 	t.Parallel()
-	const names = `resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]`
-	const noName = `resourceNames: ["daemon", "dashboard", "bd-gateway"]`
-	const verbs = `verbs: ["get", "list", "watch", "patch"]`
-	const noPatch = `verbs: ["get", "list", "watch"]`
-	const noWatch = `verbs: ["get", "list", "patch"]`
+	// The Deployment rule of the real manifest, and the same block weakened one
+	// property at a time. The block is replaced whole, so a change to any line of
+	// the rule makes a row's replace a no-op rather than editing another rule.
+	const deployRule = `    resources: ["deployments"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
+    verbs: ["get", "list", "watch", "patch"]`
+	const noTracker = `    resources: ["deployments"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway"]
+    verbs: ["get", "list", "watch", "patch"]`
+	const noPatch = `    resources: ["deployments"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
+    verbs: ["get", "list", "watch"]`
+	const noWatch = `    resources: ["deployments"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
+    verbs: ["get", "list", "patch"]`
 	call := func(args ...string) []podSwapCall {
 		return []podSwapCall{{name: "kubectl", args: append([]string{"--context", podSwapContext, "-n", podSwapNamespace}, args...)}}
 	}
 	tests := []struct {
 		name, before, after string
+		roleYAML            []byte
 		calls               []podSwapCall
 		want                []string
+		wantErr             string
 	}{
-		{name: "the Deployment rule no longer names trackerd", before: names, after: noName, calls: call("patch", "deployment/trackerd"), want: []string{"patch deployments/trackerd"}},
-		{name: "the Deployment rule no longer patches", before: verbs, after: noPatch, calls: call("patch", "deployment/daemon"), want: []string{"patch deployments/daemon"}},
+		{name: "the Deployment rule no longer names trackerd", before: deployRule, after: noTracker, calls: call("patch", "deployment/trackerd"), want: []string{"patch deployments/trackerd"}},
+		{name: "the Deployment rule no longer patches", before: deployRule, after: noPatch, calls: call("patch", "deployment/daemon"), want: []string{"patch deployments/daemon"}},
 		{name: "a CronJob the rule does not name", calls: call("patch", "cronjob/other-job"), want: []string{"patch cronjobs/other-job"}},
-		{name: "a rollout the rule may not watch", before: verbs, after: noWatch, calls: call("rollout", "status", "deployment/dashboard"), want: []string{"watch deployments/dashboard"}},
+		{name: "a rollout the rule may not watch", before: deployRule, after: noWatch, calls: call("rollout", "status", "deployment/dashboard"), want: []string{"watch deployments/dashboard"}},
 		{name: "an unknown kind and an unknown verb", calls: append(call("patch", "statefulset/x"), call("delete", "deployment/daemon")...), want: []string{`patch statefulset/x: not a kind/name this check knows`, `delete deployment/daemon: the verb "delete" is not one this check knows`}},
 		{name: "a granted get yields no line", calls: call("get", "deployment/daemon", "-o", "name", "--ignore-not-found")},
+		{name: "a call with no verb", calls: call("-o=name"), want: []string{"a call names no kubectl verb"}},
+		{name: "a call with no name", calls: call("patch", "deployment"), want: []string{"patch deployment: not a kind/name this check knows"}},
+		{name: "an undecodable Role is unreadable", roleYAML: []byte("kind: Role\nmetadata: [\n"), wantErr: "unreadable"},
+		{name: "a stream with no gt-update Role", roleYAML: []byte("kind: ServiceAccount\nmetadata:\n  name: other\n"), wantErr: "no Role named gt-update"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			manifest := k8s.UpdateRBACYAML
+			if tt.roleYAML != nil {
+				manifest = tt.roleYAML
+			}
 			if tt.before != "" {
 				changed := strings.Replace(string(manifest), tt.before, tt.after, 1)
 				if changed == string(manifest) {
@@ -149,7 +182,17 @@ func TestPodSwapUngrantedNamesTheCallsNoRuleGrants(t *testing.T) {
 				}
 				manifest = []byte(changed)
 			}
-			if got := podSwapUngranted(manifest, tt.calls); !slices.Equal(got, tt.want) {
+			got, err := podSwapUngranted(manifest, tt.calls)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("podSwapUngranted error = %v, want one holding %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("podSwapUngranted: %v", err)
+			}
+			if !slices.Equal(got, tt.want) {
 				t.Errorf("podSwapUngranted = %q, want %q", got, tt.want)
 			}
 		})
