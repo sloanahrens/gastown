@@ -43,11 +43,24 @@ var flagGuardGlobs = []string{
 	"internal/templates/townroot/claude.md",
 }
 
-// flagGuardDocSources reads every embedded doc the globs name.
-func flagGuardDocSources(t *testing.T, root string) []flagGuardSource {
+// flagGuardRepoDocGlobs are the hand-written operator docs the guard reads: the
+// top-level pages, the guides, the concepts and the birds. docs/design,
+// docs/plans, docs/adr and docs/research are left out: the plans and research
+// trees are dated records, and docs/writing-for-agents.md names them, plus a
+// design file carrying a Status header, historical rather than maintained
+// reference. The guard covers the instructions a worker acts on.
+var flagGuardRepoDocGlobs = []string{
+	"docs/*.md",
+	"docs/guides/*.md",
+	"docs/concepts/*.md",
+	"docs/birds/*.md",
+}
+
+// flagGuardDocSources reads every doc the globs name.
+func flagGuardDocSources(t *testing.T, root string, globs []string) []flagGuardSource {
 	t.Helper()
 	var sources []flagGuardSource
-	for _, glob := range flagGuardGlobs {
+	for _, glob := range globs {
 		matches, err := filepath.Glob(filepath.Join(root, glob))
 		if err != nil {
 			t.Fatalf("glob %s: %v", glob, err)
@@ -302,7 +315,7 @@ func TestFlagGuardEmbeddedDocsNameRealFlags(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sources := flagGuardDocSources(t, root)
+	sources := flagGuardDocSources(t, root, flagGuardGlobs)
 	// A scanner that goes blind fails loudly. The 2026-10-03 tree holds 29
 	// sources and resolves 150 fenced gt commands; a glob typo or a moved
 	// directory drops either floor to zero.
@@ -337,6 +350,54 @@ func TestFlagGuardEmbeddedDocsNameRealFlags(t *testing.T) {
 		lines[i] = f.String()
 	}
 	t.Errorf("embedded docs name flags their gt command does not define:\n%s", strings.Join(lines, "\n"))
+}
+
+// TestFlagGuardRepoDocsNameRealFlags walks the hand-written operator docs and
+// fails when one tells the reader to run a gt command with a flag that command
+// does not define. The embedded-doc guard above does not read these files, so a
+// flag renamed away in docs/reference.md would otherwise go unnoticed.
+func TestFlagGuardRepoDocsNameRealFlags(t *testing.T) {
+	t.Parallel()
+
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sources := flagGuardDocSources(t, root, flagGuardRepoDocGlobs)
+	// A scanner that goes blind fails loudly. The floors sit well below the
+	// counts on main, so a glob typo or a moved directory fails rather than
+	// passing with no findings.
+	if len(sources) < 30 {
+		t.Fatalf("found %d operator docs, want at least 30 — did the globs stop matching?", len(sources))
+	}
+
+	var findings []flagGuardFinding
+	total, skipped := 0, 0
+	for _, source := range sources {
+		found, resolved, miss := flagGuardScan(source.path, source.text, rootCmd)
+		findings = append(findings, found...)
+		total += resolved
+		skipped += miss
+	}
+	if total < 80 {
+		t.Fatalf("resolved only %d fenced gt commands, want at least 80 — the fence scanner went blind", total)
+	}
+	t.Logf("operator-doc flag guard: %d docs, %d gt commands checked, %d candidate lines skipped", len(sources), total, skipped)
+
+	if len(findings) == 0 {
+		return
+	}
+	sort.Slice(findings, func(i, j int) bool {
+		if findings[i].path != findings[j].path {
+			return findings[i].path < findings[j].path
+		}
+		return findings[i].line < findings[j].line
+	})
+	lines := make([]string, len(findings))
+	for i, f := range findings {
+		lines[i] = f.String()
+	}
+	t.Errorf("operator docs name flags their gt command does not define:\n%s", strings.Join(lines, "\n"))
 }
 
 // TestFlagGuardReportsABogusFlag is the positive control: the guard must report

@@ -1444,7 +1444,7 @@ gt mail send overseer -s "..."   # To overseer
 gt escalate "topic"              # Default: MEDIUM severity
 gt escalate -s CRITICAL "msg"    # Urgent, immediate attention
 gt escalate -s HIGH "msg"        # Important blocker
-gt escalate -s MEDIUM "msg" -m "Details..."
+gt escalate -s MEDIUM "msg" -r "Details..."
 ```
 
 See [escalation.md](design/escalation.md) for full protocol.
