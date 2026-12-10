@@ -52,45 +52,36 @@ func TestSkipFlagGatesDaemonRun(t *testing.T) {
 func TestSkipFlagUnsetHandshakes(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
-		name     string
-		register func(*cobra.Command)
-		// preset is the skip an earlier command left set; a command that
+		name, path string
+		register   func(*cobra.Command)
+		// preset is the skip an earlier command left set; a daemon run that
 		// carries the flag unset must clear it and run the handshake.
 		preset bool
 	}{
-		{name: "absent", register: func(*cobra.Command) {}},
-		{name: "false", preset: true, register: func(c *cobra.Command) {
+		{name: "absent", path: "gt daemon run", register: func(*cobra.Command) {}},
+		{name: "false", path: "gt daemon run", preset: true, register: func(c *cobra.Command) {
 			c.Flags().Bool(skipBDHandshakeFlag, false, "skip the handshake")
 		}},
-		{name: "not a bool", preset: true, register: func(c *cobra.Command) {
+		{name: "not a bool", path: "gt daemon run", preset: true, register: func(c *cobra.Command) {
 			c.Flags().String(skipBDHandshakeFlag, "true", "skip the handshake")
 		}},
+		// gt sling registers no flag: it is refused, and the skip stays off.
+		{name: "gt sling", path: "gt sling", register: func(*cobra.Command) {}},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
 			gate, calls, out := skipFlagGate()
 			gate.setSkipHandshake(row.preset)
-			cmd := skipFlagCmd(t, "gt daemon run")
+			cmd := skipFlagCmd(t, row.path)
 			row.register(cmd)
 			if err := gateTownCommand(cmd, gate); !errors.Is(err, skipFlagRefusal) {
-				t.Fatalf("gateTownCommand(gt daemon run, %s flag) = %v, want the handshake refusal", row.name, err)
+				t.Fatalf("gateTownCommand(%s, %s) = %v, want the handshake refusal", row.path, row.name, err)
 			}
 			if *calls != 1 || gate.skipHandshake || out.Len() != 0 {
 				t.Errorf("handshake calls = %d, skip field = %v, output = %q; want 1 call, field false, nothing", *calls, gate.skipHandshake, out.String())
 			}
 		})
-	}
-}
-
-func TestSkipFlagOnlyOnDaemonRun(t *testing.T) {
-	t.Parallel()
-	gate, calls, out := skipFlagGate()
-	if err := gateTownCommand(skipFlagCmd(t, "gt sling"), gate); !errors.Is(err, skipFlagRefusal) {
-		t.Fatalf("gateTownCommand(gt sling) = %v, want the handshake refusal", err)
-	}
-	if *calls != 1 || gate.skipHandshake || out.Len() != 0 {
-		t.Errorf("handshake calls = %d, skip field = %v, output = %q; want 1 call, field false, nothing", *calls, gate.skipHandshake, out.String())
 	}
 }
 
