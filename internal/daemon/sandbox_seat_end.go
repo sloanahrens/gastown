@@ -864,6 +864,13 @@ type appliedSeatOutbox struct {
 	// A record without it predates the field: only the two writes above are
 	// pending then (gt-kj60e4).
 	Pending []string `json:"pending,omitempty"`
+	// ReleaseOnDefer and ReleaseHolder are the release the first pass decided
+	// from the bead as it read it then. A later pass retrying the status write
+	// releases on that holder, never on whoever holds the bead by then: a claim
+	// made between the passes is another actor's and is kept. A record without
+	// them predates the fields and writes the plain deferred status (gt-xz5oi2).
+	ReleaseOnDefer bool   `json:"release_on_defer,omitempty"`
+	ReleaseHolder  string `json:"release_holder,omitempty"`
 }
 
 // appliedSeatOutboxDir is <town>/.runtime/sandbox-seat-outbox.
@@ -972,6 +979,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			ReadFails: applied.ReadFails,
 			ReadError: applied.ReadError,
 			Pending:   applied.Pending,
+
+			ReleaseOnDefer: applied.ReleaseOnDefer,
+			ReleaseHolder:  applied.ReleaseHolder,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
 			return "" // this outbox was applied whole on an earlier pass
@@ -1031,6 +1041,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		ReadFails: applied.ReadFails,
 		ReadError: applied.ReadError, // a failed bead write leaves them as they were
 		Pending:   store.pending,
+
+		ReleaseOnDefer: store.releaseOnDefer,
+		ReleaseHolder:  store.releaseHolder,
 	}
 	switch {
 	case readErr != nil:
@@ -1120,7 +1133,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 			return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		}
 		store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
-		store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
+		// The first pass's holder, not this read's: a claim made since is kept.
+		store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
 		who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 		rest := decoded
 		rest.Submission = nil // the ready write is made above or settled, never pending

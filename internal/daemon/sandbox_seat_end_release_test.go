@@ -131,3 +131,32 @@ func TestNoBeadAccessSeatEndRetriesAFailedRelease(t *testing.T) {
 		t.Errorf("bead status %q, assignee %q; want the retry to release it to open with no assignee", issue.Status, issue.Assignee)
 	}
 }
+
+// The retry releases on the holder the first pass read, so a bead another actor
+// claimed between the passes keeps that actor's claim (gt-xz5oi2).
+func TestNoBeadAccessSeatEndRetryKeepsALaterClaim(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	seat := endRig + "/polecats/" + endPolecat
+	setHolder(t, f, seat)
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"deferred"}`, "the seat's note\n")
+	race := &raceClient{Client: f.agentDB, seen: seat, refuse: true}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return race }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxApplyReason)
+	}
+	const other = "gastown/polecats/other"
+	setHolder(t, f, other)
+	race.seen = other
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Assignee != other {
+		t.Errorf("bead assignee %q after the retry; want the later claim %q kept", issue.Assignee, other)
+	}
+}
