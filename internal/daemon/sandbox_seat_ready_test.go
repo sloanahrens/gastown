@@ -772,3 +772,50 @@ func TestSeatReadyStampUnwritableStampKeepsTheLabel(t *testing.T) {
 		t.Errorf("log %q, want one line naming rig %s", got, endRig)
 	}
 }
+
+// TestFirstPassReadyErr (gt-ujizn3): the first pass reads the store's own ready
+// failure first, then origin's failed read, then a ready write held because the
+// acceptance write failed; with none of them the ready step has no error.
+func TestFirstPassReadyErr(t *testing.T) {
+	t.Parallel()
+	ackErr := errors.New("the store refused the acceptance")
+	noteErr := errors.New("the store refused the note")
+	storeErr := errors.New("the store refused the ready write")
+	held := &outbox.ReadyHeldError{Bead: endBead, Err: ackErr}
+	sub := &outbox.Submission{Branch: endBranch, Head: endSubmittedHead, Target: "main"}
+	var readErr *outbox.OriginReadError
+	if err := outbox.MarkReady(nil, endBead, outbox.Seat{}, outbox.Result{Status: outbox.StatusDone, Submission: sub}, outbox.OriginTip{Err: errors.New("origin unreachable")}); !errors.As(err, &readErr) {
+		t.Fatalf("MarkReady() for an unreadable origin = %v, want an *outbox.OriginReadError", err)
+	}
+	tests := []struct {
+		name     string
+		applyErr error
+		storeErr error
+		want     error
+	}{
+		{"a held ready write joined with a note error", errors.Join(held, noteErr), nil, held},
+		{"a failed origin read", errors.Join(readErr, noteErr), nil, readErr},
+		{"the store's own ready error wins over both", errors.Join(held, readErr), storeErr, storeErr},
+		{"no ready error in any", noteErr, nil, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := firstPassReadyErr(tt.applyErr, tt.storeErr)
+			if !errors.Is(got, tt.want) || (got == nil) != (tt.want == nil) {
+				t.Fatalf("firstPassReadyErr() = %v, want %v", got, tt.want)
+			}
+			var gotHeld *outbox.ReadyHeldError
+			var gotRead *outbox.OriginReadError
+			if errors.As(got, &gotHeld) != (tt.want == held) || errors.As(got, &gotRead) != (tt.want == readErr) {
+				t.Errorf("firstPassReadyErr() = %v, want the held error only for %v and the read error only for %v", got, tt.want == held, tt.want == readErr)
+			}
+			if tt.want == held {
+				want := "outbox: mark " + endBead + " ready to land: held, the acceptance write failed: " + ackErr.Error()
+				if got.Error() != want || errors.Unwrap(got) != ackErr {
+					t.Errorf("held error = %q (unwrap %v), want %q (unwrap %v)", got, errors.Unwrap(got), want, ackErr)
+				}
+			}
+		})
+	}
+}
