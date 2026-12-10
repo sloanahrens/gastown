@@ -424,7 +424,7 @@ func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 		})
 		withArchiveFakes(d, f, nil, nil)
 		d.townStateNightlyStep = func(string, time.Time) error { return nil }
-		seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+		mustNoErr(t, WriteDutyState(d.config.TownRoot, gcTestNow, obs, nil))
 		f.sizes = map[string]gcMeasure{"hq": {631 * mib, 500 * mib}}
 		recordCatchUpGC(t, d, "hq", gcTestNow.Add(-2*time.Hour))
 		return d, f, logs
@@ -438,7 +438,7 @@ func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 		})
 
 		if !d.reconcilerStartCycle(gcTestNow, obs) {
-			t.Fatal("reconcilerStartCycle() = false, want the full cycle to start")
+			t.Fatalf("reconcilerStartCycle() = false, want the full cycle to start\nlogs:\n%s\ngc calls: %v", logs.String(), f.gcCalls)
 		}
 		if got := strings.Join(f.gcCalls, ","); got != "hq" {
 			t.Errorf("gc calls = %q, want hq: the flag followed the plan, not the ESTOP that appeared after it", got)
@@ -459,7 +459,7 @@ func TestReconcilerStartCycleFlagFollowsThePlan(t *testing.T) {
 		})
 
 		if !d.reconcilerStartCycle(gcTestNow, obs) {
-			t.Fatal("reconcilerStartCycle() = false, want the backup-only cycle to start")
+			t.Fatalf("reconcilerStartCycle() = false, want the backup-only cycle to start\nlogs:\n%s\ngc calls: %v", logs.String(), f.gcCalls)
 		}
 		if len(f.gcCalls) != 0 {
 			t.Errorf("gc calls = %q, want none: the flag followed the plan, not the cleared ESTOP", f.gcCalls)
