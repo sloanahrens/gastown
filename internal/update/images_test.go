@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -570,6 +571,69 @@ func TestDigestInstallRestoresAPlainSwapError(t *testing.T) {
 	if got := f.swap.applied; len(got) != 2 || got[1] != oldPair || res.Rollback == nil {
 		t.Errorf("applied = %+v, rollback = %+v, want the restore of the previous pair recorded", got, res.Rollback)
 	}
+}
+
+// TestSwapNotStartedKeepsTheRollbackPair holds the already-running-target path: the
+// daemon runs the target and the record holds a rollback pair, the daemon reports
+// no commit so the swap runs, and the swap moves nothing. The rollback pair the
+// record held survives the write.
+func TestSwapNotStartedKeepsTheRollbackPair(t *testing.T) {
+	t.Parallel()
+	f := newImageFixture(t, ImageRecord{Current: newPair, Previous: oldPair})
+	f.swap.running = ""
+	f.swap.fail = map[string]error{newPair.Daemon: errSwapNotStarted}
+	res, err := f.inst.Install(context.Background(), newPair.Commit)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if ClassifyInstall(res) != ResultFailed || res.Rollback != nil {
+		t.Errorf("result = %+v, want a failed install with no rollback", res)
+	}
+	if got := f.swap.applied; len(got) != 1 || got[0] != newPair {
+		t.Errorf("applied = %+v, want the one swap and no restore", got)
+	}
+	if n := len(f.notify.Escalations()); n != 0 {
+		t.Errorf("escalations = %d, want none", n)
+	}
+	if want := (ImageRecord{Current: newPair, Previous: oldPair}); f.ledger.rec != want {
+		t.Errorf("record = %+v, want %+v: the rollback pair is kept", f.ledger.rec, want)
+	}
+}
+
+// TestSwapNotStartedMatchesTheValueForm holds the form a swap returns. The pod swap
+// returns the value, bare or wrapped, and that takes the not-started branch; a
+// pointer to the value does not, so that install restores as a plain error does.
+func TestSwapNotStartedMatchesTheValueForm(t *testing.T) {
+	t.Parallel()
+
+	t.Run("a wrapped value takes the not-started branch", func(t *testing.T) {
+		t.Parallel()
+		f := newImageFixture(t, ImageRecord{Current: oldPair})
+		f.swap.fail = map[string]error{newPair.Daemon: fmt.Errorf("swap: %w", errSwapNotStarted)}
+		res, err := f.inst.Install(context.Background(), newPair.Commit)
+		if err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		if res.Rollback != nil || !strings.Contains(res.Reason, "nothing was moved") {
+			t.Errorf("result = %+v, want no rollback and the swap that moved nothing named", res)
+		}
+		if got := f.swap.applied; len(got) != 1 {
+			t.Errorf("applied = %+v, want the one swap and no restore", got)
+		}
+	})
+
+	t.Run("a pointer to the value restores as a plain error", func(t *testing.T) {
+		t.Parallel()
+		f := newImageFixture(t, ImageRecord{Current: oldPair})
+		f.swap.fail = map[string]error{newPair.Daemon: &SwapNotStartedError{Err: errors.New("kubectl exited 1")}}
+		res, err := f.inst.Install(context.Background(), newPair.Commit)
+		if err != nil {
+			t.Fatalf("Install: %v", err)
+		}
+		if got := f.swap.applied; len(got) != 2 || got[1] != oldPair || res.Rollback == nil {
+			t.Errorf("applied = %+v, rollback = %+v, want the restore of the previous pair recorded", got, res.Rollback)
+		}
+	})
 }
 
 // TestInstallByDigestRunsThePairCheckAfterTheSwap holds the pair check to the
