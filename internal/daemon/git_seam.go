@@ -13,6 +13,8 @@ import (
 type daemonGit interface {
 	Rev(ref string) (string, error)
 	IsAncestor(ancestor, descendant string) (bool, error)
+	// CommitSubject reads a commit's subject line for the seat revert recheck.
+	CommitSubject(rev string) (string, error)
 	// HasObject reports whether the repository holds an object, so a commit it
 	// has never fetched is told apart from a repository it cannot read.
 	HasObject(sha string) (bool, error)

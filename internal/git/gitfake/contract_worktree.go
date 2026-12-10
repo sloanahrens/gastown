@@ -393,6 +393,22 @@ func RunWorkTreeContract(t *testing.T, newEnv func(t *testing.T) Env) {
 		}
 	})
 
+	t.Run("CommitSubject is the first line of a commit's message", func(t *testing.T) {
+		t.Parallel()
+		fx := newFixture(t, newEnv(t))
+		g := fx.env.Open(fx.clone).(WorkTree)
+		// The branch's head message is a subject line, a blank line and a body.
+		if subject, err := g.CommitSubject("origin/" + fixtureBranch); err != nil || subject != "feat: add b" {
+			t.Errorf("CommitSubject = %q, %v; want the subject line feat: add b", subject, err)
+		}
+		if _, err := g.CommitSubject(strings.Repeat("1", 40)); err == nil {
+			t.Error("CommitSubject of an unknown commit succeeded")
+		}
+		if _, err := g.CommitSubject("no-such-branch"); err == nil {
+			t.Error("CommitSubject of an unknown rev succeeded")
+		}
+	})
+
 	t.Run("CurrentBranch, upstream and the clean base ref", func(t *testing.T) {
 		t.Parallel()
 		fx := newFixture(t, newEnv(t))
