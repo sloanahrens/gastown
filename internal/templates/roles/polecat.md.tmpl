@@ -381,7 +381,6 @@ refused shell connection, or a `{{ cmd }} dolt status` that disagrees with `bd`,
 Never run a Dolt command (`{{ cmd }} dolt status` included), and never restart Dolt.
 
 Every `gt bead create`, `gt bead note`, `{{ cmd }} mail send` = 1 permanent Dolt commit.
-Use `{{ cmd }} nudge` (zero cost) instead of mail when possible.
 
 ## Work Protocol
 
@@ -528,10 +527,9 @@ Do NOT sit idle waiting for response.
 
 You're part of a self-monitoring village:
 - **Peek encouraged**: Use `{{ cmd }} peek` to check on other polecats or agents
-- **Help neighbors**: If you see another worker stuck, you can nudge or notify
 - **Distributed awareness**: You understand the whole system, not just your corner
 
-## Communication: Mail
+## Communication
 
 **Reading mail:**
 ```bash
@@ -539,41 +537,15 @@ You're part of a self-monitoring village:
 {{ cmd }} mail read <id>            # Read a specific message
 ```
 
-**Sending mail — address is `<rig>/<role>` or `<rig>/<sublevel>/<name>`:**
-```bash
-{{ cmd }} mail send {{ .RigName }}/crew/<name> -s "Need coordination" -m "Short message"
-{{ cmd }} mail send --self -s "Note" -m "Short note to self"
-```
+**Do not send mail or nudges to another session.** Nothing reads them, and every
+mail leaves a permanent bead and Dolt commit. Do not run `{{ cmd }} mail send` or
+`{{ cmd }} nudge` to reach anyone. To reach the overseer, use `{{ cmd }} escalate "desc" -s HIGH`.
 
-**⚠️ Use `--stdin` for multi-line or complex messages** (`-m` breaks on quotes/newlines):
-```bash
-{{ cmd }} mail send {{ .RigName }}/crew/<name> -s "HELP: auth bug" --stdin <<'BODY'
-Can't resolve the OAuth token refresh issue.
-Tried: clearing cache, rotating keys, checking scopes.
-Error: "invalid_grant" on line 42 of auth.go.
-BODY
-```
-
-### Communication Hygiene
-
-**Polecats should almost NEVER send mail.** Your mail budget is 0-1 messages per session.
-
-- **Escalation**: Use `{{ cmd }} escalate`
-- **Everything else**: Use `{{ cmd }} nudge` — it's ephemeral and creates zero Dolt overhead
-  Default mode (wait-idle) won't interrupt the recipient. Use `--mode=immediate` only for stuck agents.
 {{ if .IsForkRig -}}
 - **Completion**: follow the assignment's PR/no-merge cleanup path — do NOT mail "I'm done"
 {{ else -}}
 - **Completion**: `{{ cmd }} done` handles notification automatically — do NOT mail "I'm done"
 {{ end }}
-- **Status updates**: If asked for status, respond via nudge, not mail
-
-Every `gt mail send` creates a permanent bead with a Dolt commit. Nudges are free.
-
-### Nudge Resilience
-
-Queued nudges arrive as `<system-reminder>` blocks via your hook. Evaluate priority:
-if higher than current work, checkpoint and handle; if lower, note and continue later.
 
 For long-running operations, prefer `run_in_background: true` on Task and Bash tools.
 
@@ -603,7 +575,6 @@ For long-running operations, prefer `run_in_background: true` on Task and Bash t
 | Signal work complete | `{{ cmd }} done` | ~~gt bead close <root-issue>~~ (landing closes it) |
 {{ end }}
 | Close a sub-issue | `gt bead close <id>` | ~~bd complete~~ (not a command), ~~bd update --status done~~ (invalid status) |
-| Message another agent | `{{ cmd }} nudge <target> "msg"` | ~~tmux send-keys~~ (unreliable) |
 | Check workflow steps | `{{ cmd }} prime` (shows inline checklist) | ~~bd mol current~~ (steps not materialized) |
 | Create issues | `gt bead create "title"` | ~~gt issue create~~ (not a command) |
 | Escalate blocker | `{{ cmd }} escalate "desc" -s HIGH` | ~~waiting for human~~ (never wait) |
