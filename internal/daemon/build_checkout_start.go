@@ -23,6 +23,10 @@ func (d *Daemon) startBuildCheckout(ctx context.Context) error {
 		d.logger.Printf("the gt source checkout is not ensured: a host daemon keeps the checkout it has")
 		return nil
 	}
+	if d.config.SkipBuildCheckout {
+		d.logger.Printf("the gt source checkout is SKIPPED: this daemon was started with --skip-build-checkout (a rehearsal pod); the build commit was not looked up, no checkout was made and the sandbox policy files were not checked")
+		return nil
+	}
 	sha, err := d.fullBuildCommit()
 	if err != nil {
 		return fmt.Errorf("refusing to start: the daemon's build commit is not known in full: %w", err)
