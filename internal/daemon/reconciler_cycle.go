@@ -51,13 +51,6 @@ func (d *Daemon) reconcilerCyclePlan(now time.Time, obs []reconcile.Observation)
 	return plan
 }
 
-// reconcilerCycleWanted answers which due duties a maintenance cycle may start
-// for now: reconcilerCyclePlan's duties. See reconcilerCyclePlan for the guard
-// order. It starts nothing (gt-y9xml3, gt-vejzoo).
-func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
-	return d.reconcilerCyclePlan(now, obs).Duties
-}
-
 // reconcilerShadow reports whether the reconciler patrol only judges and logs:
 // the Reconciler block's shadow setting, read as runReconciler reads it. No
 // block at all reads shadow.
