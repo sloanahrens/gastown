@@ -3426,7 +3426,7 @@ func (d *Daemon) tierSweepRunnerCollect(ctx context.Context, spec sweeprunner.Sp
 			spec.Rig, spec.RunID, lastLines(string(stderr)))
 		return false, fmt.Errorf("%w (%w)", errTierSweepStatusUnread, err)
 	}
-	if !plan.Poll.Ended(stdout) {
+	if !plan.Poll.Ended(stdout) && !d.tierSweepRunnerExited(ctx, spec, plan.Poll) {
 		return false, nil
 	}
 	collectCtx, cancelCollect := tierSweepRunnerStepContext(ctx, tierSweepRunnerCollectBudget)
@@ -3570,6 +3570,33 @@ func tierSweepRunnerBackend(name string) (sweeprunner.Backend, error) {
 		return sweeprunner.Kubernetes{}, nil
 	}
 	return nil, fmt.Errorf("runner backend %q: want %q or %q", name, sweeprunner.Docker{}.Name(), sweeprunner.Kubernetes{}.Name())
+}
+
+// tierSweepRunnerExited reports whether the run's runner container has
+// terminated even though the Job still reads running, which a native sidecar
+// left alive after the runner exits can do, so the caller collects the result
+// instead of waiting on the Job. A read that fails leaves this false: the Job's
+// own read is the authority, and a missing pod or an API server briefly
+// refusing is the run still going. It sits after tierSweepRunnerBackend so the
+// doc's cited lines above it do not move (gt-hz5et9).
+func (d *Daemon) tierSweepRunnerExited(ctx context.Context, spec sweeprunner.Spec, poll *sweeprunner.Poll) bool {
+	if poll.RunnerStatus == nil || poll.RunnerEnded == nil {
+		return false
+	}
+	readCtx, cancel := tierSweepRunnerStepContext(ctx, tierSweepRunnerStatusBudget)
+	defer cancel()
+	stdout, stderr, err := d.runCmd(exec.CommandContext(readCtx, poll.RunnerStatus.Argv[0], poll.RunnerStatus.Argv[1:]...)) //nolint:gosec // G204: the argv a Backend rendered from a validated Spec, run directly and never through a shell
+	if err != nil {
+		d.logger.Printf("tier_sweep: %s: reading run %s's runner container; last lines:\n%s",
+			spec.Rig, spec.RunID, lastLines(string(stderr)))
+		return false
+	}
+	ended := poll.RunnerEnded(stdout)
+	if ended {
+		d.logger.Printf("tier_sweep: %s: run %s's runner container has exited but its Job is still running; collecting its result",
+			spec.Rig, spec.RunID)
+	}
+	return ended
 }
 
 // tierSweepLaunchRunner renders spec through the configured backend and starts
