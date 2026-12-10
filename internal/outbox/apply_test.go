@@ -401,6 +401,73 @@ func TestApplyFailedWriteDoesNotStopTheRest(t *testing.T) {
 	}
 }
 
+// TestApplyHoldsTheReadyWriteWhenTheAcceptanceWriteFails: a store that refuses
+// the acceptance write holds the submission's ready write, since the landing
+// worker would reject the bead for its unchecked boxes, and every other write is
+// still made. A refused tick index is the seat's own mistake, not a store
+// failure, so its ready block is written as before (gt-9k6vnx).
+func TestApplyHoldsTheReadyWriteWhenTheAcceptanceWriteFails(t *testing.T) {
+	t.Parallel()
+	acceptanceErr := errors.New("the acceptance store is read-only")
+	const tickedFirst = "## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion"
+	const readyNote = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"
+	submission := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
+	tests := []struct {
+		name     string
+		result   Result
+		want     []storeCall
+		wantHeld bool
+	}{
+		{
+			name:   "a store failure on the acceptance holds the ready write, and the later writes are made",
+			result: Result{Status: StatusDone, Notes: "a note", Ticked: []int{0}, Findings: []string{"a finding"}, Submission: submission},
+			want: []storeCall{
+				{op: "AppendNotes", beadID: testBead, text: "a note"},
+				{op: "SetAcceptance", beadID: testBead, text: tickedFirst},
+				{op: "AddComment", beadID: testBead, author: testSeat.Actor, text: "a finding"},
+			},
+			wantHeld: true,
+		},
+		{
+			name:   "a store failure on the acceptance of a result with no submission holds nothing",
+			result: Result{Status: StatusDone, Ticked: []int{0}},
+			want: []storeCall{
+				{op: "SetAcceptance", beadID: testBead, text: tickedFirst},
+			},
+		},
+		{
+			name:   "a refused tick index still writes the ready block",
+			result: Result{Status: StatusDone, Ticked: []int{3}, Submission: submission},
+			want: []storeCall{
+				{op: "MarkReadyToLand", beadID: testBead, text: readyNote},
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			store := &fakeStore{fail: func(call storeCall) error {
+				if call.op == "SetAcceptance" {
+					return acceptanceErr
+				}
+				return nil
+			}}
+			err := Apply(store, testBead, testSeat, acceptance, tt.result, originHoldsTheSubmission)
+			var held *ReadyHeldError
+			gotHeld := errors.As(err, &held)
+			if gotHeld != tt.wantHeld {
+				t.Errorf("Apply() error = %v, want a *ReadyHeldError: %t", err, tt.wantHeld)
+			}
+			if gotHeld && (held.Bead != testBead || !errors.Is(err, acceptanceErr)) {
+				t.Errorf("Apply() error = %v, want the held bead %s with the acceptance failure %v", err, testBead, acceptanceErr)
+			}
+			if !reflect.DeepEqual(store.calls, tt.want) {
+				t.Errorf("Apply() calls = %#v, want %#v", store.calls, tt.want)
+			}
+		})
+	}
+}
+
 func TestApplyFailedEscalationIsJoinedWithEarlierErrors(t *testing.T) {
 	t.Parallel()
 	notesErr := errors.New("the notes store is locked")

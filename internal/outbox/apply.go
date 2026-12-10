@@ -125,7 +125,10 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // seat's own stamp, using the builder gt done writes its block with
 // (gt-kepije). That block and the ready label in the one store write are what
 // the landing worker finds the bead by, only when origin's tip of the branch is
-// the reported head and the host sets no refusal (gt-e1sd0v, gt-k20xw2).
+// the reported head and the host sets no refusal (gt-e1sd0v, gt-k20xw2). When
+// the store refused the acceptance write, that block is held: Apply writes no
+// block and returns a *ReadyHeldError, so a later pass writes the ticks and then
+// the label (gt-9k6vnx).
 //
 // The writes run in that order, and every one is attempted even after an
 // earlier one failed, so one failed write neither hides the writes after it nor
@@ -162,6 +165,7 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 			errs = append(errs, fmt.Errorf("outbox: append notes to %s: %w", beadID, err))
 		}
 	}
+	var acceptanceErr error
 	block := acceptance
 	if r.Acceptance != nil {
 		block = *r.Acceptance
@@ -172,6 +176,7 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 		errs = append(errs, fmt.Errorf("outbox: tick acceptance of %s: %w", beadID, err))
 	} else if updated != acceptance {
 		if err := store.SetAcceptance(beadID, updated); err != nil {
+			acceptanceErr = err
 			errs = append(errs, fmt.Errorf("outbox: set acceptance of %s: %w", beadID, err))
 		}
 	}
@@ -200,7 +205,12 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 		}
 	}
 	if r.Submission != nil {
-		if err := MarkReady(store, beadID, seat, r, origin); err != nil {
+		// The ready block is held when the acceptance write failed: the landing
+		// worker would reject a bead with unchecked boxes, so a later pass writes
+		// the ticks and then the label (gt-9k6vnx).
+		if acceptanceErr != nil {
+			errs = append(errs, &ReadyHeldError{Bead: beadID, Err: acceptanceErr})
+		} else if err := MarkReady(store, beadID, seat, r, origin); err != nil {
 			errs = append(errs, err)
 		}
 	}
@@ -218,9 +228,10 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 // the store's ReadyStore: a store that cannot write it refuses the submission
 // rather than dropping it.
 //
-// Apply calls it for its last write. A host that recorded an earlier pass as
-// having left the write undone calls it to make just that one, with the same
-// refusals and the same block (gt-qk3ppr).
+// Apply calls it for its last write, unless the acceptance write failed
+// (gt-9k6vnx). A host that recorded an earlier pass as having left the write
+// undone calls it to make just that one, with the same refusals and the same
+// block (gt-qk3ppr).
 func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip) error {
 	if err := SubmissionProblem(r.Submission, r.Status); err != nil {
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)
