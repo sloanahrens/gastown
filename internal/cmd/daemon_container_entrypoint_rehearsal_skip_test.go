@@ -36,7 +36,7 @@ func TestEntrySkipExecs(t *testing.T) {
 			name:      "rehearsal profiled",
 			rehearsal: true,
 			patrols:   entryProfiledConfig,
-			exec:      []string{entrypointBin, "daemon", "run", "--skip-bd-handshake"},
+			exec:      []string{entrypointBin, "daemon", "run", "--skip-bd-handshake", "--skip-build-checkout"},
 		},
 		{
 			name:    "flag unset with all patrols off",
@@ -68,9 +68,9 @@ func TestEntrySkipExecs(t *testing.T) {
 	}
 }
 
-// The argument a rehearsal start execs is one gt daemon run registers, so the
-// daemon accepts it: the exec argv's last element, without its dashes, names a
-// flag daemonRunCmd defines.
+// The arguments a rehearsal start execs are ones gt daemon run registers, so the
+// daemon accepts them: every flag after the exec argv's run element, without its
+// dashes, names a flag daemonRunCmd defines.
 func TestEntrySkipFlagIsOneDaemonRunReads(t *testing.T) {
 	t.Parallel()
 	r := townRig()
@@ -84,8 +84,18 @@ func TestEntrySkipFlagIsOneDaemonRunReads(t *testing.T) {
 		t.Fatal("the start ran no command; want the daemon exec")
 	}
 	argv := r.calls[len(r.calls)-1]
-	name := strings.TrimLeft(argv[len(argv)-1], "-")
-	if daemonRunCmd.Flags().Lookup(name) == nil {
-		t.Fatalf("exec argv %v ends with --%s, which gt daemon run does not register", argv, name)
+	afterRun := false
+	for _, arg := range argv {
+		if arg == "run" {
+			afterRun = true
+			continue
+		}
+		if !afterRun || !strings.HasPrefix(arg, "--") {
+			continue
+		}
+		name := strings.TrimPrefix(arg, "--")
+		if daemonRunCmd.Flags().Lookup(name) == nil {
+			t.Errorf("exec argv %v passes --%s, which gt daemon run does not register", argv, name)
+		}
 	}
 }

@@ -458,10 +458,13 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 		return fmt.Errorf("sync the town's formulas under %s: %w; the daemon was not started", townRoot, err)
 	}
 	// A rehearsal pod has no bd gateway and no Dolt data, so its daemon starts
-	// with the bd handshake skipped (gt-68ge12). Only this exec passes the flag.
+	// with the bd handshake skipped (gt-68ge12). Its town is an archive older
+	// than the daemon, so the start check's gt source checkout is skipped too
+	// (gt-3gxip8). Only this exec passes the flags.
 	argv := []string{self, "daemon", "run"}
 	if e.rehearsal {
 		argv = append(argv, "--"+skipBDHandshakeFlag)
+		argv = append(argv, "--"+skipBuildCheckoutFlag)
 	}
 	if err := e.exec(argv, daemonEnv); err != nil {
 		return fmt.Errorf("exec gt daemon run: %w", err)
