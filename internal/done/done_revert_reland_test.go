@@ -78,3 +78,37 @@ func TestRelandedMergesRefusesOnlyTheEntriesNotRelanded(t *testing.T) {
 		t.Errorf("refusal lists the re-landed commit:\n%s", err)
 	}
 }
+
+// twoLogGit holds the target's and the branch's histories; DetectRevertedMergesFrom lists the target's only, so detect never reports a branch commit.
+type twoLogGit struct {
+	fakeRevertGit
+	targetLog, branchLog []string
+}
+
+func (g twoLogGit) detect() func() (git.RevertReport, error) {
+	return func() (git.RevertReport, error) {
+		var r git.RevertReport
+		for _, c := range g.targetLog {
+			r.Reverted = append(r.Reverted, git.RevertedMerge{Commit: c, Paths: []string{"reader.go"}})
+		}
+		return r, nil
+	}
+}
+
+// TestRelandedMergesReadsOnlyTheTargetsHistory (rework, major): a branch-authored
+// revert names its own bead but is never an entry, so it waives nothing; the same revert on the target re-lands.
+func TestRelandedMergesReadsOnlyTheTargetsHistory(t *testing.T) {
+	t.Parallel()
+	// Case A fails if a later change feeds branch commits to relandedMerges.
+	caseA := twoLogGit{fakeRevertGit: fakeRevertGit{subjects: map[string]string{
+		"c000c0000000": "add reader (gt-b)", "b000b0000000": "revert: undo C (gt-b)"}},
+		targetLog: []string{"c000c0000000"}, branchLog: []string{"b000b0000000"}}
+	if _, err := revertedMergesReport(caseA, caseA.detect(), "origin/main", revertWaiver{bead: "gt-b"}); err == nil {
+		t.Error("case A: a branch-authored revert waived the guard")
+	}
+	caseB := twoLogGit{fakeRevertGit: fakeRevertGit{subjects: map[string]string{
+		"d000d0000000": "revert: undo C (gt-b)"}}, targetLog: []string{"d000d0000000"}}
+	if _, err := revertedMergesReport(caseB, caseB.detect(), "origin/main", revertWaiver{bead: "gt-b"}); err != nil {
+		t.Errorf("case B: a revert merged on the target was refused: %v", err)
+	}
+}

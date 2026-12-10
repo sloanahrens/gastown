@@ -10,6 +10,8 @@ import (
 
 // relandedMerges splits the merges a branch undoes into kept (still refused) and
 // relanded (a revert naming bead): undoing that revert restores the bead's own work.
+// reverted is the target's history only (DetectRevertedMergesFrom lists commits of
+// the target), so a subject written on a branch commit is never read here.
 func relandedMerges(g revertReportGit, reverted []git.RevertedMerge, bead string) (kept, relanded []git.RevertedMerge) {
 	for _, f := range reverted {
 		if subject, err := g.CommitSubject(f.Commit); err == nil && isRevertNaming(subject, bead) {

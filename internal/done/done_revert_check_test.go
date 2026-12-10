@@ -569,3 +569,23 @@ func TestRevertGuardRefusesATopLevelDirectoryWaiver(t *testing.T) {
 		t.Errorf("notes = %v, want none on a refusal", bd.notes)
 	}
 }
+
+// TestRevertGuardUsesTheSubmittedBeadsID (rework, minor): the recording path takes
+// the waiver's bead from the run's issue id; without waive.bead = r.issueID the gt-b row is refused.
+func TestRevertGuardUsesTheSubmittedBeadsID(t *testing.T) {
+	t.Parallel()
+	g := fakeRevertGit{head: "abcdef1234567890", subjects: map[string]string{"aaaaaaaaaaaa": "revert: x (gt-b)"}}
+	rev := []git.RevertedMerge{{Commit: "aaaaaaaaaaaa", Paths: []string{"reader.go"}}}
+	for _, c := range []struct {
+		bead    string
+		refused bool
+	}{{"gt-b", false}, {"gt-c", true}} {
+		bd := &fakeNotesClient{}
+		r := &doneRun{townRoot: t.TempDir(), rigName: "g", issueID: c.bead,
+			sourceIssue: &beads.Issue{ID: c.bead}, sourceBD: bd}
+		err := reportRevertedMergesRecordingTo(&strings.Builder{}, r, g, detected(git.RevertReport{Reverted: rev}, nil), "origin/main")
+		if (err != nil) != c.refused || len(bd.notes) != 0 {
+			t.Errorf("%s: err=%v notes=%v, want refused=%v and no note", c.bead, err, bd.notes, c.refused)
+		}
+	}
+}

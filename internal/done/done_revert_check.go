@@ -56,6 +56,10 @@ const revertPathsPerCommit = 4
 //
 // Changes the branch merely relocated are printed and accepted: their code is
 // still in the tree, so there is nothing to refuse (gt-x748o).
+//
+// A merged revert whose subject starts `revert:` or `Revert "` and names the
+// submitted bead is a re-landing: accepted with a printed line. A revert on the
+// branch itself is never read.
 func reportRevertedMerges(g *git.Git, target string) error {
 	return reportRevertedMergesWith(g, func() (git.RevertReport, error) { return git.DetectRevertedMerges(g, target, "HEAD") }, target)
 }
