@@ -679,49 +679,52 @@ func TestPrimingCheck_FixRemovesStaleIntermediateFiles(t *testing.T) {
 	}
 }
 
-// primingRegistryTown returns a check run over a town whose claude bead store
-// has no PRIME.md, with gastown registered and primed as the two flags say.
-func primingRegistryTown(t *testing.T, register, rigPrime bool) *PrimingCheck {
-	t.Helper()
+func primingRegistryTown(t *testing.T) string {
 	townRoot := t.TempDir()
 	writeTestFileContent(t, filepath.Join(townRoot, "CLAUDE.md"), "# Gas Town\n")
 	writeTestFileContent(t, filepath.Join(townRoot, "claude", ".beads", "metadata.json"), "{}")
-	if rigPrime {
-		writeTestFileContent(t, filepath.Join(townRoot, "gastown", ".beads", "PRIME.md"), "# PRIME\n")
-	}
-	if register {
-		setupRigsJSON(t, townRoot, []string{"gastown"})
-	}
-	check := primingCheck()
-	check.Run(&CheckContext{TownRoot: townRoot})
-	return check
+	return townRoot
 }
 
-// A directory with a bead store that no registry names is no rig and is not checked.
-func TestPrimingRegistryIgnoresNonRigDir(t *testing.T) {
+// Only a registered rig is checked: with no registry, or an unreadable one, every bead store is.
+func TestPrimingRegistryScope(t *testing.T) {
 	t.Parallel()
-	if slices.ContainsFunc(primingRegistryTown(t, true, true).issues, func(iss primingIssue) bool {
-		return iss.location == "claude"
-	}) {
-		t.Errorf("claude is not a registered rig but was checked")
+	tests := []struct {
+		name        string
+		setup       func(t *testing.T, townRoot string)
+		wantFlagged bool
+	}{
+		{"registry lists gastown", func(t *testing.T, townRoot string) {
+			setupRigsJSON(t, townRoot, []string{"gastown"})
+			writeTestFileContent(t, filepath.Join(townRoot, "gastown", ".beads", "PRIME.md"), "# PRIME\n")
+		}, false},
+		{"no registry file", func(t *testing.T, townRoot string) {}, true},
+		{"unreadable registry", func(t *testing.T, townRoot string) {
+			writeTestFileContent(t, filepath.Join(townRoot, "mayor", "rigs.json"), "{")
+		}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := primingRegistryTown(t)
+			tt.setup(t, townRoot)
+			check := primingCheck()
+			check.Run(&CheckContext{TownRoot: townRoot})
+			flagged := slices.ContainsFunc(check.issues, func(iss primingIssue) bool { return iss.location == "claude" && iss.issueType == "missing_prime_md" })
+			if flagged != tt.wantFlagged {
+				t.Errorf("claude flagged = %v, want %v; issues %+v", flagged, tt.wantFlagged, check.issues)
+			}
+		})
 	}
 }
-
-// A registered rig without its PRIME.md is still reported.
 func TestPrimingRegistryStillChecksRig(t *testing.T) {
 	t.Parallel()
-	check := primingRegistryTown(t, true, false)
+	townRoot := primingRegistryTown(t)
+	setupRigsJSON(t, townRoot, []string{"gastown"})
+	writeTestFileContent(t, filepath.Join(townRoot, "gastown", ".beads", "metadata.json"), "{}")
+	check := primingCheck()
+	check.Run(&CheckContext{TownRoot: townRoot})
 	if len(check.issues) != 1 || check.issues[0].issueType != "missing_prime_md" || check.issues[0].location != "gastown" {
 		t.Errorf("want one missing_prime_md issue at gastown, got %+v", check.issues)
-	}
-}
-
-// With no registry file, every directory that holds a bead store is checked.
-func TestPrimingRegistryNoRegistryKeepsScan(t *testing.T) {
-	t.Parallel()
-	if !slices.ContainsFunc(primingRegistryTown(t, false, true).issues, func(iss primingIssue) bool {
-		return iss.location == "claude" && iss.issueType == "missing_prime_md"
-	}) {
-		t.Errorf("with no registry, claude should be checked")
 	}
 }

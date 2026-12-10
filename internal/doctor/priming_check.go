@@ -123,14 +123,11 @@ func (c *PrimingCheck) checkRigPriming(townRoot string) []primingIssue {
 		return issues
 	}
 
-	// Only a registered rig is primed: claude and claude-beads hold bead stores
-	// for ~/.claude and are in no registry (gt-d2re2l). A missing, empty or
-	// unreadable registry names no rigs, so nothing is skipped.
+	// claude and claude-beads hold bead stores for ~/.claude and no registry names them (gt-d2re2l).
 	registered, err := registeredRigNames(townRoot)
 	if err != nil {
 		registered = nil
 	}
-
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
