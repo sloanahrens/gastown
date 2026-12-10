@@ -960,3 +960,112 @@ func TestConflictFilesCacheReadOnlyAdapterUsesIt(t *testing.T) {
 		t.Errorf("the second read-only run made %d diff run(s), want the cache to answer them", second.diffs)
 	}
 }
+
+// stepClockForDetail moves a fixed step on every read, with no wall clock.
+type stepClockForDetail struct {
+	at   time.Time
+	step time.Duration
+}
+
+func (c *stepClockForDetail) now() time.Time { c.at = c.at.Add(c.step); return c.at }
+
+// failingSyncForDetail is a conflict repo whose Sync fails with err.
+type failingSyncForDetail struct {
+	ConflictRepo
+	err error
+}
+
+func (r *failingSyncForDetail) Sync(context.Context) error { return r.err }
+
+// TestConflictReadDetailCountsSyncAndDiffs: over an empty files cache the read
+// reports its one sync and every git diff it ran, each taking one step.
+func TestConflictReadDetailCountsSyncAndDiffs(t *testing.T) {
+	t.Parallel()
+	const step = 2 * time.Second
+	town, repo, item := cachePairTown(t)
+	diffs := &diffCounter{ConflictRepo: repo}
+	syncs := &syncCounter{ConflictRepo: diffs}
+	a := newConflictAdapter(town, func() (ConflictRepo, error) { return syncs, nil })
+	a.now = (&stepClockForDetail{step: step}).now
+	if _, err := a.Label(context.Background(), item); err != nil {
+		t.Fatalf("label: %v", err)
+	}
+	if syncs.synced != 1 || diffs.diffs == 0 {
+		t.Fatalf("synced %d time(s) and ran %d diff(s), want one sync and some diffs", syncs.synced, diffs.diffs)
+	}
+	want := fmt.Sprintf("sync %d in %s, diff %d in %s, cache hit 0", syncs.synced, step, diffs.diffs, time.Duration(diffs.diffs)*step)
+	if got := a.ReadDetail(); got != want {
+		t.Errorf("ReadDetail = %q, want %q", got, want)
+	}
+}
+
+// TestConflictReadDetailCountsCacheHits: a second adapter over the same town
+// answers every landing from the warm cache, so it syncs and diffs nothing and
+// counts a cache hit per landing the first read diffed.
+func TestConflictReadDetailCountsCacheHits(t *testing.T) {
+	t.Parallel()
+	town, repo, item := cachePairTown(t)
+	first := newConflictAdapter(town, func() (ConflictRepo, error) { return &diffCounter{ConflictRepo: repo}, nil })
+	first.now = (&stepClockForDetail{step: 2 * time.Second}).now
+	if _, err := first.Label(context.Background(), item); err != nil {
+		t.Fatalf("first label: %v", err)
+	}
+	if first.diffs == 0 {
+		t.Fatal("the first read ran no diff, so the test proves nothing")
+	}
+	second := newConflictAdapter(town, func() (ConflictRepo, error) { return &diffCounter{ConflictRepo: repo}, nil })
+	if _, err := second.Label(context.Background(), item); err != nil {
+		t.Fatalf("second label: %v", err)
+	}
+	want := fmt.Sprintf("sync 0 in 0s, diff 0 in 0s, cache hit %d", first.diffs)
+	if got := second.ReadDetail(); got != want {
+		t.Errorf("ReadDetail = %q, want %q", got, want)
+	}
+}
+
+// TestConflictReadDetailEdges: a fresh and a read-only adapter report a zero
+// read before labeling, a Sync that fails is still counted and timed with its
+// error returned, and both label the fixture disjoint as before.
+func TestConflictReadDetailEdges(t *testing.T) {
+	t.Parallel()
+	const zero = "sync 0 in 0s, diff 0 in 0s, cache hit 0"
+	disjoint := Labeling{Labeled: true, Labels: map[QuestionID]bool{qSameFiles: false}, Rule: ruleConflictDisjointFiles}
+	for _, c := range []struct {
+		name string
+		open func(town string, repo ConflictRepo) Adapter
+	}{
+		{"fresh", func(town string, repo ConflictRepo) Adapter {
+			return newConflictAdapter(town, func() (ConflictRepo, error) { return repo, nil })
+		}},
+		{"read-only", func(town string, repo ConflictRepo) Adapter {
+			return NewConflictReadOnly(town, func() (ConflictRepo, error) { return repo, nil })
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town, repo, item := cachePairTown(t)
+			a := c.open(town, repo).(*conflictAdapter)
+			if got := a.ReadDetail(); got != zero {
+				t.Errorf("ReadDetail before a read = %q, want %q", got, zero)
+			}
+			if got, err := a.Label(context.Background(), item); err != nil || !reflect.DeepEqual(got, disjoint) {
+				t.Errorf("label = %+v, %v, want %+v", got, err, disjoint)
+			}
+		})
+	}
+	t.Run("failed sync", func(t *testing.T) {
+		t.Parallel()
+		town, repo, item := cachePairTown(t)
+		boom := errors.New("clone unreachable")
+		a := newConflictAdapter(town, func() (ConflictRepo, error) {
+			return &failingSyncForDetail{ConflictRepo: repo, err: boom}, nil
+		})
+		a.now = (&stepClockForDetail{step: 2 * time.Second}).now
+		if _, err := a.Label(context.Background(), item); !errors.Is(err, boom) {
+			t.Fatalf("label = %v, want the Sync error", err)
+		}
+		if got, want := a.ReadDetail(), "sync 1 in 2s, diff 0 in 0s, cache hit 0"; got != want {
+			t.Errorf("ReadDetail = %q, want %q", got, want)
+		}
+	})
+}
