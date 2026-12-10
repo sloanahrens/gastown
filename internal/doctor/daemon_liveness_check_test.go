@@ -36,6 +36,21 @@ func writeLivenessBaseline(t *testing.T, townRoot string, count int64, recordedA
 	}
 }
 
+func writeLivenessStateStarted(t *testing.T, townRoot string, lastHeartbeat time.Time, count int64, startedAt time.Time) {
+	t.Helper()
+	if err := daemon.SaveState(townRoot, &daemon.State{Running: true, StartedAt: startedAt, LastHeartbeat: lastHeartbeat, HeartbeatCount: count}); err != nil {
+		t.Fatalf("SaveState: %v", err)
+	}
+}
+
+func writeLivenessBaselineStarted(t *testing.T, townRoot string, count int64, recordedAt, startedAt time.Time) {
+	t.Helper()
+	baseline := daemonLivenessBaseline{HeartbeatCount: count, RecordedAt: recordedAt, StartedAt: startedAt}
+	if err := writeDaemonLivenessBaseline(daemonLivenessStatePath(townRoot), baseline); err != nil {
+		t.Fatalf("writeDaemonLivenessBaseline: %v", err)
+	}
+}
+
 // writeRecoveryHeartbeatInterval writes an explicit recovery_heartbeat_interval
 // into the town's settings/config.json, so tests pin staleThreshold (2x this
 // value) to a known value instead of relying on the compiled-in default.
@@ -152,6 +167,49 @@ func TestDaemonLivenessCheck_Stale_Error(t *testing.T) {
 	}
 	if !strings.Contains(result.Message, "stale") {
 		t.Errorf("Message = %q, want it to name %q", result.Message, "stale")
+	}
+}
+
+// TestDaemonLivenessRestart covers a daemon restarting between two doctor runs: the
+// count drops back to 1 with a new started_at, which must not read as a frozen count.
+func TestDaemonLivenessRestart(t *testing.T) {
+	t.Parallel()
+	baselineStart := time.Now().Add(-30 * time.Minute)
+	restartAt := time.Now().Add(-5 * time.Minute)
+	tests := []struct {
+		name, wantMessage string
+		stateStart        time.Time
+		lastHeartbeat     time.Time
+		wantStatus        CheckStatus
+		wantBaselineStart time.Time
+	}{
+		{"new start, fresh heartbeat: OK and baseline rewritten", "", restartAt, time.Now().Add(-time.Minute), StatusOK, restartAt},
+		{"same start, frozen count: error", "count not advancing", baselineStart, time.Now().Add(-time.Minute), StatusError, time.Time{}},
+		{"new start, stale heartbeat: error", "stale", restartAt, time.Now().Add(-10 * time.Minute), StatusError, time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			writeRecoveryHeartbeatInterval(t, townRoot, "3m") // staleThreshold = 6m
+			writeLivenessBaselineStarted(t, townRoot, 1, time.Now().Add(-10*time.Minute), baselineStart)
+			writeLivenessStateStarted(t, townRoot, tt.lastHeartbeat, 1, tt.stateStart)
+			before := time.Now()
+			result := NewDaemonLivenessCheck().Run(&CheckContext{TownRoot: townRoot})
+			if result.Status != tt.wantStatus {
+				t.Fatalf("Status = %v, want %v; message: %s", result.Status, tt.wantStatus, result.Message)
+			}
+			if tt.wantMessage != "" && !strings.Contains(result.Message, tt.wantMessage) {
+				t.Errorf("Message = %q, want it to name %q", result.Message, tt.wantMessage)
+			}
+			if tt.wantBaselineStart.IsZero() {
+				return
+			}
+			baseline, ok := readDaemonLivenessBaseline(daemonLivenessStatePath(townRoot))
+			if !ok || !baseline.StartedAt.Equal(tt.wantBaselineStart) || baseline.RecordedAt.Before(before) {
+				t.Fatalf("baseline = %+v (ok = %v), want StartedAt %v recorded at or after %v", baseline, ok, tt.wantBaselineStart, before)
+			}
+		})
 	}
 }
 
