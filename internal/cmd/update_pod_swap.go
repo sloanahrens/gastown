@@ -71,6 +71,12 @@ type podDaemonSwap struct {
 	// GatewayRolloutTimeout bounds the bd gateway's rollout wait. Required; zero
 	// is refused, so no swap waits on a bound nobody chose.
 	GatewayRolloutTimeout time.Duration
+	// Sleep waits one poll step of the drain wait. Required; nil is refused, as a
+	// nil rollout timeout is, so no swap waits on a sleep nobody chose.
+	Sleep func(context.Context, time.Duration) error
+	// Now reads the clock the drain wait's bound is measured against. Required;
+	// nil is refused, as a nil rollout timeout is.
+	Now func() time.Time
 	// Out receives the one line Apply prints when the cluster has no dashboard
 	// Deployment and the dashboard is not moved. Nil discards it.
 	Out io.Writer
@@ -174,14 +180,17 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 	return image, nil
 }
 
-// Apply patches the bd gateway's Deployment when the cluster has one and the pair
+// Apply waits for any daemon pod the cluster is still terminating, then patches
+// the bd gateway's Deployment when the cluster has one and the pair
 // names its image, waits for that rollout, then patches the daemon's Deployment
 // and the dashboard's when the cluster has one, and waits for each of those. All
 // the bodies are encoded, and the cluster is asked which Deployments and registry
 // prune CronJob exist, before any patch runs, and a failed step stops the swap at
-// that step. After the daemon's rollout and the dashboard's step, a CronJob the
-// cluster has is patched to the pair and not waited on; when the cluster has none
-// Apply prints registryPruneAbsentLine. The caller restores the previous pair
+// that step. The drain wait comes before the first patch, so a restore cannot
+// patch the draining pod's own ReplicaSet up beside it. After the daemon's
+// rollout and the dashboard's step, a CronJob the cluster has is patched to the
+// pair and not waited on; when the cluster has none Apply prints
+// registryPruneAbsentLine. The caller restores the previous pair
 // through this same Apply, which asks the same question and moves whichever
 // Deployments and CronJob exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
@@ -201,6 +210,9 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 		if gatewayPatch, err = s.gatewayPatch(pair); err != nil {
 			return fmt.Errorf("encoding the bd gateway's pod patch: %w", err)
 		}
+	}
+	if err := s.waitDaemonDrain(ctx); err != nil {
+		return err
 	}
 	present, err := s.dashboardPresent(ctx)
 	if err != nil {
@@ -253,6 +265,78 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	}
 	fmt.Fprintln(s.out(), registryPruneAbsentLine)
 	return nil
+}
+
+// waitDaemonDrain keeps every patch of this run back while a daemon pod is still
+// terminating, so a restore that patches the draining pod's own ReplicaSet up
+// cannot start a second daemon beside it (gt-bim9vg). It lists the daemon's pods
+// the way the crash probe does and, while any has a deletion timestamp, waits one
+// podDrainPoll and lists again. The bound is the pod's own
+// terminationGracePeriodSeconds, or MinimumTerminationGraceSeconds when it states
+// none, plus 30s past its deletionTimestamp. A list that fails, a listing that
+// does not decode, and a pod still listed past its bound are errors naming the
+// step before any patch runs; the command's output is never one.
+func (s podDaemonSwap) waitDaemonDrain(ctx context.Context) error {
+	const step = "the daemon pod drain wait"
+	for {
+		out, err := s.kubectlOutput(ctx, step, "get", "pods", "-l", podDaemonSelector, "-o", "json")
+		if err != nil {
+			return err
+		}
+		var list podCrashListing
+		if err := json.Unmarshal([]byte(out), &list); err != nil {
+			return fmt.Errorf("%s: the daemon pod list is not JSON", step)
+		}
+		bound, terminating, err := daemonDrainBound(list.Items)
+		if err != nil {
+			return fmt.Errorf("%s: %w", step, err)
+		}
+		if !terminating {
+			return nil
+		}
+		now := s.Now()
+		if !now.Before(bound) {
+			return fmt.Errorf("%s: a daemon pod is still terminating after its grace period, so the daemon's pod template is not changed", step)
+		}
+		wait := podDrainPoll
+		if remaining := bound.Sub(now); remaining < wait {
+			wait = remaining
+		}
+		if err := s.Sleep(ctx, wait); err != nil {
+			return fmt.Errorf("%s: %w", step, err)
+		}
+	}
+}
+
+// daemonDrainBound is the earliest time every listed pod the cluster is deleting
+// is certainly gone: each pod's deletionTimestamp plus its own
+// terminationGracePeriodSeconds, or the render's minimum when it states none,
+// plus 30s, the margin past the kubelet's stop when the pod's disappearance
+// follows. That margin is not a bound of its own; the bound is the pod's. It
+// reports whether any pod is deleting at all, and a deletion time that does not
+// parse is an error: the wait cannot bound a pod it cannot read.
+func daemonDrainBound(items []podCrashItem) (time.Time, bool, error) {
+	var bound time.Time
+	terminating := false
+	for _, pod := range items {
+		if pod.Metadata.DeletionTimestamp == nil {
+			continue
+		}
+		deleted, err := time.Parse(time.RFC3339, *pod.Metadata.DeletionTimestamp)
+		if err != nil {
+			return time.Time{}, false, fmt.Errorf("the daemon pod %s reports no readable deletion time", pod.Metadata.Name)
+		}
+		grace := time.Duration(k8sdaemon.MinimumTerminationGraceSeconds) * time.Second
+		if stated := pod.Spec.TerminationGracePeriodSeconds; stated != nil {
+			grace = time.Duration(*stated) * time.Second
+		}
+		podBound := deleted.Add(grace + 30*time.Second)
+		if !terminating || podBound.Before(bound) {
+			bound = podBound
+		}
+		terminating = true
+	}
+	return bound, terminating, nil
 }
 
 // dashboardPresent asks the cluster whether the dashboard's Deployment exists. The
@@ -463,6 +547,12 @@ func (s podDaemonSwap) validate(pair update.ImagePair) error {
 	if s.GatewayRolloutTimeout <= 0 {
 		return errors.New("the pod daemon swap has no bd gateway rollout timeout")
 	}
+	if s.Sleep == nil {
+		return errors.New("the pod daemon swap has no drain wait sleep")
+	}
+	if s.Now == nil {
+		return errors.New("the pod daemon swap has no clock")
+	}
 	if err := checkPodDigest("daemon", pair.Daemon); err != nil {
 		return err
 	}
@@ -566,6 +656,10 @@ func (s podDaemonSwap) kubectlOutput(ctx context.Context, step string, args ...s
 	return out, nil
 }
 
+// podDrainPoll is one poll step of the drain wait: how long Apply waits before
+// it lists the daemon's pods again while one is terminating.
+const podDrainPoll = 5 * time.Second
+
 // podCrashNotReadyAfter is how long a daemon pod may stay not Ready after it was
 // created before the crash probe calls it crashing: a pod the Deployment started
 // minutes ago that never became Ready cannot report the new build.
@@ -642,6 +736,11 @@ type podCrashItem struct {
 		CreationTimestamp string  `json:"creationTimestamp"`
 		DeletionTimestamp *string `json:"deletionTimestamp"`
 	} `json:"metadata"`
+	// Spec carries the pod's own grace period, which the drain wait bounds a
+	// terminating pod by.
+	Spec struct {
+		TerminationGracePeriodSeconds *int64 `json:"terminationGracePeriodSeconds"`
+	} `json:"spec"`
 	Status struct {
 		Conditions        []podCrashCondition       `json:"conditions"`
 		ContainerStatuses []podCrashContainerStatus `json:"containerStatuses"`

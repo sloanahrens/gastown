@@ -94,6 +94,19 @@ type podSwapFake struct {
 	trackerVerb     string
 	trackerStepExit int
 	trackerCalls    []podSwapTrackerCall
+
+	// The drain wait's pod lists are recorded apart from calls, as the trackerd's
+	// calls are, so the older rows' indexes still read the patches. podLists holds
+	// each list's answer in turn, the last repeating; unset answers an empty list.
+	// steps records the wait and the patches in order, and clock is the fake clock
+	// its bound is read against.
+	podLists    []string
+	podListOut  string
+	podListExit int
+	podListErr  error
+	steps       []string
+	clock       time.Time
+	sleepErr    error
 }
 
 // podSwapCronJobArgs is the args the default answer names: a --keep-digest with an
@@ -101,6 +114,9 @@ type podSwapFake struct {
 const podSwapCronJobArgs = "prune\n--keep-digest\nsha256:old\n--dry-run=false\n"
 
 func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+	if containsArg(args, "patch") {
+		f.steps = append(f.steps, "patch")
+	}
 	if containsArg(args, "deployment/"+k8sdaemon.TrackerName) {
 		f.trackerCalls = append(f.trackerCalls, podSwapTrackerCall{podSwapCall: podSwapCall{name: name, args: args}, at: len(f.calls)})
 		switch {
@@ -116,6 +132,17 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 			return "deployment.apps/" + k8sdaemon.TrackerName + "\n", 0, nil
 		}
 		return "", 0, nil
+	}
+	if containsArg(args, "get") && containsArg(args, "pods") {
+		f.steps = append(f.steps, "list")
+		switch {
+		case f.podListErr != nil || f.podListExit != 0:
+			return podSwapOutput, f.podListExit, f.podListErr
+		case f.podListOut != "":
+			return f.podListOut, 0, nil
+		default:
+			return f.nextPodList(), 0, nil
+		}
 	}
 	f.calls = append(f.calls, podSwapCall{name: name, args: args})
 	if containsArg(args, registryPruneArgsJSONPath) {
@@ -226,6 +253,51 @@ func (f *podSwapFake) gatewayNameAnswer() string {
 	}
 }
 
+// nextPodList is the daemon pod list's answer: the next of podLists, the last
+// repeating, and an empty list when a test sets none.
+func (f *podSwapFake) nextPodList() string {
+	if len(f.podLists) == 0 {
+		return podSwapNoPods
+	}
+	out := f.podLists[0]
+	if len(f.podLists) > 1 {
+		f.podLists = f.podLists[1:]
+	}
+	return out
+}
+
+// sleep is the drain wait's poll: it records the step and advances the fake clock.
+func (f *podSwapFake) sleep(_ context.Context, d time.Duration) error {
+	f.steps = append(f.steps, "sleep")
+	f.clock = f.clock.Add(d)
+	return f.sleepErr
+}
+
+// now is the fake clock the drain wait's bound is measured against.
+func (f *podSwapFake) now() time.Time { return f.clock }
+
+// podSwapDeletingPod is the JSON a daemon pod list prints with one pod the
+// cluster started deleting at podSwapStart, stating grace when non-nil.
+func podSwapDeletingPod(grace *int64) string {
+	item := podCrashItem{}
+	item.Metadata.Name = "daemon-a"
+	deleted := podSwapStart.Format(time.RFC3339)
+	item.Metadata.DeletionTimestamp = &deleted
+	item.Spec.TerminationGracePeriodSeconds = grace
+	data, err := json.Marshal(podCrashListing{Items: []podCrashItem{item}})
+	if err != nil {
+		panic(err)
+	}
+	return string(data)
+}
+
+// podSwapNoPods is the JSON a daemon pod list prints with no pod.
+const podSwapNoPods = `{"items":[]}`
+
+// podSwapStart is when the drain wait's test clock starts, and the deletion time
+// of the pods in its rows.
+var podSwapStart = time.Date(2026, 12, 10, 4, 0, 0, 0, time.UTC)
+
 const (
 	podSwapContext   = "control-cluster"
 	podSwapNamespace = "gt"
@@ -254,6 +326,8 @@ func podSwapFor(fake *podSwapFake) podDaemonSwap {
 		Run:                   fake.run,
 		RolloutTimeout:        5 * time.Minute,
 		GatewayRolloutTimeout: podSwapGatewayWait,
+		Sleep:                 fake.sleep,
+		Now:                   fake.now,
 	}
 }
 
@@ -340,6 +414,121 @@ func TestUpdatePodSwapMovesBothDeploymentsInOrder(t *testing.T) {
 	}
 	if !slices.Equal(fake.calls[7].args, rolloutArgs(k8sdaemon.DashboardName)) {
 		t.Errorf("eighth command = %q, want the dashboard's rollout wait %q", fake.calls[7].args, rolloutArgs(k8sdaemon.DashboardName))
+	}
+}
+
+// TestPodDaemonSwapWaitsForTheDrainingDaemonPod holds the drain wait: a pod the
+// cluster is deleting in the first list and still deleting in the second keeps
+// every patch back, and the swap patches only after the third list finds it gone.
+// A list that never clears makes no patch at all; a cluster with no deleting pod
+// makes one list and no wait, so a quiet swap is unchanged.
+func TestPodDaemonSwapWaitsForTheDrainingDaemonPod(t *testing.T) {
+	t.Parallel()
+	grace := int64(60)
+	deleting := podSwapDeletingPod(&grace)
+
+	t.Run("a draining pod holds every patch until it is gone", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{clock: podSwapStart, podLists: []string{deleting, deleting, podSwapNoPods}}
+
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if want := []string{"list", "sleep", "list", "sleep", "list", "patch", "patch", "patch"}; !slices.Equal(fake.steps, want) {
+			t.Fatalf("steps = %q, want the three lists, two polls, then the patches; no patch may precede the last list", fake.steps)
+		}
+		if got, want := fake.clock.Sub(podSwapStart), 2*podDrainPoll; got != want {
+			t.Errorf("waited %v of fake time over the two polls, want %v", got, want)
+		}
+		if len(fake.calls) != 9 {
+			t.Fatalf("commands = %d, want the 9 a swap made before the drain wait", len(fake.calls))
+		}
+		if !containsArg(fake.calls[4].args, "deployment/"+k8sdaemon.Name) || !containsArg(fake.calls[5].args, "deployment/"+k8sdaemon.DashboardName) {
+			t.Errorf("patches = %q and %q, want the daemon's then the dashboard's, in the order patched before", fake.calls[4].args, fake.calls[5].args)
+		}
+	})
+
+	t.Run("a draining pod that never goes makes no patch", func(t *testing.T) {
+		t.Parallel()
+		const graceSeconds = 60
+		grace := int64(graceSeconds)
+		for _, tt := range []struct {
+			name  string
+			grace *int64
+			want  time.Duration
+		}{
+			{"the pod's own grace period", &grace, (graceSeconds + 30) * time.Second},
+			{"the render's minimum when the pod states none", nil, time.Duration(k8sdaemon.MinimumTerminationGraceSeconds+30) * time.Second},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				t.Parallel()
+				list := podSwapDeletingPod(tt.grace)
+				fake := &podSwapFake{clock: podSwapStart, podLists: []string{list}}
+
+				err := podSwapFor(fake).Apply(context.Background(), podSwapPair)
+				if err == nil || !strings.Contains(err.Error(), "the daemon pod drain wait") {
+					t.Fatalf("Apply error = %v, want the drain wait named", err)
+				}
+				if got := fake.clock.Sub(podSwapStart); got != tt.want {
+					t.Errorf("waited %v of fake time, want the pod's grace plus 30s = %v", got, tt.want)
+				}
+				if len(fake.calls) != 0 {
+					t.Errorf("commands = %+v, want no patch while the pod drains", fake.calls)
+				}
+			})
+		}
+	})
+
+	t.Run("no draining pod makes one list and no wait", func(t *testing.T) {
+		t.Parallel()
+		fake := &podSwapFake{clock: podSwapStart}
+
+		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+			t.Fatalf("Apply: %v", err)
+		}
+		if want := []string{"list", "patch", "patch", "patch"}; !slices.Equal(fake.steps, want) {
+			t.Errorf("steps = %q, want one list and no sleep, then the patches as before", fake.steps)
+		}
+		if len(fake.calls) != 9 {
+			t.Fatalf("commands = %d, want the 9 a quiet swap made before, with the list recorded apart", len(fake.calls))
+		}
+		if !containsArg(fake.calls[4].args, "patch") || !containsArg(fake.calls[4].args, "deployment/"+k8sdaemon.Name) {
+			t.Errorf("fifth command = %q, want the daemon's patch as before", fake.calls[4].args)
+		}
+	})
+}
+
+// TestPodDaemonSwapDrainWaitFailsBeforeAnyPatch holds the wait's refusals: a list
+// that exits nonzero or cannot run, a listing that does not decode, a deletion
+// time that does not parse and a poll that cannot wait each fail before any
+// patch, naming the drain wait and never the command's output.
+func TestPodDaemonSwapDrainWaitFailsBeforeAnyPatch(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name string
+		fake *podSwapFake
+	}{
+		{"a list that exits nonzero", &podSwapFake{podListExit: 1}},
+		{"a list that cannot run", &podSwapFake{podListErr: errors.New("kubectl not found")}},
+		{"a listing that does not decode", &podSwapFake{podListOut: podSwapOutput}},
+		{"a deletion time that does not parse", &podSwapFake{podListOut: `{"items":[{"metadata":{"name":"daemon-a","deletionTimestamp":"not-a-time"}}]}`}},
+		{"a poll that cannot wait", &podSwapFake{podLists: []string{podSwapDeletingPod(nil)}, sleepErr: errors.New("wait canceled")}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tt.fake.clock = podSwapStart
+
+			err := podSwapFor(tt.fake).Apply(context.Background(), podSwapPair)
+			if err == nil || !strings.Contains(err.Error(), "the daemon pod drain wait") {
+				t.Fatalf("Apply error = %v, want the drain wait named", err)
+			}
+			if strings.Contains(err.Error(), podSwapOutput) {
+				t.Errorf("error %q carries the command output", err)
+			}
+			if len(tt.fake.calls) != 0 {
+				t.Errorf("commands = %+v, want no patch before the wait's error", tt.fake.calls)
+			}
+		})
 	}
 }
 
@@ -1053,6 +1242,18 @@ func TestPodDaemonSwapRefusesAnUnusableTargetOrPair(t *testing.T) {
 			pair:    podSwapPair,
 			mutate:  func(s *podDaemonSwap) { s.Run = nil },
 			wantErr: "no command runner wired",
+		},
+		{
+			name:    "a swap with no drain wait sleep is refused",
+			pair:    podSwapPair,
+			mutate:  func(s *podDaemonSwap) { s.Sleep = nil },
+			wantErr: "has no drain wait sleep",
+		},
+		{
+			name:    "a swap with no clock is refused",
+			pair:    podSwapPair,
+			mutate:  func(s *podDaemonSwap) { s.Now = nil },
+			wantErr: "has no clock",
 		},
 	}
 	for _, tt := range tests {
