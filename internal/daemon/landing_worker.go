@@ -897,9 +897,12 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	if d.postLandIsAncestor != nil {
 		isAncestor = d.postLandIsAncestor
 	}
-	postLand := d.newPostLandRunner(rigName, rigPath, newPostLandWiring(
+	wiring := newPostLandWiring(
 		merger.Client, candidate.Client, merger.Owner, merger.RepoName, mainState, postLandTimeout, run, bd, redMain,
-		isAncestor))
+		isAncestor)
+	// The red-main bead names its failing package from the failed run's job log (gt-kvztwr).
+	wiring.FailureLog = postLandFailureLog(candidate.Client, merger.Owner, merger.RepoName)
+	postLand := d.newPostLandRunner(rigName, rigPath, wiring)
 	// The landed-integration check is a second runner on its own state file,
 	// registered in its own set so a roll never reads it (gt-4d8hh0).
 	postLandIntegration := d.newRigPostLandIntegrationRunner(rigName, rigPath,
@@ -1466,8 +1469,11 @@ type postLandWiring struct {
 	// RunEnded reads whether the runs behind a pending commit's check all
 	// ended without posting a verdict; nil leaves the orphan check off.
 	RunEnded func(ctx context.Context, pl landworker.PostLand) (landworker.RunEnd, error)
-	State    landworker.MainStateStore
-	Timeout  time.Duration
+	// FailureLog reads the failed run's job log, so a red status names its
+	// failing units (gt-kvztwr); nil leaves it off.
+	FailureLog func(ctx context.Context, pl landworker.PostLand) (string, error)
+	State      landworker.MainStateStore
+	Timeout    time.Duration
 	// IsAncestor orders status verdicts: an older commit's verdict moves nothing
 	// once a newer one stands.
 	IsAncestor func(ancestor, descendant string) (bool, error)
@@ -1601,6 +1607,7 @@ func (d *Daemon) newPostLandRunner(rigName, rigPath string, w postLandWiring) *l
 		},
 		Status:     w.Status,
 		RunEnded:   w.RunEnded,
+		FailureLog: w.FailureLog,
 		State:      w.State,
 		IsAncestor: w.IsAncestor,
 		Clock:      d.clk(),
