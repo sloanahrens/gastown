@@ -39,9 +39,10 @@ const (
 	defaultMaintenanceCheckInterval = 5 * time.Minute
 
 	// maintenanceCycleGap is the minimum time between two completed cycles:
-	// one per night. Slightly under 24h so a cycle started by the reconciler
-	// keeps to the nightly schedule. Which databases a cycle gc's is decided
-	// per database (shouldGCDatabase); the cycle itself only measures.
+	// about one a day. Slightly under 24h so a cycle the reconciler starts for a
+	// due daily duty is not held back by the previous cycle's finish time. Which
+	// databases a cycle gc's is decided per database (shouldGCDatabase); the
+	// cycle itself only measures.
 	maintenanceCycleGap = 20 * time.Hour
 )
 
