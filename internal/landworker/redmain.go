@@ -32,10 +32,10 @@ type RedMainBeads interface {
 
 // RedMain owns a rig's red main (gt-v4ssj.4): the PostLandRunner hands it
 // every post-landing verdict. On red it reruns each failing package once at
-// the same commit; a package that fails again gets one open bead (a new
-// red-main bead, or a comment on the one already open for it). On green it
-// closes the open beads for every package that passed. Each verdict ends in
-// one status line, which is the signal: never an expiring nudge.
+// the same commit, except a red status, which has no command: a red package
+// gets one open bead (a new red-main bead, or a comment on the one already
+// open for it). On green it closes the open beads for every package that
+// passed. Each verdict ends in one status line: never an expiring nudge.
 //
 // With State, Landings, Revert and Diff set it also reverts a culprit
 // (gt-v4ssj.4.1): when the red commit's landing was built on the last green
@@ -141,6 +141,13 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 		tails[redMainNoPackage] = res.Tail
 	}
 	for _, pkg := range pkgs {
+		if res.NoRevert != "" {
+			// A red status names its packages from the job log and has no
+			// command to rerun: each is filed with the excerpt (gt-9jgomf).
+			stillRed = append(stillRed, pkg)
+			tails[pkg] = res.Tail
+			continue
+		}
 		if ctx.Err() != nil {
 			r.superseded(pl, res)
 			return
@@ -197,8 +204,8 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 	}
 	if len(filed) > 0 {
 		if res.NoRevert != "" {
-			// A verdict that names no failing unit and that no rerun confirmed
-			// is a bead, never a revert (gt-gg9hv.7.1).
+			// A verdict no rerun confirmed is a bead, never a revert
+			// (gt-gg9hv.7.1).
 			line += "; no revert: " + res.NoRevert
 		} else if did := r.maybeRevert(ctx, pl, redBlame(stillRed, res.ShellFailures)); did != "" {
 			line += "; " + did
@@ -338,7 +345,12 @@ func (r *RedMain) fileOrComment(open map[string]string, cmd, pkg string, pl Post
 	tailLines := lastLines(tail, postLandTailLines)
 	report := fmt.Sprintf("%s at %s (%s) via %q; failed again on a rerun of the package. Last lines:\n",
 		pkg, pl.Commit, pl.by(), cmd)
-	if pkg == redMainNoPackage && res.NoRevert != "" {
+	if res.NoRevert != "" && pkg != redMainNoPackage {
+		// A red CI status, not a command run: its job log names the failing
+		// package as FAIL, and no command exists to rerun it (gt-9jgomf).
+		report = fmt.Sprintf("The post-land status %q was red at %s (%s), and the job log names %s as FAIL; nothing was rerun, and no revert follows: %s. Last lines:\n",
+			cmd, pl.Commit, pl.by(), pkg, res.NoRevert)
+	} else if pkg == redMainNoPackage && res.NoRevert != "" {
 		// A red CI status, not a command run: it names no package, and nothing
 		// is reverted on it alone (gt-gg9hv.7.1).
 		report = fmt.Sprintf("The post-land status %q was red at %s (%s): %s. A red status names no failing Go package; no revert follows from it: %s. Last lines:\n",
