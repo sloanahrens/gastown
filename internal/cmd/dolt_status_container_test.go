@@ -644,9 +644,11 @@ func TestDoltHistoryDocArchiveNowExitCodes(t *testing.T) {
 // reads is the cycle's pass plus archive-now (gt-xr2byt.3).
 func TestDoltHistoryDocPlansAfterACycle(t *testing.T) {
 	t.Parallel()
-	section := historyDocSection(t, "## Plan the flatten after a maintenance cycle")
-	// The runbook wraps its lines, so match the unwrapped prose.
-	prose := strings.Join(strings.Fields(section), " ")
+	const heading = "## Plan the flatten after a maintenance cycle"
+	section := historyDocSection(t, heading)
+	// Match the unwrapped prose below the heading, so the heading's own words
+	// cannot satisfy a check and a wrapped line cannot fail one.
+	prose := strings.Join(strings.Fields(strings.TrimPrefix(section, heading)), " ")
 
 	for _, want := range []string{
 		"after a maintenance cycle",
@@ -844,7 +846,7 @@ func TestDoltHistoryDocNamesTheRestoreSection(t *testing.T) {
 
 // TestDoltHistoryDocSaysTheSpaceComesBackAtGC: the flatten section says the
 // database does not shrink at the flatten, names the full GC as what returns the
-// space (the maintenance window's, or the paused manual one), and labels the
+// space (the maintenance cycle's, or the paused manual one), and labels the
 // measured sizes as the rehearsal's, so the runbook does not promise a shrink
 // the flatten cannot deliver (gt-gw4gai). The sizes themselves are in the
 // rehearsal section only, and this section points at them (gt-p973x4).
@@ -857,7 +859,7 @@ func TestDoltHistoryDocSaysTheSpaceComesBackAtGC(t *testing.T) {
 		"The flatten does not shrink the database.",
 		"Rehearse on a copy first\", step 4, for the sizes",
 		"The space comes back only at that next full GC",
-		"`scheduled_maintenance` window's",
+		"`scheduled_maintenance` cycle's",
 		"gt dolt pause --reason \"manual gc\" --until 30m",
 		"`gt dolt unpause`",
 	} {
