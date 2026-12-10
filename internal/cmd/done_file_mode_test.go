@@ -176,7 +176,8 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"a task file naming no bead errors before the push": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
 		"an unreadable marker errors before the push":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
 		"an empty marker leaves the dolt path":              {status: ExitCompleted, git: okGit, wantHandled: false},
-		"a non-completed exit leaves the dolt path":         {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: false},
+		"a deferred exit is handled by the file-mode seat":  {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0},
+		"an escalated exit leaves the dolt path":            {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -245,6 +246,12 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
 			if verr != nil {
 				t.Fatalf("result.json does not validate: %v", verr)
+			}
+			if tc.status == ExitDeferred {
+				if got.Status != outbox.StatusDeferred || got.Submission != nil {
+					t.Errorf("result = status %q, submission %+v, want deferred with no submission", got.Status, got.Submission)
+				}
+				return
 			}
 			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
 				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
