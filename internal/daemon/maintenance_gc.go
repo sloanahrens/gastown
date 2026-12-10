@@ -1024,10 +1024,9 @@ func (d *Daemon) maintenanceDataDir() string {
 
 // startMaintenanceGC dispatches a gc cycle unless one is already running. While
 // the cycle holds the flag it names itself in maintenanceFlagHolder, so a tick
-// it refuses can say who holds it. The cycle's completion time is handed back
-// through maintenanceGCFinishedAt and folded into lastMaintenanceRun on the
-// loop goroutine; a deferred cycle leaves it untouched so the next 5-minute
-// tick retries.
+// it refuses can say who holds it. The cycle records its completion time in
+// maintenanceGCFinishedAt; a deferred cycle leaves it untouched so the next
+// 5-minute tick retries.
 //
 // localDataDir is the tick's external-server answer inverted: false means the
 // server's data dir is not on this host (the pod), so the cycle decides "due"

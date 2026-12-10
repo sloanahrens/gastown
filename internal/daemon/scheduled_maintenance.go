@@ -13,8 +13,8 @@ import (
 )
 
 // scheduled_maintenance is the town's one Dolt GC actor (gt-8z769.3): the
-// reconciler starts a cycle when a duty is due, and a maintenance request no
-// longer runs one — the tick answers it retired (gt-vlmlus). A cycle runs
+// reconciler starts a cycle when a duty is due; the daemon reads no maintenance
+// request and none starts a cycle (gt-cntk98). A cycle runs
 // CALL dolt_gc('--full') on each database that is due — weekly, or sooner when
 // its old generation grew more than 20% since its last gc (maintenance_gc.go).
 // Nothing else in gt runs a manual gc, and nothing rewrites history: flatten is
@@ -27,15 +27,15 @@ import (
 // ~/gt-backups/dolt (maintenance_backup.go, gt-8z769.5); the gc runs only once
 // that night's backup is on disk.
 //
-// The tick otherwise serves the catch-up checks and the requests that start no
-// cycle: the stale-gc check (maintenance_gc_stale.go), the daily squash check
-// (maintenance_squash.go), an archive-now request
-// (scheduled_maintenance_archive_request.go) and the retired-request answer
-// (maintenance_request.go).
+// The tick otherwise serves the catch-up checks and the one request that starts
+// no cycle: the stale-gc check (maintenance_gc_stale.go), the daily squash
+// check (maintenance_squash.go) and an archive-now request
+// (scheduled_maintenance_archive_request.go).
 
 const (
 	// defaultMaintenanceCheckInterval is how often the daemon runs the
-	// maintenance tick: it serves requests and the catch-up checks.
+	// maintenance tick: it serves the archive-now request and the catch-up
+	// checks.
 	defaultMaintenanceCheckInterval = 5 * time.Minute
 
 	// maintenanceCycleGap is the minimum time between two completed cycles:
@@ -46,7 +46,8 @@ const (
 )
 
 // maintenanceCheckInterval returns the check interval (5m). It is internal:
-// the patrol only needs to poll often enough to serve requests and run its checks.
+// the patrol only needs to poll often enough to serve the archive-now request
+// and run its checks.
 func maintenanceCheckInterval(config *DaemonPatrolConfig) time.Duration {
 	return defaultMaintenanceCheckInterval
 }
@@ -86,13 +87,11 @@ func shouldRunMaintenanceCycle(now, lastRun time.Time) bool {
 	return lastRun.IsZero() || now.Sub(lastRun) >= maintenanceCycleGap
 }
 
-// runScheduledMaintenance serves the maintenance requests. A tick with no
-// request starts no cycle: the reconciler starts one when a duty is due
-// (gt-usb54k). The stale-gc alerts are settled first on every tick
-// (maintenance_gc_stale.go); an archive-now request is served only after that
-// check. A maintenance request is answered failed as retired and runs no cycle
-// (maintenance_request.go, gt-vlmlus). An archive-now request runs only the
-// history archive pass and answers it (scheduled_maintenance_archive_request.go).
+// runScheduledMaintenance serves the archive-now request. A tick with no request
+// starts no cycle: the reconciler starts one when a duty is due (gt-usb54k). The
+// stale-gc alerts are settled first on every tick (maintenance_gc_stale.go); an
+// archive-now request is served only after that check, runs only the history
+// archive pass and answers it (scheduled_maintenance_archive_request.go).
 func (d *Daemon) runScheduledMaintenance() {
 	pc := d.patrol()
 	files := osRequestFiles{}
@@ -114,25 +113,7 @@ func (d *Daemon) runScheduledMaintenance() {
 		d.logger.Printf("scheduled_maintenance: WARNING: %v — leaving the archive request for the next tick", err)
 	}
 
-	request, requested, err := readMaintenanceRequest(files, dir)
-	switch {
-	case errors.Is(err, errMalformedRequest):
-		d.dropMalformedRequest(files, dir, err)
-		requested = false
-	case errors.Is(err, errInvalidRunID):
-		d.answerInvalidRequest(files, dir, err)
-		requested = false
-	case err != nil:
-		// A request that cannot be read is not a missing one: leave it for the
-		// next tick, and let this tick do only its scheduled work.
-		d.logger.Printf("scheduled_maintenance: WARNING: %v — leaving the request for the next tick", err)
-		requested = false
-	}
-
 	if !d.isPatrolActive("scheduled_maintenance") {
-		if requested {
-			d.answerRequest(request, gcOutcomeFailed, "the scheduled_maintenance patrol is not active")
-		}
 		if archiveRequested {
 			d.answerArchive(archiveRequest, "failed", "the scheduled_maintenance patrol is not active")
 		}
@@ -176,26 +157,6 @@ func (d *Daemon) runScheduledMaintenance() {
 			fmt.Sprintf("scheduled_maintenance: WARNING: deprecated config — patrols.scheduled_maintenance.{%s} "+
 				"do not start the cycle; the reconciler starts it when a duty is due", joined))
 	}
-
-	// A tick with no request starts no cycle: the reconciler starts one when a
-	// duty is due (gt-usb54k).
-	if !requested {
-		return
-	}
-
-	// A gc cycle runs on its own goroutine; fold its completion time into
-	// lastMaintenanceRun here, on the loop goroutine that owns the field.
-	if finished := d.maintenanceGCFinishedAt.Swap(0); finished != 0 {
-		if at := time.Unix(0, finished); at.After(d.lastMaintenanceRun) {
-			d.lastMaintenanceRun = at
-		}
-	}
-
-	// A maintenance request runs no cycle at any hour: the reconciler starts
-	// every cycle when a duty is due, so the request is answered failed as
-	// retired and the job waiting on it stops waiting (gt-vlmlus).
-	d.answerRequest(request, gcOutcomeFailed, "the maintenance request is retired: the reconciler starts the cycle when a duty is due")
-	d.logger.Printf("scheduled_maintenance: the maintenance request for run %s is retired: the reconciler starts the cycle when a duty is due", request.RunID)
 }
 
 // The nightly town-state backup (gt-5dgbcy): the cycle takes one verified night
