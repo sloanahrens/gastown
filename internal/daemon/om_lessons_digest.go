@@ -20,7 +20,7 @@ const (
 
 // omLessonsDigest builds the digest bead's title and body for one window. The
 // body has three headed sections: the class table, the jumped classes, and the
-// gap classes with no directive ruling yet.
+// gap classes that draft and have no directive ruling yet.
 func omLessonsDigest(proposals []omlessons.Proposal, window string) (title, body string, err error) {
 	if window == "" {
 		return "", "", errors.New("om lessons digest: empty window")
@@ -39,7 +39,7 @@ func omLessonsDigest(proposals []omlessons.Proposal, window string) (title, body
 		if p.Current.Findings >= omLessonsDigestJumpMin && p.Current.Findings >= omLessonsDigestJumpRatio*p.Prior.Findings {
 			jumped = append(jumped, line)
 		}
-		if !p.TooFew && strings.HasPrefix(p.Coverage, "gap") {
+		if p.Drafts() && strings.HasPrefix(p.Coverage, "gap") {
 			ruling = append(ruling, fmt.Sprintf("- %s (%s): %s", p.ID, p.Name, p.Coverage))
 		}
 	}

@@ -1240,6 +1240,38 @@ func TestReworkProgramOmLessonsOneProposalFilesOneOverseerBead(t *testing.T) {
 	}
 }
 
+// TestOmLessonsFilingSkipsANoSeatActionClass: a class no seat can act on files
+// nothing, however many findings it carries, while an ordinary class in the
+// same pass files its one bead. Without the Drafts filter the reviewer class
+// files a second bead, so the bead count is the assertion.
+func TestOmLessonsFilingSkipsANoSeatActionClass(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
+	noSeat := omlessons.Proposal{ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", NoSeatAction: true, Current: omlessons.ClassCounts{Findings: 168, Beads: 168}}
+	ordinary := omlessons.Proposal{ID: "fail-open", Name: "an error reads as success", Coverage: "violated-anyway: rule #1 covers it and it still appears", Current: omlessons.ClassCounts{Findings: 6, Beads: 6}}
+	proposals := []omlessons.Proposal{noSeat, ordinary}
+	bd := beadsfake.New()
+	d := omLessonsTestDaemon(t, io.Discard)
+	d.openNoticeBeads = func() notifyBeadWriter { return bd }
+	if err := d.fileOmLessonsProposals(at, omlessons.DefaultDays, proposals); err != nil {
+		t.Fatalf("filing the proposals: %v", err)
+	}
+	filed, err := bd.List(beads.ListOptions{Status: "all"})
+	if err != nil {
+		t.Fatalf("listing the filed beads: %v", err)
+	}
+	if len(filed) != 1 {
+		t.Fatalf("filing created %d bead(s), want exactly the ordinary class's one", len(filed))
+	}
+	got := omLessonsProposalBeads(filed)
+	if len(got) != 1 {
+		t.Fatalf("the pass filed %d proposal bead(s), want only the ordinary class's one", len(got))
+	}
+	if want := "(fail-open)."; !strings.Contains(got[0].Description, want) {
+		t.Errorf("the pass filed a bead other than fail-open's; text:\n%s", got[0].Description)
+	}
+}
+
 // TestReworkProgramOmLessonsFiledBeadIsUnshapedAndHeld: the filed bead wears
 // exactly overseer-only and hold:decision, and its text opens no shaped
 // section, so the shape lint refuses it and the dispatcher never slings the

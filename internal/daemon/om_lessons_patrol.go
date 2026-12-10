@@ -494,8 +494,9 @@ func (e *omLessonsFilingError) Unwrap() []error {
 // to draft an edit, at most once per class and ISO week. The bead wears
 // overseer-only and hold:decision, and its text is unshaped prose, so the
 // shape lint refuses it and the dispatcher holds it (gt-dw2vj2). A too-few
-// class has no draft and files nothing. The counts named in each bead are read
-// over a window of days ending on at's day, the window the pass read.
+// class or a NoSeatAction class has no draft and files nothing. The counts
+// named in each bead are read over a window of days ending on at's day, the
+// window the pass read.
 //
 // A class the week already filed is skipped and named in the log, so a second
 // pass in the week — a restart, a shorter configured interval, a rerun — files
@@ -510,7 +511,7 @@ func (e *omLessonsFilingError) Unwrap() []error {
 func (d *Daemon) fileOmLessonsProposals(at time.Time, days int, proposals []omlessons.Proposal) error {
 	var drafts []omlessons.Proposal
 	for _, p := range proposals {
-		if !p.TooFew {
+		if p.Drafts() {
 			drafts = append(drafts, p)
 		}
 	}

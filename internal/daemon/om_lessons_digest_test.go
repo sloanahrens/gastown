@@ -147,6 +147,27 @@ func TestOmLessonsDigestNoRulingListsEachGapClass(t *testing.T) {
 	}
 }
 
+// TestOmLessonsDigestNoRulingSkipsANoSeatActionClass: a class no seat can act
+// on stays in the class table, for its volume, but is not listed under "No
+// directive ruling yet" even when its entry carries a gap: no directive edit
+// can stop it. A gap class that drafts is still listed. Without the Drafts
+// guard both classes are listed under no-ruling.
+func TestOmLessonsDigestNoRulingSkipsANoSeatActionClass(t *testing.T) {
+	t.Parallel()
+	gap := "gap: no numbered rule covers it"
+	noSeat := omlessons.Proposal{ID: "reviewer-did-not-run", Name: "om could not run the gate or check test-first order", NoSeatAction: true, Coverage: gap, Current: omlessons.ClassCounts{Findings: 168, Beads: 168}}
+	ordinary := omlessons.Proposal{ID: "wall-clock-wait", Name: "a wait or sleep on the wall clock", Coverage: gap, Current: omlessons.ClassCounts{Findings: 6, Beads: 6}}
+	proposals := []omlessons.Proposal{noSeat, ordinary}
+	table := digestSection(t, "Class table", proposals...)
+	if !strings.Contains(table, "- reviewer-did-not-run (") || !strings.Contains(table, "- wall-clock-wait (") {
+		t.Errorf("the class table must list both classes for their volume; table:\n%s", table)
+	}
+	want := "- wall-clock-wait (a wait or sleep on the wall clock): " + gap
+	if got := digestSection(t, "No directive ruling yet", proposals...); got != want {
+		t.Errorf("No directive ruling yet =\n%s\nwant only the ordinary gap class\n%s", got, want)
+	}
+}
+
 func TestOmLessonsDigestRefusesEmptyWindow(t *testing.T) {
 	t.Parallel()
 	title, body, err := omLessonsDigest([]omlessons.Proposal{digestProposal("om-x", "x", 5, 0)}, "")
