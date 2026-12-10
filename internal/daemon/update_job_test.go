@@ -826,8 +826,8 @@ func TestUpdateJobCreatesNothingWithOneImageMissing(t *testing.T) {
 }
 
 // TestUpdateJobAlreadyExistsIsAlreadyLaunched: a Job the cluster already holds for
-// the commit is the answer already launched. It is not a failure, and the next
-// heartbeat waits out the suppression rather than asking again.
+// the commit, which this daemon did not create, is read before the due line and
+// answered as already launched: nothing is created and the next heartbeat agrees.
 func TestUpdateJobAlreadyExistsIsAlreadyLaunched(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -839,17 +839,19 @@ func TestUpdateJobAlreadyExistsIsAlreadyLaunched(t *testing.T) {
 	r.d.triggerUpdate()
 	r.d.triggerUpdate()
 
-	assert.Equal(t, []string{name}, r.cluster.calls, "the existing Job was asked for again")
-	assert.Contains(t, r.logs.String(), "Job "+name+" is already launched")
+	assert.Empty(t, r.cluster.calls, "the existing Job was created again")
+	assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
+	assert.NotContains(t, r.logs.String(), "starting the update Job")
+	assert.NotContains(t, r.logs.String(), "update: maintenance before the roll")
 	assert.NotContains(t, r.logs.String(), "launch of the update Job failed")
 	assert.Equal(t, []byte("earlier"), r.cluster.made[name], "the existing Job was replaced")
 }
 
 // TestUpdateJobExistingPairIsNotDueAgain: a partial roll leaves the running values
 // naming the same pair, so the pair's Job is in the cluster but no new roll is due.
-// Past the suppression the launch bought, still inside the window that keeps the
-// roll due, the patrol reports that the roll already ran rather than asking the
-// cluster for the same Job and logging a roll that keeps starting.
+// Past the suppression a launch buys and still inside the window that keeps the
+// roll due, the patrol reports that the roll already ran rather than creating the
+// Job again and logging a roll that never starts.
 func TestUpdateJobExistingPairIsNotDueAgain(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -874,15 +876,20 @@ func TestUpdateJobExistingPairIsNotDueAgain(t *testing.T) {
 
 			r.d.triggerUpdate()
 			if tt.heldBefore {
-				// The launch that found the Job records the roll as already run,
-				// rather than leaving the next cycle to report it.
+				// The read that found the Job reports the roll as already run on
+				// the first cycle, rather than leaving the next one to report it.
 				require.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
 			}
 			r.clock.Advance(updateLaunchSuppression + time.Minute)
 			r.d.triggerUpdate()
 
-			assert.Equal(t, []string{name}, r.cluster.calls, "a later cycle asked the cluster for the pair's Job")
-			assert.Equal(t, 1, strings.Count(r.logs.String(), "starting the update Job"), "a later cycle logged the roll as starting")
+			if tt.heldBefore {
+				assert.Empty(t, r.cluster.calls, "a Job the cluster already held was created again")
+				assert.Equal(t, 0, strings.Count(r.logs.String(), "starting the update Job"), "a held Job's roll was logged as starting")
+			} else {
+				assert.Equal(t, []string{name}, r.cluster.calls, "a later cycle asked the cluster for the pair's Job")
+				assert.Equal(t, 1, strings.Count(r.logs.String(), "starting the update Job"), "a later cycle logged the roll as starting")
+			}
 			assert.Contains(t, r.logs.String(), "not due — the roll for "+green[:12]+" already ran")
 			assert.Equal(t, 0, *r.launches, "a pod started the detached child")
 		})
@@ -911,8 +918,29 @@ func TestUpdateJobRemovedFromTheClusterIsDueAgain(t *testing.T) {
 	r.d.triggerUpdate()
 
 	assert.Equal(t, []string{name, name}, r.cluster.calls, "a pair whose Job left the cluster was held not due")
-	assert.Equal(t, []string{name}, r.cluster.existsCalls, "the recorded Job was not read from the cluster")
+	assert.Equal(t, []string{name, name}, r.cluster.existsCalls, "the pair's Job was not read once before each pass's create")
 	assert.Equal(t, 2, strings.Count(r.logs.String(), "created Job "+name), "the removed Job was not created again")
+}
+
+// TestUpdateJobPresentReadFailureLaunches: an unknown Job whose existence read
+// fails is not a held Job. The cycle goes on to the due line, the maintenance and
+// the launch, as it did before this read existed (gt-8ke03l).
+func TestUpdateJobPresentReadFailureLaunches(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	green := r.commits[2]
+	name := updateJobName(green)
+	r.cluster.jobGetErr = errors.New("kubectl cannot get jobs")
+	r.pairFor(t, green, true, true)
+
+	r.d.triggerUpdate()
+
+	assert.Equal(t, []string{name}, r.cluster.existsCalls, "the unknown Job was not read before the due line")
+	assert.Equal(t, []string{name}, r.cluster.calls, "a failed existence read held the launch")
+	assert.Contains(t, r.logs.String(), "update: due (", "the due line was not logged after a failed read")
+	assert.Contains(t, r.logs.String(), "update: maintenance before the roll: ")
+	assert.Contains(t, r.logs.String(), "starting the update Job")
+	assert.Contains(t, r.logs.String(), "created Job "+name)
 }
 
 // TestUpdateJobJobReadFailureHoldsTheRoll: a recorded Job the cluster cannot be
@@ -997,9 +1025,9 @@ func TestUpdateJobPresentRefusesNoClient(t *testing.T) {
 	assert.False(t, held)
 }
 
-// TestUpdateJobNewerPairLaunchesItsOwnJob: the recorded pair stays quiet only
-// while it is the roll's target. A newer pair-ready commit is a new roll, so its
-// own Job is created.
+// TestUpdateJobNewerPairLaunchesItsOwnJob: a pair whose Job the cluster holds
+// stays quiet only while it is the roll's target. A newer pair-ready commit is a
+// new roll, so its own Job is created.
 func TestUpdateJobNewerPairLaunchesItsOwnJob(t *testing.T) {
 	t.Parallel()
 	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
@@ -1014,18 +1042,19 @@ func TestUpdateJobNewerPairLaunchesItsOwnJob(t *testing.T) {
 	r.pairFor(t, older, true, true)
 
 	r.d.triggerUpdate()
-	require.Equal(t, []string{olderName}, r.cluster.calls, "the older pair's existing Job was not found first")
+	require.Empty(t, r.cluster.calls, "the older pair's existing Job was created again")
+	require.Contains(t, r.logs.String(), "not due — the roll for "+older[:12]+" already ran")
 
 	// A pair read past the check's own interval, and a heartbeat past the
-	// suppression the earlier launch bought, both still inside the 03:00 window.
-	// Either can be the longer wait, so the later of the two sets the advance.
+	// suppression interval whether or not a launch bought one, both still inside
+	// the 03:00 window. Either can be the longer wait, so the later sets the advance.
 	later := max(pairReadyInterval, updateLaunchSuppression) + time.Minute
 	r.pairForAt(t, r.commits[2], updateTriggerTestTime.Add(later), true, true)
 	r.clock.Advance(later)
 	r.d.triggerUpdate()
 
 	newName := "gt-update-" + r.commits[2][:12]
-	assert.Equal(t, []string{olderName, newName}, r.cluster.calls, "a newer pair did not launch its own Job")
+	assert.Equal(t, []string{newName}, r.cluster.calls, "a newer pair did not launch its own Job")
 	assert.Contains(t, r.logs.String(), "created Job "+newName)
 }
 

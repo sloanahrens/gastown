@@ -553,6 +553,18 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 			return
 		}
 		d.forgetUpdateJobExists(sha)
+	} else {
+		// A daemon that did not create the Job (a new process, or one another
+		// hand made) reads the cluster before the due line, so a Job the cluster
+		// holds is reported not due rather than as a roll that never starts
+		// (gt-8ke03l). A read that fails holds nothing here: the roll is decided
+		// as before, and a cluster the create cannot reach is reported there.
+		if held, readErr := d.updateJobPresent(sha); readErr == nil && held {
+			d.noteUpdateJobSuccess()
+			d.noteUpdateJobExists(sha)
+			d.noteUpdateNotDue(updateJobAlreadyRan(sha))
+			return
+		}
 	}
 	if parkedSHA != "" {
 		if parkedSHA == sha {
