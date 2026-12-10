@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/daemon"
@@ -65,9 +66,13 @@ const (
 	mangoShaName = "mango.sha"
 )
 
+// containerRehearsalFlag is --rehearsal without its dashes (gt-68ge12).
+var containerRehearsalFlag = strings.TrimLeft(k8sdaemon.RehearsalFlag, "-")
+
 // entrypointFlags are the values the command's flags parsed.
 type entrypointFlags struct {
 	scratch     bool   // --scratch-town
+	rehearsal   bool   // --rehearsal
 	omTokenFile string // --om-token-file
 	// doltHost is --dolt-host, the Dolt server the scratch town's install uses,
 	// and doltHostSet says the flag was given: an empty value and no flag are
@@ -154,6 +159,8 @@ Every check runs before the first command, so a refusal runs nothing.`,
 	}
 	cmd.Flags().BoolVar(&flags.scratch, config.ScratchTownFlag, false,
 		"Install a town at the town root when it holds only the scratch marker")
+	cmd.Flags().BoolVar(&flags.rehearsal, containerRehearsalFlag, false,
+		"Start a rehearsal; refused with --"+config.ScratchTownFlag)
 	cmd.Flags().StringVar(&flags.omTokenFile, containerOMTokenFileFlag, "",
 		"Read the om subscription token from this file and give it to the daemon; the file's mode is not checked")
 	cmd.Flags().StringVar(&flags.doltHost, config.DoltHostFlag, "",
@@ -205,8 +212,9 @@ type containerEntrypoint struct {
 	// is exec'd; a failure refuses the start.
 	syncFormulas func(townRoot string) error
 	// logf writes one line of start-up progress to the container's log.
-	logf    func(format string, args ...any)
-	scratch bool // --scratch-town: the scratch project asked for a scratch town
+	logf      func(format string, args ...any)
+	scratch   bool // --scratch-town: the scratch project asked for a scratch town
+	rehearsal bool // --rehearsal: refused with scratch
 	// omTokenFile is --om-token-file: the file the om subscription token is read
 	// from; "" loads no token.
 	omTokenFile string
@@ -266,6 +274,7 @@ func runDaemonContainerEntrypoint(flags entrypointFlags) error {
 		},
 		logf:        entrypointLogf,
 		scratch:     flags.scratch,
+		rehearsal:   flags.rehearsal,
 		omTokenFile: flags.omTokenFile,
 		doltHost:    flags.doltHost,
 		doltHostSet: flags.doltHostSet,
@@ -347,6 +356,13 @@ func entrypointPathExists(path string) (bool, error) {
 // no command run, then sets the git identity, installs a scratch town if the
 // decision says so, and execs the daemon last.
 func runContainerEntrypoint(e containerEntrypoint) error {
+	// A scratch town installs and starts a live town, so --rehearsal beside
+	// --scratch-town is a contradiction. It is checked first, before the
+	// environment is read.
+	if e.rehearsal && e.scratch {
+		return fmt.Errorf("--%s and --%s are given together: a scratch town installs and starts a live town, which a rehearsal does not; nothing was started",
+			containerRehearsalFlag, config.ScratchTownFlag)
+	}
 	if e.getenv(config.ContainerModeEnv) != config.SupervisorContainer {
 		return fmt.Errorf("gt daemon container-entrypoint runs only in container mode (%s=%s); nothing was started",
 			config.ContainerModeEnv, config.SupervisorContainer)
