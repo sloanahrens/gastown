@@ -10,32 +10,64 @@ import (
 
 const unparkHolder = "gastown/polecats/capable"
 
+// failingReleaseClient answers Show from the store and refuses every release
+// with err, so a test can drive the write-failure path of unparkDeferredBead.
+type failingReleaseClient struct {
+	beads.Client
+	err error
+}
+
+func (c failingReleaseClient) ReleaseIfAssignee(string, string) (bool, error) {
+	return false, c.err
+}
+
 func TestUnparkDeferredBead(t *testing.T) {
 	t.Parallel()
 	showErr := errors.New("show failed")
+	writeErr := errors.New("release failed")
 	tests := []struct {
-		name, status, assignee string
-		fail                   error
-		want                   bool
+		name, status, assignee, holder string
+		showErr, writeErr              error
+		want                           bool
 	}{
-		{"holder", "deferred", unparkHolder, nil, true},
-		{"another actor", "deferred", "gastown/polecats/other", nil, false},
-		{"no assignee", "deferred", "", nil, false},
-		{"open", "open", unparkHolder, nil, false},
-		{"closed", "closed", unparkHolder, nil, false},
-		{"show fails", "deferred", unparkHolder, showErr, false},
+		{"holder", "deferred", unparkHolder, unparkHolder, nil, nil, true},
+		{"another actor", "deferred", "gastown/polecats/other", unparkHolder, nil, nil, false},
+		{"no assignee", "deferred", "", unparkHolder, nil, nil, false},
+		{"empty holder", "deferred", "", "", nil, nil, false},
+		{"open", "open", unparkHolder, unparkHolder, nil, nil, false},
+		{"closed", "closed", unparkHolder, unparkHolder, nil, nil, false},
+		{"absent", "", "", unparkHolder, nil, nil, false},
+		{"show fails", "deferred", unparkHolder, unparkHolder, showErr, nil, false},
+		{"release fails", "deferred", unparkHolder, unparkHolder, nil, writeErr, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			store := beadsfake.New()
-			store.Seed(beads.Issue{ID: "gt-work1", Status: tt.status, Assignee: tt.assignee})
-			store.FailWith("show", tt.fail)
-			got, err := unparkDeferredBead(store, "gt-work1", unparkHolder)
-			if !errors.Is(err, tt.fail) || got != tt.want {
-				t.Fatalf("unparkDeferredBead = %v, %v; want %v, %v", got, err, tt.want, tt.fail)
+			if tt.status != "" {
+				store.Seed(beads.Issue{ID: "gt-work1", Status: tt.status, Assignee: tt.assignee})
 			}
-			if tt.fail != nil {
+			store.FailWith("show", tt.showErr)
+			var client beads.Client = store
+			if tt.writeErr != nil {
+				client = failingReleaseClient{Client: store, err: tt.writeErr}
+			}
+			got, err := unparkDeferredBead(client, "gt-work1", tt.holder)
+			wantErr := tt.showErr
+			if tt.writeErr != nil {
+				wantErr = tt.writeErr
+			}
+			if got != tt.want || !errors.Is(err, wantErr) {
+				t.Fatalf("unparkDeferredBead = %v, %v; want %v, %v", got, err, tt.want, wantErr)
+			}
+			page, err := store.EventsTail(0, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if wrote := len(page.Records) > 0; wrote != tt.want {
+				t.Errorf("%d journal records; want a write only for a release", len(page.Records))
+			}
+			if tt.status == "" || tt.showErr != nil {
 				return
 			}
 			is, err := store.Show("gt-work1")
@@ -46,12 +78,8 @@ func TestUnparkDeferredBead(t *testing.T) {
 			if tt.want {
 				wantStatus, wantAssignee = "open", ""
 			}
-			page, err := store.EventsTail(0, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if is.Status != wantStatus || is.Assignee != wantAssignee || (len(page.Records) > 0) != tt.want {
-				t.Errorf("bead %s held by %q, %d journal records; want %s, %q and a write only for a release", is.Status, is.Assignee, len(page.Records), wantStatus, wantAssignee)
+			if is.Status != wantStatus || is.Assignee != wantAssignee {
+				t.Errorf("bead %s held by %q; want %s, %q", is.Status, is.Assignee, wantStatus, wantAssignee)
 			}
 		})
 	}

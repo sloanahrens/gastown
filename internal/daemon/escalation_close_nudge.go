@@ -286,12 +286,23 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 }
 
 // unparkDeferredBead returns a deferred bead to open while holder still owns
-// it (gt-yyee9d); another status or assignee is left alone. A failed read or
-// write is returned.
+// it (gt-yyee9d); another status or assignee, or no holder at all, is left
+// alone. A bead the store does not hold reports false with no error, so a
+// deleted related bead is not retried forever; any other failed read or write
+// is returned.
 func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
+	if holder == "" {
+		return false, nil
+	}
 	issue, err := bd.Show(beadID)
-	if err != nil || issue.Status != string(beads.StatusDeferred) || issue.Assignee != holder {
+	if err != nil {
+		if errors.Is(err, beads.ErrNotFound) {
+			return false, nil
+		}
 		return false, err
+	}
+	if issue.Status != string(beads.StatusDeferred) || issue.Assignee != holder {
+		return false, nil
 	}
 	return bd.ReleaseIfAssignee(beadID, holder)
 }
