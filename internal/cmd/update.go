@@ -1238,7 +1238,7 @@ func imageDeps(seams updateSeams, townRoot string, deps update.Deps, pod *podDae
 	if (pod == nil && seams.ImageSwap == nil) || seams.Notifier == nil {
 		return update.ImageDeps{}, errors.New("no daemon image swap or escalation sink is wired")
 	}
-	swap, running, err := daemonImageSwap(seams, townRoot, pod, out)
+	swap, running, err := daemonImageSwap(seams, townRoot, deps, pod, out)
 	if err != nil {
 		return update.ImageDeps{}, err
 	}
@@ -1261,8 +1261,18 @@ func imageDeps(seams updateSeams, townRoot string, deps update.Deps, pod *podDae
 // builds and its record. A run with a pod target has already had its kubectl
 // runner checked by podDaemonDeps. out receives the pod swap's progress lines,
 // such as the dashboard's skip.
-func daemonImageSwap(seams updateSeams, townRoot string, pod *podDaemonTarget, out io.Writer) (update.ImageSwap, update.ImageRunningPair, error) {
+func daemonImageSwap(seams updateSeams, townRoot string, deps update.Deps, pod *podDaemonTarget, out io.Writer) (update.ImageSwap, update.ImageRunningPair, error) {
 	if pod != nil {
+		// The drain wait's clock and sleep are the run's own, as the crash probe's
+		// clock is, so the wait reads one clock the run can fake in a test. Both
+		// are required, as the installer's wired requires its own: a swap that
+		// waits on a seam nobody chose is refused rather than given a real clock.
+		if deps.Clock == nil {
+			return nil, nil, errors.New("no clock is wired for the pod swap's drain wait")
+		}
+		if deps.Sleep == nil {
+			return nil, nil, errors.New("no sleep is wired for the pod swap's drain wait")
+		}
 		swap := podDaemonSwap{
 			Context:        pod.Context,
 			Namespace:      pod.Namespace,
@@ -1274,6 +1284,8 @@ func daemonImageSwap(seams updateSeams, townRoot string, pod *podDaemonTarget, o
 			// every swap the installer builds carries it and none waits on a
 			// default it did not choose.
 			GatewayRolloutTimeout: gatewayRolloutTimeout,
+			Sleep:                 deps.Sleep,
+			Now:                   deps.Clock.Now,
 			Out:                   out,
 		}
 		return swap, swap, nil
