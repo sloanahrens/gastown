@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -53,6 +54,14 @@ func digestOf(body []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
+// pairGapRun, pairGapJob and pairGapLog are the ids and the clean log the fake
+// answers the input-list-gap listing with.
+const (
+	pairGapRun = int64(90001)
+	pairGapJob = int64(90002)
+	pairGapLog = "pin-drift guard: rig devops pin 123456789abc is 3 commits behind main, within the bounds\n"
+)
+
 // fakePairAPI is the viewer's Forgejo read: the branches a refs listing answers
 // from, the commit counts a comparison returns (keyed "base...head"), and the
 // images workflow runs with their jobs and logs. A comparison with no entry is
@@ -93,6 +102,9 @@ type fakePairAPI struct {
 	// jobReads counts the job list and log reads made.
 	runsQueries []forgejo.RunFilter
 	jobReads    int
+	// gapClean answers the input-list-gap listing with one clean images build,
+	// uncounted and before any other branch.
+	gapClean bool
 }
 
 // ListRefs answers the refs under prefix in one call, as Forgejo does: only the
@@ -131,6 +143,11 @@ func (f *fakePairAPI) CompareCommits(_ context.Context, _, _, base, head string)
 }
 
 func (f *fakePairAPI) ListRuns(_ context.Context, _, _ string, filter forgejo.RunFilter) (*forgejo.RunList, error) {
+	if f.gapClean && filter.HeadSHA == "" && filter.Limit == 1 && slices.Equal(filter.Status, []string{deployRunSucceeded}) {
+		return &forgejo.RunList{Runs: []forgejo.ActionRun{{
+			ID: pairGapRun, Status: deployRunSucceeded, WorkflowID: pairReadyImagesWorkflow, CommitSHA: strings.Repeat("e", 40),
+		}}}, nil
+	}
 	f.runsQueries = append(f.runsQueries, filter)
 	if f.runErr != nil {
 		return nil, f.runErr
@@ -152,6 +169,9 @@ func (f *fakePairAPI) ListRuns(_ context.Context, _, _ string, filter forgejo.Ru
 }
 
 func (f *fakePairAPI) ListRunJobs(_ context.Context, _, _ string, runID int64) ([]forgejo.ActionRunJob, error) {
+	if f.gapClean && runID == pairGapRun {
+		return []forgejo.ActionRunJob{{ID: pairGapJob}}, nil
+	}
 	f.jobReads++
 	if f.jobsErr != nil {
 		return nil, f.jobsErr
@@ -160,6 +180,9 @@ func (f *fakePairAPI) ListRunJobs(_ context.Context, _, _ string, runID int64) (
 }
 
 func (f *fakePairAPI) JobLogs(_ context.Context, _, _ string, jobID int64) (string, error) {
+	if f.gapClean && jobID == pairGapJob {
+		return pairGapLog, nil
+	}
 	f.jobReads++
 	if f.logErr != nil {
 		return "", f.logErr
@@ -235,6 +258,7 @@ func newPairFixture(t *testing.T) *pairFixture {
 			pairGreen + "..." + pairRunning: 0,
 			pairRunning + "..." + pairGreen: 3,
 		},
+		gapClean: true,
 	}
 	fx.reg = &fakePairRegistry{digests: map[string]string{
 		imagevalues.DaemonImage + "@" + pairGreen12:  fx.daemon,
@@ -287,6 +311,52 @@ func (fx *pairFixture) run(now time.Time) {
 	}
 	logf := func(format string, args ...any) { fx.logs = append(fx.logs, fmt.Sprintf(format, args...)) }
 	fx.check.run(context.Background(), fx.town, now, rigs, logf)
+}
+
+// TestPairFakeGapCleanAnswersTheGapListingOnly: the pair fixture's fake answers
+// the input-list-gap listing with one clean images build, uncounted, so
+// inputGapItems raises nothing and clears a held item while runsQueries and
+// jobReads stay empty; runErr does not change it, while a HeadSHA or Limit 3
+// listing is answered from runs as before.
+func TestPairFakeGapCleanAnswersTheGapListingOnly(t *testing.T) {
+	t.Parallel()
+	held := attention.Item{Key: "deploy-pair-input-list-gap:gastown", Kind: attention.KindDeployPairInputListGap, Rig: "gastown"}
+	for _, tt := range []struct {
+		name string
+		fail bool // every run branch fails; the gap listing must not reach them
+	}{
+		{name: "the gap listing answers a clean build and is not counted"},
+		{name: "the gap listing answers despite runErr", fail: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newPairFixture(t)
+			if tt.fail {
+				fx.api.runErr, fx.api.nilList, fx.api.ignoreFilter = errors.New("boom"), true, true
+			}
+			r := pairReadyRig{Rig: "gastown", Owner: pairOwner, Repo: pairRepo, API: fx.api}
+			if items := inputGapItems(context.Background(), r, []attention.Item{held}); len(items) != 0 {
+				t.Errorf("inputGapItems = %+v, want none: the fake's clean build clears the held item", items)
+			}
+			if len(fx.api.runsQueries) != 0 || fx.api.jobReads != 0 {
+				t.Errorf("runsQueries = %+v, jobReads = %d, want both empty", fx.api.runsQueries, fx.api.jobReads)
+			}
+		})
+	}
+	fx := newPairFixture(t)
+	fx.api.runs = []forgejo.ActionRun{{ID: 7, Status: deployRunSucceeded, WorkflowID: pairReadyImagesWorkflow, CommitSHA: pairGreen}}
+	for _, filter := range []forgejo.RunFilter{
+		{WorkflowID: pairReadyImagesWorkflow, HeadSHA: pairGreen, Limit: pairReadyRunLimit},
+		{WorkflowID: pairReadyImagesWorkflow, Status: []string{deployRunSucceeded}, Limit: goListDegradedBuilds},
+	} {
+		list, err := fx.api.ListRuns(context.Background(), pairOwner, pairRepo, filter)
+		if err != nil || list == nil || len(list.Runs) != 1 || list.Runs[0].ID != 7 {
+			t.Errorf("listing %+v = %+v, %v, want the fixture's run 7 from runs", filter, list, err)
+		}
+	}
+	if len(fx.api.runsQueries) != 2 {
+		t.Errorf("runsQueries = %+v, want the two listings recorded", fx.api.runsQueries)
+	}
 }
 
 // TestPairReadyRaisesOneItemForBothImages: both images published for a green
