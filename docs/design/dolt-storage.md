@@ -404,7 +404,7 @@ the data dir from this host's disk.
 Per database, `daemon/maintenance_state.json` (atomic write) records
 `last_gc`, `post_gc_bytes`, `post_gc_oldgen_bytes` (the growth baseline) and
 `reclaimed_bytes`. If the size cannot be re-measured after a gc, no run is
-recorded, so the next window gc's that database again.
+recorded, so the next cycle gc's that database again.
 
 The same file's `squash` map holds, per database, the rolling squash's last
 run: `last_run` and `outcome`, one of `completed`, `failed` or `conflict`.
@@ -427,14 +427,14 @@ leaving that first copy standing.
 Before any gc, the same cycle takes the night's backup (gt-8z769.5): per
 database, under its own pause marker, `CALL dolt_backup('sync-url',
 'file://~/gt-backups/dolt/<date>.partial/<db>')` through the running server,
-then a `backup.json` manifest and a rename to `<date>`; rotation keeps seven
+then a `backup.json` manifest and a rename to `<date>`; rotation keeps fourteen
 nights. A Dolt backup is the server's consistent snapshot of every branch and
 the working set, dolt_ignored tables included, so the server never stops. The
 backup comes first because the gc is the step that has correlated with a Dolt
 panic: a failed backup escalates and skips that night's gc. A night already on
-disk is not taken again when a deferred gc retries. If the daemon was down
-across the window, the reconciler starts the cycle that takes the backup and runs
-the gc, once a duty is due (gt-usb54k). It judges each duty's last good result
+disk is not taken again when a deferred gc retries. If the daemon was down,
+the reconciler starts the cycle that takes the backup and runs the gc once a
+duty is due (gt-usb54k). It judges each duty's last good result
 against a freshness limit, so a missed night or a database whose last gc is past
 the limit is collected by that cycle. Restore: `docs/dolt-restore.md`.
 
@@ -444,9 +444,9 @@ most time. Before each database the patrol re-checks the guard: no hard daemon
 work in flight — a landing pass, a scheduled slings cycle, the install
 lock — no container-gate slot or in-flight marker held by anyone, and no
 pause marker held by another actor. If a hold is in flight it logs which
-one and stops; the next 5-minute tick in the window retries, and databases
+one and stops; the next 5-minute tick retries, and databases
 already gc'd drop out. A gc error stops the run, logs, and escalates once;
-the patrol does not retry until the next window. It never flattens, never
+the patrol does not retry until the next cycle. It never flattens, never
 pushes and never restarts Dolt.
 
 The town does not have to be idle (gt-mdejo). Soft work — plugin runs, dog

@@ -200,7 +200,7 @@ gt daemon restart
 ```
 
 Switching `enabled` to false hands the decision back: `rebuild_gt` makes install
-decisions again, and the reconciler starts the nightly maintenance cycle when a
+decisions again, and the reconciler starts the maintenance cycle when a
 maintenance duty is due — the configured window
 (`patrols.scheduled_maintenance.window`, the old `03:00` schedule) no longer
 starts it.
