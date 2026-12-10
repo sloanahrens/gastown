@@ -385,6 +385,14 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 	if !filepath.IsAbs(townRoot) {
 		return fmt.Errorf("%s must name the town root as an absolute path; nothing was started", containerTownRootEnv)
 	}
+	// A rehearsal starts nothing, so its settings must show nothing can run:
+	// every patrol off and no supervisor. The check runs before the first
+	// command, and only when the flag asks for a rehearsal.
+	if e.rehearsal {
+		if err := e.rehearsalProfiled(townRoot); err != nil {
+			return err
+		}
+	}
 	self, err := e.self()
 	if err != nil {
 		return fmt.Errorf("find the gt binary to exec: %w; nothing was started", err)
@@ -596,6 +604,37 @@ func (e containerEntrypoint) refuseTierSweepWithoutRegistry(townRoot string) err
 		return nil
 	}
 	return fmt.Errorf("daemon.patrols.tier_sweep.runner.image_registry is not set while tier_sweep is enabled: this pod has no container engine to load the runner image into, so the first sweep would fail; set the key to a registry the daemon reaches, and nothing was started")
+}
+
+// rehearsalProfiled refuses a rehearsal start whose town settings are not
+// rehearsal-profiled. A rehearsal must start nothing, so every patrol the
+// daemon would run and a supervisor still set are named: either would let the
+// seeded town do work the profile turns off. A settings file that is absent or
+// cannot be read is refused too, since nothing can be shown off without it.
+func (e containerEntrypoint) rehearsalProfiled(townRoot string) error {
+	cfg, err := e.patrols(townRoot)
+	if err != nil {
+		return fmt.Errorf("read the daemon patrol settings %s: %w; a rehearsal cannot show nothing would run without them, so nothing was started",
+			daemon.PatrolConfigSource(townRoot), err)
+	}
+	if cfg == nil {
+		return fmt.Errorf("no patrol config at %s, so a rehearsal cannot show nothing would run; nothing was started",
+			daemon.PatrolConfigSource(townRoot))
+	}
+	var on []string
+	for _, key := range profilePatrolKeys() {
+		if patrolReadsOn(cfg, key) {
+			on = append(on, "daemon.patrols."+key+".enabled")
+		}
+	}
+	if cfg.Supervisor != "" {
+		on = append(on, "daemon.supervisor")
+	}
+	if len(on) == 0 {
+		return nil
+	}
+	return fmt.Errorf("rehearsal settings still on: %s; a rehearsal starts nothing, so nothing was started; `gt town state profile --rehearsal` writes the profile",
+		strings.Join(on, ", "))
 }
 
 // apiCredentialEnvs are the variables that outrank CLAUDE_CODE_OAUTH_TOKEN in

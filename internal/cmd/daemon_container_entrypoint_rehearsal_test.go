@@ -18,7 +18,8 @@ func TestEntryRehearsalFlagIsRegistered(t *testing.T) {
 	}
 }
 
-// Unset or set alone, the start runs the same commands and execs [self, daemon, run].
+// Unset, or set over a profiled town, the start runs the same commands and
+// execs [self, daemon, run].
 func TestEntryRehearsalFlagChangesNoArgv(t *testing.T) {
 	t.Parallel()
 	want := [][]string{
@@ -28,6 +29,10 @@ func TestEntryRehearsalFlagChangesNoArgv(t *testing.T) {
 	}
 	for _, set := range []bool{false, true} {
 		r := townRig()
+		if set {
+			// A rehearsal starts only a profiled town (TestEntryProfiledRefuses).
+			r.patrols = entryProfiledConfig(t)
+		}
 		e := r.entrypoint()
 		e.rehearsal = set
 		if err := runContainerEntrypoint(e); err != nil || !reflect.DeepEqual(r.calls, want) {
