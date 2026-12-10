@@ -94,10 +94,11 @@ record it as a clean "no results" success.
 
 ## Deployed copy
 
-This `plugins/` directory (checked out at `<town_root>/gastown/mayor/rig/plugins`)
-is the source of truth. The daemon runs plugins out of
-`<town_root>/plugins` (e.g. `~/gt/plugins`) — a separate runtime copy that a
-`git pull` alone does not update.
+This `plugins/` directory is the source of truth. The town reads it through the
+gastown build checkout at `<town_root>/.runtime/build-src/gastown/plugins`, which
+the daemon keeps at the rig's main. The daemon runs plugins out of
+`<town_root>/plugins`, a separate runtime copy that landing on main alone does
+not update.
 
 An edit made directly under `<town_root>/plugins` is a draft, not a change: the
 next `gt plugin sync` overwrites it. Land the edit here first. A gate edited
@@ -106,18 +107,23 @@ there is a silent park (gt-o1z7). A sync keeps the town copy's bin/ files the so
 One caller pushes this directory to the runtime copy, and it is not a
 guarantee that the runtime copy is current:
 
-- `make install` (the Go installer, `cmd/gt-installer`) runs `gt plugin sync` from
-  `<town>/gastown/mayor/rig` after every successful install. The step is
+- `make install` (the Go installer, `cmd/gt-installer`) runs plain `gt plugin sync`,
+  with no source flag, after every successful install. The step is
   fail-open: a failed sync does not fail the install, and it is logged as
   "non-fatal" rather than discarded.
 
 The `rebuild-gt` plugin ran the same script too, once; it is a daemon job in
 Go now (internal/daemon/rebuild_gt.go, gt-4k3fj.8.6).
 
-`gt plugin sync` resolves the town root from the CWD, so that path fails
-outright when this checkout lives outside the town root (a `LocalRepo`
-override). `gt doctor`'s `patrol-plugin-drift` check is what catches the
-resulting divergence: it compares the two copies and warns when they diverge,
+`gt plugin sync` reads the build checkout's plugins directory and never the
+working directory, so standing in another checkout changes nothing about which
+plugins it copies. A failed build checkout fails the sync and copies nothing;
+there is no fallback to another checkout. `--source <dir>` reads a directory of
+your choosing instead (see `gt plugin sync --help`). The town root is still found
+from the working directory, so run the sync from inside the town.
+
+`gt doctor`'s `patrol-plugin-drift` check is what catches divergence: it compares
+the two copies and warns when they diverge,
 including a plugin the runtime copy still has and this directory no longer does
 (deleting a plugin directory here does not remove its runtime copy until
 something prunes it), or when it cannot locate this source directory at all —
