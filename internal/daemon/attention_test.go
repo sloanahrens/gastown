@@ -1778,6 +1778,28 @@ func TestAttentionDirectPush(t *testing.T) {
 	}
 }
 
+// TestAttentionLandedCommitSeesThePinCommit: a landing that re-gated a red
+// candidate into a pin commit records it; an unrecorded sha stays false (gt-740vx9).
+func TestAttentionLandedCommitSeesThePinCommit(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 2, 12, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	pin, other := strings.Repeat("d", 40), strings.Repeat("e", 40)
+	lf, err := land.RigLandingsFile(f.d.config.TownRoot, attentionRig)
+	if err != nil {
+		t.Fatalf("RigLandingsFile: %v", err)
+	}
+	if err := lf.Append(land.LandingRecord{BeadID: "dv-9si47", Rig: attentionRig, LandedCommit: pin, LandedAt: now}); err != nil {
+		t.Fatalf("appending a landing record: %v", err)
+	}
+	if landed, err := f.d.attentionLandedCommit(attentionRig, pin); err != nil || !landed {
+		t.Errorf("attentionLandedCommit(%s) = %v, %v; want the pin commit recorded", pin, landed, err)
+	}
+	if landed, err := f.d.attentionLandedCommit(attentionRig, other); err != nil || landed {
+		t.Errorf("attentionLandedCommit(%s) = %v, %v; want an unrecorded sha false", other, landed, err)
+	}
+}
+
 // gt-vsct7.4: a landing that touched a risk path raises risk:<bead>:<head12>
 // until a review note names that head. Only an "OVERSEER REVIEW <head> PASS"
 // line clears it (gt-pe01w: a FAIL keeps it open until a later PASS): the

@@ -24,9 +24,18 @@ type car struct {
 	stored                *CandidateResult
 }
 
+// landedResult returns res naming the commit the landing merges and its
+// patch-id, which is the pin commit when a pin copy made one.
+func (c *car) landedResult(res Result) Result {
+	res.LandedCommit = c.merged
+	res.PatchID = c.patchID
+	return res
+}
+
 // finishCar ends a landing whose candidate gate passed: the merge through
 // Forgejo, its read-back, the record of the landing, and the follow-up feed.
 func (l *Lander) finishCar(ctx context.Context, c *car, res Result, verdict Verdict, ciContext string, cand *CandidateResult) (Result, error) {
+	res = c.landedResult(res)
 	w, issue, g, wt, base, merged, patchID := c.w, c.issue, c.g, c.wt, c.base, c.merged, c.patchID
 	remote := l.remote()
 	// The rig lands through Forgejo: the om status is posted and the PR merged
