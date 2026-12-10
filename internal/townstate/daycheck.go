@@ -62,6 +62,9 @@ const (
 	CutoverRecordRel = "daemon/town-state-cutover.json"
 	gitBaselineRel   = "daemon/town-state-git-baseline.json"
 	daemonLogRel     = "daemon/daemon.log"
+	// DaemonLogRel is the daemon log's town-root-relative path, exported for the
+	// seed: a rehearsal claim must not carry the log when the pod starts.
+	DaemonLogRel = daemonLogRel
 )
 
 const (
