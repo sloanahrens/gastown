@@ -17,11 +17,13 @@ If `--dry-run` is passed, report counts without making changes.
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | max_age | 24h | Wisps older than this are reaped (closed) |
-| purge_age | 72h | Closed wisps older than this are purged (deleted) |
-| stale_issue_age | 168h | Issues stale longer than this are auto-closed |
-| mail_delete_age | 72h | Closed mail older than this is purged |
+| purge_age | 168h | Closed wisps older than this are purged (deleted) |
+| stale_issue_age | 720h | Issues stale longer than this are auto-closed |
+| mail_delete_age | 168h | Closed mail older than this is purged |
 | alert_threshold | 3000 | Open wisp count that triggers escalation |
 | dolt_port | 3307 | Dolt server port |
+
+The values are the daemon job's own (`defaultWispDeleteAge`, `defaultMailDeleteAge` and `defaultStaleIssueAge` in `internal/daemon/wisp_reaper.go`); the stale age is 30 days because a shorter one closes durable agent beads (gt-2qzr).
 
 ## Execution Steps
 
@@ -51,8 +53,8 @@ For each database returned in Step 2:
 
 ```bash
 gt reaper scan --db=<name> --port=3307 \
-  --max-age=24h --purge-age=72h \
-  --mail-age=72h --stale-age=168h \
+  --max-age=24h --purge-age=168h \
+  --mail-age=168h --stale-age=720h \
   --json
 ```
 
@@ -82,7 +84,7 @@ For each database with purge candidates:
 
 ```bash
 gt reaper purge --db=<name> --port=3307 \
-  --purge-age=72h --mail-age=72h [--dry-run] --json
+  --purge-age=168h --mail-age=168h [--dry-run] --json
 ```
 
 Watch for `dolt_commit_failed` anomalies — purged data may not persist.
@@ -93,7 +95,7 @@ For each database with stale candidates:
 
 ```bash
 gt reaper auto-close --db=<name> --port=3307 \
-  --stale-age=168h [--dry-run] --json
+  --stale-age=720h [--dry-run] --json
 ```
 
 Auto-close NEVER touches: P0/P1 issues, epics, or issues with active dependencies.
@@ -109,7 +111,7 @@ Print a summary in this format:
 **Wisps reaped**: N (stale open wisps closed)
 **Wisps purged**: N (old closed wisps deleted)
 **Mail purged**: N (old closed mail deleted)
-**Issues auto-closed**: N (stale issues past 168h)
+**Issues auto-closed**: N (stale issues past 720h)
 **Open wisps remaining**: N
 **Anomalies**: <list or "none">
 ```
