@@ -1907,10 +1907,8 @@ func (s *attentionSources) collectPairGoListDegraded(context.Context) ([]attenti
 	return s.pairReadyItemsOfKind(attention.KindDeployPairGoListDegraded), nil
 }
 
-// collectPairInputListGap returns the input-list-gap items the same read finds:
-// one per rig whose newest images build's log holds the guard's note naming the
-// directories the devops input list lacks (gt-6yzk6r). A collector of its own,
-// like the pair's other kinds.
+// collectPairInputListGap returns the held input-list-gap items the same read
+// finds, one per rig whose newest images build's log holds the guard's note (gt-6yzk6r).
 func (s *attentionSources) collectPairInputListGap(context.Context) ([]attention.Item, error) {
 	return s.pairReadyItemsOfKind(attention.KindDeployPairInputListGap), nil
 }
