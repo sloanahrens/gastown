@@ -3575,10 +3575,10 @@ func tierSweepRunnerBackend(name string) (sweeprunner.Backend, error) {
 // tierSweepRunnerExited reports whether the run's runner container has
 // terminated even though the Job still reads running, which a native sidecar
 // left alive after the runner exits can do, so the caller collects the result
-// instead of waiting on the Job. A read that fails leaves this false: the Job's
-// own read is the authority, and a missing pod or an API server briefly
-// refusing is the run still going. It sits after tierSweepRunnerBackend so the
-// doc's cited lines above it do not move (gt-hz5et9).
+// instead of waiting on the Job. Any exit code ends the run: renderJob sets the
+// Job's backoffLimit to 0 and the pod's restartPolicy to Never, so a terminated
+// runner never restarts. A read that fails leaves this false, since the Job's
+// own read is the authority (gt-hz5et9).
 func (d *Daemon) tierSweepRunnerExited(ctx context.Context, spec sweeprunner.Spec, poll *sweeprunner.Poll) bool {
 	if poll.RunnerStatus == nil || poll.RunnerEnded == nil {
 		return false

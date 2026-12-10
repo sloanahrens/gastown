@@ -2058,27 +2058,27 @@ func TestTierSweepRunnerKubernetesStatusReadRetried(t *testing.T) {
 func TestTierSweepRunnerCollect(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name           string
-		status         string
-		statusErr      bool
-		runnerExit     string
-		runnerExitErr  bool
-		noResult       bool
-		backend        string
-		noRunner       bool
-		badSpec        bool
-		wantCopied     bool
-		wantErr        bool
-		wantCopy       bool
-		wantRunnerRead int
+		name              string
+		status            string
+		statusErr         bool
+		runnerExit        string
+		runnerExitErr     bool
+		noResult          bool
+		backend           string
+		noRunner          bool
+		badSpec           bool
+		wantCopied        bool
+		wantErr           bool
+		wantCopy          bool
+		wantRunnerRead    int
+		wantFailedReadLog bool
 	}{
 		{name: "a docker run writes its own result", backend: config.TierSweepRunnerDocker},
-		{name: "a run still going is not copied", status: "", wantRunnerRead: 1},
+		{name: "a run still going is not copied", status: "", runnerExit: "", wantRunnerRead: 1},
 		{name: "a run whose runner exited but whose Job still runs is copied", status: "", runnerExit: "0", wantCopied: true, wantCopy: true, wantRunnerRead: 1},
-		{name: "a run whose runner is still going is not copied", status: "", runnerExit: "", wantRunnerRead: 1},
-		{name: "a pod read that fails leaves the run going", status: "", runnerExitErr: true, wantRunnerRead: 1},
-		{name: "a run that completed is copied", status: "Complete", wantCopied: true, wantCopy: true, wantRunnerRead: 0},
-		{name: "an ended Job is copied without reading the pod", status: "Complete", wantCopied: true, wantCopy: true, wantRunnerRead: 0},
+		{name: "a pod read that fails leaves the run going", status: "", runnerExitErr: true, wantRunnerRead: 1, wantFailedReadLog: true},
+		{name: "a run that completed is copied", status: "Complete", wantCopied: true, wantCopy: true},
+		{name: "an ended Job is copied without reading the pod", status: "Complete", runnerExit: "0", wantCopied: true, wantCopy: true},
 		{name: "a run that failed is copied", status: "Failed", wantCopied: true, wantCopy: true},
 		{name: "a status that cannot be read is refused", statusErr: true, wantErr: true},
 		{name: "a copy with no result in the claim is refused", status: "Failed", noResult: true, wantErr: true, wantCopy: true},
@@ -2091,6 +2091,8 @@ func TestTierSweepRunnerCollect(t *testing.T) {
 			t.Parallel()
 			now := atHour(time.Now(), 15)
 			d, spec, _ := runnerKubernetesDaemon(t, now)
+			var logs bytes.Buffer
+			d.logger = log.New(&logs, "", 0)
 			cluster := &runnerCluster{t: t, status: tc.status, statusErr: tc.statusErr, runnerExit: tc.runnerExit, runnerExitErr: tc.runnerExitErr}
 			if !tc.noResult {
 				result := runnerTestResult(spec, now)
@@ -2124,6 +2126,10 @@ func TestTierSweepRunnerCollect(t *testing.T) {
 			}
 			if cluster.runnerReads != tc.wantRunnerRead {
 				t.Errorf("the run pod was read %d times, want %d", cluster.runnerReads, tc.wantRunnerRead)
+			}
+			wantFailedReadLog := "reading run " + spec.RunID + "'s runner container; last lines:"
+			if got := strings.Contains(logs.String(), wantFailedReadLog); got != tc.wantFailedReadLog {
+				t.Errorf("log holds %q = %v, want %v; log:\n%s", wantFailedReadLog, got, tc.wantFailedReadLog, logs.String())
 			}
 			if tc.wantCopied {
 				if _, err := sweeprunner.Read(spec.OutDir, spec.Rig, spec.SHA); err != nil {
