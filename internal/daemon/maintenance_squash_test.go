@@ -1823,9 +1823,8 @@ func TestSquashRunLeavesAnotherHoldersName(t *testing.T) {
 }
 
 // TestMaintenanceGCFlagHolderNamesTheCycle pins that the gc cycle names itself
-// in the maintenance flag's holder (gt-iukjfo): a tick it refuses names the
-// cycle, a hold no one named reads as another maintenance task, and the name is
-// gone once the cycle returns.
+// in the maintenance flag's holder (gt-iukjfo): a held flag refuses another
+// start, named or not, and the name is gone once the cycle returns.
 func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 	t.Parallel()
 	// startHeldCycle starts a cycle and captures its dispatched body instead of
@@ -1833,40 +1832,44 @@ func TestMaintenanceGCFlagHolderNamesTheCycle(t *testing.T) {
 	startHeldCycle := func(t *testing.T) (*Daemon, *bytes.Buffer, func()) {
 		t.Helper()
 		d, logs := gcTestDaemon(t)
-		withGCFakes(t, d)
+		f := withGCFakes(t, d)
+		f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
+		d.patrolConfig = gcModeConfig()
 		var cycle func()
 		d.maint.dispatch = func(fn func()) { cycle = fn }
-		d.startMaintenanceGC([]string{"hq"}, true)
+		if !dueCycleStart(t, d) {
+			t.Fatalf("the maintenance cycle did not start:\n%s", logs.String())
+		}
 		if cycle == nil {
-			t.Fatal("startMaintenanceGC dispatched no cycle")
+			t.Fatal("the reconciler dispatched no cycle")
 		}
 		return d, logs, cycle
 	}
 
 	t.Run("a gc cycle's hold names the cycle", func(t *testing.T) {
 		t.Parallel()
-		d, logs, _ := startHeldCycle(t)
+		d, _, _ := startHeldCycle(t)
 
-		logs.Reset()
-		d.startMaintenanceGC([]string{"hq"}, true)
-
-		want := "scheduled_maintenance: the maintenance flag is held by gc cycle — skipping this tick"
-		if got := strings.TrimSpace(logs.String()); got != want {
-			t.Errorf("refused tick logged %q, want %q", got, want)
+		if dueCycleStart(t, d) {
+			t.Error("the reconciler started a second cycle beside the running one")
+		}
+		if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "gc cycle" {
+			t.Errorf("the refused start left the holder %q, want the cycle's name kept", holder)
 		}
 	})
 
-	t.Run("an unnamed hold reads as another maintenance task", func(t *testing.T) {
+	t.Run("an unnamed hold is refused the same way", func(t *testing.T) {
 		t.Parallel()
-		d, logs := gcTestDaemon(t)
+		d, _ := gcTestDaemon(t)
+		d.patrolConfig = gcModeConfig()
 		// A take that stores no name, such as the catch-up backup.
 		d.maintenanceGCRunning.Store(true)
 
-		d.startMaintenanceGC([]string{"hq"}, true)
-
-		want := "scheduled_maintenance: the maintenance flag is held by another maintenance task — skipping this tick"
-		if got := strings.TrimSpace(logs.String()); got != want {
-			t.Errorf("refused tick logged %q, want %q", got, want)
+		if dueCycleStart(t, d) {
+			t.Error("the reconciler started a cycle while an unnamed hold held the flag")
+		}
+		if !d.maintenanceGCRunning.Load() {
+			t.Error("the refused start released a flag it did not take")
 		}
 	})
 
@@ -1919,12 +1922,10 @@ func TestSquashRunRefusedByTheGCCycleLeavesTheMutexFree(t *testing.T) {
 }
 
 // TestSquashRunInFlightRefusesAGCCycle is the bead's second box for the other
-// direction: a gc cycle started while a squash run is in flight is refused by
-// its own CompareAndSwap, so nothing is dispatched beside the run and the run
-// releases the flag when it ends.
+// direction: a gc cycle started while a squash run is in flight is refused.
 func TestSquashRunInFlightRefusesAGCCycle(t *testing.T) {
 	t.Parallel()
-	d, _, logs := squashDueDaemon(t)
+	d, _, _ := squashDueDaemon(t)
 	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
 	started, release := make(chan struct{}), make(chan struct{})
 	// The stub waits on release inside the check's goroutine: closing it on cleanup
@@ -1953,13 +1954,14 @@ func TestSquashRunInFlightRefusesAGCCycle(t *testing.T) {
 		t.Fatal("the run did not hold the maintenance gc flag")
 	}
 
-	d.startMaintenanceGC([]string{"gt"}, true)
-
+	if dueCycleStart(t, d) {
+		t.Error("the reconciler started a gc cycle while a squash run was in flight")
+	}
 	if dispatched != 0 {
 		t.Errorf("a gc cycle was dispatched %d time(s) while a squash run was in flight", dispatched)
 	}
-	if !strings.Contains(logs.String(), "scheduled_maintenance: the maintenance flag is held by squash run of gt — skipping this tick") {
-		t.Errorf("the gc cycle did not name the squash run as the reason it was refused: %q", logs.String())
+	if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "squash run of gt" {
+		t.Errorf("the refused start left the holder %q, want the squash run's name kept", holder)
 	}
 
 	releaseRun()
