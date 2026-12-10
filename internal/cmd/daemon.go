@@ -201,6 +201,25 @@ func registerSkipBDHandshakeFlag(cmd *cobra.Command) {
 	cmd.Flags().Lookup(skipBDHandshakeFlag).Hidden = true
 }
 
+// skipBuildCheckoutFlag is the flag that skips the start check's gt source checkout.
+const skipBuildCheckoutFlag = "skip-build-checkout"
+
+// commandFlagSet is set only when cmd registers a bool flag named name and it is
+// set: an absent flag or one that is not a bool reports false, never an error.
+func commandFlagSet(cmd *cobra.Command, name string) bool {
+	set, err := cmd.Flags().GetBool(name)
+	return err == nil && set
+}
+
+// registerSkipBuildCheckoutFlag registers --skip-build-checkout on cmd and hides
+// it. Only gt daemon run calls this: that is the one command the container
+// entrypoint execs. The flag is hidden, so gt daemon run --help does not offer it.
+func registerSkipBuildCheckoutFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool(skipBuildCheckoutFlag, false,
+		"Skip the start check's gt source checkout in a restore rehearsal pod: a rehearsal pod's town is an archive older than the daemon, so the daemon's own commit is not in its bare repo and the start check cannot pass there; the daemon logs a SKIPPED line when it is set")
+	cmd.Flags().Lookup(skipBuildCheckoutFlag).Hidden = true
+}
+
 func init() {
 	daemonCmd.AddCommand(daemonStartCmd)
 	daemonCmd.AddCommand(daemonStopCmd)
@@ -209,6 +228,7 @@ func init() {
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonRunCmd)
 	registerSkipBDHandshakeFlag(daemonRunCmd)
+	registerSkipBuildCheckoutFlag(daemonRunCmd)
 	daemonCmd.AddCommand(daemonEnableSupervisorCmd)
 	daemonCmd.AddCommand(daemonClearBackoffCmd)
 	daemonCmd.AddCommand(daemonRotateLogsCmd)
@@ -667,6 +687,7 @@ func runDaemonRun(cmd *cobra.Command, args []string) error {
 	wireJobListSource(doltbackup.DefaultRoot)
 
 	config := daemon.DefaultConfig(townRoot)
+	config.SkipBuildCheckout = commandFlagSet(cmd, skipBuildCheckoutFlag)
 	d, err := daemon.New(config)
 	if err != nil {
 		return fmt.Errorf("creating daemon: %w", err)
