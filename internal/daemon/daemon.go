@@ -940,7 +940,7 @@ type Daemon struct {
 	// cycle" while a cycle holds it, "squash run of <db>" while a squash run
 	// holds it, and empty while an unnamed take holds it. Each holder stores
 	// the name after its take of the flag and clears it before the release
-	// (startMaintenanceGC, reconcilerStartCycle, runSquashDatabaseExclusive).
+	// (reconcilerStartCycle, runSquashDatabaseExclusive).
 	maintenanceFlagHolder atomic.Value // string
 	// maintenanceGCRequestRunID is the run id of the update job's maintenance
 	// request the in-flight cycle answers, empty for a scheduled cycle.
