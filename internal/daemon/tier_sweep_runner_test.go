@@ -2076,6 +2076,8 @@ func TestTierSweepRunnerCollect(t *testing.T) {
 		{name: "a docker run writes its own result", backend: config.TierSweepRunnerDocker},
 		{name: "a run still going is not copied", status: "", runnerExit: "", wantRunnerRead: 1},
 		{name: "a run whose runner exited but whose Job still runs is copied", status: "", runnerExit: "0", wantCopied: true, wantCopy: true, wantRunnerRead: 1},
+		{name: "a run whose runner exited with code 1 while its Job still runs is copied", status: "", runnerExit: "1", wantCopied: true, wantCopy: true, wantRunnerRead: 1},
+		{name: "a run whose runner was killed with code 137 while its Job still runs is copied", status: "", runnerExit: "137", wantCopied: true, wantCopy: true, wantRunnerRead: 1},
 		{name: "a pod read that fails leaves the run going", status: "", runnerExitErr: true, wantRunnerRead: 1, wantFailedReadLog: true},
 		{name: "a run that completed is copied", status: "Complete", wantCopied: true, wantCopy: true},
 		{name: "an ended Job is copied without reading the pod", status: "Complete", runnerExit: "0", wantCopied: true, wantCopy: true},
