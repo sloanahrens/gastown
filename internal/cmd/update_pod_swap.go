@@ -29,22 +29,19 @@ func isDNSLabel(name string) bool {
 }
 
 // podDaemonSwap puts a digest install's pair in force on a daemon that runs as a
-// pod. Apply moves up to four Deployments to the pair: the bd gateway's, whose
-// container takes the gateway image; the daemon's, whose container takes the daemon
-// image and whose pod template takes the polecat image annotation; the dashboard's,
-// whose container takes the daemon image; and the trackerd's, whose container takes
-// the daemon image too. The gateway moves first and the daemon does not move until
-// the gateway's rollout is complete and its pod Ready (its readiness probe is bdgw
-// ready), since the compatibility rule lets a gateway change run with the previous
-// daemon for one roll. The gateway, the dashboard and the trackerd are optional, so
-// Apply asks the cluster whether each Deployment exists and moves it only when it
-// does and the pair names its image. The trackerd moves with the dashboard, after
-// it, because only the gateway has a compatibility rule that needs it first. It
-// patches what it moves, then waits for each rollout, so the pair moves as one
+// pod. Apply moves up to three Deployments to the pair: the bd gateway's, whose
+// container takes the gateway image, then the daemon's, whose container takes the
+// daemon image and whose pod template takes the polecat image annotation, and the
+// dashboard's, whose container takes the daemon image. The gateway moves first
+// and the daemon does not move until the gateway's rollout is complete and its
+// pod Ready (its readiness probe is bdgw ready), since the compatibility rule
+// lets a gateway change run with the previous daemon for one roll. The gateway
+// and the dashboard are optional, so Apply asks the cluster whether each
+// Deployment exists and moves it only when it does and the pair names its image.
+// It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
 // container daemon. It also moves the registry prune CronJob, when the cluster
-// has one, after the daemon's rollout and the dashboard's and trackerd's steps,
-// with no wait.
+// has one, after the daemon's rollout and the dashboard's step, with no wait.
 // RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
@@ -178,17 +175,15 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 }
 
 // Apply patches the bd gateway's Deployment when the cluster has one and the pair
-// names its image, waits for that rollout, then patches the daemon's Deployment and
-// the dashboard's and the trackerd's when the cluster has each, and waits for each
-// of those. All the bodies are encoded, and the cluster is asked which Deployments
-// and registry prune CronJob exist, before any patch runs, and a failed step stops
-// the swap at that step. The trackerd is patched right after the dashboard and
-// waited on right after the dashboard's wait, before the CronJob; an absent trackerd
-// runs no command and prints nothing. After the daemon's rollout and the dashboard's
-// and trackerd's steps, a CronJob the cluster has is patched to the pair and not
-// waited on; when the cluster has none Apply prints registryPruneAbsentLine. The
-// caller restores the previous pair through this same Apply, which asks the same
-// question and moves whichever Deployments and CronJob exist.
+// names its image, waits for that rollout, then patches the daemon's Deployment
+// and the dashboard's when the cluster has one, and waits for each of those. All
+// the bodies are encoded, and the cluster is asked which Deployments and registry
+// prune CronJob exist, before any patch runs, and a failed step stops the swap at
+// that step. After the daemon's rollout and the dashboard's step, a CronJob the
+// cluster has is patched to the pair and not waited on; when the cluster has none
+// Apply prints registryPruneAbsentLine. The caller restores the previous pair
+// through this same Apply, which asks the same question and moves whichever
+// Deployments and CronJob exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err := s.validate(pair); err != nil {
 		return err
@@ -207,19 +202,11 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 			return fmt.Errorf("encoding the bd gateway's pod patch: %w", err)
 		}
 	}
-	trackerdPatch, err := s.trackerdPatch(pair)
-	if err != nil {
-		return err
-	}
 	present, err := s.dashboardPresent(ctx)
 	if err != nil {
 		return err
 	}
 	gatewayPresent, err := s.gatewayPresent(ctx)
-	if err != nil {
-		return err
-	}
-	trackerdPresent, err := s.trackerdPresent(ctx)
 	if err != nil {
 		return err
 	}
@@ -249,11 +236,6 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 			return err
 		}
 	}
-	if trackerdPresent {
-		if err := s.kubectl(ctx, "the trackerd's patch", "patch", "deployment/"+k8sdaemon.TrackerName, "--type=strategic", "-p", trackerdPatch); err != nil {
-			return err
-		}
-	}
 	if err := s.kubectl(ctx, "the daemon's rollout status", "rollout", "status", "deployment/"+daemon, timeout); err != nil {
 		return err
 	}
@@ -263,11 +245,6 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 		}
 	} else {
 		fmt.Fprintln(s.out(), dashboardAbsentLine)
-	}
-	if trackerdPresent {
-		if err := s.kubectl(ctx, "the trackerd's rollout status", "rollout", "status", "deployment/"+k8sdaemon.TrackerName, timeout); err != nil {
-			return err
-		}
 	}
 	if move.present {
 		// The CronJob goes last and is not waited on: it has no rollout, and its
