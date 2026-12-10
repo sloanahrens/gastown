@@ -129,6 +129,14 @@ func (e GatewayStepError) Error() string { return e.Err.Error() }
 
 func (e GatewayStepError) Unwrap() error { return e.Err }
 
+// SwapNotStartedError is a swap's failure before it changed anything, so there is
+// nothing to put back. A swap returns it only then.
+type SwapNotStartedError struct{ Err error }
+
+func (e SwapNotStartedError) Error() string { return e.Err.Error() }
+
+func (e SwapNotStartedError) Unwrap() error { return e.Err }
+
 // swapFailure is the check a failed swap names and the failure's message: the
 // gateway step when the swap reached it, else the daemon's rollout.
 func swapFailure(err error) (check, reason string) {
@@ -533,6 +541,14 @@ func (d *DigestInstaller) Install(ctx context.Context, sha string) (InstallResul
 	}
 	res.Event = "failed"
 	res.Exit = 1
+	var notStarted SwapNotStartedError
+	if errors.As(err, &notStarted) {
+		if werr := d.Images.Ledger.Write(ImageRecord{Current: running, Previous: running}); werr != nil {
+			return InstallResult{}, fmt.Errorf("the swap moved nothing, but recording the daemon image record failed: %w", werr)
+		}
+		res.Reason = reason + "; nothing was moved, so nothing was restored"
+		return res, nil
+	}
 	if rerr := d.Images.restore(ctx, previous); rerr != nil {
 		res.Reason = reason + "; " + rerr.Error()
 		return res, nil

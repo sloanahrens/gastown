@@ -509,6 +509,69 @@ func TestInstallByDigestRollsBackAnUnhealthyDaemon(t *testing.T) {
 	})
 }
 
+// errSwapNotStarted is a swap that refused the daemon's patch before it moved anything.
+var errSwapNotStarted = SwapNotStartedError{Err: errors.New("kubectl for the daemon's patch (server dry run) exited 1")}
+
+// writeFailsAfterSwap is a swap after which the record cannot be written.
+type writeFailsAfterSwap struct {
+	*fakeImageSwap
+	ledger *fakeImageLedger
+}
+
+func (s writeFailsAfterSwap) Apply(ctx context.Context, pair ImagePair) error {
+	err := s.fakeImageSwap.Apply(ctx, pair)
+	s.ledger.writeErr = errors.New("images.json is read-only")
+	return err
+}
+
+// TestSwapNotStartedLeavesThePreviousPair holds a swap that moved nothing.
+func TestSwapNotStartedLeavesThePreviousPair(t *testing.T) {
+	t.Parallel()
+	f := newImageFixture(t, ImageRecord{Current: oldPair})
+	f.swap.fail = map[string]error{newPair.Daemon: errSwapNotStarted}
+	res, err := f.inst.Install(context.Background(), newPair.Commit)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if ClassifyInstall(res) != ResultFailed || res.Exit != 1 || res.Rollback != nil || !strings.Contains(res.Reason, "nothing was moved") {
+		t.Errorf("result = %+v, want a failed install with exit 1, no rollback and the swap that moved nothing named", res)
+	}
+	if got := f.swap.applied; len(got) != 1 || got[0] != newPair {
+		t.Errorf("applied = %+v, want the one swap and no restore", got)
+	}
+	if n := len(f.notify.Escalations()); n != 0 {
+		t.Errorf("escalations = %d, want none", n)
+	}
+	if want := (ImageRecord{Current: oldPair, Previous: oldPair}); f.ledger.rec != want {
+		t.Errorf("record = %+v, want %+v: the daemon still runs the previous pair", f.ledger.rec, want)
+	}
+}
+
+// TestSwapNotStartedRecordWriteFails names the record when its write fails.
+func TestSwapNotStartedRecordWriteFails(t *testing.T) {
+	t.Parallel()
+	f := newImageFixture(t, ImageRecord{Current: oldPair})
+	f.swap.fail = map[string]error{newPair.Daemon: errSwapNotStarted}
+	f.inst.Images.Swap = writeFailsAfterSwap{fakeImageSwap: f.swap, ledger: f.ledger}
+	if _, err := f.inst.Install(context.Background(), newPair.Commit); err == nil || !strings.Contains(err.Error(), "daemon image record") {
+		t.Errorf("Install error = %v, want the failed record write named", err)
+	}
+}
+
+// TestDigestInstallRestoresAPlainSwapError holds a plain swap error to the restore.
+func TestDigestInstallRestoresAPlainSwapError(t *testing.T) {
+	t.Parallel()
+	f := newImageFixture(t, ImageRecord{Current: oldPair})
+	f.swap.fail = map[string]error{newPair.Daemon: errors.New("compose refused the image")}
+	res, err := f.inst.Install(context.Background(), newPair.Commit)
+	if err != nil {
+		t.Fatalf("Install: %v", err)
+	}
+	if got := f.swap.applied; len(got) != 2 || got[1] != oldPair || res.Rollback == nil {
+		t.Errorf("applied = %+v, rollback = %+v, want the restore of the previous pair recorded", got, res.Rollback)
+	}
+}
+
 // TestInstallByDigestRunsThePairCheckAfterTheSwap holds the pair check to the
 // forward swap: a check that refuses the pair restores the recorded previous one,
 // a check that holds keeps the new pair, and a canceled context is reported as
