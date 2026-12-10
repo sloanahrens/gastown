@@ -143,6 +143,36 @@ func TestRunTownStateCheckIn(t *testing.T) {
 			t.Fatalf("second record err = %v, want the already-recorded refusal", err)
 		}
 	})
+
+	t.Run("rehearsal runs only gt daemon status and reads the log", func(t *testing.T) {
+		t.Parallel()
+		town := writeTownFiles(t, map[string]string{"daemon/daemon.log": "2026/11/09 09:00:30 Daemon starting (PID 4)\n"})
+		var ran []string
+		var buf bytes.Buffer
+		err := runTownStateCheckIn(context.Background(), townStateCheckEnv{
+			rehearsal: true, findTown: func() (string, error) { return town, nil }, now: instant, out: &buf,
+			run: func(_ context.Context, _ string, name string, args ...string) (string, int, error) {
+				ran = append(ran, name+" "+strings.Join(args, " "))
+				return "", 0, nil
+			},
+		})
+		if err != nil || len(ran) != 1 || ran[0] != "gt daemon status" || !strings.Contains(buf.String(), "daemon running (gt daemon status)") || !strings.Contains(buf.String(), "daemon log: starts in the window") || !strings.Contains(buf.String(), "daemon log: panics in the window") {
+			t.Fatalf("err = %v, ran %v, table = %q: want every row to pass and only gt daemon status to run", err, ran, buf.String())
+		}
+	})
+	t.Run("a failed rehearsal row exits 1", func(t *testing.T) {
+		t.Parallel()
+		town := writeTownFiles(t, map[string]string{"daemon/daemon.log": "2026/11/09 09:00:30 Daemon starting (PID 4)\n"})
+		var buf bytes.Buffer
+		err := runTownStateCheckIn(context.Background(), townStateCheckEnv{
+			rehearsal: true, findTown: func() (string, error) { return town, nil }, now: instant, out: &buf,
+			run: func(context.Context, string, string, ...string) (string, int, error) { return "", 3, nil },
+		})
+		var exitErr *ExitCodeError
+		if !errors.As(err, &exitErr) || exitErr.Code != 1 || !strings.Contains(buf.String(), "daemon running (gt daemon status)") {
+			t.Fatalf("err = %v, table = %q: want an exit 1 and the failed row in the table", err, buf.String())
+		}
+	})
 }
 
 func TestRunTownStateCheckInCommandsThatCannotStart(t *testing.T) {
