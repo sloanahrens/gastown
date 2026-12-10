@@ -35,7 +35,7 @@ func sbxPlanStatefulSet() k8s.StaticObject {
 func sbxPlanStatefulSetKube(t *testing.T, stateful, controller func() (string, int, error), gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if _, _, ok := planDryRunOf(name, args); ok {
-			return "configured (server dry run)", 0, nil
+			return "statefulset.apps/openshell configured (server dry run)", 0, nil
 		}
 		if _, _, ok := planDiffOf(name, args); ok {
 			return "", 0, nil

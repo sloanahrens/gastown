@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -147,14 +146,38 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 	return results, nil
 }
 
-// planDryRunChange names a passing dry run's class from the verbs kubectl printed: a
-// configured object is diffed under the same kubeconfig, since only the diff tells
-// spec from annotation churn; created is spec and unchanged is none. Other output
-// fails the file, so no class is recorded that was not derived (gt-usk4vr).
+// planDryRunChange names a passing dry run's class from the verbs kubectl printed.
+// kubectl prints one line per object, `<kind>/<name> <verb>`, optionally followed by
+// " (server dry run)", so the verb is the word after the name and a resource named
+// like a verb is read as a name, never as its verb. A configured file is diffed once
+// for the file under the same kubeconfig, since only the diff tells spec from
+// annotation churn; created is spec and unchanged is none, and the file takes the
+// worst class over its lines (spec over annotation-only over none). A line of any
+// other form, or with a verb the plan does not know, fails the file without echoing
+// the output, so no class is recorded that was not derived (gt-usk4vr).
 func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, error) {
-	words := strings.Fields(out)
-	switch {
-	case slices.Contains(words, "configured"):
+	worst := planChange("")
+	differs := false
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(strings.TrimSuffix(line, " (server dry run)"))
+		if len(fields) == 0 {
+			continue
+		}
+		if len(fields) != 2 || !strings.Contains(fields[0], "/") {
+			return "", fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+		}
+		switch fields[1] {
+		case "configured":
+			differs = true
+		case "created":
+			worst = worsePlanChange(worst, planChangeSpec)
+		case "unchanged":
+			worst = worsePlanChange(worst, planChangeNone)
+		default:
+			return "", fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+		}
+	}
+	if differs {
 		diff, exit, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", kubeconfig, "diff", "-f", filepath.Join(dir, name))
 		var change planChange
 		if err == nil {
@@ -163,13 +186,35 @@ func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir,
 		if err != nil {
 			return "", fmt.Errorf("gt town cluster plan: the server-side diff of %s failed: %w", name, err)
 		}
-		return change, nil
-	case slices.Contains(words, "created"):
-		return planChangeSpec, nil
-	case slices.Contains(words, "unchanged"):
-		return planChangeNone, nil
+		worst = worsePlanChange(worst, change)
 	}
-	return "", fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+	if worst == "" {
+		return "", fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
+	}
+	return worst, nil
+}
+
+// worsePlanChange is the graver of two classes, none below annotation-only below
+// spec, so a file that holds several lines takes its worst.
+func worsePlanChange(a, b planChange) planChange {
+	if planChangeRank(b) > planChangeRank(a) {
+		return b
+	}
+	return a
+}
+
+// planChangeRank orders the classes by how much a reviewer must look; the zero
+// class ranks below none so any named class wins over it.
+func planChangeRank(change planChange) int {
+	switch change {
+	case planChangeSpec:
+		return 2
+	case planChangeAnnotation:
+		return 1
+	case planChangeNone:
+		return 0
+	}
+	return -1
 }
 
 // planRecordedFlags is the render flags a plan replays: the flags the last live
@@ -220,19 +265,21 @@ same way.
 Only --out is written: unlike a replay of the recorded flags, the plan does not
 settle the town's running values file, which a live render writes. Last, the
 plan writes plan.json into --out with the full id, each file's name, phase,
-SHA-256, server-side dry-run output and change class, and the revision the cluster holds for
-each Deployment and StatefulSet, a StatefulSet's being its ControllerRevision's
-number; one the cluster does not hold is recorded absent, with no revision. A
-dry run that fails for any file ends the plan non-zero, and no plan.json is
-written. A plan holding a Secret document deploy/k8s does not review
-is refused the same way, since Secrets stay operator-created. A plan whose only
-differences are container image digests and the gastown.dev/polecat-image
-annotation is refused, naming the gt-update Job (Role gt-update) that rolls an
-image; revisit that refusal after the first five deployer applies. A phase P file
-is listed only when a document other than the static Secret or a ServiceAccount
-differs from the cluster's, and then the id names it too; a document of a phase P
-kind the render writes itself is phase P and compared the way a static object is.
-A static ServiceAccount in the render's namespace is phase W, whose certificate
+SHA-256, server-side dry-run output and change class, and the revision the
+cluster holds for each Deployment and StatefulSet, a StatefulSet's being its
+ControllerRevision's number; one the cluster does not hold is recorded absent,
+with no revision. For a file whose dry run reports configured, the plan also
+sends it to kubectl diff, which writes nothing to any cluster. A dry run
+that fails for any file ends the plan non-zero, and no plan.json is written. A
+plan holding a Secret document deploy/k8s does not review is refused the same
+way, since Secrets stay operator-created. A plan whose only differences are
+container image digests and the gastown.dev/polecat-image annotation is refused,
+naming the gt-update Job (Role gt-update) that rolls an image; revisit that
+refusal after the first five deployer applies. A phase P file is listed only
+when a document other than the static Secret or a ServiceAccount differs from
+the cluster's, and then the id names it too; a document of a phase P kind the
+render writes itself is phase P and compared the way a static object is. A
+static ServiceAccount in the render's namespace is phase W, whose certificate
 writes ServiceAccounts there; one in another namespace is left out of plan.json,
 the id, the phase counts and the dry runs, as a rendered Secret or Pod is. The
 plan prints one line per omitted object saying it is not planned and is applied
