@@ -1435,8 +1435,13 @@ Agent overrides:
 gt mail inbox
 gt mail read <id>
 gt mail send <addr> -s "Subject" -m "Body"
-gt mail send overseer -s "..."   # To overseer
 ```
+
+Agents do not send `gt mail send` or `gt nudge` to another session: nothing reads
+them, and every mail leaves a permanent bead and Dolt commit. They reach the
+overseer with `gt escalate`, the operator with `gt ask`, or leave a comment on
+their bead. Mail that a gt command sends itself stays: `gt handoff` mails the
+next session of the same agent, and `gt mail inbox` reads it.
 
 ### Escalation
 
@@ -1456,7 +1461,7 @@ gt handoff                   # Request cycle (context-aware)
 gt done                      # Submit branch and terminate (polecats)
 gt session stop <rig>/<agent>
 gt peek <agent>              # Check health
-gt nudge <agent> "message"   # Send message to agent
+gt nudge <agent> "message"   # Deliver text to a session (not for agents)
 ```
 
 **Session Discovery**: Each session has a startup nudge that becomes searchable
@@ -1468,7 +1473,9 @@ in Claude's `/resume` picker:
 
 Example: `[GAS TOWN] gastown/crew/gus <- human • 2025-12-30T15:42 • restart`
 
-**IMPORTANT**: Always use `gt nudge` to send messages to Claude sessions.
+`gt nudge` delivers text to a Claude session in literal mode with a debounce and
+a separate Enter, which raw `tmux send-keys` does not do for Claude's input;
+agents do not use it (see Communication).
 Never use raw `tmux send-keys` - it doesn't handle Claude's input correctly.
 `gt nudge` uses literal mode + debounce + separate Enter for reliable delivery.
 
