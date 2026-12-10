@@ -139,6 +139,12 @@ const (
 	// Failed condition is still running.
 	syncJobsJSONPath = `jsonpath={range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.status=="True")].type}{"\n"}{end}`
 
+	// runnerExitJSONPath prints the terminated exit code of the run pod's runner
+	// container, and nothing while it waits or runs, for RunnerEnded. The Job
+	// controller labels a Job's pods job-name with the Job's name, so the
+	// selector finds this run's pod, not the sync or reader pod.
+	runnerExitJSONPath = `jsonpath={.items[*].status.containerStatuses[?(@.name=="` + runnerContainerName + `")].state.terminated.exitCode}`
+
 	// readerLifetimeSeconds bounds the reader pod that copies the result out:
 	// it sleeps this long and the pod is ended at the same mark, so a teardown
 	// that never ran leaves no pod running past it.
@@ -492,6 +498,13 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 		Poll: &Poll{
 			Status: Step{Argv: kubectlArgv(spec, "get", "job", job.Metadata.Name, "-o", `jsonpath={.status.conditions[?(@.status=="True")].type}`)},
 			Ended:  jobEnded,
+
+			// The runner container of the run pod, by the job-name label the Job
+			// controller sets. A runner that has exited ends the run even while a
+			// live sidecar leaves the Job's conditions reading Running.
+			RunnerStatus: &Step{Argv: kubectlArgv(spec, "get", "pods", "-l", "job-name="+job.Metadata.Name, "-o", runnerExitJSONPath)},
+			RunnerEnded:  runnerEnded,
+
 			Collect: []Step{
 				{Argv: kubectlArgv(spec, "apply", "-f", "-"), Stdin: reader.JSON()},
 				{Argv: kubectlArgv(spec, "wait", "--for=condition=Ready", "pod/"+reader.Metadata.Name, "--timeout="+readyTimeout)},

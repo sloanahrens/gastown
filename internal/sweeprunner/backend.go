@@ -177,6 +177,15 @@ type Poll struct {
 	// Ended reports from Status's stdout whether the run has ended, whether it
 	// succeeded or not.
 	Ended func(stdout []byte) bool
+	// RunnerStatus is the step that reads the run pod's runner container state.
+	// Its stdout is handed to RunnerEnded. A pod whose runner has terminated but
+	// whose native sidecar still runs leaves the Job reading Running, so a caller
+	// reads this beside Status; nil when the plan has none.
+	RunnerStatus *Step
+	// RunnerEnded reports from RunnerStatus's stdout whether the runner
+	// container has terminated, which ends the run whatever the Job reads; nil
+	// when the plan reads no runner container.
+	RunnerEnded func(stdout []byte) bool
 	// Collect brings the run's result, and the logs the backend keeps on its
 	// engine, into the output directory. A caller runs it once Ended reports
 	// true, in order, and stops at the first failure a Step does not tolerate.

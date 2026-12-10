@@ -1298,6 +1298,44 @@ func TestK8sRunnerEnded(t *testing.T) {
 	}
 }
 
+// TestK8sPlanReadsTheRunnerContainerToo holds the poll to both reads: the Job's
+// conditions as before, and the run pod's runner container beside them, so a
+// runner that has exited ends the run even while a live sidecar leaves the Job
+// reading Running.
+func TestK8sPlanReadsTheRunnerContainerToo(t *testing.T) {
+	t.Parallel()
+	spec := goldenSpec()
+	spec.Namespace = "gt-sweeps"
+	plan, err := Kubernetes{}.Render(spec)
+	if err != nil {
+		t.Fatalf("rendering the golden spec: %v", err)
+	}
+	if plan.Poll == nil || plan.Poll.RunnerStatus == nil {
+		t.Fatal("the poll carries no runner status step; a runner that exits with the Job still Running is never read")
+	}
+	prefix := kubectlArgv(spec)
+	want := []string{"get", "pods", "-l", "job-name=" + JobName(spec), "-o", `jsonpath={.items[*].status.containerStatuses[?(@.name=="runner")].state.terminated.exitCode}`}
+	if got := plan.Poll.RunnerStatus.Argv; len(got) < len(prefix) || !slices.Equal(got[:len(prefix)], prefix) || !slices.Equal(got[len(prefix):], want) {
+		t.Errorf("the runner status runs %v, want the plan's kubectl prefix followed by %v", got, want)
+	}
+	if plan.Poll.RunnerEnded == nil || !plan.Poll.RunnerEnded([]byte("0")) || plan.Poll.RunnerEnded([]byte("")) {
+		t.Error("RunnerEnded does not end on a terminated runner's exit code and only then")
+	}
+	if got, wantStatus := plan.Poll.Status.Argv, kubectlArgv(spec, "get", "job", JobName(spec), "-o", `jsonpath={.status.conditions[?(@.status=="True")].type}`); !slices.Equal(got, wantStatus) {
+		t.Errorf("the status step runs %v, want the Job's conditions %v", got, wantStatus)
+	}
+	if plan.Poll.Ended == nil || !plan.Poll.Ended([]byte("Complete")) {
+		t.Error("Ended does not report Complete as the end of the Job")
+	}
+	docker, err := Docker{}.Render(goldenSpec())
+	if err != nil {
+		t.Fatalf("rendering the golden spec on docker: %v", err)
+	}
+	if docker.Poll != nil && docker.Poll.RunnerStatus != nil {
+		t.Errorf("a plan with no Job carries the runner status %v", docker.Poll.RunnerStatus.Argv)
+	}
+}
+
 // TestKubernetesProgress holds the progress read to the Job's runner container:
 // the exec names the Job from the plan's own name, cats progress.json out of the
 // runner's output directory, and runs with no shell. A plan with no poll has no
