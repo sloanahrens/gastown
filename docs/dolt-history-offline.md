@@ -61,22 +61,24 @@ Never run a manual `dolt gc` or `CALL dolt_gc()` alongside it. If you need
 one, pause first (`gt dolt pause --reason "manual gc" --until 30m`) and
 `gt dolt unpause` after, so clients and the daemon know.
 
-## Plan the flatten for the morning after a window
+## Plan the flatten after a maintenance cycle
 
-Plan a flatten for the morning after a maintenance window. That window's
-archive pass archives what was committed before it and `gt dolt archive-now`
-archives the rest, so the pair is what brings every database's archive to 0
-behind before the flatten.
+Plan a flatten for after a maintenance cycle. That cycle's archive pass
+archives what was committed before it and `gt dolt archive-now` archives the
+rest, so the pair is what brings every database's archive to 0 behind before
+the flatten.
 
-The window hour is the daemon's clock, not the reader's: read it from the
-`scheduled_maintenance: in window HH:MM` line in `~/gt/daemon/daemon.log`,
-which is stamped in the daemon container's own timezone. A container with no
-timezone database runs the window in UTC, which was the case from the
-2026-11-04 cutover until gt-gg9hv.34, so confirm the clock with `date` in the
-daemon container (`docker exec <daemon container> date`) and with that log
-line before choosing the morning. Wait until the window has logged
-`cycle completed` — the line comes after that window's archive, backup and
-gc — before parking the town.
+The cycle has no fixed hour: the reconciler starts it when a duty is due (the
+weekly gc, the backup), so find the last one in `~/gt/daemon/daemon.log`
+instead of reading a window time. Its lines are stamped on the daemon's clock,
+not the reader's, in the daemon container's own timezone. A container with no
+timezone database logs UTC, which was the case from the 2026-11-04 cutover
+until gt-gg9hv.34, so confirm the clock with `date` in the daemon container
+(`docker exec <daemon container> date`) and with a log line's stamp before
+choosing the time. Wait until the log shows
+`scheduled_maintenance: cycle completed` (the line comes after that cycle's
+archive, backup and gc) before parking the town. A `backup-only cycle` line
+does not stand in for it, because that cycle skips the gc.
 
 ## Rehearse on a copy first
 
@@ -258,7 +260,7 @@ SELECT COUNT(*) FROM dolt_log;                                   -- after: 2, no
 The flatten does not shrink the database. The commits go, but the space they
 held stays on disk until a full GC. The rehearsal on a copy measured this (see
 "Rehearse on a copy first", step 4, for the sizes). The space comes back only
-at that next full GC. The full GC is the `scheduled_maintenance` window's
+at that next full GC. The full GC is the `scheduled_maintenance` cycle's
 (weekly, or when old-gen grew more than 20%; see "The GC actor"). Run one by
 hand only under the pause from "The GC actor": `gt dolt pause --reason "manual
 gc" --until 30m`, then

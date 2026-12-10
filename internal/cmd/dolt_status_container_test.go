@@ -638,28 +638,37 @@ func TestDoltHistoryDocArchiveNowExitCodes(t *testing.T) {
 	}
 }
 
-// TestDoltHistoryDocPlansAfterAWindow: the runbook plans the flatten for the
-// morning after a maintenance window, names the daemon's clock and how to
-// confirm it, and waits for the window's cycle to finish, so the archive the
-// pre-flatten check reads is the window's pass plus archive-now (gt-xr2byt.3).
-func TestDoltHistoryDocPlansAfterAWindow(t *testing.T) {
+// TestDoltHistoryDocPlansAfterACycle: the runbook plans the flatten for after
+// a maintenance cycle, names the daemon's clock and how to confirm it, and
+// waits for the cycle to log completion, so the archive the pre-flatten check
+// reads is the cycle's pass plus archive-now (gt-xr2byt.3).
+func TestDoltHistoryDocPlansAfterACycle(t *testing.T) {
 	t.Parallel()
-	section := historyDocSection(t, "## Plan the flatten for the morning after a window")
+	const heading = "## Plan the flatten after a maintenance cycle"
+	section := historyDocSection(t, heading)
+	// Match the unwrapped prose below the heading, so the heading's own words
+	// cannot satisfy a check and a wrapped line cannot fail one.
+	prose := strings.Join(strings.Fields(strings.TrimPrefix(section, heading)), " ")
 
 	for _, want := range []string{
-		"morning after a maintenance window",
+		"after a maintenance cycle",
 		"gt dolt archive-now",
+		"no fixed hour",
 		"daemon's clock",
-		"in window HH:MM",
 		"daemon container's own timezone",
 		"until gt-gg9hv.34",
 		"confirm the clock with `date`",
 		"docker exec <daemon container> date",
-		"cycle completed",
+		"scheduled_maintenance: cycle completed",
 		"before parking the town",
 	} {
-		if !strings.Contains(section, want) {
+		if !strings.Contains(prose, want) {
 			t.Errorf("the planning section does not carry %q:\n%s", want, section)
+		}
+	}
+	for _, stale := range []string{"in window HH:MM", "maintenance window"} {
+		if strings.Contains(prose, stale) {
+			t.Errorf("the planning section still names the window %q:\n%s", stale, section)
 		}
 	}
 }
@@ -837,7 +846,7 @@ func TestDoltHistoryDocNamesTheRestoreSection(t *testing.T) {
 
 // TestDoltHistoryDocSaysTheSpaceComesBackAtGC: the flatten section says the
 // database does not shrink at the flatten, names the full GC as what returns the
-// space (the maintenance window's, or the paused manual one), and labels the
+// space (the maintenance cycle's, or the paused manual one), and labels the
 // measured sizes as the rehearsal's, so the runbook does not promise a shrink
 // the flatten cannot deliver (gt-gw4gai). The sizes themselves are in the
 // rehearsal section only, and this section points at them (gt-p973x4).
@@ -850,7 +859,7 @@ func TestDoltHistoryDocSaysTheSpaceComesBackAtGC(t *testing.T) {
 		"The flatten does not shrink the database.",
 		"Rehearse on a copy first\", step 4, for the sizes",
 		"The space comes back only at that next full GC",
-		"`scheduled_maintenance` window's",
+		"`scheduled_maintenance` cycle's",
 		"gt dolt pause --reason \"manual gc\" --until 30m",
 		"`gt dolt unpause`",
 	} {
