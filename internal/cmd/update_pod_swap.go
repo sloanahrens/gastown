@@ -42,11 +42,11 @@ func isDNSLabel(name string) bool {
 // it, because only the gateway has a compatibility rule that needs it first.
 // It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
-// container daemon. Before the first real patch it issues each patch but the
-// trackerd's once with --dry-run=server, in the order the real patches run, so a
-// patch the cluster refuses fails the swap with nothing moved. It also moves the
-// registry prune CronJob, when the cluster has one, after the daemon's rollout and
-// the dashboard's and trackerd's steps, with no wait.
+// container daemon. Before the first real patch it issues every patch, the
+// trackerd's included, once with --dry-run=server, in the order the real patches
+// run, so a patch the cluster refuses fails the swap with nothing moved. It also
+// moves the registry prune CronJob, when the cluster has one, after the daemon's
+// rollout and the dashboard's and trackerd's steps, with no wait.
 // RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
@@ -190,8 +190,8 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 // names its image, waits for that rollout, then patches the daemon's Deployment and
 // the dashboard's and the trackerd's when the cluster has each, and waits for each
 // of those. All the bodies are encoded, and the cluster is asked which Deployments
-// and registry prune CronJob exist, before any patch runs. Each patch but the
-// trackerd's is then issued once with --dry-run=server, in the order the real
+// and registry prune CronJob exist, before any patch runs. Each patch is then
+// issued once with --dry-run=server, the trackerd's included, in the order the real
 // patches run, so a patch the cluster refuses fails the swap before the first real
 // patch. A failure before the first real patch, the drain wait and the existence
 // reads included, is returned as update.SwapNotStartedError; a failed step stops
@@ -258,6 +258,9 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	writes = append(writes, swapPatch{"the daemon's patch", "deployment/" + daemon, daemonPatch})
 	if present {
 		writes = append(writes, swapPatch{"the dashboard's patch", "deployment/" + dashboard, dashboardPatch})
+	}
+	if trackerdPresent {
+		writes = append(writes, swapPatch{"the trackerd's patch", "deployment/" + k8sdaemon.TrackerName, trackerdPatch})
 	}
 	if move.present {
 		writes = append(writes, swapPatch{"the registry prune CronJob's patch", "cronjob/" + registryPruneCronJob, move.patch})
