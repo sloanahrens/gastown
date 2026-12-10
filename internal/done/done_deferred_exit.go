@@ -1,0 +1,37 @@
+package done
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+
+	"github.com/steveyegge/gastown/internal/outbox"
+)
+
+// WriteDeferredExitResult writes the result of a deliberate gt done --status
+// DEFERRED, keeping every existing field; an unreadable, invalid or submitted one is refused.
+func WriteDeferredExitResult(read func() ([]byte, error), write func([]byte) error, beadID string) error {
+	raw, err := read()
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the outbox result cannot be read, so no deferred result is written: %w", err)
+	}
+	var existing outbox.Result
+	if len(raw) > 0 {
+		if existing, err = outbox.Validate(raw, nil, beadID); err != nil {
+			return fmt.Errorf("the outbox result does not validate, so no deferred result is written: %w", err)
+		}
+	}
+	if existing.Submission != nil {
+		return fmt.Errorf("%s already submitted branch %s, so it is not deferred", beadID, existing.Submission.Branch)
+	}
+	existing.Status = outbox.StatusDeferred
+	next := outbox.Encode(beadID, existing)
+	// The host would refuse this result at seat end, so refuse it here too.
+	if _, err := outbox.Validate(next, nil, beadID); err != nil {
+		return fmt.Errorf("the deferred result does not validate, so it is not written: %w", err)
+	}
+	if err := write(next); err != nil {
+		return fmt.Errorf("the deferred result cannot be written: %w", err)
+	}
+	return nil
+}
