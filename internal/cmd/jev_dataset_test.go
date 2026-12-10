@@ -812,3 +812,80 @@ func TestExportAllJevDatasetsReportsALineThatFailedToPrint(t *testing.T) {
 		}
 	}
 }
+
+// A ReadDetailer's detail prints right after its read time; the plain fixture prints none.
+func TestExportAllJevDatasetsPrintsTheReadDetail(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeScorecardFixture(t, town)
+	var buf bytes.Buffer
+	ctx := withDatasetTiming(context.Background(), &buf, stepClock(250*time.Millisecond))
+	exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), []string{scorecard.FixtureBattery, scorecard.FixtureDetailBattery}, time.Time{})
+	want := "[town-metrics] jev dataset fixture read took 250ms\n" +
+		"[town-metrics] jev dataset fixture export took 250ms\n" +
+		"[town-metrics] jev dataset fixture-detail read took 250ms\n" +
+		"[town-metrics] jev dataset fixture-detail read detail: sync 1 in 250ms, diff 2 in 500ms, cache hit 3\n" +
+		"[town-metrics] jev dataset fixture-detail export took 250ms\n"
+	if got := buf.String(); got != want {
+		t.Errorf("timing lines = %q, want %q", got, want)
+	}
+}
+
+// Without a timing no detail prints, and the run writes and fails as the timed one does.
+func TestExportAllJevDatasetsReadDetailNeedsATiming(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeScorecardFixture(t, town)
+	batteries := []string{scorecard.FixtureBattery, scorecard.FixtureDetailBattery}
+	plainWritten, plainFailures := exportAllJevDatasets(context.Background(), town, filepath.Join(town, "plain"), batteries, time.Time{})
+	var buf bytes.Buffer
+	ctx := withDatasetTiming(context.Background(), &buf, stepClock(250*time.Millisecond))
+	timedWritten, timedFailures := exportAllJevDatasets(ctx, town, filepath.Join(town, "timed"), batteries, time.Time{})
+	if plainWritten == 0 || plainWritten != timedWritten || len(plainFailures) != 0 || len(timedFailures) != 0 {
+		t.Errorf("plain wrote %d and failed %v; timed wrote %d and failed %v; want the same and none failed",
+			plainWritten, plainFailures, timedWritten, timedFailures)
+	}
+	if !strings.Contains(buf.String(), "fixture-detail read detail:") {
+		t.Errorf("the timed run printed %q, want the read detail", buf.String())
+	}
+}
+
+// A detail line that fails to print is a failure naming the battery and read detail.
+func TestExportAllJevDatasetsReportsAReadDetailThatFailedToPrint(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeScorecardFixture(t, town)
+	batteries := []string{scorecard.FixtureDetailBattery}
+	plainWritten, _ := exportAllJevDatasets(context.Background(), town, filepath.Join(town, "plain"), batteries, time.Time{})
+	ctx := withDatasetTiming(context.Background(), failingWriter{}, stepClock(time.Millisecond))
+	written, failures := exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), batteries, time.Time{})
+	if written == 0 || written != plainWritten {
+		t.Errorf("written = %d with a failing writer, want the plain run's %d", written, plainWritten)
+	}
+	if !anyErrContains(failures, "printing its read detail") {
+		t.Fatalf("failures = %v, want one naming the read detail", failures)
+	}
+	for _, err := range failures {
+		if strings.Contains(err.Error(), "read detail") &&
+			(!strings.Contains(err.Error(), scorecard.FixtureDetailBattery) || errors.Unwrap(err) == nil) {
+			t.Errorf("failure %v does not name the battery or wrap the write error", err)
+		}
+	}
+}
+
+// A failed read still prints its read detail, since the time before the failure is the point.
+func TestExportAllJevDatasetsPrintsTheDetailOfAFailedRead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := os.MkdirAll(scorecard.FixtureLogPath(town), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	ctx := withDatasetTiming(context.Background(), &buf, stepClock(250*time.Millisecond))
+	written, failures := exportAllJevDatasets(ctx, town, filepath.Join(town, "dataset"), []string{scorecard.FixtureDetailBattery}, time.Time{})
+	want := "[town-metrics] jev dataset fixture-detail read took 250ms\n" +
+		"[town-metrics] jev dataset fixture-detail read detail: sync 1 in 250ms, diff 2 in 500ms, cache hit 3\n"
+	if got := buf.String(); got != want || written != 0 || len(failures) != 1 {
+		t.Errorf("lines = %q, written = %d, failures = %v; want %q, 0 and one failure", got, written, failures, want)
+	}
+}
