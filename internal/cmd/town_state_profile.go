@@ -40,8 +40,8 @@ starts. That file is settings/config.json's daemon section on the two-file
 layout, and mayor/daemon.json on the five-file one. Every patrol object directly
 under daemon.patrols is set to enabled false (a missing enabled becomes an
 explicit false), each patrol the daemon knows that the file leaves out is added
-disabled, and daemon.supervisor is removed. Every other key and value is left as
-it was.
+disabled, the reconciler object is also set to shadow true, and
+daemon.supervisor is removed. Every other key and value is left as it was.
 
 The command refuses to run unless KUBERNETES_SERVICE_HOST is set, which
 Kubernetes sets in every pod. A write copies the old file beside itself as
@@ -200,7 +200,8 @@ func profilePatrolKeys() []string {
 // line, and fails with exit 1 when there is one. changes names the file's own
 // patrols and supervisor that are still on. The daemon's view is read back
 // through ReadPatrolConfig, the loader the daemon runs on, and each known
-// patrol the daemon would still run is named as well.
+// patrol the daemon would still run is named as well. A reconciler block whose
+// shadow is false (live) is named too; an absent one reads shadow.
 func checkRehearsal(env townStateProfileEnv, path string, changes []string) error {
 	cfg, err := env.readPatrols(env.town)
 	if err != nil {
@@ -219,6 +220,9 @@ func checkRehearsal(env townStateProfileEnv, path string, changes []string) erro
 		if patrolReadsOn(cfg, key) {
 			add("daemon.patrols." + key + ".enabled")
 		}
+	}
+	if cfg.Patrols != nil && cfg.Patrols.Reconciler != nil && !cfg.Patrols.Reconciler.ParseShadow() {
+		add("daemon.patrols.reconciler.shadow")
 	}
 	if cfg.Supervisor != "" {
 		add("daemon.supervisor")
