@@ -641,6 +641,77 @@ func TestNoBeadAccessSeatEndRetryWritesTheReadyBlockForAFailedNote(t *testing.T)
 	}
 }
 
+// noteThenUnreadableBeadClient refuses the note and the ready label while refuse
+// is set, and fails every Show after the first once armed.
+type noteThenUnreadableBeadClient struct {
+	beads.Client
+	refuse bool
+	armed  bool
+	shown  int
+}
+
+func (c *noteThenUnreadableBeadClient) AppendNotes(id, text string) error {
+	if c.refuse {
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.AppendNotes(id, text)
+}
+
+func (c *noteThenUnreadableBeadClient) Update(id string, opts beads.UpdateOptions) error {
+	if c.refuse && len(opts.AddLabels) > 0 {
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.Update(id, opts)
+}
+
+func (c *noteThenUnreadableBeadClient) Show(id string) (*beads.Issue, error) {
+	if c.armed {
+		c.shown++
+		if c.shown > 1 {
+			return nil, errors.New("dolt unavailable")
+		}
+	}
+	return c.Client.Show(id)
+}
+
+// A retry that makes its pending note and then cannot read the bead for the
+// ready step records no pending note, so the note is on the bead once (gt-owflby).
+func TestNoBeadAccessSeatEndRetryRecordsTheNoteBeforeAFailedReadyStep(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	writeSeatOutbox(t, f.town, seatOutboxSubmission(), "the seat's notes")
+	client := &noteThenUnreadableBeadClient{Client: f.agentDB, refuse: true}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return client }
+
+	f.host.applySeatOutbox(endRig, endPolecat, endBead) // refuses the note and the label
+	client.refuse, client.armed = false, true
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxNotReadReason) {
+		t.Fatalf("second pass reason = %q, want the seat kept for %q", reason, outboxNotReadReason)
+	}
+	rec, ok, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+	if err != nil || !ok {
+		t.Fatalf("applied record found = %v, err = %v; want the record the failed pass left", ok, err)
+	}
+	if len(rec.Pending) != 0 {
+		t.Errorf("applied record pending = %v, want no pending write: the note is on the bead", rec.Pending)
+	}
+	client.armed = false
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("third pass kept the seat: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(issue.Notes, "the seat's notes"); got != 1 {
+		t.Errorf("bead notes carry the seat's notes %d times, want once: %q", got, issue.Notes)
+	}
+	if !beads.HasLabel(issue, land.LabelReadyToLand) {
+		t.Errorf("bead labels = %v, want %s after the healthy pass", issue.Labels, land.LabelReadyToLand)
+	}
+}
+
 // unreadableBeforeReadyClient answers the outbox's own read of the bead and
 // fails every later one: the store of a pass that cannot read the bead before
 // the ready write.
