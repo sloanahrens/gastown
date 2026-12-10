@@ -16,14 +16,23 @@ import (
 // running under it (gt-5cl4i). The Ring's key resolves through the daemon's
 // environment seam.
 func (d *Daemon) standbyReason(now time.Time) string {
-	key := ring.TownKey(d.env)
+	reason, _ := d.standbyState(now)
+	return reason
+}
+
+// standbyState reads the standby sources once, in standbyReason's order — the
+// town ESTOP, the Ring's hold, then the boot gate — and answers what
+// standbyReason answers, with bootGate true only when the boot gate is what
+// answered (an ESTOP or a Ring hold answers false even while it would hold).
+func (d *Daemon) standbyState(now time.Time) (reason string, bootGate bool) {
 	if estop.IsActive(d.config.TownRoot) {
-		return "town ESTOP active (" + estop.FilePath(d.config.TownRoot) + ")"
+		return "town ESTOP active (" + estop.FilePath(d.config.TownRoot) + ")", false
 	}
-	if reason := ring.Hold(d.config.TownRoot, key, now); reason != "" {
-		return reason
+	if reason = ring.Hold(d.config.TownRoot, ring.TownKey(d.env), now); reason != "" {
+		return reason, false
 	}
-	return d.bootReason()
+	reason = d.bootReason()
+	return reason, reason != ""
 }
 
 // bootReason is the boot gate's answer: the probes the poller has not seen

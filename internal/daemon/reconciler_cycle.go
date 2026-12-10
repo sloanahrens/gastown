@@ -72,6 +72,12 @@ func reconcilerCycleFixes(duty string, townStateRootErr error) bool {
 	case config.ReconcilerDutyTownState:
 		return townStateRootErr == nil
 	}
+	return isGCDuty(duty)
+}
+
+// isGCDuty reports whether duty names a gc of one database: the gc prefix, a
+// colon and at least one character after it. A bare gc is a duty-wide unknown.
+func isGCDuty(duty string) bool {
 	db, found := strings.CutPrefix(duty, config.ReconcilerDutyGC+":")
 	return found && db != ""
 }
