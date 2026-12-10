@@ -1774,6 +1774,9 @@ func TestContainerSupervisor_RefusesATownWithoutBothContainerSettings(t *testing
 func productionContainerControl(cfg *config.DaemonPatrolConfig) (*daemonControl, *supervisorCalls) {
 	calls := &supervisorCalls{}
 	c := realDaemonControl()
+	// The container rows describe a host town, so the pod check is pinned off
+	// and the environment the test runs in cannot change the path.
+	c.inPod = func() bool { return false }
 	c.patrolConfig = func(string) (*config.DaemonPatrolConfig, error) { return cfg, nil }
 	c.run = func(argv []string) error {
 		calls.argv = append(calls.argv, append([]string{}, argv...))
