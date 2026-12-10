@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -233,5 +234,41 @@ func TestGateCarPinCopyPatchIDError(t *testing.T) {
 	}
 	if r.c.merged != "merged" || r.c.patchID != "" || len(r.bd.appended) != 0 {
 		t.Errorf("merged, patch-id, notes = %s, %q, %q; want the first commit and nothing else", r.c.merged, r.c.patchID, r.bd.appended)
+	}
+}
+
+// TestCarLandedResultNamesThePinCommit: the Result finishCar records names the
+// merged commit and its patch-id, the pin commit when a pin copy made one (gt-740vx9).
+func TestCarLandedResultNamesThePinCommit(t *testing.T) {
+	t.Parallel()
+	verdict := Verdict{Verdict: VerdictApprove}
+	red := CandidateResult{State: CandidateFailed, Context: "ci / gate", Tail: pinOther, Branch: pinCopyBranch}
+	pass := CandidateResult{State: CandidatePassed, Context: "ci / gate", Branch: pinCopyBranch}
+	for _, tc := range []struct {
+		name    string
+		results []CandidateResult
+		opts    gateCarOpts
+		want    func(*gateCarCall) Result
+	}{
+		{"pin commit", []CandidateResult{red, pass}, gateCarOpts{pinCopy: true},
+			func(r *gateCarCall) Result {
+				return Result{LandedCommit: r.pf.sha, PatchID: "pin-patch", Base: "b", Verdict: verdict}
+			}},
+		{"no pin copy", []CandidateResult{pass}, gateCarOpts{},
+			func(r *gateCarCall) Result {
+				return Result{LandedCommit: "merged", PatchID: r.c.patchID, Base: "b", Verdict: verdict}
+			}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := gateCar(t, tc.results, tc.opts)
+			if r.err != nil {
+				t.Fatalf("gateCar: %v", r.err)
+			}
+			got := r.c.landedResult(Result{LandedCommit: "merged", PatchID: "old", Base: "b", Verdict: verdict})
+			if want := tc.want(r); !reflect.DeepEqual(got, want) {
+				t.Errorf("landedResult = %+v; want %+v", got, want)
+			}
+		})
 	}
 }
