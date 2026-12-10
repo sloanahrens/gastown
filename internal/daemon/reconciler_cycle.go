@@ -12,23 +12,43 @@ import (
 )
 
 // reconcilerCycleWanted answers which due duties a maintenance cycle may start
-// for now: reconcilerDueDuties' names, and nothing while the patrol is
-// shadow, while the town stands by (the ESTOP, a Waned Ring, the boot gate), or
-// while a maintenance gc already runs. The town_state duty is judged with
-// townStateNightlyRoot's error, so a duty whose root cannot be read is left
-// out. It starts nothing (gt-y9xml3).
+// for now: reconcilerDueDuties' names, and nothing while the patrol is shadow
+// or a maintenance gc already runs. Under a town ESTOP or a Waned Ring it names
+// only the backup-class duties, never a gc, so the night's backup runs and
+// nothing else; while the boot gate holds (infrastructure not answering) it
+// names nothing. The town_state duty is judged with townStateNightlyRoot's
+// error, so a duty whose root cannot be read is left out. It starts nothing
+// (gt-y9xml3, gt-vejzoo).
 func (d *Daemon) reconcilerCycleWanted(now time.Time, obs []reconcile.Observation) []string {
 	if d.reconcilerShadow() {
-		return nil
-	}
-	if d.standbyReason(now) != "" {
 		return nil
 	}
 	if d.maintenanceGCRunning.Load() {
 		return nil
 	}
+	if d.standbyReason(now) != "" {
+		if d.bootReason() != "" {
+			return nil
+		}
+		_, err := d.townStateNightlyRoot()
+		return reconcilerStandbyDuties(reconcilerDueDuties(obs, err))
+	}
 	_, err := d.townStateNightlyRoot()
 	return reconcilerDueDuties(obs, err)
+}
+
+// reconcilerStandbyDuties drops the gc duties a standing-by town may not start:
+// when an ESTOP or a Waned Ring holds the town, only the backup-class duties
+// run (gt-vejzoo).
+func reconcilerStandbyDuties(duties []string) []string {
+	var kept []string
+	for _, duty := range duties {
+		if strings.HasPrefix(duty, config.ReconcilerDutyGC+":") {
+			continue
+		}
+		kept = append(kept, duty)
+	}
+	return kept
 }
 
 // reconcilerShadow reports whether the reconciler patrol only judges and logs:
@@ -141,8 +161,13 @@ func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation
 		return false
 	}
 	d.holdDuties(duties)
-	d.dispatchMaintenanceGC(databases, localDataDir, false)
-	d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
+	backupReason := d.standbyReason(now)
+	d.dispatchMaintenanceGC(databases, localDataDir, backupReason != "")
+	if backupReason != "" {
+		d.logger.Printf("reconciler: started the maintenance cycle (backup-only, standing by: %s): %s", backupReason, strings.Join(duties, ", "))
+	} else {
+		d.logger.Printf("reconciler: started the maintenance cycle: %s", strings.Join(duties, ", "))
+	}
 	return true
 }
 

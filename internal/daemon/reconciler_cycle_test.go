@@ -14,13 +14,16 @@ import (
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/estop"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/reconcile"
+	"github.com/steveyegge/gastown/internal/ring/ringtest"
 )
 
 // TestReconcilerCycleWanted covers which due duties a maintenance cycle may
 // start for: a live patrol names them, while a shadow patrol and a set running
-// flag each answer nothing, a standby reason names no gc duty, and the
-// town_state duty is left out when its root cannot be read.
+// flag each answer nothing. A town ESTOP or a Waned Ring names the backup-class
+// duties and no gc, while the boot gate names nothing; the town_state duty is
+// left out when its root cannot be read.
 func TestReconcilerCycleWanted(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -64,6 +67,35 @@ func TestReconcilerCycleWanted(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, overdueGC, nil},
+		{"a town ESTOP names the backup duty", func(t *testing.T, d *Daemon) {
+			if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+				t.Fatal(err)
+			}
+		}, overdueBackup, []string{config.ReconcilerDutyBackup}},
+		{"a town ESTOP names town_state with a readable root", func(t *testing.T, d *Daemon) {
+			if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+				t.Fatal(err)
+			}
+			root := filepath.Join(t.TempDir(), "town-state")
+			d.patrolConfig.Patrols.ScheduledMaintenance = &ScheduledMaintenanceConfig{TownStateBackupRoot: &root}
+		}, overdueTownState, []string{config.ReconcilerDutyTownState}},
+		{"a waned Ring names the backup duty", func(t *testing.T, d *Daemon) {
+			withStandbyRingKey(t, d)
+			ringtest.Waned(t, d.config.TownRoot, standbyKey, now)
+		}, overdueBackup, []string{config.ReconcilerDutyBackup}},
+		{"a standing-by town names no gc duty", func(t *testing.T, d *Daemon) {
+			if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+				t.Fatal(err)
+			}
+		}, []reconcile.Observation{
+			{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue},
+			{Duty: config.ReconcilerDutyGC + ":hq", Verdict: reconcile.VerdictOverdue},
+		}, []string{config.ReconcilerDutyBackup}},
+		{"the boot gate names nothing", func(t *testing.T, d *Daemon) {
+			dolt := &fakeProbe{}
+			gate, _ := bootGateOver(t, now, dolt.probe("dolt"))
+			d.bootGate = gate
+		}, overdueBackup, nil},
 		{"a set running flag names nothing", func(t *testing.T, d *Daemon) {
 			d.maintenanceGCRunning.Store(true)
 		}, overdueBackup, nil},
@@ -251,6 +283,53 @@ func TestReconcilerCycleStartsWhenDue(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse covers a standby
+// start: under a town ESTOP an overdue backup and gc start one backup-only
+// cycle that archives and backs up each database and takes the town-state step,
+// but runs no gc and starts no seat, session or bead write (gt-vejzoo).
+func TestReconcilerCycleUnderAStandbyBacksUpAndRunsNothingElse(t *testing.T) {
+	t.Parallel()
+	d, f, logs, _ := reconcilerStartDaemon(t, func(d *Daemon) {
+		d.patrolConfig.Patrols.ScheduledMaintenance = &ScheduledMaintenanceConfig{ArchiveDir: t.TempDir(), TownStateBackupRoot: nightlyRoot(t.TempDir())}
+	})
+	withArchiveFakes(d, f, nil, nil)
+	var townSteps int
+	d.townStateNightlyStep = func(string, time.Time) error { townSteps++; return nil }
+	seedDutyRecord(t, d.config.TownRoot, gcTestNow)
+	f.sizes = map[string]gcMeasure{"gastown": {mib, mib}, "hq": {mib, mib}}
+	if err := estop.Activate(d.config.TownRoot, estop.TriggerManual, "drill"); err != nil {
+		t.Fatal(err)
+	}
+	obs := []reconcile.Observation{{Duty: config.ReconcilerDutyBackup, Verdict: reconcile.VerdictOverdue}, {Duty: config.ReconcilerDutyGC + ":hq", Verdict: reconcile.VerdictOverdue}}
+
+	if !d.reconcilerStartCycle(gcTestNow, obs) {
+		t.Fatal("reconcilerStartCycle() = false, want the standby start to dispatch a backup-only cycle")
+	}
+
+	for _, db := range []string{"gastown", "hq"} {
+		archived, backedUp := slices.Index(f.events, "archive "+db), slices.Index(f.events, "backup "+db)
+		if archived < 0 || backedUp < 0 || archived > backedUp {
+			t.Errorf("events = %v: want %s archived before its backup", f.events, db)
+		}
+	}
+	if townSteps != 1 {
+		t.Errorf("town-state step ran %d time(s), want 1", townSteps)
+	}
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc calls = %v, want none in a standby cycle", f.gcCalls)
+	}
+	if len(f.escalations) != 0 {
+		t.Errorf("escalations = %v, want none: the standby cycle starts no seat, session or bead write", f.escalations)
+	}
+	rec := d.notifier.(*notifyfake.Recorder)
+	if nudge, mail, esc := len(rec.Nudges()), len(rec.Mails()), len(rec.Escalations()); nudge+mail+esc != 0 {
+		t.Errorf("notifications = %d nudge(s), %d mail(s), %d escalation(s), want none: the standby cycle starts no seat, session or bead write", nudge, mail, esc)
+	}
+	if !strings.Contains(logs.String(), "reconciler: started the maintenance cycle (backup-only, standing by: ") {
+		t.Errorf("log does not name the backup-only cycle:\n%s", logs.String())
 	}
 }
 
