@@ -4697,7 +4697,8 @@ func (d *Daemon) tierSweepRecordBeads(rig, sha string, results map[string]tierSw
 			continue
 		}
 		for _, name := range tierSweepBeadNames(ts.FailedNames) {
-			tierSweepFileRed(d, bd, rig, tier, name, sha, ts, existing[name])
+			open, _ := tierSweepUnitFor(existing, rig, tier, name)
+			tierSweepFileRed(d, bd, rig, tier, name, sha, ts, open)
 		}
 	}
 }
@@ -4771,7 +4772,7 @@ func tierSweepCauseNote(cause string) string {
 // bead names no failing unit, so it would send a polecat after nothing. A bead a
 // polecat has claimed is left to its owner, as tierSweepCloseGreen leaves it.
 func tierSweepCloseNoRunBead(d *Daemon, bd tierSweepBeadStore, rig, tier, sha string, byUnit map[string]tierSweepUnitBead) {
-	b, ok := byUnit[tierSweepRunnerNoResult]
+	b, ok := tierSweepUnitFor(byUnit, rig, tier, tierSweepRunnerNoResult)
 	if !ok || b.claimed {
 		return
 	}
@@ -4792,7 +4793,8 @@ type tierSweepUnitBead struct {
 }
 
 // tierSweepOpenBeads maps the failing unit each unlanded sweep bead for rig and
-// tier was filed for to its bead. A bead a polecat has claimed is in progress
+// tier was filed for to its bead, by unit label first, else by its title (gt-8aqws8).
+// A bead a polecat has claimed is in progress
 // or hooked, not open, and still stands for the same failure
 // (tierSweepRedBeadsOpen counts the same three statuses). When one unit has
 // beads under several statuses the open one wins. A status list that fails
@@ -4800,6 +4802,7 @@ type tierSweepUnitBead struct {
 // units already have a bead.
 func tierSweepOpenBeads(bd tierSweepBeadStore, rig, tier string) (map[string]tierSweepUnitBead, error) {
 	prefix := tierSweepBeadPrefix(rig, tier)
+	unitPrefix := tierSweepUnitLabelPrefix + tier + ":"
 	out := map[string]tierSweepUnitBead{}
 	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
@@ -4810,10 +4813,20 @@ func tierSweepOpenBeads(bd tierSweepBeadStore, rig, tier string) (map[string]tie
 			if is == nil {
 				continue
 			}
-			if name, ok := strings.CutPrefix(is.Title, prefix); ok && name != "" {
-				if _, seen := out[name]; !seen {
-					out[name] = tierSweepUnitBead{id: is.ID, claimed: status != "open", issue: is}
+			key := ""
+			for _, label := range is.Labels {
+				if strings.HasPrefix(label, unitPrefix) {
+					key = label
 				}
+			}
+			if name, ok := strings.CutPrefix(is.Title, prefix); key == "" && ok {
+				key = name
+			}
+			if key == "" {
+				continue
+			}
+			if _, seen := out[key]; !seen {
+				out[key] = tierSweepUnitBead{id: is.ID, claimed: status != "open", issue: is}
 			}
 		}
 	}
