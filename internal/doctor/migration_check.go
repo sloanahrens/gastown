@@ -267,7 +267,8 @@ type DoltServerReachableCheck struct {
 	dial func(addr string) error
 	// verify reports which expected databases the server at cfg serves;
 	// nil is doltserver.VerifyExpectedDatabasesAtConfig.
-	verify func(cfg *doltserver.Config, expected []string) (present, missing []string, err error)
+	verify      func(cfg *doltserver.Config, expected []string) (present, missing []string, err error)
+	inContainer func() bool // names the container mode; nil reads as false (gt-8xg771)
 }
 
 func (c *DoltServerReachableCheck) dialAddr(addr string) error {
@@ -296,6 +297,7 @@ func NewDoltServerReachableCheck() *DoltServerReachableCheck {
 			CheckDescription: "Check that Dolt server is reachable when server mode is configured",
 			CheckCategory:    CategoryInfrastructure,
 		},
+		inContainer: config.InContainerMode,
 	}
 }
 
@@ -425,6 +427,11 @@ func (c *DoltServerReachableCheck) findServerModeRigs(townRoot string) map[strin
 	return result
 }
 
+func isLoopbackDoltHost(host string) bool {
+	ip := net.ParseIP(strings.Trim(strings.TrimSpace(host), "[]"))
+	return host == "" || strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+}
+
 func isLocalDoltAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -490,6 +497,12 @@ func (c *DoltServerReachableCheck) getServerAddr(beadsDir string, townRoot strin
 	host := metadata.DoltServerHost
 	if host == "" {
 		host = "127.0.0.1"
+	}
+	// In the container a loopback metadata host is the Mac's view of the server (gt-8xg771).
+	if c.inContainer != nil && c.inContainer() && isLoopbackDoltHost(host) {
+		if ep, ok := config.ResolveDoltEndpointFor(townRoot, true); ok && ep.Host != "" {
+			host = ep.Host
+		}
 	}
 	// The port file wins; the deprecated key is the fallback until a port file
 	// exists (gt-49f3pn).

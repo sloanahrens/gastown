@@ -102,6 +102,7 @@ func setupRigsJSON(t *testing.T, townRoot string, rigNames []string) {
 // and verify answering the database probe.
 func reachableCheck(verify func(*doltserver.Config, []string) ([]string, []string, error)) *DoltServerReachableCheck {
 	c := NewDoltServerReachableCheck()
+	c.inContainer = func() bool { return false }
 	c.dial = func(string) error { return nil }
 	c.verify = verify
 	return c
@@ -109,7 +110,7 @@ func reachableCheck(verify func(*doltserver.Config, []string) ([]string, []strin
 
 func TestGetServerAddr(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 
 	tests := []struct {
 		name     string
@@ -173,7 +174,7 @@ func TestGetServerAddr(t *testing.T) {
 // to the town's port when there is neither (gt-49f3pn).
 func TestGetServerAddrWithoutThePortKey(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 
 	tests := []struct {
 		name     string
@@ -235,7 +236,7 @@ func TestGetServerAddrWithoutThePortKey(t *testing.T) {
 
 func TestGetServerAddr_NotServerMode(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 	beadsDir := filepath.Join(t.TempDir(), ".beads")
 	if err := os.MkdirAll(beadsDir, 0755); err != nil {
 		t.Fatal(err)
@@ -257,7 +258,7 @@ func TestGetServerAddr_NotServerMode(t *testing.T) {
 
 func TestGetServerAddr_NoMetadata(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 	_, ok := check.getServerAddr(filepath.Join(t.TempDir(), "nonexistent"), t.TempDir())
 	if ok {
 		t.Error("getServerAddr() returned ok=true for missing metadata, want false")
@@ -266,7 +267,7 @@ func TestGetServerAddr_NoMetadata(t *testing.T) {
 
 func TestGetServerAddr_UsesConfigYAMLPort(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 	townRoot := t.TempDir()
 
 	// Create config.yaml with custom port
@@ -532,12 +533,71 @@ func TestDoltOrphanedDatabaseCheck_Name(t *testing.T) {
 // probe: no guessed 3307 (gt-y3pgh.3).
 func TestGetServerAddr_NoPortWithoutEndpoint(t *testing.T) {
 	t.Parallel()
-	check := NewDoltServerReachableCheck()
+	check := reachableCheck(nil)
 	townRoot := t.TempDir()
 	beadsDir := filepath.Join(townRoot, ".beads")
 	setupServerMetadata(t, beadsDir, "", 0)
 	if addr, ok := check.getServerAddr(beadsDir, townRoot); ok {
 		t.Errorf("getServerAddr() = %q, true; want no address", addr)
+	}
+}
+
+// containerRun runs a reachable check over a 3307 town with one server-mode rig
+// and a town.json naming containerHost when set (gt-8xg771).
+func containerRun(t *testing.T, metadataHost, containerHost string, inContainer bool) (result *CheckResult, dialed, verified string) {
+	t.Helper()
+	townRoot := endpointTown(t)
+	townJSON := `{"type":"town","version":2,"name":"t","dolt":{"host":"127.0.0.1","port":3307}}`
+	if containerHost != "" {
+		townJSON = `{"type":"town","version":2,"name":"t","dolt":{"host":"127.0.0.1","container_host":"` + containerHost + `","port":3307}}`
+	}
+	writeStrayFile(t, filepath.Join(townRoot, "mayor", "town.json"), townJSON)
+	setupRigsJSON(t, townRoot, []string{"alpha"})
+	setupServerMetadata(t, filepath.Join(townRoot, "alpha", ".beads"), metadataHost, 3307)
+	check := NewDoltServerReachableCheck()
+	check.inContainer = func() bool { return inContainer }
+	check.dial = func(addr string) error { dialed = addr; return nil }
+	check.verify = func(cfg *doltserver.Config, _ []string) ([]string, []string, error) {
+		verified = cfg.Host
+		return nil, nil, nil
+	}
+	return check.Run(&CheckContext{TownRoot: townRoot}), dialed, verified
+}
+
+// A doctor in the pod dials the container host, not the metadata loopback.
+func TestDoltReachableContainerUsesContainerHost(t *testing.T) {
+	t.Parallel()
+	if result, dialed, _ := containerRun(t, "127.0.0.1", "ctr-host.test", true); result.Status != StatusOK || dialed != "ctr-host.test:3307" {
+		t.Fatalf("status = %v, dialed %q; want OK at ctr-host.test:3307", result.Status, dialed)
+	}
+}
+
+// Only a loopback metadata host inside the container is replaced (gt-8xg771).
+func TestDoltReachableContainerKeepsOtherHosts(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		metadataHost, containerHost string
+		inContainer                 bool
+		wantAddr                    string
+	}{
+		{"127.0.0.1", "ctr-host.test", false, "127.0.0.1:3307"},
+		{"10.0.0.5", "ctr-host.test", true, "10.0.0.5:3307"},
+		{"127.0.0.1", "", true, "127.0.0.1:3307"},
+	} {
+		t.Run(tt.wantAddr+"/"+tt.metadataHost, func(t *testing.T) {
+			t.Parallel()
+			if result, dialed, _ := containerRun(t, tt.metadataHost, tt.containerHost, tt.inContainer); result.Status != StatusOK || dialed != tt.wantAddr {
+				t.Fatalf("status = %v, dialed %q; want OK at %q", result.Status, dialed, tt.wantAddr)
+			}
+		})
+	}
+}
+
+// The database probe runs against the host that was dialed (gt-8xg771).
+func TestDoltReachableContainerVerifiesDialledHost(t *testing.T) {
+	t.Parallel()
+	if _, _, verified := containerRun(t, "127.0.0.1", "ctr-host.test", true); verified != "ctr-host.test" {
+		t.Fatalf("verify host %q, want ctr-host.test", verified)
 	}
 }
 
