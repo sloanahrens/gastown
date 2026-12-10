@@ -14,12 +14,13 @@ import (
 
 // daemonLivenessBaseline is the runtime baseline for the daemon-liveness
 // check, persisted at <town>/.runtime/daemon-liveness.json. It records the
-// HeartbeatCount this check last observed and when it observed it, so a
-// later run can tell "fresh but not yet given a fair chance to advance"
-// apart from "fresh but genuinely stuck".
+// HeartbeatCount and StartedAt this check last observed and when it observed
+// them, so a later run can tell "fresh but not yet given a fair chance to
+// advance" apart from "fresh but genuinely stuck".
 type daemonLivenessBaseline struct {
 	HeartbeatCount int64     `json:"heartbeat_count"`
 	RecordedAt     time.Time `json:"recorded_at"`
+	StartedAt      time.Time `json:"started_at,omitempty"`
 }
 
 // DaemonLivenessCheck verifies the daemon's own heartbeat (daemon/state.json
@@ -109,6 +110,8 @@ func (c *DaemonLivenessCheck) Run(ctx *CheckContext) *CheckResult {
 	baseline, hadBaseline := readDaemonLivenessBaseline(statePath)
 	baselineAge := time.Since(baseline.RecordedAt)
 	countAdvanced := hadBaseline && state.HeartbeatCount != baseline.HeartbeatCount
+	// A changed started_at is a new daemon process: its count cannot be compared with the old one's.
+	newDaemon := hadBaseline && !state.StartedAt.Equal(baseline.StartedAt)
 
 	var result *CheckResult
 	switch {
@@ -124,7 +127,7 @@ func (c *DaemonLivenessCheck) Run(ctx *CheckContext) *CheckResult {
 			Status:  StatusSkipped,
 			Message: "unknown: no baseline yet, recorded the current heartbeat count as the starting point",
 		}
-	case baselineAge >= staleThreshold && !countAdvanced:
+	case baselineAge >= staleThreshold && !countAdvanced && !newDaemon:
 		result = &CheckResult{
 			Name:    c.Name(),
 			Status:  StatusError,
@@ -142,14 +145,16 @@ func (c *DaemonLivenessCheck) Run(ctx *CheckContext) *CheckResult {
 	// was none yet, or when the existing one is already old enough to have
 	// given the daemon a fair chance to tick (which also means a stuck count
 	// flagged this run is not re-flagged forever once the daemon recovers).
+	// A new daemon since the baseline was recorded also rewrites it.
 	// Refreshing unconditionally on every run — the previous behavior —
 	// reset baselineAge to ~0 each time, so a doctor cadence shorter than
 	// staleThreshold could never observe baselineAge >= staleThreshold and
 	// the "not advancing" branch above could never fire.
-	if !hadBaseline || countAdvanced || baselineAge >= staleThreshold {
+	if !hadBaseline || countAdvanced || baselineAge >= staleThreshold || newDaemon {
 		if writeErr := writeDaemonLivenessBaseline(statePath, daemonLivenessBaseline{
 			HeartbeatCount: state.HeartbeatCount,
 			RecordedAt:     time.Now(),
+			StartedAt:      state.StartedAt,
 		}); writeErr != nil {
 			return &CheckResult{
 				Name:    c.Name(),
