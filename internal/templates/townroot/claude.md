@@ -78,23 +78,17 @@ reads it.
 
 ## Agent Memory
 
-**Use `bd remember`, not MEMORY.md.** Memories are stored in beads and injected
-at prime time. Do NOT use Claude Code's filesystem auto-memory (`~/.claude/*/memory/`)
-— it is per-project-path and unreachable by every other agent in the town, so a
-memory written there cannot be cross-checked or even found by anyone but its author.
+**Record it on the bead, not in MEMORY.md.** What a later session must know goes
+in a comment on your bead, or on a handoff bead, in its notes. Claude Code's
+filesystem auto-memory (`~/.claude/*/memory/`) is per-project-path and unreachable
+by every other agent in the town, so a memory written there cannot be
+cross-checked or even found by anyone but its author. The gateway refuses
+`bd remember`.
 
 ```bash
-bd remember "insight"                  # Store a memory (auto-key)
-bd remember "insight" --key my-slug    # Store with explicit key
-bd memories                            # List all memories
-bd memories search-term                # Search memories
-bd forget my-slug                      # Remove a memory
+{{cmd}} bead comment <id> "what the next session must know"
+{{cmd}} bead note <handoff-bead> "progress, decisions, what is next"
 ```
-
-`bd remember` records the acting identity (`--actor`, defaulting to
-`$BEADS_ACTOR`), not free text you type. Do not write "X and I" into a memory
-body: the stored attribution names only you, even though the content reads as
-joint (gt-04h).
 
 ### Escalation
 Active incidents are tracked in beads. Before escalating by hand, read the full
