@@ -159,7 +159,7 @@ func TestOmLessonsDigestNoRulingSkipsANoSeatActionClass(t *testing.T) {
 	ordinary := omlessons.Proposal{ID: "wall-clock-wait", Name: "a wait or sleep on the wall clock", Coverage: gap, Current: omlessons.ClassCounts{Findings: 6, Beads: 6}}
 	proposals := []omlessons.Proposal{noSeat, ordinary}
 	table := digestSection(t, "Class table", proposals...)
-	if !strings.Contains(table, "(reviewer-did-not-run)") || !strings.Contains(table, "(wall-clock-wait)") {
+	if !strings.Contains(table, "- reviewer-did-not-run (") || !strings.Contains(table, "- wall-clock-wait (") {
 		t.Errorf("the class table must list both classes for their volume; table:\n%s", table)
 	}
 	want := "- wall-clock-wait (a wait or sleep on the wall clock): " + gap
