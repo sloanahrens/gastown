@@ -60,7 +60,8 @@ func (w *escalationCloseTown) daemon() *Daemon {
 // tick runs one patrol_scan cycle's close pass over gastown.
 func (w *escalationCloseTown) tick() {
 	d := w.daemon()
-	d.nudgeClosedEscalations(&patrolScanHost{d: d}, []string{"gastown"})
+	d.nudgeClosedEscalations(&patrolScanHost{d: d,
+		openRecoveryBeads: func([]string) beads.Client { return w.bd.db }}, []string{"gastown"})
 }
 
 // escalate files an escalation the seat raised for bead, open or closed with

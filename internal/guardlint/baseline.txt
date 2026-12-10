@@ -71,3 +71,5 @@ internal/beads/client_helpers.go:resetAgentBeadIf
 internal/cmd/update_probes.go:*updateProbes.isDirectory
 # deliberate os.ErrNotExist narrowing: a missing record answers false with no error; every other stat or read error is returned (gt-0duey0)
 internal/intent/intent.go:Exists
+# deliberate beads.ErrNotFound narrowing: a deleted related bead has nothing to unpark, so it is false with no error; every other read error and a failed write is returned
+internal/daemon/escalation_close_nudge.go:unparkDeferredBead
