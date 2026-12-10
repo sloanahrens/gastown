@@ -246,7 +246,9 @@ func driftRuleKey(rule map[string]any) string {
 
 // keyedList matches entries by the field that identifies them, so an order the
 // server changed is not drift. It reports false when either list cannot be
-// indexed, and the caller falls back to the positional compare.
+// indexed, and the caller falls back to the positional compare. A container's env
+// also reports each live entry the render does not name, since the server adds no
+// env entry to a pod template (gt-ddbwj4); the other keyed lists stay one-way.
 func (w *driftWalk) keyedList(path, keyField string, rendered, live []any) bool {
 	liveByKey, ok := indexByKey(live, keyField)
 	if !ok {
@@ -265,7 +267,28 @@ func (w *driftWalk) keyedList(path, keyField string, rendered, live []any) bool 
 		}
 		w.value(entryPath, entry, liveEntry)
 	}
+	if lastPathField(path) == "env" {
+		named := make(map[string]bool, len(renderedKeys))
+		for _, key := range renderedKeys {
+			named[key] = true
+		}
+		for _, key := range slices.Sorted(maps.Keys(liveByKey)) {
+			if !named[key] {
+				w.liveOnly(path+"["+keyField+"="+key+"]", liveByKey[key])
+			}
+		}
+	}
 	return true
+}
+
+// liveOnly records an env entry the live object carries and the render does not
+// name, as absent from the render. Its live side follows lineSides, so no env value prints.
+func (w *driftWalk) liveOnly(entryPath string, entry any) {
+	texts, marker, ok := w.lineSides(entryPath, entry)
+	if !ok {
+		return
+	}
+	w.record(entryPath, "absent", texts[0], marker)
 }
 
 // difference records a field the two decodings carry differently, or a config text.

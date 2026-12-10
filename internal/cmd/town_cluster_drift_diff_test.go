@@ -67,6 +67,13 @@ func driftWantAbsentLine(t *testing.T, path, marker string, rendered any) string
 	return path + ": rendered " + driftWantSide(t, marker, rendered) + ", observed absent" + marker
 }
 
+// driftWantLiveOnlyLine is the line for an env entry the live object carries and
+// the render does not name: the render side reads absent.
+func driftWantLiveOnlyLine(t *testing.T, path, marker string, live any) string {
+	t.Helper()
+	return path + ": rendered absent, observed " + driftWantSide(t, marker, live) + marker
+}
+
 // driftMirrorMarker is the marker a line for path carries, worked out the way the
 // compare works it out. Drift tests in other files still call the mirror below,
 // so it stays; the table rows in this file state their marker literally instead.
@@ -101,9 +108,9 @@ func driftWantAbsent(t *testing.T, path string, rendered any) string {
 }
 
 // driftLineShape is a drift line that hides its values: a JSON path, a
-// fingerprint of the rendered side, a fingerprint or absent observed side, and
-// the marker that says why, never a value (gt-wi4885, gt-2h7fjc).
-var driftLineShape = regexp.MustCompile(`^.+: rendered sha256:[0-9a-f]{12}, observed (sha256:[0-9a-f]{12}|absent)(` +
+// fingerprint or absent rendered side, a fingerprint or absent observed side, and
+// the marker that says why, never a value (gt-wi4885, gt-2h7fjc, gt-ddbwj4).
+var driftLineShape = regexp.MustCompile(`^.+: rendered (sha256:[0-9a-f]{12}|absent), observed (sha256:[0-9a-f]{12}|absent)(` +
 	regexp.QuoteMeta(driftHiddenMarker) + `|` + regexp.QuoteMeta(driftSecretMarker) + `)$`)
 
 // driftReadableLineShape is a drift line that prints its values: a JSON path and
@@ -519,6 +526,58 @@ func TestDeploymentDriftReportsEveryFieldTheRenderNames(t *testing.T) {
 				map[string]any{"name": "TZ", "value": "America/Chicago"})},
 		},
 		{
+			name: "an env var the live object carries and the render does not name",
+			live: func(t *testing.T, live map[string]any) {
+				container := driftContainer(t, live, "daemon")
+				container["env"] = append(container["env"].([]any), map[string]any{"name": "BEADS_DOLT_POOL_READ_TIMEOUT", "value": "30s"})
+			},
+			want: []string{driftWantLiveOnlyLine(t, "spec.template.spec.containers[name=daemon].env[name=BEADS_DOLT_POOL_READ_TIMEOUT]", driftHiddenMarker,
+				map[string]any{"name": "BEADS_DOLT_POOL_READ_TIMEOUT", "value": "30s"})},
+		},
+		{
+			// Live order is ZZ_STALE then BEADS: the lines still come out in key order.
+			name: "two env vars the live object carries and the render does not name",
+			live: func(t *testing.T, live map[string]any) {
+				container := driftContainer(t, live, "daemon")
+				container["env"] = append(container["env"].([]any),
+					map[string]any{"name": "ZZ_STALE", "value": "1"},
+					map[string]any{"name": "BEADS_DOLT_POOL_READ_TIMEOUT", "value": "30s"})
+			},
+			want: []string{
+				driftWantLiveOnlyLine(t, "spec.template.spec.containers[name=daemon].env[name=BEADS_DOLT_POOL_READ_TIMEOUT]", driftHiddenMarker,
+					map[string]any{"name": "BEADS_DOLT_POOL_READ_TIMEOUT", "value": "30s"}),
+				driftWantLiveOnlyLine(t, "spec.template.spec.containers[name=daemon].env[name=ZZ_STALE]", driftHiddenMarker,
+					map[string]any{"name": "ZZ_STALE", "value": "1"}),
+			},
+		},
+		{
+			name: "a live-only env var read from a secret",
+			live: func(t *testing.T, live map[string]any) {
+				driftWithSecretEnv(t, live, "om-token")
+			},
+			want: []string{driftWantLiveOnlyLine(t, "spec.template.spec.containers[name=daemon].env[name=OM_TOKEN]", driftHiddenMarker,
+				map[string]any{"name": "OM_TOKEN", "valueFrom": map[string]any{
+					"secretKeyRef": map[string]any{"name": "omtoken", "key": "om-token"},
+				}})},
+		},
+		{
+			// Both sides name DOCKER_TLS_CERTDIR; only the live side names HTTP_PROXY.
+			name: "an init container env var the live object carries and the render does not name",
+			rendered: func(t *testing.T, rendered map[string]any) {
+				driftInitContainer(t, rendered, "registry-proxy")["env"] = []any{
+					map[string]any{"name": "DOCKER_TLS_CERTDIR", "value": "/certs"},
+				}
+			},
+			live: func(t *testing.T, live map[string]any) {
+				driftInitContainer(t, live, "registry-proxy")["env"] = []any{
+					map[string]any{"name": "DOCKER_TLS_CERTDIR", "value": "/certs"},
+					map[string]any{"name": "HTTP_PROXY", "value": "http://10.43.0.9:3128"},
+				}
+			},
+			want: []string{driftWantLiveOnlyLine(t, "spec.template.spec.initContainers[name=registry-proxy].env[name=HTTP_PROXY]", driftHiddenMarker,
+				map[string]any{"name": "HTTP_PROXY", "value": "http://10.43.0.9:3128"})},
+		},
+		{
 			name: "a field the live object lacks",
 			live: func(t *testing.T, live map[string]any) {
 				delete(driftPodSpec(live), "serviceAccountName")
@@ -662,6 +721,16 @@ func TestDeploymentDriftIgnoresImageRolls(t *testing.T) {
 				container := driftContainer(t, live, "daemon")
 				env := container["env"].([]any)
 				container["env"] = []any{env[1], env[0]}
+			},
+		},
+		{
+			// The other keyed lists stay one-way (gt-ddbwj4).
+			name: "a volume mount and a volume only the live object carries",
+			live: func(t *testing.T, live map[string]any) {
+				container := driftContainer(t, live, "daemon")
+				container["volumeMounts"] = append(container["volumeMounts"].([]any), map[string]any{"name": "scratch", "mountPath": "/scratch"})
+				podSpec := driftPodSpec(live)
+				podSpec["volumes"] = append(podSpec["volumes"].([]any), map[string]any{"name": "scratch", "emptyDir": map[string]any{}})
 			},
 		},
 		{
@@ -1044,6 +1113,7 @@ func TestDriftMarkerLineShape(t *testing.T) {
 		{name: "fingerprints under the path marker", line: "a.b: rendered " + fingerprint + ", observed " + fingerprint + driftHiddenMarker, ok: true},
 		{name: "fingerprints under the secret marker", line: "a.b: rendered " + fingerprint + ", observed " + fingerprint + driftSecretMarker, ok: true},
 		{name: "an absent side under a marker", line: "a.b: rendered " + fingerprint + ", observed absent" + driftSecretMarker, ok: true},
+		{name: "an absent render side under a marker", line: "a.b: rendered absent, observed " + fingerprint + driftHiddenMarker, ok: true},
 		{name: "fingerprints with no marker", line: "a.b: rendered " + fingerprint + ", observed " + fingerprint, ok: false},
 		{name: "a fingerprint and an absent side with no marker", line: "a.b: rendered " + fingerprint + ", observed absent", ok: false},
 		{name: "values with no marker", line: `a.b: rendered "8", observed "4"`, ok: true},
