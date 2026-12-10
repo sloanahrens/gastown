@@ -43,7 +43,7 @@ type PlanOptions struct {
 const podMaintenanceReason = "the daemon ran its due maintenance before launching this roll"
 
 // hostMaintenanceReason is the maintenance step's reason for every other
-// target: the daemon's reconciler runs the nightly maintenance, so gt update
+// target: the daemon's reconciler runs the maintenance, so gt update
 // starts no cycle of its own.
 const hostMaintenanceReason = "the daemon's reconciler runs maintenance; gt update starts none"
 
