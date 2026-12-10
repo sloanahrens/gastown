@@ -16,9 +16,10 @@ func entrySkipOnePatrolOn(t *testing.T) *config.DaemonPatrolConfig {
 	return cfg
 }
 
-// A profiled rehearsal start execs the daemon with the bd handshake skipped. A
-// start without the flag execs it as it does today, whatever the patrol config
-// says, and the environment the daemon is exec'd with is the same in every row.
+// A profiled rehearsal start execs the daemon with the bd handshake and the start
+// check's build checkout skipped. A start without the flag execs it as it does
+// today, whatever the patrol config says, and the environment the daemon is
+// exec'd with is the same in every row.
 func TestEntrySkipExecs(t *testing.T) {
 	t.Parallel()
 	start := [][]string{
@@ -36,7 +37,7 @@ func TestEntrySkipExecs(t *testing.T) {
 			name:      "rehearsal profiled",
 			rehearsal: true,
 			patrols:   entryProfiledConfig,
-			exec:      []string{entrypointBin, "daemon", "run", "--skip-bd-handshake"},
+			exec:      []string{entrypointBin, "daemon", "run", "--skip-bd-handshake", "--skip-build-checkout"},
 		},
 		{
 			name:    "flag unset with all patrols off",

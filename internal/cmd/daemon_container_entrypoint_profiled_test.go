@@ -31,7 +31,8 @@ func entryProfiledConfig(t *testing.T) *config.DaemonPatrolConfig {
 // can run: each patrol still on and a supervisor are named, along with
 // "nothing was started" and the profile command. A profiled town starts as it
 // does today, and with the flag unset the settings are never read. A profiled
-// rehearsal starts the daemon with the bd handshake skipped (TestEntrySkipExecs).
+// rehearsal starts the daemon with the bd handshake and build checkout skipped
+// (TestEntrySkipExecs).
 func TestEntryProfiledRefuses(t *testing.T) {
 	t.Parallel()
 	start := [][]string{
@@ -42,7 +43,7 @@ func TestEntryProfiledRefuses(t *testing.T) {
 	skipStart := [][]string{
 		{"git", "config", "--global", "user.name", "daemon"},
 		{"git", "config", "--global", "user.email", "daemon@example.invalid"},
-		{entrypointBin, "daemon", "run", "--" + skipBDHandshakeFlag},
+		{entrypointBin, "daemon", "run", "--" + skipBDHandshakeFlag, "--" + skipBuildCheckoutFlag},
 	}
 	oneOn := func(t *testing.T) *config.DaemonPatrolConfig {
 		cfg := entryProfiledConfig(t)
