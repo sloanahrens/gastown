@@ -476,6 +476,30 @@ func TestCheckPinsNamesEveryDerivedDirectoryInOneRefusal(t *testing.T) {
 	}
 }
 
+// TestCheckPinsAFurtherDerivedDirectoryIsStillRefusedWithAGap: with a gap the
+// closure walk found and a directory only go list derives, the wired cross-check
+// still refuses the further directory by name and does not name the gap the note
+// passed (gt-u4s2im).
+func TestCheckPinsAFurtherDerivedDirectoryIsStillRefusedWithAGap(t *testing.T) {
+	t.Parallel()
+	f := newPinsGit()
+	devopsCounts(f, 50, 1, time.Hour)
+	f.answer[pinsTestDir+" show "+pinsTestMain+":cmd/reporter/main.go"] = "package main\nimport \"gt.local/devops/internal/newthing\"\n"
+	f.answer[pinsTestDir+" ls-tree --name-only "+pinsTestMain+" internal/newthing/"] = "internal/newthing/x.go\n"
+	f.answer[pinsTestDir+" show "+pinsTestMain+":internal/newthing/x.go"] = "package newthing\n"
+	f.answer[gapCountKey("internal/newthing")] = "1\n"
+	goList := func(dir string, _ ...string) ([]byte, error) {
+		return []byte(dir + "/cmd/reporter\n" + dir + "/internal/newthing\n" + dir + "/pkg/zeta\n"), nil
+	}
+
+	_, err := checkPins([]Pin{devopsPin}, func(Pin) (string, error) { return pinsTestDir, nil }, pinsTestPath, f.run, goList)
+
+	want := "pin-drift guard: devops input list lacks pkg/zeta, which go list derives from the build: add it to PinInputPaths"
+	if err == nil || err.Error() != want {
+		t.Fatalf("checkPins = %v, want %q", err, want)
+	}
+}
+
 // failingGoList is a go list that cannot run.
 func failingGoList(string, ...string) ([]byte, error) { return nil, errors.New("go: no module") }
 
