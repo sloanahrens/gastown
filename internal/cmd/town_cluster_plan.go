@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,7 @@ type planRecordFile struct {
 	ResourceVersion string `json:"resourceVersion,omitempty"`
 	Absent          bool   `json:"absent,omitempty"`
 	DryRun          string `json:"dry_run"`
+	Change          string `json:"change"`
 }
 
 // planFlags holds the plan's own flags: policyKubeconfig is phase P's (the
@@ -106,6 +108,7 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 type planDryRunResult struct {
 	Name   string
 	Output string
+	Change planChange
 	Err    error
 }
 
@@ -136,10 +139,37 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s could not run: %w", file.Name, err)
 		case exit != 0:
 			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d", file.Name, exit)
+		default:
+			result.Change, result.Err = planDryRunChange(ctx, kube, byPhase[file.Phase], dir, file.Name, out)
 		}
 		results = append(results, result)
 	}
 	return results, nil
+}
+
+// planDryRunChange names a passing dry run's class from the verbs kubectl printed: a
+// configured object is diffed under the same kubeconfig, since only the diff tells
+// spec from annotation churn; created is spec and unchanged is none. Other output
+// fails the file, so no class is recorded that was not derived (gt-usk4vr).
+func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, error) {
+	words := strings.Fields(out)
+	switch {
+	case slices.Contains(words, "configured"):
+		diff, exit, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", kubeconfig, "diff", "-f", filepath.Join(dir, name))
+		var change planChange
+		if err == nil {
+			change, err = classifyDiff(exit, diff)
+		}
+		if err != nil {
+			return "", fmt.Errorf("gt town cluster plan: the server-side diff of %s failed: %w", name, err)
+		}
+		return change, nil
+	case slices.Contains(words, "created"):
+		return planChangeSpec, nil
+	case slices.Contains(words, "unchanged"):
+		return planChangeNone, nil
+	}
+	return "", fmt.Errorf("gt town cluster plan: the server-side dry run of %s printed no verb the plan knows, so it names no change class", name)
 }
 
 // planRecordedFlags is the render flags a plan replays: the flags the last live
@@ -190,7 +220,7 @@ same way.
 Only --out is written: unlike a replay of the recorded flags, the plan does not
 settle the town's running values file, which a live render writes. Last, the
 plan writes plan.json into --out with the full id, each file's name, phase,
-SHA-256 and server-side dry-run output, and the revision the cluster holds for
+SHA-256, server-side dry-run output and change class, and the revision the cluster holds for
 each Deployment and StatefulSet, a StatefulSet's being its ControllerRevision's
 number; one the cluster does not hold is recorded absent, with no revision. A
 dry run that fails for any file ends the plan non-zero, and no plan.json is
@@ -740,6 +770,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			return fmt.Errorf("gt town cluster plan: cannot write the kept images over %s, so no plan.json was written: %w", kept.Name, err)
 		}
 	}
+	// The change class is not part of the id: each dry run derives it after the id is
+	// fixed, and planID hashes only each file's name and bytes (gt-usk4vr).
 	full, short := planIDFor(cluster, files)
 	// A phase with files but no kubeconfig flag is refused: no identity is left to fall back on.
 	for _, phase := range []string{planPhaseStatic, planPhaseWorkloads} {
@@ -774,6 +806,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		// planDryRuns returns one result per file in files order, so result i is the
 		// dry run of record.Files[i].
 		record.Files[i].DryRun = results[i].Output
+		record.Files[i].Change = string(results[i].Change)
 	}
 	if err := writeJSON(filepath.Join(outDir, planFileName), record); err != nil {
 		return fmt.Errorf("gt town cluster plan: cannot write %s, so the plan is not whole and no id was printed: %w", filepath.Join(outDir, planFileName), err)
@@ -795,9 +828,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	for _, line := range keptImages {
 		fmt.Fprintln(out, line)
 	}
-	// The differences follow the phases, and the short id stays the last line.
+	// The differences follow the phases, then each file whose change is not none, and
+	// the short id stays the last line.
 	for _, line := range differences {
 		fmt.Fprintln(out, line)
+	}
+	for _, rf := range record.Files {
+		if rf.Change != string(planChangeNone) {
+			fmt.Fprintf(out, "%s: %s\n", rf.Name, rf.Change)
+		}
 	}
 	fmt.Fprintln(out, short)
 	return nil
