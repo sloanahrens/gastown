@@ -1824,6 +1824,40 @@ func TestTierSweepFileRed_ClaimedBead(t *testing.T) {
 	}
 }
 
+// A filed red bead carries the unit label beside tier-sweep-red, so a later
+// sweep finds the unit even after the title shaping rewrote it. A unit with an
+// open bead is commented on and files nothing.
+func TestTierSweepFileRedLabelsTheUnit(t *testing.T) {
+	t.Parallel()
+	const rig, name = "gastown", "TestFoo"
+	for _, tc := range []struct {
+		tier    string
+		open    []*beads.Issue
+		labels  []string
+		created int
+	}{
+		{"race", nil, []string{tierSweepRedLabel, tierSweepUnitLabel(rig, "race", name)}, 1},
+		{"integration", nil, []string{tierSweepRedLabel, tierSweepUnitLabel(rig, "integration", name)}, 1},
+		{"race", []*beads.Issue{{ID: "gt-open", Title: tierSweepBeadPrefix(rig, "race") + name}}, nil, 0},
+	} {
+		d, _, bd, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), rig)
+		bd.open = tc.open
+		d.tierSweepRecordBeads(rig, "abc123def456", map[string]tierSweepTierResult{
+			tc.tier: {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{name}},
+		})
+		if len(bd.created) != tc.created {
+			t.Fatalf("tier %s: created = %+v, want %d bead(s)", tc.tier, bd.created, tc.created)
+		}
+		if tc.created == 1 {
+			if got := bd.created[0].Labels; !slices.Equal(got, tc.labels) {
+				t.Errorf("tier %s: labels = %v, want %v", tc.tier, got, tc.labels)
+			}
+		} else if len(bd.comments) != 1 || !strings.HasPrefix(bd.comments[0], "gt-open: still red") {
+			t.Errorf("comments = %v, want one still-red comment on gt-open", bd.comments)
+		}
+	}
+}
+
 // redFilingEscalation runs the red sweep for ./internal/x through bd and
 // returns the escalation it raised, if any, with the daemon's log.
 func redFilingEscalation(t *testing.T, bd tierSweepBeadStore, logPath string) (*notifyfake.Call, *bytes.Buffer) {
