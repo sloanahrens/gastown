@@ -23,8 +23,8 @@ import (
 //     daemon.patrols.patrol_scan.worktree_cleanup.rigs. A list is checked only
 //     when its block is present. An empty list covers what its patrol covers
 //     by default: every rig, or only the default rig for worktree cleanup.
-//   - settings: a rig whose settings/config.json lacks merge_queue.forgejo or
-//     merge_queue.post_land_command.
+//   - settings: a rig whose settings/config.json lacks merge_queue.forgejo, and
+//     merge_queue.post_land_command or merge_queue.post_land_status_context.
 //   - info: a rig missing from another non-empty list of rig names. Often
 //     deliberate, so it never fails the check.
 //
@@ -219,7 +219,7 @@ func settingsProblems(rd rigConfigReader, rig, rigPath string) []string {
 	if mq == nil || mq.Forgejo == nil {
 		out = append(out, fmt.Sprintf("rig %s: settings/config.json lacks merge_queue.forgejo", rig))
 	}
-	if mq == nil || mq.PostLandCommand == "" {
+	if mq == nil || (mq.PostLandCommand == "" && mq.PostLandStatusContext == "") {
 		out = append(out, fmt.Sprintf("rig %s: settings/config.json lacks merge_queue.post_land_command", rig))
 	}
 	return out
