@@ -11,12 +11,11 @@ import (
 
 // A caller that already holds maintenanceGCRunning can dispatch a cycle
 // without releasing it: dispatchMaintenanceGC runs the cycle, not taking the
-// flag, and the dispatched func clears it when the cycle ends. startMaintenanceGC
-// still refuses to dispatch while the flag is held, and leaves the holder's flag
-// alone (gt-i09uqo).
+// flag, and the dispatched func clears it when the cycle ends. The reconciler's
+// start refuses while the flag is held and leaves it alone (gt-i09uqo, gt-d4ku52).
 func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 	t.Parallel()
-	d, _ := gcTestDaemon(t)
+	d, logs := gcTestDaemon(t)
 	withGCFakes(t, d)
 	var dispatched int
 	// Run the dispatched cycle inline so the test observes it finish, and count
@@ -37,13 +36,16 @@ func TestDispatchMaintenanceGCDispatchesWhileCallerHoldsFlag(t *testing.T) {
 	}
 
 	d.maintenanceGCRunning.Store(true)
-	d.startMaintenanceGC([]string{"hq"}, true)
-
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}
+	logs.Reset()
+	if dueCycleStart(t, d) || !strings.Contains(logs.String(), "the maintenance flag is held by another maintenance task — skipping this tick") {
+		t.Fatalf("the start beside a held flag logged %q, want the held-flag refusal", logs.String())
+	}
 	if dispatched != 1 {
-		t.Errorf("startMaintenanceGC dispatched a cycle beside the running one: dispatches = %d, want still 1", dispatched)
+		t.Errorf("a cycle was dispatched beside the running one: dispatches = %d, want still 1", dispatched)
 	}
 	if !d.maintenanceGCRunning.Load() {
-		t.Error("startMaintenanceGC cleared a flag it found already set")
+		t.Error("the start cleared a flag it found already set")
 	}
 }
 

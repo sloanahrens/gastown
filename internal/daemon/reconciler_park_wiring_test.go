@@ -57,17 +57,33 @@ func TestReconcilerParkWiringDeferred(t *testing.T) {
 	}
 }
 
-// TestReconcilerParkWiringWindowCycle: a failed cycle the window starts holds
-// nothing, so nothing is parked for it.
-func TestReconcilerParkWiringWindowCycle(t *testing.T) {
+// TestReconcilerParkWiringBackupNotHeldSoNotParked: a reconciler cycle started
+// for the archive duty alone holds no backup duty: the record its start leaves
+// holds it running, and the failed backup parks that held duty (gt-d4ku52).
+func TestReconcilerParkWiringBackupNotHeldSoNotParked(t *testing.T) {
 	t.Parallel()
-	d, f, _ := parkWiringDaemon(t)
+	d, f, logs, _ := reconcilerStartDaemon(t, nil)
+	f.sizes = map[string]gcMeasure{"hq": {mib, mib}}
 	f.backupErr = map[string]error{"hq": errors.New("the backup failed")}
+	var cycle func()
+	d.maint.dispatch = func(fn func()) { cycle = fn }
 
-	d.startMaintenanceGC([]string{"hq"}, true)
-
-	if got, err := DutyParked(d.config.TownRoot, config.ReconcilerDutyBackup); err != nil || got != nil {
-		t.Errorf("backup parked = %+v, %v; want running", got, err)
+	if started := dueCycleStart(t, d); !started {
+		t.Fatalf("the reconciler started no cycle: %s", logs)
+	}
+	state, err := ReadDutyState(d.config.TownRoot)
+	if err != nil {
+		t.Fatalf("read the record the start left: %v", err)
+	}
+	if len(state.Duties) != 1 || state.Duties[0].Name != config.ReconcilerDutyArchive || state.Duties[0].Parked != nil {
+		t.Errorf("the record the start left = %+v, want the running archive duty alone", state.Duties)
+	}
+	cycle()
+	if len(f.backupCalls) != 1 || f.backupCalls[0] != "hq" {
+		t.Fatalf("backup step ran for %v, want [hq]", f.backupCalls)
+	}
+	if arch, err := DutyParked(d.config.TownRoot, config.ReconcilerDutyArchive); err != nil || arch == nil || arch.Reason != "the backup failed" {
+		t.Errorf("archive = %+v, %v; want parked for %q: the failed cycle parks the duty it held", arch, err, "the backup failed")
 	}
 	if held := d.takeHeldDuties(); len(held) != 0 {
 		t.Errorf("held after the cycle = %v, want empty", held)

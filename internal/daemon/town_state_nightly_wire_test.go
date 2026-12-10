@@ -481,7 +481,7 @@ func TestTownStateNightlyWireFailedRootReadSkipsTheStep(t *testing.T) {
 // which runs straight after it in the maintenance cycle.
 func TestTownStateNightlyWireDoltBackupFailureStillTakesTheNight(t *testing.T) {
 	t.Parallel()
-	d, _ := gcTestDaemon(t)
+	d, logs := gcTestDaemon(t)
 	d.config = &Config{TownRoot: nightlyTestTown(t)}
 	f := withGCFakes(t, d)
 	f.sizes = map[string]gcMeasure{"gt": {mib, 0}}
@@ -491,7 +491,9 @@ func TestTownStateNightlyWireDoltBackupFailureStillTakesTheNight(t *testing.T) {
 		ScheduledMaintenance: &ScheduledMaintenanceConfig{TownStateBackupRoot: nightlyRoot(root)},
 	}}
 
-	d.startMaintenanceGC([]string{"gt"}, true)
+	if started := dueCycleStart(t, d); !started {
+		t.Fatalf("the reconciler started no cycle: %s", logs)
+	}
 
 	if len(f.escalations) != 1 || !strings.Contains(f.escalations[0], "injected: backup") {
 		t.Fatalf("Dolt backup escalations = %v, want the injected failure", f.escalations)
