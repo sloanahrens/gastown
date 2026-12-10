@@ -260,16 +260,16 @@ func TestDirectiveCeilingTracksRenderedSize(t *testing.T) {
 }
 
 // TestDirectiveSizeCommittedPolecatNamesLintRule checks the committed polecat
-// directive tells a seat that an acceptance box saying lint passes is ticked on
-// go vet and the Gate's test commands. Without the rule a seat that may not run
-// make lint stalls on a box it cannot honestly tick.
+// directive tells a seat that a lint, test or gate box is ticked once its code
+// and test are written and that a red gate unticks it. Without the rule a seat
+// that may run nothing stalls on a box it cannot honestly tick.
 func TestDirectiveSizeCommittedPolecatNamesLintRule(t *testing.T) {
 	t.Parallel()
 
 	text := strings.Join(strings.Fields(committedPolecatDirectiveText(t)), " ")
-	for _, want := range []string{"box", "lint passes", "go vet", "Gate"} {
+	for _, want := range []string{"box", "lint, test or gate", "red gate"} {
 		if !strings.Contains(text, want) {
-			t.Errorf("committed polecat directive does not name %q: a seat cannot tick its lint box", want)
+			t.Errorf("committed polecat directive does not name %q: a seat cannot tick its box", want)
 		}
 	}
 }

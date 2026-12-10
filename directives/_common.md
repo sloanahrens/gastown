@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-10 gt-2k4yyy: a lint, test or gate box is ticked once the code and test it names are written; the gate is the proof and a red gate unticks it (docs/guides/writing-a-bead.md, "Boxes when a seat runs nothing"); the go vet clause is gone.
 - 2026-11-30 gt-vg9sl3: dropped the Host Hygiene section; the Host Hygiene rule moved to ~/.claude/docs/bird-handbook.md (How you work); sandbox seats do not need it.
 - 2026-11-20 gt-d0rks4: the lint box is ticked after `go vet` and the Gate's test commands; the `gt done` and red-gate bullets merged into that rule.
 - 2026-11-01 gt-wguxe: a failing test outside the diff is reported with `gt done --finding`; the town files the Found bead and the polecat files nothing.
@@ -22,8 +23,8 @@ Applies to every agent working this rig, whatever formula is running.
 - Run `gt done` last: runs presubmit (`docs/testing.md`), lint included;
   fix what it names, rerun. Never run `make test`, `make lint` or
   `make gate`: the landing runs the full gate; om weighs tests by `.om.json`.
-  Tick a lint passes box once `go vet` and the Gate pass; untick it if the
-  landing's lint fails. Never leave it unticked for a human.
+  Tick a lint, test or gate box once its code and test are written; a red gate
+  unticks it. Never leave a box unticked for a human.
 - A failing test your diff does not touch has a cause. Do not file a bead: run
   `gt done --status DEFERRED --finding "<test name, full output, how you ran it>"`
   and the town files the Found bead. Do not retry it, and do not add retries,
