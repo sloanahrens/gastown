@@ -1485,7 +1485,7 @@ func proxyResourceList(cpu string) map[string]string {
 // command the image does not have; no such daemon subcommand exists, so the
 // manifest names none rather than a command that only logs a failure.
 func daemonContainer(v Values) Container {
-	return Container{
+	c := Container{
 		Name:       Name,
 		Image:      v.Image,
 		Args:       daemonArgs(v),
@@ -1526,6 +1526,21 @@ func daemonContainer(v Values) Container {
 			FailureThreshold:    5,
 		},
 	}
+	if v.Rehearsal {
+		// A rehearsal pod has no Dolt, so gt status --line --ready reads
+		// dolt=unreachable: a non-green serving field no one records, which
+		// holds the pod not Ready for good. A rehearsal can prove its daemon
+		// runs, and gt daemon status exits 0 for a running daemon, 3 for one
+		// that is not (internal/cmd/daemon.go).
+		c.ReadinessProbe = &Probe{
+			Exec:                &ExecAction{Command: []string{"gt", "daemon", "status"}},
+			InitialDelaySeconds: 30,
+			PeriodSeconds:       30,
+			TimeoutSeconds:      10,
+			FailureThreshold:    3,
+		}
+	}
+	return c
 }
 
 // daemonArgs is the container's argument list: the flags the image's entrypoint

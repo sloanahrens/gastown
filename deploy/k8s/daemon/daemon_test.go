@@ -2374,27 +2374,30 @@ func TestDeploymentGolden(t *testing.T) {
 	}
 }
 
-// TestReadinessProbeUsesTheReadyAnswer holds the readiness probe to the ready
-// answer in the standard and the rehearsal render: gt status --line --ready
-// exits 0 for a fresh report with every non-green field recorded or an
-// attention row, so a pod with an accepted non-green state or a person's queue
-// becomes Ready. The timings stay as they were.
-func TestReadinessProbeUsesTheReadyAnswer(t *testing.T) {
+// TestReadinessProbeByRender holds each render's readiness probe: gt status
+// --line --ready exits 0 for a fresh report with every non-green field recorded
+// or an attention row, so a pod with an accepted non-green state or a person's
+// queue becomes Ready. A rehearsal pod has no Dolt, so that answer can never be
+// reached there; it runs gt daemon status, which exits 0 for a running daemon
+// and 3 for one that is not, proving what a rehearsal can. The timings stay as
+// they were.
+func TestReadinessProbeByRender(t *testing.T) {
 	t.Parallel()
 	renders := []struct {
 		name string
 		v    Values
+		want []string
 	}{
-		{"standard", goldenValues(t)},
-		{"rehearsal", rehearsalValues(t)},
+		{"standard", goldenValues(t), []string{"gt", "status", "--line", "--ready"}},
+		{"rehearsal", rehearsalValues(t), []string{"gt", "daemon", "status"}},
 	}
 	for _, r := range renders {
 		c := mustBuild(t, r.v).Deployment.Spec.Template.Spec.Containers[0]
 		if c.ReadinessProbe == nil || c.ReadinessProbe.Exec == nil {
 			t.Fatalf("the %s render's container carries no exec readiness probe", r.name)
 		}
-		if got, want := c.ReadinessProbe.Exec.Command, []string{"gt", "status", "--line", "--ready"}; !slices.Equal(got, want) {
-			t.Errorf("the %s render's readiness probe runs %q, want the ready answer %q", r.name, got, want)
+		if got := c.ReadinessProbe.Exec.Command; !slices.Equal(got, r.want) {
+			t.Errorf("the %s render's readiness probe runs %q, want %q", r.name, got, r.want)
 		}
 		p := c.ReadinessProbe
 		if p.InitialDelaySeconds != 30 || p.PeriodSeconds != 30 || p.TimeoutSeconds != 10 || p.FailureThreshold != 3 {
