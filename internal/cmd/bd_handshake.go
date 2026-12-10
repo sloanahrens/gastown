@@ -331,12 +331,34 @@ func requiresBDHandshake(cmd *cobra.Command) bool {
 }
 
 // gateTownCommand runs gate for a town-running cmd and passes every other
-// command through.
+// command through. A gated cmd that registers skipBDHandshakeFlag and sets it
+// asks the gate to skip the handshake.
 func gateTownCommand(cmd *cobra.Command, gate *townStartGate) error {
 	if !requiresBDHandshake(cmd) {
 		return nil
 	}
+	if commandSkipsHandshake(cmd) {
+		gate.setSkipHandshake(true)
+	}
 	return gate.require()
+}
+
+// commandSkipsHandshake reports whether cmd registers skipBDHandshakeFlag and
+// set it. A command with no such flag, or one that is not a bool, does not
+// skip: the handshake runs and decides.
+func commandSkipsHandshake(cmd *cobra.Command) bool {
+	if cmd.Flags().Lookup(skipBDHandshakeFlag) == nil {
+		return false
+	}
+	set, err := cmd.Flags().GetBool(skipBDHandshakeFlag)
+	return err == nil && set
+}
+
+// setSkipHandshake records that a gated command asked to skip the handshake.
+func (g *townStartGate) setSkipHandshake(skip bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.skipHandshake = skip
 }
 
 // requireHandshake returns the handshake's refusal, if any. A pass is

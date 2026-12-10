@@ -198,6 +198,11 @@ func init() {
 	daemonCmd.AddCommand(daemonStatusCmd)
 	daemonCmd.AddCommand(daemonLogsCmd)
 	daemonCmd.AddCommand(daemonRunCmd)
+	daemonRunCmd.Flags().Bool(skipBDHandshakeFlag, false,
+		"Skip the bd startup handshake in a restore rehearsal pod: the pod renders no bd gateway and its seeded town holds no Dolt data, so the handshake cannot pass there; the gate prints a SKIPPED line when it is set")
+	if err := daemonRunCmd.Flags().MarkHidden(skipBDHandshakeFlag); err != nil {
+		panic(fmt.Sprintf("hide --%s: %v", skipBDHandshakeFlag, err))
+	}
 	daemonCmd.AddCommand(daemonEnableSupervisorCmd)
 	daemonCmd.AddCommand(daemonClearBackoffCmd)
 	daemonCmd.AddCommand(daemonRotateLogsCmd)
