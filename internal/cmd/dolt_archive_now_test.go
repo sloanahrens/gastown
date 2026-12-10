@@ -783,6 +783,14 @@ type archiveNowFakeClock struct{ now time.Time }
 
 func (c archiveNowFakeClock) Now() time.Time { return c.now }
 
+// The retired maintenance request pair, by the names the removed maintenance
+// path used. Spelled here so the test keeps proving archive-now writes nothing
+// under them.
+const (
+	retiredMaintenanceRequestName = "maintenance-request"
+	retiredMaintenanceResultName  = "maintenance-result.json"
+)
+
 // The command drives the real archive request protocol and writes nothing but
 // the archive request: no maintenance request, no gc or backup file
 // (gt-xr2byt).
@@ -832,13 +840,13 @@ func TestDoltArchiveNowWritesOnlyTheArchiveRequest(t *testing.T) {
 		t.Errorf("created %v, want only the archive request %s", files.created, requestPath)
 	}
 	for _, path := range files.created {
-		for _, wrong := range []string{update.RequestFileName, update.ResultFileName, "gc", "backup"} {
+		for _, wrong := range []string{retiredMaintenanceRequestName, retiredMaintenanceResultName, "gc", "backup"} {
 			if strings.Contains(filepath.Base(path), wrong) {
 				t.Errorf("the command wrote %s, which is not the archive request", path)
 			}
 		}
 	}
-	if _, ok := files.entries[filepath.Join(update.Dir(townRoot), update.RequestFileName)]; ok {
+	if _, ok := files.entries[filepath.Join(update.Dir(townRoot), retiredMaintenanceRequestName)]; ok {
 		t.Errorf("a maintenance request was written")
 	}
 	if !strings.Contains(string(files.entries[resultPath]), `"run_id":"run-1"`) {
