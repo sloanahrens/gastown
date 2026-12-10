@@ -533,11 +533,16 @@ func runTownStateSeedIn(env townStateSeedEnv) error {
 		}
 	}
 
-	// The rehearsal places the dispatch hold after the daemon verify, as the live
-	// copy does, so a rehearsal daemon starts held. The state record is written
-	// after the hold and before the settings step, which compares the record as the
-	// host has it.
+	// The rehearsal's daemon-log check anchors on the first start in the claim's
+	// log, so the log the stream copied whole from the host is removed first and
+	// the pod writes its own. Then the dispatch hold is placed after the daemon
+	// verify, as the live copy does, so a rehearsal daemon starts held. The state
+	// record is written after the hold and before the settings step, which compares
+	// the record as the host has it.
 	if env.rehearsal {
+		if err := seedDaemonLogStep(env); err != nil {
+			return err
+		}
 		if err := seedHoldStep(env); err != nil {
 			return err
 		}
@@ -989,6 +994,21 @@ func seedCutoverRecord(env townStateSeedEnv, copied time.Duration) error {
 		return seedFileUnwind(env, cutoverRecordRel, "cut-over record", fmt.Errorf("the claim does not hold the cut-over record (%d problems)", problems))
 	}
 	fmt.Fprintf(env.out, "cut-over record written into claim %s\n", seedClaim)
+	return nil
+}
+
+// seedDaemonLogStep removes the claim's copy of the daemon log. The stream copies
+// the host's log whole, weeks of live history, and a rehearsal's daemon-log check
+// anchors on the first start in it, so the rehearsal's own starts would be judged
+// against the live town's. There is no listing and no verify: rm -f of a file the
+// claim lacks is not an error. The cut-over form keeps the log, which its day-one
+// checks read from the cut-over.
+func seedDaemonLogStep(env townStateSeedEnv) error {
+	rel := townstate.DaemonLogRel
+	if err := townstate.RemoveVolumeFile(env.engine, seedClaim, rel); err != nil {
+		return fmt.Errorf("the claim %s is partial and not to be used: removing the daemon log: %w", seedClaim, err)
+	}
+	fmt.Fprintf(env.out, "daemon log %s removed from claim %s: the rehearsal daemon writes its own\n", rel, seedClaim)
 	return nil
 }
 
