@@ -138,8 +138,8 @@ func TestArchiveRequestRunsArchiveOnlyAndAnswers(t *testing.T) {
 		}
 	}
 	mustNotExist(t, requestFile, "the answered archive request")
-	mustNotExist(t, requestPath(update.Dir(d.config.TownRoot)), "a maintenance request")
-	mustNotExist(t, resultPath(update.Dir(d.config.TownRoot)), "a maintenance result")
+	mustNotExist(t, filepath.Join(update.Dir(d.config.TownRoot), retiredRequestName), "a maintenance request")
+	mustNotExist(t, filepath.Join(update.Dir(d.config.TownRoot), retiredResultName), "a maintenance result")
 }
 
 // A busy town does not hold the archive request: the pass only reads, so it
@@ -379,7 +379,7 @@ func TestArchiveRequestDoesNotTouchTheMaintenanceRequest(t *testing.T) {
 	if _, err := os.Stat(maintenanceFile); err != nil {
 		t.Errorf("the maintenance request was touched: %v", err)
 	}
-	mustNotExist(t, resultPath(update.Dir(d.config.TownRoot)), "a maintenance result")
+	mustNotExist(t, filepath.Join(update.Dir(d.config.TownRoot), retiredResultName), "a maintenance result")
 	if res := readArchiveAnswer(t, d); res.Outcome != "completed" {
 		t.Errorf("archive result = %+v, want completed", res)
 	}
