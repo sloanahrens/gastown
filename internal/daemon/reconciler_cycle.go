@@ -130,8 +130,22 @@ func isGCDuty(duty string) bool {
 // written once and the cycle would copy nothing; it is logged as left and,
 // when nothing else keeps the cycle wanted, it starts nothing (gt-cvmsmd). A
 // backupRoot error leaves the duties unchanged: the cycle's own backup step
-// then fails and parks them.
+// then fails and parks them. A held flag is named once per holder when the
+// patrol is live and a duty is due; the latch forgets it on release (gt-y93ft9).
 func (d *Daemon) reconcilerStartCycle(now time.Time, obs []reconcile.Observation) bool {
+	if !d.maintenanceGCRunning.Load() {
+		d.flagHeldLog.forget("maintenance_flag")
+	} else if !d.reconcilerShadow() {
+		_, rootErr := d.townStateNightlyRoot()
+		if len(reconcilerDueDuties(obs, rootErr)) > 0 {
+			holder, _ := d.maintenanceFlagHolder.Load().(string)
+			if holder == "" {
+				holder = "another maintenance task" // an unnamed take stores no name
+			}
+			d.flagHeldLog.logAs(d.logger.Printf, "maintenance_flag", holder,
+				fmt.Sprintf("scheduled_maintenance: the maintenance flag is held by %s — skipping this tick", holder))
+		}
+	}
 	plan := d.reconcilerCyclePlan(now, obs)
 	duties := plan.Duties
 	backupOnly := plan.BackupOnly
