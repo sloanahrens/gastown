@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/cli"
@@ -122,6 +123,14 @@ func (c *PrimingCheck) checkRigPriming(townRoot string) []primingIssue {
 		return issues
 	}
 
+	// Only a registered rig is primed: claude and claude-beads hold bead stores
+	// for ~/.claude and are in no registry (gt-d2re2l). A missing, empty or
+	// unreadable registry names no rigs, so nothing is skipped.
+	registered, err := registeredRigNames(townRoot)
+	if err != nil {
+		registered = nil
+	}
+
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
@@ -133,6 +142,10 @@ func (c *PrimingCheck) checkRigPriming(townRoot string) []primingIssue {
 		// Skip non-rig directories (deacon/ holds only the dog kennel)
 		if rigName == "mayor" || rigName == "deacon" || rigName == "daemon" ||
 			rigName == "docs" || rigName[0] == '.' {
+			continue
+		}
+
+		if len(registered) > 0 && !slices.Contains(registered, rigName) {
 			continue
 		}
 

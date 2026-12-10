@@ -678,3 +678,50 @@ func TestPrimingCheck_FixRemovesStaleIntermediateFiles(t *testing.T) {
 		t.Errorf("town root CLAUDE.md should NOT have been removed")
 	}
 }
+
+// primingRegistryTown returns a check run over a town whose claude bead store
+// has no PRIME.md, with gastown registered and primed as the two flags say.
+func primingRegistryTown(t *testing.T, register, rigPrime bool) *PrimingCheck {
+	t.Helper()
+	townRoot := t.TempDir()
+	writeTestFileContent(t, filepath.Join(townRoot, "CLAUDE.md"), "# Gas Town\n")
+	writeTestFileContent(t, filepath.Join(townRoot, "claude", ".beads", "metadata.json"), "{}")
+	if rigPrime {
+		writeTestFileContent(t, filepath.Join(townRoot, "gastown", ".beads", "PRIME.md"), "# PRIME\n")
+	}
+	if register {
+		setupRigsJSON(t, townRoot, []string{"gastown"})
+	}
+	check := primingCheck()
+	check.Run(&CheckContext{TownRoot: townRoot})
+	return check
+}
+
+// A directory with a bead store that no registry names is no rig and is not checked.
+func TestPrimingRegistryIgnoresNonRigDir(t *testing.T) {
+	t.Parallel()
+	if slices.ContainsFunc(primingRegistryTown(t, true, true).issues, func(iss primingIssue) bool {
+		return iss.location == "claude"
+	}) {
+		t.Errorf("claude is not a registered rig but was checked")
+	}
+}
+
+// A registered rig without its PRIME.md is still reported.
+func TestPrimingRegistryStillChecksRig(t *testing.T) {
+	t.Parallel()
+	check := primingRegistryTown(t, true, false)
+	if len(check.issues) != 1 || check.issues[0].issueType != "missing_prime_md" || check.issues[0].location != "gastown" {
+		t.Errorf("want one missing_prime_md issue at gastown, got %+v", check.issues)
+	}
+}
+
+// With no registry file, every directory that holds a bead store is checked.
+func TestPrimingRegistryNoRegistryKeepsScan(t *testing.T) {
+	t.Parallel()
+	if !slices.ContainsFunc(primingRegistryTown(t, false, true).issues, func(iss primingIssue) bool {
+		return iss.location == "claude" && iss.issueType == "missing_prime_md"
+	}) {
+		t.Errorf("with no registry, claude should be checked")
+	}
+}
