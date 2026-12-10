@@ -20,8 +20,8 @@ const (
 	// doltBackupJobName is the nightly backup's row: the scheduled_maintenance
 	// patrol takes it once per night, so it has no patrol key of its own.
 	doltBackupJobName = "dolt_backup"
-	// nightlyCadence is the period of the daily windows the update trigger
-	// (internal/daemon/update_due.go) and the maintenance patrol run in.
+	// nightlyCadence is 24 hours, the cadence the daily jobs are due on;
+	// no clock window sets it.
 	nightlyCadence = 24 * time.Hour
 )
 
