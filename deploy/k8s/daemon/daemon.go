@@ -125,6 +125,8 @@ const (
 	// TownOwnerRehearsal is the owner of a rehearsal Deployment, which runs
 	// beside the live container and never owns the town.
 	TownOwnerRehearsal = "rehearsal"
+	// RehearsalFlag is the --rehearsal flag the image's entrypoint registers; daemonArgs appends it last.
+	RehearsalFlag = "--rehearsal"
 	// OMTokenFile and ForgeTokenFile are the deploy/daemon/secrets.yaml entries
 	// whose Secrets the pod mounts at the paths the entrypoint's arguments name
 	// (manifestdata.LiveOMTokenPath and manifestdata.LiveForgeTokenPath).
@@ -1537,6 +1539,9 @@ func daemonArgs(v Values) []string {
 	}
 	if v.ForgeHost != "" {
 		args = append(args, "--forge-host", v.ForgeHost, "--forge-token-file", manifestdata.LiveForgeTokenPath)
+	}
+	if v.Rehearsal {
+		args = append(args, RehearsalFlag)
 	}
 	return args
 }
