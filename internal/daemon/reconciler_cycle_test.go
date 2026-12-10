@@ -19,11 +19,10 @@ import (
 	"github.com/steveyegge/gastown/internal/ring/ringtest"
 )
 
-// TestReconcilerCycleWanted covers which due duties a maintenance cycle may
-// start for: a live patrol names them, while a shadow patrol and a set running
-// flag each answer nothing. A town ESTOP or a Waned Ring names the backup-class
-// duties and no gc, while the boot gate names nothing; the town_state duty is
-// left out when its root cannot be read.
+// TestReconcilerCycleWanted covers which due duties the plan names: a live
+// patrol names them, while a shadow patrol and a set running flag each answer
+// nothing. A town ESTOP or a Waned Ring names the backup-class duties and no gc,
+// the boot gate names nothing, and an unreadable town_state root drops its duty.
 func TestReconcilerCycleWanted(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
@@ -114,8 +113,8 @@ func TestReconcilerCycleWanted(t *testing.T) {
 			if tt.setup != nil {
 				tt.setup(t, d)
 			}
-			if got := d.reconcilerCycleWanted(now, tt.obs); !slices.Equal(got, tt.want) {
-				t.Errorf("reconcilerCycleWanted() = %q, want %q", got, tt.want)
+			if got := d.reconcilerCyclePlan(now, tt.obs).Duties; !slices.Equal(got, tt.want) {
+				t.Errorf("reconcilerCyclePlan().Duties = %q, want %q", got, tt.want)
 			}
 		})
 	}
