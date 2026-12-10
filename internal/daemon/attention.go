@@ -914,6 +914,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// The last run's rollback, read from its state file. The owns predicate
 		// keeps only this kind's items when the state cannot be read (gt-9odoqa).
 		{kind: attention.KindUpdateRolledBack, collect: s.collectUpdateRolledBack, owns: updateRolledBackOwned},
+		// The failed-run item, from the same state file (gt-o4spre).
+		{kind: attention.KindUpdateRunFailed, collect: s.collectUpdateRunFailed, owns: updateRunFailedOwned},
 		// A held bead nobody has released (gt-j669b4.19). The owns predicate
 		// keeps only its own items when a list or show fails.
 		{kind: attention.KindHoldStale, collect: s.collectHoldStale, owns: holdStaleItem},
