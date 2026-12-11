@@ -536,3 +536,57 @@ func TestAcknowledgeItemHistoryFailureKeepsTheAck(t *testing.T) {
 		t.Errorf("acks = %+v, want %s kept despite the history failure", acks.Acks, it.Key)
 	}
 }
+
+// The newest history line for a key decides: hq-1 (needed-human, then noise) is
+// out and hq-2 (noise, then needed-human) is in. An ack with no history line is out.
+func TestWaitingOnHumanNamesTheNewestNeededHumanAck(t *testing.T) {
+	t.Parallel()
+	if got, err := WaitingOnHuman(t.TempDir()); err != nil || len(got) != 0 {
+		t.Fatalf("WaitingOnHuman on a town with no acks or history = %v, %v, want an empty set and no error", got, err)
+	}
+	town := t.TempDir()
+	ack := func(key string, d Disposition) {
+		if err := AcknowledgeItem(town, Item{Key: key, Kind: KindEscalation}, reconcileNow, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ack("esc:hq-1", DispositionNeededHuman)
+	ack("esc:hq-2", DispositionNoise)
+	if err := PruneAcks(town, State{Updated: reconcileNow}); err != nil {
+		t.Fatal(err)
+	}
+	ack("esc:hq-1", DispositionNoise)
+	ack("esc:hq-2", DispositionNeededHuman)
+	ack("esc:hq-3", DispositionFixedByOverseer)
+	if err := Acknowledge(town, "esc:hq-4", reconcileNow); err != nil {
+		t.Fatal(err)
+	}
+	got, err := WaitingOnHuman(town)
+	if err != nil || len(got) != 1 || !got["esc:hq-2"] {
+		t.Fatalf("WaitingOnHuman = %v, %v, want only esc:hq-2", got, err)
+	}
+}
+
+// An unreadable acks.json or history is an error, never an empty set.
+func TestWaitingOnHumanRefusesAnUnreadableAcksOrHistory(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := os.MkdirAll(Dir(town), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(AcksPath(town), []byte("{not json"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WaitingOnHuman(town); err == nil || !strings.Contains(err.Error(), "reading acks") {
+		t.Fatalf("corrupt acks.json: err = %v, want an error containing reading acks", err)
+	}
+	if err := os.Remove(AcksPath(town)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(AcksHistoryPath(town), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WaitingOnHuman(town); err == nil || !strings.Contains(err.Error(), "reading ack history") {
+		t.Fatalf("history as a directory: err = %v, want an error containing reading ack history", err)
+	}
+}
