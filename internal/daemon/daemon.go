@@ -651,6 +651,11 @@ type Daemon struct {
 	// concluded a run, and the settings the patrol refused to schedule
 	// (gt-z6qre.17).
 	diskMaintSchedule diskMaintSchedule
+	// libraryKnownKeyPtr holds the version key the library seed's cache claim
+	// is known to carry; nil until the freshness check sets it, so an unset key
+	// reads apart from a set empty one (gt-6lz6i8). The accessor owns the plain
+	// name because a field and a method cannot share it.
+	libraryKnownKeyPtr atomic.Pointer[string]
 	// diskMaintAlerts is the set of disk alert keys the patrol has open: it
 	// alerts a disk once, and a clear needs a reading that says so.
 	diskMaintAlerts diskMaintAlerts
