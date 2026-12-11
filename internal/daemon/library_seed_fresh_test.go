@@ -46,7 +46,8 @@ func TestLibrarySeedFreshClaims(t *testing.T) {
 // the trim not due and silent; another key or none makes it due and, across
 // repeated checks in the gap, logs once; a failed listing forces nothing and is
 // said once in the gap, whichever module fails; a claim two profiles seed
-// differently is named and skipped without a listing.
+// differently is named and skipped without a listing. A listing the seed already
+// attempted forces nothing; a different attempted key still forces it.
 func TestLibrarySeedFreshCheck(t *testing.T) {
 	t.Parallel()
 	const (
@@ -76,6 +77,7 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 		name     string
 		profiles map[string]agentconfig.SandboxProfile
 		known    *string
+		attempt  *string
 		list     func(context.Context, string, string) ([]string, error)
 		calls    int
 		due      bool
@@ -92,6 +94,7 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 			due:      false,
 		},
 		{
+			// The same listing with no attempted key still forces the trim once.
 			name:     "known key differs",
 			profiles: profiles,
 			known:    &other,
@@ -111,6 +114,17 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 			wantLog:  dueLog,
 			countOf:  cacheTrimClaimName,
 			wantN:    1,
+		},
+		{
+			// The seed already attempted this listing: a failure, a parked claim
+			// or a running Job forces nothing and says nothing.
+			name: "attempted key equals the listing", profiles: profiles, known: &other,
+			attempt: &key, list: one, calls: 1, due: false,
+		},
+		{
+			// A version published after the attempt is a new key and forces once.
+			name: "attempted key differs from the listing", profiles: profiles, known: &other,
+			attempt: &other, list: one, calls: 1, due: true, wantLog: dueLog,
 		},
 		{
 			// Two checks in the gap must say the due claim once while it stays due.
@@ -166,6 +180,9 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 			f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
 			if tc.known != nil {
 				f.d.setLibraryKnownKey(*tc.known)
+			}
+			if tc.attempt != nil {
+				f.d.setLibraryAttemptedKey(*tc.attempt)
 			}
 			for call := 0; call < tc.calls; call++ {
 				f.d.librarySeedFreshCheck(t.Context(), tc.profiles)

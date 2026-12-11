@@ -51,7 +51,9 @@ func librarySeedFreshDue(knownKey string, known bool, wantKey string) bool {
 // publish is seeded within minutes. It logs a due claim once per gap and keeps
 // the trim forced on every check. A listing that fails is logged once per gap
 // for that module and forces nothing; a claim two profiles seed differently is
-// logged once and skipped.
+// logged once and skipped. A listing whose key the seed already attempted forces
+// nothing, so a failure, a parked claim or a running Job is not retried; a newly
+// published version is a new key and is attempted once.
 func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]agentconfig.SandboxProfile) {
 	claims, skipped := librarySeedFreshClaims(profiles)
 	for _, claim := range skipped {
@@ -75,7 +77,13 @@ func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]
 			continue
 		}
 		knownKey, known := d.libraryKnownKey()
-		if !librarySeedFreshDue(knownKey, known, cachevol.VersionsKey(published)) {
+		wantKey := cachevol.VersionsKey(published)
+		if !librarySeedFreshDue(knownKey, known, wantKey) {
+			continue
+		}
+		// The seed already tried this listing, whatever the outcome, so forcing
+		// the trim again would retry a failure, a parked claim or a running Job.
+		if attempted, ok := d.libraryAttemptedKey(); ok && attempted == wantKey {
 			continue
 		}
 		versions := 0
