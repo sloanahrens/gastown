@@ -1,7 +1,6 @@
 package sbx
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -242,11 +241,12 @@ func (c *Chart) applyGuaranteed(marshal func(any) ([]byte, error)) error {
 	if err := patchGateway(node); err != nil {
 		return fmt.Errorf("StatefulSet %s: %w", gatewayStatefulSet, err)
 	}
+	quoteLeadingNewlineScalars(node)
 	patched, err := marshal(node)
 	if err != nil {
 		return fmt.Errorf("re-encoding StatefulSet %s: %w", gatewayStatefulSet, err)
 	}
-	c.Objects[index].Doc = bytes.TrimSpace(patched)
+	c.Objects[index].Doc = trimDocument(patched)
 	return nil
 }
 
@@ -335,11 +335,12 @@ func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, err
 		namespace = ""
 	} else if namespace == "" {
 		setMappingNode(metadata, "namespace", scalarNode(openshellName))
+		quoteLeadingNewlineScalars(node)
 		filled, err := marshal(node)
 		if err != nil {
 			return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s has no metadata.namespace and cannot be re-encoded with namespace %s: %w", kind, name, openshellName, err)
 		}
-		doc, namespace = bytes.TrimSpace(filled), openshellName
+		doc, namespace = trimDocument(filled), openshellName
 	} else if namespace != openshellName {
 		return k8s.StaticObject{}, fmt.Errorf("namespaced %s %s names namespace %q, not the release namespace %q", kind, name, namespace, openshellName)
 	}
@@ -351,6 +352,22 @@ func readChartObject(doc []byte, node *yaml.Node, marshal func(any) ([]byte, err
 		Cluster:    cluster,
 		Doc:        doc,
 	}, nil
+}
+
+// quoteLeadingNewlineScalars sets every block scalar that starts with a newline
+// to the double-quoted style. yaml.Marshal writes such a literal scalar without
+// its leading newline, so any re-encode that patches a document (the gateway
+// StatefulSet, the controller Deployment) or fills its namespace would lose the
+// blank line helm printed after the scalar's marker, as in the OpenShell
+// ConfigMap's gateway.toml (gt-o0ffax). A quoted scalar re-encodes to the same
+// value.
+func quoteLeadingNewlineScalars(node *yaml.Node) {
+	if node.Kind == yaml.ScalarNode && (node.Style == yaml.LiteralStyle || node.Style == yaml.FoldedStyle) && strings.HasPrefix(node.Value, "\n") {
+		node.Style = yaml.DoubleQuotedStyle
+	}
+	for _, child := range node.Content {
+		quoteLeadingNewlineScalars(child)
+	}
 }
 
 // hasHookAnnotation reports whether the document is a helm hook. The annotation

@@ -342,6 +342,144 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 	}
 }
 
+// noNamespaceConfigMap is the OpenShell ConfigMap as helm prints it: no
+// metadata.namespace, and data.gateway.toml a block scalar with a blank line
+// after the marker and a final clip newline (gt-o0ffax).
+const noNamespaceConfigMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openshell-config\ndata:\n  gateway.toml: |\n\n    [openshell]\n    version = 2\n    [openshell.drivers.kubernetes]\n"
+
+// configMapValue returns the rendered ConfigMap document's data.gateway.toml.
+func configMapValue(t *testing.T, doc []byte) string {
+	t.Helper()
+	data, ok := decodeDoc(t, doc)["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("the rendered ConfigMap holds no data mapping")
+	}
+	value, ok := data["gateway.toml"].(string)
+	if !ok {
+		t.Fatalf("the rendered ConfigMap holds no data.gateway.toml string")
+	}
+	return value
+}
+
+// annotationValue returns the document's metadata.annotations key.
+func annotationValue(t *testing.T, doc []byte, key string) string {
+	t.Helper()
+	metadata, ok := decodeDoc(t, doc)["metadata"].(map[string]any)
+	if !ok {
+		t.Fatalf("the document holds no metadata mapping")
+	}
+	annotations, ok := metadata["annotations"].(map[string]any)
+	if !ok {
+		t.Fatalf("metadata holds no annotations mapping")
+	}
+	value, ok := annotations[key].(string)
+	if !ok {
+		t.Fatalf("annotations holds no %s string", key)
+	}
+	return value
+}
+
+// A block scalar decodes to the exact text helm's output decodes to: in the
+// middle and last of helm's documents, with a keep-chomped scalar's blank line,
+// and whether or not the render fills its namespace (gt-o0ffax). A block scalar
+// on the gateway StatefulSet and the controller Deployment survives the
+// re-encode that patches those documents, and the trim drops only the blank
+// lines a value does not own.
+func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
+	t.Parallel()
+	const want = "\n[openshell]\nversion = 2\n[openshell.drivers.kubernetes]\n"
+	named := strings.Replace(noNamespaceConfigMap, "  name: openshell-config\n", "  name: openshell-config\n  namespace: "+openshellName+"\n", 1)
+	edited := strings.Replace(noNamespaceConfigMap, "version = 2", "version = 3", 1)
+	// keep is the ConfigMap with a keep-chomped scalar. chartWith joins with
+	// "\n---\n", so its one appended blank line is the only one when keep is
+	// the output's last document; before a separator the join adds a second.
+	keep := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n"
+	strip := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |-\n", 1)
+	rows := []struct{ name, raw, want string }{
+		{"the middle document", chartWith(noNamespaceConfigMap, gatewayStatefulSetDoc(gatewayPod)), want},
+		{"the last document", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap), want},
+		{"a ConfigMap that names its namespace", chartWith(named, gatewayStatefulSetDoc(gatewayPod)), want},
+		{"an edited TOML", chartWith(edited, gatewayStatefulSetDoc(gatewayPod)), strings.Replace(want, "version = 2", "version = 3", 1)},
+		{"a keep-chomped last document", chartWith(gatewayStatefulSetDoc(gatewayPod), keep), want + "\n"},
+		{"a keep-chomped scalar followed by two blank lines", chartWith(keep, gatewayStatefulSetDoc(gatewayPod)), want + "\n\n"},
+		{"a clip scalar followed by two blank lines at the end", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap+"\n\n"), want},
+		{"a strip scalar at the document's end", chartWith(strip, gatewayStatefulSetDoc(gatewayPod)), strings.TrimSuffix(want, "\n")},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			chart, err := OpenShell(context.Background(), outputRunner(new([]runnerCall), []byte(row.raw), nil), "chart", "values.yaml")
+			if err != nil {
+				t.Fatalf("OpenShell(): %v", err)
+			}
+			object, ok := findStatic(chart.Objects, "ConfigMap", "openshell-config")
+			if !ok {
+				t.Fatalf("Objects = %+v, want the ConfigMap openshell-config", chart.Objects)
+			}
+			if got := configMapValue(t, object.Doc); got != row.want {
+				t.Errorf("data[gateway.toml] = %q, want %q", got, row.want)
+			}
+		})
+	}
+
+	t.Run("the gateway StatefulSet's block scalar survives the sizing re-encode", func(t *testing.T) {
+		t.Parallel()
+		raw := chartWith(statefulSetWithScalarDoc)
+		chart, err := OpenShell(context.Background(), outputRunner(new([]runnerCall), []byte(raw), nil), "chart", "values.yaml")
+		if err != nil {
+			t.Fatalf("OpenShell(): %v", err)
+		}
+		object, ok := findStatic(chart.Objects, "StatefulSet", gatewayStatefulSet)
+		if !ok {
+			t.Fatalf("Objects = %+v, want the gateway StatefulSet", chart.Objects)
+		}
+		if got, wantNote := annotationValue(t, object.Doc, "note"), "\n[openshell]\nversion = 2\n"; got != wantNote {
+			t.Errorf("metadata.annotations.note = %q, want %q", got, wantNote)
+		}
+	})
+
+	t.Run("the controller Deployment's block scalars survive the patch", func(t *testing.T) {
+		t.Parallel()
+		for _, style := range []string{"|", ">"} {
+			raw := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: " + controllerDeployment + "\n  namespace: agent-sandbox-system\n  annotations:\n    note: " + style + "\n\n      [openshell]\n      version = 2\nspec:\n  template:\n    spec:\n      containers:\n        - name: c\n")
+			objects, err := agentSandbox(readerOf(raw), "manifest.yaml", digestOf(raw), yaml.Marshal)
+			if err != nil {
+				t.Fatalf("agentSandbox(%s): %v", style, err)
+			}
+			object, ok := findStatic(objects, "Deployment", controllerDeployment)
+			if !ok {
+				t.Fatalf("objects = %+v, want the controller Deployment", objects)
+			}
+			if got, wantNote := annotationValue(t, object.Doc, "note"), annotationValue(t, raw, "note"); got != wantNote {
+				t.Errorf("%s: metadata.annotations.note = %q, want the input's %q", style, got, wantNote)
+			}
+		}
+	})
+
+	t.Run("trimDocument ends a document in one newline unless a block scalar owns its trailing lines", func(t *testing.T) {
+		t.Parallel()
+		rows := []struct{ name, raw, want string }{
+			{"a blank-only document", " \t\n\n", ""},
+			{"a document that does not decode", "  apiVersion: [  \n\n", "apiVersion: ["},
+			{"a plain mapping with blank lines after it", "a: 1\n\n\n", "a: 1\n"},
+			{"a plain mapping with no final newline", "a: 1", "a: 1\n"},
+			{"a clip scalar at the end", "k: |\n\n  x\n\n", "k: |\n\n  x\n"},
+			{"a keep scalar keeps every trailing blank line", "k: |+\n\n  x\n\n\n", "k: |+\n\n  x\n\n\n"},
+			{"a strip scalar at the end", "k: |-\n\n  x\n\n", "k: |-\n\n  x\n"},
+			{"a keep scalar with no final newline", "k: |+\n  x", "k: |+\n  x"},
+		}
+		for _, row := range rows {
+			if got := string(trimDocument([]byte(row.raw))); got != row.want {
+				t.Errorf("%s: trimDocument(%q) = %q, want %q", row.name, row.raw, got, row.want)
+			}
+		}
+	})
+}
+
+// statefulSetWithScalarDoc is the gateway StatefulSet carrying a literal scalar
+// that starts with a newline, so the sizing re-encode has a value to keep.
+const statefulSetWithScalarDoc = "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: openshell\n  namespace: openshell\n  annotations:\n    note: |\n\n      [openshell]\n      version = 2\nspec:\n  serviceName: openshell\n  template:\n    spec:\n      containers:\n        - name: openshell\n"
+
 // A chart output with a comment-only document renders: helm and kubectl read it
 // as no object (gt-eaqof1).
 func TestSplitDocumentsCommentOnlyChartRenders(t *testing.T) {

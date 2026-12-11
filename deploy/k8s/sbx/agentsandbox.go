@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -119,11 +120,12 @@ func agentSandboxObjects(raw []byte, marshal func(any) ([]byte, error)) ([]k8s.S
 	if err := patchController(nodes[index]); err != nil {
 		return nil, err
 	}
+	quoteLeadingNewlineScalars(nodes[index])
 	patched, err := marshal(nodes[index])
 	if err != nil {
 		return nil, fmt.Errorf("re-encoding Deployment %s: %w", controllerDeployment, err)
 	}
-	objects[index].Doc = bytes.TrimSpace(patched)
+	objects[index].Doc = trimDocument(patched)
 	return objects, nil
 }
 
@@ -257,6 +259,38 @@ func setGuaranteedResources(container *yaml.Node) {
 	setMappingNode(container, "resources", resources)
 }
 
+// trimDocument returns doc without its leading blank lines, with its trailing
+// blank lines kept only where a block scalar at its end owns them as value bytes,
+// and it decodes to the same value as doc (gt-o0ffax). It ends in one newline
+// unless that value owns more or none; blank space only returns nil, and a
+// document that does not decode is trimmed at both ends.
+func trimDocument(doc []byte) []byte {
+	body := bytes.TrimLeft(doc, " \t\r\n")
+	trimmed := bytes.TrimRight(body, " \t\r\n")
+	if len(trimmed) == 0 {
+		return nil
+	}
+	want, err := decodeValue(body)
+	if err != nil {
+		return trimmed
+	}
+	withNewline := append(bytes.Clone(trimmed), '\n')
+	for _, candidate := range [][]byte{withNewline, trimmed} {
+		if got, err := decodeValue(candidate); err == nil && reflect.DeepEqual(got, want) {
+			return candidate
+		}
+	}
+	return body
+}
+
+// decodeValue decodes the one YAML document in doc to its plain value, so two
+// texts can be compared by what they decode to.
+func decodeValue(doc []byte) (any, error) {
+	var value any
+	err := yaml.Unmarshal(doc, &value)
+	return value, err
+}
+
 // splitDocuments splits one manifest file into its documents on separator lines
 // and drops the documents that hold only blank space or only comments: helm and
 // kubectl read a comment-only document as no object. A comment in or above a
@@ -266,7 +300,7 @@ func splitDocuments(raw []byte) [][]byte {
 	var cur []byte
 	var hasObject bool
 	flush := func() {
-		if doc := bytes.TrimSpace(cur); len(doc) > 0 && hasObject {
+		if doc := trimDocument(cur); len(doc) > 0 && hasObject {
 			docs = append(docs, doc)
 		}
 		cur, hasObject = nil, false
