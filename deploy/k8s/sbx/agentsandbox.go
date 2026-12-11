@@ -48,8 +48,10 @@ var agentSandboxObjectScopes = map[string]bool{
 	"Namespace":                true,
 	"CustomResourceDefinition": true,
 	"ClusterRole":              true,
+	"ClusterRoleBinding":       true,
 	"ServiceAccount":           false,
 	"Deployment":               false,
+	"Service":                  false,
 }
 
 // AgentSandbox returns the pinned release's objects, read through read from
