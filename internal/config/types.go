@@ -1921,8 +1921,17 @@ type SandboxProfile struct {
 // SandboxCacheLibraries is the set of Go modules a kubernetes profile's cache
 // claim holds: the proxy they come from and the module paths under gt.local/.
 type SandboxCacheLibraries struct {
-	Proxy   string   `json:"proxy"`   // an http or https URL with no user or password
-	Modules []string `json:"modules"` // module paths under gt.local/; at least one
+	Proxy     string   `json:"proxy"`                // an http or https URL with no user or password
+	ListProxy string   `json:"list_proxy,omitempty"` // optional; the daemon lists against it, Proxy when empty
+	Modules   []string `json:"modules"`              // module paths under gt.local/; at least one
+}
+
+// ListingProxy is the address the daemon lists published versions against.
+func (l SandboxCacheLibraries) ListingProxy() string {
+	if l.ListProxy == "" {
+		return l.Proxy
+	}
+	return l.ListProxy
 }
 
 // SandboxToleration is one Kubernetes toleration a sandbox pod carries.
@@ -2004,7 +2013,8 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 // KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not
 // (gt-jofne). The kubernetes scheduling fields are refused on a docker profile
 // and checked for the pod and resources the gateway accepts. CacheLibraries
-// needs a claim, gt.local/ modules and a credential-free http or https proxy.
+// needs a claim, gt.local/ modules and a credential-free http or https proxy,
+// and a list_proxy with the same rules when one is set.
 func (p SandboxProfile) Validate(name string) error {
 	if p.Image == "" {
 		return fmt.Errorf("sandboxes.%s.image: required", name)
@@ -2098,12 +2108,17 @@ func (p SandboxProfile) validateCacheLibraries(name string) error {
 			return fmt.Errorf("sandboxes.%s.cache_libraries.modules[%d] %q: want a module path under %s", name, i, m, cacheLibrariesModulePrefix)
 		}
 	}
-	u, err := url.Parse(libs.Proxy)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-		return fmt.Errorf("sandboxes.%s.cache_libraries.proxy: want an http or https URL", name)
-	}
-	if u.User != nil {
-		return fmt.Errorf("sandboxes.%s.cache_libraries.proxy: want a URL with no user or password; move the credential out of the profile", name)
+	for _, a := range []struct{ key, raw string }{{"proxy", libs.Proxy}, {"list_proxy", libs.ListProxy}} {
+		if a.key == "list_proxy" && a.raw == "" {
+			continue // an empty list_proxy lists against proxy
+		}
+		u, err := url.Parse(a.raw)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return fmt.Errorf("sandboxes.%s.cache_libraries.%s: want an http or https URL", name, a.key)
+		}
+		if u.User != nil {
+			return fmt.Errorf("sandboxes.%s.cache_libraries.%s: want a URL with no user or password; move the credential out of the profile", name, a.key)
+		}
 	}
 	return nil
 }
