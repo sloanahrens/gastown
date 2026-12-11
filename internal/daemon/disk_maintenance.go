@@ -29,6 +29,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -44,6 +45,7 @@ import (
 	"github.com/steveyegge/gastown/internal/diskmaint/disks"
 	"github.com/steveyegge/gastown/internal/diskmaint/registry"
 	"github.com/steveyegge/gastown/internal/jobledger"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 	"github.com/steveyegge/gastown/internal/polecatimage"
 )
 
@@ -124,6 +126,10 @@ const (
 	// "another pass holds the turn" line under, at the still-unreadable line's
 	// once-an-hour rate. It is not an alert key, so no alert shares its state.
 	diskMaintAlertOnlyFallbackKey = "alert_only:fallback"
+
+	// diskMaintLibraryVersionsTimeout bounds one version listing the library seed
+	// freshness check asks a registry for, so a slow proxy cannot hold a pass.
+	diskMaintLibraryVersionsTimeout = 30 * time.Second
 )
 
 // diskMaintSeams are the patrol's outside reads and side effects, replaceable
@@ -181,6 +187,10 @@ type diskMaintSeams struct {
 	// runningTasks reads the Actions tasks running in the repositories the
 	// landing_infra patrol watches; nil is d.ciEngineRunningTasks (gt-unko5a).
 	runningTasks func(ctx context.Context) (map[int64]bool, error)
+	// libraryVersions lists the versions a proxy publishes for a module, for the
+	// library seed freshness check; nil is cachevol.ListVersions over an http
+	// client with a 30-second timeout (gt-6lz6i8).
+	libraryVersions func(ctx context.Context, proxy, module string) ([]string, error)
 }
 
 // jobRunAppender appends one maintenance job run to the ledger. It is an
@@ -245,6 +255,12 @@ func (d *Daemon) diskMaintenanceSeams() diskMaintSeams {
 	}
 	if s.runningTasks == nil {
 		s.runningTasks = d.ciEngineRunningTasks
+	}
+	if s.libraryVersions == nil {
+		client := &http.Client{Timeout: diskMaintLibraryVersionsTimeout}
+		s.libraryVersions = func(ctx context.Context, proxy, module string) ([]string, error) {
+			return cachevol.ListVersions(ctx, client, proxy, module)
+		}
 	}
 	return s
 }
