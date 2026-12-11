@@ -317,3 +317,33 @@ func TestAgentSandboxRefusesTwoControllers(t *testing.T) {
 		t.Fatalf("agentSandbox(two controllers) = %v, want a refusal naming the count", err)
 	}
 }
+
+func TestSplitDocumentsCommentOnly(t *testing.T) {
+	t.Parallel()
+	const sourceComment = "# Source: helm-chart/templates/backend-tls-policy.yaml\n# SPDX-FileCopyrightText: NVIDIA\n# SPDX-License-Identifier: Apache-2.0\n"
+	const one, two = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: two\n"
+	rows := []struct {
+		name, raw string
+		docs      int
+		want      string
+	}{
+		{"a comment-only document between two objects", one + "---\n" + sourceComment + "---\n" + two, 2, ""},
+		{"a comment-only document first and last", sourceComment + "---\n" + one + "---\n" + sourceComment, 1, strings.TrimSpace(one)},
+		{"a whitespace-only document", one + "---\n \t\n---\n" + two, 2, ""},
+		{"a comment inside a real object", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value", 1, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value"},
+		{"a comment above the first key", sourceComment + one, 1, strings.TrimSpace(sourceComment + one)},
+		{"comments only", sourceComment, 0, ""},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			docs := splitDocuments([]byte(row.raw))
+			if len(docs) != row.docs {
+				t.Fatalf("splitDocuments() = %d documents %q, want %d", len(docs), docs, row.docs)
+			}
+			if row.want != "" && string(docs[0]) != row.want {
+				t.Errorf("document = %q, want it kept byte for byte as %q", docs[0], row.want)
+			}
+		})
+	}
+}

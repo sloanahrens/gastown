@@ -258,20 +258,26 @@ func setGuaranteedResources(container *yaml.Node) {
 }
 
 // splitDocuments splits one manifest file into its documents on separator lines
-// and drops the documents that hold only blank space.
+// and drops the documents that hold only blank space or only comments: helm and
+// kubectl read a comment-only document as no object. A comment in or above a
+// real object stays with it byte for byte (gt-eaqof1).
 func splitDocuments(raw []byte) [][]byte {
 	var docs [][]byte
 	var cur []byte
+	var hasObject bool
 	flush := func() {
-		if doc := bytes.TrimSpace(cur); len(doc) > 0 {
+		if doc := bytes.TrimSpace(cur); len(doc) > 0 && hasObject {
 			docs = append(docs, doc)
 		}
-		cur = nil
+		cur, hasObject = nil, false
 	}
 	for _, line := range strings.SplitAfter(string(raw), "\n") {
 		if strings.TrimRight(line, " \t\r\n") == "---" {
 			flush()
 			continue
+		}
+		if trimmed := strings.TrimSpace(line); trimmed != "" && !strings.HasPrefix(trimmed, "#") {
+			hasObject = true
 		}
 		cur = append(cur, line...)
 	}
