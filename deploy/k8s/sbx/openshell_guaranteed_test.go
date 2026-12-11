@@ -168,8 +168,8 @@ func TestOpenShellGuaranteed(t *testing.T) {
 			kind string
 			want string
 		}{
-			{"second", "Service", serviceNamed("second")},
-			{"first", "Service", serviceNamed("first")},
+			{"second", "Service", serviceNamed("second") + "\n"},
+			{"first", "Service", serviceNamed("first") + "\n"},
 			{"absent", "Service", ""},
 		}
 		for _, row := range rows {

@@ -257,6 +257,17 @@ func setGuaranteedResources(container *yaml.Node) {
 	setMappingNode(container, "resources", resources)
 }
 
+// trimDocument returns doc without the blank lines before and after it, ending
+// in exactly one newline: a document that ends in a block scalar keeps the final
+// newline that is part of the scalar's value (gt-o0ffax).
+func trimDocument(doc []byte) []byte {
+	trimmed := bytes.TrimSpace(doc)
+	if len(trimmed) == 0 {
+		return nil
+	}
+	return append(trimmed, '\n')
+}
+
 // splitDocuments splits one manifest file into its documents on separator lines
 // and drops the documents that hold only blank space or only comments: helm and
 // kubectl read a comment-only document as no object. A comment in or above a
@@ -266,7 +277,7 @@ func splitDocuments(raw []byte) [][]byte {
 	var cur []byte
 	var hasObject bool
 	flush := func() {
-		if doc := bytes.TrimSpace(cur); len(doc) > 0 && hasObject {
+		if doc := trimDocument(cur); len(doc) > 0 && hasObject {
 			docs = append(docs, doc)
 		}
 		cur, hasObject = nil, false

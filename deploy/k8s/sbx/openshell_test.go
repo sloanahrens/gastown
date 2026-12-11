@@ -342,6 +342,45 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 	}
 }
 
+// noNamespaceConfigMap is the OpenShell ConfigMap as helm prints it: no
+// metadata.namespace, and data.gateway.toml a block scalar with a blank line
+// after the marker and a final clip newline (gt-o0ffax).
+const noNamespaceConfigMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openshell-config\ndata:\n  gateway.toml: |\n\n    [openshell]\n    version = 2\n    [openshell.drivers.kubernetes]\n"
+
+// A ConfigMap's block scalar decodes to the exact text helm's output decodes to,
+// in the middle and last of helm's documents and whether or not the render fills
+// its namespace; an edited TOML still decodes to a different value (gt-o0ffax).
+func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
+	t.Parallel()
+	const want = "\n[openshell]\nversion = 2\n[openshell.drivers.kubernetes]\n"
+	named := strings.Replace(noNamespaceConfigMap, "  name: openshell-config\n", "  name: openshell-config\n  namespace: "+openshellName+"\n", 1)
+	edited := strings.Replace(noNamespaceConfigMap, "version = 2", "version = 3", 1)
+	rows := []struct{ name, raw, want string }{
+		{"the middle document", chartWith(noNamespaceConfigMap, gatewayStatefulSetDoc(gatewayPod)), want},
+		{"the last document", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap), want},
+		{"a ConfigMap that names its namespace", chartWith(named, gatewayStatefulSetDoc(gatewayPod)), want},
+		{"an edited TOML", chartWith(edited, gatewayStatefulSetDoc(gatewayPod)), strings.Replace(want, "version = 2", "version = 3", 1)},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			var calls []runnerCall
+			chart, err := OpenShell(context.Background(), outputRunner(&calls, []byte(row.raw), nil), "chart", "values.yaml")
+			if err != nil {
+				t.Fatalf("OpenShell(): %v", err)
+			}
+			object, ok := findStatic(chart.Objects, "ConfigMap", "openshell-config")
+			if !ok {
+				t.Fatalf("Objects = %+v, want the ConfigMap openshell-config", chart.Objects)
+			}
+			data, _ := decodeDoc(t, object.Doc)["data"].(map[string]any)
+			if got, _ := data["gateway.toml"].(string); got != row.want {
+				t.Errorf("data[gateway.toml] = %q, want %q", got, row.want)
+			}
+		})
+	}
+}
+
 // A chart output with a comment-only document renders: helm and kubectl read it
 // as no object (gt-eaqof1).
 func TestSplitDocumentsCommentOnlyChartRenders(t *testing.T) {

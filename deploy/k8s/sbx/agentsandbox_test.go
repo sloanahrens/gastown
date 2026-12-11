@@ -328,10 +328,10 @@ func TestSplitDocumentsCommentOnly(t *testing.T) {
 		want      string
 	}{
 		{"a comment-only document between two objects", one + "---\n" + sourceComment + "---\n" + two, 2, ""},
-		{"a comment-only document first and last", sourceComment + "---\n" + one + "---\n" + sourceComment, 1, strings.TrimSpace(one)},
+		{"a comment-only document first and last", sourceComment + "---\n" + one + "---\n" + sourceComment, 1, one},
 		{"a whitespace-only document", one + "---\n \t\n---\n" + two, 2, ""},
-		{"a comment inside a real object", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value", 1, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value"},
-		{"a comment above the first key", sourceComment + one, 1, strings.TrimSpace(sourceComment + one)},
+		{"a comment inside a real object", "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value", 1, "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: one\n# comment\ndata:\n  key: value\n"},
+		{"a comment above the first key", sourceComment + one, 1, sourceComment + one},
 		{"comments only", sourceComment, 0, ""},
 	}
 	for _, row := range rows {
