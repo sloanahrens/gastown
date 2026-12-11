@@ -156,22 +156,13 @@ func countOpenEscalations(c beads.Client, townRoot string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	acks, err := attention.ReadAcks(townRoot)
+	waiting, err := attention.WaitingOnHuman(townRoot)
 	if err != nil {
-		return 0, fmt.Errorf("reading acks: %w", err)
-	}
-	history, err := attention.ReadAcksHistory(townRoot)
-	if err != nil {
-		return 0, fmt.Errorf("reading ack history: %w", err)
-	}
-	newest := map[string]attention.Disposition{} // oldest first: the last line for a key wins
-	for _, rec := range history {
-		newest[rec.Key] = rec.Disposition
+		return 0, err
 	}
 	n := 0
 	for _, issue := range issues {
-		key := "esc:" + issue.ID
-		if !attention.AckedKey(acks, key) || newest[key] != attention.DispositionNeededHuman {
+		if !waiting["esc:"+issue.ID] {
 			n++
 		}
 	}
