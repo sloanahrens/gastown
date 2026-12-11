@@ -747,11 +747,17 @@ const librarySeedFreshEvery = 2 * time.Minute
 
 // runLibrarySeedFreshTick lists the versions the cache claims' modules publish
 // once per librarySeedFreshEvery, so librarySeedFreshCheck makes the cache trim
-// due for a listing the claim lacks. A failed profile read records the attempt.
+// due for a listing the claim lacks. The patrol is judged before the profiles
+// are read, so an inactive patrol reads nothing; a town with no seeded claim
+// dispatches nothing and records no run. A profile read or mode the tick cannot
+// use records the attempt and logs once per cadence.
 func (d *Daemon) runLibrarySeedFreshTick() {
 	s := d.diskMaintenanceSeams()
 	now := s.now()
 	if last := d.diskMaintSchedule.lastRunAt(librarySeedFreshName); !last.IsZero() && now.Sub(last) < librarySeedFreshEvery {
+		return
+	}
+	if !d.isPatrolActive("disk_maintenance") {
 		return
 	}
 	profiles, err := d.sandboxProfiles()
@@ -760,15 +766,18 @@ func (d *Daemon) runLibrarySeedFreshTick() {
 		d.cacheTrimLogf("disk_maintenance: the sandbox profiles could not be read: %v; library seed freshness not checked", err)
 		return
 	}
-	active := d.isPatrolActive("disk_maintenance")
 	mode, err := diskMaintenanceMode(d.patrol())
 	if err != nil {
-		d.cacheTrimLogf("disk_maintenance: %v; library seed freshness not checked", err)
+		// The pass's refusal names the value; this line leaves it out, so the mode is logged once.
+		d.diskMaintSchedule.record(librarySeedFreshName, now)
+		d.cacheTrimLogf("disk_maintenance: library seed freshness not checked: patrols.disk_maintenance.mode is not one the patrol can act on")
 		return
 	}
-	claims, _ := librarySeedFreshClaims(profiles)
-	// A blocked, inactive, or dry-run town, a trim pass in flight, or no claim the check can ask about lists nothing.
-	if librarySeedBlocked(profiles, active, mode) != "" || !active || mode != agentconfig.DiskMaintenanceModeApply || d.diskMaintTrimRunning.Load() || len(claims) == 0 {
+	// A block (dry run, or any mode but apply, for a profile that asks for a seed) or a trim pass in flight lists nothing.
+	if librarySeedBlocked(profiles, true, mode) != "" || d.diskMaintTrimRunning.Load() {
+		return
+	}
+	if claims, _ := librarySeedFreshClaims(profiles); len(claims) == 0 {
 		return
 	}
 	d.diskMaintSchedule.record(librarySeedFreshName, now)
