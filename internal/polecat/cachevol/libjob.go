@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -16,7 +17,14 @@ const (
 	LibraryModulePrefix = "gt.local/"
 	// LibraryJobDeadlineSeconds caps the fill: a stalled proxy fails the Job, not the claim.
 	LibraryJobDeadlineSeconds = 900
+	// LibraryVersionsAnnotation is the Job metadata annotation holding the key of the version listing
+	// the Job was applied for, so the daemon can tell from the cluster alone whether a completed Job
+	// is current.
+	LibraryVersionsAnnotation = "gt.dev/library-versions"
 )
+
+// libraryVersionsKeyRE is the form of a version-listing key: a lowercase hex digest.
+var libraryVersionsKeyRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // LibraryJobInput is what the library Job is built from: the Go module proxy URL and the gt.local/ modules.
 type LibraryJobInput struct {
@@ -25,6 +33,9 @@ type LibraryJobInput struct {
 	Tolerations                       []Toleration
 	Proxy                             string
 	Modules                           []string
+	// VersionsKey is the key of the version listing this fill was applied for; empty adds no
+	// annotation.
+	VersionsKey string
 }
 
 // BuildLibraryJob returns the Job that fills the claim with every published version of the modules, or
@@ -52,6 +63,9 @@ func BuildLibraryJob(in LibraryJobInput) (*SeedJob, error) {
 	if err := checkLibraryModules(in.Modules); err != nil {
 		return nil, err
 	}
+	if in.VersionsKey != "" && !libraryVersionsKeyRE.MatchString(in.VersionsKey) {
+		return nil, fmt.Errorf("the library Job versions key %q: want 64 lowercase hex digits", in.VersionsKey)
+	}
 	args := []string{"--root", SeedCacheRoot, "--proxy", in.Proxy}
 	for _, m := range in.Modules {
 		args = append(args, "--module", m)
@@ -65,10 +79,14 @@ func BuildLibraryJob(in LibraryJobInput) (*SeedJob, error) {
 		VolumeMounts:    []VolumeMount{{Name: "cache", MountPath: SeedCacheRoot}},
 	}
 	claim := &PersistentVolumeClaimRef{ClaimName: in.ClaimName}
+	meta := ObjectMeta{Name: name, Namespace: in.Namespace, Labels: libraryLabels()}
+	if in.VersionsKey != "" {
+		meta.Annotations = map[string]string{LibraryVersionsAnnotation: in.VersionsKey}
+	}
 	return &SeedJob{
 		APIVersion: "batch/v1",
 		Kind:       "Job",
-		Metadata:   ObjectMeta{Name: name, Namespace: in.Namespace, Labels: libraryLabels()},
+		Metadata:   meta,
 		Spec: JobSpec{
 			// A failed fill reports itself in the log; a retry would fetch the same modules again.
 			BackoffLimit:          int32Ptr(0),
