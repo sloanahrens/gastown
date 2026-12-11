@@ -135,6 +135,30 @@ func ReadAcksHistory(townRoot string) ([]AckRecord, error) {
 	return out, nil
 }
 
+// WaitingOnHuman returns the keys acked in acks.json whose newest acks-history
+// line says needed-human. A missing history is no lines, not an error.
+func WaitingOnHuman(townRoot string) (map[string]bool, error) {
+	acks, err := ReadAcks(townRoot)
+	if err != nil {
+		return nil, fmt.Errorf("reading acks: %w", err)
+	}
+	history, err := ReadAcksHistory(townRoot)
+	if err != nil {
+		return nil, fmt.Errorf("reading ack history: %w", err)
+	}
+	newest := map[string]Disposition{} // oldest first: the last line for a key wins
+	for _, rec := range history {
+		newest[rec.Key] = rec.Disposition
+	}
+	waiting := map[string]bool{}
+	for _, a := range acks.Acks {
+		if newest[a.Key] == DispositionNeededHuman {
+			waiting[a.Key] = true
+		}
+	}
+	return waiting, nil
+}
+
 func readAcksHistoryFile(path string) ([]AckRecord, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
