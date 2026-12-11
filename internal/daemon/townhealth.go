@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -554,13 +555,25 @@ func (s *healthSources) actionableOf(rig string, opts beads.ListOptions) ([]*bea
 //
 // The read is pinned to the town database, where notify.Raise files every
 // escalation.
+//
+// An escalation acked needed-human waits on a person, so the overseer beat
+// already leaves it alone (gt-okd3d1) and this field must agree: it is still
+// listed by `gt escalate list`, the attention queue and the dashboard, but its
+// age does not age the town's health (gt-6ycqqe).
 func (s *healthSources) OldestEscalation(ctx context.Context) (time.Time, bool, error) {
 	issues, err := listOpenEscalations(ctx, s.d.escalationBeads())
 	if err != nil {
 		return time.Time{}, false, err
 	}
+	waiting, err := attention.WaitingOnHuman(s.d.config.TownRoot)
+	if err != nil {
+		return time.Time{}, false, err
+	}
 	var oldest time.Time
 	for _, is := range issues {
+		if waiting["esc:"+is.ID] {
+			continue
+		}
 		t, err := time.Parse(time.RFC3339, is.CreatedAt)
 		if err != nil {
 			return time.Time{}, false, fmt.Errorf("escalation %s: created_at %q: %w", is.ID, is.CreatedAt, err)

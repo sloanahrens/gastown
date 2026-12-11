@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
@@ -1277,6 +1278,62 @@ func TestWriteTownHealth_EscalationReadsTheSetEscalateListShows(t *testing.T) {
 	if read.opts.Ephemeral || !read.opts.IncludeInfra {
 		t.Errorf("escalation read used Ephemeral=%v IncludeInfra=%v, want the both-plane read `gt escalate list` runs",
 			read.opts.Ephemeral, read.opts.IncludeInfra)
+	}
+}
+
+// TestWriteTownHealth_EscalationSkipsAnEscalationWaitingOnAHuman pins the
+// escalation field to the overseer beat: an escalation acked needed-human
+// waits on a person, so its age does not age the town, while any other ack,
+// or none, still does; an unreadable ack history reads UNKNOWN (gt-6ycqqe).
+func TestWriteTownHealth_EscalationSkipsAnEscalationWaitingOnAHuman(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	esc := func(id string, age time.Duration) *beads.Issue {
+		return &beads.Issue{ID: id, Status: "open", Labels: []string{"gt:escalation"}, CreatedAt: now.Add(-age).Format(time.RFC3339)}
+	}
+	only := func(id string, d attention.Disposition) map[string]attention.Disposition {
+		return map[string]attention.Disposition{id: d}
+	}
+	for _, tc := range []struct {
+		name    string
+		issues  []*beads.Issue
+		acks    map[string]attention.Disposition
+		dir     bool
+		value   string
+		verdict townhealth.Verdict
+	}{
+		{"acked needed-human reads none open", []*beads.Issue{esc("hq-5h", 5*time.Hour)}, only("hq-5h", attention.DispositionNeededHuman), false, "none open", townhealth.Green},
+		{"acked noise still ages", []*beads.Issue{esc("hq-5h", 5*time.Hour)}, only("hq-5h", attention.DispositionNoise), false, "oldest 5h", townhealth.Red},
+		{"acked fixed-by-overseer still ages", []*beads.Issue{esc("hq-5h", 5*time.Hour)}, only("hq-5h", attention.DispositionFixedByOverseer), false, "oldest 5h", townhealth.Red},
+		{"unacked still ages", []*beads.Issue{esc("hq-5h", 5*time.Hour)}, nil, false, "oldest 5h", townhealth.Red},
+		{"needed-human beside an unacked escalation", []*beads.Issue{esc("hq-5h", 5*time.Hour), esc("hq-2h", 2*time.Hour)}, only("hq-5h", attention.DispositionNeededHuman), false, "oldest 2h", townhealth.Degraded},
+		{"unreadable ack history reads UNKNOWN", []*beads.Issue{esc("hq-5h", 5*time.Hour)}, nil, true, "?", townhealth.VerdictUnknown},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, bd := healthTown(t, now)
+			bd.wispsByLabel["gt:escalation"] = nil // only the escalations this case names
+			bd.issuesByLabel["gt:escalation"] = tc.issues
+			if tc.dir {
+				if err := os.MkdirAll(attention.AcksHistoryPath(d.config.TownRoot), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for id, disp := range tc.acks {
+				it := attention.Item{Key: "esc:" + id, Kind: attention.KindEscalation}
+				if err := attention.AcknowledgeItem(d.config.TownRoot, it, now, disp); err != nil {
+					t.Fatalf("acking %s: %v", id, err)
+				}
+			}
+			d.writeTownHealth()
+			r, err := townhealth.Read(d.config.TownRoot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := healthField(t, r, "escalation"); got.Value != tc.value || got.Verdict != tc.verdict {
+				t.Errorf("escalation = %s %q, want %s %q", got.Verdict, got.Value, tc.verdict, tc.value)
+			}
+		})
 	}
 }
 
