@@ -10,8 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
-// TestLibrarySeedFreshTick pins the cadence gate and each gate that must list
-// nothing and force nothing (gt-lhbcfa).
+// TestLibrarySeedFreshTick pins the cadence gate, each nothing-to-list gate, and the two read failures that log one line.
 func TestLibrarySeedFreshTick(t *testing.T) {
 	t.Parallel()
 	seeded := librarySeedProfiles("http://forgejo:3000/go", "gt.local/devops")
@@ -24,19 +23,22 @@ func TestLibrarySeedFreshTick(t *testing.T) {
 		trim     bool   // diskMaintTrimRunning
 		readErr  bool   // the town settings do not parse
 		at       []time.Duration
-		want     []int // listings each tick adds
+		want     []int  // listings each tick adds
+		wantLog  string // a line the tick must log
 	}{
-		{"a second tick inside the cadence lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, true, false, false, []time.Duration{0, time.Minute}, []int{1, 0}},
-		{"a tick at the cadence lists once", seeded, agentconfig.DiskMaintenanceModeApply, true, false, false, []time.Duration{0, 2 * time.Minute}, []int{1, 1}},
-		{"dry run lists nothing", nil, "", true, false, false, []time.Duration{0}, []int{0}},
-		{"an inactive patrol lists nothing", nil, agentconfig.DiskMaintenanceModeApply, false, false, false, []time.Duration{0}, []int{0}},
-		{"a block named by librarySeedBlocked lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, false, false, false, []time.Duration{0}, []int{0}},
-		{"an unreadable profile read lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, true, false, true, []time.Duration{0}, []int{0}},
-		{"a trim pass in flight lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, true, true, false, []time.Duration{0}, []int{0}},
+		{"inside the cadence lists nothing, at the cadence lists once", seeded, agentconfig.DiskMaintenanceModeApply, true, false, false, []time.Duration{0, time.Minute, 2 * time.Minute}, []int{1, 0, 1}, ""},
+		{"a town with no seeded claim lists nothing", nil, agentconfig.DiskMaintenanceModeApply, true, false, false, []time.Duration{0}, []int{0}, ""},
+		{"dry run lists nothing", nil, "", true, false, false, []time.Duration{0}, []int{0}, ""},
+		{"an inactive patrol lists nothing", nil, agentconfig.DiskMaintenanceModeApply, false, false, false, []time.Duration{0}, []int{0}, ""},
+		{"a block named by librarySeedBlocked lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, false, false, false, []time.Duration{0}, []int{0}, ""},
+		{"a trim pass in flight lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, true, true, false, []time.Duration{0}, []int{0}, ""},
+		{"an unreadable profile read lists nothing", seeded, agentconfig.DiskMaintenanceModeApply, true, false, true, []time.Duration{0}, []int{0}, "library seed freshness not checked"},
+		{"an invalid mode lists nothing", seeded, "bogus", true, false, false, []time.Duration{0}, []int{0}, "library seed freshness not checked"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := newCacheTrimFixture(t, tc.mode, nil)
+			f.d.diskMaint.dispatch = func(fn func()) { fn() } // the listing is counted before the tick returns
 			f.d.patrolConfig.Patrols.DiskMaintenance.Enabled = tc.active
 			f.d.diskMaintTrimRunning.Store(tc.trim)
 			f.d.diskMaintenanceRun.record(diskMaintNow)
@@ -57,9 +59,8 @@ func TestLibrarySeedFreshTick(t *testing.T) {
 				}
 			}
 			forced, ran := f.d.diskMaintSchedule.cacheTrimDue(diskMaintNow.Add(time.Minute), time.Hour), len(f.cli.recorded())
-			logged := !tc.readErr || strings.Contains(f.log.String(), "library seed freshness not checked")
-			if forced || ran != 0 || !logged {
-				t.Errorf("forced the trim: %v; ran %d kubectl call(s); the read error was logged: %v", forced, ran, logged)
+			if forced || ran != 0 || (tc.wantLog != "" && !strings.Contains(f.log.String(), tc.wantLog)) {
+				t.Errorf("forced the trim: %v; ran %d kubectl call(s); log %q", forced, ran, f.log.String())
 			}
 		})
 	}
