@@ -656,6 +656,10 @@ type Daemon struct {
 	// reads apart from a set empty one (gt-6lz6i8). The accessor owns the plain
 	// name because a field and a method cannot share it.
 	libraryKnownKeyPtr atomic.Pointer[string]
+	// libraryAttemptedKeyPtr holds the version key the library seed last
+	// attempted, whatever the attempt's outcome; nil until the seed runs, so an
+	// unset key reads apart from a set empty one (gt-rft1ax).
+	libraryAttemptedKeyPtr atomic.Pointer[string]
 	// diskMaintAlerts is the set of disk alert keys the patrol has open: it
 	// alerts a disk once, and a clear needs a reading that says so.
 	diskMaintAlerts diskMaintAlerts
