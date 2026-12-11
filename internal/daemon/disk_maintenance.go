@@ -265,6 +265,21 @@ func (d *Daemon) diskMaintenanceSeams() diskMaintSeams {
 	return s
 }
 
+// setLibraryKnownKey stores a copy of the version key the library seed's cache
+// claim is known to carry; an empty key still counts as set (gt-6lz6i8).
+func (d *Daemon) setLibraryKnownKey(key string) {
+	d.libraryKnownKeyPtr.Store(&key)
+}
+
+// libraryKnownKey reports that key and whether it has been set; false until
+// setLibraryKnownKey runs, so an unset key never reads as a set empty one (gt-6lz6i8).
+func (d *Daemon) libraryKnownKey() (string, bool) {
+	if p := d.libraryKnownKeyPtr.Load(); p != nil {
+		return *p, true
+	}
+	return "", false
+}
+
 // sandboxProfiles reads the town's sandbox profiles: a failed read returns its
 // error, and a town that declares none is nil profiles and no error.
 func (d *Daemon) sandboxProfiles() (map[string]agentconfig.SandboxProfile, error) {
