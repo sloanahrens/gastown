@@ -53,6 +53,7 @@ func newLibrarySeedFixture(t *testing.T, overrides map[string]cliReply) *cacheTr
 // annotation is the listing's key, which is current and does nothing; a failed
 // one applies nothing and returns the parking error with its last log line; and a
 // profile, listing, state-read, build, delete and apply error each name the claim.
+// Each row also pins its decision line, or that a failed delete or apply logs none.
 func TestLibrarySeedClaim(t *testing.T) {
 	t.Parallel()
 	complete := `{"status":{"conditions":[{"type":"Complete","status":"True"}]}}`
@@ -71,26 +72,27 @@ func TestLibrarySeedClaim(t *testing.T) {
 		wantErr, parked bool
 		has             string
 		wantLog         string
+		notLog          string
 		wantKey         string
 		wantAppliedKey  string
 	}{
-		{"absent", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "gastown-polecat:dev", 1, 0, false, false, "", "applied", key, key},
-		{"complete", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}}, "gastown-polecat:dev", 1, 1, false, false, "", "re-applied", key, key},
-		{"complete, current", nil, map[string]cliReply{librarySeedStateVerb: {stdout: annotated(key)}}, "gastown-polecat:dev", 0, 0, false, false, "", "current", key, ""},
-		{"complete, another key", nil, map[string]cliReply{librarySeedStateVerb: {stdout: annotated(strings.Repeat("ab", 32))}}, "gastown-polecat:dev", 1, 1, false, false, "", "re-applied", key, key},
-		{"active", nil, map[string]cliReply{librarySeedStateVerb: {stdout: `{"status":{"active":1}}`}}, "gastown-polecat:dev", 0, 0, false, false, "", "still running", "", ""},
-		{"failed", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}, librarySeedLogVerb: {stdout: "seed-libs: the proxy refused\n"}}, "gastown-polecat:dev", 0, 0, true, true, "seed-libs: the proxy refused", "", "", ""},
-		{"failed without a log line", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}}, "gastown-polecat:dev", 0, 0, true, true, "its logs hold no line", "", "", ""},
+		{"absent", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "gastown-polecat:dev", 1, 0, false, false, "", "the library seed of " + cacheTrimClaimName + ": modules gt.local/devops, 1 version(s): applied the library Job", "", key, key},
+		{"complete", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}}, "gastown-polecat:dev", 1, 1, false, false, "", "version(s): re-applied the library Job", "", key, key},
+		{"complete, current", nil, map[string]cliReply{librarySeedStateVerb: {stdout: annotated(key)}}, "gastown-polecat:dev", 0, 0, false, false, "", "version(s): the library Job is current", "", key, ""},
+		{"complete, another key", nil, map[string]cliReply{librarySeedStateVerb: {stdout: annotated(strings.Repeat("ab", 32))}}, "gastown-polecat:dev", 1, 1, false, false, "", "version(s): re-applied the library Job", "", key, key},
+		{"active", nil, map[string]cliReply{librarySeedStateVerb: {stdout: `{"status":{"active":1}}`}}, "gastown-polecat:dev", 0, 0, false, false, "", "version(s): the library Job is still running", "", "", ""},
+		{"failed", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}, librarySeedLogVerb: {stdout: "seed-libs: the proxy refused\n"}}, "gastown-polecat:dev", 0, 0, true, true, "seed-libs: the proxy refused", "version(s): the library Job is failed, so the claim stays parked", "", "", ""},
+		{"failed without a log line", nil, map[string]cliReply{librarySeedStateVerb: {stdout: failed}}, "gastown-polecat:dev", 0, 0, true, true, "its logs hold no line", "version(s): the library Job is failed", "", "", ""},
 		{"the profiles cannot be read", func(f *cacheTrimFixture) {
 			f.d.diskMaint.sandboxes = func() (map[string]agentconfig.SandboxProfile, error) {
 				return nil, errors.New("the settings cannot be read")
 			}
-		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", ""},
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", ""},
 		{"no profile seeds the claim", func(f *cacheTrimFixture) {
 			f.setProfiles(map[string]agentconfig.SandboxProfile{
 				"polecat-default": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName},
 			})
-		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", ""},
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", ""},
 		{"two profiles seed different libraries", func(f *cacheTrimFixture) {
 			f.setProfiles(map[string]agentconfig.SandboxProfile{
 				"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName,
@@ -98,7 +100,7 @@ func TestLibrarySeedClaim(t *testing.T) {
 				"b": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName,
 					CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://b/go", Modules: []string{"gt.local/b"}}},
 			})
-		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", ""},
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", ""},
 		{"a listing fails for one module", func(f *cacheTrimFixture) {
 			f.setProfiles(librarySeedProfiles("http://forgejo:3000/go", "gt.local/a", "gt.local/devops"))
 			f.d.diskMaint.libraryVersions = func(_ context.Context, _, module string) ([]string, error) {
@@ -107,11 +109,11 @@ func TestLibrarySeedClaim(t *testing.T) {
 				}
 				return []string{"v1.0.0"}, nil
 			}
-		}, nil, "gastown-polecat:dev", 0, 0, true, false, "gt.local/devops", "", "", ""},
-		{"the state read fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 0, true, false, "", "", "", ""},
-		{"the build refuses", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "", 0, 0, true, false, "", "", "", ""},
-		{"the delete fails", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}, librarySeedDeleteVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 1, true, false, "", "", "", ""},
-		{"the apply fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}, cacheTrimApplyVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 1, 0, true, false, "", "", "", ""},
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, "gt.local/devops", "", "", "", ""},
+		{"the state read fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", ""},
+		{"the build refuses", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "", 0, 0, true, false, "", "", "version(s):", "", ""},
+		{"the delete fails", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}, librarySeedDeleteVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 1, true, false, "", "", "version(s):", "", ""},
+		{"the apply fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}, cacheTrimApplyVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 1, 0, true, false, "", "", "version(s):", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -140,6 +142,9 @@ func TestLibrarySeedClaim(t *testing.T) {
 			}
 			if tc.wantLog != "" && !strings.Contains(f.log.String(), tc.wantLog) {
 				t.Errorf("the log %q does not say %q", f.log.String(), tc.wantLog)
+			}
+			if tc.notLog != "" && strings.Contains(f.log.String(), tc.notLog) {
+				t.Errorf("the log %q says %q, but the work it names did not finish", f.log.String(), tc.notLog)
 			}
 			if got, ok := f.d.libraryKnownKey(); tc.wantKey != "" && (!ok || got != tc.wantKey) {
 				t.Errorf("the known key = (%q, %v); want (%q, true)", got, ok, tc.wantKey)
