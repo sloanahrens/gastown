@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,6 +103,12 @@ func TestLibrarySeedClaim(t *testing.T) {
 					CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://b/go", Modules: []string{"gt.local/b"}}},
 			})
 		}, nil, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", "", false},
+		{"two profiles differ on the list address", func(f *cacheTrimFixture) {
+			f.setProfiles(map[string]agentconfig.SandboxProfile{
+				"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://same/go", ListProxy: "http://a-list/go", Modules: []string{"gt.local/a"}}},
+				"b": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://same/go", ListProxy: "http://b-list/go", Modules: []string{"gt.local/a"}}},
+			})
+		}, nil, "gastown-polecat:dev", 0, 0, true, false, "different libraries", "", "", "", "", false},
 		{"a listing fails for one module", func(f *cacheTrimFixture) {
 			f.setProfiles(librarySeedProfiles("http://forgejo:3000/go", "gt.local/a", "gt.local/devops"))
 			f.d.diskMaint.libraryVersions = func(_ context.Context, _, module string) ([]string, error) {
@@ -174,5 +181,22 @@ func TestLibraryAttemptedKey(t *testing.T) {
 	d.setLibraryAttemptedKey("k")
 	if key, ok := d.libraryAttemptedKey(); !ok || key != "k" {
 		t.Fatalf("after setLibraryAttemptedKey(\"k\") libraryAttemptedKey() = (%q, %v), want (\"k\", true)", key, ok)
+	}
+}
+
+// TestLibrarySeedJobKeepsProxy pins that the Job pulls from the proxy, not the list address (gt-f3mh9m).
+func TestLibrarySeedJobKeepsProxy(t *testing.T) {
+	t.Parallel()
+	const proxy, listProxy = "http://in-cluster.invalid/go", "http://reachable.example/go"
+	f := newLibrarySeedFixture(t, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}})
+	profiles := librarySeedProfiles(proxy, "gt.local/devops")
+	profiles["polecat-default"].CacheLibraries.ListProxy = listProxy
+	f.setProfiles(profiles)
+	if err := f.d.librarySeedClaim(context.Background(), "/kubeconfig", cacheTrimClaim{ClaimName: cacheTrimClaimName}, "gastown-polecat:dev", cacheTrimNamespace); err != nil {
+		t.Fatalf("librarySeedClaim = %v, want none", err)
+	}
+	args := f.appliedTrimJob(t).Spec.Template.Spec.Containers[0].Args
+	if !slices.Contains(args, proxy) || slices.Contains(args, listProxy) {
+		t.Fatalf("the applied Job's args = %q, want the proxy %q and not the list address %q", args, proxy, listProxy)
 	}
 }

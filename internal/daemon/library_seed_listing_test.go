@@ -35,6 +35,21 @@ func TestLibrarySeedPublished(t *testing.T) {
 		}
 	})
 
+	t.Run("lists against the list address and names its host on failure", func(t *testing.T) {
+		t.Parallel()
+		listLibs := &agentconfig.SandboxCacheLibraries{Proxy: "http://in-cluster.invalid/go", ListProxy: "http://reachable.example/go", Modules: []string{"gt.local/a"}}
+		d := &Daemon{diskMaint: diskMaintSeams{libraryVersions: func(_ context.Context, proxy, _ string) ([]string, error) {
+			if proxy != listLibs.ListingProxy() {
+				t.Fatalf("libraryVersions got proxy %q, want the list address %q", proxy, listLibs.ListingProxy())
+			}
+			return nil, errors.New("no such host")
+		}}}
+		got, key, err := d.librarySeedPublished(t.Context(), listLibs)
+		if err == nil || got != nil || key != "" || !strings.Contains(err.Error(), "reachable.example") || strings.Contains(err.Error(), "in-cluster.invalid") {
+			t.Fatalf("librarySeedPublished = (%v, %q, %v), want no listing and an error naming reachable.example alone", got, key, err)
+		}
+	})
+
 	t.Run("first failure names module and proxy host", func(t *testing.T) {
 		t.Parallel()
 		d := &Daemon{diskMaint: diskMaintSeams{libraryVersions: func(_ context.Context, _, module string) ([]string, error) {
