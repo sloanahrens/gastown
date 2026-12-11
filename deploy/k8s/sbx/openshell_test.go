@@ -347,10 +347,44 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 // after the marker and a final clip newline (gt-o0ffax).
 const noNamespaceConfigMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openshell-config\ndata:\n  gateway.toml: |\n\n    [openshell]\n    version = 2\n    [openshell.drivers.kubernetes]\n"
 
-// A ConfigMap's block scalar decodes to the exact text helm's output decodes to,
-// in the middle and last of helm's documents, with a keep-chomped scalar's blank
-// lines, and whether or not the render fills its namespace; an edited TOML still
-// decodes to a different value (gt-o0ffax).
+// configMapValue returns the rendered ConfigMap document's data.gateway.toml.
+func configMapValue(t *testing.T, doc []byte) string {
+	t.Helper()
+	data, ok := decodeDoc(t, doc)["data"].(map[string]any)
+	if !ok {
+		t.Fatalf("the rendered ConfigMap holds no data mapping")
+	}
+	value, ok := data["gateway.toml"].(string)
+	if !ok {
+		t.Fatalf("the rendered ConfigMap holds no data.gateway.toml string")
+	}
+	return value
+}
+
+// annotationValue returns the document's metadata.annotations key.
+func annotationValue(t *testing.T, doc []byte, key string) string {
+	t.Helper()
+	metadata, ok := decodeDoc(t, doc)["metadata"].(map[string]any)
+	if !ok {
+		t.Fatalf("the document holds no metadata mapping")
+	}
+	annotations, ok := metadata["annotations"].(map[string]any)
+	if !ok {
+		t.Fatalf("metadata holds no annotations mapping")
+	}
+	value, ok := annotations[key].(string)
+	if !ok {
+		t.Fatalf("annotations holds no %s string", key)
+	}
+	return value
+}
+
+// A block scalar decodes to the exact text helm's output decodes to: in the
+// middle and last of helm's documents, with a keep-chomped scalar's blank line,
+// and whether or not the render fills its namespace (gt-o0ffax). A block scalar
+// on the gateway StatefulSet and the controller Deployment survives the
+// re-encode that patches those documents, and the trim drops only the blank
+// lines a value does not own.
 func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 	t.Parallel()
 	const want = "\n[openshell]\nversion = 2\n[openshell.drivers.kubernetes]\n"
@@ -367,8 +401,7 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			var calls []runnerCall
-			chart, err := OpenShell(context.Background(), outputRunner(&calls, []byte(row.raw), nil), "chart", "values.yaml")
+			chart, err := OpenShell(context.Background(), outputRunner(new([]runnerCall), []byte(row.raw), nil), "chart", "values.yaml")
 			if err != nil {
 				t.Fatalf("OpenShell(): %v", err)
 			}
@@ -376,13 +409,71 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 			if !ok {
 				t.Fatalf("Objects = %+v, want the ConfigMap openshell-config", chart.Objects)
 			}
-			data, _ := decodeDoc(t, object.Doc)["data"].(map[string]any)
-			if got, _ := data["gateway.toml"].(string); got != row.want {
+			if got := configMapValue(t, object.Doc); got != row.want {
 				t.Errorf("data[gateway.toml] = %q, want %q", got, row.want)
 			}
 		})
 	}
+
+	t.Run("the gateway StatefulSet's block scalar survives the sizing re-encode", func(t *testing.T) {
+		t.Parallel()
+		raw := chartWith(statefulSetWithScalarDoc)
+		chart, err := OpenShell(context.Background(), outputRunner(new([]runnerCall), []byte(raw), nil), "chart", "values.yaml")
+		if err != nil {
+			t.Fatalf("OpenShell(): %v", err)
+		}
+		object, ok := findStatic(chart.Objects, "StatefulSet", gatewayStatefulSet)
+		if !ok {
+			t.Fatalf("Objects = %+v, want the gateway StatefulSet", chart.Objects)
+		}
+		if got, wantNote := annotationValue(t, object.Doc, "note"), "\n[openshell]\nversion = 2\n"; got != wantNote {
+			t.Errorf("metadata.annotations.note = %q, want %q", got, wantNote)
+		}
+	})
+
+	t.Run("the controller Deployment's block scalar survives the patch", func(t *testing.T) {
+		t.Parallel()
+		raw := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: " + controllerDeployment + "\n  namespace: agent-sandbox-system\n  annotations:\n    note: |\n\n      [openshell]\n      version = 2\nspec:\n  template:\n    spec:\n      containers:\n        - name: c\n")
+		objects, err := agentSandbox(readerOf(raw), "manifest.yaml", digestOf(raw), yaml.Marshal)
+		if err != nil {
+			t.Fatalf("agentSandbox(): %v", err)
+		}
+		object, ok := findStatic(objects, "Deployment", controllerDeployment)
+		if !ok {
+			t.Fatalf("objects = %+v, want the controller Deployment", objects)
+		}
+		if got, wantNote := annotationValue(t, object.Doc, "note"), "\n[openshell]\nversion = 2\n"; got != wantNote {
+			t.Errorf("metadata.annotations.note = %q, want %q", got, wantNote)
+		}
+	})
+
+	t.Run("trimDocument drops only the blank lines a value does not own", func(t *testing.T) {
+		t.Parallel()
+		rows := []struct {
+			name, raw string
+			docs      []string
+		}{
+			{"a blank-only document is dropped", " \t\n\n", nil},
+			{"a document that does not decode keeps the old trim", "  apiVersion: [  \n", []string{"apiVersion: ["}},
+			{"a keep scalar keeps every trailing blank line", "data:\n  k: |+\n\n    x\n\n", []string{"data:\n  k: |+\n\n    x\n\n"}},
+		}
+		for _, row := range rows {
+			docs := splitDocuments([]byte(row.raw))
+			if len(docs) != len(row.docs) {
+				t.Fatalf("%s: splitDocuments(%q) = %d documents %q, want %d", row.name, row.raw, len(docs), docs, len(row.docs))
+			}
+			for i := range row.docs {
+				if string(docs[i]) != row.docs[i] {
+					t.Errorf("%s: document %d = %q, want %q", row.name, i, docs[i], row.docs[i])
+				}
+			}
+		}
+	})
 }
+
+// statefulSetWithScalarDoc is the gateway StatefulSet carrying a literal scalar
+// that starts with a newline, so the sizing re-encode has a value to keep.
+const statefulSetWithScalarDoc = "apiVersion: apps/v1\nkind: StatefulSet\nmetadata:\n  name: openshell\n  namespace: openshell\n  annotations:\n    note: |\n\n      [openshell]\n      version = 2\nspec:\n  serviceName: openshell\n  template:\n    spec:\n      containers:\n        - name: openshell\n"
 
 // A chart output with a comment-only document renders: helm and kubectl read it
 // as no object (gt-eaqof1).

@@ -120,6 +120,7 @@ func agentSandboxObjects(raw []byte, marshal func(any) ([]byte, error)) ([]k8s.S
 	if err := patchController(nodes[index]); err != nil {
 		return nil, err
 	}
+	quoteLeadingNewlineScalars(nodes[index])
 	patched, err := marshal(nodes[index])
 	if err != nil {
 		return nil, fmt.Errorf("re-encoding Deployment %s: %w", controllerDeployment, err)
@@ -258,12 +259,14 @@ func setGuaranteedResources(container *yaml.Node) {
 	setMappingNode(container, "resources", resources)
 }
 
-// trimDocument returns doc without the blank lines before and after it. The
-// trimmed text is kept only when it decodes to the value doc does: a document
-// that ends in a block scalar keeps the newlines that are part of that value,
-// the one final newline of a clip scalar and every blank line of a keep scalar
-// (gt-o0ffax). A document that does not decode keeps its leading and trailing
-// blank lines trimmed as before.
+// trimDocument returns doc without the blank lines before and after it, except
+// the newlines a block scalar at the document's end owns as value bytes: a clip
+// scalar (`|`) keeps exactly one final newline, a keep scalar (`|+`) keeps every
+// trailing blank line, and a strip scalar (`|-`) keeps none (gt-o0ffax). The
+// result is the shortest of the trimmed text and the trimmed text plus one
+// newline that decodes to doc's value; when neither does, only the leading
+// blank lines are dropped and the trailing value bytes stay. A document of blank
+// space only returns nil, and one that does not decode keeps the old trim.
 func trimDocument(doc []byte) []byte {
 	body := bytes.TrimLeft(doc, " \t\r\n")
 	trimmed := bytes.TrimRight(body, " \t\r\n")
