@@ -16,10 +16,11 @@ import (
 // reads the claim's library Job and the key it was applied for, and asks
 // librarySeedFreshStep what to do. Only a Job the listing is not current for is
 // built from BuildLibraryJob and applied, deleting a completed one first so the
-// fill runs again; it records the listing's key as the known key and logs one line
-// with its decision, after the work the decision names is done. A failed Job
-// returns errLibrarySeedParked with its last log line and applies nothing. Every
-// error names the claim.
+// fill runs again; it records the listing's key as attempted as soon as the
+// listing is built, whatever the outcome, and as the known key only when the Job
+// is applied or found current, and logs one line with its decision, after the
+// work the decision names is done. A failed Job returns errLibrarySeedParked
+// with its last log line and applies nothing. Every error names the claim.
 func (d *Daemon) librarySeedClaim(ctx context.Context, kubeconfig string, claim cacheTrimClaim, image, namespace string) error {
 	if err := d.librarySeedClaimJob(ctx, kubeconfig, claim, image, namespace); err != nil {
 		return fmt.Errorf("library seed for the claim %s: %w", claim.ClaimName, err)
@@ -38,6 +39,7 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 	if err != nil {
 		return err
 	}
+	d.setLibraryAttemptedKey(key)
 	versions := 0
 	for _, listed := range published {
 		versions += len(listed)

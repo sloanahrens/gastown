@@ -280,6 +280,22 @@ func (d *Daemon) libraryKnownKey() (string, bool) {
 	return "", false
 }
 
+// setLibraryAttemptedKey stores a copy of the version key the library seed last
+// attempted, whatever the outcome; an empty key still counts as set (gt-rft1ax).
+func (d *Daemon) setLibraryAttemptedKey(key string) {
+	d.libraryAttemptedKeyPtr.Store(&key)
+}
+
+// libraryAttemptedKey reports the key the seed last attempted and whether it has
+// been set; false until setLibraryAttemptedKey runs, so an unset key never reads
+// as a set empty one (gt-rft1ax).
+func (d *Daemon) libraryAttemptedKey() (string, bool) {
+	if p := d.libraryAttemptedKeyPtr.Load(); p != nil {
+		return *p, true
+	}
+	return "", false
+}
+
 // sandboxProfiles reads the town's sandbox profiles: a failed read returns its
 // error, and a town that declares none is nil profiles and no error.
 func (d *Daemon) sandboxProfiles() (map[string]agentconfig.SandboxProfile, error) {
