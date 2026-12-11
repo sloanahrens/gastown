@@ -390,8 +390,10 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 	const want = "\n[openshell]\nversion = 2\n[openshell.drivers.kubernetes]\n"
 	named := strings.Replace(noNamespaceConfigMap, "  name: openshell-config\n", "  name: openshell-config\n  namespace: "+openshellName+"\n", 1)
 	edited := strings.Replace(noNamespaceConfigMap, "version = 2", "version = 3", 1)
+	// keep is the ConfigMap with a keep-chomped scalar. chartWith joins with
+	// "\n---\n", so its one appended blank line is the only one when keep is
+	// the output's last document; before a separator the join adds a second.
 	keep := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n"
-	keepTwo := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n\n"
 	strip := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |-\n", 1)
 	rows := []struct{ name, raw, want string }{
 		{"the middle document", chartWith(noNamespaceConfigMap, gatewayStatefulSetDoc(gatewayPod)), want},
@@ -399,7 +401,7 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 		{"a ConfigMap that names its namespace", chartWith(named, gatewayStatefulSetDoc(gatewayPod)), want},
 		{"an edited TOML", chartWith(edited, gatewayStatefulSetDoc(gatewayPod)), strings.Replace(want, "version = 2", "version = 3", 1)},
 		{"a keep-chomped last document", chartWith(gatewayStatefulSetDoc(gatewayPod), keep), want + "\n"},
-		{"a keep-chomped scalar followed by two blank lines", chartWith(keepTwo, gatewayStatefulSetDoc(gatewayPod)), want + "\n\n"},
+		{"a keep-chomped scalar followed by two blank lines", chartWith(keep, gatewayStatefulSetDoc(gatewayPod)), want + "\n\n"},
 		{"a clip scalar followed by two blank lines at the end", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap+"\n\n"), want},
 		{"a strip scalar at the document's end", chartWith(strip, gatewayStatefulSetDoc(gatewayPod)), strings.TrimSuffix(want, "\n")},
 	}
