@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -123,7 +124,7 @@ func agentSandboxObjects(raw []byte, marshal func(any) ([]byte, error)) ([]k8s.S
 	if err != nil {
 		return nil, fmt.Errorf("re-encoding Deployment %s: %w", controllerDeployment, err)
 	}
-	objects[index].Doc = bytes.TrimSpace(patched)
+	objects[index].Doc = trimDocument(patched)
 	return objects, nil
 }
 
@@ -257,15 +258,37 @@ func setGuaranteedResources(container *yaml.Node) {
 	setMappingNode(container, "resources", resources)
 }
 
-// trimDocument returns doc without the blank lines before and after it, ending
-// in exactly one newline: a document that ends in a block scalar keeps the final
-// newline that is part of the scalar's value (gt-o0ffax).
+// trimDocument returns doc without the blank lines before and after it. The
+// trimmed text is kept only when it decodes to the value doc does: a document
+// that ends in a block scalar keeps the newlines that are part of that value,
+// the one final newline of a clip scalar and every blank line of a keep scalar
+// (gt-o0ffax). A document that does not decode keeps its leading and trailing
+// blank lines trimmed as before.
 func trimDocument(doc []byte) []byte {
-	trimmed := bytes.TrimSpace(doc)
+	body := bytes.TrimLeft(doc, " \t\r\n")
+	trimmed := bytes.TrimRight(body, " \t\r\n")
 	if len(trimmed) == 0 {
 		return nil
 	}
-	return append(trimmed, '\n')
+	want, err := decodeValue(body)
+	if err != nil {
+		return trimmed
+	}
+	withNewline := append(bytes.Clone(trimmed), '\n')
+	for _, candidate := range [][]byte{trimmed, withNewline} {
+		if got, err := decodeValue(candidate); err == nil && reflect.DeepEqual(got, want) {
+			return candidate
+		}
+	}
+	return body
+}
+
+// decodeValue decodes the one YAML document in doc to its plain value, so two
+// texts can be compared by what they decode to.
+func decodeValue(doc []byte) (any, error) {
+	var value any
+	err := yaml.Unmarshal(doc, &value)
+	return value, err
 }
 
 // splitDocuments splits one manifest file into its documents on separator lines

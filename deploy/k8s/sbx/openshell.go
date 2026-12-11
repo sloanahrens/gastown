@@ -246,7 +246,7 @@ func (c *Chart) applyGuaranteed(marshal func(any) ([]byte, error)) error {
 	if err != nil {
 		return fmt.Errorf("re-encoding StatefulSet %s: %w", gatewayStatefulSet, err)
 	}
-	c.Objects[index].Doc = bytes.TrimSpace(patched)
+	c.Objects[index].Doc = trimDocument(patched)
 	return nil
 }
 

@@ -348,18 +348,21 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 const noNamespaceConfigMap = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: openshell-config\ndata:\n  gateway.toml: |\n\n    [openshell]\n    version = 2\n    [openshell.drivers.kubernetes]\n"
 
 // A ConfigMap's block scalar decodes to the exact text helm's output decodes to,
-// in the middle and last of helm's documents and whether or not the render fills
-// its namespace; an edited TOML still decodes to a different value (gt-o0ffax).
+// in the middle and last of helm's documents, with a keep-chomped scalar's blank
+// lines, and whether or not the render fills its namespace; an edited TOML still
+// decodes to a different value (gt-o0ffax).
 func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 	t.Parallel()
 	const want = "\n[openshell]\nversion = 2\n[openshell.drivers.kubernetes]\n"
 	named := strings.Replace(noNamespaceConfigMap, "  name: openshell-config\n", "  name: openshell-config\n  namespace: "+openshellName+"\n", 1)
 	edited := strings.Replace(noNamespaceConfigMap, "version = 2", "version = 3", 1)
+	keep := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n"
 	rows := []struct{ name, raw, want string }{
 		{"the middle document", chartWith(noNamespaceConfigMap, gatewayStatefulSetDoc(gatewayPod)), want},
 		{"the last document", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap), want},
 		{"a ConfigMap that names its namespace", chartWith(named, gatewayStatefulSetDoc(gatewayPod)), want},
 		{"an edited TOML", chartWith(edited, gatewayStatefulSetDoc(gatewayPod)), strings.Replace(want, "version = 2", "version = 3", 1)},
+		{"a keep-chomped last document", chartWith(gatewayStatefulSetDoc(gatewayPod), keep), want + "\n"},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
