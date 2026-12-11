@@ -27,6 +27,7 @@ func newLibrarySeedPassFixture(t *testing.T) (*cacheTrimFixture, *notifyfake.Rec
 		"b": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: otherClaim, CacheLibraries: libs},
 	}
 	f.setProfiles(profiles)
+	librarySeedListing(f)
 	pass := func() {
 		f.d.librarySeedPass(context.Background(), "/kubeconfig", profiles, cacheTrimClaim{ClaimName: cacheTrimClaimName, Image: image}, image, []string{cacheTrimNamespace}, true)
 		f.d.librarySeedPass(context.Background(), "/kubeconfig", profiles, cacheTrimClaim{ClaimName: otherClaim, Image: image}, image, []string{otherNamespace}, true)
@@ -53,6 +54,7 @@ func TestLibrarySeedPassFollowsCacheLibraries(t *testing.T) {
 			})
 			f.setProfiles(map[string]agentconfig.SandboxProfile{"polecat-default": {Driver: agentconfig.SandboxDriverKubernetes,
 				Image: "gastown-polecat:dev", KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: tc.libs}})
+			librarySeedListing(f)
 			f.d.runDiskMaintenance()
 			if _, seeded := f.indexOf(librarySeedStateVerb); seeded != tc.wantSeeded {
 				t.Errorf("the pass read the library Job state: %v; want %v", seeded, tc.wantSeeded)

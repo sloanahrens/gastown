@@ -12,11 +12,13 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
-// librarySeedClaim seeds one claim's libraries: it reads the claim's library Job
-// state, asks librarySeedStep what to do, and applies the Job BuildLibraryJob
-// renders, deleting a completed one first so the fill runs again. A failed Job
-// returns errLibrarySeedParked with its last log line and applies nothing. Every
-// error names the claim; nothing calls it yet (the trim pass is a later bead).
+// librarySeedClaim seeds one claim's libraries: it lists what the proxy publishes,
+// reads the claim's library Job and the key it was applied for, and asks
+// librarySeedFreshStep what to do. Only a Job the listing is not current for is
+// built from BuildLibraryJob and applied, deleting a completed one first so the
+// fill runs again; it records the listing's key as the known key and logs its
+// decision. A failed Job returns errLibrarySeedParked with its last log line and
+// applies nothing. Every error names the claim.
 func (d *Daemon) librarySeedClaim(ctx context.Context, kubeconfig string, claim cacheTrimClaim, image, namespace string) error {
 	if err := d.librarySeedClaimJob(ctx, kubeconfig, claim, image, namespace); err != nil {
 		return fmt.Errorf("library seed for the claim %s: %w", claim.ClaimName, err)
@@ -31,8 +33,16 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 	if err != nil {
 		return err
 	}
+	published, key, err := d.librarySeedPublished(ctx, libraries)
+	if err != nil {
+		return err
+	}
+	versions := 0
+	for _, listed := range published {
+		versions += len(listed)
+	}
 	jobName := cachevol.DefaultLibraryJobName
-	state, err := d.cacheTrimJobState(ctx, kubeconfig, namespace, jobName)
+	state, appliedKey, err := d.libraryJobRead(ctx, kubeconfig, namespace, jobName)
 	var statePtr *cacheTrimJobStateKind
 	switch {
 	case err == nil:
@@ -42,7 +52,7 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 	default:
 		return err
 	}
-	action, err := librarySeedStep(statePtr)
+	action, err := librarySeedFreshStep(statePtr, appliedKey, key)
 	if err != nil {
 		if errors.Is(err, errLibrarySeedParked) {
 			line := "its logs hold no line"
@@ -54,7 +64,20 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 		}
 		return err
 	}
+	decision := "the library Job is current"
+	switch {
+	case action == librarySeedApply:
+		decision = "applied the library Job"
+	case action == librarySeedDeleteThenApply:
+		decision = "re-applied the library Job"
+	case statePtr != nil && *statePtr == cacheTrimJobStateActive:
+		decision = "the library Job is still running"
+	}
+	d.cacheTrimLogf("disk_maintenance: cache trim: the library seed of %s: modules %s, %d version(s): %s", claim.ClaimName, strings.Join(libraries.Modules, ", "), versions, decision)
 	if action == librarySeedNothing {
+		if statePtr != nil && *statePtr == cacheTrimJobStateComplete {
+			d.setLibraryKnownKey(key)
+		}
 		return nil
 	}
 	job, err := cachevol.BuildLibraryJob(cachevol.LibraryJobInput{
@@ -66,6 +89,7 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 		Tolerations:  claim.Tolerations,
 		Proxy:        libraries.Proxy,
 		Modules:      libraries.Modules,
+		VersionsKey:  key,
 	})
 	if err != nil {
 		return err
@@ -78,6 +102,7 @@ func (d *Daemon) librarySeedClaimJob(ctx context.Context, kubeconfig string, cla
 	if _, stderr, err := d.cacheTrimKubectlRun(ctx, kubeconfig, job.JSON(), cacheTrimApplyArgs(namespace)...); err != nil {
 		return fmt.Errorf("applying the library Job %s: %w: %s", jobName, err, cacheTrimFirstLine(string(stderr)))
 	}
+	d.setLibraryKnownKey(key)
 	return nil
 }
 
