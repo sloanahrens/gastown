@@ -12,8 +12,8 @@ import (
 
 // librarySeedFreshClaim is a cache claim the freshness tick asks the registry about.
 type librarySeedFreshClaim struct {
-	Claim, Proxy string
-	Modules      []string
+	Claim, Proxy, ListProxy string
+	Modules                 []string
 }
 
 // librarySeedFreshClaims returns the claims a kubernetes profile mounts with
@@ -28,8 +28,8 @@ func librarySeedFreshClaims(profiles map[string]agentconfig.SandboxProfile) (cla
 		}
 		got, ok := seeded[c]
 		if !ok {
-			seeded[c] = librarySeedFreshClaim{c, libs.Proxy, slices.Clone(libs.Modules)}
-		} else if got.Proxy != libs.Proxy || !slices.Equal(got.Modules, libs.Modules) {
+			seeded[c] = librarySeedFreshClaim{c, libs.Proxy, libs.ListingProxy(), slices.Clone(libs.Modules)}
+		} else if got.Proxy != libs.Proxy || got.ListProxy != libs.ListingProxy() || !slices.Equal(got.Modules, libs.Modules) {
 			refused[c] = true
 			delete(seeded, c)
 		}
@@ -63,7 +63,7 @@ func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]
 	for _, claim := range claims {
 		published := make(map[string][]string, len(claim.Modules))
 		for _, module := range claim.Modules {
-			versions, err := s.libraryVersions(ctx, claim.Proxy, module)
+			versions, err := s.libraryVersions(ctx, claim.ListProxy, module)
 			if err != nil {
 				if d.diskMaintSchedule.allowLog("library seed fresh: "+module, s.now(), cacheTrimEarlyMinGap) {
 					d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: listing the module %s failed: %v", claim.Claim, module, err)

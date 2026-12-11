@@ -20,8 +20,10 @@ func TestLibrarySeedFreshClaims(t *testing.T) {
 	k8s := func(claim string, libs *agentconfig.SandboxCacheLibraries) agentconfig.SandboxProfile {
 		return agentconfig.SandboxProfile{Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: claim, CacheLibraries: libs}
 	}
-	a := librarySeedFreshClaim{"cache-a", "http://p", devops.Modules}
-	b := librarySeedFreshClaim{"cache-b", "http://p", devops.Modules}
+	listA := &agentconfig.SandboxCacheLibraries{Proxy: "http://p", ListProxy: "http://list-a", Modules: devops.Modules}
+	listB := &agentconfig.SandboxCacheLibraries{Proxy: "http://p", ListProxy: "http://list-b", Modules: devops.Modules}
+	a := librarySeedFreshClaim{"cache-a", "http://p", "http://p", devops.Modules}
+	b := librarySeedFreshClaim{"cache-b", "http://p", "http://p", devops.Modules}
 	for _, tc := range []struct {
 		name     string
 		profiles map[string]agentconfig.SandboxProfile
@@ -33,6 +35,7 @@ func TestLibrarySeedFreshClaims(t *testing.T) {
 		{"other driver adds nothing", map[string]agentconfig.SandboxProfile{"a": {Driver: agentconfig.SandboxDriverDocker, KubernetesCacheClaim: "cache-a", CacheLibraries: devops}}, nil, nil},
 		{"same libraries give one entry", map[string]agentconfig.SandboxProfile{"a": k8s("cache-a", devops), "b": k8s("cache-a", devops)}, []librarySeedFreshClaim{a}, nil},
 		{"different libraries are skipped", map[string]agentconfig.SandboxProfile{"a": k8s("cache-a", devops), "b": k8s("cache-a", other)}, nil, []string{"cache-a"}},
+		{"different list proxies are skipped", map[string]agentconfig.SandboxProfile{"a": k8s("cache-a", listA), "b": k8s("cache-a", listB)}, nil, []string{"cache-a"}},
 		{"two claims sorted by name", map[string]agentconfig.SandboxProfile{"b": k8s("cache-b", devops), "a": k8s("cache-a", devops)}, []librarySeedFreshClaim{a, b}, nil},
 	} {
 		claims, skipped := librarySeedFreshClaims(tc.profiles)
@@ -198,6 +201,36 @@ func TestLibrarySeedFreshCheck(t *testing.T) {
 			}
 			if tc.countOf != "" && strings.Count(f.log.String(), tc.countOf) != tc.wantN {
 				t.Errorf("the log %q names %q %d time(s); want %d", f.log.String(), tc.countOf, strings.Count(f.log.String(), tc.countOf), tc.wantN)
+			}
+		})
+	}
+}
+
+// TestLibrarySeedFreshCheckListProxy pins the address a claim is listed at: the
+// profile's list_proxy when it names one, else its proxy.
+func TestLibrarySeedFreshCheckListProxy(t *testing.T) {
+	t.Parallel()
+	const module = "gt.local/devops"
+	for _, tc := range []struct {
+		name string
+		libs *agentconfig.SandboxCacheLibraries
+		want string
+	}{
+		{"list_proxy", &agentconfig.SandboxCacheLibraries{Proxy: "http://in-cluster.invalid/go", ListProxy: "http://reachable.example/go", Modules: []string{module}}, "http://reachable.example/go"},
+		{"no list_proxy", &agentconfig.SandboxCacheLibraries{Proxy: "http://reachable.example/go", Modules: []string{module}}, "http://reachable.example/go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", nil)
+			profiles := map[string]agentconfig.SandboxProfile{"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: tc.libs}}
+			var listed []string
+			f.d.diskMaint.libraryVersions = func(_ context.Context, proxy, _ string) ([]string, error) {
+				listed = append(listed, proxy)
+				return []string{"v1.0.0"}, nil
+			}
+			f.d.librarySeedFreshCheck(t.Context(), profiles)
+			if !reflect.DeepEqual(listed, []string{tc.want}) {
+				t.Fatalf("libraryVersions listed through %v; want [%s]", listed, tc.want)
 			}
 		})
 	}
