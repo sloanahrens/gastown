@@ -492,3 +492,59 @@ func TestLiveOverseerOpenWorkWiresTheBacklogReader(t *testing.T) {
 		t.Fatalf("live backlog reader = %v, want the production board reader's refusal", err)
 	}
 }
+
+// TestOverseerBeatEscalationNeededHumanExemptionIsNoWiderThanTheAck: only a
+// needed-human ack on esc:<id>, recorded in a readable history, stops an open
+// escalation counting. Every other ack, and a history that cannot be read,
+// still refuses a working beat (gt-bi095i).
+func TestOverseerBeatEscalationNeededHumanExemptionIsNoWiderThanTheAck(t *testing.T) {
+	t.Parallel()
+	const escKey = "esc:hq-esc1"
+	esc := attention.Item{Key: escKey, Kind: attention.KindEscalation}
+	ack := func(key string, d attention.Disposition) func(string) error {
+		return func(town string) error {
+			return attention.AcknowledgeItem(town, attention.Item{Key: key, Kind: attention.KindEscalation}, overseerNow, d)
+		}
+	}
+	tests := []struct {
+		name string
+		set  func(town string) error
+		want string
+	}{
+		{name: "fixed-by-overseer", set: ack(escKey, attention.DispositionFixedByOverseer), want: "1 open escalation(s)"},
+		{name: "noise", set: ack(escKey, attention.DispositionNoise), want: "1 open escalation(s)"},
+		{name: "needed-human under another key", set: ack("esc:hq-other", attention.DispositionNeededHuman), want: "1 open escalation(s)"},
+		{name: "acked in acks.json with no history line", set: func(town string) error {
+			return attention.WriteAcks(town, attention.Acks{Acks: []attention.Ack{{Key: escKey, At: overseerNow}}})
+		}, want: "1 open escalation(s)"},
+		{name: "unacked state item", set: func(town string) error {
+			return attention.WriteState(town, attention.State{Updated: overseerNow, Items: []attention.Item{esc}})
+		}, want: `"esc:hq-esc1"`},
+		{name: "unreadable ack history", set: func(town string) error {
+			if err := attention.AcknowledgeItem(town, esc, overseerNow, attention.DispositionNeededHuman); err != nil {
+				return err
+			}
+			if err := os.Remove(attention.AcksHistoryPath(town)); err != nil {
+				return err
+			}
+			return os.Mkdir(attention.AcksHistoryPath(town), 0o755)
+		}, want: "counting escalations"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			db := beadsfake.New()
+			db.Seed(beads.Issue{ID: "hq-esc1", Status: "open", Labels: []string{"gt:escalation"}})
+			if err := tt.set(town); err != nil {
+				t.Fatalf("preparing the ack: %v", err)
+			}
+			live := liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return db }))
+			err := overseerBeatWith(&bytes.Buffer{}, town, overseer.StateWorking, "overseer", overseerNow, live)
+			_, have, _ := overseer.ReadHeartbeat(town)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || have {
+				t.Fatalf("working beat = %v (heartbeat written %v), want a refusal naming %q", err, have, tt.want)
+			}
+		})
+	}
+}
