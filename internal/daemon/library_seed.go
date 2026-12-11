@@ -119,6 +119,8 @@ func (d *Daemon) logLibrarySeedDecision(claim cacheTrimClaim, libraries *agentco
 // librarySeedLibraries returns the libraries the sandbox profiles seed into the
 // cache claim. A claim no profile seeds, and a claim two profiles seed with
 // different libraries, are errors: the seed runs one fill, so none is chosen.
+// Two profiles' libraries differ when their proxy, their list address or their
+// modules differ (gt-f3mh9m).
 func (d *Daemon) librarySeedLibraries(claim string) (*agentconfig.SandboxCacheLibraries, error) {
 	profiles, err := d.diskMaintenanceSeams().sandboxes()
 	if err != nil {
@@ -135,7 +137,7 @@ func (d *Daemon) librarySeedLibraries(claim string) (*agentconfig.SandboxCacheLi
 			found, owner = profile.CacheLibraries, name
 			continue
 		}
-		if found.Proxy != profile.CacheLibraries.Proxy || !slices.Equal(found.Modules, profile.CacheLibraries.Modules) {
+		if found.Proxy != profile.CacheLibraries.Proxy || found.ListProxy != profile.CacheLibraries.ListProxy || !slices.Equal(found.Modules, profile.CacheLibraries.Modules) {
 			return nil, fmt.Errorf("the cache claim %s is seeded with different libraries by the sandbox profiles %s and %s; the seed fills one set, so none is chosen", claim, owner, name)
 		}
 	}
