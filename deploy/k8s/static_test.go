@@ -359,6 +359,35 @@ func TestStaticObjectsSplit(t *testing.T) {
 	})
 }
 
+// TestStaticSplitCommentOnly: a document of only comments holds no object, as
+// kubectl reads it, so the splitter drops it as it drops a blank one.
+func TestStaticSplitCommentOnly(t *testing.T) {
+	t.Parallel()
+	const a = "apiVersion: v1\nkind: Role\nmetadata: {name: a, namespace: gt}"
+	const b = "apiVersion: v1\nkind: Role\nmetadata: {name: b, namespace: gt}"
+	const kept = "# above\napiVersion: v1\nkind: Role\n# inside\nmetadata: {name: k, namespace: gt}"
+	tests := []struct {
+		name string
+		body string
+		want []string
+	}{
+		{"a comment-only document between two real ones is dropped", a + "\n---\n# note\n  # indented\n---\n" + b, []string{a, b}},
+		{"comment-only first and last documents are dropped", "# lead\n---\n" + a + "\n---\n# tail\n", []string{a}},
+		{"comments inside or above a real object stay byte for byte", kept, []string{kept}},
+		{"a whitespace-only document is still dropped", a + "\n---\n \n\t\n---\n" + b, []string{a, b}},
+		{"an input of comments only gives no document", "# one\n---\n# two\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			docs := splitDocuments([]byte(tt.body))
+			if !slices.EqualFunc(docs, tt.want, func(d []byte, w string) bool { return string(d) == w }) {
+				t.Fatalf("splitDocuments() kept %q, want %q", docs, tt.want)
+			}
+		})
+	}
+}
+
 // walkStaticYAML returns every YAML file under root, relative to root with
 // slash separators, skipping the directories whose files another package or the
 // gt-sbx set owns.

@@ -145,12 +145,14 @@ func excludedFiles(listName string, rows []struct{ File, Owner, Reason string })
 }
 
 // splitDocuments splits one manifest file into its documents on separator lines
-// and drops the documents that hold only blank space.
+// and drops the documents that hold only blank space or only comment lines:
+// kubectl and helm read neither as an object. A comment inside a real object,
+// and the comment block above its first key, stay in the document.
 func splitDocuments(raw []byte) [][]byte {
 	var docs [][]byte
 	var cur []byte
 	flush := func() {
-		if doc := bytes.TrimSpace(cur); len(doc) > 0 {
+		if doc := bytes.TrimSpace(cur); len(doc) > 0 && !commentOnly(doc) {
 			docs = append(docs, doc)
 		}
 		cur = nil
@@ -164,6 +166,16 @@ func splitDocuments(raw []byte) [][]byte {
 	}
 	flush()
 	return docs
+}
+
+// commentOnly reports whether every non-blank line of doc begins with "#" once trimmed.
+func commentOnly(doc []byte) bool {
+	for _, line := range strings.Split(string(doc), "\n") {
+		if t := strings.TrimSpace(line); t != "" && !strings.HasPrefix(t, "#") {
+			return false
+		}
+	}
+	return true
 }
 
 // staticDoc is the part of a document Static reads.
