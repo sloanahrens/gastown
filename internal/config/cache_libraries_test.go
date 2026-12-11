@@ -10,6 +10,10 @@ func libsProfile(claim, proxy string, modules ...string) SandboxProfile {
 	return SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", Driver: SandboxDriverKubernetes, KubernetesCacheClaim: claim, CacheLibraries: &SandboxCacheLibraries{Proxy: proxy, Modules: modules}}
 }
 
+func listProxyProfile(list string) SandboxProfile {
+	return SandboxProfile{Image: "img", Policy: "p.yaml", Gateway: "k8s", Driver: SandboxDriverKubernetes, KubernetesCacheClaim: "gt-shared-cache", CacheLibraries: &SandboxCacheLibraries{Proxy: "https://goproxy.example.com", ListProxy: list, Modules: []string{"gt.local/tools"}}}
+}
+
 // cache_libraries needs a claim, gt.local/ modules and a credential-free http or
 // https proxy; a profile without it validates as before (gt-rms7ma).
 func TestSandboxProfileCacheLibraries(t *testing.T) {
@@ -45,6 +49,10 @@ func TestSandboxProfileCacheLibraries(t *testing.T) {
 		{"a proxy that does not parse is refused", libsProfile(claim, "https://[::1", mod), badURL},
 		{"a proxy with a user is refused", libsProfile(claim, "https://ci@goproxy.example.com", mod), badCred},
 		{"a proxy with a user and password is refused", libsProfile(claim, "https://ci:pw-fixture@goproxy.example.com", mod), badCred},
+		{"an empty list_proxy is accepted", listProxyProfile(""), ""},
+		{"an https list_proxy with a host is accepted", listProxyProfile("https://forgejo.example.com"), ""},
+		{"a list_proxy with no scheme is refused", listProxyProfile("forgejo.example.com"), "sandboxes.gastown.cache_libraries.list_proxy: want an http or https URL"},
+		{"a list_proxy with a user and password is refused", listProxyProfile("https://ci:pw-fixture@forgejo.example.com"), "sandboxes.gastown.cache_libraries.list_proxy: want a URL with no user or password"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -69,5 +77,18 @@ func TestSandboxProfileCacheLibrariesProxyErrorOmitsPassword(t *testing.T) {
 	err := libsProfile("gt-shared-cache", "https://ci:pw-fixture@goproxy.example.com", "gt.local/tools").Validate("gastown")
 	if err == nil || strings.Contains(err.Error(), "pw-fixture") {
 		t.Fatal("Validate accepted the proxy or echoed its password")
+	}
+}
+
+// ListingProxy is the list_proxy when set, else the proxy (gt-c5qgr6).
+func TestSandboxCacheLibrariesListingProxy(t *testing.T) {
+	t.Parallel()
+	libs := SandboxCacheLibraries{Proxy: "https://goproxy.example.com"}
+	if got := libs.ListingProxy(); got != libs.Proxy {
+		t.Fatalf("ListingProxy = %q with no list_proxy, want the proxy", got)
+	}
+	libs.ListProxy = "https://forgejo.example.com"
+	if got := libs.ListingProxy(); got != libs.ListProxy {
+		t.Fatalf("ListingProxy = %q, want the list_proxy", got)
 	}
 }
