@@ -651,10 +651,11 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 //
 // It runs on the loop goroutine and only reads the schedule: the pass writes
 // it when it concludes a target, and a pass that deferred leaves that target
-// due so a later tick tries again; the library seed tick records its report time.
+// due so a later tick tries again; the library seed ticks record their times.
 func (d *Daemon) runDiskMaintenance() {
 	// Ahead of the active check, so the report says so when the patrol is off.
 	d.runLibrarySeedBlockedTick()
+	d.runLibrarySeedFreshTick()
 	if !d.isPatrolActive("disk_maintenance") {
 		return
 	}
@@ -754,6 +755,52 @@ func (d *Daemon) runLibrarySeedBlockedTick() {
 		ctx, cancel := d.diskMaintenanceContext()
 		defer cancel()
 		d.reportLibrarySeedBlocked(ctx)
+	})
+}
+
+const librarySeedFreshName = "library_seed_fresh"
+const librarySeedFreshEvery = 2 * time.Minute
+
+// runLibrarySeedFreshTick lists the versions the cache claims' modules publish
+// once per librarySeedFreshEvery, so librarySeedFreshCheck makes the cache trim
+// due for a listing the claim lacks. The patrol is judged before the profiles
+// are read, so an inactive patrol reads nothing; a town with no seeded claim
+// dispatches nothing and records no run. A profile read or mode the tick cannot
+// use records the attempt and logs once per cadence.
+func (d *Daemon) runLibrarySeedFreshTick() {
+	s := d.diskMaintenanceSeams()
+	now := s.now()
+	if last := d.diskMaintSchedule.lastRunAt(librarySeedFreshName); !last.IsZero() && now.Sub(last) < librarySeedFreshEvery {
+		return
+	}
+	if !d.isPatrolActive("disk_maintenance") {
+		return
+	}
+	profiles, err := d.sandboxProfiles()
+	if err != nil {
+		d.diskMaintSchedule.record(librarySeedFreshName, now)
+		d.cacheTrimLogf("disk_maintenance: the sandbox profiles could not be read: %v; library seed freshness not checked", err)
+		return
+	}
+	mode, err := diskMaintenanceMode(d.patrol())
+	if err != nil {
+		// The pass's refusal names the value; this line leaves it out, so the mode is logged once.
+		d.diskMaintSchedule.record(librarySeedFreshName, now)
+		d.cacheTrimLogf("disk_maintenance: library seed freshness not checked: patrols.disk_maintenance.mode is not one the patrol can act on")
+		return
+	}
+	// A block (dry run, or any mode but apply, for a profile that asks for a seed) or a trim pass in flight lists nothing.
+	if librarySeedBlocked(profiles, true, mode) != "" || d.diskMaintTrimRunning.Load() {
+		return
+	}
+	if claims, _ := librarySeedFreshClaims(profiles); len(claims) == 0 {
+		return
+	}
+	d.diskMaintSchedule.record(librarySeedFreshName, now)
+	s.dispatch(func() {
+		ctx, cancel := d.diskMaintenanceContext()
+		defer cancel()
+		d.librarySeedFreshCheck(ctx, profiles)
 	})
 }
 
