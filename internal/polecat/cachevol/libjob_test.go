@@ -48,6 +48,34 @@ func TestBuildLibraryJobValid(t *testing.T) {
 	}
 }
 
+// TestBuildLibraryJobVersionsKeyAnnotation: a valid key annotates the Job's metadata, none adds none.
+func TestBuildLibraryJobVersionsKeyAnnotation(t *testing.T) {
+	t.Parallel()
+	const key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	tests := []struct {
+		name string
+		key  string
+		want map[string]string
+	}{
+		{"a valid key annotates the Job", key, map[string]string{"gt.dev/library-versions": key}},
+		{"no key adds no annotation", "", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			in := libraryInput()
+			in.VersionsKey = tc.key
+			job, err := BuildLibraryJob(in)
+			if err != nil {
+				t.Fatalf("BuildLibraryJob: %v", err)
+			}
+			if !reflect.DeepEqual(job.Metadata.Annotations, tc.want) {
+				t.Errorf("metadata annotations = %v, want %v", job.Metadata.Annotations, tc.want)
+			}
+		})
+	}
+}
+
 // TestBuildLibraryJobRefusesEachField has one row per refusal, each changing only the field it names.
 func TestBuildLibraryJobRefusesEachField(t *testing.T) {
 	t.Parallel()
@@ -70,6 +98,9 @@ func TestBuildLibraryJobRefusesEachField(t *testing.T) {
 		{"a module with @", func(in *LibraryJobInput) { in.Modules = []string{"gt.local/devops@v1.2.0"} }, `the library Job module "gt.local/devops@v1.2.0"`},
 		{"a module that climbs out of gt.local", func(in *LibraryJobInput) { in.Modules = []string{"gt.local/../x"} }, `the library Job module "gt.local/../x"`},
 		{"a module with a doubled slash", func(in *LibraryJobInput) { in.Modules = []string{"gt.local//x"} }, `the library Job module "gt.local//x"`},
+		{"a versions key of the wrong length", func(in *LibraryJobInput) { in.VersionsKey = strings.Repeat("a", 63) }, "the library Job versions key"},
+		{"an uppercase versions key", func(in *LibraryJobInput) { in.VersionsKey = strings.Repeat("A", 64) }, "the library Job versions key"},
+		{"a versions key with a non-hex character", func(in *LibraryJobInput) { in.VersionsKey = strings.Repeat("a", 63) + "g" }, "the library Job versions key"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
