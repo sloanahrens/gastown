@@ -61,6 +61,33 @@ func objectKeys(objects []k8s.StaticObject) []string {
 	return keys
 }
 
+// agentSandboxKeys is the key of each fixture document in document order, except
+// the Namespace the render places ahead of the PriorityClasses.
+func agentSandboxKeys(t *testing.T, raw []byte) []string {
+	t.Helper()
+	var keys []string
+	for _, doc := range splitDocuments(raw) {
+		var document struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name      string `yaml:"name"`
+				Namespace string `yaml:"namespace"`
+			} `yaml:"metadata"`
+		}
+		if err := yaml.Unmarshal(doc, &document); err != nil {
+			t.Fatalf("parsing a fixture document: %v", err)
+		}
+		key := document.Kind + "/" + document.Metadata.Name
+		if document.Metadata.Namespace != "" {
+			key = document.Kind + "/" + document.Metadata.Namespace + "/" + document.Metadata.Name
+		}
+		if document.Kind != "Namespace" {
+			keys = append(keys, key)
+		}
+	}
+	return keys
+}
+
 // The composed set places every object in the apply order, from the namespaces
 // through the bootstrap marker.
 func TestSbxRenderOrder(t *testing.T) {
@@ -78,10 +105,9 @@ func TestSbxRenderOrder(t *testing.T) {
 		"PriorityClass/gt-sandbox",
 		"PriorityClass/gt-ci-gate",
 		"PriorityClass/gt-ci",
-		"CustomResourceDefinition/sandboxes.agents.x-k8s.io",
-		"ClusterRole/agent-sandbox-controller",
-		"ServiceAccount/agent-sandbox-system/agent-sandbox-controller",
-		"Deployment/agent-sandbox-system/agent-sandbox-controller",
+	}
+	want = append(want, agentSandboxKeys(t, sandbox)...)
+	want = append(want,
 		"StatefulSet/openshell/openshell",
 		"Service/openshell/openshell",
 		"Service/openshell/openshell-nodeport",
@@ -90,7 +116,7 @@ func TestSbxRenderOrder(t *testing.T) {
 		"Service/openshell/tracker",
 		"PersistentVolumeClaim/openshell/gt-cache",
 		"ConfigMap/openshell/gt-bootstrap",
-	}
+	)
 	if got := objectKeys(set.Objects); !slices.Equal(got, want) {
 		t.Errorf("Objects = %q,\nwant %q", got, want)
 	}
