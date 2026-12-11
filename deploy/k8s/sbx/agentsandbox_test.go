@@ -94,8 +94,9 @@ func TestAgentSandboxPatchesController(t *testing.T) {
 		{"ServiceAccount", "agent-sandbox-controller", "agent-sandbox-system", false},
 		{"Deployment", "agent-sandbox-controller", "agent-sandbox-system", false},
 	}
-	if len(objects) != len(wants) {
-		t.Fatalf("agentSandbox(fixture) returned %d objects, want %d", len(objects), len(wants))
+	docs := splitDocuments(raw)
+	if len(objects) != len(docs) || len(objects) < len(wants) {
+		t.Fatalf("agentSandbox(fixture) returned %d objects, want the fixture's %d documents (at least %d)", len(objects), len(docs), len(wants))
 	}
 	for i, want := range wants {
 		got := objects[i]
@@ -107,7 +108,6 @@ func TestAgentSandboxPatchesController(t *testing.T) {
 
 	t.Run("no other document is rewritten", func(t *testing.T) {
 		t.Parallel()
-		docs := splitDocuments(raw)
 		for i, object := range objects {
 			if object.Kind == "Deployment" {
 				continue
@@ -120,8 +120,12 @@ func TestAgentSandboxPatchesController(t *testing.T) {
 
 	t.Run("the controller runs on the core pool, Guaranteed", func(t *testing.T) {
 		t.Parallel()
+		controller, ok := findStatic(objects, "Deployment", "agent-sandbox-controller")
+		if !ok {
+			t.Fatal("agentSandbox(fixture) holds no Deployment agent-sandbox-controller")
+		}
 		var deployment deploymentDoc
-		if err := yaml.Unmarshal(objects[4].Doc, &deployment); err != nil {
+		if err := yaml.Unmarshal(controller.Doc, &deployment); err != nil {
 			t.Fatalf("parsing the patched Deployment: %v", err)
 		}
 		podSpec := deployment.Spec.Template.Spec
