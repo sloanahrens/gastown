@@ -114,6 +114,35 @@ func TestClusterDriftSbxCompareIgnoresHelmMetadata(t *testing.T) {
 	}
 }
 
+// sbxDriftOwnedService is a live Service the agent-sandbox controller makes for a
+// seat, owned by a Sandbox of group agents.x-k8s.io with no controller field.
+const sbxDriftOwnedService = `{"apiVersion":"v1","kind":"Service","metadata":{"name":"os-boundary-x","namespace":"openshell","ownerReferences":[{"apiVersion":"agents.x-k8s.io/v1beta1","kind":"Sandbox","name":"seat","blockOwnerDeletion":false}]},"spec":{"ports":[{"port":8080,"protocol":"TCP"}]}}`
+
+// TestClusterDriftSbxCompareSkipsSandboxOwnedObjects holds a Service owned by a
+// Sandbox to no line and exit 0, and an unowned Service beside it to its extra
+// line and exit 1 (gt-fafpjp).
+func TestClusterDriftSbxCompareSkipsSandboxOwnedObjects(t *testing.T) {
+	t.Parallel()
+	rendered := sbxDriftService("dashboard", 8080) + "," + sbxDriftService("dashboard-runtime", 8080)
+	owned := `{"kind":"List","items":[` + rendered + "," + sbxDriftOwnedService + `]}`
+	err, lines := sbxDriftRun(t, sbxDriftSet(), sbxDriftKubectl(t, owned, 0, nil))
+	if got := driftExit(err); got != 0 {
+		t.Fatalf("exit = %d, want 0 (err: %v); printed:\n%q", got, err, lines)
+	}
+	if lines != nil {
+		t.Errorf("printed %q, want no line", lines)
+	}
+	unowned := `{"kind":"List","items":[` + rendered + "," + sbxDriftOwnedService + "," + sbxDriftService("hand-made", 8080) + `]}`
+	err, lines = sbxDriftRun(t, sbxDriftSet(), sbxDriftKubectl(t, unowned, 0, nil))
+	if got := driftExit(err); got != 1 {
+		t.Fatalf("exit = %d, want 1 (err: %v); printed:\n%q", got, err, lines)
+	}
+	want := []string{"service/hand-made: extra: the rendered set names no object of that name"}
+	if !slices.Equal(lines, want) {
+		t.Errorf("printed\n%q\nwant\n%q", lines, want)
+	}
+}
+
 // TestClusterDriftSbxCompareReportsAMissingObject holds a set object the cluster
 // lacks to exit 1 with its rendered fields reported absent, under the object's
 // kind and name (gt-82a9fz).
