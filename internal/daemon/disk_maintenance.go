@@ -635,10 +635,12 @@ func (d *Daemon) diskMaintenanceDue(now time.Time) (diskMaintDue, []error) {
 //
 // It runs on the loop goroutine and only reads the schedule: the pass writes
 // it when it concludes a target, and a pass that deferred leaves that target
-// due so a later tick tries again; the library seed tick records its report time.
+// due so a later tick tries again; the library seed ticks record their report
+// and check times.
 func (d *Daemon) runDiskMaintenance() {
 	// Ahead of the active check, so the report says so when the patrol is off.
 	d.runLibrarySeedBlockedTick()
+	d.runLibrarySeedFreshTick()
 	if !d.isPatrolActive("disk_maintenance") {
 		return
 	}
@@ -738,6 +740,41 @@ func (d *Daemon) runLibrarySeedBlockedTick() {
 		ctx, cancel := d.diskMaintenanceContext()
 		defer cancel()
 		d.reportLibrarySeedBlocked(ctx)
+	})
+}
+
+const librarySeedFreshName = "library_seed_fresh"
+const librarySeedFreshEvery = 2 * time.Minute
+
+// runLibrarySeedFreshTick lists the versions the cache claims' modules publish
+// once per librarySeedFreshEvery, so librarySeedFreshCheck makes the cache trim
+// due for a listing the claim lacks. A tick where the seed cannot run, or a trim
+// pass already reads the key, lists nothing and runs no trim or Job.
+func (d *Daemon) runLibrarySeedFreshTick() {
+	s := d.diskMaintenanceSeams()
+	now := s.now()
+	if last := d.diskMaintSchedule.lastRunAt(librarySeedFreshName); !last.IsZero() && now.Sub(last) < librarySeedFreshEvery {
+		return
+	}
+	profiles, err := d.sandboxProfiles()
+	if err != nil {
+		d.cacheTrimLogf("disk_maintenance: the sandbox profiles could not be read: %v; library seed freshness not checked", err)
+		return
+	}
+	active := d.isPatrolActive("disk_maintenance")
+	mode, err := diskMaintenanceMode(d.patrol())
+	if err != nil {
+		mode = "invalid"
+	}
+	// A block names a configured town that cannot seed; the explicit checks cover a town with no seeders.
+	if librarySeedBlocked(profiles, active, mode) != "" || !active || mode != agentconfig.DiskMaintenanceModeApply || d.diskMaintTrimRunning.Load() {
+		return
+	}
+	d.diskMaintSchedule.record(librarySeedFreshName, now)
+	s.dispatch(func() {
+		ctx, cancel := d.diskMaintenanceContext()
+		defer cancel()
+		d.librarySeedFreshCheck(ctx, profiles)
 	})
 }
 
