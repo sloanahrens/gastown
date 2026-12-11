@@ -113,7 +113,7 @@ func TestLibrarySeedClaim(t *testing.T) {
 		{"the state read fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 0, true, false, "", "", "", "", ""},
 		{"the build refuses", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}}, "", 0, 0, true, false, "", "", "version(s):", "", ""},
 		{"the delete fails", nil, map[string]cliReply{librarySeedStateVerb: {stdout: complete}, librarySeedDeleteVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 0, 1, true, false, "", "", "version(s):", "", ""},
-		{"the apply fails", nil, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}, cacheTrimApplyVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 1, 0, true, false, "", "", "version(s):", "", ""},
+		{"the apply fails", func(f *cacheTrimFixture) { f.d.setLibraryKnownKey("a previous key") }, map[string]cliReply{librarySeedStateVerb: {stderr: librarySeedAbsent, code: 1}, cacheTrimApplyVerb: {stderr: "Error from server: forbidden", code: 1}}, "gastown-polecat:dev", 1, 0, true, false, "", "", "version(s):", "a previous key", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
