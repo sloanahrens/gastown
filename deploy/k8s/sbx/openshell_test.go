@@ -342,6 +342,21 @@ func TestOpenShellChartAcceptsANetworkPolicy(t *testing.T) {
 	}
 }
 
+// A chart output with a comment-only document renders: helm and kubectl read it
+// as no object (gt-eaqof1).
+func TestSplitDocumentsCommentOnlyChartRenders(t *testing.T) {
+	t.Parallel()
+	comments := "# Source: helm-chart/templates/backend-tls-policy.yaml\n# SPDX-FileCopyrightText: NVIDIA\n# SPDX-License-Identifier: Apache-2.0"
+	raw := chartOf(certgenJobDoc(certgenPodSpec), openshellServiceDoc, comments, gatewayStatefulSetDoc(gatewayPod))
+	chart, err := OpenShell(context.Background(), outputRunner(new([]runnerCall), raw, nil), "chart", "values.yaml")
+	if err != nil {
+		t.Fatalf("OpenShell(chart printing a comment-only document): %v", err)
+	}
+	if len(chart.Objects) != 2 {
+		t.Fatalf("Objects = %+v, want the Service and the StatefulSet beside the comment-only document", chart.Objects)
+	}
+}
+
 // A document the render cannot re-encode to fill its namespace is refused,
 // naming the object, with no chart returned.
 func TestOpenShellChartRefusesAnUnencodableDocument(t *testing.T) {
@@ -372,6 +387,7 @@ func TestOpenShellChartRefusals(t *testing.T) {
 		{"an empty values file", openshellServiceDoc, false, "chart", "", "no values file"},
 		{"a values file helm would read as a flag", openshellServiceDoc, false, "chart", "-f", "read it as a flag"},
 		{"helm printing no document", "", false, "chart", "values.yaml", "printed no document"},
+		{"helm printing only comments", "# Source: helm-chart/templates/hpa.yaml\n# SPDX-FileCopyrightText: NVIDIA\n# SPDX-License-Identifier: Apache-2.0\n", false, "chart", "values.yaml", "printed no document"},
 		{"a document that is not YAML", "apiVersion: [\n", false, "chart", "values.yaml", "not a YAML object"},
 		{"a document that is not a mapping", "- one\n- two\n", false, "chart", "values.yaml", "not a YAML mapping"},
 		{"no apiVersion", "kind: Service\nmetadata:\n  name: x\n  namespace: openshell\n", false, "chart", "values.yaml", "no apiVersion"},
