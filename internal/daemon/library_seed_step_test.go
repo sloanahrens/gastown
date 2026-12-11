@@ -30,3 +30,33 @@ func TestLibrarySeedStep(t *testing.T) {
 		}
 	}
 }
+
+// TestLibrarySeedFreshStep pins that a completed Job is current only under the
+// registry's key, and that an empty key is an error, never a match.
+func TestLibrarySeedFreshStep(t *testing.T) {
+	t.Parallel()
+	complete, active, failed := cacheTrimJobStateComplete, cacheTrimJobStateActive, cacheTrimJobStateFailed
+	past := cacheTrimJobStateActive + 1
+	const key, other = "key-1", "key-2"
+	for _, tc := range []struct {
+		name          string
+		state         *cacheTrimJobStateKind
+		applied, want string
+		action        librarySeedAction
+		wantErr       error
+	}{
+		{"no Job", nil, "", key, librarySeedApply, nil},
+		{"active", &active, "", key, librarySeedNothing, nil},
+		{"failed", &failed, "", key, librarySeedNothing, errLibrarySeedParked},
+		{"complete with the same key", &complete, key, key, librarySeedNothing, nil},
+		{"complete with another key", &complete, other, key, librarySeedDeleteThenApply, nil},
+		{"complete with no applied key", &complete, "", key, librarySeedDeleteThenApply, nil},
+		{"unknown state", &past, key, key, 0, errLibrarySeedUnknownState},
+		{"empty wantKey", &complete, key, "", 0, errLibrarySeedNoKey},
+	} {
+		got, err := librarySeedFreshStep(tc.state, tc.applied, tc.want)
+		if got != tc.action || !errors.Is(err, tc.wantErr) {
+			t.Errorf("%s: librarySeedFreshStep = %v, %v; want %v, %v", tc.name, got, err, tc.action, tc.wantErr)
+		}
+	}
+}

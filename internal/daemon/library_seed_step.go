@@ -39,3 +39,23 @@ func librarySeedStep(state *cacheTrimJobStateKind) (librarySeedAction, error) {
 	}
 	return 0, fmt.Errorf("%w: %d", errLibrarySeedUnknownState, *state)
 }
+
+// errLibrarySeedNoKey marks a freshness check with no version key: an empty key
+// would match a Job with no annotation.
+var errLibrarySeedNoKey = errors.New("the library seed has no version key to compare the Job against")
+
+// librarySeedFreshStep decides the action from a Job's state and the version key it
+// was applied for. A completed Job is current only under wantKey, the registry's key;
+// every other state decides as librarySeedStep does.
+func librarySeedFreshStep(state *cacheTrimJobStateKind, appliedKey, wantKey string) (librarySeedAction, error) {
+	if wantKey == "" {
+		return 0, errLibrarySeedNoKey
+	}
+	if state == nil || *state != cacheTrimJobStateComplete {
+		return librarySeedStep(state)
+	}
+	if appliedKey == wantKey {
+		return librarySeedNothing, nil
+	}
+	return librarySeedDeleteThenApply, nil
+}
