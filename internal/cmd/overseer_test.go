@@ -361,6 +361,104 @@ func TestOverseerBeatCountsAnAckedAtAsAcked(t *testing.T) {
 	}
 }
 
+// TestOverseerBeatEscalationAckDecidesWhetherItCounts: only a needed-human ack on
+// esc:<id>, as the newest history line, stops an open escalation counting (gt-okd3d1).
+func TestOverseerBeatEscalationAckDecidesWhetherItCounts(t *testing.T) {
+	t.Parallel()
+	esc := attention.Item{Key: "esc:hq-esc1", Kind: attention.KindEscalation}
+	ackAs := func(d attention.Disposition) func(string) error {
+		return func(town string) error { return attention.AcknowledgeItem(town, esc, overseerNow, d) }
+	}
+	tests := []struct {
+		name     string
+		ack      func(town string) error
+		wantBeat bool
+	}{
+		{name: "needed-human", ack: ackAs(attention.DispositionNeededHuman), wantBeat: true},
+		{name: "noise", ack: ackAs(attention.DispositionNoise)},
+		{name: "needed-human then noise", ack: func(town string) error {
+			if err := ackAs(attention.DispositionNeededHuman)(town); err != nil {
+				return err
+			}
+			if err := attention.WriteAcks(town, attention.Acks{}); err != nil {
+				return err
+			}
+			return ackAs(attention.DispositionNoise)(town)
+		}},
+		{name: "no disposition on the history line", ack: func(town string) error {
+			line, err := json.Marshal(attention.AckRecord{TS: overseerNow, Key: esc.Key, Kind: esc.Kind})
+			if err != nil {
+				return err
+			}
+			if err := attention.WriteAcks(town, attention.Acks{Acks: []attention.Ack{{Key: esc.Key, At: overseerNow}}}); err != nil {
+				return err
+			}
+			return os.WriteFile(attention.AcksHistoryPath(town), append(line, '\n'), 0o644)
+		}},
+		{name: "unacked"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			db := beadsfake.New()
+			db.Seed(beads.Issue{ID: "hq-esc1", Status: "open", Labels: []string{"gt:escalation"}})
+			if tt.ack != nil {
+				if err := tt.ack(town); err != nil {
+					t.Fatalf("acking hq-esc1: %v", err)
+				}
+			}
+			live := liveWithFakeSeats(liveOverseerOpenWork(func(string) beads.Client { return db }))
+			err := overseerBeatWith(&bytes.Buffer{}, town, overseer.StateWorking, "overseer", overseerNow, live)
+			_, have, _ := overseer.ReadHeartbeat(town)
+			if tt.wantBeat {
+				if err != nil || !have {
+					t.Fatalf("working beat = %v (heartbeat written %v), want it recorded", err, have)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "1 open escalation(s) with no attention item") || have {
+				t.Fatalf("working beat = %v (heartbeat written %v), want the escalation counted and the beat refused", err, have)
+			}
+		})
+	}
+}
+
+// TestCountOpenEscalationsRefusesAnUnreadableAckFile: an acks.json or history
+// file that cannot be read is an error, not a count (gt-okd3d1).
+func TestCountOpenEscalationsRefusesAnUnreadableAckFile(t *testing.T) {
+	t.Parallel()
+	esc := attention.Item{Key: "esc:hq-esc1", Kind: attention.KindEscalation}
+	breaks := map[string]func(town string) error{
+		"acks.json": func(town string) error {
+			return os.WriteFile(attention.AcksPath(town), []byte("{not json"), 0o644)
+		},
+		"acks-history.jsonl": func(town string) error {
+			if err := os.Remove(attention.AcksHistoryPath(town)); err != nil {
+				return err
+			}
+			return os.Mkdir(attention.AcksHistoryPath(town), 0o755)
+		},
+	}
+	for name, breakFile := range breaks {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if err := attention.AcknowledgeItem(town, esc, overseerNow, attention.DispositionNeededHuman); err != nil {
+				t.Fatal(err)
+			}
+			if err := breakFile(town); err != nil {
+				t.Fatal(err)
+			}
+			db := beadsfake.New()
+			db.Seed(beads.Issue{ID: "hq-esc1", Status: "open", Labels: []string{"gt:escalation"}})
+			if n, err := countOpenEscalations(db, town); err == nil {
+				t.Errorf("countOpenEscalations = %d with an unreadable %s, want an error", n, name)
+			}
+		})
+	}
+}
+
 // TestLiveOverseerOpenWorkWiresTheRunningReader: the live open-work struct
 // carries the stalled-town seat reader wired to the production seat scan, so a
 // town whose rigs config cannot be read is refused, not answered with a zero

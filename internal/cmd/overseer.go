@@ -130,7 +130,7 @@ func liveOverseerOpenWork(newClient func(townRoot string) beads.Client, readers 
 	return overseerOpenWork{
 		items: overseerUnackedItems,
 		escalations: func(townRoot string) (int, error) {
-			return countOpenEscalations(newClient(townRoot))
+			return countOpenEscalations(newClient(townRoot), townRoot)
 		},
 		running: func(townRoot string) (int, error) {
 			return overseerRunningSeats(townRoot, overseerSeats)
@@ -148,13 +148,34 @@ func overseerBeadsClient(townRoot string) beads.Client {
 	return beads.New(beads.ResolveBeadsDir(townRoot))
 }
 
-// countOpenEscalations counts the open escalations on the client's bead plane.
-func countOpenEscalations(c beads.Client) (int, error) {
+// countOpenEscalations counts the open escalations except those a needed-human
+// ack exempts: acks.json acks esc:<id> and the newest acks-history line for that
+// key says needed-human, so the item waits on a person (gt-okd3d1).
+func countOpenEscalations(c beads.Client, townRoot string) (int, error) {
 	issues, err := beads.ListEscalationsAcrossRigs(c)
 	if err != nil {
 		return 0, err
 	}
-	return len(issues), nil
+	acks, err := attention.ReadAcks(townRoot)
+	if err != nil {
+		return 0, fmt.Errorf("reading acks: %w", err)
+	}
+	history, err := attention.ReadAcksHistory(townRoot)
+	if err != nil {
+		return 0, fmt.Errorf("reading ack history: %w", err)
+	}
+	newest := map[string]attention.Disposition{} // oldest first: the last line for a key wins
+	for _, rec := range history {
+		newest[rec.Key] = rec.Disposition
+	}
+	n := 0
+	for _, issue := range issues {
+		key := "esc:" + issue.ID
+		if !attention.AckedKey(acks, key) || newest[key] != attention.DispositionNeededHuman {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // overseerUnackedItems lists the keys of the attention items no human has
