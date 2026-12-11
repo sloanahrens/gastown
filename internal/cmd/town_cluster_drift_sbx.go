@@ -27,8 +27,8 @@ type sbxDriftGroup struct {
 // through the get-only runner the command was given: it lists each (kind,
 // namespace) once, compares every rendered object with the live one by the
 // control compare's field walk, reports a set object the cluster lacks, and
-// reports a live object the set does not name unless set.IsRuntime names it as
-// one the cluster creates itself. Exit 1 is a difference, exit 2 an input it
+// reports a live object the set does not name unless set.IsRuntimeObject names it
+// as one the cluster creates itself. Exit 1 is a difference, exit 2 an input it
 // could not read (gt-82a9fz). Only a list read, not a get by name, tells a
 // missing object from an unreadable read. Every Secret the set names that the
 // cluster does not hold is reported first, by name (gt-eq3891).
@@ -83,7 +83,7 @@ func compareSbxDrift(ctx context.Context, d clusterDriftDeps, set sbx.Set, kubec
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(live)) {
-			if _, ok := bodies[group][name]; ok || set.IsRuntime(sbx.ObjectRef{Kind: group.kind, Namespace: group.namespace, Name: name}) {
+			if _, ok := bodies[group][name]; ok || set.IsRuntimeObject(sbx.ObjectRef{Kind: group.kind, Namespace: group.namespace, Name: name}, live[name]) {
 				continue
 			}
 			fmt.Fprintf(d.out, "%s/%s: extra: the rendered set names no object of that name\n", strings.ToLower(group.kind), name)

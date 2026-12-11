@@ -113,6 +113,31 @@ func (s Set) IsRuntime(ref ObjectRef) bool {
 	return false
 }
 
+// IsRuntimeObject reports whether IsRuntime names the object, or the object is a
+// PersistentVolumeClaim or Service that the live object's ownerReferences tie to
+// a Sandbox of group agents.x-k8s.io. The agent-sandbox controller and OpenShell
+// create those for each seat, so they carry no fixed name to list in Runtime.
+// A malformed live body is not runtime.
+func (s Set) IsRuntimeObject(ref ObjectRef, live map[string]any) bool {
+	if s.IsRuntime(ref) {
+		return true
+	}
+	if ref.Kind != "PersistentVolumeClaim" && ref.Kind != "Service" {
+		return false
+	}
+	metadata, _ := live["metadata"].(map[string]any)
+	owners, _ := metadata["ownerReferences"].([]any)
+	for _, entry := range owners {
+		owner, _ := entry.(map[string]any)
+		kind, _ := owner["kind"].(string)
+		apiVersion, _ := owner["apiVersion"].(string)
+		if kind == "Sandbox" && strings.HasPrefix(apiVersion, "agents.x-k8s.io/") {
+			return true
+		}
+	}
+	return false
+}
+
 // sbxRuntime is every fixed-name object the drift compare must not report as
 // extra: those the sandbox cluster creates itself, grouped by the class that
 // creates it, and the deployer's own RBAC objects, applied in the sitting. It is

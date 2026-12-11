@@ -402,6 +402,55 @@ func TestSbxRuntimeIsRuntimeRules(t *testing.T) {
 	}
 }
 
+// sbxOwnedBody is a live object whose metadata holds the ownerReferences given.
+func sbxOwnedBody(owners any) map[string]any {
+	return map[string]any{"metadata": map[string]any{"name": "os-boundary-x", "ownerReferences": owners}}
+}
+
+// sbxSandboxOwner is one ownerReferences entry naming a Sandbox in apiVersion.
+func sbxSandboxOwner(apiVersion string) map[string]any {
+	return map[string]any{"apiVersion": apiVersion, "kind": "Sandbox", "name": "seat", "blockOwnerDeletion": false}
+}
+
+// TestSbxRuntimeOwnedBySandbox holds a PersistentVolumeClaim or Service owned by
+// a Sandbox of group agents.x-k8s.io to runtime, and every other object, owner or
+// malformed owner data to not: the label-only gt-cache shape is compared.
+func TestSbxRuntimeOwnedBySandbox(t *testing.T) {
+	t.Parallel()
+	set := Set{Runtime: []ObjectRef{{Kind: "Job", Namespace: openshellName, Name: "gt-cache-trim-gt-cache"}}}
+	sandboxOwned := []any{map[string]any{"apiVersion": "agents.x-k8s.io/v1beta1", "kind": "Sandbox", "name": "seat", "controller": true}}
+	pvc := ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "workspace-default--seat"}
+	svc := ObjectRef{Kind: "Service", Namespace: openshellName, Name: "os-boundary-x"}
+	rows := []struct {
+		name string
+		ref  ObjectRef
+		live map[string]any
+		want bool
+	}{
+		{"a PVC owned by a Sandbox", pvc, sbxOwnedBody(sandboxOwned), true},
+		{"a Service owned by a Sandbox with no controller field", svc, sbxOwnedBody([]any{sbxSandboxOwner("agents.x-k8s.io/v1beta1")}), true},
+		{"a Sandbox owner after a non-mapping entry", svc, sbxOwnedBody([]any{"junk", sbxSandboxOwner("agents.x-k8s.io/v1beta1")}), true},
+		{"the label-only gt-cache PVC", ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "gt-cache"}, map[string]any{"metadata": map[string]any{"name": "gt-cache", "labels": map[string]any{"openshell.ai/sandbox-attachable-workspace": "default"}}}, false},
+		{"a Service with no ownerReferences", svc, map[string]any{"metadata": map[string]any{"name": "hand-made"}}, false},
+		{"a PVC owned by a StatefulSet", pvc, sbxOwnedBody([]any{map[string]any{"apiVersion": "apps/v1", "kind": "StatefulSet", "name": "gateway"}}), false},
+		{"a PVC owned by a Sandbox in example.com/v1", pvc, sbxOwnedBody([]any{sbxSandboxOwner("example.com/v1")}), false},
+		{"a ConfigMap owned by a Sandbox", ObjectRef{Kind: "ConfigMap", Namespace: openshellName, Name: "os-boundary-x"}, sbxOwnedBody([]any{sbxSandboxOwner("agents.x-k8s.io/v1beta1")}), false},
+		{"a nil live body", pvc, nil, false},
+		{"metadata that is not a mapping", svc, map[string]any{"metadata": "os-boundary-x"}, false},
+		{"ownerReferences as a string", svc, sbxOwnedBody("Sandbox"), false},
+		{"an ownerReferences entry that is a string", svc, sbxOwnedBody([]any{"agents.x-k8s.io/v1beta1 Sandbox"}), false},
+		{"a name IsRuntime already names, with a nil body", ObjectRef{Kind: "Job", Namespace: openshellName, Name: "gt-cache-trim-gt-cache"}, nil, true},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			if got := set.IsRuntimeObject(row.ref, row.live); got != row.want {
+				t.Errorf("IsRuntimeObject(%+v) = %t, want %t", row.ref, got, row.want)
+			}
+		})
+	}
+}
+
 // No object the render places is IsRuntime, so one placed in a system namespace
 // or given a system: name fails here rather than disappearing from the compare.
 func TestSbxRuntimeNoRenderedObjectIsRuntime(t *testing.T) {
