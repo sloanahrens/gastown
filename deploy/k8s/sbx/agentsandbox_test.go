@@ -93,6 +93,8 @@ func TestAgentSandboxPatchesController(t *testing.T) {
 		{"ClusterRole", "agent-sandbox-controller", "", true},
 		{"ServiceAccount", "agent-sandbox-controller", "agent-sandbox-system", false},
 		{"Deployment", "agent-sandbox-controller", "agent-sandbox-system", false},
+		{"ClusterRoleBinding", "agent-sandbox-controller", "", true},
+		{"Service", "agent-sandbox-controller", "agent-sandbox-system", false},
 	}
 	docs := splitDocuments(raw)
 	if len(objects) != len(docs) || len(objects) < len(wants) {
@@ -148,6 +150,29 @@ func TestAgentSandboxPatchesController(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestAgentSandboxScopesCoverThePinnedKinds holds the scope table to the seven
+// kinds the pinned agent-sandbox v1.0.7 manifest carries, recorded here as that
+// digest's list; the manifest is not fetched. A kind it does not carry is refused.
+func TestAgentSandboxScopesCoverThePinnedKinds(t *testing.T) {
+	t.Parallel()
+	scopes := map[string]bool{
+		"Namespace": true, "ServiceAccount": false, "ClusterRoleBinding": true,
+		"Service": false, "Deployment": false, "CustomResourceDefinition": true,
+		"ClusterRole": true,
+	}
+	for kind, cluster := range scopes {
+		if got, known := agentSandboxObjectScopes[kind]; !known || got != cluster {
+			t.Errorf("agentSandboxObjectScopes[%s] = %v, %v; the pinned %s manifest carries it with cluster %v",
+				kind, got, known, AgentSandboxVersion, cluster)
+		}
+	}
+	raw := []byte("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: x\n  namespace: agent-sandbox-system\n")
+	want := "kind ConfigMap is not a kind the agent-sandbox " + AgentSandboxVersion + " release carries"
+	if objects, err := agentSandbox(readerOf(raw), "manifest.yaml", digestOf(raw), yaml.Marshal); err == nil || objects != nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("agentSandbox(ConfigMap) = %d objects, %v; want nil objects and a refusal naming %q", len(objects), err, want)
+	}
 }
 
 func TestAgentSandboxRequiresTheControllerDeployment(t *testing.T) {
