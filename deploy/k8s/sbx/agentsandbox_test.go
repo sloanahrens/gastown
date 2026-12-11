@@ -341,8 +341,8 @@ func TestSplitDocumentsCommentOnly(t *testing.T) {
 			if len(docs) != row.docs {
 				t.Fatalf("splitDocuments() = %d documents %q, want %d", len(docs), docs, row.docs)
 			}
-			if row.want != "" && string(docs[0]) != row.want {
-				t.Errorf("document = %q, want it kept byte for byte as %q", docs[0], row.want)
+			if row.want != "" && string(docs[0]) != row.want+"\n" {
+				t.Errorf("document = %q, want it kept as %q (one trailing newline, gt-o0ffax)", docs[0], row.want+"\n")
 			}
 		})
 	}

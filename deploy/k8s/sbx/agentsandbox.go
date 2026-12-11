@@ -259,14 +259,11 @@ func setGuaranteedResources(container *yaml.Node) {
 	setMappingNode(container, "resources", resources)
 }
 
-// trimDocument returns doc without the blank lines before and after it, except
-// the newlines a block scalar at the document's end owns as value bytes: a clip
-// scalar (`|`) keeps exactly one final newline, a keep scalar (`|+`) keeps every
-// trailing blank line, and a strip scalar (`|-`) keeps none (gt-o0ffax). The
-// result is the shortest of the trimmed text and the trimmed text plus one
-// newline that decodes to doc's value; when neither does, only the leading
-// blank lines are dropped and the trailing value bytes stay. A document of blank
-// space only returns nil, and one that does not decode keeps the old trim.
+// trimDocument returns doc without its leading blank lines, with its trailing
+// blank lines kept only where a block scalar at its end owns them as value bytes,
+// and it decodes to the same value as doc (gt-o0ffax). It ends in one newline
+// unless that value owns more or none; blank space only returns nil, and a
+// document that does not decode is trimmed at both ends.
 func trimDocument(doc []byte) []byte {
 	body := bytes.TrimLeft(doc, " \t\r\n")
 	trimmed := bytes.TrimRight(body, " \t\r\n")
@@ -278,7 +275,7 @@ func trimDocument(doc []byte) []byte {
 		return trimmed
 	}
 	withNewline := append(bytes.Clone(trimmed), '\n')
-	for _, candidate := range [][]byte{trimmed, withNewline} {
+	for _, candidate := range [][]byte{withNewline, trimmed} {
 		if got, err := decodeValue(candidate); err == nil && reflect.DeepEqual(got, want) {
 			return candidate
 		}

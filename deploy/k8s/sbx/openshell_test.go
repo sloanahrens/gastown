@@ -391,12 +391,17 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 	named := strings.Replace(noNamespaceConfigMap, "  name: openshell-config\n", "  name: openshell-config\n  namespace: "+openshellName+"\n", 1)
 	edited := strings.Replace(noNamespaceConfigMap, "version = 2", "version = 3", 1)
 	keep := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n"
+	keepTwo := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |+\n", 1) + "\n\n"
+	strip := strings.Replace(noNamespaceConfigMap, "gateway.toml: |\n", "gateway.toml: |-\n", 1)
 	rows := []struct{ name, raw, want string }{
 		{"the middle document", chartWith(noNamespaceConfigMap, gatewayStatefulSetDoc(gatewayPod)), want},
 		{"the last document", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap), want},
 		{"a ConfigMap that names its namespace", chartWith(named, gatewayStatefulSetDoc(gatewayPod)), want},
 		{"an edited TOML", chartWith(edited, gatewayStatefulSetDoc(gatewayPod)), strings.Replace(want, "version = 2", "version = 3", 1)},
 		{"a keep-chomped last document", chartWith(gatewayStatefulSetDoc(gatewayPod), keep), want + "\n"},
+		{"a keep-chomped scalar followed by two blank lines", chartWith(keepTwo, gatewayStatefulSetDoc(gatewayPod)), want + "\n\n"},
+		{"a clip scalar followed by two blank lines at the end", chartWith(gatewayStatefulSetDoc(gatewayPod), noNamespaceConfigMap+"\n\n"), want},
+		{"a strip scalar at the document's end", chartWith(strip, gatewayStatefulSetDoc(gatewayPod)), strings.TrimSuffix(want, "\n")},
 	}
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
@@ -431,41 +436,39 @@ func TestOpenShellChartKeepsBlockScalar(t *testing.T) {
 		}
 	})
 
-	t.Run("the controller Deployment's block scalar survives the patch", func(t *testing.T) {
+	t.Run("the controller Deployment's block scalars survive the patch", func(t *testing.T) {
 		t.Parallel()
-		raw := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: " + controllerDeployment + "\n  namespace: agent-sandbox-system\n  annotations:\n    note: |\n\n      [openshell]\n      version = 2\nspec:\n  template:\n    spec:\n      containers:\n        - name: c\n")
-		objects, err := agentSandbox(readerOf(raw), "manifest.yaml", digestOf(raw), yaml.Marshal)
-		if err != nil {
-			t.Fatalf("agentSandbox(): %v", err)
-		}
-		object, ok := findStatic(objects, "Deployment", controllerDeployment)
-		if !ok {
-			t.Fatalf("objects = %+v, want the controller Deployment", objects)
-		}
-		if got, wantNote := annotationValue(t, object.Doc, "note"), "\n[openshell]\nversion = 2\n"; got != wantNote {
-			t.Errorf("metadata.annotations.note = %q, want %q", got, wantNote)
+		for _, style := range []string{"|", ">"} {
+			raw := []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: " + controllerDeployment + "\n  namespace: agent-sandbox-system\n  annotations:\n    note: " + style + "\n\n      [openshell]\n      version = 2\nspec:\n  template:\n    spec:\n      containers:\n        - name: c\n")
+			objects, err := agentSandbox(readerOf(raw), "manifest.yaml", digestOf(raw), yaml.Marshal)
+			if err != nil {
+				t.Fatalf("agentSandbox(%s): %v", style, err)
+			}
+			object, ok := findStatic(objects, "Deployment", controllerDeployment)
+			if !ok {
+				t.Fatalf("objects = %+v, want the controller Deployment", objects)
+			}
+			if got, wantNote := annotationValue(t, object.Doc, "note"), annotationValue(t, raw, "note"); got != wantNote {
+				t.Errorf("%s: metadata.annotations.note = %q, want the input's %q", style, got, wantNote)
+			}
 		}
 	})
 
-	t.Run("trimDocument drops only the blank lines a value does not own", func(t *testing.T) {
+	t.Run("trimDocument ends a document in one newline unless a block scalar owns its trailing lines", func(t *testing.T) {
 		t.Parallel()
-		rows := []struct {
-			name, raw string
-			docs      []string
-		}{
-			{"a blank-only document is dropped", " \t\n\n", nil},
-			{"a document that does not decode keeps the old trim", "  apiVersion: [  \n", []string{"apiVersion: ["}},
-			{"a keep scalar keeps every trailing blank line", "data:\n  k: |+\n\n    x\n\n", []string{"data:\n  k: |+\n\n    x\n\n"}},
+		rows := []struct{ name, raw, want string }{
+			{"a blank-only document", " \t\n\n", ""},
+			{"a document that does not decode", "  apiVersion: [  \n\n", "apiVersion: ["},
+			{"a plain mapping with blank lines after it", "a: 1\n\n\n", "a: 1\n"},
+			{"a plain mapping with no final newline", "a: 1", "a: 1\n"},
+			{"a clip scalar at the end", "k: |\n\n  x\n\n", "k: |\n\n  x\n"},
+			{"a keep scalar keeps every trailing blank line", "k: |+\n\n  x\n\n\n", "k: |+\n\n  x\n\n\n"},
+			{"a strip scalar at the end", "k: |-\n\n  x\n\n", "k: |-\n\n  x\n"},
+			{"a keep scalar with no final newline", "k: |+\n  x", "k: |+\n  x"},
 		}
 		for _, row := range rows {
-			docs := splitDocuments([]byte(row.raw))
-			if len(docs) != len(row.docs) {
-				t.Fatalf("%s: splitDocuments(%q) = %d documents %q, want %d", row.name, row.raw, len(docs), docs, len(row.docs))
-			}
-			for i := range row.docs {
-				if string(docs[i]) != row.docs[i] {
-					t.Errorf("%s: document %d = %q, want %q", row.name, i, docs[i], row.docs[i])
-				}
+			if got := string(trimDocument([]byte(row.raw))); got != row.want {
+				t.Errorf("%s: trimDocument(%q) = %q, want %q", row.name, row.raw, got, row.want)
 			}
 		}
 	})

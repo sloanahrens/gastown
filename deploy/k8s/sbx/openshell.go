@@ -1,7 +1,6 @@
 package sbx
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"

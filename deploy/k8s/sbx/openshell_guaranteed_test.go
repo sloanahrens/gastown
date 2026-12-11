@@ -183,8 +183,8 @@ func TestOpenShellGuaranteed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("findFixtureDoc(%s %s): %v", row.kind, row.name, err)
 			}
-			if !bytes.Equal(doc, []byte(row.want)) {
-				t.Errorf("findFixtureDoc(%s %s) = %q, want %q", row.kind, row.name, doc, row.want)
+			if !bytes.Equal(doc, []byte(row.want+"\n")) {
+				t.Errorf("findFixtureDoc(%s %s) = %q, want %q (one trailing newline, gt-o0ffax)", row.kind, row.name, doc, row.want+"\n")
 			}
 		}
 		if _, err := findFixtureDoc([]byte("kind: [\n"), "Service", "first"); err == nil || !strings.Contains(err.Error(), "parsing a fixture document") {
