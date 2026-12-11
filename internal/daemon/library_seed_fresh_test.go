@@ -1,11 +1,15 @@
 package daemon
 
 import (
+	"context"
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
 // TestLibrarySeedFreshClaims pins one entry per seeded claim in name order; a claim seeded with different libraries is skipped once.
@@ -35,6 +39,150 @@ func TestLibrarySeedFreshClaims(t *testing.T) {
 		if !reflect.DeepEqual(claims, tc.want) || !reflect.DeepEqual(skipped, tc.skipped) {
 			t.Fatalf("%s: librarySeedFreshClaims() = %+v, skipped %v; want %+v, skipped %v", tc.name, claims, skipped, tc.want, tc.skipped)
 		}
+	}
+}
+
+// TestLibrarySeedFreshCheck drives one row per outcome: an equal known key leaves
+// the trim not due and silent; another key or none makes it due and, across
+// repeated checks in the gap, logs once; a failed listing forces nothing and is
+// said once in the gap, whichever module fails; a claim two profiles seed
+// differently is named and skipped without a listing.
+func TestLibrarySeedFreshCheck(t *testing.T) {
+	t.Parallel()
+	const (
+		module = "gt.local/devops"
+		first  = "gt.local/a"
+	)
+	one := func(context.Context, string, string) ([]string, error) { return []string{"v1.0.0"}, nil }
+	failOn := func(bad string) func(context.Context, string, string) ([]string, error) {
+		return func(_ context.Context, _, m string) ([]string, error) {
+			if m == bad {
+				return nil, errors.New("the proxy is down")
+			}
+			return []string{"v1.0.0"}, nil
+		}
+	}
+	key := cachevol.VersionsKey(map[string][]string{module: {"v1.0.0"}})
+	other := cachevol.VersionsKey(map[string][]string{module: {"v2.0.0"}})
+	profiles := librarySeedProfiles("http://forgejo:3000/go", module)
+	twoModules := librarySeedProfiles("http://forgejo:3000/go", first, module)
+	dueLog := "the cache claim " + cacheTrimClaimName + ": modules " + module + " publish 1 version(s) the seed has not applied"
+	skippedLog := "the cache claim " + cacheTrimClaimName + " is seeded differently by two profiles; skipped"
+	differing := map[string]agentconfig.SandboxProfile{
+		"a": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://a/go", Modules: []string{first}}},
+		"b": {Driver: agentconfig.SandboxDriverKubernetes, KubernetesCacheClaim: cacheTrimClaimName, CacheLibraries: &agentconfig.SandboxCacheLibraries{Proxy: "http://b/go", Modules: []string{"gt.local/b"}}},
+	}
+	for _, tc := range []struct {
+		name     string
+		profiles map[string]agentconfig.SandboxProfile
+		known    *string
+		list     func(context.Context, string, string) ([]string, error)
+		calls    int
+		due      bool
+		wantLog  string
+		countOf  string
+		wantN    int
+	}{
+		{
+			name:     "known key equal",
+			profiles: profiles,
+			known:    &key,
+			list:     one,
+			calls:    1,
+			due:      false,
+		},
+		{
+			name:     "known key differs",
+			profiles: profiles,
+			known:    &other,
+			list:     one,
+			calls:    1,
+			due:      true,
+			wantLog:  dueLog,
+			countOf:  cacheTrimClaimName,
+			wantN:    1,
+		},
+		{
+			name:     "no known key",
+			profiles: profiles,
+			list:     one,
+			calls:    1,
+			due:      true,
+			wantLog:  dueLog,
+			countOf:  cacheTrimClaimName,
+			wantN:    1,
+		},
+		{
+			// Two checks in the gap must say the due claim once while it stays due.
+			name:     "a due claim is said once in the gap",
+			profiles: profiles,
+			known:    &other,
+			list:     one,
+			calls:    2,
+			due:      true,
+			wantLog:  dueLog,
+			countOf:  cacheTrimClaimName,
+			wantN:    1,
+		},
+		{
+			name:     "the first module's listing fails",
+			profiles: twoModules,
+			list:     failOn(first),
+			calls:    2,
+			due:      false,
+			countOf:  first,
+			wantN:    1,
+		},
+		{
+			name:     "a later module's listing fails",
+			profiles: twoModules,
+			list:     failOn(module),
+			calls:    2,
+			due:      false,
+			countOf:  module,
+			wantN:    1,
+		},
+		{
+			name:     "two profiles seed differently",
+			profiles: differing,
+			calls:    1,
+			due:      false,
+			wantLog:  skippedLog,
+			countOf:  cacheTrimClaimName,
+			wantN:    1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCacheTrimFixture(t, "", nil)
+			f.setProfiles(tc.profiles)
+			f.d.diskMaint.libraryVersions = tc.list
+			if tc.list == nil { // a claim skipped before its listing must never reach the registry
+				f.d.diskMaint.libraryVersions = func(context.Context, string, string) ([]string, error) {
+					t.Fatal("listing ran for a claim two profiles seed differently")
+					return nil, nil
+				}
+			}
+			f.d.diskMaintSchedule.record(diskMaintCacheTrimName, diskMaintNow)
+			if tc.known != nil {
+				f.d.setLibraryKnownKey(*tc.known)
+			}
+			for call := 0; call < tc.calls; call++ {
+				f.d.librarySeedFreshCheck(t.Context(), tc.profiles)
+			}
+			if got := f.d.diskMaintSchedule.cacheTrimDue(diskMaintNow.Add(time.Minute), time.Hour); got != tc.due {
+				t.Errorf("cacheTrimDue = %v; want %v", got, tc.due)
+			}
+			if tc.wantLog == "" && tc.countOf == "" && f.log.Len() != 0 {
+				t.Errorf("the log %q is not empty", f.log.String())
+			}
+			if !strings.Contains(f.log.String(), tc.wantLog) {
+				t.Errorf("the log %q does not say %q", f.log.String(), tc.wantLog)
+			}
+			if tc.countOf != "" && strings.Count(f.log.String(), tc.countOf) != tc.wantN {
+				t.Errorf("the log %q names %q %d time(s); want %d", f.log.String(), tc.countOf, strings.Count(f.log.String(), tc.countOf), tc.wantN)
+			}
+		})
 	}
 }
 

@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"context"
 	"maps"
 	"slices"
+	"strings"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/polecat/cachevol"
 )
 
 // librarySeedFreshClaim is a cache claim the freshness tick asks the registry about.
@@ -41,6 +44,52 @@ func librarySeedFreshClaims(profiles map[string]agentconfig.SandboxProfile) (cla
 // known key, or an empty wantKey, is due.
 func librarySeedFreshDue(knownKey string, known bool, wantKey string) bool {
 	return !known || wantKey == "" || knownKey != wantKey
+}
+
+// librarySeedFreshCheck lists the versions every claim's modules publish and
+// makes the cache trim due unless the claim is known to carry that listing, so a
+// publish is seeded within minutes. It logs a due claim once per gap and keeps
+// the trim forced on every check. A listing that fails is logged once per gap
+// for that module and forces nothing; a claim two profiles seed differently is
+// logged once and skipped.
+func (d *Daemon) librarySeedFreshCheck(ctx context.Context, profiles map[string]agentconfig.SandboxProfile) {
+	claims, skipped := librarySeedFreshClaims(profiles)
+	for _, claim := range skipped {
+		d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s is seeded differently by two profiles; skipped", claim)
+	}
+	s := d.diskMaintenanceSeams()
+	for _, claim := range claims {
+		published := make(map[string][]string, len(claim.Modules))
+		for _, module := range claim.Modules {
+			versions, err := s.libraryVersions(ctx, claim.Proxy, module)
+			if err != nil {
+				if d.diskMaintSchedule.allowLog("library seed fresh: "+module, s.now(), cacheTrimEarlyMinGap) {
+					d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: listing the module %s failed: %v", claim.Claim, module, err)
+				}
+				published = nil
+				break
+			}
+			published[module] = versions
+		}
+		if published == nil {
+			continue
+		}
+		knownKey, known := d.libraryKnownKey()
+		if !librarySeedFreshDue(knownKey, known, cachevol.VersionsKey(published)) {
+			continue
+		}
+		versions := 0
+		for _, listed := range published {
+			versions += len(listed)
+		}
+		// The claim stays due until the seed records its key, so the trim is
+		// forced on every check; only the line is said once per gap, since a
+		// trim slower than the tick would otherwise log on each pass.
+		if d.diskMaintSchedule.allowLog("library seed fresh due: "+claim.Claim, s.now(), cacheTrimEarlyMinGap) {
+			d.logger.Printf("disk_maintenance: library seed fresh: the cache claim %s: modules %s publish %d version(s) the seed has not applied", claim.Claim, strings.Join(claim.Modules, ", "), versions)
+		}
+		d.diskMaintSchedule.forceCacheTrimDue()
+	}
 }
 
 // forceCacheTrimDue clears the cache trim's last run, so it reads as never run.
