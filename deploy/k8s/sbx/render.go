@@ -75,9 +75,11 @@ type Set struct {
 	// applies.
 	Secrets []string
 	// Runtime names the objects the sandbox cluster creates itself that carry a
-	// fixed name, so the drift compare never reports them as extra. It is a copy
-	// of the package list; a test asserts it shares no object with Objects.
+	// fixed name, so the drift compare never reports them as extra. It is the
+	// package list plus the derived claims, and shares no object with Objects.
 	Runtime []ObjectRef
+	// RuntimeEveryNamespace names the objects Kubernetes creates in every namespace.
+	RuntimeEveryNamespace []ObjectRef
 	// RuntimeNamespaces names the namespaces in which every object is one the
 	// cluster creates itself, so the drift compare does not report those as
 	// extra. It is a copy of the package list.
@@ -93,6 +95,9 @@ type Set struct {
 // itself, so the drift compare never reports it as extra.
 func (s Set) IsRuntime(ref ObjectRef) bool {
 	if slices.Contains(s.Runtime, ref) {
+		return true
+	}
+	if ref.Namespace != "" && slices.ContainsFunc(s.RuntimeEveryNamespace, func(row ObjectRef) bool { return row.Kind == ref.Kind && row.Name == ref.Name }) {
 		return true
 	}
 	if ref.Namespace != "" && slices.Contains(s.RuntimeNamespaces, ref.Namespace) {
@@ -181,6 +186,11 @@ var sbxRuntime = []ObjectRef{
 	{Kind: "RoleBinding", Namespace: openshellName, Name: "gt-sbx-deployer-secrets-apply"},
 }
 
+// sbxRuntimeEveryNamespace names the objects Kubernetes creates in every namespace.
+var sbxRuntimeEveryNamespace = []ObjectRef{
+	{Kind: "ServiceAccount", Name: "default"}, {Kind: "ConfigMap", Name: "kube-root-ca.crt"},
+}
+
 // sbxRuntimeNamespaces names the namespaces kubeadm and kind create themselves
 // and fill with their own objects, which have no fixed name to list: the
 // control plane's ConfigMaps, ServiceAccounts, Roles, RoleBindings, the coredns
@@ -265,6 +275,10 @@ func renderSet(ctx context.Context, in Inputs, static func() ([]k8s.StaticObject
 	if err := checkDuplicates(objects); err != nil {
 		return Set{}, err
 	}
+	claims, err := statefulSetClaims(slices.Concat(objects, staticObjects))
+	if err != nil {
+		return Set{}, fmt.Errorf("render the gt-sbx set: %w", err)
+	}
 	// A static object this order does not name would otherwise be dropped from
 	// the desired set without a word.
 	for _, object := range staticObjects {
@@ -276,10 +290,41 @@ func renderSet(ctx context.Context, in Inputs, static func() ([]k8s.StaticObject
 	return Set{
 		Objects:                objects,
 		Secrets:                slices.Clone(chart.Secrets),
-		Runtime:                slices.Clone(sbxRuntime),
+		Runtime:                slices.Concat(slices.Clone(sbxRuntime), claims),
+		RuntimeEveryNamespace:  slices.Clone(sbxRuntimeEveryNamespace),
 		RuntimeNamespaces:      slices.Clone(sbxRuntimeNamespaces),
 		RuntimeClusterPrefixes: slices.Clone(sbxRuntimeClusterPrefixes),
 	}, nil
+}
+
+// statefulSetClaims returns the claims each StatefulSet's volumeClaimTemplates
+// make for its pods, and refuses a Doc that cannot be read as a StatefulSet.
+func statefulSetClaims(objects []k8s.StaticObject) ([]ObjectRef, error) {
+	var refs []ObjectRef
+	for _, object := range objects {
+		if object.Kind != "StatefulSet" {
+			continue
+		}
+		var doc struct {
+			Spec struct {
+				Replicas             *int
+				VolumeClaimTemplates []struct{ Metadata struct{ Name string } } `yaml:"volumeClaimTemplates"`
+			}
+		}
+		if err := yaml.Unmarshal(object.Doc, &doc); err != nil {
+			return nil, fmt.Errorf("%s cannot be read as a StatefulSet: %w", objectKey(object), err)
+		}
+		replicas := 1
+		if doc.Spec.Replicas != nil {
+			replicas = *doc.Spec.Replicas
+		}
+		for _, template := range doc.Spec.VolumeClaimTemplates {
+			for n := 0; n < replicas; n++ {
+				refs = append(refs, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: object.Namespace, Name: fmt.Sprintf("%s-%s-%d", template.Metadata.Name, object.Name, n)})
+			}
+		}
+	}
+	return refs, nil
 }
 
 // checkNoSecrets refuses an object of kind Secret. The desired set is applied

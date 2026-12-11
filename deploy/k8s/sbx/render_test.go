@@ -448,6 +448,60 @@ func TestSbxRuntimeListsAreCopies(t *testing.T) {
 	}
 }
 
+// The every-namespace objects and the StatefulSet's own claims are runtime, and a near miss is not.
+func TestSbxRuntimeEveryNamespaceAndClaims(t *testing.T) {
+	t.Parallel()
+	sandbox := readFixture(t)
+	var calls []runnerCall
+	gateway := strings.Replace(gatewayStatefulSetDoc(gatewayPod), "spec:\n", "spec:\n  replicas: 1\n  volumeClaimTemplates:\n    - metadata:\n        name: openshell-data\n", 1)
+	set, err := renderSet(context.Background(), renderInputs(sandbox, []byte(chartWith(gateway)), &calls), k8s.SbxStatic, digestOf(sandbox))
+	if err != nil {
+		t.Fatalf("renderSet(): %v", err)
+	}
+	two, err := renderSet(context.Background(), renderInputs(sandbox, []byte(chartWith(strings.Replace(gateway, "  replicas: 1\n", "  replicas: 2\n", 1))), &calls), k8s.SbxStatic, digestOf(sandbox))
+	if err != nil {
+		t.Fatalf("renderSet() at two replicas: %v", err)
+	}
+	rows := []struct {
+		name string
+		set  Set
+		ref  ObjectRef
+		want bool
+	}{
+		{"default ServiceAccount in openshell", set, ObjectRef{Kind: "ServiceAccount", Namespace: openshellName, Name: "default"}, true},
+		{"default ServiceAccount in agent-sandbox-system", set, ObjectRef{Kind: "ServiceAccount", Namespace: "agent-sandbox-system", Name: "default"}, true},
+		{"default ServiceAccount in an unrendered namespace", set, ObjectRef{Kind: "ServiceAccount", Namespace: "other", Name: "default"}, true},
+		{"kube-root-ca.crt ConfigMap in openshell", set, ObjectRef{Kind: "ConfigMap", Namespace: openshellName, Name: "kube-root-ca.crt"}, true},
+		{"a ServiceAccount of another name", set, ObjectRef{Kind: "ServiceAccount", Namespace: openshellName, Name: "default-extra"}, false},
+		{"a ConfigMap of another name", set, ObjectRef{Kind: "ConfigMap", Namespace: openshellName, Name: "kube-root-ca.crt2"}, false},
+		{"a cluster-scoped ServiceAccount default", set, ObjectRef{Kind: "ServiceAccount", Name: "default"}, false},
+		{"the StatefulSet's first claim", set, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "openshell-data-openshell-0"}, true},
+		{"a claim past the last ordinal at one replica", set, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "openshell-data-openshell-1"}, false},
+		{"that claim at two replicas", two, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "openshell-data-openshell-1"}, true},
+		{"a claim in another namespace", set, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: "other", Name: "openshell-data-openshell-0"}, false},
+		{"a workspace PVC", set, ObjectRef{Kind: "PersistentVolumeClaim", Namespace: openshellName, Name: "workspace-default--gt-furiosa"}, false},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			if got := row.set.IsRuntime(row.ref); got != row.want {
+				t.Errorf("IsRuntime(%+v) = %t, want %t", row.ref, got, row.want)
+			}
+		})
+	}
+	static, err := k8s.SbxStatic()
+	if err != nil {
+		t.Fatalf("k8s.SbxStatic(): %v", err)
+	}
+	broken := func() ([]k8s.StaticObject, error) {
+		return append(static, k8s.StaticObject{Kind: "StatefulSet", Name: "broken", Namespace: openshellName, Doc: []byte("kind: [\n")}), nil
+	}
+	_, err = renderSet(context.Background(), renderInputs(sandbox, readChartFixture(t), &calls), broken, digestOf(sandbox))
+	if err == nil || !strings.Contains(err.Error(), "StatefulSet/openshell/broken cannot be read as a StatefulSet") {
+		t.Errorf("renderSet() with a StatefulSet Doc that is not YAML = %v, want a refusal naming it", err)
+	}
+}
+
 // Every input the render cannot read, and every static set it cannot place, is
 // refused with no set returned.
 func TestSbxRenderRefusals(t *testing.T) {
