@@ -690,9 +690,12 @@ func driftStaticTarget(t *testing.T, targets []driftTarget, resource string) dri
 // mutate, and records each call as the verb and the resource it read.
 func driftStaticReader(t *testing.T, targets []driftTarget, mutate func(t *testing.T, target driftTarget, live map[string]any)) (update.RunFunc, *[]string) {
 	t.Helper()
+	// Two static objects may share a name in different namespaces (the
+	// deployer-ops Role in gt and forgejo), so a target is keyed by the resource
+	// and the namespace it is read in, as the compare reads it.
 	byResource := make(map[string]driftTarget, len(targets))
 	for _, target := range targets {
-		byResource[target.resource] = target
+		byResource[target.resource+"\x00"+target.namespace] = target
 	}
 	var reads []string
 	answer := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
@@ -703,9 +706,15 @@ func driftStaticReader(t *testing.T, targets []driftTarget, mutate func(t *testi
 			t.Fatalf("ran kubectl %q, want a get with -o json", args)
 		}
 		reads = append(reads, args[0]+" "+args[1])
-		target, ok := byResource[args[1]]
+		namespace := ""
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "-n" {
+				namespace = args[i+1]
+			}
+		}
+		target, ok := byResource[args[1]+"\x00"+namespace]
 		if !ok {
-			t.Fatalf("kubectl read %q, which no target names", args[1])
+			t.Fatalf("kubectl read %q in namespace %q, which no target names", args[1], namespace)
 		}
 		return driftLiveAnswer(t, target.object, func(t *testing.T, live map[string]any) {
 			if mutate != nil {

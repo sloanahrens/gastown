@@ -82,7 +82,14 @@ func driftTestRendered(t *testing.T, d clusterDriftDeps, flags clusterRenderFlag
 // object.
 func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T, map[string]any)) update.RunFunc {
 	t.Helper()
+	// objects answers each read from the object rendered or embedded under the
+	// resource the compare reads and the namespace it reads it in: two static
+	// objects may share a name in different namespaces (the deployer-ops Role in
+	// gt and forgejo), so a resource alone would let one answer the other's read.
 	objects := map[string]any{}
+	put := func(resource, namespace string, object any) {
+		objects[resource+"\x00"+namespace] = object
+	}
 	for resource, deployment := range map[string]k8sdaemon.Deployment{
 		"deployment/" + k8sdaemon.Name:          m.Deployment,
 		"deployment/" + k8sdaemon.DashboardName: m.DashboardDeployment,
@@ -90,7 +97,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		"deployment/" + k8sdaemon.BdGatewayName: m.BdGatewayDeployment,
 	} {
 		if deployment.Kind != "" {
-			objects[resource] = deployment
+			put(resource, deployment.Metadata.Namespace, deployment)
 		}
 	}
 	// The Services, the claims, the ServiceAccount and the backup CronJob are
@@ -104,7 +111,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		"service/" + k8sdaemon.BdGatewayPushName: m.BdGatewayPushService,
 	} {
 		if service.Kind != "" {
-			objects[resource] = service
+			put(resource, service.Metadata.Namespace, service)
 		}
 	}
 	for resource, claim := range map[string]k8sdaemon.PersistentVolumeClaim{
@@ -115,17 +122,17 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		"persistentvolumeclaim/" + k8sdaemon.BdGatewayLogClaim:       m.BdGatewayLogClaim,
 	} {
 		if claim.Kind != "" {
-			objects[resource] = claim
+			put(resource, claim.Metadata.Namespace, claim)
 		}
 	}
 	if m.DoltBackupClaim != nil {
-		objects["persistentvolumeclaim/"+k8sdaemon.DoltBackupClaim] = *m.DoltBackupClaim
+		put("persistentvolumeclaim/"+k8sdaemon.DoltBackupClaim, m.DoltBackupClaim.Metadata.Namespace, *m.DoltBackupClaim)
 	}
 	if m.ServiceAccount.Kind != "" {
-		objects["serviceaccount/"+k8sdaemon.ServiceAccountName] = m.ServiceAccount
+		put("serviceaccount/"+k8sdaemon.ServiceAccountName, m.ServiceAccount.Metadata.Namespace, m.ServiceAccount)
 	}
 	if m.TrackerBackupCronJob.Kind != "" {
-		objects["cronjob/"+k8sdaemon.TrackerBackupName] = m.TrackerBackupCronJob
+		put("cronjob/"+k8sdaemon.TrackerBackupName, m.TrackerBackupCronJob.Metadata.Namespace, m.TrackerBackupCronJob)
 	}
 	// The hand-applied admission and RBAC objects are answered from the embedded
 	// documents, as the run's own compare reads them, so a case starts from a
@@ -135,7 +142,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		t.Fatalf("reading the embedded admission and RBAC documents: %v", err)
 	}
 	for _, target := range policyTargets {
-		objects[target.resource] = target.object
+		put(target.resource, target.namespace, target.object)
 	}
 	// Every other static object is answered from its embedded document too, so
 	// a case starts from a cluster in step (gt-w6g6ok).
@@ -144,7 +151,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		t.Fatalf("building the static objects' targets: %v", err)
 	}
 	for _, target := range staticTargets {
-		objects[target.resource] = target.object
+		put(target.resource, target.namespace, target.object)
 	}
 
 	runnerTargets, err := realRunnerDriftTargets()
@@ -153,7 +160,7 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 	}
 	runner := map[string]any{}
 	for _, target := range runnerTargets {
-		runner[target.resource] = target.object
+		runner[target.resource+"\x00"+target.namespace] = target.object
 	}
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if name != "kubectl" {
@@ -162,12 +169,19 @@ func driftAnswering(t *testing.T, m k8sdaemon.Manifests, mutate func(*testing.T,
 		if len(args) < 2 || args[0] != "get" || args[len(args)-1] != "json" {
 			t.Fatalf("ran kubectl %q, want a get with -o json", args)
 		}
-		if object, ok := runner[args[1]]; ok {
+		namespace := ""
+		for i := 0; i+1 < len(args); i++ {
+			if args[i] == "-n" {
+				namespace = args[i+1]
+			}
+		}
+		key := args[1] + "\x00" + namespace
+		if object, ok := runner[key]; ok {
 			return driftLiveAnswer(t, object, nil), 0, nil
 		}
-		object, ok := objects[args[1]]
+		object, ok := objects[key]
 		if !ok {
-			t.Fatalf("kubectl read %q, which the run did not render", args[1])
+			t.Fatalf("kubectl read %q in namespace %q, which the run did not render", args[1], namespace)
 		}
 		return driftLiveAnswer(t, object, mutate), 0, nil
 	}

@@ -75,7 +75,7 @@ rules:
   # the render binds it to gt-deployers.
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
-    resourceNames: ["deployer-apply", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
+    resourceNames: ["deployer-apply", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
@@ -136,4 +136,84 @@ roleRef:
 subjects:
   - kind: Group
     name: gt-deployers
+    apiGroup: rbac.authorization.k8s.io
+---
+# The identity the overseer runs its routine control-cluster reads as
+# (gt-b5coh9): the namespace's pods and their logs, exec into any of them, and
+# the four Deployments' reads. The pod, log and exec rules are namespace-wide —
+# exec cannot be bounded to a pod, whose name changes with every rollout —
+# though the overseer's use of it is the daemon, dashboard, trackerd and
+# bd-gateway. It holds no secret and no write verb beyond the exec, which
+# reaches the secrets the target pod mounts: this identity is as sensitive as
+# the daemon's own pod, and what bounds it is its use and the 30-day
+# certificate, as the apply identity is.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer-ops
+  namespace: gt
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-ops
+  namespace: gt
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer-ops
+subjects:
+  - kind: User
+    name: gt-deployer-ops
+    apiGroup: rbac.authorization.k8s.io
+---
+# The forgejo half of the same identity: the disk monitor lists every Deployment
+# in the namespace and execs into the forgejo runner's dind container, so this
+# Deployment read names none. The comment above states why the exec is as
+# sensitive as the daemon's own pod.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer-ops
+  namespace: forgejo
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-ops
+  namespace: forgejo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer-ops
+subjects:
+  - kind: User
+    name: gt-deployer-ops
     apiGroup: rbac.authorization.k8s.io
