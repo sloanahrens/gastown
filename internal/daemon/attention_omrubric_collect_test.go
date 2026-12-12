@@ -156,17 +156,23 @@ func TestOMRubricCollectReadsOriginMainNotLocalMain(t *testing.T) {
 	f.src.landingRigs = func() []string { return []string{"stale", "gone"} }
 	git := func(args ...string) (string, error) {
 		rig := filepath.Base(filepath.Dir(strings.TrimPrefix(args[0], "--git-dir=")))
-		ref := args[3]
-		if args[1] == "show" {
+		ref := ""
+		switch args[1] {
+		case "ls-tree":
+			ref = args[3]
+		case "show":
 			ref, _, _ = strings.Cut(args[2], ":")
+		default:
+			return "", fmt.Errorf("git %s: unexpected subcommand", strings.Join(args, " "))
 		}
-		if _, ok := refs[rig][ref]; !ok {
+		raw, ok := refs[rig][ref]
+		if !ok {
 			return "", fmt.Errorf("git %s: unknown revision %s", args[1], ref)
 		}
 		if args[1] == "ls-tree" {
 			return ".om.json", nil
 		}
-		return refs[rig][ref], nil
+		return raw, nil
 	}
 	f.src.omConfig = func(rig string) ([]byte, error) { return readRigOMConfig(f.d.config.TownRoot, rig, git) }
 
