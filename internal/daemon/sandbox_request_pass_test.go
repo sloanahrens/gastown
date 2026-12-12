@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -110,5 +111,40 @@ func TestSandboxRequestPassRetry(t *testing.T) {
 	p.run()
 	if len(a.lowered) != 1 {
 		t.Fatalf("a record that disappeared and returned lowered %v, want once", a.lowered)
+	}
+}
+
+func TestSandboxRequestPassGoneSandbox(t *testing.T) {
+	t.Parallel()
+	passes := 0
+	marker := func(string, string) (bool, error) {
+		passes++
+		if passes < 3 {
+			return false, errors.New(`asking sandbox gt-abc for its ended marker: openshell sandbox exec: exit status 1: Error: × code: 'Some requested entity was not found', message: "sandbox not found"`)
+		}
+		return true, nil
+	}
+	a := &requestPassAnswers{recs: requestPassRecord(), live: noSession, marker: marker}
+	p := a.pass()
+	p.run()
+	p.run()
+	p.run()
+	if len(a.lowered) != 1 || len(a.logs) != 1 || !strings.Contains(a.logs[0], "lowered its pod's CPU request") {
+		t.Fatalf("gone twice then set lowered %v and logged %v, want one lower and its line only", a.lowered, a.logs)
+	}
+}
+
+func TestSandboxRequestPassMarkerErrorLogs(t *testing.T) {
+	t.Parallel()
+	for i, err := range []error{
+		errors.New(`openshell sandbox exec: exit status 1: Error: command failed`),
+		errors.New(`gateway "gw" not found`),
+		errors.New(`openshell sandbox exec: context deadline exceeded`),
+	} {
+		a := &requestPassAnswers{recs: requestPassRecord(), live: noSession, marker: func(string, string) (bool, error) { return false, err }}
+		a.pass().run()
+		if len(a.lowered) != 0 || len(a.logs) != 1 || !strings.Contains(a.logs[0], "seat "+requestPassSeat+": cannot read its ended marker") {
+			t.Fatalf("row %d lowered %v and logged %v, want nothing and one marker line naming the seat", i, a.lowered, a.logs)
+		}
 	}
 }
