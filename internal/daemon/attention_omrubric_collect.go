@@ -10,7 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 )
 
-// collectOMRubric raises om's item per landing rig whose repo .om.json rubric omits a default or cannot be read; a missing file and a nil read raise nothing (gt-qhk1ri).
+// collectOMRubric reads each landing rig's .om.json and returns the om-rubric items for it (gt-qhk1ri).
 func (s *attentionSources) collectOMRubric(context.Context) ([]attention.Item, error) {
 	if s.omConfig == nil {
 		return nil, nil
@@ -24,7 +24,14 @@ func (s *attentionSources) collectOMRubric(context.Context) ([]attention.Item, e
 	return attention.OMRubricItems(reads), nil
 }
 
-// rigOMConfig is the production read: a rig's main checkout .om.json.
+// rigOMConfig reads a rig's main checkout .om.json; a missing checkout is a read failure, not a rig with no rubric (gt-qhk1ri).
 func (d *Daemon) rigOMConfig(rig string) ([]byte, error) {
-	return os.ReadFile(filepath.Join(d.config.TownRoot, rig, "mayor", "rig", ".om.json"))
+	if rig == "." || filepath.Base(rig) != rig || !filepath.IsLocal(rig) {
+		return nil, errors.New("rig name is not one directory name")
+	}
+	checkout := filepath.Join(d.config.TownRoot, rig, "mayor", "rig")
+	if _, err := os.Stat(checkout); errors.Is(err, fs.ErrNotExist) {
+		return nil, errors.New("rig checkout is missing")
+	}
+	return os.ReadFile(filepath.Join(checkout, ".om.json"))
 }
