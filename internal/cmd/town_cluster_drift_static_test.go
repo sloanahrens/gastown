@@ -724,3 +724,42 @@ func driftStaticReader(t *testing.T, targets []driftTarget, mutate func(t *testi
 	}
 	return answer, &reads
 }
+
+// TestTownClusterDriftNamesASharedResourceByNamespace holds the deployer-ops Roles
+// in gt and forgejo, which share a resource, to lines naming their namespace (gt-4005zg).
+func TestTownClusterDriftNamesASharedResourceByNamespace(t *testing.T) {
+	t.Parallel()
+	t.Run("the forgejo Role alone", func(t *testing.T) {
+		t.Parallel()
+		driftSharedRoleCase(t, []string{"forgejo"}, "role/deployer-ops (forgejo): rules[3].verbs: rendered ")
+	})
+	t.Run("both Roles", func(t *testing.T) {
+		t.Parallel()
+		driftSharedRoleCase(t, []string{"gt", "forgejo"}, "role/deployer-ops (gt): rules[3].verbs: rendered ", "role/deployer-ops (forgejo): rules[3].verbs: rendered ")
+	})
+}
+
+// driftSharedRoleCase runs the whole compare with the deployments rule narrowed in
+// the deployer-ops Role of each namespace named, and holds the difference lines to
+// one line per prefix, in any order.
+func driftSharedRoleCase(t *testing.T, namespaces []string, prefixes ...string) {
+	d, out, town := driftTestSeams(t, nil)
+	d.kubectl = driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), func(t *testing.T, live map[string]any) {
+		metadata := driftObjectAt(live, "metadata")
+		if live["kind"] == roleKind && metadata["name"] == "deployer-ops" && slices.Contains(namespaces, metadata["namespace"].(string)) {
+			live["rules"].([]any)[3].(map[string]any)["verbs"] = []any{"get"}
+		}
+	})
+	if got := driftExit(runClusterDrift(context.Background(), d)); got != 1 {
+		t.Fatalf("exit = %d, want 1; printed:\n%s", got, out.String())
+	}
+	lines := driftLines(out)
+	if len(lines) != len(prefixes)+len(driftSecretLines(t)) {
+		t.Fatalf("printed %q, want %d difference lines then the not-compared Secret lines", lines, len(prefixes))
+	}
+	for _, prefix := range prefixes {
+		if !slices.ContainsFunc(lines[:len(prefixes)], func(line string) bool { return strings.HasPrefix(line, prefix) }) {
+			t.Errorf("printed %q, want a difference line prefixed %q", lines, prefix)
+		}
+	}
+}
