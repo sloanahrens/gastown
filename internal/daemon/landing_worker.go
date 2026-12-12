@@ -727,6 +727,8 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// no-transcript note is logged once for it.
 	usage := d.omUsageSinkFor(townRoot)
 	lander := newRigLander(rigPath, townRoot)
+	// A restarted worker stores its new lander's lock over the old key (gt-h6epz6).
+	d.rigGitLocks.Store(rigName, lander.WithGitLock)
 	// Each refusal the lander records is kept as an alert in the town's events
 	// file (gt-j8w2fk).
 	lander.Rejected = d.keepRejection
