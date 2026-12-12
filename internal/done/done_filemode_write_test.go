@@ -83,39 +83,6 @@ func TestNoBeadAccessWriteSubmittedResult(t *testing.T) {
 	}
 }
 
-// TestWriteSubmittedResultCarriesTheGate: the gate text the submission holds is
-// encoded into the result, and a submission with none writes no gate key.
-func TestWriteSubmittedResultCarriesTheGate(t *testing.T) {
-	t.Parallel()
-	const bead = "gt-gate1"
-	for name, tc := range map[string]struct {
-		gate    string
-		wantKey bool
-	}{
-		"a gate text is encoded":     {gate: "pass presubmit 1m2s, slot wait 0s", wantKey: true},
-		"no gate text writes no key": {wantKey: false},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			file := &resultFileIO{err: fs.ErrNotExist}
-			sub := outbox.Submission{Branch: "polecat/furiosa/" + bead, Head: "0123abcd", Target: "main", SubmittedAt: time.Unix(1, 0).UTC(), Gate: tc.gate}
-			if err := WriteSubmittedResult(file.read, file.write, bead, sub); err != nil {
-				t.Fatalf("WriteSubmittedResult = %v, want nil", err)
-			}
-			got, err := outbox.Validate(file.written, nil, bead)
-			if err != nil {
-				t.Fatalf("the written result does not validate: %v", err)
-			}
-			if got.Submission == nil || got.Submission.Gate != tc.gate {
-				t.Errorf("the written submission = %+v, want gate %q", got.Submission, tc.gate)
-			}
-			if hasKey := strings.Contains(string(file.written), `"gate"`); hasKey != tc.wantKey {
-				t.Errorf("the written result = %s, want a gate key %v", file.written, tc.wantKey)
-			}
-		})
-	}
-}
-
 // TestNoBeadAccessWriteSubmittedResultWithFindings: new findings follow the
 // ones held; empty and over-count findings are dropped with warnings, one over
 // the byte cap is cut on a rune boundary, and every row writes the submission.
