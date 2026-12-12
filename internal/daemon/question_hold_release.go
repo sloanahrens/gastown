@@ -1,8 +1,11 @@
 package daemon
 
 import (
+	"context"
+
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/question"
 )
 
 // questionHeldBeads returns the ids of the open question-held beads in every
@@ -21,4 +24,24 @@ func (d *Daemon) questionHeldBeads() []string {
 		}
 	}
 	return ids
+}
+
+// questionHoldsToRelease returns the ids of the question-held beads that no
+// open question still lists under its ## Held work section. The open questions
+// are read before any rig, and a failed read returns nil having read no rig:
+// a question left out would release a bead it still holds. It only reads.
+func (d *Daemon) questionHoldsToRelease() []string {
+	issues, err := d.productionQuestionReads().list(context.Background())
+	if err != nil {
+		d.logger.Printf("question_hold_release: cannot read the open questions, releasing nothing: %v", err)
+		return nil
+	}
+	var descriptions []string
+	for _, issue := range issues {
+		if issue == nil {
+			continue
+		}
+		descriptions = append(descriptions, issue.Description)
+	}
+	return question.ReleasableHolds(d.questionHeldBeads(), descriptions)
 }
