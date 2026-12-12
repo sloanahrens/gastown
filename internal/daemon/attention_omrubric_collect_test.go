@@ -99,7 +99,7 @@ func TestOMRubricCollectReadsTheRigsBareRepo(t *testing.T) {
 			continue
 		}
 		switch got := strings.Join(call[1:], " "); got {
-		case "ls-tree --name-only main -- .om.json", "show main:.om.json":
+		case "ls-tree --name-only origin/main -- .om.json", "show origin/main:.om.json":
 			read = true
 		default:
 			t.Errorf("git call = %q, want the ls-tree or show read", got)
@@ -138,5 +138,43 @@ func TestOMRubricRefusesARigNameThatIsNotPlain(t *testing.T) {
 		if !strings.Contains(it.Summary, it.Rig) || !strings.Contains(it.Summary, "could not be read") {
 			t.Errorf("item = %+v, want it to name its rig and say the file could not be read", it)
 		}
+	}
+}
+
+// TestOMRubricCollectReadsOriginMainNotLocalMain: a rig whose origin/main names both
+// defaults while its stale local main names neither raises no item, and one whose
+// origin/main cannot be resolved is the could-not-be-read item (gt-r5rrhp).
+func TestOMRubricCollectReadsOriginMainNotLocalMain(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
+	f := newAttentionFixture(t, now)
+	const both = `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`
+	refs := map[string]map[string]string{
+		"stale": {"origin/main": both, "main": `{"rubric":[{"name":"other"}]}`},
+		"gone":  {"main": both},
+	}
+	f.src.landingRigs = func() []string { return []string{"stale", "gone"} }
+	git := func(args ...string) (string, error) {
+		rig := filepath.Base(filepath.Dir(strings.TrimPrefix(args[0], "--git-dir=")))
+		ref := args[3]
+		if args[1] == "show" {
+			ref, _, _ = strings.Cut(args[2], ":")
+		}
+		if _, ok := refs[rig][ref]; !ok {
+			return "", fmt.Errorf("git %s: unknown revision %s", args[1], ref)
+		}
+		if args[1] == "ls-tree" {
+			return ".om.json", nil
+		}
+		return refs[rig][ref], nil
+	}
+	f.src.omConfig = func(rig string) ([]byte, error) { return readRigOMConfig(f.d.config.TownRoot, rig, git) }
+
+	st := f.tick(t, now)
+	if it, ok := attention.Find(st, attention.RuleOMRubric+":stale"); ok {
+		t.Errorf("rig stale: item %+v, want none from the origin/main rubric", it)
+	}
+	if it, ok := attention.Find(st, attention.RuleOMRubric+":gone"); !ok || !strings.Contains(it.Summary, "could not be read") {
+		t.Errorf("rig gone: item %+v present %v, want the could-not-be-read item", it, ok)
 	}
 }
