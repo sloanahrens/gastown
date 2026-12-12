@@ -744,6 +744,63 @@ func TestReapBlocksASandboxUnpushedSeatWithARecordedGitState(t *testing.T) {
 	}
 }
 
+// TestReapUnknownCleanupSeat guards gt-ylcm7c: a sandbox seat whose only blocker
+// is the recorded cleanup_status=unknown is handed to the nuke; any other fact,
+// a non-sandbox seat or a nuke refusal stays Blocked, and a dry run names it.
+func TestReapUnknownCleanupSeat(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name     string
+		blockers []string
+		mr       string
+		src      string
+		nukeErr  error
+		sandbox  bool
+		dry      bool
+		want     Outcome
+	}{
+		{"only unknown cleanup", nil, "", "live", nil, true, false, OutcomeReaped},
+		{"dry run", nil, "", "live", nil, true, true, OutcomeWouldReap},
+		{"not a sandbox seat", nil, "", "live", nil, false, false, OutcomeBlocked},
+		{"unpushed commits", []string{"cleanup_status=unknown", "git_state=has_unpushed unpushed_commits=1"}, "", "live", nil, true, false, OutcomeBlocked},
+		{"uncommitted file", []string{"cleanup_status=unknown", "git_state=has_uncommitted"}, "", "live", nil, true, false, OutcomeBlocked},
+		{"stash", []string{"cleanup_status=unknown", "git_state=has_stash stash_count=1"}, "", "live", nil, true, false, OutcomeBlocked},
+		{"open merge request", nil, "hq-wisp-1", "live", nil, true, false, OutcomeBlocked},
+		{"git state not live", nil, "", "recorded", nil, true, false, OutcomeBlocked},
+		{"nuke refused", nil, "", "live", errRefused, true, false, OutcomeBlocked},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			env := eligible()
+			blockers := row.blockers
+			if blockers == nil {
+				blockers = []string{"cleanup_status=unknown"}
+			}
+			env.reapErr["onyx"] = row.nukeErr
+			env.recovery["onyx"] = Recovery{Verdict: "NEEDS_RECOVERY", Reason: "cleanup-unknown", GitStateSource: row.src, ActiveMR: row.mr, Blockers: blockers}
+			r := reapScanner(singleUseSeat(env, row.sandbox), ReapOptions{DryRun: row.dry}).Tick("gastown")
+			f, ok := reapFinding(t, r, "onyx")
+			if !ok || f.Outcome != row.want {
+				t.Fatalf("finding = %+v, %v; want %s", f, ok, row.want)
+			}
+			wantRemoved := 0
+			if row.want == OutcomeReaped {
+				wantRemoved = 1
+			}
+			if len(env.reaped) != wantRemoved {
+				t.Fatalf("reaped = %v, want %d removals", env.reaped, wantRemoved)
+			}
+			if row.want == OutcomeReaped && (!strings.Contains(f.Detail, "single-use sandbox seat") || !strings.Contains(f.Detail, "NEEDS_RECOVERY")) {
+				t.Errorf("detail = %q; want the seat kind and verdict", f.Detail)
+			}
+			if row.nukeErr != nil && !strings.Contains(f.Detail, "nuke refused: ") {
+				t.Errorf("detail = %q; want the refusal named", f.Detail)
+			}
+		})
+	}
+}
+
 // TestDirCapTrimReapsIdleCleanSandboxSeat guards gt-xlazq. The seat is reusable
 // capacity, which the pass leaves alone, and the host names it trimmable
 // because the rig is at its directory cap: the removal is what admits a new
