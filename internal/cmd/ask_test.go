@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/question"
 )
@@ -22,8 +23,10 @@ type memQuestionStore struct {
 	issues   []*beads.Issue
 	comments map[string][]beads.Comment
 	deps     [][2]string // {issue, dependsOn}
+	labels   [][2]string // {id, label}
 	prio     map[string]int
 	depErr   error
+	labelErr error
 	nextID   int
 }
 
@@ -75,6 +78,14 @@ func (m *memQuestionStore) AddDependency(issue, dependsOn string) error {
 		return m.depErr
 	}
 	m.deps = append(m.deps, [2]string{issue, dependsOn})
+	return nil
+}
+
+func (m *memQuestionStore) AddLabel(id, label string) error {
+	if m.labelErr != nil {
+		return m.labelErr
+	}
+	m.labels = append(m.labels, [2]string{id, label})
 	return nil
 }
 
@@ -227,9 +238,11 @@ func TestAskFilesABeadTheDashboardReaderParsesBack(t *testing.T) {
 	if row.State != dashboard.QuestionAwaiting || row.AgeSec == nil || *row.AgeSec != 5400 {
 		t.Errorf("state %q age %v, want awaiting at 5400s", row.State, row.AgeSec)
 	}
-	wantDeps := [][2]string{{"gt-abc1", "hq-t1"}, {"hq-t2", "hq-t1"}}
+	// Only the stub is in the question's database, so it is the one held bead
+	// that takes a dependency; gt-abc1 is a rig bead and carries the label.
+	wantDeps := [][2]string{{"hq-t2", "hq-t1"}}
 	if !reflect.DeepEqual(store.deps, wantDeps) {
-		t.Errorf("deps = %v, want %v: each held bead depends on the question", store.deps, wantDeps)
+		t.Errorf("deps = %v, want %v: the stub depends on the question", store.deps, wantDeps)
 	}
 	if stub := store.find("hq-t2"); stub == nil || stub.Title != "split the landing gate" || !strings.Contains(stub.Description, "hq-t1") {
 		t.Errorf("stub bead = %+v, want one titled for the stub and naming the question", stub)
@@ -321,12 +334,35 @@ func TestAskRefusesAPriorityOrEffortOutsideTheScale(t *testing.T) {
 	}
 }
 
+// A held bead from another database (a rig bead) cannot take a dependency on
+// a question filed in town, so gt ask writes the question-held label on it in
+// its own database. A stub filed beside the question is in that database, so
+// it keeps the dependency and takes no label.
+func TestAskHoldsARigBeadWithTheLabelNotADependency(t *testing.T) {
+	t.Parallel()
+	store := newMemQuestionStore(askNow)
+	var out bytes.Buffer
+	if err := askQuestion(strings.NewReader(askTestBody), &out, "Retry policy", askDefault(), openMem(store), questionPush{}); err != nil {
+		t.Fatal(err)
+	}
+
+	if want := [][2]string{{"gt-abc1", constants.LabelQuestionHeld}}; !reflect.DeepEqual(store.labels, want) {
+		t.Errorf("labels = %v, want %v: the rig bead is held by the label", store.labels, want)
+	}
+	// hq-t2 is the stub; gt-abc1 must not be here, since bd refuses a
+	// dependency across databases.
+	if want := [][2]string{{"hq-t2", "hq-t1"}}; !reflect.DeepEqual(store.deps, want) {
+		t.Errorf("deps = %v, want %v: the stub depends on the question, the rig bead does not", store.deps, want)
+	}
+}
+
 // A hold that fails does not lose the question: its id is printed and the error
 // names the hold, so the operator can finish it by hand.
 func TestAskKeepsTheQuestionWhenAHoldFails(t *testing.T) {
 	t.Parallel()
 	store := newMemQuestionStore(askNow)
 	store.depErr = errors.New("dep add failed")
+	store.labelErr = errors.New("label add failed")
 	var out bytes.Buffer
 	err := askQuestion(strings.NewReader(askTestBody), &out, "Retry policy", askDefault(), openMem(store), questionPush{})
 	if err == nil || !strings.Contains(err.Error(), "hq-t1 was filed") || !strings.Contains(err.Error(), "gt-abc1") {
