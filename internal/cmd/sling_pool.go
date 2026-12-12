@@ -1003,9 +1003,14 @@ func poolSeatReadsForTown(townRoot string) poolSeatReads {
 }
 
 // poolSeatSpawning is the list path's spawn-grace rule as the pool's seat read
-// applies it: a seat whose intent record was slung or written inside the grace
-// is starting, not stuck. A townRoot that names no town answers nil, the seam's
-// no-grace zero value (gt-0h27vq).
+// applies it: a seat slung inside the grace is starting, not stuck. It dates
+// the grace with polecatListSpawnClock, the clock gt polecat list uses, so the
+// pool and the list cannot read one seat two ways. MarkSlung writes the
+// record's sling time and its last write to the same instant, and the clock
+// reads the sling time first, so a slung seat is dated from the sling; the
+// clock's fallback to the last write, and the list path's use of that same
+// fallback, only apply to a record whose sling time is unset. A townRoot that
+// names no town answers nil, the seam's no-grace zero value (gt-0h27vq).
 func poolSeatSpawning(townRoot string) func(rigName, polecatName, agentState string) bool {
 	if townRoot == "" {
 		return nil
