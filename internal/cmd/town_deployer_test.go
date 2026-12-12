@@ -221,6 +221,23 @@ func TestTownDeployerCSR(t *testing.T) {
 		}
 	})
 
+	t.Run("writes the ops key and prints its request", func(t *testing.T) {
+		t.Parallel()
+		fsys := newFakeDeployerFS(1000)
+		var out bytes.Buffer
+		env := newCSREnv(fsys, &out)
+		env.name = "gt-deployer-ops"
+		if err := runTownDeployerCSRIn(env); err != nil {
+			t.Fatalf("runTownDeployerCSRIn = %v", err)
+		}
+		if _, ok := fsys.entries[filepath.Join(deployerTestDir, "gt-deployer-ops.key")]; !ok {
+			t.Fatal("the ops key was not written")
+		}
+		if kind, name := parseDeployerCSR(t, out.Bytes()); kind != "CertificateSigningRequest" || name != "gt-deployer-ops" {
+			t.Errorf("the printed request is %s %q, want CertificateSigningRequest gt-deployer-ops", kind, name)
+		}
+	})
+
 	t.Run("writes the request to --out-csr", func(t *testing.T) {
 		t.Parallel()
 		fsys := newFakeDeployerFS(1000)
@@ -603,6 +620,24 @@ func TestTownDeployerKubeconfigWrites(t *testing.T) {
 		ca, err := base64.StdEncoding.DecodeString(doc.Clusters[0].Cluster.CertificateAuthorityData)
 		if err != nil || !bytes.Equal(ca, files[kubeconfigTestCAPath]) {
 			t.Errorf("the embedded CA is not the --ca certificate: %v", err)
+		}
+	})
+
+	t.Run("writes the ops kubeconfig under its own name", func(t *testing.T) {
+		t.Parallel()
+		fsys := newFakeDeployerFS(1000)
+		env := newKubeconfigEnv(fsys, newKubeconfigFiles(t))
+		env.name = "gt-deployer-ops"
+		if err := runTownDeployerKubeconfigIn(env); err != nil {
+			t.Fatalf("runTownDeployerKubeconfigIn = %v", err)
+		}
+		for _, name := range []string{"gt-deployer-ops.crt", "gt-deployer-ops.kubeconfig"} {
+			if _, ok := fsys.entries[filepath.Join(deployerTestDir, name)]; !ok {
+				t.Errorf("%s was not written", name)
+			}
+		}
+		if kube := fsys.entries[filepath.Join(deployerTestDir, "gt-deployer-ops.kubeconfig")].data; !bytes.Contains(kube, []byte("current-context: gt-deployer-ops")) {
+			t.Errorf("the ops kubeconfig's current context is not gt-deployer-ops: %s", kube)
 		}
 	})
 
