@@ -4074,6 +4074,12 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			entry.Line = fmt.Sprintf("%s: sling deferred, the town bond lock did not free: %s", id, firstErrLine(err))
 			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
 		}
+		// A hook write another actor's hold refused leaves the bead with its
+		// holder: defer it unlabelled and let the next tick sling it (gt-0ndhcw).
+		if errors.Is(err, ErrBeadHeld) {
+			entry.Line = fmt.Sprintf("%s: sling deferred, the bead is held by another actor: %s", id, firstErrLine(err))
+			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
+		}
 		// An assignee lock that never freed is the seat's contention, not the
 		// bead's defect: two slings admitted to one seat can pick the same free
 		// polecat name, and only one of them holds that polecat's hook write.

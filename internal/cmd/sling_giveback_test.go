@@ -51,6 +51,13 @@ func TestSlingGiveBackReason(t *testing.T) {
 			reason: "bond-lock",
 		},
 		{
+			// The hook write's refusal wraps the sentinel, so its respawn comes back (gt-0ndhcw).
+			name: "a bead held by another actor at the hook write",
+			err: fmt.Errorf("failed to hook bead: %w", fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld,
+				errors.New(`cannot reassign gt-x: held by "town/crew/overseer" (in_progress); coordinate with the holder`))),
+			reason: "a bead held by another actor",
+		},
+		{
 			name:   "an assignee lock sentinel",
 			err:    fmt.Errorf("serializing hook write: %w", ErrAssigneeLockTimeout),
 			reason: "assignee-lock",
