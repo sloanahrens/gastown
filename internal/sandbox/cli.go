@@ -361,7 +361,7 @@ type listPage struct {
 	Sandboxes     *[]struct {
 		Name       string          `json:"name"`
 		Phase      string          `json:"phase"`
-		CreatedAt  string          `json:"created_at"`
+		CreatedAt  json.RawMessage `json:"created_at"`
 		Conditions []listCondition `json:"conditions"`
 	} `json:"sandboxes"`
 }
@@ -381,10 +381,14 @@ func parseListPage(stdout []byte) ([]Entry, string, error) {
 		if s.Name == "" || s.Phase == "" {
 			return nil, "", fmt.Errorf("sandbox %q has no name or phase", s.Name)
 		}
-		// created_at is the gateway's UTC wall clock without a zone.
+		// created_at is the gateway's UTC wall clock without a zone. A value that
+		// is not a string reads as absent, so it never fails the page.
 		since := time.Time{}
-		if t, err := time.ParseInLocation("2006-01-02 15:04:05", s.CreatedAt, time.UTC); err == nil {
-			since = t
+		var created string
+		if json.Unmarshal(s.CreatedAt, &created) == nil {
+			if t, err := time.ParseInLocation("2006-01-02 15:04:05", created, time.UTC); err == nil {
+				since = t
+			}
 		}
 		for _, cond := range s.Conditions {
 			if cond.Type != "Ready" || strings.EqualFold(cond.Status, "True") {
