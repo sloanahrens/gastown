@@ -1335,6 +1335,7 @@ func TestWriteAttention_WritesTheQueueFromTheDaemonsOwnReads(t *testing.T) {
 		openWorkBeads: bd.open,
 		hostProbes:    healthyHost(),
 	}
+	pinOMConfigAbsent(d)
 
 	d.writeAttention()
 

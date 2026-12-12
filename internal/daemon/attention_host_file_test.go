@@ -407,6 +407,7 @@ func TestAttentionHostRefusedProbeFileRaisesProbeAlarms(t *testing.T) {
 	fp.cgroupDir = cgroupFiles(t, map[string]string{"memory.max": "1000", "memory.current": "250", "memory.stat": "inactive_file 0\n"})
 	fp.meminfoPath = meminfoFile(t, meminfoTable)
 	d.hostProbes = fp
+	pinOMConfigAbsent(d)
 
 	d.writeAttention()
 

@@ -132,6 +132,10 @@ type Daemon struct {
 	// step runs maintenanceTownStateBackup (gt-i3880l).
 	townStateNightlyStep func(root string, now time.Time) error
 
+	// omConfigRead, when a test sets it, replaces the rig .om.json read so the
+	// unit tier starts no git; nil reads the production bare repo (gt-qhk1ri).
+	omConfigRead func(rig string) ([]byte, error)
+
 	// sandboxRecordCursor is the name the last sandbox record pass ended on.
 	// The next pass starts after it, so the walk rotates over the records and
 	// survives records coming and going between ticks.

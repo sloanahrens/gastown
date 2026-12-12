@@ -1298,7 +1298,12 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		s.host = attentionHostProbes(d.config.TownRoot, os.Getenv, forgejoBaseURL, d.controlNodeDisk)
 	}
 	s.landingRigs = d.attentionLandingRigs
-	s.omConfig = d.rigOMConfig
+	s.omConfig = d.omConfigRead
+	if s.omConfig == nil {
+		s.omConfig = func(rig string) ([]byte, error) {
+			return readRigOMConfig(d.config.TownRoot, rig, d.omSkewGit)
+		}
+	}
 	overseerCfg := d.loadOperationalConfig().GetOverseerConfig()
 	s.backlog = backlogLimits{threshold: overseerCfg.ReviewBacklogThresholdV(), rise: overseerCfg.ReviewBacklogRiseV()}
 	s.questions = d.productionQuestionReads()

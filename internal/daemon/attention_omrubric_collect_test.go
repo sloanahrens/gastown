@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,40 +10,111 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
-func writeOMConfig(t *testing.T, town, rig, content string) {
-	if err := os.MkdirAll(filepath.Join(town, rig, "mayor", "rig"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(town, rig, "mayor", "rig", ".om.json"), []byte(content), 0o644); err != nil {
-		t.Fatal(err)
+// pinOMConfigAbsent answers a tick's rig .om.json read with nil bytes so the unit tier starts no git (gt-qhk1ri).
+func pinOMConfigAbsent(d *Daemon) {
+	d.omConfigRead = func(string) ([]byte, error) { return nil, nil }
+}
+
+// omConfigGit answers readRigOMConfig's two reads, with failList and failShow naming the rigs whose listing and show fail (gt-qhk1ri).
+func omConfigGit(file map[string]string, failList, failShow map[string]bool, calls *[][]string) func(args ...string) (string, error) {
+	return func(args ...string) (string, error) {
+		*calls = append(*calls, args)
+		bare := strings.TrimPrefix(args[0], "--git-dir=")
+		rig := filepath.Base(filepath.Dir(bare))
+		if _, err := os.Stat(bare); err != nil {
+			return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
+		}
+		switch args[1] {
+		case "ls-tree":
+			if failList[rig] {
+				return "", errors.New("git ls-tree: listing refused")
+			}
+			if _, ok := file[rig]; ok {
+				return ".om.json", nil
+			}
+			return "", nil
+		case "show":
+			if failShow[rig] {
+				return "", errors.New("git show: show refused")
+			}
+			return file[rig], nil
+		}
+		return "", fmt.Errorf("git %s: unexpected subcommand", strings.Join(args, " "))
 	}
 }
 
-func TestOMRubricCollectRaisesClearsAndRoutesReads(t *testing.T) {
+func TestOMRubricCollectReadsTheRigsBareRepo(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 12, 3, 0, 0, 0, time.UTC)
 	f := newAttentionFixture(t, now)
-	writeOMConfig(t, f.d.config.TownRoot, "one", `{"rubric":[{"name":"fail-open-branch"}]}`)
-	writeOMConfig(t, f.d.config.TownRoot, "two", `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`)
-	if err := os.MkdirAll(filepath.Join(f.d.config.TownRoot, "bare", "mayor", "rig"), 0o755); err != nil {
-		t.Fatal(err)
+	town := f.d.config.TownRoot
+	files := map[string]string{
+		"omits":     `{"rubric":[{"name":"fail-open-branch"}]}`,
+		"both":      `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`,
+		"norubric":  `{}`,
+		"badjson":   `not json`,
+		"fail-show": `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`,
 	}
-	f.src.landingRigs = func() []string { return []string{"one", "two", "bare", "gone", "../escape"} }
-	f.src.omConfig = f.d.rigOMConfig
-	st := f.tick(t, now)
-	for rig, sub := range map[string]string{"one": "omits alarming-branch", "two": "", "bare": "", "gone": "could not be read", "../escape": "could not be read"} {
-		it, ok := attention.Find(st, attention.RuleOMRubric+":"+rig)
-		if ok != (sub != "") || !strings.Contains(it.Summary, sub) {
-			t.Fatalf("items = %+v, want rig %s to raise %q", st.Items, rig, sub)
+	failList := map[string]bool{"fail-list": true}
+	failShow := map[string]bool{"fail-show": true}
+	for _, rig := range []string{"omits", "both", "norubric", "badjson", "empty", "fail-list", "fail-show"} {
+		if err := os.MkdirAll(filepath.Join(town, rig, constants.DirRepoGit), 0o755); err != nil {
+			t.Fatal(err)
 		}
 	}
-	writeOMConfig(t, f.d.config.TownRoot, "one", `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`)
-	st = f.tick(t, now.Add(time.Minute))
-	if _, ok := attention.Find(st, attention.RuleOMRubric+":one"); ok {
-		t.Fatalf("items = %+v, want the item cleared", st.Items)
+	var calls [][]string
+	f.src.landingRigs = func() []string {
+		return []string{"omits", "both", "norubric", "badjson", "empty", "gone", "fail-list", "fail-show"}
 	}
+	git := omConfigGit(files, failList, failShow, &calls)
+	f.src.omConfig = func(rig string) ([]byte, error) { return readRigOMConfig(town, rig, git) }
+
+	st := f.tick(t, now)
+	for _, rig := range []string{"both", "norubric", "empty"} {
+		if it, ok := attention.Find(st, attention.RuleOMRubric+":"+rig); ok {
+			t.Errorf("rig %s: item %+v, want none", rig, it)
+		}
+	}
+	for _, rig := range []string{"omits", "badjson", "gone", "fail-list", "fail-show"} {
+		it, ok := attention.Find(st, attention.RuleOMRubric+":"+rig)
+		if !ok {
+			t.Fatalf("rig %s: no item, want one saying the file could not be read", rig)
+		}
+		want := "could not be read"
+		if rig == "omits" {
+			want = "omits alarming-branch"
+		}
+		if !strings.Contains(it.Summary, rig) || !strings.Contains(it.Summary, want) {
+			t.Errorf("rig %s: summary = %q, want it to name the rig and %q", rig, it.Summary, want)
+		}
+	}
+
+	wantDir := "--git-dir=" + constants.RigBareRepoPath(filepath.Join(town, "both"))
+	read := false
+	for _, call := range calls {
+		if call[0] != wantDir {
+			continue
+		}
+		switch got := strings.Join(call[1:], " "); got {
+		case "ls-tree --name-only main -- .om.json", "show main:.om.json":
+			read = true
+		default:
+			t.Errorf("git call = %q, want the ls-tree or show read", got)
+		}
+	}
+	if !read {
+		t.Errorf("calls = %v, want the reads against %s", calls, wantDir)
+	}
+
+	files["omits"] = `{"rubric":[{"name":"fail-open-branch"},{"name":"alarming-branch"}]}`
+	st = f.tick(t, now.Add(time.Minute))
+	if it, ok := attention.Find(st, attention.RuleOMRubric+":omits"); ok {
+		t.Fatalf("item = %+v, want the omitted-criterion item cleared", it)
+	}
+
 	if items, err := collectorFor(t, &attentionSources{}, attention.KindOMRubric).collect(t.Context()); err != nil || len(items) != 0 {
 		t.Fatalf("items = %+v err = %v, want none for a nil read", items, err)
 	}
