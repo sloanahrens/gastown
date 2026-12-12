@@ -2195,6 +2195,48 @@ func TestParseTierSweepSummaries(t *testing.T) {
 			t.Errorf("failed names = %q, want %q", ts.FailedNames, want)
 		}
 	})
+
+	for line, want := range map[string]bool{
+		"tier-sweep: shell GREEN passed=0 failed=0 skipped=0":         true,
+		"tier-sweep: shell GREEN passed=0 failed=0 skipped=2":         false,
+		"tier-sweep: shell RED passed=0 failed=1 skipped=0 failed: x": false,
+	} {
+		if got := parseTierSweepSummaries(line)["shell"]; got.Empty != want || want && got.Verdict != tierSweepGreen {
+			t.Errorf("%q = %+v, want empty %t", line, got, want)
+		}
+	}
+}
+
+// TestTierSweepEmptyLogsOnce: a zero-count GREEN shell tier is logged EMPTY once and recorded empty (gt-i61h4b).
+func TestTierSweepEmptyLogsOnce(t *testing.T) {
+	t.Parallel()
+	for _, passed := range []int{0, 3} {
+		d, rec, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+		line := fmt.Sprintf("tier-sweep: shell GREEN passed=%d failed=0 skipped=0 in 1s\ntier-sweep: integration GREEN passed=3 failed=0 skipped=0 in 1s\ntier-sweep: race GREEN passed=3 failed=0 skipped=0 in 1s\n", passed)
+		rec.result = func(tierSweepStage) tierSweepStageResult {
+			return tierSweepStageResult{output: line, exitCode: 0, ran: true}
+		}
+		d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "tips1", nil }
+		d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
+		if !d.runTierSweep() {
+			t.Fatalf("passed=%d: runTierSweep deferred; want a verdict", passed)
+		}
+		wantLogs := 0
+		if passed == 0 {
+			wantLogs = 1
+		}
+		if got := strings.Count(logs.String(), "gastown: shell EMPTY: the tier ran no commands (GREEN)"); got != wantLogs {
+			t.Errorf("passed=%d: EMPTY logged %d times, want %d:\n%s", passed, got, wantLogs, logs.String())
+		}
+		raw, err := os.ReadFile(tierSweepStatePath(d.config.TownRoot, "gastown"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorded := strings.Contains(strings.Join(strings.Fields(string(raw)), ""), `"empty":true`)
+		if sh := tierSweepTestState(t, d, "gastown").Tiers["shell"]; sh.Verdict != tierSweepGreen || sh.Empty != (passed == 0) || recorded != (passed == 0) {
+			t.Errorf("passed=%d: shell = %+v, record carries empty %t", passed, sh, recorded)
+		}
+	}
 }
 
 // The summary line's "(logs <dir>)" group is the directory the script wrote

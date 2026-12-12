@@ -103,6 +103,9 @@ type TierResult struct {
 	// Cause names the step that stopped a no-result stage. The daemon sets it
 	// from a stage's output, so a runner record carries none (gt-jie24r).
 	Cause string `json:"cause,omitempty"`
+	// Empty marks a GREEN verdict that passed, failed and skipped nothing, so a
+	// tier that ran no commands does not read as an ordinary pass (gt-i61h4b).
+	Empty bool `json:"empty,omitempty"`
 }
 
 // tierSummaryRE is a copy of the daemon's tierSweepSummaryRE
