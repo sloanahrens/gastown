@@ -202,6 +202,16 @@ func RejectionBlocks(notes string) int {
 	return len(rejectionBlockRE.FindAllStringIndex(notes, -1))
 }
 
+// LastRejectionOffset returns the byte offset where the last MERGE REJECTION
+// block in notes starts, or -1 when notes holds none (gt-pl1ne9).
+func LastRejectionOffset(notes string) int {
+	blocks := rejectionBlockRE.FindAllStringIndex(notes, -1)
+	if len(blocks) == 0 {
+		return -1
+	}
+	return blocks[len(blocks)-1][0]
+}
+
 // reviewAttempt is the rework attempt a verdict on notes belongs to: the review
 // rejections in branch's lane, plus one. That is the number the refusal header
 // writes for the lane before the ceiling caps it (gt-df37yo). The reviews log

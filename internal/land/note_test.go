@@ -562,6 +562,34 @@ func TestFormatRejectionNoteClippedLineFitsTheBudget(t *testing.T) {
 	}
 }
 
+// TestLastRejectionOffset: the offset is the start of the last rejection
+// block's header, or -1 when the notes hold none (gt-pl1ne9).
+func TestLastRejectionOffset(t *testing.T) {
+	t.Parallel()
+	block := func(branch string) string {
+		return FormatRejectionNote(RejectionNote{Attempt: 1, Branch: branch, Reason: "gate refused"})
+	}
+	first, second := block("polecat/a/gt-1+mx1"), block("polecat/a/gt-1+mx2")
+	const lead = "a note before the blocks\n"
+	rows := []struct {
+		name  string
+		notes string
+		want  int
+	}{
+		{"no block", "resume_branch: polecat/a/gt-1+mx1", -1},
+		{"one block", lead + first, len(lead)},
+		{"two blocks", lead + first + "\n" + second, len(lead) + len(first) + 1},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			if got := LastRejectionOffset(row.notes); got != row.want {
+				t.Fatalf("LastRejectionOffset = %d, want %d", got, row.want)
+			}
+		})
+	}
+}
+
 // TestEmptyMergeReasonLeadCoversWholeScanWindow: the report lists the newest
 // 8 commits, but the removes-lines lead reads every scanned commit, so a wipe
 // older than the listing is still named.

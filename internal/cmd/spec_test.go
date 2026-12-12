@@ -1993,7 +1993,7 @@ func TestSpecDispatchSizeOkRework(t *testing.T) {
 		}
 	})
 
-	t.Run("a resume_branch note wins over the rejection block", func(t *testing.T) {
+	t.Run("a rejection newer than the resume_branch note wins", func(t *testing.T) {
 		t.Parallel()
 		const recorded = "polecat/mica/gt-a+mu2"
 		f := newFakeSpecTown(reworkOnly(patrolscan.ResumeBranchNote(recorded) + "\n" + rejection(branch)))
@@ -2001,8 +2001,21 @@ func TestSpecDispatchSizeOkRework(t *testing.T) {
 		f.originBranches["gastown/"+branch] = true
 
 		runSpecDispatchCycle(f.env())
+		if got := strings.Join(f.slungResume, "|"); got != branch {
+			t.Fatalf("slung %v resume %q, want the newer rejection's %q", f.slung, got, branch)
+		}
+	})
+
+	t.Run("a resume_branch note newer than the last rejection wins", func(t *testing.T) {
+		t.Parallel()
+		const recorded = "polecat/mica/gt-a+mu2"
+		f := newFakeSpecTown(reworkOnly(rejection(branch) + "\n" + patrolscan.ResumeBranchNote(recorded)))
+		f.originBranches["gastown/"+recorded] = true
+		f.originBranches["gastown/"+branch] = true
+
+		runSpecDispatchCycle(f.env())
 		if got := strings.Join(f.slungResume, "|"); got != recorded {
-			t.Fatalf("slung %v resume %q, want the resume_branch note's %q", f.slung, got, recorded)
+			t.Fatalf("slung %v resume %q, want the newer note's %q", f.slung, got, recorded)
 		}
 	})
 
