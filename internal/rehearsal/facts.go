@@ -76,7 +76,7 @@ func gateLinePresent(notes string) bool {
 func readyGate(line string) Gate {
 	fields := strings.Fields(line)
 	if len(fields) >= 3 && fields[0] == GatePass {
-		if secs, ok := wallSeconds(fields[2]); ok {
+		if secs, ok := WallSeconds(fields[2]); ok {
 			return Gate{Verdict: GatePass, Seconds: secs}
 		}
 	}
@@ -97,17 +97,17 @@ func runCommentGate(rest string) Gate {
 	}
 	g := Gate{Verdict: fields[0]}
 	if len(fields) >= 2 {
-		if secs, ok := wallSeconds(fields[1]); ok {
+		if secs, ok := WallSeconds(fields[1]); ok {
 			g.Seconds = secs
 		}
 	}
 	return g
 }
 
-// wallSeconds reads a gate wall in seconds. The writers end the wall field with
-// the comma of "3m5s, slot wait", so a trailing comma is trimmed first; a field
-// that is not a duration, or is negative, is not readable.
-func wallSeconds(field string) (float64, bool) {
+// WallSeconds reads a gate wall field in seconds, trimming the comma the
+// writers end it with ("3m5s, slot wait"); a field that is not a duration, or
+// is negative, is not readable.
+func WallSeconds(field string) (float64, bool) {
 	d, err := time.ParseDuration(strings.TrimSuffix(field, ","))
 	if err != nil || d < 0 {
 		return 0, false
