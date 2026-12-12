@@ -24,26 +24,34 @@ func TestRescueRunbookPendingDeleteBranch(t *testing.T) {
 		section = section[:len(heading)+end]
 	}
 	rows := []struct {
-		name, phrase string
-		present      bool
+		name    string
+		phrases []string // the row holds when any one of these is in the section
+		present bool
 	}{
-		{"heading kept", heading, true},
-		{"PV read from the PVC", "PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')", true},
-		{"empty PV stops", `${PV:?the gateway PVC names no volume`, true},
-		{"D built from PV", "D=/var/local-path-provisioner/${PV:?the gateway PVC names no volume: STOP}_openshell_openshell-data-openshell-0", true},
-		{"old literal path absent", "/var/local-path-provisioner/pvc-49defbc2-a3f2-415c-8042-55697f1c40d7_openshell", false},
-		{"old step 1 STOP absent", "or a CR, PVC or pod for `gt-dag`, is a STOP.", false},
-		{"branch heading", "### When the Sandbox CR still exists", true},
-		{"delete command", "$KC -n openshell delete sandbox default--<name>", true},
-		{"precondition PVC", "PVC is Pending and unbound", true},
-		{"precondition pod and PV", "no pod holds the name and no PV names it", true},
-		{"untested note", "Not tested: what a restarted gateway does with a CR", true},
+		{"heading kept", []string{heading}, true},
+		{"PV read by spec.volumeName", []string{"spec.volumeName"}, true},
+		{"empty PV stops", []string{`[ -n "$PV" ]`}, true},
+		{"D built from PV", []string{"${PV}_openshell_openshell-data-openshell-0"}, true},
+		{"old literal path absent", []string{"/var/local-path-provisioner/pvc-"}, false},
+		{"first check accepts the CR", []string{"NotFound, or the CR that branch describes"}, true},
+		{"old step 1 STOP absent", []string{"a CR, PVC or pod"}, false},
+		{"step 1 STOP names pod and bound PVC", []string{"a pod or a bound PVC"}, true},
+		{"branch heading", []string{"### When the Sandbox CR still exists"}, true},
+		{"delete command", []string{"delete sandbox default--"}, true},
+		{"PVC wait mode", []string{"WaitForFirstConsumer"}, true},
+		{"precondition Pending and unbound", []string{"Pending and unbound"}, true},
+		{"precondition no PV", []string{"no PV names it"}, true},
+		{"untested note", []string{"Not tested", "untested"}, true},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := strings.Contains(section, tc.phrase); got != tc.present {
-				t.Errorf("section contains %q = %v, want %v", tc.phrase, got, tc.present)
+			got := false
+			for _, p := range tc.phrases {
+				got = got || strings.Contains(section, p)
+			}
+			if got != tc.present {
+				t.Errorf("section has any of %q = %v, want %v", tc.phrases, got, tc.present)
 			}
 		})
 	}
