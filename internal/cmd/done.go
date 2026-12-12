@@ -242,6 +242,8 @@ type doneSeatGit interface {
 	RemoteDefaultBranch() string
 	// Push puts branch on remote: a file-mode seat's submission is this push.
 	Push(remote, branch string, force bool) error
+	// StripAttribution rewrites baseRef..HEAD before that push.
+	StripAttribution(baseRef string) error
 	// FetchRefspecWithTimeout and CountCommitsBehind are the stale-base check of both paths.
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
 	CountCommitsBehind(ref string) (int, error)
@@ -258,6 +260,10 @@ type seatGitAdapter struct{ *git.Git }
 
 func (s seatGitAdapter) RecoverRefusedPush(branch, base string) (bool, string, error) {
 	return done.RecoverRefusedPush(s.Git, branch, base)
+}
+
+func (s seatGitAdapter) StripAttribution(baseRef string) error {
+	return done.StripAttribution(s.Git, baseRef)
 }
 
 // refuseUncommittedSeatWork refuses a file-mode submission whose worktree holds
@@ -352,6 +358,15 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		// The branch check reads the branch against the base just fetched; a
 		// refusal returns before the push, so nothing is pushed or written.
 		if err := check("origin/" + base); err != nil {
+			return err
+		}
+		// The strip rewrites only origin/<base>..HEAD, so a rework whose earlier
+		// commits are already on origin stays a fast-forward. A trailer-carrying
+		// commit pushed before (a deferral push) diverges: the push is refused
+		// non-fast-forward and RecoverRefusedPush cannot find origin's tip, so the
+		// seat defers and rewords the commit by hand. No force push. A strip
+		// refusal pushes nothing and writes nothing.
+		if err := g.StripAttribution("origin/" + base); err != nil {
 			return err
 		}
 		// A refusal is handed to RecoverRefusedPush, which leases local HEAD over

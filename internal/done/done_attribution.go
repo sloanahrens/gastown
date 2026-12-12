@@ -86,6 +86,12 @@ func stripAttributionTrailers(g *git.Git, baseRef string) error {
 	return nil
 }
 
+// StripAttribution strips AI attribution lines from baseRef..HEAD, refusing an
+// attribution subject line; a submission that pushes the branch calls it first (gt-1g6h93).
+func StripAttribution(g *git.Git, baseRef string) error {
+	return stripAttributionTrailers(g, baseRef)
+}
+
 // attributedSubjectError refuses a commit whose subject line is an attribution
 // line. Stripping it would leave a commit with no subject, and choosing one is
 // the author's job.
