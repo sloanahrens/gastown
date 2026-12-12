@@ -1569,6 +1569,15 @@ func specTargetTree(rigPath string, open treeOpener) *specdispatch.TargetTree {
 		}
 		tree := &specdispatch.TargetTree{Branch: branch, Files: files}
 		tree.RiskGlobs, tree.RiskGlobsErr = specRiskGlobs(reader, ref)
+		// ReadersOf greps the same ref; a reader that cannot grep leaves it nil, and
+		// a grep that fails is carried as its error.
+		if grepper, ok := reader.(interface {
+			GrepFilesAtRev(rev string, needles ...string) ([]string, error)
+		}); ok {
+			tree.ReadersOf = func(p string) ([]string, error) {
+				return grepper.GrepFilesAtRev(ref, p)
+			}
+		}
 		return tree
 	}
 	return &specdispatch.TargetTree{Branch: branch, Err: fmt.Sprintf("cannot read %s in %s: %s", branch, repo, firstErrLine(lastErr))}

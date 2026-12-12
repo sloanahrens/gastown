@@ -41,6 +41,10 @@ type TargetTree struct {
 	// is not a tree whose risk list is empty: the lint warns that the check
 	// did not run.
 	RiskGlobsErr string
+	// ReadersOf answers the tracked files at the tree's ref whose text holds
+	// path, or the error that read them. The caller binds it to Files' ref; nil
+	// is an unbound check that raises no warning.
+	ReadersOf func(path string) ([]string, error)
 }
 
 // targetPathRe matches a repo-relative file path: at least one directory, and a
