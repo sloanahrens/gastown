@@ -52,6 +52,44 @@ func TestParseNotes(t *testing.T) {
 	}
 }
 
+func TestParseNotesRejections(t *testing.T) {
+	t.Parallel()
+	rej := func(attempt int, class, tail string) string {
+		return land.FormatRejectionNote(land.RejectionNote{Attempt: attempt, Kind: class,
+			Reason: "om requested changes (score 0.72, 6 finding(s))", GateTail: tail})
+	}
+	rejection := func(attempt int, class, stage string) Event {
+		return Event{Kind: "reject", Attempt: attempt, Class: class, Stage: stage}
+	}
+	at := time.Date(2026, 12, 12, 10, 1, 0, 0, time.UTC)
+	ready := land.ReadyNoteMarker + "\nBranch: b\nHead: h\nTarget: main\nWorker: rictus\nSubmitted: " +
+		at.Format(time.RFC3339) + "\nGate: fail presubmit 2m, slot wait 0s\n  | make: *** [Makefile:323: lint] Error 1\n"
+	tests := []struct {
+		name, notes string
+		want        []Event
+	}{
+		{"review rejection gives its attempt and class with no stage", rej(1, "review", ""), []Event{rejection(1, "review", "")}},
+		{"gate rejection whose tail fails lint", rej(2, "gate", "make: *** [Makefile:323: lint] Error 1"), []Event{rejection(2, "gate", "lint")}},
+		{"gate rejection whose tail fails the tests", rej(1, "gate", "--- FAIL: TestNoParallelTestsReachProcessGlobalSwaps (4.48s)"), []Event{rejection(1, "gate", "test")}},
+		{"gate rejection whose tail fails integration vet", rej(1, "gate", "gate: FAILED at integration vet (exit 2)"), []Event{rejection(1, "gate", "integration vet")}},
+		{"gate rejection whose tail fails the build", rej(1, "gate", "presubmit: FAILED at build"), []Event{rejection(1, "gate", "build")}},
+		{"gate rejection whose tail fails errbranch", rej(1, "gate", "errbranch: the error return has no test"), []Event{rejection(1, "gate", "errbranch")}},
+		{"gate rejection whose tail names no stage is other", rej(1, "gate", "some output nobody classified"), []Event{rejection(1, "gate", "other")}},
+		{"gate rejection with no tail is none", rej(1, "gate", ""), []Event{rejection(1, "gate", "none")}},
+		{"a rejection followed by a READY TO LAND block gives two events, the stage read only from the first block's lines", rej(1, "gate", "") + "\n" + ready,
+			[]Event{rejection(1, "gate", "none"), {Kind: "ready", Worker: "rictus", Submitted: at,
+				Gate: Gate{Present: true, Verdict: rehearsal.GateFail, WallKnown: true, Seconds: 120}}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := ParseNotes(tt.notes); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ParseNotes(%q) = %+v, want %+v", tt.notes, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestWallSeconds(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
