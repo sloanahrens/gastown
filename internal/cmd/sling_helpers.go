@@ -1571,6 +1571,11 @@ func hookWriteLanded(err error) bool {
 // attempt, so a retry never writes back a description it read before another
 // writer changed it.
 func (s slingStores) hookWithRetry(verify func(beadID string) (*beadInfo, error), beadID, targetAgent, hookDir string, fields *beadFieldUpdates) error {
+	return s.hookWithRetryOn(clockwork.NewRealClock().Sleep, verify, beadID, targetAgent, hookDir, fields)
+}
+
+// hookWithRetryOn is hookWithRetry with its backoff paced by sleep.
+func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(beadID string) (*beadInfo, error), beadID, targetAgent, hookDir string, fields *beadFieldUpdates) error {
 	const maxRetries = 10
 	const baseBackoff = 500 * time.Millisecond
 	const maxBackoff = 30 * time.Second
@@ -1618,10 +1623,14 @@ func (s slingStores) hookWithRetry(verify func(beadID string) (*beadInfo, error)
 			if isSlingConfigError(err) {
 				return fail(fmt.Errorf("hooking bead failed (non-retryable Dolt/beads failure — not retrying): %w\nSafe next action: run `gt dolt status` and `bd show %s` to verify whether a durable hook exists before re-slinging", err, beadID))
 			}
+			// A held refusal stands until its holder lets go, so a retry cannot change it (gt-hdgr3q).
+			if isHeldRefusal(err) {
+				return fail(fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld, err))
+			}
 			if attempt < maxRetries {
 				backoff := slingBackoff(attempt, baseBackoff, maxBackoff)
 				fmt.Printf("%s Hook attempt %d failed, retrying in %v...\n", style.Warning.Render("⚠"), attempt, backoff)
-				clockwork.NewRealClock().Sleep(backoff)
+				sleep(backoff)
 				continue
 			}
 			return fail(fmt.Errorf("hooking bead after %d attempts: %w", maxRetries, err))
@@ -1638,7 +1647,7 @@ func (s slingStores) hookWithRetry(verify func(beadID string) (*beadInfo, error)
 			if attempt < maxRetries {
 				backoff := slingBackoff(attempt, baseBackoff, maxBackoff)
 				fmt.Printf("%s Hook verification failed, retrying in %v...\n", style.Warning.Render("⚠"), backoff)
-				clockwork.NewRealClock().Sleep(backoff)
+				sleep(backoff)
 				continue
 			}
 			return fail(fmt.Errorf("verifying hook after %d attempts: %w", maxRetries, lastErr))
@@ -1650,7 +1659,7 @@ func (s slingStores) hookWithRetry(verify func(beadID string) (*beadInfo, error)
 			if attempt < maxRetries {
 				backoff := slingBackoff(attempt, baseBackoff, maxBackoff)
 				fmt.Printf("%s %v, retrying in %v...\n", style.Warning.Render("⚠"), lastErr, backoff)
-				clockwork.NewRealClock().Sleep(backoff)
+				sleep(backoff)
 				continue
 			}
 			return fail(fmt.Errorf("hook failed after %d attempts: %w", maxRetries, lastErr))
@@ -1711,6 +1720,19 @@ func isSlingConfigError(err error) bool {
 		strings.Contains(msg, "server down") ||
 		strings.Contains(msg, "server is not running") ||
 		strings.Contains(msg, "server may not be running")
+}
+
+// ErrBeadHeld is the sentinel a hook write wraps when another actor holds the bead.
+var ErrBeadHeld = errors.New("bead is held by another actor")
+
+// isHeldRefusal reports whether err is bd's refusal to reassign a bead another
+// actor holds: `cannot reassign <id>: held by "<holder>" (in_progress)`.
+func isHeldRefusal(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "cannot reassign ") && strings.Contains(msg, ": held by ")
 }
 
 // loadRigCommandVars reads rig settings and returns --var key=value strings

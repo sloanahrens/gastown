@@ -520,18 +520,27 @@ func closeCompletedHookedMoleculeIn(db beads.Client, beadID string) error {
 // concurrency errors (HTTP 400) when multiple agents write simultaneously, so
 // the write retries with exponential backoff, matching sling.go behavior.
 func writeHookedBead(beadID, agentID string) error {
+	return writeHookedBeadOn(pinnedBd(resolveBeadDir(beadID)), clockwork.NewRealClock().Sleep, beadID, agentID)
+}
+
+// writeHookedBeadOn is writeHookedBead writing to db with its backoff paced by sleep.
+func writeHookedBeadOn(db beads.Client, sleep func(time.Duration), beadID, agentID string) error {
 	const maxRetries = 5
 	const baseBackoff = 500 * time.Millisecond
 	const backoffMax = 10 * time.Second
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		hooked := beads.StatusHooked
-		if err := pinnedBd(resolveBeadDir(beadID)).Update(beadID, beads.UpdateOptions{Status: &hooked, Assignee: &agentID}); err != nil {
+		if err := db.Update(beadID, beads.UpdateOptions{Status: &hooked, Assignee: &agentID}); err != nil {
 			lastErr = err
+			// A held refusal stands until its holder lets go, so a retry cannot change it (gt-hdgr3q).
+			if isHeldRefusal(err) {
+				return fmt.Errorf("hooking bead refused: %w: %w", ErrBeadHeld, err)
+			}
 			if attempt < maxRetries {
 				backoff := slingBackoff(attempt, baseBackoff, backoffMax)
 				fmt.Printf("%s Hook attempt %d failed, retrying in %v...\n", style.Warning.Render("⚠"), attempt, backoff)
-				clockwork.NewRealClock().Sleep(backoff)
+				sleep(backoff)
 				continue
 			}
 			return fmt.Errorf("hooking bead after %d attempts: %w", maxRetries, lastErr)
