@@ -126,16 +126,15 @@ The clear deletes three rows from the gateway's sqlite store with the gateway sc
 ```bash
 KC='docker --context colima-gt-sbx exec gt-sbx-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf'
 PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')
+: "${PV:?the gateway PVC names no volume: STOP}"
 D=/var/local-path-provisioner/${PV}_openshell_openshell-data-openshell-0
 W=~/gt/.runtime/rescue/gw-fix-$(date +%Y%m%d%H%M)
 ```
 
-The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it.
-
-The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
+The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it. The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
 
 0. **Window.** Confirm the dispatch hold is on and no seat is mid-landing. Tell nux, rictus and dv-anchor (and any later seat) their gateway link drops for about a minute. Continue only on the overseer's word.
-1. **Pre-checks.** Each must print what is shown; any other row, or a CR, PVC or pod for `gt-dag`, is a STOP.
+1. **Pre-checks.** Each must print what is shown. A CR for `gt-dag` is not a STOP: read "When the Sandbox CR still exists" below. Any other row is a STOP, and so is a PVC or pod for `gt-dag` that the branch does not allow.
 
    ```bash
    $KC -n openshell get sandbox default--gt-dag    # NotFound
@@ -177,9 +176,7 @@ The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-s
 
 Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first.
 
-With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and the PVC goes with it through the ownerReference. Confirm both read NotFound before step 4.
-
-Not tested: what a restarted gateway does with a CR that has no store row. That is why the CR is deleted in the same window as the store clear, not later.
+With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and the PVC goes with it through the ownerReference. Confirm both read NotFound before step 4. Not tested: what a restarted gateway does with a CR that has no store row, which is why the CR goes in the same window as the store clear.
 
 ## Not verified
 
