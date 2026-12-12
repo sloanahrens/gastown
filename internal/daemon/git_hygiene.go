@@ -293,6 +293,21 @@ func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
 			logf("keep origin/%s: %s", b, reason)
 			continue
 		}
+		// The snapshot may be stale: judge the tip origin holds now, as the
+		// merged sweep does (gt-dhb1ua).
+		tip, err := freshOriginTip(g, b)
+		if err != nil {
+			logf("keep origin/%s: cannot re-read its tip: %v", b, err)
+			continue
+		}
+		if tip == "" {
+			logf("origin/%s is already gone", b)
+			continue
+		}
+		if tip != hash {
+			logf("keep origin/%s: its tip moved to %s since the sweep read it", b, tip)
+			continue
+		}
 		if err := g.DeleteRemoteBranchIfAt("origin", b, hash); err != nil {
 			logf("delete origin/%s: %v", b, err)
 			continue
