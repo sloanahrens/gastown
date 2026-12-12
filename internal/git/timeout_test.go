@@ -101,6 +101,21 @@ func TestWithTimeoutKilledCallMatchesErrTimedOut(t *testing.T) {
 	}
 }
 
+// FetchPruneWithTimeout runs fetch --prune under its own deadline and returns
+// git's failure, so the hygiene patrol's bound reaches the fetch (gt-qrh6y5).
+func TestFetchPruneWithTimeoutRunsTheBoundedPruneFetch(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{"fetch --prune origin": fail(1, "boom\n")})
+	err := newTestGit(t, s).FetchPruneWithTimeout("origin", 3*time.Second)
+	var ge *GitError
+	if !errors.As(err, &ge) {
+		t.Fatalf("FetchPruneWithTimeout error = %v, want git's failure", err)
+	}
+	if c, found := s.sentCall("fetch --prune origin"); !found || c.timeout != 3*time.Second {
+		t.Fatalf("fetch call (found %v) timeout = %v, want 3s", found, c.timeout)
+	}
+}
+
 // WithEnv adds its environment to every call, beneath a call's own.
 func TestWithEnvAddsToEveryCall(t *testing.T) {
 	t.Parallel()
