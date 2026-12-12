@@ -42,10 +42,9 @@ type TargetTree struct {
 	// did not run.
 	RiskGlobsErr string
 	// ReadersOf answers the tracked files at the tree's ref whose text holds
-	// path, so the lint can name the tests that read a non-Go file a bead
-	// edits. The caller binds it to the same ref Files was read from. Nil is a
-	// caller that did not bind it, and the readers warning then does not run.
-	ReadersOf func(path string) []string
+	// path, or the error that read them. The caller binds it to Files' ref; nil
+	// is an unbound check that raises no warning.
+	ReadersOf func(path string) ([]string, error)
 }
 
 // targetPathRe matches a repo-relative file path: at least one directory, and a
