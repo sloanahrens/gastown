@@ -842,6 +842,11 @@ func TestHygienePruneFetchWaitsForTheRigGitLock(t *testing.T) {
 			t.Errorf("prune fetch timeout = %v, want %v", timeout, gitHygienePruneFetchTimeout)
 		}
 		within(t, time.Second, "cleanRigRepo returning after the lock released", done)
+		select {
+		case again := <-prunes:
+			t.Errorf("prune fetch ran a second time with %v, want once", again)
+		default:
+		}
 	})
 }
 
