@@ -989,3 +989,26 @@ func TestListEscalationsReadFailureIsUnavailable(t *testing.T) {
 		})
 	}
 }
+
+// TestCreateEscalationBeadErrorCarriesBDAnswer: bd's stdout answer reaches the
+// error on one line cut on a rune boundary; other failures keep their text (gt-5pbhtk).
+func TestCreateEscalationBeadErrorCarriesBDAnswer(t *testing.T) {
+	t.Parallel()
+	failWith := func(code int, stdout, stderr string) error {
+		b := newRecordedBeads(t.TempDir(), newRecorder(func([]string) reply {
+			return reply{stdout: stdout, stderr: stderr, err: exitError{code: code}}
+		}))
+		_, err := CreateEscalationBead(b, "Refused", nil)
+		return err
+	}
+	if err := failWith(1, `{"error":"title must be 500 characters or less (got 940)"}`, ""); err == nil ||
+		!strings.Contains(err.Error(), "title must be 500 characters or less (got 940)") || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("error = %v, want bd's stdout answer and ErrUnavailable", err)
+	}
+	_, answer, _ := strings.Cut(failWith(1, "first line\nsecond line "+strings.Repeat("é", 200), "").Error(), ": bd said: ")
+	notFound := failWith(bdNotFoundExit, "", "")
+	if answer != "first line second line "+strings.Repeat("é", 138) || !errors.Is(notFound, ErrNotFound) ||
+		strings.Contains(failWith(1, "", "refused: bad flag").Error()+failWith(1, "", "").Error()+notFound.Error(), "bd said:") {
+		t.Errorf("answer = %q, notFound = %v, want the one-line answer cut on a rune boundary and the other errors unchanged", answer, notFound)
+	}
+}
