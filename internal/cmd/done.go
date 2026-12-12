@@ -202,7 +202,7 @@ func runDone(cmd *cobra.Command, args []string) error {
 	}, func(dir, command string) (land.Gate, error) {
 		return land.RigGate(dir, &config.MergeQueueConfig{PresubmitCommand: command}, true)
 	}, &presubmitNote)
-	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC())
+	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC(), &presubmitNote)
 }
 
 // fileModeBranchCheck finds the seat root and hands check its task directory,
@@ -228,17 +228,18 @@ func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error, 
 // runDoneWork runs a non-flags gt done through its seams. submit is the dolt
 // submission (done.Run), the one path that reaches the seat's bead; a file-mode
 // seat returns before it and makes no bead call (gt-ekxgzt). check is the branch
-// check a file-mode submission runs before its push.
-func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, check func(baseRef string) error, submit func(done.Options) error, warn io.Writer, now time.Time) error {
+// check a file-mode submission runs before its push, and gateNote is the note it
+// stores for the submission to carry.
+func runDoneWork(cwd string, opts done.Options, seatGit doneSeatGit, check func(baseRef string) error, submit func(done.Options) error, warn io.Writer, now time.Time, gateNote *string) error {
 	doltPush := func() error {
 		return submitWithStaleBaseWarning(warn, seatGit, func() error { return submit(opts) })
 	}
-	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, check, warn, opts.Target, opts.Findings, now)
+	return runDoneFileModeOrPush(cwd, opts.Status, doltPush, seatGit, check, warn, opts.Target, opts.Findings, now, gateNote)
 }
 
 // runDoneFileModeOrPush runs the file-mode submission, else the dolt push.
-func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) error {
-	if fileMode, err := runDoneFileMode(cwd, status, g, check, warn, target, findings, now); err != nil || fileMode {
+func runDoneFileModeOrPush(cwd, status string, doltPush func() error, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time, gateNote *string) error {
+	if fileMode, err := runDoneFileMode(cwd, status, g, check, warn, target, findings, now, gateNote); err != nil || fileMode {
 		return err
 	}
 	return doltPush()
@@ -305,7 +306,9 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // host learns why the seat did not submit; every refusal before the push writes
 // nothing.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
-func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
+// The submission carries the gate note the check stored in gateNote, read after
+// the check ran; a nil one or a seat that stored none writes no gate.
+func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time, gateNote *string) (handled bool, err error) {
 	if s := strings.ToUpper(status); s != ExitCompleted && s != ExitDeferred {
 		return false, nil
 	}
@@ -405,7 +408,11 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		if err != nil {
 			return fmt.Errorf("reading the pushed head: %w", err)
 		}
-		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
+		gate := ""
+		if gateNote != nil {
+			gate = *gateNote
+		}
+		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now, Gate: gate}
 		var next []byte
 		compose := func(fsys outboxFS) ([]byte, error) {
 			err := done.WriteSubmittedResultWithFindings(
