@@ -197,6 +197,7 @@ func kubectlTarget(town string, kube kubeConfig, tool string, read func() (*debu
 		Namespace:  kube.Namespace,
 		Deployment: kube.Deployment,
 		Container:  kube.Container,
+		Kubeconfig: kube.Kubeconfig,
 		Tool:       tool,
 		Revision:   buildRevision(read),
 		Shell:      gtwrap.OSShell{},
@@ -349,6 +350,9 @@ type kubeConfig struct {
 	Namespace  string `json:"namespace"`
 	Deployment string `json:"deployment"`
 	Container  string `json:"container"`
+	// Kubeconfig is an optional absolute path to the kubeconfig every call reads;
+	// empty uses the host's default.
+	Kubeconfig string `json:"kubeconfig"`
 	PodRoot    string `json:"-"`
 }
 

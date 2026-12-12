@@ -152,6 +152,19 @@ func writeTownMarker(t *testing.T, dir string) {
 	}
 }
 
+// TestRunKubernetesTargetParsesTheKubeconfig: the config file's optional kubeconfig field reaches the kubernetes target.
+func TestRunKubernetesTargetParsesTheKubeconfig(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.writeConfig(t, `{"target": "kubernetes", "context": "colima-gt-control", "namespace": "gt", "deployment": "daemon", "container": "daemon", "kubeconfig": "/Users/user/.config/gt/deployer.kubeconfig"}`)
+	if exit := h.run("gt", "status", "--line"); exit != 0 {
+		t.Fatalf("run = %d, want 0; stderr: %s", exit, h.stderr)
+	}
+	if want := "/Users/user/.config/gt/deployer.kubeconfig"; h.kubeCfg.Kubeconfig != want {
+		t.Fatalf("kubernetes target built with kubeconfig %q, want %q", h.kubeCfg.Kubeconfig, want)
+	}
+}
+
 func TestRunPicksTheToolFromTheInvokedName(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"gt", "bd", "om", "hm"} {

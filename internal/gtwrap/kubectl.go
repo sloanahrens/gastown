@@ -43,6 +43,9 @@ type Kubectl struct {
 	PodRoot string
 	// Context names the kubectl context every command runs in.
 	Context string
+	// Kubeconfig names the kubeconfig file every kubectl call reads. Empty uses the
+	// host's default. The context is still named, since a kubeconfig may hold several.
+	Kubeconfig string
 	// Namespace is the namespace of the Deployment.
 	Namespace string
 	// Deployment names the Deployment whose one Running pod a call execs into.
@@ -337,18 +340,27 @@ func (k Kubectl) Doctor() (Diagnosis, error) {
 		return Diagnosis{}, err
 	}
 	l := k.ladder()
-	diag := Diagnosis{Rung: l.rung, Container: k.Container, Image: k.deploymentRef(), Reason: l.reason}
+	diag := Diagnosis{Rung: l.rung, Container: k.Container, Image: k.deploymentRef(), Reason: k.withKubeconfig(l.reason)}
 	if l.rung != RungExec {
 		return diag, nil
 	}
 	diag.Container = l.pod + "/" + k.Container
 	if err := k.checkTool(l.pod); err != nil {
 		diag.Rung = RungDown
-		diag.Reason = err.Error()
+		diag.Reason = k.withKubeconfig(err.Error())
 		return diag, nil
 	}
-	diag.Reason = fmt.Sprintf("the pod %s is running and %s answers in container %s", l.pod, k.Tool, k.Container)
+	diag.Reason = k.withKubeconfig(fmt.Sprintf("the pod %s is running and %s answers in container %s", l.pod, k.Tool, k.Container))
 	return diag, nil
+}
+
+// withKubeconfig names in a diagnosis the kubeconfig the target's calls use, so a
+// wrapper still on the host's default admin entry is visible.
+func (k Kubectl) withKubeconfig(reason string) string {
+	if k.Kubeconfig == "" {
+		return reason + ", using the default kubeconfig"
+	}
+	return reason + ", using the kubeconfig " + k.Kubeconfig
 }
 
 // ladder runs the probes of rungs 1 to 3 in order and stops at the first that
@@ -630,9 +642,14 @@ func (k Kubectl) probe(args ...string) (string, int, error) {
 	return k.Shell.Capture(ctx, append(k.kubectlArgv(), args...))
 }
 
-// kubectlArgv is the kubectl command line for args, in the configured context.
+// kubectlArgv is the kubectl command line for args: the configured kubeconfig,
+// when one is set, and the configured context.
 func (k Kubectl) kubectlArgv(args ...string) []string {
-	return append([]string{"kubectl", "--context", k.Context}, args...)
+	argv := []string{"kubectl"}
+	if k.Kubeconfig != "" {
+		argv = append(argv, "--kubeconfig", k.Kubeconfig)
+	}
+	return append(append(argv, "--context", k.Context), args...)
 }
 
 // validate refuses a target that is not fully set up. A config field that is
@@ -649,6 +666,9 @@ func (k Kubectl) validate() error {
 		if f.value == "" || strings.HasPrefix(f.value, "-") {
 			return fmt.Errorf("gtwrap: the kubernetes target's %s is %q; it must name a value that does not start with a dash", f.name, f.value)
 		}
+	}
+	if k.Kubeconfig != "" && (!path.IsAbs(k.Kubeconfig) || strings.HasPrefix(k.Kubeconfig, "-")) {
+		return fmt.Errorf("gtwrap: the kubernetes target's kubeconfig is %q; it must be an absolute path that does not start with a dash", k.Kubeconfig)
 	}
 	if k.PodRoot != "" && (!path.IsAbs(k.PodRoot) || path.Clean(k.PodRoot) != k.PodRoot || k.PodRoot == "/") {
 		return fmt.Errorf("gtwrap: the kubernetes target's pod root is %q; it must be an absolute, clean path other than \"/\"", k.PodRoot)
