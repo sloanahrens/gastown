@@ -232,7 +232,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
 			check := func(string) error { return tc.checkErr }
-			handled, err := runDoneFileMode(worktree, tc.status, &g, check, io.Discard, "", nil, sub.SubmittedAt, nil)
+			handled, err := runDoneFileMode(worktree, tc.status, &g, check, io.Discard, "", nil, sub.SubmittedAt)
 			// wantText names a refusal; otherwise wantErr must match (nil = no error).
 			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
 			recoverOK := g.recoverCalls == tc.wantRecover && (tc.wantRecover == 0 || (g.recoverBranch == sub.Branch && g.recoverBase == "main"))
@@ -312,7 +312,7 @@ func TestNoBeadAccessFileModePrintsTheSubmittedNote(t *testing.T) {
 			}
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
 			var warn strings.Builder
-			_, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0), nil)
+			_, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0))
 			if g.pushes != 1 {
 				t.Fatalf("pushes = %d, want one", g.pushes)
 			}
@@ -373,7 +373,7 @@ func TestNoBeadAccessFileModeRecordsFindings(t *testing.T) {
 			sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
 			g := &fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main"}
 			var warn strings.Builder
-			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "main", tc.findings, sub.SubmittedAt, nil)
+			handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "main", tc.findings, sub.SubmittedAt)
 			if !handled || err != nil || g.pushes != 1 {
 				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, err %v), want the submission pushed once", handled, g.pushes, err)
 			}
@@ -428,7 +428,7 @@ func TestNoBeadAccessFileModeRefusesBeforeTheStaleBaseFetch(t *testing.T) {
 			}
 			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", behind: staleBaseThreshold + 1, fetchErr: errors.New("offline")}
 			var warn strings.Builder
-			_, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0), nil)
+			_, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0))
 			if tc.wantText != "" && (err == nil || !strings.Contains(err.Error(), tc.wantText)) {
 				t.Fatalf("runDoneFileMode err = %v, want a refusal naming %q", err, tc.wantText)
 			}
@@ -469,7 +469,7 @@ func TestNoBeadAccessFileModeFetchesTheBaseBeforeThePush(t *testing.T) {
 				checked, fetchesAtCheck, pushesAtCheck = baseRef, g.fetches, g.pushes
 				return nil
 			}
-			if _, err := runDoneFileMode(worktree, ExitCompleted, g, check, io.Discard, tc.target, nil, sub.SubmittedAt, nil); err != nil {
+			if _, err := runDoneFileMode(worktree, ExitCompleted, g, check, io.Discard, tc.target, nil, sub.SubmittedAt); err != nil {
 				t.Fatalf("runDoneFileMode = %v, want the submission", err)
 			}
 			wantFetches := []string{mainRefspec, "+refs/heads/" + tc.wantBase + ":refs/remotes/origin/" + tc.wantBase}
@@ -500,7 +500,7 @@ func TestNoBeadAccessDoneStopsAFileModeSeatBeforeTheDoltPush(t *testing.T) {
 	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), "# TASK\n")
 	pushes := 0
-	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0), nil); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
+	if err := runDoneFileModeOrPush(worktree, ExitCompleted, func() error { pushes++; return nil }, &fakeDoneSeatGit{}, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0)); err == nil || !strings.Contains(err.Error(), "TASK.md") || pushes != 0 {
 		t.Fatalf("runDoneFileModeOrPush = (pushes %d, err %v), want the refusal naming TASK.md before any push", pushes, err)
 	}
 }
@@ -535,7 +535,7 @@ func TestNoBeadAccessDoneMakesNoBeadCall(t *testing.T) {
 		_, _ = store.Show(doneFileSeatBead)
 		return nil
 	}
-	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, passingBranchCheck, submit, &warn, sub.SubmittedAt, nil); err != nil {
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, passingBranchCheck, submit, &warn, sub.SubmittedAt); err != nil {
 		t.Fatalf("runDoneWork = %v, want the file-mode submission", err)
 	}
 	if store.calls != 0 {
@@ -568,7 +568,7 @@ func TestNoBeadAccessDoneRunsTheSubmissionForADoltSeat(t *testing.T) {
 		submits++
 		return nil
 	}
-	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, &fakeDoneSeatGit{}, passingBranchCheck, submit, io.Discard, time.Unix(1, 0), nil); err != nil {
+	if err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, &fakeDoneSeatGit{}, passingBranchCheck, submit, io.Discard, time.Unix(1, 0)); err != nil {
 		t.Fatalf("runDoneWork = %v, want the dolt submission", err)
 	}
 	if submits != 1 {
@@ -613,7 +613,7 @@ func TestRunDoneWork(t *testing.T) {
 		var taskDir string
 		check := fileModeBranchCheck(worktree, func(_, dir string) error { taskDir = dir; return refusal })
 		g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
-		err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, check, func(done.Options) error { t.Errorf("the dolt submission ran"); return nil }, io.Discard, time.Unix(1, 0), nil)
+		err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, check, func(done.Options) error { t.Errorf("the dolt submission ran"); return nil }, io.Discard, time.Unix(1, 0))
 		wantDir := filepath.Join(root, taskfile.SeatTaskDir)
 		if !errors.Is(err, refusal) || g.pushes != 0 || taskDir != wantDir {
 			t.Fatalf("runDoneWork = %v, pushes %d, task dir %q; want %v, no push, dir %q", err, g.pushes, taskDir, refusal, wantDir)

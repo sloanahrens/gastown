@@ -40,7 +40,7 @@ func TestFileModeDeferredKeepsTheResult(t *testing.T) {
 	g := &fakeDoneSeatGit{}
 	submits := 0
 	doltPush := func() error { submits++; _, _ = store.Show(doneFileSeatBead); return nil }
-	if err := runDoneFileModeOrPush(worktree, ExitDeferred, doltPush, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0), nil); err != nil {
+	if err := runDoneFileModeOrPush(worktree, ExitDeferred, doltPush, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0)); err != nil {
 		t.Fatalf("runDoneFileModeOrPush = %v, want the deferred exit handled", err)
 	}
 	if submits != 0 || store.calls != 0 || g.pushes != 0 || g.fetches != 0 {
@@ -72,7 +72,7 @@ func TestFileModeDeferredRefusesASubmittedResult(t *testing.T) {
 	g := &fakeDoneSeatGit{}
 	submits := 0
 	doltPush := func() error { submits++; _, _ = store.Show(doneFileSeatBead); return nil }
-	err := runDoneFileModeOrPush(worktree, ExitDeferred, doltPush, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0), nil)
+	err := runDoneFileModeOrPush(worktree, ExitDeferred, doltPush, g, passingBranchCheck, io.Discard, "", nil, time.Unix(1, 0))
 	if err == nil || !strings.Contains(err.Error(), "already submitted") {
 		t.Fatalf("runDoneFileModeOrPush = %v, want the composer's refusal naming the submission", err)
 	}

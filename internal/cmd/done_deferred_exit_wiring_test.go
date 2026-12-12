@@ -20,7 +20,7 @@ func TestFileModeDeferredWritesTheOutboxResult(t *testing.T) {
 	g := &fakeDoneSeatGit{}
 	submits := 0
 	var warn strings.Builder
-	if err := runDoneFileModeOrPush(worktree, ExitDeferred, func() error { submits++; _, _ = store.Show(doneFileSeatBead); return nil }, g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0), nil); err != nil || submits != 0 || store.calls != 0 || g.pushes != 0 {
+	if err := runDoneFileModeOrPush(worktree, ExitDeferred, func() error { submits++; _, _ = store.Show(doneFileSeatBead); return nil }, g, passingBranchCheck, &warn, "", nil, time.Unix(1, 0)); err != nil || submits != 0 || store.calls != 0 || g.pushes != 0 {
 		t.Fatalf("runDoneFileModeOrPush = (submits %d, bead calls %d, pushes %d, err %v); want the deferred exit handled with none", submits, store.calls, g.pushes, err)
 	}
 	raw, err := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
@@ -43,7 +43,7 @@ func TestFileModeDeferredWriteRefusalReturnsTheError(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, outbox.Dir, "..", outboxLockFile), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	err := runDoneFileModeOrPush(worktree, ExitDeferred, func() error { return nil }, &fakeDoneSeatGit{}, passingBranchCheck, &strings.Builder{}, "", nil, time.Unix(1, 0), nil)
+	err := runDoneFileModeOrPush(worktree, ExitDeferred, func() error { return nil }, &fakeDoneSeatGit{}, passingBranchCheck, &strings.Builder{}, "", nil, time.Unix(1, 0))
 	if err == nil || !strings.Contains(err.Error(), "the outbox lock cannot be taken") {
 		t.Fatalf("runDoneFileModeOrPush = %v, want the lock refusal", err)
 	}
