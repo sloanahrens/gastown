@@ -275,6 +275,12 @@ func (h *handle) FetchPrune(remote string) error {
 	return h.fetchInto(r, rr, remote, "")
 }
 
+// FetchPruneWithTimeout is FetchPrune; the model takes no time, so the bound
+// changes nothing.
+func (h *handle) FetchPruneWithTimeout(remote string, _ time.Duration) error {
+	return h.FetchPrune(remote)
+}
+
 // DeleteRemoteBranchIfAt deletes branch on remote only while it still points
 // at expectedHash, and drops its remote-tracking ref, as git push does.
 func (h *handle) DeleteRemoteBranchIfAt(remote, branch, expectedHash string) error {

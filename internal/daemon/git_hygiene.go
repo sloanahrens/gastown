@@ -28,6 +28,12 @@ import (
 // no namespace this patrol touches.
 const defaultGitHygieneInterval = 12 * time.Hour
 
+// gitHygienePruneFetchTimeout bounds the patrol's prune fetch, the longest the
+// patrol holds the rig's lander lock for it: a landing waits at most this
+// long, and a prune that runs longer is logged as failed and tried again on
+// the next cycle.
+const gitHygienePruneFetchTimeout = 2 * time.Minute
+
 // gitHygieneProtected are branch names the patrol never deletes, besides the
 // default and checked-out branches.
 var gitHygieneProtected = map[string]bool{"main": true, "master": true, "refinery-patrol": true}
@@ -175,7 +181,13 @@ func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 		d.logger.Printf("git_hygiene: %s: "+format, append([]interface{}{repo}, args...)...)
 	}
 
-	if err := g.FetchPrune("origin"); err != nil {
+	// The prune fetch updates every refs/remotes/origin/* ref, including the
+	// target the landing writes under the rig's lander lock, so it runs under
+	// that lock and bounded: a landing waits at most
+	// gitHygienePruneFetchTimeout behind it (gt-qrh6y5).
+	if err := d.underRigGitLock(rig, func() error {
+		return g.FetchPruneWithTimeout("origin", gitHygienePruneFetchTimeout)
+	}); err != nil {
 		logf("fetch --prune: %v", err)
 	}
 	def := g.RemoteDefaultBranch()

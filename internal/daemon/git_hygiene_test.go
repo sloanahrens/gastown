@@ -477,14 +477,15 @@ func TestCleanRigRepoKeepsIntegrationBranchAtMainTip(t *testing.T) {
 	f.SetRef(t, bare, "refs/heads/integration/epic", base)
 	f.SetRef(t, bare, "refs/heads/polecat/merged", base)
 
-	// Each settle runs under the rig's stored lander lock, and no other step
-	// does: the default and integration bases are two entries, the sweep's
-	// ls-remote, branch list, deletes and gc are outside (gt-0a5kea).
+	// The prune fetch and each settle run under the rig's stored lander lock,
+	// and no other step does: the default and integration bases are two settle
+	// entries, the sweep's ls-remote, branch list, deletes and gc are outside
+	// (gt-0a5kea, gt-qrh6y5).
 	locked := 0
 	d.rigGitLocks.Store("r1", func(fn func() error) error { locked++; return fn() })
 	d.cleanRigRepo("r1", bare)
-	if want := 2; locked != want {
-		t.Errorf("steps under the rig's git lock = %d, want %d settle fetches", locked, want)
+	if want := 3; locked != want {
+		t.Errorf("steps under the rig's git lock = %d, want %d (the prune fetch and two settle fetches)", locked, want)
 	}
 
 	// The sweep ran: a merged polecat branch is still deleted on both sides.
@@ -546,7 +547,9 @@ func TestRunGitHygiene_ResolvesABaseTheFailedFetchNeverWrote(t *testing.T) {
 // repository keeps whatever remote-tracking refs it already had.
 type fetchPruneFails struct{ daemonGit }
 
-func (fetchPruneFails) FetchPrune(remote string) error { return errors.New("fetch: boom") }
+func (fetchPruneFails) FetchPruneWithTimeout(remote string, _ time.Duration) error {
+	return errors.New("fetch: boom")
+}
 
 // A base ref the failed fetch left stale judges a branch by an old tip and
 // reads landed work as unpushed, keeping the branch; the check refreshes it to
@@ -771,6 +774,74 @@ func TestHygieneBasesSettleUnderTheRigGitLock(t *testing.T) {
 			t.Errorf("fetch = %q, want %q", refspec, want)
 		}
 		within(t, time.Second, "hygieneBases returning after the lock released", done)
+	})
+}
+
+// hygienePruneRecorder records the bounded prune fetch the patrol asks for and
+// answers every other call through the fake it embeds.
+type hygienePruneRecorder struct {
+	daemonGit
+	prunes chan time.Duration
+}
+
+func (r *hygienePruneRecorder) FetchPruneWithTimeout(_ string, timeout time.Duration) error {
+	r.prunes <- timeout
+	return nil
+}
+
+// TestHygienePruneFetchWaitsForTheRigGitLock: the prune fetch waits for the
+// rig's lander lock to be released, then runs once with its bound (gt-qrh6y5).
+func TestHygienePruneFetchWaitsForTheRigGitLock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		prunes := make(chan time.Duration, 1)
+		lock, release := make(chan struct{}, 1), make(chan struct{})
+		d, _, _ := newGitHygieneDaemon(t, "r1")
+		f := useGitfake(t, d)
+		repo := filepath.Join(d.config.TownRoot, "r1", ".repo.git")
+		f.InitBare(t, repo)
+		open := d.openGitFn
+		d.openGitFn = func(dir string) daemonGit {
+			return &hygienePruneRecorder{daemonGit: open(dir), prunes: prunes}
+		}
+		d.rigGitLocks.Store("r1", func(fn func() error) error {
+			select {
+			case <-lock:
+			case <-t.Context().Done():
+				return t.Context().Err()
+			}
+			defer func() { lock <- struct{}{} }()
+			return fn()
+		})
+		// The lock starts held: another git call has its one slot, parks until
+		// the test frees it, and then returns the slot.
+		go func() {
+			select {
+			case <-release:
+			case <-t.Context().Done():
+			}
+			lock <- struct{}{}
+		}()
+		done := make(chan struct{})
+		go func() {
+			d.cleanRigRepo("r1", repo)
+			close(done)
+		}()
+
+		synctest.Wait()
+		select {
+		case timeout := <-prunes:
+			t.Fatalf("prune fetch ran with %v while the lock was held, want it to wait", timeout)
+		default:
+		}
+
+		close(release)
+		synctest.Wait()
+		timeout := within(t, time.Second, "the prune fetch after the lock released", prunes)
+		if timeout != gitHygienePruneFetchTimeout {
+			t.Errorf("prune fetch timeout = %v, want %v", timeout, gitHygienePruneFetchTimeout)
+		}
+		within(t, time.Second, "cleanRigRepo returning after the lock released", done)
 	})
 }
 
@@ -1293,7 +1364,9 @@ func (commitTimeFails) CommitTime(rev string) (time.Time, error) {
 // base the repository lacks cannot be settled.
 type baseUnsettled struct{ daemonGit }
 
-func (baseUnsettled) FetchPrune(remote string) error { return errors.New("fetch: boom") }
+func (baseUnsettled) FetchPruneWithTimeout(remote string, _ time.Duration) error {
+	return errors.New("fetch: boom")
+}
 
 func (baseUnsettled) FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error {
 	return errors.New("fetch: boom")

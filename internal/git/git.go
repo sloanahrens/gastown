@@ -1342,6 +1342,13 @@ func (g *Git) FetchPrune(remote string) error {
 	return err
 }
 
+// FetchPruneWithTimeout is FetchPrune bounded by timeout, killing git after
+// it.
+func (g *Git) FetchPruneWithTimeout(remote string, timeout time.Duration) error {
+	_, err := g.runWithTimeout(timeout, "fetch", "--prune", remote)
+	return err
+}
+
 // GC runs git gc with its default prune window. --prune=now is not used: it
 // can delete objects a concurrent git process in the same repository is
 // still writing.

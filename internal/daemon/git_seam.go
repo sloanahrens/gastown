@@ -91,6 +91,9 @@ type daemonGit interface {
 
 	// Rig repository upkeep, for the git_hygiene patrol.
 	FetchPrune(remote string) error
+	// FetchPruneWithTimeout is FetchPrune bounded by timeout, for the patrol's
+	// prune fetch, which holds the rig's lander lock while it runs.
+	FetchPruneWithTimeout(remote string, timeout time.Duration) error
 	RemoteDefaultBranch() string
 	// RefreshRemoteDefaultBranch fetches only remote's default branch into
 	// this clone's remote-tracking ref for it; the landing worker asks a
