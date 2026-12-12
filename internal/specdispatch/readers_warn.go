@@ -2,8 +2,6 @@ package specdispatch
 
 import (
 	"fmt"
-	"regexp"
-	"slices"
 	"strings"
 )
 
@@ -15,26 +13,16 @@ const (
 	readerWarnText = "%s is read by %s: name each in Constraints and put its test in the Gate, or say it does not read the part being edited"
 )
 
-// rootPathRe matches a file named at the repo root, which constraintFilePaths
-// drops; a one-letter extension keeps an abbreviation such as "e.g" out.
-var rootPathRe = regexp.MustCompile(`^\.?[A-Za-z0-9_][A-Za-z0-9_.+-]*\.[A-Za-z][A-Za-z0-9]{1,6}$`)
-
-// readerWarnings returns one WARN line per non-Go file the Constraints edit
-// whose test readers the Constraints do not name: the target check's paths
-// plus root-level files, read at the target ref. It is advice: a reader that
-// only mentions the path is a false positive the filer clears by naming it.
+// readerWarnings returns one WARN line per editable non-Go path of the
+// Constraints whose test readers the Constraints do not name, read at the
+// target ref. It is advice: a reader that only mentions the path is a false
+// positive the filer clears by naming it.
 func readerWarnings(constraints string, tree *TargetTree) []string {
 	if tree == nil || tree.Err != "" || tree.ReadersOf == nil {
 		return nil
 	}
-	paths := constraintFilePaths(constraints)
-	for _, tok := range PathTokens(constraints) {
-		if !slices.Contains(paths, tok) && !strings.Contains(tok, "/") && rootPathRe.MatchString(tok) {
-			paths = append(paths, tok)
-		}
-	}
 	var out []string
-	for _, p := range paths {
+	for _, p := range constraintFilePaths(constraints) {
 		if strings.HasSuffix(p, ".go") || referenceOnly(constraints, p) {
 			continue
 		}

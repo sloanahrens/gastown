@@ -1569,7 +1569,8 @@ func specTargetTree(rigPath string, open treeOpener) *specdispatch.TargetTree {
 		}
 		tree := &specdispatch.TargetTree{Branch: branch, Files: files}
 		tree.RiskGlobs, tree.RiskGlobsErr = specRiskGlobs(reader, ref)
-		// ReadersOf reads the same ref; nil when the reader cannot grep or the grep fails.
+		// ReadersOf greps the same ref. A reader that cannot grep leaves it nil, an
+		// unbound check; a grep that fails answers no readers.
 		if grepper, ok := reader.(interface {
 			GrepFilesAtRev(rev string, needles ...string) ([]string, error)
 		}); ok {
