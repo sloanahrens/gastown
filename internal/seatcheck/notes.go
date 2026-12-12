@@ -70,7 +70,7 @@ func rejectionStage(rej land.RejectionNote) string {
 	for _, line := range strings.Split(rej.GateTail, "\n") {
 		switch {
 		case strings.Contains(line, "lint failed") ||
-			strings.Contains(line, "make: *** [") && strings.Contains(line, "lint"):
+			(strings.Contains(line, "make: *** [") && strings.Contains(line, "lint")):
 			return "lint"
 		case strings.Contains(line, "FAILED at integration vet"):
 			return "integration vet"

@@ -63,7 +63,7 @@ func TestParseNotesRejections(t *testing.T) {
 	}
 	at := time.Date(2026, 12, 12, 10, 1, 0, 0, time.UTC)
 	ready := land.ReadyNoteMarker + "\nBranch: b\nHead: h\nTarget: main\nWorker: rictus\nSubmitted: " +
-		at.Format(time.RFC3339) + "\nGate: fail presubmit 2m, slot wait 0s\n"
+		at.Format(time.RFC3339) + "\nGate: fail presubmit 2m, slot wait 0s\n  | make: *** [Makefile:323: lint] Error 1\n"
 	tests := []struct {
 		name, notes string
 		want        []Event
@@ -76,7 +76,7 @@ func TestParseNotesRejections(t *testing.T) {
 		{"gate rejection whose tail fails errbranch", rej(1, "gate", "errbranch: the error return has no test"), []Event{rejection(1, "gate", "errbranch")}},
 		{"gate rejection whose tail names no stage is other", rej(1, "gate", "some output nobody classified"), []Event{rejection(1, "gate", "other")}},
 		{"gate rejection with no tail is none", rej(1, "gate", ""), []Event{rejection(1, "gate", "none")}},
-		{"a rejection followed by a READY TO LAND block gives two events, the stage from its own lines", rej(1, "gate", "") + "\n" + ready,
+		{"a rejection followed by a READY TO LAND block gives two events, the stage read only from the first block's lines", rej(1, "gate", "") + "\n" + ready,
 			[]Event{rejection(1, "gate", "none"), {Kind: "ready", Worker: "rictus", Submitted: at,
 				Gate: Gate{Present: true, Verdict: rehearsal.GateFail, WallKnown: true, Seconds: 120}}}},
 	}
