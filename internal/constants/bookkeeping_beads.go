@@ -68,6 +68,11 @@ const LabelSpecDispatchTimeout = "spec-dispatch-timeout"
 // it the same way.
 const LabelSpecDispatchContention = "spec-dispatch-contention"
 
+// LabelQuestionHeld is written by gt ask on a rig bead a question holds, and
+// the daemon clears it when no open question lists the bead. internal/dispatch
+// and internal/specdispatch both read it; internal/question imports neither.
+const LabelQuestionHeld = "question-held"
+
 // NonDispatchableBeadLabels are the "gt:" labels that mark a bead as a member
 // of a runtime family, regardless of the issue_type it carries. An escalation
 // waits on the operator, a message on its recipient, an agent
