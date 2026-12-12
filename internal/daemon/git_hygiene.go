@@ -258,6 +258,12 @@ func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
 			logf("origin/%s is already gone", b)
 			continue
 		}
+		// A tip that moved since the sweep read it is judged next cycle: a
+		// delete at the old hash would be refused as stale.
+		if tip != hash {
+			logf("keep origin/%s: its tip moved to %s since the sweep read it", b, tip)
+			continue
+		}
 		if err := g.DeleteRemoteBranchIfAt("origin", b, hash); err != nil {
 			logf("delete origin/%s: %v", b, err)
 			continue

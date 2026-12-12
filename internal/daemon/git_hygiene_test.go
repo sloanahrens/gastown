@@ -1099,7 +1099,8 @@ func TestRunGitHygiene_KeepsLandedCrewBranchWhenTheDeleteIsRefused(t *testing.T)
 
 // The merged-agent sweep re-reads a branch's tip before deleting it: the cycle's
 // one ls-remote is a snapshot, and a branch deleted since must not be pushed at
-// the stale hash, which git refuses with "(stale info)" (gt-4xu2q4).
+// the stale hash, which git refuses with "(stale info)" (gt-4xu2q4). A branch
+// whose tip moved is kept for the next cycle to judge (gt-8adp1t).
 func TestRunGitHygiene_ReReadsOriginTipBeforeDeletingMergedAgentBranch(t *testing.T) {
 	t.Parallel()
 	d, _, logs := newGitHygieneDaemon(t, "r1")
@@ -1107,15 +1108,17 @@ func TestRunGitHygiene_ReReadsOriginTipBeforeDeletingMergedAgentBranch(t *testin
 	origin := filepath.Join(t.TempDir(), "origin.git")
 	f.InitBare(t, origin)
 	base := f.Commit(t, origin, "main", "seed", map[string]string{"a.txt": "a\n"})
-	const unmoved, gone, unreadable = "polecat/unmoved", "polecat/gone", "polecat/unreadable"
-	for _, b := range []string{unmoved, gone, unreadable} {
+	const unmoved, gone, unreadable, moved = "polecat/unmoved", "polecat/gone", "polecat/unreadable", "polecat/moved"
+	for _, b := range []string{unmoved, gone, unreadable, moved} {
 		f.SetRef(t, origin, "refs/heads/"+b, base)
 	}
 	f.Clone(t, origin, filepath.Join(d.config.TownRoot, "r1", "refinery", "rig"))
 	calls := map[string]int{}
+	var movedTip string
 	withGit(d, func(g daemonGit) daemonGit {
 		return &remoteTipRereadGit{daemonGit: g, calls: calls, move: func() {
 			f.DeleteRef(t, origin, "refs/heads/"+gone)
+			movedTip = f.Commit(t, origin, moved, "advance the tip", map[string]string{"b.txt": "b\n"})
 		}, rereadErr: map[string]error{unreadable: errors.New("ls-remote: boom")}}
 	})
 	d.runGitHygiene()
@@ -1131,6 +1134,7 @@ func TestRunGitHygiene_ReReadsOriginTipBeforeDeletingMergedAgentBranch(t *testin
 		{unmoved, false, "", ""},
 		{gone, false, "origin/" + gone + " is already gone", "delete origin/" + gone},
 		{unreadable, true, "keep origin/" + unreadable + ": cannot re-read its tip: ls-remote: boom", ""},
+		{moved, true, "keep origin/" + moved + ": its tip moved to " + movedTip + " since the sweep read it", "delete origin/" + moved},
 	}
 	for _, row := range rows {
 		// Each row first proves the sweep re-read the branch's tip.
@@ -1147,8 +1151,11 @@ func TestRunGitHygiene_ReReadsOriginTipBeforeDeletingMergedAgentBranch(t *testin
 			t.Errorf("log holds %q, a delete the sweep must not attempt:\n%s", row.wantNoLog, logs.String())
 		}
 	}
+	if got := f.Ref(origin, "refs/heads/"+moved); got != movedTip {
+		t.Errorf("origin/%s at %s, want its moved tip %s", moved, got, movedTip)
+	}
 	// Only the unmoved branch is counted: the gone one was not deleted, the
-	// unreadable one was kept.
+	// unreadable one and the moved one were kept.
 	if !strings.Contains(logs.String(), "1 repo(s): 0 merged, 0 orphan, 1 remote branch(es) deleted") {
 		t.Errorf("log lacks the summary counting exactly the unmoved branch:\n%s", logs.String())
 	}
