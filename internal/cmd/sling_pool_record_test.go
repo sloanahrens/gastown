@@ -7,10 +7,12 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/polecat"
 )
 
 // seatReadOverTown is the seat read over the town's record, with fields standing
@@ -163,5 +165,119 @@ func TestAgentBeadRetirePoolSeatPinError(t *testing.T) {
 	state, err := poolPolecatSeatStateWith(t.TempDir(), "gastown", "ember", reads)
 	if !errors.Is(err, readErr) {
 		t.Fatalf("state = %+v, err = %v, want the seatFields read's error", state, err)
+	}
+}
+
+// TestPoolSeatStateSpawningInsideGraceIsWorking: a slung seat with no session
+// reads WORKING inside its spawn grace, as gt polecat list reads it, and only
+// after the grace reads the needs-recovery its hooked work earns (gt-0h27vq).
+func TestPoolSeatStateSpawningInsideGraceIsWorking(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	const work = "gt-spawning-work"
+	// The seat was slung: its record names the open work, and no session is up.
+	if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, func(r *intent.Record) error {
+		r.SlungBead = work
+		return nil
+	}); err != nil {
+		t.Fatalf("writing the intent record: %v", err)
+	}
+	// seatReads is the recorded seat's read with the spawn-grace seam set.
+	seatReads := func(spawning func(string, string, string) bool) poolSeatReads {
+		reads := seatReadOverTown(nil, work)
+		reads.show = func(_ beads.Client, id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Status: string(beads.StatusOpen)}, nil
+		}
+		reads.spawning = spawning
+		return reads
+	}
+	tests := []struct {
+		name        string
+		spawning    func(string, string, string) bool
+		wantVerdict string
+		wantClass   string
+	}{
+		{"inside the grace", func(string, string, string) bool { return true }, polecat.WorkstateVerdictWorking, deadClassWorking},
+		{"past the grace", func(string, string, string) bool { return false }, polecat.WorkstateVerdictNeedsRecovery, deadClassNeedsRecovery},
+		{"nil seam", nil, polecat.WorkstateVerdictNeedsRecovery, deadClassNeedsRecovery},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			state, err := poolPolecatSeatStateWith(town, "gastown", "ember", seatReads(tc.spawning))
+			if err != nil {
+				t.Fatalf("poolPolecatSeatStateWith: %v", err)
+			}
+			if got := state.DeadDisposition.Verdict; got != tc.wantVerdict {
+				t.Errorf("DeadDisposition.Verdict = %q, want %q (%+v)", got, tc.wantVerdict, state.DeadDisposition)
+			}
+			if got := deadSeatClass(state); got != tc.wantClass {
+				t.Errorf("deadSeatClass = %q, want %q", got, tc.wantClass)
+			}
+		})
+	}
+}
+
+// TestPoolSeatSpawningFromIntentRecord drives the production spawning seam
+// (poolSeatSpawning) as the seat read is given it: a seat slung inside the
+// town's spawn grace reads spawning, and one slung before the grace does not.
+// The grace is dated from the intent record's sling time, the clock gt polecat
+// list reads, so the pool and the list agree on a seat whose session is not up
+// yet (gt-0h27vq). Each row slings far enough inside or outside the town
+// default window that a few minutes of test runtime cannot move it across.
+func TestPoolSeatSpawningFromIntentRecord(t *testing.T) {
+	t.Parallel()
+	const work = "gt-spawning-work"
+	tests := []struct {
+		name        string
+		slungAgo    time.Duration
+		wantVerdict string
+		wantClass   string
+	}{
+		{"inside the grace", time.Second, polecat.WorkstateVerdictWorking, deadClassWorking},
+		{"past the grace", time.Hour, polecat.WorkstateVerdictNeedsRecovery, deadClassNeedsRecovery},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, func(r *intent.Record) error {
+				r.SlungBead = work
+				r.SlungAt = time.Now().Add(-tc.slungAgo)
+				return nil
+			}); err != nil {
+				t.Fatalf("writing the intent record: %v", err)
+			}
+			// poolSeatReadsForTown is the production read, seam included: only
+			// the beads lookups are stubbed, so a dropped spawning wiring
+			// leaves the seat idle and the inside row red.
+			reads := poolSeatReadsForTown(town)
+			reads.assigned = func(assignedIssueLookup, string, string) polecatActiveWorkEvidence {
+				return polecatActiveWorkEvidence{}
+			}
+			reads.show = func(_ beads.Client, id string) (*beads.Issue, error) {
+				return &beads.Issue{ID: id, Status: string(beads.StatusOpen)}, nil
+			}
+			state, err := poolPolecatSeatStateWith(town, "gastown", "ember", reads)
+			if err != nil {
+				t.Fatalf("poolPolecatSeatStateWith: %v", err)
+			}
+			if got := state.DeadDisposition.Verdict; got != tc.wantVerdict {
+				t.Errorf("DeadDisposition.Verdict = %q, want %q (%+v)", got, tc.wantVerdict, state.DeadDisposition)
+			}
+			if got := deadSeatClass(state); got != tc.wantClass {
+				t.Errorf("deadSeatClass = %q, want %q", got, tc.wantClass)
+			}
+		})
+	}
+}
+
+// TestPoolSeatSpawningWithoutTown: a town root that names no town builds the
+// no-grace zero value, so a seat read never dates a grace by reading a record
+// at a relative path (gt-0h27vq).
+func TestPoolSeatSpawningWithoutTown(t *testing.T) {
+	t.Parallel()
+	if poolSeatSpawning("") != nil {
+		t.Fatal("poolSeatSpawning(\"\") is non-nil, want the no-grace zero value")
 	}
 }

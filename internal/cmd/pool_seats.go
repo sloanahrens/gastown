@@ -399,6 +399,7 @@ func (b *poolSeatBatch) seatReads(rigName string) poolSeatReads {
 		show:        func(_ beads.Client, id string) (*beads.Issue, error) { return b.show(rb.store, id) },
 		sandboxSeat: b.sandboxSeat,
 	}
+	reads.spawning = poolSeatSpawning(b.townRoot)
 	if rb.assigned != nil {
 		reads.assigned = func(_ assignedIssueLookup, rig, name string) polecatActiveWorkEvidence {
 			return assessPolecatAssignedIssueWork(rb.assigned[rig+"/polecats/"+name])

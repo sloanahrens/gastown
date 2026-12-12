@@ -626,6 +626,13 @@ type poolSeatReads struct {
 	// fields, since neither reads an agent bead for them (gt-fqlkmr).
 	seatFields seatFieldsFunc
 
+	// spawning reports that a seat whose agent state is not done is still
+	// inside its spawn grace, so it reads as spawning rather than
+	// idle-with-work. Its nil zero value is no grace, which reads the seat
+	// exactly as before; poolSeatSpawning builds the production value
+	// (gt-0h27vq).
+	spawning func(rigName, polecatName, agentState string) bool
+
 	// probe measures a seat's worktree; nil means polecat.ProbeLiveGitStateLocal.
 	probe func(worktreePath string) polecat.LiveGitState
 	// sandboxSeat answers the git state of a sandbox seat from the gateway; nil
@@ -986,11 +993,35 @@ func poolPolecatSeatState(townRoot, rigName, polecatName string) (poolSeatState,
 }
 
 // poolSeatReadsForTown is the town's real seat reads, with the sandbox probe a
-// sandbox seat's git state comes from (gt-a0x2w).
+// sandbox seat's git state comes from (gt-a0x2w) and the spawn grace the list
+// path applies to a dispatched-but-not-live seat (gt-0h27vq).
 func poolSeatReadsForTown(townRoot string) poolSeatReads {
 	reads := poolSeatReadsFor()
 	reads.sandboxSeat = sandboxSeatProbeFor(townRoot, nil)
+	reads.spawning = poolSeatSpawning(townRoot)
 	return reads
+}
+
+// poolSeatSpawning is the list path's spawn-grace rule as the pool's seat read
+// applies it: a seat slung inside the grace is starting, not stuck. It dates
+// the grace with polecatListSpawnClock, the clock gt polecat list uses, so the
+// pool and the list cannot read one seat two ways. MarkSlung writes the
+// record's sling time and its last write to the same instant, and the clock
+// reads the sling time first, so a slung seat is dated from the sling; the
+// clock's fallback to the last write, and the list path's use of that same
+// fallback, only apply to a record whose sling time is unset. A townRoot that
+// names no town answers nil, the seam's no-grace zero value (gt-0h27vq).
+func poolSeatSpawning(townRoot string) func(rigName, polecatName, agentState string) bool {
+	if townRoot == "" {
+		return nil
+	}
+	return func(rigName, polecatName, agentState string) bool {
+		return polecatSpawnFacts{
+			UpdatedAt: polecatListSpawnClock(townRoot, rigName, polecatName),
+			Grace:     polecatSpawnGraceWindow(townRoot),
+			Now:       time.Now(),
+		}.spawning(agentState)
+	}
 }
 
 // sandboxSeatState is the sandbox probe's answer, or no answer when none is set.
@@ -1055,6 +1086,11 @@ func poolReadSeatBeads(townRoot, rigName, polecatName string, reads poolSeatRead
 	state := polecat.StateIdle
 	if beads.AgentState(strings.TrimSpace(fields.AgentState)) == beads.AgentStateDone {
 		state = polecat.StateDone
+	} else if reads.spawning != nil && reads.spawning(rigName, polecatName, strings.TrimSpace(fields.AgentState)) {
+		// A slung seat whose session is not up yet: the list path reads it as
+		// spawning inside the grace, so the pool does too rather than calling
+		// it idle-with-work and asking the overseer to act (gt-0h27vq).
+		state = polecat.StateSpawning
 	}
 	facts := polecat.WorkstateFacts{
 		State:         state,
