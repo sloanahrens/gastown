@@ -75,3 +75,54 @@ func TestSeatPresubmitRun(t *testing.T) {
 		})
 	}
 }
+
+// TestSeatPresubmitFor: no command runs nothing; a green run builds exactly the
+// named command and stores the note; red, read and build errors refuse.
+func TestSeatPresubmitFor(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, command, wantErr, wantNote string
+		readErr, buildErr                error
+		res                              land.GateResult
+		nilNote, wantBuild               bool
+	}{
+		{"no command", "", "", "previous", nil, nil, land.GateResult{Passed: true}, false, false},
+		{"command and green", "make presubmit", "", "pass", nil, nil, land.GateResult{Passed: true, Steps: []land.StepResult{{Name: "test", Elapsed: time.Second}}}, false, true},
+		{"command and red", "make presubmit", "lint", "previous", nil, nil, land.GateResult{Steps: []land.StepResult{{Name: "lint", ExitCode: 1, Tail: "--- FAIL"}}}, false, true},
+		{"read error", "", "settings could not be read", "previous", errors.New("gone"), nil, land.GateResult{Passed: true}, false, false},
+		{"build error", "make presubmit", "no lander", "previous", nil, errors.New("no lander"), land.GateResult{Passed: true}, false, true},
+		{"nil note pointer", "make presubmit", "", "", nil, nil, land.GateResult{Passed: true}, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gate := &fakeSeatGate{res: tc.res}
+			var calls int
+			var command string
+			build := func(_ string, cmd string) (land.Gate, error) {
+				calls++
+				command = cmd
+				return gate, tc.buildErr
+			}
+			note := "previous"
+			notePtr := &note
+			if tc.nilNote {
+				notePtr = nil
+			}
+			err := seatPresubmitFor("seat", func(string) (string, error) { return tc.command, tc.readErr }, build, io.Discard, notePtr)
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if tc.wantErr == "" && err != nil || !strings.Contains(got, tc.wantErr) {
+				t.Errorf("error = %q, want containing %q", got, tc.wantErr)
+			}
+			if (calls > 0) != tc.wantBuild || tc.wantBuild && command != tc.command {
+				t.Errorf("build calls = %d, command = %q, want built %v from %q", calls, command, tc.wantBuild, tc.command)
+			}
+			if !tc.nilNote && !strings.Contains(note, tc.wantNote) {
+				t.Errorf("note = %q, want containing %q", note, tc.wantNote)
+			}
+		})
+	}
+}
