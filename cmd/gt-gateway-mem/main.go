@@ -13,8 +13,14 @@ import (
 	"github.com/steveyegge/gastown/internal/resourcesampler"
 )
 
-// readTimeout bounds one gateway read, so a hung docker call cannot hold the one-shot command; a variable so a test shortens it.
-var readTimeout = 25 * time.Second
+// readTimeout bounds one gateway read so a hung docker call cannot hold the
+// one-shot command (gt-e36e5q).
+const readTimeout = 25 * time.Second
+
+// waitDelay bounds how long Wait waits for the output pipe after the context
+// ends, so a child of docker holding the pipe cannot keep Wait past the kill
+// (gt-e36e5q).
+const waitDelay = 2 * time.Second
 
 func main() {
 	home, err := os.UserHomeDir()
@@ -22,7 +28,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "gt-gateway-mem: home: %v\n", err)
 		os.Exit(1)
 	}
-	if err := run(filepath.Join(home, "gt", ".runtime", "metrics"), time.Now, boundedRead(func(ctx context.Context) (string, error) {
+	if err := run(filepath.Join(home, "gt", ".runtime", "metrics"), time.Now, boundedRead(readTimeout, func(ctx context.Context) (string, error) {
 		return resourcesampler.ReadGatewayCgroup(ctx, execRun)
 	})); err != nil {
 		fmt.Fprintf(os.Stderr, "gt-gateway-mem: %v\n", err)
@@ -30,41 +36,32 @@ func main() {
 	}
 }
 
-// boundedRead returns when read answers or readTimeout ends, whichever is first,
-// so a read that ignores its context cannot hold the one-shot command (gt-e36e5q).
-// Past the bound it reports the bound whatever read returned; a cancelled parent
-// reports its own error instead.
-func boundedRead(read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
+// boundedRead runs read under a context that ends after timeout and reports a
+// read that ended at the deadline as "timed out after <timeout>" whatever it
+// returned; a canceled parent reports the parent's error instead. A reader that
+// ignores its context is not stopped: execRun's WaitDelay is what makes the exec
+// reader return (gt-e36e5q).
+func boundedRead(timeout time.Duration, read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
 	return func(parent context.Context) (string, error) {
-		timeout := readTimeout
 		ctx, cancel := context.WithTimeout(parent, timeout)
 		defer cancel()
-		type answer struct {
-			text string
-			err  error
+		text, err := read(ctx)
+		if parentErr := parent.Err(); parentErr != nil {
+			return "", parentErr
 		}
-		answered := make(chan answer, 1)
-		go func() {
-			text, err := read(ctx)
-			answered <- answer{text, err}
-		}()
-		select {
-		case a := <-answered:
-			if ctx.Err() == nil {
-				return a.text, a.err
-			}
-		case <-ctx.Done():
+		if ctx.Err() == context.DeadlineExceeded {
+			return "", fmt.Errorf("timed out after %s", timeout)
 		}
-		if err := parent.Err(); err != nil {
-			return "", err
-		}
-		return "", fmt.Errorf("timed out after %s", timeout)
+		return text, err
 	}
 }
 
-// execRun runs argv and returns its standard output; argv is the fixed one resourcesampler.ReadGatewayCgroup builds (gt-e36e5q).
+// execRun runs argv and returns its standard output; argv is the fixed one
+// resourcesampler.ReadGatewayCgroup builds (gt-e36e5q).
 func execRun(ctx context.Context, argv []string) ([]byte, error) {
-	return exec.CommandContext(ctx, argv[0], argv[1:]...).Output() //nolint:gosec // G204: argv is the fixed one resourcesampler.ReadGatewayCgroup builds
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: argv is the fixed one resourcesampler.ReadGatewayCgroup builds
+	cmd.WaitDelay = waitDelay
+	return cmd.Output()
 }
 
 // run's error starts with the failing step, "read: ", "parse: " or "append: ",

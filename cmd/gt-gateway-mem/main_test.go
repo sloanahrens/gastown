@@ -78,56 +78,44 @@ func TestRunAppendsTheGatewayRows(t *testing.T) {
 	}
 }
 
-// TestBoundedRead: a read inside the bound returns its text and error unchanged; one that outlasts readTimeout reports that bound even when it ignores its context; a cancelled parent reports its own error (gt-e36e5q).
+// TestBoundedRead: a read inside the bound returns its text and error unchanged;
+// one that outlasts the bound reports "timed out after" that bound and the read
+// saw its context at the deadline; a canceled parent reports the parent's error,
+// not a timeout (gt-e36e5q).
 func TestBoundedRead(t *testing.T) {
 	t.Parallel()
-	was := readTimeout
-	readTimeout = 50 * time.Millisecond //testpolicy:allow no-global-swap — the bead specifies the package variable readTimeout so a test shortens the bound
-	t.Cleanup(func() { readTimeout = was })
 	t.Run("answers in time", func(t *testing.T) {
 		t.Parallel()
 		wantErr := errors.New("read: no gateway")
-		got, err := boundedRead(func(context.Context) (string, error) { return cgroupText, wantErr })(t.Context())
+		got, err := boundedRead(time.Minute, func(context.Context) (string, error) { return cgroupText, wantErr })(t.Context())
 		if got != cgroupText || !errors.Is(err, wantErr) {
 			t.Fatalf("boundedRead(...)() = %q, %v; want %q, %v", got, err, cgroupText, wantErr)
 		}
 	})
 	t.Run("outlasts the bound", func(t *testing.T) {
 		t.Parallel()
-		got, err := boundedRead(func(ctx context.Context) (string, error) {
+		const timeout = 10 * time.Millisecond
+		var readCtxErr error
+		got, err := boundedRead(timeout, func(ctx context.Context) (string, error) {
 			select {
 			case <-ctx.Done():
-			case <-t.Context().Done():
-			}
-			if ctx.Err() == nil {
-				t.Error("the read's context was not done at the bound")
-			}
-			return "late", nil
-		})(t.Context())
-		if got != "" || err == nil || err.Error() != "timed out after "+readTimeout.String() {
-			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, readTimeout)
-		}
-	})
-	t.Run("ignores its context", func(t *testing.T) {
-		t.Parallel()
-		release := make(chan struct{})
-		defer close(release)
-		got, err := boundedRead(func(context.Context) (string, error) {
-			select {
-			case <-release:
+				readCtxErr = ctx.Err()
 			case <-t.Context().Done():
 			}
 			return "late", nil
 		})(t.Context())
-		if got != "" || err == nil || err.Error() != "timed out after "+readTimeout.String() {
-			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, readTimeout)
+		if got != "" || err == nil || err.Error() != "timed out after "+timeout.String() {
+			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, timeout)
+		}
+		if readCtxErr != context.DeadlineExceeded {
+			t.Fatalf("read's context err = %v, want context.DeadlineExceeded", readCtxErr)
 		}
 	})
-	t.Run("parent cancelled", func(t *testing.T) {
+	t.Run("parent canceled", func(t *testing.T) {
 		t.Parallel()
 		parent, cancel := context.WithCancel(t.Context())
 		cancel()
-		got, err := boundedRead(func(context.Context) (string, error) { return "late", nil })(parent)
+		got, err := boundedRead(time.Minute, func(context.Context) (string, error) { return "late", nil })(parent)
 		if got != "" || !errors.Is(err, context.Canceled) {
 			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and context.Canceled", got, err)
 		}
