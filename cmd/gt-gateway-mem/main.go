@@ -5,12 +5,49 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/resourcesampler"
 )
 
-func main() {}
+// readTimeout bounds one gateway read, so a hung docker call cannot hold the one-shot command; a variable so a test shortens it.
+var readTimeout = 25 * time.Second
+
+func main() {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "gt-gateway-mem: home: %v\n", err)
+		os.Exit(1)
+	}
+	if err := run(filepath.Join(home, "gt", ".runtime", "metrics"), time.Now, boundedRead(func(ctx context.Context) (string, error) {
+		return resourcesampler.ReadGatewayCgroup(ctx, execRun)
+	})); err != nil {
+		fmt.Fprintf(os.Stderr, "gt-gateway-mem: %v\n", err)
+		os.Exit(1)
+	}
+}
+
+// boundedRead runs read under a context of readTimeout; a call after that context ended reports the bound whatever the read returned (gt-e36e5q).
+func boundedRead(read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
+	return func(parent context.Context) (string, error) {
+		timeout := readTimeout
+		ctx, cancel := context.WithTimeout(parent, timeout)
+		defer cancel()
+		text, err := read(ctx)
+		if ctx.Err() != nil {
+			return "", fmt.Errorf("timed out after %s", timeout)
+		}
+		return text, err
+	}
+}
+
+// execRun runs argv and returns its standard output; argv is the fixed one resourcesampler.ReadGatewayCgroup builds (gt-e36e5q).
+func execRun(ctx context.Context, argv []string) ([]byte, error) {
+	return exec.CommandContext(ctx, argv[0], argv[1:]...).Output() //nolint:gosec // G204: argv is the fixed one resourcesampler.ReadGatewayCgroup builds
+}
 
 // run's error starts with the failing step, "read: ", "parse: " or "append: ",
 // so the caller's stderr line names the step without choosing it again (gt-17eds5).

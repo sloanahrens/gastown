@@ -78,6 +78,38 @@ func TestRunAppendsTheGatewayRows(t *testing.T) {
 	}
 }
 
+// TestBoundedRead: a read inside the bound returns its text and error unchanged; one that outlasts readTimeout reports that bound, its context done (gt-e36e5q).
+func TestBoundedRead(t *testing.T) {
+	t.Parallel()
+	was := readTimeout
+	readTimeout = 50 * time.Millisecond //testpolicy:allow no-global-swap — the bead specifies the package variable readTimeout so a test shortens the bound
+	t.Cleanup(func() { readTimeout = was })
+	t.Run("answers in time", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("read: no gateway")
+		got, err := boundedRead(func(context.Context) (string, error) { return cgroupText, wantErr })(t.Context())
+		if got != cgroupText || !errors.Is(err, wantErr) {
+			t.Fatalf("boundedRead(...)() = %q, %v; want %q, %v", got, err, cgroupText, wantErr)
+		}
+	})
+	t.Run("outlasts the bound", func(t *testing.T) {
+		t.Parallel()
+		got, err := boundedRead(func(ctx context.Context) (string, error) {
+			select {
+			case <-ctx.Done():
+			case <-t.Context().Done():
+			}
+			if ctx.Err() == nil {
+				t.Error("the read's context was not done at the bound")
+			}
+			return "late", nil
+		})(t.Context())
+		if got != "" || err == nil || err.Error() != "timed out after "+readTimeout.String() {
+			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, readTimeout)
+		}
+	})
+}
+
 // checkGatewayRows: the day file under dir holds exactly the gateway and
 // gateway-peak rows of at's reading, in that order.
 func checkGatewayRows(t *testing.T, dir string) {
