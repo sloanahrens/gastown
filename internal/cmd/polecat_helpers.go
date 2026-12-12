@@ -138,9 +138,17 @@ func checkPolecatSafetyWith(rigName, polecatName string, r *rig.Rig, getPolecat 
 	if seatErr != nil {
 		result.Reasons = append(result.Reasons, fmt.Sprintf("seat_record lookup_error: %v", seatErr))
 	} else if fields == nil {
-		// No intent record - fall back to git check
-		if infoErr == nil && polecatInfo != nil {
-			gitState, gitErr := getGitState(polecatInfo.ClonePath)
+		// With no seat record and no polecat directory the check has nothing
+		// to read, so it refuses instead of reading that as clear (gt-3gdprg).
+		if infoErr != nil || polecatInfo == nil {
+			result.Reasons = append(result.Reasons, "no such seat: no seat record and no polecat directory, so no check read anything")
+		} else {
+			// No intent record - fall back to git check
+			readGitState := sandboxEnv.gitState
+			if readGitState == nil {
+				readGitState = getGitState
+			}
+			gitState, gitErr := readGitState(polecatInfo.ClonePath)
 			result.GitState = gitState
 			if gitErr != nil {
 				result.Reasons = append(result.Reasons, "cannot check git state")

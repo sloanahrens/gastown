@@ -38,6 +38,9 @@ type sandboxSeatEnv struct {
 	// the fields parsed from its agent bead; nil means townSeatAgentFields
 	// reads the seat's intent and sandbox records.
 	seatFields func(townRoot, rigName, polecatName string, beadFields *beads.AgentFields) (*beads.AgentFields, error)
+	// gitState answers the no-record git check from a polecat's worktree; nil
+	// means getGitState reads it for real.
+	gitState func(worktreePath string) (*GitState, error)
 	// intentRead and now serve the sling claim check; nil means intent.Read and
 	// time.Now (gt-gfxvut).
 	intentRead func(townRoot string, s intent.Seat) (intent.Record, error)

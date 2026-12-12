@@ -61,6 +61,57 @@ func TestPolecatSafetyRecordUnreadable(t *testing.T) {
 	}
 }
 
+// TestPolecatSafetyNoRecordNoPolecatRefuses: a seat with no intent record and
+// no polecat directory leaves the check nothing to read, so it refuses rather
+// than reading that as clear. The same absent record beside a clean polecat
+// still falls through to the git check (gt-3gdprg).
+func TestPolecatSafetyNoRecordNoPolecatRefuses(t *testing.T) {
+	t.Parallel()
+	const want = "no such seat: no seat record and no polecat directory, so no check read anything"
+	tests := []struct {
+		name   string
+		run    func(t *testing.T) *SafetyCheckResult
+		reason string // the single reason wanted; "" wants no refusal
+	}{
+		{
+			name:   "no seat record and no polecat",
+			run:    func(t *testing.T) *SafetyCheckResult { return polecatSafetyRun(t, "", nil) },
+			reason: want,
+		},
+		{
+			name: "polecat directory exists, record absent",
+			run: func(t *testing.T) *SafetyCheckResult {
+				town := t.TempDir()
+				r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+				bd := mrlessBeads{beadsfake.New()}
+				get := func(string) (*polecat.Polecat, error) {
+					return &polecat.Polecat{Name: "ember", ClonePath: t.TempDir()}, nil
+				}
+				env := sandboxSeatEnv{
+					probe:    func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
+					gitState: func(string) (*GitState, error) { return &GitState{Clean: true}, nil },
+				}
+				return checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			result := tt.run(t)
+			if tt.reason == "" {
+				if result.Blocked || len(result.Reasons) != 0 {
+					t.Fatalf("blocked = %v reasons = %q, want no refusal", result.Blocked, result.Reasons)
+				}
+				return
+			}
+			if !result.Blocked || len(result.Reasons) != 1 || result.Reasons[0] != tt.reason {
+				t.Fatalf("blocked = %v reasons = %q, want exactly [%s]", result.Blocked, result.Reasons, tt.reason)
+			}
+		})
+	}
+}
+
 // TestCheckPolecatSafetyClearsAHookAssignedElsewhere: a seat whose recorded
 // hook names a bead another seat now holds is not refused for the hook. The
 // assignment moved after the hook was recorded, so nuking the seat destroys no
@@ -164,8 +215,8 @@ func TestCheckPolecatSafetyStaleCleanupHook(t *testing.T) {
 // TestAgentBeadRetireSafetyCheckIgnoresAgentBead: a seat whose intent record is
 // silent is not refused by the agent bead beside it. The bead says
 // cleanup_status unpushed, which refused the nuke when the check read it; the
-// silent record now falls through to the git check, and with no polecat to
-// measure that check adds no refusal (agent bead retirement).
+// silent record now falls through to the git check, and a polecat whose clone
+// is clean adds no refusal (agent bead retirement).
 func TestAgentBeadRetireSafetyCheckIgnoresAgentBead(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
@@ -175,8 +226,13 @@ func TestAgentBeadRetireSafetyCheckIgnoresAgentBead(t *testing.T) {
 	bd.Seed(beads.Issue{ID: id, Title: id, Type: "agent", Description: beads.FormatAgentDescription(id, &beads.AgentFields{
 		RoleType: "polecat", Rig: "gastown", AgentState: "done", CleanupStatus: string(polecat.CleanupUnpushed),
 	})})
-	env := sandboxSeatEnv{probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false }}
-	get := func(string) (*polecat.Polecat, error) { return nil, nil }
+	env := sandboxSeatEnv{
+		probe:    func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
+		gitState: func(string) (*GitState, error) { return &GitState{Clean: true}, nil },
+	}
+	get := func(string) (*polecat.Polecat, error) {
+		return &polecat.Polecat{Name: "ember", ClonePath: t.TempDir()}, nil
+	}
 
 	result := checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
 
