@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/steveyegge/gastown/internal/rig"
 )
 
 func TestSeatCheckIsRegistered(t *testing.T) {
@@ -54,9 +56,9 @@ func TestSeatCheckReportInLookupErrors(t *testing.T) {
 			t.Parallel()
 			rigCalls := 0
 			findTown := func() (string, error) { return "/town", tt.townErr }
-			findRig := func(string) (string, error) {
+			findRig := func(string) (string, *rig.Rig, error) {
 				rigCalls++
-				return "gastown", tt.rigErr
+				return "gastown", nil, tt.rigErr
 			}
 			err := seatCheckReportIn(findTown, findRig, time.Time{}, time.Time{}, io.Discard)
 			if !errors.Is(err, tt.wantErr) || !strings.Contains(err.Error(), tt.wantText) {

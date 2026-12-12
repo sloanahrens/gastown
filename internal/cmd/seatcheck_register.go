@@ -9,6 +9,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/doltserver"
+	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
 
@@ -21,20 +22,18 @@ func init() {
 
 // runSeatCheckReportForRig lists the current rig's closed beads from the rig's beads store and writes the report.
 func runSeatCheckReportForRig(since, switchAt time.Time, out io.Writer) error {
-	return seatCheckReportIn(workspace.FindFromCwdOrError, func(townRoot string) (string, error) {
-		rigName, _, err := findCurrentRig(townRoot)
-		return rigName, err
-	}, since, switchAt, out)
+	return seatCheckReportIn(workspace.FindFromCwdOrError, findCurrentRig, since, switchAt, out)
 }
 
 // seatCheckReportIn finds the town root and the rig through the two lookups,
 // lists that rig's closed beads from its beads store and writes the report.
-func seatCheckReportIn(findTown func() (string, error), findRig func(townRoot string) (string, error), since, switchAt time.Time, out io.Writer) error {
+// findRig has findCurrentRig's shape so production passes it as is.
+func seatCheckReportIn(findTown func() (string, error), findRig func(townRoot string) (string, *rig.Rig, error), since, switchAt time.Time, out io.Writer) error {
 	townRoot, err := findTown()
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	rigName, err := findRig(townRoot)
+	rigName, _, err := findRig(townRoot)
 	if err != nil {
 		return fmt.Errorf("finding the current rig: %w", err)
 	}
