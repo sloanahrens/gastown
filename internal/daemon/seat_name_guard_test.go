@@ -390,8 +390,9 @@ func TestSeatNameGuardCollectorLeavesAHostOnlyTownAlone(t *testing.T) {
 // TestSeatNameGuardRaisesAStuckSandbox drives the production collector: a
 // sandbox the gateway lists as Provisioning raises no item on the first tick,
 // and one seat-sandbox-stale item once it has been outside Ready for
-// sandboxstuck.After. Provisioning is not a failure phase, so no name is kept
-// out of the draw (gt-u9qatj).
+// sandboxstuck.After. A gateway time already past that threshold raises the
+// item on the first tick, first seen at that time. Provisioning is not a
+// failure phase, so no name is kept out of the draw (gt-u9qatj, gt-euv5r8).
 func TestSeatNameGuardRaisesAStuckSandbox(t *testing.T) {
 	t.Parallel()
 	d := seatNameGuardDaemon(t)
@@ -432,6 +433,22 @@ func TestSeatNameGuardRaisesAStuckSandbox(t *testing.T) {
 	if got := guard.Polecats("gt"); len(got) != 0 {
 		t.Errorf("Polecats(gt) = %v, want none", got)
 	}
+
+	t.Run("entry with since", func(t *testing.T) {
+		t.Parallel()
+		since := seatNameGuardNow.Add(-45 * time.Minute)
+		src := &attentionSources{d: seatNameGuardDaemon(t), now: seatNameGuardNow, sandboxList: func(context.Context) ([]sandbox.Entry, error) {
+			return []sandbox.Entry{{Name: "gt-dag", Phase: "Provisioning", Since: since}}, nil
+		}}
+		src.sandboxStatus = func(string, string) (sandbox.Status, error) { return sandbox.Status{}, nil }
+		items, err := src.collectStaleSeatSandboxes(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(items) != 1 || !items[0].FirstSeen.Equal(since) {
+			t.Fatalf("Items = %+v, want one first seen at the gateway's time %s", items, since)
+		}
+	})
 }
 
 // TestSeatNameGuardStuckItemNamesTheReadyReason drives the production

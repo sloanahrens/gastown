@@ -150,7 +150,7 @@ func (g *SeatNameGuard) HoldUnrecorded(entries []sandbox.Entry, recorded func(sa
 func sandboxstuckListing(entries []sandbox.Entry) []sandboxstuck.Sandbox {
 	out := make([]sandboxstuck.Sandbox, 0, len(entries))
 	for _, e := range entries {
-		out = append(out, sandboxstuck.Sandbox{Name: e.Name, Phase: e.Phase})
+		out = append(out, sandboxstuck.Sandbox{Name: e.Name, Phase: e.Phase, Since: e.Since})
 	}
 	return out
 }
