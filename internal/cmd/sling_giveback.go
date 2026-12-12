@@ -49,10 +49,12 @@ func slingGiveBackReason(err error) (reason string, giveBack bool) {
 		return "a seat name still held by a sandbox", true
 	case errors.Is(err, ErrBondLockTimeout):
 		return "a bond-lock deferral", true
+	case errors.Is(err, ErrBeadHeld):
+		return "a bead held by another actor", true
 	// The two seat-branch refusals of internal/sling/run.go carry this type;
-	// the held-bead refusal that also follows the spawn does not, and keeps its
-	// count, since handing it back would let every dispatch tick of a held bead
-	// roll back a polecat without limit (gt-dzqkdw).
+	// the marker-only held-bead refusal that also follows the spawn does not,
+	// and keeps its count (gt-dzqkdw). A hook write refused by a holder wraps
+	// ErrBeadHeld and gives back (gt-0ndhcw).
 	case errors.Is(err, sling.ErrSeatBranchRefused):
 		return "a seat-branch refusal after the spawn", true
 	case errors.Is(err, ErrAssigneeLockTimeout),
