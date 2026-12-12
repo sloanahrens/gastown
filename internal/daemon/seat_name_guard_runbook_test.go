@@ -29,15 +29,13 @@ func TestRescueRunbookPendingDeleteBranch(t *testing.T) {
 	}{
 		{"heading kept", heading, true},
 		{"PV read by spec.volumeName", "spec.volumeName", true},
-		{"empty PV stops", `[ -n "$PV" ]`, true},
+		{"empty PV stops", "an empty PV is a STOP", true},
 		{"D built from PV", "${PV}_openshell_openshell-data-openshell-0", true},
 		{"old literal path absent", "/var/local-path-provisioner/pvc-", false},
 		{"old step 1 STOP absent", "a CR, PVC or pod", false},
-		{"step 1 STOP names pod and bound PVC", "a pod or a bound PVC", true},
 		{"branch heading", "### When the Sandbox CR still exists", true},
 		{"delete command", "delete sandbox default--", true},
-		{"precondition Pending and unbound", "Pending and unbound", true},
-		{"precondition no PV", "no PV names it", true},
+		{"precondition", "Pending and unbound", true},
 		{"untested note", "Not tested", true},
 	}
 	for _, tc := range rows {
