@@ -83,6 +83,9 @@ func TestParseListPageSince(t *testing.T) {
 		{"neither", `{"name":"gt-furiosa","phase":"Stopped"}`, Entry{Name: "gt-furiosa", Phase: "Stopped"}},
 		{"ready true", `{"name":"gt-slit","phase":"Ready","created_at":"2026-12-12 08:15:30","conditions":[{"type":"Ready","status":"True","last_transition_time":"2026-12-12T09:00:00Z"}]}`, Entry{Name: "gt-slit", Phase: "Ready", Since: time.Date(2026, 12, 12, 8, 15, 30, 0, time.UTC)}},
 		{"unparseable", `{"name":"gt-slit","phase":"Stopped","created_at":"yesterday","conditions":[{"type":"Ready","status":"False","last_transition_time":"whenever"}]}`, Entry{Name: "gt-slit", Phase: "Stopped"}},
+		{"created_at not a string", `{"name":"gt-furiosa","phase":"Stopped","created_at":1786000000,"conditions":[{"type":"Ready","status":"False","last_transition_time":"2026-12-12T06:26:43Z"}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
+		{"protobuf transition time", `{"name":"gt-furiosa","phase":"Stopped","conditions":[{"type":"Ready","status":"False","last_transition_time":{"seconds":1797056803,"nanos":0}}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
+		{"camelCase transition time", `{"name":"gt-furiosa","phase":"Stopped","conditions":[{"type":"Ready","status":"False","lastTransitionTime":"2026-12-12T06:26:43Z"}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
