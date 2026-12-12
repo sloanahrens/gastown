@@ -25,7 +25,7 @@ func TestSubmittedAfterPushDropsAFailedPushEscalation(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := submittedAfterPush(outbox.Result{Status: outbox.StatusDeferred, Ticked: []int{0}, Escalation: tc.in}, "b", "0123abcd", "main", time.Time{}, "")
+			got := submittedAfterPush(outbox.Result{Status: outbox.StatusDeferred, Ticked: []int{0}, Escalation: tc.in}, "b", "0123abcd", "main", time.Time{})
 			if !reflect.DeepEqual(got.Escalation, tc.want) || got.Status != outbox.StatusDone || got.Submission == nil || !reflect.DeepEqual(got.Ticked, []int{0}) {
 				t.Fatalf("result = %+v, want escalation %+v, status done, a submission and the tick kept", got, tc.want)
 			}
@@ -66,7 +66,7 @@ func TestNoBeadAccessSubmittedKeepsTheOutbox(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			got := submittedAfterPush(tc.in, branch, head, target, at, "")
+			got := submittedAfterPush(tc.in, branch, head, target, at)
 			want := tc.in
 			want.Status = outbox.StatusDone
 			want.Submission = &outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: at}
