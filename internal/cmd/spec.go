@@ -3390,12 +3390,16 @@ func runSpecDispatchCycle(env specDispatchEnv) specDispatchReport {
 		// the rejected attempt's work is built on that branch, so a fresh sling
 		// from main would redo it. A size-ok rework with no kept branch on origin
 		// is held for splitting instead (gt-df6pa4); one without size-ok that has
-		// lost its branch is slung fresh (gt-3wrd9x).
+		// lost its branch is slung fresh (gt-3wrd9x). A rework resumes the
+		// branch of its newest attempt: a rejection block written after the
+		// resume_branch note outranks that older note, so the next attempt
+		// builds on the refused head instead of starting over (gt-pl1ne9).
 		rework := full.HasLabel(land.LabelRework)
 		sizeOkRework := rework && full.HasLabel(specdispatch.SizeOkLabel)
 		recorded := patrolscan.ResumeBranchFromNotes(full.Notes)
-		if rework && recorded == "" {
-			if rejection, ok := land.ParseRejectionNote(full.Notes); ok {
+		if rework {
+			if rejection, ok := land.ParseRejectionNote(full.Notes); ok && rejection.Branch != "" &&
+				land.LastRejectionOffset(full.Notes) > strings.LastIndex(full.Notes, patrolscan.ResumeBranchKey) {
 				recorded = rejection.Branch
 			}
 		}
