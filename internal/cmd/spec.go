@@ -36,6 +36,7 @@ import (
 	"github.com/steveyegge/gastown/internal/models"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
+	"github.com/steveyegge/gastown/internal/presubmit"
 	rigpkg "github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
@@ -1578,6 +1579,7 @@ func specTargetTree(rigPath string, open treeOpener) *specdispatch.TargetTree {
 				return grepper.GrepFilesAtRev(ref, p)
 			}
 		}
+		tree.PinnedBy = specPinnedBy(reader, ref)
 		return tree
 	}
 	return &specdispatch.TargetTree{Branch: branch, Err: fmt.Sprintf("cannot read %s in %s: %s", branch, repo, firstErrLine(lastErr))}
@@ -1598,6 +1600,30 @@ func specRiskGlobs(reader treeReader, ref string) ([]string, string) {
 		return nil, firstErrLine(err)
 	}
 	return land.ParseRiskPathGlobs(text), ""
+}
+
+// specPinnedBy maps each Go file docs/design/pod-engine.md pins by line to that
+// document, read at the same ref as the inventory with presubmit.PinnedFiles,
+// the parse the inventory test reads. A document absent at ref is an empty map
+// and no error, as the risk list is. Any other read or parse failure also
+// leaves the map empty and raises nothing: the pinned-doc warning is advice, so
+// a failed read is not a warning the lint must name (gt-g3axjd.1).
+func specPinnedBy(reader treeReader, ref string) map[string]string {
+	pinned := map[string]string{}
+	text, err := reader.ShowFileAtRev(ref, presubmit.PodEngineDoc)
+	if err != nil {
+		return pinned
+	}
+	files, err := presubmit.PinnedFiles(text)
+	if err != nil {
+		return pinned
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, ".go") {
+			pinned[f] = presubmit.PodEngineDoc
+		}
+	}
+	return pinned
 }
 
 // validTargetBranch reports whether name can be handed to git as one branch
