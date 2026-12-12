@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
@@ -1094,6 +1095,86 @@ func TestRunGitHygiene_KeepsLandedCrewBranchWhenTheDeleteIsRefused(t *testing.T)
 	if !strings.Contains(logs.String(), "0 merged, 0 orphan, 0 remote, 0 crew") {
 		t.Errorf("log counts a refused delete as deleted:\n%s", logs.String())
 	}
+}
+
+// The merged-agent sweep re-reads a branch's tip before deleting it: the cycle's
+// one ls-remote is a snapshot, and a branch deleted since must not be pushed at
+// the stale hash, which git refuses with "(stale info)" (gt-4xu2q4).
+func TestRunGitHygiene_ReReadsOriginTipBeforeDeletingMergedAgentBranch(t *testing.T) {
+	t.Parallel()
+	d, _, logs := newGitHygieneDaemon(t, "r1")
+	f := useGitfake(t, d)
+	origin := filepath.Join(t.TempDir(), "origin.git")
+	f.InitBare(t, origin)
+	base := f.Commit(t, origin, "main", "seed", map[string]string{"a.txt": "a\n"})
+	const unmoved, gone, unreadable = "polecat/unmoved", "polecat/gone", "polecat/unreadable"
+	for _, b := range []string{unmoved, gone, unreadable} {
+		f.SetRef(t, origin, "refs/heads/"+b, base)
+	}
+	f.Clone(t, origin, filepath.Join(d.config.TownRoot, "r1", "refinery", "rig"))
+	calls := map[string]int{}
+	withGit(d, func(g daemonGit) daemonGit {
+		return &remoteTipRereadGit{daemonGit: g, calls: calls, move: func() {
+			f.DeleteRef(t, origin, "refs/heads/"+gone)
+		}, rereadErr: map[string]error{unreadable: errors.New("ls-remote: boom")}}
+	})
+	d.runGitHygiene()
+
+	// wantOn is the branch's state on origin after the sweep; wantLog must
+	// appear in the log and wantNoLog must not.
+	rows := []struct {
+		branch    string
+		wantOn    bool
+		wantLog   string
+		wantNoLog string
+	}{
+		{unmoved, false, "", ""},
+		{gone, false, "origin/" + gone + " is already gone", "delete origin/" + gone},
+		{unreadable, true, "keep origin/" + unreadable + ": cannot re-read its tip: ls-remote: boom", ""},
+	}
+	for _, row := range rows {
+		// Each row first proves the sweep re-read the branch's tip.
+		if calls[row.branch] != 1 {
+			t.Fatalf("origin/%s tip re-read %d times, want the one re-read", row.branch, calls[row.branch])
+		}
+		if on := f.Ref(origin, "refs/heads/"+row.branch) != ""; on != row.wantOn {
+			t.Errorf("origin/%s on origin = %t, want %t", row.branch, on, row.wantOn)
+		}
+		if row.wantLog != "" && !strings.Contains(logs.String(), row.wantLog) {
+			t.Errorf("log lacks %q:\n%s", row.wantLog, logs.String())
+		}
+		if row.wantNoLog != "" && strings.Contains(logs.String(), row.wantNoLog) {
+			t.Errorf("log holds %q, a delete the sweep must not attempt:\n%s", row.wantNoLog, logs.String())
+		}
+	}
+	// Only the unmoved branch is counted: the gone one was not deleted, the
+	// unreadable one was kept.
+	if !strings.Contains(logs.String(), "1 repo(s): 0 merged, 0 orphan, 1 remote branch(es) deleted") {
+		t.Errorf("log lacks the summary counting exactly the unmoved branch:\n%s", logs.String())
+	}
+}
+
+// remoteTipRereadGit runs move after the cycle's one ls-remote, as another
+// actor on origin would, and counts the reads of each branch's tip.
+type remoteTipRereadGit struct {
+	daemonGit
+	calls     map[string]int
+	rereadErr map[string]error
+	move      func()
+}
+
+func (g *remoteTipRereadGit) ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error) {
+	refs, err := g.daemonGit.ListRemoteRefsWithHashes(remote, prefix)
+	if prefix == "refs/heads/" {
+		g.move()
+	}
+	if b, ok := strings.CutPrefix(prefix, "refs/heads/"); ok {
+		g.calls[b]++
+		if g.rereadErr[b] != nil {
+			return nil, g.rereadErr[b]
+		}
+	}
+	return refs, err
 }
 
 // mergeCountFails is a daemonGit whose merge-commit count always errors.
