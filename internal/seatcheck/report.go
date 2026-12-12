@@ -14,14 +14,20 @@ type BeadFacts struct {
 	Landed         time.Time
 }
 
-// Row is one period and arm group. The per-bead rates divide by Beads.
+const smallGroup = 5
+
+// Row is one period and arm group. The per-bead rates divide by Beads; a Small row has none.
 type Row struct {
-	Period, Arm           string
-	Beads                 int
-	Submissions           int
-	SubmissionsPerBead    float64
-	GateRejections        map[string]int
-	GateRejectionsPerBead map[string]float64
+	Period, Arm            string
+	Beads                  int
+	Small                  bool
+	Submissions            int
+	SubmissionsPerBead     float64
+	Review                 int
+	ReviewPerBead          float64
+	GateRejections         map[string]int
+	GateRejectionsPerBead  map[string]float64
+	GateVisible, GateOther int
 }
 
 // Build groups beads by period (landed before switchAt is before) and arm
@@ -45,10 +51,19 @@ func Build(beads []BeadFacts, switchAt time.Time) []Row {
 		}
 		r.Beads++
 		for _, e := range b.Events {
-			if e.Kind == "ready" {
+			switch {
+			case e.Kind == "ready":
 				r.Submissions++
-			} else if e.Kind == "reject" && e.Class == string(land.RejectGate) {
+			case e.Kind == "reject" && e.Class == string(land.RejectReview):
+				r.Review++
+			case e.Kind == "reject" && e.Class == string(land.RejectGate):
 				r.GateRejections[e.Stage]++
+				switch e.Stage {
+				case "lint", "integration vet", "build", "test", "errbranch":
+					r.GateVisible++
+				default:
+					r.GateOther++
+				}
 			}
 		}
 	}
@@ -59,9 +74,13 @@ func Build(beads []BeadFacts, switchAt time.Time) []Row {
 			if r == nil {
 				continue
 			}
-			r.SubmissionsPerBead = float64(r.Submissions) / float64(r.Beads)
-			for stage, n := range r.GateRejections {
-				r.GateRejectionsPerBead[stage] = float64(n) / float64(r.Beads)
+			r.Small = r.Beads < smallGroup
+			if !r.Small {
+				r.SubmissionsPerBead = float64(r.Submissions) / float64(r.Beads)
+				r.ReviewPerBead = float64(r.Review) / float64(r.Beads)
+				for stage, n := range r.GateRejections {
+					r.GateRejectionsPerBead[stage] = float64(n) / float64(r.Beads)
+				}
 			}
 			rows = append(rows, *r)
 		}
