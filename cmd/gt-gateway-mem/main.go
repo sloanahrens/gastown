@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -36,29 +37,46 @@ func main() {
 	}
 }
 
-// boundedRead runs read under a context that ends after timeout and reports a
-// read that ended at the deadline as "timed out after <timeout>" whatever it
-// returned; a canceled parent reports the parent's error instead. A reader that
-// ignores its context is not stopped: execRun's WaitDelay is what makes the exec
-// reader return (gt-e36e5q).
+// boundedRead runs read under a context that ends after timeout and returns
+// "timed out after <timeout>" when it ends, whether or not read has returned, so
+// a read that ignores its context cannot hold the one-shot command; the read is
+// left running until the process exits. A canceled parent reports the parent's
+// error instead (gt-e36e5q).
 func boundedRead(timeout time.Duration, read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
 	return func(parent context.Context) (string, error) {
 		ctx, cancel := context.WithTimeout(parent, timeout)
 		defer cancel()
-		text, err := read(ctx)
+		type result struct {
+			text string
+			err  error
+		}
+		done := make(chan result, 1)
+		go func() {
+			text, err := read(ctx)
+			done <- result{text, err}
+		}()
+		var r result
+		select {
+		case r = <-done:
+		case <-ctx.Done():
+		}
 		if parentErr := parent.Err(); parentErr != nil {
 			return "", parentErr
 		}
 		if ctx.Err() == context.DeadlineExceeded {
 			return "", fmt.Errorf("timed out after %s", timeout)
 		}
-		return text, err
+		return r.text, r.err
 	}
 }
 
 // execRun runs argv and returns its standard output; argv is the fixed one
-// resourcesampler.ReadGatewayCgroup builds (gt-e36e5q).
+// resourcesampler.ReadGatewayCgroup builds (gt-e36e5q). An empty argv is refused
+// rather than indexing past its end.
 func execRun(ctx context.Context, argv []string) ([]byte, error) {
+	if len(argv) == 0 {
+		return nil, errors.New("execRun: empty argv")
+	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // G204: argv is the fixed one resourcesampler.ReadGatewayCgroup builds
 	cmd.WaitDelay = waitDelay
 	return cmd.Output()

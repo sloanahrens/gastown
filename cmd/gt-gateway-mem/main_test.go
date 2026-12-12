@@ -79,9 +79,9 @@ func TestRunAppendsTheGatewayRows(t *testing.T) {
 }
 
 // TestBoundedRead: a read inside the bound returns its text and error unchanged;
-// one that outlasts the bound reports "timed out after" that bound and the read
-// saw its context at the deadline; a canceled parent reports the parent's error,
-// not a timeout (gt-e36e5q).
+// one that outlasts the bound reports "timed out after" that bound and saw its
+// context end; one that ignores its context still returns at the bound; a
+// canceled parent reports the parent's error, not a timeout (gt-e36e5q).
 func TestBoundedRead(t *testing.T) {
 	t.Parallel()
 	t.Run("answers in time", func(t *testing.T) {
@@ -95,11 +95,11 @@ func TestBoundedRead(t *testing.T) {
 	t.Run("outlasts the bound", func(t *testing.T) {
 		t.Parallel()
 		const timeout = 10 * time.Millisecond
-		var readCtxErr error
+		seen := make(chan error, 1)
 		got, err := boundedRead(timeout, func(ctx context.Context) (string, error) {
 			select {
 			case <-ctx.Done():
-				readCtxErr = ctx.Err()
+				seen <- ctx.Err()
 			case <-t.Context().Done():
 			}
 			return "late", nil
@@ -107,8 +107,30 @@ func TestBoundedRead(t *testing.T) {
 		if got != "" || err == nil || err.Error() != "timed out after "+timeout.String() {
 			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, timeout)
 		}
-		if readCtxErr != context.DeadlineExceeded {
-			t.Fatalf("read's context err = %v, want context.DeadlineExceeded", readCtxErr)
+		select {
+		case ctxErr := <-seen:
+			if ctxErr != context.DeadlineExceeded {
+				t.Fatalf("read's context err = %v, want context.DeadlineExceeded", ctxErr)
+			}
+		case <-t.Context().Done():
+			t.Fatal("the read did not see its context end at the bound")
+		}
+	})
+	t.Run("ignores its context", func(t *testing.T) {
+		t.Parallel()
+		const timeout = 10 * time.Millisecond
+		release := make(chan struct{})
+		defer close(release)
+		got, err := boundedRead(timeout, func(context.Context) (string, error) {
+			select {
+			case <-release:
+				return "late", nil
+			case <-t.Context().Done():
+				return "", nil
+			}
+		})(t.Context())
+		if got != "" || err == nil || err.Error() != "timed out after "+timeout.String() {
+			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, timeout)
 		}
 	})
 	t.Run("parent canceled", func(t *testing.T) {
@@ -120,6 +142,15 @@ func TestBoundedRead(t *testing.T) {
 			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and context.Canceled", got, err)
 		}
 	})
+}
+
+// TestExecRunRefusesEmptyArgv: execRun refuses an argv with no program instead
+// of indexing past its end; it starts no process (gt-e36e5q).
+func TestExecRunRefusesEmptyArgv(t *testing.T) {
+	t.Parallel()
+	if out, err := execRun(t.Context(), nil); err == nil {
+		t.Fatalf("execRun(nil) = %q, nil; want a refusal error", out)
+	}
 }
 
 // checkGatewayRows: the day file under dir holds exactly the gateway and
