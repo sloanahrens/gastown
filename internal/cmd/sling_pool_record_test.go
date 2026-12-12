@@ -11,6 +11,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/polecat"
 )
 
 // seatReadOverTown is the seat read over the town's record, with fields standing
@@ -163,5 +164,55 @@ func TestAgentBeadRetirePoolSeatPinError(t *testing.T) {
 	state, err := poolPolecatSeatStateWith(t.TempDir(), "gastown", "ember", reads)
 	if !errors.Is(err, readErr) {
 		t.Fatalf("state = %+v, err = %v, want the seatFields read's error", state, err)
+	}
+}
+
+// TestPoolSeatStateSpawningInsideGraceIsWorking: a slung seat with no session
+// reads WORKING inside its spawn grace, as gt polecat list reads it, and only
+// after the grace reads the needs-recovery its hooked work earns (gt-0h27vq).
+func TestPoolSeatStateSpawningInsideGraceIsWorking(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	const work = "gt-spawning-work"
+	// The seat was slung: its record names the open work, and no session is up.
+	if _, err := intent.Update(town, intent.Seat{Rig: "gastown", Role: constants.RolePolecat, Name: "ember"}, func(r *intent.Record) error {
+		r.SlungBead = work
+		return nil
+	}); err != nil {
+		t.Fatalf("writing the intent record: %v", err)
+	}
+	// seatReads is the recorded seat's read with the spawn-grace seam set.
+	seatReads := func(spawning func(string, string, string) bool) poolSeatReads {
+		reads := seatReadOverTown(nil, work)
+		reads.show = func(_ beads.Client, id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Status: string(beads.StatusOpen)}, nil
+		}
+		reads.spawning = spawning
+		return reads
+	}
+	tests := []struct {
+		name        string
+		spawning    func(string, string, string) bool
+		wantVerdict string
+		wantClass   string
+	}{
+		{"inside the grace", func(string, string, string) bool { return true }, polecat.WorkstateVerdictWorking, deadClassWorking},
+		{"past the grace", func(string, string, string) bool { return false }, polecat.WorkstateVerdictNeedsRecovery, deadClassNeedsRecovery},
+		{"nil seam", nil, polecat.WorkstateVerdictNeedsRecovery, deadClassNeedsRecovery},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			state, err := poolPolecatSeatStateWith(town, "gastown", "ember", seatReads(tc.spawning))
+			if err != nil {
+				t.Fatalf("poolPolecatSeatStateWith: %v", err)
+			}
+			if got := state.DeadDisposition.Verdict; got != tc.wantVerdict {
+				t.Errorf("DeadDisposition.Verdict = %q, want %q (%+v)", got, tc.wantVerdict, state.DeadDisposition)
+			}
+			if got := deadSeatClass(state); got != tc.wantClass {
+				t.Errorf("deadSeatClass = %q, want %q", got, tc.wantClass)
+			}
+		})
 	}
 }
