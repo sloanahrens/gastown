@@ -30,17 +30,35 @@ func main() {
 	}
 }
 
-// boundedRead runs read under a context of readTimeout; a call after that context ended reports the bound whatever the read returned (gt-e36e5q).
+// boundedRead returns when read answers or readTimeout ends, whichever is first,
+// so a read that ignores its context cannot hold the one-shot command (gt-e36e5q).
+// Past the bound it reports the bound whatever read returned; a cancelled parent
+// reports its own error instead.
 func boundedRead(read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
 	return func(parent context.Context) (string, error) {
 		timeout := readTimeout
 		ctx, cancel := context.WithTimeout(parent, timeout)
 		defer cancel()
-		text, err := read(ctx)
-		if ctx.Err() != nil {
-			return "", fmt.Errorf("timed out after %s", timeout)
+		type answer struct {
+			text string
+			err  error
 		}
-		return text, err
+		answered := make(chan answer, 1)
+		go func() {
+			text, err := read(ctx)
+			answered <- answer{text, err}
+		}()
+		select {
+		case a := <-answered:
+			if ctx.Err() == nil {
+				return a.text, a.err
+			}
+		case <-ctx.Done():
+		}
+		if err := parent.Err(); err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("timed out after %s", timeout)
 	}
 }
 
