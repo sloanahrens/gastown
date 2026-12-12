@@ -4,6 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
 // GatewayCgroupFiles are the cgroup files one gateway read prints, in order.
@@ -48,4 +51,23 @@ func ParseGatewayCgroup(text string) (GatewayReading, error) {
 		return GatewayReading{}, err
 	}
 	return reading, nil
+}
+
+// GatewayRows builds the "gateway" row (current memory) and the "gateway-peak"
+// row (peak memory) of one reading, each with its own copy of the limit, nil
+// when the reading has none.
+func GatewayRows(r GatewayReading, now time.Time) []Row {
+	ts := now.UTC().Format(tsLayout)
+	return []Row{gatewayRow(ts, "gateway", r.CurrentBytes, r.LimitBytes), gatewayRow(ts, "gateway-peak", r.PeakBytes, r.LimitBytes)}
+}
+
+func gatewayRow(ts, component string, mem int64, limit *int64) Row {
+	cluster := SandboxCluster
+	row := Row{V: SchemaVersion, TS: ts, IntervalS: 60, Source: seatSource, Class: seatClass,
+		Component: component, Name: "openshell-0", Cluster: &cluster, Workspace: workspaceid.CustomerZero, MemBytes: mem}
+	if limit != nil {
+		copied := *limit
+		row.MemLimitBytes = &copied
+	}
+	return row
 }
