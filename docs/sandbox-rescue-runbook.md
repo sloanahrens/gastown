@@ -126,8 +126,7 @@ The clear deletes three rows from the gateway's sqlite store with the gateway sc
 ```bash
 KC='docker --context colima-gt-sbx exec gt-sbx-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf'
 PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')
-: "${PV:?the gateway PVC names no volume: STOP}"
-D=/var/local-path-provisioner/${PV}_openshell_openshell-data-openshell-0
+D=/var/local-path-provisioner/${PV:?the gateway PVC names no volume: STOP}_openshell_openshell-data-openshell-0
 W=~/gt/.runtime/rescue/gw-fix-$(date +%Y%m%d%H%M)
 ```
 
@@ -174,9 +173,7 @@ The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49de
 
 ### When the Sandbox CR still exists
 
-Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first.
-
-With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and the PVC goes with it through the ownerReference. Confirm both read NotFound before step 4. Not tested: what a restarted gateway does with a CR that has no store row, which is why the CR goes in the same window as the store clear.
+Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first. With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and the PVC goes with it through the ownerReference. Confirm both read NotFound before step 4. Not tested: what a restarted gateway does with a CR that has no store row, which is why the CR goes in the same window as the store clear.
 
 ## Not verified
 
