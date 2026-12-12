@@ -220,9 +220,11 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 	}
 
 	safe := rv.SafeToNuke && rv.Verdict == "SAFE_TO_NUKE" && rv.GitStateSource == "live"
-	if !safe && unpushedOnly(rv) {
+	if !safe && (unpushedOnly(rv) || unknownCleanupOnly(rv)) {
 		// The nuke pushes the tip to origin before it removes the seat, so it
 		// preserves a sandbox seat's only blocker (gt-aimwqy, reverses gt-xlazq).
+		// A recorded cleanup_status=unknown names nothing a live probe measured,
+		// so the nuke's own gate decides there too (gt-ylcm7c).
 		sandbox := false
 		if su, ok := s.reapEnv.(SingleUseEnv); ok {
 			if sandbox, err = su.SandboxSeat(rig, name); err != nil {
@@ -290,6 +292,21 @@ func unpushedOnly(rv Recovery) bool {
 		}
 	}
 	return measured
+}
+
+// unknownCleanupOnly reports whether the only blocker is the recorded cleanup
+// status a live probe never measured; the nuke's own gate answers it (gt-ylcm7c).
+func unknownCleanupOnly(rv Recovery) bool {
+	if rv.Verdict != "NEEDS_RECOVERY" || rv.GitStateSource != "live" ||
+		rv.Reason != "cleanup-unknown" || rv.ActiveMR != "" || len(rv.Blockers) == 0 {
+		return false
+	}
+	for _, b := range rv.Blockers {
+		if b != "cleanup_status=unknown" {
+			return false
+		}
+	}
+	return true
 }
 
 // trimAtDirCap is the tick's trim order: the seats the rig's directory cap may
