@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -30,7 +31,8 @@ func (d *Daemon) questionHeldBeads() []string {
 // question lists, through the bead's own database: the route gt ask wrote the
 // label through. The daemon writes a label here, which no collector in
 // attention_questions.go does. A removal that fails is logged with its id and
-// the remaining beads are still released.
+// the remaining beads are still released. A pass that released at least one
+// bead logs how many and which; one that released none logs no such line.
 func (d *Daemon) releaseQuestionHolds() {
 	release := d.releaseQuestionHold
 	if release == nil {
@@ -39,10 +41,16 @@ func (d *Daemon) releaseQuestionHolds() {
 			return db.Update(id, beads.UpdateOptions{RemoveLabels: []string{constants.LabelQuestionHeld}})
 		}
 	}
+	var released []string
 	for _, id := range d.questionHoldsToRelease() {
 		if err := release(id); err != nil {
 			d.logger.Printf("question_hold_release: cannot release %s: %v", id, err)
+			continue
 		}
+		released = append(released, id)
+	}
+	if len(released) > 0 {
+		d.logger.Printf("question_hold_release: released %d: %s", len(released), strings.Join(released, ", "))
 	}
 }
 

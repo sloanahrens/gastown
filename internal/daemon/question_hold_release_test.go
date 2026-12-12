@@ -138,4 +138,29 @@ func TestReleaseQuestionHoldsKeepsGoingPastARemovalThatFails(t *testing.T) {
 	if !strings.Contains(logBuf.String(), "gt-2") {
 		t.Errorf("log does not name the bead whose removal failed, gt-2: %q", logBuf.String())
 	}
+	if want := "question_hold_release: released 2: gt-1, gt-3"; !strings.Contains(logBuf.String(), want) {
+		t.Errorf("log does not hold the released line %q: %q", want, logBuf.String())
+	}
+}
+
+func TestReleaseQuestionHoldsLogsNothingWhenNothingIsReleased(t *testing.T) {
+	t.Parallel()
+	questions := &listReader{}
+	labeled := &listReader{}
+	var logBuf strings.Builder
+	d := questionHoldDaemon(t, &logBuf, questions, labeled)
+	called := false
+	d.releaseQuestionHold = func(id string) error {
+		called = true
+		return nil
+	}
+
+	d.releaseQuestionHolds()
+
+	if called {
+		t.Errorf("a removal was attempted with no labeled bead to release")
+	}
+	if logBuf.String() != "" {
+		t.Errorf("log is not empty when nothing was released: %q", logBuf.String())
+	}
 }
