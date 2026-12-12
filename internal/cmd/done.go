@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/callercwd"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
@@ -195,16 +196,20 @@ func runDone(cmd *cobra.Command, args []string) error {
 		return done.Run(opts)
 	}
 	seatGit := git.NewGit(cwd)
+	var presubmitNote string
 	check := fileModeBranchCheck(cwd, func(baseRef, taskDir string) error {
 		return done.CheckFileModeBranch(seatGit, baseRef, opts.AllowThrowawayPaths, opts.AllowReverts, taskDir)
-	})
+	}, func(dir, command string) (land.Gate, error) {
+		return land.RigGate(dir, &config.MergeQueueConfig{PresubmitCommand: command}, true)
+	}, &presubmitNote)
 	return runDoneWork(cwd, opts, seatGitAdapter{seatGit}, check, done.Run, os.Stderr, time.Now().UTC())
 }
 
 // fileModeBranchCheck finds the seat root and hands check its task directory,
 // where the revert report reads the deletes-by-spec waiver; a root it cannot
-// find or read refuses rather than submitting with the waiver absent.
-func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error) func(baseRef string) error {
+// find or read refuses rather than submitting with the waiver absent. Once check
+// passes, the seat's own pre-submit gate runs and its note goes into note.
+func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error, build func(dir, command string) (land.Gate, error), note *string) func(baseRef string) error {
 	return func(baseRef string) error {
 		root, err := taskfile.FindSeatRoot(cwd)
 		if err != nil {
@@ -213,7 +218,10 @@ func fileModeBranchCheck(cwd string, check func(baseRef, taskDir string) error) 
 		if root == "" {
 			return errors.New("cannot submit: the seat root cannot be found, so the deletes-by-spec waiver cannot be read")
 		}
-		return check(baseRef, filepath.Join(root, taskfile.SeatTaskDir))
+		if err := check(baseRef, filepath.Join(root, taskfile.SeatTaskDir)); err != nil {
+			return err
+		}
+		return seatPresubmitFor(cwd, seatPresubmitCommand, build, io.Discard, note)
 	}
 }
 
