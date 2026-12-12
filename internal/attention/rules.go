@@ -66,6 +66,9 @@ const (
 	// RuleOMRubric is a rig's .om.json rubric that omits one of om's default
 	// criteria, or a rubric that could not be read (gt-l5hw8g).
 	RuleOMRubric = "om.rubric_omits_default"
+	// RuleOutboxUnfiled is a seat whose outbox request failed to file on two
+	// polls in a row (gt-xpcgzb).
+	RuleOutboxUnfiled = "outbox.request_unfiled"
 	// RuleHostGoCacheTrim is the Go cache duty's rule: the last completed trim
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm (gt-a0sewj).
@@ -413,6 +416,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A rubric that omits a default criterion is drift om warns about on every
 	// review: the overseer fixes the rig's rubric on its next look (gt-l5hw8g).
 	RuleOMRubric: flagsAsk,
+	// A seat's escalation is lost while its request stays unfiled, so the
+	// overseer must see it within one poll interval (gt-xpcgzb).
+	RuleOutboxUnfiled: flagsAsk,
 	// A cycle the guard holds past its bound blocks every later cycle: the
 	// tiers the sweep alone gates go unmeasured until someone looks.
 	RuleTierSweepStuck: flagsWake,
@@ -728,6 +734,7 @@ var kindRules = map[Kind]string{
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindHostBackupUpload:              RuleHostBackupUpload,
 	KindOMRubric:                      RuleOMRubric,
+	KindOutboxUnfiled:                 RuleOutboxUnfiled,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,
 	KindConfigParseFailed:             RuleConfigParseFailed,
 	KindHostProbe:                     RuleHostProbe,
