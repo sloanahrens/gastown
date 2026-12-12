@@ -13,6 +13,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/question"
@@ -59,8 +60,11 @@ The body comes from stdin, in these sections:
   What the operator needs to know to decide.
 
 A body without a Question or a Recommended answer is refused. Held work and
-Facts are optional. A held bead is made to depend on the question, so it stays
-out of bd ready until the question is closed.
+Facts are optional. A held bead in the question's own database is made to
+depend on the question, so it leaves bd ready until the question is closed. A
+bead in another database, such as a rig's, carries the question-held label
+instead, since bd refuses a dependency across databases; the dispatcher and
+the sling guards read the label as a hold, so no seat takes the bead.
 
 It prints the question's id and the command that answers it. Read the body from
 a quoted heredoc, so backticks in it do not run.
@@ -128,7 +132,24 @@ type questionStore interface {
 	Show(id string) (*beads.Issue, error)
 	Update(id string, opts beads.UpdateOptions) error
 	AddDependency(issue, dependsOn string) error
+	AddLabel(id, label string) error
 	AddComment(id, comment string) error
+}
+
+// townQuestionStore is the town database's client: a question is filed there,
+// and a label on a rig bead is written to that rig's database, which
+// ResolveBeadsDirForID finds from the town's routes. It keeps the town beads
+// dir so a command run from a rig worktree still writes through the town.
+type townQuestionStore struct {
+	*beads.Beads
+	townBeadsDir string
+}
+
+// AddLabel writes label on a bead in the database that owns it. bd refuses a
+// dependency across databases, which is why a held rig bead takes a label.
+func (s *townQuestionStore) AddLabel(id, label string) error {
+	dir := beads.ResolveBeadsDirForID(s.townBeadsDir, id)
+	return beads.New(dir).Update(id, beads.UpdateOptions{AddLabels: []string{label}})
 }
 
 // openQuestionStore is the town database's client: a question is filed there,
@@ -138,7 +159,8 @@ func openQuestionStore() (questionStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("finding the town root: %w", err)
 	}
-	return beads.New(beads.ResolveBeadsDir(townRoot)), nil
+	beadsDir := beads.ResolveBeadsDir(townRoot)
+	return &townQuestionStore{Beads: beads.New(beadsDir), townBeadsDir: beadsDir}, nil
 }
 
 func runAsk(cmd *cobra.Command, args []string) error {
@@ -244,7 +266,16 @@ func fileQuestion(s questionStore, ask question.Ask) (string, error) {
 			}
 			held = stub.ID
 		}
-		if err := s.AddDependency(held, id); err != nil {
+		if beads.ExtractPrefix(held) == beads.ExtractPrefix(id) {
+			// The held bead is in the question's own database, so bd records
+			// the dependency and leaves it out of ready.
+			if err := s.AddDependency(held, id); err != nil {
+				failed = append(failed, fmt.Sprintf("%s is not held by %s: %v", held, id, err))
+				continue
+			}
+		} else if err := s.AddLabel(held, constants.LabelQuestionHeld); err != nil {
+			// bd refuses a dependency across databases; the label holds the
+			// bead wherever the dispatcher and the sling guards read it.
 			failed = append(failed, fmt.Sprintf("%s is not held by %s: %v", held, id, err))
 			continue
 		}
