@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/stretchr/testify/require"
 )
 
 // A seat's outbox is copied out of its sandbox before either delete step of the
@@ -1129,6 +1130,34 @@ func TestNoBeadAccessSeatEndFilesASecondDistinctRequest(t *testing.T) {
 		if !titles[want] {
 			t.Errorf("escalation titles = %v, want %q among them", titles, want)
 		}
+	}
+}
+
+// A first line longer than seatEscalationTitleMax is shortened to a title bd
+// accepts, while the whole request stays the reason and names the fingerprint
+// (gt-xpcgzb); TestNoBeadAccessSeatEndFilesTheOutboxEscalation holds a short one.
+func TestNoBeadAccessSeatEndShortensALongEscalationTitle(t *testing.T) {
+	t.Parallel()
+	// The expected titles are whole runes, so a cut inside one would differ.
+	tests := []struct{ name, line, want string }{
+		{"a 940-byte line ends at its first sentence", strings.Repeat("a", 150) + ". " + strings.Repeat("b", 788), strings.Repeat("a", 150) + "."},
+		{"a multi-byte line is cut on a rune boundary", strings.Repeat("日", 100), strings.Repeat("日", 65) + "…"},
+		{"a sentence ending past the limit is cut short", strings.Repeat("a", 210) + ". " + strings.Repeat("b", 30), strings.Repeat("a", 197) + "…"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			require.NoError(t, f.host.fileSeatEscalation(endBead, "furiosa", tc.line))
+			escalations, err := beads.ListEscalations(f.agentDB)
+			require.NoError(t, err)
+			require.Len(t, escalations, 1)
+			require.Equal(t, tc.want, escalations[0].Title)
+			require.LessOrEqual(t, len(escalations[0].Title), seatEscalationTitleMax)
+			fields := beads.ParseEscalationFields(escalations[0].Description)
+			require.Equal(t, tc.line, fields.Reason)
+			require.Equal(t, notify.FingerprintLabel(seatEscalationKey(endBead, tc.line)), fields.Fingerprint)
+		})
 	}
 }
 
