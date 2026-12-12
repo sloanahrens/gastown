@@ -29,9 +29,11 @@ const (
 	// IdentityPolicy is the break-glass policy writer, issued per use because
 	// its role can bind cluster-admin to itself (gt-924m6x).
 	IdentityPolicy Identity = "gt-deployer-policy"
+	// IdentityOps is the routine reader: exec, log and container reads in the
+	// daemon and forgejo namespaces, bound by its own Role. Not a writer (gt-rousx7).
+	IdentityOps Identity = "gt-deployer-ops"
 
-	// organization is the subject organization both certificates carry; one
-	// group binding gives both identities the deployer read grant.
+	// organization is the subject organization every certificate carries.
 	organization = "gt-deployers"
 
 	// signerName is what the request asks the control plane's client-
@@ -64,17 +66,17 @@ type csrSpec struct {
 }
 
 // MaxLifetime is the longest lifetime a certificate for id may be issued for:
-// 30 days for the apply identity, one day for policy (gt-660bl8). An unknown
-// identity is an error, never a zero lifetime a caller could print as
+// 30 days for apply and ops, one day for policy (gt-660bl8, gt-rousx7). An
+// unknown identity is an error, never a zero lifetime a caller could print as
 // unlimited.
 func MaxLifetime(id Identity) (time.Duration, error) {
 	switch id {
-	case IdentityApply:
+	case IdentityApply, IdentityOps:
 		return 30 * 24 * time.Hour, nil
 	case IdentityPolicy:
 		return 24 * time.Hour, nil
 	}
-	return 0, fmt.Errorf("the deployer identity is %q, not %q or %q", id, IdentityApply, IdentityPolicy)
+	return 0, fmt.Errorf("the deployer identity is %q, not %q, %q or %q", id, IdentityApply, IdentityPolicy, IdentityOps)
 }
 
 // NewRequest generates a P-256 client key (PKCS8 PEM) and the

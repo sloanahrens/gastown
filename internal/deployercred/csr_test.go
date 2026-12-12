@@ -139,6 +139,7 @@ func TestDeployerCredRequestSubject(t *testing.T) {
 	}{
 		{name: "the apply identity", id: deployercred.IdentityApply, lifetime: applyMax, wantCN: "gt-deployer-apply"},
 		{name: "the policy identity", id: deployercred.IdentityPolicy, lifetime: policyMax, wantCN: "gt-deployer-policy"},
+		{name: "the ops identity", id: deployercred.IdentityOps, lifetime: applyMax, wantCN: "gt-deployer-ops"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -169,6 +170,16 @@ func TestDeployerCredRequestSubject(t *testing.T) {
 				t.Fatalf("the request's public key is not the generated key's")
 			}
 		})
+	}
+}
+
+func TestDeployerCredMaxLifetime(t *testing.T) {
+	t.Parallel()
+	if max, err := deployercred.MaxLifetime(deployercred.IdentityOps); err != nil || max != 30*day {
+		t.Fatalf("MaxLifetime(gt-deployer-ops) = %s, %v; want 30 days", max, err)
+	}
+	if _, err := deployercred.MaxLifetime("gt-deployer-admin"); err == nil || !strings.Contains(err.Error(), `not "gt-deployer-apply", "gt-deployer-policy" or "gt-deployer-ops"`) {
+		t.Fatalf("MaxLifetime(gt-deployer-admin) = %v, want a refusal naming all three identities", err)
 	}
 }
 
