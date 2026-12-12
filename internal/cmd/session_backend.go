@@ -49,6 +49,7 @@ func sessionBackendForAgentWith(resolve backendResolver, ts *config.TownSettings
 				CacheVolume:          cp.CacheVolume,
 				Driver:               cp.Driver,
 				KubernetesCacheClaim: cp.KubernetesCacheClaim,
+				PresubmitCommand:     cp.PresubmitCommand,
 				EndedHoldSeconds:     cp.EndedHold(),
 				NodeSelector:         cp.NodeSelector,
 				Tolerations:          cp.Tolerations,

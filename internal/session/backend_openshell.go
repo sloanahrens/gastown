@@ -1131,6 +1131,7 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 		Rig:              spec.Rig,
 		ControlPlaneHost: b.controlPlaneHost(),
 		SandboxRepoURL:   spec.RepoURL,
+		PresubmitCommand: b.profile.PresubmitCommand,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("rendering town skeleton: %w", err)
