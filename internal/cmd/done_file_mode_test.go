@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -600,7 +601,7 @@ func TestRunDoneWork(t *testing.T) {
 				}
 			}
 			called := false
-			err := fileModeBranchCheck(root, func(string, string) error { called = true; return nil })("origin/main")
+			err := fileModeBranchCheck(root, func(string, string) error { called = true; return nil }, nil, nil)("origin/main")
 			if called || err == nil || !strings.Contains(err.Error(), tc.wantText) {
 				t.Fatalf("check = %v (check called %v), want a refusal containing %q", err, called, tc.wantText)
 			}
@@ -611,7 +612,7 @@ func TestRunDoneWork(t *testing.T) {
 		root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
 		refusal := errors.New("branch check refusal")
 		var taskDir string
-		check := fileModeBranchCheck(worktree, func(_, dir string) error { taskDir = dir; return refusal })
+		check := fileModeBranchCheck(worktree, func(_, dir string) error { taskDir = dir; return refusal }, nil, nil)
 		g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
 		err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, check, func(done.Options) error { t.Errorf("the dolt submission ran"); return nil }, io.Discard, time.Unix(1, 0))
 		wantDir := filepath.Join(root, taskfile.SeatTaskDir)
@@ -622,4 +623,47 @@ func TestRunDoneWork(t *testing.T) {
 			t.Errorf("outbox result.json stat = %v, want nothing written", statErr)
 		}
 	})
+}
+
+// TestFileModeBranchCheckRunsTheSeatPresubmit: once the branch check passes, a
+// seat whose own settings name a presubmit command runs it before the push: a
+// red gate refuses and pushes nothing, a green gate pushes, and no command
+// pushes without building a gate.
+func TestFileModeBranchCheckRunsTheSeatPresubmit(t *testing.T) {
+	t.Parallel()
+	const command = "make presubmit"
+	red := land.GateResult{Steps: []land.StepResult{{Name: "lint", ExitCode: 1, Tail: "--- FAIL"}}}
+	for _, tc := range []struct {
+		name, settings, wantErr, wantBuilt string
+		res                                land.GateResult
+		wantPush                           int
+	}{
+		{"a command and a red gate refuse the push", `{"merge_queue":{"seat_presubmit_command":"make presubmit"}}`, "failed at step lint", command, red, 0},
+		{"a command and a green gate push", `{"merge_queue":{"seat_presubmit_command":"make presubmit"}}`, "", command, land.GateResult{Passed: true}, 1},
+		{"no command pushes and builds no gate", "", "", "", land.GateResult{Passed: true}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+			if tc.settings != "" {
+				dir := filepath.Join(root, taskfile.SeatTownDir, "gastown", "settings")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				writeDoneSeatFile(t, filepath.Join(dir, "config.json"), tc.settings)
+			}
+			gate := &fakeSeatGate{res: tc.res}
+			var built string
+			build := func(_, cmd string) (land.Gate, error) { built = cmd; return gate, nil }
+			check := fileModeBranchCheck(worktree, func(string, string) error { return nil }, build, nil)
+			g := &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main"}
+			err := runDoneWork(worktree, done.Options{Status: ExitCompleted}, g, check, func(done.Options) error { t.Errorf("the dolt submission ran"); return nil }, io.Discard, time.Unix(1, 0))
+			if tc.wantErr == "" && err != nil || tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("runDoneWork error = %v, want containing %q", err, tc.wantErr)
+			}
+			if g.pushes != tc.wantPush || built != tc.wantBuilt {
+				t.Errorf("pushes = %d, gate built from %q; want %d pushes, built from %q", g.pushes, built, tc.wantPush, tc.wantBuilt)
+			}
+		})
+	}
 }
