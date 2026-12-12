@@ -287,8 +287,9 @@ func parseConditionTime(raw json.RawMessage) (time.Time, bool) {
 type Entry struct {
 	Name, Phase string
 	// Since is when the gateway says the sandbox left Ready: the Ready
-	// condition's last transition time, or when the gateway created it. Zero
-	// when neither time reads (gt-0y59lg).
+	// condition's last transition time, or, for a sandbox that never reached
+	// Ready, when the gateway created it. Zero when the Ready condition is True
+	// or no time reads (gt-0y59lg, gt-a06bc9).
 	Since time.Time
 }
 
@@ -381,22 +382,29 @@ func parseListPage(stdout []byte) ([]Entry, string, error) {
 		if s.Name == "" || s.Phase == "" {
 			return nil, "", fmt.Errorf("sandbox %q has no name or phase", s.Name)
 		}
-		// created_at is the gateway's UTC wall clock without a zone. A value that
-		// is not a string reads as absent, so it never fails the page.
+		// created_at is the gateway's UTC wall clock without a zone, read only for
+		// a sandbox that never reached Ready: its phase can read Stopped while
+		// Ready still reads True, and created_at is then days old (gt-a06bc9). A
+		// value that is not a string reads as absent, so it never fails the page.
 		since := time.Time{}
-		var created string
-		if json.Unmarshal(s.CreatedAt, &created) == nil {
-			if t, err := time.ParseInLocation("2006-01-02 15:04:05", created, time.UTC); err == nil {
-				since = t
-			}
-		}
+		ready := false
 		for _, cond := range s.Conditions {
-			if cond.Type != "Ready" || strings.EqualFold(cond.Status, "True") {
+			if cond.Type != "Ready" {
 				continue
+			}
+			if strings.EqualFold(cond.Status, "True") {
+				ready = true
+				break
 			}
 			if t := conditionTime(cond.LastTransitionTime, cond.LastTransitionTimeProto); !t.IsZero() {
 				since = t
 				break
+			}
+		}
+		var created string
+		if !ready && since.IsZero() && json.Unmarshal(s.CreatedAt, &created) == nil {
+			if t, err := time.ParseInLocation("2006-01-02 15:04:05", created, time.UTC); err == nil {
+				since = t
 			}
 		}
 		entries = append(entries, Entry{Name: s.Name, Phase: s.Phase, Since: since})

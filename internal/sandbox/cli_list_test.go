@@ -69,8 +69,10 @@ func pagedRunner(pages map[string]string, seen *[]string) Runner {
 }
 
 // TestParseListPageSince covers the time each row carries: when it left Ready
-// or, when the gateway does not say, when it was created. An unreadable time
-// leaves the row in the listing with a zero Since (gt-0y59lg).
+// or, when the gateway does not say, when it was created. A row whose Ready
+// condition is True has not left Ready, so it reads zero whatever its phase
+// (gt-a06bc9). An unreadable time leaves the row in the listing with a zero
+// Since (gt-0y59lg).
 func TestParseListPageSince(t *testing.T) {
 	t.Parallel()
 
@@ -81,7 +83,9 @@ func TestParseListPageSince(t *testing.T) {
 		{"ready false with a time", `{"name":"gt-furiosa","phase":"Stopped","created_at":"2026-12-12 05:00:00","conditions":[{"type":"Ready","status":"False","last_transition_time":"2026-12-12T06:26:43Z"}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
 		{"empty transition time", `{"name":"gt-furiosa","phase":"Stopped","created_at":"2026-12-12 05:00:00","conditions":[{"type":"Ready","status":"False","last_transition_time":""}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 5, 0, 0, 0, time.UTC)}},
 		{"neither", `{"name":"gt-furiosa","phase":"Stopped"}`, Entry{Name: "gt-furiosa", Phase: "Stopped"}},
-		{"ready true", `{"name":"gt-slit","phase":"Ready","created_at":"2026-12-12 08:15:30","conditions":[{"type":"Ready","status":"True","last_transition_time":"2026-12-12T09:00:00Z"}]}`, Entry{Name: "gt-slit", Phase: "Ready", Since: time.Date(2026, 12, 12, 8, 15, 30, 0, time.UTC)}},
+		{"ready true", `{"name":"gt-slit","phase":"Ready","created_at":"2026-12-12 08:15:30","conditions":[{"type":"Ready","status":"True","last_transition_time":"2026-12-12T09:00:00Z"}]}`, Entry{Name: "gt-slit", Phase: "Ready"}},
+		{"ready true under phase Stopped", `{"name":"gt-slit","phase":"Stopped","created_at":"2026-12-07 08:15:30","conditions":[{"type":"Ready","status":"True","last_transition_time":"2026-12-12T09:00:00Z"}]}`, Entry{Name: "gt-slit", Phase: "Stopped"}},
+		{"no ready condition", `{"name":"gt-slit","phase":"Provisioning","created_at":"2026-12-12 08:15:30"}`, Entry{Name: "gt-slit", Phase: "Provisioning", Since: time.Date(2026, 12, 12, 8, 15, 30, 0, time.UTC)}},
 		{"unparseable", `{"name":"gt-slit","phase":"Stopped","created_at":"yesterday","conditions":[{"type":"Ready","status":"False","last_transition_time":"whenever"}]}`, Entry{Name: "gt-slit", Phase: "Stopped"}},
 		{"created_at not a string", `{"name":"gt-furiosa","phase":"Stopped","created_at":1786000000,"conditions":[{"type":"Ready","status":"False","last_transition_time":"2026-12-12T06:26:43Z"}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
 		{"protobuf transition time", `{"name":"gt-furiosa","phase":"Stopped","conditions":[{"type":"Ready","status":"False","last_transition_time":{"seconds":1797056803,"nanos":0}}]}`, Entry{Name: "gt-furiosa", Phase: "Stopped", Since: time.Date(2026, 12, 12, 6, 26, 43, 0, time.UTC)}},
