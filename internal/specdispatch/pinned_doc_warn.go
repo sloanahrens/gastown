@@ -8,8 +8,10 @@ import (
 
 // pinnedDocWarnText is the WARN line a bead gets per document: the Go files its
 // Constraints edit, the document that pins them by line, and what to do. The
-// test named is the pod-engine inventory test, the only document the tree
-// carries (gt-g3axjd.1).
+// test it names is the inventory test of docs/design/pod-engine.md, the
+// document specPinnedBy reads into PinnedBy; the text does not derive a test
+// name from doc, so a document another reader adds would need its own line
+// (gt-g3axjd.1).
 const pinnedDocWarnText = "Constraints edit %s, which %s pins by line, and do not name %s: name the document in Constraints and add `go test ./internal/podengine` to the Gate, or say the cited lines do not move."
 
 // pinnedLinesStay is the Constraints phrase that says a bead edits a pinned
@@ -44,7 +46,7 @@ func pinnedDocWarnings(constraints string, tree *TargetTree) []string {
 		docs = append(docs, doc)
 	}
 	sort.Strings(docs)
-	out := make([]string, 0, len(docs))
+	var out []string
 	for _, doc := range docs {
 		out = append(out, fmt.Sprintf(pinnedDocWarnText, strings.Join(edits[doc], ", "), doc, doc))
 	}
