@@ -114,3 +114,28 @@ func TestQuestionHoldsToReleaseNamesNothingWhenTheQuestionsCannotBeRead(t *testi
 		t.Errorf("log does not name the failed question read: %q", logBuf.String())
 	}
 }
+
+func TestReleaseQuestionHoldsKeepsGoingPastARemovalThatFails(t *testing.T) {
+	t.Parallel()
+	questions := &listReader{}
+	labeled := &listReader{issues: []*beads.Issue{{ID: "gt-1"}, {ID: "gt-2"}, {ID: "gt-3"}}}
+	var logBuf strings.Builder
+	d := questionHoldDaemon(t, &logBuf, questions, labeled)
+	var released []string
+	d.releaseQuestionHold = func(id string) error {
+		if id == "gt-2" {
+			return errors.New("bd: connection refused")
+		}
+		released = append(released, id)
+		return nil
+	}
+
+	d.releaseQuestionHolds()
+
+	if want := []string{"gt-1", "gt-3"}; !reflect.DeepEqual(released, want) {
+		t.Errorf("released = %v, want %v: a failed removal must not stop the rest", released, want)
+	}
+	if !strings.Contains(logBuf.String(), "gt-2") {
+		t.Errorf("log does not name the bead whose removal failed, gt-2: %q", logBuf.String())
+	}
+}

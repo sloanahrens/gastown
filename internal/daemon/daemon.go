@@ -377,6 +377,10 @@ type Daemon struct {
 	// from a beadsfake.
 	openWorkBeads func(env []string, timeout time.Duration) workBeadReader
 
+	// releaseQuestionHold removes the question-held label from one bead in the
+	// bead's own database; nil writes it through beads.New (gt-oel22l).
+	releaseQuestionHold func(id string) error
+
 	// openRecoveryBeads opens the agent-bead client the crash path's stale
 	// hook reap reads and resets (see patrolScanHost.recoveryBeads); nil is
 	// the routed bd. Tests answer from a beadsfake.
@@ -3466,6 +3470,11 @@ var heartbeatSteps = []heartbeatStep{
 	// Clean merged and orphaned branches and gc the rig repos when due
 	// (was the git-hygiene plugin, gt-4k3fj.8.5).
 	{name: "git-hygiene", run: (*Daemon).triggerGitHygiene},
+
+	// Release the question-held beads no open question lists, so work a closed
+	// question held is dispatched again (gt-oel22l). It writes labels only, so
+	// it is not lifecycle: an E-stopped town still gets its work back.
+	{name: "question-hold-release", run: (*Daemon).releaseQuestionHolds},
 
 	// Bring the installed gt binary in force from main when it falls behind
 	// (was the rebuild-gt plugin, gt-4k3fj.8.6). lifecycle: the install makes

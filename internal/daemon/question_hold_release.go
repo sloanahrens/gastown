@@ -26,6 +26,26 @@ func (d *Daemon) questionHeldBeads() []string {
 	return ids
 }
 
+// releaseQuestionHolds removes the question-held label from every bead no open
+// question lists, through the bead's own database: the route gt ask wrote the
+// label through. The daemon writes a label here, which no collector in
+// attention_questions.go does. A removal that fails is logged with its id and
+// the remaining beads are still released.
+func (d *Daemon) releaseQuestionHolds() {
+	release := d.releaseQuestionHold
+	if release == nil {
+		release = func(id string) error {
+			db := beads.New(beads.ResolveBeadsDirForID(beads.ResolveBeadsDir(d.config.TownRoot), id))
+			return db.Update(id, beads.UpdateOptions{RemoveLabels: []string{constants.LabelQuestionHeld}})
+		}
+	}
+	for _, id := range d.questionHoldsToRelease() {
+		if err := release(id); err != nil {
+			d.logger.Printf("question_hold_release: cannot release %s: %v", id, err)
+		}
+	}
+}
+
 // questionHoldsToRelease returns the ids of the question-held beads that no
 // open question still lists under its ## Held work section. The open questions
 // are read before any rig, and a failed read returns nil having read no rig:
