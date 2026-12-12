@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/agentlog"
 	"github.com/steveyegge/gastown/internal/atomicfile"
@@ -1499,9 +1500,10 @@ func readyBlockWritten(notes string, want land.Work) bool {
 
 // fileSeatEscalation files one outbox escalation request as an escalation bead
 // raised as the seat, about the bead the seat was given. The seat's text is the
-// bead's reason; its first line is the title, which is one line, and the
-// severity is the one the seat's `gt escalate` wrote into the text (a request
-// that names none the config accepts is medium, gt escalate's default).
+// bead's reason; its first line, shortened by seatEscalationHeadline when it is
+// too long for bd, is the title, and the severity is the one the seat's
+// `gt escalate` wrote into the text (a request that names none the config
+// accepts is medium, gt escalate's default).
 //
 // One open escalation stands for one request about one bead, which its
 // fingerprint keys: a raise that finds the same request already open writes
@@ -1563,14 +1565,33 @@ func seatEscalationKey(beadID, text string) string {
 	return seatEscalationSource + ":" + beadID + "\x00" + text
 }
 
+// seatEscalationTitleMax is the longest title seatEscalationHeadline returns, in
+// bytes: bd refuses a title over 500 bytes, so one this long is accepted.
+const seatEscalationTitleMax = 200
+
 // seatEscalationHeadline is a request's first line: an escalation bead's title
-// is one line, and the whole request travels as its reason.
+// is one line, and the whole request travels as its reason. A line over
+// seatEscalationTitleMax bytes becomes its first sentence when one ends within
+// the limit, else the last whole rune that leaves room for a trailing "…".
 func seatEscalationHeadline(text string) string {
 	text = strings.TrimSpace(text)
 	if i := strings.IndexAny(text, "\r\n"); i >= 0 {
 		text = text[:i]
 	}
-	return text
+	if len(text) <= seatEscalationTitleMax {
+		return text
+	}
+	for i := 0; i < seatEscalationTitleMax && i+1 < len(text); i++ {
+		if (text[i] == '.' || text[i] == '?' || text[i] == '!') && text[i+1] == ' ' {
+			return text[:i+1]
+		}
+	}
+	// The ellipsis is part of the title, so the cut leaves room for it.
+	cut := seatEscalationTitleMax - len("…")
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…"
 }
 
 // seatEscalationSeverity reads the severity a seat's `gt escalate` wrote into
