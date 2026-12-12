@@ -64,40 +64,6 @@ func TestNoBeadAccessApplyWritesTheReadyBlockFromASubmittedOutbox(t *testing.T) 
 	}
 }
 
-// TestMarkReadyWritesTheSeatGateLine: a submission's gate text is the Gate line
-// of the READY TO LAND block, written last; a submission with none has no Gate
-// line (gt-uf50u6).
-func TestMarkReadyWritesTheSeatGateLine(t *testing.T) {
-	t.Parallel()
-	const submission = `"submission": {"branch": "polecat/capable/gt-swfo9e", "head": "0123456789abcdef", "target": "main"`
-	const block = "READY TO LAND\nBranch: polecat/capable/gt-swfo9e\nHead: 0123456789abcdef\nTarget: main\nWorker: capable"
-	tests := []struct {
-		name     string
-		raw      string
-		wantNote string
-	}{
-		{"a gate text is the Gate line", `{"bead_id": "gt-swfo9e", "status": "done", ` + submission + `, "gate": "pass presubmit 1m2s, slot wait 0s"}}`, block + "\nGate: pass presubmit 1m2s, slot wait 0s"},
-		{"no gate text, no Gate line", `{"bead_id": "gt-swfo9e", "status": "done", ` + submission + `}}`, block},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			r, err := Validate([]byte(tt.raw), nil, testBead)
-			if err != nil {
-				t.Fatalf("Validate() error = %v, want nil", err)
-			}
-			store := &fakeStore{}
-			if err := Apply(store, testBead, testSeat, acceptance, r, originHoldsTheSubmission); err != nil {
-				t.Fatalf("Apply() error = %v, want nil", err)
-			}
-			want := []storeCall{{op: "MarkReadyToLand", beadID: testBead, text: tt.wantNote}}
-			if !reflect.DeepEqual(store.calls, want) {
-				t.Errorf("Apply() calls = %#v, want %#v", store.calls, want)
-			}
-		})
-	}
-}
-
 // TestNoBeadAccessApplyRefusesABadSubmission: a submission the decoder refused,
 // a hand-built one, or one origin does not confirm marks no bead ready to land,
 // and the writes around it are still made. Only a failed read is retried

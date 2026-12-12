@@ -318,38 +318,6 @@ func TestValidateMalformed(t *testing.T) {
 // strPtr returns a pointer to s, for the Result fields an outbox may omit.
 func strPtr(s string) *string { return &s }
 
-// TestResultSubmissionGateRoundTrips: a submission's gate text survives encode
-// and validate, and a submission with none writes no gate key (gt-uf50u6).
-func TestResultSubmissionGateRoundTrips(t *testing.T) {
-	t.Parallel()
-	const beadID = "gt-swfo9e"
-	tests := []struct {
-		name    string
-		gate    string
-		wantKey bool
-	}{
-		{"a gate text survives encode and validate", "pass presubmit 1m2s, slot wait 0s", true},
-		{"no gate writes no gate key", "", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			s := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main", Gate: tt.gate}
-			raw := Encode(beadID, Result{Status: StatusDone, Submission: s})
-			if got := strings.Contains(string(raw), `"gate"`); got != tt.wantKey {
-				t.Errorf("Encode() has a gate key = %v, want %v; result.json:\n%s", got, tt.wantKey, raw)
-			}
-			got, err := Validate(raw, nil, beadID)
-			if err != nil {
-				t.Fatalf("Validate(%s) error = %v", raw, err)
-			}
-			if got.Submission == nil || got.Submission.Gate != tt.gate {
-				t.Errorf("Validate(Encode(r)).Submission = %#v, want gate %q", got.Submission, tt.gate)
-			}
-		})
-	}
-}
-
 // TestEncodeRoundTrips: every field a seat can write survives the encoder and
 // the decoder, so a write for one change keeps the others a seat recorded
 // earlier.

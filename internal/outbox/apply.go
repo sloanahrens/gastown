@@ -122,7 +122,7 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // A done result that carries a submission marks the bead ready to land last,
 // after the escalation: Apply writes the READY TO LAND block with branch, head
 // and target from the submission, Worker from seat and Submitted from the
-// seat's own stamp and Gate from its gate text, using the builder gt done
+// seat's own stamp, using the builder gt done
 // writes its block with (gt-kepije). That block and the ready label in the one
 // store write are what the landing worker finds the bead by, only when origin's
 // tip of the branch is the reported head and the host sets no refusal
@@ -250,7 +250,6 @@ func MarkReady(store Store, beadID string, seat Seat, r Result, origin OriginTip
 		Target:    r.Submission.Target,
 		Worker:    seat.Worker,
 		Submitted: r.Submission.SubmittedAt,
-		Gate:      r.Submission.Gate,
 	})
 	if err := ready.MarkReadyToLand(beadID, note); err != nil {
 		return fmt.Errorf("outbox: mark %s ready to land: %w", beadID, err)
