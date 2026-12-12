@@ -3434,12 +3434,6 @@ var heartbeatSteps = []heartbeatStep{
 	// E-stop holds.
 	{name: "sandbox-request", lifecycle: true, outside: true, run: (*Daemon).sandboxRequestStep},
 
-	// Prune stale local polecat tracking branches across all rig clones.
-	// When polecats push branches to origin, other clones create local tracking
-	// branches via git fetch. After merge, remote branches are deleted but local
-	// branches persist indefinitely. This cleans them up periodically.
-	{name: "branch-prune", run: (*Daemon).pruneStaleBranches},
-
 	// Offer every sandbox seat whose end waits for the jev_rules battery to
 	// ask about its submission again, so the seat goes once the ask has
 	// happened or its one-hour window has closed (gt-381oj). Non-lifecycle:
@@ -5750,44 +5744,6 @@ func (d *Daemon) cleanupOrphanedProcesses() {
 			}
 		}
 	}
-}
-
-// pruneStaleBranches removes stale local polecat tracking branches from all rig clones.
-// This runs in every heartbeat but is very fast when there are no stale branches.
-func (d *Daemon) pruneStaleBranches() {
-	// pruneInDir prunes stale polecat branches in a single git directory.
-	pruneInDir := func(dir, label string) {
-		g := gitpkg.NewGit(dir)
-		if !g.IsRepo() {
-			return
-		}
-
-		// Fetch --prune first to clean up stale remote tracking refs
-		_ = g.FetchPrune("origin")
-
-		pruned, err := g.PruneStaleBranches("polecat/*", false)
-		if err != nil {
-			d.logger.Printf("Warning: branch prune failed for %s: %v", label, err)
-			return
-		}
-
-		if len(pruned) > 0 {
-			d.logger.Printf("Branch prune: removed %d stale polecat branch(es) in %s", len(pruned), label)
-			for _, b := range pruned {
-				d.logger.Printf("  %s (%s)", b.Name, b.Reason)
-			}
-		}
-	}
-
-	// Prune in each rig's git directory (parallel — each rig is independent).
-	d.rigPool.runPerRig(d.ctx, d.getKnownRigs(), func(ctx context.Context, rigName string) error {
-		rigPath := filepath.Join(d.config.TownRoot, rigName)
-		pruneInDir(rigPath, rigName)
-		return nil
-	})
-
-	// Also prune in the town root itself (mayor clone)
-	pruneInDir(d.config.TownRoot, "town-root")
 }
 
 // dispatchQueuedWork dispatches scheduled beads through internal/schedulerrun,
