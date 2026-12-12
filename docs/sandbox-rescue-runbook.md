@@ -117,7 +117,7 @@ The delete answered `Deleted sandbox gt-cheedo` and takes the volume through the
 
 ## A delete refused as pending
 
-Read this when `openshell sandbox delete <name>` answers `previous driver operation is still pending; retry and deletion are blocked`, the sandbox is in phase Error, `kubectl get sandbox default--<name>` answers NotFound, and no PVC or pod holds the name. If a PVC or pod exists, follow the steps above instead.
+Read this when `openshell sandbox delete <name>` answers `previous driver operation is still pending; retry and deletion are blocked`, the sandbox is in phase Error, `kubectl get sandbox default--<name>` answers NotFound, and no bound PVC or pod holds the name. If a bound PVC or a pod exists, follow the steps above instead; a Pending PVC with no PV is the branch after the step list.
 
 The gateway restarted between dispatch and the Sandbox CR, which left the sandbox row in phase Error with no CR. Its driver operation record has no expiry, so the gateway retries it about every 2.6 s. `sandbox delete` has no force flag, so the refusal holds while that record stands, and waiting does not clear it.
 
@@ -125,9 +125,12 @@ The clear deletes three rows from the gateway's sqlite store with the gateway sc
 
 ```bash
 KC='docker --context colima-gt-sbx exec gt-sbx-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf'
-D=/var/local-path-provisioner/pvc-49defbc2-a3f2-415c-8042-55697f1c40d7_openshell_openshell-data-openshell-0
+PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')
+D=/var/local-path-provisioner/${PV}_openshell_openshell-data-openshell-0
 W=~/gt/.runtime/rescue/gw-fix-$(date +%Y%m%d%H%M)
 ```
+
+The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it.
 
 The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
 
@@ -169,6 +172,14 @@ The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-s
 8. **Verify.** `kubectl --context colima-gt-control -n gt exec deploy/daemon -c daemon -- openshell -g k8s sandbox list` shows no `gt-dag` and every running seat Ready within two minutes; the gateway log, from its previous line count, shows no `reclamation` retries. Then the overseer lifts the hold, and the first sling to the name `dag` (a trial bead) must reach Ready.
 
 **Rollback:** scale the gateway to 0, remove the node's `-wal` and `-shm`, copy `$W.orig/.` back to `$D` (the original files), set owner 1000:0, and scale to 1. The `gt-dag` row returns as it was.
+
+### When the Sandbox CR still exists
+
+Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first.
+
+With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and the PVC goes with it through the ownerReference. Confirm both read NotFound before step 4.
+
+Not tested: what a restarted gateway does with a CR that has no store row. That is why the CR is deleted in the same window as the store clear, not later.
 
 ## Not verified
 
