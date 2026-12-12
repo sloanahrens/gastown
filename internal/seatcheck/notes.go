@@ -8,10 +8,15 @@ import (
 	"github.com/steveyegge/gastown/internal/rehearsal"
 )
 
-// Gate is a READY TO LAND block's Gate line: present, passing, its wall in seconds.
+// gateOther is the Verdict of a Gate line whose verdict word is neither pass nor fail.
+const gateOther = "other"
+
+// Gate is a READY TO LAND block's Gate line: its verdict, and its wall in seconds when WallKnown is true.
 type Gate struct {
-	Present, Pass bool
-	Seconds       float64
+	Present   bool
+	Verdict   string
+	WallKnown bool
+	Seconds   float64
 }
 
 // Event is one landing event a bead's notes record.
@@ -22,7 +27,7 @@ type Event struct {
 	Gate      Gate
 }
 
-// ParseNotes reads one bead's notes as events, one per READY TO LAND block, in note order; a block land.ParseReadyNote rejects gives no event.
+// ParseNotes returns one Event per READY TO LAND block in notes, in note order.
 func ParseNotes(notes string) []Event {
 	var events []Event
 	for _, block := range strings.Split(notes, land.ReadyNoteMarker+"\n")[1:] {
@@ -35,7 +40,7 @@ func ParseNotes(notes string) []Event {
 	return events
 }
 
-// blockGate reads a block's Gate line, whose wall sits in the third field after the verdict and step; a block without the line has none.
+// blockGate reads a block's Gate line: the verdict word, then the wall in the third field, which sets WallKnown only when it parses.
 func blockGate(block string) Gate {
 	for _, line := range strings.Split(block, "\n") {
 		key, value, ok := strings.Cut(line, ":")
@@ -45,14 +50,14 @@ func blockGate(block string) Gate {
 		if !strings.EqualFold(strings.TrimSpace(key), "gate") {
 			continue
 		}
-		g := Gate{Present: true}
+		g := Gate{Present: true, Verdict: gateOther}
 		fields := strings.Fields(value)
-		if len(fields) > 0 {
-			g.Pass = fields[0] == rehearsal.GatePass
+		if len(fields) > 0 && (fields[0] == rehearsal.GatePass || fields[0] == rehearsal.GateFail) {
+			g.Verdict = fields[0]
 		}
 		if len(fields) >= 3 {
 			if secs, ok := rehearsal.WallSeconds(fields[2]); ok {
-				g.Seconds = secs
+				g.WallKnown, g.Seconds = true, secs
 			}
 		}
 		return g
