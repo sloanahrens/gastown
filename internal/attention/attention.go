@@ -99,6 +99,9 @@ const (
 	KindHostForgejoBackup Kind = "host-forgejo-backup"
 	// KindHostBackupUpload: a backup upload failed or a kind is late (gt-58arok).
 	KindHostBackupUpload Kind = "host-backup-upload"
+	// KindOMRubric: a rig's .om.json rubric omits a default om criterion, or the
+	// file could not be read (gt-l5hw8g).
+	KindOMRubric Kind = "om-rubric"
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
 	KindHostProbe Kind = "host-probe"
@@ -348,7 +351,7 @@ func Kinds() []Kind {
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune,
-		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostProbe,
+		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindOMRubric, KindHostProbe,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
