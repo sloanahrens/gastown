@@ -724,3 +724,42 @@ func driftStaticReader(t *testing.T, targets []driftTarget, mutate func(t *testi
 	}
 	return answer, &reads
 }
+
+// TestTownClusterDriftNamesASharedResourceByNamespace holds the deployer-ops Roles in gt and forgejo, which share a resource, to lines naming their namespace (gt-4005zg).
+func TestTownClusterDriftNamesASharedResourceByNamespace(t *testing.T) {
+	t.Parallel()
+	t.Run("the forgejo Role alone", func(t *testing.T) {
+		t.Parallel()
+		driftSharedRoleCase(t, []string{"forgejo"}, "role/deployer-ops (forgejo):")
+	})
+	t.Run("both Roles", func(t *testing.T) {
+		t.Parallel()
+		driftSharedRoleCase(t, []string{"gt", "forgejo"}, "role/deployer-ops (gt):", "role/deployer-ops (forgejo):")
+	})
+}
+
+// driftSharedRoleCase narrows the deployments rule (named by its resources, since the compare sorts rules as a set) in the deployer-ops Role of each namespace named, holding the lines to one per prefix.
+func driftSharedRoleCase(t *testing.T, namespaces []string, prefixes ...string) {
+	d, out, town := driftTestSeams(t, nil)
+	d.kubectl = driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), func(t *testing.T, live map[string]any) {
+		if metadata := driftObjectAt(live, "metadata"); live["kind"] == roleKind && metadata["name"] == "deployer-ops" && slices.Contains(namespaces, metadata["namespace"].(string)) {
+			for _, entry := range live["rules"].([]any) {
+				if rule := entry.(map[string]any); slices.Contains(rule["resources"].([]any), "deployments") {
+					rule["verbs"] = []any{"get"}
+				}
+			}
+		}
+	})
+	if got := driftExit(runClusterDrift(context.Background(), d)); got != 1 {
+		t.Fatalf("exit = %d, want 1; printed:\n%s", got, out.String())
+	}
+	lines := driftLines(out)
+	if len(lines) != len(prefixes)+len(driftSecretLines(t)) {
+		t.Fatalf("printed %q, want %d difference lines then the not-compared Secret lines", lines, len(prefixes))
+	}
+	for _, prefix := range prefixes {
+		if !slices.ContainsFunc(lines[:len(prefixes)], func(line string) bool { return strings.HasPrefix(line, prefix) }) {
+			t.Errorf("printed %q, want a difference line prefixed %q", lines, prefix)
+		}
+	}
+}
