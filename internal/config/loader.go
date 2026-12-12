@@ -392,9 +392,6 @@ func MergeSettingsCommand(repo, local *MergeQueueConfig) *MergeQueueConfig {
 		if local.BuildCommand != "" {
 			result.BuildCommand = local.BuildCommand
 		}
-		if local.SeatPresubmitCommand != "" {
-			result.SeatPresubmitCommand = local.SeatPresubmitCommand
-		}
 		// Merge non-command fields from local if explicitly set
 		if local.MergeStrategy != "" {
 			result.MergeStrategy = local.MergeStrategy
