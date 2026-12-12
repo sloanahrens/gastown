@@ -11,7 +11,7 @@ import (
 // stuckSince returns a tracker that saw name in phase at t0 and nothing else.
 func stuckSince(name, phase string) *Tracker {
 	var tr Tracker
-	tr.Observe([]Sandbox{{name, phase}}, t0)
+	tr.Observe([]Sandbox{{Name: name, Phase: phase}}, t0)
 	return &tr
 }
 
@@ -76,7 +76,7 @@ func TestItemsNoneBeforeThirtyMinutes(t *testing.T) {
 func TestItemsOnePerStuckSandbox(t *testing.T) {
 	t.Parallel()
 	var tr Tracker
-	tr.Observe([]Sandbox{{"b-1", "Provisioning"}, {"a-1", "Installing"}}, t0)
+	tr.Observe([]Sandbox{{Name: "b-1", Phase: "Provisioning"}, {Name: "a-1", Phase: "Installing"}}, t0)
 	items := tr.Items(t0.Add(After), "seat-sandbox-stale:")
 	if len(items) != 2 || items[0].Key != "seat-sandbox-stale:a-1" || items[1].Key != "seat-sandbox-stale:b-1" {
 		t.Fatalf("Items = %+v, want one item each for a-1 then b-1", items)
