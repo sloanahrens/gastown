@@ -8,12 +8,13 @@ import (
 )
 
 // submittedAfterPush returns r as the result of a push that succeeded: status
-// done and a submission naming the branch, its head, the target and the seat's
-// stamp. The failed-push escalation is the one thing it drops, and a seat's own
-// text in front of it stays. Every other field is unchanged.
-func submittedAfterPush(r outbox.Result, branch, head, target string, at time.Time) outbox.Result {
+// done and a submission naming the branch, its head, the target, the seat's
+// stamp and the gate text the seat's own check stored. The failed-push
+// escalation is the one thing it drops, and a seat's own text in front of it
+// stays. Every other field is unchanged.
+func submittedAfterPush(r outbox.Result, branch, head, target string, at time.Time, gate string) outbox.Result {
 	r.Status = outbox.StatusDone
-	r.Submission = &outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: at}
+	r.Submission = &outbox.Submission{Branch: branch, Head: head, Target: target, SubmittedAt: at, Gate: gate}
 	r.Escalation = withoutFailedPush(r.Escalation)
 	return r
 }

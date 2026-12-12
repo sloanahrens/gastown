@@ -38,7 +38,7 @@ func WriteSubmittedResultWithFindings(read func() ([]byte, error), write func([]
 			return fmt.Errorf("the outbox result does not validate, so no submission is written: %w", err)
 		}
 	}
-	next := submittedAfterPush(existing, sub.Branch, sub.Head, sub.Target, sub.SubmittedAt)
+	next := submittedAfterPush(existing, sub.Branch, sub.Head, sub.Target, sub.SubmittedAt, sub.Gate)
 	next.Findings = appendFindings(next.Findings, findings, warn)
 	encoded := outbox.Encode(beadID, next)
 	// The host validates the whole outbox at seat end, so a result it would
