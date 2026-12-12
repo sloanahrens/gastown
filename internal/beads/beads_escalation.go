@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // The escalation helpers are free functions over Client (gt-7iwy0.4.5): every
@@ -310,7 +311,7 @@ func createEscalationWisp(b *Beads, title, description string, labels []string) 
 
 	out, err := b.runWithStdin([]byte(description), args...)
 	if err != nil {
-		return nil, err
+		return nil, withEscalationBDAnswer(err)
 	}
 
 	var issue Issue
@@ -319,6 +320,26 @@ func createEscalationWisp(b *Beads, title, description string, labels []string) 
 	}
 
 	return &issue, nil
+}
+
+// withEscalationBDAnswer adds bd's own answer to a failed escalation create
+// when bd wrote it on stdout and nothing on stderr (gt-5pbhtk); a failure with
+// stderr or no stdout comes back unchanged. %w keeps the sentinels reachable.
+func withEscalationBDAnswer(err error) error {
+	const bdAnswerLimit = 300
+	var ue *unavailableError
+	if !errors.As(err, &ue) || len(ue.stderr) > 0 || len(strings.TrimSpace(string(ue.stdout))) == 0 {
+		return err
+	}
+	said := strings.Join(strings.Fields(string(ue.stdout)), " ")
+	if len(said) > bdAnswerLimit {
+		cut := bdAnswerLimit
+		for cut > 0 && !utf8.RuneStart(said[cut]) {
+			cut--
+		}
+		said = said[:cut]
+	}
+	return fmt.Errorf("%w: bd said: %s", err, said)
 }
 
 // AckEscalation acknowledges an escalation bead.
