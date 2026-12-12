@@ -2221,8 +2221,12 @@ func TestTierSweepEmptyLogsOnce(t *testing.T) {
 		if !d.runTierSweep() {
 			t.Fatalf("passed=%d: runTierSweep deferred; want a verdict", passed)
 		}
-		if got := strings.Count(logs.String(), "gastown: shell EMPTY: the tier ran no commands (GREEN)"); got != map[bool]int{true: 1}[passed == 0] {
-			t.Errorf("passed=%d: EMPTY logged %d times:\n%s", passed, got, logs.String())
+		wantLogs := 0
+		if passed == 0 {
+			wantLogs = 1
+		}
+		if got := strings.Count(logs.String(), "gastown: shell EMPTY: the tier ran no commands (GREEN)"); got != wantLogs {
+			t.Errorf("passed=%d: EMPTY logged %d times, want %d:\n%s", passed, got, wantLogs, logs.String())
 		}
 		raw, err := os.ReadFile(tierSweepStatePath(d.config.TownRoot, "gastown"))
 		if err != nil {
