@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/outbox"
@@ -64,4 +65,47 @@ func TestFetchSeatSubmission(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSeatSubmissionFetchWaitsForTheRigGitLock (gt-a6l4dc): a seat fetch waits for the rig's lock.
+func TestSeatSubmissionFetchWaitsForTheRigGitLock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		token, release := make(chan struct{}, 1), make(chan struct{})
+		token <- struct{}{}
+		d := &Daemon{}
+		d.rigGitLocks.Store("gastown", func(fn func() error) error {
+			select {
+			case <-token:
+			case <-t.Context().Done():
+			}
+			defer func() { token <- struct{}{} }()
+			return fn()
+		})
+		go func() {
+			d.underRigGitLock("gastown", func() error {
+				select {
+				case <-release:
+				case <-t.Context().Done():
+				}
+				return nil
+			})
+		}()
+		synctest.Wait() // goroutine 1 now holds the lock, parked on release
+		rec, returned, err := &fetchRecorder{failAt: -1}, false, error(nil)
+		go func() {
+			err = (&patrolScanHost{d: d}).seatFetch("gastown", rec, &outbox.Submission{Branch: "polecat/dementus/gt-a6l4dc", Target: "main"})
+			returned = true
+		}()
+		synctest.Wait() // goroutine 2 is parked on the lock
+		if returned || len(rec.asked) != 0 {
+			t.Errorf("fired while the lock was held: returned=%v, fetched %q", returned, rec.asked)
+		}
+		close(release)
+		synctest.Wait()
+		want := []string{"origin +refs/heads/main:refs/remotes/origin/main", "origin refs/heads/polecat/dementus/gt-a6l4dc"}
+		if !returned || !slices.Equal(rec.asked, want) || err != nil {
+			t.Errorf("returned=%v, fetches=%q, err=%v; want true, %q, nil", returned, rec.asked, err, want)
+		}
+	})
 }
