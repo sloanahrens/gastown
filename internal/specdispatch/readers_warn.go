@@ -17,9 +17,30 @@ const (
 	readerUnrunText = "the test-reader check could not run for %s: %s"
 )
 
-// rootPathRe matches a root-level file, which constraintFilePaths drops for
-// lacking a directory; the one-letter extension keeps "e.g" out.
+// rootPathRe matches the shape of a root-level file name, which
+// constraintFilePaths drops for lacking a directory; the two-letter minimum
+// suffix keeps "e.g" out. Shape alone cannot tell a file from an identifier
+// such as got.Empty, so rootFileOf also requires a real root-file suffix.
 var rootPathRe = regexp.MustCompile(`^\.?[A-Za-z0-9_][A-Za-z0-9_.+-]*\.[A-Za-z][A-Za-z0-9]{1,6}$`)
+
+// rootFileSuffixes are the suffixes a repository holds on a root-level file. A
+// token with any other suffix is prose: got.Empty and time.Sleep name Go
+// selectors, and warning on them buries the real hit (gt-g3axjd.5).
+var rootFileSuffixes = []string{
+	"json", "yaml", "yml", "toml", "md", "txt", "tsv", "mod", "sum",
+	"sh", "ts", "js", "py", "cfg", "lock", "env",
+}
+
+// rootFileOf reports whether tok is a root-level file: the shape rootPathRe
+// accepts and a suffix in rootFileSuffixes, compared lower-case on the whole
+// suffix after the last dot so .om.json reads as json.
+func rootFileOf(tok string) bool {
+	if strings.Contains(tok, "/") || !rootPathRe.MatchString(tok) {
+		return false
+	}
+	suffix := tok[strings.LastIndex(tok, ".")+1:]
+	return slices.Contains(rootFileSuffixes, strings.ToLower(suffix))
+}
 
 // readerWarnings returns one WARN line per editable non-Go path that a test at
 // the target ref reads without the Constraints naming it. A reader that only
@@ -30,7 +51,7 @@ func readerWarnings(constraints string, tree *TargetTree) []string {
 	}
 	paths := constraintFilePaths(constraints)
 	for _, tok := range PathTokens(constraints) {
-		if !strings.Contains(tok, "/") && rootPathRe.MatchString(tok) && !slices.Contains(paths, tok) {
+		if rootFileOf(tok) && !slices.Contains(paths, tok) {
 			paths = append(paths, tok)
 		}
 	}
