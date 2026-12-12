@@ -55,6 +55,9 @@ func TestReaderWarnNamesTheTestThatReadsAnEditedFile(t *testing.T) {
 		{"a nil tree is silent", "Edit `" + om + "`.", nil, ""},
 		{"no ReadersOf is silent", "Edit `" + om + "`.", readerTree(nil, nil), ""},
 		{"an error tree is silent", "Edit `" + om + "`.", &TargetTree{Err: "no repo"}, ""},
+		{"a Go selector is not a root-level file", "Use `got.Empty` and `time.Sleep` in the check.", readerTree(map[string][]string{"got.Empty": {"internal/daemon/tier_sweep_test.go"}, "time.Sleep": {"internal/daemon/tier_sweep_test.go"}}, nil), ""},
+		{"a root-level config file warns", "Edit `config.yaml`.", readerTree(map[string][]string{"config.yaml": {"internal/daemon/config_test.go"}}, nil), "config.yaml is read by internal/daemon/config_test.go"},
+		{"a path with a directory warns as before", "Edit `internal/sweeprunner/config.yaml`.", readerTree(map[string][]string{"internal/sweeprunner/config.yaml": {"internal/sweeprunner/config_test.go"}}, nil), "internal/sweeprunner/config.yaml is read by internal/sweeprunner/config_test.go"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
