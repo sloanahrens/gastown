@@ -344,7 +344,7 @@ func (v deployerViolation) String() string {
 	case deployerEscalateNameMismatch:
 		return fmt.Sprintf("%s rule %d grants escalate or bind on %q without exactly the resourceNames the design allows", v.Role, v.Rule, v.Resource)
 	case deployerOpsNameMismatch:
-		return fmt.Sprintf("%s rule %d grants Deployments with resourceNames other than its namespace bounds it to", v.Role, v.Rule)
+		return fmt.Sprintf("%s rule %d grants Deployments with resourceNames other than the names its namespace bounds it to", v.Role, v.Rule)
 	}
 	return fmt.Sprintf("%s has an unknown violation", v.Role)
 }
@@ -1077,7 +1077,7 @@ func TestDeployerRBACSubjects(t *testing.T) {
 				}
 				return docs
 			},
-			want: fmt.Sprintf(`binds User "someone-else", want User %q`, deployerOpsUser),
+			want: fmt.Sprintf(`RoleBinding %q binds User "someone-else", want User %q`, deployerOpsRole, deployerOpsUser),
 		},
 		{
 			name: "a binding the file does not name",

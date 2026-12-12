@@ -139,11 +139,14 @@ subjects:
     apiGroup: rbac.authorization.k8s.io
 ---
 # The identity the overseer runs its routine control-cluster reads as
-# (gt-b5coh9): pod lists and logs, the four Deployments' reads, and exec through
-# the daemon, dashboard, trackerd and bd-gateway. It holds no secret and no write
-# verb beyond the exec, which reaches the secrets the target pod mounts: this
-# identity is as sensitive as the daemon's own pod, and what bounds it is its use
-# and the 30-day certificate, as the apply identity is.
+# (gt-b5coh9): the namespace's pods and their logs, exec into any of them, and
+# the four Deployments' reads. The pod, log and exec rules are namespace-wide —
+# exec cannot be bounded to a pod, whose name changes with every rollout —
+# though the overseer's use of it is the daemon, dashboard, trackerd and
+# bd-gateway. It holds no secret and no write verb beyond the exec, which
+# reaches the secrets the target pod mounts: this identity is as sensitive as
+# the daemon's own pod, and what bounds it is its use and the 30-day
+# certificate, as the apply identity is.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
