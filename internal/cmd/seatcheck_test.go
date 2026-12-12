@@ -23,7 +23,7 @@ func TestSeatCheckReportCmd(t *testing.T) {
 		wantErrHas string // the flag a refusal must name; empty leaves the error to the case
 	}{
 		{"valid flags reach run", []string{"--since", ok, "--switch", later}, nil, true, ""},
-		{"missing switch is refused", []string{"--since", ok}, nil, false, "switch"},
+		{"missing switch is refused", []string{"--since", ok}, nil, false, `required flag(s) "switch" not set`},
 		{"invalid since is refused", []string{"--since", "soon", "--switch", later}, nil, false, "--since"},
 		{"run error is returned unchanged", []string{"--since", ok, "--switch", later}, runErr, true, ""},
 	} {
@@ -54,8 +54,9 @@ func TestSeatCheckReportCmd(t *testing.T) {
 			if !gotSince.Equal(at) || !gotSwitch.Equal(at.Add(time.Hour)) {
 				t.Fatalf("times = %v, %v; want %v, %v", gotSince, gotSwitch, at, at.Add(time.Hour))
 			}
-			if stdout.String() != "reached" {
-				t.Fatalf("stdout = %q; want the run function's write", stdout.String())
+			// cobra prints the usage after a RunE error, so the run's write is a prefix.
+			if !strings.HasPrefix(stdout.String(), "reached") {
+				t.Fatalf("stdout = %q; want it to start with the run function's write", stdout.String())
 			}
 			if err != c.runErr {
 				t.Fatalf("err = %v; want %v returned unchanged", err, c.runErr)

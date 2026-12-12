@@ -25,7 +25,12 @@ func newSeatCheckReportCmd(run func(since, switchAt time.Time, out io.Writer) er
 	}
 	cmd.Flags().StringVar(&since, "since", "", "RFC3339 start of the report window")
 	cmd.Flags().StringVar(&switchAt, "switch", "", "RFC3339 time of the provider switch")
-	_ = cmd.MarkFlagRequired("since")
-	_ = cmd.MarkFlagRequired("switch")
+	// Both flags are defined just above; MarkFlagRequired fails only for a name
+	// with no flag, so a failure here is a programming error.
+	for _, name := range []string{"since", "switch"} {
+		if err := cmd.MarkFlagRequired(name); err != nil {
+			panic(err)
+		}
+	}
 	return cmd
 }
