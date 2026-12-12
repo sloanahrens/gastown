@@ -591,6 +591,77 @@ func TestSweepKeepsABranchThatMoved(t *testing.T) {
 	}
 }
 
+// rereadRemote runs move after the queue's listing, making its tips stale, and
+// counts the sweep's re-reads of branch, which fail with rereadErr when set.
+type rereadRemote struct {
+	*fakeRemote
+	move      func(*fakeRemote)
+	rereadErr error
+	rereads   int
+}
+
+func (r *rereadRemote) ListRemoteRefs(prefix string) ([]RemoteRef, error) {
+	if prefix == "refs/heads/"+branch {
+		r.rereads++
+		if r.rereadErr != nil {
+			return nil, r.rereadErr
+		}
+	}
+	refs, err := r.fakeRemote.ListRemoteRefs(prefix)
+	if prefix == polecatRefPrefix && r.move != nil {
+		r.move(r.fakeRemote)
+	}
+	return refs, err
+}
+
+// TestSweepRereadsTheTipBeforeDeleting: the queue's listing can be minutes old
+// and the delete leases its hash, so the tip is read again (gt-infrkc).
+func TestSweepRereadsTheTipBeforeDeleting(t *testing.T) {
+	t.Parallel()
+	ref := "refs/heads/" + branch
+	moved := strings.Repeat("9", 40)
+	for _, tc := range []struct {
+		name      string
+		move      func(*fakeRemote)
+		rereadErr error
+		deletes   int    // delete attempts the sweep makes
+		wantTip   string // origin's tip after the pass, "" when gone
+		wantLog   string
+	}{
+		{name: "unmoved", deletes: 1, wantLog: "deleted the leftover polecat branch"},
+		{name: "moved", move: func(r *fakeRemote) { r.remoteRefs[ref] = moved }, wantTip: moved, wantLog: "its tip moved to " + moved},
+		{name: "gone", move: func(r *fakeRemote) { delete(r.remoteRefs, ref); r.remoteRefs[ref+"0"] = moved }, wantLog: "already gone"},
+		{name: "re-read fails", rereadErr: errors.New("origin hung up"), wantTip: headFor(branch), wantLog: "re-reading its tip"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedLeftover(t, branch, "gt-abc", "closed", true, 2*time.Hour)
+			remote := &rereadRemote{fakeRemote: h.remote, move: tc.move, rereadErr: tc.rereadErr}
+			h.w.Remote = remote
+			attempts := 0
+			h.remote.beforeDelete = func(string) { attempts++ }
+			var logs []string
+			h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+
+			rep := h.w.Pass(context.Background())
+
+			if remote.rereads != 1 {
+				t.Fatalf("re-reads of %s = %d; want the guard reached once", branch, remote.rereads)
+			}
+			if rep.Failed != 0 || attempts != tc.deletes || len(h.remote.deleted) != tc.deletes {
+				t.Fatalf("report %v, %d delete attempts, deleted %v; want no failure and %d delete", rep, attempts, h.remote.deleted, tc.deletes)
+			}
+			if got := h.remote.remoteRefs[ref]; got != tc.wantTip {
+				t.Fatalf("origin's tip is %q; want %q", got, tc.wantTip)
+			}
+			if !logged(logs, tc.wantLog) {
+				t.Fatalf("logs %q; want one naming %q", logs, tc.wantLog)
+			}
+		})
+	}
+}
+
 // TestSweepNeverHoldsUpALanding: a remote that refuses the sweep's questions
 // is one log line, and the landing this pass still lands.
 func TestSweepNeverHoldsUpALanding(t *testing.T) {
@@ -621,8 +692,8 @@ func TestSweepRunsAtMostOnceAnInterval(t *testing.T) {
 
 	h.w.Pass(context.Background())
 	afterFirst := h.remote.listCalls
-	if afterFirst != 1 {
-		t.Fatalf("listings after the first pass = %d, want 1", afterFirst)
+	if afterFirst != 2 {
+		t.Fatalf("listings after the first pass = %d, want 2: the queue's and the branch's re-read", afterFirst)
 	}
 	h.w.Pass(context.Background())
 	if h.remote.listCalls != afterFirst {
@@ -1438,8 +1509,8 @@ func TestSweepJudgesOneSlicePerPass(t *testing.T) {
 		judged = append(judged, len(h.remote.deleted)-before)
 	}
 	h.w.Pass(context.Background())
-	if want := []int{5, 5, 2}; !slices.Equal(judged, want) || len(h.remote.deleted) != 12 || h.remote.listCalls != 1 {
-		t.Fatalf("passes judged %v then %d deleted from %d listings; want %v, 12 and one", judged, len(h.remote.deleted), h.remote.listCalls, want)
+	if want := []int{5, 5, 2}; !slices.Equal(judged, want) || len(h.remote.deleted) != 12 || h.remote.listCalls != 13 {
+		t.Fatalf("passes judged %v then %d deleted from %d listings; want %v, 12 and 13: the queue's and a re-read of each", judged, len(h.remote.deleted), h.remote.listCalls, want)
 	}
 }
 

@@ -472,6 +472,21 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 		if w.now().Sub(at) < leftoverBranchMinAge {
 			continue
 		}
+		// ref may be minutes old and the delete leases its hash: read the tip again (gt-infrkc).
+		tips, err := w.Remote.ListRemoteRefs("refs/heads/" + branch)
+		if err != nil {
+			w.sweepLog(branch, "leftover polecat branch %s: re-reading its tip: %v", branch, err)
+			continue
+		}
+		pos := slices.IndexFunc(tips, func(tip RemoteRef) bool { return tip.Name == "refs/heads/"+branch })
+		if pos < 0 {
+			w.sweepLog(branch, "leftover polecat branch %s: already gone", branch)
+			continue
+		}
+		if tips[pos].Hash != ref.Hash {
+			w.sweepLog(branch, "kept %s: its tip moved to %s since the sweep read it", branch, tips[pos].Hash)
+			continue
+		}
 		if err := w.Remote.DeleteRemoteBranchIfAt(branch, ref.Hash); err != nil {
 			w.sweepLog(branch, "leftover polecat branch %s: deleting: %v", branch, err)
 			continue
