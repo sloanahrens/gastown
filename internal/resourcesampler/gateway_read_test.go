@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// TestResolveGatewayContainer shows the node and id from one call, and every
-// other answer or a failing call refused with an error naming the step or
-// what was read, and empty results.
+// TestResolveGatewayContainer checks the node and id from the call's answer.
+// It also checks that every other answer, and a failing call, is refused with
+// an error and empty results, and the error names the step or the read text.
 func TestResolveGatewayContainer(t *testing.T) {
 	t.Parallel()
 	id := strings.Repeat("0f", 32)
@@ -27,6 +27,7 @@ func TestResolveGatewayContainer(t *testing.T) {
 		{name: "short id", out: "gt-node-1 containerd://" + id[:10], wantErr: "containerd://" + id[:10]},
 		{name: "no prefix", out: "gt-node-1 " + id, wantErr: id},
 		{name: "no space", out: "gt-node-1", wantErr: "gt-node-1"},
+		{name: "leading hyphen", out: "-gt-node-1 containerd://" + id, wantErr: "-gt-node-1"},
 		{name: "the call fails", runErr: boom, wantErr: "find the gateway container"},
 	}
 	for _, tc := range tests {

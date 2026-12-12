@@ -12,8 +12,10 @@ import (
 type GatewayExec func(ctx context.Context, argv []string) ([]byte, error)
 
 // gatewayAnswer is the answer kubectl gives: a node name, one space, and the
-// pod's container id as containerd:// and 64 lower-case hex digits.
-var gatewayAnswer = regexp.MustCompile(`^([A-Za-z0-9.-]+) containerd://([0-9a-f]{64})$`)
+// pod's container id as containerd:// and 64 lower-case hex digits. The node
+// name never starts with a hyphen: it becomes an exec argument, so a leading
+// hyphen would be read as an option.
+var gatewayAnswer = regexp.MustCompile(`^([A-Za-z0-9.][A-Za-z0-9.-]*) containerd://([0-9a-f]{64})$`)
 
 // ResolveGatewayContainer reports the node the gateway pod runs on and its
 // container id. Any other answer, and a failing call, is an error with empty
