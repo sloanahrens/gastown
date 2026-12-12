@@ -126,6 +126,7 @@ func parseTierSummary(line string) (tier string, result TierResult, ok bool) {
 	}
 	passed, _ := strconv.Atoi(m[3])
 	failed, _ := strconv.Atoi(m[4])
+	skipped, _ := strconv.Atoi(m[5])
 	return m[1], TierResult{
 		Verdict:     m[2],
 		Passed:      passed,
@@ -133,6 +134,7 @@ func parseTierSummary(line string) (tier string, result TierResult, ok bool) {
 		FailedNames: strings.Fields(m[6]),
 		Log:         m[7],
 		LogDir:      m[7],
+		Empty:       m[2] == "GREEN" && passed+failed+skipped == 0,
 	}, true
 }
 

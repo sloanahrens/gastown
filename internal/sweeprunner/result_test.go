@@ -812,6 +812,7 @@ func TestToTierResultsMatchesTheDaemonShape(t *testing.T) {
 			names   []string
 			logDir  string
 			elapsed string
+			empty   bool
 		}{
 			{
 				name:    "the integration tier that failed internal/daemon",
@@ -846,6 +847,32 @@ func TestToTierResultsMatchesTheDaemonShape(t *testing.T) {
 				logDir:  "/out/logs/race",
 				elapsed: "1h1m1s",
 			},
+			{
+				name:    "a green unit tier that ran no unit",
+				line:    "tier-sweep: unit GREEN passed=0 failed=0 skipped=0 (logs /out/logs/unit) in 3s",
+				tier:    "unit",
+				verdict: "GREEN",
+				logDir:  "/out/logs/unit",
+				elapsed: "3s",
+				empty:   true,
+			},
+			{
+				name:    "a green tier whose units were all skipped",
+				line:    "tier-sweep: unit GREEN passed=0 failed=0 skipped=2 (logs /out/logs/unit) in 3s",
+				tier:    "unit",
+				verdict: "GREEN",
+				skipped: 2,
+				logDir:  "/out/logs/unit",
+				elapsed: "3s",
+			},
+			{
+				name:    "a red tier that ran no unit",
+				line:    "tier-sweep: unit RED passed=0 failed=0 skipped=0 (logs /out/logs/unit) in 3s",
+				tier:    "unit",
+				verdict: "RED",
+				logDir:  "/out/logs/unit",
+				elapsed: "3s",
+			},
 		}
 		for _, tc := range cases {
 			t.Run(tc.name, func(t *testing.T) {
@@ -872,6 +899,9 @@ func TestToTierResultsMatchesTheDaemonShape(t *testing.T) {
 					got.Log != tc.logDir || got.LogDir != tc.logDir {
 					t.Fatalf("parseTierSummary returned %+v, want verdict %s passed %d failed %d log dir %s",
 						got, tc.verdict, tc.passed, tc.failed, tc.logDir)
+				}
+				if got.Empty != tc.empty {
+					t.Fatalf("parseTierSummary set Empty %t, want %t for %q", got.Empty, tc.empty, tc.line)
 				}
 				if !slices.Equal(got.FailedNames, tc.names) {
 					t.Fatalf("parseTierSummary named failures %v, want %v", got.FailedNames, tc.names)
