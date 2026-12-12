@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
 )
 
@@ -49,7 +50,7 @@ const SplitLabel = "split"
 // record that its work has moved to the children. The ready query filters it
 // too, so the tick has no split bead to report and never names one in its skip
 // line (gt-q6zoo).
-var excludedLabels = []string{"gt:ready-to-land", "needs-human", "needs-overseer", "needs-operator", SplitLabel, DispatchFailedLabel, CrewOnlyLabel, dispatch.HumanOnlyLabel, dispatch.OverseerOnlyLabel, dispatch.OperatorOnlyLabel, dispatch.NeedsOverseerLabel, dispatch.NeedsOperatorLabel}
+var excludedLabels = []string{"gt:ready-to-land", "needs-human", "needs-overseer", "needs-operator", SplitLabel, DispatchFailedLabel, CrewOnlyLabel, dispatch.HumanOnlyLabel, dispatch.OverseerOnlyLabel, dispatch.OperatorOnlyLabel, dispatch.NeedsOverseerLabel, dispatch.NeedsOperatorLabel, constants.LabelQuestionHeld}
 
 // ExcludedLabels returns the labels that keep a bead from the dispatcher.
 func ExcludedLabels() []string { return append([]string(nil), excludedLabels...) }

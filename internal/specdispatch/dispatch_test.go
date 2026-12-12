@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
 )
 
@@ -1292,6 +1293,7 @@ func TestOverseerFirstLabelsKeepTheDispatcherOff(t *testing.T) {
 		dispatch.OperatorOnlyLabel,
 		dispatch.NeedsOverseerLabel,
 		dispatch.NeedsOperatorLabel,
+		constants.LabelQuestionHeld,
 		"needs-overseer",
 		"needs-operator",
 	}

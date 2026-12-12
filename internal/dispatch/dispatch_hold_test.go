@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 // TestDispatchHoldFields_Verdicts pins the field rule every automatic
@@ -259,6 +260,7 @@ func TestOverseerFirstLabelsHold(t *testing.T) {
 		OperatorOnlyLabel,
 		NeedsOverseerLabel,
 		NeedsOperatorLabel,
+		constants.LabelQuestionHeld,
 		"needs-overseer",
 		"needs-operator",
 		"Overseer-Only",
