@@ -63,6 +63,9 @@ const (
 	RuleHostProbe         = "host.probe_failed"
 	// RuleHostBackupUpload is the backup upload duty's rule (gt-58arok).
 	RuleHostBackupUpload = "host.backup_upload_stale"
+	// RuleOMRubric is a rig's .om.json rubric that omits one of om's default
+	// criteria, or a rubric that could not be read (gt-l5hw8g).
+	RuleOMRubric = "om.rubric_omits_default"
 	// RuleHostGoCacheTrim is the Go cache duty's rule: the last completed trim
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm (gt-a0sewj).
@@ -407,6 +410,9 @@ var ruleFlags = map[string]RuleFlags{
 	RuleHostForgejoBackup: flagsAsk,
 	// A failed or late backup upload: the overseer reruns it (gt-58arok).
 	RuleHostBackupUpload: flagsAsk,
+	// A rubric that omits a default criterion is drift om warns about on every
+	// review: the overseer fixes the rig's rubric on its next look (gt-l5hw8g).
+	RuleOMRubric: flagsAsk,
 	// A cycle the guard holds past its bound blocks every later cycle: the
 	// tiers the sweep alone gates go unmeasured until someone looks.
 	RuleTierSweepStuck: flagsWake,
@@ -721,6 +727,7 @@ var kindRules = map[Kind]string{
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindHostBackupUpload:              RuleHostBackupUpload,
+	KindOMRubric:                      RuleOMRubric,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,
 	KindConfigParseFailed:             RuleConfigParseFailed,
 	KindHostProbe:                     RuleHostProbe,
