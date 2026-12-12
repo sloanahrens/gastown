@@ -62,6 +62,58 @@ func TestResolveGatewayContainer(t *testing.T) {
 	}
 }
 
+// TestReadGatewayCgroup checks that a good resolve is followed by one call with
+// the argv for the node and id, whose output is returned, that a failed resolve
+// stops there, and that a failed or empty read is an error naming the step.
+func TestReadGatewayCgroup(t *testing.T) {
+	t.Parallel()
+	id := strings.Repeat("0f", 32)
+	answer := "gt-node-1 containerd://" + id + "\n"
+	text := "@@ memory.current @@\n1234\n@@ end @@\n"
+	resolveErr := errors.New("docker: no such container")
+	readErr := errors.New("docker: exit status 3")
+	tests := []struct {
+		name, answer, readOut string
+		resolveErr, readErr   error
+		wantErr               string
+		carry                 error
+		calls                 int
+	}{
+		{name: "both calls answer", answer: answer, readOut: text, calls: 2},
+		{name: "resolve fails", resolveErr: resolveErr, wantErr: "find the gateway container", carry: resolveErr, calls: 1},
+		{name: "read fails", answer: answer, readErr: readErr, wantErr: "read the gateway cgroup", carry: readErr, calls: 2},
+		{name: "empty output", answer: answer, wantErr: "read the gateway cgroup", calls: 2},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var gotArgv []string
+			gotCalls := 0
+			run := func(_ context.Context, argv []string) ([]byte, error) {
+				gotCalls++
+				if gotCalls == 1 {
+					return []byte(tc.answer), tc.resolveErr
+				}
+				gotArgv = argv
+				return []byte(tc.readOut), tc.readErr
+			}
+			got, err := ReadGatewayCgroup(t.Context(), run)
+			switch {
+			case gotCalls != tc.calls:
+				t.Fatalf("calls = %d, want %d", gotCalls, tc.calls)
+			case tc.calls == 2 && !slices.Equal(gotArgv, GatewayCgroupArgv("gt-node-1", id)):
+				t.Fatalf("second argv = %q, want %q", gotArgv, GatewayCgroupArgv("gt-node-1", id))
+			case tc.wantErr == "" && (err != nil || got != tc.readOut):
+				t.Fatalf("text, err = %q, %v; want %q, nil", got, err, tc.readOut)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != ""):
+				t.Fatalf("text, err = %q, %v; want an empty text and an error naming %q", got, err, tc.wantErr)
+			case tc.carry != nil && !errors.Is(err, tc.carry):
+				t.Fatalf("error = %v, want it to carry %v", err, tc.carry)
+			}
+		})
+	}
+}
+
 // TestGatewayCgroupArgv checks the argv that reads the gateway container's
 // cgroup files on its node: the docker exec prefix, the node, sh -c with the
 // one script, and the container id as the last element.
