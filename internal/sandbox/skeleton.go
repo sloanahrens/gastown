@@ -91,6 +91,7 @@ type SkeletonSpec struct {
 	Rig              string // rig directory name under the town root, e.g. "gastown"
 	ControlPlaneHost string // host the sandbox reaches Dolt at, e.g. "host.docker.internal"
 	SandboxRepoURL   string // rig Forgejo URL the sandbox pushes to and clones from
+	PresubmitCommand string // pre-submit command the seat writes into the rig's merge_queue; empty writes none
 }
 
 // RenderSkeleton returns the town skeleton a sandbox needs for gt and bd, as a
@@ -708,6 +709,9 @@ func skeletonEntries(s SkeletonSpec) ([]skeletonEntry, error) {
 		}
 	}
 	setNested(scrubDocument(rigDoc), []string{"merge_queue", "forgejo", "remote_url"}, s.SandboxRepoURL)
+	if s.PresubmitCommand != "" {
+		setNested(rigDoc, []string{"merge_queue", "seat_presubmit_command"}, s.PresubmitCommand)
+	}
 	out, err := encodeJSON(rigDoc)
 	if err != nil {
 		return nil, fmt.Errorf("sandbox: %s: %w", rigSettings, err)
