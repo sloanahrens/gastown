@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -582,6 +583,56 @@ func TestHookWithRetryReportsAWriteThatLanded(t *testing.T) {
 	}
 	if !hookWriteLanded(err) {
 		t.Fatalf("error %q does not report the landed write", err)
+	}
+}
+
+// heldByOverseer is bd's refusal to reassign a bead another actor holds.
+var heldByOverseer = fmt.Errorf(`cannot reassign gt-x: held by "town/crew/overseer" (in_progress); coordinate with the holder`)
+
+// TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff: a held refusal cannot
+// change while its holder keeps the bead, so the hook step makes one write, no
+// backoff, and reports ErrBeadHeld with bd's words (gt-hdgr3q).
+func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
+	t.Parallel()
+	calls, sleeps := 0, 0
+	store := updateFailsStore{slingFake{beadsfake.New()}, heldByOverseer, &calls}
+	stores := slingStores{pinned: func(string) slingStore { return store }}
+	err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !errors.Is(err, ErrBeadHeld) || !strings.Contains(err.Error(), "coordinate with the holder") || calls != 1 || sleeps != 0 {
+		t.Fatalf("error %v after %d calls and %d backoffs, want ErrBeadHeld with bd's text after one call and no backoff", err, calls, sleeps)
+	}
+}
+
+// TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper: a held
+// refusal after bd accepted an earlier hook write still reports that write as
+// landed, so a rollback hands the bead back guarded (gt-moxlb).
+func TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	store := &hookThenFailStore{slingFake: slingFake{db}, err: heldByOverseer}
+	stores := slingStores{pinned: func(string) slingStore { return store }}
+	verify := func(string) (*beadInfo, error) { return nil, fmt.Errorf("read back failed") }
+	err := stores.hookWithRetryOn(func(time.Duration) {}, verify, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !hookWriteLanded(err) || !errors.Is(err, ErrBeadHeld) {
+		t.Fatalf("error %v, want a landed write that wraps ErrBeadHeld", err)
+	}
+}
+
+func TestIsHeldRefusal(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		err  error
+		want bool
+	}{
+		{nil, false},
+		{heldByOverseer, true},
+		{fmt.Errorf("optimistic lock failed"), false},
+		{fmt.Errorf("Dolt circuit breaker is open: server appears down"), false},
+	} {
+		if got := isHeldRefusal(tt.err); got != tt.want {
+			t.Errorf("isHeldRefusal(%v) = %v, want %v", tt.err, got, tt.want)
+		}
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -219,6 +220,27 @@ func TestHookThenDisplaceReleasesOnlyAfterTheNewHookCommits(t *testing.T) {
 			t.Fatalf("displaced bead = status %q assignee %q, want open with no assignee", got.Status, got.Assignee)
 		}
 	})
+}
+
+// TestWriteHookedBeadRetriesOnlyTransientFailures: a held refusal makes one
+// write and no backoff, and any other failure keeps its full retry count (gt-hdgr3q).
+func TestWriteHookedBeadRetriesOnlyTransientFailures(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		err             error
+		held            bool
+		calls, backoffs int
+	}{
+		{heldByOverseer, true, 1, 0},
+		{errors.New("optimistic lock failed"), false, 5, 4},
+	} {
+		calls, sleeps := 0, 0
+		store := updateFailsStore{slingFake{beadsfake.New()}, tt.err, &calls}
+		err := writeHookedBeadOn(store, func(time.Duration) { sleeps++ }, "gt-x", "town/crew/overseer")
+		if errors.Is(err, ErrBeadHeld) != tt.held || calls != tt.calls || sleeps != tt.backoffs {
+			t.Fatalf("error %v after %d calls and %d backoffs, want held=%v after %d calls and %d backoffs", err, calls, sleeps, tt.held, tt.calls, tt.backoffs)
+		}
+	}
 }
 
 func TestIsBeadID(t *testing.T) {
