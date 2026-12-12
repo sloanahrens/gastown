@@ -261,6 +261,9 @@ type attentionSources struct {
 	// escalationBead reads the work bead an escalation record names in its
 	// related_bead field: the owner the item names comes from it.
 	escalationBead func(ctx context.Context, id string) (*beads.Issue, error)
+	// outboxUnfiled is the outbox poll's failure counts for the
+	// outbox-unfiled collector; nil raises nothing (gt-zulw5c).
+	outboxUnfiled func() []attention.OutboxUnfiled
 
 	// envShadowed is the daemon.env keys the container's environment shadowed
 	// at start (applyDaemonEnv), which the config.env_shadowed collector names.
@@ -802,6 +805,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// streak of UNKNOWN runs rather than a red verdict (gt-8ceklp).
 		{kind: attention.KindMainUnknown, collect: s.collectMainUnknown},
 		{kind: attention.KindEscalation, collect: s.collectEscalations},
+		{kind: attention.KindOutboxUnfiled, collect: s.collectOutboxUnfiled},
 		{kind: attention.KindRejectedTwice, collect: s.collectRejectedTwice},
 		{kind: attention.KindReviewRejected, collect: s.collectReviewRejected},
 		{kind: attention.KindSlotHeld, collect: s.collectSlotHeld},
@@ -1307,6 +1311,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		return time.Time{}
 	}
 	s.schedulerStore = d.schedulerStoreFor()
+	s.outboxUnfiled = d.productionOutboxUnfiled()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
 	// is an unknown start, which skips nothing (gt-h9gvol).
