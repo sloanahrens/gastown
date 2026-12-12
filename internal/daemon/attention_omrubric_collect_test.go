@@ -119,3 +119,24 @@ func TestOMRubricCollectReadsTheRigsBareRepo(t *testing.T) {
 		t.Fatalf("items = %+v err = %v, want none for a nil read", items, err)
 	}
 }
+
+// TestOMRubricRefusesARigNameThatIsNotPlain: such a rig is the unreadable item and runs no git call (gt-trbqpy).
+func TestOMRubricRefusesARigNameThatIsNotPlain(t *testing.T) {
+	t.Parallel()
+	bad := []string{"", "a/b", `a\b`, ".", ".."}
+	calls := 0
+	git := func(...string) (string, error) { calls++; return "", nil }
+	src := &attentionSources{
+		landingRigs: func() []string { return bad },
+		omConfig:    func(rig string) ([]byte, error) { return readRigOMConfig(t.TempDir(), rig, git) },
+	}
+	items, err := collectorFor(t, src, attention.KindOMRubric).collect(t.Context())
+	if err != nil || len(items) != len(bad) || calls != 0 {
+		t.Fatalf("items = %+v err = %v git calls = %d, want one unreadable item per rig and no git call", items, err, calls)
+	}
+	for _, it := range items {
+		if !strings.Contains(it.Summary, it.Rig) || !strings.Contains(it.Summary, "could not be read") {
+			t.Errorf("item = %+v, want it to name its rig and say the file could not be read", it)
+		}
+	}
+}
