@@ -450,7 +450,7 @@ func specSlingEnvWith(townRoot, cacheOwner string, traces *specSlingTraces, phas
 	recordContention, clearContention := specContentionStore(townRoot)
 	// One gateway listing for this job's sling, as the tick reads one for its
 	// own slings (gt-zapy97).
-	staleSeats := newSpecStaleSeats(traces, time.Now, specTownRunsSandboxes(townRoot))
+	staleSeats := newTownSpecStaleSeats(townRoot, traces, time.Now, specTownRunsSandboxes(townRoot))
 	return specDispatchEnv{
 		Annotate: func(id, key, text string) error {
 			return annotateSpecOnce(beads.New(resolveBeadDirFromTownRoot(townRoot, id)), id, key, text)

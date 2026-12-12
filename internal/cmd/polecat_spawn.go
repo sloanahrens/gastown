@@ -1102,7 +1102,7 @@ func prepareSlingPolecat(townRoot, rigName string, opts SlingSpawnOptions, store
 	// A pool draw passes over a name whose gateway sandbox is stale (gt-y113l8).
 	// A named sling draws no pool name, so it reads no listing.
 	if opts.Name == "" {
-		stale := newSpecStaleSeats(&specSlingTraces{}, time.Now, specTownRunsSandboxes(townRoot))
+		stale := newTownSpecStaleSeats(townRoot, &specSlingTraces{}, time.Now, specTownRunsSandboxes(townRoot))
 		setSlingNameAvoider(os.Stdout, polecatMgr, stale, townRegistry().PrefixForRig(rigName))
 	}
 	polecatName, err := allocatePolecatForSling(polecatMgr, rigName, opts.Name, addOpts)
