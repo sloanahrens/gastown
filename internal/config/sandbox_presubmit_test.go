@@ -45,6 +45,7 @@ func TestMergeSettingsCommandFoldsSeatPresubmitCommand(t *testing.T) {
 		want        string
 	}{
 		{name: "a local value over a repo tier without it", repo: &MergeQueueConfig{}, local: &MergeQueueConfig{SeatPresubmitCommand: "make presubmit"}, want: "make presubmit"},
+		{name: "a local tier without it keeps the repo value", repo: &MergeQueueConfig{SeatPresubmitCommand: "make presubmit"}, local: &MergeQueueConfig{}, want: "make presubmit"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
