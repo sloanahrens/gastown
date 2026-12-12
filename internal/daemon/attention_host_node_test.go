@@ -995,6 +995,7 @@ func TestAttentionHostNodeDiskIsRegistered(t *testing.T) {
 		hostProbes:    h,
 		openWorkBeads: (&labelBeads{}).open,
 	}
+	pinOMConfigAbsent(d)
 
 	d.writeAttention()
 

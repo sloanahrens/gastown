@@ -366,6 +366,7 @@ func TestAttentionHostCollectorsAreRegistered(t *testing.T) {
 		// The bead reads the other collectors make are answered in-process.
 		openWorkBeads: (&labelBeads{}).open,
 	}
+	pinOMConfigAbsent(d)
 
 	d.writeAttention()
 

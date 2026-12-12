@@ -1,0 +1,42 @@
+package daemon
+
+import (
+	"context"
+	"path/filepath"
+
+	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/constants"
+)
+
+// collectOMRubric reads each landing rig's repo .om.json and returns the om-rubric items for it (gt-qhk1ri).
+func (s *attentionSources) collectOMRubric(context.Context) ([]attention.Item, error) {
+	if s.omConfig == nil {
+		return nil, nil
+	}
+	reads := map[string]attention.OMRubricRead{}
+	for _, rig := range s.landingRigs() {
+		raw, err := s.omConfig(rig)
+		if raw == nil && err == nil {
+			continue
+		}
+		reads[rig] = attention.OMRubricRead{Raw: raw, Err: err}
+	}
+	return attention.OMRubricItems(reads), nil
+}
+
+// readRigOMConfig reads a rig's .om.json at main from its bare repository, answering nil bytes and a nil error when the tree has none (gt-qhk1ri).
+func readRigOMConfig(townRoot, rig string, git func(args ...string) (string, error)) ([]byte, error) {
+	bare := constants.RigBareRepoPath(filepath.Join(townRoot, rig))
+	listed, err := git("--git-dir="+bare, "ls-tree", "--name-only", "main", "--", ".om.json")
+	if err != nil {
+		return nil, err
+	}
+	if listed == "" {
+		return nil, nil
+	}
+	raw, err := git("--git-dir="+bare, "show", "main:.om.json")
+	if err != nil {
+		return nil, err
+	}
+	return []byte(raw), nil
+}

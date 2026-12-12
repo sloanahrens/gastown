@@ -498,6 +498,8 @@ type attentionSources struct {
 	seatUnreachable func() []attention.Item
 	// formulasStalePlan reads the town's formula sync plan; nil is formula.PlanFormulaSync over d.config.TownRoot (gt-u661sv).
 	formulasStalePlan func(townRoot string) (*formula.SyncPlan, error)
+	// omConfig reads a landing rig's repo .om.json; nil raises nothing (gt-qhk1ri).
+	omConfig func(rig string) ([]byte, error)
 }
 
 // writeAttention is the heartbeat step after townhealth (gt-vsct7.2): it runs
@@ -1004,6 +1006,8 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// One item per parked reconciler duty, the alert its failed cycle
 		// raises until the overseer acknowledges it (gt-uk2n37).
 		{kind: attention.KindDutyFailed, collect: s.collectDutyFailed},
+		// A landing rig whose repo .om.json rubric omits an om default (gt-qhk1ri).
+		{kind: attention.KindOMRubric, collect: s.collectOMRubric},
 	}, s.questionCollectors()...)
 }
 
@@ -1298,6 +1302,12 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		s.host = attentionHostProbes(d.config.TownRoot, os.Getenv, forgejoBaseURL, d.controlNodeDisk)
 	}
 	s.landingRigs = d.attentionLandingRigs
+	s.omConfig = d.omConfigRead
+	if s.omConfig == nil {
+		s.omConfig = func(rig string) ([]byte, error) {
+			return readRigOMConfig(d.config.TownRoot, rig, d.omSkewGit)
+		}
+	}
 	overseerCfg := d.loadOperationalConfig().GetOverseerConfig()
 	s.backlog = backlogLimits{threshold: overseerCfg.ReviewBacklogThresholdV(), rise: overseerCfg.ReviewBacklogRiseV()}
 	s.questions = d.productionQuestionReads()
