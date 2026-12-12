@@ -126,18 +126,18 @@ The clear deletes three rows from the gateway's sqlite store with the gateway sc
 ```bash
 KC='docker --context colima-gt-sbx exec gt-sbx-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf'
 PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')
-D=/var/local-path-provisioner/${PV}_openshell_openshell-data-openshell-0
+D=/var/local-path-provisioner/${PV:?STOP: the gateway PVC names no PV}_openshell_openshell-data-openshell-0
 W=~/gt/.runtime/rescue/gw-fix-$(date +%Y%m%d%H%M)
 ```
 
-The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it, and an empty PV is a STOP. The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
+The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49defbc2 on 2026-11-22 and pvc-87c80d79 on 2026-12-12), so each clear re-reads it, and an empty PV is a STOP: the shell refuses to set `D` and prints the STOP line, so nothing below runs on a wrong path. The store is sqlite in `$D` on node `gt-sbx-worker` (`openshell.db`, `-wal`, `-shm`; owner 1000, mode 600). The gateway image has no shell or sqlite3, so the edit runs on a Mac copy.
 
 0. **Window.** Confirm the dispatch hold is on and no seat is mid-landing. Tell nux, rictus and dv-anchor (and any later seat) their gateway link drops for about a minute. Continue only on the overseer's word.
 1. **Pre-checks.** Each must print what is shown. Any other row is a STOP, and so is a pod or a bound PVC for `gt-dag`. A CR for `gt-dag` is not a STOP when the branch below allows it: read "When the Sandbox CR still exists".
 
    ```bash
    $KC -n openshell get sandbox default--gt-dag    # NotFound, or the CR that branch describes
-   $KC -n openshell get pvc,pod | grep -c gt-dag    # 0, or 1 for the Pending PVC that branch describes
+   $KC -n openshell get pvc,pod | grep -c gt-dag    # 0; a 1 is a STOP unless that branch's checks pass
    docker --context colima-gt-sbx cp gt-sbx-worker:$D/. $W/
    sqlite3 -readonly $W/openshell.db "select object_type,id from objects where id like '%3c588be9-0ef1-4185-b03e-9d63c6490f33%' or (object_type='sandbox_policy' and scope='3c588be9-0ef1-4185-b03e-9d63c6490f33')"
    ```
@@ -173,7 +173,15 @@ The gateway's PV changes when its StatefulSet is re-provisioned (it was pvc-49de
 
 ### When the Sandbox CR still exists
 
-Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first. With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and its PVC `workspace-default--<name>` should go with it through the ownerReference; no Pending PVC has yet been seen to do that. Confirm the CR and that PVC both read NotFound before step 4. Not tested: what a restarted gateway does with a CR that has no store row, which is why the CR goes in the same window as the store clear.
+Read this when step 1's first check finds the CR. The gateway restarted mid-create and suspended the sandbox: on 2026-12-12, gt-furiosa's Sandbox read SandboxSuspended, its PVC was Pending with WaitForFirstConsumer, and there was no pod and no PV. The branch is allowed only when the PVC is Pending and unbound, no pod holds the name and no PV names it: a bound PVC or a pod is the rescue steps' case, and the rescue runs first. These checks decide it, and each must print what is shown:
+
+```bash
+$KC -n openshell get pvc workspace-default--<name> -o jsonpath='{.status.phase}|{.spec.volumeName}'    # Pending| (nothing after the bar)
+$KC -n openshell get pod | grep -c <name>    # 0
+$KC get pv | grep -c workspace-default--<name>    # 0
+```
+
+With the gateway at zero replicas (after step 3), delete the CR with `$KC -n openshell delete sandbox default--<name>`. That removes the same object `openshell sandbox delete` removes (see "Why the delete is the trap"), and its PVC `workspace-default--<name>` should go with it through the ownerReference; no Pending PVC has yet been seen to do that. Confirm the CR and that PVC both read NotFound before step 4. Not tested: what a restarted gateway does with a CR that has no store row, which is why the CR goes in the same window as the store clear.
 
 ## Not verified
 
