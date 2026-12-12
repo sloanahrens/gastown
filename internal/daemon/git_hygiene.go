@@ -248,6 +248,16 @@ func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
 		if merged, _ := g.IsAncestor(hash, "origin/"+def); !merged {
 			continue
 		}
+		// The snapshot may be stale: re-read b's tip before the delete.
+		tip, err := freshOriginTip(g, b)
+		if err != nil {
+			logf("keep origin/%s: cannot re-read its tip: %v", b, err)
+			continue
+		}
+		if tip == "" {
+			logf("origin/%s is already gone", b)
+			continue
+		}
 		if err := g.DeleteRemoteBranchIfAt("origin", b, hash); err != nil {
 			logf("delete origin/%s: %v", b, err)
 			continue
@@ -332,6 +342,23 @@ func settleOriginRef(g daemonGit, branch, want string) error {
 		return nil
 	}
 	return g.FetchRefspecWithTimeout("origin", "+refs/heads/"+branch+":"+ref, git.RemoteQueryTimeout)
+}
+
+// freshOriginTip re-reads origin's tip for branch b, so the delete is judged on
+// origin now rather than on the cycle's one ls-remote (gt-4xu2q4); "" with a
+// nil error means origin no longer has b, and an error keeps the branch.
+func freshOriginTip(g daemonGit, b string) (string, error) {
+	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/"+b)
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range refs {
+		// The call matches refs/heads/<b>*, so b+x siblings come back too.
+		if ref.Name == "refs/heads/"+b {
+			return ref.Hash, nil
+		}
+	}
+	return "", nil
 }
 
 // crewKeepReason says why origin's crew branch at hash is kept, or returns ""
