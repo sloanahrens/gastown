@@ -341,6 +341,8 @@ type tierSweepTierResult struct {
 	SHA string `json:"sha,omitempty"`
 	// Cause names the step that stopped a no-result stage, from its output (gt-jie24r).
 	Cause string `json:"cause,omitempty"`
+	// Empty marks a GREEN verdict that passed, failed and skipped nothing (gt-i61h4b).
+	Empty bool `json:"empty,omitempty"`
 }
 
 func tierSweepStatePath(townRoot, rig string) string {
@@ -1907,6 +1909,9 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 				d.logger.Printf("tier_sweep: %s: %s %s: %s%s", rig, tier, tierSweepRed, reason, tierSweepCauseNote(ts.Cause))
 			}
 			ts.Log = logPath
+			if ts.Empty {
+				d.logger.Printf("tier_sweep: %s: %s EMPTY: the tier ran no commands (GREEN)", rig, tier)
+			}
 			// The command that ran for this tier in this rig's tree, which the
 			// sweep bead's check command names (gt-j0wki). Empty when none ran.
 			if runnable {
@@ -4535,6 +4540,7 @@ func parseTierSweepSummaries(output string) map[string]tierSweepTierResult {
 		}
 		passed, _ := strconv.Atoi(m[3])
 		failed, _ := strconv.Atoi(m[4])
+		skipped, _ := strconv.Atoi(m[5])
 		out[m[1]] = tierSweepTierResult{
 			Verdict:     m[2],
 			Passed:      passed,
@@ -4542,6 +4548,7 @@ func parseTierSweepSummaries(output string) map[string]tierSweepTierResult {
 			FailedNames: tierSweepFailedNames(m[6]),
 			Log:         m[7],
 			LogDir:      m[7],
+			Empty:       m[2] == tierSweepGreen && passed+failed+skipped == 0,
 		}
 	}
 	return out
