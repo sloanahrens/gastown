@@ -813,6 +813,65 @@ func TestKubectlLookupsAreExactPerCall(t *testing.T) {
 	}
 }
 
+// TestKubectlNamedKubeconfigOnEveryCall: a set kubeconfig is on every command the
+// target runs, before the context; with none, each command is unchanged.
+func TestKubectlNamedKubeconfigOnEveryCall(t *testing.T) {
+	t.Parallel()
+	const path = "/Users/user/.config/gt/deployer.kubeconfig"
+	tests := []struct {
+		kubeconfig string
+		want       []string
+	}{
+		{path, []string{"kubectl", "--kubeconfig", path, "--context", kubeContext}},
+		{"", []string{"kubectl", "--context", kubeContext}},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.want, " "), func(t *testing.T) {
+			t.Parallel()
+			f := healthyKube()
+			var note bytes.Buffer
+			k := testKubectl(f, &note)
+			k.Kubeconfig = tt.kubeconfig
+			if exit, err := k.Launch(kubeCall(t, kubeTown, false)); exit != 0 || err != nil {
+				t.Fatalf("Launch = %d, %v; want 0, nil", exit, err)
+			}
+			if _, err := k.Doctor(); err != nil {
+				t.Fatalf("Doctor returned an error: %v", err)
+			}
+			for _, argv := range append(f.captured, f.attached...) {
+				if len(argv) < len(tt.want) || !slices.Equal(argv[:len(tt.want)], tt.want) {
+					t.Fatalf("argv %q does not start with %q", argv, tt.want)
+				}
+			}
+		})
+	}
+}
+
+// TestKubectlDoctorNamesTheKubeconfig: the diagnosis names the kubeconfig the target's calls use, or the default one, so a wrapper still on it is visible.
+func TestKubectlDoctorNamesTheKubeconfig(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ kubeconfig, want string }{
+		{"/Users/user/.config/gt/deployer.kubeconfig", "using the kubeconfig /Users/user/.config/gt/deployer.kubeconfig"},
+		{"", "using the default kubeconfig"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.want, func(t *testing.T) {
+			t.Parallel()
+			f := healthyKube()
+			var note bytes.Buffer
+			k := testKubectl(f, &note)
+			k.Kubeconfig = tt.kubeconfig
+			diag, err := k.Doctor()
+			if err != nil {
+				t.Fatalf("Doctor returned an error: %v", err)
+			}
+			if !strings.Contains(diag.Reason, tt.want) {
+				t.Fatalf("reason %q lacks %q", diag.Reason, tt.want)
+			}
+		})
+	}
+}
+
 // TestKubectlDoctorRungFailures drives each rung to its failure and asserts the
 // diagnosis names it. Launch refuses the same call with exit 1 and no exec.
 func TestKubectlDoctorRungFailures(t *testing.T) {
@@ -999,6 +1058,8 @@ func TestKubectlRefusesAnUnwiredOrIncompleteTarget(t *testing.T) {
 		{name: "an empty deployment", change: func(k *Kubectl) { k.Deployment = "" }, want: "deployment"},
 		{name: "an empty container", change: func(k *Kubectl) { k.Container = "" }, want: "container"},
 		{name: "a context read as a flag", change: func(k *Kubectl) { k.Context = "--kubeconfig=/tmp/x" }, want: "context"},
+		{name: "a relative kubeconfig", change: func(k *Kubectl) { k.Kubeconfig = ".kube/config" }, want: "kubeconfig"},
+		{name: "a kubeconfig read as a flag", change: func(k *Kubectl) { k.Kubeconfig = "-x" }, want: "kubeconfig"},
 		{name: "no town", change: func(k *Kubectl) { k.Town = "" }, want: "town"},
 		{name: "no kubectl check", change: func(k *Kubectl) { k.LookPath = nil }, want: "kubectl check"},
 		{name: "no note writer", change: func(k *Kubectl) { k.Note = nil }, want: "note writer"},
