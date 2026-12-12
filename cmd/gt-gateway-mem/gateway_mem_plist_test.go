@@ -58,3 +58,43 @@ func TestGatewayMemPlistTemplate(t *testing.T) {
 		t.Errorf("the template still carries dolt-stats text")
 	}
 }
+
+// TestGatewayMemGuide: the guide the overseer installs the job from holds each
+// install line, the failure-line form, the log file, both row components and
+// the template it names, and that template is on disk (gt-gbf8u0).
+func TestGatewayMemGuide(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile("../../docs/guides/gateway-memory.md")
+	if err != nil {
+		t.Fatalf("read the guide: %v", err)
+	}
+	guide := string(data)
+	phrases := map[string]string{
+		"build line":    `go build -o ~/.local/bin/gt-gateway-mem ./cmd/gt-gateway-mem`,
+		"sed copy line": `sed "s|/Users/__USER__|$HOME|g" deploy/launchd/com.gastown.gateway-mem.plist`,
+		"plutil lint":   `plutil -lint`,
+		"bootstrap":     `launchctl bootstrap gui/$(id -u)`,
+		"failure line":  `gt-gateway-mem: <step>: <error>`,
+		"log file":      `gateway-mem.err`,
+		"gateway row":   `component == "gateway"`,
+		"gateway-peak":  `component == "gateway-peak"`,
+	}
+	for name, phrase := range phrases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if !strings.Contains(guide, phrase) {
+				t.Errorf("the guide does not hold the %s %q", name, phrase)
+			}
+		})
+	}
+	t.Run("template on disk", func(t *testing.T) {
+		t.Parallel()
+		const template = "deploy/launchd/com.gastown.gateway-mem.plist"
+		if !strings.Contains(guide, template) {
+			t.Errorf("the guide does not name the template %q", template)
+		}
+		if _, err := os.Stat("../../" + template); err != nil {
+			t.Errorf("the template %s the guide names: %v", template, err)
+		}
+	})
+}
