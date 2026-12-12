@@ -283,10 +283,13 @@ func parseConditionTime(raw json.RawMessage) (time.Time, bool) {
 	return time.Time{}, false
 }
 
-// Entry is one row of `sandbox list`: the sandbox's name and its phase
-// (Ready, Provisioning, ...).
+// Entry is one row of `sandbox list`: its name, phase and Since.
 type Entry struct {
 	Name, Phase string
+	// Since is when the gateway says the sandbox left Ready: the Ready
+	// condition's last transition time, or when the gateway created it. Zero
+	// when neither time reads (gt-0y59lg).
+	Since time.Time
 }
 
 // listPageSize is the rows one `sandbox list` call asks for. List follows the
@@ -339,19 +342,32 @@ func (c *CLI) List(ctx context.Context) ([]Entry, error) {
 	return nil, fmt.Errorf("openshell sandbox list: more than %d pages", listMaxPages)
 }
 
+// listCondition is one condition of a listed sandbox. A Ready condition that is
+// not True carries, in its last transition time, when the sandbox left Ready.
+type listCondition struct {
+	Type   string `json:"type"`
+	Status string `json:"status"`
+	// Both spellings are read, as Get reads them: the gateway prints the time
+	// camelCase, and the snake_case proto spelling is read too (gt-j18af).
+	LastTransitionTime      json.RawMessage `json:"lastTransitionTime"`
+	LastTransitionTimeProto json.RawMessage `json:"last_transition_time"`
+}
+
 // listPage is one `sandbox list -o json` reply. NextPageToken is empty on the
 // last page. Sandboxes is a pointer, so a reply with no sandboxes field is
 // refused rather than read as an empty page.
 type listPage struct {
 	NextPageToken string `json:"next_page_token"`
 	Sandboxes     *[]struct {
-		Name  string `json:"name"`
-		Phase string `json:"phase"`
+		Name       string          `json:"name"`
+		Phase      string          `json:"phase"`
+		CreatedAt  string          `json:"created_at"`
+		Conditions []listCondition `json:"conditions"`
 	} `json:"sandboxes"`
 }
 
-// parseListPage reads one page of `sandbox list -o json`: the name and phase of
-// each sandbox, and the token that asks for the next page.
+// parseListPage reads one page of `sandbox list -o json`: the name, phase and
+// since of each sandbox, and the token that asks for the next page.
 func parseListPage(stdout []byte) ([]Entry, string, error) {
 	var page listPage
 	if err := json.Unmarshal(stdout, &page); err != nil {
@@ -365,7 +381,21 @@ func parseListPage(stdout []byte) ([]Entry, string, error) {
 		if s.Name == "" || s.Phase == "" {
 			return nil, "", fmt.Errorf("sandbox %q has no name or phase", s.Name)
 		}
-		entries = append(entries, Entry{Name: s.Name, Phase: s.Phase})
+		// created_at is the gateway's UTC wall clock without a zone.
+		since := time.Time{}
+		if t, err := time.ParseInLocation("2006-01-02 15:04:05", s.CreatedAt, time.UTC); err == nil {
+			since = t
+		}
+		for _, cond := range s.Conditions {
+			if cond.Type != "Ready" || strings.EqualFold(cond.Status, "True") {
+				continue
+			}
+			if t := conditionTime(cond.LastTransitionTime, cond.LastTransitionTimeProto); !t.IsZero() {
+				since = t
+				break
+			}
+		}
+		entries = append(entries, Entry{Name: s.Name, Phase: s.Phase, Since: since})
 	}
 	return entries, page.NextPageToken, nil
 }
