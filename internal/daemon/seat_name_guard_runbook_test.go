@@ -30,7 +30,7 @@ func TestRescueRunbookPendingDeleteBranch(t *testing.T) {
 		{"heading kept", heading, true},
 		{"PV read from the PVC", "PV=$($KC -n openshell get pvc openshell-data-openshell-0 -o jsonpath='{.spec.volumeName}')", true},
 		{"empty PV stops", `${PV:?the gateway PVC names no volume`, true},
-		{"D built from PV", "D=/var/local-path-provisioner/${PV}_openshell_openshell-data-openshell-0", true},
+		{"D built from PV", "D=/var/local-path-provisioner/${PV:?the gateway PVC names no volume: STOP}_openshell_openshell-data-openshell-0", true},
 		{"old literal path absent", "/var/local-path-provisioner/pvc-49defbc2-a3f2-415c-8042-55697f1c40d7_openshell", false},
 		{"old step 1 STOP absent", "or a CR, PVC or pod for `gt-dag`, is a STOP.", false},
 		{"branch heading", "### When the Sandbox CR still exists", true},
