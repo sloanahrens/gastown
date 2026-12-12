@@ -273,13 +273,20 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 	if !in.State.IsReuseEligible() {
 		verdict := WorkstateVerdictNeedsRecovery
 		needsRecovery := true
+		reason := "not-idle"
 		if in.State == StateWorking {
 			verdict = WorkstateVerdictWorking
 			needsRecovery = false
+		} else if in.State == StateSpawning {
+			// A dispatched seat inside its spawn grace is starting, not stuck:
+			// its session is simply not up yet, so it needs nobody (gt-ejaxkp).
+			verdict = WorkstateVerdictWorking
+			needsRecovery = false
+			reason = "spawning"
 		}
 		d := WorkstateDisposition{
 			Verdict:              verdict,
-			Reason:               "not-idle",
+			Reason:               reason,
 			NeedsRecovery:        needsRecovery,
 			CountsTowardCapacity: true,
 			// Name the state (gt-3r1h). Refusing on in.State while leaving
@@ -302,8 +309,9 @@ func decideWorkstate(in WorkstateInput) WorkstateDisposition {
 		// declines exactly those two facts, so a seat carrying them lands here
 		// and has to say why (gt-eqiid).
 		//
-		// A WORKING seat is skipped entirely — a live session's dirty tree is
-		// expected, and a failure flag can only be stale before gt done runs.
+		// A WORKING or spawning seat is skipped entirely — a live session's
+		// dirty tree is expected, and a failure flag can only be stale before
+		// gt done runs.
 		if verdict != WorkstateVerdictWorking {
 			if in.PushFailed {
 				d.Blockers = append(d.Blockers, "push_failed=true")

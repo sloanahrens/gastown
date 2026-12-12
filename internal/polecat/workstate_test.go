@@ -1,6 +1,9 @@
 package polecat
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestDecideWorkstateCanonicalFields(t *testing.T) {
 	t.Parallel()
@@ -206,6 +209,36 @@ func TestDecideWorkstateCanonicalFields(t *testing.T) {
 						t.Fatalf("DecideWorkstate() blockers = %v, want %v", got.Blockers, tt.want.Blockers)
 					}
 				}
+			}
+		})
+	}
+}
+
+// A seat inside its spawn grace has been dispatched but its session is not up
+// yet: it is starting, not stuck, so its verdict is WORKING and it needs
+// nobody (gt-ejaxkp).
+func TestDecideWorkstateSpawningIsWorking(t *testing.T) {
+	t.Parallel()
+	spawning := WorkstateInput{State: StateSpawning, CleanupStatus: CleanupClean}
+	stalled := spawning
+	stalled.State = StateStalled
+	tests := []struct {
+		name string
+		in   WorkstateInput
+		want WorkstateDisposition
+	}{
+		{"spawning", spawning, WorkstateDisposition{Verdict: WorkstateVerdictWorking, Reason: "spawning", CountsTowardCapacity: true, Blockers: []string{"lifecycle_state=spawning"}}},
+		{"stalled", stalled, WorkstateDisposition{Verdict: WorkstateVerdictNeedsRecovery, Reason: "not-idle", NeedsRecovery: true, CountsTowardCapacity: true, Blockers: []string{"lifecycle_state=stalled"}}},
+		// The zero input's disposition before this change: no state is
+		// reuse-eligible and none is working, so it stays a refusal.
+		{"zero state", WorkstateInput{}, WorkstateDisposition{Verdict: WorkstateVerdictNeedsRecovery, Reason: "not-idle", NeedsRecovery: true, CountsTowardCapacity: true, Blockers: []string{"lifecycle_state="}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := DecideWorkstate(tt.in)
+			if got.Verdict != tt.want.Verdict || got.Reason != tt.want.Reason || got.NeedsRecovery != tt.want.NeedsRecovery || got.CountsTowardCapacity != tt.want.CountsTowardCapacity || !slices.Equal(got.Blockers, tt.want.Blockers) {
+				t.Fatalf("DecideWorkstate(%+v) = %+v, want %+v", tt.in, got, tt.want)
 			}
 		})
 	}
