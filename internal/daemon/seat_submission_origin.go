@@ -19,7 +19,7 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 		return tip
 	}
 	g := h.d.gitAt(constants.RigBareRepoPath(filepath.Join(h.town(), rig)))
-	if err := fetchSeatSubmission(g, r.Submission); err != nil {
+	if err := h.seatFetch(rig, g, r.Submission); err != nil {
 		tip.Err = err
 		return tip
 	}
@@ -29,6 +29,11 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 		return git.DetectRevertedMergesFrom(g, target, head, head)
 	}, issue, g, target)
 	return tip
+}
+
+// seatFetch fetches the submission's refs under the rig's lander lock (gt-a6l4dc).
+func (h *patrolScanHost) seatFetch(rig string, g daemonGit, s *outbox.Submission) error {
+	return h.d.underRigGitLock(rig, func() error { return fetchSeatSubmission(g, s) })
 }
 
 // underRigGitLock runs fn under the rig's lander lock (gt-h6epz6), or directly when the rig's
