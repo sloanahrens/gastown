@@ -21,11 +21,20 @@ func init() {
 
 // runSeatCheckReportForRig lists the current rig's closed beads from the rig's beads store and writes the report.
 func runSeatCheckReportForRig(since, switchAt time.Time, out io.Writer) error {
-	townRoot, err := workspace.FindFromCwdOrError()
+	return seatCheckReportIn(workspace.FindFromCwdOrError, func(townRoot string) (string, error) {
+		rigName, _, err := findCurrentRig(townRoot)
+		return rigName, err
+	}, since, switchAt, out)
+}
+
+// seatCheckReportIn finds the town root and the rig through the two lookups,
+// lists that rig's closed beads from its beads store and writes the report.
+func seatCheckReportIn(findTown func() (string, error), findRig func(townRoot string) (string, error), since, switchAt time.Time, out io.Writer) error {
+	townRoot, err := findTown()
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	rigName, _, err := findCurrentRig(townRoot)
+	rigName, err := findRig(townRoot)
 	if err != nil {
 		return fmt.Errorf("finding the current rig: %w", err)
 	}
