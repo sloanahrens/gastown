@@ -19,7 +19,7 @@ func init() {
 	rootCmd.AddCommand(seatCheckCmd)
 }
 
-// runSeatCheckReportForRig lists the current rig's closed beads through a read-only store and writes the report.
+// runSeatCheckReportForRig lists the current rig's closed beads from the rig's beads store and writes the report.
 func runSeatCheckReportForRig(since, switchAt time.Time, out io.Writer) error {
 	townRoot, err := workspace.FindFromCwdOrError()
 	if err != nil {
