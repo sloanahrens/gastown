@@ -14,8 +14,7 @@ type seatCheckBead struct {
 	Closed    time.Time
 }
 
-// runSeatCheckReport writes the trial table built from the listed beads, then
-// the count of beads skipped for having no READY TO LAND block.
+// runSeatCheckReport writes the trial table for the listed beads, then the number skipped for having no READY TO LAND block.
 func runSeatCheckReport(list func(since time.Time) ([]seatCheckBead, error), since, switchAt time.Time, out io.Writer) error {
 	beads, err := list(since)
 	if err != nil {
@@ -31,8 +30,7 @@ func runSeatCheckReport(list func(since time.Time) ([]seatCheckBead, error), sin
 		}
 		facts = append(facts, f)
 	}
-	report := seatcheck.Render(seatcheck.Build(facts, switchAt)) + fmt.Sprintf("skipped %d\n", skipped)
-	if _, err := io.WriteString(out, report); err != nil {
+	if _, err := io.WriteString(out, seatcheck.Render(seatcheck.Build(facts, switchAt))+fmt.Sprintf("skipped %d\n", skipped)); err != nil {
 		return fmt.Errorf("write seat check report: %w", err)
 	}
 	return nil

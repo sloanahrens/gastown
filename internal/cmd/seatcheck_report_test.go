@@ -19,26 +19,24 @@ func TestRunSeatCheckReport(t *testing.T) {
 	plain := seatCheckBead{ID: "gt-b", Notes: ready(at(10, 5), ""), Closed: at(11, 30)}
 	late := seatCheckBead{ID: "gt-c", Notes: ready(at(10, 10), ""), Closed: at(12, 30)}
 	unready := seatCheckBead{ID: "gt-d", Notes: "a comment with no marker\n", Closed: at(11, 45)}
-	gatedRow := "before checked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 wall-mean=3.0m wall-p90=3.0m median-to-land=60.0m\n"
+	const checked = "before checked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 wall-mean=3.0m wall-p90=3.0m median-to-land=60.0m\n"
 	tests := []struct {
 		name  string
 		beads []seatCheckBead
-		err   error
 		want  string
+		err   error
 	}{
-		{"three landed beads print the table and skipped 0", []seatCheckBead{gated, plain, late}, nil,
-			"before unchecked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 median-to-land=85.0m\n" +
-				gatedRow +
-				"after unchecked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 median-to-land=140.0m\n" + "skipped 0\n"},
-		{"a bead with no ready block is skipped and counted", []seatCheckBead{gated, unready}, nil, gatedRow + "skipped 1\n"},
-		{"a listing error is returned and nothing is printed", nil, errors.New("bd unreachable"), ""},
+		{"three landed beads print the table and skipped 0", []seatCheckBead{gated, plain, late},
+			"before unchecked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 median-to-land=85.0m\n" + checked +
+				"after unchecked beads=1 submissions=1 review=0 gate-visible=0 gate-other=0 n<5 median-to-land=140.0m\nskipped 0\n", nil},
+		{"a bead with no ready block is skipped and counted", []seatCheckBead{gated, unready}, checked + "skipped 1\n", nil},
+		{"a listing error is returned and nothing is printed", nil, "", errors.New("bd unreachable")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			list := func(time.Time) ([]seatCheckBead, error) { return tt.beads, tt.err }
 			var out strings.Builder
-			err := runSeatCheckReport(list, at(9, 0), at(12, 0), &out)
+			err := runSeatCheckReport(func(time.Time) ([]seatCheckBead, error) { return tt.beads, tt.err }, at(9, 0), at(12, 0), &out)
 			if !errors.Is(err, tt.err) {
 				t.Fatalf("err = %v; want %v", err, tt.err)
 			}
@@ -49,8 +47,7 @@ func TestRunSeatCheckReport(t *testing.T) {
 	}
 	t.Run("a failed write is returned", func(t *testing.T) {
 		t.Parallel()
-		list := func(time.Time) ([]seatCheckBead, error) { return []seatCheckBead{gated}, nil }
-		err := runSeatCheckReport(list, at(9, 0), at(12, 0), failingWriter{})
+		err := runSeatCheckReport(func(time.Time) ([]seatCheckBead, error) { return []seatCheckBead{gated}, nil }, at(9, 0), at(12, 0), failingWriter{})
 		if err == nil || !strings.Contains(err.Error(), "broken pipe") {
 			t.Fatalf("err = %v; want the write error", err)
 		}
