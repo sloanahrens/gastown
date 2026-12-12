@@ -44,3 +44,21 @@ func GatewayCgroupArgv(node, id string) []string {
 	const script = `d=$(find /sys/fs/cgroup -type d -name "cri-containerd-$1.scope" | head -n 1); [ -n "$d" ] || exit 3; for f in memory.current memory.peak memory.max; do echo "@@ $f @@"; cat "$d/$f"; done; echo "@@ end @@"`
 	return []string{"docker", "--context", "colima-gt-sbx", "exec", node, "sh", "-c", script, "sh", id}
 }
+
+// ReadGatewayCgroup finds the gateway container with ResolveGatewayContainer,
+// reads its cgroup files with GatewayCgroupArgv, and returns the output. A
+// failed resolve is returned as it is; a failed call or no output is an error.
+func ReadGatewayCgroup(ctx context.Context, run GatewayExec) (string, error) {
+	node, id, err := ResolveGatewayContainer(ctx, run)
+	if err != nil {
+		return "", err
+	}
+	out, err := run(ctx, GatewayCgroupArgv(node, id))
+	if err != nil {
+		return "", fmt.Errorf("read the gateway cgroup: %w", err)
+	}
+	if len(out) == 0 {
+		return "", fmt.Errorf("read the gateway cgroup: the call returned no output")
+	}
+	return string(out), nil
+}
