@@ -4,6 +4,9 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/workspaceid"
 )
 
 func TestParseGatewayCgroup(t *testing.T) {
@@ -36,4 +39,49 @@ func TestParseGatewayCgroup(t *testing.T) {
 			}
 		})
 	}
+}
+
+// gatewayRowWant is the row GatewayRows must build for one component, spelled
+// out so the test pins the schema rather than the function's construction.
+func gatewayRowWant(component, ts string, mem int64, limit *int64) Row {
+	cluster := "gt-sbx"
+	return Row{V: SchemaVersion, TS: ts, IntervalS: 60, Source: "sandbox", Class: "sandbox", Component: component,
+		Name: "openshell-0", Cluster: &cluster, Workspace: workspaceid.CustomerZero, MemBytes: mem, MemLimitBytes: limit}
+}
+
+func TestGatewayRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, time.December, 12, 5, 56, 7, 0, time.FixedZone("UTC+5", 5*60*60))
+	const ts = "2026-12-12T00:56:07Z"
+	t.Run("with a limit", func(t *testing.T) {
+		t.Parallel()
+		limit := int64(1073741824)
+		reading := GatewayReading{CurrentBytes: 536870912, PeakBytes: 2147483648, LimitBytes: &limit}
+		want := []Row{gatewayRowWant("gateway", ts, 536870912, &limit), gatewayRowWant("gateway-peak", ts, 2147483648, &limit)}
+		if got := GatewayRows(reading, now); !reflect.DeepEqual(got, want) {
+			t.Fatalf("GatewayRows(current %d, limit %d) = %+v; want %+v", reading.CurrentBytes, limit, got, want)
+		}
+	})
+	t.Run("nil limit", func(t *testing.T) {
+		t.Parallel()
+		reading := GatewayReading{CurrentBytes: 536870912, PeakBytes: 2147483648}
+		want := []Row{gatewayRowWant("gateway", ts, 536870912, nil), gatewayRowWant("gateway-peak", ts, 2147483648, nil)}
+		if got := GatewayRows(reading, now); !reflect.DeepEqual(got, want) {
+			t.Fatalf("GatewayRows(nil limit) = %+v; want %+v", got, want)
+		}
+	})
+	t.Run("no shared pointer", func(t *testing.T) {
+		t.Parallel()
+		own := int64(1073741824)
+		reading := GatewayReading{CurrentBytes: 536870912, PeakBytes: 2147483648, LimitBytes: &own}
+		first, second := GatewayRows(reading, now), GatewayRows(reading, now)
+		limits := []*int64{reading.LimitBytes, first[0].MemLimitBytes, first[1].MemLimitBytes, second[0].MemLimitBytes, second[1].MemLimitBytes}
+		for i := range limits {
+			for j := i + 1; j < len(limits); j++ {
+				if limits[i] == limits[j] {
+					t.Fatalf("limit pointers %d and %d are the same; each row needs its own copy", i, j)
+				}
+			}
+		}
+	})
 }
