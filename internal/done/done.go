@@ -1807,6 +1807,12 @@ const localGateNoteMaxPackages = 5
 // localGatePreVerifiedNote is the Gate line for a run that skipped the gate.
 const localGatePreVerifiedNote = "skipped (--pre-verified)"
 
+// LocalGateNote renders the READY TO LAND note's Gate text for a seat that ran
+// the gate itself (gt-ou4swg).
+func LocalGateNote(res land.GateResult, slotWait time.Duration) string {
+	return localGateNote(res, slotWait)
+}
+
 // localGateNote renders the READY TO LAND note's Gate text: the verdict, the
 // gate's name, its wall (the sum of the steps' Elapsed), the slot wait, then
 // the slowest timed packages. The verdict comes first so gateField's 300-byte
