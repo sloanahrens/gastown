@@ -35,6 +35,27 @@ func TestSandboxProfilePresubmitCommand(t *testing.T) {
 	}
 }
 
+// A local tier's seat_presubmit_command folds over the repo tier's, as the other
+// commands do (gt-tgcc40, overseer ruling 12-12).
+func TestMergeSettingsCommandFoldsSeatPresubmitCommand(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		repo, local *MergeQueueConfig
+		want        string
+	}{
+		{name: "a local value over a repo tier without it", repo: &MergeQueueConfig{}, local: &MergeQueueConfig{SeatPresubmitCommand: "make presubmit"}, want: "make presubmit"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := MergeSettingsCommand(tc.repo, tc.local).SeatPresubmitCommand; got != tc.want {
+				t.Fatalf("SeatPresubmitCommand = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // seat_presubmit_command decodes into MergeQueueConfig, and an empty object
 // leaves it empty (gt-tgcc40).
 func TestMergeQueueSeatPresubmitCommandDecodes(t *testing.T) {
