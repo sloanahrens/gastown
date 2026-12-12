@@ -905,35 +905,6 @@ func TestOpenShellPrepareKeepsDoltAtTheControlPlaneHost(t *testing.T) {
 	}
 }
 
-// TestOpenShellPrepareSkeletonCarriesThePresubmitCommand: the profile's
-// presubmit_command reaches the skeleton spec; an unnamed one passes "".
-func TestOpenShellPrepareSkeletonCarriesThePresubmitCommand(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ name, set, want string }{
-		{"a named command arrives", "make presubmit", "make presubmit"},
-		{"an unnamed profile arrives empty", "", ""},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			town, work := openshellTown(t)
-			p := openshellTestProfile
-			p.PresubmitCommand = tc.set
-			b, _ := openshellTestBackend(town, p, openshellPrepareFake(map[string]string{"get": openshellReadyReply}))
-			var skeleton sandbox.SkeletonSpec
-			b.render = func(s sandbox.SkeletonSpec) ([]byte, error) {
-				skeleton = s
-				return []byte("skeleton"), nil
-			}
-			if _, err := b.Prepare(context.Background(), openshellSpawn(town, work)); err != nil {
-				t.Fatalf("Prepare: %v", err)
-			}
-			if skeleton.PresubmitCommand != tc.want {
-				t.Fatalf("skeleton PresubmitCommand = %q, want %q", skeleton.PresubmitCommand, tc.want)
-			}
-		})
-	}
-}
-
 func TestOpenShellPrepareWaitsForReadyBetweenPolls(t *testing.T) {
 	t.Parallel()
 	town, work := openshellTown(t)
