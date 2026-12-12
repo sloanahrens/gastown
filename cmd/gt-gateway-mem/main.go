@@ -41,7 +41,8 @@ func main() {
 // "timed out after <timeout>" when it ends, whether or not read has returned, so
 // a read that ignores its context cannot hold the one-shot command; the read is
 // left running until the process exits. A canceled parent reports the parent's
-// error instead (gt-e36e5q).
+// error instead. A read that finishes just as the bound passes may be reported
+// as a timeout (gt-e36e5q).
 func boundedRead(timeout time.Duration, read func(ctx context.Context) (string, error)) func(ctx context.Context) (string, error) {
 	return func(parent context.Context) (string, error) {
 		ctx, cancel := context.WithTimeout(parent, timeout)

@@ -82,6 +82,10 @@ func TestRunAppendsTheGatewayRows(t *testing.T) {
 // one that outlasts the bound reports "timed out after" that bound and saw its
 // context end; one that ignores its context still returns at the bound; a
 // canceled parent reports the parent's error, not a timeout (gt-e36e5q).
+// testWaitBound ends every wait in TestBoundedRead, so a regressed boundedRead
+// fails the row instead of hanging until the go test timeout.
+const testWaitBound = 5 * time.Second
+
 func TestBoundedRead(t *testing.T) {
 	t.Parallel()
 	t.Run("answers in time", func(t *testing.T) {
@@ -95,12 +99,14 @@ func TestBoundedRead(t *testing.T) {
 	t.Run("outlasts the bound", func(t *testing.T) {
 		t.Parallel()
 		const timeout = 10 * time.Millisecond
+		wait, cancelWait := context.WithTimeout(t.Context(), testWaitBound)
+		defer cancelWait()
 		seen := make(chan error, 1)
 		got, err := boundedRead(timeout, func(ctx context.Context) (string, error) {
 			select {
 			case <-ctx.Done():
 				seen <- ctx.Err()
-			case <-t.Context().Done():
+			case <-wait.Done():
 			}
 			return "late", nil
 		})(t.Context())
@@ -112,23 +118,31 @@ func TestBoundedRead(t *testing.T) {
 			if ctxErr != context.DeadlineExceeded {
 				t.Fatalf("read's context err = %v, want context.DeadlineExceeded", ctxErr)
 			}
-		case <-t.Context().Done():
-			t.Fatal("the read did not see its context end at the bound")
+		case <-wait.Done():
+			t.Fatalf("the read did not see its context end within %s", testWaitBound)
 		}
 	})
 	t.Run("ignores its context", func(t *testing.T) {
 		t.Parallel()
 		const timeout = 10 * time.Millisecond
+		wait, cancelWait := context.WithTimeout(t.Context(), testWaitBound)
+		defer cancelWait()
 		release := make(chan struct{})
 		defer close(release)
+		// The read ignores its own context; it returns on release or, if
+		// boundedRead waited for it, when the test's wait bound ends, so a
+		// regression fails with a nil error instead of hanging.
 		got, err := boundedRead(timeout, func(context.Context) (string, error) {
 			select {
 			case <-release:
 				return "late", nil
-			case <-t.Context().Done():
+			case <-wait.Done():
 				return "", nil
 			}
 		})(t.Context())
+		if wait.Err() != nil {
+			t.Fatalf("boundedRead returned only after the %s wait bound, so it waited for a read that ignores its context", testWaitBound)
+		}
 		if got != "" || err == nil || err.Error() != "timed out after "+timeout.String() {
 			t.Fatalf("boundedRead(...)() = %q, %v; want empty text and timed out after %s", got, err, timeout)
 		}
