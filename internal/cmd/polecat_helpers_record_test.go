@@ -34,10 +34,8 @@ func TestPolecatSafetyRecordSame(t *testing.T) {
 
 // polecatSafetyRun runs the pre-nuke safety check on seat ember holding the open
 // bead gt-work. A non-empty state writes the seat's intent record; a set
-// seatFields answers its fields from the injected read instead; an opts row
-// answers the polecat lookup and its clone's git state.
-func polecatSafetyRun(t *testing.T, state string, seatFields func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error), opts ...safetyRunSeat) *SafetyCheckResult {
-	t.Helper()
+// seatFields answers its fields from the injected read instead.
+func polecatSafetyRun(t *testing.T, state string, seatFields func(string, string, string, *beads.AgentFields) (*beads.AgentFields, error)) *SafetyCheckResult {
 	town := t.TempDir()
 	r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
 	bd := mrlessBeads{beadsfake.New()}
@@ -47,20 +45,7 @@ func polecatSafetyRun(t *testing.T, state string, seatFields func(string, string
 	}
 	get := func(string) (*polecat.Polecat, error) { return nil, nil }
 	env := sandboxSeatEnv{probe: func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false }, seatFields: seatFields}
-	if len(opts) > 0 {
-		if opts[0].get != nil {
-			get = opts[0].get
-		}
-		env.gitState = opts[0].gitState
-	}
 	return checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
-}
-
-// safetyRunSeat models a seat that exists on disk for polecatSafetyRun: get
-// answers the polecat lookup and gitState the state its clone reports.
-type safetyRunSeat struct {
-	get      func(string) (*polecat.Polecat, error)
-	gitState func(worktreePath string) (*GitState, error)
 }
 
 // TestPolecatSafetyRecordUnreadable: an unreadable intent record blocks the seat
@@ -85,24 +70,35 @@ func TestPolecatSafetyNoRecordNoPolecatRefuses(t *testing.T) {
 	const want = "no such seat: no seat record and no polecat directory, so no check read anything"
 	tests := []struct {
 		name   string
-		opts   safetyRunSeat
+		run    func(t *testing.T) *SafetyCheckResult
 		reason string // the single reason wanted; "" wants no refusal
 	}{
-		{name: "no seat record and no polecat", reason: want},
+		{
+			name:   "no seat record and no polecat",
+			run:    func(t *testing.T) *SafetyCheckResult { return polecatSafetyRun(t, "", nil) },
+			reason: want,
+		},
 		{
 			name: "polecat directory exists, record absent",
-			opts: safetyRunSeat{
-				get: func(string) (*polecat.Polecat, error) {
+			run: func(t *testing.T) *SafetyCheckResult {
+				town := t.TempDir()
+				r := &rig.Rig{Name: "gastown", Path: filepath.Join(town, "gastown")}
+				bd := mrlessBeads{beadsfake.New()}
+				get := func(string) (*polecat.Polecat, error) {
 					return &polecat.Polecat{Name: "ember", ClonePath: t.TempDir()}, nil
-				},
-				gitState: func(string) (*GitState, error) { return &GitState{Clean: true}, nil },
+				}
+				env := sandboxSeatEnv{
+					probe:    func(string, string) (polecat.LiveGitState, bool) { return polecat.LiveGitState{}, false },
+					gitState: func(string) (*GitState, error) { return &GitState{Clean: true}, nil },
+				}
+				return checkPolecatSafetyWith("gastown", "ember", r, get, bd, env)
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			result := polecatSafetyRun(t, "", nil, tt.opts)
+			result := tt.run(t)
 			if tt.reason == "" {
 				if result.Blocked || len(result.Reasons) != 0 {
 					t.Fatalf("blocked = %v reasons = %q, want no refusal", result.Blocked, result.Reasons)
