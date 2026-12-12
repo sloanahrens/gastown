@@ -61,3 +61,26 @@ func TestResolveGatewayContainer(t *testing.T) {
 		})
 	}
 }
+
+// TestGatewayCgroupArgv checks the argv that reads the gateway container's
+// cgroup files on its node: the docker exec prefix, the node, sh -c with the
+// one script, and the container id as the last element.
+func TestGatewayCgroupArgv(t *testing.T) {
+	t.Parallel()
+	const script = `d=$(find /sys/fs/cgroup -type d -name "cri-containerd-$1.scope" | head -n 1); [ -n "$d" ] || exit 3; for f in memory.current memory.peak memory.max; do echo "@@ $f @@"; cat "$d/$f"; done; echo "@@ end @@"`
+	tests := []struct {
+		name, node, id string
+	}{
+		{name: "the argv", node: "gt-node-1", id: strings.Repeat("0f", 32)},
+		{name: "another node and id", node: "gt-node-2", id: strings.Repeat("a1", 32)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			want := []string{"docker", "--context", "colima-gt-sbx", "exec", tc.node, "sh", "-c", script, "sh", tc.id}
+			if got := GatewayCgroupArgv(tc.node, tc.id); !slices.Equal(got, want) {
+				t.Fatalf("argv = %q, want %q", got, want)
+			}
+		})
+	}
+}

@@ -35,3 +35,12 @@ func ResolveGatewayContainer(ctx context.Context, run GatewayExec) (node, id str
 	}
 	return m[1], m[2], nil
 }
+
+// GatewayCgroupArgv returns the argv that reads the gateway container's cgroup
+// files on node: memory.current, memory.peak and memory.max, each after a
+// "@@ name @@" line, then "@@ end @@". The script exits 3 when no scope matches
+// the id. It does not check node or id: ResolveGatewayContainer already did.
+func GatewayCgroupArgv(node, id string) []string {
+	const script = `d=$(find /sys/fs/cgroup -type d -name "cri-containerd-$1.scope" | head -n 1); [ -n "$d" ] || exit 3; for f in memory.current memory.peak memory.max; do echo "@@ $f @@"; cat "$d/$f"; done; echo "@@ end @@"`
+	return []string{"docker", "--context", "colima-gt-sbx", "exec", node, "sh", "-c", script, "sh", id}
+}
