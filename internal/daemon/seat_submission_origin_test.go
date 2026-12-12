@@ -76,3 +76,32 @@ func TestSeatSubmissionOrigin(t *testing.T) {
 		})
 	}
 }
+
+// TestUnderRigGitLock (gt-h6epz6): a rig with a lock stored runs fn inside it, a rig with none runs fn directly, and fn's error comes back unchanged.
+func TestUnderRigGitLock(t *testing.T) {
+	t.Parallel()
+	fnErr := errors.New("fetch refused")
+	cases := []struct {
+		name   string
+		stored bool
+		want   int
+	}{{"locked rig", true, 1}, {"unlocked rig", false, 0}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, inside := &Daemon{}, 0
+			if tc.stored {
+				d.rigGitLocks.Store("gastown", func(fn func() error) error {
+					inside++
+					defer func() { inside-- }()
+					return fn()
+				})
+			}
+			seen := -1
+			err := d.underRigGitLock("gastown", func() error { seen = inside; return fnErr })
+			if seen != tc.want || err != fnErr {
+				t.Errorf("fn saw %d inside the lock and returned %v, want %d and %v", seen, err, tc.want, fnErr)
+			}
+		})
+	}
+}

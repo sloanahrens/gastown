@@ -111,6 +111,11 @@ type Daemon struct {
 	// verdict and tier-sweep call that builds its promoter (gt-mxa3op).
 	promoteViaLog logLatch
 
+	// rigGitLocks maps a rig name to that rig's lander lock (lander.WithGitLock), so a daemon
+	// write to the rig's shared bare repository runs beside the landing worker's git calls, not
+	// through them (gt-h6epz6). A zero sync.Map is ready to use.
+	rigGitLocks sync.Map
+
 	// redHoldUnread holds the rigs whose sweep record the last red hold step
 	// could not read, so an outage logs once, not every heartbeat (gt-583rx6).
 	redHoldUnread map[string]bool

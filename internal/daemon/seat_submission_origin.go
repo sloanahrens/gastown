@@ -30,3 +30,14 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 	}, issue, g, target)
 	return tip
 }
+
+// underRigGitLock runs fn under the rig's lander lock (gt-h6epz6), or directly when the rig's
+// landing worker has stored none. It takes no other lock and never stores or deletes one. The
+// lock is not reentrant: a caller already inside WithGitLock must not call this, or it deadlocks.
+func (d *Daemon) underRigGitLock(rig string, fn func() error) error {
+	lock, ok := d.rigGitLocks.Load(rig)
+	if !ok {
+		return fn()
+	}
+	return lock.(func(func() error) error)(fn)
+}
