@@ -27,7 +27,7 @@ type sandboxRequestPass struct {
 // answer logs one line naming the seat and lowers nothing; a failed lower is
 // logged and retried next pass; a refused lower is logged once, and again only
 // after a pass that did not refuse the seat; a success is logged once; a record
-// no longer listed is forgotten.
+// no longer listed is forgotten; a gone sandbox is skipped with no line.
 func (p *sandboxRequestPass) run() {
 	recs, err := p.records()
 	if err != nil {
@@ -46,7 +46,9 @@ func (p *sandboxRequestPass) run() {
 			why = "cannot ask whether its session is live: " + err.Error()
 		} else if live {
 			why = "its session is live"
-		} else if ended, err := p.marker(rec.Gateway, rec.Session); err != nil {
+		} else if ended, err := p.marker(rec.Gateway, rec.Session); session.SandboxNotFound(err) {
+			continue
+		} else if err != nil {
 			why = "cannot read its ended marker: " + err.Error()
 		} else if !ended {
 			why = "its ended marker is not set"
