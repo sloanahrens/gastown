@@ -390,7 +390,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot build the static objects' targets to compare: %w", err)
 	}
 	targets = append(targets, staticObjects...)
-	// A resource two or more targets carry prints with its namespace (gt-4005zg).
+	// A namespaced resource two or more targets carry prints with its namespace; a cluster-scoped one has none to add (gt-4005zg).
 	counts := make(map[string]int, len(targets))
 	for _, target := range targets {
 		counts[target.resource]++
@@ -414,7 +414,7 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 			unexplained, explained = filterExplained(lines, target.exceptionObject(), exceptions)
 		}
 		name := target.resource
-		if counts[name] > 1 {
+		if counts[name] > 1 && target.namespace != "" {
 			name += " (" + target.namespace + ")"
 		}
 		for _, line := range unexplained {
