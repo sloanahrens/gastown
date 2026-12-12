@@ -58,6 +58,9 @@ type gitHygieneResult struct {
 	gc                           bool
 }
 
+// rigRepo pairs a rig's name with its repository, so the settle fetch takes that rig's lock.
+type rigRepo struct{ rig, repo string }
+
 func gitHygieneInterval(config *DaemonPatrolConfig) time.Duration {
 	if config != nil && config.Patrols != nil && config.Patrols.GitHygiene != nil {
 		if d, err := time.ParseDuration(config.Patrols.GitHygiene.Interval); err == nil && d > 0 {
@@ -118,7 +121,7 @@ func (d *Daemon) runGitHygiene() {
 		d.recordPatrolRun(&d.gitHygieneRun, "git_hygiene", d.clk().Now())
 	}()
 
-	var repos []string
+	var repos []rigRepo
 	skipped := 0
 	for _, name := range d.getKnownRigs() {
 		r := &rig.Rig{Name: name, Path: filepath.Join(d.config.TownRoot, name)}
@@ -131,7 +134,7 @@ func (d *Daemon) runGitHygiene() {
 			d.logger.Printf("git_hygiene: rig %s: skipped, no %s/%s and no working clone (a legacy mayor/rig-only rig is not cleaned)", name, name, constants.DirRepoGit)
 			continue
 		}
-		repos = append(repos, p)
+		repos = append(repos, rigRepo{rig: name, repo: p})
 	}
 	// No repository to clean is the failure the script guarded against
 	// (gt-chqi): a run over nothing must not read as a clean run.
@@ -141,13 +144,13 @@ func (d *Daemon) runGitHygiene() {
 	}
 
 	var total gitHygieneResult
-	for _, repo := range repos {
-		res := d.cleanRigRepo(repo)
+	for _, rr := range repos {
+		res := d.cleanRigRepo(rr.rig, rr.repo)
 		total.merged += res.merged
 		total.orphan += res.orphan
 		total.remote += res.remote
 		total.crew += res.crew
-		d.logger.Printf("git_hygiene: %s: %d merged, %d orphan, %d remote, %d crew, gc=%t", repo, res.merged, res.orphan, res.remote, res.crew, res.gc)
+		d.logger.Printf("git_hygiene: %s: %d merged, %d orphan, %d remote, %d crew, gc=%t", rr.repo, res.merged, res.orphan, res.remote, res.crew, res.gc)
 	}
 	summary := fmt.Sprintf("%d repo(s): %d merged, %d orphan, %d remote branch(es) deleted, %d crew branch(es) deleted, %d rig(s) skipped", len(repos), total.merged, total.orphan, total.remote, total.crew, skipped)
 	if total.merged+total.orphan+total.remote+total.crew == 0 {
@@ -165,7 +168,7 @@ func (d *Daemon) runGitHygiene() {
 // before gt done pushed leaves its branch ref in the shared bare repo with no
 // worktree, so an orphan branch is kept while it holds commits origin lacks
 // (gt-a0jxl).
-func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
+func (d *Daemon) cleanRigRepo(rig, repo string) gitHygieneResult {
 	var res gitHygieneResult
 	g := d.gitAt(repo)
 	logf := func(format string, args ...interface{}) {
@@ -200,7 +203,7 @@ func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
 	var bases []string
 	var basesErr error
 	if remoteOK {
-		bases, basesErr = hygieneBases(g, def, onRemote)
+		bases, basesErr = hygieneBases(g, def, onRemote, func(fn func() error) error { return d.underRigGitLock(rig, fn) })
 	}
 
 	branches, err := g.ListBranches("")
@@ -325,9 +328,10 @@ func (d *Daemon) cleanRigRepo(repo string) gitHygieneResult {
 
 // hygieneBases resolves the refs an orphaned branch is judged against: origin's
 // default branch, then every integration branch origin has, each made to name
-// the tip ls-remote reported for it. An error means the check cannot run, and
+// the tip ls-remote reported for it. Each settle fetch runs inside under, the
+// rig's lander git lock (gt-0a5kea). An error means the check cannot run, and
 // callers keep the branch.
-func hygieneBases(g daemonGit, def string, onRemote map[string]string) ([]string, error) {
+func hygieneBases(g daemonGit, def string, onRemote map[string]string, under func(fn func() error) error) ([]string, error) {
 	var integration []string
 	for name := range onRemote {
 		if strings.HasPrefix(name, gitHygieneIntegrationPrefix) {
@@ -338,7 +342,7 @@ func hygieneBases(g daemonGit, def string, onRemote map[string]string) ([]string
 	names := append([]string{def}, integration...)
 	bases := make([]string, 0, len(names))
 	for _, name := range names {
-		if err := settleOriginRef(g, name, onRemote[name]); err != nil {
+		if err := under(func() error { return settleOriginRef(g, name, onRemote[name]) }); err != nil {
 			return nil, err
 		}
 		bases = append(bases, "origin/"+name)
