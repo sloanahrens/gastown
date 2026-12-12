@@ -9,9 +9,12 @@ import (
 
 const After = 30 * time.Minute
 
+// Sandbox is one sandbox as the stuck tracker reads it, with Since the time
+// the gateway says the sandbox left Ready, zero meaning no reading.
 type Sandbox struct {
 	Name  string
 	Phase string
+	Since time.Time
 }
 
 type Finding struct {
@@ -28,7 +31,10 @@ type reading struct {
 	since time.Time
 }
 
-// Observe records the listing as read at now.
+// Observe records the listing as read at now. When the gateway gives a Since
+// not after now, the clock is no later than it, so the age and the item's
+// first-seen time survive a tracker restart; without one it is the record's
+// start, or now on a first or changed phase.
 func (t *Tracker) Observe(listing []Sandbox, now time.Time) {
 	next := make(map[string]reading, len(listing))
 	for _, sandbox := range listing {
@@ -41,6 +47,9 @@ func (t *Tracker) Observe(listing []Sandbox, now time.Time) {
 			prev = reading{phase: sandbox.Phase, since: now}
 		} else if now.Before(prev.since) {
 			prev.since = now
+		}
+		if !sandbox.Since.IsZero() && !sandbox.Since.After(now) && sandbox.Since.Before(prev.since) {
+			prev.since = sandbox.Since
 		}
 		next[name] = prev
 	}
