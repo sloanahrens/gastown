@@ -72,6 +72,11 @@ type fakeDoneSeatGit struct {
 	work    *git.UncommittedWorkStatus
 	workNil bool
 	workErr error
+	// stripCalls counts StripAttribution; stripBases and order record its baseRefs and "strip"/"push" order; stripErr is its failure.
+	stripCalls int
+	stripBases []string
+	order      []string
+	stripErr   error
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -79,7 +84,15 @@ func (f *fakeDoneSeatGit) Rev(string) (string, error)     { return f.head, f.hea
 func (f *fakeDoneSeatGit) RemoteDefaultBranch() string    { return f.defaultBranch }
 func (f *fakeDoneSeatGit) Push(string, string, bool) error {
 	f.pushes++
+	f.order = append(f.order, "push")
 	return f.pushErr
+}
+
+func (f *fakeDoneSeatGit) StripAttribution(baseRef string) error {
+	f.stripCalls++
+	f.stripBases = append(f.stripBases, baseRef)
+	f.order = append(f.order, "strip")
+	return f.stripErr
 }
 
 func (f *fakeDoneSeatGit) RecoverRefusedPush(branch, base string) (bool, string, error) {
@@ -121,6 +134,11 @@ type doneFileSeatCase struct {
 	wantPush    int
 	wantErr     error
 	wantText    string
+	// wantStripSet asserts wantStrip strip calls; wantOrder and wantStripBases, when set, are its exact order and bases.
+	wantStripSet   bool
+	wantStrip      int
+	wantOrder      []string
+	wantStripBases []string
 	// wantRecover is how many times the push refusal's recovery is called;
 	// wantDiagnosis is a substring the returned error must hold.
 	wantRecover   int
@@ -146,10 +164,12 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	baseFetchErr := errors.New("base fetch refused")
 	unjudged := fmt.Errorf("origin moved: %w", git.ErrComparisonUnjudgeable)
 	refused := errors.New("branch adds a throwaway file")
+	stripErr := errors.New("refusing to submit: the subject of commit abcd1234 is an AI attribution line")
 	dirty := &git.UncommittedWorkStatus{HasUncommittedChanges: true, ModifiedFiles: []string{"internal/cmd/done.go"}}
 	runtimeOnly := &git.UncommittedWorkStatus{HasUncommittedChanges: true, UntrackedFiles: []string{".claude/settings.local.json"}}
 	for name, tc := range map[string]doneFileSeatCase{
 		"a successful submit pushes once and writes the submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
+		"a successful submit strips attribution once before its one push":           {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1, wantStripSet: true, wantStrip: 1, wantOrder: []string{"strip", "push"}, wantStripBases: []string{"origin/main"}},
 		"a seat whose boxes are all ticked pushes once and writes the submission":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
 		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
 		"a failed push writes the deferred result and returns the push error":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantDeferred: true},
@@ -159,7 +179,8 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"another push error never calls the recovery":                               {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr, recovered: true}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantRecover: 0, wantDeferred: true},
 		"a refusal whose recovery fails names the recovery error":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, recoverErr: recoverErr}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: recoverErr.Error(), wantRecover: 1, wantDeferred: true},
 		"a refusal with no diagnosis keeps the push error":                          {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantRecover: 1, wantDeferred: true},
-		"a refused branch check pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, checkErr: refused, wantHandled: true, wantPush: 0, wantErr: refused},
+		"a refused branch check pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, checkErr: refused, wantHandled: true, wantPush: 0, wantErr: refused, wantStripSet: true, wantStrip: 0},
+		"a strip refusal pushes nothing and writes no submission":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", stripErr: stripErr}, wantHandled: true, wantPush: 0, wantStripSet: true, wantStrip: 1, wantErr: stripErr},
 		"a failed base fetch pushes nothing and writes no submission":               {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", baseFetchErr: baseFetchErr}, wantHandled: true, wantPush: 0, wantErr: baseFetchErr},
 		"an unreadable branch pushes nothing and writes no submission":              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branchErr: branchErr}, wantHandled: true, wantPush: 0, wantErr: branchErr},
 		"an unreadable head writes no submission":                                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: "f", headErr: headErr}, wantHandled: true, wantPush: 1, wantErr: headErr},
@@ -176,7 +197,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"a task file naming no bead errors before the push": {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "nobead", wantText: "TASK.md"},
 		"an unreadable marker errors before the push":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "badmarker", wantText: "marker"},
 		"an empty marker leaves the dolt path":              {status: ExitCompleted, git: okGit, wantHandled: false},
-		"a deferred exit is handled by the file-mode seat":  {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0},
+		"a deferred exit is handled by the file-mode seat":  {marker: taskfile.ModeFiles, status: ExitDeferred, git: okGit, wantHandled: true, wantPush: 0, wantStripSet: true},
 		"an escalated exit leaves the dolt path":            {marker: taskfile.ModeFiles, status: ExitEscalated, git: okGit, wantHandled: false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -216,8 +237,11 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
 			recoverOK := g.recoverCalls == tc.wantRecover && (tc.wantRecover == 0 || (g.recoverBranch == sub.Branch && g.recoverBase == "main"))
 			diagOK := tc.wantDiagnosis == "" || (err != nil && strings.Contains(err.Error(), tc.wantDiagnosis))
-			if handled != tc.wantHandled || g.pushes != tc.wantPush || !errOK || !recoverOK || !diagOK {
-				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, recovers %d, err %v), want (%v, %d, %d, %v) naming %q", handled, g.pushes, g.recoverCalls, err, tc.wantHandled, tc.wantPush, tc.wantRecover, tc.wantErr, tc.wantText)
+			stripOK := (!tc.wantStripSet || g.stripCalls == tc.wantStrip) &&
+				(tc.wantOrder == nil || slices.Equal(g.order, tc.wantOrder)) &&
+				(tc.wantStripBases == nil || slices.Equal(g.stripBases, tc.wantStripBases))
+			if handled != tc.wantHandled || g.pushes != tc.wantPush || !stripOK || !errOK || !recoverOK || !diagOK {
+				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, strips %d, order %q, bases %q, recovers %d, err %v), want (%v, %d, %d, %q, %q, %d, %v) naming %q", handled, g.pushes, g.stripCalls, g.order, g.stripBases, g.recoverCalls, err, tc.wantHandled, tc.wantPush, tc.wantStrip, tc.wantOrder, tc.wantStripBases, tc.wantRecover, tc.wantErr, tc.wantText)
 			}
 			resultPath := filepath.Join(root, outbox.Dir, outbox.ResultFile)
 			raw, readErr := os.ReadFile(resultPath)
