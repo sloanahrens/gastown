@@ -1321,9 +1321,6 @@ type MergeQueueConfig struct {
 	// candidate branch (merge_queue.forgejo.gate_workflow) is unaffected.
 	PresubmitCommand string `json:"presubmit_command,omitempty"`
 
-	// SeatPresubmitCommand is a rig's pre-submit command for its sandbox seats (gt-tgcc40).
-	SeatPresubmitCommand string `json:"seat_presubmit_command,omitempty"`
-
 	// LintCommand is the command to run for linting (used by formulas).
 	LintCommand string `json:"lint_command,omitempty"`
 
@@ -1904,8 +1901,6 @@ type SandboxProfile struct {
 	// BeadAccess is where the seat's task lives: Validate accepts "" and files
 	// only, since every sandbox seat is files mode (gt-v25tch).
 	BeadAccess string `json:"bead_access,omitempty"`
-	// PresubmitCommand is the profile's seats' pre-submit check: "" or "make presubmit" (gt-tgcc40).
-	PresubmitCommand string `json:"presubmit_command,omitempty"`
 	// KubernetesNamespace names the namespace the gateway places this profile's
 	// sandbox pods in; "" means defaultSandboxKubernetesNamespace (see
 	// PodNamespace). The daemon reads that namespace's pods to raise a
@@ -2012,8 +2007,7 @@ func (p SandboxProfile) WithDefaults() SandboxProfile {
 // escape); each provider must be named; CPU and Memory, when set, must be k8s
 // quantities; ForgejoHost, when set, must be a bare host name; ForgejoPerSeat,
 // when set, needs forgejo-polecat among providers; BeadAccess, when set, is
-// files; PresubmitCommand, when set, is "make presubmit"; Driver, when set, is
-// docker or kubernetes, and a
+// files; Driver, when set, is docker or kubernetes, and a
 // kubernetes profile sets no CacheVolume (a Docker volume does not exist there;
 // a k8s cache is a separate design), and a kubernetes profile may name a
 // KubernetesCacheClaim that is a DNS-1123 name, which a docker profile may not
@@ -2055,11 +2049,6 @@ func (p SandboxProfile) Validate(name string) error {
 	case "", SandboxBeadAccessFiles:
 	default:
 		return fmt.Errorf("sandboxes.%s.bead_access %q: want files", name, p.BeadAccess)
-	}
-	switch p.PresubmitCommand {
-	case "", "make presubmit":
-	default:
-		return fmt.Errorf("sandboxes.%s.presubmit_command %q: want \"make presubmit\"", name, p.PresubmitCommand)
 	}
 	switch p.Driver {
 	case "", SandboxDriverDocker:
