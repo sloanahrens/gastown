@@ -4834,7 +4834,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 	// The gateway's stale seat sandboxes, read once for this tick's slings and
 	// logged to the same notice list (gt-zapy97). A town with no sandbox
 	// profile runs no gateway, so the read is skipped.
-	staleSeats := newSpecStaleSeats(slingTraces, time.Now, len(ts.Sandboxes) > 0)
+	staleSeats := newTownSpecStaleSeats(townRoot, slingTraces, time.Now, len(ts.Sandboxes) > 0)
 	if slingActor == "" {
 		slingActor = specDispatchActor
 	}
@@ -5237,12 +5237,26 @@ type specStaleSeats struct {
 	traces    *specSlingTraces
 	now       func() time.Time
 	guard     *daemon.SeatNameGuard
+	// recorded answers whether a seat record names a sandbox; nil holds no
+	// unrecorded name (a memo built without a town).
+	recorded func(sandbox string) (bool, error)
 }
 
 // newSpecStaleSeats returns the memo a tick or a background job reads its one
 // listing through; sandboxed says whether the town names a sandbox profile.
 func newSpecStaleSeats(traces *specSlingTraces, now func() time.Time, sandboxed bool) *specStaleSeats {
 	return &specStaleSeats{list: specGatewaySandboxes, sandboxed: sandboxed, traces: traces, now: now}
+}
+
+// newTownSpecStaleSeats is newSpecStaleSeats for a town's tick, asking the
+// town's seat records which stopped sandboxes have a seat behind them (gt-nk5sja).
+func newTownSpecStaleSeats(townRoot string, traces *specSlingTraces, now func() time.Time, sandboxed bool) *specStaleSeats {
+	s := newSpecStaleSeats(traces, now, sandboxed)
+	s.recorded = func(name string) (bool, error) {
+		_, ok, err := session.ReadSandboxRecord(townRoot, name)
+		return ok, err
+	}
+	return s
 }
 
 // specTownRunsSandboxes reports whether the town names a sandbox profile, the
@@ -5280,6 +5294,7 @@ func (s *specStaleSeats) get() *daemon.SeatNameGuard {
 			return
 		}
 		s.guard = daemon.NewSeatNameGuard(entries, s.now())
+		s.guard.HoldUnrecorded(entries, s.recorded, s.now())
 		for _, f := range s.guard.Findings() {
 			s.traces.add(f.Line())
 		}

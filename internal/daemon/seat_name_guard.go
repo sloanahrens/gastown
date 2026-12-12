@@ -107,6 +107,36 @@ func (g *SeatNameGuard) Observe(entries []sandbox.Entry, now time.Time) {
 	g.stuck.Observe(sandboxstuckListing(entries), now)
 }
 
+// HoldUnrecorded keeps out the name of a sandbox the gateway lists as stopped
+// that no seat record names, such as one a gateway restart left stopped with no
+// seat behind it (gt-nk5sja). A seat stopped on purpose has a record, so
+// recorded tells the two apart. A name already held keeps the time it was first
+// seen, as Observe does; a failed read, a record found, or no recorded at all
+// holds nothing, so an unanswered read never stops a dispatch.
+func (g *SeatNameGuard) HoldUnrecorded(entries []sandbox.Entry, recorded func(sandbox string) (bool, error), now time.Time) {
+	if recorded == nil {
+		return
+	}
+	for _, e := range entries {
+		name := strings.TrimSpace(e.Name)
+		phase := strings.TrimSpace(e.Phase)
+		if name == "" || !strings.EqualFold(phase, "stopped") {
+			continue
+		}
+		if _, held := g.stale[name]; held {
+			continue
+		}
+		exists, err := recorded(name)
+		if err != nil || exists {
+			continue
+		}
+		if g.stale == nil {
+			g.stale = make(map[string]StaleSeatSandbox)
+		}
+		g.stale[name] = StaleSeatSandbox{Sandbox: name, Phase: phase, Since: now}
+	}
+}
+
 // sandboxstuckListing is one gateway listing as the stuck tracker reads it.
 func sandboxstuckListing(entries []sandbox.Entry) []sandboxstuck.Sandbox {
 	out := make([]sandboxstuck.Sandbox, 0, len(entries))
