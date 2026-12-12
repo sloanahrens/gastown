@@ -14,7 +14,7 @@
 //	  "findings": ["the retry never resets its counter"],
 //	  "escalation": {"text": "HELP: the acceptance list names a missing file"},
 //	  "submission": {"branch": "polecat/capable/gt-swfo9e", "head": "0123abcd", "target": "main",
-//	                 "submitted_at": "2026-11-16T18:40:48Z"}
+//	                 "submitted_at": "2026-11-16T18:40:48Z", "gate": "pass presubmit 1m2s, slot wait 0s"}
 //	}
 //
 // bead_id is the bead the seat was given. The seat omits a field it has nothing
@@ -110,6 +110,9 @@ type Submission struct {
 	// seat wrote none; the READY TO LAND block then carries no Submitted line
 	// and the landing worker orders the bead by its update time.
 	SubmittedAt time.Time
+	// Gate is the seat's pre-submit gate text, empty when it ran none. The
+	// READY TO LAND block carries it as its Gate line.
+	Gate string
 }
 
 // wireSubmission is the submission object's shape as the seat writes it.
@@ -118,6 +121,7 @@ type wireSubmission struct {
 	Head        string `json:"head"`
 	Target      string `json:"target"`
 	SubmittedAt string `json:"submitted_at"`
+	Gate        string `json:"gate,omitempty"`
 }
 
 // Escalation is a seat's request that the host raise an escalation for it.
@@ -225,6 +229,7 @@ func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 			Branch: strings.TrimSpace(wire.Submission.Branch),
 			Head:   strings.TrimSpace(wire.Submission.Head),
 			Target: strings.TrimSpace(wire.Submission.Target),
+			Gate:   strings.TrimSpace(wire.Submission.Gate),
 		}
 		if err := SubmissionProblem(submission, wire.Status); err != nil {
 			return Result{}, fmt.Errorf("outbox: result.json %w", err)
@@ -360,6 +365,7 @@ func Encode(beadID string, r Result) []byte {
 			Branch: r.Submission.Branch,
 			Head:   r.Submission.Head,
 			Target: r.Submission.Target,
+			Gate:   r.Submission.Gate,
 		}
 		if !r.Submission.SubmittedAt.IsZero() {
 			wire.Submission.SubmittedAt = r.Submission.SubmittedAt.UTC().Format(time.RFC3339)
