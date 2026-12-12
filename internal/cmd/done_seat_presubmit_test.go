@@ -11,9 +11,17 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-type fakeSeatGate struct{ res land.GateResult }
+type fakeSeatGate struct {
+	res   land.GateResult
+	ctx   context.Context
+	calls int
+}
 
-func (f fakeSeatGate) Run(context.Context, string) land.GateResult { return f.res }
+func (f *fakeSeatGate) Run(ctx context.Context, _ string) land.GateResult {
+	f.ctx = ctx
+	f.calls++
+	return f.res
+}
 
 // TestSeatPresubmitRun: a green gate returns its note (verdict and wall); a
 // red one refuses with the step, tail and fix; an unrunnable one its error.
@@ -28,15 +36,18 @@ func TestSeatPresubmitRun(t *testing.T) {
 		wants  []string
 		ends   string
 		wraps  error
+		budget bool
 	}{
-		{"green", land.GateResult{Passed: true, Steps: []land.StepResult{{Name: "test", Elapsed: 3 * time.Second}}}, "pass", []string{"test 3s"}, "", nil},
-		{"red", land.GateResult{Steps: []land.StepResult{{Name: "lint", ExitCode: 1, Tail: tail}}}, "", []string{"lint", tail}, "fix what it names and run gt done again", nil},
-		{"could not run", land.GateResult{Err: broken}, "", nil, "", broken},
+		{"green", land.GateResult{Passed: true, Steps: []land.StepResult{{Name: "test", Elapsed: 3 * time.Second}}}, "pass", []string{"test 3s"}, "", nil, false},
+		{"red", land.GateResult{Steps: []land.StepResult{{Name: "lint", ExitCode: 1, Tail: tail}}}, "", []string{"lint", tail}, "fix what it names and run gt done again", nil, false},
+		{"could not run", land.GateResult{Err: broken}, "the seat presubmit gate could not run", []string{"not a verdict on the change", "gt escalate -s medium"}, "", broken, false},
+		{"budget", land.GateResult{Passed: true}, "pass", nil, "", nil, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			note, err := runSeatPresubmit(context.Background(), t.TempDir(), fakeSeatGate{res: tc.res}, io.Discard)
+			gate := &fakeSeatGate{res: tc.res}
+			note, err := runSeatPresubmit(context.Background(), t.TempDir(), gate, io.Discard)
 			answer := note
 			if err != nil {
 				answer = err.Error()
@@ -50,6 +61,15 @@ func TestSeatPresubmitRun(t *testing.T) {
 			for _, want := range tc.wants {
 				if !strings.Contains(answer, want) {
 					t.Errorf("answer = %q does not hold %q", answer, want)
+				}
+			}
+			if gate.calls != 1 {
+				t.Errorf("gate ran %d times, want once: the run never retries", gate.calls)
+			}
+			if tc.budget {
+				deadline, ok := gate.ctx.Deadline()
+				if remaining := time.Until(deadline); !ok || remaining <= 0 || remaining > seatPresubmitBudget {
+					t.Errorf("gate deadline ok = %v, remaining = %s, want within %s", ok, remaining, seatPresubmitBudget)
 				}
 			}
 		})
