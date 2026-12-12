@@ -102,6 +102,9 @@ const (
 	// KindOMRubric: a rig's .om.json rubric omits a default om criterion, or the
 	// file could not be read (gt-l5hw8g).
 	KindOMRubric Kind = "om-rubric"
+	// KindOutboxUnfiled: a seat's outbox request failed to file on two polls in
+	// a row, so its escalation is lost until the overseer sees it (gt-xpcgzb).
+	KindOutboxUnfiled Kind = "outbox-unfiled"
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
 	KindHostProbe Kind = "host-probe"
@@ -351,7 +354,7 @@ func Kinds() []Kind {
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune,
-		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindOMRubric, KindHostProbe,
+		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindOMRubric, KindOutboxUnfiled, KindHostProbe,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
