@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -476,7 +477,15 @@ func TestCleanRigRepoKeepsIntegrationBranchAtMainTip(t *testing.T) {
 	f.SetRef(t, bare, "refs/heads/integration/epic", base)
 	f.SetRef(t, bare, "refs/heads/polecat/merged", base)
 
-	d.cleanRigRepo(bare)
+	// Each settle runs under the rig's stored lander lock, and no other step
+	// does: the default and integration bases are two entries, the sweep's
+	// ls-remote, branch list, deletes and gc are outside (gt-0a5kea).
+	locked := 0
+	d.rigGitLocks.Store("r1", func(fn func() error) error { locked++; return fn() })
+	d.cleanRigRepo("r1", bare)
+	if want := 2; locked != want {
+		t.Errorf("steps under the rig's git lock = %d, want %d settle fetches", locked, want)
+	}
 
 	// The sweep ran: a merged polecat branch is still deleted on both sides.
 	if got := f.Ref(bare, "refs/heads/polecat/merged"); got != "" {
@@ -699,6 +708,70 @@ func TestRunGitHygiene_EmptyBareRepoDirectoryIsAFailedCycle(t *testing.T) {
 	if !strings.Contains(reason, "no rig has a repository") {
 		t.Errorf("reason = %q, want the no-repository failure", reason)
 	}
+}
+
+// hygieneLockRecorder answers Rev with a stale hash and sends each fetch it is asked for.
+type hygieneLockRecorder struct {
+	daemonGit
+	fetches chan string
+}
+
+func (r *hygieneLockRecorder) Rev(string) (string, error) { return "stale", nil }
+
+func (r *hygieneLockRecorder) FetchRefspecWithTimeout(_, refspec string, _ time.Duration) error {
+	r.fetches <- refspec
+	return nil
+}
+
+// TestHygieneBasesSettleUnderTheRigGitLock: the settle fetch waits for the rig's
+// lock to be released and then fetches (gt-0a5kea).
+func TestHygieneBasesSettleUnderTheRigGitLock(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fetch := make(chan string, 1)
+		lock, release := make(chan struct{}, 1), make(chan struct{})
+		under := func(fn func() error) error {
+			select {
+			case <-lock:
+			case <-t.Context().Done():
+				return t.Context().Err()
+			}
+			defer func() { lock <- struct{}{} }()
+			return fn()
+		}
+		// The lock starts held: another git call has its one slot, parks until
+		// the test frees it, and then returns the slot.
+		go func() {
+			select {
+			case <-release:
+			case <-t.Context().Done():
+			}
+			lock <- struct{}{}
+		}()
+		done := make(chan struct{}, 1)
+		go func() {
+			bases, err := hygieneBases(&hygieneLockRecorder{fetches: fetch}, "main", map[string]string{"main": "fresh"}, under)
+			if err != nil || !slices.Equal(bases, []string{"origin/main"}) {
+				t.Errorf("hygieneBases = %v, %v, want [origin/main] and nil", bases, err)
+			}
+			done <- struct{}{}
+		}()
+
+		synctest.Wait()
+		select {
+		case refspec := <-fetch:
+			t.Fatalf("fetch %q ran while the lock was held, want it to wait", refspec)
+		default:
+		}
+
+		close(release)
+		synctest.Wait()
+		refspec := within(t, time.Second, "the settle fetch after the lock released", fetch)
+		if want := "+refs/heads/main:refs/remotes/origin/main"; refspec != want {
+			t.Errorf("fetch = %q, want %q", refspec, want)
+		}
+		within(t, time.Second, "hygieneBases returning after the lock released", done)
+	})
 }
 
 // withGit makes every repository the daemon opens go through wrap.
