@@ -110,13 +110,18 @@ func (g *SeatNameGuard) Observe(entries []sandbox.Entry, now time.Time) {
 // HoldUnrecorded keeps out the name of a sandbox the gateway lists as stopped
 // that no seat record names, such as one a gateway restart left stopped with no
 // seat behind it (gt-nk5sja). A seat stopped on purpose has a record, so
-// recorded tells the two apart. A name already held keeps the time it was first
-// seen, as Observe does; a failed read, a record found, or no recorded at all
-// holds nothing, so an unanswered read never stops a dispatch.
-func (g *SeatNameGuard) HoldUnrecorded(entries []sandbox.Entry, recorded func(sandbox string) (bool, error), now time.Time) {
+// recorded tells the two apart. A name Observe already holds is left as it is.
+// A record that exists but cannot be read holds its name too, since it is no
+// proof of a healthy seat; the read's error comes back wrapped with the name,
+// one per held name. A record found, or no recorded at all, holds nothing.
+// A new finding is first seen at now: the dispatcher's guard is rebuilt each
+// tick and no reader of its findings uses Since; the stale item's age comes
+// from the collector's own guard.
+func (g *SeatNameGuard) HoldUnrecorded(entries []sandbox.Entry, recorded func(sandbox string) (bool, error), now time.Time) []error {
 	if recorded == nil {
-		return
+		return nil
 	}
+	var errs []error
 	for _, e := range entries {
 		name := strings.TrimSpace(e.Name)
 		phase := strings.TrimSpace(e.Phase)
@@ -127,14 +132,18 @@ func (g *SeatNameGuard) HoldUnrecorded(entries []sandbox.Entry, recorded func(sa
 			continue
 		}
 		exists, err := recorded(name)
-		if err != nil || exists {
+		if err == nil && exists {
 			continue
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("stale seat record for %s could not be read, holding its name: %w", name, err))
 		}
 		if g.stale == nil {
 			g.stale = make(map[string]StaleSeatSandbox)
 		}
 		g.stale[name] = StaleSeatSandbox{Sandbox: name, Phase: phase, Since: now}
 	}
+	return errs
 }
 
 // sandboxstuckListing is one gateway listing as the stuck tracker reads it.

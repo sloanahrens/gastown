@@ -5294,7 +5294,9 @@ func (s *specStaleSeats) get() *daemon.SeatNameGuard {
 			return
 		}
 		s.guard = daemon.NewSeatNameGuard(entries, s.now())
-		s.guard.HoldUnrecorded(entries, s.recorded, s.now())
+		for _, err := range s.guard.HoldUnrecorded(entries, s.recorded, s.now()) {
+			s.traces.add(firstErrLine(err))
+		}
 		for _, f := range s.guard.Findings() {
 			s.traces.add(f.Line())
 		}
