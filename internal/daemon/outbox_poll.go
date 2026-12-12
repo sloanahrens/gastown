@@ -31,6 +31,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/config"
@@ -362,6 +363,7 @@ func (p *outboxPoll) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	read := make(map[string]struct{}, len(seats))
 	for _, seat := range seats {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -370,8 +372,11 @@ func (p *outboxPoll) tick(ctx context.Context) error {
 			logf("outbox_poll: seat %s: its outbox is not read: %v", seat.name, seat.err)
 			continue
 		}
+		read[seat.rec.Session] = struct{}{}
 		p.readAndFile(ctx, seat.rec, logf)
 	}
+	// A seat the tick no longer reads because its record is gone loses its entry.
+	p.filed.retainFailures(read)
 	return nil
 }
 
@@ -407,6 +412,7 @@ func (p *outboxPoll) readAndFile(ctx context.Context, rec session.SandboxRecord,
 	// existed, so the request is filed under the bead outboxPollBead answers.
 	bead, err := outboxPollBead(rec, p.intentRead)
 	if err != nil {
+		p.filed.recordFailure(rec.Session, rec.WorkBead, err)
 		logf("outbox_poll: seat %s: its request is not filed: %v", rec.Session, err)
 		return
 	}
@@ -428,9 +434,11 @@ func (p *outboxPoll) readAndFile(ctx context.Context, rec session.SandboxRecord,
 		return
 	}
 	if err := p.file(ctx, req); err != nil {
+		p.filed.recordFailure(rec.Session, req.Bead, err)
 		logf("outbox_poll: seat %s: its outbox is not filed: %v", rec.Session, err)
 		return
 	}
+	p.filed.clearFailure(rec.Session)
 	// The request is filed; recording it is what keeps the next tick, and a
 	// restarted daemon, from filing it again. A record that cannot be written is
 	// logged, and the request still counts as filed for the daemon's life: the
@@ -795,6 +803,26 @@ type outboxPollFiledFile struct {
 	Raised []string `json:"raised,omitempty"`
 }
 
+// outboxPollUnfiled is one seat's filing failures: its bead, the latest cause,
+// and the count of ticks in a row that failed to file its request (gt-ap1bd6).
+type outboxPollUnfiled struct {
+	Seat, Bead, Cause string
+	Count             int
+}
+
+// outboxPollFailureCause is err's text as one line, cut to 300 bytes on a rune boundary.
+func outboxPollFailureCause(err error) string {
+	text := strings.ReplaceAll(err.Error(), "\n", " ")
+	if len(text) <= 300 {
+		return text
+	}
+	cut := 300
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut]
+}
+
 // outboxPollFiled is the poll's record of the requests it has filed, by content
 // hash: the set in memory, and the file under the town's .runtime that carries
 // it to a poll built later, which is how a restarted daemon skips what an
@@ -814,6 +842,9 @@ type outboxPollFiled struct {
 	err    error
 	hashes map[string]struct{}
 	raised map[string]struct{}
+	// failMu guards unfiled, the per-seat failures kept in memory on this record and never written to the file.
+	failMu  sync.Mutex
+	unfiled map[string]outboxPollUnfiled
 }
 
 // errOutboxPollFiledDoesNotParse marks a record whose bytes do not parse: the
@@ -824,7 +855,7 @@ var errOutboxPollFiledDoesNotParse = errors.New("do not parse")
 // newOutboxPollFiled returns the record of one poll's filed requests, reading
 // path when it is first asked.
 func newOutboxPollFiled(path string) *outboxPollFiled {
-	return &outboxPollFiled{path: path}
+	return &outboxPollFiled{path: path, unfiled: make(map[string]outboxPollUnfiled)}
 }
 
 // load reads the file into memory, once. A file that is not there is a poll
@@ -875,6 +906,44 @@ func (f *outboxPollFiled) readFailed() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.err != nil
+}
+
+// recordFailure counts seat's unfiled request by one, with this tick's bead and cause.
+func (f *outboxPollFiled) recordFailure(seat, bead string, err error) {
+	f.failMu.Lock()
+	defer f.failMu.Unlock()
+	prev, cause := f.unfiled[seat], outboxPollFailureCause(err)
+	f.unfiled[seat] = outboxPollUnfiled{seat, bead, cause, prev.Count + 1}
+}
+
+// clearFailure forgets seat's failures: its request filed.
+func (f *outboxPollFiled) clearFailure(seat string) {
+	f.failMu.Lock()
+	defer f.failMu.Unlock()
+	delete(f.unfiled, seat)
+}
+
+// retainFailures drops the entries of seats the tick did not read.
+func (f *outboxPollFiled) retainFailures(read map[string]struct{}) {
+	f.failMu.Lock()
+	defer f.failMu.Unlock()
+	for seat := range f.unfiled {
+		if _, ok := read[seat]; !ok {
+			delete(f.unfiled, seat)
+		}
+	}
+}
+
+// failures returns the entries sorted by seat, for the attention collector.
+func (f *outboxPollFiled) failures() []outboxPollUnfiled {
+	f.failMu.Lock()
+	defer f.failMu.Unlock()
+	out := make([]outboxPollUnfiled, 0, len(f.unfiled))
+	for _, entry := range f.unfiled {
+		out = append(out, entry)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Seat < out[j].Seat })
+	return out
 }
 
 // has reports whether hash is a request the poll already filed.
