@@ -531,3 +531,76 @@ func TestCIBaseImageCarriesTheCacheProgram(t *testing.T) {
 		}
 	}
 }
+
+// serverDoltPath is the town server's Dolt, off PATH; serverDoltSHA256 pins it.
+const (
+	serverDoltPath   = "/usr/local/lib/dolt-server/dolt"
+	serverDoltSHA256 = "5498898fdb4b93ce69deb9e32fb9e0fbaceb734657e6013afc0e914ae9c10afe"
+)
+
+// serverDoltSteps are the && steps of the server Dolt layer, as shipped.
+var serverDoltSteps = []string{
+	`curl -fsSL -o /tmp/dolt-server.tar.gz "https://github.com/dolthub/dolt/releases/download/v${SERVER_DOLT_VERSION}/dolt-linux-arm64.tar.gz"`,
+	`echo "${SERVER_DOLT_SHA256}  /tmp/dolt-server.tar.gz" | sha256sum -c -`,
+	`vdir=$(mktemp -d)`,
+	`tar -xzf /tmp/dolt-server.tar.gz -C "$vdir" dolt-linux-arm64/bin/dolt`,
+	`install -d -m 0755 /usr/local/lib/dolt-server`,
+	`install -m 0755 "$vdir/dolt-linux-arm64/bin/dolt" /usr/local/lib/dolt-server/dolt`,
+	`test "$(DOLT_ROOT_PATH="$vdir" /usr/local/lib/dolt-server/dolt version | head -n 1)" = "dolt version ${SERVER_DOLT_VERSION}"`,
+	`rm -rf "$vdir" /tmp/dolt-server.tar.gz`,
+}
+
+// checkCIBaseServerDolt reports why a ci-base Dockerfile does not carry the town
+// server's Dolt: it rebuilds the text the layer must have (the pinned ARGs, then
+// the root RUN with its steps) and compares it with the file.
+func checkCIBaseServerDolt(text string) error {
+	var got strings.Builder
+	user := ""
+	for _, in := range parseDockerfile(text) {
+		switch {
+		case in.keyword == "USER":
+			user = in.args
+		case in.keyword == "ARG" && strings.HasPrefix(in.args, "SERVER_DOLT_"):
+			got.WriteString("ARG " + in.args + "\n")
+		case in.keyword == "RUN" && strings.Contains(in.args, serverDoltPath):
+			got.WriteString("USER " + user + "\nRUN " + in.args + "\n")
+		}
+	}
+	want := "ARG SERVER_DOLT_VERSION=2.7.2\nARG SERVER_DOLT_SHA256=" + serverDoltSHA256 + "\nUSER root\nRUN " + strings.Join(serverDoltSteps, " && ") + "\n"
+	if got.String() != want {
+		return fmt.Errorf("the server Dolt layer is not the one the Dockerfile ships\n--- got\n%s--- want\n%s", got.String(), want)
+	}
+	return nil
+}
+
+// TestCIBaseDockerfileServerDolt checks the town server's Dolt layer (gt-2o9xa4).
+// Each broken row drops the sha256 check or the version test, or installs onto PATH.
+func TestCIBaseDockerfileServerDolt(t *testing.T) {
+	t.Parallel()
+	shipped := readCIBaseDockerfile(t)
+	tests := []struct {
+		name     string
+		old, new string // a fragment of the shipped file to replace; empty keeps the file
+		wantErr  bool
+	}{
+		{name: "shipped file"},
+		{name: "sha256sum check removed", old: `echo "${SERVER_DOLT_SHA256}  /tmp/dolt-server.tar.gz" | sha256sum -c - && `, wantErr: true},
+		{name: "version test removed", old: ` && test "$(DOLT_ROOT_PATH="$vdir" /usr/local/lib/dolt-server/dolt version | head -n 1)" = "dolt version ${SERVER_DOLT_VERSION}" \` + "\n", wantErr: true},
+		{name: "install onto PATH", old: `dolt-linux-arm64/bin/dolt" /usr/local/lib/dolt-server/dolt`, new: `dolt-linux-arm64/bin/dolt" /usr/local/bin/dolt`, wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			text := shipped
+			if tc.old != "" {
+				text = mutate(t, shipped, tc.old, tc.new)
+			}
+			err := checkCIBaseServerDolt(text)
+			if tc.wantErr && err == nil {
+				t.Fatalf("checkCIBaseServerDolt accepted the Dockerfile, want a refusal")
+			}
+			if !tc.wantErr && err != nil {
+				t.Fatalf("checkCIBaseServerDolt refused the Dockerfile: %v", err)
+			}
+		})
+	}
+}
