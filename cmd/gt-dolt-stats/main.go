@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/dockerstats"
@@ -53,12 +54,12 @@ func feedWithin(parent context.Context, run func(context.Context) error) error {
 }
 
 // podFeed feeds row to the pod's day file at file as one JSON line (gt-r31xgm).
-func podFeed(feed func(argv []string, stdin []byte) error, row resourcesampler.Row, file string) error {
+func podFeed(feed func(argv []string, stdin []byte) error, kubeContext string, row resourcesampler.Row, file string) error {
 	line, err := json.Marshal(row)
 	if err != nil {
 		return fmt.Errorf("encode row: %w", err)
 	}
-	argv, err := podAppendArgv(podContext, podNamespace, file)
+	argv, err := podAppendArgv(kubeContext, podNamespace, file)
 	if err != nil {
 		return err
 	}
@@ -72,17 +73,23 @@ func dockerStats(ctx context.Context, container string) ([]byte, error) {
 
 // run appends one row for -container under -dir, which defaults to the home
 // directory's gt/.runtime/metrics, feeds the row to the pod's day file and
-// returns 0, or returns 1 when a flag, the home lookup, the read, the parse, the
-// append or the feed fails. A failing step prints one stderr line,
-// "gt-dolt-stats: <step>: <error>"; a failing flag prints nothing; a failed feed
-// keeps the local row, the fallback for when the pod is down. The read is
-// bounded by readTimeout and the feed by feedTimeout.
+// returns 0, or returns 1 when a flag, the context, the home lookup, the read,
+// the parse, the append or the feed fails. A failing step prints one stderr line,
+// "gt-dolt-stats: <step>: <error>"; a failing flag prints nothing, a refused
+// -context prints "gt-dolt-stats: context: <why>"; a failed feed keeps the local
+// row, the fallback for when the pod is down. The read is bounded by readTimeout
+// and the feed by feedTimeout.
 func run(args []string, stderr io.Writer, now func() time.Time, home func() (string, error), read func(ctx context.Context, container string) ([]byte, error), feed func(argv []string, stdin []byte) error) int {
 	fs := flag.NewFlagSet("gt-dolt-stats", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	dir := fs.String("dir", "", "directory of the metrics files, default ~/gt/.runtime/metrics")
 	container := fs.String("container", gtDolt, "name of the container to read")
+	kubeContext := fs.String("context", podContext, "kubectl context of the pod feed")
 	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+	if *kubeContext == "" || strings.HasPrefix(*kubeContext, "-") {
+		fmt.Fprintf(stderr, "gt-dolt-stats: context: %q is empty or starts with -\n", *kubeContext)
 		return 1
 	}
 	if *dir == "" {
@@ -110,7 +117,7 @@ func run(args []string, stderr io.Writer, now func() time.Time, home func() (str
 		return 1
 	}
 	podFile := path.Join(manifestdata.PodTownRoot, ".runtime", "metrics", "resources", t.UTC().Format("2006-01-02")+".jsonl")
-	if err := podFeed(feed, row, podFile); err != nil {
+	if err := podFeed(feed, *kubeContext, row, podFile); err != nil {
 		fmt.Fprintf(stderr, "gt-dolt-stats: pod feed: %v\n", err)
 		return 1
 	}
