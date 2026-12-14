@@ -81,10 +81,6 @@ func newSlingHarness(t *testing.T) *slingHarness {
 		out:    h.out,
 		stdin:  strings.NewReader(""),
 
-		autoCommitOff: func() func() {
-			h.record("autocommit off")
-			return func() { h.record("autocommit restore") }
-		},
 		releaseSeat:    func(*SpawnedPolecatInfo) { h.record("release seat") },
 		worktreeBranch: func(string) (string, error) { return "main", nil },
 		findTown:       func() (string, error) { return slingTestTown, nil },

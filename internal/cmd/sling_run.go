@@ -92,7 +92,6 @@ type slingDeps struct {
 	steps  *sling.Timer
 
 	// Process state.
-	autoCommitOff func() (restore func())
 	// releaseSeat drops the pool seat one spawn reserved; nil spawn means the
 	// dispatch made none. See slingDeps.engineReleaseSeat.
 	releaseSeat func(*SpawnedPolecatInfo)
@@ -242,7 +241,6 @@ func realSlingDepsFor(stores slingStores) *slingDeps {
 		out:            os.Stdout,
 		stdin:          os.Stdin,
 		steps:          slingSteps,
-		autoCommitOff:  setBDAutoCommitOff,
 		releaseSeat:    func(s *SpawnedPolecatInfo) { s.releaseSeatClaim() },
 		worktreeBranch: func(dir string) (string, error) { return git.NewGit(dir).CurrentBranch() },
 		findTown:       workspace.FindFromCwd,
@@ -400,25 +398,6 @@ func newSlingRun(opts slingOptions) *slingRun {
 // orphanMolecule is isOrphanMolecule judged by this run's liveness check.
 func (d *slingDeps) orphanMolecule(info *beadInfo) bool {
 	return isOrphanMoleculeWith(info, d.agentDead)
-}
-
-// setBDAutoCommitOff turns Dolt auto-commit off for every bd the process runs
-// until restore (gt-u6n6a). Under concurrent load (batch slinging),
-// auto-commits from individual bd writes cause manifest contention and
-// 'database is read only' errors; the Dolt server handles commits.
-func setBDAutoCommitOff() (restore func()) {
-	prev := os.Getenv("BD_DOLT_AUTO_COMMIT")
-	//testpolicy:allow prod-no-setenv — every bd this process runs inherits its environment; scoped, and restored below; tests reach it only through slingDeps
-	_ = os.Setenv("BD_DOLT_AUTO_COMMIT", "off")
-	return func() {
-		if prev == "" {
-			//testpolicy:allow prod-no-setenv — removes the scoped override above, which the caller did not have
-			_ = os.Unsetenv("BD_DOLT_AUTO_COMMIT")
-		} else {
-			//testpolicy:allow prod-no-setenv — restores the value the scoped override above replaced
-			_ = os.Setenv("BD_DOLT_AUTO_COMMIT", prev)
-		}
-	}
 }
 
 // unhookFromPreviousOwner sets a force-reassigned bead back to open with no
