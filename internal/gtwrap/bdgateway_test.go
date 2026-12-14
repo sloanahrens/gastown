@@ -1798,19 +1798,23 @@ func TestBdGatewayWriteRetriesDialTimeout(t *testing.T) {
 	}
 }
 
-// TestBdGatewayDialRetryContext: a dial timeout is retried only while the attempt's context is live (its limit is under the retry budget).
+// TestBdGatewayDialRetryContext: a dial timeout cut by the attempt's own limit
+// is retried while the retry budget lasts, and an attempt that outlives the
+// whole budget is sent once and returns the down error.
 func TestBdGatewayDialRetryContext(t *testing.T) {
 	t.Parallel()
 	dialTimeout := &url.Error{Op: "Post", URL: "http://gw:7440/v1/exec", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
 	tests := []struct {
-		name               string
-		waitCtx            bool
-		failErr            error
-		failures, requests int
+		name        string
+		argv        []string
+		timeoutMS   int
+		requests    int
+		exit        int
+		errExpected bool
 	}{
-		{"dial timeout with a live context is retried", false, dialTimeout, 1, 2},
-		{"dial timeout with a done context is sent once", true, dialTimeout, 20, 1},
-		{"refused dial with a done context is retried", true, refusedDial(syscall.ECONNREFUSED), 1, 2},
+		{"read cut by its own limit is retried with budget left", []string{"bd", "list"}, 1000, 2, 3, false},
+		{"write dial cut by its own limit is retried with budget left", []string{"bd", "update", "gt-x", "--title", "t"}, 1000, 2, 3, false},
+		{"first attempt outliving the budget is sent once", []string{"bd", "update", "gt-x", "--title", "t"}, 0, 1, exitDown, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1820,24 +1824,22 @@ func TestBdGatewayDialRetryContext(t *testing.T) {
 				requests := 0
 				doer := doerFunc(func(req *http.Request) (*http.Response, error) {
 					requests++
-					if tt.waitCtx && requests <= tt.failures {
-						select {
-						case <-req.Context().Done():
-						case <-t.Context().Done():
-							t.Fatal("the attempt context did not end")
-						}
+					if requests > 1 {
+						return gatewayResponse(t, bdgateway.ExitFrame(3)), nil
 					}
-					if requests <= tt.failures {
-						return nil, tt.failErr
+					select {
+					case <-req.Context().Done():
+					case <-t.Context().Done():
+						t.Fatal("the attempt context did not end")
 					}
-					return gatewayResponse(t, bdgateway.ExitFrame(0)), nil
+					return nil, dialTimeout
 				})
 				g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "t"), doer)
-				g.TimeoutMS = 1000
-				call := Call{Argv: []string{"bd", "update", "gt-x", "--title", "t"}, Env: []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")}, Dir: filepath.Join(town, "gastown")}
+				g.TimeoutMS = tt.timeoutMS
+				call := Call{Argv: tt.argv, Env: []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")}, Dir: filepath.Join(town, "gastown")}
 				exit, err := g.Launch(call)
-				if requests != tt.requests || (err != nil) != (tt.requests == 1) || (exit == exitDown) != (tt.requests == 1) {
-					t.Fatalf("Launch = (%d, %v) after %d requests, want %d and the down error only when sent once", exit, err, requests, tt.requests)
+				if requests != tt.requests || exit != tt.exit || (err != nil) != tt.errExpected {
+					t.Fatalf("Launch = (%d, %v) after %d requests, want (%d, err=%v) after %d", exit, err, requests, tt.exit, tt.errExpected, tt.requests)
 				}
 			})
 		})
