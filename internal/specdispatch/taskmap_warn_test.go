@@ -1,6 +1,7 @@
 package specdispatch
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -44,20 +45,43 @@ func TestTaskmapWarnFollowsDepthAndDirectory(t *testing.T) {
 	}
 }
 
+// Each quiet row also names `gt frobnicate`, which must warn: the regex is live, so only the quiet span is silent.
 func TestTaskmapWarnQuiet(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ name, goal, constraints string }{
-		{"existing with flags and arguments", "Run `gt done`, `gt done --status DONE`, `gt backlog digest --json`.", "Edit internal/cmd/x.go."},
-		{"argument after leaf command", "Run `gt done now`.", "Edit internal/cmd/x.go."},
-		{"existing deep command with flags", "Run `gt town cluster access --plan p.json`.", "Edit internal/cmd/x.go."},
-		{"names task map", "Run `gt frobnicate`.", "Edit internal/cmd/x.go and internal/taskmap/place_x.go."},
-		{"edits no cmd file", "Run `gt frobnicate`.", "Edit internal/specdispatch/x.go."},
-		{"no command word", "Run `gt --help`.", "Edit internal/cmd/x.go."},
+	const want = "gt frobnicate"
+	tests := []struct{ name, goal string }{
+		{"existing with flags and arguments", "Run `gt done`, `gt done --status DONE`, `gt backlog digest --json`, `gt frobnicate`."},
+		{"argument after leaf command", "Run `gt done now`, `gt frobnicate`."},
+		{"existing deep command with flags", "Run `gt town cluster access --plan p.json`, `gt frobnicate`."},
+		{"no command word", "Run `gt --help`, `gt frobnicate`."},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if v := Lint(taskmapSpec(tc.goal, tc.constraints), defaultTemplate()); len(v.Warnings) != 0 {
+			v := Lint(taskmapSpec(tc.goal, "Edit internal/cmd/x.go."), defaultTemplate())
+			if exact := fmt.Sprintf(taskmapWarnText, want); len(v.Warnings) != 1 || v.Warnings[0] != exact {
+				t.Errorf("warnings = %q, want exactly %q", v.Warnings, exact)
+			}
+		})
+	}
+}
+
+// The switch rows are quiet only because of the switch: the same goal warns when the switch is on.
+func TestTaskmapWarnSwitches(t *testing.T) {
+	t.Parallel()
+	const goal = "Run `gt frobnicate`."
+	on := Lint(taskmapSpec(goal, "Edit internal/cmd/x.go."), defaultTemplate())
+	if len(on.Warnings) != 1 {
+		t.Fatalf("switch on: warnings = %q, want one", on.Warnings)
+	}
+	tests := []struct{ name, constraints string }{
+		{"names task map", "Edit internal/cmd/x.go and internal/taskmap/place_x.go."},
+		{"edits no cmd file", "Edit internal/specdispatch/x.go."},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if v := Lint(taskmapSpec(goal, tc.constraints), defaultTemplate()); len(v.Warnings) != 0 {
 				t.Errorf("warnings = %q, want none", v.Warnings)
 			}
 		})

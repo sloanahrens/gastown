@@ -15,7 +15,7 @@ const taskmapWarnText = "Constraints edit internal/cmd/ and name no internal/tas
 
 // taskmapGtRe captures the leading command words of a backticked span starting
 // "gt ": lower-case letters and hyphens, not starting with a hyphen, stopping at any other token.
-var taskmapGtRe = regexp.MustCompile("^`gt \\s+([a-z][a-z-]*(?:\\s+[a-z][a-z-]*)*)(?:\\s|`)")
+var taskmapGtRe = regexp.MustCompile("^`gt\\s+([a-z][a-z-]*(?:\\s+[a-z][a-z-]*)*)(?:\\s|`)")
 
 // taskmapWarnings returns the one WARN line for new gt commands in the backticked
 // spans of goal and constraints when constraints names internal/cmd and holds no
