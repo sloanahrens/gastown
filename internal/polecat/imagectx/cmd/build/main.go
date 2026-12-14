@@ -5,6 +5,9 @@
 //
 //	build -pins <image-pins> -seed-pins <seed-pins> -seed-urls <seed-urls> -rev <sha> -out <dir> [-forge-owner <owner>]
 //
+// -bd-only stages the pinned bd alone into -out, reads only the -pins file, and
+// prints the bd commit; -rev and the seed files are not read.
+//
 // It runs in the gt checkout, whose tree must be clean and at -rev. It prints
 // the pin-drift guard's notes, then "context: <dir>" and the labels the image
 // build needs, one per line on stdout. It reads no town: -forge-owner names the
@@ -38,10 +41,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	rev := fs.String("rev", "", "the full sha of the gt commit the image is built at; the checkout must be clean and at it")
 	out := fs.String("out", "", "the absolute, empty directory the context is staged in")
 	forgeOwner := fs.String("forge-owner", "", "the Forgejo owner the {owner} placeholder in the pins and seed files expands to; unset takes the setting's default (config.DefaultForgeOwner), and the image workflows pass this flag on the day of the owner rename (gt-ipp4uy)")
+	bdOnly := fs.Bool("bd-only", false, "stage only the pinned bd into -out from the -pins file and print its commit")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *rev == "" || *out == "" {
+	if *bdOnly && *out == "" {
+		fmt.Fprintln(stderr, "polecat-image: -out is required with -bd-only")
+		return 2
+	}
+	if !*bdOnly && (*rev == "" || *out == "") {
 		fmt.Fprintln(stderr, "polecat-image: -rev and -out are required")
 		return 2
 	}
@@ -62,6 +70,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	if *bdOnly {
+		return stageBD(*pins, *out, owner, stdout, stderr)
+	}
 	inputs, err := readBuildInputs(*pins, *seedPins, *seedURLs, owner)
 	if err != nil {
 		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
@@ -78,6 +89,29 @@ func run(args []string, stdout, stderr io.Writer) int {
 	for _, line := range res.Lines() {
 		fmt.Fprintln(stdout, line)
 	}
+	return 0
+}
+
+// stageBD is the -bd-only path: it stages the bd pin alone into out with the same
+// Seams as the full build, and prints the commit bd was built at.
+func stageBD(pinsPath, out, owner string, stdout, stderr io.Writer) int {
+	pins, err := readFile(pinsPath, owner, daemonimage.ParsePins)
+	if err != nil {
+		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+		return 1
+	}
+	var bd daemonimage.Pin
+	for _, p := range pins {
+		if p.Name == "bd" {
+			bd = p
+		}
+	}
+	commit, err := imagectx.StageBD(context.Background(), out, bd, imagectx.Seams{Run: imagectx.ExecRun, Git: bdbuild.ExecGit, GitEnv: bdbuild.ExecGitEnv, Go: bdbuild.ExecGo})
+	if err != nil {
+		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, commit)
 	return 0
 }
 

@@ -67,6 +67,41 @@ func TestRunRefusesAnUnreadableInput(t *testing.T) {
 	}
 }
 
+// TestRunBDOnlyReadsOnlyThePins: -bd-only names a missing pins file, requires -out,
+// and reads no seed file; the relative -out is refused before any command runs.
+func TestRunBDOnlyReadsOnlyThePins(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		args func(dir string) []string
+		code int
+		want string
+	}{
+		{"a missing image-pins file", func(dir string) []string {
+			return []string{"-bd-only", "-pins", filepath.Join(dir, "absent-pins"), "-out", dir}
+		}, 1, "absent-pins"},
+		{"no -out", func(dir string) []string { return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins)} }, 2, "-out is required with -bd-only"},
+		{"seed files that do not exist", func(dir string) []string {
+			return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", "rel/out", "-seed-pins", filepath.Join(dir, "absent-seed-pins"), "-seed-urls", filepath.Join(dir, "absent-seed-urls")}
+		}, 1, "is not absolute"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var stdout, stderr bytes.Buffer
+			if code := run(tc.args(t.TempDir()), &stdout, &stderr); code != tc.code {
+				t.Fatalf("run exit = %d, want %d\n%s", code, tc.code, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tc.want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("a refused run printed to stdout: %q", stdout.String())
+			}
+		})
+	}
+}
+
 // write writes content to a file named name in dir and returns its path.
 func write(t *testing.T, dir, name, content string) string {
 	t.Helper()
