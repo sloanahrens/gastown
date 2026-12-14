@@ -208,8 +208,9 @@ func TestTownVMsStartError(t *testing.T) {
 	if !strings.Contains(err.Error(), "docker --context colima-gt-sbx start") {
 		t.Errorf("error = %v, want it to name the failed command", err)
 	}
-	wantPrefix := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  error: " +
-		"exit status 1\n" +
+	// The database start is tried three times, one report row per try.
+	dbRow := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  error: exit status 1\n"
+	wantPrefix := dbRow + dbRow + dbRow +
 		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +
 		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  error: "

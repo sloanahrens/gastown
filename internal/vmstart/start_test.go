@@ -299,6 +299,7 @@ func TestVMStartCancelStopsRun(t *testing.T) {
 	exit := errors.New("exit status 1")
 	cases := map[string]struct {
 		preCancel  bool
+		dbReplies  []reply
 		sbxReplies []reply
 		cancelOn   []string
 		wantCalls  [][]string
@@ -306,6 +307,11 @@ func TestVMStartCancelStopsRun(t *testing.T) {
 		"canceled before the first start": {
 			preCancel:  true,
 			sbxReplies: []reply{{}},
+		},
+		"canceled during a failed database try": {
+			dbReplies: []reply{{err: exit}, {}, {}},
+			cancelOn:  databasesArgv,
+			wantCalls: [][]string{databasesArgv},
 		},
 		"canceled during a failed try": {
 			sbxReplies: []reply{{err: exit}, {}, {}},
@@ -326,6 +332,9 @@ func TestVMStartCancelStopsRun(t *testing.T) {
 				cmdKey(startArgv("gt-control")): {{}},
 				cmdKey(containersArgv):          {{}},
 			})}
+			if tc.dbReplies != nil {
+				r.queues[cmdKey(databasesArgv)] = tc.dbReplies
+			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tc.preCancel {
@@ -397,6 +406,41 @@ func TestVMStartDatabasesError(t *testing.T) {
 	sbx, control := callIndexAfter(r.calls, startArgv("gt-sbx"), 0), callIndexAfter(r.calls, startArgv("gt-control"), 0)
 	if sbx < 0 || control < 0 {
 		t.Fatalf("calls = %q, want gt-sbx and gt-control starts after the failed database start", r.calls)
+	}
+}
+
+// TestVMStartDatabasesRetries: a database start that fails twice then starts
+// sleeps 20 seconds twice and is no error; one that fails all three tries makes
+// Start name it, and the VM steps still run (gt-72mtsr).
+func TestVMStartDatabasesRetries(t *testing.T) {
+	t.Parallel()
+	exit := errors.New("exit status 1")
+	cases := map[string][]reply{
+		"fails twice then starts": {{err: exit}, {err: exit}, {}},
+		"fails three times":       {{err: exit}, {err: exit}, {err: exit}},
+	}
+	for name, replies := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := &queueRunner{queues: startQueues(startStarts())}
+			r.queues[cmdKey(databasesArgv)] = replies
+			var slept []time.Duration
+			report, err := Start(context.Background(), r.run, recordingSleep(&slept), repairClock, "/home/test")
+			if want := []time.Duration{20 * time.Second, 20 * time.Second}; !reflect.DeepEqual(slept, want) {
+				t.Fatalf("slept %v, want %v", slept, want)
+			}
+			failed := replies[len(replies)-1].err != nil
+			if (err != nil) != failed || (failed && !strings.Contains(err.Error(), cmdKey(databasesArgv))) {
+				t.Fatalf("Start = %v, want an error naming %q only after three failed tries: %s", err, cmdKey(databasesArgv), report)
+			}
+			if n := strings.Count(report.String(), cmdKey(databasesArgv)+"  "); n != 3 {
+				t.Fatalf("report = %s, want three database rows, one per try", report)
+			}
+			want := append(append([][]string{databasesArgv, databasesArgv, databasesArgv, startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
+			if !reflect.DeepEqual(r.calls, want) {
+				t.Fatalf("calls = %q, want %q", r.calls, want)
+			}
+		})
 	}
 }
 
