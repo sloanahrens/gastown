@@ -49,3 +49,31 @@ func TestDaemonClientToolPinsMatchTheirTool(t *testing.T) {
 		}
 	}
 }
+
+// Each client tool downloads from the town's own Forgejo copy, not from its
+// publisher, so a DNS or network failure outside the town cannot fail the
+// daemon image build (gt-s5xi2s). One row per tool: a pin that names the
+// publisher, or another tool's copy, fails its row. A tool missing from the
+// table reads as "" and fails here.
+func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
+	t.Parallel()
+	want := []struct {
+		name, url string
+	}{
+		{"openshell", "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz"},
+		{"docker", "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz"},
+		{"kubectl", "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl"},
+	}
+	got := map[string]string{}
+	for _, p := range templates.DaemonClientTools {
+		got[p.Name] = p.URL
+	}
+	for _, tc := range want {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got[tc.name] != tc.url {
+				t.Errorf("%s URL = %q, want the town copy %q", tc.name, got[tc.name], tc.url)
+			}
+		})
+	}
+}
