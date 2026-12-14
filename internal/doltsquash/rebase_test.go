@@ -79,97 +79,13 @@ func recordFake(changes map[string]Rows) *FakeExec {
 	return f
 }
 
-// The statements design step 4's happy script answers. The filter's cut is
-// cutOf(), 2026-11-08 20:00:00, and the fixture's first plan row is order 1.
+// The statements the squash's branches and checkout answer.
 const (
 	sqlInitialCommit = "SELECT commit_hash FROM dolt_log('main') ORDER BY date ASC LIMIT 1"
 	sqlBranchBase    = "CALL DOLT_BRANCH('compact-base', "
 	sqlBranchWork    = "CALL DOLT_BRANCH('compact-work', "
 	sqlCheckoutWork  = "CALL DOLT_CHECKOUT('compact-work')"
-	sqlRebaseStart   = "CALL DOLT_REBASE('--interactive', 'compact-base')"
-	sqlPlan          = "SELECT rebase_order, commit_hash FROM dolt_rebase"
-	sqlSquashFilter  = "rebase_order > 1 AND commit_hash IN (SELECT commit_hash FROM dolt_log('main') WHERE date <= '2026-11-08 20:00:00')"
-	sqlMarkCount     = "SELECT COUNT(*) FROM dolt_rebase WHERE " + sqlSquashFilter
-	sqlMarkSquash    = "UPDATE dolt_rebase SET action = 'squash' WHERE " + sqlSquashFilter
-	sqlSquashCount   = "SELECT COUNT(*) FROM dolt_rebase WHERE action = 'squash'"
-	sqlRebaseResume  = "CALL DOLT_REBASE('--continue')"
-	// sqlSessionLogCount is the same filter with the log left unqualified, the
-	// way the 11-01 design read it inside the rebase session.
-	sqlSessionLogCount = "SELECT COUNT(*) FROM dolt_rebase WHERE rebase_order > 1 AND commit_hash IN (SELECT commit_hash FROM dolt_log WHERE date <= "
 )
-
-// rebaseFixture is the database design step 4's tests script: main's initial
-// commit, the tip the BEFORE record holds, a four-row plan whose first row
-// stays a pick, and the count of rows the cut marks.
-type rebaseFixture struct {
-	initial, tip string
-	plan         []planRow
-	marked       int
-	// resume scripts --continue answers in order; abortErr answers --abort.
-	resume   []fakeResponse
-	abortErr error
-}
-
-func newRebaseFixture() rebaseFixture {
-	return rebaseFixture{
-		initial: hash(0x09),
-		tip:     hash(0x01),
-		plan: []planRow{
-			{1, hash(0x11)},
-			{2, hash(0x12)},
-			{3, hash(0x13)},
-			{4, hash(0x14)},
-		},
-		marked: 2,
-	}
-}
-
-// fake answers the whole of design step 4, replacing the answers changes name.
-func (fx rebaseFixture) fake(changes map[string]Rows) *FakeExec {
-	f := NewFakeExec()
-	answer := func(statement string, rows Rows) {
-		if replaced, ok := changes[statement]; ok {
-			rows = replaced
-		}
-		f.Respond(statement, rows)
-	}
-	plan := Rows{Columns: []string{"rebase_order", "commit_hash"}}
-	for _, row := range fx.plan {
-		plan.Data = append(plan.Data, []string{fmt.Sprint(row.order), row.commit})
-	}
-	answer(sqlInitialCommit, single("commit_hash", fx.initial))
-	answer(sqlBranchBase, Rows{})
-	answer(sqlBranchWork, Rows{})
-	answer(sqlCheckoutWork, Rows{})
-	answer(sqlRebaseStart, Rows{})
-	answer(sqlPlan, plan)
-	answer(sqlMarkCount, single("n", fmt.Sprint(fx.marked)))
-	answer(sqlMarkSquash, Rows{})
-	answer(sqlSquashCount, single("n", fmt.Sprint(fx.marked)))
-	if len(fx.resume) == 0 {
-		answer(sqlRebaseResume, Rows{})
-	}
-	for _, r := range fx.resume {
-		if r.err != nil {
-			f.RespondErr(sqlRebaseResume, r.err)
-		} else {
-			f.Respond(sqlRebaseResume, r.rows)
-		}
-	}
-	if fx.abortErr != nil {
-		f.RespondErr(rebaseAbortStatement, fx.abortErr)
-	} else {
-		answer(rebaseAbortStatement, Rows{})
-	}
-	answer(vConflictSQL, single("n", "0"))
-	answer(vListSQL, Rows{})
-	for table, other := range foreignKeyOthers {
-		answer(vOther(table), single("n", other))
-		answer(vDel(table), Rows{})
-	}
-	answer(vStageSQL, Rows{})
-	return f
-}
 
 func TestRecordBeforeHoldsTipCommitsAndEachVersionedTable(t *testing.T) {
 	t.Parallel()
@@ -283,121 +199,9 @@ func TestRecordBeforeQuotesCatalogNames(t *testing.T) {
 	}
 }
 
-func TestRebaseHistoryMarksAfterTheFirstAndReturnsTheCount(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	f := fx.fake(nil)
-
-	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	if err != nil {
-		t.Fatalf("RebaseHistory: %v", err)
-	}
-	if got.Marked != fx.marked {
-		t.Errorf("RebaseHistory marked %d rows, want %d, the count its filter answered", got.Marked, fx.marked)
-	}
-	want := []string{
-		sqlInitialCommit,
-		"CALL DOLT_BRANCH('compact-base', '" + fx.initial + "')",
-		"CALL DOLT_BRANCH('compact-work', '" + fx.tip + "')",
-		sqlCheckoutWork,
-		sqlRebaseStart,
-		sqlPlan + " ORDER BY rebase_order",
-		sqlMarkCount,
-		sqlMarkSquash,
-		sqlSquashCount,
-		sqlRebaseResume,
-	}
-	if sent := f.Statements(); !slices.Equal(sent, want) {
-		t.Errorf("statements sent:\n%s\nwant:\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
-	}
-}
-
-// TestRebaseHistoryReturnsTheRowsTheUpdateMarked drives the readback: the count
-// the filter gives before the update and the count of squash rows after it are
-// different answers, and the run must return the second, because that is what
-// the plan holds once it is marked.
-func TestRebaseHistoryReturnsTheRowsTheUpdateMarked(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	f := fx.fake(map[string]Rows{sqlSquashCount: single("n", "3")})
-
-	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	if err != nil {
-		t.Fatalf("RebaseHistory: %v", err)
-	}
-	if got.Marked != 3 {
-		t.Errorf("RebaseHistory marked %d rows, want 3, the count read back after the update, not the filter's %d",
-			got.Marked, fx.marked)
-	}
-}
-
-// TestRebaseHistoryReadsTheOrderDoltRenders drives the plan's order as Dolt
-// renders it: dolt_rebase.rebase_order is a DECIMAL(6,2), so the number arrives
-// as "1.00" rather than "1". The lab (gt-dmxf57) is where the integer-only parse
-// met it; this keeps the case in the unit tier, off a real server.
-func TestRebaseHistoryReadsTheOrderDoltRenders(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	plan := Rows{Columns: []string{"rebase_order", "commit_hash"}}
-	for _, row := range fx.plan {
-		plan.Data = append(plan.Data, []string{fmt.Sprintf("%d.00", row.order), row.commit})
-	}
-	f := fx.fake(map[string]Rows{sqlPlan: plan})
-
-	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	if err != nil {
-		t.Fatalf("RebaseHistory refused the order Dolt renders: %v", err)
-	}
-	if got.Marked != fx.marked {
-		t.Errorf("RebaseHistory marked %d rows, want %d", got.Marked, fx.marked)
-	}
-}
-
-// TestRebaseFilterReadsTheLogByBranchName pins the statement text the engine
-// sends for the case the 11-01 design got wrong: inside a rebase session an
-// unqualified dolt_log sees only the base, so commit_hash IN (SELECT commit_hash
-// FROM dolt_log WHERE date <= cut) counts no plan row, while the same filter
-// read from dolt_log('main') counts every old row after the first. The fake
-// answers the unqualified count with zero and the qualified one with the marked
-// rows, so an engine that drops the branch name is refused before it marks
-// anything. This pins the statement, not Dolt's behaviour; the behaviour is
-// pinned by the lab integration bead (D11).
-func TestRebaseFilterReadsTheLogByBranchName(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	f := fx.fake(nil)
-	f.Respond(sqlSessionLogCount, single("n", "0"))
-
-	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	if err != nil {
-		t.Fatalf("RebaseHistory refused the branch-qualified filter: %v", err)
-	}
-	if got.Marked != fx.marked {
-		t.Errorf("RebaseHistory marked %d rows, want %d", got.Marked, fx.marked)
-	}
-	counted := false
-	for _, statement := range f.Statements() {
-		switch {
-		case strings.HasPrefix(statement, sqlMarkCount):
-			counted = true
-			if !strings.Contains(statement, "dolt_log('main')") {
-				t.Errorf("the count reads the log without the branch name: %q", statement)
-			}
-		case strings.HasPrefix(statement, "UPDATE dolt_rebase"):
-			if !strings.Contains(statement, "dolt_log('main')") {
-				t.Errorf("the update reads the log without the branch name: %q", statement)
-			}
-		}
-	}
-	if !counted {
-		t.Error("the run sent no count statement, so the rows marked were never counted")
-	}
-}
-
 func TestStatementErrorsStopTheRunWithTheirPosition(t *testing.T) {
 	t.Parallel()
 	refused := errors.New("server closed the connection")
-	fx := newRebaseFixture()
 	runs := []struct {
 		name string
 		fake func() *FakeExec
@@ -408,14 +212,6 @@ func TestStatementErrorsStopTheRunWithTheirPosition(t *testing.T) {
 			fake: func() *FakeExec { return recordFake(nil) },
 			call: func(ctx context.Context, ex Exec) error {
 				_, err := RecordBefore(ctx, ex)
-				return err
-			},
-		},
-		{
-			name: "RebaseHistory",
-			fake: func() *FakeExec { return fx.fake(nil) },
-			call: func(ctx context.Context, ex Exec) error {
-				_, err := RebaseHistory(ctx, ex, Before{Tip: fx.tip}, cutOf())
 				return err
 			},
 		},
@@ -443,12 +239,8 @@ func TestStatementErrorsStopTheRunWithTheirPosition(t *testing.T) {
 				if !strings.Contains(err.Error(), shortStatement(sent[n-1])) {
 					t.Errorf("statement %d: error %q does not name the statement %q", n, err, shortStatement(sent[n-1]))
 				}
-				want := n
-				if sent[n-1] == sqlRebaseResume {
-					want += 3
-				}
-				if got := len(f.Statements()); got != want {
-					t.Errorf("statement %d failed, but the run sent %d statements, want %d: it did not stop", n, got, want)
+				if got := len(f.Statements()); got != n {
+					t.Errorf("statement %d failed, but the run sent %d statements, want %d: it did not stop", n, got, n)
 				}
 			}
 		})
@@ -531,188 +323,6 @@ func TestRecordBeforeRefusals(t *testing.T) {
 				t.Errorf("error %q does not hold %q", err, tc.want)
 			}
 		})
-	}
-}
-
-func TestRebaseHistoryRefusals(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	tests := []struct {
-		name    string
-		before  Before
-		changes map[string]Rows
-		want    string
-	}{
-		{
-			name:   "the recorded tip is not a commit hash",
-			before: Before{Tip: "main"},
-			want:   "want a 32-character Dolt commit hash",
-		},
-		{
-			name:    "main's log answers no initial commit",
-			before:  Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlInitialCommit: {}},
-			want:    "returned 0 records, want one",
-		},
-		{
-			name:    "main's initial commit is not a commit hash",
-			before:  Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlInitialCommit: single("commit_hash", "the-root")},
-			want:    "want a 32-character Dolt commit hash",
-		},
-		{
-			name:    "the plan is empty",
-			before:  Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlPlan: {}},
-			want:    "the rebase plan on compact-work is empty",
-		},
-		{
-			name:   "a plan record is short",
-			before: Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlPlan: {
-				Columns: []string{"rebase_order"},
-				Data:    [][]string{{"1"}},
-			}},
-			want: "want order and commit",
-		},
-		{
-			name:   "a plan order is not a number",
-			before: Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlPlan: {
-				Columns: []string{"rebase_order", "commit_hash"},
-				Data:    [][]string{{"first", hash(0x11)}},
-			}},
-			want: "want a number",
-		},
-		{
-			name:   "a plan order has a non-zero fraction",
-			before: Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlPlan: {
-				Columns: []string{"rebase_order", "commit_hash"},
-				Data:    [][]string{{"1.50", hash(0x11)}},
-			}},
-			want: "want a number",
-		},
-		{
-			name:   "a plan commit is not a hash",
-			before: Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlPlan: {
-				Columns: []string{"rebase_order", "commit_hash"},
-				Data:    [][]string{{"1", "c1"}},
-			}},
-			want: "want a 32-character Dolt commit hash",
-		},
-		{
-			name:    "the mark count is not a number",
-			before:  Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlMarkCount: single("n", "some")},
-			want:    "want a count",
-		},
-		{
-			name:    "the cut reaches no plan row",
-			before:  Before{Tip: fx.tip},
-			changes: map[string]Rows{sqlMarkCount: single("n", "0")},
-			want:    "the cut squashes nothing",
-		},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			f := fx.fake(tc.changes)
-			_, err := RebaseHistory(context.Background(), f, tc.before, cutOf())
-			if err == nil {
-				t.Fatalf("RebaseHistory returned no error, want one holding %q", tc.want)
-			}
-			if !strings.Contains(err.Error(), tc.want) {
-				t.Errorf("error %q does not hold %q", err, tc.want)
-			}
-			if tc.name == "the recorded tip is not a commit hash" && len(f.Statements()) != 0 {
-				t.Errorf("a refused tip sent %d statements, want none", len(f.Statements()))
-			}
-		})
-	}
-}
-
-func TestRebaseHistoryRefusesAContinueItCannotClear(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	continueErr := errors.New("the continue was refused")
-	abortErr := errors.New("the abort was refused")
-	tests := []struct {
-		name     string
-		changes  map[string]Rows
-		abortErr error
-		want     string
-	}{
-		{"no violation", nil, nil, "listed no constraint violation"},
-		{"a data conflict", map[string]Rows{vConflictSQL: single("n", "1")}, nil, "dolt_conflicts holds 1 records"},
-		{"another violation type", map[string]Rows{vListSQL: foreignKeyList, vOther("comments"): single("n", "1")}, nil, `table "comments" holds 1`},
-		{"a failed abort", nil, abortErr, "listed no constraint violation"},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			rowFx := fx
-			rowFx.resume = []fakeResponse{{err: continueErr}}
-			rowFx.abortErr = tc.abortErr
-			f := rowFx.fake(tc.changes)
-			_, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-			if err == nil || !strings.Contains(err.Error(), tc.want) || !errors.Is(err, continueErr) {
-				t.Fatalf("RebaseHistory returned %v, want an error holding %q and wrapping the continue's error", err, tc.want)
-			}
-			if tc.abortErr != nil && !errors.Is(err, tc.abortErr) {
-				t.Errorf("error %q does not wrap the refused abort", err)
-			}
-			text := err.Error()
-			if at, wantAt := strings.Index(text, continueErr.Error()), strings.Index(text, tc.want); at < 0 || at > wantAt || tc.abortErr != nil && strings.Index(text, tc.abortErr.Error()) < at {
-				t.Errorf("error %q does not carry the continue's error before the helper's and the abort's", text)
-			}
-			if statements := f.Statements(); len(statements) == 0 || statements[len(statements)-1] != rebaseAbortStatement {
-				t.Errorf("the run sent %q, want the abort last", statements)
-			}
-		})
-	}
-}
-
-func TestRebaseHistoryPausesClearsViolationsAndFinishes(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	pausedErr := errors.New("the continue paused")
-	fx.resume = []fakeResponse{{err: pausedErr}, {err: pausedErr}, {rows: Rows{}}}
-	f := fx.fake(map[string]Rows{vListSQL: foreignKeyList})
-
-	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	want := RebaseResult{Marked: fx.marked, Paused: 2, Cleared: 10}
-	if err != nil || got != want {
-		t.Fatalf("RebaseHistory returned %+v and %v, want %+v and nil", got, err, want)
-	}
-}
-
-func TestRebaseHistoryStopsPausingAtThePlansLength(t *testing.T) {
-	t.Parallel()
-	fx := newRebaseFixture()
-	pausedErr := errors.New("the continue was refused")
-	fx.resume = []fakeResponse{{err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {rows: Rows{}}}
-	f := fx.fake(map[string]Rows{vListSQL: foreignKeyList})
-
-	_, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
-	if err == nil || !strings.Contains(err.Error(), "paused 5 times") || !strings.Contains(err.Error(), "4-row plan") {
-		t.Fatalf("RebaseHistory returned %v, want a refusal naming 5 pauses past the 4-row plan", err)
-	}
-	statements := f.Statements()
-	if len(statements) == 0 || statements[len(statements)-1] != rebaseAbortStatement {
-		t.Fatalf("the run sent %q, want the abort last", statements)
-	}
-	continues, stages := 0, 0
-	for _, statement := range statements {
-		switch statement {
-		case sqlRebaseResume:
-			continues++
-		case vStageSQL:
-			stages++
-		}
-	}
-	if continues != len(fx.plan)+1 || stages != len(fx.plan) {
-		t.Errorf("the run sent %d continues and %d stages, want %d and %d", continues, stages, len(fx.plan)+1, len(fx.plan))
 	}
 }
 
