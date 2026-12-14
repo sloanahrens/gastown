@@ -105,6 +105,9 @@ type rebaseFixture struct {
 	initial, tip string
 	plan         []planRow
 	marked       int
+	// resume scripts --continue answers in order; abortErr answers --abort.
+	resume   []fakeResponse
+	abortErr error
 }
 
 func newRebaseFixture() rebaseFixture {
@@ -143,7 +146,28 @@ func (fx rebaseFixture) fake(changes map[string]Rows) *FakeExec {
 	answer(sqlMarkCount, single("n", fmt.Sprint(fx.marked)))
 	answer(sqlMarkSquash, Rows{})
 	answer(sqlSquashCount, single("n", fmt.Sprint(fx.marked)))
-	answer(sqlRebaseResume, Rows{})
+	if len(fx.resume) == 0 {
+		answer(sqlRebaseResume, Rows{})
+	}
+	for _, r := range fx.resume {
+		if r.err != nil {
+			f.RespondErr(sqlRebaseResume, r.err)
+		} else {
+			f.Respond(sqlRebaseResume, r.rows)
+		}
+	}
+	if fx.abortErr != nil {
+		f.RespondErr(rebaseAbortStatement, fx.abortErr)
+	} else {
+		answer(rebaseAbortStatement, Rows{})
+	}
+	answer(vConflictSQL, single("n", "0"))
+	answer(vListSQL, Rows{})
+	for table, other := range foreignKeyOthers {
+		answer(vOther(table), single("n", other))
+		answer(vDel(table), Rows{})
+	}
+	answer(vStageSQL, Rows{})
 	return f
 }
 
@@ -419,8 +443,12 @@ func TestStatementErrorsStopTheRunWithTheirPosition(t *testing.T) {
 				if !strings.Contains(err.Error(), shortStatement(sent[n-1])) {
 					t.Errorf("statement %d: error %q does not name the statement %q", n, err, shortStatement(sent[n-1]))
 				}
-				if got := len(f.Statements()); got != n {
-					t.Errorf("statement %d failed, but the run sent %d statements: it did not stop", n, got)
+				want := n
+				if sent[n-1] == sqlRebaseResume {
+					want += 3
+				}
+				if got := len(f.Statements()); got != want {
+					t.Errorf("statement %d failed, but the run sent %d statements, want %d: it did not stop", n, got, want)
 				}
 			}
 		})
@@ -601,6 +629,90 @@ func TestRebaseHistoryRefusals(t *testing.T) {
 				t.Errorf("a refused tip sent %d statements, want none", len(f.Statements()))
 			}
 		})
+	}
+}
+
+func TestRebaseHistoryRefusesAContinueItCannotClear(t *testing.T) {
+	t.Parallel()
+	fx := newRebaseFixture()
+	continueErr := errors.New("the continue was refused")
+	abortErr := errors.New("the abort was refused")
+	tests := []struct {
+		name     string
+		changes  map[string]Rows
+		abortErr error
+		want     string
+	}{
+		{"no violation", nil, nil, "listed no constraint violation"},
+		{"a data conflict", map[string]Rows{vConflictSQL: single("n", "1")}, nil, "dolt_conflicts holds 1 records"},
+		{"another violation type", map[string]Rows{vListSQL: foreignKeyList, vOther("comments"): single("n", "1")}, nil, `table "comments" holds 1`},
+		{"a failed abort", nil, abortErr, "listed no constraint violation"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rowFx := fx
+			rowFx.resume = []fakeResponse{{err: continueErr}}
+			rowFx.abortErr = tc.abortErr
+			f := rowFx.fake(tc.changes)
+			_, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !errors.Is(err, continueErr) {
+				t.Fatalf("RebaseHistory returned %v, want an error holding %q and wrapping the continue's error", err, tc.want)
+			}
+			if tc.abortErr != nil && !errors.Is(err, tc.abortErr) {
+				t.Errorf("error %q does not wrap the refused abort", err)
+			}
+			text := err.Error()
+			if at, wantAt := strings.Index(text, continueErr.Error()), strings.Index(text, tc.want); at < 0 || at > wantAt || tc.abortErr != nil && strings.Index(text, tc.abortErr.Error()) < at {
+				t.Errorf("error %q does not carry the continue's error before the helper's and the abort's", text)
+			}
+			if statements := f.Statements(); len(statements) == 0 || statements[len(statements)-1] != rebaseAbortStatement {
+				t.Errorf("the run sent %q, want the abort last", statements)
+			}
+		})
+	}
+}
+
+func TestRebaseHistoryPausesClearsViolationsAndFinishes(t *testing.T) {
+	t.Parallel()
+	fx := newRebaseFixture()
+	pausedErr := errors.New("the continue paused")
+	fx.resume = []fakeResponse{{err: pausedErr}, {err: pausedErr}, {rows: Rows{}}}
+	f := fx.fake(map[string]Rows{vListSQL: foreignKeyList})
+
+	got, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
+	want := RebaseResult{Marked: fx.marked, Paused: 2, Cleared: 10}
+	if err != nil || got != want {
+		t.Fatalf("RebaseHistory returned %+v and %v, want %+v and nil", got, err, want)
+	}
+}
+
+func TestRebaseHistoryStopsPausingAtThePlansLength(t *testing.T) {
+	t.Parallel()
+	fx := newRebaseFixture()
+	pausedErr := errors.New("the continue was refused")
+	fx.resume = []fakeResponse{{err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {err: pausedErr}, {rows: Rows{}}}
+	f := fx.fake(map[string]Rows{vListSQL: foreignKeyList})
+
+	_, err := RebaseHistory(context.Background(), f, Before{Tip: fx.tip}, cutOf())
+	if err == nil || !strings.Contains(err.Error(), "paused 5 times") || !strings.Contains(err.Error(), "4-row plan") {
+		t.Fatalf("RebaseHistory returned %v, want a refusal naming 5 pauses past the 4-row plan", err)
+	}
+	statements := f.Statements()
+	if len(statements) == 0 || statements[len(statements)-1] != rebaseAbortStatement {
+		t.Fatalf("the run sent %q, want the abort last", statements)
+	}
+	continues, stages := 0, 0
+	for _, statement := range statements {
+		switch statement {
+		case sqlRebaseResume:
+			continues++
+		case vStageSQL:
+			stages++
+		}
+	}
+	if continues != len(fx.plan)+1 || stages != len(fx.plan) {
+		t.Errorf("the run sent %d continues and %d stages, want %d and %d", continues, stages, len(fx.plan)+1, len(fx.plan))
 	}
 }
 

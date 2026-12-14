@@ -141,6 +141,9 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(sqlMarkSquash, Rows{})
 	f.Respond(sqlSquashCount, single("n", "1"))
 	f.Respond(sqlRebaseResume, Rows{})
+	f.Respond(vConflictSQL, single("n", "0"))
+	f.Respond(vListSQL, Rows{})
+	f.Respond(rebaseAbortStatement, Rows{})
 	f.Respond(tailStatement(fx.before.Tip, fx.after.Tip), tailRows(fx.picked))
 	f.Respond(tailStatement(fx.after.Tip, fx.after.Tip), tailRows())
 	for range fx.pickRetries {
