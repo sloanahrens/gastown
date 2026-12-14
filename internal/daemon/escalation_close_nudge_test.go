@@ -795,6 +795,11 @@ type escalationCloseFixture struct {
 	sent   []string
 	events []string
 	log    recordingLogger
+	// absent: no live session. order logs each refresh and send in turn.
+	absent        bool
+	refreshResult session.SandboxTaskRefreshResult
+	refreshErr    error
+	order         []string
 }
 
 func newEscalationCloseFixture(t *testing.T) *escalationCloseFixture {
@@ -818,10 +823,15 @@ func (f *escalationCloseFixture) seams() escalationCloseSeams {
 		},
 		holding: func(string, string) (string, error) { return closeTestBead, nil },
 		seat: func(string, string) (escalationSeat, error) {
-			return escalationSeat{Live: true, Idle: !f.busy}, nil
+			return escalationSeat{Live: !f.absent, Idle: !f.busy}, nil
+		},
+		refresh: func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error) {
+			f.order = append(f.order, "refresh "+rig+"/"+name+" "+beadID)
+			return f.refreshResult, f.refreshErr
 		},
 		nudge: func(target, msg string, _ time.Duration) error {
 			f.events = append(f.events, "send")
+			f.order = append(f.order, "send "+msg)
 			f.sent = append(f.sent, target)
 			return nil
 		},
@@ -846,6 +856,45 @@ func (f *escalationCloseFixture) tick(rigs ...string) {
 		panic(err)
 	}
 	runEscalationCloseNudges(f.seams(), st, rigs)
+}
+
+// A live idle seat is refreshed before its close nudge; a failed refresh is logged (gt-qgqtwt).
+func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
+	t.Parallel()
+	refreshRun, sendToday := "refresh gastown/capable "+closeTestBead, "send "+closeTestPrefix+closeTestReason+closeTestSuffix
+	tests := []struct {
+		name       string
+		result     session.SandboxTaskRefreshResult
+		refreshErr error
+		busy       bool
+		absent     bool
+		order      []string
+		log        string
+	}{
+		{name: "nothing written keeps today's message", order: []string{refreshRun, sendToday}},
+		{name: "written says TASK.md holds the current text", result: session.SandboxTaskRefreshWritten, order: []string{refreshRun, sendToday + " TASK.md now holds the bead's current text: read it again before continuing."}},
+		{name: "changed boxes say the ticks were cleared", result: session.SandboxTaskRefreshBoxesChanged, order: []string{refreshRun, sendToday + " TASK.md now holds the bead's current text and its acceptance boxes changed: the ticks were cleared, so read it again and tick them again before continuing."}},
+		{name: "refresh error is logged and nudged unchanged", refreshErr: errors.New("writing TASK.md: exec failed"), order: []string{refreshRun, sendToday}, log: "gastown/capable: hq-esc1 cannot refresh the seat's TASK.md"},
+		{name: "busy seat is not refreshed", busy: true},
+		{name: "seat with no live session is not refreshed", absent: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEscalationCloseFixture(t)
+			f.refreshResult, f.refreshErr, f.busy, f.absent = tt.result, tt.refreshErr, tt.busy, tt.absent
+			f.escs["gastown"] = []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+			f.tick("gastown")
+			f.escs["gastown"] = []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+			f.tick("gastown")
+			if !slices.Equal(f.order, tt.order) {
+				t.Errorf("order = %q, want %q", f.order, tt.order)
+			}
+			if tt.log != "" && !hasLogLine(f.log.lines, tt.log) {
+				t.Errorf("no log line containing %q: %q", tt.log, f.log.lines)
+			}
+		})
+	}
 }
 
 // A pass saves each announcement before it reads the next rig. The first rig's
