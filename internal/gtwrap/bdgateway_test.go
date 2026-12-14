@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/bdgateway"
@@ -1794,6 +1795,52 @@ func TestBdGatewayWriteRetriesDialTimeout(t *testing.T) {
 	}
 	if exit, err := g.Launch(call); err != nil || exit != 3 || requests != 2 {
 		t.Fatalf("Launch = (%d, %v) after %d requests, want bd's status 3 after two", exit, err, requests)
+	}
+}
+
+// TestBdGatewayDialRetryContext: a dial timeout is retried only while the attempt's context is live (its limit is under the retry budget).
+func TestBdGatewayDialRetryContext(t *testing.T) {
+	t.Parallel()
+	dialTimeout := &url.Error{Op: "Post", URL: "http://gw:7440/v1/exec", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
+	tests := []struct {
+		name               string
+		waitCtx            bool
+		failErr            error
+		failures, requests int
+	}{
+		{"dial timeout with a live context is retried", false, dialTimeout, 1, 2},
+		{"dial timeout with a done context is sent once", true, dialTimeout, 20, 1},
+		{"refused dial with a done context is retried", true, refusedDial(syscall.ECONNREFUSED), 1, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				town := t.TempDir()
+				requests := 0
+				doer := doerFunc(func(req *http.Request) (*http.Response, error) {
+					requests++
+					if tt.waitCtx && requests <= tt.failures {
+						select {
+						case <-req.Context().Done():
+						case <-t.Context().Done():
+							t.Fatal("the attempt context did not end")
+						}
+					}
+					if requests <= tt.failures {
+						return nil, tt.failErr
+					}
+					return gatewayResponse(t, bdgateway.ExitFrame(0)), nil
+				})
+				g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "t"), doer)
+				g.TimeoutMS = 1000
+				call := Call{Argv: []string{"bd", "update", "gt-x", "--title", "t"}, Env: []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")}, Dir: filepath.Join(town, "gastown")}
+				exit, err := g.Launch(call)
+				if requests != tt.requests || (err != nil) != (tt.requests == 1) || (exit == exitDown) != (tt.requests == 1) {
+					t.Fatalf("Launch = (%d, %v) after %d requests, want %d and the down error only when sent once", exit, err, requests, tt.requests)
+				}
+			})
+		})
 	}
 }
 

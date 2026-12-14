@@ -218,11 +218,13 @@ func (g BdGateway) Launch(call Call) (int, error) {
 	// and it is delivered once. A mid-call failure of a write call, or of a read
 	// call that sent stdin, is not retried; nor is a non-retryable error or an
 	// answer, whatever its status.
+	// A dial timeout is retried only while the attempt's context is live; one cut short by the attempt's limit is not sent again.
 	delays := RetrySchedule(gatewayRetryTotal)
 	started := g.now()
 	deadline := started.Add(gatewayRetryTotal)
 	attempts := 0
 	var resp *http.Response
+	var attemptCtx context.Context
 	// The last attempt's context is canceled on the way out, after any answer
 	// has been read, so its timer does not outlive the call.
 	var cancel context.CancelFunc
@@ -246,11 +248,14 @@ func (g BdGateway) Launch(call Call) (int, error) {
 			cancel()
 		}
 		attempts++
-		resp, cancel, err = g.attempt(newRequest, limit)
+		resp, attemptCtx, cancel, err = g.attempt(newRequest, limit)
 		// wroteOutput is false: the answer's frames are read only after Do returns,
 		// so a Do that failed has written nothing to the caller's streams.
-		if err == nil || attempts > len(delays) ||
-			!(RetryableDial(err) || RetryableRead(err, call.Argv[1:], sendsStdin, false)) {
+		retryable := RetryableRead(err, call.Argv[1:], sendsStdin, false)
+		if RetryableDial(err) {
+			retryable = dialRetryable(err, attemptCtx.Err())
+		}
+		if err == nil || attempts > len(delays) || !retryable {
 			break
 		}
 		if left = deadline.Sub(g.now()); left-delays[attempts-1] < gatewayRetryMinimum {
@@ -273,13 +278,13 @@ func (g BdGateway) Launch(call Call) (int, error) {
 	return g.readFrames(resp.Body)
 }
 
-// attempt sends one request bounded by limit and returns the response and the
-// cancel its caller runs once the body has been read, so an injected doer is
-// bounded the way the real client is.
-func (g BdGateway) attempt(newRequest func(context.Context) *http.Request, limit time.Duration) (*http.Response, context.CancelFunc, error) {
+// attempt sends one request bounded by limit and returns the response, the
+// attempt's context and the cancel its caller runs once the body has been read,
+// so an injected doer is bounded the way the real client is.
+func (g BdGateway) attempt(newRequest func(context.Context) *http.Request, limit time.Duration) (*http.Response, context.Context, context.CancelFunc, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	resp, err := g.doer(limit).Do(newRequest(ctx))
-	return resp, cancel, err
+	return resp, ctx, cancel, err
 }
 
 // readFrames copies the response's stdout and stderr frames to the caller's
