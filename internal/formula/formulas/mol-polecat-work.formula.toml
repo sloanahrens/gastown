@@ -456,7 +456,10 @@ Apply **Push as you go** after each commit.
    caller outside tests. Compare the Goal and each acceptance box with your plan.
 4. Red without the code (2, 3, 10): each added refusal branch and call has a test
    row; name the row in the commit body. A YAML, CEL, regex or Dockerfile guard
-   is run as that artifact, not a Go copy.
+   is run as that artifact, not a Go copy. List the added error returns:
+   `D -- '*.go' ':!*_test.go' | grep -nE '^[+].*return .*([Ee]rr|errors[.]New)'`
+   Each hit is an error branch; name the test row that drives it, or remove the
+   branch (a call that cannot fail gets an error-free form).
 5. Waits (13): `D -- '*_test.go' | grep -nE '^[+].*(<-[a-zA-Z]|[.]Wait[(][)]|time[.]Sleep|time[.]After|Setenv|Getenv|UserHomeDir|/tmp|exec[.]Command)'`
    is empty, or each hit sits in a `select` with a deadline or fake-clock case.
    Name what ends each cache, lock, retry, timeout or reset you added.

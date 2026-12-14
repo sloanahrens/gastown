@@ -137,6 +137,56 @@ func TestPolecatSelfReviewItem9CarriesTheScopeAndTierChecks(t *testing.T) {
 	}
 }
 
+// TestSelfReviewItem4ListsAddedErrorReturns pins gt-nl64jf: item 4 lists added error returns and asks for the test row driving each.
+func TestSelfReviewItem4ListsAddedErrorReturns(t *testing.T) {
+	t.Parallel()
+	item4 := collapse(numberedItem(t, decodePolecatWork(t).step(t, "self-review"), 4))
+	for _, want := range []string{
+		`D -- '*.go' ':!*_test.go' | grep -nE`,
+		"Each hit is an error branch",
+		"name the test row that drives it, or remove the branch",
+	} {
+		if !strings.Contains(item4, want) {
+			t.Errorf("item 4 lacks %q:\n%s", want, item4)
+		}
+	}
+
+	_, after, ok := strings.Cut(item4, "grep -nE '")
+	if !ok {
+		t.Fatalf("item 4 has no grep -nE pattern:\n%s", item4)
+	}
+	pattern, _, ok := strings.Cut(after, "'")
+	if !ok {
+		t.Fatalf("item 4's grep -nE pattern is not closed:\n%s", item4)
+	}
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		t.Fatalf("item 4's pattern %q does not compile: %v", pattern, err)
+	}
+
+	cases := []struct {
+		name, line string
+		want       bool
+	}{
+		{"bare error", "+\treturn err", true},
+		{"error beside other values", "+\treturn 0, err", true},
+		{"named error variable", "+\treturn readErr", true},
+		{"fmt.Errorf wrap", `+\treturn fmt.Errorf("open: %w", err)`, true},
+		{"errors.New refusal", `+\treturn errors.New("missing name")`, true},
+		{"added nil return", "+\treturn nil", false},
+		{"removed error return", "-\treturn err", false},
+		{"added error check", "+\tif err != nil {", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := re.MatchString(tc.line); got != tc.want {
+				t.Errorf("pattern %q on %q = %v, want %v", pattern, tc.line, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestSelfReviewContradictionItem pins gt-emsjtj: when an acceptance box and a
 // Constraint cannot both hold, the seat stops and escalates naming both, rather
 // than inventing an exemption, allowlist row or special case that lets each
