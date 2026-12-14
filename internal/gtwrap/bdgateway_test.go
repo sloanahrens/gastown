@@ -2,6 +2,7 @@ package gtwrap
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1769,6 +1770,58 @@ func TestBdGatewayRetryRecovers(t *testing.T) {
 	wantSleeps := RetrySchedule(gatewayRetryTotal)[:3]
 	if !slices.Equal(clock.sleeps, wantSleeps) {
 		t.Errorf("the waits between attempts = %v, want RetrySchedule's %v", clock.sleeps, wantSleeps)
+	}
+}
+
+// TestBdGatewayWriteRetriesDialTimeout: a write whose first dial times out never
+// reached the gateway, so the second dial runs it once and bd's status comes back.
+func TestBdGatewayWriteRetriesDialTimeout(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	requests := 0
+	doer := doerFunc(func(*http.Request) (*http.Response, error) {
+		if requests++; requests == 1 {
+			return nil, &url.Error{Op: "Post", URL: "http://gw:7440/v1/exec", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
+		}
+		return gatewayResponse(t, bdgateway.ExitFrame(3)), nil
+	})
+	g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "t"), doer)
+	g.Sleep = func(time.Duration) {}
+	call := Call{
+		Argv: []string{"bd", "close", "gt-x"},
+		Env:  []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")},
+		Dir:  filepath.Join(town, "gastown"),
+	}
+	if exit, err := g.Launch(call); err != nil || exit != 3 || requests != 2 {
+		t.Fatalf("Launch = (%d, %v) after %d requests, want bd's status 3 after two", exit, err, requests)
+	}
+}
+
+// TestBdGatewayRealClientBoundsDial: the built client keeps the call's timeout
+// and its transport's DialContext passes the dial field the 5s-bounded dialer.
+func TestBdGatewayRealClientBoundsDial(t *testing.T) {
+	t.Parallel()
+	const limit = 90*time.Second + probeTimeout
+	var recorded *net.Dialer
+	g := BdGateway{Dial: func(_ context.Context, d *net.Dialer, _, _ string) (net.Conn, error) {
+		recorded = d
+		return nil, errors.New("dial recorded")
+	}}
+	client, ok := g.doer(limit).(*http.Client)
+	if !ok {
+		t.Fatalf("the real doer is %T, want an *http.Client", g.doer(limit))
+	}
+	if client.Timeout != limit {
+		t.Errorf("client timeout = %v, want the call's %v", client.Timeout, limit)
+	}
+	tr := client.Transport.(*http.Transport)
+	// An address with no port cannot open a socket when the field is skipped.
+	_, _ = tr.DialContext(context.Background(), "tcp", "127.0.0.1")
+	if recorded == nil {
+		t.Fatal("the transport's DialContext did not call the dial field")
+	}
+	if got := recorded.Timeout; got != 5*time.Second {
+		t.Errorf("dial timeout = %v, want 5s", got)
 	}
 }
 

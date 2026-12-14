@@ -13,15 +13,16 @@ import (
 
 // RetryableDial reports whether err is a dial that never reached the gateway,
 // so retrying the call cannot run it twice. A refused, host unreachable or
-// network unreachable dial qualifies, bare or wrapped in a *url.Error. A
-// timeout, a deadline, a reset or EOF after the connection was made, a TLS or
+// network unreachable dial qualifies, and so does a dial that timed out before
+// it connected, each bare or wrapped in a *url.Error. A timeout, a deadline, a
+// reset or EOF after the connection was made, a bare context deadline, a TLS or
 // HTTP error, and nil do not.
 func RetryableDial(err error) bool {
 	var opErr *net.OpError
 	if !errors.As(err, &opErr) || opErr.Op != "dial" {
 		return false
 	}
-	return errors.Is(err, syscall.ECONNREFUSED) ||
+	return opErr.Timeout() || errors.Is(err, syscall.ECONNREFUSED) ||
 		errors.Is(err, syscall.EHOSTUNREACH) ||
 		errors.Is(err, syscall.ENETUNREACH)
 }
