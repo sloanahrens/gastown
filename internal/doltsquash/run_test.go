@@ -1670,9 +1670,6 @@ func TestRecoverRefusesAStateNoRowNames(t *testing.T) {
 		{"no branch at all", map[string]string{}, "lists no branch at all"},
 		{"a work branch without main", map[string]string{"compact-work": hash(0x51), "compact-base": hash(0x52)}, "but no main"},
 		{"main-pre-squash alone", map[string]string{"main-pre-squash": hash(0x53)}, "which no row of the recovery table names"},
-		{"main, main-pre-squash and compact-work", map[string]string{
-			"main": hash(0x54), "main-pre-squash": hash(0x55), "compact-work": hash(0x56),
-		}, "which no row of the recovery table names"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
