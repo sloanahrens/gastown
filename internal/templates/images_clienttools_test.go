@@ -49,3 +49,26 @@ func TestDaemonClientToolPinsMatchTheirTool(t *testing.T) {
 		}
 	}
 }
+
+// Each pin downloads from the town's Forgejo copy, not its publisher (gt-s5xi2s).
+func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
+	t.Parallel()
+	want := []struct{ name, url string }{
+		{"openshell", "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz"},
+		{"docker", "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz"},
+		{"kubectl", "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl"},
+	}
+	got := map[string]string{}
+	for _, p := range templates.DaemonClientTools {
+		got[p.Name] = p.URL
+	}
+	for _, tc := range want {
+		name, wantURL := tc.name, tc.url
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got[name] != wantURL {
+				t.Errorf("%s URL = %q, want the town copy %q", name, got[name], wantURL)
+			}
+		})
+	}
+}

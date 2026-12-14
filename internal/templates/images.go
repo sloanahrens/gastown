@@ -128,21 +128,28 @@ type ClientToolPin struct {
 // the file to take out of a .tar.gz download; empty means the download is the
 // binary itself. The sha256 is of the download as published.
 //
-//   - openshell is the NVIDIA/OpenShell release asset openshell-aarch64-unknown-linux-musl.tar.gz
-//     at v0.1.5, the version the host runs; its sha256 is the one in that
-//     release's openshell-checksums-sha256.txt (read 2026-11-01).
-//   - docker is the static client from download.docker.com at 29.8.2, the
-//     version inside the sweep engine (SweepDindImage). Docker publishes no
+// Each download is the town's copy of the publisher's file, in a bot-registry
+// Forgejo generic package, so a DNS or network failure outside the town cannot
+// fail the build. A re-pin uploads the new file to that package first; the
+// publisher URL it comes from is named in the list below.
+//
+//   - openshell is NVIDIA/OpenShell's v0.1.5 release asset (the version the
+//     host runs), from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.5/
+//     openshell-aarch64-unknown-linux-musl.tar.gz; sha256 from that release's
+//     openshell-checksums-sha256.txt (read 2026-11-01).
+//   - docker is the static client from
+//     https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz,
+//     the version inside the sweep engine (SweepDindImage). Docker publishes no
 //     checksum file, so this sha256 is our own pin of the download: it was
 //     taken from the download of 2026-11-01 (trust on first use), so it guards
 //     later builds against change, not the first download. ACCEPTED-RISK:
 //     gt-sx34i, with the digests recorded on that bead.
-//   - kubectl is the v1.37.0 binary from dl.k8s.io, the cluster's node version,
-//     with the sha256 published beside it as kubectl.sha256.
+//   - kubectl is the cluster node's v1.37.0 binary from
+//     https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl, sha256 in kubectl.sha256.
 var DaemonClientTools = []ClientToolPin{
 	{
 		Name:   "openshell",
-		URL:    "https://github.com/NVIDIA/OpenShell/releases/download/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz",
+		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz",
 		SHA256: "30c949b4ac07a9c8245c1248eb82e4eb241615134fcabf3c9bf30dec7d00addf",
 		Member: "openshell",
 	},
@@ -151,13 +158,13 @@ var DaemonClientTools = []ClientToolPin{
 	// accepted risk, gt-sx34i).
 	{
 		Name:   "docker",
-		URL:    "https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz",
+		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz",
 		SHA256: "76a624e4a8e5da654d1150e808175125efb5a6f1b6aa1cbd9caee18f51047a50", // docker-29.8.2.tgz, hashed after a direct download (2026-11-02)
 		Member: "docker/docker",
 	},
 	{
 		Name:   "kubectl",
-		URL:    "https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl",
+		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl",
 		SHA256: "922df28df248cc00a9e025f947704f1d1482de64ece54cfe57e61f19eaf1eef3", // equals dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl.sha256 (2026-11-02)
 	},
 }
