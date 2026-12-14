@@ -373,27 +373,26 @@ func TestJobOverdueHeldDispatch(t *testing.T) {
 	}
 }
 
-// An idle town has nothing to roll, so the update patrol's latest nothing-due
-// decision leaves an overdue update reading quiet; a failed reading, another
-// job's overdue reading, a not-idle and a nil updateIdle all raise (gt-bvr0cq).
+// An idle town has nothing to roll, so a fresh nothing-due decision leaves an
+// overdue update reading quiet; a failed reading, a stale decision, another job
+// and a nil updateIdle raise (gt-bvr0cq).
 func TestJobOverdueUpdateIdle(t *testing.T) {
 	t.Parallel()
-	idle := func() bool { return true }
+	idle := func(now time.Time) bool { return now.Equal(jobOverdueNow) }
 	updateOverdue := JobReading{Name: updatePatrolJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-30 * time.Hour), Cadence: 24 * time.Hour}
 	updateFailed := updateOverdue
 	updateFailed.Outcome = jobOutcomeFailed
 	otherOverdue := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
-
 	for _, tc := range []struct {
 		name    string
-		idle    func() bool
+		idle    func(time.Time) bool
 		reading JobReading
 		want    string
 	}{
 		{"idle update stays quiet", idle, updateOverdue, ""},
 		{"idle other job still raises", idle, otherOverdue, "job-overdue:cache_trim"},
 		{"idle failed update still raises", idle, updateFailed, "job-overdue:" + updatePatrolJobName},
-		{"not idle raises", func() bool { return false }, updateOverdue, "job-overdue:" + updatePatrolJobName},
+		{"stale or absent decision raises", func(time.Time) bool { return false }, updateOverdue, "job-overdue:" + updatePatrolJobName},
 		{"nil idle raises", nil, updateOverdue, "job-overdue:" + updatePatrolJobName},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

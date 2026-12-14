@@ -448,9 +448,8 @@ type attentionSources struct {
 	// (attention_dispatch_idle.go).
 	dispatchIdle func() dispatchIdleStatus
 	dispatchHold func() string
-	// updateIdle reports the update patrol's latest decision is nothing due: an
-	// idle town has nothing to roll (gt-bvr0cq). A nil reader skips nothing.
-	updateIdle func() bool
+	// updateIdle reports a fresh nothing-due update decision at now (gt-bvr0cq).
+	updateIdle func(now time.Time) bool
 	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
 	// town hold, zero when never held (gt-87ot1n).
 	dispatchHeldAt func() time.Time
