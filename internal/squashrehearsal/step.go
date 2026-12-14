@@ -10,6 +10,8 @@ import (
 type Step struct {
 	Name string
 	Do   func(context.Context) (any, error)
+
+	Longest func() *longestStatement
 }
 
 type stepRecord struct {
@@ -18,6 +20,8 @@ type stepRecord struct {
 	Millis  int64  `json:"millis"`
 	Result  any    `json:"result"`
 	Error   string `json:"error,omitempty"`
+
+	Longest *longestStatement `json:"longest,omitempty"`
 }
 
 // RunStep runs s.Do, writes a "step" record for it and returns the step error
@@ -27,6 +31,9 @@ func RunStep(ctx context.Context, s Step, now func() time.Time, write func(kind 
 	started := now()
 	result, stepErr := s.Do(ctx)
 	rec := stepRecord{Name: s.Name, Started: started.UTC().Format(time.RFC3339Nano), Millis: now().Sub(started).Milliseconds(), Result: result}
+	if s.Longest != nil {
+		rec.Longest = s.Longest()
+	}
 	if stepErr != nil {
 		rec.Error = stepErr.Error()
 	}
