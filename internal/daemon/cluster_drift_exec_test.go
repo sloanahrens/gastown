@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/attention"
 )
 
 // TestParseClusterDriftRun: one run of gt town cluster drift answers with its
@@ -35,6 +37,25 @@ func TestParseClusterDriftRun(t *testing.T) {
 			want:   three,
 		},
 		{name: "exit 1 with no stdout names no drift", exit: 1, wantErr: true},
+		{
+			name:   "exit 1 skips explained and not compared lines",
+			exit:   1,
+			stdout: three[0] + "\nrole/gt-update: explained: spec.rules fingerprint a1b2 != e5f6\nsecret/sweep-runner-token: not compared: the cluster fills the data\n" + three[2] + "\n",
+			want:   []string{three[0], three[2]},
+		},
+		{
+			name:    "exit 1 with only explained and not compared lines names no drift",
+			exit:    1,
+			stdout:  "role/gt-update: explained: spec.rules fingerprint a1b2 != e5f6\nsecret/sweep-runner-token: not compared: the cluster fills the data\n",
+			wantErr: true,
+		},
+		{
+			name:   "exit 1 keeps a difference whose text holds the not compared marker",
+			exit:   1,
+			stdout: "deployment/gt-daemon: spec.template.spec.env[0].value contains ': not compared: x'\n",
+			want:   []string{"deployment/gt-daemon: spec.template.spec.env[0].value contains ': not compared: x'"},
+		},
+		{name: "exit 1 keeps a line with no separator", exit: 1, stdout: "no separator here\n", want: []string{"no separator here"}},
 		{name: "exit 1 with only blank lines names no drift", exit: 1, stdout: "\n \t\n", wantErr: true},
 		{name: "exit 2 is not the parse's answer", exit: 2, stdout: three[0] + "\n", wantErr: true},
 		{name: "exit 3 is not an answer", exit: 3, stdout: three[0] + "\n", wantErr: true},
@@ -62,6 +83,29 @@ func TestParseClusterDriftRun(t *testing.T) {
 				t.Errorf("Differing = %q, want %q", got.Differing, tt.want)
 			}
 		})
+	}
+}
+
+// TestClusterDriftItemsSkipExplainedRole: an explained Role line is not drift,
+// so a run whose only real difference is a deployment raises one medium item
+// whose summary does not name the Role (gt-kfiwkc).
+func TestClusterDriftItemsSkipExplainedRole(t *testing.T) {
+	t.Parallel()
+	stdout := "deployment/gt-daemon: spec.replicas fingerprint a1b2 != c3d4\n" +
+		"role/gt-update: explained: spec.rules fingerprint a1b2 != e5f6\n"
+	res, err := parseClusterDriftRun(1, []byte(stdout), nil, nil)
+	if err != nil {
+		t.Fatalf("parseClusterDriftRun error = %v, want nil", err)
+	}
+	items := clusterDriftItems(res, nil)
+	if len(items) != 1 {
+		t.Fatalf("clusterDriftItems returned %d items, want 1: %+v", len(items), items)
+	}
+	if items[0].Severity != attention.SeverityMedium {
+		t.Errorf("severity = %q, want %q", items[0].Severity, attention.SeverityMedium)
+	}
+	if strings.Contains(items[0].Summary, "role/gt-update") {
+		t.Errorf("summary = %q, want it to omit role/gt-update", items[0].Summary)
 	}
 }
 
