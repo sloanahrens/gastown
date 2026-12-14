@@ -28,8 +28,10 @@ import (
 // days, and one writer committing on its own connection at 25 commits a second
 // while the run squashes.
 //
-// The server is this host's dolt binary, checked to be the version the town's
-// Dolt server runs (internal/templates.DoltVersion). Nothing here reaches the
+// The server is this host's dolt binary, checked to be templates.DoltVersion,
+// the Dolt the CI and polecat images carry. The town's server runs
+// templates.TownDoltServerVersion; the lab moves to it once the polecat image
+// carries that binary (gt-283mgy). Nothing here reaches the
 // town's server: the port and the data directory are the test's own, and both
 // are gone when the test ends.
 
@@ -180,9 +182,9 @@ func TestIntegrationLabSquash(t *testing.T) {
 	srv.teardown(t)
 }
 
-// requireLabDolt refuses a host whose dolt is not the version the town's Dolt
-// server runs. The lab stands in for that server, so a different Dolt would
-// measure a different experiment.
+// requireLabDolt refuses a host whose dolt is not templates.DoltVersion, the
+// Dolt the CI and polecat images carry. It is not yet the town server's
+// version (templates.TownDoltServerVersion); gt-283mgy moves the lab to it.
 func requireLabDolt(t *testing.T) {
 	t.Helper()
 	cmd := exec.Command("dolt", "version")
@@ -194,7 +196,7 @@ func requireLabDolt(t *testing.T) {
 	line, _, _ := strings.Cut(string(out), "\n")
 	fields := strings.Fields(line)
 	if len(fields) < 3 || fields[2] != templates.DoltVersion {
-		t.Fatalf("the host's dolt reports %q, want version %s: the version the town's Dolt server runs",
+		t.Fatalf("the host's dolt reports %q, want version %s (templates.DoltVersion)",
 			strings.TrimSpace(line), templates.DoltVersion)
 	}
 }
