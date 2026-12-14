@@ -27,6 +27,16 @@ func RetryableDial(err error) bool {
 		errors.Is(err, syscall.ENETUNREACH)
 }
 
+// dialRetryable reports whether dial failure err may be retried given the
+// attempt context's error: a dial timeout needs it live; refused/unreachable do not.
+func dialRetryable(err, ctxErr error) bool {
+	var opErr *net.OpError
+	if !RetryableDial(err) || !errors.As(err, &opErr) {
+		return false
+	}
+	return !opErr.Timeout() || ctxErr == nil
+}
+
 // RetryableRead reports whether a bd call that failed with err may be sent
 // again after the transport failed mid-call. It answers true only when all of
 // these hold: err is a timeout, a deadline, a reset or an unexpected EOF; argv
