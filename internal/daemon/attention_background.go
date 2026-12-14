@@ -21,6 +21,8 @@ type attentionRun struct {
 	// waits, so no tick starts once the wait has begun.
 	mu       sync.Mutex
 	stopping bool
+	// step is the tick's current step, which the give-up line names (gt-ri1avy).
+	step atomic.Value
 	// wait overrides attentionShutdownWait in tests; tick replaces
 	// writeAttention in tests.
 	wait time.Duration
@@ -54,6 +56,8 @@ func (d *Daemon) startAttention() {
 				d.logger.Printf("attention: tick panicked: %v", r)
 			}
 		}()
+		// A new tick starts with no step recorded (gt-ri1avy).
+		d.attention.step.Store("")
 		if d.attention.tick != nil {
 			d.attention.tick()
 			return
@@ -83,6 +87,10 @@ func (d *Daemon) waitForAttention() {
 	select {
 	case <-done:
 	case <-timer.C:
-		d.logger.Printf("attention: tick still running %s after the cancel; shutting down without it", bound)
+		inStep := ""
+		if step, _ := d.attention.step.Load().(string); step != "" {
+			inStep = " (in " + step + ")"
+		}
+		d.logger.Printf("attention: tick still running %s after the cancel; shutting down without it%s", bound, inStep)
 	}
 }
