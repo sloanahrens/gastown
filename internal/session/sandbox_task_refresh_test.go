@@ -31,7 +31,7 @@ func taskRefreshRunner(fake *sandbox.Fake, old, result, failRead, failWrite stri
 		if stdin != nil {
 			*writes = append(*writes, taskRefreshWrite{path, string(stdin), argv[len(argv)-2], argv[len(argv)-4]})
 		}
-		if path == failWrite || (stdin == nil && path == failRead) {
+		if (stdin != nil && path == failWrite) || (stdin == nil && path == failRead) {
 			return nil, nil, context.Canceled
 		}
 		if stdin != nil {
@@ -43,6 +43,20 @@ func taskRefreshRunner(fake *sandbox.Fake, old, result, failRead, failWrite stri
 		return []byte(result), nil, nil
 	}
 }
+
+// TestSandboxTaskRefreshIsWired: the exported hook is the openshell implementation,
+// and a session with no sandbox record gets nothing written and no error from it.
+func TestSandboxTaskRefreshIsWired(t *testing.T) {
+	t.Parallel()
+	if SandboxTaskRefresher == nil {
+		t.Fatal("SandboxTaskRefresher is nil, want the openshell implementation")
+	}
+	got, err := SandboxTaskRefresher(context.Background(), t.TempDir(), openshellTestSession, taskBoxesOne)
+	if err != nil || got != SandboxTaskRefreshNothing {
+		t.Errorf("SandboxTaskRefresher with no record = (%v, %v), want (nothing, no error)", got, err)
+	}
+}
+
 func TestSandboxTaskRefresh(t *testing.T) {
 	t.Parallel()
 	tests := []taskRefreshCase{

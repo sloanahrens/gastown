@@ -10,11 +10,20 @@ import (
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
+// SandboxTaskRefreshResult says what a SandboxTaskRefresher did. Its zero value
+// is SandboxTaskRefreshNothing.
 type SandboxTaskRefreshResult int
 
 const (
+	// SandboxTaskRefreshNothing: no TASK.md was written, because the session has
+	// no sandbox record. An error return also reports it, and then result.json
+	// may already have been rewritten.
 	SandboxTaskRefreshNothing SandboxTaskRefreshResult = iota
+	// SandboxTaskRefreshWritten: TASK.md was replaced and its acceptance boxes did
+	// not change, so result.json was not touched.
 	SandboxTaskRefreshWritten
+	// SandboxTaskRefreshBoxesChanged: TASK.md was replaced and its acceptance
+	// boxes changed, so result.json lost its ticked_boxes and acceptance keys.
 	SandboxTaskRefreshBoxesChanged
 )
 
@@ -24,7 +33,7 @@ var SandboxTaskRefresher func(ctx context.Context, townRoot, session, taskText s
 const (
 	sandboxTaskPath   = sandboxHome + "/.gt/task/TASK.md"
 	sandboxResultPath = sandboxOutboxDir + "/" + sandboxOutboxResult
-	sandboxReadResult = `if test -f "$1"; then printf 'present\n'; cat "$1"; else printf 'absent\n'; fi`
+	sandboxReadResult = `if test -f "$1"; then printf 'present\n'; head -c 1048576 "$1"; else printf 'absent\n'; fi`
 	sandboxWriteFile  = `t="$2.tmp.$$"; cat > "$t" && chmod "$1" "$t" && mv -f "$t" "$2" || { rm -f "$t"; exit 1; }`
 )
 
