@@ -46,6 +46,8 @@ type runFixture struct {
 	// afterErr, when set, is the error the summary's after-read answers, so a
 	// test drives the run's refusal to report a count it could not read.
 	afterErr error
+	// violations is the constraint check's answer: clean by default.
+	violations Rows
 }
 
 func newRunFixture() runFixture {
@@ -72,6 +74,8 @@ func newRunFixture() runFixture {
 		newer:   []commitIdentity{{AuthorDate: "2026-11-12 09:30:00.000", Message: "fix: b"}},
 		old:     1,
 		swapped: 6003,
+
+		violations: single("n", "0"),
 	}
 }
 
@@ -128,6 +132,8 @@ func (fx runFixture) fake() *FakeExec {
 			f.Respond(verifyHashSQL(state.Table), single("h", state.Hash))
 		}
 	}
+	f.Respond("SET @@dolt_allow_commit_conflicts = 1", Rows{})
+	f.Respond("SET @@dolt_force_transaction_commit = 1", Rows{})
 	f.Respond(sqlInitialCommit, single("commit_hash", fx.initial))
 	f.Respond(sqlBranchBase, Rows{})
 	f.Respond(sqlBranchWork, Rows{})
@@ -156,6 +162,7 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(sqlVerifyWorkNewer, identitiesRows(fx.newer))
 	f.Respond(sqlVerifyMainNewer, identitiesRows(fx.newer))
 	f.Respond(sqlCompactWorkTip, single("dolt_hashof('compact-work')", fx.made))
+	f.Respond("CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", fx.violations)
 	f.Respond(sqlMainPreSquashCount, single("COUNT(*)", "0"))
 	f.Respond(sqlDoltBranch, Rows{})
 	oldTip := fx.after.Tip
@@ -276,6 +283,7 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 		{"the catch-up", tailStatement(fx.before.Tip, fx.after.Tip), 1},
 		{"the record at the last picked tip", sqlCheckoutMain, 2},
 		{"verification", sqlCheckoutWork, 2},
+		{"the constraint check", "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", 1},
 		{"the swap", swapRenames[0], 1},
 	}
 	statements := f.Statements()
@@ -377,6 +385,79 @@ func TestRunStopsBeforeTheSwapWhenVerificationDiffers(t *testing.T) {
 	}
 	if marker.held || marker.releases != 1 {
 		t.Errorf("the stopped run held %v with %d releases, want the marker released", marker.held, marker.releases)
+	}
+}
+
+// runOn runs the fixture's steps on f with a fresh marker, clock and sleeper.
+func runOn(f *FakeExec) (RunResult, error) {
+	clk := newTestClock()
+	return Run(context.Background(), RunInput{Exec: f, Marker: &runMarker{}, Clock: clk, Sleeper: &testSleeper{clk: clk}, Cut: cutOf()})
+}
+
+// healthyRunStatements returns the statements of a run in which every step succeeds.
+func healthyRunStatements(t *testing.T, fx runFixture) []string {
+	t.Helper()
+	f := fx.fake()
+	if _, err := runOn(f); err != nil {
+		t.Fatalf("the healthy run: %v", err)
+	}
+	return f.Statements()
+}
+
+var errRefusedStatement = errors.New("server refused the statement")
+
+// TestRunSendsBothSettingsBeforeAnyBranch checks that both settings precede the
+// rebase's first branch, and that a refused setting stops the run before a branch.
+func TestRunSendsBothSettingsBeforeAnyBranch(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture()
+	statements := healthyRunStatements(t, fx)
+	allow := nthStatement(t, statements, "SET @@dolt_allow_commit_conflicts = 1", 1)
+	force := nthStatement(t, statements, "SET @@dolt_force_transaction_commit = 1", 1)
+	branch := nthStatement(t, statements, sqlBranchBase+quoteLiteral(fx.initial)+")", 1)
+	if allow >= force || force >= branch {
+		t.Fatalf("the settings and the first branch are at %d, %d, %d", allow, force, branch)
+	}
+	for _, at := range []int{allow, force} {
+		f := fx.fake()
+		f.FailAt(at+1, errRefusedStatement)
+		if _, err := runOn(f); !errors.Is(err, errRefusedStatement) || len(branchStatements(f)) != 0 {
+			t.Errorf("a refused setting at %d: Run returned %v with branches %q, want the refusal and no branch", at, err, branchStatements(f))
+		}
+	}
+}
+
+// TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean checks that a count other
+// than 0, a missing record and a failed statement each stop the run before a rename.
+func TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean(t *testing.T) {
+	t.Parallel()
+	at := nthStatement(t, healthyRunStatements(t, newRunFixture()), "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", 1)
+	for _, tc := range []struct {
+		name       string
+		violations Rows
+		failAt     bool
+	}{
+		{"an answer other than 0", single("n", "2"), false},
+		{"an empty answer", Rows{}, false},
+		{"a failed statement", Rows{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRunFixture()
+			fx.violations = tc.violations
+			f := fx.fake()
+			if tc.failAt {
+				f.FailAt(at+1, errRefusedStatement)
+			}
+			if _, err := runOn(f); err == nil || !strings.Contains(err.Error(), "main is untouched") {
+				t.Errorf("Run returned %v, want an error saying main is untouched", err)
+			}
+			for _, rename := range swapRenames {
+				if slices.Contains(f.Statements(), rename) {
+					t.Errorf("the refused run sent %q, want no rename", rename)
+				}
+			}
+		})
 	}
 }
 

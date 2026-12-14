@@ -634,6 +634,9 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, err
 	}
 	result.Summary.CommitsBefore = result.Before.Commits
+	if err = allowRebasePauses(ctx, in.Exec); err != nil {
+		return result, err
+	}
 	if result.Rebase, result.Summary.Rebase, err = timed(in.Clock, func() (RebaseResult, error) {
 		return RebaseHistory(ctx, in.Exec, result.Before, in.Cut)
 	}); err != nil {
@@ -664,6 +667,9 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, fmt.Errorf("doltsquash: compact-work does not verify against main at %s, so main is untouched: %s",
 			result.Verified.Tip, describeDifferences(result.Verify.Differences))
 	}
+	if err = constraintsClean(ctx, in.Exec); err != nil {
+		return result, err
+	}
 	result.Swap, result.Summary.Swap, err = timed(in.Clock, func() (SwapResult, error) {
 		return Swap(ctx, in.Exec, result.Verified.Tip, in.Sleeper)
 	})
@@ -692,6 +698,36 @@ func timed[T any](clk Clock, step func() (T, error)) (T, time.Duration, error) {
 // read after the swap, when main is the branch the run leaves in place.
 func mainCommits(ctx context.Context, ex Exec) (int64, error) {
 	return (&designStep{ex: ex}).number(ctx, "SELECT COUNT(*) FROM dolt_log('main')")
+}
+
+// allowRebasePauses sends the settings that let the rebase's continue pause on
+// foreign key violations instead of rolling back. The run does not reset them:
+// its connection is the caller's, pinned to one and closed by it
+// (internal/daemon/maintenance_squash.go), so they end with it.
+func allowRebasePauses(ctx context.Context, ex Exec) error {
+	s := &designStep{ex: ex}
+	for _, statement := range []string{
+		"SET @@dolt_allow_commit_conflicts = 1",
+		"SET @@dolt_force_transaction_commit = 1",
+	} {
+		if _, err := s.exec(ctx, statement); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// constraintsClean is the check between verification and the swap: the one
+// record of DOLT_VERIFY_CONSTRAINTS holds 0 when compact-work is clean.
+func constraintsClean(ctx context.Context, ex Exec) error {
+	violations, err := (&designStep{ex: ex}).number(ctx, "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')")
+	if err != nil {
+		return fmt.Errorf("doltsquash: the constraint check on compact-work did not answer, so main is untouched: %w", err)
+	}
+	if violations != 0 {
+		return fmt.Errorf("doltsquash: compact-work holds %d constraint violations, so main is untouched", violations)
+	}
+	return nil
 }
 
 // describeDifferences renders every difference verification found as one line.
