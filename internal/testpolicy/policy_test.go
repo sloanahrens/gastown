@@ -66,6 +66,7 @@ func TestPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	var dirty []string
+	var collected []Violation
 	violations := map[string]int{}
 	for _, dir := range dirs {
 		rel := filepath.ToSlash(strings.TrimPrefix(dir, root+string(filepath.Separator)))
@@ -86,6 +87,7 @@ func TestPolicy(t *testing.T) {
 		case !listed:
 			for _, v := range vs {
 				t.Error(v.String())
+				collected = append(collected, v)
 			}
 			// The test logs every exemption (spec §4), but only for
 			// packages the ratchet already covers: an unconverted
@@ -130,5 +132,7 @@ func TestPolicy(t *testing.T) {
 			}
 		}
 		t.Error(v.String())
+		collected = append(collected, v)
 	}
+	writeFindings(os.Stdout, collected)
 }
