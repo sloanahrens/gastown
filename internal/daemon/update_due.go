@@ -8,6 +8,9 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
+// updateNotDueNothing is updateDue's reason when no rule makes an update due.
+const updateNotDueNothing = "nothing due"
+
 // UpdateFacts is what the due check knows about the town. The caller gathers
 // it; updateDue reads nothing itself.
 type UpdateFacts struct {
@@ -110,5 +113,12 @@ func updateDue(now time.Time, s config.UpdateSettings, f UpdateFacts) (due bool,
 		return true, "main moved and a landing is waiting to deploy"
 	}
 
-	return false, "nothing due"
+	return false, updateNotDueNothing
+}
+
+// updateNothingDue reports whether the latest not-due decision is "nothing due".
+func (d *Daemon) updateNothingDue() bool {
+	d.updateTrigger.mu.Lock()
+	defer d.updateTrigger.mu.Unlock()
+	return d.updateTrigger.notDueReason == updateNotDueNothing
 }

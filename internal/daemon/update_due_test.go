@@ -361,6 +361,40 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 	}
 }
 
+// The reader is true only for the latest hold being "nothing due".
+func TestUpdateNothingDue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		setup func(d *Daemon)
+		want  bool
+	}{
+		{"zero daemon reads false", func(*Daemon) {}, false},
+		{"nothing due noted reads true", func(d *Daemon) { d.noteUpdateNotDue(updateNotDueNothing) }, true},
+		{"another hold noted reads false", func(d *Daemon) { d.noteUpdateNotDue("town in standby: x") }, false},
+		{"nothing due then another hold reads false", func(d *Daemon) {
+			d.noteUpdateNotDue(updateNotDueNothing)
+			d.noteUpdateNotDue("town in standby: x")
+		}, false},
+		{"nothing due then cleared reads false", func(d *Daemon) {
+			d.noteUpdateNotDue(updateNotDueNothing)
+			d.clearUpdateNotDue()
+		}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{logger: discardLogger}
+			tt.setup(d)
+			if got := d.updateNothingDue(); got != tt.want {
+				t.Errorf("updateNothingDue() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestUpdateNeverDueUnderStandbyRunningPendingOrDisabled(t *testing.T) {
 	t.Parallel()
 
