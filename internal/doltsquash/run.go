@@ -136,6 +136,8 @@ const (
 	// RecoveryBeforeSwap is a run that died in steps 3 to 6: main was never
 	// renamed, and the dead run's work branches are left beside it.
 	RecoveryBeforeSwap RecoveryState = "before the swap"
+	// RecoveryResumable is a stopped run before the swap kept to resume from its last pick.
+	RecoveryResumable RecoveryState = "before the swap, resumable"
 	// RecoveryFirstRename is a run that died between the swap's two renames:
 	// main-pre-squash holds the old main and no branch is named main.
 	RecoveryFirstRename RecoveryState = "after the first rename, before the second"
@@ -157,6 +159,8 @@ const (
 type Recovery struct {
 	// State is the row of the design's recovery table the database was in.
 	State RecoveryState
+	From  string    // main commit a resumed run picks after
+	Cut   time.Time // the cut the stopped run recorded
 	// Dropped names the branches the recovery dropped, in the order it sent
 	// the statements.
 	Dropped []string
@@ -269,11 +273,21 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 	}
 }
 
-// recoverBeforeSwap drops the work branches of a run that died before the swap.
+// recoverBeforeSwap settles the work branches of a run that died before the swap.
 // main was never renamed, so it is the original history and the branches beside
 // it are the only leftovers, and each is dropped only after main is proved to
 // hold every commit it has after the cut.
+// Both work branches with a resumable run whose cut is within 7 days of cut stay for the resume.
 func (s *designStep) recoverBeforeSwap(ctx context.Context, cut time.Time, hasWork, hasBase bool) (*Recovery, error) {
+	if hasWork && hasBase {
+		res, ok, err := resumePoint(ctx, s)
+		if err != nil {
+			return nil, err
+		}
+		if ok && !res.Cut.Before(cut.Add(-7*24*time.Hour)) {
+			return &Recovery{State: RecoveryResumable, From: res.From, Cut: res.Cut, Reason: fmt.Sprintf("kept the work branches to resume from %s at cut %s", res.From, formatCut(res.Cut))}, nil
+		}
+	}
 	if _, err := s.exec(ctx, "CALL DOLT_CHECKOUT('main')"); err != nil {
 		return nil, err
 	}
@@ -589,6 +603,7 @@ func branchNames(tips map[string]string) string {
 // proved. A run that stops before the swap leaves main and the work branches as
 // the stopped step left them.
 //
+// RecoveryResumable skips the squash: the run checks out compact-work, catches up from From, verifies with Cut and swaps. A verification difference or a failed constraint check deletes the work branches, while a pick or context error leaves them.
 // A step that fails, or a verification difference, stops the run and returns
 // the result the steps reached. A swap that leaves a conflict is not an error:
 // SwapResult.Conflict names the commits, and the caller raises the item. The
@@ -637,13 +652,21 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 	if err = allowPickPauses(ctx, in.Exec); err != nil {
 		return result, err
 	}
-	if result.Squash, result.Summary.Rebase, err = timed(in.Clock, func() (CutResult, error) {
+	var from string
+	if result.Recovered != nil && result.Recovered.State == RecoveryResumable {
+		from, in.Cut = result.Recovered.From, result.Recovered.Cut
+		if _, err = (&designStep{ex: in.Exec}).exec(ctx, "CALL DOLT_CHECKOUT('compact-work')"); err != nil {
+			return result, err
+		}
+	} else if result.Squash, result.Summary.Rebase, err = timed(in.Clock, func() (CutResult, error) {
 		return SquashAtCut(ctx, in.Exec, result.Before, in.Cut)
 	}); err != nil {
 		return result, err
+	} else {
+		from = result.Squash.At
 	}
 	if result.Catchup, result.Summary.Catchup, err = timed(in.Clock, func() (CatchupResult, error) {
-		return Catchup(ctx, in.Exec, result.Squash.At, in.Clock, in.Sleeper)
+		return Catchup(ctx, in.Exec, from, in.Clock, in.Sleeper)
 	}); err != nil {
 		return result, err
 	}
@@ -664,11 +687,11 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, err
 	}
 	if !result.Verify.OK() {
-		return result, fmt.Errorf("doltsquash: compact-work does not verify against main at %s, so main is untouched: %s",
-			result.Verified.Tip, describeDifferences(result.Verify.Differences))
+		return result, discardWork(ctx, in.Exec, fmt.Errorf("doltsquash: compact-work does not verify against main at %s, so main is untouched: %s",
+			result.Verified.Tip, describeDifferences(result.Verify.Differences)))
 	}
 	if err = constraintsClean(ctx, in.Exec); err != nil {
-		return result, err
+		return result, discardWork(ctx, in.Exec, err)
 	}
 	result.Swap, result.Summary.Swap, err = timed(in.Clock, func() (SwapResult, error) {
 		return Swap(ctx, in.Exec, result.Verified.Tip, in.Sleeper)
@@ -716,6 +739,15 @@ func allowPickPauses(ctx context.Context, ex Exec) error {
 		}
 	}
 	return nil
+}
+
+// discardWork checks out main and deletes both work branches after a verification difference or failed constraint check, joining any failure to cause, so a wrong compact-work is not resumed.
+func discardWork(ctx context.Context, ex Exec, cause error) error {
+	s := &designStep{ex: ex}
+	_, checkoutErr := s.exec(ctx, "CALL DOLT_CHECKOUT('main')")
+	_, workErr := s.exec(ctx, "CALL DOLT_BRANCH('-D', 'compact-work')")
+	_, baseErr := s.exec(ctx, "CALL DOLT_BRANCH('-D', 'compact-base')")
+	return errors.Join(cause, checkoutErr, workErr, baseErr)
 }
 
 // constraintsClean is the check between verification and the swap: the one

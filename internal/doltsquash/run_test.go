@@ -401,13 +401,59 @@ func TestRunStopsBeforeTheSwapWhenVerificationDiffers(t *testing.T) {
 	if got.Verify.OK() {
 		t.Errorf("the run reported a verified compact-work: %+v", got.Verify)
 	}
-	// Only the squash's branch creation ran: neither of the swap's renames was
-	// sent, so main is untouched.
-	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("branch statements = %q, want only the squash's two, %q", got, want)
+	// The squash created both work branches and verification deleted both; no swap rename ran, so main is untouched.
+	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")", sqlDropWork, sqlDropBase}; !reflect.DeepEqual(got, want) {
+		t.Errorf("branch statements = %q, want the squash's creates and the two deletes, %q", got, want)
 	}
 	if marker.held || marker.releases != 1 {
 		t.Errorf("the stopped run held %v with %d releases, want the marker released", marker.held, marker.releases)
+	}
+}
+
+func TestRunResumesAStoppedRunFromItsLastPick(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture()
+	from, stored := hash(0x31), cutOf().Add(24*time.Hour)
+	f := fx.fake()
+	f.script[branchesStatement] = []fakeResponse{{rows: branchesRows(map[string]string{"main": fx.before.Tip, "compact-work": hash(0x50), "compact-base": fx.initial})}}
+	respondResume(f, fx.cutAt, stored, from)
+	f.Respond(tailStatement(from, fx.after.Tip), tailRows(fx.picked))
+	got, err := runOn(f)
+	if err != nil || got.Recovered == nil || got.Recovered.State != RecoveryResumable || got.Recovered.From != from || !got.Recovered.Cut.Equal(stored) || got.Squash != (CutResult{}) || got.Catchup != (CatchupResult{Tip: fx.after.Tip, Passes: 3, Picks: 1}) || !got.Verify.OK() || got.Swap.SwappedTip != fx.made {
+		t.Fatalf("Run returned error %v and recovered %+v, squash %+v, catch-up %+v, verify %+v, swap %+v", err, got.Recovered, got.Squash, got.Catchup, got.Verify, got.Swap)
+	}
+	statements := f.Statements()
+	firstPick := nthStatement(t, statements, pickStatement(fx.picked), 1)
+	for _, bad := range []string{sqlInitialCommit, sqlCutRow, sqlCutCount, sqlResetSoft, sqlCutCommit, sqlBranchBase, sqlBranchWork, sqlDoltBranch} {
+		if slices.ContainsFunc(statements[:firstPick], func(s string) bool { return strings.Contains(s, bad) }) {
+			t.Errorf("the resumed run sent %q before its picks", bad)
+		}
+	}
+	if oldSQL := fmt.Sprintf("SELECT COUNT(*) FROM dolt_log('compact-work') WHERE author_date <= %s AND commit_hash <> %s", quoteLiteral(formatCut(stored)), quoteLiteral(fx.initial)); !strings.Contains(strings.Join(statements, "\n"), tailStatement(from, fx.after.Tip)) || !strings.Contains(strings.Join(statements, "\n"), oldSQL) {
+		t.Errorf("the resumed run missed the tail read from %s or the stored cut %s", from, formatCut(stored))
+	}
+	if got, want := pickStatements(f), wantPicks(fx.picked); !reflect.DeepEqual(got, want) {
+		t.Errorf("picks = %q, want %q", got, want)
+	}
+	bad := fx.fake()
+	bad.script[branchesStatement] = f.script[branchesStatement]
+	respondResume(bad, fx.cutAt, stored, from)
+	bad.FailAt(nthStatement(t, statements, sqlCheckoutWork, 2)+1, errRefusedStatement)
+	if _, err := runOn(bad); !errors.Is(err, errRefusedStatement) {
+		t.Errorf("Run returned %v, want the resume checkout's error", err)
+	}
+}
+
+func TestRunLeavesTheWorkBranchesWhenAPickFails(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture()
+	f := fx.fake()
+	f.FailAt(nthStatement(t, healthyRunStatements(t, fx), pickStatement(fx.picked), 1)+1, errRefusedStatement)
+	if _, err := runOn(f); !errors.Is(err, errRefusedStatement) {
+		t.Fatalf("Run returned %v, want the pick's error", err)
+	}
+	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")"}; !slices.Equal(got, want) {
+		t.Errorf("the failed pick sent branch statements %q, want only the squash's creates %q", got, want)
 	}
 }
 
@@ -480,8 +526,22 @@ func TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean(t *testing.T) {
 					t.Errorf("the refused run sent %q, want no rename", rename)
 				}
 			}
+			for _, drop := range []string{sqlDropWork, sqlDropBase} {
+				if !slices.Contains(f.Statements(), drop) {
+					t.Errorf("the refused run did not send %q, so a wrong compact-work could be resumed", drop)
+				}
+			}
 		})
 	}
+	t.Run("a failed delete is joined to the error", func(t *testing.T) {
+		t.Parallel()
+		f := newRunFixture().fake()
+		f.FailAt(at+1, errDeath)
+		f.RespondErr(sqlDropWork, errRefusedStatement)
+		if _, err := runOn(f); !errors.Is(err, errDeath) || !errors.Is(err, errRefusedStatement) {
+			t.Errorf("Run returned %v, want the constraint error joined with the delete error", err)
+		}
+	})
 }
 
 func TestRunRefusesASecondRunWhileTheMarkerIsHeld(t *testing.T) {
@@ -747,6 +807,22 @@ const (
 // and the test starts the next run over the state the death left.
 var errDeath = errors.New("the process died")
 
+func respondNoResume(f *FakeExec) {
+	f.Respond("SELECT is_merging FROM dolt_merge_status", single("is_merging", "0"))
+	f.Respond("CALL DOLT_RESET('--hard')", Rows{})
+	f.Respond(sqlSquashCommitLog, logRows())
+}
+
+func respondResume(f *FakeExec, through string, cut time.Time, from string) {
+	f.Respond("SELECT is_merging FROM dolt_merge_status", single("is_merging", "0"))
+	f.Respond("CALL DOLT_RESET('--hard')", Rows{})
+	f.Respond(sqlSquashCommitLog, logRows(fmt.Sprintf("squash: history through %s cut %s", through, formatCut(cut))))
+	f.Respond("SELECT COUNT(*) FROM dolt_log('main') WHERE commit_hash", single("n", "1"))
+	f.Respond(sqlCompactWorkHead, resumeHead)
+	f.Respond(sqlCompactRangeCount, single("n", "2"))
+	f.Respond("SELECT commit_hash FROM dolt_log(", single("commit_hash", from))
+}
+
 // recoveryNewerStatement is the read a recovery makes of one branch's commits
 // newer than cutOf().
 func recoveryNewerStatement(branch string) string {
@@ -800,6 +876,7 @@ func TestRecoverBeforeTheSwapDropsTheWorkBranches(t *testing.T) {
 		f.Respond(branchesStatement, branchesRows(found))
 		f.Respond("CALL DOLT_CHECKOUT", Rows{})
 		f.Respond("CALL DOLT_BRANCH", Rows{})
+		respondResume(f, fx.cutAt, cutOf().Add(-7*24*time.Hour-time.Second), hash(0x31))
 		f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
 		f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
 		f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
@@ -823,6 +900,14 @@ func TestRecoverBeforeTheSwapDropsTheWorkBranches(t *testing.T) {
 	}
 	want := []string{
 		branchesStatement,
+		sqlCheckoutWork,
+		"SELECT is_merging FROM dolt_merge_status",
+		"CALL DOLT_RESET('--hard')",
+		sqlSquashCommitLog,
+		fmt.Sprintf("SELECT COUNT(*) FROM dolt_log('main') WHERE commit_hash = %s", quoteLiteral(fx.cutAt)),
+		sqlCompactWorkHead,
+		sqlCompactRangeCount,
+		fmt.Sprintf("SELECT commit_hash FROM dolt_log(%s) WHERE author_date = %s AND message = %s", quoteLiteral(fx.cutAt+"..main"), quoteLiteral(resumeHead.Data[0][0]), quoteLiteral(resumeHead.Data[0][1])),
 		sqlCheckoutMain,
 		recoveryNewerStatement("main"),
 		recoveryNewerStatement("compact-work"),
@@ -850,6 +935,7 @@ func TestRecoverKeepsAWorkBranchHoldingACommitMainLacks(t *testing.T) {
 	f.Respond(branchesStatement, branchesRows(found))
 	f.Respond("CALL DOLT_CHECKOUT", Rows{})
 	f.Respond("CALL DOLT_BRANCH", Rows{})
+	respondNoResume(f)
 	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
 	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(append(slices.Clone(fx.newer), landed)))
 	f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
@@ -1532,6 +1618,7 @@ func TestRecoverRefusesAKeptBranchTheCatalogLost(t *testing.T) {
 	f.Respond(branchesStatement, branchesRows(found))
 	f.Respond("CALL DOLT_CHECKOUT", Rows{})
 	f.Respond("CALL DOLT_BRANCH", Rows{})
+	respondNoResume(f)
 	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
 	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(append(slices.Clone(fx.newer), landed)))
 	f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
@@ -1755,6 +1842,7 @@ func TestRunRecoversADeathAfterEveryStatement(t *testing.T) {
 			want := recoveryStateFor(t, left)
 
 			next := fx.fake()
+			respondNoResume(next)
 			next.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
 			next.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(fx.newer))
 			next.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
