@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -16,17 +17,17 @@ import (
 // AdminKubeconfigCheckName is the name 'gt doctor --check' takes for AdminKubeconfigCheck.
 const AdminKubeconfigCheckName = "admin-kubeconfig"
 
-// adminKubeconfigControlContext is the name of the control cluster's admin
-// context, so a context with that name counts as the control cluster even when
-// its server names another host.
-const adminKubeconfigControlContext = "colima-gt-control"
+// adminKubeconfigControlName names the control cluster's admin context and its
+// cluster entry; either name counts as the control cluster, whatever its server.
+const adminKubeconfigControlName = "colima-gt-control"
 
 // AdminKubeconfigCheck finds a kubeconfig context that reaches the control
 // cluster with a credential stored in the file, which the sealed-admin
 // convention forbids: the admin entry is removed and the deployer's kubeconfig
 // references its key by path. A context reaches the control cluster when its
-// name is the admin context's or its cluster server is a loopback https
-// address, the address the control API listens on.
+// name or its cluster's name is colima-gt-control, or its cluster server is a
+// loopback https address on the control port, the port of that cluster entry's
+// server. With no such entry, every loopback https address counts.
 //
 // A finding names only the context and user, never a credential value, a
 // certificate or a port. Register it only for the named check, because the
@@ -149,13 +150,14 @@ func adminKubeconfigFindings(data []byte) (findings []string, problem string) {
 	for _, user := range cfg.Users {
 		users[user.Name] = append(users[user.Name], user.User)
 	}
+	controlPorts := adminKubeconfigControlPorts(cfg.Clusters)
 
 	for _, context := range cfg.Contexts {
 		if context.Context.User == "" {
 			// A context with no user stores no credential.
 			continue
 		}
-		if !adminKubeconfigReachesControl(context, servers[context.Context.Cluster]) {
+		if !adminKubeconfigReachesControl(context, servers[context.Context.Cluster], controlPorts) {
 			continue
 		}
 		for _, user := range users[context.Context.User] {
@@ -168,34 +170,65 @@ func adminKubeconfigFindings(data []byte) (findings []string, problem string) {
 	return findings, ""
 }
 
+// adminKubeconfigControlPorts returns the ports of the colima-gt-control records,
+// or nil when the control server is unknown: no record has that name, or one of
+// them has no loopback https server with a port written in its URL.
+func adminKubeconfigControlPorts(clusters []adminKubeconfigCluster) map[string]bool {
+	var ports map[string]bool
+	for _, cluster := range clusters {
+		if cluster.Name != adminKubeconfigControlName {
+			continue
+		}
+		port, written, ok := adminKubeconfigLoopbackPort(cluster.Cluster.Server)
+		if !ok || !written {
+			return nil
+		}
+		if ports == nil {
+			ports = make(map[string]bool)
+		}
+		ports[port] = true
+	}
+	return ports
+}
+
 // adminKubeconfigReachesControl reports whether a context names the control
-// cluster or points at a loopback https server, the address the control API
-// listens on.
-func adminKubeconfigReachesControl(context adminKubeconfigContext, servers []string) bool {
-	if context.Name == adminKubeconfigControlContext {
+// cluster, or has a loopback https cluster on a control port. A nil controlPorts
+// means the control server is unknown, so every loopback https server counts.
+func adminKubeconfigReachesControl(context adminKubeconfigContext, servers []string, controlPorts map[string]bool) bool {
+	if context.Name == adminKubeconfigControlName || context.Context.Cluster == adminKubeconfigControlName {
 		return true
 	}
 	for _, server := range servers {
-		if adminKubeconfigLoopbackHTTPS(server) {
+		port, _, ok := adminKubeconfigLoopbackPort(server)
+		if ok && (controlPorts == nil || controlPorts[port]) {
 			return true
 		}
 	}
 	return false
 }
 
-// adminKubeconfigLoopbackHTTPS reports whether server is an https URL whose
-// host is a loopback name or address.
-func adminKubeconfigLoopbackHTTPS(server string) bool {
+// adminKubeconfigLoopbackPort reports whether server is an https URL on a
+// loopback host (localhost, 127.0.0.0/8 or ::1) and returns its port as a decimal
+// number. written reports whether the URL names it; otherwise it is 443.
+func adminKubeconfigLoopbackPort(server string) (port string, written, ok bool) {
 	u, err := url.Parse(server)
 	if err != nil || !strings.EqualFold(u.Scheme, "https") {
-		return false
+		return "", false, false
 	}
 	host := strings.TrimSuffix(u.Hostname(), ".")
-	if strings.EqualFold(host, "localhost") {
-		return true
+	if !strings.EqualFold(host, "localhost") {
+		ip := net.ParseIP(host)
+		if ip == nil || !ip.IsLoopback() {
+			return "", false, false
+		}
 	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	if u.Port() == "" {
+		return "443", false, true
+	}
+	if n, err := strconv.Atoi(u.Port()); err == nil {
+		return strconv.Itoa(n), true, true
+	}
+	return u.Port(), true, true
 }
 
 // adminKubeconfigEmbeddedCredential names the credential forms a user record
