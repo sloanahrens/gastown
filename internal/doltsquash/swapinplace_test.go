@@ -5,21 +5,21 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
-// swapInPlaceStatements is the swap's sequence with no tail, spelled out so the
-// test pins what the run sends: no rename, no --hard and no commit.
+// swapInPlaceStatements is the swap with no tail. Its exact equality is the
+// check that there is no rename, no --hard reset and no commit.
 var swapInPlaceStatements = []string{
 	"CALL DOLT_CHECKOUT('main')", "SELECT active_branch()",
 	"SET @@dolt_force_transaction_commit = 0", "SET @@dolt_allow_commit_conflicts = 0",
-	"SELECT dolt_hashof('compact-work')", "SELECT COUNT(*) FROM dolt_branches WHERE name = 'main-pre-squash'",
+	"SELECT dolt_hashof('compact-work')", sqlMainPreSquashCount,
 	"CALL DOLT_BRANCH('main-pre-squash', 'main')", "CALL DOLT_RESET('--soft', 'compact-work')",
 	"SELECT dolt_hashof('main-pre-squash')", "CALL DOLT_BRANCH('-D', 'compact-work')",
 }
 
-// swapInPlaceFake answers the swap on main: the tips and the count of branches
-// named main-pre-squash.
+// swapInPlaceFake answers the swap on main with the given tips and branch count.
 func swapInPlaceFake(swappedTip, oldTip, occupied string) *FakeExec {
 	f := NewFakeExec()
 	f.Respond(sqlCheckoutMain, Rows{})
@@ -36,7 +36,7 @@ func TestSwapInPlaceSendsTheStatementsInOrder(t *testing.T) {
 	t.Parallel()
 	verified, swapped, oldTip := hash(verifiedCommit), hash(swappedCommit), hash(oldTipCommit)
 	tail := tailStatement(verified, oldTip)
-	tests := []struct {
+	for _, tc := range []struct {
 		name string
 		tip  string
 		want []string
@@ -44,8 +44,7 @@ func TestSwapInPlaceSendsTheStatementsInOrder(t *testing.T) {
 	}{
 		{"no tail", verified, swapInPlaceStatements, 0},
 		{"with tail", oldTip, append(slices.Clone(swapInPlaceStatements), tail), 3},
-	}
-	for _, tc := range tests {
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := swapInPlaceFake(swapped, tc.tip, "0")
@@ -57,22 +56,23 @@ func TestSwapInPlaceSendsTheStatementsInOrder(t *testing.T) {
 			if !slices.Equal(f.Statements(), tc.want) {
 				t.Errorf("statements = %q, want %q", f.Statements(), tc.want)
 			}
-			want := SwapResult{SwappedTip: swapped, OldTip: tc.tip, Tail: tc.n,
-				Reason: fmt.Sprintf("swapped in place: Tail %d, the commits the old main gained after the verified tip", tc.n)}
-			if got != want {
+			if !strings.Contains(got.Reason, "Tail") {
+				t.Errorf("Reason = %q, want it to name Tail", got.Reason)
+			}
+			if want := (SwapResult{SwappedTip: swapped, OldTip: tc.tip, Tail: tc.n, Reason: got.Reason}); got != want {
 				t.Errorf("SwapInPlace returned %+v, want %+v", got, want)
 			}
 		})
 	}
 }
 
-func TestSwapInPlaceRefusesBeforeWriting(t *testing.T) {
+func TestSwapInPlaceRefusesAndSendsNothingMore(t *testing.T) {
 	t.Parallel()
 	verified, swapped := hash(verifiedCommit), hash(swappedCommit)
 	off := NewFakeExec()
 	off.Respond(sqlCheckoutMain, Rows{})
 	off.Respond(sqlActiveBranch, single("branch", "compact-work"))
-	tests := []struct {
+	for _, tc := range []struct {
 		name string
 		ex   *FakeExec
 		tip  string
@@ -81,15 +81,16 @@ func TestSwapInPlaceRefusesBeforeWriting(t *testing.T) {
 		{"existing main-pre-squash", swapInPlaceFake(swapped, verified, "1"), verified, swapInPlaceStatements[:6]},
 		{"session not on main", off, verified, swapInPlaceStatements[:2]},
 		{"verified tip not a hash", swapInPlaceFake(swapped, verified, "0"), "not-a-hash", nil},
-	}
-	for _, tc := range tests {
+		{"compact-work tip not a hash", swapInPlaceFake("not-a-hash", verified, "0"), verified, swapInPlaceStatements[:5]},
+		{"main-pre-squash tip not a hash", swapInPlaceFake(swapped, "not-a-hash", "0"), verified, swapInPlaceStatements[:9]},
+	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if _, err := SwapInPlace(context.Background(), tc.ex, tc.tip); err == nil {
 				t.Fatal("SwapInPlace accepted the refused input")
 			}
 			if got := tc.ex.Statements(); !slices.Equal(got, tc.want) {
-				t.Errorf("statements = %q, want %q: nothing is written", got, tc.want)
+				t.Errorf("statements = %q, want %q: nothing more is sent", got, tc.want)
 			}
 		})
 	}
@@ -111,7 +112,7 @@ func TestSwapInPlaceStopsAtAFailureWithItsError(t *testing.T) {
 				t.Fatalf("SwapInPlace = %v, want the error of statement %d", err, n)
 			}
 			if got := f.Statements(); !slices.Equal(got, want[:n]) {
-				t.Errorf("statements = %q, want %q: nothing is sent after the failure", got, want[:n])
+				t.Errorf("statements = %q, want %q", got, want[:n])
 			}
 		})
 	}

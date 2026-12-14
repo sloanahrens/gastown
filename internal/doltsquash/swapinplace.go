@@ -5,15 +5,10 @@ import (
 	"fmt"
 )
 
-// SwapInPlace moves main to the squashed history with no branch rename: a copy
-// of main is kept as main-pre-squash, a soft reset moves main to compact-work,
-// and compact-work is deleted. The default branch and the ignored tables stay
-// on main. The swap never changes data, only history: it sends no --hard reset
-// and no commit, so the working set, which holds what landed after verifiedTip,
-// is kept and the next writer's commit takes it. Commits landed after
-// verifiedTip keep their content but lose their own history entries; Tail
-// counts them. A failed statement returns its error with the result so far and
-// sends nothing more.
+// SwapInPlace moves main onto the squashed history with no rename, no --hard
+// reset and no commit, so the working set stays. The swap never changes data,
+// only history: commits landed after verifiedTip keep their content but lose
+// their own history entries, which Tail counts.
 func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, error) {
 	if err := checkCommitHash("the verified tip", verifiedTip); err != nil {
 		return SwapResult{}, err
