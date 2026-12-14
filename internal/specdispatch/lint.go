@@ -388,7 +388,8 @@ type LintVerdict struct {
 	// story-point size gate's unread label, the change-budget warning for
 	// a budget under twenty lines per acceptance box, the acceptance-count
 	// warning for a bead with five or more items, and the gate-coverage warning
-	// for a package the Gate runs no test for. A work bead's warnings
+	// for a package the Gate runs no test for, and the spelling warning for a
+	// British word the gate's misspell lint refuses. A work bead's warnings
 	// are populated on every route, so a refused bead still learns its text
 	// names too many risk paths.
 	Warnings []string
@@ -823,8 +824,8 @@ func otherRigRefusals(s Spec, sections map[string]string) []Refusal {
 // computed beside it and changes neither the route nor the exit code
 // (docs/design/rework-program.md, lever 2), and so are the change-budget
 // warning for a budget under twenty lines per acceptance box (gt-ed0hjd), the
-// acceptance-count warning for five or more items (gt-7hrz5i) and the
-// gate-coverage warning for a package the Gate runs no test for (gt-ll05i5).
+// acceptance-count warning for five or more items (gt-7hrz5i), the gate-coverage
+// warning for a package the Gate runs no test for (gt-ll05i5) and the spelling warning for a British word.
 func Lint(s Spec, t Template) LintVerdict {
 	return LintWith(s, t, LintOptions{})
 }
@@ -866,6 +867,7 @@ func lint(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 		v.Warnings = append(v.Warnings, gateCoverageWarnings(sections["constraints"], sections["gate"])...)
 		v.Warnings = append(v.Warnings, readerWarnings(sections["constraints"], s.Target)...)
 		v.Warnings = append(v.Warnings, pinnedDocWarnings(sections["constraints"], s.Target)...)
+		v.Warnings = append(v.Warnings, spellingWarnings(s.Description)...)
 	}
 	return v
 }
