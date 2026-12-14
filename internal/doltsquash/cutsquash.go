@@ -15,7 +15,8 @@ type CutResult struct {
 
 // SquashAtCut makes compact-work one commit holding main's tree at the cut;
 // the date is author_date with its space as T (Dolt 2.7.2 refuses a space,
-// zone-less reads as UTC). A cutPoint error makes no branch. Not wired to Run.
+// zone-less reads as UTC). A cutPoint error makes no branch. Run calls it as
+// design step 4, then catches up from the commit it returns.
 func SquashAtCut(ctx context.Context, ex Exec, before Before, cut time.Time) (CutResult, error) {
 	if err := checkCommitHash("the recorded main tip", before.Tip); err != nil {
 		return CutResult{}, err

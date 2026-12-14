@@ -302,15 +302,23 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 		last = at
 	}
 	// The clean run sends no rebase: the squash replaces it, and the catch-up's
-	// first tail read starts at the cut commit, so every commit after the cut is
-	// picked and none before it is replayed.
+	// first tail read with a range starts at the cut commit, so every commit after
+	// the cut is picked and none before it is replayed. The read of main's
+	// commits at the start of cutPoint has no range, so it is skipped.
 	for _, statement := range statements {
 		if strings.Contains(statement, "DOLT_REBASE") {
 			t.Errorf("the clean run sent a rebase statement: %q", statement)
 		}
 	}
-	if ranges := tailRanges(t, f); len(ranges) == 0 || ranges[0] != fx.cutAt+".."+fx.after.Tip {
-		t.Errorf("the first tail read is %q, want the range from the cut commit %s", ranges, fx.cutAt)
+	var firstRange string
+	for _, revision := range tailRanges(t, f) {
+		if strings.Contains(revision, "..") {
+			firstRange = revision
+			break
+		}
+	}
+	if want := fx.cutAt + ".." + fx.after.Tip; firstRange != want {
+		t.Errorf("the first tail read with a range is %q, want %q", firstRange, want)
 	}
 	if got, want := pickStatements(f), wantPicks(fx.picked); !reflect.DeepEqual(got, want) {
 		t.Errorf("picks = %q, want %q", got, want)
