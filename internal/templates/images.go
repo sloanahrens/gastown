@@ -16,6 +16,10 @@ const (
 	// same version the town's Dolt server runs.
 	DoltVersion = "2.3.2"
 
+	// TownDoltServerVersion is the town's own Dolt server container's version. That
+	// container is made by hand, so a server move must change this line.
+	TownDoltServerVersion = "2.7.2"
+
 	// DoltImageDigest pins the official Dolt image the daemon image copies its
 	// client from: the OCI index digest of dolthub/dolt:2.3.2 (linux/amd64 and
 	// linux/arm64), read with `crane digest dolthub/dolt:2.3.2` on 2026-10-29. A

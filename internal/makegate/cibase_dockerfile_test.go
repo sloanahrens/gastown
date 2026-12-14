@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/templates"
 )
 
 // dockerInstruction is one instruction of a Dockerfile: its keyword in upper
@@ -566,7 +568,7 @@ func checkCIBaseServerDolt(text string) error {
 			got.WriteString("USER " + user + "\nRUN " + in.args + "\n")
 		}
 	}
-	want := "ARG SERVER_DOLT_VERSION=2.7.2\nARG SERVER_DOLT_SHA256=" + serverDoltSHA256 + "\nUSER root\nRUN " + strings.Join(serverDoltSteps, " && ") + "\n"
+	want := "ARG SERVER_DOLT_VERSION=" + templates.TownDoltServerVersion + "\nARG SERVER_DOLT_SHA256=" + serverDoltSHA256 + "\nUSER root\nRUN " + strings.Join(serverDoltSteps, " && ") + "\n"
 	if got.String() != want {
 		return fmt.Errorf("the server Dolt layer is not the one the Dockerfile ships\n--- got\n%s--- want\n%s", got.String(), want)
 	}
@@ -602,5 +604,28 @@ func TestCIBaseDockerfileServerDolt(t *testing.T) {
 				t.Fatalf("checkCIBaseServerDolt refused the Dockerfile: %v", err)
 			}
 		})
+	}
+}
+
+// checkCIBaseServerDoltVersion reports why the ci-base Dockerfile's
+// SERVER_DOLT_VERSION is not templates.TownDoltServerVersion.
+func checkCIBaseServerDoltVersion(text string) error {
+	if got := dockerArgDefault(parseDockerfile(text), "SERVER_DOLT_VERSION"); got != templates.TownDoltServerVersion {
+		return fmt.Errorf("ARG SERVER_DOLT_VERSION is %q, want %q", got, templates.TownDoltServerVersion)
+	}
+	return nil
+}
+
+// TestCIBaseDockerfileServerDoltVersionMatchesTemplates pins the Dockerfile's version to templates.TownDoltServerVersion.
+func TestCIBaseDockerfileServerDoltVersionMatchesTemplates(t *testing.T) {
+	t.Parallel()
+	shipped := readCIBaseDockerfile(t)
+	other := mutate(t, shipped, "ARG SERVER_DOLT_VERSION="+templates.TownDoltServerVersion+"\n",
+		"ARG SERVER_DOLT_VERSION="+templates.TownDoltServerVersion+"-other\n")
+	if err := checkCIBaseServerDoltVersion(shipped); err != nil {
+		t.Fatalf("the shipped Dockerfile does not name templates.TownDoltServerVersion: %v", err)
+	}
+	if err := checkCIBaseServerDoltVersion(other); err == nil {
+		t.Fatalf("checkCIBaseServerDoltVersion accepted a Dockerfile naming another version, want a refusal")
 	}
 }
