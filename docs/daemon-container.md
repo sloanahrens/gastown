@@ -202,9 +202,9 @@ cross-compiled on the host. release-reporter's version is the one the go command
 stamps from that checkout (a pseudo-version past its last tag); the build reads
 it back with `go version -m` and refuses it unless it is
 vMAJOR.MINOR.PATCH[-pre]. It downloads the pinned claude CLI and the pinned
-client tools (`templates.DaemonClientTools`; each is checked against its
-sha256), and builds the image with the `desktop-linux` context. The Dockerfile is
-read from `--gt-src`'s working tree. With `--apply --context-only` the run stops
+client tools from the town's Forgejo copy of each (`templates.DaemonClientTools`;
+each is checked against its sha256), and builds the image with the
+`desktop-linux` context. The Dockerfile is read from `--gt-src`'s working tree. With `--apply --context-only` the run stops
 after the binaries, the plugins, the tools, the claude CLI and the client tools:
 neither the mango build nor the image build runs, so no container-engine command
 is issued, and the last line is `context: <absolute dir>`, the build context to

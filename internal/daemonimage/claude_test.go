@@ -361,7 +361,7 @@ func TestFetchClaudeCLIAsksForThePinnedURL(t *testing.T) {
 	if _, err := b.FetchClaudeCLI(context.Background()); err == nil {
 		t.Fatal("FetchClaudeCLI accepted bytes that are not the pinned binary")
 	}
-	want := "https://downloads.claude.ai/claude-code-releases/" + templates.ClaudeCLIVersion + "/linux-arm64/claude"
+	want := "http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/" + templates.ClaudeCLIVersion + "/claude"
 	if len(f.urls) != 1 || f.urls[0] != want {
 		t.Errorf("FetchClaudeCLI asked for %q, want %q", f.urls, want)
 	}

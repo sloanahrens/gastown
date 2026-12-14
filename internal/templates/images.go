@@ -41,10 +41,14 @@ const (
 	ClaudeCLISHA256 = "a66c0a8f5d0c87a439953d797985192bbcbaefbce2e0d7b2eaa8df30ef0f3ef2"
 
 	// ClaudeCLIURLFormat is the artifact URL the linux-arm64 claude binary is
-	// fetched from, with the version filled in: the manifest's own download path
-	// for the platform. Keep it beside ClaudeCLIVersion so a version bump reads
-	// the URL it changes.
-	ClaudeCLIURLFormat = "https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude"
+	// fetched from, with the version filled in. It is the town's copy of the
+	// publisher's file, in the bot-registry Forgejo generic package claude-cli,
+	// so a DNS or network failure outside the town cannot fail the build. A
+	// version bump uploads the new binary to that package first; the publisher
+	// URL it comes from is https://downloads.claude.ai/claude-code-releases/%s/linux-arm64/claude
+	// (the manifest's download path for the platform). Keep it beside
+	// ClaudeCLIVersion so a version bump reads the URL it changes.
+	ClaudeCLIURLFormat = "http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/%s/claude"
 
 	// sweepDockerImageDigest is the digest of docker-mirror's image index in the
 	// town registry: the upstream dind image of that name, copied
