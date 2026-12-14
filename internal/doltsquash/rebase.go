@@ -2,6 +2,7 @@ package doltsquash
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -30,7 +31,9 @@ type Before struct {
 type RebaseResult struct {
 	// Marked is the number of dolt_rebase rows whose action is squash, read
 	// back after the marking update; the first plan row stays a pick.
-	Marked int
+	Marked  int
+	Paused  int   // continue calls that paused on foreign key violations
+	Cleared int64 // violation records the pauses cleared
 }
 
 // designStep numbers the statements of one design step, so a failure names the
@@ -169,10 +172,11 @@ func RecordBefore(ctx context.Context, ex Exec) (Before, error) {
 // RebaseHistory runs design step 4: compact-base at main's initial commit,
 // compact-work at before.Tip, the interactive rebase, squash marked on every
 // plan row after the first whose commit main held at or before cut, and the
-// continue. The filter reads dolt_log('main') by name, because inside a rebase
-// session an unqualified log answers only the base (gt-1w9790). On error the
-// branches and any open rebase session are left for the caller's recovery by
-// state.
+// continue, which clears foreign key violations and retries, pausing at most
+// len(plan) times; a failure it cannot clear, or a pause past that, aborts the
+// rebase. The filter reads dolt_log('main') by name, because inside a rebase
+// session an unqualified log answers only the base (gt-1w9790). Any other error
+// leaves the branches and rebase session for the caller's recovery by state.
 func RebaseHistory(ctx context.Context, ex Exec, before Before, cut time.Time) (RebaseResult, error) {
 	if err := checkCommitHash("the recorded main tip", before.Tip); err != nil {
 		return RebaseResult{}, err
@@ -222,11 +226,30 @@ func RebaseHistory(ctx context.Context, ex Exec, before Before, cut time.Time) (
 	if err != nil {
 		return RebaseResult{}, err
 	}
-	if _, err := s.exec(ctx, "CALL DOLT_REBASE('--continue')"); err != nil {
-		return RebaseResult{}, err
+	paused := 0
+	var cleared int64
+	for {
+		_, continueErr := s.exec(ctx, "CALL DOLT_REBASE('--continue')")
+		if continueErr == nil {
+			return RebaseResult{Marked: int(marked), Paused: paused, Cleared: cleared}, nil
+		}
+		if paused >= len(plan) {
+			_, abortErr := s.exec(ctx, rebaseAbortStatement)
+			return RebaseResult{}, errors.Join(fmt.Errorf(
+				"doltsquash: the rebase paused %d times, past its %d-row plan", paused+1, len(plan)), continueErr, abortErr)
+		}
+		n, clearErr := s.clearForeignKeyViolations(ctx)
+		if clearErr != nil {
+			_, abortErr := s.exec(ctx, rebaseAbortStatement)
+			return RebaseResult{}, errors.Join(continueErr, clearErr, abortErr)
+		}
+		paused++
+		cleared += n
 	}
-	return RebaseResult{Marked: int(marked)}, nil
 }
+
+// rebaseAbortStatement abandons the rebase session a stopped run leaves open.
+const rebaseAbortStatement = "CALL DOLT_REBASE('--abort')"
 
 // planRow is one row of the interactive rebase plan Dolt holds in dolt_rebase.
 // commit is validated as a hash when the plan is read: a row that names no
