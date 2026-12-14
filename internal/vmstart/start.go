@@ -24,6 +24,12 @@ const (
 var containerStartArgv = []string{"docker", "--context", "colima-" + profileSandbox,
 	"start", "gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2", "gt-registry"}
 
+// databaseStartArgv starts the town's database containers on Docker Desktop.
+// The context is named because colima start switches Docker's global context,
+// so the global one cannot be trusted to reach Docker Desktop (gt-igzpx9).
+var databaseStartArgv = []string{"docker", "--context", "desktop-linux", "start",
+	"gt-dolt", "hm-postgres", "forgejo-db-1"}
+
 // profileKind is the VM started last, and only when colima lists it: a colima
 // start of a missing profile would create a default-sized VM (gt-na3ujb).
 const profileKind = "gt-kind"
@@ -85,10 +91,12 @@ type StartStep struct {
 
 // startPlan is every step a start runs, in the order Start runs them, so the
 // order the dry run prints cannot disagree with the run (gt-dzduz6). The
-// sandbox VM goes first because the launchd job started gt-control first, which
-// let its 5001 forward loop while the sandbox registry had not yet bound the
-// port (gt-igzpx9).
+// databases go first because they do not depend on the VMs, and Forgejo and the
+// bd gateway in gt-control need them. The sandbox VM goes before gt-control
+// because the launchd job started gt-control first, which let its 5001 forward
+// loop while the sandbox registry had not yet bound the port (gt-igzpx9).
 var startPlan = []StartStep{
+	{Name: "databases", run: (*startRun).startDatabases},
 	{Name: profileSandbox, profile: profileSandbox, run: (*startRun).startVM},
 	{Name: profileControl, profile: profileControl, run: (*startRun).startVM},
 	{Name: "containers", run: (*startRun).startContainers},
@@ -164,6 +172,15 @@ func (s *startRun) startVM(step StartStep) {
 	}
 	if lastErr != nil {
 		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(argv, " "), lastErr))
+	}
+}
+
+// startDatabases starts the town's database containers on Docker Desktop once.
+func (s *startRun) startDatabases(StartStep) {
+	_, err := s.run(s.ctx, databaseStartArgv[0], databaseStartArgv[1:]...)
+	s.report.add("desktop-linux", strings.Join(databaseStartArgv, " "), err)
+	if err != nil {
+		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(databaseStartArgv, " "), err))
 	}
 }
 
