@@ -151,35 +151,32 @@ func Start(ctx context.Context, run Runner, sleep func(time.Duration), now func(
 	return s.report, nil
 }
 
-// startVM brings the step's VM up, trying startTries times with startPause
-// between failed tries.
+// startVM brings the step's VM up, retried by startWithRetries.
 func (s *startRun) startVM(step StartStep) {
 	argv := []string{"colima", "start", "-p", step.profile, "--activate=false"}
-	var lastErr error
+	if err := s.startWithRetries(step.profile, argv); err != nil {
+		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(argv, " "), err))
+	}
+}
+
+// startWithRetries runs a start up to startTries times, a report row per try and
+// startPause between failed tries; a canceled context stops it (gt-v6trh9).
+func (s *startRun) startWithRetries(profile string, argv []string) (err error) {
 	for try := 1; try <= startTries; try++ {
-		_, err := s.run(s.ctx, argv[0], argv[1:]...)
-		s.report.add(step.profile, strings.Join(argv, " "), err)
-		lastErr = err
-		if err == nil {
-			break
-		}
-		// A canceled context ends the start here: no pause and no further try
-		// (gt-v6trh9).
-		if s.ctx.Err() != nil || try == startTries {
+		_, err = s.run(s.ctx, argv[0], argv[1:]...)
+		s.report.add(profile, strings.Join(argv, " "), err)
+		if err == nil || s.ctx.Err() != nil || try == startTries {
 			break
 		}
 		s.sleep(startPause)
 	}
-	if lastErr != nil {
-		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(argv, " "), lastErr))
-	}
+	return err
 }
 
-// startDatabases starts the town's database containers on Docker Desktop once.
+// startDatabases starts the database containers on Docker Desktop, retried as a
+// VM start is: the launchd job can run before Docker Desktop answers (gt-72mtsr).
 func (s *startRun) startDatabases(StartStep) {
-	_, err := s.run(s.ctx, databaseStartArgv[0], databaseStartArgv[1:]...)
-	s.report.add("desktop-linux", strings.Join(databaseStartArgv, " "), err)
-	if err != nil {
+	if err := s.startWithRetries("desktop-linux", databaseStartArgv); err != nil {
 		s.failed = append(s.failed, fmt.Errorf("%s: %w", strings.Join(databaseStartArgv, " "), err))
 	}
 }
