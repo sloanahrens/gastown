@@ -1,6 +1,7 @@
 package specdispatch
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -26,19 +27,32 @@ func TestTaskmapWarnNamesNewCommands(t *testing.T) {
 	}
 }
 
-func TestTaskmapWarnQuiet(t *testing.T) {
+// Rows with a want name exactly that command, so a dead regex fails them; rows with
+// an empty want must hold no warning. Each quiet row also names `gt frobnicate`.
+func TestTaskmapWarnRows(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ name, goal, constraints string }{
-		{"existing with flags and arguments", "Run `gt done`, `gt done --status DONE`, `gt backlog digest --json`.", "Edit internal/cmd/x.go."},
-		{"names task map", "Run `gt frobnicate`.", "Edit internal/cmd/x.go and internal/taskmap/place_x.go."},
-		{"edits no cmd file", "Run `gt frobnicate`.", "Edit internal/specdispatch/x.go."},
-		{"no command word", "Run `gt --help`.", "Edit internal/cmd/x.go."},
+	tests := []struct{ name, goal, constraints, want string }{
+		{"deep new command", "Run `gt town cluster frobnicate`.", "Edit internal/cmd/x.go.", "gt town cluster frobnicate"},
+		{"directory without file path", "Run `gt frobnicate`.", "Edit code in internal/cmd.", "gt frobnicate"},
+		{"existing with flags and arguments", "Run `gt done`, `gt done --status DONE`, `gt backlog digest --json`, `gt frobnicate`.", "Edit internal/cmd/x.go.", "gt frobnicate"},
+		{"argument after leaf command", "Run `gt done now`, `gt frobnicate`.", "Edit internal/cmd/x.go.", "gt frobnicate"},
+		{"existing deep command with flags", "Run `gt town cluster access --plan p.json`, `gt frobnicate`.", "Edit internal/cmd/x.go.", "gt frobnicate"},
+		{"no command word", "Run `gt --help`, `gt frobnicate`.", "Edit internal/cmd/x.go.", "gt frobnicate"},
+		{"names task map", "Run `gt frobnicate`.", "Edit internal/cmd/x.go and internal/taskmap/place_x.go.", ""},
+		{"edits no cmd file", "Run `gt frobnicate`.", "Edit internal/specdispatch/x.go.", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if v := Lint(taskmapSpec(tc.goal, tc.constraints), defaultTemplate()); len(v.Warnings) != 0 {
-				t.Errorf("warnings = %q, want none", v.Warnings)
+			v := Lint(taskmapSpec(tc.goal, tc.constraints), defaultTemplate())
+			if tc.want == "" {
+				if len(v.Warnings) != 0 {
+					t.Errorf("warnings = %q, want none", v.Warnings)
+				}
+				return
+			}
+			if exact := fmt.Sprintf(taskmapWarnText, tc.want); len(v.Warnings) != 1 || v.Warnings[0] != exact {
+				t.Errorf("warnings = %q, want exactly %q", v.Warnings, exact)
 			}
 		})
 	}
