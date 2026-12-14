@@ -2,10 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/polecat/imagectx"
 )
 
 // The input files a run reads before it builds anything: each is valid except
@@ -19,6 +22,7 @@ devops http://fx.invalid/devops.git 0000000000000000000000000000000000000020
 `
 	validSeedPins = "devops 0000000000000000000000000000000000000020\nbeads 0000000000000000000000000000000000000030\n"
 	validSeedURLs = "devops http://fx.invalid/devops.git\nbeads http://fx.invalid/beads.git\n"
+	bdCommit      = "0000000000000000000000000000000000000010" // the bd pin of validImagePins
 )
 
 // TestRunRefusesAnUnreadableInput checks each input file a run reads before it
@@ -64,6 +68,40 @@ func TestRunRefusesAnUnreadableInput(t *testing.T) {
 				t.Errorf("a refused run printed to stdout: %q", stdout.String())
 			}
 		})
+	}
+}
+
+// TestRunBDOnly: -bd-only refuses a bad pins file or no -out, and with -pins and -out prints the bd commit with the seed paths absent.
+func TestRunBDOnly(t *testing.T) {
+	t.Parallel()
+	seams := imagectx.Seams{Run: func(context.Context, string, []string, []string) error { return nil },
+		Git: func(string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil }, GitEnv: func(string, []string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil },
+		Go: func(string, []string, ...string) ([]byte, error) { return nil, nil }}
+	cases := []struct {
+		name, want string
+		args       func(dir string) []string
+		code       int
+	}{
+		{"a missing image-pins file", "absent-pins", func(dir string) []string {
+			return []string{"-bd-only", "-pins", filepath.Join(dir, "absent-pins"), "-out", dir}
+		}, 1},
+		{"an image-pins file with no bd line", "missing pin for bd", func(dir string) []string {
+			return []string{"-bd-only", "-pins", write(t, dir, "pins", "om http://fx.invalid/om.git 0000000000000000000000000000000000000011\n"), "-out", dir}
+		}, 1},
+		{"no -out", "-out is required with -bd-only", func(dir string) []string { return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins)} }, 2},
+		{"a relative -out", "is not absolute", func(dir string) []string {
+			return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", "rel/out"}
+		}, 1},
+		{"absent seed files", bdCommit + "\n", func(dir string) []string {
+			return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", dir, "-seed-pins", filepath.Join(dir, "absent-seed-pins"), "-seed-urls", filepath.Join(dir, "absent-seed-urls")}
+		}, 0},
+	}
+	for _, tc := range cases {
+		var stdout, stderr bytes.Buffer
+		code := execute(tc.args(t.TempDir()), &stdout, &stderr, seams)
+		if out := stdout.String() + stderr.String(); code != tc.code || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: exit %d with %q, want exit %d with output containing %q", tc.name, code, out, tc.code, tc.want)
+		}
 	}
 }
 

@@ -30,6 +30,10 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return execute(args, stdout, stderr, imagectx.Seams{Run: imagectx.ExecRun, Git: bdbuild.ExecGit, GitEnv: bdbuild.ExecGitEnv, Go: bdbuild.ExecGo})
+}
+
+func execute(args []string, stdout, stderr io.Writer, seams imagectx.Seams) int {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	pins := fs.String("pins", daemonimage.PinsPath, "the image-pins file: bd's URL and commit")
@@ -38,10 +42,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 	rev := fs.String("rev", "", "the full sha of the gt commit the image is built at; the checkout must be clean and at it")
 	out := fs.String("out", "", "the absolute, empty directory the context is staged in")
 	forgeOwner := fs.String("forge-owner", "", "the Forgejo owner the {owner} placeholder in the pins and seed files expands to; unset takes the setting's default (config.DefaultForgeOwner), and the image workflows pass this flag on the day of the owner rename (gt-ipp4uy)")
+	bdOnly := fs.Bool("bd-only", false, "stage only the pinned bd into -out from the -pins file and print its commit")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *rev == "" || *out == "" {
+	if *bdOnly && *out == "" {
+		fmt.Fprintln(stderr, "polecat-image: -out is required with -bd-only")
+		return 2
+	}
+	if !*bdOnly && (*rev == "" || *out == "") {
 		fmt.Fprintln(stderr, "polecat-image: -rev and -out are required")
 		return 2
 	}
@@ -62,6 +71,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	if *bdOnly {
+		imagePins, err := readFile(*pins, owner, daemonimage.ParsePins)
+		if err != nil {
+			fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+			return 1
+		}
+		var bd daemonimage.Pin
+		for _, p := range imagePins {
+			if p.Name == "bd" {
+				bd = p
+			}
+		}
+		commit, err := imagectx.StageBD(context.Background(), *out, bd, seams)
+		if err != nil {
+			fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, commit)
+		return 0
+	}
 	inputs, err := readBuildInputs(*pins, *seedPins, *seedURLs, owner)
 	if err != nil {
 		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
@@ -70,7 +99,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	res, err := imagectx.Build(context.Background(), imagectx.Inputs{
 		Src: src, Rev: *rev, Out: *out, BD: inputs.bd, Seeds: inputs.seeds, SeedURLs: inputs.urls,
-	}, imagectx.Seams{Run: imagectx.ExecRun, Git: bdbuild.ExecGit, GitEnv: bdbuild.ExecGitEnv, Go: bdbuild.ExecGo})
+	}, seams)
 	if err != nil {
 		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
 		return 1
