@@ -63,6 +63,9 @@ const (
 	RuleHostProbe         = "host.probe_failed"
 	// RuleHostBackupUpload is the backup upload duty's rule (gt-58arok).
 	RuleHostBackupUpload = "host.backup_upload_stale"
+	// RuleHostDeployerCert is the deployer client certificate rule: a
+	// certificate near expiry raises it (gt-icxlvd).
+	RuleHostDeployerCert = "host.deployer_cert_expiring"
 	// RuleOMRubric is a rig's .om.json rubric that omits one of om's default
 	// criteria, or a rubric that could not be read (gt-l5hw8g).
 	RuleOMRubric = "om.rubric_omits_default"
@@ -413,6 +416,9 @@ var ruleFlags = map[string]RuleFlags{
 	RuleHostForgejoBackup: flagsAsk,
 	// A failed or late backup upload: the overseer reruns it (gt-58arok).
 	RuleHostBackupUpload: flagsAsk,
+	// A deployer certificate near expiry is asked of the overseer before a
+	// person is woken (gt-icxlvd).
+	RuleHostDeployerCert: flagsAsk,
 	// A rubric that omits a default criterion is drift om warns about on every
 	// review: the overseer fixes the rig's rubric on its next look (gt-l5hw8g).
 	RuleOMRubric: flagsAsk,
@@ -733,6 +739,7 @@ var kindRules = map[Kind]string{
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindHostBackupUpload:              RuleHostBackupUpload,
+	KindHostDeployerCert:              RuleHostDeployerCert,
 	KindOMRubric:                      RuleOMRubric,
 	KindOutboxUnfiled:                 RuleOutboxUnfiled,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,

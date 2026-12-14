@@ -61,6 +61,9 @@ var ruleOwners = map[string]Owner{
 	RuleHostForgejoBackup: OwnerOverseer,
 	// The town's own backup upload, rerun before a person is woken (gt-58arok).
 	RuleHostBackupUpload: OwnerOverseer,
+	// A deployer certificate near expiry is the town's own credential, so the
+	// overseer handles it before a person is woken (gt-icxlvd).
+	RuleHostDeployerCert: OwnerOverseer,
 	// A rig's rubric is the town's own config to fix: the overseer adds the
 	// missing criteria before a person is woken (gt-l5hw8g).
 	RuleOMRubric: OwnerOverseer,
