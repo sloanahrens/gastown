@@ -169,85 +169,13 @@ docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' "$NAME"
 
 `memory.peak` is the peak since the container started and includes page cache, so it reads higher than the anonymous memory figures in [Dolt storage](design/dolt-storage.md); `oom_kill` in `memory.events` must be 0 and the inspected `OOMKilled` must be false. `memory.peak` is unproven in this engine.
 
-The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, and a `step` line's `data` names its step in `name` (`squash`, `after-swap`, `retain`, `gc`) with `millis`, `result` and an `error` on failure. The `squash` step's `result.squash` holds:
+The record file is one JSON line per fact; `kind` is `start`, `step` or `end`. The `start` line holds `address`, `database`, `keep_days`, `bd` and `bd_workspace`; the `end` line holds `clean` and an `error` on failure. A `step` line's `data` names its step in `name` (`squash`, `after-swap`, `retain`, `gc`) with `started`, `millis`, `result`, an `error` on failure, and `longest` when the step ran a statement: `statement` (its first 120 runes) and `millis`, the slowest statement since the previous step. A clean rehearsal needs every `longest.millis` under 60000. The `squash` step's `result.squash` holds:
 
-- `Before` and `Verified`: main's `Tip`, `Commits` and per-table `Rows` and `Hash` under `Tables`, read before the rebase and again at the verified tip.
-- `Summary.Rebase`, `Summary.Catchup` and `Summary.Swap`: how long each phase took, in nanoseconds on the run's clock.
-- `Rebase.Paused`, `Rebase.Cleared`, `Catchup.Cleared` and `Swap.Cleared`: the foreign key pauses the rebase's continue took, the violation records those pauses cleared, and the records the catch-up and swap picks cleared. Zero in all four means no foreign key violation was cleared. An aborted rebase records zero `Rebase` counts; an aborted pick keeps the counts of the picks before it.
+- `Before` and `Verified`: main's `Tip`, `Commits` and per-table `Rows` and `Hash` under `Tables`, read before the squash and again at the last picked tip.
+- `Squash`: `At` and `Squashed`, the cut commit and the commits it folded. `Catchup`: `Tip`, `Passes`, `Picks`, `Empty`, `Retries` and `Cleared`. `Verify`: `MainTip`, `Moved` and `Differences` (each with `Table`, `Commit`, `Kind`, `Want`, `Got`). `Swap`: `SwappedTip`, `OldTip`, `Tail`, `Replayed`, `Retries`, `Cleared`, `Conflict`, `RenamedBack` and `Reason`.
+- `Recovered`: `State`, `From`, `Cut`, `Dropped`, `Kept`, `Landed`, `Unreplayed` and `Reason`; `Held`; and `Summary`: `CommitsBefore`, `CommitsAfter`, `AfterRead`, `Rebase`, `Catchup`, `Swap`, `Tail` and `Retries`. `Summary`'s three times are how long the squash, catch-up and swap took, in nanoseconds on the run's clock; `Summary.Rebase` still names the squash. `Catchup.Cleared` and `Swap.Cleared` count the foreign key violation records the picks cleared; an aborted pick keeps the counts of the picks before it.
 
-The `after-swap` step's `result` is that record after the swap, and the `gc` step's `result.record` is it after the gc. A killed run keeps the lines it wrote and can leave the database `squash_rehearsal_lock`; restore afresh for the next run.
-
-## Diagnosing a rebase conflict
-
-The tool now handles foreign key violations itself: a rebase continue, or a catch-up or swap pick, that stops only on them is cleared and continued (design steps 4, 5 and 8, [the design](plans/2026-11-15-dolt-squash-design.md)). This section is for a stop the tool refuses: a data conflict, a schema conflict, another violation type, or a pause past the plan's length. Use it only when the failed run's error names one of those.
-
-When step 4 stops at `DOLT_REBASE('--continue')` (the 2026-12-06 rehearsal stopped there after 77 s, gt-b1iwpa), the branches and the rebase session are left open and the record names neither the tables nor the commit that conflicted. A diagnostic run replays the tool's statements in `RebaseHistory` (`internal/doltsquash/rebase.go`) on a restore of its own and reads the state the failed continue leaves: restore the night the failed run used through steps 1 to 3 with a new `STAMP`, and step 5 removes it. The section writes only the diagnostic run's `$ROOT`; the failed run's env file and container are never written to. The output is read and recorded on gt-b1iwpa by the overseer.
-
-`CUT` is the failed run's start in UTC minus its keep-days: take the `at` of the record's `start` line, subtract its `keep_days` and drop the sub-second part, written as Dolt's DATETIME. The block shows `CUT='YYYY-MM-DD HH:MM:SS'`, which its format check refuses; replace it with the value computed from the record.
-
-Write this file with these exact contents — `$HOME/gt/.runtime/squash-rehearsal-<STAMP>/conflicts.template.sql` holds the session's statements in order, with the literal `__CUT__` where the cut value goes; the file tool is the way to write a fixed file in a guarded shell, which refuses a here-document.
-
-```sql
-SET @@autocommit = 0;
-SET @@dolt_allow_commit_conflicts = 1;
-SELECT @@autocommit, @@dolt_allow_commit_conflicts;
-SELECT active_branch();
-SET @init = (SELECT commit_hash FROM dolt_log('main') ORDER BY date ASC LIMIT 1);
-CALL DOLT_BRANCH('compact-base', @init);
-CALL DOLT_BRANCH('compact-work', 'main');
-CALL DOLT_CHECKOUT('compact-work');
-CALL DOLT_REBASE('--interactive', 'compact-base');
-SELECT active_branch();
-SET @first = (SELECT MIN(rebase_order) FROM dolt_rebase);
-UPDATE dolt_rebase SET action = 'squash' WHERE rebase_order > @first
-  AND commit_hash IN (SELECT commit_hash FROM dolt_log('main') WHERE date <= '__CUT__');
-CALL DOLT_REBASE('--continue');
-SELECT * FROM dolt_conflicts;
-SELECT * FROM dolt_constraint_violations;
-SELECT * FROM dolt_status;
-```
-
-The block checks `CUT` and splices it into a copy of the template:
-
-```bash
-FAILED=20261206120000
-STAMP="<the diagnostic run's stamp, 14 digits>"
-ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
-case "$STAMP" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "refusing: STAMP=[$STAMP] is not 14 digits"; exit 1 ;; esac
-[ "$STAMP" != "$FAILED" ] || { echo "refusing: STAMP is the failed run's; restore a new copy first"; exit 1; }
-[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
-. "$ENVF"
-[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
-CUT='YYYY-MM-DD HH:MM:SS'
-case "$CUT" in [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\ [0-9][0-9]:[0-9][0-9]:[0-9][0-9]) ;; *) echo "refusing: CUT=[$CUT] is not YYYY-MM-DD HH:MM:SS"; exit 1 ;; esac
-sed "s|__CUT__|$CUT|" "$ROOT/conflicts.template.sql" > "$ROOT/conflicts.sql"
-docker exec -i "$NAME" dolt --use-db gt sql --continue < "$ROOT/conflicts.sql" > "$ROOT/conflicts.out" 2>&1
-```
-
-The container's `dolt` (2.7.2) runs it. The two SETs come first so the reads mean something: the first result table of conflicts.out is the settings read (`0` and `1`); whether a `SET` prints a result of its own is unverified, so find it as the first table with two columns. The next table prints `main`, the session's branch before the rebase, and the one after the interactive rebase prints the rebase branch's name, which the query below takes. Unverified: whether a script on stdin counts as batch mode for `--continue` and keeps one connection for the whole script; the first result table of conflicts.out (autocommit 0, conflicts 1) and the one printed after the interactive rebase (the rebase branch name) settle it. The name of the rebase branch (`dolt_rebase_<branch>` in Dolt's documentation) is also unverified until the output shows it. Every log read names its branch, because an unqualified `dolt_log` answers only the base inside a rebase session (gt-1w9790).
-
-Then, for each table `dolt_conflicts` listed, run this block once with that table's name and the branch name the output printed. `TABLE` and `BRANCH` are spliced into the SQL, so both are checked before any file is written, and the placeholders shown fail those checks.
-
-`$ROOT/conflicts-$TABLE.sql` holds the per-table statements with the checked values spliced in; the file tool is the way to write a fixed file in a guarded shell, which refuses a here-document, and the block writes this file with one `printf` from the checked values.
-
-```bash
-FAILED=20261206120000
-STAMP="<the diagnostic run's stamp, 14 digits>"
-ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
-case "$STAMP" in [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) echo "refusing: STAMP=[$STAMP] is not 14 digits"; exit 1 ;; esac
-[ "$STAMP" != "$FAILED" ] || { echo "refusing: STAMP is the failed run's; restore a new copy first"; exit 1; }
-[ -n "$STAMP" ] && [ -f "$ENVF" ] || { echo "refusing: no env file for STAMP=[$STAMP]"; exit 1; }
-. "$ENVF"
-[ "$STAMP" = "$WANT" ] || { echo "refusing: env file is for another run"; exit 1; }
-TABLE='<a table dolt_conflicts listed>'
-BRANCH='<the name active_branch() printed after the rebase>'
-case "$TABLE" in ''|*[!A-Za-z0-9_]*) echo "refusing: TABLE=[$TABLE] is not [A-Za-z0-9_]+"; exit 1 ;; esac
-case "$BRANCH" in ''|*[!A-Za-z0-9_-]*) echo "refusing: BRANCH=[$BRANCH] is not [A-Za-z0-9_-]+"; exit 1 ;; esac
-printf "CALL DOLT_CHECKOUT('%s');\nSELECT COUNT(*) FROM dolt_conflicts_%s;\nSELECT * FROM dolt_conflicts_%s LIMIT 5;\nSELECT r.rebase_order, r.action, r.commit_hash FROM dolt_rebase r\nWHERE r.commit_hash IN (SELECT commit_hash FROM dolt_log('%s'))\n  AND r.commit_hash NOT IN (SELECT commit_hash FROM dolt_log('compact-base')) ORDER BY r.rebase_order;\n" "$BRANCH" "$TABLE" "$TABLE" "$BRANCH" > "$ROOT/conflicts-$TABLE.sql"
-docker exec -i "$NAME" dolt --use-db gt sql < "$ROOT/conflicts-$TABLE.sql"
-```
-
-`dolt_conflicts_<table>` holds the `base`, `our` and `their` columns of each conflicting row, so the count and the first five rows say which keys and columns collided. The block checks out `$BRANCH` first, because a new session opens on `main` and a `dolt_conflicts_<table>` table is the conflicts of the session's current working set, so without the checkout the reads would answer on `main`. Unverified: whether the conflicts of the failed continue are still in that branch's working set once the first session has ended, because the first script runs with `@@autocommit` 0 and commits nothing of its own, so they may have been rolled back with the session. A missing table or an empty result here therefore does not mean there was no conflict. When it is missing or empty, re-run the first script's restore and append the per-table reads to a copy of `conflicts.sql` after `SELECT * FROM dolt_conflicts;`, so they run in the same session; the first output names the tables, and the copy records the table name in its file name. The last query lists every plan row of the rebase branch's commits above `compact-base`, in `rebase_order`, with its action; it does not mark the row the rebase stopped on. To name that row, read the error line of `DOLT_REBASE('--continue')` in conflicts.out for the commit hash Dolt names (unverified whether it names one), look the hash up in the query's rows and record its `rebase_order`; when the error line names no commit, record "stopped row not named" and record the rows as the candidates. `dolt_rebase ... LIMIT 5` is not used, because it reads the first rows, not the one it stopped on.
+The `after-swap` step's `result` is that record after the swap, the `retain` step's `result` is `RetainResult`, and the `gc` step's `result.record` is it after the gc. A killed run keeps the lines it wrote and can leave the database `squash_rehearsal_lock`; restore afresh for the next run. Each rehearsal starts from a fresh restore, so it does not exercise resume.
 
 ## 5. Remove the container and the data
 

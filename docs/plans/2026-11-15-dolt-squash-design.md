@@ -21,7 +21,7 @@ The 11-01 design squashed once, by hand, with the operator at the swap, the town
 | Dispatch hold, drained town, writers paused | removed | catch-up replay and a swap at a quiet tip (no server-side pause exists; a global `read_only` does not stop a root writer) |
 | Archive at 0 behind | replaced | the archive reaches the cut date for the database being squashed |
 | Backup under six hours old | replaced | the last nightly backup finished within 24 hours, and `main-pre-squash` is the first restore path |
-| Morning window, no tracker flip, local server | removed | the gc and the squash are SQL (`CALL dolt_gc(...)`, `DOLT_REBASE`) run over the pod's connection; a tracker flip only must not run in the same minutes, which the run marker enforces |
+| Morning window, no tracker flip, local server | removed | the gc and the squash are SQL (`CALL dolt_gc(...)`, `DOLT_RESET`, `DOLT_COMMIT`, `DOLT_CHERRY_PICK`) run over the pod's connection; a tracker flip only must not run in the same minutes, which the run marker enforces |
 | A verified copy of the old history until the new one is verified | **kept** | `main-pre-squash` and the nightly backup |
 | Never rebase `main` in place | **kept** | work on `compact-work`, then swap |
 | One run at a time; a dead run's branches never deleted blindly | **kept** | run marker and the dead-run check |
@@ -45,7 +45,9 @@ near: `gt` is 1.6 GB, a backup takes 7 seconds, latency is 4 ms, growth is 0.1 t
 
 Per database, `gt` first. The daemon runs it over its Dolt connection, one SQL
 statement at a time from Go, so a statement's error is handled where it occurs
-(a SQL batch stops at its first error, which the lab hit).
+(a SQL batch stops at its first error, which the lab hit). The squash is one
+commit at the cut and picks from it rather than one rebase statement, because a
+statement longer than `read_timeout_millis` is canceled (gt-b1iwpa).
 
 1. **Decide.** A trigger tripped, no run in the last 24 hours, no `compact-*` or
    `main-pre-squash` branch left by a dead run (a dead run is recovered by state,
@@ -78,11 +80,12 @@ statement at a time from Go, so a statement's error is handled where it occurs
    schema conflict, or a violation of another type, is aborted and stops the run.
 6. **Verify.** On `compact-work`, per table the row count and hash equal `main`'s at
    the last picked tip; exactly one commit at or before the cut remains; the commits
-   newer than the cut are present one for one. Any difference: drop the work
-   branches, leave `main` untouched, raise an item. Then the constraint check,
-   still before the swap: `DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')` on
-   compact-work must report zero violations. A count above zero, or a check that does not answer, stops the run with
-   `main` untouched.
+   newer than the cut are present one for one. A failed verification deletes
+   `compact-work` and `compact-base`, leaves `main` untouched, and raises an item.
+   Then the constraint check, still before the swap:
+   `DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')` on compact-work must report
+   zero violations. A count above zero, or a check that does not answer, also deletes
+   both work branches and stops the run with `main` untouched.
 7. **Swap.** `DOLT_BRANCH('-m','--force','main','main-pre-squash')`, then
    `DOLT_BRANCH('-m','--force','compact-work','main')`. Dolt refuses the first
    rename while another session is on `main` unless forced; forced, it took 0.1 s in
@@ -102,6 +105,13 @@ statement at a time from Go, so a statement's error is handled where it occurs
 10. **Reclaim.** The existing gc step (hard holds only) runs `dolt_gc('--full')`;
     the squash frees nothing until it does (370 MB to 101 MB in 2.3 s in the lab).
 
+Before its first step a run applies the recovery table below to any branches a dead
+run left. When `compact-work` and `compact-base` exist and the stopped run has a resume
+point whose stored cut is at most 7 days older than this run's cut, recovery keeps both
+and the run continues from the last pick: it skips the squash, catches up from the
+stored point and verifies with the stored cut. A pick or context error leaves the work
+branches; a failed verification or constraint check deletes them.
+
 Recorded per run: a ledger line (commits before and after, durations of the squash
 (the ledger still names it `rebase`), catch-up and swap, tail length, retries) and
 `maintenance_state.json`.
@@ -110,7 +120,8 @@ Recorded per run: a ledger line (commits before and after, durations of the squa
 
 | State | Recovery |
 |---|---|
-| Before the swap (steps 3 to 6) | drop `compact-work` and `compact-base`; `main` is untouched |
+| Before the swap (steps 3 to 6), resumable: `compact-work` and `compact-base` exist and a resume point's stored cut is at most 7 days older than this run's cut | keep both and resume from the last pick |
+| Before the swap (steps 3 to 6), otherwise | drop `compact-work` and `compact-base`; `main` is untouched |
 | After the first rename, before the second | rename `main-pre-squash` back to `main` |
 | After the swap, no commit yet on the new `main` | rename the two back; nothing is lost |
 | After the swap with commits on the new `main` | keep the new `main`; the old history is `main-pre-squash` until the retention check passes; restore from the nightly backup only on a failed second verification |
