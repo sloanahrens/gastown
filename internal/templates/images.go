@@ -133,17 +133,19 @@ type ClientToolPin struct {
 // fail the build. A re-pin uploads the new file to that package first; the
 // publisher URL it comes from is named in the list below.
 //
-//   - openshell is the NVIDIA/OpenShell release asset openshell-aarch64-unknown-linux-musl.tar.gz
-//     at v0.1.5, the version the host runs, from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.5/; its sha256 is the one in that
-//     release's openshell-checksums-sha256.txt (read 2026-11-01).
-//   - docker is the static client from https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz, the
-//     version inside the sweep engine (SweepDindImage). Docker publishes no
+//   - openshell is NVIDIA/OpenShell's v0.1.5 release asset (the version the
+//     host runs), from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.5/
+//     openshell-aarch64-unknown-linux-musl.tar.gz; sha256 from that release's
+//     openshell-checksums-sha256.txt (read 2026-11-01).
+//   - docker is the static client from
+//     https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz,
+//     the version inside the sweep engine (SweepDindImage). Docker publishes no
 //     checksum file, so this sha256 is our own pin of the download: it was
 //     taken from the download of 2026-11-01 (trust on first use), so it guards
 //     later builds against change, not the first download. ACCEPTED-RISK:
 //     gt-sx34i, with the digests recorded on that bead.
-//   - kubectl is the v1.37.0 binary from https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl, the cluster's node version,
-//     with the sha256 published beside it as kubectl.sha256.
+//   - kubectl is the cluster node's v1.37.0 binary from
+//     https://dl.k8s.io/release/v1.37.0/bin/linux/arm64/kubectl, sha256 in kubectl.sha256.
 var DaemonClientTools = []ClientToolPin{
 	{
 		Name:   "openshell",

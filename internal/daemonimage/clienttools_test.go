@@ -79,8 +79,8 @@ func TestDaemonImagePinsCarryASha256ForEveryTool(t *testing.T) {
 		if !hex64.MatchString(p.SHA256) {
 			t.Errorf("%s pin sha256 = %q, want 64 lower-case hex digits", p.Name, p.SHA256)
 		}
-		if !strings.HasPrefix(p.URL, "https://") {
-			t.Errorf("%s pin URL = %q, want https", p.Name, p.URL)
+		if !strings.HasPrefix(p.URL, "http://forgejo:3000/api/packages/bot-registry/generic/") {
+			t.Errorf("%s pin URL = %q, want the town's Forgejo copy", p.Name, p.URL)
 		}
 	}
 	for name, seen := range want {
