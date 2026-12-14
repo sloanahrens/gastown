@@ -73,6 +73,12 @@ RUN chmod 0755 /usr/local/bin/gt-gocacheprog \
  && test -x /usr/local/bin/gt-gocacheprog \
  && install -d -o "${BASE_USER}" /home/ci/.cache/gt-gocacheprog
 
+# The pinned bd the daemon's container tests need (gt-52zz4i), checked against its staged commit.
+COPY --chmod=0755 bin/bd /usr/local/bin/bd
+COPY bd.commit /tmp/bd.commit
+RUN test -x /usr/local/bin/bd && commit=$(bd version --json | jq -r '.commit // .data.commit') \
+ && test -n "$commit" && test "$commit" = "$(cat /tmp/bd.commit)" && rm -f /tmp/bd.commit
+
 # A runner mounts these as named volumes, and Docker copies the image into an
 # empty volume at first mount, so a foreign-owned entry leaves it unwritable by
 # the job user (gt-n23opk). Create them for BASE_USER and fail on any such entry.
