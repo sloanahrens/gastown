@@ -117,6 +117,10 @@ type hostProbes interface {
 	// only in the probe file; the machine reads it as unreadable, never as a
 	// finished cleanup.
 	DesktopPrune() (*hostprobe.Field[hostprobe.DesktopPrune], error)
+	// DeployerCerts is the published expiry reading, nil for a probe file
+	// without the field. errDeployerCertsNotPublished says the reading exists
+	// only in the probe file; a refused file is an error, never a nil field.
+	DeployerCerts() (*hostprobe.Field[[]hostprobe.DeployerCert], error)
 }
 
 // attentionHostProbes picks the host reads: in container mode the probe file a

@@ -46,6 +46,11 @@ type fakeHost struct {
 	// desktopPrune is the cleanup reading a test sets; nil is a probe file
 	// without the field.
 	desktopPrune *hostprobe.Field[hostprobe.DesktopPrune]
+	// deployerCerts is the expiry reading a test sets. With nothing set the
+	// host holds two far-future certificates so tick tests stay quiet once the
+	// collector lands; a test that wants nil sets deployerCertsNil.
+	deployerCerts    *hostprobe.Field[[]hostprobe.DeployerCert]
+	deployerCertsNil bool
 }
 
 // noForgejo is a town that runs no Forgejo: the production health probe built
@@ -121,6 +126,23 @@ func (f *fakeHost) GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error
 // without the cleanup field.
 func (f *fakeHost) DesktopPrune() (*hostprobe.Field[hostprobe.DesktopPrune], error) {
 	return f.desktopPrune, nil
+}
+
+// DeployerCerts answers the reading a test sets. With nothing set it holds two
+// far-future certificates, so the tick tests raise no certificate item once the
+// collector lands; a test that wants nil sets deployerCertsNil.
+func (f *fakeHost) DeployerCerts() (*hostprobe.Field[[]hostprobe.DeployerCert], error) {
+	if f.deployerCerts != nil {
+		return f.deployerCerts, nil
+	}
+	if f.deployerCertsNil {
+		return nil, nil
+	}
+	far := time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)
+	return &hostprobe.Field[[]hostprobe.DeployerCert]{Value: []hostprobe.DeployerCert{
+		{Name: "gt-deployer-apply", NotAfter: far},
+		{Name: "gt-deployer-ops", NotAfter: far},
+	}}, nil
 }
 
 // hostItems are the items of the state that name a host rule or probe.
