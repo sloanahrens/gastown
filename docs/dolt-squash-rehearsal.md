@@ -74,6 +74,8 @@ The block below copies that file to `$ROOT/config.yaml`, changes its `data_dir` 
 
 The file's header says it holds no password, so the copy holds none either. The scratch server has no password (`DOLT_ROOT_HOST=%` and no root password) and is reachable only because the port is published as `127.0.0.1:$PORT`; never drop the `127.0.0.1` prefix from `-p`.
 
+The image's entrypoint (`tini -- docker-entrypoint.sh`) adds `sql-server` itself, so the block passes only `--config` after `"$IMAGE"`: a second `sql-server` is a positional argument and Dolt exits with "sql-server does not take positional arguments" (gt-1d3kd9). The container still shows Up and `docker exec "$NAME" dolt sql` reads the data directory without a server, so neither proves the server serves. The block waits for `Ready for connections` in the container log before it creates the database, and prints the last 20 log lines and exits 1 when that line never comes.
+
 ```bash
 STAMP=20261001120000
 ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP"
@@ -88,7 +90,12 @@ grep -q '^ *data_dir: */var/lib/dolt *$' "$ROOT/config.yaml" || { echo "refusing
 docker run -d --name "$NAME" --memory 8g --memory-swap 8g \
   -p "127.0.0.1:$PORT:3306" -e DOLT_ROOT_HOST=% \
   -v "$ROOT/data:/var/lib/dolt" -v "$ROOT/config.yaml:/etc/dolt/config.yaml:ro" \
-  "$IMAGE" sql-server --config /etc/dolt/config.yaml
+  "$IMAGE" --config /etc/dolt/config.yaml
+i=0
+until docker logs "$NAME" 2>&1 | grep -q 'Ready for connections'; do
+  i=$((i+1)); [ "$i" -ge 60 ] && { docker logs --tail 20 "$NAME" 2>&1; exit 1; }
+  sleep 1
+done
 docker exec "$NAME" dolt sql -q "CREATE DATABASE squash_scratch_$TOKEN"
 ```
 
@@ -282,6 +289,6 @@ The pid file reads four ways. Missing, it refuses: the recording was never start
 
 ## What is unproven until the first run
 
-That the image reads its data from `/var/lib/dolt`, and that root from the host reaches the server with `DOLT_ROOT_HOST=%`; the connection or the marker proof fails if either is wrong. Also that the image takes `sql-server --config <file>` as its command, and that the copied live config listens on the address and port the publish `127.0.0.1:$PORT:3306` reaches.
+That the image reads its data from `/var/lib/dolt`, and that root from the host reaches the server with `DOLT_ROOT_HOST=%`; the connection or the marker proof fails if either is wrong. Also that the copied live config listens on the address and port the publish `127.0.0.1:$PORT:3306` reaches.
 
 The Recording items are proven only by a run: whether the 10 s interval and the file size over a rehearsal's length are acceptable; whether `docker stats --no-stream --format` still writes any escape code (if the file carries them, `sed 's/\x1b\[[0-9;]*[A-Za-z]//g' "$ROOT/docker-stats.txt"` is the cleaner read); and that `ps -p ... -o command=` shows `docker stats` for the loop's `sh` on the host. The first real rehearsal records the answers.
