@@ -11,6 +11,11 @@ import (
 // updateNotDueNothing is updateDue's reason when no rule makes an update due.
 const updateNotDueNothing = "nothing due"
 
+// updateNothingDueFresh is how old a "nothing due" decision may be and still
+// read current. The patrol decides every heartbeat, minutes apart, so a
+// decision an hour old means it stopped deciding.
+const updateNothingDueFresh = time.Hour
+
 // UpdateFacts is what the due check knows about the town. The caller gathers
 // it; updateDue reads nothing itself.
 type UpdateFacts struct {
@@ -116,9 +121,14 @@ func updateDue(now time.Time, s config.UpdateSettings, f UpdateFacts) (due bool,
 	return false, updateNotDueNothing
 }
 
-// updateNothingDue reports whether the latest not-due decision is "nothing due".
-func (d *Daemon) updateNothingDue() bool {
+// updateNothingDue reports whether the latest not-due decision is "nothing
+// due" and still fresh: a patrol that stopped deciding cannot hold the
+// job-overdue alarm quiet past updateNothingDueFresh.
+func (d *Daemon) updateNothingDue(now time.Time) bool {
 	d.updateTrigger.mu.Lock()
 	defer d.updateTrigger.mu.Unlock()
-	return d.updateTrigger.notDueReason == updateNotDueNothing
+	if d.updateTrigger.notDueReason != updateNotDueNothing || d.updateTrigger.notDueAt.IsZero() {
+		return false
+	}
+	return now.Sub(d.updateTrigger.notDueAt) <= updateNothingDueFresh
 }

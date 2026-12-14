@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -361,35 +362,40 @@ func TestUpdateDueRefusesATownWithoutASource(t *testing.T) {
 	}
 }
 
-// The reader is true only for the latest hold being "nothing due".
+// The reader is true only for the latest hold being "nothing due" and fresh: a
+// decision an hour old means the patrol stopped deciding.
 func TestUpdateNothingDue(t *testing.T) {
 	t.Parallel()
 
+	notedAt := time.Date(2026, 3, 10, 12, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name  string
 		setup func(d *Daemon)
+		now   time.Time
 		want  bool
 	}{
-		{"zero daemon reads false", func(*Daemon) {}, false},
-		{"nothing due noted reads true", func(d *Daemon) { d.noteUpdateNotDue(updateNotDueNothing) }, true},
-		{"another hold noted reads false", func(d *Daemon) { d.noteUpdateNotDue("town in standby: x") }, false},
+		{"nothing due noted at now reads true", func(d *Daemon) { d.noteUpdateNotDue(updateNotDueNothing) }, notedAt, true},
+		{"nothing due noted exactly the fresh window ago reads true", func(d *Daemon) { d.noteUpdateNotDue(updateNotDueNothing) }, notedAt.Add(updateNothingDueFresh), true},
+		{"nothing due noted fresh plus one second ago reads false", func(d *Daemon) { d.noteUpdateNotDue(updateNotDueNothing) }, notedAt.Add(updateNothingDueFresh + time.Second), false},
+		{"another hold noted reads false", func(d *Daemon) { d.noteUpdateNotDue("town in standby: x") }, notedAt, false},
 		{"nothing due then another hold reads false", func(d *Daemon) {
 			d.noteUpdateNotDue(updateNotDueNothing)
 			d.noteUpdateNotDue("town in standby: x")
-		}, false},
+		}, notedAt, false},
 		{"nothing due then cleared reads false", func(d *Daemon) {
 			d.noteUpdateNotDue(updateNotDueNothing)
 			d.clearUpdateNotDue()
-		}, false},
+		}, notedAt, false},
+		{"zero daemon reads false", func(*Daemon) {}, notedAt, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			d := &Daemon{logger: discardLogger}
+			d := &Daemon{logger: discardLogger, clock: clockwork.NewFakeClockAt(notedAt)}
 			tt.setup(d)
-			if got := d.updateNothingDue(); got != tt.want {
-				t.Errorf("updateNothingDue() = %v, want %v", got, tt.want)
+			if got := d.updateNothingDue(tt.now); got != tt.want {
+				t.Errorf("updateNothingDue(%v) = %v, want %v", tt.now, got, tt.want)
 			}
 		})
 	}
