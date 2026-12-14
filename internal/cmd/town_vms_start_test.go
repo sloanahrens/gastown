@@ -147,7 +147,8 @@ func TestTownVMsStartOK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start on a healthy host = %v, want exits 0", err)
 	}
-	want := "gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
+	want := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  ok\n" +
+		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +
 		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  ok\n"
 	if stdout != want {
@@ -166,7 +167,7 @@ func TestTownVMsStartDryRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("start --dry-run = %v, want exits 0", err)
 		}
-		if want := "gt-sbx\ngt-control\ncontainers\nDNS\nregistry\ngt-kind\n"; stdout != want {
+		if want := "databases\ngt-sbx\ngt-control\ncontainers\nDNS\nregistry\ngt-kind\n"; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 		if len(host.calls) != 0 {
@@ -207,7 +208,9 @@ func TestTownVMsStartError(t *testing.T) {
 	if !strings.Contains(err.Error(), "docker --context colima-gt-sbx start") {
 		t.Errorf("error = %v, want it to name the failed command", err)
 	}
-	wantPrefix := "gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
+	wantPrefix := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  error: " +
+		"exit status 1\n" +
+		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +
 		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  error: "
 	if !strings.HasPrefix(stdout, wantPrefix) {

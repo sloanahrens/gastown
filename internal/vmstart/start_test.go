@@ -36,6 +36,10 @@ func startArgv(profile string) []string {
 	return []string{"colima", "start", "-p", profile, "--activate=false"}
 }
 
+// databasesArgv is the database start, written out so a change fails a test.
+var databasesArgv = []string{"docker", "--context", "desktop-linux", "start",
+	"gt-dolt", "hm-postgres", "forgejo-db-1"}
+
 // containersArgv is the command Start runs after both VMs, written out here
 // rather than read from containerStartArgv so a change to it fails a test.
 var containersArgv = []string{"docker", "--context", "colima-gt-sbx", "start",
@@ -75,9 +79,10 @@ func healthyRepairs() map[string][]reply {
 }
 
 // startQueues merges the named VM start and container replies into the healthy
-// repair reads of a run.
+// repair reads of a run and answers the database start with success.
 func startQueues(starts map[string][]reply) map[string][]reply {
 	queues := healthyRepairs()
+	queues[cmdKey(databasesArgv)] = []reply{{}}
 	for key, replies := range starts {
 		queues[key] = replies
 	}
@@ -138,6 +143,7 @@ func planOrderErr(calls [][]string) error {
 	// firstCall is the command each step runs first, written out here so a run
 	// that takes the steps in another order fails this check.
 	firstCall := map[string][]string{
+		"databases":  databasesArgv,
 		"gt-sbx":     startArgv("gt-sbx"),
 		"gt-control": startArgv("gt-control"),
 		"containers": containersArgv,
@@ -168,16 +174,15 @@ func TestVMStartPlanOrder(t *testing.T) {
 	for _, step := range StartPlan() {
 		names = append(names, step.Name)
 	}
-	if want := []string{"gt-sbx", "gt-control", "containers", "DNS", "registry", "gt-kind"}; !reflect.DeepEqual(names, want) {
+	if want := []string{"databases", "gt-sbx", "gt-control", "containers", "DNS", "registry", "gt-kind"}; !reflect.DeepEqual(names, want) {
 		t.Fatalf("StartPlan returns %q, want %q", names, want)
 	}
 
 	// A caller that changes the plan it gets cannot change what Start runs.
 	mine := StartPlan()
-	want := mine[0].Name
 	mine[0] = StartStep{Name: "changed"}
-	if got := StartPlan()[0].Name; got != want {
-		t.Fatalf("StartPlan() after a caller changed its copy = %q, want %q", got, want)
+	if got := StartPlan()[0]; got.Name != "databases" || got.run == nil {
+		t.Fatalf("StartPlan() after a caller changed its copy = %+v, want the databases step", got)
 	}
 }
 
@@ -198,7 +203,10 @@ func TestVMStartRunOrder(t *testing.T) {
 	if len(slept) != 0 {
 		t.Fatalf("slept %v, want no sleep", slept)
 	}
-	if len(report) != 3 {
+	if !reflect.DeepEqual(r.calls[0], databasesArgv) || report[0].Profile != "desktop-linux" || report[0].Command != cmdKey(databasesArgv) || report[0].Err != nil {
+		t.Fatalf("first call = %q, first row = %+v, want the ok database start %q", r.calls[0], report[0], databasesArgv)
+	}
+	if len(report) != 4 {
 		t.Fatalf("report = %s, want one row per step", report)
 	}
 
@@ -211,7 +219,7 @@ func TestVMStartRunOrder(t *testing.T) {
 
 	// A run that takes the control VM before the sandbox VM must be refused.
 	swapped := append([][]string(nil), r.calls...)
-	swapped[0], swapped[1] = swapped[1], swapped[0]
+	swapped[1], swapped[2] = swapped[2], swapped[1]
 	if err := planOrderErr(swapped); err == nil {
 		t.Fatal("planOrderErr over the control VM before the sandbox VM = nil, want an order error")
 	}
@@ -264,7 +272,7 @@ func TestVMStartRunRetries(t *testing.T) {
 			} else if err != nil {
 				t.Fatalf("Start: %v", err)
 			}
-			want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-sbx"), startArgv("gt-sbx"),
+			want := append(append([][]string{databasesArgv, startArgv("gt-sbx"), startArgv("gt-sbx"), startArgv("gt-sbx"),
 				startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
 			if !reflect.DeepEqual(r.calls, want) {
 				t.Fatalf("calls = %q, want %q", r.calls, want)
@@ -302,12 +310,12 @@ func TestVMStartCancelStopsRun(t *testing.T) {
 		"canceled during a failed try": {
 			sbxReplies: []reply{{err: exit}, {}, {}},
 			cancelOn:   startArgv("gt-sbx"),
-			wantCalls:  [][]string{startArgv("gt-sbx")},
+			wantCalls:  [][]string{databasesArgv, startArgv("gt-sbx")},
 		},
 		"canceled before the container step": {
 			sbxReplies: []reply{{}},
 			cancelOn:   startArgv("gt-control"),
-			wantCalls:  [][]string{startArgv("gt-sbx"), startArgv("gt-control")},
+			wantCalls:  [][]string{databasesArgv, startArgv("gt-sbx"), startArgv("gt-control")},
 		},
 	}
 	for name, tc := range cases {
@@ -366,9 +374,29 @@ func TestVMStartRunError(t *testing.T) {
 	if !strings.Contains(err.Error(), strings.Join(containersArgv, " ")) {
 		t.Fatalf("error = %q, want it to name %q", err, strings.Join(containersArgv, " "))
 	}
-	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
+	want := append(append([][]string{databasesArgv, startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls = %q, want %q", r.calls, want)
+	}
+}
+
+// TestVMStartDatabasesError: a failed database start is named in Start's error
+// and the gt-sbx and gt-control starts still run.
+func TestVMStartDatabasesError(t *testing.T) {
+	t.Parallel()
+	starts := startStarts()
+	starts[cmdKey(databasesArgv)] = []reply{{err: errors.New("exit status 1")}}
+	r := &queueRunner{queues: startQueues(starts)}
+	report, err := Start(context.Background(), r.run, func(time.Duration) {}, repairClock, "/home/test")
+	if err == nil || !strings.Contains(err.Error(), strings.Join(databasesArgv, " ")) {
+		t.Fatalf("Start = %v, want an error naming %q: %s", err, strings.Join(databasesArgv, " "), report)
+	}
+	if !reportFailed(report, "desktop-linux") {
+		t.Fatalf("report = %s, want a failed desktop-linux row", report)
+	}
+	sbx, control := callIndexAfter(r.calls, startArgv("gt-sbx"), 0), callIndexAfter(r.calls, startArgv("gt-control"), 0)
+	if sbx < 0 || control < 0 {
+		t.Fatalf("calls = %q, want gt-sbx and gt-control starts after the failed database start", r.calls)
 	}
 }
 
@@ -383,10 +411,10 @@ func TestVMStartRepairsOrder(t *testing.T) {
 	}
 	// The repairs are followed by the gt-kind list, the last call of the run.
 	after := append(append([][]string{}, repairReads...), vmListArgv)
-	if len(r.calls) != 3+len(after) {
-		t.Fatalf("calls = %q, want the three starts and then %q", r.calls, after)
+	if len(r.calls) != 4+len(after) {
+		t.Fatalf("calls = %q, want the four starts and then %q", r.calls, after)
 	}
-	if got := r.calls[3:]; !reflect.DeepEqual(got, after) {
+	if got := r.calls[4:]; !reflect.DeepEqual(got, after) {
 		t.Fatalf("calls after the container start = %q, want %q", got, after)
 	}
 }
@@ -482,13 +510,13 @@ func TestVMStartRepairsReport(t *testing.T) {
 		}
 		wantSteps := []string{cmdKey(backupArgv("gt-control")), cmdKey(writeArgv("gt-control")), cmdKey(corednsRestartArgv)}
 		got := reportCommands(report)
-		if len(got) != 3+len(wantSteps) {
-			t.Fatalf("report = %s, want the three starts and the gt-control repair steps", report)
+		if len(got) != 4+len(wantSteps) {
+			t.Fatalf("report = %s, want the four starts and the gt-control repair steps", report)
 		}
-		if !reflect.DeepEqual(got[3:], wantSteps) {
-			t.Fatalf("repair steps = %q, want %q", got[3:], wantSteps)
+		if !reflect.DeepEqual(got[4:], wantSteps) {
+			t.Fatalf("repair steps = %q, want %q", got[4:], wantSteps)
 		}
-		for _, row := range report[3:] {
+		for _, row := range report[4:] {
 			if row.Profile != profileControl {
 				t.Fatalf("step row = %+v, want it reported for %s", row, profileControl)
 			}
@@ -552,7 +580,7 @@ func TestVMStartAppsVM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv, startArgv(profileKind), kindNodeArgv)
+	want := append(append([][]string{databasesArgv, startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv, startArgv(profileKind), kindNodeArgv)
 	if !reflect.DeepEqual(r.calls, want) {
 		t.Fatalf("calls = %q, want %q", r.calls, want)
 	}
@@ -570,8 +598,8 @@ func TestVMStartAppsVMAbsent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Start: %v", err)
 	}
-	want := append(append([][]string{startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
-	if !reflect.DeepEqual(r.calls, want) || len(report) != 3 {
+	want := append(append([][]string{databasesArgv, startArgv("gt-sbx"), startArgv("gt-control"), containersArgv}, repairReads...), vmListArgv)
+	if !reflect.DeepEqual(r.calls, want) || len(report) != 4 {
 		t.Fatalf("calls = %q, report = %s, want the list read alone and no %s row", r.calls, report, profileKind)
 	}
 }
