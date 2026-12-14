@@ -2142,45 +2142,63 @@ func TestCollectTierSweepStarvedStopsOnACancelledTick(t *testing.T) {
 	}
 }
 
-// gt-hlo2ac: a tick whose deadline has already passed starts no collector. Each
-// collector it does not start keeps its previous items, and one line names the
-// collector the deadline stopped before and how many it skipped.
+// gt-hlo2ac, gt-n5mohc: a tick whose context is done before it starts runs no
+// collector and keeps every previous item. A passed deadline logs the deadline
+// line; a cancel, such as the daemon's shutdown, logs the canceled line.
 func TestCollectAttentionStartsNoCollectorAfterTheDeadline(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	prev := attention.State{Items: []attention.Item{
-		{Key: "red-main:prev", Kind: attention.KindRedMain, Severity: attention.SeverityHigh, Summary: "red"},
-		{Key: "escalation:prev", Kind: attention.KindEscalation, Severity: attention.SeverityHigh, Summary: "escalated"},
-	}}
-	var started int
-	counting := func(context.Context) ([]attention.Item, error) {
-		started++
-		return nil, nil
+	cases := []struct {
+		name string
+		ctx  func() (context.Context, context.CancelFunc)
+		want string
+	}{
+		{"a deadline already past logs the deadline line", func() (context.Context, context.CancelFunc) {
+			return context.WithDeadline(context.Background(), time.Unix(1, 0))
+		}, "attention: tick deadline expired before collector red-main; skipped 2"},
+		{"a canceled context logs the canceled line", func() (context.Context, context.CancelFunc) {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx, cancel
+		}, "attention: tick canceled before collector red-main; skipped 2"},
 	}
-	collectors := []attentionCollector{
-		{kind: attention.KindRedMain, collect: counting},
-		{kind: attention.KindEscalation, collect: counting},
-	}
-	var logs []string
-	observed := collectAttention(ctx, prev, collectors, func(format string, args ...any) {
-		logs = append(logs, fmt.Sprintf(format, args...))
-	})
-	if started != 0 {
-		t.Errorf("collectors started = %d, want none after the deadline", started)
-	}
-	if !hasKeys(observed, "red-main:prev", "escalation:prev") {
-		t.Errorf("observed = %+v, want every previous item kept", observed)
-	}
-	want := "attention: tick deadline expired before collector red-main; skipped 2"
-	if len(logs) != 1 || logs[0] != want {
-		t.Errorf("logs = %q, want one line %q", logs, want)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := tc.ctx()
+			defer cancel()
+			prev := attention.State{Items: []attention.Item{
+				{Key: "red-main:prev", Kind: attention.KindRedMain, Severity: attention.SeverityHigh, Summary: "red"},
+				{Key: "escalation:prev", Kind: attention.KindEscalation, Severity: attention.SeverityHigh, Summary: "escalated"},
+			}}
+			var started int
+			counting := func(context.Context) ([]attention.Item, error) {
+				started++
+				return nil, nil
+			}
+			collectors := []attentionCollector{
+				{kind: attention.KindRedMain, collect: counting},
+				{kind: attention.KindEscalation, collect: counting},
+			}
+			var logs []string
+			observed := collectAttention(ctx, prev, collectors, func(format string, args ...any) {
+				logs = append(logs, fmt.Sprintf(format, args...))
+			})
+			if started != 0 {
+				t.Errorf("collectors started = %d, want none after the stop", started)
+			}
+			if !hasKeys(observed, "red-main:prev", "escalation:prev") {
+				t.Errorf("observed = %+v, want every previous item kept", observed)
+			}
+			if len(logs) != 1 || logs[0] != tc.want {
+				t.Errorf("logs = %q, want one line %q", logs, tc.want)
+			}
+		})
 	}
 }
 
-// gt-hlo2ac: the deadline expires while the first collector runs. Its items come
-// through, and the collectors after it start none and keep their previous items.
-func TestCollectAttentionStopsAtADeadlineThatExpiresMidTick(t *testing.T) {
+// gt-hlo2ac, gt-n5mohc: the context is canceled while the first collector runs.
+// Its items come through, and the collectors after it start none and keep theirs.
+func TestCollectAttentionStopsAtACancelMidTick(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -2212,7 +2230,7 @@ func TestCollectAttentionStopsAtADeadlineThatExpiresMidTick(t *testing.T) {
 	if !hasKeys(observed, "red-main:first", "escalation:prev", "rejected:prev") {
 		t.Errorf("observed = %+v, want the first collector's item and the later collectors' previous items", observed)
 	}
-	want := "attention: tick deadline expired before collector escalation; skipped 2"
+	want := "attention: tick canceled before collector escalation; skipped 2"
 	if len(logs) != 1 || logs[0] != want {
 		t.Errorf("logs = %q, want one line %q", logs, want)
 	}

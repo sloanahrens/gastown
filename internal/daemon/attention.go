@@ -740,12 +740,17 @@ func attentionWord(s attention.EventState) string {
 // alarm (townhealth's UNKNOWN rule, gt-s3rec.1). The failure is logged once,
 // in the collector's name. Once the tick's context is done no further collector
 // starts: each one not started keeps its previous items the same way, and one
-// line names the collector the deadline stopped before (gt-hlo2ac).
+// line names the collector the stop came before (gt-hlo2ac). A passed deadline
+// logs the deadline line; a shutdown or other cancel logs the canceled line (gt-n5mohc).
 func collectAttention(ctx context.Context, prev attention.State, collectors []attentionCollector, logf func(string, ...any)) []attention.Item {
 	var observed []attention.Item
 	for i, c := range collectors {
-		if ctx.Err() != nil {
-			logf("attention: tick deadline expired before collector %s; skipped %d", c.kind, len(collectors)-i)
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				logf("attention: tick deadline expired before collector %s; skipped %d", c.kind, len(collectors)-i)
+			} else {
+				logf("attention: tick canceled before collector %s; skipped %d", c.kind, len(collectors)-i)
+			}
 			for _, skipped := range collectors[i:] {
 				observed = append(observed, skipped.kept(prev)...)
 			}
