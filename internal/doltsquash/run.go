@@ -586,7 +586,8 @@ func branchNames(tips map[string]string) string {
 
 // Run runs the squash over one database in the design's order: the BEFORE
 // record, the squash at the cut, the catch-up from the cut commit, verification,
-// and the swap with its reconcile.
+// and the swap, which moves main in place with no branch rename and replays no
+// commit after the swap.
 //
 // The run holds the marker for its whole length and releases it on every way
 // out, so a second run is refused before it sends a statement and a failed run
@@ -611,8 +612,11 @@ func branchNames(tips map[string]string) string {
 // at, so main's state there is recorded after the catch-up: the BEFORE record
 // is read before the squash, and the commits that landed since are replayed
 // onto compact-work. A record that reads main at another tip stops the
-// run before verification, because the swap replays from the tip verification
-// proved. A run that stops before the swap leaves main as the stopped step left it.
+// run before verification, because verification would prove compact-work against
+// a state the catch-up never stopped at. The swap then moves main in place onto
+// compact-work's history and replays nothing: commits that landed after the
+// verified tip keep their content and lose their own entries, which Tail counts.
+// A run that stops before the swap leaves main as the stopped step left it.
 //
 // On a RecoveryResumable recovery the run skips the squash: it checks out
 // compact-work, catches up from From, verifies with Cut, and swaps. A failed
@@ -689,10 +693,10 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, err
 	}
 	// Verification proves compact-work equal to main at the recorded tip, and the
-	// swap replays the old main's tail from the tip it verified against. A record
-	// that read a tip the catch-up never stopped at would leave both steps reading
-	// different states of main, so the run refuses instead of proving one state and
-	// swapping from another.
+	// swap takes compact-work's history in place with the verified tip as the
+	// lower bound of its tail count. A record that read a tip the catch-up never
+	// stopped at would leave verification and the swap reading different states of
+	// main, so the run refuses instead.
 	if result.Verified.Tip != result.Catchup.Tip {
 		return result, fmt.Errorf(
 			"doltsquash: the record at the last picked tip read main at %s, but the catch-up stopped at %s, so the run cannot verify and swap at the tip the picks reached",
@@ -709,7 +713,7 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, discardWork(ctx, in.Exec, err)
 	}
 	result.Swap, result.Summary.Swap, err = timed(in.Clock, func() (SwapResult, error) {
-		return Swap(ctx, in.Exec, result.Verified.Tip, in.Sleeper)
+		return SwapInPlace(ctx, in.Exec, result.Verified.Tip)
 	})
 	result.Summary.Tail = result.Swap.Tail
 	result.Summary.Retries = result.Catchup.Retries + result.Swap.Retries

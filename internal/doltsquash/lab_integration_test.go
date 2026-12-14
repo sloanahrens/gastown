@@ -73,9 +73,9 @@ const (
 // TestIntegrationLabSquash reproduces the lab end to end: it seeds a history,
 // starts a writer beside it, runs the squash through Run, and checks the facts
 // the design relies on — every id the writer committed is on the new main, the
-// commit count falls to the one the squash implies, the table hashes are equal
-// at the verified tip, and the throwaway server and its data directory are gone
-// when the test ends.
+// commit count falls within the bounds the squash implies, the table hashes are
+// equal at the verified tip, and the throwaway server and its data directory
+// are gone when the test ends.
 func TestIntegrationLabSquash(t *testing.T) {
 	requireLabDolt(t)
 	srv := startLabServer(t)
@@ -89,8 +89,8 @@ func TestIntegrationLabSquash(t *testing.T) {
 
 	// The writer commits on its own connection from before the run starts and
 	// through it: the run records main while the writer is writing, the catch-up
-	// picks what lands after the record, and anything left at the swap is the
-	// reconcile's.
+	// picks what lands after the record, and anything left after the last picked
+	// tip is folded into the squashed history by the in-place swap.
 	writer := startLabWriter(t, srv.pin(t))
 	result, err := Run(ctx, RunInput{
 		Exec:    labExec{conn: srv.pin(t)},
@@ -128,12 +128,12 @@ func TestIntegrationLabSquash(t *testing.T) {
 		t.Fatalf("the writer committed no id, so the test proved nothing about concurrent writes")
 	}
 	// The writer's commits reached the squashed branch one of two ways: the
-	// catch-up picked them, or they landed on the old main after the last picked
-	// tip and the swap's reconcile replayed them. Either proves the writer ran
-	// beside the run; neither means the test squashed a history nobody was
-	// writing to.
+	// catch-up picked them, or they landed on main after the verified tip, where
+	// the in-place swap folds them into the squashed history and Tail counts them.
+	// Either proves the writer ran beside the run; neither means the test
+	// squashed a history nobody was writing to.
 	if result.Catchup.Picks+result.Summary.Tail == 0 {
-		t.Errorf("the run picked and replayed no commit, so the writer never committed beside it")
+		t.Errorf("the run picked no commit and folded no tail, so the writer never committed beside it")
 	}
 
 	// Every id the writer committed is on the new main. The writer records an id
@@ -147,14 +147,17 @@ func TestIntegrationLabSquash(t *testing.T) {
 	}
 
 	// The commit count falls as the squash says: the seeded commits at or before
-	// the cut collapse into the one commit the base's branch keeps, the newer
-	// seeded commits and every writer commit stay one for one, and the root and
-	// the base stay as the history they are.
+	// the cut collapse into the one commit the base's branch keeps, and the root
+	// and the base stay as the history they are. The newer seeded commits stay
+	// one for one, while writer commits that landed after the verified tip lose
+	// their own entries and fold into main's history, so main holds between the
+	// base count and today's one-for-one figure.
 	after := labCount(t, srv.pin(t), "SELECT COUNT(*) FROM dolt_log('main')")
-	wantAfter := int64(3) + int64(labSeedCommits-oldSeeds) + int64(len(ids))
-	if after != wantAfter {
-		t.Errorf("main holds %d commits after the squash, want %d: the root, the base, one commit for the %d seeded commits at or before the cut, the %d newer ones and the %d writer commits",
-			after, wantAfter, oldSeeds, labSeedCommits-oldSeeds, len(ids))
+	minAfter := int64(3) + int64(labSeedCommits-oldSeeds)
+	maxAfter := minAfter + int64(len(ids))
+	if after < minAfter || after > maxAfter {
+		t.Errorf("main holds %d commits after the squash, want between %d and %d: the root, the base, one commit for the %d seeded commits at or before the cut, the %d newer ones and at most %d writer commits",
+			after, minAfter, maxAfter, oldSeeds, labSeedCommits-oldSeeds, len(ids))
 	}
 	if after >= result.Summary.CommitsBefore {
 		t.Errorf("main holds %d commits after the squash and %d before, so the count did not fall",
@@ -593,7 +596,7 @@ func startLabWriter(t *testing.T, conn *sql.Conn) *labWriter {
 	return w
 }
 
-// labWrite inserts one row and commits it, retrying a write the swap's renames
+// labWrite inserts one row and commits it, retrying a write the swap
 // interrupted. The insert ignores a row an earlier attempt already wrote, and a
 // commit that finds nothing to commit means that attempt's commit stands.
 func labWrite(ctx context.Context, conn *sql.Conn, id string) error {
