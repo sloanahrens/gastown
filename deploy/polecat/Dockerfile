@@ -172,8 +172,10 @@ RUN ARCH=$(dpkg --print-architecture) \
     && rm -rf /tmp/dolt.tgz "/tmp/dolt-linux-${ARCH}"
 
 # The town server's Dolt, off PATH, as ci-base carries it (gt-vlmhim): the tier
-# sweep runs in this image. Each tarball is checked against its digest before the
-# install, and the binary must report SERVER_DOLT_VERSION in its own Dolt root.
+# sweep runs in this image. The tarball is checked against its digest before the
+# install. The version test runs the installed binary with DOLT_ROOT_PATH pointing
+# at the temporary directory, so `dolt version` does not read the image's Dolt
+# root, and the RUN fails unless the binary reports SERVER_DOLT_VERSION.
 ARG SERVER_DOLT_VERSION=2.7.2
 # sha256 of the arm64 and amd64 tarballs of the SERVER_DOLT_VERSION release. Change
 # a digest only with the version.
