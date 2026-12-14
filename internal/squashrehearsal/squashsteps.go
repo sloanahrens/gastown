@@ -9,10 +9,11 @@ import (
 // Engine is the rehearsal's calls into the restored copy, supplied by the
 // caller so a test replaces each with a fake.
 type Engine struct {
-	Squash func(context.Context) (doltsquash.RunResult, error)
-	Record func(context.Context) (doltsquash.Before, error)
-	Retain func(context.Context) (doltsquash.RetainResult, error)
-	GC     func(context.Context) error
+	Squash  func(context.Context) (doltsquash.RunResult, error)
+	Record  func(context.Context) (doltsquash.Before, error)
+	Retain  func(context.Context) (doltsquash.RetainResult, error)
+	GC      func(context.Context) error
+	Longest func() *longestStatement
 }
 
 // SquashSteps returns the "squash" step, which swaps the copy and judges the
@@ -30,7 +31,7 @@ func SquashSteps(e Engine, kept *doltsquash.Before) []Step {
 				return r, err
 			}
 			return r, nil
-		}},
+		}, Longest: e.Longest},
 		{Name: "after-swap", Do: func(ctx context.Context) (any, error) {
 			b, err := e.Record(ctx)
 			if err != nil {
@@ -38,6 +39,6 @@ func SquashSteps(e Engine, kept *doltsquash.Before) []Step {
 			}
 			*kept = b
 			return b, nil
-		}},
+		}, Longest: e.Longest},
 	}
 }

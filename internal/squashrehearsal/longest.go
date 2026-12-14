@@ -12,23 +12,26 @@ type longestStatement struct {
 }
 type statementTimer struct {
 	clock   doltsquash.Clock
-	exec    doltsquash.Exec
 	longest *longestStatement
+}
+
+type wrappedExec struct {
+	timer *statementTimer
+	inner doltsquash.Exec
 }
 
 func newStatementTimer(clock doltsquash.Clock) *statementTimer { return &statementTimer{clock: clock} }
 func (t *statementTimer) wrap(exec doltsquash.Exec) doltsquash.Exec {
-	t.exec = exec
-	return t
+	return &wrappedExec{timer: t, inner: exec}
 }
 
-func (t *statementTimer) Exec(ctx context.Context, s string) (doltsquash.Rows, error) {
-	start := t.clock.Now()
-	rows, err := t.exec.Exec(ctx, s)
-	millis := t.clock.Now().Sub(start).Milliseconds()
-	if t.longest == nil || millis > t.longest.Millis {
+func (w *wrappedExec) Exec(ctx context.Context, s string) (doltsquash.Rows, error) {
+	start := w.timer.clock.Now()
+	rows, err := w.inner.Exec(ctx, s)
+	millis := w.timer.clock.Now().Sub(start).Milliseconds()
+	if w.timer.longest == nil || millis > w.timer.longest.Millis {
 		rs := []rune(s)
-		t.longest = &longestStatement{string(rs[:min(len(rs), 120)]), millis}
+		w.timer.longest = &longestStatement{string(rs[:min(len(rs), 120)]), millis}
 	}
 	return rows, err
 }
