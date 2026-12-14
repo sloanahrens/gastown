@@ -27,12 +27,22 @@ const (
 	clusterDriftReasonMax          = 200
 )
 
+// The words the command prints after the resource on a line that is not drift:
+// a difference an exception explained, or an object not compared. They match
+// driftObjectCount in internal/cmd, which skips the same lines; daemon keeps its
+// own copies because it does not import internal/cmd (gt-kfiwkc).
+const (
+	clusterDriftExplainedMarker   = "explained: "
+	clusterDriftNotComparedMarker = "not compared: "
+)
+
 // parseClusterDriftRun reads one run of gt town cluster drift: its exit status,
 // its stdout, its stderr and whether the child ran at all. Exit 0 is an empty
-// result whatever stdout holds. Exit 1 is the non-empty stdout lines, kept as
-// printed. Every other answer, a runErr or an exit 1 with no line is an error
-// with no result (gt-hhsi66). Exit 2 is the cannot-say answer, and only it reads
-// stderr (gt-b7p6jn).
+// result whatever stdout holds. Exit 1 is the non-empty stdout lines that name
+// a real difference, kept as printed, skipping explained and not-compared lines.
+// Every other answer, a runErr or an exit 1 with no difference line left is an
+// error with no result (gt-hhsi66). Exit 2 is the cannot-say answer, and only it
+// reads stderr (gt-b7p6jn).
 func parseClusterDriftRun(exit int, stdout, stderr []byte, runErr error) (clusterDriftResult, error) {
 	if runErr != nil {
 		return clusterDriftResult{}, fmt.Errorf("running %s: %w", clusterDriftCommand, runErr)
@@ -41,7 +51,7 @@ func parseClusterDriftRun(exit int, stdout, stderr []byte, runErr error) (cluste
 	case clusterDriftExitInStep:
 		return clusterDriftResult{}, nil
 	case clusterDriftExitDiffers:
-		lines := clusterDriftLines(stdout)
+		lines := clusterDriftDifferenceLines(clusterDriftLines(stdout))
 		if len(lines) == 0 {
 			return clusterDriftResult{}, fmt.Errorf("%s exited 1 with no difference line, so no drift can be named", clusterDriftCommand)
 		}
@@ -93,4 +103,22 @@ func clusterDriftLines(stdout []byte) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+// clusterDriftDifferenceLines keeps only the lines that name a real difference.
+// A line is cut at its first ": "; when the rest starts with the explained or
+// not-compared marker the line is not drift and is skipped. The marker is tested
+// only at that position, so a difference whose own text holds ": not compared: "
+// is kept, and a line with no ": " is kept so the item code reads it as
+// unreadable (gt-kfiwkc).
+func clusterDriftDifferenceLines(lines []string) []string {
+	var difference []string
+	for _, line := range lines {
+		_, rest, found := strings.Cut(line, ": ")
+		if found && (strings.HasPrefix(rest, clusterDriftExplainedMarker) || strings.HasPrefix(rest, clusterDriftNotComparedMarker)) {
+			continue
+		}
+		difference = append(difference, line)
+	}
+	return difference
 }
