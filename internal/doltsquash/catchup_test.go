@@ -87,6 +87,21 @@ func wantPicks(commits ...string) []string {
 	return statements
 }
 
+func constraintOnlyRow(violations string) Rows {
+	return Rows{Columns: []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}, Data: [][]string{{"", "0", "0", violations}}}
+}
+
+// respondClearForeignKeys answers the statements that clear foreignKeyList.
+func respondClearForeignKeys(f *FakeExec) {
+	f.Respond(vConflictSQL, single("n", "0"))
+	f.Respond(vListSQL, foreignKeyList)
+	for table, n := range foreignKeyOthers {
+		f.Respond(vOther(table), single("n", n))
+		f.Respond(vDel(table), Rows{})
+	}
+	f.Respond(vStageSQL, Rows{})
+}
+
 func TestCatchupStopsAtAQuietTipWithNothingToPick(t *testing.T) {
 	t.Parallel()
 	from := hash(0x41)
@@ -366,6 +381,11 @@ func TestCatchupStopsOnAPickResultThatNamesNoCommit(t *testing.T) {
 			want: "want the new hash and three conflict counts",
 		},
 		{
+			name: "a data conflict beside constraint violations",
+			rows: Rows{Columns: columns, Data: [][]string{{"", "1", "0", "2"}}},
+			want: "left conflicts",
+		},
+		{
 			name: "no record at all",
 			rows: Rows{Columns: columns},
 			want: "returned 0 records",
@@ -398,6 +418,82 @@ func TestCatchupStopsOnAPickResultThatNamesNoCommit(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestCatchupClearsAPickThatLeftOnlyConstraintViolations(t *testing.T) {
+	t.Parallel()
+	from, tip, c1 := hash(0x41), hash(0x51), hash(0x61)
+	clk := newTestClock()
+	f := catchupFake(tip)
+	f.Respond(tailStatement(from, tip), tailRows(c1))
+	f.Respond(tailStatement(tip, tip), tailRows())
+	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+	respondClearForeignKeys(f)
+	f.Respond(pickContinueStatement, pickedRow())
+
+	got, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
+	if want := (CatchupResult{Tip: tip, Passes: 3, Picks: 1, Cleared: 5}); err != nil || got != want {
+		t.Fatalf("Catchup returned %+v, %v, want %+v", got, err, want)
+	}
+}
+
+func TestCatchupStopsWhenTheContinueStillConflicts(t *testing.T) {
+	t.Parallel()
+	from, tip, c1 := hash(0x41), hash(0x51), hash(0x61)
+	clk := newTestClock()
+	f := catchupFake(tip)
+	f.Respond(tailStatement(from, tip), tailRows(c1))
+	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+	respondClearForeignKeys(f)
+	f.Respond(pickContinueStatement, pickedWithConflicts())
+
+	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
+	if err == nil || !strings.Contains(err.Error(), "left conflicts") {
+		t.Fatalf("Catchup returned %v, want the continue's conflict", err)
+	}
+	if sent := f.Statements(); slices.Index(sent, pickContinueStatement) != len(sent)-1 {
+		t.Errorf("statements %q: the continue must be sent once, and last", sent)
+	}
+}
+
+func TestCatchupStopsWhenTheViolationsCannotBeCleared(t *testing.T) {
+	t.Parallel()
+	from, tip, c1 := hash(0x41), hash(0x51), hash(0x61)
+	clk := newTestClock()
+	f := catchupFake(tip)
+	f.Respond(tailStatement(from, tip), tailRows(c1))
+	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+	f.Respond(vConflictSQL, single("n", "1"))
+
+	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
+	for _, want := range []string{"left constraint violations", "dolt_conflicts holds 1 records"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("Catchup returned %v, want an error holding %q", err, want)
+		}
+	}
+	if got := pickStatements(f); !slices.Equal(got, wantPicks(c1)) {
+		t.Errorf("picks = %q, want only %q with no continue", got, wantPicks(c1))
+	}
+}
+
+func TestCatchupReturnsTheContinueStatementError(t *testing.T) {
+	t.Parallel()
+	from, tip, c1 := hash(0x41), hash(0x51), hash(0x61)
+	clk := newTestClock()
+	refused := errors.New("continue refused")
+	f := catchupFake(tip)
+	f.Respond(tailStatement(from, tip), tailRows(c1))
+	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+	respondClearForeignKeys(f)
+	f.RespondErr(pickContinueStatement, refused)
+
+	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
+	if !errors.Is(err, refused) || !strings.Contains(err.Error(), pickContinueStatement) {
+		t.Fatalf("Catchup returned %v, want the continue's error naming %q", err, pickContinueStatement)
+	}
+	if got := pickStatements(f); !slices.Equal(got, []string{pickStatement(c1), pickContinueStatement}) {
+		t.Errorf("picks = %q, want the pick then the continue", got)
 	}
 }
 

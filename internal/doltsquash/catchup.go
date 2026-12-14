@@ -73,6 +73,8 @@ type CatchupResult struct {
 	// Retries is how many waits the replay spent on picks that reported
 	// uncommitted changes.
 	Retries int
+	// Cleared is how many foreign key violations the picks cleared.
+	Cleared int64
 }
 
 // Catchup replays the commits after from that main has and compact-work does
@@ -154,6 +156,7 @@ func Catchup(ctx context.Context, ex Exec, from string, clk Clock, sleep Sleeper
 			}
 			result.Picks++
 			result.Retries += outcome.retries
+			result.Cleared += outcome.cleared
 			if outcome.commit == "" {
 				result.Empty++
 			}
@@ -194,6 +197,9 @@ func pickStatement(commit string) string {
 	return "CALL DOLT_CHERRY_PICK(" + quoteLiteral(commit) + ")"
 }
 
+// pickContinueStatement continues a pick once its constraint violations clear.
+const pickContinueStatement = "CALL DOLT_CHERRY_PICK('--continue')"
+
 // pickOutcome is what one cherry-pick did.
 type pickOutcome struct {
 	// commit is the hash of the commit the pick made; empty means Dolt answered
@@ -201,21 +207,34 @@ type pickOutcome struct {
 	commit string
 	// retries is how many waits the pick spent on a working set a writer held.
 	retries int
+	// cleared is how many foreign key violations the pick cleared to continue.
+	cleared int64
 }
 
 // pick cherry-picks one commit onto the session's branch. An uncommitted
-// working set is retried on sleep up to catchupRetries; every other answer,
+// working set is retried on sleep up to catchupRetries, and a pick that left
+// only constraint violations is cleared and continued once. Every other answer,
 // including a pick left in conflict, stops the run.
 func (s *designStep) pick(ctx context.Context, commit string, sleep Sleeper) (pickOutcome, error) {
 	statement := pickStatement(commit)
 	for retries := 0; ; retries++ {
 		rows, err := s.exec(ctx, statement)
 		if err == nil {
+			var cleared int64
+			if constraintOnly(rows) {
+				if cleared, err = s.clearForeignKeyViolations(ctx); err != nil {
+					return pickOutcome{retries: retries}, fmt.Errorf("the pick of %s left constraint violations: %w", commit, err)
+				}
+				statement = pickContinueStatement
+				if rows, err = s.exec(ctx, statement); err != nil {
+					return pickOutcome{retries: retries}, err
+				}
+			}
 			made, err := pickResult(commit, rows)
 			if err != nil {
 				return pickOutcome{retries: retries}, fmt.Errorf("doltsquash: statement %d (%s): %w", s.n, shortStatement(statement), err)
 			}
-			return pickOutcome{commit: made, retries: retries}, nil
+			return pickOutcome{commit: made, retries: retries, cleared: cleared}, nil
 		}
 		switch {
 		case strings.Contains(err.Error(), pickNothingToCommit):
@@ -245,6 +264,11 @@ type pickConflictError struct {
 func (e *pickConflictError) Error() string {
 	return fmt.Sprintf("the pick of %s left conflicts (data %s, schema %s, constraint %s), which the run cannot continue past",
 		e.commit, e.data, e.schema, e.constraintCounts)
+}
+
+// constraintOnly reports whether a pick's record has only constraint violations.
+func constraintOnly(rows Rows) bool {
+	return len(rows.Data) == 1 && len(rows.Data[0]) == 4 && rows.Data[0][1] == "0" && rows.Data[0][2] == "0" && rows.Data[0][3] != "0"
 }
 
 // pickResult refuses a pick that did not create a commit, and returns the hash

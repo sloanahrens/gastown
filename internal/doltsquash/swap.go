@@ -50,6 +50,8 @@ type SwapResult struct {
 	// Retries is how many waits the replay spent on picks that reported
 	// uncommitted changes.
 	Retries int
+	// Cleared is how many foreign key violations the picks cleared.
+	Cleared int64
 	// Conflict is the pick that left conflicts, nil when every pick applied.
 	Conflict *SwapConflict
 	// RenamedBack reports that a conflict renamed the two branches back, so
@@ -160,6 +162,7 @@ func Swap(ctx context.Context, ex Exec, verifiedTip string, sleep Sleeper) (Swap
 			return result, nil
 		}
 		result.Retries += outcome.retries
+		result.Cleared += outcome.cleared
 		if outcome.commit != "" {
 			ours[outcome.commit] = true
 		}
