@@ -1772,6 +1772,47 @@ func TestBdGatewayRetryRecovers(t *testing.T) {
 	}
 }
 
+// TestBdGatewayWriteRetriesDialTimeout: a write whose first dial times out never
+// reached the gateway, so the second dial runs it once and bd's status comes back.
+func TestBdGatewayWriteRetriesDialTimeout(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	requests := 0
+	doer := doerFunc(func(*http.Request) (*http.Response, error) {
+		if requests++; requests == 1 {
+			return nil, &url.Error{Op: "Post", URL: "http://gw:7440/v1/exec", Err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}}
+		}
+		return gatewayResponse(t, bdgateway.ExitFrame(3)), nil
+	})
+	g, _, _, _ := gatewayTarget(t, town, writeGatewayToken(t, "t"), doer)
+	g.Sleep = func(time.Duration) {}
+	call := Call{
+		Argv: []string{"bd", "close", "gt-x"},
+		Env:  []string{"BEADS_DIR=" + filepath.Join(town, "gastown", ".beads")},
+		Dir:  filepath.Join(town, "gastown"),
+	}
+	if exit, err := g.Launch(call); err != nil || exit != 3 || requests != 2 {
+		t.Fatalf("Launch = (%d, %v) after %d requests, want bd's status 3 after two", exit, err, requests)
+	}
+}
+
+// TestBdGatewayRealClientBoundsDial: the built client keeps the call's timeout and
+// bounds each dial at 5s. It is read without dialing, so no socket opens.
+func TestBdGatewayRealClientBoundsDial(t *testing.T) {
+	t.Parallel()
+	const limit = 90*time.Second + probeTimeout
+	client, ok := BdGateway{}.doer(limit).(*http.Client)
+	if !ok {
+		t.Fatalf("the real doer is %T, want an *http.Client", BdGateway{}.doer(limit))
+	}
+	if client.Timeout != limit {
+		t.Errorf("client timeout = %v, want the call's %v", client.Timeout, limit)
+	}
+	if got := gatewayDialer().Timeout; got != 5*time.Second {
+		t.Errorf("dial timeout = %v, want 5s", got)
+	}
+}
+
 // TestBdGatewayRetryBounds: a gateway that is away keeps the call waiting only
 // as long as RetrySchedule allows, and the error names the attempts made and
 // the time spent. A read call's timeout or reset after the connection was made

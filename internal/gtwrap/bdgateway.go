@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -56,6 +57,8 @@ const (
 	// with less than that left, the gateway cannot answer inside the budget, so
 	// the call ends instead of spending the attempt.
 	gatewayRetryMinimum = time.Second
+	// gatewayDialTimeout bounds one dial in the real client, so attempts fit the budget.
+	gatewayDialTimeout = 5 * time.Second
 )
 
 // gatewayEnvNames are the only variables the gateway accepts in the head
@@ -699,12 +702,20 @@ func (g BdGateway) clientTimeout() time.Duration {
 	return time.Duration(g.timeoutMS())*time.Millisecond + probeTimeout
 }
 
-// doer is the transport: the injected one, or a client bounded by limit.
+// doer is the transport: the injected one, or a client bounded by limit whose
+// dials are bounded by gatewayDialer.
 func (g BdGateway) doer(limit time.Duration) HTTPDoer {
 	if g.HTTP != nil {
 		return g.HTTP
 	}
-	return &http.Client{Timeout: limit}
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.DialContext = gatewayDialer().DialContext
+	return &http.Client{Timeout: limit, Transport: tr}
+}
+
+// gatewayDialer is the real client's dialer: gatewayDialTimeout bounds each dial.
+func gatewayDialer() *net.Dialer {
+	return &net.Dialer{Timeout: gatewayDialTimeout, KeepAlive: 30 * time.Second}
 }
 
 // sleep waits d between attempts: the injected sleep, or the real one.
