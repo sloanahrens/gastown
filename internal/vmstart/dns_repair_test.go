@@ -55,8 +55,8 @@ func writeArgv(profile string) []string {
 }
 
 var (
-	corednsRestartArgv = []string{"kubectl", "--context", "colima-gt-control",
-		"-n", "kube-system", "rollout", "restart", "deploy/coredns"}
+	corednsRestartArgv = []string{"colima", "ssh", "-p", "gt-control", "--",
+		"sudo -n k3s kubectl -n kube-system rollout restart deploy/coredns"}
 	kindRestartArgv = []string{"docker", "--context", "colima-gt-sbx", "restart",
 		"gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2"}
 )
@@ -82,7 +82,7 @@ func TestVMStartDNSRepairNoop(t *testing.T) {
 }
 
 // TestVMStartDNSRepairOrder: a failed lookup backs up the file under the clock's
-// UTC name, writes the gateway, then restarts coredns on gt-control and the
+// UTC name, writes the gateway, then restarts coredns inside gt-control and the
 // three kind nodes on gt-sbx, in that order.
 func TestVMStartDNSRepairOrder(t *testing.T) {
 	t.Parallel()
@@ -119,12 +119,19 @@ func TestVMStartDNSRepairOrder(t *testing.T) {
 			if !reflect.DeepEqual(r.calls, want) {
 				t.Fatalf("calls = %q, want %q", r.calls, want)
 			}
+			if tc.profile == "gt-control" {
+				for _, argv := range r.calls {
+					if strings.Contains(cmdKey(argv), "--context") {
+						t.Fatalf("control repair argv %q names --context", argv)
+					}
+				}
+			}
 		})
 	}
 }
 
 // TestVMStartDNSRepairStops: a failed command ends the repair, so the steps
-// report only what ran and the restart never happens.
+// report only what ran and nothing after the failed command runs.
 func TestVMStartDNSRepairStops(t *testing.T) {
 	t.Parallel()
 	read := readArgv("gt-control")
@@ -147,6 +154,12 @@ func TestVMStartDNSRepairStops(t *testing.T) {
 			wantCalls: [][]string{read, backup, write},
 			wantSteps: []Step{{Command: cmdKey(backup)}},
 		},
+		{
+			name:      "the restart fails",
+			fail:      corednsRestartArgv,
+			wantCalls: [][]string{read, backup, write, corednsRestartArgv},
+			wantSteps: []Step{{Command: cmdKey(backup)}, {Command: cmdKey(write)}},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -162,6 +175,9 @@ func TestVMStartDNSRepairStops(t *testing.T) {
 			steps, err := RepairDNS(context.Background(), r.run, "gt-control", repairClock)
 			if err == nil {
 				t.Fatal("RepairDNS reported success after a failed command")
+			}
+			if !strings.Contains(err.Error(), cmdKey(tc.fail)) {
+				t.Fatalf("error %q does not name the failed command %q", err, cmdKey(tc.fail))
 			}
 			if !reflect.DeepEqual(steps, tc.wantSteps) {
 				t.Fatalf("steps = %v, want %v", steps, tc.wantSteps)

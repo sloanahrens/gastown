@@ -16,7 +16,7 @@ const backupStamp = "20060102-150405"
 // accepts with no entry here would write the file and then index a nil command,
 // so TestVMStartDNSRepairProfiles keeps the two profile sets equal.
 var restartCommands = map[string][]string{
-	"gt-control": {"kubectl", "--context", "colima-gt-control", "-n", "kube-system", "rollout", "restart", "deploy/coredns"},
+	"gt-control": vmArgv("gt-control", "sudo -n k3s kubectl -n kube-system rollout restart deploy/coredns"),
 	"gt-sbx":     {"docker", "--context", "colima-gt-sbx", "restart", "gt-sbx-control-plane", "gt-sbx-worker", "gt-sbx-worker2"},
 }
 
