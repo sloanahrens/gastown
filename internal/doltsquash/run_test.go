@@ -110,8 +110,8 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(branchesStatement, Rows{Columns: []string{"name", "hash"}, Data: [][]string{{"main", fx.before.Tip}}})
 	// The branch the session is on, in the order the steps check it: each record
 	// on main, the catch-up and verification on compact-work, and the swap's
-	// check before and after its renames.
-	for _, branch := range []string{"main", "compact-work", "main", "compact-work", "compact-work", "main"} {
+	// check that it is on main before it copies main and resets it.
+	for _, branch := range []string{"main", "compact-work", "main", "compact-work", "main"} {
 		f.Respond(sqlActiveBranch, single("branch", branch))
 	}
 	f.Respond(sqlCheckoutMain, Rows{})
@@ -144,8 +144,8 @@ func (fx runFixture) fake() *FakeExec {
 			f.Respond(verifyHashSQL(state.Table), single("h", state.Hash))
 		}
 	}
-	f.Respond("SET @@dolt_allow_commit_conflicts = 1", Rows{})
-	f.Respond("SET @@dolt_force_transaction_commit = 1", Rows{})
+	f.Respond("SET @@dolt_allow_commit_conflicts = ", Rows{})
+	f.Respond("SET @@dolt_force_transaction_commit = ", Rows{})
 	f.Respond(sqlInitialCommit, single("commit_hash", fx.initial))
 	f.Respond(sqlBranchBase, Rows{})
 	f.Respond(sqlBranchWork, Rows{})
@@ -171,6 +171,7 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond("CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", fx.violations)
 	f.Respond(sqlMainPreSquashCount, single("COUNT(*)", "0"))
 	f.Respond(sqlDoltBranch, Rows{})
+	f.Respond("CALL DOLT_RESET('--soft', 'compact-work')", Rows{})
 	oldTip := fx.after.Tip
 	if fx.oldTip != "" {
 		oldTip = fx.oldTip
@@ -178,9 +179,6 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(sqlMainPreSquashTip, single("dolt_hashof('main-pre-squash')", oldTip))
 	if oldTip != fx.after.Tip {
 		f.Respond(tailStatement(fx.after.Tip, oldTip), tailRows(fx.tail...))
-		for i := range fx.tail {
-			f.Respond(sqlCherryPick, pickedAs(hash(0x40+i)))
-		}
 	}
 	return f
 }
@@ -266,7 +264,7 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 	wantSwap := SwapResult{
 		SwappedTip: fx.made,
 		OldTip:     fx.after.Tip,
-		Reason:     "swapped: no commit reached the old main after the verified tip",
+		Reason:     "swapped in place: Tail 0, the commits the old main gained after the verified tip",
 	}
 	if got.Swap != wantSwap {
 		t.Errorf("the swap is %+v, want %+v", got.Swap, wantSwap)
@@ -276,9 +274,9 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 			marker.holds, marker.releases, marker.held)
 	}
 
-	// The step each marker belongs to, in the design's order. The second record
-	// and verification each open with a checkout, so the nth occurrence is the
-	// one that names the step.
+	// The step each marker belongs to, in the design's order. The second record,
+	// verification and the swap each open with a checkout, so the nth occurrence
+	// is the one that names the step.
 	steps := []struct {
 		name      string
 		statement string
@@ -290,7 +288,7 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 		{"the record at the last picked tip", sqlCheckoutMain, 2},
 		{"verification", sqlCheckoutWork, 2},
 		{"the constraint check", "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", 1},
-		{"the swap", swapRenames[0], 1},
+		{"the swap", sqlCheckoutMain, 3},
 	}
 	statements := f.Statements()
 	last := -1
@@ -308,6 +306,9 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 	for _, statement := range statements {
 		if strings.Contains(statement, "DOLT_REBASE") {
 			t.Errorf("the clean run sent a rebase statement: %q", statement)
+		}
+		if strings.HasPrefix(statement, "CALL DOLT_BRANCH('-m'") {
+			t.Errorf("the clean run sent a branch rename: %q", statement)
 		}
 	}
 	var firstRange string
@@ -359,8 +360,8 @@ func TestRunRefusesARecordAtATipTheCatchUpNeverReached(t *testing.T) {
 	if got.Verify.MainTip != "" || got.Swap.SwappedTip != "" {
 		t.Errorf("the refused run verified and swapped anyway: verify %+v, swap %+v", got.Verify, got.Swap)
 	}
-	// Only the squash's branch creation ran: neither of the swap's renames was
-	// sent, so main is untouched.
+	// Only the squash's branch creation ran: the swap's branch copy and soft
+	// reset were not sent, so main is untouched.
 	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("branch statements = %q, want only the squash's two, %q", got, want)
 	}
@@ -401,7 +402,7 @@ func TestRunStopsBeforeTheSwapWhenVerificationDiffers(t *testing.T) {
 	if got.Verify.OK() {
 		t.Errorf("the run reported a verified compact-work: %+v", got.Verify)
 	}
-	// The squash created both work branches and verification deleted both; no swap rename ran, so main is untouched.
+	// The squash created both work branches and verification deleted both; no swap statement ran, so main is untouched.
 	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")", sqlDropWork, sqlDropBase}; !reflect.DeepEqual(got, want) {
 		t.Errorf("branch statements = %q, want the squash's creates and the two deletes, %q", got, want)
 	}
@@ -499,7 +500,8 @@ func TestRunSendsBothSettingsBeforeAnyBranch(t *testing.T) {
 }
 
 // TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean checks that a count other
-// than 0, a missing record and a failed statement each stop the run before a rename.
+// than 0, a missing record and a failed statement each stop the run before the
+// swap's branch copy or soft reset.
 func TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean(t *testing.T) {
 	t.Parallel()
 	at := nthStatement(t, healthyRunStatements(t, newRunFixture()), "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", 1)
@@ -523,9 +525,9 @@ func TestRunRefusesToSwapWhenTheConstraintCheckIsNotClean(t *testing.T) {
 			if _, err := runOn(f); err == nil || !strings.Contains(err.Error(), "main is untouched") {
 				t.Errorf("Run returned %v, want an error saying main is untouched", err)
 			}
-			for _, rename := range swapRenames {
-				if slices.Contains(f.Statements(), rename) {
-					t.Errorf("the refused run sent %q, want no rename", rename)
+			for _, swap := range []string{"CALL DOLT_BRANCH('main-pre-squash', 'main')", "CALL DOLT_RESET('--soft', 'compact-work')"} {
+				if slices.Contains(f.Statements(), swap) {
+					t.Errorf("the refused run sent %q, want no swap statement", swap)
 				}
 			}
 			for _, drop := range []string{sqlDropWork, sqlDropBase} {
@@ -665,10 +667,10 @@ func TestRunStopsAtTheStepThatFails(t *testing.T) {
 	}
 }
 
-// TestRunStopsBeforeAnyPickOrRenameWhenTheSquashFails fails each statement the
+// TestRunStopsBeforeAnyPickOrSwapWhenTheSquashFails fails each statement the
 // squash sends in turn: the run returns that error at once, with no pick and no
-// swap rename sent, and the marker released.
-func TestRunStopsBeforeAnyPickOrRenameWhenTheSquashFails(t *testing.T) {
+// swap statement sent, and the marker released.
+func TestRunStopsBeforeAnyPickOrSwapWhenTheSquashFails(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
 	statements := healthyRunStatements(t, fx)
@@ -696,9 +698,9 @@ func TestRunStopsBeforeAnyPickOrRenameWhenTheSquashFails(t *testing.T) {
 			if picks := pickStatements(f); len(picks) != 0 {
 				t.Errorf("the refused run sent picks %q, want none", picks)
 			}
-			for _, rename := range swapRenames {
-				if slices.Contains(f.Statements(), rename) {
-					t.Errorf("the refused run sent %q, want no rename", rename)
+			for _, swap := range []string{"CALL DOLT_BRANCH('main-pre-squash', 'main')", "CALL DOLT_RESET('--soft', 'compact-work')"} {
+				if slices.Contains(f.Statements(), swap) {
+					t.Errorf("the refused run sent %q, want no swap statement", swap)
 				}
 			}
 			if marker.held || marker.releases != 1 {
@@ -1824,6 +1826,16 @@ func recoveryStateFor(t *testing.T, left map[string]string) RecoveryState {
 		names = append(names, name)
 	}
 	slices.Sort(names)
+	// The in-place swap copies main to main-pre-squash and then soft-resets main
+	// onto compact-work's tip before it drops compact-work. A death before that
+	// reset leaves main on its old tip, so the next start drops the copy and the
+	// work branches; after it main holds compact-work's tip and the swap stands.
+	if slices.Equal(names, []string{"compact-base", "compact-work", "main", "main-pre-squash"}) {
+		if left["main"] == left["compact-work"] {
+			return RecoverySwappedKept
+		}
+		return RecoveryBeforeSwap
+	}
 	for _, row := range recoveryRows {
 		if slices.Equal(row.branches, names) {
 			return row.state
@@ -1970,9 +1982,11 @@ func TestRunStopsWhenTheAfterCountCannotBeRead(t *testing.T) {
 }
 
 // branchExec is the package's fake with a branch catalog: it applies every
-// branch statement to a map of branch tips and answers a read of the branches
-// from that map, so a test sees the database a run leaves behind. Every other
-// statement is answered by the scripted fake it wraps.
+// branch statement to a map of branch tips, tracks the checked-out branch so a
+// soft reset moves it, answers the commit_hash counts a recovery reads against
+// main's tip, and answers a read of the branches from that map, so a test sees
+// the database a run leaves behind. Every other statement is answered by the
+// scripted fake it wraps.
 //
 // It keeps its own statement list and failure index, so a death is injected
 // over the statements the run sends rather than the ones the scripted fake
@@ -1981,6 +1995,7 @@ type branchExec struct {
 	*FakeExec
 	mu       sync.Mutex
 	branches map[string]string
+	current  string
 	all      []string
 	failAt   int
 	failErr  error
@@ -2043,7 +2058,34 @@ func (b *branchExec) branchLocked(statement string) (bool, Rows, error) {
 	case strings.HasPrefix(statement, "CALL DOLT_BRANCH("):
 		return true, Rows{}, b.moveLocked(statement)
 	case strings.HasPrefix(statement, "CALL DOLT_CHECKOUT("):
+		if args := quotedLiterals(statement); len(args) == 1 {
+			b.current = args[0]
+		}
 		return true, Rows{}, nil
+	case strings.HasPrefix(statement, "CALL DOLT_RESET('--soft',"):
+		args := quotedLiterals(statement)
+		if len(args) != 2 {
+			return true, Rows{}, fmt.Errorf("fake: soft reset %q names no branch", statement)
+		}
+		tip, ok := b.branches[args[1]]
+		if !ok {
+			return true, Rows{}, fmt.Errorf("fake: soft reset to branch %q, which does not exist: %s", args[1], statement)
+		}
+		if b.current == "" {
+			return true, Rows{}, fmt.Errorf("fake: soft reset %q with no checked-out branch", statement)
+		}
+		b.branches[b.current] = tip
+		return true, Rows{}, nil
+	case strings.HasPrefix(statement, "SELECT COUNT(*) FROM dolt_log('main') WHERE commit_hash = "):
+		literals := quotedLiterals(statement)
+		if len(literals) != 2 {
+			return true, Rows{}, fmt.Errorf("fake: commit count %q names no hash", statement)
+		}
+		n := "0"
+		if literals[1] == b.branches["main"] {
+			n = "1"
+		}
+		return true, single("n", n), nil
 	default:
 		return false, Rows{}, nil
 	}
@@ -2084,7 +2126,11 @@ func (b *branchExec) moveLocked(statement string) error {
 		if _, ok := b.branches[args[0]]; ok {
 			return fmt.Errorf("fake: create of branch %q, which already exists: %s", args[0], statement)
 		}
-		b.branches[args[0]] = args[1]
+		tip := args[1]
+		if named, ok := b.branches[tip]; ok {
+			tip = named
+		}
+		b.branches[args[0]] = tip
 	}
 	return nil
 }
