@@ -1797,6 +1797,8 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 		holds       string
 		seat        escalationSeat
 		withResume  bool
+		resumeWaits bool
+		followUp    bool
 		wantOutcome escalationOutcome
 		wantResumes []resumeCall
 		wantSent    int
@@ -1830,10 +1832,30 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 			seat:        escalationSeat{},
 			wantOutcome: escalationSettled,
 		},
+		{
+			name:        "not-live seat whose resume still waits keeps the close owed",
+			holds:       closeTestBead,
+			seat:        escalationSeat{},
+			withResume:  true,
+			resumeWaits: true,
+			wantOutcome: escalationNudged,
+			wantResumes: []resumeCall{{"gastown", "capable"}},
+		},
+		{
+			name:        "follow-up on a not-live seat still waiting is kept pending",
+			holds:       closeTestBead,
+			seat:        escalationSeat{},
+			withResume:  true,
+			resumeWaits: true,
+			followUp:    true,
+			wantOutcome: escalationPending,
+			wantResumes: []resumeCall{{"gastown", "capable"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			var logs []string
 			var resumes []resumeCall
 			var sent []string
 			s := escalationCloseSeams{
@@ -1844,14 +1866,20 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 					return nil
 				},
 				now:  func() time.Time { return now },
-				logf: func(string, ...any) {},
+				logf: func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) },
 			}
 			if tt.withResume {
-				s.resume = func(rig, name string) { resumes = append(resumes, resumeCall{rig, name}) }
+				s.resume = func(rig, name string) bool {
+					resumes = append(resumes, resumeCall{rig, name})
+					return tt.resumeWaits
+				}
 			}
 			budget := &escalationSendBudget{now: s.now, remaining: 1}
-			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, false); got != tt.wantOutcome {
+			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, tt.followUp); got != tt.wantOutcome {
 				t.Errorf("outcome = %v, want %v", got, tt.wantOutcome)
+			}
+			if hasLogLine(logs, "resume still owed") != tt.resumeWaits {
+				t.Errorf("resume still owed logged = %v, want %v", !tt.resumeWaits, tt.resumeWaits)
 			}
 			if !slices.Equal(resumes, tt.wantResumes) {
 				t.Errorf("resumes = %v, want %v", resumes, tt.wantResumes)
@@ -1874,7 +1902,7 @@ func nudgedCloseSeams(seat escalationSeat, holds string) (escalationCloseSeams, 
 		},
 		holding: func(string, string) (string, error) { return holds, nil },
 		seat:    func(string, string) (escalationSeat, error) { return seat, nil },
-		resume:  func(string, string) { resumes++ },
+		resume:  func(string, string) bool { resumes++; return false },
 		nudge:   func(target, _ string, _ time.Duration) error { sent = append(sent, target); return nil },
 		now:     time.Now,
 		save:    func(escalationCloseState) error { return nil },

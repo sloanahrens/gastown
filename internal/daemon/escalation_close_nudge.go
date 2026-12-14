@@ -177,7 +177,8 @@ type escalationCloseState struct {
 	// the set until it ends or moves on.
 	Nudged map[string]bool `json:"nudged,omitempty"`
 	// Announced holds the escalations already nudged, or settled without a
-	// nudge because the seat no longer held their bead or had no live session.
+	// nudge because the seat no longer held their bead or had no live session
+	// and no restart still owed.
 	// Oldest first; only the newest escalationCloseAnnouncedMax are kept.
 	Announced []string `json:"announced,omitempty"`
 	// CheckedAt is when the last pass that read every rig began. A closed
@@ -208,10 +209,12 @@ type escalationCloseSeams struct {
 	// seat reads the seat's session.
 	seat func(rig, name string) (escalationSeat, error)
 	// resume starts a seat whose session has ended, so it does not wait for
-	// patrol_scan's next pass (gt-lmohcl). The pass calls it once for a closed
-	// escalation whose seat holds the bead and has no live session, and settles
-	// the escalation whether or not it acted. nil does nothing.
-	resume func(rig, name string)
+	// patrol_scan's next pass (gt-lmohcl). The pass calls it for a closed
+	// escalation whose seat holds the bead and has no live session. It reports
+	// whether the seat is still waiting for its restart: a waiting seat keeps its
+	// close owed for the next pass, and any other settles it. nil does nothing
+	// and settles.
+	resume func(rig, name string) (waiting bool)
 	// unpark returns beadID to open when holder, the seat that parked it, holds nothing.
 	unpark func(beadID, holder string) (released bool, err error)
 	// nudge types msg into target's pane, a "rig/name" seat address, using
@@ -234,15 +237,18 @@ type escalationCloseSeams struct {
 type escalationOutcome int
 
 const (
-	// escalationNudged: the seat was nudged with the close, or the wait-idle
-	// delivery had already typed or queued the message when its context ended.
+	// escalationNudged: the close moves to Nudged and is followed up. The seat was
+	// nudged with the close, or the wait-idle delivery had already typed or queued
+	// the message when its context ended; or the seat has no live session and is
+	// still waiting for its restart.
 	escalationNudged escalationOutcome = iota
 	// escalationSettled: no nudge is due, because the seat no longer holds the
-	// bead, has no live session, or the escalation names no bead of a polecat
-	// seat. Nothing is retried.
+	// bead, has no live session and no restart is owed, or the escalation names no
+	// bead of a polecat seat. Nothing is retried.
 	escalationSettled
 	// escalationPending: the close is kept for the next pass: its nudge is owed
-	// but cannot go yet, or its seat was already nudged and is still live.
+	// but cannot go yet, its seat was already nudged and is still live, or its
+	// seat has no live session and is still waiting for its restart.
 	escalationPending
 )
 
@@ -266,8 +272,14 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 			}
 			return work.ID, nil
 		},
-		seat:   d.escalationSeatState,
-		resume: func(rig, name string) { d.patrolScanSeat(h, rig, name) },
+		seat: d.escalationSeatState,
+		resume: func(rig, name string) bool {
+			d.patrolScanSeat(h, rig, name)
+			// A seat whose record cannot be read, or still says it stopped on its
+			// escalation, has not restarted: its close stays owed.
+			rec, err := h.AgentRecord(rig, name)
+			return err != nil || rec.StoppedOnEscalated()
+		},
 		unpark: func(bead, holder string) (bool, error) {
 			return unparkDeferredBead(h.recoveryBeads(), bead, holder)
 		},
@@ -311,8 +323,9 @@ func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
 // and returns the state it reached.
 //
 // A close whose seat was nudged is kept in Nudged and followed up on later
-// passes: an ended seat is resumed, one that no longer holds the bead is
-// settled, and a live one waits for a later pass (gt-0k1vty).
+// passes: an ended seat is resumed and kept while its restart is owed, one that no
+// longer holds the bead is settled, and a live one waits for a later pass
+// (gt-0k1vty).
 //
 // Each announcement is sent, then saved, before the next escalation is judged.
 // Send before save means a crash between the two makes that nudge go out again
@@ -429,7 +442,8 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 // tick.
 //
 // followUp judges a close whose seat was already nudged: a live seat is kept
-// for a later pass, and an ended one is resumed and settled.
+// for a later pass, and an ended one is resumed and kept for a later pass
+// while its restart is still owed, else settled.
 func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool) escalationOutcome {
 	raw := strings.TrimSpace(e.EscalatedBy)
 	name, ok := strings.CutPrefix(raw, rig+"/polecats/")
@@ -481,9 +495,15 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 	}
 	if !seatState.Live {
 		// An ended seat is resumed, not nudged. The resume seam starts it now;
-		// patrol_scan's pass resumes it otherwise (gt-4hduq, gt-lmohcl).
-		if s.resume != nil {
-			s.resume(rig, name)
+		// patrol_scan's pass resumes it otherwise (gt-4hduq, gt-lmohcl). A seat
+		// still waiting for its restart keeps the close owed (gt-l85d87).
+		waiting := s.resume != nil && s.resume(rig, name)
+		if waiting {
+			s.logf("escalation_close: %s: %s resume still owed: seat session is not live", seat, e.ID)
+			if followUp {
+				return escalationPending
+			}
+			return escalationNudged
 		}
 		s.logf("escalation_close: %s: %s settled without a nudge: seat session is not live", seat, e.ID)
 		return escalationSettled
