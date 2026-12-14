@@ -48,6 +48,21 @@ RUN curl -fsSL -o /usr/local/bin/jq \
  && chmod 0755 /usr/local/bin/jq \
  && test "$(jq --version)" = "jq-${JQ_VERSION}"
 
+# The Dolt the town's server runs, at its own path beside the base image's Dolt
+# on PATH, which this layer leaves alone (gt-v9dxcy). The tarball is checked
+# against SERVER_DOLT_SHA256, and the binary must report SERVER_DOLT_VERSION in
+# its own Dolt root. The tarball and that root are removed in the same RUN.
+ARG SERVER_DOLT_VERSION=2.7.2
+ARG SERVER_DOLT_SHA256=5498898fdb4b93ce69deb9e32fb9e0fbaceb734657e6013afc0e914ae9c10afe
+RUN curl -fsSL -o /tmp/dolt-server.tar.gz \
+      "https://github.com/dolthub/dolt/releases/download/v${SERVER_DOLT_VERSION}/dolt-linux-arm64.tar.gz" \
+ && echo "${SERVER_DOLT_SHA256}  /tmp/dolt-server.tar.gz" | sha256sum -c - && vdir=$(mktemp -d) \
+ && tar -xzf /tmp/dolt-server.tar.gz -C "$vdir" dolt-linux-arm64/bin/dolt \
+ && install -d -m 0755 /usr/local/lib/dolt-server \
+ && install -m 0755 "$vdir/dolt-linux-arm64/bin/dolt" /usr/local/lib/dolt-server/dolt \
+ && test "$(DOLT_ROOT_PATH="$vdir" /usr/local/lib/dolt-server/dolt version | head -n 1)" = "dolt version ${SERVER_DOLT_VERSION}" \
+ && rm -rf "$vdir" /tmp/dolt-server.tar.gz
+
 # The Go cache program a job's -cacheprog can run (gt-yiohwp): the make target
 # cross-compiles it into bin/ beside this file, and the COPY installs it. The
 # store is created here, owned by the job user, because a named volume first
