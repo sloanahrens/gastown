@@ -277,19 +277,27 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 // main was never renamed, so it is the original history and the branches beside
 // it are the only leftovers, and each is dropped only after main is proved to
 // hold every commit it has after the cut.
-// Both work branches with a resumable run whose cut is within 7 days of cut stay for the resume.
+// When both work branches exist and resumePoint finds a stopped run whose stored cut is not older than the given cut minus 7 days,
+// they stay and the recovery reports RecoveryResumable; otherwise they are dropped as before.
 func (s *designStep) recoverBeforeSwap(ctx context.Context, cut time.Time, hasWork, hasBase bool) (*Recovery, error) {
+	var res resume
+	var resumable bool
+	var resumeErr error
 	if hasWork && hasBase {
-		res, ok, err := resumePoint(ctx, s)
-		if err != nil {
-			return nil, err
-		}
-		if ok && !res.Cut.Before(cut.Add(-7*24*time.Hour)) {
-			return &Recovery{State: RecoveryResumable, From: res.From, Cut: res.Cut, Reason: fmt.Sprintf("kept the work branches to resume from %s at cut %s", res.From, formatCut(res.Cut))}, nil
-		}
+		res, resumable, resumeErr = resumePoint(ctx, s)
 	}
+	// resumePoint leaves compact-work checked out and reset, so main is checked out again whatever it answered.
 	if _, err := s.exec(ctx, "CALL DOLT_CHECKOUT('main')"); err != nil {
+		if resumeErr != nil {
+			return nil, errors.Join(resumeErr, err)
+		}
 		return nil, err
+	}
+	if resumeErr != nil {
+		return nil, resumeErr
+	}
+	if resumable && !res.Cut.Before(cut.Add(-7*24*time.Hour)) {
+		return &Recovery{State: RecoveryResumable, From: res.From, Cut: res.Cut, Reason: fmt.Sprintf("kept the work branches to resume from %s at cut %s", res.From, formatCut(res.Cut))}, nil
 	}
 	rec := &Recovery{State: RecoveryBeforeSwap}
 	if err := s.dropWorkBranches(ctx, cut, hasWork, hasBase, rec); err != nil {
@@ -600,10 +608,13 @@ func branchNames(tips map[string]string) string {
 // is read before the squash, and the commits that landed since are replayed
 // onto compact-work. A record that reads main at another tip stops the
 // run before verification, because the swap replays from the tip verification
-// proved. A run that stops before the swap leaves main and the work branches as
-// the stopped step left them.
+// proved. A run that stops before the swap leaves main as the stopped step left it.
 //
-// RecoveryResumable skips the squash: the run checks out compact-work, catches up from From, verifies with Cut and swaps. A verification difference or a failed constraint check deletes the work branches, while a pick or context error leaves them.
+// On a RecoveryResumable recovery the run skips the squash: it checks out
+// compact-work, catches up from From, verifies with Cut, and swaps. A failed
+// verification or constraint check deletes both work branches after checking out
+// main, joining any delete error to it; a pick or context error leaves them.
+//
 // A step that fails, or a verification difference, stops the run and returns
 // the result the steps reached. A swap that leaves a conflict is not an error:
 // SwapResult.Conflict names the commits, and the caller raises the item. The
