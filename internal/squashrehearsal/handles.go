@@ -9,8 +9,8 @@ import (
 )
 
 // Env is a rehearsal's seams: the opener, clock and sleeper, the traffic
-// ticker, the bd runner, and Run, Retain and Record with the signatures of
-// doltsquash's Run, Retain and RecordBefore.
+// ticker, the bd runner, Run, Retain and Record with the signatures of
+// doltsquash's Run, Retain and RecordBefore, and Wrap over fresh handles' Execs.
 type Env struct {
 	Open    Opener
 	Clock   doltsquash.Clock
@@ -23,6 +23,15 @@ type Env struct {
 	Run       func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error)
 	Retain    func(context.Context, doltsquash.Exec, time.Time, time.Time) (doltsquash.RetainResult, error)
 	Record    func(context.Context, doltsquash.Exec) (doltsquash.Before, error)
+	// Wrap wraps each fresh handle's SQLExec before Record or gc; nil means none.
+	Wrap func(doltsquash.Exec) doltsquash.Exec
+}
+
+func wrapExec(env Env, exec doltsquash.Exec) doltsquash.Exec {
+	if env.Wrap != nil {
+		return env.Wrap(exec)
+	}
+	return exec
 }
 
 // recordFresh reads main's BEFORE record over a new proven handle: a read must
@@ -32,7 +41,7 @@ func recordFresh(ctx context.Context, c Config, env Env) (doltsquash.Before, err
 	if err != nil {
 		return doltsquash.Before{}, err
 	}
-	before, err := env.Record(ctx, doltsquash.SQLExec{Conn: db})
+	before, err := env.Record(ctx, wrapExec(env, doltsquash.SQLExec{Conn: db}))
 	return before, errors.Join(err, db.Close())
 }
 
@@ -43,6 +52,6 @@ func gcFresh(ctx context.Context, c Config, env Env) error {
 	if err != nil {
 		return err
 	}
-	_, err = (doltsquash.SQLExec{Conn: db}).Exec(ctx, doltsquash.GCFullStatement)
+	_, err = wrapExec(env, doltsquash.SQLExec{Conn: db}).Exec(ctx, doltsquash.GCFullStatement)
 	return errors.Join(err, db.Close())
 }

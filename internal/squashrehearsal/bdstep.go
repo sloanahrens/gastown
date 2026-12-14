@@ -36,5 +36,5 @@ func WithTraffic(s Step, tr Traffic) Step {
 		})
 		lost, checkErr := CheckTraffic(ctx, result, tr.Verify)
 		return trafficStepResult{Squash: squash, Traffic: result, Lost: lost}, errors.Join(runErr, checkErr)
-	}}
+	}, Longest: s.Longest}
 }

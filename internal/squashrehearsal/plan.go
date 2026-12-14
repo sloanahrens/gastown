@@ -37,7 +37,7 @@ func Plan(e Engine) []Step {
 			return nil, err
 		}
 		return r, nil
-	}}, Step{Name: "gc", Do: func(ctx context.Context) (any, error) {
+	}, Longest: e.Longest}, Step{Name: "gc", Do: func(ctx context.Context) (any, error) {
 		if !recorded {
 			return nil, errors.New("squashrehearsal: gc needs after-swap's record")
 		}
@@ -53,5 +53,5 @@ func Plan(e Engine) []Step {
 			return nil, err
 		}
 		return gcResult{Record: post, Compared: compared}, nil
-	}})
+	}, Longest: e.Longest})
 }
