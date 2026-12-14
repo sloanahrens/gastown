@@ -800,6 +800,8 @@ type escalationCloseFixture struct {
 	refreshResult session.SandboxTaskRefreshResult
 	refreshErr    error
 	order         []string
+	refreshTakes  time.Duration // how long a refresh runs on the fake clock
+	sendErr       error         // what every send returns
 }
 
 func newEscalationCloseFixture(t *testing.T) *escalationCloseFixture {
@@ -827,13 +829,14 @@ func (f *escalationCloseFixture) seams() escalationCloseSeams {
 		},
 		refresh: func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error) {
 			f.order = append(f.order, "refresh "+rig+"/"+name+" "+beadID)
+			f.at = f.at.Add(f.refreshTakes)
 			return f.refreshResult, f.refreshErr
 		},
 		nudge: func(target, msg string, _ time.Duration) error {
 			f.events = append(f.events, "send")
 			f.order = append(f.order, "send "+msg)
 			f.sent = append(f.sent, target)
-			return nil
+			return f.sendErr
 		},
 		now: func() time.Time { return f.at },
 		save: func(st escalationCloseState) error {
@@ -894,6 +897,50 @@ func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
 				t.Errorf("no log line containing %q: %q", tt.log, f.log.lines)
 			}
 		})
+	}
+}
+
+// A refresh that uses up the send budget (gt-qgqtwt) still lets the first close's
+// send go; the second close waits for the next tick, unrefreshed.
+func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
+	t.Parallel()
+	esc := func(id string, open bool) patrolscan.Escalation {
+		return patrolscan.Escalation{ID: id, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, CloseReason: closeTestReason, Open: open}
+	}
+	refresh := "refresh gastown/capable " + closeTestBead
+	f := newEscalationCloseFixture(t)
+	f.escs["gastown"] = []patrolscan.Escalation{esc("hq-esc1", true), esc("hq-esc2", true)}
+	f.tick("gastown")
+	f.escs["gastown"] = []patrolscan.Escalation{esc("hq-esc1", false), esc("hq-esc2", false)}
+	f.refreshTakes = escalationCloseSendBudget
+	f.tick("gastown")
+	want := []string{refresh, "send " + escalationCloseMessage(esc("hq-esc1", false))}
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the first tick: order = %q, want %q", f.order, want)
+	}
+
+	f.refreshTakes = 0
+	f.tick("gastown")
+	want = append(want, refresh, "send "+escalationCloseMessage(esc("hq-esc2", false)))
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the second tick: order = %q, want %q", f.order, want)
+	}
+}
+
+// A send that fails at once after a refresh for the commit point has delivered
+// nothing, so the next tick sends it again: ran times the send alone (gt-qgqtwt).
+func TestEscalationCloseSendFailedAfterRefreshIsRetried(t *testing.T) {
+	t.Parallel()
+	f := newEscalationCloseFixture(t)
+	f.escs["gastown"] = []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	f.tick("gastown")
+	f.escs["gastown"] = []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	f.refreshTakes, f.sendErr = escalationCloseSendCommitPoint, context.DeadlineExceeded
+	f.tick("gastown")
+	f.refreshTakes, f.sendErr = 0, nil
+	f.tick("gastown")
+	if got := len(f.sent); got != 2 {
+		t.Errorf("sent %d nudges over the failing tick and the retry, want 2: the failed send was not retried", got)
 	}
 }
 

@@ -531,7 +531,10 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		s.logf("escalation_close: %s: this tick's send budget is spent; the nudge for %s waits, will retry", seat, e.ID)
 		return escalationPending
 	}
+	// The refresh is charged to the send budget; ran times the send alone, so a
+	// refresh is not counted toward a send that never ran (escalationCloseSendCommitted).
 	msg := escalationCloseMessage(e)
+	start := s.now()
 	if s.refresh != nil {
 		refreshed, refreshErr := s.refresh(rig, name, strings.TrimSpace(e.RelatedBead))
 		if refreshErr != nil {
@@ -540,9 +543,9 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		}
 		msg += escalationRefreshNote[refreshed]
 	}
-	start := s.now()
+	sendStart := s.now()
 	err = s.nudge(target, msg, timeout)
-	ran := s.now().Sub(start)
+	ran := s.now().Sub(sendStart)
 	budget.spend(start)
 	if err != nil {
 		if escalationCloseSendCommitted(err, ran) {
