@@ -634,7 +634,7 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return result, err
 	}
 	result.Summary.CommitsBefore = result.Before.Commits
-	if err = allowRebasePauses(ctx, in.Exec); err != nil {
+	if err = allowPickPauses(ctx, in.Exec); err != nil {
 		return result, err
 	}
 	if result.Squash, result.Summary.Rebase, err = timed(in.Clock, func() (CutResult, error) {
@@ -700,12 +700,12 @@ func mainCommits(ctx context.Context, ex Exec) (int64, error) {
 	return (&designStep{ex: ex}).number(ctx, "SELECT COUNT(*) FROM dolt_log('main')")
 }
 
-// allowRebasePauses sends the two settings the catch-up's cherry-picks rely on:
+// allowPickPauses sends the two settings the catch-up's cherry-picks rely on:
 // a pick that leaves foreign key violations or conflicts answers with the counts
 // the replay reads instead of rolling back. The run does not reset them: its
 // connection is the caller's, pinned to one and closed by it
 // (internal/daemon/maintenance_squash.go), so they end with it.
-func allowRebasePauses(ctx context.Context, ex Exec) error {
+func allowPickPauses(ctx context.Context, ex Exec) error {
 	s := &designStep{ex: ex}
 	for _, statement := range []string{
 		"SET @@dolt_allow_commit_conflicts = 1",
