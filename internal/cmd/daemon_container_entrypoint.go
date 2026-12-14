@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/formula"
 	"github.com/steveyegge/gastown/internal/metrics"
+	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/version"
 )
 
@@ -208,6 +209,9 @@ type containerEntrypoint struct {
 	// repo at the image's commit; it runs after installMango and before the daemon
 	// is exec'd. Its missing-commit error is a warning, not a refusal.
 	deployDirectives func(townRoot string) error
+	// deployRigDirectives writes each rig's directive layer in the town from that
+	// rig's repo main; it runs right after deployDirectives, and its error refuses.
+	deployRigDirectives func(townRoot string) error
 	// syncFormulas writes the image's formulas into the town before the daemon
 	// is exec'd; a failure refuses the start.
 	syncFormulas func(townRoot string) error
@@ -268,6 +272,11 @@ func runDaemonContainerEntrypoint(flags entrypointFlags) error {
 		},
 		deployDirectives: func(townRoot string) error {
 			return deployImageDirectives(config.DeployCentralDirectives, townRoot)
+		},
+		deployRigDirectives: func(townRoot string) error {
+			return deployAllRigDirectives(townRoot, listDirNames, entrypointPathExists, func(townRoot, rigName string) ([]string, error) {
+				return rig.DeployRigDirectives(rig.OpenRepoFile, townRoot, rigName)
+			}, entrypointLogf)
 		},
 		syncFormulas: func(townRoot string) error {
 			return syncDaemonFormulas(formula.UpdateFormulas, townRoot, entrypointLogf)
@@ -450,6 +459,9 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 	}
 	if err := e.deployTownDirectives(townRoot); err != nil {
 		return err
+	}
+	if err := e.deployRigDirectives(townRoot); err != nil {
+		return fmt.Errorf("deploy the rigs' directives under %s: %w; the daemon was not started", townRoot, err)
 	}
 	// A pod roll runs no update job, so the start writes the image's formulas
 	// into the town, which the workspace reconcile carries to the bd gateway
