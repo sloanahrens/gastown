@@ -205,7 +205,9 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // nothing else behind: with no main-pre-squash the swap never began, so main
 // was never renamed and the work branches are dropped; with no main the swap
 // stopped between its two renames, so main-pre-squash is renamed back; with
-// both the swap finished, and the commits newer than cut decide the row.
+// main, main-pre-squash and compact-work the in-place swap died midway, so
+// recoverMidSwap settles it; with both the swap finished, and the commits
+// newer than cut decide the row.
 //
 // After the swap the two branches are compared by the author date and message a
 // cherry-pick preserves. The old main holding a commit the new main does not
@@ -225,14 +227,16 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // author date older than the cut is invisible to this comparison, which is the
 // one hole the design's row leaves.
 //
-// No branch is dropped on an unproven state. Before a work branch is deleted,
-// the recovery reads main's commits newer than cut and the branch's and keeps
-// the branch when it holds one main does not, because a commit only it holds is
-// history a delete would destroy. A recovery that renamed main back reads the
-// catalog first and requires main to hold the old main's tip, and a recovery
-// that moved or dropped a branch reads the catalog again afterwards and
-// requires main plus exactly the branches it kept. A state no row of the table
-// names stops with an error and touches nothing.
+// No branch is dropped on an unproven state. A mid-swap recovery drops a
+// branch only when main's log holds its tip, so main already holds every
+// commit it has. Before a work branch is deleted, the recovery reads main's
+// commits newer than cut and the branch's and keeps the branch when it holds
+// one main does not, because a commit only it holds is history a delete would
+// destroy. A recovery that renamed main back reads the catalog first and
+// requires main to hold the old main's tip, and a recovery that renamed or
+// compared branches reads the catalog again afterwards and requires main plus
+// exactly the branches it kept. A state no row of the table names stops with
+// an error and touches nothing.
 func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 	if ex == nil {
 		return nil, errors.New("doltsquash: the recovery has no Exec, so it cannot read the branches")
@@ -247,7 +251,7 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 	}
 	_, hasMain := tips["main"]
 	preTip, hasPre := tips["main-pre-squash"]
-	_, hasWork := tips["compact-work"]
+	workTip, hasWork := tips["compact-work"]
 	_, hasBase := tips["compact-base"]
 	switch {
 	case !hasPre && !hasWork && !hasBase:
@@ -267,7 +271,7 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 		return s.recoverFirstRename(ctx, cut, preTip, hasBase)
 	default:
 		if hasWork {
-			return nil, fmt.Errorf("doltsquash: main, main-pre-squash and compact-work all exist (%s), which no row of the recovery table names: nothing was touched", branchNames(tips))
+			return s.recoverMidSwap(ctx, cut, preTip, workTip, hasBase)
 		}
 		return s.recoverSwapped(ctx, cut, preTip, hasBase)
 	}
