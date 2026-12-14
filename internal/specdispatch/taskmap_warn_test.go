@@ -26,10 +26,30 @@ func TestTaskmapWarnNamesNewCommands(t *testing.T) {
 	}
 }
 
+func TestTaskmapWarnFollowsDepthAndDirectory(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, goal, constraints, want string }{
+		{"deep new command", "Run `gt town cluster frobnicate`.", "Edit internal/cmd/x.go.", "gt town cluster frobnicate"},
+		{"directory without file path", "Run `gt frobnicate`.", "Edit code in internal/cmd.", "gt frobnicate"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := Lint(taskmapSpec(tc.goal, tc.constraints), defaultTemplate())
+			want := "no task-map entry for " + tc.want + ";"
+			if len(v.Warnings) != 1 || !strings.Contains(v.Warnings[0], want) {
+				t.Errorf("warnings = %q, want one holding %q", v.Warnings, want)
+			}
+		})
+	}
+}
+
 func TestTaskmapWarnQuiet(t *testing.T) {
 	t.Parallel()
 	tests := []struct{ name, goal, constraints string }{
 		{"existing with flags and arguments", "Run `gt done`, `gt done --status DONE`, `gt backlog digest --json`.", "Edit internal/cmd/x.go."},
+		{"argument after leaf command", "Run `gt done now`.", "Edit internal/cmd/x.go."},
+		{"existing deep command with flags", "Run `gt town cluster access --plan p.json`.", "Edit internal/cmd/x.go."},
 		{"names task map", "Run `gt frobnicate`.", "Edit internal/cmd/x.go and internal/taskmap/place_x.go."},
 		{"edits no cmd file", "Run `gt frobnicate`.", "Edit internal/specdispatch/x.go."},
 		{"no command word", "Run `gt --help`.", "Edit internal/cmd/x.go."},
