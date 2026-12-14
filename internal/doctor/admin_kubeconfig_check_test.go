@@ -366,6 +366,72 @@ users:
 	}
 }
 
+// TestAdminKubeconfigCheckControlCluster: with a usable colima-gt-control entry,
+// only contexts on the control port or named for the control cluster count, and
+// no result names a port. Without one, every loopback https server counts.
+func TestAdminKubeconfigCheckControlCluster(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, kubeconfig, wantContext, wantUser string
+	}{
+		{name: "kind-gt-local at another loopback port with a certificate is OK", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: kind-gt-local, cluster: {server: "https://127.0.0.1:7443"}}]
+contexts: [{name: kind-gt-local, context: {cluster: kind-gt-local, user: kind-gt-local}}]
+users: [{name: kind-gt-local, user: {client-certificate-data: a2luZC1jZXJ0}}]
+`},
+		{name: "localhost at the control port with a token is an error", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: local, cluster: {server: "https://localhost:6443"}}]
+contexts: [{name: localhost-admin, context: {cluster: local, user: local-admin}}]
+users: [{name: local-admin, user: {token: dG9rZW4=}}]
+`, wantContext: "localhost-admin", wantUser: "local-admin"},
+		{name: "cluster named colima-gt-control under another context is an error", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://10.20.30.40:6443"}}]
+contexts: [{name: renamed, context: {cluster: colima-gt-control, user: renamed-admin}}]
+users: [{name: renamed-admin, user: {client-key-data: a2V5}}]
+`, wantContext: "renamed", wantUser: "renamed-admin"},
+		{name: "non-loopback server on the control port is OK", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: remote, cluster: {server: "https://10.20.30.40:6443"}}]
+contexts: [{name: remote, context: {cluster: remote, user: remote-admin}}]
+users: [{name: remote-admin, user: {token: cmVtb3Rl}}]
+`},
+		{name: "loopback server with no port is 443, not the control port", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: local, cluster: {server: "https://localhost"}}]
+contexts: [{name: local, context: {cluster: local, user: local-admin}}]
+users: [{name: local-admin, user: {token: bG9jYWw=}}]
+`},
+		{name: "control entry with no port leaves the control server unknown", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1"}}, {name: kind-gt-local, cluster: {server: "https://127.0.0.1:7443"}}]
+contexts: [{name: kind-gt-local, context: {cluster: kind-gt-local, user: kind-gt-local}}]
+users: [{name: kind-gt-local, user: {token: a2luZA==}}]
+`, wantContext: "kind-gt-local", wantUser: "kind-gt-local"},
+		{name: "a control record with no loopback server leaves the control server unknown", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: colima-gt-control, cluster: {server: "https://10.20.30.40:6443"}}, {name: kind-gt-local, cluster: {server: "https://127.0.0.1:7443"}}]
+contexts: [{name: kind-gt-local, context: {cluster: kind-gt-local, user: kind-gt-local}}]
+users: [{name: kind-gt-local, user: {token: a2luZA==}}]
+`, wantContext: "kind-gt-local", wantUser: "kind-gt-local"},
+		{name: "IPv6 loopback with a leading-zero port equal to the control port is an error", kubeconfig: `clusters: [{name: colima-gt-control, cluster: {server: "https://127.0.0.1:6443"}}, {name: v6, cluster: {server: "https://[::1]:06443"}}]
+contexts: [{name: v6, context: {cluster: v6, user: v6-admin}}]
+users: [{name: v6-admin, user: {client-key-data: djY=}}]
+`, wantContext: "v6", wantUser: "v6-admin"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := adminKubeconfigFixture(t, tc.kubeconfig)
+			res := NewAdminKubeconfigCheck(path).Run(&CheckContext{})
+			if got := adminKubeconfigResultText(res); strings.Contains(got, "6443") || strings.Contains(got, "7443") {
+				t.Errorf("result text names a port: %q", got)
+			}
+			if tc.wantContext == "" {
+				if res.Status != StatusOK {
+					t.Fatalf("Status = %v, want StatusOK: %+v", res.Status, res)
+				}
+				return
+			}
+			if res.Status != StatusError {
+				t.Fatalf("Status = %v, want StatusError: %+v", res.Status, res)
+			}
+			want := fmt.Sprintf("context %q uses user %q", tc.wantContext, tc.wantUser)
+			if got := strings.Join(res.Details, "\n"); !strings.Contains(got, want) {
+				t.Errorf("details = %q, want a line containing %q", got, want)
+			}
+		})
+	}
+}
+
 // TestAdminKubeconfigCheckNoLeak: a file that does not parse is an error naming
 // the file, and a yaml message that quotes its content never reaches the result.
 func TestAdminKubeconfigCheckNoLeak(t *testing.T) {
