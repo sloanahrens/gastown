@@ -178,6 +178,57 @@ func TestTownForwardPlistGolden(t *testing.T) {
 	}
 }
 
+// TestTownForwardKubeconfigSetsEnvironmentVariables checks that --kubeconfig sets KUBECONFIG beside PATH.
+func TestTownForwardKubeconfigSetsEnvironmentVariables(t *testing.T) {
+	t.Parallel()
+	const kubeconfig = "/x/ops.kubeconfig"
+	want := "\t<key>EnvironmentVariables</key>\n\t<dict>\n" +
+		"\t\t<key>PATH</key>\n" +
+		"\t\t<string>" + forwardPATH + "</string>\n" +
+		"\t\t<key>KUBECONFIG</key>\n" +
+		"\t\t<string>" + kubeconfig + "</string>\n" +
+		"\t</dict>\n"
+	cases := []struct {
+		name string
+		run  func(out *bytes.Buffer) error
+	}{
+		{"plist", func(out *bytes.Buffer) error {
+			_, err := runForwardPlist(fixedForwardPlistHome, out, append(forwardPlistArgs(), "--kubeconfig", kubeconfig))
+			return err
+		}},
+		{"bd-gateway", func(out *bytes.Buffer) error {
+			_, err := runForwardBdGateway(out, []string{"--context", "colima-gt-control", "--kubeconfig", kubeconfig})
+			return err
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			if err := tc.run(&out); err != nil {
+				t.Fatalf("%s with --kubeconfig: %v", tc.name, err)
+			}
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("%s plist does not hold KUBECONFIG beside PATH:\n%s", tc.name, out.String())
+			}
+		})
+	}
+}
+
+// TestTownForwardPlistEscapesKubeconfig checks that an ampersand in the kubeconfig path is XML-escaped.
+func TestTownForwardPlistEscapesKubeconfig(t *testing.T) {
+	t.Parallel()
+	const kubeconfig = "/x/ops&dev.kubeconfig"
+	var out bytes.Buffer
+	if _, err := runForwardPlist(fixedForwardPlistHome, &out, append(forwardPlistArgs(), "--kubeconfig", kubeconfig)); err != nil {
+		t.Fatalf("plist with an ampersand in the kubeconfig path: %v", err)
+	}
+	const want = "\t\t<key>KUBECONFIG</key>\n\t\t<string>/x/ops&amp;dev.kubeconfig</string>"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("plist does not hold the escaped kubeconfig path %s:\n%s", want, out.String())
+	}
+}
+
 // TestTownForwardPlistPrintsTheAbsoluteKubectl checks that the job's program is
 // the path the lookup returned, since launchd does not search PATH for it.
 func TestTownForwardPlistPrintsTheAbsoluteKubectl(t *testing.T) {
@@ -238,6 +289,9 @@ func TestTownForwardPlistRefusals(t *testing.T) {
 		{"service that injects an argument", forwardPlistArgsWith("--service", "dash --kubeconfig"), "--service"},
 		{"service longer than a label", forwardPlistArgsWith("--service", strings.Repeat("a", 64)), "--service"},
 		{"namespace that is not a label", forwardPlistArgsWith("--namespace", "gt/x"), "--namespace"},
+		{"kubeconfig relative path", append(forwardPlistArgs(), "--kubeconfig=ops.kubeconfig"), "--kubeconfig"},
+		{"kubeconfig that reads as a flag", append(forwardPlistArgs(), "--kubeconfig=-ops.kubeconfig"), "--kubeconfig"},
+		{"kubeconfig empty", append(forwardPlistArgs(), "--kubeconfig="), "--kubeconfig"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
