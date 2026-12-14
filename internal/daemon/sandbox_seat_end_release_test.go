@@ -55,8 +55,9 @@ func setStatus(t *testing.T, f *seatEndFake, status beads.IssueStatus) {
 
 // A deferred result releases its bead to open with no assignee and keeps the
 // seat's note, whether the seat held the bead or nobody did. A bead another
-// actor took since the host read it keeps that actor's status and assignee. A
-// HELP escalation keeps the deferred status (gt-xz5oi2, gt-qxlclw).
+// actor held when the host first read it, or took since, keeps that actor's
+// status and assignee. A HELP escalation keeps the deferred status (gt-xz5oi2,
+// gt-qxlclw, gt-6v3mix).
 func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 	t.Parallel()
 	const (
@@ -75,6 +76,10 @@ func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 			setStatus(t, f, beads.StatusDeferred)
 		}},
 		{"another holder", deferred, other, seat, string(beads.StatusOpen), other, nil},
+		// Red on base: the first read sees the other actor, so the release clears its claim and opens the bead (gt-6v3mix).
+		{"another holder at first read", deferred, other, other, string(beads.StatusInProgress), other, func(t *testing.T, f *seatEndFake) {
+			setStatus(t, f, beads.StatusInProgress)
+		}},
 		// The seat read does not read ESCALATED for the bead, so the deferred result reaches the status write (gt-qxlclw).
 		{"with an escalation", escalated, seat, seat, string(beads.StatusDeferred), seat, func(t *testing.T, f *seatEndFake) {
 			writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town),
