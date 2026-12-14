@@ -285,12 +285,6 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 		fmt.Fprintf(r.out, "%s --pr %d resolved to branch %s\n", style.Dim.Render("→"), r.opts.resumePR, resolved)
 	}
 
-	// Disable Dolt auto-commit for all bd commands run during sling (gt-u6n6a).
-	// Under concurrent load (batch slinging), auto-commits from individual bd writes
-	// cause manifest contention and 'database is read only' errors. The Dolt server
-	// handles commits — individual auto-commits are unnecessary.
-	defer r.autoCommitOff()()
-
 	// Handle --stdin: read message/args from stdin (avoids shell quoting issues)
 	if r.opts.stdin {
 		if r.opts.message != "" && r.opts.argsText != "" {

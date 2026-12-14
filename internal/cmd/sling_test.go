@@ -614,12 +614,6 @@ func TestLooksLikeBeadID(t *testing.T) {
 	}
 }
 
-// TestSlingSetsDoltAutoCommitOff verifies that gt sling sets BD_DOLT_AUTO_COMMIT=off
-// for all child bd processes. Under concurrent load (batch slinging), auto-commits
-// from individual bd writes cause manifest contention and 'database is read only'
-// errors. The Dolt server handles commits — individual auto-commits are unnecessary.
-// Fixes: gt-u6n6a
-
 // TestCheckCrossRigGuard verifies that cross-rig sling is rejected when a bead's
 // prefix doesn't match the target rig. This prevents slinging beads-codebase issues
 // to gastown polecats, which cannot fix code in a different rig's repo.
