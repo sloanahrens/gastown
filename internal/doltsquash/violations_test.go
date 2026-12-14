@@ -75,6 +75,59 @@ func TestClearForeignKeyViolationsRefusals(t *testing.T) {
 	}
 }
 
+// TestPickAbortsEachPickItStopsOn drives each way a pick stops with a merge
+// state on the branch: the abort is the last statement the pick sends.
+func TestPickAbortsEachPickItStopsOn(t *testing.T) {
+	t.Parallel()
+	c1, refused := hash(0x61), errors.New("continue refused")
+	schema := Rows{Columns: []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}, Data: [][]string{{"", "0", "1", "0"}}}
+	clearing := func(f *FakeExec) {
+		f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+		respondClearForeignKeys(f)
+	}
+	tests := []struct {
+		name  string
+		setup func(*FakeExec)
+	}{
+		{"a data conflict", func(f *FakeExec) { f.Respond(pickStatement(c1), pickedWithConflicts()) }},
+		{"a schema conflict", func(f *FakeExec) { f.Respond(pickStatement(c1), schema) }},
+		{"a refused violation", func(f *FakeExec) {
+			f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+			f.Respond(vConflictSQL, single("n", "1"))
+		}},
+		{"a still-conflicting continue", func(f *FakeExec) { clearing(f); f.Respond(pickContinueStatement, pickedWithConflicts()) }},
+		{"a failed continue", func(f *FakeExec) { clearing(f); f.RespondErr(pickContinueStatement, refused) }},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := NewFakeExec()
+			f.Respond(pickAbortStatement, Rows{})
+			tc.setup(f)
+			_, err := (&designStep{ex: f}).pick(context.Background(), c1, &testSleeper{clk: newTestClock()})
+			if sent := f.Statements(); err == nil || len(sent) == 0 || sent[len(sent)-1] != pickAbortStatement {
+				t.Errorf("pick returned %v after %q: want an error after the abort, sent last", err, sent)
+			}
+		})
+	}
+}
+
+// TestPickReturnsAFailedAbortWithTheConflict drives an abort Dolt refuses: the
+// pick returns both errors, and errors.As still finds the conflict.
+func TestPickReturnsAFailedAbortWithTheConflict(t *testing.T) {
+	t.Parallel()
+	c1, refused := hash(0x61), errors.New("the abort was refused")
+	f := NewFakeExec()
+	f.Respond(pickStatement(c1), pickedWithConflicts())
+	f.RespondErr(pickAbortStatement, refused)
+
+	_, err := (&designStep{ex: f}).pick(context.Background(), c1, &testSleeper{clk: newTestClock()})
+	var conflict *pickConflictError
+	if !errors.As(err, &conflict) || !errors.Is(err, refused) {
+		t.Fatalf("pick returned %v, want the pick's conflict and the refused abort", err)
+	}
+}
+
 func TestClearForeignKeyViolationsReturnsEachStatementFailure(t *testing.T) {
 	t.Parallel()
 	injected := errors.New("dolt refused the statement")

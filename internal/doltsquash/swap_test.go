@@ -180,6 +180,7 @@ func TestSwapKeepsBothBranchesWhenAConflictMeetsACommitLandedOnTheNewMain(t *tes
 	f.Respond(tailStatement(verified, oldTip), tailRows(c1, c2, c3))
 	f.Respond(pickStatement(c1), pickedAs(p1))
 	f.Respond(pickStatement(c2), pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 	f.Respond(sqlMainTip, single("dolt_hashof('main')", landed))
 	f.Respond(tailStatement(swapped, landed), tailRows(p1, landed))
 
@@ -219,6 +220,7 @@ func TestSwapRenamesBackWhenAConflictMeetsNoCommitOnTheNewMain(t *testing.T) {
 	f := swapFake(swapped, oldTip)
 	f.Respond(tailStatement(verified, oldTip), tailRows(c1))
 	f.Respond(pickStatement(c1), pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 	f.Respond(sqlMainTip, single("dolt_hashof('main')", swapped))
 
 	got, err := Swap(context.Background(), f, verified, sleep)
@@ -277,6 +279,7 @@ func TestSwapDoesNotReadItsOwnPicksAsLandedCommits(t *testing.T) {
 	f.Respond(pickStatement(c1), pickedAs(p1))
 	f.Respond(pickStatement(c2), pickedAs(p2))
 	f.Respond(pickStatement(c3), pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 	f.Respond(sqlMainTip, single("dolt_hashof('main')", p2))
 	f.Respond(tailStatement(swapped, p2), tailRows(p1, p2))
 	// The rename back moves that same tip to compact-work, so its read back
@@ -474,8 +477,8 @@ func TestSwapRefusesToRecoverFromAConflictItCannotRead(t *testing.T) {
 	c1 := hash(tailFirst)
 	moved := hash(movedMainTip)
 	refused := errors.New("the connection was closed")
-	// The conflict is the ninth statement; the tip read and the log read that
-	// follow it are the tenth and eleventh.
+	// The conflict is the ninth statement and its abort the tenth; the tip read
+	// and the log read that follow them are the eleventh and twelfth.
 	tests := []struct {
 		name  string
 		after func(*FakeExec)
@@ -483,16 +486,16 @@ func TestSwapRefusesToRecoverFromAConflictItCannotRead(t *testing.T) {
 	}{
 		{
 			name:  "the new main's tip read fails",
-			after: func(f *FakeExec) { f.FailAt(10, refused) },
-			want:  "statement 10 (",
+			after: func(f *FakeExec) { f.FailAt(11, refused) },
+			want:  "statement 11 (",
 		},
 		{
 			name: "the landed commits read fails",
 			after: func(f *FakeExec) {
 				f.Respond(sqlMainTip, single("dolt_hashof('main')", moved))
-				f.FailAt(11, refused)
+				f.FailAt(12, refused)
 			},
-			want: "statement 11 (",
+			want: "statement 12 (",
 		},
 		{
 			name: "the landed commits read lists nothing at a moved tip",
@@ -525,6 +528,7 @@ func TestSwapRefusesToRecoverFromAConflictItCannotRead(t *testing.T) {
 			f := swapFake(swapped, oldTip)
 			f.Respond(tailStatement(verified, oldTip), tailRows(c1))
 			f.Respond(pickStatement(c1), pickedWithConflicts())
+			f.Respond(pickAbortStatement, Rows{})
 			tc.after(f)
 
 			_, err := Swap(context.Background(), f, verified, sleep)
@@ -553,16 +557,17 @@ func TestSwapStopsWhenTheRenameBackFails(t *testing.T) {
 	f := swapFake(swapped, oldTip)
 	f.Respond(tailStatement(verified, oldTip), tailRows(c1))
 	f.Respond(pickStatement(c1), pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 	f.Respond(sqlMainTip, single("dolt_hashof('main')", swapped))
-	// The conflict is the ninth statement, the tip read is the tenth, and the
-	// first rename back is the eleventh.
-	f.FailAt(11, refused)
+	// The conflict is the ninth statement, its abort the tenth, the tip read the
+	// eleventh, and the first rename back the twelfth.
+	f.FailAt(12, refused)
 
 	got, err := Swap(context.Background(), f, verified, sleep)
 	if !errors.Is(err, refused) {
 		t.Fatalf("Swap returned %v, want the injected error", err)
 	}
-	if want := "statement 11 (CALL DOLT_BRANCH('-m', '--force', 'main', 'compact-work'))"; !strings.Contains(err.Error(), want) {
+	if want := "statement 12 (CALL DOLT_BRANCH('-m', '--force', 'main', 'compact-work'))"; !strings.Contains(err.Error(), want) {
 		t.Errorf("error %q does not hold %q", err, want)
 	}
 	if got.RenamedBack {
@@ -580,6 +585,7 @@ func conflictFake(verified, swapped, oldTip, c1 string) *FakeExec {
 	f := swapFake(swapped, oldTip)
 	f.Respond(tailStatement(verified, oldTip), tailRows(c1))
 	f.Respond(pickStatement(c1), pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 	f.Respond(sqlMainTip, single("dolt_hashof('main')", swapped))
 	return f
 }
@@ -657,9 +663,8 @@ func TestSwapRefusesToFinishARenameBackItCannotVerify(t *testing.T) {
 	verified, swapped, oldTip := hash(verifiedCommit), hash(swappedCommit), hash(oldTipCommit)
 	c1, landed := hash(tailFirst), hash(landedOnMain)
 	refused := errors.New("the connection was closed")
-	// The rename back is statements 11 and 12, the read of the tip it moved is
-	// statement 13, the undo is 14 and 15, and the log of the commits it moved
-	// is 16.
+	// The abort is statement 10, the rename back is 12 and 13, the read of the
+	// tip it moved is 14, the undo is 15 and 16, and the log it moved is 17.
 	tests := []struct {
 		name  string
 		after func(*FakeExec)
@@ -670,7 +675,7 @@ func TestSwapRefusesToFinishARenameBackItCannotVerify(t *testing.T) {
 	}{
 		{
 			name:    "the moved tip read fails",
-			after:   func(f *FakeExec) { f.FailAt(13, refused) },
+			after:   func(f *FakeExec) { f.FailAt(14, refused) },
 			want:    "a commit that landed between the check and the renames is not ruled out",
 			renames: 4,
 		},
@@ -686,9 +691,9 @@ func TestSwapRefusesToFinishARenameBackItCannotVerify(t *testing.T) {
 			name: "the moved log read fails",
 			after: func(f *FakeExec) {
 				f.Respond(sqlCompactWorkTip, single("dolt_hashof('compact-work')", landed))
-				f.FailAt(16, refused)
+				f.FailAt(17, refused)
 			},
-			want:    "statement 16 (",
+			want:    "statement 17 (",
 			renames: 6,
 		},
 		{
@@ -742,7 +747,7 @@ func TestSwapStopsWhenTheUndoOfTheRenameBackFails(t *testing.T) {
 	verified, swapped, oldTip := hash(verifiedCommit), hash(swappedCommit), hash(oldTipCommit)
 	c1, landed := hash(tailFirst), hash(landedOnMain)
 	refused := errors.New("the connection was closed")
-	for failAt := 14; failAt <= 15; failAt++ {
+	for failAt := 15; failAt <= 16; failAt++ {
 		t.Run(fmt.Sprintf("statement_%d", failAt), func(t *testing.T) {
 			t.Parallel()
 			sleep := &testSleeper{clk: newTestClock()}
@@ -762,7 +767,7 @@ func TestSwapStopsWhenTheUndoOfTheRenameBackFails(t *testing.T) {
 			}
 			// The swap's two renames, the rename back's two, and the undo's up
 			// to the one that failed.
-			if got, want := len(branchStatements(f)), len(swapRenames)+len(swapRenameBack)+failAt-13; got != want {
+			if got, want := len(branchStatements(f)), len(swapRenames)+len(swapRenameBack)+failAt-14; got != want {
 				t.Errorf("the run sent %d renames, want %d: it stopped at the failed one", got, want)
 			}
 		})

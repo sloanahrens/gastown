@@ -2,6 +2,7 @@ package doltsquash
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -200,6 +201,9 @@ func pickStatement(commit string) string {
 // pickContinueStatement continues a pick once its constraint violations clear.
 const pickContinueStatement = "CALL DOLT_CHERRY_PICK('--continue')"
 
+// pickAbortStatement abandons a pick a stopped run leaves in progress.
+const pickAbortStatement = "CALL DOLT_CHERRY_PICK('--abort')"
+
 // pickOutcome is what one cherry-pick did.
 type pickOutcome struct {
 	// commit is the hash of the commit the pick made; empty means Dolt answered
@@ -214,7 +218,7 @@ type pickOutcome struct {
 // pick cherry-picks one commit onto the session's branch. An uncommitted
 // working set is retried on sleep up to catchupRetries, and a pick that left
 // only constraint violations is cleared and continued once. Every other answer,
-// including a pick left in conflict, stops the run.
+// including a pick left in conflict, stops the run; a stop that leaves a merge state aborts it.
 func (s *designStep) pick(ctx context.Context, commit string, sleep Sleeper) (pickOutcome, error) {
 	statement := pickStatement(commit)
 	for retries := 0; ; retries++ {
@@ -223,16 +227,21 @@ func (s *designStep) pick(ctx context.Context, commit string, sleep Sleeper) (pi
 			var cleared int64
 			if constraintOnly(rows) {
 				if cleared, err = s.clearForeignKeyViolations(ctx); err != nil {
-					return pickOutcome{retries: retries}, fmt.Errorf("the pick of %s left constraint violations: %w", commit, err)
+					return pickOutcome{retries: retries}, s.abortPick(ctx, fmt.Errorf("the pick of %s left constraint violations: %w", commit, err))
 				}
 				statement = pickContinueStatement
 				if rows, err = s.exec(ctx, statement); err != nil {
-					return pickOutcome{retries: retries}, err
+					return pickOutcome{retries: retries}, s.abortPick(ctx, err)
 				}
 			}
 			made, err := pickResult(commit, rows)
 			if err != nil {
-				return pickOutcome{retries: retries}, fmt.Errorf("doltsquash: statement %d (%s): %w", s.n, shortStatement(statement), err)
+				err = fmt.Errorf("doltsquash: statement %d (%s): %w", s.n, shortStatement(statement), err)
+				var conflict *pickConflictError
+				if errors.As(err, &conflict) {
+					err = s.abortPick(ctx, err)
+				}
+				return pickOutcome{retries: retries}, err
 			}
 			return pickOutcome{commit: made, retries: retries, cleared: cleared}, nil
 		}
@@ -252,9 +261,9 @@ func (s *designStep) pick(ctx context.Context, commit string, sleep Sleeper) (pi
 
 // pickConflictError reports a pick Dolt answered with conflict counts and no
 // commit. Dolt does not fail the statement, so the result row is the only sign,
-// and the branch holds a merge state the run cannot continue past: the
-// catch-up stops, and the swap reads the type to tell this answer from every
-// other stop.
+// and the branch holds a merge state the run cannot continue past, so the pick
+// is aborted before the error returns; the swap reads the type to tell this
+// answer from every other stop.
 type pickConflictError struct {
 	commit                         string
 	data, schema, constraintCounts string
@@ -264,6 +273,13 @@ type pickConflictError struct {
 func (e *pickConflictError) Error() string {
 	return fmt.Sprintf("the pick of %s left conflicts (data %s, schema %s, constraint %s), which the run cannot continue past",
 		e.commit, e.data, e.schema, e.constraintCounts)
+}
+
+// abortPick abandons the pick a stopped run leaves in progress. An abort that
+// fails is joined to err, so errors.As still finds the cause.
+func (s *designStep) abortPick(ctx context.Context, err error) error {
+	_, abortErr := s.exec(ctx, pickAbortStatement)
+	return errors.Join(err, abortErr)
 }
 
 // constraintOnly reports whether a pick's record has only constraint violations.

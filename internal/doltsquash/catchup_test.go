@@ -407,6 +407,7 @@ func TestCatchupStopsOnAPickResultThatNamesNoCommit(t *testing.T) {
 			f := catchupFake(tip)
 			f.Respond(tailStatement(from, tip), tailRows(c1))
 			f.Respond(pickStatement(c1), tc.rows)
+			f.Respond(pickAbortStatement, Rows{})
 
 			_, err := Catchup(context.Background(), f, from, clk, sleep)
 			if err == nil {
@@ -447,13 +448,14 @@ func TestCatchupStopsWhenTheContinueStillConflicts(t *testing.T) {
 	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
 	respondClearForeignKeys(f)
 	f.Respond(pickContinueStatement, pickedWithConflicts())
+	f.Respond(pickAbortStatement, Rows{})
 
 	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
 	if err == nil || !strings.Contains(err.Error(), "left conflicts") {
 		t.Fatalf("Catchup returned %v, want the continue's conflict", err)
 	}
-	if sent := f.Statements(); slices.Index(sent, pickContinueStatement) != len(sent)-1 {
-		t.Errorf("statements %q: the continue must be sent once, and last", sent)
+	if sent := f.Statements(); len(sent) < 2 || !slices.Equal(sent[len(sent)-2:], []string{pickContinueStatement, pickAbortStatement}) {
+		t.Errorf("statements %q: the abort must follow the continue, and be last", sent)
 	}
 }
 
@@ -465,6 +467,7 @@ func TestCatchupStopsWhenTheViolationsCannotBeCleared(t *testing.T) {
 	f.Respond(tailStatement(from, tip), tailRows(c1))
 	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
 	f.Respond(vConflictSQL, single("n", "1"))
+	f.Respond(pickAbortStatement, Rows{})
 
 	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
 	for _, want := range []string{"left constraint violations", "dolt_conflicts holds 1 records"} {
@@ -472,8 +475,8 @@ func TestCatchupStopsWhenTheViolationsCannotBeCleared(t *testing.T) {
 			t.Fatalf("Catchup returned %v, want an error holding %q", err, want)
 		}
 	}
-	if got := pickStatements(f); !slices.Equal(got, wantPicks(c1)) {
-		t.Errorf("picks = %q, want only %q with no continue", got, wantPicks(c1))
+	if got, want := pickStatements(f), append(wantPicks(c1), pickAbortStatement); !slices.Equal(got, want) {
+		t.Errorf("picks = %q, want %q: no continue, and the abort", got, want)
 	}
 }
 
@@ -487,13 +490,14 @@ func TestCatchupReturnsTheContinueStatementError(t *testing.T) {
 	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
 	respondClearForeignKeys(f)
 	f.RespondErr(pickContinueStatement, refused)
+	f.Respond(pickAbortStatement, Rows{})
 
 	_, err := Catchup(context.Background(), f, from, clk, &testSleeper{clk: clk})
 	if !errors.Is(err, refused) || !strings.Contains(err.Error(), pickContinueStatement) {
 		t.Fatalf("Catchup returned %v, want the continue's error naming %q", err, pickContinueStatement)
 	}
-	if got := pickStatements(f); !slices.Equal(got, []string{pickStatement(c1), pickContinueStatement}) {
-		t.Errorf("picks = %q, want the pick then the continue", got)
+	if got := pickStatements(f); !slices.Equal(got, []string{pickStatement(c1), pickContinueStatement, pickAbortStatement}) {
+		t.Errorf("picks = %q, want the pick, the continue, then the abort", got)
 	}
 }
 
