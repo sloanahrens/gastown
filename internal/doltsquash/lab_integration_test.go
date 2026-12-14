@@ -45,7 +45,7 @@ const (
 	labKeepDays = 7
 	// labSeedStep spaces the seeded commits so no two share an author date,
 	// which is how verification tells one commit from another across the
-	// rebase.
+	// squash.
 	labSeedStep = 3000 * time.Second
 	// labWriterPace is one writer commit every 40ms: the 25 commits a second
 	// the design measures the lab at.
@@ -113,9 +113,9 @@ func TestIntegrationLabSquash(t *testing.T) {
 	if !result.Summary.AfterRead {
 		t.Errorf("the run reported no commit count after its swap")
 	}
-	t.Logf("run: before=%d after=%d tail=%d catchup picks=%d marked=%d recovered=%v",
+	t.Logf("run: before=%d after=%d tail=%d catchup picks=%d squashed=%d recovered=%v",
 		result.Summary.CommitsBefore, result.Summary.CommitsAfter, result.Summary.Tail,
-		result.Catchup.Picks, result.Rebase.Marked, result.Recovered != nil)
+		result.Catchup.Picks, result.Squash.Squashed, result.Recovered != nil)
 
 	ids, err := writer.committed()
 	if err != nil {
