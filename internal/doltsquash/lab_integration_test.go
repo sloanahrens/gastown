@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -29,9 +28,10 @@ import (
 // days, and one writer committing on its own connection at 25 commits a second
 // while the run squashes.
 //
-// The server is the dolt labDoltPath picks: the ci-base server Dolt when present,
-// else dolt on PATH. requireLabDolt checks it reports
-// internal/templates.TownDoltServerVersion. Nothing here reaches the
+// The server is this host's dolt binary, checked to be templates.DoltVersion,
+// the Dolt the CI and polecat images carry. The town's server runs
+// templates.TownDoltServerVersion; the lab moves to it once the polecat image
+// carries that binary (gt-283mgy). Nothing here reaches the
 // town's server: the port and the data directory are the test's own, and both
 // are gone when the test ends.
 
@@ -182,39 +182,22 @@ func TestIntegrationLabSquash(t *testing.T) {
 	srv.teardown(t)
 }
 
-// labDoltPath is the dolt the lab runs: the ci-base server Dolt when it exists, else dolt on PATH.
-func labDoltPath() (string, error) {
-	const serverDolt = "/usr/local/lib/dolt-server/dolt"
-	_, err := os.Stat(serverDolt)
-	switch {
-	case err == nil:
-		return serverDolt, nil
-	case errors.Is(err, fs.ErrNotExist):
-		return exec.LookPath("dolt")
-	}
-	return "", err
-}
-
-// requireLabDolt refuses a host whose dolt is not the version the town's Dolt
-// server runs. The lab stands in for that server, so a different Dolt would
-// measure a different experiment.
+// requireLabDolt refuses a host whose dolt is not templates.DoltVersion, the
+// Dolt the CI and polecat images carry. It is not yet the town server's
+// version (templates.TownDoltServerVersion); gt-283mgy moves the lab to it.
 func requireLabDolt(t *testing.T) {
 	t.Helper()
-	path, err := labDoltPath()
-	if err != nil {
-		t.Fatalf("the lab needs a dolt binary: %v", err)
-	}
-	cmd := exec.Command(path, "version")
+	cmd := exec.Command("dolt", "version")
 	cmd.Env = labDoltEnv(t.TempDir())
 	out, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("the lab runs %s version: %v", path, err)
+		t.Fatalf("the lab runs the host's dolt binary: %v", err)
 	}
 	line, _, _ := strings.Cut(string(out), "\n")
 	fields := strings.Fields(line)
-	if len(fields) < 3 || fields[2] != templates.TownDoltServerVersion {
-		t.Fatalf("%s reports %q, want version %s: the version the town's Dolt server runs",
-			path, strings.TrimSpace(line), templates.TownDoltServerVersion)
+	if len(fields) < 3 || fields[2] != templates.DoltVersion {
+		t.Fatalf("the host's dolt reports %q, want version %s (templates.DoltVersion)",
+			strings.TrimSpace(line), templates.DoltVersion)
 	}
 }
 
@@ -312,16 +295,12 @@ func tryStartLabServer(t *testing.T, port int) (*labServer, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("creating the scratch data directory: %w", err)
 	}
-	path, err := labDoltPath()
-	if err != nil {
-		return nil, fmt.Errorf("finding the lab's dolt: %w", err)
-	}
 	logPath := filepath.Join(parent, "dolt-server.log")
 	logFile, err := os.Create(logPath)
 	if err != nil {
 		return nil, fmt.Errorf("creating the server log: %w", err)
 	}
-	cmd := exec.Command(path, "sql-server",
+	cmd := exec.Command("dolt", "sql-server",
 		"--data-dir", dataDir,
 		"--host", "127.0.0.1",
 		"--port", strconv.Itoa(port))
