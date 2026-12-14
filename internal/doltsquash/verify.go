@@ -35,7 +35,7 @@ const (
 
 // Difference is one way compact-work differs from main at the last picked tip.
 // A table difference names its table; a commit difference names the commit by
-// the two values a rebase keeps.
+// the two values a cherry-pick keeps.
 type Difference struct {
 	// Table names the table the difference is in; empty for a commit
 	// difference.
@@ -145,11 +145,11 @@ func Verify(ctx context.Context, ex Exec, before Before, cut time.Time) (VerifyR
 	if err := s.compareTables(ctx, before.Tables, catalog, &result); err != nil {
 		return VerifyResult{}, err
 	}
-	// Both cut rules read author_date, not date: a rebase rewrites the commit
-	// date to the moment it runs and keeps the author date, so a cut read from
-	// date counts the squashed commit as newer on every run. compact-base keeps
-	// the initial commit, at or before the cut too, so the one-commit rule
-	// counts the rebased range as the log without base's tip.
+	// Both cut rules read author_date, not date: a cherry-pick rewrites the
+	// commit date to the moment it runs and keeps the author date, so a cut
+	// read from date counts the squashed commit as newer on every run.
+	// compact-base keeps the initial commit, at or before the cut too, so the
+	// one-commit rule counts the rewritten range as the log without base's tip.
 	cutLiteral := quoteLiteral(formatCut(cut))
 	old, err := s.number(ctx, fmt.Sprintf(
 		"SELECT COUNT(*) FROM dolt_log('compact-work') WHERE author_date <= %s AND commit_hash <> %s",
@@ -227,8 +227,9 @@ func (s *designStep) compareTables(ctx context.Context, record []TableState, cat
 	return nil
 }
 
-// commitIdentity is how a commit is recognized across a rebase: the rebase
-// rewrites the hash and the commit date and keeps the author date and message.
+// commitIdentity is how a commit is recognized across a cherry-pick: the
+// cherry-pick rewrites the hash and the commit date and keeps the author date
+// and message.
 type commitIdentity struct {
 	// AuthorDate is author_date as Dolt renders it.
 	AuthorDate string

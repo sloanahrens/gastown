@@ -430,7 +430,7 @@ func healthyRunStatements(t *testing.T, fx runFixture) []string {
 var errRefusedStatement = errors.New("server refused the statement")
 
 // TestRunSendsBothSettingsBeforeAnyBranch checks that both settings precede the
-// rebase's first branch, and that a refused setting stops the run before a branch.
+// squash's first branch, and that a refused setting stops the run before a branch.
 func TestRunSendsBothSettingsBeforeAnyBranch(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
