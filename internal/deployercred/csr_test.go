@@ -127,19 +127,21 @@ func parseRequest(t *testing.T, request string) *x509.CertificateRequest {
 	return csr
 }
 
-func TestDeployerCredRequestSubject(t *testing.T) {
+func TestNewRequestSubject(t *testing.T) {
 	t.Parallel()
-	// The cluster binds its roles to these exact common names, so each is
-	// pinned as a literal rather than read back from the identity constant.
+	// The cluster binds its roles to these exact common names and organizations,
+	// so each is pinned as a literal rather than read back from the constants.
 	cases := []struct {
 		name     string
 		id       deployercred.Identity
 		lifetime time.Duration
 		wantCN   string
+		wantOrg  string
 	}{
-		{name: "the apply identity", id: deployercred.IdentityApply, lifetime: applyMax, wantCN: "gt-deployer-apply"},
-		{name: "the policy identity", id: deployercred.IdentityPolicy, lifetime: policyMax, wantCN: "gt-deployer-policy"},
-		{name: "the ops identity", id: deployercred.IdentityOps, lifetime: applyMax, wantCN: "gt-deployer-ops"},
+		{name: "the apply identity", id: deployercred.IdentityApply, lifetime: applyMax, wantCN: "gt-deployer-apply", wantOrg: "gt-deployers"},
+		{name: "the policy identity", id: deployercred.IdentityPolicy, lifetime: policyMax, wantCN: "gt-deployer-policy", wantOrg: "gt-deployers"},
+		{name: "the ops identity", id: deployercred.IdentityOps, lifetime: applyMax, wantCN: "gt-deployer-ops", wantOrg: "gt-deployers"},
+		{name: "the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: applyMax, wantCN: "gt-bird-read", wantOrg: "gt-birds"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -163,8 +165,8 @@ func TestDeployerCredRequestSubject(t *testing.T) {
 			if csr.Subject.CommonName != tc.wantCN {
 				t.Fatalf("the subject common name is %q, want %q", csr.Subject.CommonName, tc.wantCN)
 			}
-			if len(csr.Subject.Organization) != 1 || csr.Subject.Organization[0] != "gt-deployers" {
-				t.Fatalf("the subject organization is %q, want [gt-deployers]", csr.Subject.Organization)
+			if len(csr.Subject.Organization) != 1 || csr.Subject.Organization[0] != tc.wantOrg {
+				t.Fatalf("the subject organization is %q, want [%s]", csr.Subject.Organization, tc.wantOrg)
 			}
 			if !key.PublicKey.Equal(csr.PublicKey) {
 				t.Fatalf("the request's public key is not the generated key's")
@@ -173,17 +175,19 @@ func TestDeployerCredRequestSubject(t *testing.T) {
 	}
 }
 
-func TestDeployerCredMaxLifetime(t *testing.T) {
+func TestMaxLifetime(t *testing.T) {
 	t.Parallel()
-	if max, err := deployercred.MaxLifetime(deployercred.IdentityOps); err != nil || max != 30*day {
-		t.Fatalf("MaxLifetime(gt-deployer-ops) = %s, %v; want 30 days", max, err)
+	for _, id := range []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead} {
+		if max, err := deployercred.MaxLifetime(id); err != nil || max != applyMax {
+			t.Fatalf("MaxLifetime(%s) = %s, %v; want 30 days", id, max, err)
+		}
 	}
-	if _, err := deployercred.MaxLifetime("gt-deployer-admin"); err == nil || !strings.Contains(err.Error(), `not "gt-deployer-apply", "gt-deployer-policy" or "gt-deployer-ops"`) {
-		t.Fatalf("MaxLifetime(gt-deployer-admin) = %v, want a refusal naming all three identities", err)
+	if _, err := deployercred.MaxLifetime("gt-deployer-admin"); err == nil || !strings.Contains(err.Error(), `not "gt-deployer-apply", "gt-deployer-policy", "gt-deployer-ops" or "gt-bird-read"`) {
+		t.Fatalf("MaxLifetime(gt-deployer-admin) = %v, want a refusal naming all four identities", err)
 	}
 }
 
-func TestDeployerCredRequestRefusals(t *testing.T) {
+func TestNewRequestRefusals(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name     string
@@ -194,6 +198,7 @@ func TestDeployerCredRequestRefusals(t *testing.T) {
 		{name: "an unknown identity", id: "gt-deployer-admin", lifetime: applyMax, wantErr: "the deployer identity is"},
 		{name: "a lifetime over the apply maximum", id: deployercred.IdentityApply, lifetime: applyMax + time.Second, wantErr: "at most"},
 		{name: "a lifetime over the policy maximum", id: deployercred.IdentityPolicy, lifetime: policyMax + time.Second, wantErr: "at most"},
+		{name: "31 days for the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: applyMax + day, wantErr: "at most"},
 		{name: "a lifetime under one hour", id: deployercred.IdentityApply, lifetime: time.Hour - time.Second, wantErr: "at least"},
 		{name: "a zero lifetime", id: deployercred.IdentityApply, lifetime: 0, wantErr: "at least"},
 		{name: "a negative lifetime", id: deployercred.IdentityPolicy, lifetime: -time.Hour, wantErr: "at least"},
@@ -253,7 +258,7 @@ func TestDeployerCredRequestRefusals(t *testing.T) {
 	})
 }
 
-func TestDeployerCredRequestObject(t *testing.T) {
+func TestNewRequestObject(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name        string
@@ -262,6 +267,7 @@ func TestDeployerCredRequestObject(t *testing.T) {
 		wantSeconds int64
 	}{
 		{name: "the apply identity at 30 days", id: deployercred.IdentityApply, lifetime: applyMax, wantSeconds: 2592000},
+		{name: "the bird-read identity at 30 days", id: deployercred.IdentityBirdRead, lifetime: applyMax, wantSeconds: 2592000},
 		{name: "the policy identity at one day", id: deployercred.IdentityPolicy, lifetime: policyMax, wantSeconds: 86400},
 		{name: "the shortest lifetime", id: deployercred.IdentityApply, lifetime: time.Hour, wantSeconds: 3600},
 	}
