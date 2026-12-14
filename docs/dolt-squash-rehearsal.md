@@ -166,10 +166,13 @@ The record file is one JSON line per fact; `kind` is `start`, `step` or `end`, a
 
 - `Before` and `Verified`: main's `Tip`, `Commits` and per-table `Rows` and `Hash` under `Tables`, read before the rebase and again at the verified tip.
 - `Summary.Rebase`, `Summary.Catchup` and `Summary.Swap`: how long each phase took, in nanoseconds on the run's clock.
+- `Rebase.Paused`, `Rebase.Cleared`, `Catchup.Cleared` and `Swap.Cleared`: the foreign key pauses the rebase's continue took, the violation records those pauses cleared, and the records the catch-up and swap picks cleared. Zero in all four means no foreign key violation was cleared. An aborted rebase records zero `Rebase` counts; an aborted pick keeps the counts of the picks before it.
 
 The `after-swap` step's `result` is that record after the swap, and the `gc` step's `result.record` is it after the gc. A killed run keeps the lines it wrote and can leave the database `squash_rehearsal_lock`; restore afresh for the next run.
 
 ## Diagnosing a rebase conflict
+
+The tool now handles foreign key violations itself: a rebase continue, or a catch-up or swap pick, that stops only on them is cleared and continued (design steps 4, 5 and 8, [the design](plans/2026-11-15-dolt-squash-design.md)). This section is for a stop the tool refuses: a data conflict, a schema conflict, another violation type, or a pause past the plan's length. Use it only when the failed run's error names one of those.
 
 When step 4 stops at `DOLT_REBASE('--continue')` (the 2026-12-06 rehearsal stopped there after 77 s, gt-b1iwpa), the branches and the rebase session are left open and the record names neither the tables nor the commit that conflicted. A diagnostic run replays the tool's statements in `RebaseHistory` (`internal/doltsquash/rebase.go`) on a restore of its own and reads the state the failed continue leaves: restore the night the failed run used through steps 1 to 3 with a new `STAMP`, and step 5 removes it. The section writes only the diagnostic run's `$ROOT`; the failed run's env file and container are never written to. The output is read and recorded on gt-b1iwpa by the overseer.
 
