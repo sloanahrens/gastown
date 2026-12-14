@@ -57,11 +57,15 @@ func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
 		{"openshell", "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz"},
 		{"docker", "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz"},
 		{"kubectl", "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl"},
+		{"claude", "http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/%s/claude"},
 	}
 	got := map[string]string{}
 	for _, p := range templates.DaemonClientTools {
 		got[p.Name] = p.URL
 	}
+	// The claude CLI is not a client tool, so its URL is read from the format
+	// the build fills in with the pinned version.
+	got["claude"] = templates.ClaudeCLIURLFormat
 	for _, tc := range want {
 		name, wantURL := tc.name, tc.url
 		t.Run(name, func(t *testing.T) {
