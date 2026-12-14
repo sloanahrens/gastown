@@ -168,8 +168,8 @@ type Recovery struct {
 	// Landed names the commits newer than the cut that are why a branch was
 	// kept: on the swap's branches, a commit that landed on the new main and
 	// main-pre-squash does not hold; on a work branch, a commit main does not
-	// hold at all. Each is the author date and message a rebase preserves, so
-	// an item raised from it names a commit across the rename.
+	// hold at all. Each is the author date and message a cherry-pick preserves,
+	// so an item raised from it names a commit across the rename.
 	Landed []string
 	// Unreplayed names the commits newer than the cut that main-pre-squash
 	// holds and the new main does not, when State is RecoverySwappedKept: the
@@ -204,8 +204,8 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // both the swap finished, and the commits newer than cut decide the row.
 //
 // After the swap the two branches are compared by the author date and message a
-// rebase preserves. The old main holding a commit the new main does not means
-// the reconcile had not replayed it: with nothing on the new main the old main
+// cherry-pick preserves. The old main holding a commit the new main does not
+// means the reconcile had not replayed it: with nothing on the new main the old main
 // lacks, renaming the two back loses nothing and the run redoes the swap; with
 // commits on both sides, renaming back would move a writer's commit off main,
 // so both branches are kept and named. The new main holding every commit the
@@ -215,9 +215,9 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // second rename, and undoing a finished squash is a loss the design's fourth row
 // does not ask for.
 //
-// Only commits newer than cut are compared: the rebase's squashed commit is at
-// or before the cut and may carry a message the rewrite joined, so it is not an
-// identity the two branches are expected to share. A commit that landed with an
+// Only commits newer than cut are compared: the squash's commit is at or before
+// the cut and may carry a message the rewrite joined, so it is not an identity
+// the two branches are expected to share. A commit that landed with an
 // author date older than the cut is invisible to this comparison, which is the
 // one hole the design's row leaves.
 //
@@ -479,7 +479,7 @@ func (s *designStep) branchTips(ctx context.Context) (map[string]string, error) 
 }
 
 // newerIdentities reads the commits on branch newer than cut, by the author
-// date a rebase keeps.
+// date a cherry-pick keeps.
 func (s *designStep) newerIdentities(ctx context.Context, branch string, cut time.Time) ([]commitIdentity, error) {
 	return s.identities(ctx, fmt.Sprintf(
 		"SELECT author_date, message FROM dolt_log(%s) WHERE author_date > %s ORDER BY author_date",
@@ -487,8 +487,8 @@ func (s *designStep) newerIdentities(ctx context.Context, branch string, cut tim
 }
 
 // commitsOnlyOnMain returns the commits current holds that old does not, by the
-// author date and message a rebase preserves. A commit only the new main holds
-// landed there from a writer after the swap; one only a work branch holds is
+// author date and message a cherry-pick preserves. A commit only the new main
+// holds landed there from a writer after the swap; one only a work branch holds is
 // history a delete would destroy.
 func commitsOnlyOnMain(old, current []commitIdentity) []string {
 	var landed []string

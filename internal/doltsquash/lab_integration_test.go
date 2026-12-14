@@ -638,7 +638,7 @@ func (w *labWriter) committed() ([]string, error) {
 }
 
 // labExec runs the run's statements over one pinned connection, so the
-// session's active branch and its rebase plan are the run's own.
+// session's active branch and settings are the run's own.
 type labExec struct {
 	conn *sql.Conn
 }

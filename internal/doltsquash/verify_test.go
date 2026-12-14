@@ -43,7 +43,7 @@ func verifyHashSQL(table string) string {
 }
 
 // verifyFixture is the database the verify tests script: a BEFORE record of two
-// tables, a compact-work catalog that matches it, one rebased commit at or
+// tables, a compact-work catalog that matches it, one squashed commit at or
 // before the cut, and two commits newer than the cut on both branches.
 type verifyFixture struct {
 	before  Before
@@ -82,9 +82,9 @@ func newVerifyFixture() verifyFixture {
 // and fails.
 //
 // Each cut rule has a trap: an answer for the same read filtered on the commit
-// date instead of the author date. A rebase rewrites the commit date to the
-// moment it runs and keeps the author date, so the old count sees no commit at
-// or before the cut and both newer reads see the squashed commit as newer.
+// date instead of the author date. A cherry-pick rewrites the commit date to
+// the moment it runs and keeps the author date, so the old count sees no commit
+// at or before the cut and both newer reads see the squashed commit as newer.
 // Every test that expects a verified run fails if any of the three filters on
 // date.
 func (fx verifyFixture) fake(changes map[string]Rows) *FakeExec {

@@ -82,7 +82,7 @@ type CatchupResult struct {
 // not, one cherry-pick at a time, until main's tip has held still for
 // CatchupQuietTip with nothing left to pick.
 //
-// from is the tip the rebase branched compact-work at. It is the replay's
+// from is the tip the squash branched compact-work at. It is the replay's
 // lower bound, and each pass's upper bound is a tip read before that pass, so
 // no range reaches past the tip it recorded.
 func Catchup(ctx context.Context, ex Exec, from string, clk Clock, sleep Sleeper) (CatchupResult, error) {
