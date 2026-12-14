@@ -1,8 +1,10 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"syscall"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -19,6 +21,9 @@ func deployAllRigDirectives(townRoot string, dirNames func(string) ([]string, er
 			continue
 		}
 		present, err := exists(constants.RigBareRepoPath(filepath.Join(townRoot, name)))
+		if errors.Is(err, syscall.ENOTDIR) {
+			continue
+		}
 		if err == nil && present {
 			_, err = deploy(townRoot, name)
 		}
