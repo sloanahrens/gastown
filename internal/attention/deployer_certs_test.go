@@ -48,6 +48,7 @@ func TestDeployerCertItems(t *testing.T) {
 	type want struct {
 		key, text string
 		sev       Severity
+		suffix    bool
 	}
 	for _, tc := range []struct {
 		name    string
@@ -57,28 +58,28 @@ func TestDeployerCertItems(t *testing.T) {
 	}{
 		{"14 days out raises a medium item naming the date", "", []DeployerCertReading{
 			{Name: apply, NotAfter: far}, {Name: ops, NotAfter: now.Add(14 * day)}},
-			[]want{{RuleHostDeployerCert + ":" + ops, "2027-01-15T00:00:00Z", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert + ":" + ops, "2027-01-15T00:00:00Z", SeverityMedium, false}}},
 		{"14 days and one second out raises none", "", []DeployerCertReading{
 			{Name: apply, NotAfter: far}, {Name: ops, NotAfter: now.Add(14*day + time.Second)}}, nil},
 		{"at its date raises a high item", "", []DeployerCertReading{
 			{Name: apply, NotAfter: now}, {Name: ops, NotAfter: far}},
-			[]want{{RuleHostDeployerCert + ":" + apply, "expired 2027-01-01T00:00:00Z", SeverityHigh}}},
+			[]want{{RuleHostDeployerCert + ":" + apply, "expired 2027-01-01T00:00:00Z", SeverityHigh, false}}},
 		{"a name other than the two identities is judged alike", "", append(fresh,
 			DeployerCertReading{Name: "gt-deployer-policy", NotAfter: now.Add(-day)}),
-			[]want{{RuleHostDeployerCert + ":gt-deployer-policy", "expired", SeverityHigh}}},
+			[]want{{RuleHostDeployerCert + ":gt-deployer-policy", "expired", SeverityHigh, false}}},
 		{"a missing name raises a medium item", "", []DeployerCertReading{{Name: apply, NotAfter: far}},
-			[]want{{RuleHostDeployerCert + ":" + ops, "has no expiry reading", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert + ":" + ops, "has no expiry reading", SeverityMedium, false}}},
 		{"an entry with an error raises a medium item", "", []DeployerCertReading{
 			{Name: apply, NotAfter: far}, {Name: ops, NotAfter: far, Err: "the probe failed"}},
-			[]want{{RuleHostDeployerCert + ":" + ops, "expiry is unreadable", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert + ":" + ops, "expiry is unreadable: the probe failed", SeverityMedium, false}}},
 		{"a zero not-after raises a medium item", "", []DeployerCertReading{
 			{Name: apply, NotAfter: far}, {Name: ops}},
-			[]want{{RuleHostDeployerCert + ":" + ops, "expiry is unreadable", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert + ":" + ops, "expiry is unreadable", SeverityMedium, true}}},
 		{"two readings for one name raise a medium item", "", append(fresh,
 			DeployerCertReading{Name: ops, NotAfter: far}),
-			[]want{{RuleHostDeployerCert + ":" + ops, "more than one expiry reading", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert + ":" + ops, "more than one expiry reading", SeverityMedium, false}}},
 		{"a failure raises one medium item and nothing else", "the probe file is unreadable", fresh,
-			[]want{{RuleHostDeployerCert, "the probe file is unreadable", SeverityMedium}}},
+			[]want{{RuleHostDeployerCert, "the probe file is unreadable", SeverityMedium, false}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -88,7 +89,11 @@ func TestDeployerCertItems(t *testing.T) {
 				t.Fatalf("DeployerCertItems returned %d items, want %d: %+v", len(got), len(tc.want), got)
 			}
 			for i, w := range tc.want {
-				if got[i].Key != w.key || got[i].Severity != w.sev || !strings.Contains(got[i].Summary, w.text) {
+				matched := strings.Contains(got[i].Summary, w.text)
+				if w.suffix {
+					matched = strings.HasSuffix(got[i].Summary, w.text)
+				}
+				if got[i].Key != w.key || got[i].Severity != w.sev || !matched {
 					t.Errorf("item %d = key %q severity %q summary %q, want key %q severity %q containing %q",
 						i, got[i].Key, got[i].Severity, got[i].Summary, w.key, w.sev, w.text)
 				}

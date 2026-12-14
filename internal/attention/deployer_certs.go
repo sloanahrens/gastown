@@ -55,7 +55,11 @@ func DeployerCertItems(failure string, certs []DeployerCertReading, now time.Tim
 		case len(hits) > 1:
 			items = append(items, deployerCertNamed(name, SeverityMedium, "has more than one expiry reading"))
 		case hits[0].Err != "" || hits[0].NotAfter.IsZero():
-			items = append(items, deployerCertNamed(name, SeverityMedium, "expiry is unreadable"))
+			what := "expiry is unreadable"
+			if hits[0].Err != "" {
+				what += ": " + hits[0].Err
+			}
+			items = append(items, deployerCertNamed(name, SeverityMedium, what))
 		case !now.Before(hits[0].NotAfter):
 			items = append(items, deployerCertNamed(name, SeverityHigh,
 				fmt.Sprintf("expired %s", hits[0].NotAfter.UTC().Format(time.RFC3339))))
