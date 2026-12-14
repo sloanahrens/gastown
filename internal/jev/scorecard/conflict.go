@@ -113,9 +113,13 @@ type conflictAdapter struct {
 	repo    ConflictRepo
 	synced  bool
 	landing *land.LandingsFile
-	// landed is each bead's latest landing record, nil for a bead that never
-	// landed. A bead is read once.
+	// landed is each bead's latest landing record, built from one read of the
+	// landings file on the first landingOf; absent means never landed. One
+	// adapter's index does not see a record appended after the first lookup.
 	landed map[string]*land.LandingRecord
+	// landingsIndexed says landed was built from a successful read; a failed
+	// read leaves it false, so the next landingOf reads again.
+	landingsIndexed bool
 	// files is each landed bead's changed files, by bead.
 	files map[string]map[string]bool
 	// filesCache is the file-backed cache of a landing's changed files, opened
@@ -291,10 +295,9 @@ func (a *conflictAdapter) Label(ctx context.Context, item Item) (Labeling, error
 }
 
 // landingOf returns the bead's latest landing record, nil when it never landed.
+// The index is built on the first lookup; a failed read leaves it unbuilt, so
+// the next lookup reads again.
 func (a *conflictAdapter) landingOf(bead string) (*land.LandingRecord, error) {
-	if rec, ok := a.landed[bead]; ok {
-		return rec, nil
-	}
 	if a.landing == nil {
 		f, err := land.RigLandingsFile(a.town, conflict.RigName)
 		if err != nil {
@@ -302,16 +305,25 @@ func (a *conflictAdapter) landingOf(bead string) (*land.LandingRecord, error) {
 		}
 		a.landing = f
 	}
-	rec, found, err := a.landing.LatestForBead(bead)
+	if !a.landingsIndexed {
+		if err := a.indexLandings(); err != nil {
+			return nil, err
+		}
+	}
+	return a.landed[bead], nil
+}
+
+// indexLandings reads the whole landings file into a.landed as LatestForBead answers.
+func (a *conflictAdapter) indexLandings() error {
+	recs, err := a.landing.Since(time.Time{})
 	if err != nil {
-		return nil, fmt.Errorf("reading the landings of %s: %w", bead, err)
+		return fmt.Errorf("reading the landings file %s: %w", a.landing.Path, err)
 	}
-	if !found {
-		a.landed[bead] = nil
-		return nil, nil
+	for i := range recs {
+		a.landed[recs[i].BeadID] = &recs[i]
 	}
-	a.landed[bead] = &rec
-	return &rec, nil
+	a.landingsIndexed = true
+	return nil
 }
 
 // hasRejection reports whether the daemon log holds any conflict rejection of
