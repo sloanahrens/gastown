@@ -54,6 +54,30 @@ var ciCacheScriptRemoved = []string{
 	filepath.Join("ab", "cd", "old-at-three.txt"),
 }
 
+// ciCacheWriteSynced writes a data file under a volume root and syncs it to
+// disk before it returns, failing the test on any error from the open, the
+// write, the sync or the close. A file left by os.WriteFile can still be in
+// ext4 delayed allocation, so its block count changes while the kernel writes
+// it back, and a du reading taken before that and one taken after differ by a
+// block. Callers date the file after this returns.
+func ciCacheWriteSynced(t *testing.T, path string, data []byte) {
+	t.Helper()
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		t.Fatalf("creating %s: %v", path, err)
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		t.Fatalf("writing %s: %v", path, err)
+	}
+}
+
 // ciCacheScriptTree writes the volume tree the cases run against under root:
 // the old and the fresh file. The apply empties 00, a depth-1 two-hex shard
 // directory, and ab/cd at depth 2, each of which holds only an old file.
@@ -66,9 +90,7 @@ func ciCacheScriptTree(t *testing.T, root string) {
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatalf("making the directory of %s: %v", path, err)
 		}
-		if err := os.WriteFile(full, []byte(path+"\n"), 0o644); err != nil {
-			t.Fatalf("writing %s: %v", path, err)
-		}
+		ciCacheWriteSynced(t, full, []byte(path+"\n"))
 		mtime := now.Add(-time.Minute)
 		if slices.Contains(ciCacheScriptOld, path) {
 			mtime = now.Add(-ciCacheScriptOldAge)
@@ -400,9 +422,7 @@ func ciCacheNpmTree(t *testing.T, root string, now time.Time, old bool) (content
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatalf("making the directory of %s: %v", path, err)
 		}
-		if err := os.WriteFile(path, data, 0o644); err != nil {
-			t.Fatalf("writing %s: %v", path, err)
-		}
+		ciCacheWriteSynced(t, path, data)
 	}
 	mtime := now.Add(-time.Minute)
 	if old {
@@ -479,14 +499,10 @@ func ciCacheModuleTree(t *testing.T, root string) {
 		if err := os.MkdirAll(full, 0o755); err != nil {
 			t.Fatalf("making %s: %v", d.path, err)
 		}
-		if err := os.WriteFile(filepath.Join(full, "file.go"), []byte(d.path+"\n"), 0o644); err != nil {
-			t.Fatalf("writing into %s: %v", d.path, err)
-		}
+		ciCacheWriteSynced(t, filepath.Join(full, "file.go"), []byte(d.path+"\n"))
 	}
 	top := filepath.Join(root, "pkg", "mod", "trim.txt")
-	if err := os.WriteFile(top, []byte("trim.txt\n"), 0o644); err != nil {
-		t.Fatalf("writing %s: %v", top, err)
-	}
+	ciCacheWriteSynced(t, top, []byte("trim.txt\n"))
 	if err := os.Chtimes(top, now.Add(-ciCacheScriptOldAge), now.Add(-ciCacheScriptOldAge)); err != nil {
 		t.Fatalf("dating %s: %v", top, err)
 	}
@@ -788,9 +804,7 @@ func TestIntegrationCICacheTrimLRUNoOvershoot(t *testing.T) {
 		{path: filepath.Join("ab", "lru-498m"), ageMin: 498},
 	} {
 		full := filepath.Join(root, f.path)
-		if err := os.WriteFile(full, bytes.Repeat([]byte{'x'}, 256*1024), 0o644); err != nil {
-			t.Fatalf("writing %s: %v", f.path, err)
-		}
+		ciCacheWriteSynced(t, full, bytes.Repeat([]byte{'x'}, 256*1024))
 		mtime := now.Add(-time.Duration(f.ageMin) * time.Minute)
 		if err := os.Chtimes(full, mtime, mtime); err != nil {
 			t.Fatalf("dating %s: %v", f.path, err)
@@ -863,9 +877,7 @@ func TestIntegrationCICacheTrimLRUFloorAtListing(t *testing.T) {
 				{path: filepath.Join("ab", "floor-edge-55m"), ageMin: 55},
 			} {
 				full := filepath.Join(root, f.path)
-				if err := os.WriteFile(full, bytes.Repeat([]byte{'x'}, 256*1024), 0o644); err != nil {
-					t.Fatalf("writing %s: %v", f.path, err)
-				}
+				ciCacheWriteSynced(t, full, bytes.Repeat([]byte{'x'}, 256*1024))
 				mtime := now.Add(-time.Duration(f.ageMin) * time.Minute)
 				if err := os.Chtimes(full, mtime, mtime); err != nil {
 					t.Fatalf("dating %s: %v", f.path, err)
@@ -1235,9 +1247,7 @@ func TestIntegrationCICacheTrimLRUApplyDirs(t *testing.T) {
 		t.Fatalf("making %s: %v", deep, err)
 	}
 	deepFile := filepath.Join(deep, "deep-3h")
-	if err := os.WriteFile(deepFile, bytes.Repeat([]byte{'x'}, 64*1024), 0o644); err != nil {
-		t.Fatalf("writing %s: %v", deepFile, err)
-	}
+	ciCacheWriteSynced(t, deepFile, bytes.Repeat([]byte{'x'}, 64*1024))
 	mtime := now.Add(-170 * time.Minute)
 	if err := os.Chtimes(deepFile, mtime, mtime); err != nil {
 		t.Fatalf("dating %s: %v", deepFile, err)
@@ -1570,9 +1580,7 @@ func TestIntegrationCICacheTrimModuleScripts(t *testing.T) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatalf("making the module directory %q: %v", name, err)
 			}
-			if err := os.WriteFile(filepath.Join(dir, "file.go"), []byte("package odd\n"), 0o644); err != nil {
-				t.Fatalf("writing into the module directory %q: %v", name, err)
-			}
+			ciCacheWriteSynced(t, filepath.Join(dir, "file.go"), []byte("package odd\n"))
 			if err := os.Chtimes(dir, mtime, mtime); err != nil {
 				t.Fatalf("dating the module directory %q: %v", name, err)
 			}
@@ -1633,9 +1641,7 @@ func ciCacheLRUTreeWrite(t *testing.T, root string, now time.Time) {
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatalf("making the directory of %s: %v", f.path, err)
 		}
-		if err := os.WriteFile(full, bytes.Repeat([]byte{'x'}, f.sizeKiB*1024), 0o644); err != nil {
-			t.Fatalf("writing %s: %v", f.path, err)
-		}
+		ciCacheWriteSynced(t, full, bytes.Repeat([]byte{'x'}, f.sizeKiB*1024))
 		mtime := now.Add(-time.Duration(f.ageMin) * time.Minute)
 		if err := os.Chtimes(full, mtime, mtime); err != nil {
 			t.Fatalf("dating %s: %v", f.path, err)
@@ -1722,9 +1728,7 @@ func ciCacheLRUWindowTree(t *testing.T, root string, now time.Time) {
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatalf("making the directory of %s: %v", f.path, err)
 		}
-		if err := os.WriteFile(full, bytes.Repeat([]byte{'x'}, 4096), 0o644); err != nil {
-			t.Fatalf("writing %s: %v", f.path, err)
-		}
+		ciCacheWriteSynced(t, full, bytes.Repeat([]byte{'x'}, 4096))
 		mtime := now.Add(-f.age)
 		if err := os.Chtimes(full, mtime, mtime); err != nil {
 			t.Fatalf("dating %s: %v", f.path, err)
@@ -1865,9 +1869,7 @@ func TestIntegrationCICacheTrimLRUHelpers(t *testing.T) {
 		// less than the file's logical size, so the assertion is that the volume
 		// grew, not by how much.
 		const grownKiB = 1024
-		if err := os.WriteFile(filepath.Join(root, "grown"), bytes.Repeat([]byte{'y'}, grownKiB*1024), 0o644); err != nil {
-			t.Fatalf("writing the grown file: %v", err)
-		}
+		ciCacheWriteSynced(t, filepath.Join(root, "grown"), bytes.Repeat([]byte{'y'}, grownKiB*1024))
 		if got := ciCacheLRUBefore(t, root) - before; got <= 0 {
 			t.Errorf("writing a %d KiB file left the measured volume at %d KiB, want a larger figure: the helper must read the tree du -sk measures", grownKiB, before)
 		}
@@ -1927,9 +1929,7 @@ func TestIntegrationCICacheTrimLRUArguments(t *testing.T) {
 		now := time.Now()
 		ciCacheLRUTreeWrite(t, root, now)
 		odd := filepath.Join(root, "ab", "odd\nname")
-		if err := os.WriteFile(odd, bytes.Repeat([]byte{'x'}, 4096), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		ciCacheWriteSynced(t, odd, bytes.Repeat([]byte{'x'}, 4096))
 		if err := os.Chtimes(odd, now.Add(-95*time.Minute), now.Add(-95*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
