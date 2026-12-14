@@ -27,6 +27,7 @@ func init() {
 	SandboxPusher = pushSandboxRecord
 	SandboxLiveness = sampleSandboxRecord
 	SandboxGitExec = sandboxGitExecRecord
+	SandboxTaskRefresher = refreshSandboxTask
 }
 
 // deleteSandboxRecord is SandboxDeleter: the sandbox a registry record names,
