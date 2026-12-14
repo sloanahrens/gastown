@@ -330,7 +330,7 @@ fi
 helm_marker="$CHART_VERSION:$(sha256_of "$VALUES")"
 if [ "$first_install" = 1 ]; then
   say "installing OpenShell chart $CHART_VERSION"
-  helm upgrade --install openshell oci://ghcr.io/nvidia/openshell/helm-chart --version "$CHART_VERSION" \
+  helm upgrade --install openshell oci://quay.io/ai-openshell/charts/openshell --version "$CHART_VERSION" \
     --namespace openshell --create-namespace -f "$VALUES" --wait --timeout 7m
 else
   say "not running helm on the deployed release: chart and values changes go through gt town cluster apply --cluster gt-sbx from an approved plan (every helm upgrade regenerates the gateway's certificates)"
