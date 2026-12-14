@@ -48,7 +48,10 @@ const (
 // daemon pod (gt-fqsb68). csr, kubeconfig, admin-check, request and snapshot
 // also refuse inside a pod by themselves. town cluster preflight checks the
 // rendered cluster directory and the kubeconfig, both on the Mac, so it runs
-// there rather than in the daemon pod (gt-5g3oev).
+// there rather than in the daemon pod (gt-5g3oev). tap guard dangerous-command
+// runs before every shell command as the Claude Code PreToolUse hook, so it must
+// answer while the daemon pod is down (reboot stop, roll) and it judges paths on
+// the Mac where the command runs (gt-l0yor4).
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
@@ -65,6 +68,7 @@ var gtHostCommands = []string{
 	"town deployer snapshot",
 	"town deployer serve",
 	"town cluster preflight",
+	"tap guard dangerous-command",
 }
 
 // Native is a tool the config runs on the Mac instead of in the daemon image. The
