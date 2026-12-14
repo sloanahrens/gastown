@@ -1014,6 +1014,12 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if h.readyBeadKeepsStatus(rig, name, beadID, issue, decoded) {
 		toApply.Status = outbox.StatusDone
 	}
+	// A bead another actor held when the host first read it keeps that actor's
+	// status and assignee, however early the claim came (gt-6v3mix).
+	if holder := issue.Assignee; holder != "" && holder != seat.Address() {
+		h.d.logger.Printf("sandbox seat end %s/%s: bead %s is held by %s, so its status is kept", rig, name, beadID, holder)
+		toApply.Status = outbox.StatusDone
+	}
 	// The host's refusal of a submission is raised from the seat's address
 	// before its ready write, so a first pass files it too; a failed escalation
 	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).
