@@ -75,12 +75,15 @@ func TestClearForeignKeyViolationsRefusals(t *testing.T) {
 	}
 }
 
-// TestPickAbortsEachPickItStopsOn drives each way a pick stops with a merge
-// state on the branch: the abort is the last statement the pick sends.
+// TestPickAbortsEachPickItStopsOn drives each way a pick stops after it starts,
+// including a record it cannot read: the abort is the last statement the pick sends.
 func TestPickAbortsEachPickItStopsOn(t *testing.T) {
 	t.Parallel()
 	c1, refused := hash(0x61), errors.New("continue refused")
-	schema := Rows{Columns: []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}, Data: [][]string{{"", "0", "1", "0"}}}
+	columns := []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}
+	schema := Rows{Columns: columns, Data: [][]string{{"", "0", "1", "0"}}}
+	short := Rows{Columns: columns[:3], Data: [][]string{{hash(0x70), "0", "0"}}}
+	twoRecords := Rows{Columns: columns, Data: [][]string{{hash(0x70), "0", "0", "0"}, {hash(0x71), "0", "0", "0"}}}
 	clearing := func(f *FakeExec) {
 		f.Respond(pickStatement(c1), constraintOnlyRow("2"))
 		respondClearForeignKeys(f)
@@ -97,6 +100,13 @@ func TestPickAbortsEachPickItStopsOn(t *testing.T) {
 		}},
 		{"a still-conflicting continue", func(f *FakeExec) { clearing(f); f.Respond(pickContinueStatement, pickedWithConflicts()) }},
 		{"a failed continue", func(f *FakeExec) { clearing(f); f.RespondErr(pickContinueStatement, refused) }},
+		{"a pick with no record", func(f *FakeExec) { f.Respond(pickStatement(c1), Rows{Columns: columns}) }},
+		{"a pick with two records", func(f *FakeExec) { f.Respond(pickStatement(c1), twoRecords) }},
+		{"a pick with a short record", func(f *FakeExec) { f.Respond(pickStatement(c1), short) }},
+		{"a pick with no commit hash", func(f *FakeExec) {
+			f.Respond(pickStatement(c1), Rows{Columns: columns, Data: [][]string{{"", "0", "0", "0"}}})
+		}},
+		{"a continue with a short record", func(f *FakeExec) { clearing(f); f.Respond(pickContinueStatement, short) }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
