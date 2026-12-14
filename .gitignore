@@ -17,6 +17,7 @@ plugins/*/bin/
 /deploy/polecat/seed/
 # make ci-base-image cross-compiles the Go cache program here (gt-yiohwp)
 /deploy/ci-base/bin/
+/deploy/ci-base/bd.commit
 
 # IDE
 .idea/

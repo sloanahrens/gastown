@@ -534,6 +534,70 @@ func TestCIBaseImageCarriesTheCacheProgram(t *testing.T) {
 	}
 }
 
+const bdRun = `test -x /usr/local/bin/bd && commit=$(bd version --json | jq -r '.commit // .data.commit') && test -n "$commit" && test "$commit" = "$(cat /tmp/bd.commit)" && rm -f /tmp/bd.commit`
+const bdStage = `go run ./internal/polecat/imagectx/cmd/build -bd-only -out "$(abspath $(CI_BASE_CONTEXT))"`
+const bdGuard = `|| { rm -rf "$(CI_BASE_CONTEXT)/bin"; exit 1; }`
+const bdTrap = `trap 'rm -f "$(CI_BASE_CONTEXT)/bd.commit"' EXIT`
+
+// checkCIBaseBD checks the pinned bd layer, recipe staging and .gitignore entry (gt-52zz4i).
+func checkCIBaseBD(dockerfile, recipe, gitignore string) error {
+	run := ""
+	for _, in := range parseDockerfile(dockerfile) {
+		if in.keyword == "RUN" && strings.Contains(in.args, "bd version --json") {
+			run = strings.Join(strings.Fields(in.args), " ")
+		}
+	}
+	if !hasDockerInstruction(parseDockerfile(dockerfile), "COPY", "--chmod=0755 bin/bd /usr/local/bin/bd") ||
+		!hasDockerInstruction(parseDockerfile(dockerfile), "COPY", "bd.commit /tmp/bd.commit") || run != bdRun {
+		return errors.New("the Dockerfile does not copy bin/bd (mode 0755), copy bd.commit, or run the exact bd.commit check")
+	}
+	stage, build := strings.Index(recipe, bdStage), strings.Index(recipe, "docker build")
+	if stage < 0 || build < stage || !strings.Contains(recipe[stage:build], bdGuard) ||
+		!strings.Contains(recipe[:stage], bdTrap) || !strings.Contains(recipe[build:], "; "+cacheImageRemove) ||
+		!strings.Contains(gitignore, "/deploy/ci-base/bd.commit") {
+		return errors.New("the recipe does not stage bd with -bd-only before the image build, fail before it, or remove bin and bd.commit on every path out; .gitignore must name /deploy/ci-base/bd.commit")
+	}
+	return nil
+}
+func readRepoFile(t *testing.T, name string) string {
+	b, err := os.ReadFile(filepath.Join("..", "..", name))
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	return string(b)
+}
+
+// TestCIBaseImageCarriesBD checks the bd layer and recipe; each row breaks one requirement.
+func TestCIBaseImageCarriesBD(t *testing.T) {
+	t.Parallel()
+	dockerfile, gitignore := readCIBaseDockerfile(t), readRepoFile(t, ".gitignore")
+	recipe := strings.Join(strings.Fields(strings.Join(recipeLines(readRepoFile(t, "Makefile"), "ci-base-image"), "\n")), " ")
+	if err := checkCIBaseBD(dockerfile, recipe, gitignore); err != nil {
+		t.Fatalf("the shipped files do not carry bd: %v", err)
+	}
+	rows := []struct {
+		file     int
+		old, new string
+	}{
+		{0, "COPY --chmod=0755 bin/bd /usr/local/bin/bd\n", ""},
+		{0, "COPY bd.commit /tmp/bd.commit\n", ""},
+		{0, `test "$commit" = "$(cat /tmp/bd.commit)"`, ""},
+		{0, `test "$commit" = "$(cat /tmp/bd.commit)"`, `test "$commit" = "$(cat /tmp/bd.commit)" || true`},
+		{0, ".commit // .data.commit", ".commit"},
+		{1, bdStage, "true"},
+		{1, bdStage + " " + bdGuard, bdStage + " || true"},
+		{1, bdTrap, ""},
+		{2, "/deploy/ci-base/bd.commit\n", ""},
+	}
+	for _, r := range rows {
+		texts := []string{dockerfile, recipe, gitignore}
+		texts[r.file] = mutate(t, texts[r.file], r.old, r.new)
+		if checkCIBaseBD(texts[0], texts[1], texts[2]) == nil {
+			t.Errorf("the check accepted the mutation %q in %s", r.old, []string{"Dockerfile", "recipe", ".gitignore"}[r.file])
+		}
+	}
+}
+
 // serverDoltPath is the town server's Dolt, off PATH; serverDoltSHA256 pins it.
 const (
 	serverDoltPath   = "/usr/local/lib/dolt-server/dolt"
