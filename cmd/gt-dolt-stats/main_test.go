@@ -264,14 +264,49 @@ func TestRunFeedsThePod(t *testing.T) {
 	}
 }
 
+// TestRunContextFlag: --context names the feed's kubectl context, and an empty
+// or "-" value exits 1 before the read or the feed (gt-yjhnyb).
+func TestRunContextFlag(t *testing.T) {
+	t.Parallel()
+	feedArgv := func(ctx string) []string {
+		return []string{"kubectl", "--context", ctx, "-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "sh", "-c", "cat >> '" + podFile + "'"}
+	}
+	tests := []struct {
+		name   string
+		args   []string
+		code   int
+		stderr string
+		argv   []string // the feed argv; nil when the run must refuse
+	}{
+		{"no flag", nil, 0, "", feedArgv(podContext)},
+		{"other context", []string{"--context", "other"}, 0, "", feedArgv("other")},
+		{"empty value", []string{"--context="}, 1, "gt-dolt-stats: context: \"\" is empty or starts with -\n", nil},
+		{"value starting with dash", []string{"--context", "-x"}, 1, "gt-dolt-stats: context: \"-x\" is empty or starts with -\n", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var read bool
+			var argv []string
+			var stderr bytes.Buffer
+			readStats := func(context.Context, string) ([]byte, error) { read = true; return []byte(statsLine), nil }
+			feed := func(a []string, _ []byte) error { argv = a; return nil }
+			code := run(append([]string{"--dir", t.TempDir()}, tt.args...), &stderr, func() time.Time { return at }, errHome, readStats, feed)
+			if code != tt.code || stderr.String() != tt.stderr || !reflect.DeepEqual(argv, tt.argv) || read != (tt.argv != nil) {
+				t.Errorf("run = %d, stderr = %q, read = %v, feed argv = %q: want %d, %q, read %v, feed argv %q", code, stderr.String(), read, argv, tt.code, tt.stderr, tt.argv != nil, tt.argv)
+			}
+		})
+	}
+}
+
 // TestPodFeedRefuses: an unencodable row and a path podAppendArgv refuses both return an error and leave feed unfed (gt-r31xgm).
 func TestPodFeedRefuses(t *testing.T) {
 	t.Parallel()
 	nan := math.NaN()
 	feed := func([]string, []byte) error { t.Error("feed was called, want no feed"); return nil }
-	if err := podFeed(feed, resourcesampler.Row{CPUPct: &nan}, podFile); err == nil {
+	if err := podFeed(feed, podContext, resourcesampler.Row{CPUPct: &nan}, podFile); err == nil {
 		t.Error("podFeed with an unencodable row = nil, want a refusal")
-	} else if err := podFeed(feed, resourcesampler.Row{}, "/Users/sloan/gt/it's.jsonl"); err == nil {
+	} else if err := podFeed(feed, podContext, resourcesampler.Row{}, "/Users/sloan/gt/it's.jsonl"); err == nil {
 		t.Error("podFeed with an unquotable path = nil, want a refusal")
 	}
 }
