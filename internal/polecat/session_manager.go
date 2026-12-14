@@ -101,6 +101,7 @@ type SessionManager struct {
 	// the unit tier, which has no gateway. A stop reads it to find a seat whose
 	// sandbox has failed (gt-jhoi1).
 	sandboxStatus func(gateway, name string) (sandbox.Status, error)
+	taskRefresher func(ctx context.Context, townRoot, session, taskText string) (session.SandboxTaskRefreshResult, error) // session.SandboxTaskRefresher's hook, set in NewSessionManager; nil writes nothing.
 	// launchFn replaces launch when set: a seam so a test can see what Start
 	// has done by the time it launches.
 	launchFn func(polecat, sessionID string, opts SessionStartOptions) error
@@ -200,7 +201,7 @@ var _ sessionTmux = (*tmux.Tmux)(nil)
 // NewSessionManager creates a new polecat session manager for a rig;
 // prefixes names its sessions.
 func NewSessionManager(t *tmux.Tmux, r *rig.Rig, prefixes *session.PrefixRegistry) *SessionManager {
-	m := &SessionManager{rig: r, prefixes: prefixes}
+	m := &SessionManager{rig: r, prefixes: prefixes, taskRefresher: session.SandboxTaskRefresher}
 	if t != nil {
 		m.tmux = t
 	}
