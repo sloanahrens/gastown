@@ -35,7 +35,9 @@ the deployed copy of the repo file: the gastown repo's `directives/` is the
 source, tracked with the code and landed through the landing pipeline, and the
 install writes this copy, which is never edited by hand. A rig's overlay
 `<town>/<rig>/.gastown/directives/` sits in that rig's own repo and reaches that
-rig alone. The pre-gt-oz73l directories `<town>/gastown/mayor/rig/directives/`
+rig alone: the daemon writes this town copy from the rig repo's main at each
+start, so a change to a rig's directives arrives at the next daemon start. The
+pre-gt-oz73l directories `<town>/gastown/mayor/rig/directives/`
 (central) and `<town>/<rig>/directives/` (rig) remain a fallback: a file there is
 read only where the layer's own path has no file of that name, and the reader
 logs the legacy path once. A rig's old `<town>/<rig>/mayor/rig/.gastown/directives/`

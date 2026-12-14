@@ -94,6 +94,12 @@ type entrypointRig struct {
 	syncErr       error
 	logs          []string
 	calls         [][]string
+	// rigDirectiveTownRoots is the town root each rig directive deploy was
+	// given, installsBeforeRigDirectives is the installer order when it ran,
+	// and rigDirectivesErr fails it.
+	rigDirectiveTownRoots       []string
+	installsBeforeRigDirectives []string
+	rigDirectivesErr            error
 }
 
 // scratchRig is a container whose town root is the scratch town: every
@@ -190,6 +196,11 @@ func (r *entrypointRig) entrypoint() containerEntrypoint {
 			r.deployTownRoots = append(r.deployTownRoots, townRoot)
 			r.deployRanAt = len(r.calls)
 			return r.deployErr
+		},
+		deployRigDirectives: func(townRoot string) error {
+			r.rigDirectiveTownRoots = append(r.rigDirectiveTownRoots, townRoot)
+			r.installsBeforeRigDirectives = append([]string{}, r.installs...)
+			return r.rigDirectivesErr
 		},
 		syncFormulas: func(townRoot string) error {
 			r.installs = append(r.installs, "formulas")
@@ -2760,5 +2771,41 @@ func TestEntrypointDirectivesSkipATownWithNoGastownRig(t *testing.T) {
 	}
 	if n := r.execCalls(); n != 1 {
 		t.Errorf("recorded %d daemon exec argv, want one", n)
+	}
+}
+
+// A start runs the rig directive step once with the town root, after the
+// central directives step and before the formula sync and the daemon exec.
+func TestEntrypointDeploysRigDirectives(t *testing.T) {
+	t.Parallel()
+	r := townRig()
+	r.exists[config.CentralDirectiveRepo(entrypointTown)] = true
+	if err := runContainerEntrypoint(r.entrypoint()); err != nil {
+		t.Fatalf("runContainerEntrypoint: %v", err)
+	}
+	if !slices.Equal(r.rigDirectiveTownRoots, []string{entrypointTown}) {
+		t.Errorf("rig directive deploys ran for %v, want the town root once", r.rigDirectiveTownRoots)
+	}
+	if !slices.Equal(r.installsBeforeRigDirectives, []string{"plugins", "mango", "directives"}) {
+		t.Errorf("installers before the rig directive step = %v, want plugins, mango and directives", r.installsBeforeRigDirectives)
+	}
+	if n := r.execCalls(); n != 1 {
+		t.Errorf("recorded %d daemon exec argv, want one", n)
+	}
+}
+
+// An error from the rig directive step refuses the start with a message ending
+// in the daemon not started, and the daemon is never exec'd.
+func TestEntrypointRigDirectivesRefuseOnAnError(t *testing.T) {
+	t.Parallel()
+	r := townRig()
+	rigErr := errors.New("list /gt for rig directives: permission denied")
+	r.rigDirectivesErr = rigErr
+	err := runContainerEntrypoint(r.entrypoint())
+	if !errors.Is(err, rigErr) || !strings.HasSuffix(err.Error(), "the daemon was not started") {
+		t.Fatalf("error = %v, want the step error ending in the daemon was not started", err)
+	}
+	if n := r.execCalls(); n != 0 {
+		t.Errorf("the daemon was exec'd %d times after a failed rig directive step, want none", n)
 	}
 }
