@@ -1069,3 +1069,68 @@ func TestConflictReadDetailEdges(t *testing.T) {
 		}
 	})
 }
+
+func writeRawLandings(t *testing.T, town string, lines ...string) string {
+	t.Helper()
+	f, err := land.RigLandingsFile(town, conflict.RigName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(f.Path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.Path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return f.Path
+}
+func TestConflictReadsTheLandingsFileOnce(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := writeRawLandings(t, town, `{"bead":"gt-a","head":"c1"}`, `{"bead":"gt-b","head":"c2"}`)
+	a := newConflictAdapter(town, nil)
+	if rec, err := a.landingOf("gt-a"); err != nil || rec == nil {
+		t.Fatalf("first lookup = %v, %v; want gt-a's record", rec, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := a.landingOf("gt-b"); err != nil || rec == nil || rec.Head != "c2" {
+		t.Fatalf("second lookup after removing the file = %v, %v; want gt-b at c2", rec, err)
+	}
+}
+
+func TestConflictLandingIndexAnswersAsLatestForBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeRawLandings(t, town, `{"bead":"gt-a","head":"c1"}`, `{"bead":"gt-a","head":"c2"}`, `{"bead":"torn`, `{"bead":"gt-b","head":"c3"}`)
+	a := newConflictAdapter(town, nil)
+	for _, c := range []struct{ bead, head string }{{"gt-a", "c2"}, {"gt-b", "c3"}, {"gt-none", ""}} {
+		rec, err := a.landingOf(c.bead)
+		if err != nil || (c.head == "" && rec != nil) || (c.head != "" && (rec == nil || rec.Head != c.head)) {
+			t.Errorf("landingOf(%s) = %+v, %v; want head %q, empty means nil", c.bead, rec, err, c.head)
+		}
+	}
+	if rec, err := newConflictAdapter(t.TempDir(), nil).landingOf("gt-a"); err != nil || rec != nil {
+		t.Errorf("missing landings file = %+v, %v; want nil, nil", rec, err)
+	}
+}
+
+func TestConflictLandingIndexRefusesAnUnreadableFile(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	path := writeRawLandings(t, town)
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := newConflictAdapter(town, nil)
+	for _, bead := range []string{"gt-a", "gt-b"} {
+		rec, err := a.landingOf(bead)
+		if err == nil || !strings.Contains(err.Error(), path) || rec != nil {
+			t.Errorf("landingOf(%s) = %+v, %v; want an error naming %s", bead, rec, err, path)
+		}
+	}
+}
