@@ -12,8 +12,9 @@ import "slices"
 // it is a local tag the deployer builds from this host's binaries
 // (`gt-daemon:<rev>`), never something pulled by name.
 const (
-	// DoltVersion is the Dolt client version the daemon image installs, the
-	// same version the town's Dolt server runs.
+	// DoltVersion is the Dolt client and CI version the daemon and polecat images
+	// install, and the version the scratch project's Dolt server runs. It is not
+	// the version of the town's own Dolt server, which is TownDoltServerVersion.
 	DoltVersion = "2.3.2"
 
 	// TownDoltServerVersion is the town's own Dolt server container's version. That
