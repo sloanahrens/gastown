@@ -373,6 +373,46 @@ func TestJobOverdueHeldDispatch(t *testing.T) {
 	}
 }
 
+// An idle town has nothing to roll, so a fresh nothing-due decision leaves an
+// overdue update reading quiet; a failed reading, a stale decision, another job
+// and a nil updateIdle raise (gt-bvr0cq).
+func TestJobOverdueUpdateIdle(t *testing.T) {
+	t.Parallel()
+	idle := func(now time.Time) bool { return now.Equal(jobOverdueNow) }
+	updateOverdue := JobReading{Name: updatePatrolJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-30 * time.Hour), Cadence: 24 * time.Hour}
+	updateFailed := updateOverdue
+	updateFailed.Outcome = jobOutcomeFailed
+	otherOverdue := JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
+	for _, tc := range []struct {
+		name    string
+		idle    func(time.Time) bool
+		reading JobReading
+		want    string
+	}{
+		{"idle update stays quiet", idle, updateOverdue, ""},
+		{"idle other job still raises", idle, otherOverdue, "job-overdue:cache_trim"},
+		{"idle failed update still raises", idle, updateFailed, "job-overdue:" + updatePatrolJobName},
+		{"stale or absent decision raises", func(time.Time) bool { return false }, updateOverdue, "job-overdue:" + updatePatrolJobName},
+		{"nil idle raises", nil, updateOverdue, "job-overdue:" + updatePatrolJobName},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.updateIdle = tc.idle
+			items := jobOverdueItems(t, f, []JobReading{tc.reading})
+			if tc.want == "" {
+				if len(items) != 0 {
+					t.Fatalf("items = %+v, want none: %s", items, tc.name)
+				}
+				return
+			}
+			if len(items) != 1 || items[0].Key != tc.want {
+				t.Fatalf("items = %+v, want one keyed %q", items, tc.want)
+			}
+		})
+	}
+}
+
 // After a town hold lifts the spec dispatcher's last run is from before the
 // hold, so it reads overdue by the whole length of the hold. Within the grace
 // that matches the least grace of internal/jobs that is the hold's tail and

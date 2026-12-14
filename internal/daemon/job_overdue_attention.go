@@ -62,6 +62,9 @@ const JobOverdueDutyGCPrefix = "duty:" + config.ReconcilerDutyGC + ":"
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
 
+// updatePatrolJobName is the job list's row for the update patrol.
+const updatePatrolJobName = "update"
+
 // tierSweepJobName is the job list's row for the tier sweep patrol.
 const tierSweepJobName = "tier_sweep"
 
@@ -101,7 +104,9 @@ func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobRea
 // after the daemon starts (gt-mgdb77). A tier_sweep reading raises nothing
 // while a configured sweep rig has a young in-flight mark: the cycle records
 // its run when it ends, so a cycle longer than the cadence is its own work, not
-// a fault (gt-yqd94y). With no source wired it raises nothing.
+// a fault (gt-yqd94y). An update reading raises nothing while the update
+// patrol's latest decision is a fresh nothing due (updateNothingDueFresh): an
+// idle town has nothing to roll (gt-bvr0cq). With no source wired it raises nothing.
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -121,6 +126,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 			continue
 		}
 		if jobOverdueHeldDispatch(r, s.dispatchHold) {
+			continue
+		}
+		if jobOverdueUpdateIdle(r, s.updateIdle, s.now) {
 			continue
 		}
 		if jobOverdueHeldDispatchAfterGrace(r, s.dispatchHeldAt, s.now) {
@@ -173,6 +181,12 @@ func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
 		return false
 	}
 	return hold != nil && hold() != ""
+}
+
+// jobOverdueUpdateIdle reports whether one reading is the update patrol's while
+// its nothing-due decision is fresh at now (gt-bvr0cq). A failed reading raises.
+func jobOverdueUpdateIdle(r JobReading, idle func(time.Time) bool, now time.Time) bool {
+	return r.Name == updatePatrolJobName && r.Outcome != jobOutcomeFailed && idle != nil && idle(now)
 }
 
 // jobOverdueHeldDispatchAfterGrace reports whether one reading is the spec

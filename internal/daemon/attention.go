@@ -448,6 +448,8 @@ type attentionSources struct {
 	// (attention_dispatch_idle.go).
 	dispatchIdle func() dispatchIdleStatus
 	dispatchHold func() string
+	// updateIdle reports a fresh nothing-due update decision at now (gt-bvr0cq).
+	updateIdle func(now time.Time) bool
 	// dispatchHeldAt is when the spec dispatcher's ticker last returned on the
 	// town hold, zero when never held (gt-87ot1n).
 	dispatchHeldAt func() time.Time
@@ -1314,6 +1316,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	s.overseer = d.productionOverseerReads()
 	s.dispatchIdle = d.dispatchIdle.Status
 	s.dispatchHold = d.specDispatchTownHold
+	s.updateIdle = d.updateNothingDue
 	s.dispatchHeldAt = func() time.Time {
 		if held := d.specDispatchHeldAt.Load(); held != nil {
 			return *held
