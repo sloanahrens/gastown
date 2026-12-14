@@ -153,6 +153,13 @@ func checkServerDoltLayer(ins []string) error {
 func TestPolecatImageServerDoltLayer(t *testing.T) {
 	t.Parallel()
 	shipped := dockerfileInstructions(t)
+	// dockerfileInstructions keeps the continuation indentation, so each
+	// joiner may hold a run of spaces. Normalize the joiners once; other spaces
+	// (the two in the sha256 echo string) matter and stay as shipped.
+	joiners := regexp.MustCompile(`\s*&&\s*`)
+	for i, in := range shipped {
+		shipped[i] = joiners.ReplaceAllString(in, " && ")
+	}
 	type row struct {
 		name    string
 		edits   [][2]string
@@ -173,11 +180,10 @@ func TestPolecatImageServerDoltLayer(t *testing.T) {
 	}
 	// serverDoltSteps[3:9] are the digest check through the version test. Each one,
 	// followed by `;` or by `|| true &&`, must be refused.
-	joins := []string{"sha256 check", "vdir mktemp", "tar extract", "install -d", "binary install", "version test"}
-	for i, step := range serverDoltSteps[3:9] {
+	for _, step := range serverDoltSteps[3:9] {
 		tests = append(tests,
-			row{joins[i] + " joined to the next with ;", [][2]string{{step + " && ", step + " ; "}}, true},
-			row{joins[i] + " followed by || true &&", [][2]string{{step + " && ", step + " || true && "}}, true},
+			row{step + " joined to the next with ;", [][2]string{{step + " && ", step + " ; "}}, true},
+			row{step + " followed by || true &&", [][2]string{{step + " && ", step + " || true && "}}, true},
 		)
 	}
 	for _, tc := range tests {
