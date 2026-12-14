@@ -6,19 +6,4 @@
 # path, an object of another shape, and an expiry that is not a date or has
 # passed, so a difference is unexplained unless an entry holds for it.
 # The path "(absent)" explains a static object the cluster does not hold at all.
-exceptions:
-  - object: "ServiceAccount/gt/mac-watch"
-    path: "(absent)"
-    reason: "the operator ruled 2026-12-05 to leave the mac-watch RBAC unapplied (gt-bwl8ta); review before expiry"
-    owner: "overseer"
-    expires: "2027-01-04"
-  - object: "Role/gt/mac-watch"
-    path: "(absent)"
-    reason: "the operator ruled 2026-12-05 to leave the mac-watch RBAC unapplied (gt-bwl8ta); review before expiry"
-    owner: "overseer"
-    expires: "2027-01-04"
-  - object: "RoleBinding/gt/mac-watch"
-    path: "(absent)"
-    reason: "the operator ruled 2026-12-05 to leave the mac-watch RBAC unapplied (gt-bwl8ta); review before expiry"
-    owner: "overseer"
-    expires: "2027-01-04"
+exceptions: []

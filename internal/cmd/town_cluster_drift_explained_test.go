@@ -7,8 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 )
+
+// driftAbsentAllEntries is the three mac-watch (absent) entries as a file of
+// its own, built with the helpers the other cases use, expiring 2027-01-04.
+func driftAbsentAllEntries() []byte {
+	const expires = "2027-01-04"
+	return []byte(driftExceptionsYAML(
+		driftExceptionEntryYAML("ServiceAccount/gt/mac-watch", driftAbsentPath, "explained for the test", "overseer", expires),
+		driftExceptionEntryYAML("Role/gt/mac-watch", driftAbsentPath, "explained for the test", "overseer", expires),
+		driftExceptionEntryYAML("RoleBinding/gt/mac-watch", driftAbsentPath, "explained for the test", "overseer", expires),
+	))
+}
 
 func driftExceptionsFor(object, path, expires string) func() []byte {
 	return func() []byte {
@@ -124,7 +136,8 @@ func TestTownClusterDriftExplainsAnAbsentStaticObject(t *testing.T) {
 		explained   []string
 		unexplained []string
 	}{
-		{name: "the three entries", absent: all, explained: all},
+		{name: "the three entries", absent: all, exceptions: driftAbsentAllEntries, explained: all},
+		{name: "the shipped file", absent: all, want: 1, exceptions: func() []byte { return k8s.DriftExceptionsYAML }, unexplained: all},
 		{name: "no entry", absent: all, want: 1, exceptions: func() []byte { return []byte("exceptions: []\n") }, unexplained: all},
 		{name: "the Role's entry only", absent: all, want: 1, exceptions: driftExceptionsFor("Role/gt/mac-watch", driftAbsentPath, "2026-12-01"), explained: role, unexplained: []string{"serviceaccount/mac-watch", "rolebinding/mac-watch"}},
 		{name: "a field-path entry", absent: role, want: 1, exceptions: driftExceptionsFor("Role/gt/mac-watch", "rules[0].verbs", "2026-12-01"), unexplained: role},
@@ -161,7 +174,7 @@ func TestTownClusterDriftRedAfterAnAbsentEntryExpires(t *testing.T) {
 	t.Parallel()
 	all := []string{"serviceaccount/mac-watch", "role/mac-watch", "rolebinding/mac-watch"}
 	t.Run("one day after the expiry", func(t *testing.T) {
-		got, err, lines := driftAbsentRun(t, all, nil, nil, time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC))
+		got, err, lines := driftAbsentRun(t, all, driftAbsentAllEntries, nil, time.Date(2027, 1, 5, 12, 0, 0, 0, time.UTC))
 		if got != driftExitUnreadable {
 			t.Fatalf("exit = %d, want %d; error %v; printed %q", got, driftExitUnreadable, err, lines)
 		}
@@ -172,7 +185,7 @@ func TestTownClusterDriftRedAfterAnAbsentEntryExpires(t *testing.T) {
 		}
 	})
 	t.Run("on the expiry day", func(t *testing.T) {
-		if got, err, lines := driftAbsentRun(t, all, nil, nil, time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)); got != 0 {
+		if got, err, lines := driftAbsentRun(t, all, driftAbsentAllEntries, nil, time.Date(2027, 1, 4, 12, 0, 0, 0, time.UTC)); got != 0 {
 			t.Fatalf("exit = %d, want 0; error %v; printed %q", got, err, lines)
 		}
 	})
