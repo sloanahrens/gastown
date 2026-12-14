@@ -226,7 +226,7 @@ These files hold the literal `docker` without running the CLI as a program of a 
 - `internal/testutil/unittier/tools.go` — the host tools a unit-tier run may exec.
 - `internal/vmstart/dns_repair.go` — the restarts a DNS repair returns as argv for the caller's runner: the gt-sbx kind node restart names `docker`, and the gt-control one names `kubectl`; this package runs neither (gt-x5a7bz).
 - `internal/vmstart/registry_repair.go` — the `gt-registry` restart a registry repair returns as argv for the caller's runner; this package runs no process itself (gt-6imyon).
-- `internal/vmstart/start.go` — the sandbox container start and the gt-kind node start Start hands its caller's runner as argv, `docker --context colima-gt-sbx start …` and `docker --context colima-gt-kind start gt-local-control-plane`; this package runs no process itself (gt-igzpx9, gt-r4cgp0).
+- `internal/vmstart/start.go` — the database start, the sandbox container start and the gt-kind node start Start hands its caller's runner as argv, `docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1` (the town's three database containers, started first), `docker --context colima-gt-sbx start …` and `docker --context colima-gt-kind start gt-local-control-plane`; this package runs no process itself (gt-igzpx9, gt-r4cgp0, gt-k2u4pp).
 
 ## Needs an engine
 
