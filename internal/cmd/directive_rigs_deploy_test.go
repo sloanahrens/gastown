@@ -3,8 +3,10 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -34,6 +36,34 @@ func TestDeployAllRigDirectivesGoesPastAFailedRig(t *testing.T) {
 		func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }); err != nil ||
 		!slices.Equal(deployed, []string{"alpha", "gamma"}) || !slices.Equal(logs, want) {
 		t.Errorf("deployed = %v, err = %v, logs = %q; want alpha and gamma deployed, no error, and one warning per failed rig", deployed, err, logs)
+	}
+}
+
+func TestDeployAllRigDirectivesSkipsAPlainFile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name               string
+		statErr, deployErr error
+		wantDeployed       []string
+	}{
+		{"plain file in town root", nil, nil, []string{"alpha", "beta"}},
+		{"check error other than ENOTDIR", errors.New("stat boom"), nil, nil},
+		{"deploy error wrapping ENOTDIR", nil, &fs.PathError{Op: "stat", Path: "/gt/alpha/.repo.git", Err: syscall.ENOTDIR}, []string{"alpha", "beta"}},
+	} {
+		var deployed, logs []string
+		err := deployAllRigDirectives("/gt",
+			func(string) ([]string, error) { return []string{"power-state", "alpha", "beta"}, nil },
+			func(p string) (bool, error) {
+				if p == "/gt/power-state/.repo.git" {
+					return false, &fs.PathError{Op: "stat", Path: p, Err: syscall.ENOTDIR}
+				}
+				return tc.statErr == nil, tc.statErr
+			},
+			func(_, rig string) ([]string, error) { deployed = append(deployed, rig); return nil, tc.deployErr },
+			func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) })
+		if err != nil || !slices.Equal(deployed, tc.wantDeployed) || (len(logs) > 0) != (tc.statErr != nil || tc.deployErr != nil) || (len(logs) > 0 && !strings.Contains(logs[0], "rig alpha")) {
+			t.Errorf("%s: deployed = %v, err = %v, logs = %q; want deployed %v", tc.name, deployed, err, logs, tc.wantDeployed)
+		}
 	}
 }
 
