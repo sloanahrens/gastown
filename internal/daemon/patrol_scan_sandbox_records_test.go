@@ -3068,4 +3068,44 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 			}
 		})
 	}
+	// An ESCALATED turn end stores its bead in last_work_bead, not work_bead,
+	// so the escalation keep asks about it, and a bead that reads with a
+	// terminal status is not kept (gt-87c7k2).
+	closed := []patrolscan.Escalation{{ID: "hq-wisp-v3l9t", EscalatedBy: endRig + "/polecats/" + endPolecat, Title: endBead + ": decide"}}
+	lastBead := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, LastWorkBead: endBead}
+	lastWorkBeadRows := []struct {
+		name        string
+		beadStatus  string // the last work bead's status; "" seeds no bead
+		beadReadErr error  // recoveryBeads fails its read of the bead
+		wantKeep    string
+		wantCalls   int
+	}{
+		{"a closed escalation with its bead only in last_work_bead keeps the sandbox", "open", nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes", 0},
+		{"a closed escalation whose last work bead reads closed is copied and deleted", "closed", nil, "", 1},
+		{"a closed escalation whose last work bead cannot be read keeps the sandbox", "", errors.New("bead store down"), "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
+	}
+	for _, tt := range lastWorkBeadRows {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newSeatEndFake(t)
+			f.host.sandboxEndedMarker = func(string, string) (bool, error) { return true, nil }
+			f.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return lastBead, nil }
+			f.host.readEscalations = func(string) ([]patrolscan.Escalation, error) { return closed, nil }
+			if tt.beadStatus != "" {
+				f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: tt.beadStatus})
+			}
+			if tt.beadReadErr != nil {
+				f.host.openRecoveryBeads = func([]string) beads.Client {
+					return failingShowClient{Client: f.agentDB, err: tt.beadReadErr}
+				}
+			}
+			copies := 0
+			f.host.sandboxOutboxCopy = func(string, session.SandboxRecord) error { copies++; return nil }
+			rec := session.SandboxRecord{Session: f.host.sessionName(endRig, endPolecat), Rig: endRig, Polecat: endPolecat, Gateway: "gw1"}
+			why := f.host.endHeldSandboxWith("patrol_scan", rec.Session, rec, true, "")
+			if (why != "") != (tt.wantKeep != "") || !strings.Contains(why, tt.wantKeep) || copies != tt.wantCalls || len(f.deleted) != tt.wantCalls {
+				t.Errorf("keep = %q, copies = %d, deletes = %v; want %q and %d of each", why, copies, f.deleted, tt.wantKeep, tt.wantCalls)
+			}
+		})
+	}
 }
