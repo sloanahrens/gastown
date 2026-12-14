@@ -81,6 +81,7 @@ var beadsExemptCommands = map[string]bool{
 
 	"reboot-check": true, // Runs while the daemon pod is down, so the Mac's bd wrapper cannot report a version
 	"vms":          true, // Reboot recovery (town vms start) runs while the daemon pod is down
+	"deployer":     true, // The deployer runner user has no bd, and no deployer command calls it (gt-pct964)
 }
 
 // Commands exempt from the town root branch warning.
