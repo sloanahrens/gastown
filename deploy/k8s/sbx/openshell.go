@@ -14,11 +14,11 @@ import (
 
 const (
 	// ChartVersion is the OpenShell chart release this render pins.
-	ChartVersion = "0.1.4"
+	ChartVersion = "0.1.12"
 	// ChartDigest is the OCI manifest digest of
-	// oci://ghcr.io/nvidia/openshell/helm-chart:0.1.4, recorded for whoever
+	// oci://quay.io/ai-openshell/charts/openshell:0.1.12, recorded for whoever
 	// pulls the chart: the render reads a chart directory and cannot check it.
-	ChartDigest = "sha256:46c21e50abbe88c742ef46e77728e5201398706061b19871eaf3303adac274d6"
+	ChartDigest = "sha256:b54e51396fbbbb1ef00b9272590a261c62455ea880ce6f6c0f4c15dbcb3afd94"
 )
 
 const (

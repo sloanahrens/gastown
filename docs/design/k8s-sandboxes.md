@@ -39,7 +39,7 @@ The town cluster has a control plane and two workers, `core` and `sandbox`; the 
 
 ## Things that cost time
 
-- **Chart pin.** Use OpenShell chart 0.1.4. The 0.1.5-pre.4 chart publishes a server certificate that its CA did not sign (`BadSignature`). There is no 0.1.5 chart tag.
+- **Chart pin.** Use OpenShell chart 0.1.12 from `oci://quay.io/ai-openshell/charts/openshell`. The chart is published there under the `openshell` name from 0.1.10; the old ghcr reference has no 0.1.12.
 - **Manifest pins.** The first fetch records each downloaded manifest's digest beside it (agent-sandbox, metrics-server), and a changed manifest fails the run; set `GT_K8S_AGENT_SANDBOX_SHA256` or `GT_K8S_METRICS_SERVER_SHA256` to pin one from the first fetch.
 - **The first certificate read can be stale.** After install the chart's certificate job can leave the gateway serving a different CA than the one first read from the secret. `up.sh` re-exports the client certificates until `gateway info` is healthy, bounded by `GT_K8S_CERT_TRIES`.
 - **Control-plane resources.** `up.sh` gives every container of the gateway statefulset (500m CPU, 1Gi memory) and of the agent-sandbox controller (100m, 128Mi) requests equal to limits, so both pods run Guaranteed and the kubelet evicts them after the BestEffort and Burstable pods under memory pressure. The gateway numbers come from a measured pod memory peak of 1541 MB across its restarts on 2026-11-25; its two containers share that figure, so 1Gi per container covers it where 768Mi per container had no room once the VM was starved (gt-1sf6og). The resource patches restart the pods but do not regenerate the gateway's certificates, so they need no certificate export. A first-install helm run does create them, and `up.sh`'s certificate export step exports the client certificates in the same run.
@@ -151,7 +151,7 @@ The deployer does not apply these. Each is run by `deploy/k8s/kind/up.sh` or `do
 ### What was not verified
 
 - No live cluster was read. The runtime lists are copies of the code's lists, not observations.
-- No real chart was rendered. `helm` and chart 0.1.4 are not in the sandbox, and the chart fixture is trimmed, so the certgen Secret names come from the fixture, and the random value of the template Secret comes from the render's comment.
+- No real chart was rendered. `helm` and the pinned chart are not in the sandbox, and the chart fixture is trimmed, so the certgen Secret names come from the fixture, and the random value of the template Secret comes from the render's comment.
 - The agent-sandbox manifest's objects were not listed one by one; its bytes must match `AgentSandboxSHA256` before the render uses them.
 - The sandbox profiles and providers were checked against the docs and bead titles, not against a gateway.
 

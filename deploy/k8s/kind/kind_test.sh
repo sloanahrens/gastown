@@ -403,7 +403,7 @@ check "the agent-sandbox manifest is applied from the local verified copy" conta
 manifest="$S/home/gt/.runtime/sbx-k8s/agent-sandbox-v1.0.7.yaml"
 check "the first fetch records the manifest digest" test "$(cat "$manifest.sha256")" = "$(digest "$manifest")"
 helm_call="$(grep '^helm upgrade' "$S/calls.log")"
-check "the OpenShell chart is pinned to 0.1.4" contains "--version 0.1.4" "$helm_call"
+check "the OpenShell chart is pinned to 0.1.12" contains "--version 0.1.12" "$helm_call"
 check "the chart is not the broken pre-release" lacks "pre." "$helm_call"
 check "the chart is given the kind values file" contains "values/kind.yaml" "$helm_call"
 check "the NodePort service is applied" contains "gateway-nodeport.yaml" "$CALLS_LOG"
@@ -585,7 +585,7 @@ echo "the in-cluster objects are applied only by a first install"
 calls_with() { grep -cF -- "$1" "$S/calls.log" || true; }
 scenario deployedrerun
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")" >"$S/state/marker"
+printf '%s' "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")" >"$S/state/marker"
 run "$UP" --
 check "a rerun on a deployed release exits 0" test "$RC" -eq 0
 check "the rerun names the deployer for the in-cluster objects" contains "gt town cluster apply --cluster gt-sbx" "$OUT_TEXT"
@@ -626,7 +626,7 @@ check "the NodePort is applied once on a first install" test "$(calls_with "gate
 check "the control-plane Services are applied once on a first install" test "$(calls_with "values/kind/control-plane-services.yaml")" -eq 1
 check "the gt-bootstrap marker is written once on a first install" test "$(calls_with "create configmap gt-bootstrap")" -eq 1
 check "the marker follows the two applies" before "values/kind/control-plane-services.yaml" "create configmap gt-bootstrap"
-check "the marker records the chart version and values digest" test "$(cat "$S/state/marker")" = "0.1.4:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
+check "the marker records the chart version and values digest" test "$(cat "$S/state/marker")" = "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
 # These run on every run, not only on a first install.
 check "the metrics-server flag is patched on a first install" test "$(calls_with 'patch deployment metrics-server')" -eq 1
 check "the registry mirror is written to hosts.toml on a first install" contains 'server = "http://gt-registry:5000"' "$(cat "$S/state/hosts.toml")"
@@ -647,7 +647,7 @@ check "the next run says it is not running helm" contains "not running helm" "$O
 check "the next run applies the gateway NodePort" test "$(calls_with "gateway-nodeport.yaml")" -eq 1
 check "the next run applies the control-plane Services" test "$(calls_with "values/kind/control-plane-services.yaml")" -eq 1
 check "the next run writes the gt-bootstrap marker" test "$(calls_with "create configmap gt-bootstrap")" -eq 1
-check "the next run records the chart marker" test "$(cat "$S/state/marker")" = "0.1.4:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
+check "the next run records the chart marker" test "$(cat "$S/state/marker")" = "0.1.12:$(digest "$TMP/root/deploy/k8s/values/kind.yaml")"
 
 echo "a failed helm list is not a first install: the run stops before anything is applied"
 scenario helmlistfail
@@ -675,27 +675,27 @@ helm_calls() { grep -c '^helm upgrade' "$S/calls.log" || true; }
 scenario helmfresh
 run "$UP" --
 check "a fresh cluster runs helm once" test "$(helm_calls)" -eq 1
-check "the marker records the chart version and the values digest" test "$(cat "$S/state/marker")" = "0.1.4:$VALUES_SHA"
+check "the marker records the chart version and the values digest" test "$(cat "$S/state/marker")" = "0.1.12:$VALUES_SHA"
 check "the marker is written through a configmap named gt-bootstrap" contains "create configmap gt-bootstrap" "$CALLS_LOG"
 scenario helmskip
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:$VALUES_SHA" >"$S/state/marker"
+printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
 run "$UP" --
 check "an unchanged chart and values make no helm call" test "$(helm_calls)" -eq 0
 check "the skip says why" contains "not running helm" "$OUT_TEXT"
 check "the skipped run still succeeds and reaches a healthy gateway" test "$RC" -eq 0
-check "the marker is left as it was" test "$(cat "$S/state/marker")" = "0.1.4:$VALUES_SHA"
+check "the marker is left as it was" test "$(cat "$S/state/marker")" = "0.1.12:$VALUES_SHA"
 check "a skipped run on a finished install applies no NodePort" lacks "gateway-nodeport.yaml" "$CALLS_LOG"
 check "a skipped run on a finished install writes no marker" lacks "create configmap gt-bootstrap" "$CALLS_LOG"
 scenario helmvalues
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:0000000000000000000000000000000000000000000000000000000000000000" >"$S/state/marker"
+printf '%s' "0.1.12:0000000000000000000000000000000000000000000000000000000000000000" >"$S/state/marker"
 run "$UP" --
 check "a changed values digest runs no helm on a deployed release" test "$(helm_calls)" -eq 0
 check "a changed values digest says it is not running helm" contains "not running helm" "$OUT_TEXT"
 check "a changed values digest names the deployer" contains "gt town cluster apply --cluster gt-sbx" "$OUT_TEXT"
 check "a changed values digest exits 0" test "$RC" -eq 0
-check "a changed values digest leaves the marker unchanged" test "$(cat "$S/state/marker")" = "0.1.4:0000000000000000000000000000000000000000000000000000000000000000"
+check "a changed values digest leaves the marker unchanged" test "$(cat "$S/state/marker")" = "0.1.12:0000000000000000000000000000000000000000000000000000000000000000"
 scenario helmchart
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
 printf '%s' "0.1.3:$VALUES_SHA" >"$S/state/marker"
@@ -707,7 +707,7 @@ check "a changed chart version exits 0" test "$RC" -eq 0
 check "a changed chart version leaves the marker unchanged" test "$(cat "$S/state/marker")" = "0.1.3:$VALUES_SHA"
 scenario helmforce
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:$VALUES_SHA" >"$S/state/marker"
+printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
 run "$UP" GT_K8S_FORCE_HELM=1 --
 check "GT_K8S_FORCE_HELM on a deployed release fails the run" test "$RC" -ne 0
 check "the refusal names GT_K8S_FORCE_HELM" contains "GT_K8S_FORCE_HELM" "$OUT_TEXT"
@@ -721,7 +721,7 @@ check "GT_K8S_FORCE_HELM on a first install exits 0" test "$RC" -eq 0
 echo "an installed cluster with no deployed release is stopped, never upgraded"
 scenario helmgone
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw"
-printf '%s' "0.1.4:$VALUES_SHA" >"$S/state/marker"
+printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
 run "$UP" --
 check "a marker with no release stops the run" test "$RC" -ne 0
 check "the stop names the marker and the missing deployed release" contains "has a gt-bootstrap marker and no deployed openshell release" "$OUT_TEXT"
@@ -730,7 +730,7 @@ check "a marker with no release runs no helm upgrade" test "$(helm_calls)" -eq 0
 check "a marker with no release applies no manifest" lacks "kubectl apply" "$CALLS_LOG"
 scenario helmfailed
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:$VALUES_SHA" >"$S/state/marker"
+printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
 run "$UP" STUB_HELM_FAILED=1 --
 check "a marker with an undeployed release stops the run" test "$RC" -ne 0
 check "the stop on an undeployed release names the rebuild" contains "deploy/k8s/kind/down.sh && deploy/k8s/kind/up.sh" "$OUT_TEXT"
@@ -743,7 +743,7 @@ check "an undeployed release with no marker is a first install" test "$RC" -eq 0
 check "an undeployed release with no marker runs helm upgrade --install once" test "$(calls_with 'helm upgrade --install')" -eq 1
 scenario helmtown
 touch "$S/state/colima-running" "$S/state/cluster" "$S/state/has-registry" "$S/state/gw" "$S/state/helm-release"
-printf '%s' "0.1.4:$VALUES_SHA" >"$S/state/marker"
+printf '%s' "0.1.12:$VALUES_SHA" >"$S/state/marker"
 mkdir -p "$S/home/.config/openshell"
 printf 'docker\n' >"$S/state/town-gw-list"
 printf 'docker\n' >"$S/state/town-active"
