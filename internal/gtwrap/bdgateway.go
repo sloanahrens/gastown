@@ -114,6 +114,8 @@ type BdGateway struct {
 	// uses os.ReadFile. A redirect that exists but cannot be read refuses the
 	// call, since read as absent it would name the worktree's own .beads.
 	ReadFile func(string) ([]byte, error)
+	// Dial receives the *net.Dialer the real client's transport built; nil uses that dialer's DialContext.
+	Dial func(ctx context.Context, dialer *net.Dialer, network, addr string) (net.Conn, error)
 	// Sleep waits between attempts after a refused dial. Nil uses time.Sleep, so
 	// a unit test records the waits instead of spending them.
 	Sleep func(time.Duration)
@@ -709,7 +711,13 @@ func (g BdGateway) doer(limit time.Duration) HTTPDoer {
 		return g.HTTP
 	}
 	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.DialContext = gatewayDialer().DialContext
+	dialer := gatewayDialer()
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if g.Dial != nil {
+			return g.Dial(ctx, dialer, network, addr)
+		}
+		return dialer.DialContext(ctx, network, addr)
+	}
 	return &http.Client{Timeout: limit, Transport: tr}
 }
 

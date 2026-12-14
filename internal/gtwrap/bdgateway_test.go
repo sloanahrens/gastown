@@ -2,6 +2,7 @@ package gtwrap
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1796,19 +1797,30 @@ func TestBdGatewayWriteRetriesDialTimeout(t *testing.T) {
 	}
 }
 
-// TestBdGatewayRealClientBoundsDial: the built client keeps the call's timeout and
-// bounds each dial at 5s. It is read without dialing, so no socket opens.
+// TestBdGatewayRealClientBoundsDial: the built client keeps the call's timeout
+// and its transport's DialContext passes the dial field the 5s-bounded dialer.
 func TestBdGatewayRealClientBoundsDial(t *testing.T) {
 	t.Parallel()
 	const limit = 90*time.Second + probeTimeout
-	client, ok := BdGateway{}.doer(limit).(*http.Client)
+	var recorded *net.Dialer
+	g := BdGateway{Dial: func(_ context.Context, d *net.Dialer, _, _ string) (net.Conn, error) {
+		recorded = d
+		return nil, errors.New("dial recorded")
+	}}
+	client, ok := g.doer(limit).(*http.Client)
 	if !ok {
-		t.Fatalf("the real doer is %T, want an *http.Client", BdGateway{}.doer(limit))
+		t.Fatalf("the real doer is %T, want an *http.Client", g.doer(limit))
 	}
 	if client.Timeout != limit {
 		t.Errorf("client timeout = %v, want the call's %v", client.Timeout, limit)
 	}
-	if got := gatewayDialer().Timeout; got != 5*time.Second {
+	tr := client.Transport.(*http.Transport)
+	// An address with no port cannot open a socket when the field is skipped.
+	_, _ = tr.DialContext(context.Background(), "tcp", "127.0.0.1")
+	if recorded == nil {
+		t.Fatal("the transport's DialContext did not call the dial field")
+	}
+	if got := recorded.Timeout; got != 5*time.Second {
 		t.Errorf("dial timeout = %v, want 5s", got)
 	}
 }
