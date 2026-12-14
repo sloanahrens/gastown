@@ -27,6 +27,11 @@ var manifestDocs = []struct{ file, kind, name string }{
 // manifest writes instead (gt-1x40gk).
 const recordedCPU, manifestCPU = "500m", "750m"
 
+// sessionProviderName and sessionProviderValue are the entry server.yaml sets so
+// web sessions survive a restart (gt-j1m3su). The live object gains it at the
+// next apply, so the recorded copy gets it here before the compare.
+const sessionProviderName, sessionProviderValue = "FORGEJO__session__PROVIDER", "db"
+
 // kindHost returns the kind environment's control_plane_host, the value the
 // manifest is rendered with.
 func kindHost(t *testing.T) string {
@@ -102,8 +107,8 @@ func forgejoRequests(t *testing.T, deployment map[string]any) map[string]any {
 	return requests
 }
 
-// databaseHostEnv returns the FORGEJO__database__HOST entry of a Deployment's one container.
-func databaseHostEnv(t *testing.T, deployment map[string]any) map[string]any {
+// forgejoEnvEntry returns the env entry named name in a Deployment's one container.
+func forgejoEnvEntry(t *testing.T, deployment map[string]any, name string) map[string]any {
 	t.Helper()
 	c := forgejoContainer(t, deployment)
 	envs, ok := field(t, c, "env").([]any)
@@ -111,11 +116,11 @@ func databaseHostEnv(t *testing.T, deployment map[string]any) map[string]any {
 		t.Fatalf("env = %v, want a list", field(t, c, "env"))
 	}
 	for _, e := range envs {
-		if m, ok := e.(map[string]any); ok && m["name"] == "FORGEJO__database__HOST" {
+		if m, ok := e.(map[string]any); ok && m["name"] == name {
 			return m
 		}
 	}
-	t.Fatal("the container has no FORGEJO__database__HOST entry")
+	t.Fatalf("the container has no %s entry", name)
 	return nil
 }
 
@@ -150,15 +155,31 @@ func TestManifestMatchesRecorded(t *testing.T) {
 					t.Fatalf("recorded requests.cpu = %v, want %s", requests["cpu"], recordedCPU)
 				}
 				requests["cpu"] = manifestCPU
-				dbHost := databaseHostEnv(t, recorded)
+				dbHost := forgejoEnvEntry(t, recorded, "FORGEJO__database__HOST")
 				if v, _ := dbHost["value"].(string); v != host+":5442" {
 					t.Fatalf("recorded FORGEJO__database__HOST = %v, want the hosts file's %s:5442", dbHost["value"], host)
 				}
+				c := forgejoContainer(t, recorded)
+				envs, ok := field(t, c, "env").([]any)
+				if !ok {
+					t.Fatalf("recorded env = %v, want a list", field(t, c, "env"))
+				}
+				c["env"] = append(envs, map[string]any{"name": sessionProviderName, "value": sessionProviderValue})
 			}
 			if w, g := jsonDecoded(t, recorded), jsonDecoded(t, got); !reflect.DeepEqual(w, g) {
 				t.Errorf("%s %s differs from its recorded object\nrecord:   %v\nmanifest: %v", want.kind, want.name, w, g)
 			}
 		})
+	}
+}
+
+// TestManifestSessionProvider holds the rendered Forgejo env to the session store.
+func TestManifestSessionProvider(t *testing.T) {
+	t.Parallel()
+	deployment := objects(t, kindHost(t))[3]
+	entry := forgejoEnvEntry(t, deployment, sessionProviderName)
+	if v := entry["value"]; v != sessionProviderValue {
+		t.Errorf("%s = %v, want %s", sessionProviderName, v, sessionProviderValue)
 	}
 }
 

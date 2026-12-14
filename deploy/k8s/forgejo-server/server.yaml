@@ -106,6 +106,8 @@ spec:
               value: "true"
             - name: FORGEJO__packages__ENABLED
               value: "true"
+            - name: FORGEJO__session__PROVIDER
+              value: db
           image: data.forgejo.org/forgejo/forgejo:16.0.5
           imagePullPolicy: IfNotPresent
           name: forgejo
