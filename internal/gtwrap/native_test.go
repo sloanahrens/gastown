@@ -80,6 +80,10 @@ func TestNativeCoversGtHostCommands(t *testing.T) {
 		{name: "town cluster preflight with flags", args: []string{"town", "cluster", "preflight", "--dry-run"}, want: true},
 		{name: "town cluster render", args: []string{"town", "cluster", "render"}, want: false},
 		{name: "the town cluster group alone", args: []string{"town", "cluster"}, want: false},
+		{name: "tap guard dangerous-command", args: []string{"tap", "guard", "dangerous-command"}, want: true},
+		{name: "tap guard dangerous-command with a trailing argument", args: []string{"tap", "guard", "dangerous-command", "--json"}, want: true},
+		{name: "tap guard polecat-paths", args: []string{"tap", "guard", "polecat-paths"}, want: false},
+		{name: "the tap guard group alone", args: []string{"tap", "guard"}, want: false},
 		{name: "no arguments", args: nil, want: false},
 	}
 	for _, tt := range tests {
