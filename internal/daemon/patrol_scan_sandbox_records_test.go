@@ -3085,6 +3085,7 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 		{"a closed escalation with its bead only in last_work_bead keeps the sandbox", "hooked", seatAddress, nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes", 0},
 		{"a closed escalation whose last work bead reads closed is copied and deleted", "closed", "", nil, "", 1},
 		{"a closed escalation whose last work bead cannot be read keeps the sandbox", "", "", errors.New("bead store down"), "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
+		{"a closed escalation whose last work bead is missing keeps the sandbox", "", "", nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
 		{"a closed escalation whose bead is re-claimed by another assignee is copied and deleted", "in_progress", "town/crew/crow", nil, "", 1},
 		{"a closed escalation whose bead is released (open, no assignee) is copied and deleted", "open", "", nil, "", 1},
 	}
