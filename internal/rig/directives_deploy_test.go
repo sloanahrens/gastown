@@ -2,6 +2,9 @@ package rig
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -65,5 +68,85 @@ func TestReadRigDirectivesRefusesAnUnreadableRepo(t *testing.T) {
 	got, err := ReadRigDirectives(repo.open, townRoot, "mango")
 	if err == nil || got != nil || !strings.Contains(err.Error(), "mango") || !errors.Is(err, readErr) {
 		t.Fatalf("ReadRigDirectives = %q, %v; want nil map and error naming mango carrying readErr", got, err)
+	}
+}
+
+// seedRigLayer writes files into mango's town directive layer before a deploy.
+func seedRigLayer(t *testing.T, townRoot string, files map[string]string) string {
+	t.Helper()
+	dir := filepath.Join(townRoot, "mango", ".gastown", "directives")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+func TestDeployRigDirectivesWritesTheRepoMainFiles(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	rigRepoDir(t, townRoot, "mango")
+	dir := seedRigLayer(t, townRoot, map[string]string{"_common.md": "old\n"})
+	repo := &directiveRepo{files: map[string]string{".gastown/directives/polecat.md": "cloud rules\n", ".gastown/directives/_common.md": "shared rules\n"}}
+	got, err := DeployRigDirectives(repo.open, townRoot, "mango")
+	if want := []string{filepath.Join(dir, "_common.md"), filepath.Join(dir, "polecat.md")}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("DeployRigDirectives = %q, %v; want %q", got, err, want)
+	}
+	for name, data := range map[string]string{"_common.md": "shared rules\n", "polecat.md": "cloud rules\n"} {
+		if b, err := os.ReadFile(filepath.Join(dir, name)); err != nil || string(b) != data {
+			t.Errorf("%s = %q, %v; want the repo's bytes %q", name, b, err, data)
+		}
+	}
+}
+func TestDeployRigDirectivesKeepsWhatTheRepoDoesNotHold(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	rigRepoDir(t, townRoot, "mango")
+	dir := seedRigLayer(t, townRoot, map[string]string{"hand.md": "hand placed\n"})
+	repo := &directiveRepo{files: map[string]string{".gastown/directives/polecat.md": "cloud rules\n"}}
+	if _, err := DeployRigDirectives(repo.open, townRoot, "mango"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := DeployRigDirectives(repo.open, townRoot, "mango"); err != nil || len(got) != 0 {
+		t.Errorf("second run = %q, %v; want no paths", got, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "hand.md")); err != nil || string(b) != "hand placed\n" {
+		t.Errorf("hand.md = %q, %v; want it left with its bytes", b, err)
+	}
+}
+func TestDeployRigDirectivesRefusals(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{".gastown/directives/polecat.md": "cloud rules\n", ".gastown/directives/_common.md": "shared rules\n"}
+	readErr := errors.New("fatal: bad object refs/remotes/origin/main")
+	for _, tc := range []struct {
+		name, want string
+		repo       *directiveRepo
+		block      func(dir string) error
+	}{
+		{"read fails", "mango", &directiveRepo{files: files, errs: map[string]error{".gastown/directives/polecat.md": readErr}}, nil},
+		{"layer is a file", "mango/.gastown/directives", &directiveRepo{files: files}, func(dir string) error {
+			return errors.Join(os.MkdirAll(filepath.Dir(dir), 0o755), os.WriteFile(dir, nil, 0o644))
+		}},
+		{"file is a directory", "directives/polecat.md", &directiveRepo{files: files}, func(dir string) error { return os.MkdirAll(filepath.Join(dir, "polecat.md", "inside"), 0o755) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			rigRepoDir(t, townRoot, "mango")
+			dir := filepath.Join(townRoot, "mango", ".gastown", "directives")
+			if tc.block != nil && tc.block(dir) != nil {
+				t.Fatal("could not set up the blocked layer")
+			}
+			got, err := DeployRigDirectives(tc.repo.open, townRoot, "mango")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("DeployRigDirectives = %q, %v; want an error naming %s", got, err, tc.want)
+			}
+			if _, serr := os.Stat(dir); tc.block == nil && !os.IsNotExist(serr) {
+				t.Errorf("a failed read left %s behind", dir)
+			}
+		})
 	}
 }
