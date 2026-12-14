@@ -571,7 +571,9 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 	auditShare := budget / attentionAuditShareDivisor
 	auditCtx, auditCancel := context.WithTimeout(ctx, auditShare)
 	auditStarted := d.clk().Now()
+	d.attention.step.Store("risk audit")
 	wrote, err := src.auditResolvedRiskFails(auditCtx)
+	d.attention.step.Store("")
 	auditTook := d.clk().Since(auditStarted)
 	auditOut := auditCtx.Err()
 	auditCancel()
@@ -619,8 +621,9 @@ func (d *Daemon) writeAttentionWith(budget time.Duration, sources func(now time.
 // tick re-derives the same transitions rather than losing them.
 func (d *Daemon) attentionTick(ctx context.Context, src *attentionSources, prev attention.State, acks attention.Acks, now time.Time) attention.State {
 	src.prev = prev
-	collectors, slowest := timeAttentionCollectors(src.collectors(), d.clk())
+	collectors, slowest := timeAttentionCollectors(d.stepCollectors(src.collectors()), d.clk())
 	observed := collectAttention(ctx, prev, collectors, d.logger.Printf)
+	d.attention.step.Store("after the collectors")
 	// A tick whose context is done by the time its collectors return names the
 	// runs that did start, so a slow tick says which collectors spent the
 	// budget and not only what was skipped (gt-y5g5rt). A tick inside its
@@ -732,6 +735,19 @@ func attentionWord(s attention.EventState) string {
 		return "cleared"
 	}
 	return "raised"
+}
+
+// stepCollectors sets the step to each collector's kind while it runs (gt-ri1avy).
+func (d *Daemon) stepCollectors(collectors []attentionCollector) []attentionCollector {
+	for i := range collectors {
+		collect, kind := collectors[i].collect, string(collectors[i].kind)
+		collectors[i].collect = func(ctx context.Context) ([]attention.Item, error) {
+			d.attention.step.Store(kind)
+			defer d.attention.step.Store("")
+			return collect(ctx)
+		}
+	}
+	return collectors
 }
 
 // collectAttention runs every collector and returns the items holding now. A

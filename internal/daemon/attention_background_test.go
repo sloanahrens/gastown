@@ -2,12 +2,15 @@ package daemon
 
 import (
 	"context"
+	"log"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // attentionDrained reports, through a channel, that the attention group has finished.
@@ -234,4 +237,75 @@ func TestAttentionStepStartRacingShutdownWait(t *testing.T) {
 	d.waitForAttention()
 	within(t, signalWait, "the starter", starts)
 	within(t, signalWait, "the attention group", attentionDrained(d))
+}
+
+// A shutdown that gives up on a tick names the step the tick was in, and the
+// present line alone when none is recorded (gt-ri1avy).
+func TestShutdownGiveUpNamesTheStepOfTheTick(t *testing.T) {
+	t.Parallel()
+	// hold is a tick's read: it reaches its step, then holds until release.
+	hold := func(ready func(), release <-chan struct{}) {
+		ready()
+		blockUntil(t, "the release", release)
+	}
+	tests := []struct {
+		name, suffix string
+		earlier      bool // run a tick to its end first, leaving its step behind
+		tick         func(f *attentionFixture, ready func(), release <-chan struct{})
+	}{
+		{
+			name: "a collector names its kind", suffix: " (in " + string(attention.KindEscalation) + ")",
+			tick: func(f *attentionFixture, ready func(), release <-chan struct{}) {
+				f.src.escalations = func(context.Context) ([]*beads.Issue, error) { hold(ready, release); return nil, nil }
+				f.d.writeAttentionWith(time.Hour, func(time.Time) *attentionSources { return f.src })
+			},
+		},
+		{
+			name: "the risk audit names itself", suffix: " (in risk audit)",
+			tick: func(f *attentionFixture, ready func(), release <-chan struct{}) {
+				f.src.findingIssue = func(context.Context, string) (*beads.Issue, error) { return nil, nil }
+				f.src.riskAppend = func(context.Context, string, string, string) error { return nil }
+				f.src.riskLandings = func(string, time.Time) ([]land.LandingRecord, error) { hold(ready, release); return nil, nil }
+				f.d.writeAttentionWith(time.Hour, func(time.Time) *attentionSources { return f.src })
+			},
+		},
+		{
+			name: "a tick past its collectors names them", suffix: " (in after the collectors)",
+			tick: func(f *attentionFixture, ready func(), release <-chan struct{}) {
+				f.d.attentionTick(context.Background(), f.src, attention.State{}, attention.Acks{}, attentionTimingEpoch)
+				hold(ready, release)
+			},
+		},
+		{
+			name:    "a new tick names no step the last one left",
+			earlier: true,
+			tick:    func(f *attentionFixture, ready func(), release <-chan struct{}) { hold(ready, release) },
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, attentionTimingEpoch)
+			logs := &lockedBuffer{}
+			f.d.logger = log.New(logs, "", 0)
+			f.d.attention.wait = 30 * time.Millisecond
+			release, started := make(chan struct{}), make(chan struct{})
+			t.Cleanup(func() { close(release); within(t, signalWait, "the abandoned tick", attentionDrained(f.d)) })
+			if tt.earlier {
+				f.d.attention.tick = func() {
+					f.d.attentionTick(context.Background(), f.src, attention.State{}, attention.Acks{}, attentionTimingEpoch)
+				}
+				f.d.startAttention()
+				within(t, signalWait, "the earlier tick", attentionDrained(f.d))
+			}
+			f.d.attention.tick = func() { tt.tick(f, func() { close(started) }, release) }
+			f.d.startAttention()
+			reached(t, "the tick", started)
+			f.d.waitForAttention()
+			want := "attention: tick still running 30ms after the cancel; shutting down without it" + tt.suffix + "\n"
+			if !strings.Contains(logs.String(), want) {
+				t.Errorf("give-up line missing %q:\n%s", want, logs)
+			}
+		})
+	}
 }
