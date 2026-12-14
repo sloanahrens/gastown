@@ -29,13 +29,20 @@ func driftExceptionsYAML(entries ...string) string {
 
 // TestClusterDriftExceptionsLoad holds the reader to the entries it accepts and
 // to the shipped file: the embedded deploy/k8s/drift-exceptions.yaml parses with
-// no error, so the file the binary carries is one the reader can read.
+// no error and names no mac-watch object, so the file the binary carries is one
+// the reader can read.
 func TestClusterDriftExceptionsLoad(t *testing.T) {
 	t.Parallel()
 	t.Run("the shipped file", func(t *testing.T) {
 		t.Parallel()
-		if _, err := loadDriftExceptions(k8s.DriftExceptionsYAML, driftExceptionsNow()); err != nil {
+		exceptions, err := loadDriftExceptions(k8s.DriftExceptionsYAML, driftExceptionsNow())
+		if err != nil {
 			t.Fatalf("loadDriftExceptions(DriftExceptionsYAML): %v", err)
+		}
+		for _, exception := range exceptions {
+			if strings.Contains(exception.Object, "mac-watch") {
+				t.Errorf("the shipped file names %s, want no mac-watch object", exception.Object)
+			}
 		}
 	})
 
