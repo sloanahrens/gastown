@@ -37,7 +37,8 @@ import (
 
 const (
 	// labSeedCommits is the history the run squashes: 400 commits over
-	// labHistoryDays, one row per commit appended to the table.
+	// labHistoryDays, one row per commit appended to the table but the newest,
+	// which is empty.
 	labSeedCommits = 400
 	// labHistoryDays is how far back the seeded history starts. The cut is
 	// labKeepDays before the test's start, so part of the history is squashed
@@ -489,8 +490,9 @@ func labPortRefused(dial labDialer, port int) error {
 
 // seedLabHistory writes labSeedCommits commits into the database, dated
 // labSeedStep apart over labHistoryDays, and returns how many of them are at or
-// before the cut labKeepDays back from now. Each commit appends one row, so the
-// table's rows and its history move together.
+// before the cut labKeepDays back from now. Every commit but the newest appends
+// one row, so the table's rows and its history move together; the newest is an
+// empty commit, so the run's pick meets one that is empty in history.
 func seedLabHistory(t *testing.T, conn *sql.Conn, now time.Time) int {
 	t.Helper()
 	ctx := context.Background()
@@ -503,12 +505,19 @@ func seedLabHistory(t *testing.T, conn *sql.Conn, now time.Time) int {
 	for i := 0; i < labSeedCommits; i++ {
 		date := start.Add(time.Duration(i) * labSeedStep)
 		id := fmt.Sprintf("seed-%03d", i)
-		if _, err := conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO issues VALUES ('%s', 'seed')", id)); err != nil {
-			t.Fatalf("inserting %s: %v", id, err)
+		empty := i == labSeedCommits-1
+		if !empty {
+			if _, err := conn.ExecContext(ctx, fmt.Sprintf("INSERT INTO issues VALUES ('%s', 'seed')", id)); err != nil {
+				t.Fatalf("inserting %s: %v", id, err)
+			}
+		}
+		flags := "'-Am'"
+		if empty {
+			flags = "'--allow-empty', '-m'"
 		}
 		if _, err := conn.ExecContext(ctx, fmt.Sprintf(
-			"CALL DOLT_COMMIT('-Am', %s, '--author', 'Lab <lab@example.com>', '--date', %s)",
-			quoteLiteral(fmt.Sprintf("seed %03d", i)), quoteLiteral(date.Format("2006-01-02T15:04:05")))); err != nil {
+			"CALL DOLT_COMMIT(%s, %s, '--author', 'Lab <lab@example.com>', '--date', %s)",
+			flags, quoteLiteral(fmt.Sprintf("seed %03d", i)), quoteLiteral(date.Format("2006-01-02T15:04:05")))); err != nil {
 			t.Fatalf("committing %s: %v", id, err)
 		}
 		if !date.After(cut) {

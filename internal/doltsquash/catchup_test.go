@@ -239,6 +239,15 @@ func TestCatchupCountsQuietWaitsPerStretch(t *testing.T) {
 	}
 }
 
+func TestPickStatementAllowsAnEmptyCommit(t *testing.T) {
+	t.Parallel()
+	commit := hash(0x61)
+	want := "CALL DOLT_CHERRY_PICK('--allow-empty', '" + commit + "')"
+	if got := pickStatement(commit); got != want {
+		t.Errorf("pickStatement(%s) = %q, want %q", commit, got, want)
+	}
+}
+
 func TestCatchupTreatsNothingToCommitAsBenign(t *testing.T) {
 	t.Parallel()
 	from, tip := hash(0x41), hash(0x51)

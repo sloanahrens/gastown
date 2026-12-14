@@ -193,9 +193,10 @@ func tailStatement(from, tip string) string {
 		quoteLiteral(from+".."+tip))
 }
 
-// pickStatement renders the pick of one commit.
+// pickStatement renders the pick of one commit. --allow-empty picks a commit
+// that was already empty in history instead of stopping the run on it.
 func pickStatement(commit string) string {
-	return "CALL DOLT_CHERRY_PICK(" + quoteLiteral(commit) + ")"
+	return "CALL DOLT_CHERRY_PICK('--allow-empty', " + quoteLiteral(commit) + ")"
 }
 
 // pickContinueStatement continues a pick once its constraint violations clear.
