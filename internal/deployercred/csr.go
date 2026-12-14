@@ -32,8 +32,12 @@ const (
 	// IdentityOps is the routine reader: exec, log and container reads in the
 	// daemon and forgejo namespaces, bound by its own Role. Not a writer (gt-rousx7).
 	IdentityOps Identity = "gt-deployer-ops"
+	// IdentityBirdRead is the bird agents' read identity. It carries gt-birds,
+	// not gt-deployers, which the ClusterRole gt-deployer-reader-extra binds
+	// (gt-pm52di).
+	IdentityBirdRead Identity = "gt-bird-read"
 
-	// organization is the subject organization every certificate carries.
+	// organization is the subject organization the deployer identities carry.
 	organization = "gt-deployers"
 
 	// signerName is what the request asks the control plane's client-
@@ -66,17 +70,17 @@ type csrSpec struct {
 }
 
 // MaxLifetime is the longest lifetime a certificate for id may be issued for:
-// 30 days for apply and ops, one day for policy (gt-660bl8, gt-rousx7). An
-// unknown identity is an error, never a zero lifetime a caller could print as
-// unlimited.
+// 30 days for apply, ops and bird-read, one day for policy (gt-660bl8,
+// gt-rousx7, gt-pm52di). An unknown identity is an error, never a zero
+// lifetime a caller could print as unlimited.
 func MaxLifetime(id Identity) (time.Duration, error) {
 	switch id {
-	case IdentityApply, IdentityOps:
+	case IdentityApply, IdentityOps, IdentityBirdRead:
 		return 30 * 24 * time.Hour, nil
 	case IdentityPolicy:
 		return 24 * time.Hour, nil
 	}
-	return 0, fmt.Errorf("the deployer identity is %q, not %q, %q or %q", id, IdentityApply, IdentityPolicy, IdentityOps)
+	return 0, fmt.Errorf("the deployer identity is %q, not %q, %q, %q or %q", id, IdentityApply, IdentityPolicy, IdentityOps, IdentityBirdRead)
 }
 
 // NewRequest generates a P-256 client key (PKCS8 PEM) and the
@@ -116,10 +120,14 @@ func newRequest(id Identity, lifetime time.Duration, rand io.Reader, marshalKey 
 	}
 	keyPEM = pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
 
-	// The subject carries the identity as the common name and gt-deployers as
-	// the organization; the role bindings name exactly those.
+	// The subject carries the identity as the common name and the identity's
+	// organization; the role bindings name exactly those.
+	org := organization
+	if id == IdentityBirdRead {
+		org = "gt-birds"
+	}
 	csrDER, err := createCSR(rand, &x509.CertificateRequest{
-		Subject: pkix.Name{CommonName: string(id), Organization: []string{organization}},
+		Subject: pkix.Name{CommonName: string(id), Organization: []string{org}},
 	}, key)
 	if err != nil {
 		return nil, nil, fmt.Errorf("create the %s signing request: %w", id, err)

@@ -641,6 +641,19 @@ func TestTownDeployerKubeconfigWrites(t *testing.T) {
 		}
 	})
 
+	t.Run("writes the bird-read kubeconfig under its own context", func(t *testing.T) {
+		t.Parallel()
+		fsys := newFakeDeployerFS(1000)
+		env := newKubeconfigEnv(fsys, newKubeconfigFiles(t))
+		env.name = "gt-bird-read"
+		if err := runTownDeployerKubeconfigIn(env); err != nil {
+			t.Fatalf("runTownDeployerKubeconfigIn = %v", err)
+		}
+		if kube := fsys.entries[filepath.Join(deployerTestDir, "gt-bird-read.kubeconfig")].data; !bytes.Contains(kube, []byte("current-context: gt-bird-read")) {
+			t.Errorf("the bird-read kubeconfig's current context is not gt-bird-read: %s", kube)
+		}
+	})
+
 	t.Run("refuses the admin context name and writes nothing", func(t *testing.T) {
 		t.Parallel()
 		fsys := newFakeDeployerFS(1000)
@@ -782,6 +795,23 @@ func TestTownDeployerKubeconfigFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 				t.Fatalf("runTownDeployerKubeconfig = %v, want a refusal naming %q", err, want)
 			}
 		})
+	}
+}
+
+// TestTownDeployerHelpNamesEveryIdentity holds both --name help strings to all
+// four identities, and the csr help to the instruction-only split.
+func TestTownDeployerHelpNamesEveryIdentity(t *testing.T) {
+	t.Parallel()
+	for _, cmd := range []*cobra.Command{townDeployerCSRCmd, townDeployerKubeconfigCmd} {
+		usage := cmd.Flags().Lookup("name").Usage
+		for _, id := range []string{"gt-deployer-apply", "gt-deployer-ops", "gt-deployer-policy", "gt-bird-read"} {
+			if !strings.Contains(usage, id) {
+				t.Errorf("gt town deployer %s --name help %q does not name %s", cmd.Name(), usage, id)
+			}
+		}
+	}
+	if !strings.Contains(townDeployerCSRCmd.Long, "instruction-only") {
+		t.Error("the csr help does not say the split between identities is instruction-only")
 	}
 }
 
