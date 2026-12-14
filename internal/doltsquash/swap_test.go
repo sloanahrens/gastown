@@ -251,6 +251,21 @@ func TestSwapRenamesBackWhenAConflictMeetsNoCommitOnTheNewMain(t *testing.T) {
 // of its own landed: the new main's log holds the replay's commits and nothing
 // else, so they are not a reason to keep the branches, and renaming back is
 // still the recovery.
+func TestSwapClearsAPickThatLeftOnlyConstraintViolations(t *testing.T) {
+	t.Parallel()
+	verified, swapped, oldTip, c1 := hash(verifiedCommit), hash(swappedCommit), hash(oldTipCommit), hash(tailFirst)
+	f := swapFake(swapped, oldTip)
+	f.Respond(tailStatement(verified, oldTip), tailRows(c1))
+	f.Respond(pickStatement(c1), constraintOnlyRow("2"))
+	respondClearForeignKeys(f)
+	f.Respond(pickContinueStatement, pickedAs(hash(firstPick)))
+
+	got, err := Swap(context.Background(), f, verified, &testSleeper{clk: newTestClock()})
+	if want := (SwapResult{SwappedTip: swapped, OldTip: oldTip, Tail: 1, Replayed: 1, Cleared: 5, Reason: "swapped and replayed 1 commits"}); err != nil || got != want {
+		t.Errorf("Swap returned %+v, %v, want %+v", got, err, want)
+	}
+}
+
 func TestSwapDoesNotReadItsOwnPicksAsLandedCommits(t *testing.T) {
 	t.Parallel()
 	verified, swapped, oldTip := hash(verifiedCommit), hash(swappedCommit), hash(oldTipCommit)
