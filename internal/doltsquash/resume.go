@@ -14,7 +14,14 @@ type mark struct {
 	Cut     time.Time
 }
 
-const sqlCompactWorkLog = "SELECT message FROM dolt_log('compact-work') ORDER BY commit_order ASC LIMIT 2"
+// resume is where a stopped run's picks got to: From is the main commit the
+// next pick continues after; Cut is the cut the run recorded.
+type resume struct {
+	From string
+	Cut  time.Time
+}
+
+const sqlSquashCommitLog, sqlCompactWorkHead, sqlCompactRangeCount = "SELECT message FROM dolt_log('compact-base..compact-work') ORDER BY commit_order ASC LIMIT 1", "SELECT author_date, message, commit_order FROM dolt_log('compact-work') ORDER BY commit_order DESC LIMIT 1", "SELECT COUNT(*) FROM dolt_log('compact-base..compact-work')"
 
 // squashMark cleans a stopped run's compact-work and reads its squash
 // commit's mark, reporting false with no error when no parseable mark names a
@@ -39,14 +46,14 @@ func squashMark(ctx context.Context, s *designStep) (mark, bool, error) {
 	if _, err := s.exec(ctx, "CALL DOLT_RESET('--hard')"); err != nil {
 		return mark{}, false, err
 	}
-	messages, err := s.column(ctx, sqlCompactWorkLog)
+	messages, err := s.column(ctx, sqlSquashCommitLog)
 	if err != nil {
 		return mark{}, false, err
 	}
-	if len(messages) < 2 {
+	if len(messages) != 1 {
 		return mark{}, false, nil
 	}
-	m, ok := parseSquashMessage(messages[1])
+	m, ok := parseSquashMessage(messages[0])
 	if !ok {
 		return mark{}, false, nil
 	}
@@ -58,6 +65,42 @@ func squashMark(ctx context.Context, s *designStep) (mark, bool, error) {
 		return mark{}, false, nil
 	}
 	return m, true, nil
+}
+
+// resumePoint reads where a stopped run's picks got to: only the squash commit
+// resumes from Through, otherwise from the head pick's main commit.
+func resumePoint(ctx context.Context, s *designStep) (resume, bool, error) {
+	m, ok, err := squashMark(ctx, s)
+	if err != nil || !ok {
+		return resume{}, false, err
+	}
+	rows, err := s.exec(ctx, sqlCompactWorkHead)
+	if err != nil {
+		return resume{}, false, err
+	}
+	if len(rows.Data) != 1 || len(rows.Data[0]) != 3 {
+		return resume{}, false, fmt.Errorf("doltsquash: statement %d (%s): want one author_date, message, commit_order row", s.n, shortStatement(sqlCompactWorkHead))
+	}
+	count, err := s.number(ctx, sqlCompactRangeCount)
+	if err != nil {
+		return resume{}, false, err
+	}
+	if count == 1 {
+		return resume{From: m.Through, Cut: m.Cut}, true, nil
+	}
+	authorDate, message := rows.Data[0][0], rows.Data[0][1]
+	statement := fmt.Sprintf("SELECT commit_hash FROM dolt_log(%s) WHERE author_date = %s AND message = %s", quoteLiteral(m.Through+"..main"), quoteLiteral(authorDate), quoteLiteral(message))
+	matches, err := s.column(ctx, statement)
+	if err != nil {
+		return resume{}, false, err
+	}
+	if len(matches) != 1 {
+		return resume{}, false, nil
+	}
+	if err := checkCommitHash("the picked commit on main", matches[0]); err != nil {
+		return resume{}, false, err
+	}
+	return resume{From: matches[0], Cut: m.Cut}, true, nil
 }
 
 // parseSquashMessage reads the message SquashAtCut writes, whose cut stamp is UTC.
