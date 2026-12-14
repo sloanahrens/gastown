@@ -888,6 +888,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// raises nothing because the uploader is not installed, and only a
 		// test fake's host lacks the read (gt-vsn1yl).
 		{kind: attention.KindHostBackupUpload, collect: s.collectHostBackupUpload},
+		// The deployer certificate expiry, from the probe file's field; a nil
+		// field is not healthy here, since gt-mac-watch publishes it (gt-gmplde).
+		{kind: attention.KindHostDeployerCert, collect: s.collectHostDeployerCerts},
 		// The drift compare's answer, off until the overseer turns the patrol
 		// on after the read grant is applied (gt-b6j1k5).
 		{kind: attention.KindClusterDrift, collect: s.collectClusterDrift},
