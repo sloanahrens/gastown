@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -97,21 +98,56 @@ func TestPolecatImageInstallsDoltPinned(t *testing.T) {
 }
 
 // serverDoltSteps are the town server's Dolt steps, in the order the Dockerfile runs them.
+// The digest check is not listed: checkServerDoltLayer reads it from its own && step.
 var serverDoltSteps = []string{
 	`arm64) SHA="$SERVER_DOLT_SHA256_ARM64"`,
 	`amd64) SHA="$SERVER_DOLT_SHA256_AMD64"`,
 	`https://github.com/dolthub/dolt/releases/download/v${SERVER_DOLT_VERSION}/dolt-linux-${ARCH}.tar.gz`,
-	`echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c -`,
 	`install -m 0755 "$vdir/dolt-linux-${ARCH}/bin/dolt" /usr/local/lib/dolt-server/dolt`,
 	`= "dolt version ${SERVER_DOLT_VERSION}"`,
 	`rm -rf "$vdir" /tmp/dolt-server.tgz`,
 }
+
+// serverDoltCheck is the digest check as its own && step of the server Dolt RUN.
+const serverDoltCheck = `echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c -`
 
 // checkServerDoltLayer reports why the Dockerfile does not pin the town's server
 // Dolt version or install it at /usr/local/lib/dolt-server/dolt after a sha256 check.
 func checkServerDoltLayer(ins []string) error {
 	if !slices.Contains(ins, "ARG SERVER_DOLT_VERSION="+templates.TownDoltServerVersion) {
 		return fmt.Errorf("the Dockerfile does not pin ARG SERVER_DOLT_VERSION to %s", templates.TownDoltServerVersion)
+	}
+	run := ""
+	for _, in := range ins {
+		if strings.HasPrefix(in, "RUN ") && strings.Contains(in, "/tmp/dolt-server.tgz") {
+			run = in
+			break
+		}
+	}
+	if run == "" {
+		return errors.New("the Dockerfile has no RUN that downloads the server Dolt to /tmp/dolt-server.tgz")
+	}
+	steps := strings.Split(run, "&&")
+	for i := range steps {
+		steps[i] = strings.TrimSpace(steps[i])
+	}
+	checked := slices.Index(steps, serverDoltCheck)
+	if checked < 0 {
+		return fmt.Errorf("the server Dolt RUN lacks %q as its own && step, so nothing checks the tarball's digest", serverDoltCheck)
+	}
+	placed := slices.IndexFunc(steps, func(s string) bool {
+		return strings.HasPrefix(s, "install -m 0755 ") && strings.HasSuffix(s, " /usr/local/lib/dolt-server/dolt")
+	})
+	if placed < 0 {
+		return errors.New("the server Dolt RUN never installs the binary at /usr/local/lib/dolt-server/dolt")
+	}
+	if checked > placed {
+		return errors.New("the server Dolt RUN installs the binary before its digest check, so an unverified download reaches the install")
+	}
+	for _, s := range steps[checked : placed+1] {
+		if strings.Contains(s, "||") || strings.Contains(s, ";") {
+			return fmt.Errorf("the server Dolt RUN joins the digest check to the install with a || or ; step %q, so a failed check does not fail the build", s)
+		}
 	}
 	text, at := strings.Join(ins, "\n"), 0
 	for _, s := range serverDoltSteps {
@@ -124,32 +160,51 @@ func checkServerDoltLayer(ins []string) error {
 	return nil
 }
 
-// TestPolecatImageServerDoltLayer breaks one thing the server Dolt layer must keep
-// per row, and the check must refuse it (gt-vlmhim). A fragment that matches no
-// instruction leaves the file shipped, so that row fails too.
+// TestPolecatImageServerDoltLayer gives each row edits that break one thing the
+// server Dolt layer must keep, and checkServerDoltLayer must refuse it (gt-vlmhim).
+// An edit that matches no instruction fails its row, so a stale fragment cannot pass as a refusal.
 func TestPolecatImageServerDoltLayer(t *testing.T) {
 	t.Parallel()
 	shipped := dockerfileInstructions(t)
-	tests := []struct{ name, old, new string }{
-		{"shipped file", "", ""},
-		{"version ARG differs", "ARG SERVER_DOLT_VERSION=" + templates.TownDoltServerVersion, "ARG SERVER_DOLT_VERSION=2.7.1"},
-		{"sha256sum check removed", `echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c -`, ""},
-		{"install onto PATH", `dolt-linux-${ARCH}/bin/dolt" /usr/local/lib/dolt-server/dolt`, `dolt-linux-${ARCH}/bin/dolt" /usr/local/bin/dolt`},
-		{"version test names another version", `= "dolt version ${SERVER_DOLT_VERSION}"`, `= "dolt version 2.7.1"`},
-		{"arm64 checked against the amd64 digest", `arm64) SHA="$SERVER_DOLT_SHA256_ARM64"`, `arm64) SHA="$SERVER_DOLT_SHA256_AMD64"`},
+	tests := []struct {
+		name    string
+		edits   [][2]string
+		refused bool
+	}{
+		{"shipped file", nil, false},
+		{"version ARG differs", [][2]string{{"ARG SERVER_DOLT_VERSION=" + templates.TownDoltServerVersion, "ARG SERVER_DOLT_VERSION=2.7.1"}}, true},
+		{"sha256sum check removed", [][2]string{{`echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - && `, ""}}, true},
+		{"check followed by || true", [][2]string{{`echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - && `, `echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - || true && `}}, true},
+		{"check's && written as ;", [][2]string{{`sha256sum -c - && vdir=$(mktemp -d)`, `sha256sum -c - ; vdir=$(mktemp -d)`}}, true},
+		{"check moved after the install", [][2]string{
+			{`echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - && `, ""},
+			{`&& rm -rf "$vdir" /tmp/dolt-server.tgz`, `&& echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - && rm -rf "$vdir" /tmp/dolt-server.tgz`},
+		}, true},
+		{"install onto PATH", [][2]string{{`dolt-linux-${ARCH}/bin/dolt" /usr/local/lib/dolt-server/dolt`, `dolt-linux-${ARCH}/bin/dolt" /usr/local/bin/dolt`}}, true},
+		{"version test names another version", [][2]string{{`= "dolt version ${SERVER_DOLT_VERSION}"`, `= "dolt version 2.7.1"`}}, true},
+		{"arm64 checked against the amd64 digest", [][2]string{{`arm64) SHA="$SERVER_DOLT_SHA256_ARM64"`, `arm64) SHA="$SERVER_DOLT_SHA256_AMD64"`}}, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			ins := slices.Clone(shipped)
-			for i := range ins {
-				if tc.old != "" && strings.Contains(ins[i], tc.old) {
-					ins[i] = strings.Replace(ins[i], tc.old, tc.new, 1)
-				}
-			}
-			if err := checkServerDoltLayer(ins); (err != nil) != (tc.old != "") {
-				t.Fatalf("checkServerDoltLayer on %s = %v, want a refusal: %t", tc.name, err, tc.old != "")
+			ins := applyEdits(t, shipped, tc.edits)
+			if err := checkServerDoltLayer(ins); (err != nil) != tc.refused {
+				t.Fatalf("checkServerDoltLayer on %s = %v, want a refusal: %t", tc.name, err, tc.refused)
 			}
 		})
 	}
+}
+
+// applyEdits replaces each edit's old text, once, in the first instruction that holds it.
+func applyEdits(t *testing.T, ins []string, edits [][2]string) []string {
+	t.Helper()
+	out := slices.Clone(ins)
+	for _, e := range edits {
+		i := slices.IndexFunc(out, func(in string) bool { return strings.Contains(in, e[0]) })
+		if i < 0 {
+			t.Fatalf("no instruction holds %q, so the edit changes nothing", e[0])
+		}
+		out[i] = strings.Replace(out[i], e[0], e[1], 1)
+	}
+	return out
 }
