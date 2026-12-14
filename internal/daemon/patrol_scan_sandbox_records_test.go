@@ -3069,20 +3069,25 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 		})
 	}
 	// An ESCALATED turn end stores its bead in last_work_bead, not work_bead,
-	// so the escalation keep asks about it, and a bead that reads with a
-	// terminal status is not kept (gt-87c7k2).
+	// so the escalation keep asks about it, and a bead the seat no longer holds
+	// (terminal, open, or another assignee's) is not kept (gt-87c7k2, gt-a73e6v).
 	closed := []patrolscan.Escalation{{ID: "hq-wisp-v3l9t", EscalatedBy: endRig + "/polecats/" + endPolecat, Title: endBead + ": decide"}}
 	lastBead := seatfacts.Facts{TurnState: "stuck", ExitType: "ESCALATED", TurnEndedAt: retireFactsNow, LastWorkBead: endBead}
+	seatAddress := endRig + "/polecats/" + endPolecat
 	lastWorkBeadRows := []struct {
-		name        string
-		beadStatus  string // the last work bead's status; "" seeds no bead
-		beadReadErr error  // recoveryBeads fails its read of the bead
-		wantKeep    string
-		wantCalls   int
+		name         string
+		beadStatus   string // the last work bead's status; "" seeds no bead
+		beadAssignee string // the bead's assignee; the seat's own address keeps it
+		beadReadErr  error  // recoveryBeads fails its read of the bead
+		wantKeep     string
+		wantCalls    int
 	}{
-		{"a closed escalation with its bead only in last_work_bead keeps the sandbox", "open", nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes", 0},
-		{"a closed escalation whose last work bead reads closed is copied and deleted", "closed", nil, "", 1},
-		{"a closed escalation whose last work bead cannot be read keeps the sandbox", "", errors.New("bead store down"), "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
+		{"a closed escalation with its bead only in last_work_bead keeps the sandbox", "hooked", seatAddress, nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed; its sandbox is kept until the seat resumes", 0},
+		{"a closed escalation whose last work bead reads closed is copied and deleted", "closed", "", nil, "", 1},
+		{"a closed escalation whose last work bead cannot be read keeps the sandbox", "", "", errors.New("bead store down"), "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
+		{"a closed escalation whose last work bead is missing keeps the sandbox", "", "", nil, "its seat stopped on an escalation (hq-wisp-v3l9t) that is closed", 0},
+		{"a closed escalation whose bead is re-claimed by another assignee is copied and deleted", "in_progress", "town/crew/crow", nil, "", 1},
+		{"a closed escalation whose bead is released (open, no assignee) is copied and deleted", "open", "", nil, "", 1},
 	}
 	for _, tt := range lastWorkBeadRows {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3092,7 +3097,7 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 			f.host.seatFacts = func(string, intent.Seat) (seatfacts.Facts, error) { return lastBead, nil }
 			f.host.readEscalations = func(string) ([]patrolscan.Escalation, error) { return closed, nil }
 			if tt.beadStatus != "" {
-				f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: tt.beadStatus})
+				f.agentDB.Seed(beads.Issue{ID: endBead, Title: "work", Status: tt.beadStatus, Assignee: tt.beadAssignee})
 			}
 			if tt.beadReadErr != nil {
 				f.host.openRecoveryBeads = func([]string) beads.Client {

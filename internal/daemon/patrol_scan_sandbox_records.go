@@ -550,7 +550,8 @@ func (h *patrolScanHost) endHeldSandbox(caller, name string, rec session.Sandbox
 // a hook no landing rejected (gt-dd66pj). caller labels the delete it logs,
 // since both the record pass and the landing's end call it.
 // A seat that stopped on an escalation keeps its sandbox for the resume (gt-kf9bfo),
-// unless the bead it ended on reads with a terminal status (gt-87c7k2).
+// unless the bead it ended on is closed, open, or assigned to another seat
+// (gt-87c7k2, gt-a73e6v).
 func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.SandboxRecord, copyOutbox bool, rejectedBead string) string {
 	ended, err := h.sandboxEndedMarkerSet(rec.Gateway, name)
 	if err != nil {
@@ -591,7 +592,8 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 		}
 		// A stopped-on-escalation seat keeps its sandbox for the resume (gt-kf9bfo).
 		// An ESCALATED turn end stores its bead in last_work_bead, not
-		// work_bead, and a bead that reads closed is not kept (gt-87c7k2).
+		// work_bead, and a bead the seat no longer holds is not kept: closed,
+		// open, or assigned to another seat (gt-87c7k2, gt-a73e6v).
 		if fields != nil && rejectedBead == "" {
 			asked := fields.HookBead
 			if asked == "" {
@@ -601,7 +603,7 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			if keep == "" {
 				keep = sandboxEscalationKeep(verdict, asked)
 			}
-			if keep != "" && !h.escalationBeadTerminal(asked) {
+			if keep != "" && !h.escalationBeadReleased(asked, rec.Rig+"/polecats/"+rec.Polecat) {
 				return keep
 			}
 		}
@@ -658,15 +660,20 @@ func sandboxEscalationKeep(v patrolscan.SeatEscalation, hookBead string) string 
 	return ""
 }
 
-// escalationBeadTerminal reports whether the bead reads with a terminal status;
-// a missing bead, a nil issue and a failed read all answer false, so the sandbox
-// is kept (gt-87c7k2).
-func (h *patrolScanHost) escalationBeadTerminal(bead string) bool {
+// escalationBeadReleased reports whether the bead an escalated seat stopped on
+// no longer belongs to that seat: it reads with a terminal status, it is open,
+// or it names another assignee (gt-87c7k2, gt-a73e6v). A missing bead, a nil
+// issue and a failed read all answer false, so the sandbox is kept.
+func (h *patrolScanHost) escalationBeadReleased(bead, seat string) bool {
 	issue, err := h.recoveryBeads().Show(bead)
 	if err != nil || issue == nil {
 		return false
 	}
-	return beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal()
+	status := beads.IssueStatus(strings.TrimSpace(issue.Status))
+	if status.IsTerminal() || status == beads.StatusOpen {
+		return true
+	}
+	return strings.TrimSpace(issue.Assignee) != seat
 }
 
 // seatEscalationVerdict reads an ended seat's escalation verdict, or a keep naming
