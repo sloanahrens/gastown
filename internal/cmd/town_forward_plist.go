@@ -54,6 +54,10 @@ const forwardPlistTemplate = `<?xml version="1.0" encoding="UTF-8"?>
 	<dict>
 		<key>PATH</key>
 		<string>{{xmlText .PATH}}</string>
+{{- if .Kubeconfig}}
+		<key>KUBECONFIG</key>
+		<string>{{xmlText .Kubeconfig}}</string>
+{{- end}}
 	</dict>
 	<key>RunAtLoad</key>
 	<true/>
@@ -81,20 +85,23 @@ var townForwardCmd = &cobra.Command{
 
 // forwardPlistFlags are the flags of `gt town forward plist`.
 type forwardPlistFlags struct {
-	service   string
-	context   string
-	namespace string
-	bind      string
-	port      int
+	service       string
+	context       string
+	namespace     string
+	bind          string
+	port          int
+	kubeconfig    string
+	kubeconfigSet bool
 }
 
 // forwardPlistView is the data the property list template reads.
 type forwardPlistView struct {
-	Label  string
-	Args   []string
-	PATH   string
-	LogOut string
-	LogErr string
+	Label      string
+	Args       []string
+	PATH       string
+	Kubeconfig string
+	LogOut     string
+	LogErr     string
 }
 
 func init() {
@@ -122,10 +129,13 @@ the old forward and the restart resolves a new pod.
 The job runs the kubectl found on PATH, named in the plist by its absolute path:
 launchd does not search PATH for a job's program.
 
+With --kubeconfig, the job sets KUBECONFIG to that absolute path in its environment.
+
 The command only prints. The plist and the dashboard URL go to stdout and stderr;
 nothing is loaded into launchd and no cluster is contacted.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			f.kubeconfigSet = cmd.Flags().Changed("kubeconfig")
 			return printForwardPlist(cmd, home, lookPath, f, "dashboard")
 		},
 	}
@@ -139,12 +149,14 @@ nothing is loaded into launchd and no cluster is contacted.`,
 		"the address the forward listens on; only 127.0.0.1 is accepted")
 	c.Flags().IntVar(&f.port, "port", 0,
 		"the pod's port and the local port, 1 to 65535 (required)")
+	c.Flags().StringVar(&f.kubeconfig, "kubeconfig", "",
+		"an absolute path to the kubeconfig the job's kubectl reads (optional)")
 	return c
 }
 
 // newForwardBdGatewayCmd builds `bd-gateway`, which prints the launchd job that
 // forwards the bd gateway Service to 127.0.0.1:7440. The Service, port and bind are
-// fixed; --context and --namespace are the only inputs, as in `plist`.
+// fixed; --context, --namespace and --kubeconfig are the only inputs, as in `plist`.
 func newForwardBdGatewayCmd(home func() (string, error), lookPath func(string) (string, error)) *cobra.Command {
 	var f forwardPlistFlags
 	c := &cobra.Command{
@@ -161,6 +173,7 @@ nothing is loaded into launchd and no cluster is contacted.`,
 			f.service = k8sdaemon.BdGatewayName
 			f.port = k8sdaemon.BdGatewayPort
 			f.bind = forwardLoopbackBind
+			f.kubeconfigSet = cmd.Flags().Changed("kubeconfig")
 			return printForwardPlist(cmd, home, lookPath, f, "bd gateway")
 		},
 	}
@@ -168,6 +181,8 @@ nothing is loaded into launchd and no cluster is contacted.`,
 		"the kube context the forward runs against (required; a shell default is not trusted)")
 	c.Flags().StringVar(&f.namespace, "namespace", k8sdaemon.DefaultNamespace,
 		"the namespace the bd-gateway Service lives in, a DNS label")
+	c.Flags().StringVar(&f.kubeconfig, "kubeconfig", "",
+		"an absolute path to the kubeconfig the job's kubectl reads (optional)")
 	return c
 }
 
@@ -213,6 +228,12 @@ func (f forwardPlistFlags) validate() error {
 		return fmt.Errorf("--bind %q is refused: the forward listens on %s only, so the dashboard is not exposed beyond the Mac", f.bind, forwardLoopbackBind)
 	case f.port < 1 || f.port > 65535:
 		return fmt.Errorf("--port %d is outside 1 to 65535", f.port)
+	case f.kubeconfigSet && strings.TrimSpace(f.kubeconfig) == "":
+		return errors.New("--kubeconfig is empty: give an absolute path, or omit the flag")
+	case strings.HasPrefix(f.kubeconfig, "-"):
+		return fmt.Errorf("--kubeconfig %q starts with -, so it would read as a flag", f.kubeconfig)
+	case f.kubeconfig != "" && !filepath.IsAbs(f.kubeconfig):
+		return fmt.Errorf("--kubeconfig %q is not an absolute path", f.kubeconfig)
 	}
 	return nil
 }
@@ -236,9 +257,10 @@ func writeForwardPlist(w io.Writer, home, kubectl string, f forwardPlistFlags) e
 			f.bind,
 			fmt.Sprintf("%d", f.port),
 		},
-		PATH:   forwardPATH,
-		LogOut: logBase + ".log",
-		LogErr: logBase + ".err.log",
+		PATH:       forwardPATH,
+		Kubeconfig: f.kubeconfig,
+		LogOut:     logBase + ".log",
+		LogErr:     logBase + ".err.log",
 	}
 	if err := forwardPlistTmpl.Execute(w, view); err != nil {
 		return fmt.Errorf("writing the plist: %w", err)
