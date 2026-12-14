@@ -123,22 +123,25 @@ var deployerReaderAllowed = map[string]deployerGrant{
 
 // deployerOpsDeploymentNames are the gt Deployments deployer-ops may read: the
 // four the overseer's routine reads and execs reach. They are part of the
-// allowlist beside deployerOpsAllowed; the forgejo Role reads every Deployment in
+// allowlist beside deployerOpsGTAllowed; the forgejo Role reads every Deployment in
 // its namespace, so it names none.
 var deployerOpsDeploymentNames = []string{"daemon", "dashboard", "bd-gateway", "trackerd"}
 
-// deployerOpsAllowed is the exact set each deployer-ops Role may grant: the pod
-// kinds the overseer lists, reads the log of and execs through, and the
-// Deployment read the namespace bounds by name (gt) or not (forgejo, where the
-// disk monitor lists every Deployment). The gt names live in
-// deployerOpsDeploymentNames and are held by deployerOpsDeploymentNameViolations,
-// since a deployerGrant carries no names.
+// deployerOpsAllowed is the exact set the forgejo deployer-ops Role may grant.
 var deployerOpsAllowed = map[string]deployerGrant{
 	"pods":        {"", deployerOpsReadVerbs},
 	"pods/log":    {"", []string{"get"}},
 	"pods/exec":   {"", []string{"create"}},
 	"deployments": {"apps", deployerOpsReadVerbs},
 }
+
+// deployerOpsGTAllowed is deployerOpsAllowed plus watch on pods and create on pods/portforward.
+var deployerOpsGTAllowed = func() map[string]deployerGrant {
+	m := maps.Clone(deployerOpsAllowed)
+	m["pods"] = deployerGrant{"", []string{"get", "list", "watch"}}
+	m["pods/portforward"] = deployerGrant{"", []string{"create"}}
+	return m
+}()
 
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
 // credential may name none of them.
@@ -169,7 +172,7 @@ var deployerRoles = []deployerRole{
 	{"Role", deployerApplyRole, deployerNamespace, deployerApplyAllowed},
 	{"ClusterRole", deployerPolicyRole, "", deployerPolicyAllowed},
 	{"ClusterRole", deployerReaderRole, "", deployerReaderAllowed},
-	{"Role", deployerOpsRole, deployerNamespace, deployerOpsAllowed},
+	{"Role", deployerOpsRole, deployerNamespace, deployerOpsGTAllowed},
 	{"Role", deployerOpsRole, deployerOpsForgejoNamespace, deployerOpsAllowed},
 }
 
@@ -648,8 +651,7 @@ func editDeployerRole(docs []deployerRBACDoc, name string, edit func(*deployerRB
 }
 
 // deployerOpsRule returns the 1-based position of the rule in the gt deployer-ops
-// Role that grants resource; the forgejo Role repeats the same rule layout, so a
-// mutation edits both and the same position answers each.
+// Role that grants resource; the forgejo Role keeps pods and pods/exec in place.
 func deployerOpsRule(t *testing.T, docs []deployerRBACDoc, resource string) int {
 	t.Helper()
 	role := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
@@ -865,6 +867,33 @@ func TestDeployerRBACRoles(t *testing.T) {
 				return append(docs, extra)
 			},
 			want: deployerViolation{Role: "deployer-ops-extra", Kind: deployerUnlistedRole},
+		},
+		{
+			name: "the watch verb removed from the gt deployer-ops pods rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules[opsPodsRule-1].Verbs = slices.DeleteFunc(slices.Clone(d.Rules[opsPodsRule-1].Verbs), func(v string) bool { return v == "watch" })
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Kind: deployerMissingGrant, Resource: "pods", Verb: "watch"},
+		},
+		{
+			name: "the pods/portforward rule dropped from the gt deployer-ops role",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules = slices.DeleteFunc(slices.Clone(d.Rules), func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "pods/portforward") })
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Kind: deployerMissingGrant, Resource: "pods/portforward", Verb: "create"},
+		},
+		{
+			name: "a pods/portforward rule planted in the forgejo deployer-ops role",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerOpsForgejoNamespace)
+				d.Rules = append(d.Rules, deployerRBACRule{APIGroups: []string{""}, Resources: []string{"pods/portforward"}, Verbs: []string{"create"}})
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Rule: len(findDeployerRBAC(docs, "Role", deployerOpsRole, deployerOpsForgejoNamespace).Rules) + 1, Kind: deployerUnknownResource, Resource: "pods/portforward"},
 		},
 		{
 			name: "a Deployment name outside the four in gt",
