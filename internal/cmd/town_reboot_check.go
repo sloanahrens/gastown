@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -22,6 +23,8 @@ import (
 // after a reboot is one failing row and not a command that never returns.
 const townRebootCheckBound = 20 * time.Second
 
+const townRebootCheckDefaultContext = "colima-gt-control" // the admin kubectl context the cluster checks name
+
 var townRebootCheckCmd = &cobra.Command{
 	Use:   "reboot-check",
 	Short: "Check a rebooted Mac against the operations doc, changing nothing",
@@ -30,24 +33,26 @@ seen and the repair to run. Nothing is changed. Text and --json output both exit
 row is not OK; --json prints the same rows as one JSON array.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
-		return runTownRebootCheckCmd(cmd)
+		return runTownRebootCheckCmd(cmd, hostTownRebootCheckEnv(cmd.OutOrStdout()))
 	},
 }
 
 func init() {
 	townRebootCheckCmd.Flags().Bool("json", false, "print the rows as one JSON array")
+	townRebootCheckCmd.Flags().String("context", townRebootCheckDefaultContext, "the kubectl context the cluster checks read")
 	townCmd.AddCommand(townRebootCheckCmd)
 }
 
-// runTownRebootCheckCmd reads --json and runs the check on the Mac. A command without the flag
-// is an error before any check runs, not a text run.
-func runTownRebootCheckCmd(cmd *cobra.Command) error {
+func runTownRebootCheckCmd(cmd *cobra.Command, env townRebootCheckEnv) error {
 	asJSON, err := townRebootCheckJSONFlag(cmd)
 	if err != nil {
 		return err
 	}
-	env := hostTownRebootCheckEnv(cmd.OutOrStdout())
-	env.asJSON = asJSON
+	kubeContext, err := cmd.Flags().GetString("context")
+	if err != nil {
+		return fmt.Errorf("reading --context: %w", err)
+	}
+	env.asJSON, env.kube = asJSON, kubeContext
 	return runTownRebootCheck(cmd.Context(), env)
 }
 
@@ -68,6 +73,8 @@ type townRebootCheckEnv struct {
 	checks func(run townreboot.Runner, registryBase string) []townreboot.Check
 	out    io.Writer
 	asJSON bool
+	kube   string
+	run    townreboot.Runner
 }
 
 // hostTownRebootCheckEnv is the environment on the Mac.
@@ -77,6 +84,7 @@ func hostTownRebootCheckEnv(out io.Writer) townRebootCheckEnv {
 		getenv: os.Getenv,
 		checks: func(run townreboot.Runner, base string) []townreboot.Check { return hostRebootChecks(run, base) },
 		out:    out,
+		run:    rebootExecRunner,
 	}
 }
 
@@ -96,10 +104,23 @@ func rebootExecRunner(ctx context.Context, name string, args ...string) ([]byte,
 	return exec.CommandContext(ctx, name, args...).Output()
 }
 
+func townRebootCheckContextRun(base townreboot.Runner, contextName string) townreboot.Runner {
+	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if name == "kubectl" && len(args) > 1 && args[0] == "--context" && args[1] == townRebootCheckDefaultContext {
+			args = append([]string(nil), args...)
+			args[1] = contextName
+		}
+		return base(ctx, name, args...)
+	}
+}
+
 // runTownRebootCheck runs every check and prints the rows, then returns exit 1 when any row is not
 // OK, in either form: the text or the JSON array is printed before the error. In a pod it refuses
 // before the runner is built: the checks read the Mac's VMs and processes.
 func runTownRebootCheck(ctx context.Context, env townRebootCheckEnv) error {
+	if env.kube == "" || strings.HasPrefix(env.kube, "-") {
+		return fmt.Errorf("--context %q is not a kubectl context name: it must not be empty or start with -", env.kube)
+	}
 	if env.getenv(podEnv) != "" {
 		return fmt.Errorf("gt town reboot-check reads the Mac's VMs and processes, and this is a pod (%s is set); run it on the Mac instead, where the host command set runs: %s", podEnv, gtwrap.GTHostCommandList())
 	}
@@ -116,7 +137,7 @@ func runTownRebootCheck(ctx context.Context, env townRebootCheckEnv) error {
 	if err != nil {
 		return err
 	}
-	rows := townreboot.RunAll(ctx, env.checks(rebootExecRunner, config.ImageRegistryBase(cfg.Registry)))
+	rows := townreboot.RunAll(ctx, env.checks(townRebootCheckContextRun(env.run, env.kube), config.ImageRegistryBase(cfg.Registry)))
 	if env.asJSON {
 		return printRebootRowsJSON(env.out, rows)
 	}

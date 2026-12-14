@@ -38,6 +38,8 @@ func fakeRebootEnv(t *testing.T, out *bytes.Buffer, checks []townreboot.Check) t
 		getenv: func(string) string { return "" },
 		checks: func(townreboot.Runner, string) []townreboot.Check { return checks },
 		out:    out,
+		kube:   townRebootCheckDefaultContext,
+		run:    rebootExecRunner,
 	}
 }
 
@@ -153,6 +155,9 @@ func TestTownRebootCheckIsRegistered(t *testing.T) {
 	}
 	if err := cmd.Args(cmd, []string{"extra"}); err == nil {
 		t.Error("reboot-check accepted an argument, want none")
+	}
+	if got, err := cmd.Flags().GetString("context"); err != nil || got != "colima-gt-control" {
+		t.Errorf("--context default = %q, %v; want colima-gt-control", got, err)
 	}
 }
 
@@ -381,9 +386,65 @@ func TestTownRebootCheckJSONFlagMissingIsError(t *testing.T) {
 // names the flag, before any host check runs (gt-ukmp5e).
 func TestTownRebootCheckCmdNeedsTheFlag(t *testing.T) {
 	t.Parallel()
-	err := runTownRebootCheckCmd(&cobra.Command{})
+	err := runTownRebootCheckCmd(&cobra.Command{}, townRebootCheckEnv{})
 
 	if err == nil || !strings.Contains(err.Error(), "--json") {
 		t.Errorf("runTownRebootCheckCmd = %v, want an error naming --json", err)
+	}
+}
+
+// TestTownRebootCheckContextFlag: --context reaches every kubectl call in the host check list, defaults to colima-gt-control, refuses empty, leading-dash and missing values before any check runs, and passes other calls unchanged.
+func TestTownRebootCheckContextFlag(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, args, want, wantErr string }{
+		{"no flag", "", "colima-gt-control", ""}, {"--context other", "--context other", "other", ""}, {"empty", "--context=", "", "--context"}, {"leading dash", "--context=-bad", "", "--context"}, {"missing --context", "", "", "--context"},
+	} {
+		var calls [][]string
+		env := fakeRebootEnv(t, &bytes.Buffer{}, nil)
+		env.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+			calls = append(calls, append([]string{name}, args...))
+			return nil, nil
+		}
+		env.checks = func(run townreboot.Runner, _ string) []townreboot.Check {
+			return hostRebootChecks(run, "http://registry.example:5000")
+		}
+		cmd := &cobra.Command{}
+		cmd.Flags().Bool("json", false, "")
+		if tc.name != "missing --context" {
+			cmd.Flags().String("context", townRebootCheckDefaultContext, "")
+		}
+		if err := cmd.ParseFlags(strings.Fields(tc.args)); err != nil {
+			t.Fatal(err)
+		}
+		err := runTownRebootCheckCmd(cmd, env)
+		if tc.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || len(calls) != 0 {
+				t.Errorf("%s: run = %v with %d calls, want error naming %s and no calls", tc.name, err, len(calls), tc.wantErr)
+			}
+			continue
+		}
+		kubectl := 0
+		for _, c := range calls {
+			if c[0] == "kubectl" {
+				kubectl++
+				if len(c) < 3 || c[1] != "--context" || c[2] != tc.want {
+					t.Errorf("%s: kubectl call %q does not name --context %s", tc.name, c, tc.want)
+				}
+			}
+		}
+		if kubectl != 5 {
+			t.Errorf("%s: kubectl calls = %d, want 5", tc.name, kubectl)
+		}
+	}
+	var got []string
+	for _, argv := range [][]string{
+		{"docker", "--context", "desktop-linux", "ps"}, {"colima", "list", "--json"}, {"kubectl", "--context", "staging", "get", "pods"},
+	} {
+		if _, err := townRebootCheckContextRun(func(_ context.Context, name string, args ...string) ([]byte, error) {
+			got = append([]string{name}, args...)
+			return nil, nil
+		}, "other")(context.Background(), argv[0], argv[1:]...); err != nil || !slices.Equal(got, argv) {
+			t.Errorf("wrapped %q = %q, %v; want unchanged", argv, got, err)
+		}
 	}
 }
