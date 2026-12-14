@@ -60,18 +60,32 @@ statement at a time from Go, so a statement's error is handled where it occurs
    mark `squash` every plan row after the first whose commit is in
    `dolt_log('main')` with date at or before the cut; `--continue`. Writers keep
    writing to `main` throughout (22.5 s for 12,002 commits in the lab, so about a
-   minute for the real database).
+   minute for the real database). Before the rebase the run lets a commit pause on
+   constraint violations instead of rolling back (`dolt_allow_commit_conflicts`,
+   `dolt_force_transaction_commit`). A `--continue` that stops only on foreign key
+   violations clears their records and continues, at most once per plan row. The
+   history is not foreign-key consistent commit by commit (gt-b1iwpa), so a commit
+   can violate a key that only a later commit in the replay satisfies. A cleared
+   record is a `dolt_constraint_violations` row, never a data row. A data conflict,
+   a schema conflict or any other violation type aborts the rebase, and the run
+   stops with `main` untouched.
 5. **Catch up.** Commits that landed on `main` meanwhile are cherry-picked onto
    `compact-work` in passes bounded by recorded tips: pass `n` picks
    `P..tip_n` and sets `P = tip_n`. A pick that reports `nothing to commit`
    is benign; one that reports `uncommitted changes` is retried (the working set
    belongs to the branch, so a writer's in-flight insert blocks a pick). Passes
    repeat until the unpicked tail is empty at a tip that has held still for 300 ms;
-   the town commits about once every 25 seconds, so such a tip is nearly always there.
+   the town commits about once every 25 seconds, so such a tip is nearly always
+   there. A pick that reports only foreign key violations is cleared the same way
+   and continued once, for the reason in step 4. A pick that still reports a data or
+   schema conflict, or a violation of another type, is aborted and stops the run.
 6. **Verify.** On `compact-work`, per table the row count and hash equal `main`'s at
    the last picked tip; exactly one commit at or before the cut remains; the commits
    newer than the cut are present one for one. Any difference: drop the work
-   branches, leave `main` untouched, raise an item.
+   branches, leave `main` untouched, raise an item. Then the constraint check,
+   still before the swap: `DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')` on
+   compact-work must report zero violations. A count above zero, or a check that does not answer, stops the run with
+   `main` untouched.
 7. **Swap.** `DOLT_BRANCH('-m','--force','main','main-pre-squash')`, then
    `DOLT_BRANCH('-m','--force','compact-work','main')`. Dolt refuses the first
    rename while another session is on `main` unless forced; forced, it took 0.1 s in
@@ -79,7 +93,9 @@ statement at a time from Go, so a statement's error is handled where it occurs
 8. **Reconcile.** Any commit that reached the old `main` after the verified tip is the
    tail of `main-pre-squash`. Replay it onto the new `main` one commit at a time, with
    the same retry. At 25 commits a second (about 600 times the town's rate) the lab lost
-   11 of 626 commits without this step and none with it. A replay that conflicts
+   11 of 626 commits without this step and none with it. A pick that reports only
+   foreign key violations is cleared and continued once, as in step 5; any other
+   conflict is handled as below. A replay that conflicts
    (the same row changed on both sides in that instant) renames back only if no
    commit has landed on the new `main` since; otherwise it keeps the new `main`,
    keeps `main-pre-squash`, and raises a high item naming the commits.
