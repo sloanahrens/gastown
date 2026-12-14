@@ -42,7 +42,7 @@ func squashMark(ctx context.Context, s *designStep) (mark, bool, error) {
 			return mark{}, false, err
 		}
 	}
-	// compact-work is the run's own branch, so a hard reset loses no committed work.
+	// The hard reset is deliberate: compact-work is the run's own branch, so it loses no committed work.
 	if _, err := s.exec(ctx, "CALL DOLT_RESET('--hard')"); err != nil {
 		return mark{}, false, err
 	}
