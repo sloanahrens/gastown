@@ -51,7 +51,11 @@ const (
 // there rather than in the daemon pod (gt-5g3oev). tap guard dangerous-command
 // runs before every shell command as the Claude Code PreToolUse hook, so it must
 // answer while the daemon pod is down (reboot stop, roll) and it judges paths on
-// the Mac where the command runs (gt-l0yor4).
+// the Mac where the command runs (gt-l0yor4). town cluster render and town cluster
+// drift run on the Mac when the call's first flag is --cluster gt-sbx, because the
+// gt-sbx render record, the render inputs it names and the sandbox kubeconfig are
+// on the Mac. Any other flag order reaches the daemon pod, which refuses as it
+// does today (gt-tryh7p).
 var gtHostCommands = []string{
 	"town forward plist",
 	"maint plan",
@@ -68,6 +72,10 @@ var gtHostCommands = []string{
 	"town deployer snapshot",
 	"town deployer serve",
 	"town cluster preflight",
+	"town cluster render --cluster gt-sbx",
+	"town cluster render --cluster=gt-sbx",
+	"town cluster drift --cluster gt-sbx",
+	"town cluster drift --cluster=gt-sbx",
 	"tap guard dangerous-command",
 }
 
