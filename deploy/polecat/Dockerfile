@@ -171,6 +171,25 @@ RUN ARCH=$(dpkg --print-architecture) \
     && install -m 0755 "/tmp/dolt-linux-${ARCH}/bin/dolt" /usr/local/bin/dolt \
     && rm -rf /tmp/dolt.tgz "/tmp/dolt-linux-${ARCH}"
 
+# The town server's Dolt, off PATH, as ci-base carries it (gt-vlmhim): the tier
+# sweep runs in this image. Each tarball is checked against its digest before the
+# install, and the binary must report SERVER_DOLT_VERSION in its own Dolt root.
+ARG SERVER_DOLT_VERSION=2.7.2
+# sha256 of the arm64 and amd64 tarballs of the SERVER_DOLT_VERSION release. Change
+# a digest only with the version.
+ARG SERVER_DOLT_SHA256_ARM64=5498898fdb4b93ce69deb9e32fb9e0fbaceb734657e6013afc0e914ae9c10afe
+ARG SERVER_DOLT_SHA256_AMD64=72825a65d96bf0a0967ec408ad43bc21afc9b1c899b84cb84344a35f567fb11f
+RUN ARCH=$(dpkg --print-architecture) \
+    && case "$ARCH" in arm64) SHA="$SERVER_DOLT_SHA256_ARM64" ;; amd64) SHA="$SERVER_DOLT_SHA256_AMD64" ;; *) echo "unsupported arch $ARCH" >&2; exit 1 ;; esac \
+    && curl -fsSL -o /tmp/dolt-server.tgz "https://github.com/dolthub/dolt/releases/download/v${SERVER_DOLT_VERSION}/dolt-linux-${ARCH}.tar.gz" \
+    && echo "${SHA}  /tmp/dolt-server.tgz" | sha256sum -c - \
+    && vdir=$(mktemp -d) \
+    && tar -C "$vdir" -xzf /tmp/dolt-server.tgz "dolt-linux-${ARCH}/bin/dolt" \
+    && install -d -m 0755 /usr/local/lib/dolt-server \
+    && install -m 0755 "$vdir/dolt-linux-${ARCH}/bin/dolt" /usr/local/lib/dolt-server/dolt \
+    && test "$(DOLT_ROOT_PATH="$vdir" /usr/local/lib/dolt-server/dolt version | head -n 1)" = "dolt version ${SERVER_DOLT_VERSION}" \
+    && rm -rf "$vdir" /tmp/dolt-server.tgz
+
 # The Docker client, from the image above: the CLI alone. The engine's dockerd
 # and containerd stay out of this image, so a seat that runs it gets no daemon
 # and no new capability (gt-9lmam).
