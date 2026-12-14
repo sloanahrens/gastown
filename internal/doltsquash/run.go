@@ -88,7 +88,7 @@ type RunSummary struct {
 	// AfterRead reports that CommitsAfter was read.
 	AfterRead bool
 	// Rebase, Catchup and Swap are how long the three steps took on the run's
-	// clock.
+	// clock. Rebase times the squash; the daemon's ledger reads that name.
 	Rebase, Catchup, Swap time.Duration
 	// Tail is how many commits the old main held after the verified tip.
 	Tail int
@@ -102,10 +102,10 @@ type RunSummary struct {
 // step N of "The run" in docs/plans/2026-11-15-dolt-squash-design.md: read that
 // list before changing a step's order or its statements.
 type RunResult struct {
-	// Before is design step 3's record of main, read before the rebase.
+	// Before is design step 3's record of main, read before the squash.
 	Before Before
-	// Rebase is what design step 4 did.
-	Rebase RebaseResult
+	// Squash is what design step 4 did: the squash at the cut.
+	Squash CutResult
 	// Catchup is what design step 5 did.
 	Catchup CatchupResult
 	// Verified is design step 3's record read again at the last picked tip: the
@@ -559,8 +559,8 @@ func branchNames(tips map[string]string) string {
 }
 
 // Run runs the squash over one database in the design's order: the BEFORE
-// record, the rebase, the catch-up, verification, and the swap with its
-// reconcile.
+// record, the squash at the cut, the catch-up from the cut commit, verification,
+// and the swap with its reconcile.
 //
 // The run holds the marker for its whole length and releases it on every way
 // out, so a second run is refused before it sends a statement and a failed run
@@ -583,8 +583,8 @@ func branchNames(tips map[string]string) string {
 //
 // Verification compares compact-work with main at the tip the catch-up stopped
 // at, so main's state there is recorded after the catch-up: the BEFORE record
-// describes the tip the rebase branched at, and the commits that landed since
-// then are on compact-work. A record that reads main at another tip stops the
+// is read before the squash, and the commits that landed since are replayed
+// onto compact-work. A record that reads main at another tip stops the
 // run before verification, because the swap replays from the tip verification
 // proved. A run that stops before the swap leaves main and the work branches as
 // the stopped step left them.
@@ -605,7 +605,7 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 	case in.Sleeper == nil:
 		return result, errors.New("doltsquash: the run has no sleeper, so the catch-up cannot wait out a quiet tip or a held working set")
 	case in.Cut.IsZero():
-		return result, errors.New("doltsquash: the run has no cut, so the rebase would mark no commit for squashing")
+		return result, errors.New("doltsquash: the run has no cut, so the squash would fold no commit")
 	}
 	if err = ctx.Err(); err != nil {
 		return result, fmt.Errorf("doltsquash: the run did not start: %w", err)
@@ -637,13 +637,13 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 	if err = allowRebasePauses(ctx, in.Exec); err != nil {
 		return result, err
 	}
-	if result.Rebase, result.Summary.Rebase, err = timed(in.Clock, func() (RebaseResult, error) {
-		return RebaseHistory(ctx, in.Exec, result.Before, in.Cut)
+	if result.Squash, result.Summary.Rebase, err = timed(in.Clock, func() (CutResult, error) {
+		return SquashAtCut(ctx, in.Exec, result.Before, in.Cut)
 	}); err != nil {
 		return result, err
 	}
 	if result.Catchup, result.Summary.Catchup, err = timed(in.Clock, func() (CatchupResult, error) {
-		return Catchup(ctx, in.Exec, result.Before.Tip, in.Clock, in.Sleeper)
+		return Catchup(ctx, in.Exec, result.Squash.At, in.Clock, in.Sleeper)
 	}); err != nil {
 		return result, err
 	}
@@ -700,9 +700,10 @@ func mainCommits(ctx context.Context, ex Exec) (int64, error) {
 	return (&designStep{ex: ex}).number(ctx, "SELECT COUNT(*) FROM dolt_log('main')")
 }
 
-// allowRebasePauses sends the settings that let the rebase's continue pause on
-// foreign key violations instead of rolling back. The run does not reset them:
-// its connection is the caller's, pinned to one and closed by it
+// allowRebasePauses sends the two settings the catch-up's cherry-picks rely on:
+// a pick that leaves foreign key violations or conflicts answers with the counts
+// the replay reads instead of rolling back. The run does not reset them: its
+// connection is the caller's, pinned to one and closed by it
 // (internal/daemon/maintenance_squash.go), so they end with it.
 func allowRebasePauses(ctx context.Context, ex Exec) error {
 	s := &designStep{ex: ex}

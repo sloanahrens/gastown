@@ -26,6 +26,7 @@ type runFixture struct {
 	after     Before
 	work      []TableState
 	initial   string
+	cutAt     string // main's commit at the cut: the catch-up replays after it
 	picked    string
 	made      string
 	newer     []commitIdentity
@@ -69,6 +70,7 @@ func newRunFixture() runFixture {
 			},
 		},
 		initial: hash(0x09),
+		cutAt:   hash(0x0a),
 		picked:  hash(0x21),
 		made:    hash(0x22),
 		newer:   []commitIdentity{{AuthorDate: "2026-11-12 09:30:00.000", Message: "fix: b"}},
@@ -79,6 +81,16 @@ func newRunFixture() runFixture {
 	}
 }
 
+// The squash's statements, as prefixes: the cut row and count are the reads
+// cutPoint makes, and the reset and commit are the two procedures SquashAtCut
+// sends after its branches.
+const (
+	sqlCutRow    = "SELECT commit_hash, author_date FROM dolt_log('main')"
+	sqlCutCount  = "SELECT COUNT(*) FROM dolt_log('main') WHERE author_date"
+	sqlResetSoft = "CALL DOLT_RESET('--soft', 'compact-base')"
+	sqlCutCommit = "CALL DOLT_COMMIT('-A', '--date'"
+)
+
 // workTables returns the tables verification reads on compact-work.
 func (fx runFixture) workTables() []TableState {
 	if fx.work != nil {
@@ -87,7 +99,7 @@ func (fx runFixture) workTables() []TableState {
 	return fx.after.Tables
 }
 
-// fake answers one whole run: the two BEFORE records, the rebase, a catch-up
+// fake answers one whole run: the two BEFORE records, the squash, a catch-up
 // that picks one commit and finds a quiet tip, verification, and a swap with no
 // tail. Every answer is queued in the order the steps ask for it, and the fake
 // refuses a statement no queue answers, so a run that reads or writes something
@@ -138,19 +150,13 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(sqlBranchBase, Rows{})
 	f.Respond(sqlBranchWork, Rows{})
 	f.Respond(sqlCheckoutWork, Rows{})
-	f.Respond(sqlRebaseStart, Rows{})
-	f.Respond(sqlPlan, Rows{
-		Columns: []string{"rebase_order", "commit_hash"},
-		Data:    [][]string{{"1", hash(0x11)}, {"2", hash(0x12)}},
-	})
-	f.Respond(sqlMarkCount, single("n", "1"))
-	f.Respond(sqlMarkSquash, Rows{})
-	f.Respond(sqlSquashCount, single("n", "1"))
-	f.Respond(sqlRebaseResume, Rows{})
+	f.Respond(sqlCutRow, cutRow(fx.cutAt, "2026-11-08 19:59:59"))
+	f.Respond(sqlCutCount, single("n", "1"))
+	f.Respond(sqlResetSoft, Rows{})
+	f.Respond(sqlCutCommit, Rows{})
 	f.Respond(vConflictSQL, single("n", "0"))
 	f.Respond(vListSQL, Rows{})
-	f.Respond(rebaseAbortStatement, Rows{})
-	f.Respond(tailStatement(fx.before.Tip, fx.after.Tip), tailRows(fx.picked))
+	f.Respond(tailStatement(fx.cutAt, fx.after.Tip), tailRows(fx.picked))
 	f.Respond(tailStatement(fx.after.Tip, fx.after.Tip), tailRows())
 	for range fx.pickRetries {
 		f.RespondErr(sqlCherryPick, errors.New("error 1105: uncommitted changes in a table"))
@@ -245,8 +251,8 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 	if !reflect.DeepEqual(got.Before, fx.before) {
 		t.Errorf("the BEFORE record is %+v, want %+v", got.Before, fx.before)
 	}
-	if got.Rebase.Marked != 1 {
-		t.Errorf("the rebase marked %d rows, want 1", got.Rebase.Marked)
+	if want := (CutResult{At: fx.cutAt, Squashed: 1}); got.Squash != want {
+		t.Errorf("the squash is %+v, want %+v", got.Squash, want)
 	}
 	if want := (CatchupResult{Tip: fx.after.Tip, Passes: 3, Picks: 1}); got.Catchup != want {
 		t.Errorf("the catch-up is %+v, want %+v", got.Catchup, want)
@@ -279,8 +285,8 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 		nth       int
 	}{
 		{"the BEFORE record", sqlCheckoutMain, 1},
-		{"the rebase", sqlRebaseStart, 1},
-		{"the catch-up", tailStatement(fx.before.Tip, fx.after.Tip), 1},
+		{"the squash", sqlInitialCommit, 1},
+		{"the catch-up", tailStatement(fx.cutAt, fx.after.Tip), 1},
 		{"the record at the last picked tip", sqlCheckoutMain, 2},
 		{"verification", sqlCheckoutWork, 2},
 		{"the constraint check", "CALL DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')", 1},
@@ -295,8 +301,25 @@ func TestRunRunsTheStepsInTheDesignsOrder(t *testing.T) {
 		}
 		last = at
 	}
-	// The catch-up's first tail read is the range from the BEFORE record's tip,
-	// so a commit that landed during the rebase is replayed and not lost.
+	// The clean run sends no rebase: the squash replaces it, and the catch-up's
+	// first tail read with a range starts at the cut commit, so every commit after
+	// the cut is picked and none before it is replayed. The read of main's
+	// commits at the start of cutPoint has no range, so it is skipped.
+	for _, statement := range statements {
+		if strings.Contains(statement, "DOLT_REBASE") {
+			t.Errorf("the clean run sent a rebase statement: %q", statement)
+		}
+	}
+	var firstRange string
+	for _, revision := range tailRanges(t, f) {
+		if strings.Contains(revision, "..") {
+			firstRange = revision
+			break
+		}
+	}
+	if want := fx.cutAt + ".." + fx.after.Tip; firstRange != want {
+		t.Errorf("the first tail read with a range is %q, want %q", firstRange, want)
+	}
 	if got, want := pickStatements(f), wantPicks(fx.picked); !reflect.DeepEqual(got, want) {
 		t.Errorf("picks = %q, want %q", got, want)
 	}
@@ -336,10 +359,10 @@ func TestRunRefusesARecordAtATipTheCatchUpNeverReached(t *testing.T) {
 	if got.Verify.MainTip != "" || got.Swap.SwappedTip != "" {
 		t.Errorf("the refused run verified and swapped anyway: verify %+v, swap %+v", got.Verify, got.Swap)
 	}
-	// Only the rebase's branch creation ran: neither of the swap's renames was
+	// Only the squash's branch creation ran: neither of the swap's renames was
 	// sent, so main is untouched.
-	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.before.Tip) + ")"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("branch statements = %q, want only the rebase's two, %q", got, want)
+	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("branch statements = %q, want only the squash's two, %q", got, want)
 	}
 	if marker.held || marker.releases != 1 {
 		t.Errorf("the stopped run held %v with %d releases, want the marker released", marker.held, marker.releases)
@@ -378,10 +401,10 @@ func TestRunStopsBeforeTheSwapWhenVerificationDiffers(t *testing.T) {
 	if got.Verify.OK() {
 		t.Errorf("the run reported a verified compact-work: %+v", got.Verify)
 	}
-	// Only the rebase's branch creation ran: neither of the swap's renames was
+	// Only the squash's branch creation ran: neither of the swap's renames was
 	// sent, so main is untouched.
-	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.before.Tip) + ")"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("branch statements = %q, want only the rebase's two, %q", got, want)
+	if got, want := branchStatements(f), []string{sqlBranchBase + quoteLiteral(fx.initial) + ")", sqlBranchWork + quoteLiteral(fx.cutAt) + ")"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("branch statements = %q, want only the squash's two, %q", got, want)
 	}
 	if marker.held || marker.releases != 1 {
 		t.Errorf("the stopped run held %v with %d releases, want the marker released", marker.held, marker.releases)
@@ -512,7 +535,7 @@ func completedSteps(r RunResult) int {
 		return 4
 	case r.Catchup.Tip != "":
 		return 3
-	case r.Rebase.Marked > 0:
+	case r.Squash.At != "":
 		return 2
 	case r.Before.Tip != "":
 		return 1
@@ -543,7 +566,7 @@ func TestRunStopsAtTheStepThatFails(t *testing.T) {
 	statements := healthy.Statements()
 	steps := []runStep{
 		{"the BEFORE record", sqlCheckoutMain, 1, 0},
-		{"the rebase", sqlRebaseStart, 1, 1},
+		{"the squash", sqlInitialCommit, 1, 1},
 		{"the catch-up", sqlActiveBranch, 2, 2},
 		{"the record at the last picked tip", sqlCheckoutMain, 2, 3},
 		{"verification", sqlCheckoutWork, 2, 4},
@@ -578,6 +601,49 @@ func TestRunStopsAtTheStepThatFails(t *testing.T) {
 			}
 			if marker.held || marker.releases != 1 {
 				t.Errorf("the failed run held %v with %d releases, want the marker released", marker.held, marker.releases)
+			}
+		})
+	}
+}
+
+// TestRunStopsBeforeAnyPickOrRenameWhenTheSquashFails fails each statement the
+// squash sends in turn: the run returns that error at once, with no pick and no
+// swap rename sent, and the marker released.
+func TestRunStopsBeforeAnyPickOrRenameWhenTheSquashFails(t *testing.T) {
+	t.Parallel()
+	fx := newRunFixture()
+	statements := healthyRunStatements(t, fx)
+	first := nthStatement(t, statements, sqlInitialCommit, 1)
+	// The squash ends where the catch-up first reads the active branch.
+	end := nthStatement(t, statements, sqlActiveBranch, 2)
+	refused := errors.New("server closed the connection")
+	for at := first; at < end; at++ {
+		t.Run(fmt.Sprintf("statement_%d", at), func(t *testing.T) {
+			t.Parallel()
+			f := fx.fake()
+			f.FailAt(at+1, refused)
+			marker := &runMarker{}
+			clk := newTestClock()
+
+			_, err := Run(context.Background(), RunInput{
+				Exec: f, Marker: marker, Clock: clk, Sleeper: &testSleeper{clk: clk}, Cut: cutOf(),
+			})
+			if !errors.Is(err, refused) {
+				t.Fatalf("Run returned %v, want the squash's error", err)
+			}
+			if sent := len(f.Statements()); sent != at+1 {
+				t.Errorf("the run sent %d statements, want %d: it stopped at the failed statement", sent, at+1)
+			}
+			if picks := pickStatements(f); len(picks) != 0 {
+				t.Errorf("the refused run sent picks %q, want none", picks)
+			}
+			for _, rename := range swapRenames {
+				if slices.Contains(f.Statements(), rename) {
+					t.Errorf("the refused run sent %q, want no rename", rename)
+				}
+			}
+			if marker.held || marker.releases != 1 {
+				t.Errorf("the refused run held %v with %d releases, want the marker released", marker.held, marker.releases)
 			}
 		})
 	}
@@ -1755,7 +1821,7 @@ func TestRunSummaryCountsTheCommitsDurationsTailAndRetries(t *testing.T) {
 		name string
 		took time.Duration
 	}{
-		{"rebase", summary.Rebase},
+		{"squash", summary.Rebase},
 		{"catch-up", summary.Catchup},
 		{"swap", summary.Swap},
 	} {

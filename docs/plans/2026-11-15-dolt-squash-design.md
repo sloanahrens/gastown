@@ -55,23 +55,20 @@ statement at a time from Go, so a statement's error is handled where it occurs
    for the database runs until it reaches that date. It is bounded and needs no hold.
 3. **Record BEFORE.** The main tip, per versioned table the row count and
    `dolt_hashof_table`, the commit count.
-4. **Branch and rebase.** `compact-base` at the initial commit, `compact-work` at the
-   recorded tip `T`. `DOLT_REBASE('--interactive','compact-base')` on `compact-work`;
-   mark `squash` every plan row after the first whose commit is in
-   `dolt_log('main')` with date at or before the cut; `--continue`. Writers keep
-   writing to `main` throughout (22.5 s for 12,002 commits in the lab, so about a
-   minute for the real database). Before the rebase the run lets a commit pause on
-   constraint violations instead of rolling back (`dolt_allow_commit_conflicts`,
-   `dolt_force_transaction_commit`). A `--continue` that stops only on foreign key
-   violations clears their records and continues, at most once per plan row. The
-   history is not foreign-key consistent commit by commit (gt-b1iwpa), so a commit
-   can violate a key that only a later commit in the replay satisfies. A cleared
-   record is a `dolt_constraint_violations` row, never a data row. A data conflict,
-   a schema conflict or any other violation type aborts the rebase, and the run
-   stops with `main` untouched.
+4. **Squash at the cut.** `compact-base` at the initial commit, `compact-work` at main's
+   last commit at or before the cut, `C`. `DOLT_RESET('--soft','compact-base')` on
+   `compact-work`, then one `DOLT_COMMIT` dated as `C`: one commit holds main's tree
+   at the cut and stands for every commit from the initial one through `C`. No rebase
+   is sent. Writers keep writing to `main` throughout. Before the picks of step 5 the
+   run lets a commit pause on constraint violations instead of rolling back
+   (`dolt_allow_commit_conflicts`, `dolt_force_transaction_commit`). The history is not
+   foreign-key consistent commit by commit (gt-b1iwpa), so a pick can violate a key
+   that only a later commit in the replay satisfies; step 5 clears those records. A
+   cleared record is a `dolt_constraint_violations` row, never a data row.
 5. **Catch up.** Commits that landed on `main` meanwhile are cherry-picked onto
    `compact-work` in passes bounded by recorded tips: pass `n` picks
-   `P..tip_n` and sets `P = tip_n`. A pick that reports `nothing to commit`
+   `P..tip_n` and sets `P = tip_n`. `P` starts at `C` from step 4, so the first
+   pick is the first commit after the cut. A pick that reports `nothing to commit`
    is benign; one that reports `uncommitted changes` is retried (the working set
    belongs to the branch, so a writer's in-flight insert blocks a pick). Passes
    repeat until the unpicked tail is empty at a tip that has held still for 300 ms;
@@ -105,8 +102,9 @@ statement at a time from Go, so a statement's error is handled where it occurs
 10. **Reclaim.** The existing gc step (hard holds only) runs `dolt_gc('--full')`;
     the squash frees nothing until it does (370 MB to 101 MB in 2.3 s in the lab).
 
-Recorded per run: a ledger line (commits before and after, durations of rebase,
-catch-up and swap, tail length, retries) and `maintenance_state.json`.
+Recorded per run: a ledger line (commits before and after, durations of the squash
+(the ledger still names it `rebase`), catch-up and swap, tail length, retries) and
+`maintenance_state.json`.
 
 ## Recovery by state
 
