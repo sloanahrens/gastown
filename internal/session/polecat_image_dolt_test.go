@@ -16,8 +16,11 @@ import (
 // /usr/local/bin. The tier-sweep runner's doltserver, deps and cmd tests start
 // a server or check its version on PATH, and an unchecked download would let a
 // rebuild ship a different server than the town runs (gt-q7wkn).
+// It also requires the server Dolt layer checkServerDoltLayer accepts, so a
+// Dockerfile without that layer is refused here too.
 // Mutation: drop the sha256sum check, a digest ARG, or the DOLT_VERSION ARG, or
-// move DOLT_VERSION off templates.DoltVersion, and this goes red.
+// move DOLT_VERSION off templates.DoltVersion, or drop the server Dolt layer,
+// and this goes red.
 func TestPolecatImageInstallsDoltPinned(t *testing.T) {
 	t.Parallel()
 	ins := dockerfileInstructions(t)
@@ -94,6 +97,9 @@ func TestPolecatImageInstallsDoltPinned(t *testing.T) {
 	if fallback < 0 || !strings.Contains(install[fallback:], "exit 1") {
 		t.Errorf("the dolt RUN's architecture case has no arm that exits non-zero, so an unknown arch builds an unchecked binary:\n%s", install)
 	}
+	if err := checkServerDoltLayer(ins); err != nil {
+		t.Error(err)
+	}
 }
 
 // serverDoltPath is the path the town server's Dolt is installed at, off PATH.
@@ -141,8 +147,8 @@ func checkServerDoltLayer(ins []string) error {
 	return nil
 }
 
-// TestPolecatImageServerDoltLayer gives each row an edit that breaks one thing the
-// server Dolt layer must keep, and checkServerDoltLayer must refuse every such row.
+// TestPolecatImageServerDoltLayer checks each row's edit breaks one thing the server
+// Dolt layer must keep, and checkServerDoltLayer must refuse it.
 // An edit that matches no instruction fails its row, so a stale fragment cannot pass as a refusal.
 func TestPolecatImageServerDoltLayer(t *testing.T) {
 	t.Parallel()
@@ -165,13 +171,13 @@ func TestPolecatImageServerDoltLayer(t *testing.T) {
 		{"version test names another version", [][2]string{{`= "dolt version ${SERVER_DOLT_VERSION}"`, `= "dolt version 2.7.1"`}}, true},
 		{"arm64 checked against the amd64 digest", [][2]string{{`arm64) SHA="$SERVER_DOLT_SHA256_ARM64"`, `arm64) SHA="$SERVER_DOLT_SHA256_AMD64"`}}, true},
 	}
-	// Steps 4 to 9 of serverDoltSteps are the digest check through the version
-	// test. Each one, followed by `;` or by `|| true`, must be refused.
+	// serverDoltSteps[3:9] are the digest check through the version test. Each one,
+	// followed by `;` or by `|| true &&`, must be refused.
+	joins := []string{"sha256 check", "vdir mktemp", "tar extract", "install -d", "binary install", "version test"}
 	for i, step := range serverDoltSteps[3:9] {
-		n := i + 4
 		tests = append(tests,
-			row{fmt.Sprintf("step %d joined to the next with ;", n), [][2]string{{step + " && ", step + " ; "}}, true},
-			row{fmt.Sprintf("step %d followed by || true", n), [][2]string{{step + " && ", step + " || true && "}}, true},
+			row{joins[i] + " joined to the next with ;", [][2]string{{step + " && ", step + " ; "}}, true},
+			row{joins[i] + " followed by || true &&", [][2]string{{step + " && ", step + " || true && "}}, true},
 		)
 	}
 	for _, tc := range tests {

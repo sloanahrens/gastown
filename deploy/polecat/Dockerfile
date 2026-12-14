@@ -173,9 +173,9 @@ RUN ARCH=$(dpkg --print-architecture) \
 
 # The town server's Dolt, off PATH, as ci-base carries it (gt-vlmhim): the tier
 # sweep runs in this image. The tarball is checked against its digest before the
-# install. The version test runs the installed binary with DOLT_ROOT_PATH pointing
-# at the temporary directory, so `dolt version` does not read the image's Dolt
-# root, and the RUN fails unless the binary reports SERVER_DOLT_VERSION.
+# install. The version test sets DOLT_ROOT_PATH to the temporary directory, which
+# points `dolt version` away from the image's Dolt root. The RUN fails unless the
+# first line of that output is `dolt version SERVER_DOLT_VERSION`.
 ARG SERVER_DOLT_VERSION=2.7.2
 # sha256 of the arm64 and amd64 tarballs of the SERVER_DOLT_VERSION release. Change
 # a digest only with the version.
