@@ -1408,6 +1408,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		// A landing left for a person carries whichever person label the
 		// writer or the operator set; the count reads all of them (gt-zjel5).
 		for _, label := range []string{land.LabelRework, land.LabelNeedsHuman, land.LabelNeedsOverseer, land.LabelNeedsOperator} {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			issues, err := d.rigWorkBeads(rig).List(beads.ListOptions{
 				Label: label, Priority: -1, Limit: 0,
 			})
@@ -1419,6 +1422,9 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		return out, nil
 	}
 	s.reworkNote = func(ctx context.Context, rig, id string) (string, error) {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		is, err := d.rigWorkBeads(rig).Show(id)
 		if err != nil {
 			return "", err
@@ -1426,7 +1432,10 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		return is.Notes, nil
 	}
 	s.holdRigs = d.getKnownRigs
-	s.holdBeads = func(_ context.Context, rig, label string) ([]*beads.Issue, error) {
+	s.holdBeads = func(ctx context.Context, rig, label string) ([]*beads.Issue, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return d.rigWorkBeads(rig).List(beads.ListOptions{Label: label, Priority: -1, Limit: 0})
 	}
 	s.holdBead = func(_ context.Context, rig, id string) (*beads.Issue, error) {
