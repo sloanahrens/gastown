@@ -4,11 +4,13 @@
 // and the push from the context it prints.
 //
 //	build -pins <image-pins> -seed-pins <seed-pins> -seed-urls <seed-urls> -rev <sha> -out <dir> [-forge-owner <owner>]
+//	build -bd-only -pins <image-pins> -out <dir> [-forge-owner <owner>]
 //
 // It runs in the gt checkout, whose tree must be clean and at -rev. It prints
 // the pin-drift guard's notes, then "context: <dir>" and the labels the image
 // build needs, one per line on stdout. It reads no town: -forge-owner names the
-// owner, else the setting's default.
+// owner, else the setting's default. With -bd-only it reads only -pins, stages
+// the pinned bd into -out and prints that bd's commit on stdout.
 package main
 
 import (
@@ -30,6 +32,17 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	src, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(stderr, "polecat-image: cannot read the working directory: %v\n", err)
+		return 1
+	}
+	return execute(args, stdout, stderr, src, imagectx.Seams{Run: imagectx.ExecRun, Git: bdbuild.ExecGit, GitEnv: bdbuild.ExecGitEnv, Go: bdbuild.ExecGo})
+}
+
+// execute is run with the process directory src passed in, so run stays the one
+// place the process directory is read.
+func execute(args []string, stdout, stderr io.Writer, src string, seams imagectx.Seams) int {
 	fs := flag.NewFlagSet("build", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	pins := fs.String("pins", daemonimage.PinsPath, "the image-pins file: bd's URL and commit")
@@ -38,17 +51,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	rev := fs.String("rev", "", "the full sha of the gt commit the image is built at; the checkout must be clean and at it")
 	out := fs.String("out", "", "the absolute, empty directory the context is staged in")
 	forgeOwner := fs.String("forge-owner", "", "the Forgejo owner the {owner} placeholder in the pins and seed files expands to; unset takes the setting's default (config.DefaultForgeOwner), and the image workflows pass this flag on the day of the owner rename (gt-ipp4uy)")
+	bdOnly := fs.Bool("bd-only", false, "stage only the pinned bd into -out from the -pins file and print its commit")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *rev == "" || *out == "" {
-		fmt.Fprintln(stderr, "polecat-image: -rev and -out are required")
+	if *bdOnly && *out == "" {
+		fmt.Fprintln(stderr, "polecat-image: -out is required with -bd-only")
 		return 2
 	}
-	src, err := os.Getwd()
-	if err != nil {
-		fmt.Fprintf(stderr, "polecat-image: cannot read the working directory: %v\n", err)
-		return 1
+	if !*bdOnly && (*rev == "" || *out == "") {
+		fmt.Fprintln(stderr, "polecat-image: -rev and -out are required")
+		return 2
 	}
 	// The owner is settled before any file is read, so a bad -forge-owner stops
 	// the build with nothing read or built.
@@ -62,6 +75,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	if *bdOnly {
+		imagePins, err := readFile(*pins, owner, daemonimage.ParsePins)
+		if err != nil {
+			fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+			return 1
+		}
+		commit, err := imagectx.StageBD(context.Background(), *out, bdPin(imagePins), seams)
+		if err != nil {
+			fmt.Fprintf(stderr, "polecat-image: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, commit)
+		return 0
+	}
 	inputs, err := readBuildInputs(*pins, *seedPins, *seedURLs, owner)
 	if err != nil {
 		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
@@ -70,7 +97,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 	res, err := imagectx.Build(context.Background(), imagectx.Inputs{
 		Src: src, Rev: *rev, Out: *out, BD: inputs.bd, Seeds: inputs.seeds, SeedURLs: inputs.urls,
-	}, imagectx.Seams{Run: imagectx.ExecRun, Git: bdbuild.ExecGit, GitEnv: bdbuild.ExecGitEnv, Go: bdbuild.ExecGo})
+	}, seams)
 	if err != nil {
 		fmt.Fprintf(stderr, "polecat-image: %v\n", err)
 		return 1
@@ -113,11 +140,7 @@ func readBuildInputs(pinsPath, seedPinsPath, seedURLsPath, owner string) (buildI
 	if err != nil {
 		return in, err
 	}
-	for _, p := range imagePins {
-		if p.Name == "bd" {
-			in.bd = p
-		}
-	}
+	in.bd = bdPin(imagePins)
 	if in.seeds, err = readFile(seedPinsPath, owner, seed.Pins); err != nil {
 		return in, err
 	}
@@ -125,6 +148,17 @@ func readBuildInputs(pinsPath, seedPinsPath, seedURLsPath, owner string) (buildI
 		return in, err
 	}
 	return in, nil
+}
+
+// bdPin is the image-pins line named bd. ParsePins requires all four names, so
+// the line is always there.
+func bdPin(imagePins []daemonimage.Pin) daemonimage.Pin {
+	for _, p := range imagePins {
+		if p.Name == "bd" {
+			return p
+		}
+	}
+	return daemonimage.Pin{}
 }
 
 // readFile reads path, expands its {owner} placeholder with owner, and parses
