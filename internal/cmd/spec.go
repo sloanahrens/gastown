@@ -4103,6 +4103,15 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			entry.Line = fmt.Sprintf("%s: sling deferred, the store did not answer: %s", id, firstErrLine(err))
 			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
 		}
+		// A sling whose bd gateway did not answer failed on the town's gateway,
+		// not on the bead. The label this path would add holds the bead out of
+		// the queue until a person clears it, so the gateway's failure defers the
+		// bead and the next tick slings it again once the gateway answers
+		// (gt-209vxx).
+		if gatewayDownTextShape.MatchString(err.Error()) {
+			entry.Line = fmt.Sprintf("%s: sling deferred, the bd gateway did not answer: %s", id, firstErrLine(err))
+			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
+		}
 		// A bond that could not take the town bond lock within its wait never
 		// reached bd, so this is not Dolt contention and no retry of it can
 		// duplicate a write (gt-ye21). It is a deferral all the same: the queue
