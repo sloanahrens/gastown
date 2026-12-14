@@ -71,12 +71,35 @@ func TestRunRefusesAnUnreadableInput(t *testing.T) {
 	}
 }
 
-// TestRunBDOnly: -bd-only refuses a bad pins file or no -out, and with -pins and -out prints the bd commit with the seed paths absent.
+// bdSeams is a seam set whose git calls all print the bd pin, so the bd build
+// runs to its commit without a real checkout or compiler.
+func bdSeams() imagectx.Seams {
+	return imagectx.Seams{Run: func(context.Context, string, []string, []string) error { return nil },
+		Git: func(string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil }, GitEnv: func(string, []string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil },
+		Go: func(string, []string, ...string) ([]byte, error) { return nil, nil }, Environ: []string{}}
+}
+
+// TestRunBDOnlyPrintsTheBDCommit checks -bd-only with the seed paths absent exits
+// 0 and prints exactly the bd commit line on stdout, with nothing on stderr.
+func TestRunBDOnlyPrintsTheBDCommit(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	args := []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", dir,
+		"-seed-pins", filepath.Join(dir, "absent-seed-pins"), "-seed-urls", filepath.Join(dir, "absent-seed-urls")}
+	var stdout, stderr bytes.Buffer
+	if code := execute(args, &stdout, &stderr, "", bdSeams()); code != 0 {
+		t.Fatalf("execute exit = %d, want 0\n%s", code, stderr.String())
+	}
+	if stdout.String() != bdCommit+"\n" || stderr.Len() != 0 {
+		t.Errorf("stdout = %q, stderr = %q, want exactly %q and nothing on stderr", stdout.String(), stderr.String(), bdCommit+"\n")
+	}
+}
+
+// TestRunBDOnly checks -bd-only refuses a bad pins file or no -out before it
+// stages anything.
 func TestRunBDOnly(t *testing.T) {
 	t.Parallel()
-	seams := imagectx.Seams{Run: func(context.Context, string, []string, []string) error { return nil },
-		Git: func(string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil }, GitEnv: func(string, []string, ...string) ([]byte, error) { return []byte(bdCommit + "\n"), nil },
-		Go: func(string, []string, ...string) ([]byte, error) { return nil, nil }}
+	seams := bdSeams()
 	cases := []struct {
 		name, want string
 		args       func(dir string) []string
@@ -92,13 +115,10 @@ func TestRunBDOnly(t *testing.T) {
 		{"a relative -out", "is not absolute", func(dir string) []string {
 			return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", "rel/out"}
 		}, 1},
-		{"absent seed files", bdCommit + "\n", func(dir string) []string {
-			return []string{"-bd-only", "-pins", write(t, dir, "pins", validImagePins), "-out", dir, "-seed-pins", filepath.Join(dir, "absent-seed-pins"), "-seed-urls", filepath.Join(dir, "absent-seed-urls")}
-		}, 0},
 	}
 	for _, tc := range cases {
 		var stdout, stderr bytes.Buffer
-		code := execute(tc.args(t.TempDir()), &stdout, &stderr, seams)
+		code := execute(tc.args(t.TempDir()), &stdout, &stderr, "", seams)
 		if out := stdout.String() + stderr.String(); code != tc.code || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: exit %d with %q, want exit %d with output containing %q", tc.name, code, out, tc.code, tc.want)
 		}
