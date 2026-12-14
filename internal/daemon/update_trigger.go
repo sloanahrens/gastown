@@ -74,6 +74,8 @@ type updateTriggerState struct {
 	// notDueReason is the last not-due reason printed, so a hold that stands
 	// logs once rather than once per heartbeat.
 	notDueReason string
+	// notDueAt is when notDueReason was last noted, zero when none has been.
+	notDueAt time.Time
 	// ledgerErr is the last image-ledger read error printed, so a damaged
 	// record logs once rather than once per heartbeat.
 	ledgerErr string
@@ -219,6 +221,7 @@ func (d *Daemon) clearUpdateConfigError() {
 func (d *Daemon) noteUpdateNotDue(reason string) {
 	d.updateTrigger.mu.Lock()
 	seen := d.updateTrigger.notDueReason == reason
+	d.updateTrigger.notDueAt = d.clk().Now()
 	if !seen {
 		d.updateTrigger.notDueReason = reason
 	}
@@ -233,6 +236,7 @@ func (d *Daemon) noteUpdateNotDue(reason string) {
 func (d *Daemon) clearUpdateNotDue() {
 	d.updateTrigger.mu.Lock()
 	d.updateTrigger.notDueReason = ""
+	d.updateTrigger.notDueAt = time.Time{}
 	d.updateTrigger.mu.Unlock()
 }
 
