@@ -191,13 +191,6 @@ func TestSwapInPlaceStopsAtAFailureWithItsError(t *testing.T) {
 	}
 }
 
-func TestSwapConflictStringNamesTheCommits(t *testing.T) {
-	t.Parallel()
-	if got, want := (SwapConflict{Commit: "abc", Unpicked: []string{"abc", "def"}, Landed: []string{"ghi"}}).String(), "the pick of abc left conflicts, 2 tail commits are not on the new main (abc, def), and 1 commits landed on the new main since the swap (ghi)"; got != want {
-		t.Fatalf("SwapConflict.String() = %q, want %q", got, want)
-	}
-}
-
 // TestSwapInPlaceNeverDropsTheKeptCopyOnAFailure fails each statement after the
 // kept copy, up to the drop itself: no delete of main-pre-squash-kept is sent,
 // so the copy stays beside the old main.

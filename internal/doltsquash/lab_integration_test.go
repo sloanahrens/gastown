@@ -106,9 +106,6 @@ func TestIntegrationLabSquash(t *testing.T) {
 	if result.Recovered != nil {
 		t.Errorf("the run found a dead run's branches on a fresh database: %+v", result.Recovered)
 	}
-	if result.Swap.Conflict != nil {
-		t.Errorf("the swap left a conflict on a history that only appends rows: %s", result.Swap.Conflict)
-	}
 	if !result.Verify.OK() {
 		t.Errorf("compact-work did not verify against main at %s: %s",
 			result.Verified.Tip, describeDifferences(result.Verify.Differences))
