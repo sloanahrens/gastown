@@ -531,8 +531,9 @@ endif
 gate: gate-lint gate-test
 
 # The gate's two stages, which the landing worker runs one at a time, each
-# under its own timeout, and om review only after both pass (gt-b5ugw). make
-# gate is the two in order, unchanged in effect.
+# under its own timeout. om reviews the merge candidate before the gate runs,
+# so a rejected candidate never reaches either stage (gt-wuv54s). make gate is
+# the two in order, unchanged in effect.
 # The gate's lint scans the files its landing changed, against origin/main
 # (gt-5suext); make lint keeps the full scan.
 gate-lint: LINT_RUNNER_FLAGS := --allow-serial-runners
