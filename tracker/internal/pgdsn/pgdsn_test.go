@@ -13,9 +13,10 @@ func TestWithoutPassword(t *testing.T) {
 		name string
 		dsn  string
 		// want are settings the result must keep; gone are strings it must not
-		// hold.
-		want []string
-		gone []string
+		// hold; equal, when set, is the exact result.
+		want  []string
+		gone  []string
+		equal string
 	}{
 		{
 			name: "keyword form",
@@ -46,6 +47,34 @@ func TestWithoutPassword(t *testing.T) {
 			want: []string{"sslmode=require"},
 			gone: []string{"qpw"},
 		},
+		{
+			name: "URI form with a pool setting and a password",
+			dsn:  "postgres://tracker@db.example.test/tracker?sslmode=disable&pool_max_conns=8&password=x",
+			want: []string{"sslmode=disable"},
+			gone: []string{"pool_max_conns", "password", "=x"},
+		},
+		{
+			name: "URI form with two pool settings",
+			dsn:  "postgres://tracker@db.example.test/tracker?pool_max_conns=8&pool_min_conns=2&sslmode=require",
+			want: []string{"sslmode=require"},
+			gone: []string{"pool_max_conns", "pool_min_conns"},
+		},
+		{
+			name: "keyword form with a pool setting",
+			dsn:  "host=h dbname=d pool_max_conns=8 sslmode=require",
+			want: []string{"host=h", "dbname=d", "sslmode=require"},
+			gone: []string{"pool_max_conns", "=8"},
+		},
+		{
+			name:  "keyword form with no pool setting is unchanged",
+			dsn:   "host=db dbname=tracker sslmode=require",
+			equal: "host=db dbname=tracker sslmode=require",
+		},
+		{
+			name:  "URI form with no pool setting is unchanged",
+			dsn:   "postgres://tracker@db.example.test/tracker?sslmode=require",
+			equal: "postgres://tracker@db.example.test/tracker?sslmode=require",
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,6 +92,9 @@ func TestWithoutPassword(t *testing.T) {
 				if strings.Contains(got, s) {
 					t.Errorf("WithoutPassword(%q) = %q, want %q gone", c.dsn, got, s)
 				}
+			}
+			if c.equal != "" && got != c.equal {
+				t.Errorf("WithoutPassword(%q) = %q, want %q unchanged", c.dsn, got, c.equal)
 			}
 		})
 	}

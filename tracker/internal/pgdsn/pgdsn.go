@@ -4,7 +4,9 @@
 // A tool that runs psql's siblings passes the connection string to them as an
 // argument. Password settings are the one thing that must not travel that way,
 // because every local user can read a process's arguments; the functions here
-// take them out and leave sslmode and the rest in place.
+// take them out and leave sslmode and the rest in place. pgx pool settings
+// (pool_*) are removed with the password: they are pgx's, not libpq's, and
+// libpq refuses a string that carries them.
 package pgdsn
 
 import (
@@ -21,6 +23,9 @@ func isURI(dsn string) bool { return strings.Contains(dsn, "://") }
 // keywordPassword matches a password setting in a libpq keyword string.
 var keywordPassword = regexp.MustCompile(`(?i)\s*\bpassword\s*=\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\S+)`)
 
+// keywordPool matches a pgx pool setting in a libpq keyword string.
+var keywordPool = regexp.MustCompile(`(?i)\s*\bpool_\w+\s*=\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\S+)`)
+
 // keywordDatabase matches a dbname setting in a libpq keyword string.
 var keywordDatabase = regexp.MustCompile(`(?i)\s*\bdbname\s*=\s*('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|\S+)`)
 
@@ -29,12 +34,14 @@ var keywordDatabase = regexp.MustCompile(`(?i)\s*\bdbname\s*=\s*('(?:[^'\\]|\\.)
 // setting into a keyword string.
 var nameRE = regexp.MustCompile(`^[a-z0-9_]+$`)
 
-// WithoutPassword returns dsn with every password setting removed and every
-// other setting kept. The error never quotes the DSN: a parse failure can echo
-// a password.
+// WithoutPassword returns dsn with every password setting and every pgx pool
+// setting (pool_*) removed and every other setting kept. Pool settings are
+// pgx's, not libpq's, and libpq tools refuse a string that carries them. The
+// error never quotes the DSN: a parse failure can echo a password.
 func WithoutPassword(dsn string) (string, error) {
 	if !isURI(dsn) {
-		return keywordPassword.ReplaceAllString(dsn, ""), nil
+		dsn = keywordPassword.ReplaceAllString(dsn, "")
+		return keywordPool.ReplaceAllString(dsn, ""), nil
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
@@ -46,6 +53,11 @@ func WithoutPassword(dsn string) (string, error) {
 	// A password can also ride in the query string (?password=...).
 	q := u.Query()
 	q.Del("password")
+	for key := range q {
+		if strings.HasPrefix(key, "pool_") {
+			q.Del(key)
+		}
+	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
