@@ -801,7 +801,9 @@ type escalationCloseFixture struct {
 	refreshErr    error
 	order         []string
 	refreshTakes  time.Duration // how long a refresh runs on the fake clock
-	sendErr       error         // what every send returns
+	sendTakes     time.Duration // how long a send runs on the fake clock
+	timeouts      []time.Duration
+	sendErr       error // what every send returns
 }
 
 func newEscalationCloseFixture(t *testing.T) *escalationCloseFixture {
@@ -832,10 +834,12 @@ func (f *escalationCloseFixture) seams() escalationCloseSeams {
 			f.at = f.at.Add(f.refreshTakes)
 			return f.refreshResult, f.refreshErr
 		},
-		nudge: func(target, msg string, _ time.Duration) error {
+		nudge: func(target, msg string, timeout time.Duration) error {
 			f.events = append(f.events, "send")
 			f.order = append(f.order, "send "+msg)
+			f.timeouts = append(f.timeouts, timeout)
 			f.sent = append(f.sent, target)
+			f.at = f.at.Add(f.sendTakes)
 			return f.sendErr
 		},
 		now: func() time.Time { return f.at },
@@ -900,8 +904,10 @@ func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
 	}
 }
 
-// A refresh that uses up the send budget (gt-qgqtwt) still lets the first close's
-// send go; the second close waits for the next tick, unrefreshed.
+// A refresh is charged to the send budget before the send's share is taken: one
+// that spends the whole budget defers even its own send, a slow one shrinks the
+// send's timeout, and what is left after the first send leaves the second close
+// for the next tick (gt-qgqtwt).
 func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
 	t.Parallel()
 	esc := func(id string, open bool) patrolscan.Escalation {
@@ -914,16 +920,29 @@ func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
 	f.escs["gastown"] = []patrolscan.Escalation{esc("hq-esc1", false), esc("hq-esc2", false)}
 	f.refreshTakes = escalationCloseSendBudget
 	f.tick("gastown")
-	want := []string{refresh, "send " + escalationCloseMessage(esc("hq-esc1", false))}
+	want := []string{refresh}
 	if !slices.Equal(f.order, want) {
-		t.Errorf("after the first tick: order = %q, want %q", f.order, want)
+		t.Errorf("after the budget-spending refresh: order = %q, want %q", f.order, want)
+	}
+	if !hasLogLine(f.log.lines, "this tick's send budget is spent; the nudge for hq-esc1 waits, will retry") {
+		t.Errorf("no budget-spent log line: %q", f.log.lines)
 	}
 
-	f.refreshTakes = 0
+	f.refreshTakes, f.sendTakes = escalationCloseSendBudget-escalationCloseSendShareFloor, escalationCloseSendShareFloor
+	f.tick("gastown")
+	want = append(want, refresh, "send "+escalationCloseMessage(esc("hq-esc1", false)))
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the first send: order = %q, want %q", f.order, want)
+	}
+	if len(f.timeouts) != 1 || f.timeouts[0] != escalationCloseSendShareFloor {
+		t.Errorf("send timeouts = %v, want [%s]: the refresh must shrink the send's share of the budget", f.timeouts, escalationCloseSendShareFloor)
+	}
+
+	f.refreshTakes, f.sendTakes = 0, 0
 	f.tick("gastown")
 	want = append(want, refresh, "send "+escalationCloseMessage(esc("hq-esc2", false)))
 	if !slices.Equal(f.order, want) {
-		t.Errorf("after the second tick: order = %q, want %q", f.order, want)
+		t.Errorf("after the retry tick: order = %q, want %q", f.order, want)
 	}
 }
 

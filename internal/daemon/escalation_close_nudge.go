@@ -90,7 +90,8 @@ const escalationCloseSendCommitPoint = deliver.WaitIdleTimeout + deliver.PollInt
 // escalation's nudge in turn, so without this a hung send could hold the
 // patrol_scan tick for the timeout once per escalation. A close the pass does
 // not reach stays owed, and the next tick tries it again. One send's worth is
-// what the nudges may take, since the rest of the tick still has its work.
+// what the nudges, refreshes included, may take, since the rest of the tick
+// still has its work.
 const escalationCloseSendBudget = escalationCloseNudgeTimeout
 
 // escalationCloseSendShareFloor is the least time one close nudge is given from
@@ -105,12 +106,12 @@ const escalationCloseSendBudget = escalationCloseNudgeTimeout
 // visible in the bead store, and the next tick tries the nudge again.
 const escalationCloseSendShareFloor = 5 * time.Second
 
-// escalationSendBudget is the send time one pass may spend on close nudges,
-// shared by every nudge of the pass. Only the sends spend it: the reads between
-// them do not, so a tick slow at reading escalations cannot defer every close
-// for ever. Each send also takes no more than its share of what is left, so a
-// send that hangs cannot spend the budget and keep every close after it
-// waiting for the next tick.
+// escalationSendBudget is the time one pass may spend on close nudges, shared
+// by every nudge of the pass: each seat's TASK.md refresh and each send. The
+// reads between them do not spend it, so a tick slow at reading escalations
+// cannot defer every close for ever. Each send also takes no more than its
+// share of what is left after the refresh, so a send that hangs cannot spend
+// the budget and keep every close after it waiting for the next tick.
 type escalationSendBudget struct {
 	now   func() time.Time
 	spent time.Duration
@@ -149,7 +150,7 @@ func (b *escalationSendBudget) judged() {
 	b.remaining = max(b.remaining-1, 0)
 }
 
-// spend records how long a send that started at start took.
+// spend records how long work that started at start took.
 func (b *escalationSendBudget) spend(start time.Time) {
 	b.spent += b.now().Sub(start)
 }
@@ -526,27 +527,34 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		return escalationPending
 	}
 	target := rig + "/" + name
-	timeout := budget.timeout()
-	if timeout <= 0 {
+	if budget.timeout() <= 0 {
 		s.logf("escalation_close: %s: this tick's send budget is spent; the nudge for %s waits, will retry", seat, e.ID)
 		return escalationPending
 	}
-	// The refresh is charged to the send budget; ran times the send alone, so a
-	// refresh is not counted toward a send that never ran (escalationCloseSendCommitted).
 	msg := escalationCloseMessage(e)
-	start := s.now()
 	if s.refresh != nil {
+		// The refresh is charged to the send budget as it runs, so the send's
+		// share is taken from what the refresh left. ran times the send alone,
+		// so a refresh is not counted toward a send that never ran
+		// (escalationCloseSendCommitted).
+		start := s.now()
 		refreshed, refreshErr := s.refresh(rig, name, strings.TrimSpace(e.RelatedBead))
+		budget.spend(start)
 		if refreshErr != nil {
 			s.logf("escalation_close: %s: %s cannot refresh the seat's TASK.md, nudging with today's message: %s", seat, e.ID, sanitizeEscalationLogField(refreshErr.Error()))
 			refreshed = session.SandboxTaskRefreshNothing
 		}
 		msg += escalationRefreshNote[refreshed]
 	}
+	timeout := budget.timeout()
+	if timeout <= 0 {
+		s.logf("escalation_close: %s: this tick's send budget is spent; the nudge for %s waits, will retry", seat, e.ID)
+		return escalationPending
+	}
 	sendStart := s.now()
 	err = s.nudge(target, msg, timeout)
 	ran := s.now().Sub(sendStart)
-	budget.spend(start)
+	budget.spend(sendStart)
 	if err != nil {
 		if escalationCloseSendCommitted(err, ran) {
 			s.logf("escalation_close: %s: nudge for %s ended at its deadline after %s with the message typed or queued; not retrying", seat, e.ID, ran)
