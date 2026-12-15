@@ -704,3 +704,103 @@ func TestRetainStatementErrorsStopTheRunWithTheirPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestRetainOnlyRefusesWithoutAHeldMarkerOrAPositivePeriod(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		marker Marker
+		period time.Duration
+		want   string
+		is     error
+	}{
+		{"no marker", nil, time.Hour, "has no marker", nil},
+		{"held marker", &runMarker{held: true}, time.Hour, "run marker", ErrRunMarkerHeld},
+		{"zero period", &runMarker{}, 0, "zero or less", nil},
+		{"negative period", &runMarker{}, -time.Hour, "zero or less", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := NewFakeExec()
+			got, err := RetainOnly(context.Background(), RetainInput{
+				Exec: f, Marker: tc.marker, Now: afterSwap(2 * time.Hour), SwappedAt: testEpoch(), Period: tc.period,
+			})
+			if err == nil || !strings.Contains(err.Error(), tc.want) || (tc.is != nil && !errors.Is(err, tc.is)) {
+				t.Fatalf("RetainOnly returned %+v, %v, want error holding %q wrapping %v", got, err, tc.want, tc.is)
+			}
+			if got != (RetainResult{}) || len(f.Statements()) != 0 {
+				t.Errorf("refused check returned %+v and sent %q, want zero and nothing", got, f.Statements())
+			}
+		})
+	}
+}
+
+func TestRetainOnlyUsesTheConfiguredPeriod(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		now    time.Time
+		due    bool
+		reason string
+	}{
+		{"inside the hour holds", afterSwap(30 * time.Minute), false, "held: main-pre-squash is retained until 2026-11-15T21:00:00Z"},
+		{"two hours after the swap drops", afterSwap(2 * time.Hour), true, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRetainFixture()
+			f := fx.fake()
+			marker := &runMarker{}
+			got, err := RetainOnly(context.Background(), RetainInput{
+				Exec: f, Marker: marker, Now: tc.now, SwappedAt: testEpoch(), Period: time.Hour,
+			})
+			if err != nil || got.Due != tc.due || got.Dropped != tc.due {
+				t.Fatalf("RetainOnly returned %+v, %v, want Due and Dropped %v", got, err, tc.due)
+			}
+			if !tc.due {
+				if got.Reason != tc.reason || len(f.Statements()) != 0 {
+					t.Errorf("Reason = %q with %q sent, want %q and nothing", got.Reason, f.Statements(), tc.reason)
+				}
+			} else if sent, want := f.Statements(), fx.expected(fx.compare); !slices.Equal(sent, want) {
+				t.Errorf("statements sent:\n%s\nwant:\n%s", strings.Join(sent, "\n"), strings.Join(want, "\n"))
+			}
+			if marker.held || marker.releases != 1 {
+				t.Errorf("the marker was held %v with %d releases, want it released once", marker.held, marker.releases)
+			}
+		})
+	}
+}
+
+func TestRetainOnlyReportsAMarkerItCannotRelease(t *testing.T) {
+	t.Parallel()
+	fx := newRetainFixture()
+	releaseErr := errors.New("the marker file is read-only")
+	marker := &runMarker{releaseErr: releaseErr}
+	got, err := RetainOnly(context.Background(), RetainInput{
+		Exec: fx.fake(), Marker: marker, Now: afterSwap(2 * time.Hour), SwappedAt: testEpoch(), Period: time.Hour,
+	})
+	if !errors.Is(err, releaseErr) {
+		t.Fatalf("RetainOnly returned %v, want the release error", err)
+	}
+	if !got.Dropped || marker.held || marker.releases != 1 {
+		t.Errorf("result %+v marker held=%v releases=%d, want the drop and one release", got, marker.held, marker.releases)
+	}
+}
+
+func TestRetainOnlyReleasesTheMarkerAfterAFailedCheck(t *testing.T) {
+	t.Parallel()
+	f := NewFakeExec()
+	f.Respond(sqlRetainDatabase, single("DATABASE()", ""))
+	marker := &runMarker{}
+	_, err := RetainOnly(context.Background(), RetainInput{
+		Exec: f, Marker: marker, Now: afterSwap(2 * time.Hour), SwappedAt: testEpoch(), Period: time.Hour,
+	})
+	if err == nil || !strings.Contains(err.Error(), "no database name") {
+		t.Fatalf("RetainOnly returned %v, want the database refusal", err)
+	}
+	if marker.held || marker.releases != 1 {
+		t.Errorf("the marker was held %v with %d releases, want one release", marker.held, marker.releases)
+	}
+}

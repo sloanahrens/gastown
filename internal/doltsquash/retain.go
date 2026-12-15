@@ -3,6 +3,7 @@ package doltsquash
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -63,6 +64,38 @@ type RetainResult struct {
 	Reason string
 }
 
+// RetainInput is what RetainOnly reads.
+type RetainInput struct {
+	Exec      Exec
+	Marker    Marker
+	Now       time.Time
+	SwappedAt time.Time
+	// Period is how long main-pre-squash stays after the swap; zero or less is an error.
+	Period time.Duration
+}
+
+// RetainOnly runs the retention check under the run marker for the configured
+// period, releasing the marker on every path after a hold and joining a release
+// error to the result's error while still returning the result. A missing or
+// held marker and a period of zero or less are errors that send no statement.
+func RetainOnly(ctx context.Context, in RetainInput) (result RetainResult, err error) {
+	if in.Marker == nil {
+		return result, errors.New("doltsquash: the retention check has no marker, so it could run beside a live run")
+	}
+	if in.Period <= 0 {
+		return result, errors.New("doltsquash: the retention period is zero or less, so the check would drop main-pre-squash at once")
+	}
+	if err = in.Marker.Hold(); err != nil {
+		return result, fmt.Errorf("doltsquash: the retention check's run marker: %w", err)
+	}
+	defer func() {
+		if releaseErr := in.Marker.Release(); releaseErr != nil {
+			err = errors.Join(err, fmt.Errorf("doltsquash: releasing the run marker: %w", releaseErr))
+		}
+	}()
+	return retain(ctx, in.Exec, in.Now, in.SwappedAt, in.Period)
+}
+
 // Retain runs design step 9: after the retention period it compares the table
 // hashes at the newest commits present on both main and main-pre-squash, and
 // drops both that branch and compact-base only on an exact match.
@@ -71,6 +104,11 @@ type RetainResult struct {
 // an unrecorded or future swappedAt, and a pair of branches with no commit in
 // common, are errors rather than a drop, because neither can verify anything.
 func Retain(ctx context.Context, ex Exec, now, swappedAt time.Time) (RetainResult, error) {
+	return retain(ctx, ex, now, swappedAt, RetainPeriod)
+}
+
+// retain is design step 9 for one retention period.
+func retain(ctx context.Context, ex Exec, now, swappedAt time.Time, period time.Duration) (RetainResult, error) {
 	if swappedAt.IsZero() {
 		return RetainResult{}, fmt.Errorf(
 			"doltsquash: the swap time is not recorded, so the retention period has no start and main-pre-squash stays")
@@ -80,9 +118,9 @@ func Retain(ctx context.Context, ex Exec, now, swappedAt time.Time) (RetainResul
 			"doltsquash: the swap time %s is after the clock %s, so the retention period has no trustworthy start and main-pre-squash stays",
 			swappedAt.UTC().Format(time.RFC3339), now.UTC().Format(time.RFC3339))
 	}
-	if now.Before(swappedAt.Add(RetainPeriod)) {
+	if now.Before(swappedAt.Add(period)) {
 		return RetainResult{Reason: fmt.Sprintf("held: main-pre-squash is retained until %s",
-			swappedAt.Add(RetainPeriod).UTC().Format(time.RFC3339))}, nil
+			swappedAt.Add(period).UTC().Format(time.RFC3339))}, nil
 	}
 	s := &designStep{ex: ex}
 	db, err := s.database(ctx)
