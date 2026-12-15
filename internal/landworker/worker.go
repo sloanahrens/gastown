@@ -1140,6 +1140,13 @@ func (w *Worker) sweepStored(ctx context.Context, issues []*beads.Issue, handled
 // finishes an earlier landing's record. It touches neither the ready pass's
 // handled set nor rememberOutcome, which belong to landReady (gt-t3fgce).
 func (w *Worker) processWith(ctx context.Context, issue *beads.Issue, rep *Report, storedOnly bool) {
+	// An attempt that starts ends the earlier wait: a takeover or a
+	// resubmission is not held by the previous attempt's wait when this one's
+	// outcome sets none. A past wait stays for infraFailure to tell a new run
+	// from the old one (gt-o5xinv).
+	if st := w.bead(issue.ID); !st.parked && st.until.After(w.now()) {
+		st.until = time.Time{}
+	}
 	if w.Active != nil {
 		w.Active(issue.ID)
 		defer w.Active("")
