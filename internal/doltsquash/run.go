@@ -138,9 +138,11 @@ const (
 	RecoveryBeforeSwap RecoveryState = "before the swap"
 	// RecoveryResumable is a stopped run before the swap kept to resume from its last pick.
 	RecoveryResumable RecoveryState = "before the swap, resumable"
-	// RecoveryFirstRename names the row for a catalog with main-pre-squash and no main, which recovery refuses.
+	// RecoveryFirstRename is kept for the daemon's state names; Recover never
+	// returns it.
 	RecoveryFirstRename RecoveryState = "after the first rename, before the second"
-	// RecoverySwapped names the old row for a new main lacking old-main commits; recovery never returns it.
+	// RecoverySwapped is kept for the daemon's state names; Recover never returns
+	// it.
 	RecoverySwapped RecoveryState = "after the swap, the new main lacks commits the old main holds"
 	// RecoverySwappedKept is the swap left standing: main-pre-squash stays beside
 	// main for the retention check, with compact-base when it exists. A run that
@@ -175,7 +177,9 @@ type Recovery struct {
 
 // Complete reports that the recovery found a finished swap: its branches stay
 // for the retention check and the run has no step to take. It is not a failure,
-// because no commit is at risk and a step could only repeat the held swap.
+// because no data is at risk: main-pre-squash holds no content main lacks, only
+// history entries for commits that landed after the verified tip, and a step
+// could only repeat the held swap.
 func (r *Recovery) Complete() bool {
 	return r != nil && r.State == RecoverySwappedKept && len(r.Unreplayed) == 0 && len(r.Kept) > 0
 }
@@ -195,6 +199,12 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 //
 // Recovery renames nothing: a swap that stands is never undone, and
 // main-pre-squash stays beside main whether or not it holds commits main lacks.
+// Keeping it loses no data: after the in-place swap main-pre-squash is a copy
+// of main's committed head taken before DOLT_RESET --soft, and that reset moves
+// only the branch pointer, never the working set (Dolt 2.7.2 dolt_reset.go
+// resetSoft). So main-pre-squash holds no content main lacks, only history
+// entries for commits that landed after the verified tip; dropping it later
+// loses no row.
 //
 // No branch is dropped on an unproven state. A mid-swap recovery drops a
 // branch only when main's log holds its tip, so main already holds every
@@ -286,7 +296,7 @@ func keptSwap(landed, unreplayed []string, hasBase bool) *Recovery {
 		kept = append(kept, "compact-base")
 	}
 	slices.Sort(kept)
-	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "kept the new main: the swap stands and main-pre-squash stays for the retention check"}
+	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "the swap stands: main's working set holds what main-pre-squash does, and main-pre-squash stays for the retention check"}
 }
 
 // dropWorkBranches drops the work branches a dead run left, each only after
@@ -444,7 +454,7 @@ func branchNames(tips map[string]string) string {
 // branch is either a commit main does not hold or a swap the retention check
 // owns. A kept swap, with main-pre-squash beside main and no compact-work, is a
 // finished swap, and the run reports it as held rather than failed: there is no
-// commit at risk and no step it could take until the retention check drops the
+// data at risk and no step it could take until the retention check drops the
 // branches. Every other kept catalog stops the run with an error so the caller
 // raises the item. A recovery that drops what it proved safe leaves main as the
 // old main and the run proceeds; the result carries what it recovered for the

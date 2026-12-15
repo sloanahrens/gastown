@@ -1212,6 +1212,9 @@ func TestRecoverKeepsTheNewMainWhenTheSwapCompleted(t *testing.T) {
 	if want := []string{"compact-base", "main-pre-squash"}; !slices.Equal(got.Kept, want) {
 		t.Errorf("the kept branches are %q, want %q", got.Kept, want)
 	}
+	if !strings.Contains(got.Reason, "the swap stands") || !strings.Contains(got.Reason, "main's working set") {
+		t.Errorf("the recovery reason is %q, want the swap standing with main's working set holding what main-pre-squash does", got.Reason)
+	}
 	if len(got.Dropped) != 0 || len(got.Landed) != 0 || len(got.Unreplayed) != 0 {
 		t.Errorf("the recovery dropped %q, landed %q and unreplayed %q, want nothing moved", got.Dropped, got.Landed, got.Unreplayed)
 	}
