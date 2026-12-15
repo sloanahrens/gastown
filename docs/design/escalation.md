@@ -71,7 +71,7 @@ cycle, and a condition that persists for days would never say so twice.
 }
 ```
 
-`contacts.smtp_pass` is never used to authenticate: the password is the `SMTP_PASSWORD` line of the file `contacts.smtp_pass_file` names (default `/var/run/secrets/gt-smtp/smtp.env`), and with `smtp_user` set an absent, unreadable or value-less file refuses the email rather than sending it unauthenticated. A `contacts.smtp_pass` left in settings is ignored, and each email warns to move it to that file.
+`contacts.smtp_pass` is never used to authenticate: the password is the `SMTP_PASSWORD` line of the file `contacts.smtp_pass_file` names (default `/var/run/secrets/gt-smtp/smtp.env`), and with `smtp_user` set an absent, unreadable or value-less file refuses the email rather than sending it unauthenticated. A `contacts.smtp_pass` left in settings is ignored, and each email warns to move it to that file. A value in one pair of matching quotes is taken exactly as written, spaces and `#` included, while bare text holding a space or tab, or a quote left open, refuses the email rather than guessing where a trailing comment starts.
 
 ### Action Types
 
