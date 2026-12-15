@@ -36,7 +36,7 @@ func smtpPassword(contacts config.EscalationContacts, readFile func(string) ([]b
 	return pass, warning, nil
 }
 
-// smtpPasswordValue reads SMTP_PASSWORD from the file, skipping blank and # lines.
+// smtpPasswordValue reads SMTP_PASSWORD from the file; the name check skips blank and # lines.
 func smtpPasswordValue(data []byte) (pass, reason string) {
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
@@ -44,7 +44,7 @@ func smtpPasswordValue(data []byte) (pass, reason string) {
 			line = strings.TrimLeft(rest, " \t")
 		}
 		name, value, ok := strings.Cut(line, "=")
-		if !ok || strings.HasPrefix(line, "#") || strings.TrimSpace(name) != config.SMTPPasswordKey {
+		if !ok || strings.TrimSpace(name) != config.SMTPPasswordKey {
 			continue
 		}
 		v, why := readValue(strings.TrimSpace(value))
