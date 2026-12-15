@@ -3,6 +3,7 @@ package notify
 import (
 	"fmt"
 	"io/fs"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -62,5 +63,24 @@ func TestSMTPPassword(t *testing.T) {
 				t.Error("a warning or error carries the file's content")
 			}
 		})
+	}
+}
+
+// TestSendEscalationEmailRefusesWithoutThePasswordFile drives the sender's
+// refusal path: with smtp_user set and no secret file, nothing is sent and the
+// error names the configured path.
+func TestSendEscalationEmailRefusesWithoutThePasswordFile(t *testing.T) {
+	t.Parallel()
+	missing := filepath.Join(t.TempDir(), "smtp.env")
+	cfg := &config.EscalationConfig{Contacts: config.EscalationContacts{
+		SMTPUser:     "u",
+		SMTPPassFile: missing,
+	}}
+	err := sendEscalationEmail(cfg, "gt-test", "high", "test escalation")
+	if err == nil {
+		t.Fatal("sendEscalationEmail returned nil with a missing password file")
+	}
+	if !strings.Contains(err.Error(), missing) {
+		t.Errorf("error = %v, want one naming %s", err, missing)
 	}
 }
