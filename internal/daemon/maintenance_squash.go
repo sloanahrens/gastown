@@ -418,6 +418,29 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 			d.logger.Printf("squash: %s: WARNING: cannot stamp the swap's time in %s: %v — the check did not decide", db, maintenanceGCStateFileName, err)
 			continue
 		}
+		// A standing swap whose recorded time is at least settings.Retain old is
+		// settled before the readings and Decide, which then run as today. A swap
+		// first seen on this check has no recorded time yet, so it is younger than
+		// the period. An error or a held guard keeps the time so the next check
+		// tries again (gt-fuuwk0).
+		if recovery.Complete() {
+			if swappedAt := st.Squash[db].SwappedAt; !swappedAt.IsZero() && !now.Before(swappedAt.Add(step.settings.Retain)) {
+				res, err := d.retainSquashDatabaseExclusive(ctx, db, now, swappedAt, step.settings)
+				if err != nil {
+					undecided = true
+					d.logger.Printf("squash: WARNING: %s: the retention failed: %v — the check did not decide", db, err)
+					continue
+				}
+				d.logger.Printf("squash: %s: retention: %s", db, res.Reason)
+				if res.Dropped {
+					if err := setSquashSwappedAt(d.config.TownRoot, db, time.Time{}); err != nil {
+						undecided = true
+						d.logger.Printf("squash: WARNING: %s: cannot clear the swap's time in %s: %v — the check did not decide", db, maintenanceGCStateFileName, err)
+						continue
+					}
+				}
+			}
+		}
 		readings := d.readSquashInputs(ctx, db, now)
 		if names := readings.unreadable(); len(names) > 0 {
 			undecided = true
