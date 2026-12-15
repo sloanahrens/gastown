@@ -83,6 +83,8 @@ cycle, and a condition that persists for days would never say so twice.
 | `exec:<name>` | `exec:ntfy` | Run `notify.commands.<name>` with the message on stdin |
 | `log` | `log` | Write to escalation log file |
 
+An email route with a contact unset raises `notify.email_unconfigured` in the attention queue until the contacts are set.
+
 ### Push to a Phone: `exec:<name>`
 
 `exec:<name>` pushes an escalation to the human through any command the

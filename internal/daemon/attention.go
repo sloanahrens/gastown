@@ -264,6 +264,9 @@ type attentionSources struct {
 	// outboxUnfiled is the outbox poll's failure counts for the
 	// outbox-unfiled collector; nil raises nothing (gt-zulw5c).
 	outboxUnfiled func() []attention.OutboxUnfiled
+	// notifyContacts is the escalation settings' contact check for the
+	// notify-email-unconfigured collector; nil raises nothing (gt-iw8i0d).
+	notifyContacts func() attention.NotifyContacts
 
 	// envShadowed is the daemon.env keys the container's environment shadowed
 	// at start (applyDaemonEnv), which the config.env_shadowed collector names.
@@ -831,6 +834,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindMainUnknown, collect: s.collectMainUnknown},
 		{kind: attention.KindEscalation, collect: s.collectEscalations},
 		{kind: attention.KindOutboxUnfiled, collect: s.collectOutboxUnfiled},
+		{kind: attention.KindNotifyEmailUnconfigured, collect: s.collectNotifyEmailUnconfigured},
 		{kind: attention.KindRejectedTwice, collect: s.collectRejectedTwice},
 		{kind: attention.KindReviewRejected, collect: s.collectReviewRejected},
 		{kind: attention.KindSlotHeld, collect: s.collectSlotHeld},
@@ -1349,6 +1353,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	s.schedulerStore = d.schedulerStoreFor()
 	s.outboxUnfiled = d.productionOutboxUnfiled()
+	s.notifyContacts = d.productionNotifyContacts()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
 	// is an unknown start, which skips nothing (gt-h9gvol).
