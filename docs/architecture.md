@@ -177,7 +177,7 @@ flowchart TB
 
 ### The daemon
 
-The daemon is one long-running program. It does not think about code. It keeps the town moving by running a fixed set of jobs on timers, called ticks or patrols. A set of patrols and checks turn what goes wrong into an item in the attention queue. The dog steps are daemon jobs; the dog role is retired. In the table, On means the patrol runs in a town that has not configured it: the daemon fills in the lifecycle defaults (`internal/daemon/lifecycle_defaults.go`), or a missing key counts as on (`IsPatrolEnabled` in `internal/daemon/types.go`).
+The daemon is one long-running program. It does not think about code. It keeps the town moving by running a fixed set of jobs on timers, called ticks or patrols. Some jobs have their own ticker, and many run as steps of the daemon's heartbeat, every 3 minutes. A set of patrols and checks turn what goes wrong into an item in the attention queue. The dog steps are daemon jobs; the dog role is retired. In the table, On means the patrol runs in a town that has not configured it: the daemon fills in the lifecycle defaults (`internal/daemon/lifecycle_defaults.go`), or a missing key counts as on (`IsPatrolEnabled` in `internal/daemon/types.go`).
 
 | Job | What it does | On by default | Settings key |
 |-----|--------------|---------------|--------------|
@@ -187,6 +187,7 @@ The daemon is one long-running program. It does not think about code. It keeps t
 | Overrun guard | Marks a seat once, 12 minutes after its bead was dispatched (`daemon.patrols.overrun_guard.nudge_after`), and stops it at 20 minutes (`daemon.patrols.overrun_guard.stop_after`), or at 60 for a scheduled sling, checked every minute (`daemon.patrols.overrun_guard.interval`). | Off | `daemon.patrols.overrun_guard.enabled` |
 | Seat checks (`polecat-health`) | Reads each seat's session every few minutes and raises `seat-unreachable:<rig>/<name>` for a hooked seat whose session cannot be read for five minutes (`seatUnreachableAfter` in `internal/daemon/seat_unreachable.go`). The same pass restarts a crashed polecat that holds unfinished work. | On | None: held while the town is in standby (ESTOP, waning or the boot gate) |
 | Scheduled maintenance (`scheduled_maintenance`) | Runs the backup, archive and gc cycle when the reconciler finds a duty due. | On | `daemon.patrols.scheduled_maintenance.enabled` |
+| Reconciler (`reconciler`) | Judges the backup, archive, gc and town-state duties every 5 minutes and starts the maintenance cycle. In shadow (`daemon.patrols.reconciler.shadow`), the default, it starts none. | Off | `daemon.patrols.reconciler.enabled` |
 | Tier sweeps (`tier_sweep`) | Runs the shell, integration and race tiers on origin/main, which `make gate` does not run, once an hour (`daemon.patrols.tier_sweep.interval`). | Off | `daemon.patrols.tier_sweep.enabled` |
 | Update (`update`) | Decides when `gt update` is due, and in a pod starts the roll as a Kubernetes Job when it is due; the `daemon.patrols.update.window` key is retired and ignored. | Off | `daemon.patrols.update.enabled` |
 | Cloud check (`cloud_check`) | Runs the `cloudcheck` binary every 10 minutes (`daemon.patrols.cloud_check.interval`) and writes the status file the dashboard's Cloud pane reads. | Off | `daemon.patrols.cloud_check.enabled` |
