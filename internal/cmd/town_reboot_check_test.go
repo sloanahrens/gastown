@@ -156,8 +156,8 @@ func TestTownRebootCheckIsRegistered(t *testing.T) {
 	if err := cmd.Args(cmd, []string{"extra"}); err == nil {
 		t.Error("reboot-check accepted an argument, want none")
 	}
-	if got, err := cmd.Flags().GetString("context"); err != nil || got != "colima-gt-control" {
-		t.Errorf("--context default = %q, %v; want colima-gt-control", got, err)
+	if got, err := cmd.Flags().GetString("context"); err != nil || got != "gt-deployer-ops" {
+		t.Errorf("--context default = %q, %v; want gt-deployer-ops", got, err)
 	}
 }
 
@@ -393,11 +393,11 @@ func TestTownRebootCheckCmdNeedsTheFlag(t *testing.T) {
 	}
 }
 
-// TestTownRebootCheckContextFlag: --context reaches every kubectl call in the host check list, defaults to colima-gt-control, refuses empty, leading-dash and missing values before any check runs, and passes other calls unchanged.
+// TestTownRebootCheckContextFlag: --context reaches every kubectl call in the host check list, defaults to gt-deployer-ops, refuses empty, leading-dash and missing values before any check runs, and passes other calls unchanged.
 func TestTownRebootCheckContextFlag(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, args, want, wantErr string }{
-		{"no flag", "", "colima-gt-control", ""}, {"--context other", "--context other", "other", ""}, {"empty", "--context=", "", "--context"}, {"leading dash", "--context=-bad", "", "--context"}, {"missing --context", "", "", "--context"},
+		{"no flag", "", "gt-deployer-ops", ""}, {"--context other", "--context other", "other", ""}, {"empty", "--context=", "", "--context"}, {"leading dash", "--context=-bad", "", "--context"}, {"missing --context", "", "", "--context"},
 	} {
 		var calls [][]string
 		env := fakeRebootEnv(t, &bytes.Buffer{}, nil)

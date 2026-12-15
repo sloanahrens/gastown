@@ -23,7 +23,13 @@ import (
 // after a reboot is one failing row and not a command that never returns.
 const townRebootCheckBound = 20 * time.Second
 
-const townRebootCheckDefaultContext = "colima-gt-control" // the admin kubectl context the cluster checks name
+// townRebootCheckDefaultContext is the --context default: the kubectl context the ops credential
+// names, whose kubeconfig comes from KUBECONFIG.
+const townRebootCheckDefaultContext = "gt-deployer-ops"
+
+// townRebootCheckPlaceholderContext is the literal context the kubectl calls internal/townreboot
+// builds name; townRebootCheckContextRun replaces it with the caller's --context.
+const townRebootCheckPlaceholderContext = "colima-gt-control"
 
 var townRebootCheckCmd = &cobra.Command{
 	Use:   "reboot-check",
@@ -39,7 +45,7 @@ row is not OK; --json prints the same rows as one JSON array.`,
 
 func init() {
 	townRebootCheckCmd.Flags().Bool("json", false, "print the rows as one JSON array")
-	townRebootCheckCmd.Flags().String("context", townRebootCheckDefaultContext, "the kubectl context the cluster checks read")
+	townRebootCheckCmd.Flags().String("context", townRebootCheckDefaultContext, "the kubectl context the cluster checks read (default is the ops credential's context; its kubeconfig comes from KUBECONFIG)")
 	townCmd.AddCommand(townRebootCheckCmd)
 }
 
@@ -106,7 +112,7 @@ func rebootExecRunner(ctx context.Context, name string, args ...string) ([]byte,
 
 func townRebootCheckContextRun(base townreboot.Runner, contextName string) townreboot.Runner {
 	return func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if name == "kubectl" && len(args) > 1 && args[0] == "--context" && args[1] == townRebootCheckDefaultContext {
+		if name == "kubectl" && len(args) > 1 && args[0] == "--context" && args[1] == townRebootCheckPlaceholderContext {
 			args = append([]string(nil), args...)
 			args[1] = contextName
 		}
