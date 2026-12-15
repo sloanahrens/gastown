@@ -418,3 +418,60 @@ func TestSquashRetainSeamRefusals(t *testing.T) {
 		})
 	}
 }
+
+// TestSquashRetainRaisesOneItem: a retention that cannot drop the branches
+// raises one item naming the database, and a held guard or marker raises none,
+// because it only waits for the next check. The seam returns each row's result
+// in place of the retention, so the escalation depends only on that result.
+func TestSquashRetainRaisesOneItem(t *testing.T) {
+	t.Parallel()
+	mismatch := &doltsquash.RetentionMismatch{Commit: "c1", Table: "issues", Main: "a", Retained: "b"}
+	cases := map[string]struct {
+		res  doltsquash.RetainResult
+		err  error
+		want string // the item's first line; empty when the row raises none
+	}{
+		"a mismatch raises one item": {
+			res:  doltsquash.RetainResult{Due: true, Compared: 1, Mismatch: mismatch},
+			want: "gt: the retention check kept both branches: commit c1: table issues hashes a on main and b on main-pre-squash",
+		},
+		"an unexpected error raises one item": {
+			err:  errors.New("doltsquash: the retention: read failed"),
+			want: "gt: the retention failed: doltsquash: the retention: read failed",
+		},
+		"a held gc flag raises none":     {err: errSquashGCRunning},
+		"a held doltMaintMu raises none": {err: errSquashDoltTaskInFlight},
+		"a held run marker raises none":  {err: doltsquash.ErrRunMarkerHeld},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, escalations := squashItemDaemon(t)
+			// A run an hour ago shuts the 24-hour gate, and a swap three days old is past
+			// the 48-hour retention, so only the retention runs.
+			if err := recordSquashRun(d.config.TownRoot, "gt", squashTestNow.Add(-time.Hour), squashOutcomeCompleted); err != nil {
+				t.Fatalf("recording the last run: %v", err)
+			}
+			if err := setSquashSwappedAt(d.config.TownRoot, "gt", squashTestNow.Add(-72*time.Hour)); err != nil {
+				t.Fatalf("stamping the swap: %v", err)
+			}
+			d.maint.squashRecover = squashRecoverAs(squashStanding())
+			d.maint.squashRetain = func(context.Context, *Daemon, string, time.Time, time.Time, *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+				return tc.res, tc.err
+			}
+
+			d.runScheduledMaintenance()
+
+			wantItems := 0
+			if tc.want != "" {
+				wantItems = 1
+			}
+			if got := len(*escalations); got != wantItems {
+				t.Fatalf("the retention raised %d items, want %d: %v", got, wantItems, *escalations)
+			}
+			if tc.want != "" && !strings.HasPrefix((*escalations)[0], "squash|"+tc.want+"\n") {
+				t.Errorf("the item does not open with %q: %q", tc.want, (*escalations)[0])
+			}
+		})
+	}
+}
