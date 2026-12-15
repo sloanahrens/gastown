@@ -26,13 +26,22 @@ func (d *Daemon) shutdownDrainBound() time.Duration {
 	return ShutdownDrainBound
 }
 
+// maintenanceHolderName names the maintenance flag's holder, for the drain's logs.
+func (d *Daemon) maintenanceHolderName() string {
+	if holder, _ := d.maintenanceFlagHolder.Load().(string); holder != "" {
+		return holder
+	}
+	return "a maintenance cycle"
+}
+
 // drainForShutdown is the SIGTERM drain. The daemon starts nothing new: the
 // draining flag stops spec-dispatch ticks and tier sweeps, the town's drain
 // marker makes townflight refuse a listed command, the shutdown-drain hold stops
 // the landing workers from starting a pass and makes a pass in flight stop
 // claiming beads, and the spec-sling set stops every sling from starting.
-// The landing step, the slings and the listed commands already in flight are
-// waited for, together, up to ShutdownDrainBound: a sling's kill would come from
+// The landing step, the slings, the listed commands and a held maintenance
+// flag already in flight are waited for, together, up to ShutdownDrainBound: a
+// sling's kill would come from
 // the cancel the caller makes after this returns, so waiting here lets it finish
 // (gt-d4jrdc), and a listed command run through the Mac wrapper is not cut with
 // the container (gt-wdgf9p). It returns the second shutdown signal when one
@@ -57,16 +66,18 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 	d.reportNotStartedSlings(queued)
 	landing := d.landingPasses.Load() > 0
 	slings := d.specSlings.list()
+	maintenance := d.maintenanceGCRunning.Load()
 	if d.onDrainHold != nil {
 		d.onDrainHold()
 	}
-	if !landing && len(slings) == 0 && commandsDone == nil {
+	if !landing && len(slings) == 0 && commandsDone == nil && !maintenance {
 		d.logger.Println("draining for shutdown: no landing pass in flight")
 		return nil
 	}
 	// A channel nil in the select is never ready, so a wait that is not needed
 	// drops out of the loop.
 	var landingDone, slingsDone <-chan struct{}
+	var maintenancePoll <-chan time.Time
 	bound := d.shutdownDrainBound()
 	if landing {
 		landingDone = idle
@@ -76,9 +87,19 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 		slingsDone = slingsIdle
 		d.logger.Printf("draining for shutdown: waiting up to %s for %s", bound, specSlingsInFlight(slings))
 	}
+	if maintenance {
+		poll := time.Second
+		if d.drainPoll > 0 {
+			poll = d.drainPoll
+		}
+		ticker := time.NewTicker(poll)
+		defer ticker.Stop()
+		maintenancePoll = ticker.C
+		d.logger.Printf("draining for shutdown: waiting up to %s for %s", bound, d.maintenanceHolderName())
+	}
 	timer := time.NewTimer(bound)
 	defer timer.Stop()
-	for landingDone != nil || slingsDone != nil || commandsDone != nil {
+	for landingDone != nil || slingsDone != nil || commandsDone != nil || maintenancePoll != nil {
 		select {
 		case <-landingDone:
 			landingDone = nil
@@ -89,6 +110,11 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 		case <-commandsDone:
 			commandsDone = nil
 			d.logger.Println("draining for shutdown: commands in flight finished")
+		case <-maintenancePoll:
+			if !d.maintenanceGCRunning.Load() {
+				maintenancePoll = nil
+				d.logger.Println("draining for shutdown: maintenance finished")
+			}
 		case <-timer.C:
 			if landingDone != nil {
 				d.logger.Printf("draining for shutdown: landing pass still in flight after %s; shutting down without it", bound)
@@ -98,6 +124,9 @@ func (d *Daemon) drainForShutdown(sigChan <-chan os.Signal) os.Signal {
 			}
 			if commandsDone != nil {
 				d.logger.Printf("draining for shutdown: %s still running after %s; their callers get exit 137", strings.Join(commands, ", "), bound)
+			}
+			if maintenancePoll != nil {
+				d.logger.Printf("draining for shutdown: %s still running after %s; shutting down without it", d.maintenanceHolderName(), bound)
 			}
 			return nil
 		case sig := <-sigChan:
