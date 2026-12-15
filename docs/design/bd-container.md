@@ -5,8 +5,14 @@ bead: gt-2zigh5 (operator decisions 1 to 9, 2026-11-13). Related designs:
 [gt runs from the daemon image](gt-in-container.md), [the town tracker
 decision](../adr/0006-tracker-replaces-dolt-backed-beads.md).
 
-Nothing here is built. Facts below were read from origin/main at 440acced9 and
-from the live town on 2026-11-13; "not verified" marks what was not checked.
+The gateway is built and live. The cutover finished on 2026-11-19; clients use
+the in-cluster `bd-gateway` workload. The host `gt-bd` container stopped on
+2026-11-18 and was removed on 2026-12-03 (bead gt-en7uos); the cutover window
+and parallel run were bead gt-wwo7ew. The body below is the original design;
+this note marks sections that still describe the pre-cutover plan. Where they
+differ, the code under `cmd/bdgw`, `internal/bdgateway` and `deploy/bd` is the
+source of truth. Facts below were read from origin/main at 440acced9 and from
+the live town on 2026-11-13; "not verified" marks what was not checked.
 
 The tracker program is deferred (operator, 2026-11-14): Dolt stays the store and
 no image carries the bd shim; `gt-bd` runs the real bd as `bd`. Until the program
@@ -16,13 +22,13 @@ the shim describes that deferred state.
 ## Goal
 
 The `bd` binary leaves the daemon image and the polecat image. One dedicated bd
-image, built by CI, runs the gateway. The cutover is the one attended window in
-which the pods' `BD_GATEWAY_URL` moves from the host container to the in-cluster
-Service, with a one-hour parallel run and a rollback that is the old URL (the
-overseer's step, gt-wwo7ew). The host container is retired after it (gt-en7uos).
+image, built by CI, runs the gateway. The cutover was the one attended window in
+which the pods' `BD_GATEWAY_URL` moved from the host container to the in-cluster
+Service, with a one-hour parallel run and a rollback that was the old URL (the
+overseer's step, gt-wwo7ew).
 After the cutover the gateway is the `bd-gateway` workload in the cluster,
 rolled with the daemon (see [The in-cluster gateway](#the-in-cluster-gateway)).
-Until the cutover it is the `gt-bd` container in the Mac's local Docker beside
+Until the cutover it was the `gt-bd` container in the Mac's local Docker beside
 Dolt, in one compose unit started at system startup. Every caller that runs bd
 today calls the gateway instead, over a small authenticated protocol. The bd
 shim (tracker routing) belongs to the tracker program (the note above,
