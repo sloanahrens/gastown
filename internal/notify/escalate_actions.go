@@ -15,6 +15,10 @@ import (
 	"github.com/steveyegge/gastown/internal/style"
 )
 
+// escalationWhere names both places the escalation settings live, matching the
+// wording in internal/attention/notify_unconfigured.go.
+const escalationWhere = "the escalation section of settings/config.json (or settings/escalation.json)"
+
 // externalSender delivers one escalation to an outside channel.
 type externalSender func(cfg *config.EscalationConfig, beadID, severity, description string) error
 
@@ -45,10 +49,10 @@ func executeExternalActions(actions []string, cfg *config.EscalationConfig, bead
 			status := DeliveryStatus{Channel: "email", Target: strings.TrimPrefix(action, "email:"), Severity: severity}
 			if cfg.Contacts.HumanEmail == "" {
 				status.Warning = "contacts.human_email not configured"
-				style.PrintWarning("email action '%s' skipped: contacts.human_email not configured in settings/escalation.json", action)
+				style.PrintWarning("email action '%s' skipped: contacts.human_email not configured in "+escalationWhere, action)
 			} else if cfg.Contacts.SMTPHost == "" {
 				status.Warning = "contacts.smtp_host not configured"
-				style.PrintWarning("email action '%s' skipped: contacts.smtp_host not configured in settings/escalation.json", action)
+				style.PrintWarning("email action '%s' skipped: contacts.smtp_host not configured in "+escalationWhere, action)
 			} else {
 				if err := senders.email(cfg, beadID, severity, description); err != nil {
 					status.Error = err.Error()
@@ -64,10 +68,10 @@ func executeExternalActions(actions []string, cfg *config.EscalationConfig, bead
 			status := DeliveryStatus{Channel: "sms", Target: strings.TrimPrefix(action, "sms:"), Severity: severity}
 			if cfg.Contacts.HumanSMS == "" {
 				status.Warning = "contacts.human_sms not configured"
-				style.PrintWarning("sms action '%s' skipped: contacts.human_sms not configured in settings/escalation.json", action)
+				style.PrintWarning("sms action '%s' skipped: contacts.human_sms not configured in "+escalationWhere, action)
 			} else if cfg.Contacts.SMSWebhook == "" {
 				status.Warning = "contacts.sms_webhook not configured"
-				style.PrintWarning("sms action '%s' skipped: contacts.sms_webhook not configured in settings/escalation.json", action)
+				style.PrintWarning("sms action '%s' skipped: contacts.sms_webhook not configured in "+escalationWhere, action)
 			} else {
 				if err := senders.sms(cfg, beadID, severity, description); err != nil {
 					status.Error = err.Error()
@@ -83,7 +87,7 @@ func executeExternalActions(actions []string, cfg *config.EscalationConfig, bead
 			status := DeliveryStatus{Channel: "slack", Target: "slack", Severity: severity}
 			if cfg.Contacts.SlackWebhook == "" {
 				status.Warning = "contacts.slack_webhook not configured"
-				style.PrintWarning("slack action skipped: contacts.slack_webhook not configured in settings/escalation.json")
+				style.PrintWarning("slack action skipped: contacts.slack_webhook not configured in " + escalationWhere)
 			} else {
 				if err := senders.slack(cfg, beadID, severity, description); err != nil {
 					status.Error = err.Error()
