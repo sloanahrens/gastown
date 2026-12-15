@@ -178,6 +178,37 @@ func TestEscalationCloseNudgeGoesToPane(t *testing.T) {
 	}
 }
 
+// A Daemon literal has no refresh seam and only New wires the production one (gt-qgqtwt).
+func TestEscalationCloseDaemonRefreshSeam(t *testing.T) {
+	t.Parallel()
+	for _, set := range []bool{false, true} {
+		w := newEscalationCloseTown(t)
+		w.hold(closeTestBead, closeTestSeat)
+		w.session("capable", true, true)
+		w.tick()
+		w.closeAt(closeTestEscID, closeTestBead, closeTestSeat, closeTestReason, w.tmux.clock.Now().Add(time.Second))
+		var logs strings.Builder
+		d := w.daemon()
+		d.logger = log.New(&logs, "", 0)
+		if set {
+			d.escalationCloseRefresh = func(string, string, string) (session.SandboxTaskRefreshResult, error) {
+				return session.SandboxTaskRefreshWritten, nil
+			}
+		}
+		d.nudgeClosedEscalations(&patrolScanHost{d: d, openRecoveryBeads: func([]string) beads.Client { return w.bd.db }}, []string{"gastown"})
+		want := closeTestPrefix + closeTestReason + closeTestSuffix
+		if set {
+			want += " TASK.md now holds the bead's current text: read it again before continuing."
+		}
+		if got := w.delivered(); len(got) != 1 || got[0].Message != want {
+			t.Errorf("seam set %t: nudges = %v, want one with message %q", set, got, want)
+		}
+		if !set && strings.Contains(logs.String(), "cannot refresh the seat's TASK.md") {
+			t.Errorf("a Daemon literal ran the refresh: %q", logs.String())
+		}
+	}
+}
+
 // A seat is nudged only when it still holds the escalation's bead, has a live
 // session, and is at its prompt. Each row opens the escalation, closes it, and
 // ticks once.
@@ -383,31 +414,38 @@ func TestRunEscalationCloseNudgesJudgesAgainstState(t *testing.T) {
 
 // An escalated_by whose polecat name is not one path element names no seat, so
 // it is settled even when every other read would nudge it: the seam here holds
-// the bead and reports the session live and idle for any name.
+// the bead and reports the session live and idle for any name. "." and ".."
+// are single elements that still name no seat: they would resolve the clone
+// path to the polecats directory or the rig.
 func TestRunEscalationCloseNudgesRejectsMalformedSeatName(t *testing.T) {
 	t.Parallel()
-	closed := patrolscan.Escalation{ID: closeTestEscID, EscalatedBy: "gastown/polecats/capable/x",
-		RelatedBead: closeTestBead, CloseReason: closeTestReason}
-	var sent string
-	seams := escalationCloseSeams{
-		escalations: func(string) ([]patrolscan.Escalation, error) { return []patrolscan.Escalation{closed}, nil },
-		holding:     func(string, string) (string, error) { return closeTestBead, nil },
-		seat:        func(string, string) (escalationSeat, error) { return escalationSeat{Live: true, Idle: true}, nil },
-		nudge: func(target, msg string, _ time.Duration) error {
-			sent = target
-			return nil
-		},
-		now:  time.Now,
-		save: func(escalationCloseState) error { return nil },
-		logf: func(string, ...any) {},
-	}
-	st := escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}
-	next := runEscalationCloseNudges(seams, st, []string{"gastown"})
-	if sent != "" {
-		t.Errorf("nudged %q for a malformed seat name, want none", sent)
-	}
-	if !slices.Contains(next.Announced, closeTestEscID) {
-		t.Errorf("malformed name not settled: next state %+v", next)
+	for _, by := range []string{"gastown/polecats/capable/x", "gastown/polecats/.", "gastown/polecats/.."} {
+		t.Run(by, func(t *testing.T) {
+			t.Parallel()
+			closed := patrolscan.Escalation{ID: closeTestEscID, EscalatedBy: by,
+				RelatedBead: closeTestBead, CloseReason: closeTestReason}
+			var sent string
+			seams := escalationCloseSeams{
+				escalations: func(string) ([]patrolscan.Escalation, error) { return []patrolscan.Escalation{closed}, nil },
+				holding:     func(string, string) (string, error) { return closeTestBead, nil },
+				seat:        func(string, string) (escalationSeat, error) { return escalationSeat{Live: true, Idle: true}, nil },
+				nudge: func(target, msg string, _ time.Duration) error {
+					sent = target
+					return nil
+				},
+				now:  time.Now,
+				save: func(escalationCloseState) error { return nil },
+				logf: func(string, ...any) {},
+			}
+			st := escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}
+			next := runEscalationCloseNudges(seams, st, []string{"gastown"})
+			if sent != "" {
+				t.Errorf("nudged %q for a malformed seat name, want none", sent)
+			}
+			if !slices.Contains(next.Announced, closeTestEscID) {
+				t.Errorf("malformed name not settled: next state %+v", next)
+			}
+		})
 	}
 }
 
@@ -795,6 +833,15 @@ type escalationCloseFixture struct {
 	sent   []string
 	events []string
 	log    recordingLogger
+	// absent: no live session. order logs each refresh and send in turn.
+	absent        bool
+	refreshResult session.SandboxTaskRefreshResult
+	refreshErr    error
+	order         []string
+	refreshTakes  time.Duration // how long a refresh runs on the fake clock
+	sendTakes     time.Duration // how long a send runs on the fake clock
+	timeouts      []time.Duration
+	sendErr       error // what every send returns
 }
 
 func newEscalationCloseFixture(t *testing.T) *escalationCloseFixture {
@@ -818,12 +865,20 @@ func (f *escalationCloseFixture) seams() escalationCloseSeams {
 		},
 		holding: func(string, string) (string, error) { return closeTestBead, nil },
 		seat: func(string, string) (escalationSeat, error) {
-			return escalationSeat{Live: true, Idle: !f.busy}, nil
+			return escalationSeat{Live: !f.absent, Idle: !f.busy}, nil
 		},
-		nudge: func(target, msg string, _ time.Duration) error {
+		refresh: func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error) {
+			f.order = append(f.order, "refresh "+rig+"/"+name+" "+beadID)
+			f.at = f.at.Add(f.refreshTakes)
+			return f.refreshResult, f.refreshErr
+		},
+		nudge: func(target, msg string, timeout time.Duration) error {
 			f.events = append(f.events, "send")
+			f.order = append(f.order, "send "+msg)
+			f.timeouts = append(f.timeouts, timeout)
 			f.sent = append(f.sent, target)
-			return nil
+			f.at = f.at.Add(f.sendTakes)
+			return f.sendErr
 		},
 		now: func() time.Time { return f.at },
 		save: func(st escalationCloseState) error {
@@ -846,6 +901,104 @@ func (f *escalationCloseFixture) tick(rigs ...string) {
 		panic(err)
 	}
 	runEscalationCloseNudges(f.seams(), st, rigs)
+}
+
+// A live idle seat is refreshed before its close nudge; a failed refresh is logged (gt-qgqtwt).
+func TestEscalationCloseRefreshesSeatBeforeNudge(t *testing.T) {
+	t.Parallel()
+	refreshRun, sendToday := "refresh gastown/capable "+closeTestBead, "send "+closeTestPrefix+closeTestReason+closeTestSuffix
+	tests := []struct {
+		name       string
+		result     session.SandboxTaskRefreshResult
+		refreshErr error
+		busy       bool
+		absent     bool
+		order      []string
+		log        string
+	}{
+		{name: "nothing written keeps today's message", order: []string{refreshRun, sendToday}},
+		{name: "written says TASK.md holds the current text", result: session.SandboxTaskRefreshWritten, order: []string{refreshRun, sendToday + " TASK.md now holds the bead's current text: read it again before continuing."}},
+		{name: "changed boxes say the ticks were cleared", result: session.SandboxTaskRefreshBoxesChanged, order: []string{refreshRun, sendToday + " TASK.md now holds the bead's current text and its acceptance boxes changed: the ticks were cleared, so read it again and tick them again before continuing."}},
+		{name: "refresh error is logged and nudged unchanged", refreshErr: errors.New("writing TASK.md: exec failed"), order: []string{refreshRun, sendToday}, log: "gastown/capable: hq-esc1 cannot refresh the seat's TASK.md"},
+		{name: "busy seat is not refreshed", busy: true},
+		{name: "seat with no live session is not refreshed", absent: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEscalationCloseFixture(t)
+			f.refreshResult, f.refreshErr, f.busy, f.absent = tt.result, tt.refreshErr, tt.busy, tt.absent
+			f.escs["gastown"] = []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+			f.tick("gastown")
+			f.escs["gastown"] = []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+			f.tick("gastown")
+			if !slices.Equal(f.order, tt.order) {
+				t.Errorf("order = %q, want %q", f.order, tt.order)
+			}
+			if tt.log != "" && !hasLogLine(f.log.lines, tt.log) {
+				t.Errorf("no log line containing %q: %q", tt.log, f.log.lines)
+			}
+		})
+	}
+}
+
+// A refresh is charged to the send budget before the send's share is taken: one
+// that spends the whole budget defers even its own send, a slow one shrinks the
+// send's timeout, and what is left after the first send leaves the second close
+// for the next tick (gt-qgqtwt).
+func TestEscalationCloseRefreshUsesUpBudgetLeavesSecondOwed(t *testing.T) {
+	t.Parallel()
+	esc := func(id string, open bool) patrolscan.Escalation {
+		return patrolscan.Escalation{ID: id, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, CloseReason: closeTestReason, Open: open}
+	}
+	refresh := "refresh gastown/capable " + closeTestBead
+	f := newEscalationCloseFixture(t)
+	f.escs["gastown"] = []patrolscan.Escalation{esc("hq-esc1", true), esc("hq-esc2", true)}
+	f.tick("gastown")
+	f.escs["gastown"] = []patrolscan.Escalation{esc("hq-esc1", false), esc("hq-esc2", false)}
+	f.refreshTakes = escalationCloseSendBudget
+	f.tick("gastown")
+	want := []string{refresh}
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the budget-spending refresh: order = %q, want %q", f.order, want)
+	}
+	if !hasLogLine(f.log.lines, "this tick's send budget is spent; the nudge for hq-esc1 waits, will retry") {
+		t.Errorf("no budget-spent log line: %q", f.log.lines)
+	}
+
+	f.refreshTakes, f.sendTakes = escalationCloseSendBudget-escalationCloseSendShareFloor, escalationCloseSendShareFloor
+	f.tick("gastown")
+	want = append(want, refresh, "send "+escalationCloseMessage(esc("hq-esc1", false)))
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the first send: order = %q, want %q", f.order, want)
+	}
+	if len(f.timeouts) != 1 || f.timeouts[0] != escalationCloseSendShareFloor {
+		t.Errorf("send timeouts = %v, want [%s]: the refresh must shrink the send's share of the budget", f.timeouts, escalationCloseSendShareFloor)
+	}
+
+	f.refreshTakes, f.sendTakes = 0, 0
+	f.tick("gastown")
+	want = append(want, refresh, "send "+escalationCloseMessage(esc("hq-esc2", false)))
+	if !slices.Equal(f.order, want) {
+		t.Errorf("after the retry tick: order = %q, want %q", f.order, want)
+	}
+}
+
+// A send that fails at once after a refresh for the commit point has delivered
+// nothing, so the next tick sends it again: ran times the send alone (gt-qgqtwt).
+func TestEscalationCloseSendFailedAfterRefreshIsRetried(t *testing.T) {
+	t.Parallel()
+	f := newEscalationCloseFixture(t)
+	f.escs["gastown"] = []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	f.tick("gastown")
+	f.escs["gastown"] = []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	f.refreshTakes, f.sendErr = escalationCloseSendCommitPoint, context.DeadlineExceeded
+	f.tick("gastown")
+	f.refreshTakes, f.sendErr = 0, nil
+	f.tick("gastown")
+	if got := len(f.sent); got != 2 {
+		t.Errorf("sent %d nudges over the failing tick and the retry, want 2: the failed send was not retried", got)
+	}
 }
 
 // A pass saves each announcement before it reads the next rig. The first rig's

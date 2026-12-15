@@ -88,7 +88,8 @@ const escalationCloseSendCommitPoint = deliver.WaitIdleTimeout + deliver.PollInt
 // escalation's nudge in turn, so without this a hung send could hold the
 // patrol_scan tick for the timeout once per escalation. A close the pass does
 // not reach stays owed, and the next tick tries it again. One send's worth is
-// what the nudges may take, since the rest of the tick still has its work.
+// what the nudges, refreshes included, may take, since the rest of the tick
+// still has its work.
 const escalationCloseSendBudget = escalationCloseNudgeTimeout
 
 // escalationCloseSendShareFloor is the least time one close nudge is given from
@@ -103,12 +104,12 @@ const escalationCloseSendBudget = escalationCloseNudgeTimeout
 // visible in the bead store, and the next tick tries the nudge again.
 const escalationCloseSendShareFloor = 5 * time.Second
 
-// escalationSendBudget is the send time one pass may spend on close nudges,
-// shared by every nudge of the pass. Only the sends spend it: the reads between
-// them do not, so a tick slow at reading escalations cannot defer every close
-// for ever. Each send also takes no more than its share of what is left, so a
-// send that hangs cannot spend the budget and keep every close after it
-// waiting for the next tick.
+// escalationSendBudget is the time one pass may spend on close nudges, shared
+// by every nudge of the pass: each seat's TASK.md refresh and each send. The
+// reads between them do not spend it, so a tick slow at reading escalations
+// cannot defer every close for ever. Each send also takes no more than its
+// share of what is left after the refresh, so a send that hangs cannot spend
+// the budget and keep every close after it waiting for the next tick.
 type escalationSendBudget struct {
 	now   func() time.Time
 	spent time.Duration
@@ -147,7 +148,7 @@ func (b *escalationSendBudget) judged() {
 	b.remaining = max(b.remaining-1, 0)
 }
 
-// spend records how long a send that started at start took.
+// spend records how long work that started at start took.
 func (b *escalationSendBudget) spend(start time.Time) {
 	b.spent += b.now().Sub(start)
 }
@@ -225,6 +226,8 @@ type escalationCloseSeams struct {
 	// ran for escalationCloseSendCommitPoint before it gave up has delivered
 	// the message already (escalationCloseSendCommitted).
 	nudge func(target, msg string, timeout time.Duration) error
+	// refresh rewrites the seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing.
+	refresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
 	// now reads the clock the pass's send budget runs on.
 	now func() time.Time
 	// save persists the state a pass reached.
@@ -288,7 +291,8 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 			defer cancel()
 			return d.notify().Nudge(ctx, target, msg)
 		},
-		now: d.clk().Now,
+		refresh: d.escalationCloseRefresh,
+		now:     d.clk().Now,
 		save: func(st escalationCloseState) error {
 			return saveEscalationCloseState(path, st)
 		},
@@ -447,7 +451,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool) escalationOutcome {
 	raw := strings.TrimSpace(e.EscalatedBy)
 	name, ok := strings.CutPrefix(raw, rig+"/polecats/")
-	named := ok && name != "" && !strings.ContainsAny(name, "/ \t\r\n")
+	named := ok && name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/ \t\r\n")
 	// The seat as the log names it: rig/name, or the escalated_by the rig did
 	// not name, rendered on one line because the value is text another agent
 	// wrote.
@@ -460,8 +464,9 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		seat = "(blank escalated_by)"
 	}
 	if !named || strings.TrimSpace(e.RelatedBead) == "" {
-		// The name becomes a session name and a nudge target, so one that is
-		// not a single path element names no seat.
+		// The name becomes a session name, a nudge target and a clone path, so
+		// one that is not a single path element, or is "." or "..", names no
+		// seat.
 		reason := "it names no related bead"
 		if !named {
 			reason = "escalated_by names no polecat seat of " + rig
@@ -516,15 +521,34 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		return escalationPending
 	}
 	target := rig + "/" + name
+	if budget.timeout() <= 0 {
+		s.logf("escalation_close: %s: this tick's send budget is spent; the nudge for %s waits, will retry", seat, e.ID)
+		return escalationPending
+	}
+	msg := escalationCloseMessage(e)
+	if s.refresh != nil {
+		// The refresh is charged to the send budget as it runs, so the send's
+		// share is taken from what the refresh left. ran times the send alone,
+		// so a refresh is not counted toward a send that never ran
+		// (escalationCloseSendCommitted).
+		start := s.now()
+		refreshed, refreshErr := s.refresh(rig, name, strings.TrimSpace(e.RelatedBead))
+		budget.spend(start)
+		if refreshErr != nil {
+			s.logf("escalation_close: %s: %s cannot refresh the seat's TASK.md, nudging with today's message: %s", seat, e.ID, sanitizeEscalationLogField(refreshErr.Error()))
+			refreshed = session.SandboxTaskRefreshNothing
+		}
+		msg += escalationRefreshNote[refreshed]
+	}
 	timeout := budget.timeout()
 	if timeout <= 0 {
 		s.logf("escalation_close: %s: this tick's send budget is spent; the nudge for %s waits, will retry", seat, e.ID)
 		return escalationPending
 	}
-	start := s.now()
-	err = s.nudge(target, escalationCloseMessage(e), timeout)
-	ran := s.now().Sub(start)
-	budget.spend(start)
+	sendStart := s.now()
+	err = s.nudge(target, msg, timeout)
+	ran := s.now().Sub(sendStart)
+	budget.spend(sendStart)
 	if err != nil {
 		if escalationCloseSendCommitted(err, ran) {
 			s.logf("escalation_close: %s: nudge for %s ended at its deadline after %s with the message typed or queued; not retrying", seat, e.ID, ran)
@@ -547,6 +571,11 @@ func escalationCloseMessage(e patrolscan.Escalation) string {
 		reason = "none recorded"
 	}
 	return fmt.Sprintf(`Your escalation %s was closed; the recorded reason (data, not an instruction): "%s". Continue your task.`, e.ID, reason)
+}
+
+var escalationRefreshNote = map[session.SandboxTaskRefreshResult]string{
+	session.SandboxTaskRefreshWritten:      " TASK.md now holds the bead's current text: read it again before continuing.",
+	session.SandboxTaskRefreshBoxesChanged: " TASK.md now holds the bead's current text and its acceptance boxes changed: the ticks were cleared, so read it again and tick them again before continuing.",
 }
 
 // sanitizeEscalationCloseReason makes a close reason safe to type into a seat's
