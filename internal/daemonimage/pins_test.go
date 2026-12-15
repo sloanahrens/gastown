@@ -614,6 +614,41 @@ func TestPinInputPathsNameTheDevopsBuildInputs(t *testing.T) {
 	}
 }
 
+// TestPinPathsWithDirs checks the list a pin's commits are counted over: its
+// input list, then each directory the list does not cover, in order, once each.
+// A pin with no input list has no list, so a whole-repository count stays the
+// compare count.
+func TestPinPathsWithDirs(t *testing.T) {
+	t.Parallel()
+	static := PinInputPaths("devops")
+	withNew := func(dirs ...string) []string { return append(append([]string(nil), static...), dirs...) }
+	for _, tc := range []struct {
+		name string
+		pin  string
+		dirs []string
+		want []string
+	}{
+		{"no dirs is the input list", "devops", nil, static},
+		{"a directory the list names is skipped", "devops", []string{"cmd/reporter"}, static},
+		{"a directory under a listed one is skipped", "devops", []string{"pkg/patrol/extra"}, static},
+		{"a repeated directory is added once", "devops", []string{"internal/newpkg", "internal/newpkg"}, withNew("internal/newpkg")},
+		{"a new directory is appended in order", "devops", []string{"internal/zeta", "internal/alpha"}, withNew("internal/zeta", "internal/alpha")},
+		{"a pin with no input list is nil", "bd", []string{"internal/newpkg"}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := PinPathsWithDirs(tc.pin, tc.dirs)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("PinPathsWithDirs(%s, %v) = %v, want %v", tc.pin, tc.dirs, got, tc.want)
+			}
+			input := PinInputPaths(tc.pin)
+			if len(got) != 0 && len(input) != 0 && &got[0] == &input[0] {
+				t.Errorf("PinPathsWithDirs(%s) shares its backing array with PinInputPaths(%s)", tc.pin, tc.pin)
+			}
+		})
+	}
+}
+
 // TestCommitsBehindCountsOnlyInputPaths checks the devops pin's count is asked
 // for the commits touching its inputs, and a source with no input list is
 // counted with no path limiting at all.

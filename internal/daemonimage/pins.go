@@ -348,17 +348,37 @@ func commitsBehind(git bdbuild.Git, dir, pin, main string, paths ...string) (int
 	return n, nil
 }
 
+// PinPathsWithDirs is the path list a pin's commits are counted over: a copy of
+// its input list, then each of dirs the list does not cover, in order, once
+// each. The pin-drift recount builds the same list through countPaths. A pin
+// with no input list returns nil whatever dirs holds, so a whole-repository
+// count stays the compare count.
+func PinPathsWithDirs(name string, dirs []string) []string {
+	static := PinInputPaths(name)
+	if len(static) == 0 {
+		return nil
+	}
+	return withDirs(static, dirs)
+}
+
+// withDirs is static as a copy, then each of dirs static does not cover, in
+// order, once each. PinPathsWithDirs and countPaths share it, so the two lists
+// are built one way.
+func withDirs(static, dirs []string) []string {
+	paths := append([]string(nil), static...)
+	for _, dir := range dirs {
+		if !coveredBy(paths, dir) {
+			paths = append(paths, dir)
+		}
+	}
+	return paths
+}
+
 // countPaths is what the guard recounts with once the closure walk finds
 // directories the static list lacks: the static list, then each gap directory
 // it does not cover, in the walk's order, once each (gt-cgndi1).
 func countPaths(static []string, gaps []importGap) []string {
-	paths := append([]string(nil), static...)
-	for _, gap := range gaps {
-		if !coveredBy(paths, gap.Dir) {
-			paths = append(paths, gap.Dir)
-		}
-	}
-	return paths
+	return withDirs(static, gapDirs(gaps))
 }
 
 // commitAge is how long the pin has trailed main, so the check does not depend

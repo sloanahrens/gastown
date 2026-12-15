@@ -37,7 +37,7 @@ func missingFromInputList(derived, extra []string) []string {
 	return missing
 }
 
-// gapDirs returns each gap's Dir once in the walk's order, nil for no gaps; no caller uses it yet (gt-ee9y96 does).
+// gapDirs returns each gap's Dir once in the walk's order, nil for no gaps; countPaths recounts with it.
 func gapDirs(gaps []importGap) []string {
 	var dirs []string
 	seen := make(map[string]bool)
