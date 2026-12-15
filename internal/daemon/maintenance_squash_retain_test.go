@@ -3,13 +3,17 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/doltsquash"
+	"github.com/steveyegge/gastown/internal/lock"
 )
 
 // squashStanding is a recovery that found a swap standing, its branch kept.
@@ -201,6 +205,74 @@ func TestSquashStampWarnsWhenAWriteFails(t *testing.T) {
 
 			if want := "cannot stamp the swap's time in " + maintenanceGCStateFileName; !strings.Contains(logs.String(), want) {
 				t.Errorf("the failed stamp logged no WARNING holding %q: %q", want, logs.String())
+			}
+		})
+	}
+}
+
+// TestSquashRetainSeamDefaultUsesTheRunMarkerAndPeriod is the bead's first box:
+// the default retention seam runs RetainOnly under the town's run marker and
+// settings.Retain as the period.
+func TestSquashRetainSeamDefaultUsesTheRunMarkerAndPeriod(t *testing.T) {
+	t.Parallel()
+	swappedAt := squashTestNow.Add(-2 * time.Hour)
+	t.Run("a held run marker refuses the check", func(t *testing.T) {
+		t.Parallel()
+		d, server, _, _ := squashTickDaemon(t, squashEnabled())
+		path := squashMarkerPath(d.config.TownRoot)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		release, ok, err := lock.FlockTryAcquire(path)
+		if err != nil || !ok {
+			t.Fatalf("taking the run marker: ok=%v err=%v", ok, err)
+		}
+		defer release()
+		got, err := d.maintenance().squashRetain(context.Background(), d, "gt", squashTestNow, swappedAt,
+			&agentconfig.SquashSettings{MaxRuntime: time.Minute, Retain: time.Hour})
+		if !errors.Is(err, doltsquash.ErrRunMarkerHeld) || len(server.queries) != 0 {
+			t.Fatalf("the retention under a held run marker returned (%+v, %v) with statements %q, want ErrRunMarkerHeld and none", got, err, server.queries)
+		}
+	})
+	t.Run("the configured period reaches the due test", func(t *testing.T) {
+		t.Parallel()
+		d, server, _, _ := squashTickDaemon(t, squashEnabled())
+		const retain = 3 * time.Hour
+		got, err := d.maintenance().squashRetain(context.Background(), d, "gt", squashTestNow, swappedAt,
+			&agentconfig.SquashSettings{MaxRuntime: time.Minute, Retain: retain})
+		wantUntil := swappedAt.Add(retain).UTC().Format(time.RFC3339)
+		if err != nil || got.Due || !strings.Contains(got.Reason, wantUntil) || len(server.queries) != 0 {
+			t.Fatalf("the retention returned (%+v, %v) with statements %q, want a hold until %s and none", got, err, server.queries, wantUntil)
+		}
+	})
+}
+
+// TestSquashRetainSeamRefusals is the bead's second box and the nil-settings
+// guard: nil settings opens no connection, and an open failure returns an error
+// naming the database; neither sends a statement.
+func TestSquashRetainSeamRefusals(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		settings   *agentconfig.SquashSettings
+		wantOpened int
+	}{
+		"nil settings":        {nil, 0},
+		"unopened connection": {&agentconfig.SquashSettings{MaxRuntime: time.Minute, Retain: time.Hour}, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, server, _, _ := squashTickDaemon(t, squashEnabled())
+			opened := 0
+			d.maint.squashOpenDB = func(string) (*sql.DB, error) {
+				opened++
+				return nil, errors.New("the connection did not open")
+			}
+			got, err := d.maintenance().squashRetain(context.Background(), d, "gt", squashTestNow, squashTestNow.Add(-2*time.Hour), tc.settings)
+			if err == nil || !strings.Contains(err.Error(), "gt") || got != (doltsquash.RetainResult{}) {
+				t.Fatalf("the retention returned (%+v, %v), want an error naming gt and the zero result", got, err)
+			}
+			if opened != tc.wantOpened || len(server.queries) != 0 {
+				t.Errorf("the refused retention opened %d connections (want %d) and sent %q, want no statement", opened, tc.wantOpened, server.queries)
 			}
 		})
 	}

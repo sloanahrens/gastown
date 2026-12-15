@@ -77,6 +77,11 @@ type maintenanceSeams struct {
 	// database, with the cut now minus keep_days. A test points squashOpenDB at
 	// a fake driver to see the statements it sends.
 	squashRecover func(ctx context.Context, d *Daemon, db string, now time.Time, settings *agentconfig.SquashSettings) (*doltsquash.Recovery, error)
+	// squashRetain runs the retention check on one database: the second
+	// verification, and the drop of main-pre-squash and compact-base once
+	// settings.Retain has elapsed since swappedAt. A test replaces it or points
+	// squashOpenDB at a fake driver.
+	squashRetain func(ctx context.Context, d *Daemon, db string, now, swappedAt time.Time, settings *agentconfig.SquashSettings) (doltsquash.RetainResult, error)
 	// squashLedger is the run ledger one line is appended to. A test replaces
 	// one of its operations so every way a line fails to land is reachable.
 	squashLedger func(townRoot string) squashLedger
@@ -192,6 +197,11 @@ func (d *Daemon) maintenance() maintenanceSeams {
 	if s.squashRecover == nil {
 		s.squashRecover = func(ctx context.Context, d *Daemon, db string, now time.Time, settings *agentconfig.SquashSettings) (*doltsquash.Recovery, error) {
 			return d.recoverSquashDatabase(ctx, db, now, settings)
+		}
+	}
+	if s.squashRetain == nil {
+		s.squashRetain = func(ctx context.Context, d *Daemon, db string, now, swappedAt time.Time, settings *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+			return d.retainSquashDatabase(ctx, db, now, swappedAt, settings)
 		}
 	}
 	if s.squashLedger == nil {
