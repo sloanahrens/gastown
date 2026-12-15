@@ -94,7 +94,7 @@ func TestSquashRecordKeepsTheSwapTime(t *testing.T) {
 	}
 }
 
-// TestSquashCheckStampsAStandingSwap: a standing swap is stamped once; no record refuses.
+// TestSquashCheckStampsAStandingSwap: a standing swap is stamped once; with no run record the stamp writes the record.
 func TestSquashCheckStampsAStandingSwap(t *testing.T) {
 	t.Parallel()
 	t.Run("stamped once and kept by the next check", func(t *testing.T) {
@@ -114,15 +114,20 @@ func TestSquashCheckStampsAStandingSwap(t *testing.T) {
 		}
 	})
 
-	t.Run("no run record is refused and stamps nothing", func(t *testing.T) {
+	t.Run("no run record is written and a later check keeps the time", func(t *testing.T) {
 		t.Parallel()
-		d, _, logs := squashDueDaemon(t)
+		d, _, _ := squashDueDaemon(t)
 		d.maint.squashRecover = squashRecoverAs(squashStanding())
 
 		squashCheckAt(t, d, squashTestNow)
 
-		if rec := squashRecordOf(t, d.config.TownRoot); !rec.SwappedAt.IsZero() || !rec.LastRun.IsZero() || !strings.Contains(logs.String(), "has no run record") {
-			t.Errorf("a database with no run record was given %+v, log %q", rec, logs.String())
+		rec := squashRecordOf(t, d.config.TownRoot)
+		if !rec.LastRun.Equal(squashTestNow) || rec.Outcome != squashOutcomeRecovered || !rec.SwappedAt.Equal(squashTestNow) {
+			t.Fatalf("a database with no run record was given %+v, want last run and swap time %v and outcome %q", rec, squashTestNow, squashOutcomeRecovered)
+		}
+		squashCheckAt(t, d, squashTestNow.Add(time.Hour))
+		if got := squashRecordOf(t, d.config.TownRoot); !got.LastRun.Equal(rec.LastRun) || got.Outcome != rec.Outcome || !got.SwappedAt.Equal(rec.SwappedAt) {
+			t.Errorf("the second check changed the record to %+v, want %+v kept", got, rec)
 		}
 	})
 }
