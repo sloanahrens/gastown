@@ -131,8 +131,9 @@ func squashMarkerPath(townRoot string) string {
 }
 
 // How a run ended, in its state record and its ledger line, and the outcome of
-// the check's own recovery line. A recovery is not a run: it writes no state
-// record.
+// the check's own recovery line. A recovery's ledger line is not a run, so it
+// writes no state record; a standing swap with no record takes
+// squashOutcomeRecovered.
 const (
 	squashOutcomeCompleted = "completed"
 	squashOutcomeFailed    = "failed"
@@ -393,7 +394,7 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 			// A recovery is visible the way a failed run is: one ledger line says
 			// what it found and did. It is not a run: the line carries no time and
 			// writes no run record, so the database's 24-hour gate stays its last
-			// run's.
+			// run's, or the swap stamp when it had none.
 			if err := d.maintenance().squashLedger(d.config.TownRoot).append(newSquashRecoveryEntry(db, recovery)); err != nil {
 				d.logger.Printf("squash: %s: WARNING: cannot write the ledger line to %s: %v", db, squashLedgerFile, err)
 			}
@@ -904,8 +905,10 @@ func recordSquashRun(townRoot, db string, started time.Time, outcome string) err
 
 // setSquashSwappedAt stamps db's swapped_at with at, or clears it when at is
 // zero, under the state lock, and writes nothing when the value is unchanged. A
-// stamp needs db's run record: a record with no run start is refused on read, so
-// a database with no record is refused rather than given one.
+// record needs a last run to be read back, so a database with no record takes
+// one with LastRun and SwappedAt at and Outcome squashOutcomeRecovered; the
+// 24-hour gate counts from it, which changes nothing while the swap stands.
+// Clearing with no record writes nothing.
 func setSquashSwappedAt(townRoot, db string, at time.Time) error {
 	maintenanceGCStateMu.Lock()
 	defer maintenanceGCStateMu.Unlock()
@@ -920,7 +923,7 @@ func setSquashSwappedAt(townRoot, db string, at time.Time) error {
 		return nil
 	}
 	if !ok {
-		return fmt.Errorf("squash: %s has no run record to hold the swap's time", db)
+		rec = squashRunRecord{LastRun: at.UTC(), Outcome: squashOutcomeRecovered}
 	}
 	rec.SwappedAt = at.UTC()
 	st.Squash[db] = rec
