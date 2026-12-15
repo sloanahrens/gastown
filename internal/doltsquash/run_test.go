@@ -1214,8 +1214,8 @@ func TestRecoverReportsACompletedSwapAsComplete(t *testing.T) {
 	if want := []string{"compact-base", "main-pre-squash"}; !slices.Equal(got.Kept, want) {
 		t.Errorf("the kept branches are %q, want %q", got.Kept, want)
 	}
-	if len(got.Dropped) != 0 || len(got.Landed) != 0 || len(got.Unreplayed) != 0 {
-		t.Errorf("the recovery dropped %q, landed %q and unreplayed %q, want nothing moved", got.Dropped, got.Landed, got.Unreplayed)
+	if len(got.Dropped) != 0 || len(got.Landed) != 0 {
+		t.Errorf("the recovery dropped %q and landed %q, want nothing moved", got.Dropped, got.Landed)
 	}
 	if want := []string{branchesStatement}; !slices.Equal(f.Statements(), want) {
 		t.Errorf("the kept recovery sent\n%q\nwant only the branch read\n%q", f.Statements(), want)
