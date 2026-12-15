@@ -304,6 +304,90 @@ func TestSquashRetainRunsUnderBothGuards(t *testing.T) {
 	}
 }
 
+// TestSquashCheckRunsRetentionWhenDue: a standing swap whose recorded time is
+// at least settings.Retain old runs the retention with that time before the
+// readings and Decide, logs its reason, and clears the time when the branches
+// dropped; a younger swap calls nothing, and an error keeps the time and leaves
+// the check undecided (gt-fuuwk0).
+func TestSquashCheckRunsRetentionWhenDue(t *testing.T) {
+	t.Parallel()
+	const retain = 48 * time.Hour
+	kept := "kept both branches: commit c1: table issues hashes a on main and b on main-pre-squash"
+	dropped := "dropped main-pre-squash and compact-base: 3 commit pairs matched"
+	retainErr := errors.New("doltsquash: the retention: read failed")
+	cases := map[string]struct {
+		swappedAt     time.Time
+		res           doltsquash.RetainResult
+		err           error
+		blockState    bool
+		wantCalls     int
+		wantSwappedAt time.Time
+		wantUndecided bool
+	}{
+		"not due":                    {swappedAt: squashTestNow.Add(-retain + time.Hour), wantSwappedAt: squashTestNow.Add(-retain + time.Hour)},
+		"due":                        {swappedAt: squashTestNow.Add(-retain), res: doltsquash.RetainResult{Due: true, Reason: kept}, wantCalls: 1, wantSwappedAt: squashTestNow.Add(-retain)},
+		"dropped":                    {swappedAt: squashTestNow.Add(-retain - time.Hour), res: doltsquash.RetainResult{Due: true, Dropped: true, Reason: dropped}, wantCalls: 1},
+		"cannot clear the swap time": {swappedAt: squashTestNow.Add(-retain - time.Hour), res: doltsquash.RetainResult{Due: true, Dropped: true, Reason: dropped}, blockState: true, wantCalls: 1, wantUndecided: true},
+		"error":                      {swappedAt: squashTestNow.Add(-retain - time.Hour), err: retainErr, wantCalls: 1, wantSwappedAt: squashTestNow.Add(-retain - time.Hour), wantUndecided: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, logs := squashDueDaemon(t)
+			writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
+			// A run an hour ago shuts the 24-hour gate, so only retention runs.
+			if err := recordSquashRun(d.config.TownRoot, "gt", squashTestNow.Add(-time.Hour), squashOutcomeCompleted); err != nil {
+				t.Fatalf("recording the last run: %v", err)
+			}
+			if err := setSquashSwappedAt(d.config.TownRoot, "gt", tc.swappedAt); err != nil {
+				t.Fatalf("stamping the swap: %v", err)
+			}
+			d.maint.squashRecover = squashRecoverAs(squashStanding())
+			calls, gotSwappedAt := 0, time.Time{}
+			d.maint.squashRetain = func(_ context.Context, _ *Daemon, _ string, _ time.Time, swappedAt time.Time, _ *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+				calls++
+				gotSwappedAt = swappedAt
+				if tc.blockState {
+					path := maintenanceGCStatePath(d.config.TownRoot)
+					os.RemoveAll(path)
+					if err := os.MkdirAll(path, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return tc.res, tc.err
+			}
+
+			d.runScheduledMaintenance()
+
+			got := logs.String()
+			if calls != tc.wantCalls || (calls > 0 && !gotSwappedAt.Equal(tc.swappedAt)) {
+				t.Errorf("the retention ran %d time(s) with swap time %v, want %d with %v", calls, gotSwappedAt, tc.wantCalls, tc.swappedAt)
+			}
+			if !tc.blockState {
+				if rec := squashRecordOf(t, d.config.TownRoot); !rec.SwappedAt.Equal(tc.wantSwappedAt) {
+					t.Errorf("the recorded swap time is %v, want %v", rec.SwappedAt, tc.wantSwappedAt)
+				}
+			} else if !strings.Contains(got, "cannot clear the swap's time in "+maintenanceGCStateFileName) {
+				t.Errorf("the failed clear logged no WARNING: %q", got)
+			}
+			if tc.err != nil {
+				if !strings.Contains(got, tc.err.Error()) {
+					t.Errorf("the retention error is not logged: %q", got)
+				}
+			} else if tc.wantCalls > 0 && !strings.Contains(got, tc.res.Reason) {
+				t.Errorf("the retention reason %q is not logged: %q", tc.res.Reason, got)
+			}
+			if tc.wantCalls == 0 && strings.Contains(got, "retention:") {
+				t.Errorf("a younger swap logged retention: %q", got)
+			}
+			undecided := evaluatePatrolDue(d.config.TownRoot, squashCheckPatrol, d.squashCheckRun.last(), squashTestNow.Add(squashCheckRetryAfter+time.Minute), squashCheckInterval).due
+			if undecided != tc.wantUndecided {
+				t.Errorf("the check is due again after the retry delay %t, want %t", undecided, tc.wantUndecided)
+			}
+		})
+	}
+}
+
 // TestSquashRetainSeamRefusals is the bead's second box and the nil-settings
 // guard: nil settings opens no connection, and an open failure returns an error
 // naming the database; neither sends a statement.
