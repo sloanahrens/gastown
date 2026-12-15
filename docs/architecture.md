@@ -272,7 +272,8 @@ The credentials the daemon mounts are Kubernetes Secrets. The kinds are:
 - the OpenShell gateway config;
 - the jev key, the ledger reader DSN and the Dolt archive key;
 - the read-only cloud auditor key for the cloud check, mounted only when the operator's config directory holds it;
-- the DeepSeek balance key the `deepseek_balance` patrol reads.
+- the DeepSeek balance key the `deepseek_balance` patrol reads;
+- the SMTP password for escalation email, mounted only when the operator's config directory holds it;
 
 The daemon's own files are listed in `deploy/daemon/secrets.yaml`. A credential the render mounts from a Secret the operator creates is not in that list.
 

@@ -11,6 +11,7 @@ func liveMountedSecrets(obj map[string]any) ([]string, bool, error) {
 		{secretMountHMConfig, k8sdaemon.HMConfigSecretName},
 		{secretMountDeepSeek, k8sdaemon.DeepSeekBalanceSecretName},
 		{secretMountCloudCheck, k8sdaemon.CloudCheckKeySecretName},
+		{secretMountSMTPPassword, k8sdaemon.SMTPSecretName},
 	} {
 		_, present, err := liveVolume(obj, m.volume)
 		if err != nil {

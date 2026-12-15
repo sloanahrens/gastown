@@ -790,6 +790,111 @@ func TestTownClusterRenderMountsTheDeepSeekBalanceKeyOnlyWhenPresent(t *testing.
 	})
 }
 
+// TestTownClusterRenderMountsTheSMTPPasswordOnlyWhenPresent: the escalation
+// email reads its password from the gt-smtp Secret, which the render mounts and
+// prints a create line for only when the operator's config directory holds the
+// smtp.env file. The render never reads that file's content, so the password
+// cannot reach a manifest or the output, and a path it cannot inspect refuses the
+// render before anything is written.
+func TestTownClusterRenderMountsTheSMTPPasswordOnlyWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	t.Run("present", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		f.configDir = t.TempDir()
+		keyPath := filepath.Join(f.configDir, k8sdaemon.SMTPSecretFile)
+		// A value no manifest or line may carry.
+		if err := os.WriteFile(keyPath, []byte("SMTP_PASSWORD=smtp-fixture-7a3c\n"), 0o600); err != nil {
+			t.Fatalf("writing the smtp file: %v", err)
+		}
+		var out bytes.Buffer
+		deps := clusterRenderTestDeps(t, &out)
+		deps.readFile = func(path string) ([]byte, error) {
+			if path == keyPath {
+				t.Errorf("the render read the SMTP file %s, and no agent reads a secret", path)
+			}
+			return os.ReadFile(path)
+		}
+		if err := runClusterRender(deps, f); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		body := deploymentBody(t, f.out)
+		for _, want := range []string{
+			"secretName: " + k8sdaemon.SMTPSecretName,
+			"mountPath: " + k8sdaemon.SMTPSecretPath,
+			"subPath: " + k8sdaemon.SMTPSecretKey,
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("the Deployment does not carry %q:\n%s", want, body)
+			}
+		}
+		want := "kubectl -n gt create secret generic " + k8sdaemon.SMTPSecretName +
+			" --from-file=" + k8sdaemon.SMTPSecretKey + "=" + keyPath
+		if lines := createLines(out.String()); !slices.Contains(lines, want) {
+			t.Errorf("create lines do not carry %q:\n%s", want, strings.Join(lines, "\n"))
+		}
+		if strings.Contains(body, "smtp-fixture-7a3c") || strings.Contains(out.String(), "smtp-fixture-7a3c") {
+			t.Error("the SMTP file's contents reached the Deployment or the render's output")
+		}
+	})
+
+	t.Run("absent", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		var out bytes.Buffer
+		if err := runClusterRender(clusterRenderTestDeps(t, &out), f); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		if strings.Contains(deploymentBody(t, f.out), k8sdaemon.SMTPSecretName) {
+			t.Errorf("the Deployment names %s with no smtp file in the config directory", k8sdaemon.SMTPSecretName)
+		}
+		for _, line := range createLines(out.String()) {
+			if strings.Contains(line, k8sdaemon.SMTPSecretName) {
+				t.Errorf("a create line names %s with no smtp file in the config directory: %s", k8sdaemon.SMTPSecretName, line)
+			}
+		}
+	})
+
+	t.Run("an unreadable path refuses before a write", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		keyPath := filepath.Join(f.configDir, k8sdaemon.SMTPSecretFile)
+		var out bytes.Buffer
+		deps := clusterRenderTestDeps(t, &out)
+		deps.lstat = func(path string) (fs.FileInfo, error) {
+			if path == keyPath {
+				return nil, fs.ErrPermission
+			}
+			return os.Lstat(path)
+		}
+		err := runClusterRender(deps, f)
+		requireErrorNames(t, err, keyPath, "cannot be inspected")
+		if got := outState(f.out); got != "absent" {
+			t.Errorf("the refused render left --out %s, want it untouched", got)
+		}
+	})
+
+	t.Run("a rehearsal given the name is refused", func(t *testing.T) {
+		t.Parallel()
+		f := clusterRenderFixture(t)
+		f.rehearsal = true
+		f.forgeHost = ""
+		f.confirmStopped = false
+		f.namespace = "gt-rehearsal"
+		f.mountedSecrets = []string{"smtp-password"}
+		f.mountedSecretsGiven = true
+		var out bytes.Buffer
+		err := runClusterRender(clusterRenderTestDeps(t, &out), f)
+		if err == nil || !strings.Contains(err.Error(), `"smtp-password"`) {
+			t.Fatalf("a rehearsal given --mounted-secrets=smtp-password: error = %v, want a refusal naming it", err)
+		}
+		if got := outState(f.out); got != "absent" {
+			t.Errorf("the refused render left --out %s, want it untouched", got)
+		}
+	})
+}
+
 // TestTownClusterRenderRehearsalIgnoresAnUnreadableDeepSeekKeyFile: a rehearsal
 // never mounts the DeepSeek balance key, so an unreadable key file cannot change
 // its manifest and the render must not refuse on it (gt-hfcssw).
@@ -3592,20 +3697,21 @@ func TestRenderFlagsWithRecordedKeepsWhatWasNamed(t *testing.T) {
 
 // TestClusterRenderMountedSecrets is the --mounted-secrets list the render reads
 // (gt-2w39no). A given list mounts exactly its names, and the render probes none
-// of the three host files: the towns here have no derived hm config, so a list
+// of the four host files: the towns here have no derived hm config, so a list
 // that named hm-config would be refused if the render still probed for it. A
-// rehearsal mounts none of the three, so a given list naming one is refused, and
+// rehearsal mounts none of the four, so a given list naming one is refused, and
 // an unset flag still refuses an absent derived hm config.
 func TestClusterRenderMountedSecrets(t *testing.T) {
 	t.Parallel()
-	optional := []string{k8sdaemon.HMConfigSecretName, k8sdaemon.DeepSeekBalanceSecretName, k8sdaemon.CloudCheckKeySecretName}
+	optional := []string{k8sdaemon.HMConfigSecretName, k8sdaemon.DeepSeekBalanceSecretName, k8sdaemon.CloudCheckKeySecretName, k8sdaemon.SMTPSecretName}
 	probed := []string{
 		filepath.FromSlash(k8sdaemon.HMConfigSource),
 		k8sdaemon.DeepSeekBalanceFile,
 		k8sdaemon.CloudCheckKeyFile,
+		k8sdaemon.SMTPSecretFile,
 	}
 	// noProbe stands for lstat in the render and fails the test on any read of
-	// one of the three host files a given list must not look at.
+	// one of the four host files a given list must not look at.
 	noProbe := func(t *testing.T) func(string) (fs.FileInfo, error) {
 		return func(path string) (fs.FileInfo, error) {
 			for _, p := range probed {
@@ -3623,6 +3729,7 @@ func TestClusterRenderMountedSecrets(t *testing.T) {
 	}{
 		{"hm-config mounts its Secret alone", []string{"hm-config"}, []string{k8sdaemon.HMConfigSecretName}},
 		{"deepseek-balance-key mounts its Secret alone", []string{"deepseek-balance-key"}, []string{k8sdaemon.DeepSeekBalanceSecretName}},
+		{"smtp-password mounts its Secret alone", []string{"smtp-password"}, []string{k8sdaemon.SMTPSecretName}},
 		{"an empty list mounts none", []string{}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3649,7 +3756,7 @@ func TestClusterRenderMountedSecrets(t *testing.T) {
 		})
 	}
 
-	// A rehearsal mounts none of the three optional Secrets, so a given list that
+	// A rehearsal mounts none of the four optional Secrets, so a given list that
 	// names one is refused rather than quietly dropped: a list must never claim a
 	// mount the rehearsal does not make.
 	t.Run("a given list in a rehearsal is refused", func(t *testing.T) {
@@ -3731,13 +3838,15 @@ func TestClusterRenderMountedSecretsUnset(t *testing.T) {
 				return os.Lstat(path)
 			}
 			err := runClusterRender(deps, f)
-			// An unset flag asks about the three host files in the render's
-			// order (the cloud check key, the DeepSeek balance key, then the
-			// derived hm config), and asks nothing else through lstat.
+			// An unset flag asks about the four host files in the render's
+			// order (the cloud check key, the DeepSeek balance key, the derived
+			// hm config, then the SMTP password file), and asks nothing else
+			// through lstat.
 			wantProbed := []string{
 				filepath.Join(f.configDir, k8sdaemon.CloudCheckKeyFile),
 				filepath.Join(f.configDir, k8sdaemon.DeepSeekBalanceFile),
 				filepath.Join(town, filepath.FromSlash(k8sdaemon.HMConfigSource)),
+				filepath.Join(f.configDir, k8sdaemon.SMTPSecretFile),
 			}
 			if !slices.Equal(probed, wantProbed) {
 				t.Errorf("the render probed %q, want %q", probed, wantProbed)
