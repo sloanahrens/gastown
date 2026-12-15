@@ -432,6 +432,7 @@ sequenceDiagram
     participant O as om (reviewer)
     participant L as Landing worker (daemon)
     participant T as Tier sweep (Jobs)
+    participant U as Update patrol (daemon)
     participant G as GitHub
 
     H->>B: file a shaped bead (goal, constraints, gate, acceptance)
@@ -441,43 +442,45 @@ sequenceDiagram
     S->>P: sling the bead to a free seat (create sandbox)
     P->>B: read the bead, work in a worktree
     P->>F: push branch polecat/name/bead
-    P->>B: gt done (rebase, local gate, mark ready to land)
-    L->>B: pick the first ready bead: P0 first, then earliest submitted, then priority, then id
+    P->>B: gt done (rebase, pre-submit check if set, mark ready to land)
+    L->>B: pick the next ready bead (P0, earliest submitted, priority, id)
     L->>L: merge the branch into a throwaway worktree of main
-    L->>F: push the merge candidate as land/bead
-    F->>R: ci workflow on land/**
-    R->>R: make gate (lint, tests, integration vet)
-    R-->>F: status ci / gate (push)
-    L->>O: review the same range
+    L->>O: review the merge candidate
     O-->>L: verdict (score, findings)
-    alt gate red or review rejects
+    alt review rejects
         L->>B: write the rejection on the bead, hand it back
-        B-->>P: rework (a polecat picks it up again)
-    else gate green and review approves
-        L->>F: status om / review
-        L->>F: open PR land/bead to main, merge pinned to the candidate commit
-        L->>B: record the landing, close the bead
+    else review approves
+        L->>F: push the merge candidate as land/bead
+        F->>R: ci workflow on land/**
+        R->>R: make gate
+        R-->>F: status ci / gate (push)
+        alt gate red
+            L->>B: write the rejection on the bead, hand it back
+        else gate green
+            L->>F: status om / review
+            L->>F: open PR land/bead to main, merge pinned to the candidate commit
+            L->>B: record the landing, close the bead
+        end
     end
-    F->>R: post-land workflow on main
-    R-->>F: status post-land / check (push)
+    F->>R: post-land workflows on main
+    R-->>F: post-land statuses
     L->>L: read the post-land verdict (red main raises attention)
     T->>T: tier cycle (shell, integration, race)
-    T-->>L: summary lines, all tiers green
-    L->>F: publish green/sha12
-    F->>R: images workflow builds daemon, polecat and bd gateway images at that commit
-    L->>G: fast-forward GitHub main to the green commit
-    L->>L: roll the cluster to the new image pair
+    T->>F: publish green/sha12
+    T->>G: fast-forward GitHub main (a rig the sweep covers)
+    F->>R: images workflow builds daemon, polecat and bd gateway images
+    U->>U: roll the cluster to the new image pair
 ```
 
 ### The steps in words
 
 **1. Shape.** A bead is *shaped* when it has these sections: Goal, Constraints, Out of scope, Gate, Size and Acceptance (one to six checkboxes). `gt spec lint` checks the shape and also checks claims the text makes, such as whether the files it names exist. The spec dispatcher only takes beads that pass.
 
-**2. Dispatch.** Each tick the dispatcher looks for ready beads, lints them, and slings the clean ones to a free seat of the right class. It refuses when a dispatch hold file exists or when an emergency stop file exists for the town or the rig. A fixed list of labels keeps a bead off the dispatcher, such as `overseer-only` and `needs-overseer`; the full list is `excludedLabels` in `internal/specdispatch/dispatch.go`. The dispatcher also skips an unshaped bead (lint refuses it), a deferred bead, and every bead while the dispatch hold is set. So a person can hold a bead until it is released. Three more holds apply before a sling. The story-point estimator's answer: an estimate at or over `story_points.split_over_minutes` labels the bead `split` and holds it for a person to split into smaller beads, except a bead that carries the `rework` label, whose work already sits on a branch. A bead whose spec names a test file that another in-flight bead names waits until that bead closes. And the dispatcher refuses to sling when the pool's total of live seats is full.
+**2. Dispatch.** Each tick the dispatcher looks for ready beads, lints them, and slings the clean ones to a free seat of the right class. It refuses when a dispatch hold file exists or when an emergency stop file exists for the town or the rig. The daemon's red hold ([The daemon](#the-daemon)) and boot gate also stop automatic dispatch. A fixed list of labels keeps a bead off the dispatcher, such as `overseer-only` and `needs-overseer`; the full list is `excludedLabels` in `internal/specdispatch/dispatch.go`. The dispatcher also skips an unshaped bead (lint refuses it), a deferred bead, and every bead while the dispatch hold is set. So a person can hold a bead until it is released. Three more holds apply before a sling. The story-point estimator's answer: an estimate at or over `story_points.split_over_minutes` labels the bead `split` and holds it for a person to split into smaller beads, except a bead that carries both `rework` and `size-ok`, whose work already sits on a branch and whose size was waived. A bead whose spec names a test file that another in-flight bead names waits until that bead closes. And the dispatcher refuses to sling when the pool's total of live seats is full.
 
-**3. Work.** A polecat in a sandbox reads its task, edits files in its worktree, runs the gate commands the task names and writes tests. The task is `TASK.md`. It talks to the town only through git and its bead access ([Bead access](#bead-access)).
+**3. Work.** A polecat in a sandbox reads its task, edits files in its worktree, and writes tests. A seat whose directive says `you write code, the gate runs it` builds, lints and tests nothing; any other seat runs the checks its directive names. The task is `TASK.md`. It talks to the town only through git and its bead access ([Bead access](#bead-access)).
 
-**4. `gt done`.** The polecat rebases onto the current `main`, runs the gate locally, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips. It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes.
+**4. `gt done`.** The polecat rebases onto the current `main`, runs the seat's pre-submit command where the rig's settings name one, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips. It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes.
 
 **5. Landing.** The landing worker takes the first ready bead of its rig in queue order and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The queue puts a P0 first, then the earliest submission, then the lower priority number, then the bead id. The result is pushed as `land/<bead>`. This is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a squash: one commit on `main` per bead. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run. Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review.
 The candidate push runs with every repository hook off, a push's pre-push included; the header of `.githooks/pre-push` says why the fence does not apply to the worker's own pushes (`land.Lander.openLanding`).
