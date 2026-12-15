@@ -684,6 +684,7 @@ func squashDueDaemon(t *testing.T) (*Daemon, *squashFakeServer, *bytes.Buffer) {
 	// run on pins the clock. The shared helper leaves it real: the tests that
 	// never reach the engine do not read it.
 	d.clock = clockwork.NewFakeClockAt(squashTestNow)
+	d.maint.sleep = func(time.Duration) {}
 	seedSquashArchiveThrough(t, d, squashTestNow.Add(-time.Hour))
 	return d, server, logs
 }
