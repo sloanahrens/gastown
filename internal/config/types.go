@@ -1790,16 +1790,23 @@ func ExecActionName(action string) (string, bool) {
 
 // EscalationContacts contains contact information for external notification channels.
 type EscalationContacts struct {
-	HumanEmail   string `json:"human_email,omitempty"`   // email address for email:human action
-	HumanSMS     string `json:"human_sms,omitempty"`     // phone number for sms:human action
-	SlackWebhook string `json:"slack_webhook,omitempty"` // webhook URL for slack action
-	SMTPHost     string `json:"smtp_host,omitempty"`     // SMTP server host (e.g. "smtp.gmail.com")
-	SMTPPort     string `json:"smtp_port,omitempty"`     // SMTP server port (default "587")
-	SMTPFrom     string `json:"smtp_from,omitempty"`     // sender address for email notifications
-	SMTPUser     string `json:"smtp_user,omitempty"`     // SMTP auth username (optional)
-	SMTPPass     string `json:"smtp_pass,omitempty"`     // SMTP auth password (optional)
-	SMSWebhook   string `json:"sms_webhook,omitempty"`   // webhook URL for SMS delivery (e.g. Twilio)
+	HumanEmail   string `json:"human_email,omitempty"`    // email address for email:human action
+	HumanSMS     string `json:"human_sms,omitempty"`      // phone number for sms:human action
+	SlackWebhook string `json:"slack_webhook,omitempty"`  // webhook URL for slack action
+	SMTPHost     string `json:"smtp_host,omitempty"`      // SMTP server host (e.g. "smtp.gmail.com")
+	SMTPPort     string `json:"smtp_port,omitempty"`      // SMTP server port (default "587")
+	SMTPFrom     string `json:"smtp_from,omitempty"`      // sender address for email notifications
+	SMTPUser     string `json:"smtp_user,omitempty"`      // SMTP auth username (optional)
+	SMTPPass     string `json:"smtp_pass,omitempty"`      // ignored: a warning names the file to move it to
+	SMSWebhook   string `json:"sms_webhook,omitempty"`    // webhook URL for SMS delivery (e.g. Twilio)
+	SMTPPassFile string `json:"smtp_pass_file,omitempty"` // SMTP password file path override (empty means DefaultSMTPPassFile)
 }
+
+// SMTPPasswordKey is the variable name in the SMTP password file that holds the password.
+const SMTPPasswordKey = "SMTP_PASSWORD"
+
+// DefaultSMTPPassFile is the default path of the file that holds the SMTP password.
+const DefaultSMTPPassFile = "/var/run/secrets/gt-smtp/smtp.env" //nolint:gosec // G101: a Secret mount path, not a credential.
 
 // CurrentEscalationVersion is the current schema version for EscalationConfig.
 const CurrentEscalationVersion = 1
