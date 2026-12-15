@@ -201,7 +201,7 @@ func TestEscalationCloseDaemonRefreshSeam(t *testing.T) {
 			want += " TASK.md now holds the bead's current text: read it again before continuing."
 		}
 		if got := w.delivered(); len(got) != 1 || got[0].Message != want {
-			t.Errorf("seam set %t: nudges = %q, want one with message %q", set, got, want)
+			t.Errorf("seam set %t: nudges = %v, want one with message %q", set, got, want)
 		}
 		if !set && strings.Contains(logs.String(), "cannot refresh the seat's TASK.md") {
 			t.Errorf("a Daemon literal ran the refresh: %q", logs.String())
