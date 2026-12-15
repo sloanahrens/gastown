@@ -151,13 +151,17 @@ var deployerOpsGTAllowed = map[string]deployerGrant{
 }
 
 // deployerBirdReadAllowed is the exact set the gt bird-read Role may grant: pods,
-// pod logs and exec, and the four Deployments' reads, with no watch and no
+// pod logs and exec, the four Deployments' reads, and the reads of the CronJobs,
+// Jobs and Roles the overseer checks after an apply, with no watch and no
 // port-forward.
 var deployerBirdReadAllowed = map[string]deployerGrant{
 	"pods":        {"", deployerOpsReadVerbs},
 	"pods/log":    {"", []string{"get"}},
 	"pods/exec":   {"", []string{"create"}},
 	"deployments": {"apps", deployerOpsReadVerbs},
+	"cronjobs":    {"batch", deployerOpsReadVerbs},
+	"jobs":        {"batch", deployerOpsReadVerbs},
+	"roles":       {deployerRBACGroup, deployerOpsReadVerbs},
 }
 
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
@@ -755,6 +759,9 @@ func TestDeployerRBACRoles(t *testing.T) {
 	birdRules := len(deployerRoleRules(t, docs, birdReadRole))
 	birdPodsRule := deployerRoleRule(t, docs, birdReadRole, "pods")
 	birdDeployRule := deployerRoleRule(t, docs, birdReadRole, "deployments")
+	birdCronRule := deployerRoleRule(t, docs, birdReadRole, "cronjobs")
+	birdJobRule := deployerRoleRule(t, docs, birdReadRole, "jobs")
+	birdRolesRule := deployerRoleRule(t, docs, birdReadRole, "roles")
 	scaleRule := deployerRBACRule{
 		APIGroups: []string{"apps"}, Resources: []string{"deployments/scale"},
 		ResourceNames: deployerOpsScaleNames, Verbs: []string{"get", "patch", "update"},
@@ -1085,6 +1092,46 @@ func TestDeployerRBACRoles(t *testing.T) {
 			},
 			want: deployerViolation{Role: birdReadRole, Rule: birdRules + 1, Kind: deployerUnknownResource, Resource: "deployments/scale"},
 		},
+		{name: "a create verb added to the bird-read cronjobs rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", birdReadRole, deployerNamespace)
+				d.Rules[birdCronRule-1].Verbs = append(d.Rules[birdCronRule-1].Verbs, "create")
+				return docs
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdCronRule, Kind: deployerVerbOutsideBound, Resource: "cronjobs", Verb: "create"}},
+		{name: "a watch verb added to the bird-read jobs rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", birdReadRole, deployerNamespace)
+				d.Rules[birdJobRule-1].Verbs = append(d.Rules[birdJobRule-1].Verbs, "watch")
+				return docs
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdJobRule, Kind: deployerVerbOutsideBound, Resource: "jobs", Verb: "watch"}},
+		{name: "a delete verb added to the bird-read roles rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", birdReadRole, deployerNamespace)
+				d.Rules[birdRolesRule-1].Verbs = append(d.Rules[birdRolesRule-1].Verbs, "delete")
+				return docs
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdRolesRule, Kind: deployerVerbOutsideBound, Resource: "roles", Verb: "delete"}},
+		{name: "the bird-read roles rule in the core API group",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", birdReadRole, deployerNamespace)
+				d.Rules[birdRolesRule-1].APIGroups = []string{""}
+				return docs
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdRolesRule, Kind: deployerWrongAPIGroup, APIGroup: "", Resource: "roles"}},
+		{name: "the bird-read jobs rule removed",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", birdReadRole, deployerNamespace)
+				d.Rules = slices.DeleteFunc(d.Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "jobs") })
+				return docs
+			},
+			want: deployerViolation{Role: birdReadRole, Kind: deployerMissingGrant, APIGroup: "batch", Resource: "jobs", Verb: "get"}},
+		{name: "a rolebindings rule planted in the bird-read Role",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				return appendDeployerRule(docs, birdReadRole, deployerRBACRule{APIGroups: []string{deployerRBACGroup}, Resources: []string{"rolebindings"}, Verbs: []string{"get"}})
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdRules + 1, Kind: deployerUnknownResource, Resource: "rolebindings"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
