@@ -327,3 +327,48 @@ func TestPassOverHeldBeadsCostsOnlyTheListAfterTheFirstRead(t *testing.T) {
 		}
 	}
 }
+
+// A resubmission after a human rejection is landed by the ready pass even
+// when a stored-only sweep meets it first: the sweep consumes nothing, which
+// sets no wait, so the earlier wait must not move onto the new row
+// (gt-o5xinv).
+func TestPassLandsAResubmissionAfterASweepWithNoStoredVerdict(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	newHead := "3333333333333333333333333333333333333333"
+	h.lander.fn = func(_ int, work land.Work) (land.Result, error) {
+		switch {
+		case work.StoredOnly:
+			return land.Result{}, land.ErrNoStoredVerdict
+		case work.Head == newHead:
+			return land.Result{LandedCommit: "cccccccc", PatchID: "pppppppp"}, nil
+		default:
+			return land.Result{}, &land.Rejection{Kind: land.RejectReview, Reason: "left for the overseer", Rework: false}
+		}
+	}
+
+	if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
+		t.Fatalf("first pass report = %+v; want one human rejection", rep)
+	}
+	if until := h.w.bead("gt-abc").until; !until.After(h.now) {
+		t.Fatalf("the human rejection left until %v; want a running wait after %v", until, h.now)
+	}
+	h.remote.tips[branch] = newHead
+	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AppendNotes: "\n" +
+		land.FormatReadyNote(land.Work{Branch: branch, Head: newHead, Target: "main", Worker: "opal"})}); err != nil {
+		t.Fatal(err)
+	}
+	h.w.Stored = &sweepHints{rejecting: map[string]bool{"gt-abc": true}}
+
+	// No clock advance: the next ready pass lands the resubmitted head.
+	if rep := h.w.Pass(context.Background()); rep.Landed != 1 {
+		t.Fatalf("second pass report = %+v; want the resubmission landed", rep)
+	}
+	if got, want := landingCalls(h.lander.calls), "gt-abc:false,gt-abc:true,gt-abc:false"; got != want {
+		t.Fatalf("landings = %s; want %s: the sweep consumes nothing and the ready pass lands the new head", got, want)
+	}
+	if got := h.lander.calls[2].Head; got != newHead {
+		t.Fatalf("landed head %s; want the resubmitted head %s", got, newHead)
+	}
+}
