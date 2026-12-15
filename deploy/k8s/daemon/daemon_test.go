@@ -1822,6 +1822,60 @@ func TestCloudCheckKeyIsOptional(t *testing.T) {
 	})
 }
 
+// TestSMTPPasswordSecretIsOptional: the operator's gt-smtp Secret is mounted
+// read only at config.DefaultSMTPPassFile as smtp.env at mode 0400, only when
+// Values.SMTPPassword is set; a rehearsal never mounts it (gt-9h6x3j).
+func TestSMTPPasswordSecretIsOptional(t *testing.T) {
+	t.Parallel()
+	configured := goldenValues(t)
+	configured.SMTPPassword = true
+	rehearsal := rehearsalValues(t)
+	rehearsal.SMTPPassword = true
+	for _, tc := range []struct {
+		name string
+		v    Values
+		want bool
+	}{{"configured", configured, true}, {"not configured", goldenValues(t), false}, {"a rehearsal", rehearsal, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m := mustBuild(t, tc.v)
+			pod := m.Deployment.Spec.Template.Spec
+			mount := volumeMountAt(pod.Containers[0].VolumeMounts, config.DefaultSMTPPassFile)
+			if (mount != nil) != tc.want {
+				t.Fatalf("the pod mounts %s = %t, want %t", config.DefaultSMTPPassFile, mount != nil, tc.want)
+			}
+			if tc.want && (mount.Name != SMTPSecretName || mount.SubPath != SMTPSecretKey || !mount.ReadOnly) {
+				t.Errorf("the mount = %+v, want a read-only subPath of %s from %s", *mount, SMTPSecretKey, SMTPSecretName)
+			}
+			vols, secrets := 0, 0
+			for _, v := range pod.Volumes {
+				if v.Name != SMTPSecretName {
+					continue
+				}
+				vols++
+				if v.Secret == nil || v.Secret.DefaultMode == nil || *v.Secret.DefaultMode != 0o400 || len(v.Secret.Items) != 1 || v.Secret.Items[0].Key != SMTPSecretKey {
+					t.Errorf("the smtp volume = %+v, want one %s item at mode 0400", v.Secret, SMTPSecretKey)
+				}
+			}
+			for _, s := range m.Secrets {
+				if s.Metadata.Name != SMTPSecretName {
+					continue
+				}
+				secrets++
+				if s.Metadata.Annotations[SourceFileAnnotation] != SMTPSecretFile {
+					t.Errorf("the smtp Secret's source = %q, want %q", s.Metadata.Annotations[SourceFileAnnotation], SMTPSecretFile)
+				}
+				if got, ok := s.StringData[SMTPSecretKey]; !ok || got != "" {
+					t.Errorf("the smtp Secret's %s placeholder = %q (present %t), want an empty string", SMTPSecretKey, got, ok)
+				}
+			}
+			if (vols == 1) != tc.want || (secrets == 1) != tc.want {
+				t.Errorf("the smtp volumes = %d and Secrets = %d, want both present %t", vols, secrets, tc.want)
+			}
+		})
+	}
+}
+
 // TestDeepSeekBalanceKeySecretIsOptional: the operator's gt-deepseek-balance
 // Secret is mounted at the patrol's default key file, with deepseek.env as its
 // one data key, only when Values.DeepSeekBalanceKey says the operator has the

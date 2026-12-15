@@ -164,6 +164,14 @@ const (
 	// DeepSeekBalanceFile is the operator's config-directory file the Secret is
 	// created from, and the annotation the create line reads.
 	DeepSeekBalanceFile = DeepSeekBalanceKey
+	// SMTPSecretName is the operator's Secret holding the SMTP password file, at
+	// SMTPSecretPath (config.DefaultSMTPPassFile) with SMTPSecretKey its one data
+	// key. The Secret is created from SMTPSecretFile outside the render; the
+	// password never enters a manifest.
+	SMTPSecretName = "gt-smtp"                           //nolint:gosec // G101: a Secret name, not a credential.
+	SMTPSecretKey  = "smtp.env"                          //nolint:gosec // G101: a data key name, not a credential.
+	SMTPSecretPath = "/var/run/secrets/gt-smtp/smtp.env" //nolint:gosec // G101: a Secret mount path, not a credential.
+	SMTPSecretFile = SMTPSecretKey                       //nolint:gosec // G101: a config-directory file name, not a credential.
 	// HMConfigSecretName is the operator's Secret holding the derived hm config:
 	// the file `gt daemon compose write` derives under the town's .runtime, with
 	// the database, the embedder and the reranker at the host. hm reads its config
@@ -786,6 +794,10 @@ type Values struct {
 	// unconfigured, which logs one line and fetches nothing (gt-hfcssw). A
 	// rehearsal never mounts it.
 	DeepSeekBalanceKey bool
+	// SMTPPassword mounts the gt-smtp Secret at SMTPSecretPath, the default SMTP
+	// password file. Set it only when the operator has the smtp.env file the Secret
+	// is created from. A rehearsal never mounts it.
+	SMTPPassword bool
 	// HMConfig mounts the gt-hm-config Secret at HMConfigPath and sets HM_CONFIG to
 	// that path, so hm reads the derived config whose database and embedder and
 	// reranker URLs name the host. The command render sets it only when the derived
@@ -1111,6 +1123,9 @@ func Build(v Values) (Manifests, error) {
 	if v.DeepSeekBalanceKey {
 		m.Secrets = append(m.Secrets, deepSeekBalanceKeySecret(namespace))
 	}
+	if v.SMTPPassword {
+		m.Secrets = append(m.Secrets, smtpPasswordSecret(namespace))
+	}
 	if v.HMConfig {
 		m.Secrets = append(m.Secrets, hmConfigSecret(namespace))
 	}
@@ -1246,6 +1261,23 @@ func deepSeekBalanceKeySecret(namespace string) Secret {
 		},
 		Type:       "Opaque",
 		StringData: map[string]string{DeepSeekBalanceKey: ""},
+	}
+}
+
+// smtpPasswordSecret is the placeholder Secret for the SMTP password; its source
+// annotation lets the command print the create line. The password is never in
+// the manifest.
+func smtpPasswordSecret(namespace string) Secret {
+	return Secret{
+		TypeMeta: TypeMeta{APIVersion: "v1", Kind: "Secret"},
+		Metadata: ObjectMeta{
+			Name:        SMTPSecretName,
+			Namespace:   namespace,
+			Labels:      labels(),
+			Annotations: map[string]string{SourceFileAnnotation: SMTPSecretFile},
+		},
+		Type:       "Opaque",
+		StringData: map[string]string{SMTPSecretKey: ""},
 	}
 }
 
@@ -2171,6 +2203,17 @@ func volumes(v Values) ([]Volume, error) {
 			},
 		})
 	}
+	if v.SMTPPassword {
+		mode := int32(0o400)
+		vols = append(vols, Volume{
+			Name: SMTPSecretName,
+			Secret: &SecretVolumeSource{
+				SecretName:  SMTPSecretName,
+				DefaultMode: &mode,
+				Items:       []KeyToPath{{Key: SMTPSecretKey, Path: SMTPSecretKey}},
+			},
+		})
+	}
 	if v.HMConfig {
 		mode := int32(0o400)
 		vols = append(vols, Volume{
@@ -2329,6 +2372,14 @@ func mounts(v Values) []VolumeMount {
 			ReadOnly:  true,
 		})
 	}
+	if v.SMTPPassword {
+		m = append(m, VolumeMount{
+			Name:      SMTPSecretName,
+			MountPath: SMTPSecretPath,
+			SubPath:   SMTPSecretKey,
+			ReadOnly:  true,
+		})
+	}
 	if v.HMConfig {
 		m = append(m, VolumeMount{
 			Name:      HMConfigSecretName,
@@ -2432,11 +2483,12 @@ func (v Values) withDefaults() Values {
 		v.RegistryProxyCPU = defaultRegistryProxyCPU
 	}
 	// A rehearsal runs beside the live pod and mounts no live credential
-	// (validateRehearsal), so its cloud check key and DeepSeek balance key are
-	// never mounted.
+	// (validateRehearsal), so its cloud check key, DeepSeek balance key and SMTP
+	// password are never mounted.
 	if v.Rehearsal {
 		v.CloudCheckKey = false
 		v.DeepSeekBalanceKey = false
+		v.SMTPPassword = false
 	}
 	return v
 }
