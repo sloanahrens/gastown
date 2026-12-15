@@ -130,18 +130,18 @@ A refusal that names the lock or the existing workspace is what a re-run gets; i
 
 ### The bd check
 
-bd traffic runs before, once per tick during and once after the `squash` step, proving a write still lands and reads back while the squash renames main; it reaches only the scratch server (gt-b1iwpa). Choose both in step 4:
+bd traffic runs before, once per tick during and once after the `squash` step, proving a write still lands and reads back while the squash moves main in place; it reaches only the scratch server (gt-b1iwpa). Choose both in step 4:
 
 - `BD`: the absolute path of a real bd program at the version the town's bd gateway runs. Build it from a worktree of a crew clone of the beads repository at the gateway's commit, or copy such a build. Never add that worktree in a rig's canonical mayor clone, the one the installer builds from: a worktree adds metadata to that clone's `.git`. Not the Mac's `bd` on `PATH` when it forwards to the town: the rehearsal refuses any program whose own `SHOW DATABASES` lacks `squash_scratch_$TOKEN`. Record `"$BD" --version` on gt-b1iwpa.
 - `BDWS` (`$ROOT/bd-workspace` from the env file): a path that does not exist yet, under `$HOME/gt/.runtime`. The tool creates it, refusing one that exists, with a `.beads` naming only the target; step 5 removes it with `$ROOT`.
 
-The `squash` step's `result` records the check: `traffic.Writes` holds one entry per surviving round with `Round`, `ID`, `Marker`, `Started` and `Millis`; `traffic.During` counts the rounds that ran while the squash renamed main; `traffic.Failures` holds each failed call, with bd's output withheld; `lost` names each write whose marker `Verify` did not read back. The run is clean only with no failure, `During` above 0 and nothing `lost`. Copy the end line's `clean` value, the counts and any failure lines to gt-b1iwpa.
+The `squash` step's `result` records the check: `traffic.Writes` holds one entry per surviving round with `Round`, `ID`, `Marker`, `Started` and `Millis`; `traffic.During` counts the rounds that ran while the squash moved main in place; `traffic.Failures` holds each failed call, with bd's output withheld; `lost` names each write whose marker `Verify` did not read back. The run is clean only with no failure, `During` above 0 and nothing `lost`. Copy the end line's `clean` value, the counts and any failure lines to gt-b1iwpa.
 
-Unproven until the first run: that this bd opens the restored database (its schema migration gate and project id), and that its answers hold the JSON the tool parses (`data.ID`, `data[].Text`, the `SHOW DATABASES` rows). Not covered: a call that overlapped the rename instant exactly, long-lived sessions, and the town's bd gateway.
+Unproven until the first run: that this bd opens the restored database (its schema migration gate and project id), and that its answers hold the JSON the tool parses (`data.ID`, `data[].Text`, the `SHOW DATABASES` rows). Not covered: a call that overlapped the reset instant exactly, long-lived sessions, and the town's bd gateway.
 
 ## Recording
 
-Run these before step 5 removes the container. Record stats for the whole of step 4, and read the database size before it starts and after it ends. The scratch server has no password and is reachable only through `127.0.0.1:$PORT`; these commands go through `docker`, so they need neither.
+Run these before step 5 removes the container. Record stats for the whole of step 4, and read the database size before it starts and after it ends. Also list the ignored tables (`SELECT table_name FROM dolt_ignore WHERE ignored = 1`), count the rows of each ignored table on `main` before step 4 and again after it, and after the run restart the scratch server and read `active_branch()`: a clean run loses no ignored row and answers `main`. The scratch server has no password and is reachable only through `127.0.0.1:$PORT`; these commands go through `docker`, so they need neither.
 
 ```bash
 STAMP=20261001120000
@@ -152,6 +152,10 @@ ROOT="$HOME/gt/.runtime/squash-rehearsal-$STAMP"; ENVF="$ROOT/env"; WANT="$STAMP
 nohup sh -c 'i=0; while [ "$i" -lt 720 ]; do t=$(date +%T); docker stats --no-stream --format "{{.Name}} {{.MemUsage}} {{.CPUPerc}}" | sed "s/^/$t /"; i=$((i+1)); sleep 10; done >> "$1/docker-stats.txt"' sh "$ROOT" >/dev/null 2>&1 &   # start before step 4
 echo $! > "$ROOT/stats.pid"
 docker exec "$NAME" du -sk "/var/lib/dolt/$DB"      # before step 4, and again after it
+docker exec "$NAME" dolt sql -q "USE $DB; SELECT table_name FROM dolt_ignore WHERE ignored = 1"   # before step 4
+docker exec "$NAME" dolt sql -q "USE $DB; SELECT COUNT(*) FROM <ignored table>"                  # before and after step 4
+docker restart "$NAME"   # after step 4; wait for "Ready for connections" in docker logs
+docker exec "$NAME" dolt sql -q "USE $DB; SELECT active_branch()"                                 # a clean run answers main
 ```
 
 The loop takes 720 samples 10 s apart, so it ends by itself after two hours; a longer rehearsal raises the one number 720 and never removes the bound. `timeout` is not used because it is not on a stock macOS host. `nohup` execs the shell, so `$!` is the pid of the one `sh` that holds the whole loop, and step 5 stops it from `$ROOT/stats.pid`.
