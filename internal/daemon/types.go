@@ -659,6 +659,13 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.ReworkNumbers.Enabled
 	}
+	// reconciler is opt-in; its config block says why (gt-709ssw).
+	if patrol == "reconciler" {
+		if config == nil || config.Patrols == nil || config.Patrols.Reconciler == nil {
+			return false
+		}
+		return config.Patrols.Reconciler.Enabled
+	}
 	if config == nil || config.Patrols == nil {
 		return true // Default: enabled
 	}

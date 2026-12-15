@@ -16,6 +16,7 @@ import (
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/formula"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -44,9 +45,10 @@ func newAttentionFixture(t *testing.T, now time.Time) *attentionFixture {
 	town := t.TempDir()
 	logs := &bytes.Buffer{}
 	d := &Daemon{
-		config: &Config{TownRoot: town},
-		logger: log.New(logs, "", 0),
-		clock:  clockwork.NewFakeClockAt(now),
+		config:       &Config{TownRoot: town},
+		logger:       log.New(logs, "", 0),
+		clock:        clockwork.NewFakeClockAt(now),
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{Reconciler: &config.ReconcilerConfig{Enabled: true}}},
 	}
 	src := &attentionSources{
 		d:           d,

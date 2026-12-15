@@ -368,9 +368,8 @@ func (s *healthSources) Ticks() ([]townhealth.Tick, error) {
 		{"events_prune", pruneEvery},
 		{"reconciler", reconcilerInterval(cfg)},
 	}
-	// IsPatrolEnabled has no reconciler case, so a town with no reconciler block
-	// reads the patrol as active. Only a block that enables it lists the tick: an
-	// absent block would show a tick that never fires (gt-v71maj).
+	// A reconciler tick is listed only while the patrol is on, so an absent or
+	// disabled block shows no tick that never fires (gt-v71maj, gt-ferh81).
 	reconcilerOn := cfg != nil && cfg.Patrols != nil && cfg.Patrols.Reconciler != nil && cfg.Patrols.Reconciler.Enabled
 	// One read of the record serves every patrol. A missing file is an empty
 	// record: no run recorded and no pass in flight.

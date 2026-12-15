@@ -11,7 +11,7 @@ import (
 
 // TestUnreadPatrolSwitches: a profiled patrol key is listed when the daemon
 // would still run it with its own block disabled and the table does not name
-// it. The empty table names none, so the four keys IsPatrolEnabled never reads
+// it. The empty table names none, so the three keys IsPatrolEnabled never reads
 // are listed; the production table names them all.
 func TestUnreadPatrolSwitches(t *testing.T) {
 	t.Parallel()
@@ -20,7 +20,7 @@ func TestUnreadPatrolSwitches(t *testing.T) {
 		readElsewhere map[string]string
 		want          []string
 	}{
-		{"empty table", map[string]string{}, []string{"cluster_drift", "dolt_server", "reconciler", "update"}},
+		{"empty table", map[string]string{}, []string{"cluster_drift", "dolt_server", "update"}},
 		{"production table", patrolSwitchReadElsewhere, nil},
 	}
 	for _, tc := range cases {
@@ -34,18 +34,18 @@ func TestUnreadPatrolSwitches(t *testing.T) {
 }
 
 // TestTownStateProfileCheckNamesAnUnreadSwitch: --check over a profiled file
-// exits 1 and names daemon.patrols.reconciler.enabled when the table does not
-// name the reconciler; with the production table it exits 0.
+// exits 1 and names daemon.patrols.dolt_server.enabled when the table does not
+// name dolt_server; with the production table it exits 0.
 func TestTownStateProfileCheckNamesAnUnreadSwitch(t *testing.T) {
 	t.Parallel()
 	unlisted := maps.Clone(patrolSwitchReadElsewhere)
-	delete(unlisted, "reconciler")
+	delete(unlisted, "dolt_server")
 	cases := []struct {
 		name          string
 		readElsewhere map[string]string
 		wantErr       bool
 	}{
-		{"reconciler unlisted", unlisted, true},
+		{"dolt_server unlisted", unlisted, true},
 		{"production table", patrolSwitchReadElsewhere, false},
 	}
 	for _, tc := range cases {
@@ -68,9 +68,9 @@ func TestTownStateProfileCheckNamesAnUnreadSwitch(t *testing.T) {
 			}
 			var exitErr *ExitCodeError
 			if !errors.As(err, &exitErr) || exitErr.Code != 1 {
-				t.Fatalf("--check with the reconciler unlisted = %v, want exit 1", err)
+				t.Fatalf("--check with dolt_server unlisted = %v, want exit 1", err)
 			}
-			if want := path + ": daemon.patrols.reconciler.enabled"; !strings.Contains(out.String(), want) {
+			if want := path + ": daemon.patrols.dolt_server.enabled"; !strings.Contains(out.String(), want) {
 				t.Errorf("--check output %q does not list %q", out.String(), want)
 			}
 		})

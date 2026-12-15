@@ -83,24 +83,54 @@ func TestReconcilerWiringTickerWithoutASeam(t *testing.T) {
 	stop()
 }
 
+// TestIsPatrolEnabledReconciler: the reconciler is opt-in, so a nil config, an
+// absent block and a disabled block all leave the patrol off, and only
+// enabled: true turns it on (gt-ferh81). Dropping the reconciler case from
+// IsPatrolEnabled turns the first three rows red.
+func TestIsPatrolEnabledReconciler(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		cfg  *DaemonPatrolConfig
+		want bool
+	}{
+		{"a nil config leaves the patrol off", nil, false},
+		{"an absent block leaves the patrol off", &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}, false},
+		{"a block with enabled false leaves the patrol off", &DaemonPatrolConfig{Patrols: &PatrolsConfig{Reconciler: &config.ReconcilerConfig{Enabled: false}}}, false},
+		{"a block with enabled true turns the patrol on", &DaemonPatrolConfig{Patrols: &PatrolsConfig{Reconciler: &config.ReconcilerConfig{Enabled: true}}}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsPatrolEnabled(tt.cfg, "reconciler"); got != tt.want {
+				t.Errorf("IsPatrolEnabled(%+v, reconciler) = %v, want %v", tt.cfg, got, tt.want)
+			}
+		})
+	}
+}
+
 // TestReconcilerWiringStartRunsOnePass: startReconcilerTicker makes the patrol's
 // ticker only while the patrol is on, and an enabled start runs one pass after
 // the start line and before it returns. Enabled logs the start line at the
 // interval the seam was asked for and then the pass's own line, and returns the
-// seam's channel and a stop that stops the ticker once; disabled asks the seam
-// for nothing, runs no pass, returns no ticker and logs nothing, so a town with
-// the patrol off starts no ticker and judges no duties (gt-ykyuuc, gt-j0gpz4,
-// gt-cqm51k). The pass judges at time.Now() and hands d.ctx on, so the fixture
-// is built at time.Now() and the test sets d.ctx.
+// seam's channel and a stop that stops the ticker once; a disabled patrol or a
+// daemon with no reconciler block asks the seam for nothing, runs no pass,
+// returns no ticker and logs nothing, so a town with the patrol off starts no
+// ticker and judges no duties (gt-ykyuuc, gt-j0gpz4, gt-cqm51k, gt-ferh81). The
+// pass judges at time.Now() and hands d.ctx on, so the fixture is built at
+// time.Now() and the test sets d.ctx.
 func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name     string
 		disabled bool
+		noBlock  bool
 	}{
-		{"an active patrol logs the start line, runs one pass and gets the seam's ticker", false},
-		{"a disabled patrol logs nothing, runs no pass and gets no ticker", true},
+		{"an active patrol logs the start line, runs one pass and gets the seam's ticker", false, false},
+		{"a disabled patrol logs nothing, runs no pass and gets no ticker", true, false},
+		{"a daemon with no reconciler block logs nothing, runs no pass and gets no ticker", false, true},
 	}
 
 	for _, tt := range cases {
@@ -118,6 +148,9 @@ func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 			if tt.disabled {
 				d.disabledPatrols = map[string]bool{"reconciler": true}
 			}
+			if tt.noBlock {
+				d.patrolConfig.Patrols.Reconciler = nil
+			}
 			d.reconcilerTickerFn = func(interval time.Duration) (<-chan time.Time, func()) {
 				asked = append(asked, interval)
 				return ticks, func() { stops++ }
@@ -125,7 +158,7 @@ func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 
 			channel, stop := d.startReconcilerTicker()
 
-			if tt.disabled {
+			if tt.disabled || tt.noBlock {
 				if channel != nil || stop != nil {
 					t.Errorf("startReconcilerTicker with the patrol off returned channel %v and stop %t, want no ticker", channel, stop != nil)
 				}
