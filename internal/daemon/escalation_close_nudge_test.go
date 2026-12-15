@@ -414,31 +414,38 @@ func TestRunEscalationCloseNudgesJudgesAgainstState(t *testing.T) {
 
 // An escalated_by whose polecat name is not one path element names no seat, so
 // it is settled even when every other read would nudge it: the seam here holds
-// the bead and reports the session live and idle for any name.
+// the bead and reports the session live and idle for any name. "." and ".."
+// are single elements that still name no seat: they would resolve the clone
+// path to the polecats directory or the rig.
 func TestRunEscalationCloseNudgesRejectsMalformedSeatName(t *testing.T) {
 	t.Parallel()
-	closed := patrolscan.Escalation{ID: closeTestEscID, EscalatedBy: "gastown/polecats/capable/x",
-		RelatedBead: closeTestBead, CloseReason: closeTestReason}
-	var sent string
-	seams := escalationCloseSeams{
-		escalations: func(string) ([]patrolscan.Escalation, error) { return []patrolscan.Escalation{closed}, nil },
-		holding:     func(string, string) (string, error) { return closeTestBead, nil },
-		seat:        func(string, string) (escalationSeat, error) { return escalationSeat{Live: true, Idle: true}, nil },
-		nudge: func(target, msg string, _ time.Duration) error {
-			sent = target
-			return nil
-		},
-		now:  time.Now,
-		save: func(escalationCloseState) error { return nil },
-		logf: func(string, ...any) {},
-	}
-	st := escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}
-	next := runEscalationCloseNudges(seams, st, []string{"gastown"})
-	if sent != "" {
-		t.Errorf("nudged %q for a malformed seat name, want none", sent)
-	}
-	if !slices.Contains(next.Announced, closeTestEscID) {
-		t.Errorf("malformed name not settled: next state %+v", next)
+	for _, by := range []string{"gastown/polecats/capable/x", "gastown/polecats/.", "gastown/polecats/.."} {
+		t.Run(by, func(t *testing.T) {
+			t.Parallel()
+			closed := patrolscan.Escalation{ID: closeTestEscID, EscalatedBy: by,
+				RelatedBead: closeTestBead, CloseReason: closeTestReason}
+			var sent string
+			seams := escalationCloseSeams{
+				escalations: func(string) ([]patrolscan.Escalation, error) { return []patrolscan.Escalation{closed}, nil },
+				holding:     func(string, string) (string, error) { return closeTestBead, nil },
+				seat:        func(string, string) (escalationSeat, error) { return escalationSeat{Live: true, Idle: true}, nil },
+				nudge: func(target, msg string, _ time.Duration) error {
+					sent = target
+					return nil
+				},
+				now:  time.Now,
+				save: func(escalationCloseState) error { return nil },
+				logf: func(string, ...any) {},
+			}
+			st := escalationCloseState{Watch: map[string]bool{closeTestEscID: true}}
+			next := runEscalationCloseNudges(seams, st, []string{"gastown"})
+			if sent != "" {
+				t.Errorf("nudged %q for a malformed seat name, want none", sent)
+			}
+			if !slices.Contains(next.Announced, closeTestEscID) {
+				t.Errorf("malformed name not settled: next state %+v", next)
+			}
+		})
 	}
 }
 

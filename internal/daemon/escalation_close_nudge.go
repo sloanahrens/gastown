@@ -451,7 +451,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool) escalationOutcome {
 	raw := strings.TrimSpace(e.EscalatedBy)
 	name, ok := strings.CutPrefix(raw, rig+"/polecats/")
-	named := ok && name != "" && !strings.ContainsAny(name, "/ \t\r\n")
+	named := ok && name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/ \t\r\n")
 	// The seat as the log names it: rig/name, or the escalated_by the rig did
 	// not name, rendered on one line because the value is text another agent
 	// wrote.
@@ -464,8 +464,9 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 		seat = "(blank escalated_by)"
 	}
 	if !named || strings.TrimSpace(e.RelatedBead) == "" {
-		// The name becomes a session name and a nudge target, so one that is
-		// not a single path element names no seat.
+		// The name becomes a session name, a nudge target and a clone path, so
+		// one that is not a single path element, or is "." or "..", names no
+		// seat.
 		reason := "it names no related bead"
 		if !named {
 			reason = "escalated_by names no polecat seat of " + rig
