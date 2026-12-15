@@ -546,27 +546,38 @@ var errSquashGCRunning = errors.New("the maintenance gc flag is held")
 var errSquashDoltTaskInFlight = errors.New("a daemon Dolt task or the gc holds the Dolt maintenance mutex")
 
 // runSquashDatabaseExclusive runs one due database through runSquashDatabase
-// while holding the maintenance gc flag and doltMaintMu's write side, so no gc
-// cycle or Dolt task runs beside the squash: the gc takes the side per database
-// and Dolt tasks hold its read side through tryDoltTask. A held flag or mutex
-// returns an error and starts nothing; each is released by the take that ended,
-// so a deferred run never frees a cycle's flag (gt-g0lds7). While it holds the
-// flag it names itself in maintenanceFlagHolder (gt-w4xl61).
+// while holdSquashGuards holds both guards, so no gc cycle or Dolt task runs
+// beside the squash. A held guard returns its error and starts nothing.
 func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut time.Time, settings *agentconfig.SquashSettings) (doltsquash.RunResult, error) {
+	var res doltsquash.RunResult
+	err := d.holdSquashGuards("squash run of "+db, func() (err error) {
+		res, err = d.runSquashDatabase(ctx, db, cut, settings)
+		return err
+	})
+	return res, err
+}
+
+// holdSquashGuards runs fn while holding the maintenance gc flag and doltMaintMu's
+// write side, so no gc cycle or Dolt task runs beside fn: the gc takes the side
+// per database and Dolt tasks hold its read side through tryDoltTask. A held flag
+// or mutex returns an error and runs nothing; each is released by the take that
+// ended, so a deferred run never frees a cycle's flag (gt-g0lds7). While it holds
+// the flag it names itself in maintenanceFlagHolder (gt-w4xl61). Both guards are
+// released on every return, a panic included.
+func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
-		return doltsquash.RunResult{}, errSquashGCRunning
+		return errSquashGCRunning
 	}
 	defer d.maintenanceGCRunning.Store(false)
-	holder := "squash run of " + db
 	d.maintenanceFlagHolder.Store(holder)
 	// The clear is a compare-and-swap so a name another holder set is never
 	// erased. Defers run last-in first-out, so it runs before the release above.
 	defer d.maintenanceFlagHolder.CompareAndSwap(holder, "")
 	if !d.doltMaintMu.TryLock() {
-		return doltsquash.RunResult{}, errSquashDoltTaskInFlight
+		return errSquashDoltTaskInFlight
 	}
 	defer d.doltMaintMu.Unlock()
-	return d.runSquashDatabase(ctx, db, cut, settings)
+	return fn()
 }
 
 // runSquashDatabase runs the engine over one due database and records it. It
@@ -678,6 +689,18 @@ func (d *Daemon) retainSquashDatabase(ctx context.Context, db string, now, swapp
 		SwappedAt: swappedAt,
 		Period:    settings.Retain,
 	})
+}
+
+// retainSquashDatabaseExclusive runs the retention check on one database under
+// the same two guards a squash run takes, since retention drops branches. A held
+// guard returns the error a run returns and calls no seam.
+func (d *Daemon) retainSquashDatabaseExclusive(ctx context.Context, db string, now, swappedAt time.Time, settings *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+	var res doltsquash.RetainResult
+	err := d.holdSquashGuards("squash retention of "+db, func() (err error) {
+		res, err = d.maintenance().squashRetain(ctx, d, db, now, swappedAt, settings)
+		return err
+	})
+	return res, err
 }
 
 // squashArchiveCut is the history archive's answer for one database the check

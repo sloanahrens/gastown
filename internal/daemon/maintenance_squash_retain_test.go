@@ -247,6 +247,63 @@ func TestSquashRetainSeamDefaultUsesTheRunMarkerAndPeriod(t *testing.T) {
 	})
 }
 
+// TestSquashRetainRunsUnderBothGuards: a held gc flag or doltMaintMu refuses the
+// retention with the run's error and calls no seam; both guards are free after
+// every call, succeeded or failed.
+func TestSquashRetainRunsUnderBothGuards(t *testing.T) {
+	t.Parallel()
+	failed := errors.New("doltsquash: the retention: read failed")
+	cases := map[string]struct {
+		holdFlag, holdMutex bool
+		seamErr, wantErr    error
+		wantCalls           int
+	}{
+		"a held gc flag":       {holdFlag: true, wantErr: errSquashGCRunning},
+		"a held doltMaintMu":   {holdMutex: true, wantErr: errSquashDoltTaskInFlight},
+		"a finished retention": {wantCalls: 1},
+		"a failed retention":   {seamErr: failed, wantErr: failed, wantCalls: 1},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d, _, _ := squashDueDaemon(t)
+			calls, holder := 0, ""
+			d.maint.squashRetain = func(context.Context, *Daemon, string, time.Time, time.Time, *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+				calls++
+				holder, _ = d.maintenanceFlagHolder.Load().(string)
+				return doltsquash.RetainResult{}, tc.seamErr
+			}
+			d.maintenanceGCRunning.Store(tc.holdFlag)
+			if tc.holdMutex {
+				d.doltMaintMu.Lock()
+			}
+
+			_, err := d.retainSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, squashTestNow.Add(-2*time.Hour), &agentconfig.SquashSettings{MaxRuntime: time.Minute, Retain: time.Hour})
+			if !errors.Is(err, tc.wantErr) || calls != tc.wantCalls || (calls == 1 && holder != "squash retention of gt") {
+				t.Fatalf("returned %v after %d seam call(s) holding %q, want %v after %d holding the retention", err, calls, holder, tc.wantErr, tc.wantCalls)
+			}
+			// A refused call must not free the test's own holds.
+			if tc.holdFlag && !d.maintenanceGCRunning.Load() {
+				t.Fatal("the call released the gc flag it did not take")
+			}
+			d.maintenanceGCRunning.Store(false)
+			if tc.holdMutex {
+				if d.doltMaintMu.TryLock() {
+					d.doltMaintMu.Unlock()
+					t.Fatal("the call released the test's doltMaintMu hold")
+				}
+				d.doltMaintMu.Unlock()
+			}
+
+			if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
+				t.Fatal("the call left the maintenance gc flag held")
+			}
+			d.maintenanceGCRunning.Store(false)
+			assertSquashMaintMuFree(t, d)
+		})
+	}
+}
+
 // TestSquashRetainSeamRefusals is the bead's second box and the nil-settings
 // guard: nil settings opens no connection, and an open failure returns an error
 // naming the database; neither sends a statement.
