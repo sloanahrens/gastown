@@ -11,7 +11,7 @@ The 11-01 design squashed once, by hand, with the operator at the swap, the town
 - **Step 5 squashed nothing.** Inside a rebase session `dolt_log` shows only the base, so a filter on it selects no row and every commit stays a `pick`. Reading the list from `dolt_log('main')` works: 12,002 commits became 6,002 with identical table hashes.
 - **"Zero behind" cannot be met by day.** The squash discards only commits older than seven days, so only those need archiving.
 - **Maintenance starved.** Backup and archive deferred behind landing passes, and about 300 landings a day leave almost no quiet moment. Now only the gc and the squash wait, and only on hard holds (Q5).
-- **Presence adds nothing.** The swap is two renames; the per-table hash comparison proves it right, exactly.
+- **Presence adds nothing.** The per-table hash comparison proves the squashed history right, exactly; the swap moves `main` in place with no rename.
 
 ## What stays and what goes
 
@@ -49,10 +49,10 @@ statement at a time from Go, so a statement's error is handled where it occurs
 commit at the cut and picks from it rather than one rebase statement, because a
 statement longer than `read_timeout_millis` is canceled (gt-b1iwpa).
 
-1. **Decide.** A trigger tripped, no run in the last 24 hours, no `compact-*` or
-   `main-pre-squash` branch left by a dead run (a dead run is recovered by state,
-   never deleted blindly), the run marker free, the nightly backup finished within
-   24 hours.
+1. **Decide.** A trigger tripped, no run in the last 24 hours, no `compact-*`,
+   `main-pre-squash` or `main-pre-squash-kept` branch left by a dead run (a dead
+   run is recovered by state, never deleted blindly), the run marker free, the
+   nightly backup finished within 24 hours.
 2. **Archive to the cut.** The cut date is now minus `keep_days`. The archive pass
    for the database runs until it reaches that date. It is bounded and needs no hold.
 3. **Record BEFORE.** The main tip, per versioned table the row count and
@@ -86,22 +86,28 @@ statement longer than `read_timeout_millis` is canceled (gt-b1iwpa).
    `DOLT_VERIFY_CONSTRAINTS('--all', '--output-only')` on compact-work must report
    zero violations. A count above zero, or a check that does not answer, also deletes
    both work branches and stops the run with `main` untouched.
-7. **Swap.** `DOLT_BRANCH('-m','--force','main','main-pre-squash')`, then
-   `DOLT_BRANCH('-m','--force','compact-work','main')`. Dolt refuses the first
-   rename while another session is on `main` unless forced; forced, it took 0.1 s in
-   the lab and a connected writer carried on to the new `main` with no error.
-8. **Reconcile.** Any commit that reached the old `main` after the verified tip is the
-   tail of `main-pre-squash`. Replay it onto the new `main` one commit at a time, with
-   the same retry. At 25 commits a second (about 600 times the town's rate) the lab lost
-   11 of 626 commits without this step and none with it. A pick that reports only
-   foreign key violations is cleared and continued once, as in step 5; any other
-   conflict is handled as below. A replay that conflicts
-   (the same row changed on both sides in that instant) renames back only if no
-   commit has landed on the new `main` since; otherwise it keeps the new `main`,
-   keeps `main-pre-squash`, and raises a high item naming the commits.
-9. **Retain.** `main-pre-squash` stays 48 hours. Then a second verification: for the
-   twenty newest commits present on both, the table hashes `AS OF` each are equal.
-   Only then drop `main-pre-squash` and `compact-base`.
+7. **Swap.** Check out `main`. Copy `main` to `main-pre-squash`, copy that to
+   `main-pre-squash-kept`, run `CALL DOLT_RESET('--soft','compact-work')` on
+   `main`, and delete `compact-work`. No branch is renamed: a rename lost the
+   ignored tables and moved the default branch to the old history, as a proof run
+   on 2026-12-14 showed. The soft reset moves only `main`'s ref, so its working
+   set, ignored rows included, stays in place. Commits that land after the
+   verified tip keep their content in main's working set but lose their own
+   history entries, which a squash accepts. When the old main gained commits
+   after the verified tip, the swap checks that the window's tables still differ
+   from the squashed tip in the working set; a table that no longer differs stops
+   the swap with an error naming it. `main-pre-squash-kept` is held from before
+   the reset until that check passes or there is no tail: any failure or death
+   leaves it, and the next swap stops on the existing branch until a person reads
+   and deletes it. Rollback: on `main`, `CALL DOLT_RESET('--soft','main-pre-squash')`.
+8. **Read the kept copy.** With the kept copy's tip hash,
+   `SELECT COUNT(*) FROM dolt_log('main') WHERE commit_hash = '<tip>'` answering
+   1 means `main` never moved and the branch can be deleted; 0 means `main` was
+   moved, so compare the branch with `main` before deleting it.
+9. **Retain.** `main-pre-squash` stays 48 hours. Then a second verification: for
+   the twenty newest commits present on both, the table hashes `AS OF` each are
+   equal. Only then drop `main-pre-squash` and `compact-base`; a mismatch keeps
+   both branches. Retention never drops `main-pre-squash-kept`.
 10. **Reclaim.** The existing gc step (hard holds only) runs `dolt_gc('--full')`;
     the squash frees nothing until it does (370 MB to 101 MB in 2.3 s in the lab).
 
@@ -122,9 +128,11 @@ Recorded per run: a ledger line (commits before and after, durations of the squa
 |---|---|
 | Before the swap (steps 3 to 6), resumable: `compact-work` and `compact-base` exist and a resume point's stored cut is at most 7 days older than this run's cut | keep both and resume from the last pick |
 | Before the swap (steps 3 to 6), otherwise | drop `compact-work` and `compact-base`; `main` is untouched |
-| After the first rename, before the second | rename `main-pre-squash` back to `main` |
-| After the swap, no commit yet on the new `main` | rename the two back; nothing is lost |
-| After the swap with commits on the new `main` | keep the new `main`; the old history is `main-pre-squash` until the retention check passes; restore from the nightly backup only on a failed second verification |
+| After the swap, `compact-work` exists and `main` holds its tip | drop `compact-work`; `main-pre-squash` and `compact-base` stay for the retention check |
+| `main`, `main-pre-squash` and `compact-work` exist, `main` holds `main-pre-squash`'s tip | drop `main-pre-squash`; then keep or drop the work branches as the before-swap rows do |
+| `main`, `main-pre-squash` and `compact-work` exist, `main` holds neither tip | keep every branch; raise an item |
+| After the swap, no `compact-work` | keep the new `main`; `main-pre-squash` stays until the retention check passes; restore from the nightly backup only on a failed second verification |
+| `main-pre-squash-kept` exists | keep it; the next swap stops on it until a person reads it as step 8 says and deletes it |
 | A dead run found at the next check | recover by the branch state above, then raise a high item |
 
 ## Rollout (Q7)
@@ -147,6 +155,6 @@ kind; the bd container program (`gt-2zigh5`), which does not gate any of this.
 
 ## Open
 
-Whether `bd` clients behave across the rename exactly as the lab writer did (a
+Whether `bd` clients behave across the soft reset exactly as the lab writer did (a
 persistent session continued on the new `main` by name) is the one thing the lab
 cannot show; the rehearsal on the restored copy runs the real `bd` against it.

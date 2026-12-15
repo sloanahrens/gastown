@@ -91,7 +91,9 @@ func (r VerifyResult) OK() bool { return len(r.Differences) == 0 }
 // Verify runs design step 6 on compact-work: every table the BEFORE record
 // holds has the record's row count and dolt_hashof_table, exactly one commit of
 // the squashed range is at or before cut, and the commits newer than cut are on
-// compact-work one for one.
+// compact-work one for one. The swap that follows moves main in place with a
+// soft reset: commits that land after the verified tip keep their content in
+// main's working set but lose their own history entries, which a squash accepts.
 func Verify(ctx context.Context, ex Exec, before Before, cut time.Time) (VerifyResult, error) {
 	if err := checkCommitHash("the recorded main tip", before.Tip); err != nil {
 		return VerifyResult{}, err
