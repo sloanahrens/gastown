@@ -577,7 +577,8 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 // takes is its own bound, and nothing here alarms a flag held for many retries.
 var errSquashGCRunning = errors.New("the maintenance gc flag is held")
 
-// errSquashDoltTaskInFlight reports that doltMaintMu is held, so the run did not start.
+// errSquashDoltTaskInFlight reports that doltMaintMu is still held after the
+// wait bounded by maintenanceGCLockWait, so the run did not start.
 var errSquashDoltTaskInFlight = errors.New("a daemon Dolt task or the gc holds the Dolt maintenance mutex")
 
 // runSquashDatabaseExclusive runs one due database through runSquashDatabase
@@ -594,11 +595,14 @@ func (d *Daemon) runSquashDatabaseExclusive(ctx context.Context, db string, cut 
 
 // holdSquashGuards runs fn while holding the maintenance gc flag and doltMaintMu's
 // write side, so no gc cycle or Dolt task runs beside fn: the gc takes the side
-// per database and Dolt tasks hold its read side through tryDoltTask. A held flag
-// or mutex returns an error and runs nothing; each is released by the take that
-// ended, so a deferred run never frees a cycle's flag (gt-g0lds7). While it holds
-// the flag it names itself in maintenanceFlagHolder (gt-w4xl61). Both guards are
-// released on every return, a panic included.
+// per database and Dolt tasks hold its read side through tryDoltTask. A held
+// flag returns errSquashGCRunning and runs nothing; the mutex is waited for up
+// to maintenanceGCLockWait, and one still held after it returns
+// errSquashDoltTaskInFlight and runs nothing. The gc flag is taken before the
+// wait and held through it; each guard is released by the take that ended, so a
+// deferred run never frees a cycle's flag (gt-g0lds7). While it holds the flag it
+// names itself in maintenanceFlagHolder (gt-w4xl61). Both guards are released on
+// every return, a panic included.
 func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
 	if !d.maintenanceGCRunning.CompareAndSwap(false, true) {
 		return errSquashGCRunning
@@ -608,7 +612,8 @@ func (d *Daemon) holdSquashGuards(holder string, fn func() error) error {
 	// The clear is a compare-and-swap so a name another holder set is never
 	// erased. Defers run last-in first-out, so it runs before the release above.
 	defer d.maintenanceFlagHolder.CompareAndSwap(holder, "")
-	if !d.doltMaintMu.TryLock() {
+	m := d.maintenance()
+	if !d.lockWithin(m.now, m.sleep) {
 		return errSquashDoltTaskInFlight
 	}
 	defer d.doltMaintMu.Unlock()

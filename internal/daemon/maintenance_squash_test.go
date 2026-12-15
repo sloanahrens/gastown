@@ -1643,6 +1643,81 @@ func assertSquashMaintMuFree(t *testing.T, d *Daemon) {
 	d.doltMaintMu.Unlock()
 }
 
+// TestSquashGuardsWaitForDoltTasks: a Dolt task released within
+// maintenanceGCLockWait lets the run and the retention proceed, and one held
+// through the wait refuses both after maintenanceGCLockPolls sleeps with the
+// gc flag free and the task's hold intact. On the unchanged holdSquashGuards
+// the released row makes zero calls and the held row zero sleeps.
+func TestSquashGuardsWaitForDoltTasks(t *testing.T) {
+	t.Parallel()
+	settings := &agentconfig.SquashSettings{MaxRuntime: time.Minute, Retain: time.Hour}
+	cases := map[string]struct {
+		releaseAt int
+		wantCalls int
+		wantPolls int
+		wantErr   error
+	}{
+		"released on the third poll": {releaseAt: 3, wantCalls: 1, wantPolls: 3},
+		"held through the wait":      {wantPolls: maintenanceGCLockPolls, wantErr: errSquashDoltTaskInFlight},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			seams := map[string]func(*Daemon, *int){
+				"run": func(d *Daemon, calls *int) {
+					d.maint.squashRun = func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error) {
+						*calls++
+						return doltsquash.RunResult{}, nil
+					}
+				},
+				"retention": func(d *Daemon, calls *int) {
+					d.maint.squashRetain = func(context.Context, *Daemon, string, time.Time, time.Time, *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+						*calls++
+						return doltsquash.RetainResult{}, nil
+					}
+				},
+			}
+			for kind, script := range seams {
+				d, _, _ := squashDueDaemon(t)
+				calls := 0
+				script(d, &calls)
+				c := &gcLockWaitClock{now: gcTestNow}
+				d.maint.now, d.maint.sleep = c.Now, c.Sleep
+				release, ok := d.tryDoltTask("doctor_dog")
+				if !ok {
+					t.Fatalf("%s: could not take the read side", kind)
+				}
+				if tc.releaseAt > 0 {
+					c.at, c.release = tc.releaseAt, release
+				}
+				var err error
+				if kind == "run" {
+					_, err = d.runSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, settings)
+				} else {
+					_, err = d.retainSquashDatabaseExclusive(context.Background(), "gt", squashTestNow, squashTestNow.Add(-2*time.Hour), settings)
+				}
+				if !errors.Is(err, tc.wantErr) || calls != tc.wantCalls {
+					t.Fatalf("%s: returned %v after %d call(s), want %v after %d", kind, err, calls, tc.wantErr, tc.wantCalls)
+				}
+				if c.polls != tc.wantPolls {
+					t.Errorf("%s: polls = %d, want %d", kind, c.polls, tc.wantPolls)
+				}
+				if d.maintenanceGCRunning.Load() {
+					t.Errorf("%s: the call left the gc flag held", kind)
+				}
+				if tc.releaseAt == 0 {
+					if d.doltMaintMu.TryLock() {
+						d.doltMaintMu.Unlock()
+						t.Fatalf("%s: the refused call released the task's hold", kind)
+					}
+					release()
+				}
+				assertSquashMaintMuFree(t, d)
+			}
+		})
+	}
+}
+
 // TestSquashRunFreesBothGuardsOnEveryEnd: a finished run, a failed run and a run
 // the run marker refuses each leave the gc flag and doltMaintMu free, so a
 // following take of either succeeds. The marker row holds the real marker with
