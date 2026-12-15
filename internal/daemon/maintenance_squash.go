@@ -653,6 +653,33 @@ func (d *Daemon) recoverSquashDatabase(ctx context.Context, db string, now time.
 	})
 }
 
+// retainSquashDatabase is the default retention seam: it runs the second
+// verification and retention on one database through doltsquash.RetainOnly with
+// the run marker and settings.Retain, bounded by MaxRuntime.
+func (d *Daemon) retainSquashDatabase(ctx context.Context, db string, now, swappedAt time.Time, settings *agentconfig.SquashSettings) (doltsquash.RetainResult, error) {
+	// No settings means no bound and no retain period: refuse before any
+	// connection opens, rather than dereference the nil block.
+	if settings == nil {
+		return doltsquash.RetainResult{}, fmt.Errorf("squash: retaining %s: no squash settings", db)
+	}
+	m := d.maintenance()
+	conn, err := m.squashOpenDB(d.maintenanceDSN(db, settings.MaxRuntime))
+	if err != nil {
+		return doltsquash.RetainResult{}, fmt.Errorf("squash: opening the connection to %s: %w", db, err)
+	}
+	defer conn.Close()
+	conn.SetMaxOpenConns(1)
+	runCtx, cancel := context.WithTimeout(ctx, settings.MaxRuntime)
+	defer cancel()
+	return doltsquash.RetainOnly(runCtx, doltsquash.RetainInput{
+		Exec:      doltsquash.SQLExec{Conn: conn},
+		Marker:    &squashMarker{path: squashMarkerPath(d.config.TownRoot)},
+		Now:       now,
+		SwappedAt: swappedAt,
+		Period:    settings.Retain,
+	})
+}
+
 // squashArchiveCut is the history archive's answer for one database the check
 // found due: the through-date its commit archive records, and whether that
 // covers the run's cut.
