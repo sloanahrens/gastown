@@ -1550,6 +1550,14 @@ func newImagePinsForgejo(t *testing.T) *Daemon {
 // compare answering floorBehind commits: zero is a bd tip that contains the
 // floor, any other count a tip that lacks it.
 func newImagePinsForgejoAnswering(t *testing.T, floorBehind int) *Daemon {
+	return newImagePinsForgejoBuilding(t, floorBehind, "", 0)
+}
+
+// newImagePinsForgejoBuilding is newImagePinsForgejoAnswering with the gt source
+// repository's images build answering: buildLog is the build's job log, which
+// logCode fails when set, and "" is a repository with no build, so the input-list
+// gap read finds nothing.
+func newImagePinsForgejoBuilding(t *testing.T, floorBehind int, buildLog string, logCode int) *Daemon {
 	t.Helper()
 	compares := map[string]int{
 		daemonimage.BDSamplesFloor: floorBehind,
@@ -1566,6 +1574,10 @@ func newImagePinsForgejoAnswering(t *testing.T, floorBehind int) *Daemon {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "token image-pins-viewer" {
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if strings.Contains(r.URL.Path, "/actions/") {
+			serveImagesBuild(w, r, buildLog, logCode)
 			return
 		}
 		i := strings.LastIndex(r.URL.Path, "/compare/")
@@ -1591,6 +1603,26 @@ func newImagePinsForgejoAnswering(t *testing.T, floorBehind int) *Daemon {
 	d := forgejoTownDaemon(t, town)
 	d.imagePinsTokenFile = tokenPath
 	return d
+}
+
+// serveImagesBuild answers the input-list gap's three reads for the gt source
+// repository: its newest images run (id 10) when buildLog is set, that run's job
+// (id 20), and the job's log, or logCode when set. Any other path is a 404.
+func serveImagesBuild(w http.ResponseWriter, r *http.Request, buildLog string, logCode int) {
+	switch p := r.URL.Path; {
+	case strings.HasSuffix(p, "/repos/owner/gastown/actions/runs") && buildLog == "":
+		_, _ = io.WriteString(w, `{"workflow_runs":[]}`)
+	case strings.HasSuffix(p, "/repos/owner/gastown/actions/runs"):
+		_, _ = io.WriteString(w, `{"workflow_runs":[{"id":10,"status":"success","workflow_id":"images.yml"}]}`)
+	case strings.HasSuffix(p, "/actions/runs/10/jobs"):
+		_, _ = io.WriteString(w, `[{"id":20}]`)
+	case strings.HasSuffix(p, "/actions/jobs/20/logs") && logCode != 0:
+		w.WriteHeader(logCode)
+	case strings.HasSuffix(p, "/actions/jobs/20/logs"):
+		_, _ = io.WriteString(w, buildLog)
+	default:
+		http.NotFound(w, r)
+	}
 }
 
 // TestImagePinsForgejoAnswersTheBDFloor: the floor compare answers zero commits,
@@ -1774,6 +1806,78 @@ func TestImagePinsPatrolWiresThePathCountSeam(t *testing.T) {
 	}
 	if states[3].Err == nil || !strings.Contains(states[3].Err.Error(), "no path count") {
 		t.Fatalf("devops with no seam = %+v, want its Err to name the missing path count", states[3])
+	}
+}
+
+// TestImagePinsPatrolCountsTheInputListGap: the devops pin's Behind counts the commits
+// that touch its static input list and the directories the images build's gap note
+// names, read from the gt source repository; a failed gap read is that pin's Err with
+// no count, and the other pins are read as before (gt-t5lpkq).
+func TestImagePinsPatrolCountsTheInputListGap(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		log     string
+		logCode int
+		want    []string
+	}{
+		{name: "a note names directories the static list lacks", log: inputGapNoteLog, want: append(slices.Clone(daemonimage.PinInputPaths("devops")), "internal/newthing", "pkg/other")},
+		{name: "a log that cannot be read", log: inputGapNoteLog, logCode: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := newImagePinsForgejoBuilding(t, 0, tt.log, tt.logCode)
+			tips := map[string]string{
+				pinsReadPinURL("beads"):            pinsReadBDCommit,
+				pinsReadPinURL("organic-mechanic"): pinsReadOMCommit,
+				pinsReadPinURL("history-man"):      pinsReadHMCommit,
+				pinsReadPinURL("devops"):           pinsReadDevopsTip,
+			}
+			var counted []string // the paths the devops pin's rev-list counted, nil if never counted
+			d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
+				switch {
+				case slices.Contains(cmd.Args, "ls-remote"):
+					return []byte(pinsReadLS(tips[cmd.Args[len(cmd.Args)-2]])), nil, nil
+				case slices.Contains(cmd.Args, "--is-shallow-repository"):
+					return []byte("false\n"), nil, nil
+				case slices.Contains(cmd.Args, "rev-list"):
+					counted = cmd.Args[slices.Index(cmd.Args, "--")+1:]
+					return []byte("5\n"), nil, nil
+				case slices.Contains(cmd.Args, "show"):
+					return []byte("100\n518500\n"), nil, nil
+				case slices.Contains(cmd.Args, "log"):
+					return []byte("100\n"), nil, nil
+				}
+				return nil, nil, nil
+			}
+
+			states, err := d.readImagePinTips(context.Background(), pinsReadFixture(pinsReadPinURL))
+			if err != nil || len(states) != 4 {
+				t.Fatalf("readImagePinTips = %+v, %v; want the file's four pins", states, err)
+			}
+			for i, tip := range []string{pinsReadBDCommit, pinsReadOMCommit, pinsReadHMCommit} {
+				if states[i].Err != nil || states[i].Tip != tip || states[i].Behind != 0 {
+					t.Errorf("%s pin = %+v, want its own tip read with no error", states[i].Name, states[i])
+				}
+			}
+			devops := states[3]
+			if tt.logCode != 0 {
+				if devops.Err == nil || !strings.Contains(devops.Err.Error(), "reading the images build log for the input list gap") || devops.Name != "devops" || devops.Pin != pinsReadDevopsCommit {
+					t.Errorf("devops = %+v, want its Err naming the failed log read", devops)
+				}
+				if counted != nil {
+					t.Errorf("devops was counted over %v after its gap read failed, want no count", counted)
+				}
+				return
+			}
+			if devops.Err != nil || devops.Behind != 5 || devops.Total != pinsReadDevopsTotal {
+				t.Errorf("devops = %+v, want Behind 5 and Total %d", devops, pinsReadDevopsTotal)
+			}
+			if !slices.Equal(counted, tt.want) {
+				t.Errorf("devops counted paths %v, want %v", counted, tt.want)
+			}
+		})
 	}
 }
 
