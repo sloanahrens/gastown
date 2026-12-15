@@ -2669,6 +2669,9 @@ func TestClusterShapePlanLongText(t *testing.T) {
 	if strings.Contains(long, "no cluster is contacted") {
 		t.Errorf("Long text = %q, still says no cluster is contacted", long)
 	}
+	if !strings.Contains(long, "a plan that creates an object is not refused as an image roll") {
+		t.Errorf("Long text = %q, want it to say a plan that creates an object is not refused as an image roll", long)
+	}
 }
 
 // TestClusterShapePlanRefuseSecretDocument: a plan holding a Secret document
@@ -3212,6 +3215,50 @@ func TestClusterShapePlanRefuseImageOnly(t *testing.T) {
 			t.Fatalf("the plan wrote no plan.json: %v", statErr)
 		}
 	})
+}
+
+// TestClusterShapePlanCreatedObjectIsNoImageRoll: an image-only plan whose listed
+// non-Deployment file the dry run reports created proceeds, keeping the live image
+// and writing plan.json; a failed dry run or missing kubeconfig refuses and writes none.
+func TestClusterShapePlanCreatedObjectIsNoImageRoll(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		flags     planFlags
+		output    string
+		exit      int
+		runErr    error
+		proceed   bool
+		wantError string
+	}{
+		{"the claim is created", planTestKubeconfigs, "persistentvolumeclaim/" + k8sdaemon.TownStateClaim + " created (server dry run)", 0, nil, true, ""},
+		{"the claim's dry run fails", planTestKubeconfigs, "error: forbidden", 1, nil, false, "server-side dry run"},
+		{"no apply kubeconfig", planFlags{policyKubeconfig: "/kube/policy.yaml"}, "", 0, nil, false, "--apply-kubeconfig"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir, out := planOut(t), &bytes.Buffer{}
+			base := planKubectlRendered(t, dir, planStaticLive(t), planRollLiveImage)
+			kube := func(ctx context.Context, workdir string, env []string, name string, args ...string) (string, int, error) {
+				if file, _, ok := planDryRunOf(name, args); ok && strings.Contains(filepath.Base(file), "persistentvolumeclaim") {
+					return tc.output, tc.exit, tc.runErr
+				}
+				return base(ctx, workdir, env, name, args...)
+			}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithPolecatImage(t), io.Discard), kube, out, dir, tc.flags, atomicfile.WriteJSON)
+			_, statErr := os.Stat(filepath.Join(dir, planFileName))
+			if tc.proceed {
+				if err != nil || statErr != nil || !strings.Contains(out.String(), planOldImageDigest) {
+					t.Fatalf("runTownClusterPlan = %v, plan.json %v, output %q; want the plan with the kept live image and plan.json", err, statErr, out.String())
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantError) || out.Len() != 0 || !errors.Is(statErr, fs.ErrNotExist) {
+				t.Fatalf("runTownClusterPlan = %v, printing %q, plan.json stat %v; want the error %q, no output and no plan.json", err, out.String(), statErr, tc.wantError)
+			}
+		})
+	}
 }
 
 // TestClusterShapePlanPlansLiveImages: a plan holding a second difference keeps the
