@@ -283,13 +283,13 @@ A *Forgejo runner* executes workflows. It runs beside a docker-in-docker contain
 | Workflow | Runs on | What it does |
 |---|---|---|
 | `ci` (`gate.yml`) | a push to `land/**` | Runs `make gate` on the merge candidate. Its result is one of the two required statuses, `ci / gate (push)`. The landing bot posts the other, `om / review`, on the candidate commit. |
-| `post-land` | a push to `main` | Runs the post-land check on the landed commit, on `ci-aux`. The landing worker reads its result as the rig's verdict on `main`. |
-| `post-land-integration` | a push to `main` | Runs the integration check on the landed commit, on `ci-aux`, as its own status, so a newer push does not cancel it and a green `post-land` run does not clear its red. |
+| `post-land` | a push to `main` | Runs the shell tier on the landed commit, on `ci-aux`. The landing worker reads its result as the rig's verdict on `main`. |
+| `post-land-integration` | a push to `main` | Runs the integration tests of the landed change, on `ci-aux`, as its own status, so a newer push does not cancel it and a green `post-land` run does not clear its red. Where the rig's settings name that status, a red one files a bead and never reverts. |
 | `images` | a push to `green/**` | Builds the daemon, polecat and bd gateway images at the same commit and labels each, on `ci-aux`. |
 
-The workflow files in Forgejo are protected: only a human account may change them (see [The security model](#the-security-model)). The reviewed text of the `images` workflow lives in `deploy/ci/` and a person copies it into place.
+The workflow files in Forgejo are protected: only named accounts may change them (see [The security model](#the-security-model)). The reviewed text of the `images` workflow lives in `deploy/ci/` and a person copies it into place.
 
-Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other) and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. The rendered pod template carries a digest of `config.yml` as an annotation, so a config.yml change alone recreates the pod. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
+Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other) and holds landings while it runs: it takes the landing hold, `landing.hold`, and releases it on every exit, so no landing pass starts during the roll. It also waits for the running gate and post-land runs, and it is run with a `gt` built on the Mac: through the wrapper only `--dry-run` works. The rendered pod template carries a digest of `config.yml` as an annotation, so a config.yml change alone recreates the pod. The daemon pod has no container engine, and [the pod engine design](design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
 
 ### Tier sweep Jobs
 
