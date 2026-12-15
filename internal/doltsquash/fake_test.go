@@ -354,3 +354,24 @@ func TestPackageSleeperRecordsEachWaitAndMovesTheClock(t *testing.T) {
 		t.Errorf("the clock is at %v after the two waits, want %v", got, want)
 	}
 }
+
+const (
+	sqlCompactWorkTip     = "SELECT dolt_hashof('compact-work')"
+	sqlMainPreSquashTip   = "SELECT dolt_hashof('main-pre-squash')"
+	sqlMainPreSquashCount = "SELECT COUNT(*) FROM dolt_branches WHERE name = 'main-pre-squash'"
+	sqlDoltBranch         = "CALL DOLT_BRANCH"
+)
+const verifiedCommit, swappedCommit, oldTipCommit, tailFirst, tailSecond, tailThird = 0x01, 0x02, 0x03, 0x11, 0x12, 0x13
+
+// pickedAs and pickedWithConflicts are CALL DOLT_CHERRY_PICK's made and conflicted answers.
+func pickedAs(commit string) Rows {
+	return Rows{Columns: []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}, Data: [][]string{{commit, "0", "0", "0"}}}
+}
+func pickedWithConflicts() Rows {
+	return Rows{Columns: []string{"hash", "data_conflicts", "schema_conflicts", "constraint_violations"}, Data: [][]string{{"", "1", "0", "0"}}}
+}
+
+// branchStatements returns the DOLT_BRANCH statements the fake received.
+func branchStatements(f *FakeExec) []string {
+	return slices.DeleteFunc(f.Statements(), func(statement string) bool { return !strings.HasPrefix(statement, sqlDoltBranch) })
+}
