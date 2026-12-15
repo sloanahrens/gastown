@@ -88,13 +88,13 @@ type podSwapFake struct {
 	cronJobPatchExit int
 	cronJobPatchErr  error
 
-	// Calls naming cronjob/tracker-backup go to trackerBackupCalls, apart from calls
-	// and dryRuns, so older indexes still read the patches; absent/out/exit/err set the read.
-	trackerBackupAbsent bool
-	trackerBackupOut    string
-	trackerBackupExit   int
-	trackerBackupErr    error
-	trackerBackupCalls  []podSwapTrackerCall
+	// The tracker-backup read answers absent unless trackerBackupPresent is set, so older
+	// rows keep their calls; trackerBackupOut is its whole answer when set.
+	trackerBackupPresent bool
+	trackerBackupOut     string
+	trackerBackupExit    int
+	trackerBackupErr     error
+	trackerBackupCalls   []podSwapTrackerCall
 	// A server dry run is recorded in dryRuns, apart from calls as the drain
 	// wait's lists are, so the older rows' indexes still read the real patches.
 	// dryRunDeployment scopes dryRunExit and dryRunErr to the dry run of that
@@ -143,15 +143,12 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 	}
 	if containsArg(args, "cronjob/"+k8sdaemon.TrackerBackupName) {
 		f.trackerBackupCalls = append(f.trackerBackupCalls, podSwapTrackerCall{podSwapCall: podSwapCall{name: name, args: args}, at: len(f.calls)})
-		if !containsArg(args, "get") {
-			return podSwapOutput, 0, nil
-		}
 		switch {
 		case f.trackerBackupErr != nil || f.trackerBackupExit != 0:
 			return podSwapOutput, f.trackerBackupExit, f.trackerBackupErr
 		case f.trackerBackupOut != "":
 			return f.trackerBackupOut, 0, nil
-		case f.trackerBackupAbsent:
+		case !f.trackerBackupPresent:
 			return "", 0, nil
 		default:
 			return "cronjob.batch/" + k8sdaemon.TrackerBackupName + "\n", 0, nil
@@ -1593,7 +1590,7 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 
 	t.Run("the trackerd's dry run joins the others in the real patches' order", func(t *testing.T) {
 		t.Parallel()
-		fake := &podSwapFake{tracker: true, trackerBackupAbsent: true}
+		fake := &podSwapFake{tracker: true}
 		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
@@ -1619,7 +1616,7 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 
 	t.Run("an absent trackerd has no dry run, patch or wait", func(t *testing.T) {
 		t.Parallel()
-		fake := &podSwapFake{trackerBackupAbsent: true}
+		fake := &podSwapFake{}
 		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
@@ -1630,7 +1627,7 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 
 	t.Run("every dry run passes, then the real patches and waits run as before", func(t *testing.T) {
 		t.Parallel()
-		fake := &podSwapFake{trackerBackupAbsent: true}
+		fake := &podSwapFake{}
 		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
@@ -1664,7 +1661,7 @@ func TestPodDaemonSwapDryRunsEveryPatchBeforeTheFirstRealPatch(t *testing.T) {
 
 	t.Run("an absent gateway, dashboard and CronJob leave only the daemon's patch dry-run", func(t *testing.T) {
 		t.Parallel()
-		fake := &podSwapFake{absent: true, cronJobAbsent: true, trackerBackupAbsent: true}
+		fake := &podSwapFake{absent: true, cronJobAbsent: true}
 		if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
 			t.Fatalf("Apply: %v", err)
 		}
@@ -2481,10 +2478,9 @@ func lastTrackerdPatchImage(t *testing.T, calls []podSwapTrackerCall) string {
 	return ""
 }
 
-// TestPodDaemonSwapMovesTheTrackerBackupCronJob holds its dry run and patch after prune's.
 func TestPodDaemonSwapMovesTheTrackerBackupCronJob(t *testing.T) {
 	t.Parallel()
-	fake := &podSwapFake{}
+	fake := &podSwapFake{trackerBackupPresent: true}
 	if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -2511,24 +2507,22 @@ func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
 		marshal func(any) ([]byte, error)
 		wantErr string
 	}{
-		{"absent", podSwapFake{trackerBackupAbsent: true}, nil, ""},
+		{"absent", podSwapFake{}, nil, ""},
 		{"read exits nonzero", podSwapFake{trackerBackupExit: 1}, nil, "kubectl for " + readStep + " exited 1"},
 		{"read cannot start", podSwapFake{trackerBackupErr: errors.New("kubectl not found")}, nil, "running kubectl for " + readStep},
 		{"other name", podSwapFake{trackerBackupOut: "cronjob.batch/" + registryPruneCronJob + "\n"}, nil, readStep + " printed a name other than the tracker backup CronJob's"},
-		{"encode fails", podSwapFake{}, func(v any) ([]byte, error) {
-			data, err := json.Marshal(v)
-			if strings.Contains(string(data), `"initContainers"`) {
+		{"encode fails", podSwapFake{trackerBackupPresent: true}, func(v any) ([]byte, error) {
+			if data, _ := json.Marshal(v); bytes.Contains(data, []byte(`"initContainers"`)) {
 				return nil, errors.New("encode refused")
 			}
-			return data, err
+			return json.Marshal(v)
 		}, "encoding the tracker backup CronJob's pod patch"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			fake := tt.fake
 			var out bytes.Buffer
-			swap := podSwapFor(&fake)
+			swap := podSwapFor(&tt.fake)
 			swap.Out, swap.marshal = &out, tt.marshal
 			err := swap.Apply(context.Background(), podSwapPair)
 			if tt.wantErr == "" {
@@ -2541,9 +2535,9 @@ func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
 					t.Fatalf("Apply error = %v, want SwapNotStartedError containing %q without output", err, tt.wantErr)
 				}
 			}
-			if slices.ContainsFunc(fake.trackerBackupCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") }) ||
-				(tt.wantErr != "" && slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") })) {
-				t.Errorf("calls = %+v, tracker-backup calls = %+v, want no patch", fake.calls, fake.trackerBackupCalls)
+			if slices.ContainsFunc(tt.fake.trackerBackupCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") }) ||
+				(tt.wantErr != "" && slices.ContainsFunc(tt.fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") })) {
+				t.Errorf("calls = %+v, tracker-backup calls = %+v, want no patch", tt.fake.calls, tt.fake.trackerBackupCalls)
 			}
 		})
 	}
