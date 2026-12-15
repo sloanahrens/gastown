@@ -138,18 +138,12 @@ const (
 	RecoveryBeforeSwap RecoveryState = "before the swap"
 	// RecoveryResumable is a stopped run before the swap kept to resume from its last pick.
 	RecoveryResumable RecoveryState = "before the swap, resumable"
-	// RecoveryFirstRename is a run that died between the swap's two renames:
-	// main-pre-squash holds the old main and no branch is named main.
+	// RecoveryFirstRename names the row for a catalog with main-pre-squash and no main, which recovery refuses.
 	RecoveryFirstRename RecoveryState = "after the first rename, before the second"
-	// RecoverySwapped is a run that died after the swap with the old main
-	// holding commits the new main does not and nothing on the new main to
-	// lose: the two branches are renamed back, so main is the old main again
-	// and the run redoes the work.
+	// RecoverySwapped names the old row for a new main lacking old-main commits; recovery never returns it.
 	RecoverySwapped RecoveryState = "after the swap, the new main lacks commits the old main holds"
-	// RecoverySwappedKept is the swap left standing: the new main holds a
-	// commit the old main does not, so renaming back would move it off main, or
-	// it holds every commit the old main has, so the swap is finished and the
-	// old history stays as main-pre-squash for the retention check. A run that
+	// RecoverySwappedKept is the swap left standing: main-pre-squash stays beside
+	// main for the retention check, with compact-base when it exists. A run that
 	// completed its swap leaves the same catalog, so this is also the row the
 	// next start finds after a finished run.
 	RecoverySwappedKept RecoveryState = "after the swap, the new main stands"
@@ -169,32 +163,25 @@ type Recovery struct {
 	// after the swap, the branches the retention check owns. A run must not
 	// start beside a kept branch.
 	Kept []string
-	// Landed names the commits newer than the cut that are why a branch was
-	// kept: on the swap's branches, a commit that landed on the new main and
-	// main-pre-squash does not hold; on a work branch, a commit main does not
-	// hold at all. Each is the author date and message a cherry-pick preserves,
-	// so an item raised from it names a commit across the rename.
+	// Landed names the commits newer than the cut that main lacks and are why a
+	// work branch was kept, by author date and message.
 	Landed []string
-	// Unreplayed names the commits newer than the cut that main-pre-squash
-	// holds and the new main does not, when State is RecoverySwappedKept: the
-	// swap's reconcile had not replayed them, and they stay reachable on
-	// main-pre-squash.
+	// Unreplayed names commits main-pre-squash holds and the new main does not.
+	// Recovery compares nothing, so it leaves this empty.
 	Unreplayed []string
 	// Reason is the log line.
 	Reason string
 }
 
-// Complete reports that the recovery found a finished swap: the new main holds
-// every commit the old main has, both branches stay for the retention check,
-// and the run has no step to take. It is not a failure, because no commit is at
-// risk and a step could only repeat a swap the retention check still holds.
+// Complete reports that the recovery found a finished swap: its branches stay
+// for the retention check and the run has no step to take. It is not a failure,
+// because no commit is at risk and a step could only repeat the held swap.
 func (r *Recovery) Complete() bool {
 	return r != nil && r.State == RecoverySwappedKept && len(r.Unreplayed) == 0 && len(r.Kept) > 0
 }
 
 // branchesStatement lists the branches a recovery reads. The tips come with the
-// names so a recovery that renamed main back can read the old tip it landed
-// there before it drops anything.
+// names so a recovery can tell the swap's branches from the work branches.
 const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('compact-base', 'compact-work', 'main', 'main-pre-squash') ORDER BY name"
 
 // Recover applies the design's recovery table to a database a dead run left
@@ -202,41 +189,20 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // no branch is left.
 //
 // The state is told from the branch catalog alone, because a dead run leaves
-// nothing else behind: with no main-pre-squash the swap never began, so main
-// was never renamed and the work branches are dropped; with no main the swap
-// stopped between its two renames, so main-pre-squash is renamed back; with
-// main, main-pre-squash and compact-work the in-place swap died midway, so
-// recoverMidSwap settles it; with both the swap finished, and the commits
-// newer than cut decide the row.
+// nothing else behind: with no main-pre-squash the work branches are dropped;
+// with no main the catalog is refused; with main, main-pre-squash and
+// compact-work recoverMidSwap settles it; otherwise the swap stands.
 //
-// After the swap the two branches are compared by the author date and message a
-// cherry-pick preserves. The old main holding a commit the new main does not
-// means the reconcile had not replayed it: with nothing on the new main the old main
-// lacks, renaming the two back loses nothing and the run redoes the swap; with
-// commits on both sides, renaming back would move a writer's commit off main,
-// so both branches are kept and named. The new main holding every commit the
-// old main does means the swap stands, and that row is kept rather than undone:
-// the same catalog is what a run that completed its swap leaves for the
-// retention check, which branches alone cannot tell from a death after the
-// second rename, and undoing a finished squash is a loss the design's fourth row
-// does not ask for.
-//
-// Only commits newer than cut are compared: the squash's commit is at or before
-// the cut and may carry a message the rewrite joined, so it is not an identity
-// the two branches are expected to share. A commit that landed with an
-// author date older than the cut is invisible to this comparison, which is the
-// one hole the design's row leaves.
+// Recovery renames nothing: a swap that stands is never undone, and
+// main-pre-squash stays beside main whether or not it holds commits main lacks.
 //
 // No branch is dropped on an unproven state. A mid-swap recovery drops a
 // branch only when main's log holds its tip, so main already holds every
 // commit it has. Before a work branch is deleted, the recovery reads main's
 // commits newer than cut and the branch's and keeps the branch when it holds
 // one main does not, because a commit only it holds is history a delete would
-// destroy. A recovery that renamed main back reads the catalog first and
-// requires main to hold the old main's tip, and a recovery that renamed or
-// compared branches reads the catalog again afterwards and requires main plus
-// exactly the branches it kept. A state no row of the table names stops with
-// an error and touches nothing.
+// destroy. Afterwards a recovery reads the catalog again and requires main plus
+// the branches it kept; a state no row names stops with an error and touches nothing.
 func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 	if ex == nil {
 		return nil, errors.New("doltsquash: the recovery has no Exec, so it cannot read the branches")
@@ -265,15 +231,12 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 		}
 		return s.recoverBeforeSwap(ctx, cut, hasWork, hasBase)
 	case !hasMain:
-		if !hasWork {
-			return nil, fmt.Errorf("doltsquash: the database holds %s, with the old main at main-pre-squash and nothing else a swap leaves, which no row of the recovery table names: nothing was touched", branchNames(tips))
-		}
-		return s.recoverFirstRename(ctx, cut, preTip, hasBase)
+		return nil, fmt.Errorf("doltsquash: the database holds %s, with no branch named main, which no row of the recovery table names: nothing was touched", branchNames(tips))
 	default:
 		if hasWork {
 			return s.recoverMidSwap(ctx, cut, preTip, workTip, hasBase)
 		}
-		return s.recoverSwapped(ctx, cut, preTip, hasBase)
+		return keptSwap(nil, nil, hasBase), nil
 	}
 }
 
@@ -309,130 +272,21 @@ func (s *designStep) recoverBeforeSwap(ctx context.Context, cut time.Time, hasWo
 	}
 	rec.Reason = fmt.Sprintf("recovered a run that died before the swap: main was never renamed, %d work branches were dropped%s",
 		len(rec.Dropped), keptClause(rec))
-	if err := s.proveRecovery(ctx, "", rec); err != nil {
+	if err := s.proveRecovery(ctx, rec); err != nil {
 		return nil, err
 	}
 	return rec, nil
 }
 
-// recoverFirstRename puts the old main back after a run died between the swap's
-// two renames, then drops each work branch main is proved to hold every commit
-// of.
-func (s *designStep) recoverFirstRename(ctx context.Context, cut time.Time, preTip string, hasBase bool) (*Recovery, error) {
-	if _, err := s.exec(ctx, renameStatement("main-pre-squash", "main")); err != nil {
-		return nil, err
-	}
-	if _, err := s.exec(ctx, "CALL DOLT_CHECKOUT('main')"); err != nil {
-		return nil, err
-	}
-	tips, err := s.branchTips(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("doltsquash: main-pre-squash was renamed to main but the tip it moved could not be read back, so no branch was dropped: %w", err)
-	}
-	if tips["main"] != preTip {
-		return nil, fmt.Errorf("doltsquash: main holds %q after the rename back, want the old main's tip %s, so no branch was dropped", tips["main"], preTip)
-	}
-	rec := &Recovery{State: RecoveryFirstRename}
-	if err := s.dropWorkBranches(ctx, cut, true, hasBase, rec); err != nil {
-		return nil, err
-	}
-	rec.Reason = fmt.Sprintf("recovered a run that died between the swap's two renames: main-pre-squash is main again at %s, %d work branches were dropped%s",
-		preTip, len(rec.Dropped), keptClause(rec))
-	if err := s.proveRecovery(ctx, preTip, rec); err != nil {
-		return nil, err
-	}
-	return rec, nil
-}
-
-// recoverSwapped settles a database a run left after the swap. The new main
-// holding every commit the old main has after the cut means the swap stands, so
-// both branches stay and the run has nothing to do; the old main holding one the
-// new main does not means the reconcile had not replayed it, and the two
-// branches are renamed back when nothing on the new main would be lost by it.
-func (s *designStep) recoverSwapped(ctx context.Context, cut time.Time, preTip string, hasBase bool) (*Recovery, error) {
-	mainNewer, err := s.newerIdentities(ctx, "main", cut)
-	if err != nil {
-		return nil, err
-	}
-	oldNewer, err := s.newerIdentities(ctx, "main-pre-squash", cut)
-	if err != nil {
-		return nil, err
-	}
-	landed := commitsOnlyOnMain(oldNewer, mainNewer)
-	unreplayed := commitsOnlyOnMain(mainNewer, oldNewer)
-	if len(unreplayed) == 0 || len(landed) > 0 {
-		return keptSwap(landed, unreplayed, hasBase), nil
-	}
-	// The comparison and the renames are separate statements, so a commit can
-	// land between them. Renaming main away keeps it where it is, and the
-	// commits the renamed branch holds are read back: one that the old main did
-	// not hold before the rename is a writer's, and the rename is undone so it
-	// stays on main.
-	if _, err := s.exec(ctx, renameStatement("main", "compact-work")); err != nil {
-		return nil, err
-	}
-	movedNewer, err := s.newerIdentities(ctx, "compact-work", cut)
-	if err != nil {
-		return nil, fmt.Errorf("doltsquash: main was renamed to compact-work but the commits it holds could not be read back, so no branch was dropped and the next check finds the work branches beside main: %w", err)
-	}
-	if late := commitsOnlyOnMain(oldNewer, movedNewer); len(late) > 0 {
-		if _, err := s.exec(ctx, renameStatement("compact-work", "main")); err != nil {
-			return nil, fmt.Errorf("doltsquash: a commit reached the new main while the two branches were being renamed back, and renaming it to main failed, so the next check finds the work branches beside main: %w", err)
-		}
-		return keptSwap(late, unreplayed, hasBase), nil
-	}
-	if _, err := s.exec(ctx, renameStatement("main-pre-squash", "main")); err != nil {
-		return nil, err
-	}
-	if _, err := s.exec(ctx, "CALL DOLT_CHECKOUT('main')"); err != nil {
-		return nil, err
-	}
-	// Nothing is dropped until main is back at the old main's tip: a drop
-	// before this check could delete the only copy of a history main does not
-	// hold.
-	tips, err := s.branchTips(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("doltsquash: the two branches were renamed back but main's tip could not be read, so no branch was dropped: %w", err)
-	}
-	if tips["main"] != preTip {
-		return nil, fmt.Errorf("doltsquash: main holds %q after the rename back, want the old main's tip %s, so no branch was dropped", tips["main"], preTip)
-	}
-	rec := &Recovery{State: RecoverySwapped, Unreplayed: unreplayed}
-	if err := s.dropWorkBranches(ctx, cut, true, hasBase, rec); err != nil {
-		return nil, err
-	}
-	rec.Reason = fmt.Sprintf("recovered a run that died after the swap with the new main lacking %d of the old main's commits: the two branches are renamed back, main holds %s again, %d work branches were dropped%s",
-		len(unreplayed), preTip, len(rec.Dropped), keptClause(rec))
-	if err := s.proveRecovery(ctx, preTip, rec); err != nil {
-		return nil, err
-	}
-	return rec, nil
-}
-
-// keptSwap is the result of a recovery that found the new main cannot simply be
-// renamed away: either it holds every commit the old main has, so the swap
-// stands, or it holds a commit the old main does not, so renaming back would
-// move that commit off main. Both branches stay, and the reason names what is
-// where.
+// keptSwap is the recovery result for a swap left standing: main-pre-squash,
+// and compact-base when it exists, stay beside main for the retention check.
 func keptSwap(landed, unreplayed []string, hasBase bool) *Recovery {
 	kept := []string{"main-pre-squash"}
 	if hasBase {
 		kept = append(kept, "compact-base")
 	}
 	slices.Sort(kept)
-	rec := &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed}
-	landedClause := "no commit landed on the new main since the swap"
-	if len(landed) > 0 {
-		landedClause = fmt.Sprintf("commits landed on the new main since the swap: %d (%s)", len(landed), strings.Join(landed, ", "))
-	}
-	if len(unreplayed) == 0 {
-		rec.Reason = fmt.Sprintf("kept the new main: it holds every commit main-pre-squash has after the cut, so the swap stands and main-pre-squash stays for the retention check; %s",
-			landedClause)
-		return rec
-	}
-	rec.Reason = fmt.Sprintf("kept both branches: %s; main-pre-squash holds commits the new main does not: %d (%s)",
-		landedClause, len(unreplayed), strings.Join(unreplayed, ", "))
-	return rec
+	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "kept the new main: the swap stands and main-pre-squash stays for the retention check"}
 }
 
 // dropWorkBranches drops the work branches a dead run left, each only after
@@ -513,9 +367,7 @@ func (s *designStep) newerIdentities(ctx context.Context, branch string, cut tim
 }
 
 // commitsOnlyOnMain returns the commits current holds that old does not, by the
-// author date and message a cherry-pick preserves. A commit only the new main
-// holds landed there from a writer after the swap; one only a work branch holds is
-// history a delete would destroy.
+// author date and message a cherry-pick preserves.
 func commitsOnlyOnMain(old, current []commitIdentity) []string {
 	var landed []string
 	for _, difference := range compareNewer(old, current) {
@@ -527,10 +379,7 @@ func commitsOnlyOnMain(old, current []commitIdentity) []string {
 }
 
 // dropBranch deletes one of a dead run's work branches and records it. The
-// caller read the branch's existence first, and a recovery that renamed main
-// back proved the old main's tip is there, so the delete is never sent for a
-// branch that is not there or while the original history is not the one main
-// holds.
+// caller read the branch's existence first, so a missing branch is not deleted.
 func (s *designStep) dropBranch(ctx context.Context, name string, rec *Recovery) error {
 	if _, err := s.exec(ctx, "CALL DOLT_BRANCH('-D', "+quoteLiteral(name)+")"); err != nil {
 		return err
@@ -540,21 +389,14 @@ func (s *designStep) dropBranch(ctx context.Context, name string, rec *Recovery)
 }
 
 // proveRecovery reads the branches again and refuses a recovery that left a
-// branch it did not keep, or moved main. wantMain, when set, is the tip main
-// must hold: the old main's tip a rename restored. It is empty for a recovery
-// that never renamed main, where main keeps moving with the town's writes and
-// only its presence is the proof.
-func (s *designStep) proveRecovery(ctx context.Context, wantMain string, rec *Recovery) error {
+// branch it did not keep. Main moves with the town's writes.
+func (s *designStep) proveRecovery(ctx context.Context, rec *Recovery) error {
 	tips, err := s.branchTips(ctx)
 	if err != nil {
 		return fmt.Errorf("doltsquash: the recovery ran but the branches could not be read back, so a branch it meant to drop is not ruled out: %w", err)
 	}
-	mainTip, hasMain := tips["main"]
-	if !hasMain {
+	if _, hasMain := tips["main"]; !hasMain {
 		return fmt.Errorf("doltsquash: the recovery left %s, want main and the branches it kept (%s)", branchNames(tips), strings.Join(rec.Kept, ", "))
-	}
-	if wantMain != "" && mainTip != wantMain {
-		return fmt.Errorf("doltsquash: the recovery left main at %s, want the old main's tip %s", mainTip, wantMain)
 	}
 	kept := make(map[string]bool, len(rec.Kept))
 	for _, name := range rec.Kept {
@@ -600,7 +442,7 @@ func branchNames(tips map[string]string) string {
 // state the design's recovery table names. A recovery that keeps a branch
 // beside main stops the run before a statement of its own, because a kept
 // branch is either a commit main does not hold or a swap the retention check
-// owns. A kept catalog whose new main holds every commit of the old main is a
+// owns. A kept swap, with main-pre-squash beside main and no compact-work, is a
 // finished swap, and the run reports it as held rather than failed: there is no
 // commit at risk and no step it could take until the retention check drops the
 // branches. Every other kept catalog stops the run with an error so the caller
