@@ -88,6 +88,13 @@ type podSwapFake struct {
 	cronJobPatchExit int
 	cronJobPatchErr  error
 
+	// The tracker-backup read answers absent unless trackerBackupPresent is set, so older
+	// rows keep their calls; trackerBackupOut is its whole answer when set.
+	trackerBackupPresent bool
+	trackerBackupOut     string
+	trackerBackupExit    int
+	trackerBackupErr     error
+	trackerBackupCalls   []podSwapTrackerCall
 	// A server dry run is recorded in dryRuns, apart from calls as the drain
 	// wait's lists are, so the older rows' indexes still read the real patches.
 	// dryRunDeployment scopes dryRunExit and dryRunErr to the dry run of that
@@ -133,6 +140,19 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 			}
 		}
 		return podSwapOutput, 0, nil
+	}
+	if containsArg(args, "cronjob/"+k8sdaemon.TrackerBackupName) {
+		f.trackerBackupCalls = append(f.trackerBackupCalls, podSwapTrackerCall{podSwapCall: podSwapCall{name: name, args: args}, at: len(f.calls)})
+		switch {
+		case f.trackerBackupErr != nil || f.trackerBackupExit != 0:
+			return podSwapOutput, f.trackerBackupExit, f.trackerBackupErr
+		case f.trackerBackupOut != "":
+			return f.trackerBackupOut, 0, nil
+		case !f.trackerBackupPresent:
+			return "", 0, nil
+		default:
+			return "cronjob.batch/" + k8sdaemon.TrackerBackupName + "\n", 0, nil
+		}
 	}
 	if containsArg(args, "patch") {
 		f.steps = append(f.steps, "patch")
@@ -2456,4 +2476,69 @@ func lastTrackerdPatchImage(t *testing.T, calls []podSwapTrackerCall) string {
 	}
 	t.Fatalf("tracker calls = %+v, want the trackerd's patch", calls)
 	return ""
+}
+
+func TestPodDaemonSwapMovesTheTrackerBackupCronJob(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{trackerBackupPresent: true}
+	if err := podSwapFor(fake).Apply(context.Background(), podSwapPair); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	wantBody := `{"spec":{"jobTemplate":{"spec":{"template":{"spec":{"initContainers":[{"image":"` + podSwapPair.Daemon + `","name":"` + k8sdaemon.TrackerBackupCopyContainer + `"}]}}}}}}`
+	trackerDry := slices.IndexFunc(fake.dryRuns, func(c podSwapCall) bool { return containsArg(c.args, "cronjob/"+k8sdaemon.TrackerBackupName) })
+	if trackerDry < 1 || !containsArg(fake.dryRuns[trackerDry-1].args, "cronjob/"+registryPruneCronJob) || fake.dryRuns[trackerDry].args[len(fake.dryRuns[trackerDry].args)-1] != wantBody {
+		t.Errorf("dry runs = %+v, want the tracker-backup dry run after the prune CronJob's with body %s", fake.dryRuns, wantBody)
+	}
+	if len(fake.trackerBackupCalls) != 2 || !containsArg(fake.trackerBackupCalls[0].args, "get") || fake.trackerBackupCalls[1].args[len(fake.trackerBackupCalls[1].args)-1] != wantBody {
+		t.Fatalf("tracker-backup calls = %+v, want the read and the patch with body %s", fake.trackerBackupCalls, wantBody)
+	}
+	if prune := indexOfPodSwapCall(fake.calls, "patch", "cronjob/"+registryPruneCronJob); prune < 0 || fake.trackerBackupCalls[1].at <= prune {
+		t.Errorf("prune patch at %d, tracker-backup patch at %d, want the tracker-backup patch after the prune CronJob's", prune, fake.trackerBackupCalls[1].at)
+	}
+}
+
+// TestPodDaemonSwapTrackerBackupCronJobOutcomes covers absent, read failures, other name and encode failure.
+func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
+	t.Parallel()
+	const readStep = "the tracker backup CronJob's existence read"
+	tests := []struct {
+		name    string
+		fake    podSwapFake
+		marshal func(any) ([]byte, error)
+		wantErr string
+	}{
+		{"absent", podSwapFake{}, nil, ""},
+		{"read exits nonzero", podSwapFake{trackerBackupExit: 1}, nil, "kubectl for " + readStep + " exited 1"},
+		{"read cannot start", podSwapFake{trackerBackupErr: errors.New("kubectl not found")}, nil, "running kubectl for " + readStep},
+		{"other name", podSwapFake{trackerBackupOut: "cronjob.batch/" + registryPruneCronJob + "\n"}, nil, readStep + " printed a name other than the tracker backup CronJob's"},
+		{"encode fails", podSwapFake{trackerBackupPresent: true}, func(v any) ([]byte, error) {
+			if data, _ := json.Marshal(v); bytes.Contains(data, []byte(`"initContainers"`)) {
+				return nil, errors.New("encode refused")
+			}
+			return json.Marshal(v)
+		}, "encoding the tracker backup CronJob's pod patch"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			swap := podSwapFor(&tt.fake)
+			swap.Out, swap.marshal = &out, tt.marshal
+			err := swap.Apply(context.Background(), podSwapPair)
+			if tt.wantErr == "" {
+				if err != nil || out.String() != "" {
+					t.Fatalf("Apply = %v, output %q; want success and no output: an absent tracker-backup CronJob prints nothing", err, out.String())
+				}
+			} else {
+				var notStarted update.SwapNotStartedError
+				if !errors.As(err, &notStarted) || !strings.Contains(err.Error(), tt.wantErr) || strings.Contains(err.Error(), podSwapOutput) {
+					t.Fatalf("Apply error = %v, want SwapNotStartedError containing %q without output", err, tt.wantErr)
+				}
+			}
+			if slices.ContainsFunc(tt.fake.trackerBackupCalls, func(c podSwapTrackerCall) bool { return containsArg(c.args, "patch") }) ||
+				(tt.wantErr != "" && slices.ContainsFunc(tt.fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") })) {
+				t.Errorf("calls = %+v, tracker-backup calls = %+v, want no patch", tt.fake.calls, tt.fake.trackerBackupCalls)
+			}
+		})
+	}
 }

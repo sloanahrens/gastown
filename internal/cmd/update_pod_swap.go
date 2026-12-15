@@ -45,8 +45,8 @@ func isDNSLabel(name string) bool {
 // container daemon. Before the first real patch it issues every patch, the
 // trackerd's included, once with --dry-run=server, in the order the real patches
 // run, so a patch the cluster refuses fails the swap with nothing moved. It also
-// moves the registry prune CronJob, when the cluster has one, after the daemon's
-// rollout and the dashboard's and trackerd's steps, with no wait.
+// moves the registry prune and tracker-backup CronJobs, when the cluster has each,
+// after the daemon's rollout and the dashboard's and trackerd's steps, with no wait.
 // RunningPair reads the pair the Deployment runs now, which an
 // install records before it swaps: the update Job's init container rewrites the
 // values file with the new pair first. Apply refuses a pair whose daemon, polecat
@@ -199,11 +199,10 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 // waited on right after the dashboard's wait, before the CronJob; an absent
 // trackerd runs no further command and prints nothing. The drain wait comes before
 // the first patch, so a restore cannot patch the draining pod's own ReplicaSet up
-// beside it. After the daemon's rollout and the dashboard's and trackerd's steps, a
-// CronJob the cluster has is patched to the pair and not waited on; when the
-// cluster has none Apply prints registryPruneAbsentLine. The caller restores the
-// previous pair through this same Apply, which asks the same question and moves
-// whichever Deployments and CronJob exist.
+// beside it. After the daemon's rollout and the dashboard's and trackerd's steps, each
+// present CronJob is patched to the pair and not waited on, or its absent line printed.
+// The caller restores the previous pair through this same Apply, which asks the same
+// question and moves whichever Deployments and CronJobs exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err := s.validate(pair); err != nil {
 		return update.SwapNotStartedError{Err: err}
@@ -245,6 +244,10 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	if err != nil {
 		return update.SwapNotStartedError{Err: err}
 	}
+	trackerBackup, err := s.trackerBackupCronJob(ctx, pair)
+	if err != nil {
+		return update.SwapNotStartedError{Err: err}
+	}
 	movesGateway := gatewayPresent && pair.Bd != ""
 	daemon, dashboard := s.deployment(), k8sdaemon.DashboardName
 	// Every patch is proved against the cluster server-side, in the order the real
@@ -264,6 +267,9 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	}
 	if move.present {
 		writes = append(writes, swapPatch{"the registry prune CronJob's patch", "cronjob/" + registryPruneCronJob, move.patch})
+	}
+	if trackerBackup.present {
+		writes = append(writes, swapPatch{"the tracker backup CronJob's patch", "cronjob/" + k8sdaemon.TrackerBackupName, trackerBackup.patch})
 	}
 	for _, write := range writes {
 		if err := s.dryRunPatch(ctx, write); err != nil {
@@ -310,13 +316,18 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 			return err
 		}
 	}
-	if move.present {
-		// The CronJob goes last and is not waited on: it has no rollout, and its
-		// next scheduled Job takes the pair up.
-		return s.kubectl(ctx, "the registry prune CronJob's patch", "patch", "cronjob/"+registryPruneCronJob, "--type=strategic", "-p", move.patch)
+	// The CronJobs go last and are not waited on; their next scheduled Jobs take the pair up.
+	if !move.present {
+		fmt.Fprintln(s.out(), registryPruneAbsentLine)
+	} else if err := s.kubectl(ctx, "the registry prune CronJob's patch", "patch", "cronjob/"+registryPruneCronJob, "--type=strategic", "-p", move.patch); err != nil {
+		return err
 	}
-	fmt.Fprintln(s.out(), registryPruneAbsentLine)
-	return nil
+	// An absent tracker-backup CronJob prints nothing, as an absent trackerd does:
+	// a town without the tracker backup has nothing to move.
+	if !trackerBackup.present {
+		return nil
+	}
+	return s.kubectl(ctx, "the tracker backup CronJob's patch", "patch", "cronjob/"+k8sdaemon.TrackerBackupName, "--type=strategic", "-p", trackerBackup.patch)
 }
 
 // swapPatch is one patch the swap will make: the step that names it, the resource
@@ -471,10 +482,10 @@ func (s podDaemonSwap) trackerdPresent(ctx context.Context) (bool, error) {
 	}
 }
 
-// registryPruneMove is the registry prune CronJob's step: whether the cluster has
-// the CronJob and, when it does, the patch that moves its prune container to the
-// pair. Apply asks before any patch runs.
-type registryPruneMove struct {
+// cronJobMove is a CronJob's step: whether the cluster has the CronJob and, when it
+// does, the patch that moves its container to the pair. Apply asks before any
+// patch runs.
+type cronJobMove struct {
 	present bool
 	patch   string
 }
@@ -491,38 +502,61 @@ type registryPruneMove struct {
 // daemon image and the element after --keep-digest to the pair's digest, keeping the
 // other args in order. A failed args read, or a list with no --keep-digest or one
 // that ends on it, is an error naming the args read.
-func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (registryPruneMove, error) {
+func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (cronJobMove, error) {
 	const step = "the registry prune CronJob's existence read"
 	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
 	if err != nil {
-		return registryPruneMove{}, err
+		return cronJobMove{}, err
 	}
 	switch strings.TrimSpace(out) {
 	case "":
-		return registryPruneMove{}, nil
+		return cronJobMove{}, nil
 	case "cronjob.batch/" + registryPruneCronJob, "cronjob/" + registryPruneCronJob:
 	default:
-		return registryPruneMove{}, fmt.Errorf("%s printed a name other than the registry prune CronJob's", step)
+		return cronJobMove{}, fmt.Errorf("%s printed a name other than the registry prune CronJob's", step)
 	}
 	if !imagevalues.ValidRef(pair.Daemon) {
-		return registryPruneMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
+		return cronJobMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
 	const argsStep = "the registry prune CronJob's args read"
 	out, err = s.kubectlOutput(ctx, argsStep, "get", "cronjob/"+registryPruneCronJob, "-o", registryPruneArgsJSONPath)
 	if err != nil {
-		return registryPruneMove{}, err
+		return cronJobMove{}, err
 	}
 	// ValidRef above guarantees the @ that starts the digest.
 	_, digest, _ := strings.Cut(pair.Daemon, "@")
 	args, err := keepDigestArgs(registryPruneArgs(out), digest)
 	if err != nil {
-		return registryPruneMove{}, fmt.Errorf("%s: %w", argsStep, err)
+		return cronJobMove{}, fmt.Errorf("%s: %w", argsStep, err)
 	}
 	patch, err := s.encode(cronJobPatch(pair.Daemon, args))
 	if err != nil {
-		return registryPruneMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
+		return cronJobMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
 	}
-	return registryPruneMove{present: true, patch: patch}, nil
+	return cronJobMove{present: true, patch: patch}, nil
+}
+
+// trackerBackupCronJob reads whether the tracker-backup CronJob exists and builds its patch.
+func (s podDaemonSwap) trackerBackupCronJob(ctx context.Context, pair update.ImagePair) (cronJobMove, error) {
+	const step = "the tracker backup CronJob's existence read"
+	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+k8sdaemon.TrackerBackupName, "-o", "name", "--ignore-not-found")
+	if err != nil {
+		return cronJobMove{}, err
+	}
+	switch strings.TrimSpace(out) {
+	case "":
+		return cronJobMove{}, nil
+	case "cronjob.batch/" + k8sdaemon.TrackerBackupName, "cronjob/" + k8sdaemon.TrackerBackupName:
+	default:
+		return cronJobMove{}, fmt.Errorf("%s printed a name other than the tracker backup CronJob's", step)
+	}
+	podSpec := map[string]any{"initContainers": []map[string]string{{"name": k8sdaemon.TrackerBackupCopyContainer, "image": pair.Daemon}}}
+	job := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": podSpec}}}
+	patch, err := s.encode(map[string]any{"spec": map[string]any{"jobTemplate": job}})
+	if err != nil {
+		return cronJobMove{}, fmt.Errorf("encoding the tracker backup CronJob's pod patch: %w", err)
+	}
+	return cronJobMove{present: true, patch: patch}, nil
 }
 
 // out is the writer Apply's line goes to: Out when set, else nowhere.
