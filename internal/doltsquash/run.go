@@ -250,9 +250,10 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 			return s.recoverMidSwap(ctx, cut, preTip, workTip, hasBase)
 		}
 		// A standing swap is complete without comparing main-pre-squash to main:
-		// SwapInPlace only lets a swap stand after checkWindowChanges passed, and
-		// a failed check copies the old branch to main-pre-squash-kept, which
-		// retention never drops, before it returns the error.
+		// SwapInPlace copies the old branch to main-pre-squash-kept before the
+		// reset and removes that copy only after checkWindowChanges passed, so a
+		// standing swap whose check did not pass still has its kept copy, which
+		// retention never drops.
 		return keptSwap(hasBase), nil
 	}
 }

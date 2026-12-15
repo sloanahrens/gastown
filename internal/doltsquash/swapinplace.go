@@ -2,7 +2,6 @@ package doltsquash
 
 import (
 	"context"
-	"errors"
 	"fmt"
 )
 
@@ -44,8 +43,12 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 	if occupied != 0 {
 		return result, fmt.Errorf("doltsquash: %d branches named main-pre-squash, want none: the copy would overwrite it", occupied)
 	}
+	// The kept copy is made before the reset, with no --force: a copy left by an
+	// earlier failure stops the swap before main moves. Every error after it
+	// leaves main-pre-squash-kept, which is removed only once the check passed.
 	for _, statement := range []string{
 		"CALL DOLT_BRANCH('main-pre-squash', 'main')",
+		"CALL DOLT_BRANCH('main-pre-squash-kept', 'main-pre-squash')",
 		"CALL DOLT_RESET('--soft', 'compact-work')",
 	} {
 		if _, err := s.exec(ctx, statement); err != nil {
@@ -73,6 +76,10 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 			return result, err
 		}
 	}
+	// Reached only when the check passed or there was no tail to check.
+	if _, err := s.exec(ctx, "CALL DOLT_BRANCH('-D', 'main-pre-squash-kept')"); err != nil {
+		return result, err
+	}
 	result.Reason = fmt.Sprintf("swapped in place: Tail %d, the commits the old main gained after the verified tip", result.Tail)
 	return result, nil
 }
@@ -83,8 +90,9 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 // from swappedTip. TestIntegrationSwapWindowCommitPassesTheCheck runs that on a
 // real Dolt server. The one false refusal is a writer that undoes a window
 // change (deletes the row a window commit added), which empties that table's
-// difference. It errs toward safety: a loud error and no loss, with the old
-// branch copied to main-pre-squash-kept, which retention never drops.
+// difference. It errs toward safety: a loud error and no loss. The refusal
+// leaves main-pre-squash-kept, the copy SwapInPlace made before the reset, which
+// retention never drops.
 func (s *designStep) checkWindowChanges(ctx context.Context, verifiedTip, oldTip, swappedTip string) error {
 	tables, err := s.column(ctx, fmt.Sprintf(
 		"SELECT COALESCE(NULLIF(to_table_name, ''), from_table_name) FROM dolt_diff_summary(%s, %s)",
@@ -101,11 +109,7 @@ func (s *designStep) checkWindowChanges(ctx context.Context, verifiedTip, oldTip
 		if count > 0 {
 			continue
 		}
-		refusal := fmt.Errorf("doltsquash: a window change is no longer in the working set: %s; the copy of the old main is main-pre-squash-kept", table)
-		if _, copyErr := s.exec(ctx, "CALL DOLT_BRANCH('main-pre-squash-kept', 'main-pre-squash')"); copyErr != nil {
-			return errors.Join(refusal, copyErr)
-		}
-		return refusal
+		return fmt.Errorf("doltsquash: a window change is no longer in the working set: %s; the copy of the old main is main-pre-squash-kept", table)
 	}
 	return nil
 }
