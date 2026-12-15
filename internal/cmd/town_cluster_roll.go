@@ -616,7 +616,7 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 		return k8sdaemon.Manifests{}, err
 	}
 	if note != "" && a.notes != nil {
-		fmt.Fprint(a.notes, note)
+		fmt.Fprintf(a.notes, "%s", note)
 	}
 	flags.polecatImage = polecat
 	// The record is under the root this function just found, so the values
