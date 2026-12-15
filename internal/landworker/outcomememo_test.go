@@ -372,3 +372,36 @@ func TestPassLandsAResubmissionAfterASweepWithNoStoredVerdict(t *testing.T) {
 		t.Fatalf("landed head %s; want the resubmitted head %s", got, newHead)
 	}
 }
+
+// A skipped memo hold or park logs one line naming the bead, the hold and its RFC 3339 due time, once per hold.
+func TestPassLogsAHeldOrParkedSkipOnceWithItsDueTime(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		err     error
+		backoff time.Duration
+	}{
+		{"memo hold", &land.Rejection{Kind: land.RejectReview, Reason: "no verdict"}, humanWaitBackoff},
+		{"park", &land.InfraError{Stage: "merge", Err: errors.New("no BEADS_DIR")}, infraParkWait},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedReady(t, "gt-abc")
+			h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, tc.err }
+			due := h.now.Add(tc.backoff).UTC().Format(time.RFC3339)
+			logs := h.captureLogs()
+			h.w.Pass(context.Background())
+			*logs = nil
+			h.w.Pass(context.Background())
+			if all := strings.Join(*logs, "\n"); strings.Count(all, "gt-abc: skipped: "+tc.name+" until "+due) != 1 {
+				t.Fatalf("logs %q; want one line naming gt-abc, %s and %s", all, tc.name, due)
+			}
+			before := len(*logs)
+			h.w.Pass(context.Background())
+			if joined := strings.Join((*logs)[before:], "\n"); strings.Contains(joined, due) {
+				t.Fatalf("second pass over the same hold logged %q; want none", (*logs)[before:])
+			}
+		})
+	}
+}

@@ -442,7 +442,8 @@ type beadState struct {
 	// park runs out. The park lives on this state, not on the bead's row, so
 	// no write to the bead lifts it; it ends when the park runs out or the
 	// bead's run ends (gt-5phoiv).
-	parked bool
+	parked     bool
+	parkLogged time.Time // due time the park's skip line was logged at (gt-u2fupq)
 }
 
 // BackoffWriter records a rig's failing landings for readers outside the
@@ -792,6 +793,11 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		// at the next pass and the fail-loud park would last one pass
 		// (gt-5phoiv).
 		if w.parked(issue.ID) {
+			st := w.bead(issue.ID)
+			if !st.parkLogged.Equal(st.until) {
+				st.parkLogged = st.until
+				w.logf("%s: skipped: park until %s", issue.ID, st.until.UTC().Format(time.RFC3339))
+			}
 			rep.Skipped++
 			continue
 		}
@@ -810,7 +816,10 @@ func (w *Worker) landReady(ctx context.Context) Report {
 		}
 		// A bead whose row is the one its last outcome left, and whose hold
 		// has not come due, is not read again (gt-r9pj9).
-		if w.outcomeMemo().held(issue.ID, issue.UpdatedAt) {
+		if due, ok, first := w.outcomeMemo().heldUntil(issue.ID, issue.UpdatedAt); ok {
+			if first {
+				w.logf("%s: skipped: memo hold until %s", issue.ID, due.UTC().Format(time.RFC3339))
+			}
 			rep.Skipped++
 			continue
 		}

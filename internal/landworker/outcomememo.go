@@ -21,6 +21,7 @@ type outcomeMemos struct {
 type memoEntry struct {
 	updatedAt string
 	until     time.Time
+	logged    time.Time // due time this hold's skip line was logged at (gt-u2fupq)
 }
 
 func newOutcomeMemos(now func() time.Time) *outcomeMemos {
@@ -47,7 +48,21 @@ func (m *outcomeMemos) record(id, updatedAt string, until time.Time) {
 	if m == nil || updatedAt == "" {
 		return
 	}
-	m.entries[id] = memoEntry{updatedAt: updatedAt, until: until}
+	m.entries[id] = memoEntry{updatedAt: updatedAt, until: until, logged: m.entries[id].logged}
+}
+
+// heldUntil returns the hold's due time, held, and whether this skip is the first logged for it.
+func (m *outcomeMemos) heldUntil(id, updatedAt string) (time.Time, bool, bool) {
+	if !m.held(id, updatedAt) {
+		return time.Time{}, false, false
+	}
+	e := m.entries[id]
+	first := !e.logged.Equal(e.until)
+	if first {
+		e.logged = e.until
+		m.entries[id] = e
+	}
+	return e.until, true, first
 }
 
 // forget drops id: its outcome was a landing, so nothing about it is held.
