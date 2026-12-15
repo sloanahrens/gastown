@@ -34,6 +34,8 @@ func TestEveryRuleHasAnOwner(t *testing.T) {
 		RuleHostMemLow:       true,
 		RuleHostForgejoDown:  true,
 		RuleHostProbe:        true,
+		// Only the operator can give the escalation email its credential (gt-iw8i0d).
+		RuleNotifyEmailUnconfigured: true,
 	}
 	for _, rule := range Rules() {
 		want := OwnerOverseer

@@ -307,6 +307,8 @@ var ruleOwners = map[string]Owner{
 	// overseer finds why it could not be read before a person is woken
 	// (gt-janll6).
 	RuleSchedulerStoreUnreadable: OwnerOverseer,
+	// Only the operator can give the escalation email its credential (gt-iw8i0d).
+	RuleNotifyEmailUnconfigured: OwnerOperator,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
