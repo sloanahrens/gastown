@@ -24,6 +24,7 @@ import (
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -3353,4 +3354,78 @@ func TestClusterShapePlanRefuseImageOnlyRefusals(t *testing.T) {
 			t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
 		}
 	})
+}
+
+// TestClusterShapePlanPolecatImage: the plan renders the polecat reference the
+// image values file names as the roll does, refusing a recorded reference the values cannot resolve.
+func TestClusterShapePlanPolecatImage(t *testing.T) {
+	t.Parallel()
+	older := "registry.example.test/gastown/polecat@sha256:" + strings.Repeat("9", 64)
+	newer := "registry.example.test/gastown/polecat@sha256:" + strings.Repeat("4", 64)
+	newPair := imagevalues.Values{Daemon: clusterRenderDaemonDigest, Polecat: newer, Commit: strings.Repeat("a", 40)}
+	townFor := func(t *testing.T, recorded string, emptyDir bool) (string, string) {
+		t.Helper()
+		town, flags := clusterRenderTestTown(t), clusterRenderFixture(t)
+		flags.polecatImage, dir := recorded, flags.dir
+		if emptyDir {
+			flags.dir, dir = "", filepath.Join(town, "gastown")
+			writeClusterRenderManifest(t, dir, clusterRenderSecretsManifest)
+		}
+		if err := imagevalues.Write(imagevalues.PathIn(dir), newPair); err != nil {
+			t.Fatalf("writing the values file: %v", err)
+		}
+		if err := saveRenderFlags(renderFlagsPathIn(town), flags); err != nil {
+			t.Fatalf("recording the render flags: %v", err)
+		}
+		return town, dir
+	}
+	remove := func(dir string) error { return os.Remove(imagevalues.PathIn(dir)) }
+	writeNoPolecat := func(dir string) error {
+		return os.WriteFile(imagevalues.PathIn(dir), []byte("daemon: "+clusterRenderDaemonDigest+"\ncommit: "+strings.Repeat("a", 40)+"\n"), 0o600)
+	}
+	cases := []struct {
+		name, recorded, want string
+		emptyDir             bool
+		damage               func(string) error
+	}{
+		{"a stale recorded reference", older, newer, false, nil},
+		{"no recorded reference", "", "", false, nil},
+		{"an empty recorded directory reads town/gastown", older, newer, true, nil},
+		{"the image values cannot be read", older, "", false, remove},
+		{"the image values name no polecat image", older, "", false, writeNoPolecat},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town, valuesDir := townFor(t, tc.recorded, tc.emptyDir)
+			if tc.damage != nil {
+				if err := tc.damage(valuesDir); err != nil {
+					t.Fatalf("damaging the image values: %v", err)
+				}
+			}
+			dir, out := planOut(t), &bytes.Buffer{}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, town, io.Discard), planKubectl(t), out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			if tc.want == "" && tc.recorded != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.recorded) || out.Len() != 0 {
+					t.Fatalf("runTownClusterPlan = %v, printing %q; want a refusal naming %s and no output", err, out.String(), tc.recorded)
+				}
+				if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, fs.ErrNotExist) {
+					t.Fatalf("plan.json exists or cannot be checked (%v), want none written", statErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			if !slices.ContainsFunc(planListedFiles(t, dir), func(f planFile) bool {
+				return planWantDeployment(t, f) == "deployment/"+k8sdaemon.Name
+			}) {
+				t.Fatalf("plan.json lists no daemon Deployment")
+			}
+			annotations := deploymentAnnotations(t, dir)
+			if got, ok := annotations[k8sdaemon.PolecatImageAnnotation]; tc.want == "" && ok || tc.want != "" && (!ok || got != tc.want) {
+				t.Errorf("daemon annotations = %v, want polecat-image %q", annotations, tc.want)
+			}
+		})
+	}
 }

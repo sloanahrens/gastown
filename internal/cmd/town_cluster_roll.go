@@ -547,6 +547,24 @@ func (a clusterRollApplier) Wired() error {
 	return nil
 }
 
+// recordedPolecatImage replaces a recorded polecat reference with the image values file's under dir (gt-3rpebl, gt-gjv3rh) and returns the roll's note.
+func recordedPolecatImage(recorded, dir string) (polecat, note string, err error) {
+	if recorded == "" {
+		return "", "", nil
+	}
+	pair, ok, err := imagevalues.LoadIn(dir)
+	if err != nil {
+		return "", "", fmt.Errorf("the recorded flags name the polecat image %s, but the image values under %s cannot be read: %w", recorded, dir, err)
+	}
+	if !ok {
+		return "", "", fmt.Errorf("the recorded flags name the polecat image %s, but %s holds no image pair to read one from: run gt update images first", recorded, imagevalues.PathIn(dir))
+	}
+	if pair.Polecat == recorded {
+		return recorded, "", nil
+	}
+	return pair.Polecat, fmt.Sprintf("the recorded flags name the polecat image %s, and the image values name %s: the roll renders the image values' reference\n", recorded, pair.Polecat), nil
+}
+
 // manifests is the one render the run applies: the flags the last live render
 // recorded with the image values' polecat image in place of the recorded one,
 // the image values file and the secrets manifest, built the way drift builds
@@ -593,24 +611,14 @@ func (a clusterRollApplier) manifests() (k8sdaemon.Manifests, error) {
 			return k8sdaemon.Manifests{}, err
 		}
 	}
-	// The update Job moves the image values without rewriting the recorded flags,
-	// so the roll renders the values' polecat reference, the image the daemon's
-	// test sweep runs, in place of the stale one the flags name (gt-3rpebl).
-	if flags.polecatImage != "" {
-		pair, ok, err := imagevalues.LoadIn(dir)
-		if err != nil {
-			return k8sdaemon.Manifests{}, fmt.Errorf("the recorded flags name the polecat image %s, but the image values under %s cannot be read: %w", flags.polecatImage, dir, err)
-		}
-		if !ok {
-			return k8sdaemon.Manifests{}, fmt.Errorf("the recorded flags name the polecat image %s, but %s holds no image pair to read one from: run gt update images first", flags.polecatImage, imagevalues.PathIn(dir))
-		}
-		if pair.Polecat != flags.polecatImage {
-			if a.notes != nil {
-				fmt.Fprintf(a.notes, "the recorded flags name the polecat image %s, and the image values name %s: the roll renders the image values' reference\n", flags.polecatImage, pair.Polecat)
-			}
-			flags.polecatImage = pair.Polecat
-		}
+	polecat, note, err := recordedPolecatImage(flags.polecatImage, dir)
+	if err != nil {
+		return k8sdaemon.Manifests{}, err
 	}
+	if note != "" && a.notes != nil {
+		fmt.Fprint(a.notes, note)
+	}
+	flags.polecatImage = polecat
 	// The record is under the root this function just found, so the values
 	// assembly takes that same root rather than a second lookup.
 	findTown := func() (string, error) { return root, nil }
