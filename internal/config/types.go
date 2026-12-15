@@ -1806,7 +1806,7 @@ type EscalationContacts struct {
 // in contacts.smtp_pass_file or, when that is empty, DefaultSMTPPassFile.
 const (
 	SMTPPasswordKey     = "SMTP_PASSWORD"
-	DefaultSMTPPassFile = "/var/run/secrets/gt-smtp/smtp.env"
+	DefaultSMTPPassFile = "/var/run/secrets/gt-smtp/smtp.env" //nolint:gosec // G101: a Secret mount path, not a credential.
 )
 
 // CurrentEscalationVersion is the current schema version for EscalationConfig.
