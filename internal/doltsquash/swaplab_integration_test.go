@@ -14,9 +14,8 @@ import (
 // matches it exactly: resume and cutsquash run other resets.
 const resetSoftStatement = "CALL DOLT_RESET('--soft', 'compact-work')"
 
-// resetGate runs the run's statements over inner. Once the soft reset returns,
-// it calls commit, so the commit lands after the reset and before the run's
-// next statement: ordered by the statement, not by time.
+// resetGate runs the run's statements over inner and calls commit once the soft
+// reset returns: the commit is ordered by the statement, not by time.
 type resetGate struct {
 	inner     Exec
 	commit    func(ctx context.Context) error
@@ -35,8 +34,7 @@ func (g *resetGate) Exec(ctx context.Context, statement string) (Rows, error) {
 	return rows, nil
 }
 
-// seedIgnoredTable ignores scratch_ignored in dolt_ignore, commits that rule, and
-// creates the ignored table with two rows that no commit carries.
+// seedIgnoredTable ignores scratch_ignored, then creates it with two ignored rows.
 func seedIgnoredTable(t *testing.T, conn *sql.Conn) {
 	t.Helper()
 	for _, statement := range []string{
@@ -51,16 +49,47 @@ func seedIgnoredTable(t *testing.T, conn *sql.Conn) {
 	}
 }
 
-// TestIntegrationSwapCommitsTransactionAcrossReset holds a transaction open on
-// a pinned connection from before the run until the soft reset, and commits it
-// right after the reset returns. Its tracked and ignored rows must be on main.
+// runLabSwap runs the squash over exec, cutting history at cut.
+func runLabSwap(ctx context.Context, exec Exec, cut time.Time) error {
+	_, err := Run(ctx, RunInput{Exec: exec, Marker: &labMarker{}, Clock: labClock{}, Sleeper: labSleeper{}, Cut: cut})
+	return err
+}
+
+// TestIntegrationSwapKeepsIgnoredRowsAcrossRestart runs the squash, then restarts
+// the server on its data directory: the ignored rows and main must survive.
+func TestIntegrationSwapKeepsIgnoredRowsAcrossRestart(t *testing.T) {
+	t.Parallel()
+	requireLabDolt(t)
+	srv := startLabServer(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	seedLabHistory(t, srv.pin(t), now)
+	seedIgnoredTable(t, srv.pin(t))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := runLabSwap(ctx, labExec{conn: srv.pin(t)}, now.AddDate(0, 0, -labKeepDays)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if n := labCount(t, srv.pin(t), "SELECT COUNT(*) FROM scratch_ignored"); n != 2 {
+		t.Errorf("the ignored table has %d rows on main after the run, want 2", n)
+	}
+
+	conn := restartLabServer(t, srv).pin(t)
+	if n := labCount(t, conn, "SELECT active_branch() = 'main'"); n != 1 {
+		t.Errorf("a new session after the restart is not on main")
+	}
+	if n := labCount(t, conn, "SELECT COUNT(*) FROM scratch_ignored"); n != 2 {
+		t.Errorf("the ignored table has %d rows after the restart, want 2", n)
+	}
+}
+
+// TestIntegrationSwapCommitsTransactionAcrossReset commits a transaction held open
+// across the soft reset. Its tracked and ignored rows must be on main.
 func TestIntegrationSwapCommitsTransactionAcrossReset(t *testing.T) {
 	t.Parallel()
 	requireLabDolt(t)
 	srv := startLabServer(t)
-
 	now := time.Now().UTC().Truncate(time.Second)
-	cut := now.AddDate(0, 0, -labKeepDays)
 	seedLabHistory(t, srv.pin(t), now)
 	seedIgnoredTable(t, srv.pin(t))
 
@@ -89,13 +118,7 @@ func TestIntegrationSwapCommitsTransactionAcrossReset(t *testing.T) {
 			return err
 		},
 	}
-	if _, err := Run(ctx, RunInput{
-		Exec:    gate,
-		Marker:  &labMarker{},
-		Clock:   labClock{},
-		Sleeper: labSleeper{},
-		Cut:     cut,
-	}); err != nil {
+	if err := runLabSwap(ctx, gate, now.AddDate(0, 0, -labKeepDays)); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if !gate.reset {
