@@ -44,8 +44,8 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 		return result, fmt.Errorf("doltsquash: %d branches named main-pre-squash, want none: the copy would overwrite it", occupied)
 	}
 	// The kept copy is made before the reset, with no --force: a copy left by an
-	// earlier failure stops the swap before main moves. Every error after it
-	// leaves main-pre-squash-kept, which is removed only once the check passed.
+	// earlier failure stops the swap before main moves. Every error after it leaves
+	// main-pre-squash-kept, removed only once the check passed or there was no tail.
 	for _, statement := range []string{
 		"CALL DOLT_BRANCH('main-pre-squash', 'main')",
 		"CALL DOLT_BRANCH('main-pre-squash-kept', 'main-pre-squash')",

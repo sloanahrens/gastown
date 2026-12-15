@@ -1473,7 +1473,7 @@ func TestRunRecoversADeathAfterEveryStatement(t *testing.T) {
 			_, kept := left[keptBranch]
 			workTip, hasWork := left["compact-work"]
 			// Between the kept copy and the reset, main is on its old tip beside the copy:
-			// the next squash stops at the copy before it moves main.
+			// the next start's recovery refuses the copy before any reset moves main.
 			stops := kept && hasWork && left["main"] != workTip
 			want := recoveryStateFor(t, left)
 
@@ -1494,6 +1494,9 @@ func TestRunRecoversADeathAfterEveryStatement(t *testing.T) {
 				}
 				if moved := nextExec.runBranches()["main"]; moved != left["main"] {
 					t.Errorf("the next start moved main from %s to %s before the kept copy stopped it", left["main"], moved)
+				}
+				if _, still := nextExec.runBranches()[keptBranch]; !still {
+					t.Errorf("the next start dropped %s, which only the overseer deletes", keptBranch)
 				}
 				return
 			}

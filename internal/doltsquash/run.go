@@ -251,9 +251,9 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 		}
 		// A standing swap is complete without comparing main-pre-squash to main:
 		// SwapInPlace copies the old branch to main-pre-squash-kept before the
-		// reset and removes that copy only after checkWindowChanges passed, so a
-		// standing swap whose check did not pass still has its kept copy, which
-		// retention never drops.
+		// reset and removes that copy only once checkWindowChanges passed or there
+		// was no tail, so a standing swap whose check did not pass still has its
+		// kept copy, which retention never drops.
 		return keptSwap(hasBase), nil
 	}
 }
