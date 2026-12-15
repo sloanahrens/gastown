@@ -11,32 +11,43 @@ import (
 	"github.com/steveyegge/gastown/internal/bdgateway"
 )
 
-// workspacePushCollector raises bd_gateway.workspace_push while the reconcile
-// loop's last push failed, and clears it after a push that stores (gt-jpu1s0).
+// workspacePushFailures is the run of failed pushes in a row that raises the item,
+// so one missed push that the next heals raises nothing (gt-rm8uvv).
+const workspacePushFailures = 2
+
+// workspacePushCollector raises bd_gateway.workspace_push once the reconcile
+// loop's last workspacePushFailures pushes failed in a row, and clears it after a
+// push that stores (gt-jpu1s0).
 type workspacePushCollector struct {
 	mu        sync.Mutex
+	failures  int
 	lastClass string
 }
 
-// record keeps the class of the reconcile loop's own push's error, or none after
-// a push that stored. The loop calls it from its own goroutine and collect reads
-// it on the heartbeat goroutine, so the field is written and read under the lock.
+// record counts the reconcile loop's own push's outcome: a failure extends the run
+// and keeps its class, and a stored push ends the run. Both fields are guarded by
+// mu, since collect reads them on the heartbeat goroutine.
 func (c *workspacePushCollector) record(err error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err != nil {
+		c.failures++
 		c.lastClass = workspacePushErrorClass(err)
 		return
 	}
+	c.failures = 0
 	c.lastClass = ""
 }
 
-// collect returns the rule's item for the last failed push, and none while the
-// last push stored.
+// collect returns the rule's item once the run of failed pushes reaches
+// workspacePushFailures, with the class of the latest failure, and none before it.
 func (c *workspacePushCollector) collect(context.Context) ([]attention.Item, error) {
 	c.mu.Lock()
-	lastClass := c.lastClass
+	failures, lastClass := c.failures, c.lastClass
 	c.mu.Unlock()
+	if failures < workspacePushFailures {
+		return nil, nil
+	}
 	return attention.WorkspacePushItems(lastClass), nil
 }
 
