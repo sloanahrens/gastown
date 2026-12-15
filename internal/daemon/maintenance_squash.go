@@ -405,6 +405,19 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 				d.maintenance().escalate(d, squashAlertSource, squashRecoveryItem(db, recovery, squashLedgerPath(d.config.TownRoot)))
 			}
 		}
+		// A standing swap keeps its first stamp, or takes this check's clock when
+		// it has none; a swap no longer standing clears its stamp.
+		want := time.Time{}
+		if recovery.Complete() {
+			if want = st.Squash[db].SwappedAt; want.IsZero() {
+				want = now
+			}
+		}
+		if err := setSquashSwappedAt(d.config.TownRoot, db, want); err != nil {
+			undecided = true
+			d.logger.Printf("squash: %s: WARNING: cannot stamp the swap's time in %s: %v — the check did not decide", db, maintenanceGCStateFileName, err)
+			continue
+		}
 		readings := d.readSquashInputs(ctx, db, now)
 		if names := readings.unreadable(); len(names) > 0 {
 			undecided = true
@@ -595,6 +608,11 @@ func (d *Daemon) runSquashDatabase(ctx context.Context, db string, cut time.Time
 	if err := recordSquashRun(d.config.TownRoot, db, started, entry.Outcome); err != nil {
 		d.logger.Printf("squash: %s: WARNING: cannot record the run in %s: %v", db, maintenanceGCStateFileName, err)
 	}
+	if res.Swap.SwappedTip != "" {
+		if err := setSquashSwappedAt(d.config.TownRoot, db, finished); err != nil {
+			d.logger.Printf("squash: %s: WARNING: cannot stamp the swap's time in %s: %v", db, maintenanceGCStateFileName, err)
+		}
+	}
 	if err := m.squashLedger(d.config.TownRoot).append(entry); err != nil {
 		d.logger.Printf("squash: %s: WARNING: cannot write the ledger line to %s: %v", db, squashLedgerFile, err)
 	}
@@ -771,6 +789,8 @@ func (d *Daemon) squashArchiveAfterPass(db string, cut time.Time, outcomes map[s
 type squashRunRecord struct {
 	LastRun time.Time `json:"last_run"`
 	Outcome string    `json:"outcome"`
+	// SwappedAt is when a standing swap was seen; zero when none stands.
+	SwappedAt time.Time `json:"swapped_at,omitzero"`
 }
 
 // squashStateCorruptSuffix names the copy recordSquashRun keeps of a state
@@ -792,7 +812,34 @@ func recordSquashRun(townRoot, db string, started time.Time, outcome string) err
 	if err != nil && !errors.Is(err, errMaintenanceGCStateAbsent) {
 		return squashRecordRefusal(path, err)
 	}
-	st.Squash[db] = squashRunRecord{LastRun: started, Outcome: outcome}
+	rec := st.Squash[db]
+	rec.LastRun, rec.Outcome = started, outcome
+	st.Squash[db] = rec
+	return atomicfile.EnsureDirAndWriteJSON(path, st)
+}
+
+// setSquashSwappedAt stamps db's swapped_at with at, or clears it when at is
+// zero, under the state lock, and writes nothing when the value is unchanged. A
+// stamp needs db's run record: a record with no run start is refused on read, so
+// a database with no record is refused rather than given one.
+func setSquashSwappedAt(townRoot, db string, at time.Time) error {
+	maintenanceGCStateMu.Lock()
+	defer maintenanceGCStateMu.Unlock()
+
+	path := maintenanceGCStatePath(townRoot)
+	st, err := readMaintenanceGCState(townRoot)
+	if err != nil && !errors.Is(err, errMaintenanceGCStateAbsent) {
+		return squashRecordRefusal(path, err)
+	}
+	rec, ok := st.Squash[db]
+	if rec.SwappedAt.Equal(at) {
+		return nil
+	}
+	if !ok {
+		return fmt.Errorf("squash: %s has no run record to hold the swap's time", db)
+	}
+	rec.SwappedAt = at.UTC()
+	st.Squash[db] = rec
 	return atomicfile.EnsureDirAndWriteJSON(path, st)
 }
 
