@@ -1797,9 +1797,17 @@ type EscalationContacts struct {
 	SMTPPort     string `json:"smtp_port,omitempty"`     // SMTP server port (default "587")
 	SMTPFrom     string `json:"smtp_from,omitempty"`     // sender address for email notifications
 	SMTPUser     string `json:"smtp_user,omitempty"`     // SMTP auth username (optional)
-	SMTPPass     string `json:"smtp_pass,omitempty"`     // SMTP auth password (optional)
+	SMTPPass     string `json:"smtp_pass,omitempty"`     // ignored: a warning names the file to move it to
 	SMSWebhook   string `json:"sms_webhook,omitempty"`   // webhook URL for SMS delivery (e.g. Twilio)
+	SMTPPassFile string `json:"smtp_pass_file,omitempty"`
 }
+
+// The SMTP password is read from the secret file: the value of SMTPPasswordKey,
+// in contacts.smtp_pass_file or, when that is empty, DefaultSMTPPassFile.
+const (
+	SMTPPasswordKey     = "SMTP_PASSWORD"
+	DefaultSMTPPassFile = "/var/run/secrets/gt-smtp/smtp.env"
+)
 
 // CurrentEscalationVersion is the current schema version for EscalationConfig.
 const CurrentEscalationVersion = 1

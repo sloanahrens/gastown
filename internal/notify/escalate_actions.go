@@ -126,6 +126,13 @@ func executeExternalActions(actions []string, cfg *config.EscalationConfig, bead
 
 // sendEscalationEmail sends an escalation notification via SMTP.
 func sendEscalationEmail(cfg *config.EscalationConfig, beadID, severity, description string) error {
+	pass, warning, err := smtpPassword(cfg.Contacts, os.ReadFile)
+	if warning != "" {
+		style.PrintWarning("%s", warning)
+	}
+	if err != nil {
+		return err
+	}
 	host := cfg.Contacts.SMTPHost
 	port := cfg.Contacts.SMTPPort
 	if port == "" {
@@ -151,7 +158,7 @@ func sendEscalationEmail(cfg *config.EscalationConfig, beadID, severity, descrip
 
 	var auth smtp.Auth
 	if cfg.Contacts.SMTPUser != "" {
-		auth = smtp.PlainAuth("", cfg.Contacts.SMTPUser, cfg.Contacts.SMTPPass, host)
+		auth = smtp.PlainAuth("", cfg.Contacts.SMTPUser, pass, host)
 	}
 
 	return smtp.SendMail(addr, auth, from, []string{to}, []byte(body))

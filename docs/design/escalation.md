@@ -61,7 +61,7 @@ cycle, and a condition that persists for days would never say so twice.
     "smtp_port": "587",
     "smtp_from": "",
     "smtp_user": "",
-    "smtp_pass": "",
+    "smtp_pass_file": "",
     "sms_webhook": ""
   },
   "stale_threshold": "4h",
@@ -70,6 +70,8 @@ cycle, and a condition that persists for days would never say so twice.
   "unhandled_after": "30m"
 }
 ```
+
+`contacts.smtp_pass` is never used to authenticate: the password is the `SMTP_PASSWORD` line of the file `contacts.smtp_pass_file` names (default `/var/run/secrets/gt-smtp/smtp.env`), and with `smtp_user` set an absent, unreadable or value-less file refuses the email rather than sending it unauthenticated. A `contacts.smtp_pass` left in settings is ignored, and each email warns to move it to that file.
 
 ### Action Types
 
