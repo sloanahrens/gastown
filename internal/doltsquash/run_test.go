@@ -1404,13 +1404,20 @@ var recoveryRows = []struct {
 	{[]string{"compact-base", "main", "main-pre-squash"}, RecoverySwappedKept},
 }
 
+// keptBranch is the copy SwapInPlace makes before its reset and drops only once
+// its check passed.
+const keptBranch = "main-pre-squash-kept"
+
 // recoveryStateFor returns the design's row for the catalog a death left, and
-// fails the test for a catalog the table does not name.
+// fails the test for a catalog the table does not name. The kept copy is no row
+// of the table: a death that leaves it is checked for the stop it causes.
 func recoveryStateFor(t *testing.T, left map[string]string) RecoveryState {
 	t.Helper()
 	names := make([]string, 0, len(left))
 	for name := range left {
-		names = append(names, name)
+		if name != keptBranch {
+			names = append(names, name)
+		}
 	}
 	slices.Sort(names)
 	// The in-place swap copies main to main-pre-squash and then soft-resets main
@@ -1463,6 +1470,11 @@ func TestRunRecoversADeathAfterEveryStatement(t *testing.T) {
 				t.Fatalf("the run that dies after statement %d returned %v, want the injected death", died, err)
 			}
 			left := dead.runBranches()
+			_, kept := left[keptBranch]
+			workTip, hasWork := left["compact-work"]
+			// Between the kept copy and the reset, main is on its old tip beside the copy:
+			// the next start's recovery refuses the copy before any reset moves main.
+			stops := kept && hasWork && left["main"] != workTip
 			want := recoveryStateFor(t, left)
 
 			next := fx.fake()
@@ -1476,6 +1488,18 @@ func TestRunRecoversADeathAfterEveryStatement(t *testing.T) {
 			got, err := Run(context.Background(), RunInput{
 				Exec: nextExec, Marker: &runMarker{}, Clock: clock, Sleeper: &testSleeper{clk: clock}, Cut: cut,
 			})
+			if stops {
+				if err == nil || !strings.Contains(err.Error(), keptBranch) {
+					t.Fatalf("the next start after a death at statement %d returned %v, want an error naming %s", died, err, keptBranch)
+				}
+				if moved := nextExec.runBranches()["main"]; moved != left["main"] {
+					t.Errorf("the next start moved main from %s to %s before the kept copy stopped it", left["main"], moved)
+				}
+				if _, still := nextExec.runBranches()[keptBranch]; !still {
+					t.Errorf("the next start dropped %s, which only the overseer deletes", keptBranch)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatalf("the next start after a death at statement %d: %v, branches left %v", died, err, left)
 			}
