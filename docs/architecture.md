@@ -545,14 +545,14 @@ flowchart LR
     REC --> Q[("Attention queue")]
     Q --> DASH["Dashboard pane"]
     Q --> OVS["Overseer check"]
-    Q -.-> NOTIFY["Email or text<br/>for high and critical"]
+    ESC["An escalation<br/>as it is filed"] -.->|"at filing, any owner"| NOTIFY["Email, if the route has an<br/>email action and contacts are set"]
 ```
 
 - **Derived, not logged.** Every heartbeat each collector returns the items whose condition is true now. The reconcile step keeps the first time an item was seen, drops items nothing returned any more, and records each change. A condition that stops being true clears by itself.
 - **Acknowledgement.** A person or the overseer acknowledges an item with a disposition (what was done). An acknowledged item stays in the state but `gt attention` hides it, unless `--all` is given, until the condition clears.
-- **Escalations.** Any agent can run `gt escalate` with a severity. Every escalation files a bead. High and critical also send email, and critical also sends a text. There is no mayor to route them; the overseer and operator sessions triage the beads.
+- **Escalations.** Any agent can run `gt escalate` with a severity. Every escalation files a bead. What a route sends is set in the escalation settings; by default the high and critical routes carry an `email:` action and the low and medium routes do not. At filing, an `email:` action on the route runs whoever owns the escalation, and sends only when the email contacts are set; the `exec:`, `sms:` and `slack` actions run only for one filed by the human's own session. One filed by an agent or the daemon that is still open after `escalation.unhandled_after` (30 minutes by default) also gets one push through the configured notify command, when one is set. There is no mayor to route them; the overseer and operator sessions triage the beads.
 - **Questions.** An agent that needs a decision from the operator files a question item rather than a chat message, so the question survives the session that asked it.
-- **The overseer beat.** The overseer's heartbeat command reads the list of unacknowledged items and refuses to run when it cannot read the acknowledgements, rather than guess. A working beat is also refused while the town is stalled: no polecat seat is running and the ready backlog is not empty.
+- **The overseer beat.** The overseer's heartbeat command reads the list of unacknowledged items and refuses to run when it cannot read the acknowledgements, rather than guess. A working beat is also refused while any attention item is unacknowledged or any escalation is open, and, once none are, while the town is stalled: no polecat seat is running and the ready backlog is not empty.
 
 ## The security model
 
