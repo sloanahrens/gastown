@@ -80,11 +80,11 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 // checkWindowChanges checks the swap's premise: DOLT_RESET('--soft',
 // 'compact-work') moves only the branch ref, so main's working set stays and
 // writers only add differences; each table the window changed still differs
-// from swappedTip (checked on Dolt 2.7.2). The one false refusal is a writer
-// that undoes a window change (deletes the row a window commit added), which
-// empties that table's difference. It errs toward safety: a loud error and no
-// loss, with the old branch copied to main-pre-squash-kept, which retention
-// never drops.
+// from swappedTip. TestIntegrationSwapWindowCommitPassesTheCheck runs that on a
+// real Dolt server. The one false refusal is a writer that undoes a window
+// change (deletes the row a window commit added), which empties that table's
+// difference. It errs toward safety: a loud error and no loss, with the old
+// branch copied to main-pre-squash-kept, which retention never drops.
 func (s *designStep) checkWindowChanges(ctx context.Context, verifiedTip, oldTip, swappedTip string) error {
 	tables, err := s.column(ctx, fmt.Sprintf(
 		"SELECT COALESCE(NULLIF(to_table_name, ''), from_table_name) FROM dolt_diff_summary(%s, %s)",

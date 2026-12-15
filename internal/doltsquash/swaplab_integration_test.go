@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -134,5 +135,56 @@ func TestIntegrationSwapCommitsTransactionAcrossReset(t *testing.T) {
 	}
 	if n := labCount(t, onMain, "SELECT COUNT(*) FROM scratch_ignored WHERE id = 'tx-ignored'"); n != 1 {
 		t.Errorf("the transaction's ignored row is on main %d times, want 1", n)
+	}
+}
+
+// windowCommitExec is labExec with a row committed on writer just before the
+// statement before, so the row lands after the verified tip, in statement order.
+type windowCommitExec struct {
+	labExec
+	before   string
+	writer   *sql.Conn
+	injected bool
+	working  bool
+}
+
+// Exec runs the statement, after the window commit when it is before, and notes a WORKING diff.
+func (e *windowCommitExec) Exec(ctx context.Context, statement string) (Rows, error) {
+	if strings.Contains(statement, "dolt_diff_summary(") && strings.Contains(statement, "'WORKING'") {
+		e.working = true
+	}
+	if statement == e.before && !e.injected {
+		e.injected = true
+		if _, err := e.writer.ExecContext(ctx, "INSERT INTO issues VALUES ('window-0001', 'window')"); err != nil {
+			return Rows{}, err
+		}
+		if _, err := e.writer.ExecContext(ctx, "CALL DOLT_COMMIT('-Am', 'window row', '--author', 'Lab Window <window@example.com>')"); err != nil {
+			return Rows{}, err
+		}
+	}
+	return e.labExec.Exec(ctx, statement)
+}
+
+// TestIntegrationSwapWindowCommitPassesTheCheck squashes on the lab server with a
+// row committed after the verified tip, so the WORKING diff counts it. The failing
+// verdict cannot be produced on Dolt 2.7.2: swapinplace_test.go's unit rows cover it.
+func TestIntegrationSwapWindowCommitPassesTheCheck(t *testing.T) {
+	t.Parallel()
+	requireLabDolt(t)
+	srv := startLabServer(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	seedLabHistory(t, srv.pin(t), now)
+	ex := &windowCommitExec{labExec: labExec{conn: srv.pin(t)}, before: "CALL DOLT_BRANCH('main-pre-squash', 'main')", writer: srv.pin(t)}
+	if err := runLabSwap(context.Background(), ex, now.AddDate(0, 0, -labKeepDays)); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if !ex.injected {
+		t.Fatalf("the run sent no %s, so no row landed beside the swap", ex.before)
+	}
+	if !ex.working {
+		t.Errorf("the run sent no WORKING diff, so the window check did not run")
+	}
+	if !labIssueIDs(t, srv.pin(t))["window-0001"] {
+		t.Errorf("the window row is not on main after the swap")
 	}
 }
