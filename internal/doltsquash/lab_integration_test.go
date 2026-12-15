@@ -261,7 +261,7 @@ type labServer struct {
 func startLabServer(t *testing.T) *labServer {
 	t.Helper()
 	srv, err := labStartOnFreePort(labFreePort, func(port int) (*labServer, error) {
-		return tryStartLabServer(t, port)
+		return tryStartLabServer(t, port, "")
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -304,16 +304,19 @@ func labStartOnFreePort(nextPort func() (int, error), start func(port int) (*lab
 	return nil, fmt.Errorf("no Dolt server started after %d attempts: %w", labStartAttempts, lastErr)
 }
 
-// tryStartLabServer runs one start attempt on port. Its caller retries a port
-// another process took between the pick and the bind on a fresh one, rather than
-// failing the test.
-func tryStartLabServer(t *testing.T, port int) (*labServer, error) {
+// tryStartLabServer runs one start attempt on port. An empty dir gives a fresh
+// data directory, else the one an earlier server left. Its caller retries a port
+// another process took on a fresh one, rather than failing the test.
+func tryStartLabServer(t *testing.T, port int, dir string) (*labServer, error) {
 	t.Helper()
 	parent, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		return nil, fmt.Errorf("resolving the scratch directory: %w", err)
 	}
 	dataDir := filepath.Join(parent, "data")
+	if dir != "" {
+		parent, dataDir = filepath.Dir(dir), dir
+	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("creating the scratch data directory: %w", err)
 	}
@@ -355,22 +358,35 @@ func tryStartLabServer(t *testing.T, port int) (*labServer, error) {
 		return fmt.Sprintf("root@tcp(127.0.0.1:%d)/%s?timeout=10s&readTimeout=60s&writeTimeout=60s", port, database)
 	}
 	if srv.adminDB, err = sql.Open("mysql", dsn("")); err != nil {
-		srv.teardown(t)
+		srv.stop()
 		return nil, fmt.Errorf("opening the admin connection: %w", err)
 	}
 	if srv.db, err = sql.Open("mysql", dsn("lab")); err != nil {
-		srv.teardown(t)
+		srv.stop()
 		return nil, fmt.Errorf("opening the database connection: %w", err)
 	}
 	if err := srv.awaitReady(); err != nil {
-		srv.teardown(t)
+		srv.stop()
 		return nil, err
 	}
-	if _, err := srv.adminDB.Exec("CREATE DATABASE lab"); err != nil {
-		srv.teardown(t)
+	if _, err := srv.adminDB.Exec("CREATE DATABASE IF NOT EXISTS lab"); err != nil {
+		srv.stop()
 		return nil, fmt.Errorf("creating the lab database: %w", err)
 	}
 	return srv, nil
+}
+
+// restartLabServer stops old and starts a server on a fresh port over its data.
+func restartLabServer(t *testing.T, old *labServer) *labServer {
+	t.Helper()
+	old.stop()
+	srv, err := labStartOnFreePort(labFreePort, func(port int) (*labServer, error) {
+		return tryStartLabServer(t, port, old.dataDir)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return srv
 }
 
 // awaitReady polls until the server answers a query, the process exits, or the
@@ -427,20 +443,7 @@ type labDialer func(network, address string, timeout time.Duration) (net.Conn, e
 func (s *labServer) teardown(t labReporter) {
 	t.Helper()
 	s.once.Do(func() {
-		for _, db := range []*sql.DB{s.db, s.adminDB} {
-			if db != nil {
-				db.Close()
-			}
-		}
-		if s.cmd != nil && s.cmd.Process != nil {
-			_ = s.cmd.Process.Signal(os.Interrupt)
-			select {
-			case <-s.done:
-			case <-time.After(labStopTimeout):
-				_ = s.cmd.Process.Kill()
-				<-s.done
-			}
-		}
+		s.stop()
 		if err := s.remove(); err != nil {
 			t.Errorf("removing the scratch data directory %s: %v", s.dataDir, err)
 		}
@@ -451,6 +454,24 @@ func (s *labServer) teardown(t labReporter) {
 			t.Errorf("the throwaway server's port: %v", err)
 		}
 	})
+}
+
+// stop closes the connections and stops the process. It is safe to call again.
+func (s *labServer) stop() {
+	for _, db := range []*sql.DB{s.db, s.adminDB} {
+		if db != nil {
+			db.Close()
+		}
+	}
+	if s.cmd != nil && s.cmd.Process != nil {
+		_ = s.cmd.Process.Signal(os.Interrupt)
+		select {
+		case <-s.done:
+		case <-time.After(labStopTimeout):
+			_ = s.cmd.Process.Kill()
+			<-s.done
+		}
+	}
 }
 
 // remove removes the server's data directory, through the test's seam when it
