@@ -33,6 +33,8 @@ func TestSMTPPassword(t *testing.T) {
 		{name: "file without value", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "OTHER=" + smtpSecret + "\nSMTP_PASSWORD=", wantErr: def},
 		{name: "no user and no file", contacts: config.EscalationContacts{}},
 		{name: "settings smtp_pass warns and is unused", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPass: "settings-only"}, fileAt: def, file: "SMTP_PASSWORD=" + smtpSecret, wantPass: smtpSecret, wantWarn: true},
+		{name: "settings smtp_pass with absent file warns and refuses", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPass: "settings-only"}, wantWarn: true, wantErr: def},
+		{name: "override refusal names override path", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPassFile: custom}, wantErr: custom},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
