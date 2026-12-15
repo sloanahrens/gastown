@@ -101,9 +101,6 @@ const dashboardAbsentLine = "dashboard Deployment not found; not moved"
 // prune CronJob, so the operator can see the CronJob was not moved.
 const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
 
-// trackerBackupAbsentLine is what Apply prints when the tracker-backup CronJob is absent.
-const trackerBackupAbsentLine = "tracker backup CronJob not found; not moved"
-
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
 // rollout, the wait between the gateway's patch and the daemon's. The gateway
 // must be new and Ready before the daemon that needs it moves, so a gateway that
@@ -325,8 +322,9 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	} else if err := s.kubectl(ctx, "the registry prune CronJob's patch", "patch", "cronjob/"+registryPruneCronJob, "--type=strategic", "-p", move.patch); err != nil {
 		return err
 	}
+	// An absent tracker-backup CronJob prints nothing, as an absent trackerd does:
+	// a town without the tracker backup has nothing to move.
 	if !trackerBackup.present {
-		fmt.Fprintln(s.out(), trackerBackupAbsentLine)
 		return nil
 	}
 	return s.kubectl(ctx, "the tracker backup CronJob's patch", "patch", "cronjob/"+k8sdaemon.TrackerBackupName, "--type=strategic", "-p", trackerBackup.patch)

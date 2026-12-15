@@ -2526,8 +2526,8 @@ func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
 			swap.Out, swap.marshal = &out, tt.marshal
 			err := swap.Apply(context.Background(), podSwapPair)
 			if tt.wantErr == "" {
-				if err != nil || out.String() != trackerBackupAbsentLine+"\n" {
-					t.Fatalf("Apply = %v, output %q; want success and %q", err, out.String(), trackerBackupAbsentLine+"\n")
+				if err != nil || out.String() != "" {
+					t.Fatalf("Apply = %v, output %q; want success and no output: an absent tracker-backup CronJob prints nothing", err, out.String())
 				}
 			} else {
 				var notStarted update.SwapNotStartedError
