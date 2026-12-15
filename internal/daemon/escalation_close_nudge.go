@@ -182,6 +182,8 @@ type escalationCloseState struct {
 	// and no restart still owed.
 	// Oldest first; only the newest escalationCloseAnnouncedMax are kept.
 	Announced []string `json:"announced,omitempty"`
+	// Refreshed is the strongest TASK.md refresh result per escalation not yet delivered (gt-cri5rn).
+	Refreshed map[string]session.SandboxTaskRefreshResult `json:"refreshed,omitempty"`
 	// CheckedAt is when the last pass that read every rig began. A closed
 	// escalation the pass never saw open is judged only when it closed after
 	// this time (closedSince). Zero until a complete pass records it, so a
@@ -228,6 +230,8 @@ type escalationCloseSeams struct {
 	nudge func(target, msg string, timeout time.Duration) error
 	// refresh rewrites the seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing.
 	refresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
+	// refreshed is the pass's Refreshed map, kept and cleared by judge; nil keeps none.
+	refreshed map[string]session.SandboxTaskRefreshResult
 	// now reads the clock the pass's send budget runs on.
 	now func() time.Time
 	// save persists the state a pass reached.
@@ -353,6 +357,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 	passAt := s.now()
 	budget := &escalationSendBudget{now: s.now, remaining: len(st.Watch)}
 	cur, saved := st.clone(), st.clone()
+	s.refreshed = cur.Refreshed
 	listed := map[string]bool{}
 	writeFailed := false
 	persist := func() bool {
@@ -380,6 +385,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 			case e.Open:
 				// A reopened escalation's next close is judged as a new one.
 				delete(cur.Nudged, e.ID)
+				delete(cur.Refreshed, e.ID)
 				cur.Watch[e.ID] = true
 			case slices.Contains(cur.Announced, e.ID):
 				delete(cur.Watch, e.ID)
@@ -538,6 +544,10 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 			s.logf("escalation_close: %s: %s cannot refresh the seat's TASK.md, nudging with today's message: %s", seat, e.ID, sanitizeEscalationLogField(refreshErr.Error()))
 			refreshed = session.SandboxTaskRefreshNothing
 		}
+		refreshed = max(refreshed, s.refreshed[e.ID])
+		if s.refreshed != nil {
+			s.refreshed[e.ID] = refreshed
+		}
 		msg += escalationRefreshNote[refreshed]
 	}
 	timeout := budget.timeout()
@@ -552,12 +562,14 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 	if err != nil {
 		if escalationCloseSendCommitted(err, ran) {
 			s.logf("escalation_close: %s: nudge for %s ended at its deadline after %s with the message typed or queued; not retrying", seat, e.ID, ran)
+			delete(s.refreshed, e.ID)
 			return escalationNudged
 		}
 		// The nudge error quotes the target, which is built from escalated_by.
 		s.logf("escalation_close: %s: nudge for %s failed, will retry: %s", seat, e.ID, sanitizeEscalationLogField(err.Error()))
 		return escalationPending
 	}
+	delete(s.refreshed, e.ID)
 	s.logf("escalation_close: nudged %s: escalation %s closed", seat, e.ID)
 	return escalationNudged
 }
@@ -728,15 +740,16 @@ func readSeatOncePerPass(read func(rig, name string) (escalationSeat, error), lo
 
 // clone returns a copy that shares no map or slice with st.
 func (st escalationCloseState) clone() escalationCloseState {
-	c := escalationCloseState{Watch: map[string]bool{}, Nudged: map[string]bool{}, Announced: slices.Clone(st.Announced), CheckedAt: st.CheckedAt}
+	c := escalationCloseState{Watch: map[string]bool{}, Nudged: map[string]bool{}, Refreshed: map[string]session.SandboxTaskRefreshResult{}, Announced: slices.Clone(st.Announced), CheckedAt: st.CheckedAt}
 	maps.Copy(c.Watch, st.Watch)
 	maps.Copy(c.Nudged, st.Nudged)
+	maps.Copy(c.Refreshed, st.Refreshed)
 	return c
 }
 
-// equal reports whether two states hold the same watched, nudged and announced ids and the same CheckedAt.
+// equal reports whether two states hold the same watched, nudged, refreshed and announced ids and the same CheckedAt.
 func (st escalationCloseState) equal(o escalationCloseState) bool {
-	return maps.Equal(st.Watch, o.Watch) && maps.Equal(st.Nudged, o.Nudged) && slices.Equal(st.Announced, o.Announced) && st.CheckedAt.Equal(o.CheckedAt)
+	return maps.Equal(st.Watch, o.Watch) && maps.Equal(st.Nudged, o.Nudged) && maps.Equal(st.Refreshed, o.Refreshed) && slices.Equal(st.Announced, o.Announced) && st.CheckedAt.Equal(o.CheckedAt)
 }
 
 // closedSince reports whether e is closed after the last complete pass began.
@@ -754,12 +767,13 @@ func (st escalationCloseState) closedSince(e patrolscan.Escalation) bool {
 func (st *escalationCloseState) announce(id string) {
 	delete(st.Watch, id)
 	delete(st.Nudged, id)
+	delete(st.Refreshed, id)
 	st.Announced = append(st.Announced, id)
 	st.trim()
 }
 
-// prune drops the watched, nudged and announced ids a complete pass did not
-// list: a dropped escalation cannot close again, so nothing is owed it.
+// prune drops the watched, nudged, refreshed and announced ids a complete pass
+// did not list: a dropped escalation cannot close again, so nothing is owed it.
 func (st *escalationCloseState) prune(listed map[string]bool) {
 	for id := range st.Watch {
 		if !listed[id] {
@@ -771,6 +785,7 @@ func (st *escalationCloseState) prune(listed map[string]bool) {
 			delete(st.Nudged, id)
 		}
 	}
+	maps.DeleteFunc(st.Refreshed, func(id string, _ session.SandboxTaskRefreshResult) bool { return !listed[id] })
 	st.Announced = slices.DeleteFunc(st.Announced, func(id string) bool { return !listed[id] })
 	st.trim()
 }
