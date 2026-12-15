@@ -39,7 +39,7 @@ func TestEscalationCloseUnparksADeferredBead(t *testing.T) {
 				}
 			}
 			esc := patrolscan.Escalation{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead}
-			got := judgeEscalationClose(seams, "gastown", esc, &escalationSendBudget{}, false)
+			got := judgeEscalationClose(seams, "gastown", esc, &escalationSendBudget{}, false, nil)
 			if got != tt.want || !slices.Equal(logs.lines, tt.wantLogs) {
 				t.Errorf("outcome %v, log %q; want %v, %q", got, logs.lines, tt.want, tt.wantLogs)
 			}

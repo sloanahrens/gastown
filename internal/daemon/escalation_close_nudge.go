@@ -230,8 +230,6 @@ type escalationCloseSeams struct {
 	nudge func(target, msg string, timeout time.Duration) error
 	// refresh rewrites the seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing.
 	refresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
-	// refreshed is the pass's Refreshed map, kept and cleared by judge; nil keeps none.
-	refreshed map[string]session.SandboxTaskRefreshResult
 	// now reads the clock the pass's send budget runs on.
 	now func() time.Time
 	// save persists the state a pass reached.
@@ -357,7 +355,6 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 	passAt := s.now()
 	budget := &escalationSendBudget{now: s.now, remaining: len(st.Watch)}
 	cur, saved := st.clone(), st.clone()
-	s.refreshed = cur.Refreshed
 	listed := map[string]bool{}
 	writeFailed := false
 	persist := func() bool {
@@ -392,7 +389,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 			case cur.Nudged[e.ID]:
 				// Already nudged: follow the seat up, and settle the close once
 				// it ends or no longer holds the bead.
-				if judgeEscalationClose(s, rig, e, budget, true) == escalationPending {
+				if judgeEscalationClose(s, rig, e, budget, true, cur.Refreshed) == escalationPending {
 					continue
 				}
 				cur.announce(e.ID)
@@ -403,7 +400,7 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 				if !cur.Watch[e.ID] {
 					budget.remaining++
 				}
-				outcome := judgeEscalationClose(s, rig, e, budget, false)
+				outcome := judgeEscalationClose(s, rig, e, budget, false, cur.Refreshed)
 				budget.judged()
 				if outcome == escalationPending {
 					// Owed: the next tick judges it from the watch, since its
@@ -454,7 +451,11 @@ func runEscalationCloseNudges(s escalationCloseSeams, st escalationCloseState, r
 // followUp judges a close whose seat was already nudged: a live seat is kept
 // for a later pass, and an ended one is resumed and kept for a later pass
 // while its restart is still owed, else settled.
-func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool) escalationOutcome {
+//
+// refreshes is the pass's Refreshed map: the strongest refresh result kept per
+// escalation until its nudge is delivered, so a note survives a failed send. nil
+// keeps none.
+func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escalation, budget *escalationSendBudget, followUp bool, refreshes map[string]session.SandboxTaskRefreshResult) escalationOutcome {
 	raw := strings.TrimSpace(e.EscalatedBy)
 	name, ok := strings.CutPrefix(raw, rig+"/polecats/")
 	named := ok && name != "" && name != "." && name != ".." && !strings.ContainsAny(name, "/ \t\r\n")
@@ -544,9 +545,9 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 			s.logf("escalation_close: %s: %s cannot refresh the seat's TASK.md, nudging with today's message: %s", seat, e.ID, sanitizeEscalationLogField(refreshErr.Error()))
 			refreshed = session.SandboxTaskRefreshNothing
 		}
-		refreshed = max(refreshed, s.refreshed[e.ID])
-		if s.refreshed != nil {
-			s.refreshed[e.ID] = refreshed
+		refreshed = max(refreshed, refreshes[e.ID])
+		if refreshes != nil {
+			refreshes[e.ID] = refreshed
 		}
 		msg += escalationRefreshNote[refreshed]
 	}
@@ -562,14 +563,14 @@ func judgeEscalationClose(s escalationCloseSeams, rig string, e patrolscan.Escal
 	if err != nil {
 		if escalationCloseSendCommitted(err, ran) {
 			s.logf("escalation_close: %s: nudge for %s ended at its deadline after %s with the message typed or queued; not retrying", seat, e.ID, ran)
-			delete(s.refreshed, e.ID)
+			delete(refreshes, e.ID)
 			return escalationNudged
 		}
 		// The nudge error quotes the target, which is built from escalated_by.
 		s.logf("escalation_close: %s: nudge for %s failed, will retry: %s", seat, e.ID, sanitizeEscalationLogField(err.Error()))
 		return escalationPending
 	}
-	delete(s.refreshed, e.ID)
+	delete(refreshes, e.ID)
 	s.logf("escalation_close: nudged %s: escalation %s closed", seat, e.ID)
 	return escalationNudged
 }

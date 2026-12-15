@@ -1032,7 +1032,7 @@ func TestEscalationCloseNoteFromNewRefreshAfterDelivery(t *testing.T) {
 		name     string
 		firstErr error
 	}{
-		{name: "delivered nudge clears the note"},
+		{name: "reopen after a delivered nudge gives the new note alone"},
 		{name: "reopen before delivery drops the note", firstErr: errors.New("exec failed")},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1046,6 +1046,45 @@ func TestEscalationCloseNoteFromNewRefreshAfterDelivery(t *testing.T) {
 			want := []string{"refresh gastown/capable " + closeTestBead, "send " + closeTestPrefix + closeTestReason + closeTestSuffix + escalationRefreshNote[session.SandboxTaskRefreshWritten]}
 			if !slices.Equal(f.order, want) {
 				t.Errorf("after the reopen: order = %q, want %q", f.order, want)
+			}
+		})
+	}
+}
+
+// A delivered nudge, or one committed at its deadline, deletes its kept refresh
+// result. There is no reopen, so only the delivery's delete can drop the entry
+// the saved state is checked for (gt-cri5rn).
+func TestEscalationCloseDeliveryClearsKeptRefresh(t *testing.T) {
+	t.Parallel()
+	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	closed := []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	for _, tt := range []struct {
+		name      string
+		sendTakes time.Duration
+		sendErr   error
+	}{
+		{name: "delivered send"},
+		{name: "send committed at its deadline", sendTakes: escalationCloseSendCommitPoint, sendErr: context.DeadlineExceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEscalationCloseFixture(t)
+			closeTestStep(f, open, session.SandboxTaskRefreshNothing, nil)
+			f.sendTakes = tt.sendTakes
+			closeTestStep(f, closed, session.SandboxTaskRefreshBoxesChanged, tt.sendErr)
+			st, err := loadEscalationCloseState(f.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !st.Nudged[closeTestEscID] {
+				t.Fatalf("the send did not settle %s as nudged (state %+v): nothing to check", closeTestEscID, st)
+			}
+			if got, ok := st.Refreshed[closeTestEscID]; ok {
+				t.Errorf("saved Refreshed[%s] = %v after the send, want no entry", closeTestEscID, got)
+			}
+			closeTestStep(f, closed, session.SandboxTaskRefreshNothing, nil)
+			if len(f.sent) != 1 {
+				t.Errorf("sent %v, want the one nudge: a settled close is not sent again", f.sent)
 			}
 		})
 	}
@@ -2078,7 +2117,7 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 				}
 			}
 			budget := &escalationSendBudget{now: s.now, remaining: 1}
-			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, tt.followUp); got != tt.wantOutcome {
+			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, tt.followUp, nil); got != tt.wantOutcome {
 				t.Errorf("outcome = %v, want %v", got, tt.wantOutcome)
 			}
 			if hasLogLine(logs, "resume still owed") != tt.resumeWaits {
