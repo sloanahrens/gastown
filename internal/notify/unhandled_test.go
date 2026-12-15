@@ -29,8 +29,9 @@ func escalationBead(id, escalatedBy string, raised time.Time, labels ...string) 
 }
 
 // A push that reaches the human is about what the human must act on: the route
-// actions for the agent channels run whatever the owner is, and the ones that
-// reach a person run only when the escalation is the human's (gt-71714).
+// actions for the agent channels and email run whatever the owner is, and the
+// notify commands, sms and slack run only when the escalation is the human's
+// (gt-71714, ruling 12-08).
 func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
 	t.Parallel()
 	route := []string{"bead", "mail:gastown/overseer", "exec:imessage", "email:human", "sms:human", "slack", "log"}
@@ -40,8 +41,8 @@ func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
 		want  []string
 	}{
 		{"the human owns it: the whole route runs", attention.OwnerOperator, route},
-		{"the overseer owns it: nothing reaches a person", attention.OwnerOverseer,
-			[]string{"bead", "mail:gastown/overseer", "log"}},
+		{"the overseer owns it: only email reaches a person", attention.OwnerOverseer,
+			[]string{"bead", "mail:gastown/overseer", "email:human", "log"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,6 +51,27 @@ func TestPushActionsReachTheHumanOnlyForTheHumansEscalation(t *testing.T) {
 				t.Errorf("PushActions(%v, %s) = %v, want %v", route, tc.owner, got, tc.want)
 			}
 		})
+	}
+}
+
+// An overseer-owned escalation whose route names email:human is emailed once at
+// filing; with no contacts it warns instead (ruling 12-08).
+func TestOverseerOwnedEscalationIsEmailedAtFiling(t *testing.T) {
+	t.Parallel()
+	cfg := &config.EscalationConfig{Routes: map[string][]string{"high": {"bead", "email:human"}},
+		Contacts: config.EscalationContacts{HumanEmail: "h@example.com", SMTPHost: "smtp.example.com"}}
+	req := EscalationRequest{TownRoot: t.TempDir(), Severity: "high", Description: "revert-guard ruling", EscalatedBy: "gastown/polecats/rictus"}
+	rec := &recordingSenders{}
+	sendNotifications(req, "hq-esc1", cfg, rec.senders())
+	cfg.Contacts = config.EscalationContacts{}
+	var warned string
+	for _, s := range sendNotifications(req, "hq-esc1", cfg, rec.senders()) {
+		if s.Channel == "email" {
+			warned = s.Warning
+		}
+	}
+	if len(rec.sent) != 1 || warned != "contacts.human_email not configured" {
+		t.Errorf("sent %q, warning %q; want one email with contacts and the not-configured warning without", rec.sent, warned)
 	}
 }
 
