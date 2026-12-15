@@ -1001,6 +1001,95 @@ func TestEscalationCloseSendFailedAfterRefreshIsRetried(t *testing.T) {
 	}
 }
 
+// closeTestStep runs one tick over gastown with the given escalations and results.
+func closeTestStep(f *escalationCloseFixture, escs []patrolscan.Escalation, res session.SandboxTaskRefreshResult, sendErr error) {
+	f.escs["gastown"], f.refreshResult, f.sendErr = escs, res, sendErr
+	f.tick("gastown")
+}
+
+// A note that cleared the ticks survives a failed nudge (gt-cri5rn).
+func TestEscalationCloseKeepsStrongestRefreshAcrossFailedNudge(t *testing.T) {
+	t.Parallel()
+	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	closed := []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	f := newEscalationCloseFixture(t)
+	closeTestStep(f, open, session.SandboxTaskRefreshNothing, nil)
+	closeTestStep(f, closed, session.SandboxTaskRefreshBoxesChanged, errors.New("exec failed"))
+	closeTestStep(f, closed, session.SandboxTaskRefreshWritten, nil)
+	refreshRun := "refresh gastown/capable " + closeTestBead
+	boxes := "send " + closeTestPrefix + closeTestReason + closeTestSuffix + escalationRefreshNote[session.SandboxTaskRefreshBoxesChanged]
+	if want := []string{refreshRun, boxes, refreshRun, boxes}; !slices.Equal(f.order, want) {
+		t.Errorf("order = %q, want %q", f.order, want)
+	}
+}
+
+// A note is owed until its nudge is delivered, and a reopen drops it (gt-cri5rn).
+func TestEscalationCloseNoteFromNewRefreshAfterDelivery(t *testing.T) {
+	t.Parallel()
+	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	closed := []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	for _, tt := range []struct {
+		name     string
+		firstErr error
+	}{
+		{name: "reopen after a delivered nudge gives the new note alone"},
+		{name: "reopen before delivery drops the note", firstErr: errors.New("exec failed")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEscalationCloseFixture(t)
+			closeTestStep(f, open, session.SandboxTaskRefreshNothing, nil)
+			closeTestStep(f, closed, session.SandboxTaskRefreshBoxesChanged, tt.firstErr)
+			closeTestStep(f, open, session.SandboxTaskRefreshNothing, nil)
+			f.order = nil
+			closeTestStep(f, closed, session.SandboxTaskRefreshWritten, nil)
+			want := []string{"refresh gastown/capable " + closeTestBead, "send " + closeTestPrefix + closeTestReason + closeTestSuffix + escalationRefreshNote[session.SandboxTaskRefreshWritten]}
+			if !slices.Equal(f.order, want) {
+				t.Errorf("after the reopen: order = %q, want %q", f.order, want)
+			}
+		})
+	}
+}
+
+// A delivered nudge, or one committed at its deadline, deletes its kept refresh
+// result. There is no reopen, so only the delivery's delete can drop the entry
+// the saved state is checked for (gt-cri5rn).
+func TestEscalationCloseDeliveryClearsKeptRefresh(t *testing.T) {
+	t.Parallel()
+	open := []patrolscan.Escalation{{ID: closeTestEscID, EscalatedBy: closeTestSeat, RelatedBead: closeTestBead, Open: true}}
+	closed := []patrolscan.Escalation{closeTestEscalation(time.Time{})}
+	for _, tt := range []struct {
+		name      string
+		sendTakes time.Duration
+		sendErr   error
+	}{
+		{name: "delivered send"},
+		{name: "send committed at its deadline", sendTakes: escalationCloseSendCommitPoint, sendErr: context.DeadlineExceeded},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newEscalationCloseFixture(t)
+			closeTestStep(f, open, session.SandboxTaskRefreshNothing, nil)
+			f.sendTakes = tt.sendTakes
+			closeTestStep(f, closed, session.SandboxTaskRefreshBoxesChanged, tt.sendErr)
+			st, err := loadEscalationCloseState(f.path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !st.Nudged[closeTestEscID] {
+				t.Fatalf("the send did not settle %s as nudged (state %+v): nothing to check", closeTestEscID, st)
+			}
+			if got, ok := st.Refreshed[closeTestEscID]; ok {
+				t.Errorf("saved Refreshed[%s] = %v after the send, want no entry", closeTestEscID, got)
+			}
+			closeTestStep(f, closed, session.SandboxTaskRefreshNothing, nil)
+			if len(f.sent) != 1 {
+				t.Errorf("sent %v, want the one nudge: a settled close is not sent again", f.sent)
+			}
+		})
+	}
+}
+
 // A pass saves each announcement before it reads the next rig. The first rig's
 // send is saved, then the second rig's read fails: the next tick and the one
 // after it, each a restart over the state file, send nothing for the first rig.
@@ -2028,7 +2117,7 @@ func TestJudgeEscalationCloseResumes(t *testing.T) {
 				}
 			}
 			budget := &escalationSendBudget{now: s.now, remaining: 1}
-			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, tt.followUp); got != tt.wantOutcome {
+			if got := judgeEscalationClose(s, "gastown", closeTestEscalation(time.Time{}), budget, tt.followUp, nil); got != tt.wantOutcome {
 				t.Errorf("outcome = %v, want %v", got, tt.wantOutcome)
 			}
 			if hasLogLine(logs, "resume still owed") != tt.resumeWaits {
