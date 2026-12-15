@@ -30,8 +30,8 @@ Numbers that change (how many agents may run at once, which versions are install
 4. The landing worker builds `land/<bead>`, a merge candidate of `main`.
 5. `main` accepts the candidate only when two statuses are green on it: `ci / gate (push)`, from `make gate` run by CI, and `om / review`, from om.
 6. The merge is pinned to the candidate commit, and the rig's post-land check then runs on `main`.
-7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published.
-8. The `images` workflow builds the daemon, polecat and bd gateway images for that commit, a roll Job installs them, and GitHub receives the green commit by fast-forward.
+7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published. A fully green sweep also promotes to GitHub a rig that publishes and that the sweep covers.
+8. The `images` workflow builds the daemon, polecat and bd gateway images for a published green commit, and a roll Job installs them. GitHub receives a commit by fast-forward: from a green sweep for a rig the sweep covers, and from a green post-land check for another rig that publishes. Promotion waits for neither the images nor the roll.
 9. The Mac holds no town. Its `gt`, `bd`, `om` and `hm` run in the daemon pod through `gt-wrap`, except the calls its config runs natively on the Mac.
 10. What a machine cannot decide goes to the attention queue, where a person looks.
 
@@ -59,7 +59,7 @@ flowchart LR
     D --> A["Polecats<br/>agents in sandboxes"]
     A -->|"gt done"| L["Landing worker<br/>gate, review, merge"]
     L --> M["main on Forgejo"]
-    M -->|"green commit only"| G["GitHub<br/>after a green sweep"]
+    M -->|"green commit only"| G["GitHub<br/>after a green check"]
     L -.->|"rejection"| B
     D -.->|"patrols"| Q["Attention queue<br/>asks a human"]
     Q -.-> P
@@ -74,13 +74,12 @@ flowchart TB
     subgraph MAC["The Mac (macOS)"]
         direction TB
         SESS["Agent sessions<br/>overseer, birds, crew<br/>(claude in terminals)"]
-        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-trackerd,<br/>com.gastown.forward-dashboard,<br/>stats and spend watchers"]
+        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-trackerd,<br/>com.gastown.forward-dashboard,<br/>stats and host watchers"]
         TUN["Colima SSH forwarding<br/>port 3000 to Forgejo"]
         RET["hm retrieval models<br/>embedder and reranker<br/>(ollama, llama-server)"]
 
         subgraph DD["Docker Desktop containers"]
             DOLT[("gt-dolt<br/>Dolt SQL server :3307")]
-            BD["gt-bd<br/>bd gateway at 127.0.0.1:7440"]
             FPG[("forgejo-db<br/>Postgres for Forgejo")]
             HMPG[("hm-postgres<br/>pgvector for history-man")]
             TRK[("tracker-tracker-db-1<br/>Postgres for the tracker")]
@@ -98,15 +97,17 @@ flowchart TB
             GW["OpenShell gateway<br/>namespace openshell"]
             POLE["Polecat sandboxes<br/>one pod per polecat"]
         end
+
+        subgraph KIND["Colima VM gt-kind (kind)"]
+            APPS["local app deploys"]
+        end
     end
 
     CLOUD["separate Colima profile<br/>owned by the gt-cloud macOS user<br/>patrol and release bot"]
 
-    SESS -->|"through gt-wrap"| BD
-    NSGT -->|"through gt-wrap"| BD
-    BD --> DOLT
+    SESS -->|"through gt-wrap"| NSGT
+    NSGT --> DOLT
     NSFJ --> FPG
-    POLE -->|"host alias"| DOLT
     POLE -->|"host alias :3000"| TUN
     TUN --> NSFJ
     GW --> POLE
@@ -116,14 +117,16 @@ flowchart TB
 
 What each machine does:
 
-- **The Mac.** It hosts the human-facing sessions (the overseer, the birds and any crew session) and the launchd jobs that start the virtual machines at login. Port 3000 on the Mac is Colima's SSH port forward, which publishes Forgejo from the `gt-control` VM; it listens on all interfaces, not only on loopback. It is not a town relay. The Mac's own tools reach Forgejo at `127.0.0.1:3000`, and a sandbox reaches it through the `forgejo` name its cluster points at the Mac. A launchd job, `com.gastown.dolt-stats`, installed from `deploy/launchd/com.gastown.dolt-stats.plist` as [the dolt container guide](guides/dolt-container.md#recording-gt-dolts-memory-and-cpu) says, records gt-dolt's memory and CPU once a minute. Other jobs watch the host: `com.gastown.host-load`, `com.gastown.deepseek-spend-watch`, the `com.gastown.mac-watch` family and, as a system daemon, `com.gastown.kalloc-sample`.
-- **Docker Desktop.** Four database containers live here because they must survive everything else. `gt-dolt` is the Dolt server that holds every bead. `forgejo-db-1` is the Postgres that holds Forgejo's data. `hm-postgres` is the Postgres with the pgvector extension that holds history-man's index. `tracker-tracker-db-1` is the Postgres for the tracker, defined in `deploy/tracker/docker-compose.yml`. The bd gateway `gt-bd` is not a database but a front for `bd`. It runs in the same compose unit as `gt-dolt`.
-- **The Dolt compose unit.** `gt dolt start`, `stop` and `status` with `--compose-unit` operate that unit. Before changing its compose file or its host mounts, read [the compose unit](design/bd-container.md#the-compose-unit) in the bd container design.
-- **Colima VM `gt-control`.** A single-node k3s cluster, the *control cluster*. It runs the daemon, the dashboard, Forgejo and its runner, and the tier sweep Jobs. Section [The control plane](#the-control-plane) covers it.
+- **The Mac.** It hosts the human-facing sessions (the overseer, the birds and any crew session) and the launchd jobs that start the virtual machines at login. Port 3000 on the Mac is Colima's SSH port forward, which publishes Forgejo from the `gt-control` VM; it listens on all interfaces, not only on loopback. It is not a town relay. The Mac's own tools reach Forgejo at `127.0.0.1:3000`, and a sandbox reaches it through the `forgejo` name its cluster points at the Mac. A launchd job, `com.gastown.dolt-stats`, installed from `deploy/launchd/com.gastown.dolt-stats.plist` as [the dolt container guide](guides/dolt-container.md#recording-gt-dolts-memory-and-cpu) says, records gt-dolt's memory and CPU once a minute. Other jobs watch the host: `com.gastown.host-load`, `com.gastown.gateway-mem` (OpenShell gateway memory, read [the gateway memory guide](guides/gateway-memory.md) before you change it), the `com.gastown.mac-watch` family and, as a system daemon, `com.gastown.kalloc-sample`.
+- **Docker Desktop.** Four database containers live here because they must survive everything else. `gt-dolt` is the Dolt server that holds every bead. `forgejo-db-1` is the Postgres that holds Forgejo's data. `hm-postgres` is the Postgres with the pgvector extension that holds history-man's index. `tracker-tracker-db-1` is the Postgres for the tracker, defined in `deploy/tracker/docker-compose.yml`. The bd gateway is not here: it runs in the control cluster.
+- **The Dolt compose unit.** `gt dolt start`, `stop` and `status` with `--compose-unit` operate that unit. That unit holds Dolt alone; before changing its compose file or its host mounts, read the header of `deploy/data/docker-compose.yml`.
+- **Colima VM `gt-control`.** A single-node k3s cluster, the *control cluster*. It runs the daemon, the dashboard, the bd gateway, `trackerd`, Forgejo and its two runners, and the tier sweep Jobs. Section [The control plane](#the-control-plane) covers it.
 - **Colima VM `gt-sbx`.** A three-node kind cluster, the *sandbox cluster*. The OpenShell gateway lives here and creates one pod per running polecat. The gateway and the agent-sandbox controller run Guaranteed (requests equal limits), so the kubelet evicts them last under memory pressure. [The sandbox cluster design](design/k8s-sandboxes.md) has the sizes, the inotify limit and the bootstrap rules. The OpenShell render (`deploy/k8s/sbx/openshell.go`) drops the chart's helm hook documents and every Secret from the objects it applies, and names the Secrets for the existence check. A sandbox can reach only what its policy allows.
+- **Colima VM `gt-kind`.** It runs the `gt-local` kind cluster where the apps are deployed locally; `gt town vms start` starts it with the others (`internal/vmstart`).
 - **VM DNS repair.** When a Mac reboot leaves a Colima VM's resolver stale, the start-up repair rewrites it; [the sandbox cluster design](design/k8s-sandboxes.md#vm-dns-after-a-mac-reboot) says what it changes and what it restarts.
 - **The retrieval models.** history-man's embedder and reranker run on the Mac through ollama and llama-server.
-- **The gt-cloud deployer.** A separate Colima profile owned by its own macOS user, `gt-cloud`. Its jobs are system LaunchDaemons that run as that user: `local.gt-cloud.colima` starts the profile and keeps it running, `local.gt-cloud.patrol` writes a report under the shared gt-cloud reports directory and `local.gt-cloud.releasebot`, the release bot, each run every 30 minutes, and the cloud query runner `local.gt-cloud.cloudquery` runs when a request file lands in the shared queries directory and every 5 minutes, writing its answer under the shared reports directory: it is how the town reads cloud state without holding a cloud key. The deployer holds the cloud-side keys, and its home is unreadable to the operator's account on purpose. See [Future work](#future-work).
+- **The gt-cloud deployer.** A separate Colima profile owned by its own macOS user, `gt-cloud`. Its jobs are system LaunchDaemons that run as that user: `local.gt-cloud.colima` starts the profile and keeps it running, `local.gt-cloud.patrol` writes a report under the shared gt-cloud reports directory every 10 minutes, `local.gt-cloud.releasebot`, the release bot, runs every 30 minutes, and the cloud query runner `local.gt-cloud.cloudquery` runs when a request file lands in the shared queries directory and every 5 minutes, writing its answer under the shared reports directory: it is how the town reads cloud state without holding a cloud key. The same user also runs `local.gt-cloud.ledgerdump`, which dumps a ledger once a day, and `local.gt-cloud.backup-upload`, which copies the spooled backups to a cloud bucket. The deployer holds the cloud-side keys, and its home is unreadable to the operator's account on purpose. See [Future work](#future-work).
+- **Other system users.** `gt-deployer` runs the jobs that apply approved cluster manifests, and `gt-forge` runs the jobs that publish Go modules to the Forgejo registry.
 
 ## The control plane
 
