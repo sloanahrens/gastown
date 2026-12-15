@@ -112,7 +112,7 @@ func TestPodDaemonSwapCallsAreGrantedByTheUpdateRole(t *testing.T) {
 		t.Fatalf("Apply: %v", err)
 	}
 	calls := slices.Clone(fake.calls)
-	for _, call := range fake.trackerCalls {
+	for _, call := range append(slices.Clone(fake.trackerCalls), fake.trackerBackupCalls...) {
 		calls = append(calls, call.podSwapCall)
 	}
 	lines, err := podSwapUngranted(k8s.UpdateRBACYAML, calls)
@@ -122,7 +122,7 @@ func TestPodDaemonSwapCallsAreGrantedByTheUpdateRole(t *testing.T) {
 	if len(lines) != 0 {
 		t.Errorf("the gt-update Role does not grant %d call(s) Apply makes:\n%s", len(lines), strings.Join(lines, "\n"))
 	}
-	for _, target := range []string{"deployment/daemon", "deployment/dashboard", "deployment/bd-gateway", "cronjob/" + registryPruneCronJob} {
+	for _, target := range []string{"deployment/daemon", "deployment/dashboard", "deployment/bd-gateway", "cronjob/" + registryPruneCronJob, "cronjob/" + k8sdaemon.TrackerBackupName} {
 		if !slices.ContainsFunc(calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") && containsArg(c.args, target) }) {
 			t.Errorf("Apply issues no patch of %s, so the Role check has nothing to hold", target)
 		}
