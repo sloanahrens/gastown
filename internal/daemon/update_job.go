@@ -613,6 +613,8 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 // and a read that fails holds the roll rather than passing as clear:
 //   - an unfinished roll: a run is in progress (its heartbeat is fresh, or it
 //     launched inside the suppression window), or a gt-update-* Job is still active;
+//   - the maintenance flag is held (a gc cycle, a squash run, or the archive pass),
+//     so a roll would kill it in flight;
 //   - main's verdict: the post-land verdict of main's tip (mainVerdictHold).
 //
 // The failed-run hold on main's target and the min_interval hold are updateDue's,
@@ -621,6 +623,16 @@ func (d *Daemon) triggerPodUpdate(now time.Time, settings config.UpdateSettings,
 func (d *Daemon) updateRollHold(now time.Time, facts UpdateFacts, rig string) string {
 	if facts.Running {
 		return "an update run is in progress"
+	}
+	// No bound on how long the flag may stay held, by choice: a flag stuck held
+	// surfaces through the town's drift red hold (3 hours or 100 landings behind),
+	// and the gc cycle has its own timeouts.
+	if d.maintenanceGCRunning.Load() {
+		holder, ok := d.maintenanceFlagHolder.Load().(string)
+		if !ok || holder == "" {
+			holder = "a maintenance cycle"
+		}
+		return "the maintenance flag is held by " + holder + "; not starting a roll"
 	}
 	active, err := d.activeUpdateJobs()
 	if err != nil {
