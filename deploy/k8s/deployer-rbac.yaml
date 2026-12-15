@@ -222,7 +222,9 @@ subjects:
 # (gt-iew0du): the bird agents' read identity gt-bird-read. It reads pods, pod
 # logs and the four Deployments in gt, and execs into pods to read files and the
 # daemon log; exec cannot be limited to reads, so that the birds only read is an
-# instruction. It gets no Secrets and no port-forward, and nothing in forgejo
+# instruction. It also gets get and list on the CronJobs, Jobs and Roles in gt
+# (gt-vayelo), so the overseer can check what a deployer apply wrote without the
+# admin credential. It gets no Secrets and no port-forward, and nothing in forgejo
 # (overseer ruling 12-14).
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
@@ -242,6 +244,15 @@ rules:
   - apiGroups: ["apps"]
     resources: ["deployments"]
     resourceNames: ["daemon", "dashboard", "bd-gateway", "trackerd"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["cronjobs"]
+    verbs: ["get", "list"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["roles"]
     verbs: ["get", "list"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
