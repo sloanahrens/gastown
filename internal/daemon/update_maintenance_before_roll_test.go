@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,6 +100,7 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 		wantStart  bool
 		wantAlert  bool
 		wantRecord bool
+		wantHold   bool // the held flag stops the roll before the step runs
 	}{
 		{name: "no duty record: Start writes it and runs the cycle", want: update.MaintenanceDone, wantStart: true, wantAlert: true, wantRecord: true},
 		{name: "a cycle still running at the bound times out", want: update.MaintenanceTimedOut, wantStart: true,
@@ -112,7 +114,7 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 					return nil, errors.New("server databases unreadable")
 				}
 			}},
-		{name: "a cycle already running declines the start and defers", want: update.MaintenanceDeferred,
+		{name: "a cycle already running holds the roll before the step runs", wantHold: true,
 			setup: func(_ *testing.T, r *maintenanceRollRig) { r.d.maintenanceGCRunning.Store(true) }},
 		{name: "a parked due duty starts nothing and defers", want: update.MaintenanceDeferred,
 			setup: func(t *testing.T, r *maintenanceRollRig) { parkDueDuties(t, r) }},
@@ -132,6 +134,22 @@ func TestDaemonMaintenanceBeforeRoll(t *testing.T) {
 				tt.setup(t, r)
 			}
 			r.d.triggerUpdate()
+
+			if tt.wantHold {
+				if _, err := os.Stat(filepath.Join(update.Dir(r.d.config.TownRoot), rollMaintenanceFile)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("maintenance record: stat error = %v, want no record file written", err)
+				}
+				if len(r.cluster.calls) != 0 {
+					t.Errorf("Jobs created = %q, want none while the flag is held", r.cluster.calls)
+				}
+				if r.cycles != 0 {
+					t.Errorf("maintenance cycles dispatched = %d, want none while the flag is held", r.cycles)
+				}
+				if logs := r.logs.String(); !strings.Contains(logs, "the maintenance flag is held") {
+					t.Errorf("log does not hold the flag-held line:\n%s", logs)
+				}
+				return
+			}
 
 			rec, _ := readRollMaintenance(t, r.d.config.TownRoot)
 			if rec.Outcome != tt.want {

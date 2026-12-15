@@ -55,6 +55,8 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 		main       func(r *updateJobRig)
 		noRunner   bool
 		tipExit    int
+		flag       string
+		holdFlag   bool
 		wantCreate bool
 		wantReason string
 	}{
@@ -62,6 +64,17 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 			name:       "a run in progress holds the roll",
 			state:      &running,
 			wantReason: "an update run is in progress",
+		},
+		{
+			name:       "a held maintenance flag with a holder holds the roll",
+			holdFlag:   true,
+			flag:       "squash run of gt",
+			wantReason: "the maintenance flag is held by squash run of gt; not starting a roll",
+		},
+		{
+			name:       "a held maintenance flag with no holder name holds the roll",
+			holdFlag:   true,
+			wantReason: "the maintenance flag is held by a maintenance cycle; not starting a roll",
 		},
 		{
 			name:       "an active gt-update Job holds the roll",
@@ -143,6 +156,12 @@ func TestUpdateRollHoldsAreLoggedAndCreateNoJob(t *testing.T) {
 			if tt.state != nil {
 				store := update.Store{Dir: update.Dir(r.town)}
 				require.NoError(t, store.Write(*tt.state))
+			}
+			if tt.holdFlag {
+				r.d.maintenanceGCRunning.Store(true)
+				if tt.flag != "" {
+					r.d.maintenanceFlagHolder.Store(tt.flag)
+				}
 			}
 
 			r.d.triggerUpdate()
