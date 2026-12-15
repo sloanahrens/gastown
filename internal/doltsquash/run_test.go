@@ -1214,6 +1214,9 @@ func TestRecoverReportsACompletedSwapAsComplete(t *testing.T) {
 	if want := []string{"compact-base", "main-pre-squash"}; !slices.Equal(got.Kept, want) {
 		t.Errorf("the kept branches are %q, want %q", got.Kept, want)
 	}
+	if _, ok := reflect.TypeOf(Recovery{}).FieldByName("Unreplayed"); ok {
+		t.Error("Recovery still carries Unreplayed, which no recovery sets")
+	}
 	if len(got.Dropped) != 0 || len(got.Landed) != 0 {
 		t.Errorf("the recovery dropped %q and landed %q, want nothing moved", got.Dropped, got.Landed)
 	}

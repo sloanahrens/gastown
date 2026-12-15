@@ -92,8 +92,8 @@ type RunSummary struct {
 	Rebase, Catchup, Swap time.Duration
 	// Tail is how many commits the old main held after the verified tip.
 	Tail int
-	// Retries is how many waits the catch-up and the swap spent on picks a
-	// writer's uncommitted working set blocked.
+	// Retries is how many waits the catch-up spent on picks a writer's
+	// uncommitted working set blocked.
 	Retries int
 }
 
@@ -168,10 +168,6 @@ type Recovery struct {
 	// Landed names the commits newer than the cut that main lacks and are why a
 	// work branch was kept, by author date and message.
 	Landed []string
-	// Unreplayed names commits main-pre-squash holds and the new main does not.
-	// No recovery sets it. The daemon's tests still name it, and a later bead
-	// removes it.
-	Unreplayed []string
 	// Reason is the log line.
 	Reason string
 }
@@ -486,10 +482,9 @@ func branchNames(tips map[string]string) string {
 // main, joining any delete error to it; a pick or context error leaves them.
 //
 // A step that fails, or a verification difference, stops the run and returns
-// the result the steps reached. A swap that leaves a conflict is not an error:
-// SwapResult.Conflict names the commits, and the caller raises the item. The
-// summary reports the steps the run reached, and CommitsAfter only when the
-// swap ran, so its zero is never read as a count.
+// the result the steps reached. The summary reports the steps the run reached,
+// and CommitsAfter only when the swap ran, so its zero is never read as a
+// count.
 func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 	switch {
 	case in.Exec == nil:
@@ -578,7 +573,7 @@ func Run(ctx context.Context, in RunInput) (result RunResult, err error) {
 		return SwapInPlace(ctx, in.Exec, result.Verified.Tip)
 	})
 	result.Summary.Tail = result.Swap.Tail
-	result.Summary.Retries = result.Catchup.Retries + result.Swap.Retries
+	result.Summary.Retries = result.Catchup.Retries
 	if err != nil {
 		return result, err
 	}
