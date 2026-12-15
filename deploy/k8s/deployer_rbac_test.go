@@ -129,6 +129,11 @@ var deployerReaderAllowed = map[string]deployerGrant{
 // its namespace, so it names none.
 var deployerOpsDeploymentNames = []string{"daemon", "dashboard", "bd-gateway", "trackerd"}
 
+// deployerOpsScaleNames are the Deployments the gt deployer-ops Role may scale:
+// daemon and dashboard. A deployments/scale rule in any Role it checks names
+// exactly these.
+var deployerOpsScaleNames = []string{"daemon", "dashboard"}
+
 // deployerOpsAllowed is the exact set the forgejo deployer-ops Role may grant; it names no Deployment because the disk monitor lists every Deployment there.
 var deployerOpsAllowed = map[string]deployerGrant{
 	"pods":        {"", deployerOpsReadVerbs},
@@ -137,10 +142,12 @@ var deployerOpsAllowed = map[string]deployerGrant{
 	"deployments": {"apps", deployerOpsReadVerbs},
 }
 
-// deployerOpsGTAllowed is deployerOpsAllowed plus watch on pods and create on pods/portforward.
+// deployerOpsGTAllowed is deployerOpsAllowed plus watch on pods, the scale
+// subresource on daemon and dashboard, and create on pods/portforward.
 var deployerOpsGTAllowed = map[string]deployerGrant{
 	"pods": {"", []string{"get", "list", "watch"}}, "pods/log": {"", []string{"get"}}, "pods/exec": {"", []string{"create"}},
-	"deployments": {"apps", deployerOpsReadVerbs}, "pods/portforward": {"", []string{"create"}},
+	"deployments": {"apps", deployerOpsReadVerbs}, "deployments/scale": {"apps", []string{"get", "patch", "update"}},
+	"pods/portforward": {"", []string{"create"}},
 }
 
 // deployerBirdReadAllowed is the exact set the gt bird-read Role may grant: pods,
@@ -359,7 +366,7 @@ func (v deployerViolation) String() string {
 	case deployerEscalateNameMismatch:
 		return fmt.Sprintf("%s rule %d grants escalate or bind on %q without exactly the resourceNames the design allows", v.Role, v.Rule, v.Resource)
 	case deployerOpsNameMismatch:
-		return fmt.Sprintf("%s rule %d grants Deployments with resourceNames other than the names its namespace bounds it to", v.Role, v.Rule)
+		return fmt.Sprintf("%s rule %d grants %q with resourceNames other than the names it is bounded to", v.Role, v.Rule, v.Resource)
 	}
 	return fmt.Sprintf("%s has an unknown violation", v.Role)
 }
@@ -475,6 +482,7 @@ func sameDeployerNames(got, want []string) bool {
 // bird-read Role's Deployment read to the names its namespace's design bounds it
 // to: the four named Deployments in gt, and no resourceNames in forgejo, where
 // the disk monitor lists every Deployment and a list cannot be bounded by name.
+// Any rule naming deployments/scale must name exactly daemon and dashboard.
 func deployerDeploymentNameViolations(docs []deployerRBACDoc) []deployerViolation {
 	var violations []deployerViolation
 	for _, role := range docs {
@@ -486,11 +494,16 @@ func deployerDeploymentNameViolations(docs []deployerRBACDoc) []deployerViolatio
 			want = nil
 		}
 		for i, rule := range role.Rules {
-			if slices.Contains(rule.Resources, "deployments") && !sameDeployerNames(rule.ResourceNames, want) {
-				violations = append(violations, deployerViolation{
-					Role: role.Metadata.Name + " in " + role.Metadata.Namespace, Rule: i + 1,
-					Kind: deployerOpsNameMismatch, Resource: "deployments",
-				})
+			for _, check := range []struct {
+				resource string
+				names    []string
+			}{{"deployments", want}, {"deployments/scale", deployerOpsScaleNames}} {
+				if slices.Contains(rule.Resources, check.resource) && !sameDeployerNames(rule.ResourceNames, check.names) {
+					violations = append(violations, deployerViolation{
+						Role: role.Metadata.Name + " in " + role.Metadata.Namespace, Rule: i + 1,
+						Kind: deployerOpsNameMismatch, Resource: check.resource,
+					})
+				}
 			}
 		}
 	}
@@ -737,10 +750,15 @@ func TestDeployerRBACRoles(t *testing.T) {
 	opsPodsRule := deployerOpsRule(t, docs, "pods")
 	opsExecRule := deployerOpsRule(t, docs, "pods/exec")
 	opsDeployRule := deployerOpsRule(t, docs, "deployments")
+	opsScaleRule := deployerOpsRule(t, docs, "deployments/scale")
 	opsPortforwardRule := deployerOpsRule(t, docs, "pods/portforward")
 	birdRules := len(deployerRoleRules(t, docs, birdReadRole))
 	birdPodsRule := deployerRoleRule(t, docs, birdReadRole, "pods")
 	birdDeployRule := deployerRoleRule(t, docs, birdReadRole, "deployments")
+	scaleRule := deployerRBACRule{
+		APIGroups: []string{"apps"}, Resources: []string{"deployments/scale"},
+		ResourceNames: deployerOpsScaleNames, Verbs: []string{"get", "patch", "update"},
+	}
 	tests := []struct {
 		name string
 		edit func(docs []deployerRBACDoc) []deployerRBACDoc
@@ -1003,6 +1021,69 @@ func TestDeployerRBACRoles(t *testing.T) {
 				return append(docs, extra)
 			},
 			want: deployerViolation{Role: birdReadRole, Kind: deployerUnlistedRole},
+		},
+		{
+			name: "the deployments/scale rule removed",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules = slices.DeleteFunc(d.Rules, func(r deployerRBACRule) bool {
+					return slices.Contains(r.Resources, "deployments/scale")
+				})
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Kind: deployerMissingGrant, APIGroup: "apps", Resource: "deployments/scale", Verb: "get"},
+		},
+		{
+			name: "a Deployment name added to the deployments/scale rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules[opsScaleRule-1].ResourceNames = append(d.Rules[opsScaleRule-1].ResourceNames, "bd-gateway")
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole + " in " + deployerNamespace, Rule: opsScaleRule, Kind: deployerOpsNameMismatch, Resource: "deployments/scale"},
+		},
+		{
+			name: "a Deployment name dropped from the deployments/scale rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules[opsScaleRule-1].ResourceNames = slices.DeleteFunc(slices.Clone(d.Rules[opsScaleRule-1].ResourceNames), func(n string) bool { return n == "dashboard" })
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole + " in " + deployerNamespace, Rule: opsScaleRule, Kind: deployerOpsNameMismatch, Resource: "deployments/scale"},
+		},
+		{
+			name: "a delete verb added to the deployments/scale rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules[opsScaleRule-1].Verbs = append(d.Rules[opsScaleRule-1].Verbs, "delete")
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Rule: opsScaleRule, Kind: deployerVerbOutsideBound, Resource: "deployments/scale", Verb: "delete"},
+		},
+		{
+			name: "a patch verb added to the gt deployer-ops deployments rule",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerNamespace)
+				d.Rules[opsDeployRule-1].Verbs = append(d.Rules[opsDeployRule-1].Verbs, "patch")
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Rule: opsDeployRule, Kind: deployerVerbOutsideBound, Resource: "deployments", Verb: "patch"},
+		},
+		{
+			name: "a deployments/scale rule planted in the forgejo deployer-ops Role",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				d := findDeployerRBAC(docs, "Role", deployerOpsRole, deployerOpsForgejoNamespace)
+				d.Rules = append(d.Rules, scaleRule)
+				return docs
+			},
+			want: deployerViolation{Role: deployerOpsRole, Rule: len(findDeployerRBAC(docs, "Role", deployerOpsRole, deployerOpsForgejoNamespace).Rules) + 1, Kind: deployerUnknownResource, Resource: "deployments/scale"},
+		},
+		{
+			name: "a deployments/scale rule planted in the bird-read Role",
+			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+				return appendDeployerRule(docs, birdReadRole, scaleRule)
+			},
+			want: deployerViolation{Role: birdReadRole, Rule: birdRules + 1, Kind: deployerUnknownResource, Resource: "deployments/scale"},
 		},
 	}
 	for _, tc := range tests {
