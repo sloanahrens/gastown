@@ -130,6 +130,47 @@ func TestReadOnlySubsetRefuses(t *testing.T) {
 	}
 }
 
+// poolConfig carries the configured DSN's password so the default read authenticates (gt-q2spqc).
+func TestPoolConfigCarriesThePassword(t *testing.T) {
+	t.Parallel()
+	cfg, err := poolConfig("host=db port=5433 user=tracker dbname=restorecheck_x sslmode=disable", "s3cr t")
+	if err != nil {
+		t.Fatalf("poolConfig = %v, want nil", err)
+	}
+	if got := cfg.ConnConfig; got.Password != "s3cr t" || got.Database != "restorecheck_x" || got.Host != "db" || got.User != "tracker" {
+		t.Fatalf("Password = %q, Database = %q, Host = %q, User = %q", got.Password, got.Database, got.Host, got.User)
+	}
+}
+
+// An empty password leaves the parse's password so PGPASSWORD and pass files keep working (gt-q2spqc).
+func TestPoolConfigWithoutAPasswordLeavesTheParse(t *testing.T) {
+	t.Parallel()
+	uri, err := poolConfig("postgres://tracker:parsed@db/restorecheck_x?sslmode=disable", "")
+	if err != nil || uri.ConnConfig.Password != "parsed" {
+		t.Fatalf("URI poolConfig: err = %v, want Password parsed", err)
+	}
+	kw, err := poolConfig("host=db user=tracker dbname=restorecheck_x sslmode=disable", "")
+	if err != nil || kw.ConnConfig.Password != "" {
+		t.Fatalf("keyword poolConfig: err = %v, want Password empty", err)
+	}
+}
+
+// A malformed scratch connection string is refused without carrying the password (gt-q2spqc).
+func TestPoolConfigRefusesAMalformedString(t *testing.T) {
+	t.Parallel()
+	const password = "s3cr t"
+	_, err := poolConfig("postgres://%zz", password)
+	if err == nil || !strings.Contains(err.Error(), "parse the scratch connection string") {
+		t.Fatalf("poolConfig = %v, want a parse error", err)
+	}
+	if strings.Contains(err.Error(), password) {
+		t.Fatalf("poolConfig error = %q, want no password", err)
+	}
+	if rerr := readSubset(context.Background(), "postgres://%zz", password); rerr == nil || strings.Contains(rerr.Error(), password) {
+		t.Fatalf("readSubset = %v, want an error without the password", rerr)
+	}
+}
+
 // The by-id read runs only once the count and the list have answered: a copy
 // that holds no issue is reported without a further read (gt-p85pw.72).
 func TestReadOnlySubsetStopsAtTheFirstRefusal(t *testing.T) {

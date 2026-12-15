@@ -141,7 +141,7 @@ func Check(ctx context.Context, r Runner, c Config) (err error) {
 	env = childEnv(env, password)
 	read := c.Read
 	if read == nil {
-		read = readSubset
+		read = func(ctx context.Context, dsn string) error { return readSubset(ctx, dsn, password) }
 	}
 
 	// created says whether this run made the scratch database. Only a database
