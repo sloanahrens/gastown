@@ -138,10 +138,10 @@ const (
 	RecoveryBeforeSwap RecoveryState = "before the swap"
 	// RecoveryResumable is a stopped run before the swap kept to resume from its last pick.
 	RecoveryResumable RecoveryState = "before the swap, resumable"
-	// RecoveryFirstRename is kept for the daemon's state names; Recover never
+	// RecoveryFirstRename is kept for the daemon's state names. Recover never
 	// returns it.
 	RecoveryFirstRename RecoveryState = "after the first rename, before the second"
-	// RecoverySwapped is kept for the daemon's state names; Recover never returns
+	// RecoverySwapped is kept for the daemon's state names. Recover never returns
 	// it.
 	RecoverySwapped RecoveryState = "after the swap, the new main lacks commits the old main holds"
 	// RecoverySwappedKept is the swap left standing: main-pre-squash stays beside
@@ -169,7 +169,8 @@ type Recovery struct {
 	// work branch was kept, by author date and message.
 	Landed []string
 	// Unreplayed names commits main-pre-squash holds and the new main does not.
-	// Recovery compares nothing, so it leaves this empty.
+	// No recovery sets it. The daemon's tests still name it, and a later bead
+	// removes it.
 	Unreplayed []string
 	// Reason is the log line.
 	Reason string
@@ -177,11 +178,12 @@ type Recovery struct {
 
 // Complete reports that the recovery found a finished swap: its branches stay
 // for the retention check and the run has no step to take. It is not a failure,
-// because no data is at risk: main-pre-squash holds no content main lacks, only
-// history entries for commits that landed after the verified tip, and a step
-// could only repeat the held swap.
+// because no data is at risk. DOLT_RESET --soft moves only the branch ref, so a
+// commit that landed after the verified tip keeps its content in main's working
+// set and has entries only on main-pre-squash. SwapInPlace's checkWindowChanges
+// enforces that premise when it swaps. A step could only repeat the held swap.
 func (r *Recovery) Complete() bool {
-	return r != nil && r.State == RecoverySwappedKept && len(r.Unreplayed) == 0 && len(r.Kept) > 0
+	return r != nil && r.State == RecoverySwappedKept && len(r.Kept) > 0
 }
 
 // branchesStatement lists the branches a recovery reads. The tips come with the
@@ -197,14 +199,15 @@ const branchesStatement = "SELECT name, hash FROM dolt_branches WHERE name IN ('
 // with no main the catalog is refused; with main, main-pre-squash and
 // compact-work recoverMidSwap settles it; otherwise the swap stands.
 //
-// Recovery renames nothing: a swap that stands is never undone, and
-// main-pre-squash stays beside main whether or not it holds commits main lacks.
-// Keeping it loses no data: after the in-place swap main-pre-squash is a copy
-// of main's committed head taken before DOLT_RESET --soft, and that reset moves
-// only the branch pointer, never the working set (Dolt 2.7.2 dolt_reset.go
-// resetSoft). So main-pre-squash holds no content main lacks, only history
-// entries for commits that landed after the verified tip; dropping it later
-// loses no row.
+// Recovery renames nothing. A swap that stands is never undone, and
+// main-pre-squash stays beside main for the retention check. A standing swap
+// rests on one premise: main-pre-squash is a copy of main's committed head taken
+// before DOLT_RESET --soft, and that reset moves only the branch ref, so main's
+// working set still holds what landed after the verified tip. Those commits keep
+// their content on main, and main-pre-squash alone holds only their history
+// entries. SwapInPlace enforces the premise: when the old main gained commits
+// after the verified tip, its checkWindowChanges refuses a swap whose working
+// set lost a window change. Recovery does not compare the two branches again.
 //
 // No branch is dropped on an unproven state. A mid-swap recovery drops a
 // branch only when main's log holds its tip, so main already holds every
@@ -296,7 +299,7 @@ func keptSwap(landed, unreplayed []string, hasBase bool) *Recovery {
 		kept = append(kept, "compact-base")
 	}
 	slices.Sort(kept)
-	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "the swap stands: main's working set holds what main-pre-squash does, and main-pre-squash stays for the retention check"}
+	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "the swap stands, and main-pre-squash stays for the retention check"}
 }
 
 // dropWorkBranches drops the work branches a dead run left, each only after
