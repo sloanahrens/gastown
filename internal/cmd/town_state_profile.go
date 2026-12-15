@@ -297,7 +297,6 @@ var patrolSwitchReadElsewhere = map[string]string{
 	"update":        "the update trigger reads patrols.update",
 	"dolt_server":   "the Dolt server manager reads patrols.dolt_server",
 	"cluster_drift": "the attention source reads ClusterDriftEnabled",
-	"reconciler":    "a rehearsal daemon reads patrols.reconciler.shadow, which the profile writes (gt-qnkbuo) and the daemon forces (gt-o5ickl)",
 }
 
 // unreadPatrolSwitches are the profiled patrol keys, not named in readElsewhere,

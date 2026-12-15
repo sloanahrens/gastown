@@ -61,7 +61,7 @@ func liveDaemon(t *testing.T, now time.Time) *Daemon {
 		logger: log.New(io.Discard, "", 0),
 		clock:  clockwork.NewFakeClockAt(now),
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-			Reconciler: &config.ReconcilerConfig{},
+			Reconciler: &config.ReconcilerConfig{Enabled: true},
 			ScheduledMaintenance: &ScheduledMaintenanceConfig{
 				ArchiveDir:          archive,
 				TownStateBackupRoot: &townState,
