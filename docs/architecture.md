@@ -49,7 +49,7 @@ Four ideas carry the whole design.
 
 1. **Work is a bead.** A bead is a record in a database: a title, a description, a state, links to other beads. Every task, bug, review finding and escalation is a bead. Agents read and write beads with the `bd` command, never by editing files.
 2. **A shaped bead can be built by a stranger.** A bead that has a goal, constraints, a gate command and a short list of acceptance boxes can be handed to an agent that knows nothing else. A program (`gt spec lint`) checks the shape. Only shaped beads are handed out automatically.
-3. **Nothing reaches `main` except through the landing path.** An agent finishes with `gt done`. The daemon, not the agent, merges the work: it builds a candidate, runs the gate on a clean machine, has a reviewer program read it, and only then merges. An agent never pushes to `main`.
+3. **Nothing reaches `main` except through the landing path.** An agent finishes with `gt done`. The daemon, not the agent, merges the work: it builds a candidate, has a reviewer program read it, runs the gate on a clean machine, and only then merges. An agent never pushes to `main`.
 4. **The town watches itself.** A set of patrols and checks turn "something is wrong" into an item in one queue, the attention queue. A person looks at that queue instead of at logs.
 
 ```mermaid
@@ -57,7 +57,7 @@ flowchart LR
     P["Person<br/>writes and shapes work"] --> B[("Beads<br/>the work database")]
     B --> D["Daemon<br/>hands work to agents"]
     D --> A["Polecats<br/>agents in sandboxes"]
-    A -->|"gt done"| L["Landing worker<br/>gate, review, merge"]
+    A -->|"gt done"| L["Landing worker<br/>review, gate, merge"]
     L --> M["main on Forgejo"]
     M -->|"green commit only"| G["GitHub<br/>after a green check"]
     L -.->|"rejection"| B
@@ -348,7 +348,7 @@ flowchart TB
         POL["polecats<br/>build one bead each"]
     end
     subgraph PROG["Programs, not agents"]
-        LW["landing worker<br/>gate, review, merge"]
+        LW["landing worker<br/>review, gate, merge"]
         OM["om<br/>code reviewer"]
         HM["hm<br/>history search"]
     end
