@@ -659,16 +659,15 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err != nil {
 		return err
 	}
-	// The update Job moves the image values without rewriting the recorded flags (gt-gjv3rh).
-	valuesDir := f.dir
-	if strings.TrimSpace(valuesDir) == "" {
-		valuesDir = filepath.Join(root, "gastown")
+	// The plan renders the image values' polecat reference, as the roll does (gt-gjv3rh).
+	valuesDir, err := resolveRenderDir(f.dir, func() (string, error) { return root, nil })
+	if err != nil {
+		return err
 	}
-	polecat, _, err := recordedPolecatImage(f.polecatImage, valuesDir)
+	f.polecatImage, _, err = recordedPolecatImage(f.polecatImage, valuesDir)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)
 	}
-	f.polecatImage = polecat
 	// The render's namespace decides which static ServiceAccounts phase W may
 	// write, resolved as the render resolves it.
 	renderNamespace := f.namespace

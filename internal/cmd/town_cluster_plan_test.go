@@ -3366,7 +3366,8 @@ func TestClusterShapePlanPolecatImage(t *testing.T) {
 	townFor := func(t *testing.T, recorded string, emptyDir bool) (string, string) {
 		t.Helper()
 		town, flags := clusterRenderTestTown(t), clusterRenderFixture(t)
-		flags.polecatImage, dir := recorded, flags.dir
+		flags.polecatImage = recorded
+		dir := flags.dir
 		if emptyDir {
 			flags.dir, dir = "", filepath.Join(town, "gastown")
 			writeClusterRenderManifest(t, dir, clusterRenderSecretsManifest)
@@ -3385,14 +3386,14 @@ func TestClusterShapePlanPolecatImage(t *testing.T) {
 	}
 	cases := []struct {
 		name, recorded, want string
-		emptyDir             bool
+		emptyDir, refuse     bool
 		damage               func(string) error
 	}{
-		{"a stale recorded reference", older, newer, false, nil},
-		{"no recorded reference", "", "", false, nil},
-		{"an empty recorded directory reads town/gastown", older, newer, true, nil},
-		{"the image values cannot be read", older, "", false, remove},
-		{"the image values name no polecat image", older, "", false, writeNoPolecat},
+		{"a stale recorded reference", older, newer, false, false, nil},
+		{"no recorded reference", "", "", false, false, nil},
+		{"an empty recorded directory reads town/gastown", older, newer, true, false, nil},
+		{"the image values cannot be read", older, "", false, true, remove},
+		{"the image values name no polecat image", older, "", false, true, writeNoPolecat},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -3405,7 +3406,7 @@ func TestClusterShapePlanPolecatImage(t *testing.T) {
 			}
 			dir, out := planOut(t), &bytes.Buffer{}
 			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, town, io.Discard), planKubectl(t), out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
-			if tc.want == "" && tc.recorded != "" {
+			if tc.refuse {
 				if err == nil || !strings.Contains(err.Error(), tc.recorded) || out.Len() != 0 {
 					t.Fatalf("runTownClusterPlan = %v, printing %q; want a refusal naming %s and no output", err, out.String(), tc.recorded)
 				}
