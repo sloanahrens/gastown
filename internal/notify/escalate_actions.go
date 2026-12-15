@@ -130,9 +130,15 @@ func executeExternalActions(actions []string, cfg *config.EscalationConfig, bead
 
 // sendEscalationEmail sends an escalation notification via SMTP.
 func sendEscalationEmail(cfg *config.EscalationConfig, beadID, severity, description string) error {
-	pass, warning, err := smtpPassword(cfg.Contacts, os.ReadFile)
+	return sendEscalationEmailWith(cfg, beadID, severity, description, os.ReadFile, smtp.SendMail, style.PrintWarning)
+}
+
+// sendEscalationEmailWith is sendEscalationEmail's body over an injected reader,
+// send function and warning printer, so a unit test needs no network.
+func sendEscalationEmailWith(cfg *config.EscalationConfig, beadID, severity, description string, readFile func(string) ([]byte, error), send func(addr string, a smtp.Auth, from string, to []string, msg []byte) error, warn func(string, ...any)) error {
+	pass, warning, err := smtpPassword(cfg.Contacts, readFile)
 	if warning != "" {
-		style.PrintWarning("%s", warning)
+		warn("%s", warning)
 	}
 	if err != nil {
 		return err
@@ -165,7 +171,7 @@ func sendEscalationEmail(cfg *config.EscalationConfig, beadID, severity, descrip
 		auth = smtp.PlainAuth("", cfg.Contacts.SMTPUser, pass, host)
 	}
 
-	return smtp.SendMail(addr, auth, from, []string{to}, []byte(body))
+	return send(addr, auth, from, []string{to}, []byte(body))
 }
 
 // sendEscalationSlack posts an escalation notification to a Slack webhook.
