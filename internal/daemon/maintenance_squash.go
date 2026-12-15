@@ -429,9 +429,20 @@ func (d *Daemon) runSquashCheck(step *squashStep, now time.Time) {
 				if err != nil {
 					undecided = true
 					d.logger.Printf("squash: WARNING: %s: the retention failed: %v — the check did not decide", db, err)
+					// A held guard or marker only waits: the retention sent nothing, and
+					// the next check tries again. Any other error raises one item, as a
+					// failed recovery does, so a person sees the failed retention (gt-rpzec6).
+					if !errors.Is(err, errSquashGCRunning) && !errors.Is(err, errSquashDoltTaskInFlight) && !errors.Is(err, doltsquash.ErrRunMarkerHeld) {
+						d.maintenance().escalate(d, squashAlertSource, squashRetainErrorItem(db, err))
+					}
 					continue
 				}
 				d.logger.Printf("squash: %s: retention: %s", db, res.Reason)
+				// A verification that found a pair differing drops neither branch, so the
+				// swap stands with both kept: one item names the pair (gt-rpzec6).
+				if res.Mismatch != nil {
+					d.maintenance().escalate(d, squashAlertSource, squashRetainMismatchItem(db, res.Mismatch))
+				}
 				if res.Dropped {
 					if err := setSquashSwappedAt(d.config.TownRoot, db, time.Time{}); err != nil {
 						undecided = true
@@ -1150,6 +1161,23 @@ func squashRecoveryItem(db string, r *doltsquash.Recovery, ledgerPath string) st
 func squashRecoverErrorItem(db string, err error, ledgerPath string) string {
 	return fmt.Sprintf("%s: the recovery failed: %s\nThe check did not decide; its ledger is in %s.",
 		db, redactLedgerError(err.Error()), ledgerPath)
+}
+
+// squashRetainMismatchItem is the item a retention check raises when its second
+// verification found a commit pair whose tables differ. Its first line opens at
+// the database and names the pair. It carries no time, so a standing mismatch
+// repeats the same text on every check.
+func squashRetainMismatchItem(db string, m *doltsquash.RetentionMismatch) string {
+	return fmt.Sprintf("%s: the retention check kept both branches: %s\nThe check dropped neither main-pre-squash nor compact-base; the next check verifies again.",
+		db, m.String())
+}
+
+// squashRetainErrorItem is the item a retention check that failed raises. Its
+// error is redacted as squashRecoverErrorItem redacts it, and it carries no
+// time, so a standing failure repeats the same text.
+func squashRetainErrorItem(db string, err error) string {
+	return fmt.Sprintf("%s: the retention failed: %s\nThe check did not decide; the next check tries the retention again.",
+		db, redactLedgerError(err.Error()))
 }
 
 // squashRunState renders, in the design's recovery-table terms ("Recovery by
