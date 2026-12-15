@@ -153,6 +153,8 @@ func TestSwapInPlaceRefusesAndSendsNothingMore(t *testing.T) {
 			t.Parallel()
 			if _, err := SwapInPlace(context.Background(), tc.ex, tc.tip); err == nil {
 				t.Fatal("SwapInPlace accepted the refused input")
+			} else if tc.name == "session not on main" && !strings.Contains(err.Error(), `answered "compact-work", want main`) {
+				t.Errorf("SwapInPlace error = %v, want onBranch to name the branch and main", err)
 			}
 			if got := tc.ex.Statements(); !slices.Equal(got, tc.want) {
 				t.Errorf("statements = %q, want %q: nothing more is sent", got, tc.want)
@@ -182,5 +184,12 @@ func TestSwapInPlaceStopsAtAFailureWithItsError(t *testing.T) {
 				t.Errorf("statements = %q, want %q", got, want[:n])
 			}
 		})
+	}
+}
+
+func TestSwapConflictStringNamesTheCommits(t *testing.T) {
+	t.Parallel()
+	if got, want := (SwapConflict{Commit: "abc", Unpicked: []string{"abc", "def"}, Landed: []string{"ghi"}}).String(), "the pick of abc left conflicts, 2 tail commits are not on the new main (abc, def), and 1 commits landed on the new main since the swap (ghi)"; got != want {
+		t.Fatalf("SwapConflict.String() = %q, want %q", got, want)
 	}
 }
