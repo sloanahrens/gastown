@@ -2414,7 +2414,7 @@ func captureSquashEscalations(d *Daemon) *[]string {
 }
 
 // scriptSquashRun replaces the engine for one due database's run, so a
-// completed, failed or conflicted run's record is reachable without a server.
+// completed or failed run's record is reachable without a server.
 // calls counts the runs the check started.
 func scriptSquashRun(d *Daemon, calls *int, res doltsquash.RunResult, err error) {
 	d.maint.squashRun = func(context.Context, doltsquash.RunInput) (doltsquash.RunResult, error) {
@@ -2547,8 +2547,8 @@ func TestSquashRecordCompletedRunWritesStateAndLedger(t *testing.T) {
 	if e.Tail != 7 || e.Retries != 2 {
 		t.Errorf("the ledger line holds tail %d and %d retries, want 7 and 2", e.Tail, e.Retries)
 	}
-	if e.Error != "" || e.Conflict != "" {
-		t.Errorf("a completed run's line carries %q / %q", e.Error, e.Conflict)
+	if e.Error != "" {
+		t.Errorf("a completed run's line carries the error %q", e.Error)
 	}
 	if !strings.Contains(logs.String(), "squash: gt: the run finished") {
 		t.Errorf("the check did not log the run as finished: %q", logs.String())
@@ -2790,42 +2790,6 @@ func TestSquashRecordRedactsTheFailedRunLine(t *testing.T) {
 	if entries[0].Error != "doltsquash: open <redacted> failed" || entries[0].ErrorClass != squashErrorClassOther {
 		t.Errorf("the ledger line holds error %q classed %q, want the DSN redacted and classed %q",
 			entries[0].Error, entries[0].ErrorClass, squashErrorClassOther)
-	}
-}
-
-// TestSquashRecordConflictedRunNamesTheConflict: a swap that kept both branches
-// is not an error, so its record says "conflict" and names the commits, which
-// is what the item D9b-3 raises from it reads.
-func TestSquashRecordConflictedRunNamesTheConflict(t *testing.T) {
-	t.Parallel()
-	d, _, _ := squashDueDaemon(t)
-	writeSquashBackup(t, squashBackupRoot(t, d), squashTestNow.Add(-6*time.Hour), squashTestNow.Add(-6*time.Hour+7*time.Second), 1<<20)
-	calls := 0
-	conflict := doltsquash.SwapConflict{Commit: "abc123", Unpicked: []string{"abc123", "def456"}}
-	scriptSquashRun(d, &calls, doltsquash.RunResult{
-		Swap:    doltsquash.SwapResult{Conflict: &conflict},
-		Summary: doltsquash.RunSummary{CommitsBefore: 900, CommitsAfter: 40, AfterRead: true},
-	}, nil)
-
-	d.runScheduledMaintenance()
-
-	st, err := loadMaintenanceGCState(d.config.TownRoot)
-	if err != nil {
-		t.Fatalf("the run's state record does not read: %v", err)
-	}
-	if rec := st.Squash["gt"]; rec.Outcome != squashOutcomeConflict {
-		t.Errorf("the state record holds outcome %q, want %q", rec.Outcome, squashOutcomeConflict)
-	}
-	entries := readSquashLedger(t, d.config.TownRoot)
-	if len(entries) != 1 {
-		t.Fatalf("the ledger holds %d lines, want 1: %+v", len(entries), entries)
-	}
-	if entries[0].Outcome != squashOutcomeConflict || entries[0].Conflict != conflict.String() {
-		t.Errorf("the ledger line holds outcome %q and conflict %q, want %q and %q",
-			entries[0].Outcome, entries[0].Conflict, squashOutcomeConflict, conflict.String())
-	}
-	if entries[0].Error != "" {
-		t.Errorf("a conflicted run's line carries the error %q", entries[0].Error)
 	}
 }
 
@@ -3253,7 +3217,7 @@ func TestSquashItemFailedRunNamesWhereTheDatabaseStands(t *testing.T) {
 		},
 		"the run stopped in or after the swap": {
 			res:  doltsquash.RunResult{Swap: doltsquash.SwapResult{SwappedTip: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
-			want: "the run stopped in or after the swap, which renames main and moves the work branches",
+			want: "the run stopped in or after the swap, which moves main in place; the next check settles the work branches",
 		},
 	}
 	for name, tc := range cases {
@@ -3275,70 +3239,8 @@ func TestSquashItemFailedRunNamesWhereTheDatabaseStands(t *testing.T) {
 	}
 }
 
-// TestSquashItemASwapConflictNamesTheBranchesKept is the bead's second box: a
-// swap conflict raises one item naming the branches kept beside main.
-func TestSquashItemASwapConflictNamesTheBranchesKept(t *testing.T) {
-	t.Parallel()
-	conflict := &doltsquash.SwapConflict{
-		Commit:   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-		Unpicked: []string{"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
-		Landed:   []string{"cccccccccccccccccccccccccccccccccccccccc"},
-	}
-	cases := map[string]struct {
-		renamedBack bool
-		wantKept    string
-	}{
-		"the swap stands": {
-			wantKept: "main-pre-squash and compact-base are kept",
-		},
-		"the two branches were renamed back": {
-			renamedBack: true,
-			wantKept:    "compact-work and compact-base are kept",
-		},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			d, _, escalations := squashItemDaemon(t)
-			calls := 0
-			scriptSquashRun(d, &calls, doltsquash.RunResult{
-				Swap: doltsquash.SwapResult{
-					SwappedTip:  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-					RenamedBack: tc.renamedBack,
-					Conflict:    conflict,
-				},
-				Summary: doltsquash.RunSummary{CommitsBefore: 900, CommitsAfter: 40, AfterRead: true},
-			}, nil)
-
-			d.runScheduledMaintenance()
-
-			if calls != 1 {
-				t.Fatalf("the check started %d runs, want 1", calls)
-			}
-			if got := len(*escalations); got != 1 {
-				t.Fatalf("a conflict raised %d items, want one: %v", got, *escalations)
-			}
-			item := (*escalations)[0]
-			for _, want := range []string{
-				"the run was escalated: the pick of " + conflict.Commit + " left conflicts",
-				"cccccccccccccccccccccccccccccccccccccccc",
-				tc.wantKept,
-				squashLedgerPath(d.config.TownRoot),
-			} {
-				if !strings.Contains(item, want) {
-					t.Errorf("the item does not hold %q: %q", want, item)
-				}
-			}
-			entries := readSquashLedger(t, d.config.TownRoot)
-			if len(entries) != 1 || entries[0].Outcome != squashOutcomeConflict {
-				t.Errorf("the ledger holds %+v, want one conflict line", entries)
-			}
-		})
-	}
-}
-
 // TestSquashItemCompletedRefusedAndHeldRunsRaiseNothing is the bead's third
-// box: only a failed or escalated run raises an item.
+// box: only a failed run raises an item.
 func TestSquashItemCompletedRefusedAndHeldRunsRaiseNothing(t *testing.T) {
 	t.Parallel()
 
@@ -4307,7 +4209,6 @@ func TestSquashRunItemTitleNamesTheSourceOnce(t *testing.T) {
 	t.Parallel()
 	for _, e := range []squashLedgerEntry{
 		{DB: "gt", Outcome: squashOutcomeFailed, Error: "the connection failed"},
-		{DB: "gt", Outcome: squashOutcomeConflict, Conflict: "a table differs"},
 	} {
 		title := escalationTitle(squashAlertSource, squashRunItem(e, doltsquash.RunResult{}, "/ledger"))
 		if !strings.HasPrefix(title, "squash: gt: the run ") || strings.Contains(title, "squash: squash:") {

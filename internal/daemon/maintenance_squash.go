@@ -131,13 +131,11 @@ func squashMarkerPath(townRoot string) string {
 }
 
 // How a run ended, in its state record and its ledger line, and the outcome of
-// the check's own recovery line. A conflict is not an error — the swap kept both
-// branches — so it is told apart from a failed run rather than read as one. A
-// recovery is not a run: it writes no state record.
+// the check's own recovery line. A recovery is not a run: it writes no state
+// record.
 const (
 	squashOutcomeCompleted = "completed"
 	squashOutcomeFailed    = "failed"
-	squashOutcomeConflict  = "conflict"
 	squashOutcomeRecovered = "recovered"
 )
 
@@ -600,12 +598,12 @@ func (d *Daemon) runSquashDatabase(ctx context.Context, db string, cut time.Time
 	if err := m.squashLedger(d.config.TownRoot).append(entry); err != nil {
 		d.logger.Printf("squash: %s: WARNING: cannot write the ledger line to %s: %v", db, squashLedgerFile, err)
 	}
-	// A failed run, or a swap that kept both branches, leaves main in a state
-	// only a person or the recovery table settles: raise one item naming what
-	// happened and where it leaves the database. A completed run, a run the
-	// marker refused and a held run raise nothing.
+	// A failed run leaves main in a state only a person or the recovery table
+	// settles: raise one item naming what happened and where it leaves the
+	// database. A completed run, a run the marker refused and a held run raise
+	// nothing.
 	switch entry.Outcome {
-	case squashOutcomeFailed, squashOutcomeConflict:
+	case squashOutcomeFailed:
 		m.escalate(d, squashAlertSource, squashRunItem(entry, res, squashLedgerPath(d.config.TownRoot)))
 	}
 	return res, err
@@ -897,8 +895,6 @@ type squashLedgerEntry struct {
 	// squashErrorClassCanceled or squashErrorClassOther. It is absent when the
 	// run had no error.
 	ErrorClass string `json:"error_class,omitempty"`
-	// Conflict is the swap conflict a conflicted run left, naming its commits.
-	Conflict string `json:"conflict,omitempty"`
 }
 
 // newSquashRecoveryEntry is the ledger line a recovery writes: the database, the
@@ -941,8 +937,6 @@ func newSquashLedgerEntry(db string, started, finished time.Time, res doltsquash
 	case runErr != nil:
 		e.Outcome, e.Error = squashOutcomeFailed, redactLedgerError(runErr.Error())
 		e.ErrorClass = squashErrorClass(runErr)
-	case res.Swap.Conflict != nil:
-		e.Outcome, e.Conflict = squashOutcomeConflict, res.Swap.Conflict.String()
 	default:
 		e.Outcome = squashOutcomeCompleted
 	}
@@ -1007,17 +1001,13 @@ func redactLedgerError(msg string) string {
 	return out
 }
 
-// squashRunItem is the item a failed or escalated run raises. Its first line
-// names the database and what happened, because that line becomes the
-// escalation's title, whose source is already "squash" (so the line does not
-// say it again); the body carries what stopped the run (its error or its
-// swap conflict), the run's times, where its ledger line is, and the state the
-// recovery table leaves the database in.
+// squashRunItem is the item a failed run raises. Its first line names the
+// database and what happened, because that line becomes the escalation's
+// title, whose source is already "squash" (so the line does not say it again);
+// the body carries what stopped the run (its error), the run's times, where
+// its ledger line is, and the state the recovery table leaves the database in.
 func squashRunItem(e squashLedgerEntry, res doltsquash.RunResult, ledgerPath string) string {
 	what := "the run failed: " + e.Error
-	if e.Outcome == squashOutcomeConflict {
-		what = "the run was escalated: " + e.Conflict
-	}
 	return fmt.Sprintf("%s: %s\nThe run started %s and finished %s; one line per run is in %s.\n%s",
 		e.DB, what, e.Started.UTC().Format(time.RFC3339), e.Finished.UTC().Format(time.RFC3339),
 		ledgerPath, squashRunState(res))
@@ -1054,12 +1044,8 @@ func squashRunState(res doltsquash.RunResult) string {
 			res.Recovered.State, res.Recovered.Reason))
 	}
 	switch {
-	case res.Swap.Conflict != nil && res.Swap.RenamedBack:
-		parts = append(parts, "the two branches were renamed back, so main holds the old history again and compact-work and compact-base are kept beside it; the next check recovers them by state")
-	case res.Swap.Conflict != nil:
-		parts = append(parts, "the swap stands, so main holds the new history and main-pre-squash and compact-base are kept beside it; the next check finds the row after the swap and leaves them for the retention check")
 	case res.Swap.SwappedTip != "":
-		parts = append(parts, "the run stopped in or after the swap, which renames main and moves the work branches; the next check recovers them by state")
+		parts = append(parts, "the run stopped in or after the swap, which moves main in place; the next check settles the work branches")
 	case res.Before.Tip != "":
 		parts = append(parts, "the run stopped before the swap, so main was never renamed; the next check drops compact-work and compact-base by state")
 	case res.Recovered != nil:
