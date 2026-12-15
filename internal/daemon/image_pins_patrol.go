@@ -352,10 +352,21 @@ func (d *Daemon) readImagePinTips(ctx context.Context, data []byte) ([]ImagePinS
 	}
 	tipGit := d.imagePinsTipGit(ctx)
 	pathCount := d.imagePinsPathCount(ctx)
+	// The devops pin also counts the directories the images build's gap note names,
+	// read from the gt source repository whose runs hold it (gt-t5lpkq). When that
+	// read fails, each pin with an input list is that error and is never counted.
+	owner, repo, err := d.imagePinsGapRepo()
+	if err == nil {
+		pathCount, err = imagePinsGapPathCount(ctx, cmp, owner, repo, pins, pathCount, d.logger.Printf)
+	}
 	start := d.clk().Now()
 	states := make([]ImagePinState, 0, len(pins))
 	for _, pin := range pins {
-		states = append(states, readImagePin(ctx, cmp, tipGit, pathCount, pin))
+		if err != nil && len(daemonimage.PinInputPaths(pin.Name)) != 0 {
+			states = append(states, ImagePinState{Name: pin.Name, Pin: pin.Commit, Err: err})
+		} else {
+			states = append(states, readImagePin(ctx, cmp, tipGit, pathCount, pin))
+		}
 	}
 	urls := make(map[string]string, len(pins))
 	for _, pin := range pins {
