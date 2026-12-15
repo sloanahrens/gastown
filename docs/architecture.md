@@ -299,7 +299,7 @@ The tracker is an issue service the town owns. `trackerd` runs as its own Deploy
 
 ## The data plane
 
-The data plane is where facts live. Five stores matter.
+The data plane is where facts live. Six stores matter.
 
 ```mermaid
 flowchart LR
@@ -314,11 +314,13 @@ flowchart LR
     FJ["Forgejo"] --> FPG[("Forgejo Postgres")]
 ```
 
-- **Dolt on port 3307.** Dolt is a SQL database with git-like history. One server holds a database for each rig's beads and one for the town. Everything that reads or writes a bead goes through `bd`, which reaches this server through the bd gateway (`BD_GATEWAY_URL`) and talks to it directly only when that variable is unset. A rig's beads directory holds small configuration files; the beads themselves are held by the server. If Dolt is down, the town cannot read its work, so Dolt is the single most important process to keep healthy.
-- **Dolt backups.** When the reconciler starts a maintenance cycle (a duty is due), the daemon writes a backup of each database into a dated directory, keeps the newest 14 (`internal/doltbackup`), and renames a directory to its date only when every database is in it, so a directory with a date is always complete. To restore a database from one, read `docs/dolt-restore.md`.
+- **Dolt on port 3307.** Dolt is a SQL database with git-like history. One server holds a database for each rig's beads and one for the town and one for the `claude-` beads. Agents read and write beads only through `bd` (a few programs, the daemon's export and maintenance and `hm sync`, read Dolt by SQL). `bd` reaches this server through the bd gateway (`BD_GATEWAY_URL`) and talks to it directly only when that variable is unset. A rig's beads directory holds small configuration files; the beads themselves are held by the server. If Dolt is down, the town cannot read its work, so Dolt is the single most important process to keep healthy.
+- **Dolt backups.** When the reconciler starts a maintenance cycle (a duty is due), the daemon writes a backup of each database into a dated directory, keeps the newest 14 (`internal/doltbackup`), and renames a directory to its date only when every database is in it, so a directory with a date is always complete. To restore a database from one, read `docs/dolt-restore.md`. A host job spools the newest backup, and the gt-cloud user uploads it to a cloud bucket, so a copy also exists off the Mac.
+- **History upkeep.** After the backup the maintenance cycle runs `dolt_gc --full` and archives each database's commit log. The daemon can also squash history older than a keep window ([The daemon](#the-daemon)).
 - **The JSONL export.** On a timer the daemon can export beads as plain text into a git repository. It is a passive copy for recovery and inspection, not a sync channel.
 - **history-man's Postgres.** `hm` indexes beads, docs, review verdicts and commit messages into a Postgres with vector search, so an agent can ask "what did we decide about this" and get ranked sources.
 - **Forgejo's Postgres.** Holds Forgejo's own data: users, pull requests, Actions runs.
+- **The tracker's Postgres.** `trackerd` keeps its own database in a Docker Desktop container. The tracker program is deferred, and Dolt remains the bead store.
 
 The bd gateway runs `bd` calls for its callers over HTTP, so the daemon sends its calls there when `BD_GATEWAY_URL` is set. The gateway checks each call's token class and verb, and it writes each call to a call log. Its design, including the cutover from the Mac's container to the cluster Deployment, is in [the bd container design](design/bd-container.md).
 
@@ -354,7 +356,7 @@ flowchart TB
     OV --> HM
 ```
 
-- **Polecats** do the building. A polecat is created for one bead, works in a sandbox pod, finishes with `gt done` and is removed. Polecats run on *seats*: a seat class names a model, a sandbox profile and how many may run at once. The seat classes are defined in `settings/config.json` under `polecat_pool`. Today the classes are a DeepSeek-model class (`sbx-flash`) and a Claude Haiku class (`sbx-haiku`). Read the file for the current classes and caps.
+- **Polecats** do the building. A polecat is created for one bead, works in a sandbox pod, finishes with `gt done` and is removed. Polecats run on *seats*: a seat class names a backend, a sandbox profile, its seat names and how many may run at once; the model comes from the agent definition of the same name, and `max_total` caps the pool. The seat classes are defined in `settings/config.json` under `polecat_pool`. Today the classes are a DeepSeek-model class (`sbx-flash`) and a Claude Haiku class (`sbx-haiku`). Read the file for the current classes and caps.
 - **The overseer** is a Claude session that runs the town: it releases held beads, reads rejections, decides what a hold or a freeze means, and keeps the dispatch hold file. The emergency stop files are the operator's alone. It is a role, not a supervised process: nothing restarts it. A heartbeat file says whether it is alive, and a patrol raises an attention item if it falls silent.
 - **Birds** are long-lived named sessions that work for the operator under the overseer. Each has a handoff bead that holds its mission and where it stopped. Birds research, write designs and docs, shape beads, review work and build work in their own worktrees. A bird follows the same landing path as everyone else and never pushes to `main`.
 - **Crew sessions** are a person's own working sessions, each in its own worktree under a rig.
@@ -365,15 +367,15 @@ Several older roles (mayor, deacon, witness, refinery, boot, dog, steward) are r
 
 ### Models
 
-Agent definitions in `settings/config.json` name a command, a model and an environment. The polecat seats use the model their definition names through a provider the sandbox policy allows. Sessions of the overseer, birds and crew run Claude Code on the Mac against the plan sign-in kept in the town's own Claude config directory.
+Agent definitions in `settings/config.json` name a command, a model and an environment. The polecat seats use the model their definition names through a provider the sandbox policy allows. Sessions of the overseer, birds and crew run Claude Code on the Mac against the plan sign-in kept in the town's own Claude config directory. The `sbx-haiku` profile attaches the plan sign-in and the `sbx-flash` profile the DeepSeek key.
 
 ### Bead access
 
-A sandbox seat is always in `files` mode: the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. The host applies the outbox when the seat ends, and it applies an escalation in the outbox sooner, while the seat still runs. A seat's settings drop the hooks that read beads. The sandbox policy holds no route to Dolt (gt-cgtvb8), and running no bead call at all is the planned end state that [Future work](#future-work) describes. A profile's `bead_access` may name `files` or name nothing; the config refuses any other value when it loads (`internal/config/types.go`, `internal/session/sandbox_runtime.go`).
+A sandbox seat is always in `files` mode: the seat reads its task from `TASK.md`, which the spawn stages, and it writes its bead changes to an outbox. The host applies the outbox when the seat ends, and, with `daemon.patrols.outbox_poll.enabled` on, it applies an escalation sooner, while the seat still runs. A seat's settings drop the hooks that read beads. The sandbox policy holds no route to Dolt (gt-cgtvb8). A profile's `bead_access` may name `files` or name nothing; the config refuses any other value when it loads (`internal/config/types.go`, `internal/session/sandbox_runtime.go`). A running seat's `TASK.md` can be rewritten with the bead's current text, and a changed acceptance box loses its tick. A seat that escalated keeps its sandbox until its bead is open, closed or another seat's.
 
 ### How a polecat is isolated
 
-A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. A polecat reaches Forgejo and a tracker only through named Services in the sandbox cluster, which point at the Mac, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist.
+A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. A polecat reaches Forgejo and a tracker only through named Services in the sandbox cluster, which point at the Mac, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist. The policy also allows read-only access to the Go module proxy and checksum database, the npm registry and Google Fonts.
 
 ## Rigs and repositories
 
@@ -382,8 +384,10 @@ A *rig* is one project the town works on: a git repository plus the town's bookk
 | Rig | What it holds |
 |---|---|
 | `gastown` | This system: the `gt` command, the daemon, the landing path, the deploy manifests. |
+| `rehearsal` | A copy of gastown for load rehearsals. |
 | `beads` | `bd`, the bead tracker. |
 | `om` | The reviewer. |
+| `testpolicy` | The shared test-policy Go module. |
 | `hm` | history-man, the search index. |
 | `mango` | A data analysis tool. |
 | `devops` | Cloud deploy code and release scripts. |
@@ -393,11 +397,11 @@ A *rig* is one project the town works on: a git repository plus the town's bookk
 
 ### Forgejo first, GitHub second
 
-The town's *primary* remote is its own Forgejo. Landing, review and CI all happen there. GitHub is a published mirror: a rig's `main` is pushed to GitHub only after the town decides the commit is good. The daemon holds one deploy key for each rig that publishes. The rigs that carry a key are listed in `deploy/daemon/secrets.yaml`; the other rigs have no key and stay on Forgejo.
+The town's *primary* remote is its own Forgejo. Landing, review and CI all happen there. GitHub is a published mirror: a rig's `main` is pushed to GitHub only after the town decides the commit is good. The daemon holds one deploy key for each rig that publishes. A rig publishes when its settings name both `merge_queue.forgejo.promote_target` and `promote_key_file`; `deploy/daemon/secrets.yaml` lists the key files the daemon may mount. The other rigs stay on Forgejo.
 
 ### A rig on disk
 
-For each rig the town keeps a bare repository, the rig's beads directory and its settings. Agents work in worktrees cut from the bare repository: polecats in sandboxes, crew and birds under `<rig>/crew/<name>`. The rig itself is not a checkout, and no agent works in the rig root.
+For each rig the town keeps a bare repository, the rig's beads directory and its settings. Agents work in worktrees cut from the bare repository: polecats in sandboxes, crew and birds under `<rig>/crew/<name>`. The rig itself is not a checkout, and no agent works in the rig root. A rig may also hold `mayor/rig`, an older clone that `routes.jsonl` names, and for some rigs `<rig>/.beads` redirects into it. The name is historic: no mayor runs.
 
 ```mermaid
 flowchart TB
