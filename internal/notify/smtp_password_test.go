@@ -36,6 +36,17 @@ func TestSMTPPassword(t *testing.T) {
 		{name: "settings smtp_pass warns and is unused", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPass: "settings-only"}, fileAt: def, file: "SMTP_PASSWORD=" + smtpSecret, wantPass: smtpSecret, wantWarn: true},
 		{name: "settings smtp_pass with absent file warns and refuses", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPass: "settings-only"}, wantWarn: true, wantErr: def},
 		{name: "override refusal names override path", contacts: config.EscalationContacts{SMTPUser: "u", SMTPPassFile: custom}, wantErr: custom},
+		{name: "export followed by a tab", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "export\tSMTP_PASSWORD=" + smtpSecret, wantPass: smtpSecret},
+		{name: "blank and comment lines are skipped", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "\n# SMTP_PASSWORD=other\n  \nSMTP_PASSWORD=" + smtpSecret, wantPass: smtpSecret},
+		{name: "value is trimmed before it is read", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD= \t" + smtpSecret + " \t", wantPass: smtpSecret},
+		{name: "quoted value keeps space and #", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: `SMTP_PASSWORD="pa ss#word"`, wantPass: "pa ss#word"},
+		{name: "unquoted trailing # note is refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=" + smtpSecret + " # note", wantErr: def},
+		{name: "unquoted value with a tab is refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=" + smtpSecret + "\tx", wantErr: def},
+		{name: "unclosed quote is refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=\"" + smtpSecret, wantErr: def},
+		{name: "lone quote is refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=\"", wantErr: def},
+		{name: "text after a closing quote is refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=\"a\"" + smtpSecret + "\"", wantErr: def},
+		{name: "two password lines are refused", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=" + smtpSecret + "\nexport SMTP_PASSWORD=other", wantErr: def},
+		{name: "empty password line does not count as a second", contacts: config.EscalationContacts{SMTPUser: "u"}, fileAt: def, file: "SMTP_PASSWORD=\nSMTP_PASSWORD=" + smtpSecret, wantPass: smtpSecret},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
