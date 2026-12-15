@@ -21,6 +21,7 @@ func TestLiveMountedSecrets(t *testing.T) {
 	hm := volume(k8sdaemon.HMConfigSecretName)
 	deepseek := volume(k8sdaemon.DeepSeekBalanceSecretName)
 	cloud := volume(k8sdaemon.CloudCheckKeySecretName)
+	smtp := volume(k8sdaemon.SMTPSecretName)
 	const hostState = `{"name":"town-state","hostPath":{"path":"/example/town-state"}}`
 	cases := []struct {
 		name, live, wantErr string
@@ -28,6 +29,7 @@ func TestLiveMountedSecrets(t *testing.T) {
 	}{
 		{name: "the hm config and deepseek mounts are listed when their volumes are held", live: deployment(hm + "," + deepseek + "," + hostState), want: []string{"hm-config", "deepseek-balance-key"}},
 		{name: "all three mounts are listed in the render's order", live: deployment(cloud + "," + deepseek + "," + hm), want: []string{"hm-config", "deepseek-balance-key", "cloud-check-key"}},
+		{name: "the smtp password mount is listed last when its volume is held", live: deployment(smtp + "," + hm + "," + cloud), want: []string{"hm-config", "cloud-check-key", "smtp-password"}},
 		{name: "no optional Secret volume answers an empty list", live: deployment(hostState), want: []string{}},
 		{name: "a volumes field that is not a list is refused", live: `{"spec":{"template":{"spec":{"volumes":"gt-hm-config"}}}}`, wantErr: "spec.template.spec.volumes is not a list"},
 		{name: "a volume named twice is refused", live: deployment(hm + "," + hm), wantErr: `spec.template.spec.volumes names "gt-hm-config" twice`},

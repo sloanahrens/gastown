@@ -131,7 +131,7 @@ type clusterRenderFlags struct {
 	cloudReleasesHostPath string
 	// mountedSecrets names the optional daemon Secrets the render mounts when it
 	// is given, by the names resolveSecretMounts takes (hm-config,
-	// deepseek-balance-key and cloud-check-key).
+	// deepseek-balance-key, cloud-check-key and smtp-password).
 	mountedSecrets []string
 	// mountedSecretsGiven is whether --mounted-secrets was named at all, so an
 	// explicit empty list stays apart from a flag that was never given: a given
@@ -356,7 +356,7 @@ func init() {
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.cloudReleasesHostPath, "cloud-releases-host-path", "",
 		"the host directory the release bot writes its ledger to, mounted read-only at the same path in the pod; empty mounts nothing, and the cloud step reads the Postgres source")
 	townClusterRenderCmd.Flags().StringSliceVar(&clusterRender.mountedSecrets, "mounted-secrets", nil,
-		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+" and "+secretMountCloudCheck+"; given, the render mounts exactly these names and probes no host file, and an explicit empty list mounts none; unset, the render probes the host as before; a given list is for a live render, since a rehearsal mounts none of the three")
+		"the optional daemon Secrets to mount, a comma list of "+secretMountHMConfig+", "+secretMountDeepSeek+", "+secretMountCloudCheck+" and "+secretMountSMTPPassword+"; given, the render mounts exactly these names and probes no host file, and an explicit empty list mounts none; unset, the render probes the host as before; a given list is for a live render, since a rehearsal mounts none of the four")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.dashboard, "dashboard", false,
 		"also write the dashboard's Service and Deployment beside the daemon's; the secrets manifest must name "+k8sdaemon.ViewerTokenFile+" (a live render only)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardClaudeDir, "dashboard-claude-dir", "",
@@ -981,11 +981,9 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	hmConfigPath := filepath.Join(townRoot, filepath.FromSlash(k8sdaemon.HMConfigSource))
 	// probe is today's host read for one optional Secret, used only when no
 	// --mounted-secrets was given. The cloud check key is probed in every render.
-	// A rehearsal reads neither the derived hm config nor the DeepSeek key file,
-	// since it mounts neither (withDefaults clears the DeepSeek key), so their
-	// answers stay false and the files cannot change its manifest. The resolver
-	// asks for the three names only, so a name that is neither the cloud check key
-	// nor the DeepSeek key is the hm config.
+	// A rehearsal reads neither the hm config nor the DeepSeek or SMTP key file,
+	// since it mounts none of them, so their answers stay false. The resolver asks
+	// for the four names, so a name that is none of the other three is the hm config.
 	probe := func(name string) (bool, error) {
 		switch {
 		case name == secretMountCloudCheck:
@@ -994,20 +992,22 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 			return false, nil
 		case name == secretMountDeepSeek:
 			return deepSeekBalanceKeyConfigured(f.configDir, d.lstat, d.stat)
+		case name == secretMountSMTPPassword:
+			return smtpPasswordConfigured(f.configDir, d.lstat, d.stat)
 		}
 		return hmConfigConfigured(hmConfigPath, d.lstat)
 	}
-	hmConfig, deepSeekBalanceKey, cloudCheckKey, err := resolveSecretMounts(f.mountedSecrets, f.mountedSecretsGiven, probe)
+	hmConfig, deepSeekBalanceKey, cloudCheckKey, smtpPassword, err := resolveSecretMounts(f.mountedSecrets, f.mountedSecretsGiven, probe)
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
 	}
-	// A rehearsal mounts none of the three: it runs beside the live pod and
-	// carries no live credential (withDefaults clears the cloud check and
-	// DeepSeek keys, and the values refuse the hm config). A given list that
+	// A rehearsal mounts none of the four: it runs beside the live pod and
+	// carries no live credential (withDefaults clears the cloud check, DeepSeek
+	// and SMTP keys, and the values refuse the hm config). A given list that
 	// names one is refused here rather than silently dropped, so a list never
 	// claims a mount the rehearsal does not make (gt-2w39no).
-	if f.rehearsal && f.mountedSecretsGiven && (hmConfig || deepSeekBalanceKey || cloudCheckKey) {
-		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--mounted-secrets %q: a rehearsal mounts none of the three optional Secrets (%s, %s, %s); drop the flag or render the live pod without --rehearsal", strings.Join(f.mountedSecrets, ","), secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck)
+	if f.rehearsal && f.mountedSecretsGiven && (hmConfig || deepSeekBalanceKey || cloudCheckKey || smtpPassword) {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", fmt.Errorf("--mounted-secrets %q: a rehearsal mounts none of the four optional Secrets (%s, %s, %s, %s); drop the flag or render the live pod without --rehearsal", strings.Join(f.mountedSecrets, ","), secretMountHMConfig, secretMountDeepSeek, secretMountCloudCheck, secretMountSMTPPassword)
 	}
 	// A pod whose hm mounts no config reads its defaults, which name the pod's
 	// own loopback, so it reaches neither the town's database nor the host's
@@ -1024,6 +1024,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		Secrets:                 secrets.Files,
 		CloudCheckKey:           cloudCheckKey,
 		DeepSeekBalanceKey:      deepSeekBalanceKey,
+		SMTPPassword:            smtpPassword,
 		HMConfig:                hmConfig,
 		Image:                   pair.Daemon,
 		ProxyImage:              f.proxyImage,
@@ -1168,13 +1169,27 @@ func cloudCheckKeyConfigured(configDir string, lstat func(string) (fs.FileInfo, 
 // it could not read it. A path that cannot be inspected for any other reason
 // refuses the render rather than guessing the file away (gt-hfcssw).
 func deepSeekBalanceKeyConfigured(configDir string, lstat, stat func(string) (fs.FileInfo, error)) (bool, error) {
-	path := filepath.Join(configDir, k8sdaemon.DeepSeekBalanceFile)
+	return configFileConfigured(configDir, k8sdaemon.DeepSeekBalanceFile, "the deepseek balance key file", lstat, stat)
+}
+
+// smtpPasswordConfigured reports whether the config directory holds the smtp.env
+// file the gt-smtp Secret is created from, answering as deepSeekBalanceKeyConfigured
+// does. The file's content is never read.
+func smtpPasswordConfigured(configDir string, lstat, stat func(string) (fs.FileInfo, error)) (bool, error) {
+	return configFileConfigured(configDir, k8sdaemon.SMTPSecretFile, "the SMTP password file", lstat, stat)
+}
+
+// configFileConfigured reports whether the named file in the config directory is
+// a regular file or a symlink to one. The what argument names the file in an
+// error.
+func configFileConfigured(configDir, name, what string, lstat, stat func(string) (fs.FileInfo, error)) (bool, error) {
+	path := filepath.Join(configDir, name)
 	info, err := lstat(path)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
 	case err != nil:
-		return false, fmt.Errorf("the deepseek balance key file %s cannot be inspected, so the render cannot tell whether to mount it: %w", path, err)
+		return false, fmt.Errorf("%s %s cannot be inspected, so the render cannot tell whether to mount it: %w", what, path, err)
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
 		info, err = stat(path)
@@ -1182,7 +1197,7 @@ func deepSeekBalanceKeyConfigured(configDir string, lstat, stat func(string) (fs
 		case errors.Is(err, fs.ErrNotExist):
 			return false, nil
 		case err != nil:
-			return false, fmt.Errorf("the deepseek balance key file %s is a symlink that cannot be followed, so the render cannot tell whether to mount it: %w", path, err)
+			return false, fmt.Errorf("%s %s is a symlink that cannot be followed, so the render cannot tell whether to mount it: %w", what, path, err)
 		}
 	}
 	return info.Mode().IsRegular(), nil
