@@ -54,10 +54,26 @@ func ReadOnlySubset(ctx context.Context, rd Reader) error {
 	return nil
 }
 
+// poolConfig applies the configured DSN's password so the in-process read authenticates.
+func poolConfig(dsn, password string) (*pgxpool.Config, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, fmt.Errorf("parse the scratch connection string: %w", err)
+	}
+	if password != "" {
+		cfg.ConnConfig.Password = password
+	}
+	return cfg, nil
+}
+
 // readSubset is the default Read: a pool on the scratch database, read through
 // the store's contract.
-func readSubset(ctx context.Context, dsn string) error {
-	pool, err := pgxpool.New(ctx, dsn)
+func readSubset(ctx context.Context, dsn, password string) error {
+	cfg, err := poolConfig(dsn, password)
+	if err != nil {
+		return err
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
