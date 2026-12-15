@@ -369,3 +369,38 @@ func TestShutdownDrainRefusesASlingHandedBackAfterTheStop(t *testing.T) {
 		t.Errorf("%s: gt-c not-started lines = %d, want one naming the shutdown: %v", t.Name(), n, lines())
 	}
 }
+
+func TestShutdownDrainWaitsForAHeldMaintenanceFlag(t *testing.T) {
+	t.Parallel()
+	d, logs := signalTestDaemon(t)
+	d.drainPoll = 2 * time.Millisecond
+	d.maintenanceGCRunning.Store(true)
+	d.onDrainHold = func() { d.maintenanceGCRunning.Store(false) }
+	drained := make(chan os.Signal, 1)
+	go func() { drained <- d.drainForShutdown(make(chan os.Signal)) }()
+	if sig := within(t, signalWait, "the drain after the flag is released", drained); sig != nil || !strings.Contains(logs.String(), "maintenance finished") {
+		t.Errorf("%s: the drain returned %v, want nil with the finished line:\n%s", t.Name(), sig, logs)
+	}
+}
+
+func TestShutdownDrainBoundCutsAHeldMaintenanceFlag(t *testing.T) {
+	t.Parallel()
+	d, logs := signalTestDaemon(t)
+	d.drainBound = 10 * time.Millisecond
+	d.maintenanceFlagHolder.Store("squash run of gt")
+	d.maintenanceGCRunning.Store(true)
+	if sig := d.drainForShutdown(make(chan os.Signal)); sig != nil || !strings.Contains(logs.String(), "squash run of gt still running after") {
+		t.Errorf("%s: the drain returned %v, want nil with the cut-off line:\n%s", t.Name(), sig, logs)
+	}
+}
+
+func TestShutdownDrainSecondSignalEndsTheMaintenanceWait(t *testing.T) {
+	t.Parallel()
+	d, _ := signalTestDaemon(t)
+	d.maintenanceGCRunning.Store(true)
+	sigChan := make(chan os.Signal, 1)
+	sigChan <- syscall.SIGTERM
+	if sig := d.drainForShutdown(sigChan); sig != syscall.SIGTERM {
+		t.Errorf("%s: the drain returned %v, want the second SIGTERM", t.Name(), sig)
+	}
+}

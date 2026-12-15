@@ -189,6 +189,7 @@ type Daemon struct {
 	// the in-flight counts are read).
 	draining    atomic.Bool
 	drainBound  time.Duration
+	drainPoll   time.Duration
 	onDrainHold func()
 	// attention is the background attention tick (attention_background.go,
 	// gt-zszj0).
