@@ -345,6 +345,9 @@ const (
 	// could not read, so the sling contexts in that store were not judged
 	// (gt-janll6).
 	KindSchedulerStoreUnreadable Kind = "scheduler-store-unreadable"
+	// KindNotifyEmailUnconfigured: escalation email cannot go out (gt-iw8i0d).
+	// It has no caller until the daemon collector lands.
+	KindNotifyEmailUnconfigured Kind = "notify-email-unconfigured"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -382,6 +385,7 @@ func Kinds() []Kind {
 		KindSeatEndNoRecord,
 		KindDutyFailed,
 		KindSchedulerStoreUnreadable,
+		KindNotifyEmailUnconfigured,
 	}
 }
 
