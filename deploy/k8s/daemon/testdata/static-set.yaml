@@ -783,9 +783,11 @@ rules:
   - apiGroups: [""]
     resources: ["pods/exec"]
     verbs: ["create"]
+  # The two CronJobs the roll patches: it moves gt-registry-prune's image, and
+  # tracker-backup's copy container takes the daemon image.
   - apiGroups: ["batch"]
     resources: ["cronjobs"]
-    resourceNames: ["gt-registry-prune"]
+    resourceNames: ["gt-registry-prune", "tracker-backup"]
     verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
