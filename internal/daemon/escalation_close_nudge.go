@@ -18,8 +18,6 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/nudge/deliver"
 	"github.com/steveyegge/gastown/internal/patrolscan"
-	"github.com/steveyegge/gastown/internal/polecat"
-	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -293,13 +291,8 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 			defer cancel()
 			return d.notify().Nudge(ctx, target, msg)
 		},
-		refresh: func(rigName, name, beadID string) (session.SandboxTaskRefreshResult, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			r := &rig.Rig{Name: rigName, Path: filepath.Join(d.config.TownRoot, rigName)}
-			return polecat.NewSessionManager(nil, r, d.prefixRegistry()).RefreshTask(ctx, name, beadID)
-		},
-		now: d.clk().Now,
+		refresh: d.escalationCloseRefresh,
+		now:     d.clk().Now,
 		save: func(st escalationCloseState) error {
 			return saveEscalationCloseState(path, st)
 		},

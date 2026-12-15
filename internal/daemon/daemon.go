@@ -298,6 +298,9 @@ type Daemon struct {
 	// daemon (see notify()).
 	notifier notify.Notifier
 
+	// escalationCloseRefresh rewrites a live idle seat's TASK.md before its close nudge (gt-qgqtwt); nil writes nothing, and only New sets it.
+	escalationCloseRefresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
+
 	// clock times the daemon's own waits (see clk()); nil is the real clock.
 	clock clockwork.Clock
 
@@ -2235,6 +2238,13 @@ func New(config *Config) (*Daemon, error) {
 		containerMode: containerModeFromEnv(os.Getenv),
 		podMode:       sweeprunner.InClusterHost(os.Getenv),
 		envShadowed:   envShadowed,
+	}
+	// Only this constructor wires the close nudge's TASK.md refresh (gt-qgqtwt).
+	d.escalationCloseRefresh = func(rigName, name, beadID string) (session.SandboxTaskRefreshResult, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		r := &rig.Rig{Name: rigName, Path: filepath.Join(d.config.TownRoot, rigName)}
+		return polecat.NewSessionManager(nil, r, d.prefixRegistry()).RefreshTask(ctx, name, beadID)
 	}
 	// The drift patrol waits clusterDriftStartDelay after this start before its
 	// first run (cluster_drift_patrol.go, gt-myyr6e).

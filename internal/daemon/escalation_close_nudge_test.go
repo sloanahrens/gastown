@@ -178,6 +178,37 @@ func TestEscalationCloseNudgeGoesToPane(t *testing.T) {
 	}
 }
 
+// A Daemon literal has no refresh seam and only New wires the production one (gt-qgqtwt).
+func TestEscalationCloseDaemonRefreshSeam(t *testing.T) {
+	t.Parallel()
+	for _, set := range []bool{false, true} {
+		w := newEscalationCloseTown(t)
+		w.hold(closeTestBead, closeTestSeat)
+		w.session("capable", true, true)
+		w.tick()
+		w.closeAt(closeTestEscID, closeTestBead, closeTestSeat, closeTestReason, w.tmux.clock.Now().Add(time.Second))
+		var logs strings.Builder
+		d := w.daemon()
+		d.logger = log.New(&logs, "", 0)
+		if set {
+			d.escalationCloseRefresh = func(string, string, string) (session.SandboxTaskRefreshResult, error) {
+				return session.SandboxTaskRefreshWritten, nil
+			}
+		}
+		d.nudgeClosedEscalations(&patrolScanHost{d: d, openRecoveryBeads: func([]string) beads.Client { return w.bd.db }}, []string{"gastown"})
+		want := closeTestPrefix + closeTestReason + closeTestSuffix
+		if set {
+			want += " TASK.md now holds the bead's current text: read it again before continuing."
+		}
+		if got := w.delivered(); len(got) != 1 || got[0].Message != want {
+			t.Errorf("seam set %t: nudges = %q, want one with message %q", set, got, want)
+		}
+		if !set && strings.Contains(logs.String(), "cannot refresh the seat's TASK.md") {
+			t.Errorf("a Daemon literal ran the refresh: %q", logs.String())
+		}
+	}
+}
+
 // A seat is nudged only when it still holds the escalation's bead, has a live
 // session, and is at its prompt. Each row opens the escalation, closes it, and
 // ticks once.
