@@ -19,7 +19,7 @@ func (s *designStep) recoverMidSwap(ctx context.Context, cut time.Time, preTip, 
 		return nil, err
 	}
 	if reset == 1 {
-		rec := keptSwap(nil, nil, hasBase)
+		rec := keptSwap(hasBase)
 		if err := s.dropBranch(ctx, "compact-work", rec); err != nil {
 			return nil, err
 		}

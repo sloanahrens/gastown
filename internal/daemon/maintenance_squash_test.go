@@ -3806,16 +3806,6 @@ func TestSquashCheckKeptBranchRaisesTheItem(t *testing.T) {
 			raise: true,
 		},
 		{
-			name: "a swap with commits the new main lacks raises the item",
-			rec: &doltsquash.Recovery{
-				State:      doltsquash.RecoverySwappedKept,
-				Kept:       []string{"main-pre-squash", "compact-base"},
-				Unreplayed: []string{"2026-11-15 fix: a commit only the old main holds"},
-				Reason:     "the swap stands, and the old main holds a commit the new main does not",
-			},
-			raise: true,
-		},
-		{
 			name: "a complete swap raises none",
 			rec: &doltsquash.Recovery{
 				State:   doltsquash.RecoverySwappedKept,

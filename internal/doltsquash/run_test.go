@@ -801,9 +801,8 @@ func TestRunRefusesACancelledContextBeforeHoldingTheMarker(t *testing.T) {
 // The recovery statements no other test constant names, spelled out so a test
 // pins the SQL rather than the renderer that sends it.
 const (
-	sqlDropWork       = "CALL DOLT_BRANCH('-D', 'compact-work')"
-	sqlDropBase       = "CALL DOLT_BRANCH('-D', 'compact-base')"
-	sqlRenameWorkBack = "CALL DOLT_BRANCH('-m', '--force', 'compact-work', 'main')"
+	sqlDropWork = "CALL DOLT_BRANCH('-D', 'compact-work')"
+	sqlDropBase = "CALL DOLT_BRANCH('-D', 'compact-base')"
 )
 
 // errDeath stands for a process that dies at a statement: the run stops there,
@@ -996,57 +995,6 @@ func TestRecoverKeepsAWorkBranchHoldingACommitMainLacks(t *testing.T) {
 	}
 }
 
-// TestRecoverAfterTheFirstRenamePutsTheOldMainBack drives the design's second
-// recovery row: no branch is named main, so main-pre-squash is renamed back and
-// a work branch is dropped only after the old main's tip is read there and main
-// is proved to hold its commits.
-func TestRecoverAfterTheFirstRenamePutsTheOldMainBack(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	restored := map[string]string{"main": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	after := map[string]string{"main": fx.before.Tip}
-	script := func(f *FakeExec) {
-		f.Respond(branchesStatement, branchesRows(found))
-		f.Respond("CALL DOLT_BRANCH", Rows{})
-		f.Respond("CALL DOLT_CHECKOUT", Rows{})
-		f.Respond(branchesStatement, branchesRows(restored))
-		f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-		f.Respond(branchesStatement, branchesRows(after))
-	}
-	f := NewFakeExec()
-	script(f)
-
-	got, err := Recover(context.Background(), f, cutOf())
-	if err != nil {
-		t.Fatalf("Recover: %v", err)
-	}
-	if got.State != RecoveryFirstRename {
-		t.Errorf("the recovery state is %q, want %q", got.State, RecoveryFirstRename)
-	}
-	if want := []string{"compact-work", "compact-base"}; !slices.Equal(got.Dropped, want) {
-		t.Errorf("the dropped branches are %q, want %q", got.Dropped, want)
-	}
-	want := []string{
-		branchesStatement,
-		swapRenameBack[1],
-		sqlCheckoutMain,
-		branchesStatement,
-		recoveryNewerStatement("main"),
-		recoveryNewerStatement("compact-work"),
-		sqlDropWork,
-		recoveryNewerStatement("compact-base"),
-		sqlDropBase,
-		branchesStatement,
-	}
-	if got := f.Statements(); !slices.Equal(got, want) {
-		t.Errorf("the recovery sent\n%q\nwant\n%q", got, want)
-	}
-	checkRecoveryStopsAtEveryStatement(t, script, len(want))
-}
-
 // TestRecoverOnlyErrorAndCleanCatalog pins the two results the squash check reads
 // from RecoverOnly: a recovery error comes back as it is, and a catalog with
 // nothing to recover returns a nil Recovery and a nil error with no write sent
@@ -1153,18 +1101,9 @@ func TestRecoverOnlyReleasesTheMarkerOnEveryPath(t *testing.T) {
 	t.Run("a successful recovery holds the marker for every statement and releases it", func(t *testing.T) {
 		t.Parallel()
 		fx := newRunFixture()
-		found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-		restored := map[string]string{"main": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-		after := map[string]string{"main": fx.before.Tip}
+		found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip}
 		f := NewFakeExec()
 		f.Respond(branchesStatement, branchesRows(found))
-		f.Respond("CALL DOLT_BRANCH", Rows{})
-		f.Respond("CALL DOLT_CHECKOUT", Rows{})
-		f.Respond(branchesStatement, branchesRows(restored))
-		f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-		f.Respond(branchesStatement, branchesRows(after))
 
 		marker := &runMarker{}
 		watch := &heldWatch{inner: f, marker: marker}
@@ -1172,8 +1111,8 @@ func TestRecoverOnlyReleasesTheMarkerOnEveryPath(t *testing.T) {
 		if err != nil {
 			t.Fatalf("RecoverOnly: %v", err)
 		}
-		if got == nil || got.State != RecoveryFirstRename {
-			t.Fatalf("the recovery is %+v, want state %q", got, RecoveryFirstRename)
+		if got == nil || got.State != RecoverySwappedKept {
+			t.Fatalf("the recovery is %+v, want state %q", got, RecoverySwappedKept)
 		}
 		if len(watch.heldAt) == 0 {
 			t.Fatal("the recovery sent no statement, so the marker was never read while held")
@@ -1227,18 +1166,9 @@ func TestRecoverOnlyReleasesTheMarkerOnEveryPath(t *testing.T) {
 func TestRecoverOnlyReportsAMarkerItCannotRelease(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
-	found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	restored := map[string]string{"main": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	after := map[string]string{"main": fx.before.Tip}
+	found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip}
 	f := NewFakeExec()
 	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond("CALL DOLT_CHECKOUT", Rows{})
-	f.Respond(branchesStatement, branchesRows(restored))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-	f.Respond(branchesStatement, branchesRows(after))
 	releaseErr := errors.New("the marker file is read-only")
 	marker := &runMarker{releaseErr: releaseErr}
 
@@ -1249,134 +1179,27 @@ func TestRecoverOnlyReportsAMarkerItCannotRelease(t *testing.T) {
 	if got != nil {
 		t.Errorf("RecoverOnly returned the recovery %+v beside the release error, want nil", got)
 	}
-	if !slices.Contains(f.Statements(), swapRenameBack[1]) {
-		t.Errorf("the recovery sent %q, want the first rename's rename-back before the release failed", f.Statements())
+	if want := []string{branchesStatement}; !slices.Equal(f.Statements(), want) {
+		t.Errorf("the recovery sent %q, want the branch read before the release failed", f.Statements())
 	}
 	if marker.releases != 1 {
 		t.Errorf("RecoverOnly released the marker %d times, want one", marker.releases)
 	}
 }
 
-// TestRecoverFirstRenameKeepsALandedCommit drives the first-rename row over the
-// catalog a row-three recovery leaves when it dies between its own renames:
-// compact-work holds a writer's commit, so it is kept rather than dropped
-// blindly, and main is the old main again.
-func TestRecoverFirstRenameKeepsALandedCommit(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	landed := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: landed while main was renamed"}
-	found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": hash(0x50), "compact-base": fx.initial}
-	restored := map[string]string{"main": fx.before.Tip, "compact-work": hash(0x50), "compact-base": fx.initial}
-	after := map[string]string{"main": fx.before.Tip, "compact-work": hash(0x50)}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(swapRenameBack[1], Rows{})
-	f.Respond("CALL DOLT_CHECKOUT", Rows{})
-	f.Respond(branchesStatement, branchesRows(restored))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(append(slices.Clone(fx.newer), landed)))
-	f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond(branchesStatement, branchesRows(after))
-
-	got, err := Recover(context.Background(), f, cutOf())
-	if err != nil {
-		t.Fatalf("Recover: %v", err)
-	}
-	if got.State != RecoveryFirstRename {
-		t.Errorf("the recovery state is %q, want %q", got.State, RecoveryFirstRename)
-	}
-	if want := []string{"compact-work"}; !slices.Equal(got.Kept, want) {
-		t.Errorf("the kept branches are %q, want %q", got.Kept, want)
-	}
-	if want := []string{landed.String()}; !slices.Equal(got.Landed, want) {
-		t.Errorf("the commits the kept branch holds are %q, want %q", got.Landed, want)
-	}
-	for _, statement := range f.Statements() {
-		if statement == sqlDropWork {
-			t.Errorf("the recovery dropped compact-work while it held a commit main does not: %q", statement)
-		}
-	}
-}
-
-// TestRecoverAfterTheSwapRenamesBothBranchesBack drives the design's third
-// recovery row: the old main holds a commit the new main does not (the
-// reconcile had not replayed it) and nothing on the new main would be lost, so
-// both branches are renamed back, the commit the rename moved is read back, and
-// only then are the work branches dropped.
-func TestRecoverAfterTheSwapRenamesBothBranchesBack(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: tail not replayed"}
-	oldNewer := append(slices.Clone(fx.newer), tail)
-	found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	renamed := map[string]string{"main": fx.before.Tip, "compact-work": fx.made, "compact-base": fx.initial}
-	after := map[string]string{"main": fx.before.Tip}
-	script := func(f *FakeExec) {
-		f.Respond(branchesStatement, branchesRows(found))
-		f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(oldNewer))
-		f.Respond("CALL DOLT_BRANCH", Rows{})
-		f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-		f.Respond(recoveryNewerStatement("main"), identitiesRows(oldNewer))
-		f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-		f.Respond("CALL DOLT_CHECKOUT", Rows{})
-		f.Respond(branchesStatement, branchesRows(renamed))
-		f.Respond(branchesStatement, branchesRows(after))
-	}
-	f := NewFakeExec()
-	script(f)
-
-	got, err := Recover(context.Background(), f, cutOf())
-	if err != nil {
-		t.Fatalf("Recover: %v", err)
-	}
-	if got.State != RecoverySwapped {
-		t.Errorf("the recovery state is %q, want %q", got.State, RecoverySwapped)
-	}
-	if want := []string{tail.String()}; !slices.Equal(got.Unreplayed, want) {
-		t.Errorf("the commits the new main lacks are %q, want %q", got.Unreplayed, want)
-	}
-	if len(got.Landed) != 0 {
-		t.Errorf("the recovery named landed commits %q, want none", got.Landed)
-	}
-	if want := []string{"compact-work", "compact-base"}; !slices.Equal(got.Dropped, want) {
-		t.Errorf("the dropped branches are %q, want %q", got.Dropped, want)
-	}
-	want := []string{
-		branchesStatement,
-		recoveryNewerStatement("main"),
-		recoveryNewerStatement("main-pre-squash"),
-		swapRenameBack[0],
-		recoveryNewerStatement("compact-work"),
-		swapRenameBack[1],
-		sqlCheckoutMain,
-		branchesStatement,
-		recoveryNewerStatement("main"),
-		recoveryNewerStatement("compact-work"),
-		sqlDropWork,
-		recoveryNewerStatement("compact-base"),
-		sqlDropBase,
-		branchesStatement,
-	}
-	if got := f.Statements(); !slices.Equal(got, want) {
-		t.Errorf("the recovery sent\n%q\nwant\n%q", got, want)
-	}
-	checkRecoveryStopsAtEveryStatement(t, script, len(want))
-}
-
 // TestRecoverKeepsTheNewMainWhenTheSwapCompleted drives the catalog a run that
-// finished its swap leaves for the retention check: the new main holds every
-// commit main-pre-squash has after the cut, so the recovery keeps both branches
-// and renames nothing. Renaming back would undo a finished squash.
-func TestRecoverKeepsTheNewMainWhenTheSwapCompleted(t *testing.T) {
+// finished its swap leaves for the retention check: the recovery sends only the
+// branch read, keeps both branches, and reports the swap complete whether or
+// not main-pre-squash holds commits main lacks, because it compares nothing and
+// renames nothing.
+func TestRecoverReportsACompletedSwapAsComplete(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
+	// main-pre-squash's tip differs from main's, so it holds old history that the
+	// new main does not; the recovery still reports the swap complete.
 	found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
 	f := NewFakeExec()
 	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(fx.newer))
 
 	got, err := Recover(context.Background(), f, cutOf())
 	if err != nil {
@@ -1394,203 +1217,8 @@ func TestRecoverKeepsTheNewMainWhenTheSwapCompleted(t *testing.T) {
 	if len(got.Dropped) != 0 || len(got.Landed) != 0 || len(got.Unreplayed) != 0 {
 		t.Errorf("the recovery dropped %q, landed %q and unreplayed %q, want nothing moved", got.Dropped, got.Landed, got.Unreplayed)
 	}
-	if got := len(f.Statements()); got != 3 {
-		t.Errorf("the kept recovery sent %d statements, want the branch read and the two identity reads", got)
-	}
-}
-
-// TestRecoverKeepsBothBranchesWhenACommitReachedTheNewMain drives the row both
-// sides moved in: a writer landed on the new main and the reconcile had not
-// replayed an old-main commit, so renaming back would move the writer's commit
-// off main and dropping the old branch would lose the other. Both stay, and the
-// run must stop.
-func TestRecoverKeepsBothBranchesWhenACommitReachedTheNewMain(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	landed := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: landed after the swap"}
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:30:00.000", Message: "fix: tail not replayed"}
-	oldNewer := append(slices.Clone(fx.newer), tail)
-	found := map[string]string{"main": hash(0x50), "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(append(slices.Clone(fx.newer), landed)))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(oldNewer))
-
-	got, err := Recover(context.Background(), f, cutOf())
-	if err != nil {
-		t.Fatalf("Recover: %v", err)
-	}
-	if got.State != RecoverySwappedKept {
-		t.Fatalf("the recovery state is %q, want %q", got.State, RecoverySwappedKept)
-	}
-	if got.Complete() {
-		t.Errorf("the recovery of a new main that lacks an old-main commit reports Complete: %+v", got)
-	}
-	if want := []string{landed.String()}; !slices.Equal(got.Landed, want) {
-		t.Errorf("the commits that reached the new main are %q, want %q", got.Landed, want)
-	}
-	if want := []string{tail.String()}; !slices.Equal(got.Unreplayed, want) {
-		t.Errorf("the commits the new main lacks are %q, want %q", got.Unreplayed, want)
-	}
-	if len(got.Dropped) != 0 {
-		t.Errorf("the recovery dropped %q, want no branch touched", got.Dropped)
-	}
-	if got := len(f.Statements()); got != 3 {
-		t.Errorf("the kept recovery sent %d statements, want the branch read and the two identity reads", got)
-	}
-}
-
-// TestRecoverUndoesItsRenameWhenACommitLandsMidSwap drives the window between
-// the identity read and the rename: a commit that reaches main there is found
-// in the renamed branch, and the rename is undone so it stays on main.
-func TestRecoverUndoesItsRenameWhenACommitLandsMidSwap(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	landed := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: landed mid swap"}
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:30:00.000", Message: "fix: tail not replayed"}
-	oldNewer := append(slices.Clone(fx.newer), tail)
-	found := map[string]string{"main": hash(0x50), "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(oldNewer))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(append(slices.Clone(fx.newer), landed)))
-
-	got, err := Recover(context.Background(), f, cutOf())
-	if err != nil {
-		t.Fatalf("Recover: %v", err)
-	}
-	if got.State != RecoverySwappedKept {
-		t.Fatalf("the recovery state is %q, want %q", got.State, RecoverySwappedKept)
-	}
-	if want := []string{landed.String()}; !slices.Equal(got.Landed, want) {
-		t.Errorf("the commits that reached the new main are %q, want %q", got.Landed, want)
-	}
-	want := []string{
-		branchesStatement,
-		recoveryNewerStatement("main"),
-		recoveryNewerStatement("main-pre-squash"),
-		swapRenameBack[0],
-		recoveryNewerStatement("compact-work"),
-		sqlRenameWorkBack,
-	}
-	if got := f.Statements(); !slices.Equal(got, want) {
-		t.Errorf("the recovery sent\n%q\nwant the rename undone and no branch dropped, %q", got, want)
-	}
-}
-
-// TestRecoverDropsNothingBeforeMainIsBack drives the proof that guards every
-// drop: when the renamed branch does not hold the old main's tip, the recovery
-// stops with the work branches still there.
-func TestRecoverDropsNothingBeforeMainIsBack(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:30:00.000", Message: "fix: tail not replayed"}
-	oldNewer := append(slices.Clone(fx.newer), tail)
-	found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	wrong := map[string]string{"main": hash(0x60), "compact-work": fx.made, "compact-base": fx.initial}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(oldNewer))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-	f.Respond("CALL DOLT_CHECKOUT", Rows{})
-	f.Respond(branchesStatement, branchesRows(wrong))
-
-	_, err := Recover(context.Background(), f, cutOf())
-	if err == nil || !strings.Contains(err.Error(), "want the old main's tip") {
-		t.Fatalf("Recover returned %v, want a refusal naming the tip it wanted", err)
-	}
-	for _, statement := range f.Statements() {
-		if strings.HasPrefix(statement, "CALL DOLT_BRANCH('-D'") {
-			t.Errorf("the recovery dropped a branch before main was proved back: %q", statement)
-		}
-	}
-}
-
-// TestRecoverDropsNothingWhenTheFirstRenameRestoresAnotherTip drives the proof
-// of the first-rename recovery: a main that does not hold the old main's tip
-// stops the recovery before a work branch is dropped.
-func TestRecoverDropsNothingWhenTheFirstRenameRestoresAnotherTip(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	restored := map[string]string{"main": hash(0x60), "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond("CALL DOLT_CHECKOUT", Rows{})
-	f.Respond(branchesStatement, branchesRows(restored))
-
-	_, err := Recover(context.Background(), f, cutOf())
-	if err == nil || !strings.Contains(err.Error(), "want the old main's tip") {
-		t.Fatalf("Recover returned %v, want a refusal naming the tip it wanted", err)
-	}
-	for _, statement := range f.Statements() {
-		if strings.HasPrefix(statement, "CALL DOLT_BRANCH('-D'") {
-			t.Errorf("the recovery dropped a branch before main was proved back: %q", statement)
-		}
-	}
-}
-
-// TestRecoverReportsARenameBackItCannotUndo drives the window between the
-// identity read and the rename: a commit shows up in the renamed branch, and
-// the rename that would put it back on main fails, so the recovery reports
-// both.
-func TestRecoverReportsARenameBackItCannotUndo(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	landed := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: landed mid swap"}
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:30:00.000", Message: "fix: tail not replayed"}
-	oldNewer := append(slices.Clone(fx.newer), tail)
-	found := map[string]string{"main": hash(0x50), "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	renameErr := errors.New("the rename is refused while a session is on the branch")
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(oldNewer))
-	f.Respond(swapRenameBack[0], Rows{})
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(append(slices.Clone(fx.newer), landed)))
-	f.RespondErr(sqlRenameWorkBack, renameErr)
-
-	_, err := Recover(context.Background(), f, cutOf())
-	if !errors.Is(err, renameErr) {
-		t.Fatalf("Recover returned %v, want the failed rename's error", err)
-	}
-	if !strings.Contains(err.Error(), "renaming it to main failed") {
-		t.Errorf("error %q does not say the rename back failed", err)
-	}
-	for _, statement := range f.Statements() {
-		if strings.HasPrefix(statement, "CALL DOLT_BRANCH('-D'") {
-			t.Errorf("the recovery dropped a branch after a failed rename back: %q", statement)
-		}
-	}
-}
-
-// TestRecoverRefusesAMainTipItDidNotRestore drives the last proof: a recovery
-// whose final catalog holds main at a tip other than the one it restored is a
-// failure, not a redo.
-func TestRecoverRefusesAMainTipItDidNotRestore(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	found := map[string]string{"main-pre-squash": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	restored := map[string]string{"main": fx.before.Tip, "compact-work": fx.before.Tip, "compact-base": fx.initial}
-	moved := map[string]string{"main": hash(0x62)}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond("CALL DOLT_BRANCH", Rows{})
-	f.Respond("CALL DOLT_CHECKOUT", Rows{})
-	f.Respond(branchesStatement, branchesRows(restored))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("compact-work"), identitiesRows(fx.newer))
-	f.Respond(recoveryNewerStatement("compact-base"), identitiesRows(nil))
-	f.Respond(branchesStatement, branchesRows(moved))
-
-	_, err := Recover(context.Background(), f, cutOf())
-	if err == nil || !strings.Contains(err.Error(), "the recovery left main at") {
-		t.Fatalf("Recover returned %v, want a refusal naming the tip main held", err)
+	if want := []string{branchesStatement}; !slices.Equal(f.Statements(), want) {
+		t.Errorf("the kept recovery sent\n%q\nwant only the branch read\n%q", f.Statements(), want)
 	}
 }
 
@@ -1674,6 +1302,7 @@ func TestRecoverRefusesAStateNoRowNames(t *testing.T) {
 		{"no branch at all", map[string]string{}, "lists no branch at all"},
 		{"a work branch without main", map[string]string{"compact-work": hash(0x51), "compact-base": hash(0x52)}, "but no main"},
 		{"main-pre-squash alone", map[string]string{"main-pre-squash": hash(0x53)}, "which no row of the recovery table names"},
+		{"main-pre-squash with work branches and no main", map[string]string{"main-pre-squash": hash(0x53), "compact-work": hash(0x51), "compact-base": hash(0x52)}, "which no row of the recovery table names"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1726,58 +1355,15 @@ func TestRecoverRefusesAWiringItCannotTrust(t *testing.T) {
 	}
 }
 
-// TestRunRefusesToStartWhenADeadRunLeftCommitsOnTheNewMain proves the wiring:
-// the run recovers first, and a kept catalog whose new main lacks a commit of
-// the old main stops the run before a statement of its own.
-func TestRunRefusesToStartWhenADeadRunLeftCommitsOnTheNewMain(t *testing.T) {
-	t.Parallel()
-	fx := newRunFixture()
-	landed := commitIdentity{AuthorDate: "2026-11-12 10:00:00.000", Message: "fix: landed after the swap"}
-	tail := commitIdentity{AuthorDate: "2026-11-12 10:30:00.000", Message: "fix: tail not replayed"}
-	found := map[string]string{"main": hash(0x50), "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	f := NewFakeExec()
-	f.Respond(branchesStatement, branchesRows(found))
-	f.Respond(recoveryNewerStatement("main"), identitiesRows(append(slices.Clone(fx.newer), landed)))
-	f.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(append(slices.Clone(fx.newer), tail)))
-	ex := newBranchExec(f, maps.Clone(found))
-	marker := &runMarker{}
-	clk := newTestClock()
-
-	got, err := Run(context.Background(), RunInput{Exec: ex, Marker: marker, Clock: clk, Sleeper: &testSleeper{clk: clk}, Cut: cutOf()})
-	if err == nil || !strings.Contains(err.Error(), "did not start") {
-		t.Fatalf("Run returned %v, want a refusal naming the dead run", err)
-	}
-	if got.Recovered == nil || got.Recovered.State != RecoverySwappedKept {
-		t.Fatalf("the run reported recovery %+v, want the kept state", got.Recovered)
-	}
-	if got.Held {
-		t.Errorf("the run reports Held for a new main that lacks an old-main commit: %+v", got.Recovered)
-	}
-	if got := len(ex.Statements()); got != 3 {
-		t.Errorf("the refused run sent %d statements, want only the recovery's three reads", got)
-	}
-	if !reflect.DeepEqual(ex.runBranches(), found) {
-		t.Errorf("the refused run left the branches as %v, want %v", ex.runBranches(), found)
-	}
-	if marker.held || marker.releases != 1 {
-		t.Errorf("the refused run held %v with %d releases, want the marker released", marker.held, marker.releases)
-	}
-}
-
 // TestRunHoldsAfterACompletedSwap proves the start after a run finished its
-// swap: the new main holds every commit of the old one, so the run sends no
-// step statement, reports Held, and leaves the branches for the retention
-// check instead of undoing the squash.
+// swap: the recovery sends only the branch read, so the run sends no step
+// statement, reports Held, and leaves the branches for the retention check
+// instead of undoing the squash.
 func TestRunHoldsAfterACompletedSwap(t *testing.T) {
 	t.Parallel()
 	fx := newRunFixture()
 	found := map[string]string{"main": fx.made, "main-pre-squash": fx.before.Tip, "compact-base": fx.initial}
-	// Only the recovery's three reads are scripted: a held run sends nothing
-	// else, and the fake refuses a statement no answer covers.
-	script := NewFakeExec()
-	script.Respond(recoveryNewerStatement("main"), identitiesRows(fx.newer))
-	script.Respond(recoveryNewerStatement("main-pre-squash"), identitiesRows(fx.newer))
-	ex := newBranchExec(script, maps.Clone(found))
+	ex := newBranchExec(NewFakeExec(), maps.Clone(found))
 	marker := &runMarker{}
 	clk := newTestClock()
 
@@ -1794,8 +1380,8 @@ func TestRunHoldsAfterACompletedSwap(t *testing.T) {
 	if got.Summary != (RunSummary{}) {
 		t.Errorf("a held run reports summary %+v, want no step recorded", got.Summary)
 	}
-	if got := len(ex.Statements()); got != 3 {
-		t.Errorf("the held run sent %d statements, want only the recovery's three reads: %q", got, ex.Statements())
+	if want := []string{branchesStatement}; !slices.Equal(ex.Statements(), want) {
+		t.Errorf("the held run sent %q, want only the recovery's branch read %q", ex.Statements(), want)
 	}
 	if !reflect.DeepEqual(ex.runBranches(), found) {
 		t.Errorf("the held run left the branches as %v, want %v", ex.runBranches(), found)
@@ -1815,7 +1401,6 @@ var recoveryRows = []struct {
 	{[]string{"main"}, ""},
 	{[]string{"compact-base", "main"}, RecoveryBeforeSwap},
 	{[]string{"compact-base", "compact-work", "main"}, RecoveryBeforeSwap},
-	{[]string{"compact-base", "compact-work", "main-pre-squash"}, RecoveryFirstRename},
 	{[]string{"compact-base", "main", "main-pre-squash"}, RecoverySwappedKept},
 }
 
