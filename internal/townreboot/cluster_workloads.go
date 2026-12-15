@@ -45,7 +45,7 @@ const forwardFix = "gt town forward plist"
 // replicasScaleFix is the repair for a Deployment a drained stop scaled to
 // zero: scale it back to one.
 func replicasScaleFix(name string) string {
-	return fmt.Sprintf("kubectl --context colima-gt-control -n %s scale deploy/%s --replicas=1",
+	return fmt.Sprintf("kubectl --context gt-deployer-ops -n %s scale deploy/%s --replicas=1",
 		k8sdaemon.DefaultNamespace, name)
 }
 

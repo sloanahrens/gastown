@@ -13,8 +13,8 @@ import (
 // out here so the check's JSON tags are read against kubectl's field names
 // (gt-fvna6b).
 const (
-	daemonReplicasFix    = "kubectl --context colima-gt-control -n gt scale deploy/daemon --replicas=1"
-	dashboardReplicasFix = "kubectl --context colima-gt-control -n gt scale deploy/dashboard --replicas=1"
+	daemonReplicasFix    = "kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=1"
+	dashboardReplicasFix = "kubectl --context gt-deployer-ops -n gt scale deploy/dashboard --replicas=1"
 
 	replicasGetCall = `kubectl --context colima-gt-control -n gt get deploy daemon dashboard -o json`
 )

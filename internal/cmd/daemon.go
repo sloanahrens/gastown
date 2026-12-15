@@ -352,7 +352,7 @@ func (c *daemonControl) stopDaemon(w io.Writer, townRoot string) error {
 	// A pod cannot stop its own Deployment, and a pid stop never works there:
 	// name the operator's scale step instead, as restart does with its rollout.
 	if c.inPodSignal() {
-		return errors.New("gt daemon stop cannot stop the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt scale deploy/daemon --replicas=0 (and --replicas=1 to start it again)")
+		return errors.New("gt daemon stop cannot stop the daemon from inside its pod; run: kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=0 (and --replicas=1 to start it again)")
 	}
 
 	// Whether this town runs in a container decides whether the direct signal
