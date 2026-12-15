@@ -62,24 +62,20 @@ Take the newest `.dump` from before the damage.
 
 ## 2. Restore into a scratch database and check it
 
-This touches nothing live. The restore goes into a new database on the same
-cluster, and the shell's exit trap drops that database whatever happens next.
-
 ```bash
-set -euo pipefail
-if [ -z "${PGPASSWORD:-}" ] && [ ! -r "$HOME/.pgpass" ]; then
-  echo "set PGPASSWORD from deploy/tracker/tracker-db.env, or add a ~/.pgpass entry for 127.0.0.1:5432" >&2
-  false
-fi
-DUMP=~/gt-backups/tracker/2026-10-28.dump
-MAINT="postgres://tracker@127.0.0.1:5432/postgres?sslmode=disable"
-NAME="restorecheck_$(date +%Y%m%d%H%M%S)_$$"
-SCRATCH="postgres://tracker@127.0.0.1:5432/$NAME?sslmode=disable"
-
-createdb --maintenance-db "$MAINT" "$NAME"
-trap 'dropdb --maintenance-db "$MAINT" --force "$NAME"' EXIT
-pg_restore --exit-on-error --no-owner -d "$SCRATCH" "$DUMP"
+cd tracker
+TRACKER_DSN='postgres://tracker@127.0.0.1:5432/postgres?sslmode=disable' \
+  go run ./cmd/trackerrestorecheck -dump ~/gt-backups/tracker/2026-10-28.dump
 ```
+
+The command creates a scratch database on the cluster the DSN names, restores
+the dump with `pg_restore --exit-on-error --no-owner`, reads a count, one list
+page and one issue by id (`tracker/internal/restorecheck/subset.go`), and drops
+the scratch database whatever happens, so it touches nothing live. It exits 0
+only when the copy read back, and a failure names the step. The DSN's role must
+be allowed to create and drop databases. Its password comes from `PGPASSWORD`
+(the value in `tracker-db.env`) or a `0600` `~/.pgpass` entry for
+`127.0.0.1:5432`, and the command never prints it.
 
 These are the settings `deploy/tracker/docker-compose.yml` publishes for the
 tracker database: port 5432 and role `tracker`, with the database swapped to
@@ -96,43 +92,11 @@ creation. Once `tracker-db` is healthy, the service creates `tracker` owned by
 `tracker` when it is missing, prints what it did, and exits; a start with the
 database already present changes nothing.
 
-The DSNs carry no password. libpq takes it from `PGPASSWORD`, which you set to
-the password in `tracker-db.env` beside the compose file, or from a `0600`
-`~/.pgpass` entry for `127.0.0.1:5432`. A block whose first lines find neither
-stops with a message naming both. The guard checks only that `PGPASSWORD` is set
-or that `~/.pgpass` is readable, not that the file holds an entry libpq can
-use: with an entry missing, a block still starts and the first `psql`,
-`createdb` or `dropdb` asks for the password, or fails when there is no terminal
-to ask on.
-
 `--exit-on-error` stops at the first error, so a restore that would otherwise
 have ignored one fails here. `--no-owner` gives the restored objects to your
 role, which need not be the role the dump names as their owner.
 
-Then read the copy the way the tracker reads the live database. The third
-query needs an id the second printed, so run them in order and put one in:
-
-```bash
-psql "$SCRATCH" -c "SELECT count(*) FROM tracker.issues WHERE NOT ephemeral"
-
-psql "$SCRATCH" -c "SELECT id, title, status FROM tracker.issues
-  WHERE NOT ephemeral AND issue_type <> ALL ('{agent,role,message}')
-    AND status <> 'closed'
-  ORDER BY priority, created_at, id LIMIT 5"
-
-psql "$SCRATCH" -c "SELECT id, title, status FROM tracker.issues WHERE id = 'gt-abc'"
-```
-
-The copy passes when the count is not zero, the list holds the issues you
-expect, and the by-id read returns the title and status the list showed.
-
-The package check asks the same three questions through the store's contract:
-the count of durable issues, a page of the default list, and one issue by id
-(`tracker/internal/restorecheck/subset.go`). The SQL above is a hand-written
-equivalent for a person to read, not the check's own queries: its filters are
-the default list's as written here, and if the two ever disagree the package
-check is the authority. Run that check when
-you change the restore path or those reads; from the repository root:
+To run the package check's own tests, from the repository root:
 
 ```bash
 cd tracker && go test -tags integration ./internal/restorecheck/
