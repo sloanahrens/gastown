@@ -2538,7 +2538,14 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// of the refusal only by asking (gt-h4cvi). The owner reads it as the
 	// attention item raised below instead. A polecat's claim ends at gt done,
 	// so its bead goes back to the queue.
-	birdOwned := l.BirdOwned != nil && l.BirdOwned(now.Assignee)
+	// A takeover leaves the bead unassigned; its waived READY TO LAND worker
+	// owns it, so the write assigns the bead back to that worker (gt-9kromh).
+	takeover := l.BirdOwned != nil && l.BirdOwned(w.Worker) && WaiverHonoured(issue, w.Branch, w.Head)
+	owner, alertStatus := now.Assignee, now.Status
+	if takeover {
+		owner, alertStatus = w.Worker, string(beads.StatusInProgress)
+	}
+	birdOwned := takeover || (l.BirdOwned != nil && l.BirdOwned(now.Assignee))
 	// A bird hears of the refusal only through the attention item, so it is
 	// raised BEFORE the write that takes the bead out of the ready queue: once
 	// the write lands, nothing runs the rejection again, and an item raised
@@ -2547,7 +2554,7 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 	// it; the item is keyed by the bead, so the retry updates the one item
 	// instead of minting a second (gt-h4cvi).
 	if birdOwned {
-		if err := l.raiseRejectionAlert(w, rej, now.Assignee, now.Status); err != nil {
+		if err := l.raiseRejectionAlert(w, rej, owner, alertStatus); err != nil {
 			// Keep the claim and surface the delivery failure: the worker
 			// backs off and runs the rejection again, which is the owner's
 			// only path to hearing of it (gt-h4cvi).
@@ -2568,6 +2575,10 @@ func (l *Lander) reject(_ context.Context, issue *beads.Issue, w Work, rej *Reje
 			unassigned := ""
 			update.Assignee = &unassigned
 		}
+	}
+	if takeover {
+		update.Status = &alertStatus
+		update.Assignee = &owner
 	}
 	if err := l.Beads.Update(w.BeadID, update); err != nil {
 		rej.RecordErr = fmt.Errorf("reopening the bead: %w", err)
