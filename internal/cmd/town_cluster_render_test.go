@@ -895,6 +895,33 @@ func TestTownClusterRenderMountsTheSMTPPasswordOnlyWhenPresent(t *testing.T) {
 	})
 }
 
+// TestSMTPPasswordConfiguredRefusesAnUnfollowableSymlink: a smtp.env that is a
+// symlink the render cannot follow is not silently treated as absent; the probe
+// returns an error wrapping the stat failure and naming the path, as the
+// deepseek key probe does.
+func TestSMTPPasswordConfiguredRefusesAnUnfollowableSymlink(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	path := filepath.Join(dir, k8sdaemon.SMTPSecretFile)
+	if err := os.Symlink(filepath.Join(dir, "no-such-target"), path); err != nil {
+		t.Fatalf("making the smtp symlink: %v", err)
+	}
+	stat := func(string) (fs.FileInfo, error) { return nil, fs.ErrPermission }
+	configured, err := smtpPasswordConfigured(dir, os.Lstat, stat)
+	if configured {
+		t.Error("an unfollowable smtp symlink was reported as configured")
+	}
+	if err == nil {
+		t.Fatal("an unfollowable smtp symlink returned no error")
+	}
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("error = %v, want one wrapping fs.ErrPermission", err)
+	}
+	if !strings.Contains(err.Error(), path) {
+		t.Errorf("error = %q, want it naming %s", err, path)
+	}
+}
+
 // TestTownClusterRenderRehearsalIgnoresAnUnreadableDeepSeekKeyFile: a rehearsal
 // never mounts the DeepSeek balance key, so an unreadable key file cannot change
 // its manifest and the render must not refuse on it (gt-hfcssw).

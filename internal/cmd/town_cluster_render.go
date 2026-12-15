@@ -1179,8 +1179,9 @@ func smtpPasswordConfigured(configDir string, lstat, stat func(string) (fs.FileI
 	return configFileConfigured(configDir, k8sdaemon.SMTPSecretFile, "the SMTP password file", lstat, stat)
 }
 
-// configFileConfigured reports whether the config-directory file name is a regular
-// file or a symlink to one; what names the file in an error.
+// configFileConfigured reports whether the named file in the config directory is
+// a regular file or a symlink to one. The what argument names the file in an
+// error.
 func configFileConfigured(configDir, name, what string, lstat, stat func(string) (fs.FileInfo, error)) (bool, error) {
 	path := filepath.Join(configDir, name)
 	info, err := lstat(path)
