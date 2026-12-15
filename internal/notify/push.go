@@ -73,16 +73,16 @@ func sendEscalationExec(run commandRunner, cfg *config.EscalationConfig, name, b
 	return pushThrough(run, cfg, name, title, body)
 }
 
-// PushActions returns the route actions that reach the human — the notify
-// commands (exec:), email, sms and slack — which run only when the human owns
-// the escalation. The bead, the mail to agents and the log are how an
-// escalation reaches the machines that triage it, and they run whatever its
-// owner is.
+// PushActions returns the route actions that reach the human. Email runs
+// whatever the owner is, as the operator ruled on 2026-12-08. The notify
+// commands (exec:), sms and slack run only when the human owns the escalation.
+// The bead, the mail to agents and the log are how an escalation reaches the
+// machines that triage it, and they run whatever its owner is.
 //
-// An escalation the overseer owns pushes nothing when it is filed: a text is
+// An escalation the overseer owns pushes no text when it is filed: a text is
 // for what the human must act on, and the overseer is the one who acts on this
-// one. It reaches the human only if it is still open after the unhandled window
-// (PushUnhandled, gt-71714).
+// one. It reaches the human by text only if it is still open after the
+// unhandled window (PushUnhandled, gt-71714).
 func PushActions(actions []string, owner attention.Owner) []string {
 	if owner == attention.OwnerOperator {
 		return actions
@@ -93,7 +93,7 @@ func PushActions(actions []string, owner attention.Owner) []string {
 			continue
 		}
 		switch {
-		case action == "slack", strings.HasPrefix(action, "email:"), strings.HasPrefix(action, "sms:"):
+		case action == "slack", strings.HasPrefix(action, "sms:"):
 			continue
 		}
 		out = append(out, action)

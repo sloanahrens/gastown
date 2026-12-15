@@ -133,10 +133,11 @@ A push is for what the human must act on, so the escalation's owner decides
 whether it is sent at all (gt-71714). The owner is the human's when the human's
 own session raised the escalation, and the overseer's when a polecat, a crew
 session or the daemon raised it, because the overseer triages those first:
-`exec:`, `email:`, `sms:` and `slack` run for the human's, while the bead, the
-mail to agents and the log run either way.
+`email:` runs for every owner, as the operator ruled on 2026-12-08 that high and
+critical escalations email him; `exec:`, `sms:` and `slack` run for the human's
+only, while the bead, the mail to agents and the log run either way.
 
-An escalation the overseer owns reaches the human only if nobody acted on it for
+An escalation the overseer owns reaches the human by text only if nobody acted on it for
 `unhandled_after` (default `"30m"`). The daemon pushes one line then — `Unhandled
 for 30 min: <id> <title>` — through the command `operational.overseer.silent_push`
 names, and records the push as the `unhandled-pushed` label so a restart does not

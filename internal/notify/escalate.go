@@ -165,9 +165,10 @@ func sendNotifications(req EscalationRequest, issueID string, cfg *config.Escala
 		defer router.WaitPendingNotifications()
 	}
 	statuses := []DeliveryStatus{{Channel: "bead", Created: true, Severity: severity}}
-	// The push gate (gt-71714): PushActions keeps the actions that reach a
-	// person only when the human owns the escalation, so a route this gate
-	// shortens is one the owner rule withheld a push from.
+	// The push gate (gt-71714): PushActions keeps email for every owner and
+	// drops the other actions that reach a person unless the human owns the
+	// escalation, so a route this gate shortens is one the owner rule withheld
+	// a push from.
 	pushActions := PushActions(actions, owner)
 	if len(pushActions) != len(actions) {
 		// The withheld push is in the result rather than silent: the operator
