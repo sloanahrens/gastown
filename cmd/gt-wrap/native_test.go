@@ -72,6 +72,19 @@ func nativeConfig(t *testing.T, native map[string]any) string {
 	return string(data)
 }
 
+// kubeNativeConfig is a kubernetes-target config that names kubeconfig and the native map.
+func kubeNativeConfig(t *testing.T, kubeconfig string, native map[string]any) string {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{
+		"target": "kubernetes", "context": "gt-control", "namespace": "gt", "deployment": "daemon", "container": "daemon",
+		"kubeconfig": kubeconfig, "native": native,
+	})
+	if err != nil {
+		t.Fatalf("marshal the config: %v", err)
+	}
+	return string(data)
+}
+
 func omNative(path string, subcommands ...string) map[string]any {
 	return map[string]any{"om": map[string]any{"path": path, "subcommands": subcommands}}
 }
@@ -124,6 +137,63 @@ func TestRunOmReviewUsesNativePath(t *testing.T) {
 	}
 	if !slices.Equal(h.fake.call.Argv, []string{"om", "status"}) {
 		t.Fatalf("target launched %q, want om status", h.fake.call.Argv)
+	}
+}
+
+// TestRunNativeEnvironmentKubeconfig: a native call gets the config's KUBECONFIG only when the caller sets none.
+func TestRunNativeEnvironmentKubeconfig(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		kubeconfig string
+		env        []string
+		want       []string
+	}{
+		{
+			name:       "config kubeconfig fills an unset KUBECONFIG",
+			kubeconfig: "/k/ops.kubeconfig",
+			env:        []string{"HOME=/h", "PATH=/usr/bin"},
+			want:       []string{"HOME=/h", "PATH=/usr/bin", "KUBECONFIG=/k/ops.kubeconfig"},
+		},
+		{
+			name:       "caller KUBECONFIG wins over the config",
+			kubeconfig: "/k/ops.kubeconfig",
+			env:        []string{"HOME=/h", "KUBECONFIG=/mine"},
+			want:       []string{"HOME=/h", "KUBECONFIG=/mine"},
+		},
+		{
+			name:       "an empty caller KUBECONFIG wins too",
+			kubeconfig: "/k/ops.kubeconfig",
+			env:        []string{"HOME=/h", "KUBECONFIG="},
+			want:       []string{"HOME=/h", "KUBECONFIG="},
+		},
+		{
+			name:       "no config kubeconfig leaves the environment whole",
+			kubeconfig: "",
+			env:        []string{"HOME=/h", "PATH=/usr/bin"},
+			want:       []string{"HOME=/h", "PATH=/usr/bin"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			withNativeOm(h)
+			h.writeConfig(t, kubeNativeConfig(t, tt.kubeconfig, omNative(nativeOm, "review")))
+			h.surface.environ = func() []string { return tt.env }
+			before := slices.Clone(tt.env)
+			fp := &fakeProcess{}
+			h.surface.native = fp
+			if exit := h.run("om", "review"); exit != 0 {
+				t.Fatalf("run = %d, want 0; stderr: %s", exit, h.stderr)
+			}
+			if !slices.Equal(fp.env, tt.want) {
+				t.Fatalf("native got %d entries, want the %d the row names", len(fp.env), len(tt.want))
+			}
+			if !slices.Equal(tt.env, before) {
+				t.Fatal("the caller's environment slice changed during the call")
+			}
+		})
 	}
 }
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/gtwrap"
 )
@@ -70,11 +72,21 @@ func checkNative(nat gtwrap.Native, stat func(string) (fs.FileInfo, error), exec
 	return nat.CheckNotSelf(stat, executable)
 }
 
+// nativeEnviron is the caller's environment, plus KUBECONFIG=<kubeconfig> when the
+// config names one and the caller has no KUBECONFIG (an empty one counts as set).
+// It returns a new slice.
+func nativeEnviron(environ []string, kubeconfig string) []string {
+	if kubeconfig == "" || slices.ContainsFunc(environ, func(kv string) bool { return strings.HasPrefix(kv, "KUBECONFIG=") }) {
+		return slices.Clone(environ)
+	}
+	return append(slices.Clone(environ), "KUBECONFIG="+kubeconfig)
+}
+
 // runNative runs a call the config names for the Mac: the configured binary in
-// the caller's directory, with the caller's whole environment, and its exit
-// status passed through. A path that cannot run refuses the call, and the call
-// never reaches the target.
-func runNative(nat gtwrap.Native, args []string, s surface) int {
+// the caller's directory, with the caller's environment (see nativeEnviron), and
+// its exit status passed through. A path that cannot run refuses the call, and
+// the call never reaches the target.
+func runNative(nat gtwrap.Native, args []string, kubeconfig string, s surface) int {
 	if err := checkNative(nat, s.stat, s.executable); err != nil {
 		return fail(s.stderr, err)
 	}
@@ -86,7 +98,7 @@ func runNative(nat gtwrap.Native, args []string, s surface) int {
 		return fail(s.stderr, fmt.Errorf("gtwrap: get the working directory to run the native %s in: %w", nat.Tool, err))
 	}
 	argv := append([]string{nat.Path}, args...)
-	exit, err := s.native.Run(argv, s.environ(), dir)
+	exit, err := s.native.Run(argv, nativeEnviron(s.environ(), kubeconfig), dir)
 	if err != nil {
 		fmt.Fprintln(s.stderr, err)
 		if exit == 0 {

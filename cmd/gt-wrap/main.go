@@ -262,7 +262,7 @@ func run(argv []string, s surface) int {
 		}
 	}
 	if native && nat.Covers(args) {
-		return runNative(nat, args, s)
+		return runNative(nat, args, cfg.Kube.Kubeconfig, s)
 	}
 	town, err := townFor(cfg, s)
 	if err != nil {
