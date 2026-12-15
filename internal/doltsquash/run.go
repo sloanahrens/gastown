@@ -249,7 +249,11 @@ func Recover(ctx context.Context, ex Exec, cut time.Time) (*Recovery, error) {
 		if hasWork {
 			return s.recoverMidSwap(ctx, cut, preTip, workTip, hasBase)
 		}
-		return keptSwap(nil, nil, hasBase), nil
+		// A standing swap is complete without comparing main-pre-squash to main:
+		// SwapInPlace only lets a swap stand after checkWindowChanges passed, and
+		// a failed check copies the old branch to main-pre-squash-kept, which
+		// retention never drops, before it returns the error.
+		return keptSwap(hasBase), nil
 	}
 }
 
@@ -293,13 +297,13 @@ func (s *designStep) recoverBeforeSwap(ctx context.Context, cut time.Time, hasWo
 
 // keptSwap is the recovery result for a swap left standing: main-pre-squash,
 // and compact-base when it exists, stay beside main for the retention check.
-func keptSwap(landed, unreplayed []string, hasBase bool) *Recovery {
+func keptSwap(hasBase bool) *Recovery {
 	kept := []string{"main-pre-squash"}
 	if hasBase {
 		kept = append(kept, "compact-base")
 	}
 	slices.Sort(kept)
-	return &Recovery{State: RecoverySwappedKept, Kept: kept, Landed: landed, Unreplayed: unreplayed, Reason: "the swap stands, and main-pre-squash stays for the retention check"}
+	return &Recovery{State: RecoverySwappedKept, Kept: kept, Reason: "the swap stands, and main-pre-squash stays for the retention check"}
 }
 
 // dropWorkBranches drops the work branches a dead run left, each only after
@@ -391,8 +395,10 @@ func commitsOnlyOnMain(old, current []commitIdentity) []string {
 	return landed
 }
 
-// dropBranch deletes one of a dead run's work branches and records it. The
-// caller read the branch's existence first, so a missing branch is not deleted.
+// dropBranch deletes one of a dead run's work branches and records it. A delete
+// cannot be undone, so it is sent only after its caller read that the branch
+// exists and proved main holds every commit newer than the cut that the branch
+// holds (dropWorkBranches); dropBranch itself proves nothing.
 func (s *designStep) dropBranch(ctx context.Context, name string, rec *Recovery) error {
 	if _, err := s.exec(ctx, "CALL DOLT_BRANCH('-D', "+quoteLiteral(name)+")"); err != nil {
 		return err

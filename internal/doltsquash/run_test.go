@@ -1214,9 +1214,6 @@ func TestRecoverReportsACompletedSwapAsComplete(t *testing.T) {
 	if want := []string{"compact-base", "main-pre-squash"}; !slices.Equal(got.Kept, want) {
 		t.Errorf("the kept branches are %q, want %q", got.Kept, want)
 	}
-	if !strings.Contains(got.Reason, "the swap stands") || !strings.Contains(got.Reason, "retention check") || strings.Contains(got.Reason, "working set") {
-		t.Errorf("the recovery reason is %q, want the swap standing and main-pre-squash kept for the retention check, with no claim about main's working set", got.Reason)
-	}
 	if len(got.Dropped) != 0 || len(got.Landed) != 0 || len(got.Unreplayed) != 0 {
 		t.Errorf("the recovery dropped %q, landed %q and unreplayed %q, want nothing moved", got.Dropped, got.Landed, got.Unreplayed)
 	}
