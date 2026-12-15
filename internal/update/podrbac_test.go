@@ -43,10 +43,11 @@ var podRBACGroup = map[string]string{
 // the gt-update Role binds each to: the four Deployments the roll may move, the bd
 // gateway first among them because the gateway step reads, patches and waits on it
 // before the daemon is touched. A rule on a bound resource must name exactly these,
-// and a rule on any other resource names none. The registry prune CronJob is bound alone.
+// and a rule on any other resource names none. The registry prune and tracker-backup
+// CronJobs are bound together.
 var podRBACBoundNames = map[string][]string{
 	"deployments": {"daemon", "dashboard", "bd-gateway", "trackerd"},
-	"cronjobs":    {"gt-registry-prune"},
+	"cronjobs":    {"gt-registry-prune", "tracker-backup"},
 }
 
 // podRBACLaunchGrants is every grant the gt-update-launch Role needs: the Job verbs
