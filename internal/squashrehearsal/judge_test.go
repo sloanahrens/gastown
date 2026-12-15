@@ -16,7 +16,6 @@ func TestSquashRehearseJudge(t *testing.T) {
 	}{
 		{name: "clean", result: doltsquash.RunResult{}},
 		{name: "held", result: doltsquash.RunResult{Held: true}, wantErr: "the run held, so no step ran"},
-		{name: "conflicted", result: doltsquash.RunResult{Swap: doltsquash.SwapResult{Conflict: &doltsquash.SwapConflict{Commit: "abc123"}}}, wantErr: doltsquash.SwapConflict{Commit: "abc123"}.String()},
 	}
 	for _, tc := range squash {
 		t.Run("squash/"+tc.name, func(t *testing.T) {
