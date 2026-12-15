@@ -659,6 +659,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err != nil {
 		return err
 	}
+	// The plan renders the image values' polecat reference, as the roll does (gt-gjv3rh).
+	valuesDir := renderDirUnder(f.dir, root)
+	f.polecatImage, _, err = recordedPolecatImage(f.polecatImage, valuesDir)
+	if err != nil {
+		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)
+	}
 	// The render's namespace decides which static ServiceAccounts phase W may
 	// write, resolved as the render resolves it.
 	renderNamespace := f.namespace
