@@ -857,7 +857,7 @@ func (c *daemonControl) restartDaemon(townRoot string) (via string, pid int, err
 	if sup == nil {
 		// The rollout is the operator's step; a pid stop cannot work in a pod.
 		if c.inPodSignal() {
-			return "", 0, errors.New("gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt rollout restart deploy/daemon")
+			return "", 0, errors.New("gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=0, then --replicas=1")
 		}
 		if err := c.stopDirect(townRoot); err != nil {
 			return "", 0, fmt.Errorf("stopping the daemon: %w", err)

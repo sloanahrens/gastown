@@ -473,7 +473,7 @@ func TestRunDaemonStop_UnloadedJobSignalsTheDaemon(t *testing.T) {
 // a running daemon refuses with the scale step, a stopped one is not running.
 func TestRunDaemonStop_PodRefusesWithTheScaleStep(t *testing.T) {
 	t.Parallel()
-	const refusal = "gt daemon stop cannot stop the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt scale deploy/daemon --replicas=0 (and --replicas=1 to start it again)"
+	const refusal = "gt daemon stop cannot stop the daemon from inside its pod; run: kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=0 (and --replicas=1 to start it again)"
 	rows := []struct {
 		name    string
 		running bool
@@ -799,7 +799,7 @@ func TestRestartDaemon_HandRestartWithoutASupervisor(t *testing.T) {
 // In its pod the daemon has no daemon.pid: a running one refuses; a stopped one starts.
 func TestRestartDaemon_PodRefusesWithTheRolloutStep(t *testing.T) {
 	t.Parallel()
-	const refusal = "gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context colima-gt-control -n gt rollout restart deploy/daemon"
+	const refusal = "gt daemon restart cannot restart the daemon from inside its pod; run: kubectl --context gt-deployer-ops -n gt scale deploy/daemon --replicas=0, then --replicas=1"
 	rows := []struct {
 		name      string
 		pids      []int
