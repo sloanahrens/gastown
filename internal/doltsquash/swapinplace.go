@@ -2,6 +2,7 @@ package doltsquash
 
 import (
 	"context"
+	"errors"
 	"fmt"
 )
 
@@ -68,7 +69,43 @@ func SwapInPlace(ctx context.Context, ex Exec, verifiedTip string) (SwapResult, 
 			return result, err
 		}
 		result.Tail = len(tail)
+		if err := s.checkWindowChanges(ctx, verifiedTip, oldTip, swappedTip); err != nil {
+			return result, err
+		}
 	}
 	result.Reason = fmt.Sprintf("swapped in place: Tail %d, the commits the old main gained after the verified tip", result.Tail)
 	return result, nil
+}
+
+// checkWindowChanges checks the swap's premise: DOLT_RESET('--soft',
+// 'compact-work') moves only the branch ref, so main's working set stays and
+// writers only add differences; each table the window changed still differs
+// from swappedTip. TestIntegrationSwapWindowCommitPassesTheCheck runs that on a
+// real Dolt server. The one false refusal is a writer that undoes a window
+// change (deletes the row a window commit added), which empties that table's
+// difference. It errs toward safety: a loud error and no loss, with the old
+// branch copied to main-pre-squash-kept, which retention never drops.
+func (s *designStep) checkWindowChanges(ctx context.Context, verifiedTip, oldTip, swappedTip string) error {
+	tables, err := s.column(ctx, fmt.Sprintf(
+		"SELECT COALESCE(NULLIF(to_table_name, ''), from_table_name) FROM dolt_diff_summary(%s, %s)",
+		quoteLiteral(verifiedTip), quoteLiteral(oldTip)))
+	if err != nil {
+		return err
+	}
+	for _, table := range tables {
+		count, err := s.number(ctx, fmt.Sprintf(
+			"SELECT COUNT(*) FROM dolt_diff_summary(%s, 'WORKING', %s)", quoteLiteral(swappedTip), quoteLiteral(table)))
+		if err != nil {
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		refusal := fmt.Errorf("doltsquash: a window change is no longer in the working set: %s; the copy of the old main is main-pre-squash-kept", table)
+		if _, copyErr := s.exec(ctx, "CALL DOLT_BRANCH('main-pre-squash-kept', 'main-pre-squash')"); copyErr != nil {
+			return errors.Join(refusal, copyErr)
+		}
+		return refusal
+	}
+	return nil
 }

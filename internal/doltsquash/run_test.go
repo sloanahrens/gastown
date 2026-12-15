@@ -179,6 +179,8 @@ func (fx runFixture) fake() *FakeExec {
 	f.Respond(sqlMainPreSquashTip, single("dolt_hashof('main-pre-squash')", oldTip))
 	if oldTip != fx.after.Tip {
 		f.Respond(tailStatement(fx.after.Tip, oldTip), tailRows(fx.tail...))
+		f.Respond(windowDiffSQL(fx.after.Tip, oldTip), single("table", "comments"))
+		f.Respond(workingDiffCountSQL(fx.made, "comments"), single("COUNT(*)", "1"))
 	}
 	return f
 }
