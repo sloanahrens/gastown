@@ -660,10 +660,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		return err
 	}
 	// The plan renders the image values' polecat reference, as the roll does (gt-gjv3rh).
-	valuesDir, err := resolveRenderDir(f.dir, func() (string, error) { return root, nil })
-	if err != nil {
-		return err
-	}
+	valuesDir := renderDirUnder(f.dir, root)
 	f.polecatImage, _, err = recordedPolecatImage(f.polecatImage, valuesDir)
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)

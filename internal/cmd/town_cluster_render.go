@@ -662,7 +662,7 @@ func validateCluster(f clusterRenderFlags) error {
 	}
 }
 
-// resolveRenderDir is the one place the empty --dir default is written: dir when
+// resolveRenderDir is the one place the empty --dir default is resolved: dir when
 // it is not blank, else the town's gastown checkout; a blank dir with no town
 // returns findTown's error unchanged. The render and the values both call it.
 func resolveRenderDir(dir string, findTown func() (string, error)) (string, error) {
@@ -673,7 +673,17 @@ func resolveRenderDir(dir string, findTown func() (string, error)) (string, erro
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(root, "gastown"), nil
+	return renderDirUnder("", root), nil
+}
+
+// renderDirUnder is resolveRenderDir for a caller that has already found the
+// town root, so it cannot fail: dir when it is not blank, else root's gastown
+// checkout. The default is written only here.
+func renderDirUnder(dir, root string) string {
+	if strings.TrimSpace(dir) != "" {
+		return dir
+	}
+	return filepath.Join(root, "gastown")
 }
 
 // runClusterRender writes the manifests for f into f.out and prints the
