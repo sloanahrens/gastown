@@ -1,4 +1,4 @@
-> Status: historical (2026-11). Shipped under gt-wfulze. The behaviour is summarised in the Overrun guard entry of [the architecture page](../architecture.md), which cites this page by path; the code is `internal/daemon/overrun_guard*.go`. Not maintained.
+> Status: historical (2026-11). Shipped under gt-wfulze. The behaviour is summarised in the Overrun guard note of [the daemon patrols page](../guides/daemon-patrols.md), which cites this page by path; the code is `internal/daemon/overrun_guard*.go`. Not maintained.
 
 # The overrun stop saves a sandbox seat's work from inside its sandbox
 
