@@ -43,6 +43,7 @@ Numbers that change (how many agents may run at once, which versions are install
 - [Scheduler architecture](design/scheduler.md): config-driven, capacity-controlled polecat dispatch.
 - [Non-sandbox polecat inventory](design/non-sandbox-polecats.md): the code that can still run a polecat on the host, outside the sandboxes.
 - [Daemon patrols](guides/daemon-patrols.md): every daemon patrol, what it does, its settings key and its default.
+- [State and secrets](state-and-secrets.md): the town-state claim, the Secrets the daemon mounts, and the nightly town-state archive.
 
 ## The idea in one page
 
@@ -214,33 +215,11 @@ The render also emits the `bd-gateway-push` Service, which publishes the gateway
 
 ### The town-state claim
 
-The *town-state claim* is a persistent volume that holds the town's files: settings, runtime state, the rigs' bare repositories, locks, the dispatch hold. It is the one town copy. The daemon owns it and runs against it; the dashboard mounts the same state to read it. The Mac holds no town, so it shows only the rigs the pod's town holds. The Mac's `gt`, `bd`, `om` and `hm` are one thin wrapper (`gt-wrap`, in `cmd/gt-wrap`) that runs the command in the daemon pod with `kubectl exec`, under a kubeconfig for the narrow `gt-deployer-ops` account, except a call its config covers as native, which runs on the Mac (below). The Mac keeps `~/.claude` and plain git clones. The pod mounts the claim at the same `~/gt` path the Mac used, so the two are easy to confuse: a town edit is made in the pod, and a file under the Mac's `~/gt` is not one the pod reads. When the pod's town root differs from the Mac's, the wrapper rewrites the pod root to the Mac root in the tool's stdout and stderr, so a printed path still works on the Mac. A bd write whose exec stream breaks before its reply (stderr ends in kubectl's stream error) gets a one-line note that the call may have run. The wrapper never lets a failing caller stream stop that copy of stderr. A call whose tool runs records the wrapper's build revision in the town, at `.runtime/gt-wrap/revision` under the pod town root, when it differs from the one on file. Before editing that rewriter, read `docs/design/gt-in-container.md`, which holds its rules.
-
-A call the wrapper's config covers under its `native` key runs on the Mac with that tool's own binary, not in the pod. Before editing which calls run natively, read [Native calls](design/gt-in-container.md#native-calls), which holds the set and why each call is on it.
-
-The daemon image's `bd` is the `gt-wrap` forwarder, and the real bd sits beside it as `/usr/local/bin/bd.real`: a bd call in the pod goes to the bd gateway when `BD_GATEWAY_URL` is set and to the local bd when it is not. The bd gateway image's `bd` is the real binary with no wrapper in front of it: `deploy/bd/Dockerfile.bd` copies the real bd into the image as `/usr/local/bin/bd.real` and links `/usr/local/bin/bd` to it. The bd shim that routes tracker rigs is deferred with the tracker program and ships in neither image.
-
-Before changing a row or a backup tag in the claim's manifest, read [the claim manifest](design/gt-in-container.md#the-claim-manifest), which lists the paths the claim holds, the rows a backup carries and the bare repositories it keeps.
+The *town-state claim* is a persistent volume claim that holds the town's files: settings, runtime state, the rigs' bare repositories, locks and the dispatch hold. It is the one town copy. The daemon owns it, and the Mac holds no town: its `gt`, `bd`, `om` and `hm` run in the daemon pod, except the calls its config runs natively on the Mac. [State and secrets](state-and-secrets.md#the-town-state-claim) says how.
 
 ### Secrets
 
-The credentials the daemon mounts are Kubernetes Secrets. The kinds are:
-
-- the Forgejo bot tokens for landing and viewing;
-- one promote key for each rig that publishes to GitHub;
-- the om daemon token;
-- the daemon's bd gateway token and the derived hm config;
-- the OpenShell gateway config;
-- the jev key, the ledger reader DSN and the Dolt archive key;
-- the read-only cloud auditor key for the cloud check, mounted only when the operator's config directory holds it;
-- the DeepSeek balance key the `deepseek_balance` patrol reads;
-- the SMTP password for escalation email, mounted only when the operator's config directory holds it.
-
-`deploy/daemon/secrets.yaml` lists the file-mount credentials only. The Secrets the operator creates (SMTP, DeepSeek balance, the cloud check key and the hm config) are not in that list.
-
-The registry tokens are not in the daemon or dashboard pod. The registry bot can write the registry's packages where the viewer cannot, so one compromise of the daemon pod must not be enough to roll images. The hourly CronJob `gt-registry-prune` (`deploy/k8s/registry-prune.yaml`) alone mounts the delete token, from the Secret `gt-registry-delete`.
-
-The Claude seats (`sbx-haiku`), the om reviews, the overseer and the birds run on the Claude Pro Max plan's OAuth sign-in. The DeepSeek seat uses the DeepSeek key, held as a Secret. No raw Anthropic API key exists anywhere in the town.
+The credentials the daemon mounts are Kubernetes Secrets, grouped by kind: the Forgejo bot tokens, the promote keys for GitHub, the om and bd gateway tokens, and the keys for the cloud check, DeepSeek balance and escalation email. The registry tokens are kept out of the daemon pod on purpose. [State and secrets](state-and-secrets.md#secrets) lists them.
 
 ### Forgejo and its runner
 
