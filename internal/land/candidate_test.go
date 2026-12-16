@@ -1399,6 +1399,29 @@ func TestCandidateGateRunStatusDecidesTheRed(t *testing.T) {
 	}
 }
 
+// TestCandidateGateInfraRedEndsTheWaitAtTheFirstRead: a red whose canceled run
+// an infrastructure signature claims is ErrCISilence on the first read, never a
+// status-read blip retried up to the tolerance (gt-3dy73o).
+func TestCandidateGateInfraRedEndsTheWaitAtTheFirstRead(t *testing.T) {
+	t.Parallel()
+	f := newLandFixture(t)
+	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+	client := &fakeForgejo{
+		statuses: []forgejo.CommitStatus{status(forgejo.StateFailure, "ci / gate (push)")},
+		runs:     []forgejo.ActionRun{{ID: 7, CommitSHA: sha, Status: candidateRunCancelled}},
+	}
+	res := fastGate(client).Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+	if res.State != CandidateSilent {
+		t.Fatalf("state = %v, want silent: an infrastructure red is no verdict", res.State)
+	}
+	if !errors.Is(res.Err, ErrCISilence) || strings.Contains(res.Err.Error(), "consecutive") {
+		t.Fatalf("err = %v; want one wrapping ErrCISilence with no retry count", res.Err)
+	}
+	if client.polls != 1 {
+		t.Fatalf("polled %d time(s); want the infrastructure red to end the wait on the first read", client.polls)
+	}
+}
+
 // TestCandidateGateSilenceIsNoVerdict: a context that never reports inside the
 // wait window is ErrCISilence — the infra retry — and never a rework.
 func TestCandidateGateSilenceIsNoVerdict(t *testing.T) {
