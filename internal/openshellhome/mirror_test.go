@@ -1,12 +1,15 @@
 package openshellhome
 
 import (
+	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // writeFile creates path with content, making its parent directories.
@@ -254,9 +257,26 @@ func TestMirrorRepeat(t *testing.T) {
 	if err := Prepare(src, dest); err != nil {
 		t.Fatalf("second run: %v", err)
 	}
+	var wg sync.WaitGroup
 	results := make(chan error, 8)
 	for i := 0; i < 8; i++ {
-		go func() { results <- Prepare(src, dest) }()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			results <- Prepare(src, dest)
+		}()
+	}
+	done := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatalf("concurrent runs did not finish: %v", ctx.Err())
 	}
 	for i := 0; i < 8; i++ {
 		select {
@@ -264,8 +284,8 @@ func TestMirrorRepeat(t *testing.T) {
 			if err != nil {
 				t.Errorf("concurrent run: %v", err)
 			}
-		case <-t.Context().Done():
-			t.Fatalf("concurrent runs did not finish: %v", t.Context().Err())
+		default:
+			t.Fatalf("concurrent run %d sent no result", i)
 		}
 	}
 	if got, err := os.ReadFile(filepath.Join(dest, lastSandbox)); err != nil || string(got) != "new" {
