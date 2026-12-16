@@ -63,9 +63,10 @@ func parseClusterDriftRun(exit int, stdout, stderr []byte, runErr error) (cluste
 	}
 }
 
-// clusterDriftCannotSayError is exit 2's error: the first stderr line, never
-// stdout, which holds object values. It wraps errNoRecordedRender when either
-// stream says no live render has recorded its flags (gt-b7p6jn).
+// clusterDriftCannotSayError is exit 2's error: the stderr cause line past any
+// beads version banner, never stdout, which holds object values. It wraps
+// errNoRecordedRender when either stream says no live render has recorded its
+// flags (gt-b7p6jn).
 func clusterDriftCannotSayError(stdout, stderr []byte) error {
 	msg := fmt.Sprintf("%s exited %d, which cannot say whether the cluster is in step", clusterDriftCommand, clusterDriftExitCannotSay)
 	if reason := clusterDriftFirstLine(stderr); reason != "" {
@@ -78,18 +79,36 @@ func clusterDriftCannotSayError(stdout, stderr []byte) error {
 	return errors.New(msg)
 }
 
-// clusterDriftFirstLine is the first non-blank stderr line, cut to
-// clusterDriftReasonMax runes so a multi-byte character is never split (gt-b7p6jn).
+// clusterDriftFirstLine is the first stderr line past the beads version banner (a
+// WARNING: line and the indented lines after it), or the first non-blank line when
+// the banner is all there is, cut to clusterDriftReasonMax runes (gt-b7p6jn, gt-9xw4b4).
 func clusterDriftFirstLine(stderr []byte) string {
-	for _, line := range strings.Split(string(stderr), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			if utf8.RuneCountInString(line) > clusterDriftReasonMax {
-				line = string([]rune(line)[:clusterDriftReasonMax])
-			}
-			return line
+	var first, reason string
+	inBanner := false
+	for _, raw := range strings.Split(string(stderr), "\n") {
+		line := strings.TrimSpace(raw)
+		if first == "" {
+			first = line
+		}
+		if strings.Contains(line, "WARNING:") {
+			inBanner = true
+			continue
+		}
+		if inBanner && (strings.HasPrefix(raw, " ") || strings.HasPrefix(raw, "\t")) {
+			continue
+		}
+		inBanner = false
+		if reason == "" {
+			reason = line
 		}
 	}
-	return ""
+	if reason == "" {
+		reason = first
+	}
+	if utf8.RuneCountInString(reason) > clusterDriftReasonMax {
+		reason = string([]rune(reason)[:clusterDriftReasonMax])
+	}
+	return reason
 }
 
 // clusterDriftLines is the non-empty lines of stdout, kept exactly as printed:
