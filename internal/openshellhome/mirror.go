@@ -19,12 +19,11 @@ const lastSandbox = "last_sandbox"
 // dest with mode 0700, and files become symlinks to their src path, so a
 // rotated Secret is followed. dest should be empty; an entry already in it is an error.
 func Prepare(src, dest string) error {
-	abs, err := filepath.Abs(src)
-	if err != nil {
-		return fmt.Errorf("openshellhome: resolve %s: %w", src, err)
+	// Links keep src as given, so a relative src would not resolve from dest.
+	if !filepath.IsAbs(src) {
+		return fmt.Errorf("openshellhome: source %s is not an absolute path", src)
 	}
-	// Links are absolute so they resolve from any dest.
-	return prepare(abs, dest)
+	return prepare(src, dest)
 }
 
 // prepare stats each entry, following links, so a Secret's ..data indirection is
@@ -43,6 +42,10 @@ func prepare(src, dest string) error {
 		if strings.HasPrefix(name, "..") {
 			continue
 		}
+		// Skipped before the stat, so a dangling last_sandbox link does not fail the run.
+		if name == lastSandbox {
+			continue
+		}
 		from := filepath.Join(src, name)
 		to := filepath.Join(dest, name)
 		info, err := os.Stat(from)
@@ -53,9 +56,6 @@ func prepare(src, dest string) error {
 			if err := prepare(from, to); err != nil {
 				return err
 			}
-			continue
-		}
-		if name == lastSandbox {
 			continue
 		}
 		if err := os.Symlink(from, to); err != nil {

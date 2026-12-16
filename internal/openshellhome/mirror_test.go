@@ -111,6 +111,43 @@ func TestMirrorLastSandbox(t *testing.T) {
 	}
 }
 
+func TestMirrorRotatedSecret(t *testing.T) {
+	t.Parallel()
+	src := secretVolume(t)
+	dest := t.TempDir()
+	if err := Prepare(src, dest); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+
+	// Kubernetes rotates a Secret by writing a new timestamped folder and repointing ..data.
+	next := "..2026_12_16_11_00_00.1"
+	writeFile(t, filepath.Join(src, next, "active_gateway"), "stage\n")
+	if err := os.Remove(filepath.Join(src, "..data")); err != nil {
+		t.Fatalf("remove ..data: %v", err)
+	}
+	symlink(t, next, filepath.Join(src, "..data"))
+
+	got, err := os.ReadFile(filepath.Join(dest, "active_gateway"))
+	if err != nil || string(got) != "stage\n" {
+		t.Errorf("active_gateway through dest after rotation = %q, %v; want %q", got, err, "stage\n")
+	}
+}
+
+func TestMirrorDanglingLastSandbox(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	symlink(t, "nowhere", filepath.Join(src, lastSandbox))
+	dest := t.TempDir()
+	if err := Prepare(src, dest); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+
+	path := filepath.Join(dest, lastSandbox)
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Lstat %s = %v, want not exist (no link)", path, err)
+	}
+}
+
 func TestMirrorErrors(t *testing.T) {
 	t.Parallel()
 	// setup returns src, dest and the path the error must name.
@@ -118,6 +155,18 @@ func TestMirrorErrors(t *testing.T) {
 		name  string
 		setup func(t *testing.T) (string, string, string)
 	}{
+		{"relative source", func(t *testing.T) (string, string, string) {
+			return "relative/src", t.TempDir(), "relative/src"
+		}},
+		{"dest has no parent", func(t *testing.T) (string, string, string) {
+			dest := filepath.Join(t.TempDir(), "missing", "dest")
+			return t.TempDir(), dest, dest
+		}},
+		{"dest is a dangling link", func(t *testing.T) (string, string, string) {
+			dest := filepath.Join(t.TempDir(), "dest")
+			symlink(t, "nowhere", dest)
+			return t.TempDir(), dest, dest
+		}},
 		{"source folder missing", func(t *testing.T) (string, string, string) {
 			src := filepath.Join(t.TempDir(), "missing")
 			return src, t.TempDir(), src
