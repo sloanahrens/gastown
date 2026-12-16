@@ -285,7 +285,7 @@ The Claude seats (`sbx-haiku`), the om reviews, the overseer and the birds run o
 
 ### Forgejo and its runner
 
-Forgejo is the town's own git forge. It stores the repositories, runs pull requests, runs Actions workflows, and hosts a container registry. Its data is a claim in the control cluster; its database is a Postgres on the host.
+Forgejo is the town's own git forge. It stores the repositories, runs pull requests, runs Actions workflows, and hosts a container registry. Its data is a claim in the control cluster; its database is a Postgres on the host, in a Docker Desktop container (see [The machines](#the-machines)).
 
 A *Forgejo runner* executes workflows. It runs beside a docker-in-docker container so a workflow can build images. The town runs two. The *gate runner* takes the label `ci-base`, an image with Go and the tools the gate needs, and runs one job at a time; the `ci` workflow asks for it. The *aux runner* takes the label `ci-aux`, which names the same job image, and runs two jobs at a time; the `post-land`, `post-land-integration` and `images` workflows ask for it, so they never queue behind a landing gate, and at most two of them run at once. Jobs run as uid 1000. Both runners' jobs mount the cache volumes `ci-gomod`, `ci-gocache` and `ci-npm`, and the gate runner's also `ci-gocacheprog`. The job image creates those directories owned by the job user, so a new volume needs no manual step. The job image `ci-base:latest` is in no registry: it is built on the Mac in two layers (a host base image, then `make ci-base-image` over it, `deploy/ci-base/Dockerfile`) and loaded by hand into each runner's own engine, and an engine that loses it can run no job. The gate runner also takes the labels `docker-cli` and `node`, which name upstream images. Each runner's capacity and sizes are in `deploy/k8s/forgejo-runner/` (`values.control.yaml` and `values.aux.yaml`). Four workflow files matter:
 
@@ -335,7 +335,7 @@ flowchart LR
 - **The JSONL export.** On a timer the daemon can export beads as plain text into a git repository. It is a passive copy for recovery and inspection, not a sync channel.
 - **history-man's Postgres.** `hm` indexes beads, docs, review verdicts and commit messages into a Postgres with vector search, so an agent can ask "what did we decide about this" and get ranked sources.
 - **Forgejo's Postgres.** Holds Forgejo's own data: users, pull requests, Actions runs.
-- **The tracker's Postgres.** `trackerd` keeps its own database in a container on the host. The tracker program is deferred, and Dolt remains the bead store.
+- **The tracker's Postgres.** `trackerd` keeps its own database in a container on the host, in Docker Desktop. The tracker program is deferred, and Dolt remains the bead store.
 
 The bd gateway runs `bd` calls for its callers over HTTP, so the daemon sends its calls there when `BD_GATEWAY_URL` is set. The gateway checks each call's token class and verb, and it writes each call to a call log. Its design, including the cutover from the Mac's container to the cluster Deployment, is in [the bd container design](design/bd-container.md).
 
