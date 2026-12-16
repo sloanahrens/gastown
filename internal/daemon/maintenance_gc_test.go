@@ -1292,6 +1292,34 @@ func TestMaintenanceGCCycleRefusesGCWhenPauseCannotBeWritten(t *testing.T) {
 	}
 }
 
+// A marker another actor holds (doltpause.ErrHeld) is a deferral to the next
+// tick, not a failed gc: nothing is escalated and no gc runs for the database.
+func TestMaintenanceGCDefersWhenTheMarkerIsClaimed(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"hq": {300 * mib, 0}}
+	f.writeErr = &doltpause.Error{
+		Marker: doltpause.Marker{Actor: "operator", Reason: "restore drill", Until: gcTestNow.Add(time.Hour)},
+		Cause:  doltpause.ErrHeld,
+	}
+
+	out := d.maintenanceGCCycle([]string{"hq"}, "/unused", true)
+
+	if out.outcome != gcOutcomeDeferred {
+		t.Fatalf("outcome = %v, want deferred", out.outcome)
+	}
+	if len(f.gcCalls) != 0 {
+		t.Errorf("gc ran against a marker another actor holds: %v", f.gcCalls)
+	}
+	if len(f.escalations) != 0 {
+		t.Errorf("a claimed marker escalated: %v", f.escalations)
+	}
+	if !strings.Contains(out.reason, "Dolt paused by operator") {
+		t.Errorf("deferral reason %q does not name the holder", out.reason)
+	}
+}
+
 // A marker the daemon cannot remove is logged and left to lapse at its until,
 // which the marker sets within the gc bound: the gc itself still counts.
 func TestMaintenanceGCCycleUnremovablePauseLapses(t *testing.T) {
