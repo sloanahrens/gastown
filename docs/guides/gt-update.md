@@ -6,7 +6,7 @@
 maintenance, waits for the daemon to restart, verifies the town, and lifts the
 dispatch hold — one job, in its own process. A run holds the update lock under
 `~/gt/.runtime/update/`, so two runs cannot overlap; a second one exits at once
-and names the run holding it.
+and names the run holding it. The job moves images only; a change to a Deployment's spec, a policy, a Role or a Secret goes through [the cluster deploy guide](cluster-deploy.md).
 
 Before the first hand run on a town, read [Installing gt](../INSTALLING.md): it
 covers installing the binary and the daemon, and the restart command used
