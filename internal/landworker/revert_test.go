@@ -674,6 +674,46 @@ func TestRevertLandedKeepsTheHolderOfAHumanOnlyCulprit(t *testing.T) {
 	}
 }
 
+// A culprit a bird holds keeps that bird through a revert: the bird submitted
+// the branch, so a polecat slung onto the rework would redo work it never wrote
+// (gt-lgg2ag). A polecat seat is not a bird, and with no BirdOwned set no
+// assignee is one.
+func TestRevertLandedKeepsTheHolderOfABirdsCulprit(t *testing.T) {
+	t.Parallel()
+	birdOwned := func(assignee string) bool {
+		return !slices.Contains(strings.Split(assignee, "/"), "polecats")
+	}
+	for _, tc := range []struct {
+		name      string
+		assignee  string
+		birdOwned func(assignee string) bool
+		want      string
+	}{
+		{name: "a bird holds the culprit", assignee: "town/crew/owl", birdOwned: birdOwned, want: "town/crew/owl"},
+		{name: "a polecat seat holds the culprit", assignee: "gastown/polecats/opal", birdOwned: birdOwned, want: ""},
+		{name: "no assignee is a bird", assignee: "town/crew/owl", birdOwned: nil, want: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newRevertHarness(t, greenSHA)
+			if err := h.bd.Update("gt-cul", beads.UpdateOptions{Assignee: &tc.assignee}); err != nil {
+				t.Fatal(err)
+			}
+			h.r.BirdOwned = tc.birdOwned
+			id := seedRevertBead(t, h)
+			h.r.RevertLanded(context.Background(), land.Work{BeadID: id}, land.Result{LandedCommit: "abababab"})
+
+			cul, err := h.bd.Show("gt-cul")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cul.Status != string(beads.StatusOpen) || cul.Assignee != tc.want || !beads.HasLabel(cul, land.LabelRework) {
+				t.Fatalf("culprit %+v; want open, assignee %q, rework", cul, tc.want)
+			}
+		})
+	}
+}
+
 // An overseer-only or operator-only culprit keeps its holder through a revert,
 // as a human-only one does (gt-4rivs). A label typed with other case or stray
 // spaces is still the hold: the revert reads labels as the hold rule does.

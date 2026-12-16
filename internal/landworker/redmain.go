@@ -65,6 +65,11 @@ type RedMain struct {
 	// or an error, skips the revert: an unattributable red main is a human's
 	// call, never a landing spent on a guess.
 	Diff func(ctx context.Context, rec land.LandingRecord) ([]string, error)
+	// BirdOwned reports whether an assignee is a bird, a crew or operator
+	// session rather than a polecat seat. A revert keeps a bird-held culprit
+	// with its holder, as it keeps a human-only one (gt-lgg2ag). Nil means no
+	// assignee is a bird.
+	BirdOwned func(assignee string) bool
 	// Promote fast-forwards the rig's GitHub main on a green verdict
 	// (gt-fn9e6.37). nil leaves the verdict with no promotion path at all: a
 	// rig with no promote_target, or one whose tier sweep owns the promotion
