@@ -250,6 +250,46 @@ func TestMaintenanceBackupDefersToAnotherActorsPause(t *testing.T) {
 	}
 }
 
+// The marker write for hq finds another actor's marker (the error Claim
+// returns, wrapping doltpause.ErrHeld) after gt is copied. The night's partial
+// is removed, the backup defers to the next tick, and nothing escalates
+// (gt-dty8q3).
+func TestMaintenanceBackupDefersWhenTheMarkerIsClaimed(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	f := withGCFakes(t, d)
+	f.sizes = map[string]gcMeasure{"gt": {633 * mib, 0}, "hq": {631 * mib, 0}}
+	write := d.maint.pauseWrite
+	d.maint.pauseWrite = func(root string, m doltpause.Marker) error {
+		if m.Reason == "nightly backup of hq" {
+			held := doltpause.Marker{Actor: "operator", Reason: "manual restore", Until: gcTestNow.Add(time.Hour)}
+			return &doltpause.Error{Marker: held, Cause: doltpause.ErrHeld}
+		}
+		return write(root, m)
+	}
+
+	res := d.maintenanceBackup([]string{"gt", "hq"})
+	if res.outcome != gcOutcomeDeferred || !strings.Contains(res.reason, "operator") {
+		t.Errorf("outcome = %v (%s), want deferred naming the holder", res.outcome, res.reason)
+	}
+	if strings.Join(f.backupCalls, ",") != "gt" {
+		t.Errorf("backup calls = %v, want gt only", f.backupCalls)
+	}
+	entries, err := os.ReadDir(f.backupRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Errorf("deferred night left %d entr(ies) under the backup root, want none", len(entries))
+	}
+	if f.marker != nil {
+		t.Errorf("pause marker left behind: %+v", f.marker)
+	}
+	if len(f.escalations) != 0 {
+		t.Errorf("deferred backup escalated: %v", f.escalations)
+	}
+}
+
 // The backup is a read through the running server, so it holds the read side of
 // doltMaintMu like the daemon's other Dolt tasks and waits for none of them;
 // only a gc, which takes the write side, defers it (gt-3b4iou).
