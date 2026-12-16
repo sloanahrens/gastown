@@ -130,7 +130,7 @@ flowchart TB
 
 ## The control plane
 
-The control plane is what decides, schedules and merges. It runs as ordinary Kubernetes workloads in the control cluster.
+The control plane decides what runs, schedules the work and merges the result. It runs as Kubernetes workloads in the control cluster. A *pod* is a group of containers, a *Deployment* keeps pods running, a *Job* runs a task to its end, a *CronJob* starts a Job on a schedule, and a *Secret* holds a credential. A *namespace* is a named group of these objects, and the diagram groups them by namespace.
 
 ```mermaid
 flowchart TB
@@ -179,17 +179,19 @@ flowchart TB
 
 ### The daemon
 
-The daemon is one long-running program. It does not think about code. It keeps the town moving by running a fixed set of jobs on timers, called ticks or patrols. Some jobs have their own ticker, and many run as steps of the daemon's heartbeat, every 3 minutes. A set of patrols and checks turn what goes wrong into an item in the attention queue. The dog steps are daemon jobs; the dog role is retired.
+The daemon is one long-running program that keeps the town moving by running a fixed set of jobs on timers. A job on its own timer is a *patrol*, and each firing of that timer is a *tick*. Many jobs run as steps of the *heartbeat*, a pass every 3 minutes. [Daemon patrols](guides/daemon-patrols.md) lists every job.
 
-The jobs that shape how the town behaves are the spec dispatcher, which hands shaped beads to free seats; the landing worker, which lands a bead onto main; the overrun guard, which stops a seat that runs too long; scheduled maintenance, which backs up, archives and garbage-collects the Dolt databases and can squash their history; the update job, which rolls a new build into the cluster; and the red hold, which stops dispatch while main or the build is unhealthy. [Daemon patrols](guides/daemon-patrols.md) lists every job with what it does, its settings key, and its default.
+The spec dispatcher turns a spec bead, a work bead that passes the spec lint, into a running *polecat*, an agent that works one bead. It gives the bead to a free *seat*, the sandbox pod the polecat works in. [The spec dispatcher](guides/spec-dispatcher.md#seats-and-budget) covers the details.
 
-The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town. When the render names a bd gateway, the daemon reaches bd through it. The pod update runs as a Job that outlives the pod it replaces. The render detail is in [the daemon container doc](daemon-container.md#the-daemon-deployment).
+The landing worker is the only writer of `main`. It builds a *merge candidate*, a throwaway copy of `main` with a ready bead's branch merged in, and lands it only when the CI gate and the review by *om*, the code reviewer, both pass on that candidate. [The path today](design/forgejo-primary-landing.md#the-path-today) lists the steps.
+
+The other patrols include the overrun guard, which stops a seat that runs too long; maintenance of the Dolt databases (SQL databases with Git-style history); the update job, which rolls a new build into the cluster; and the red hold, which stops automatic dispatch while main or the build is unhealthy. Some patrols raise an item in the attention queue, where a person looks.
+
+The *town-state claim* is a persistent volume claim, storage that outlives any one pod. It holds the one copy of the town's files, and the daemon owns it. The Mac holds no town: its `gt`, `bd`, `om` and `hm` run in the daemon pod, except the calls its config runs natively. [State and secrets](state-and-secrets.md#the-town-state-claim) describes the claim.
+
+The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town. The *render* is the set of Kubernetes manifests generated from the daemon's values. When the render names a bd gateway, a Deployment that serves bd calls over HTTP, the daemon reaches bd through it. [The daemon Deployment](daemon-container.md#the-daemon-deployment) has the render details.
 
 The render also emits the `bd-gateway-push` Service, which publishes the gateway pod before it is ready. A push URL is refused unless the Service's admission policy is in the same render, through `Values.IncludeStatic`, or the values file attests it is applied, through `Values.BdGatewayServicePolicyApplied`.
-
-### The town-state claim
-
-The *town-state claim* is a persistent volume claim that holds the town's files: settings, runtime state, the rigs' bare repositories, locks and the dispatch hold. It is the one town copy. The daemon owns it, and the Mac holds no town: its `gt`, `bd`, `om` and `hm` run in the daemon pod, except the calls its config runs natively on the Mac. [State and secrets](state-and-secrets.md#the-town-state-claim) says how.
 
 ### Secrets
 
