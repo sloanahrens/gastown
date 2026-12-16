@@ -26,9 +26,10 @@ const changeBudgetPrefix = "change:"
 var changeBudgetRe = regexp.MustCompile(`(?i)^change:\s+at\s+most\s+([1-9][0-9]*)\s+added\s+lines(?:\s+in\s+([1-9][0-9]*)\s+files)?\.?$`)
 
 // declaredLineLimitRe matches every wording in which a bead declares its
-// added-line limit to the done gate (gt-obyuam, gt-uq5b9u). It is copied
-// verbatim from internal/done/linelimit.go, whose copy gt-yzhigm deletes
-// (gt-hc43nx).
+// added-line limit to the done gate (gt-obyuam, gt-uq5b9u). It is the one
+// grammar for that limit: specdispatch.DeclaredLineLimits reads it, and the
+// done gate reads the same text through done.DeclaredLineLimits, which
+// gt-yzhigm made a call into this copy.
 var declaredLineLimitRe = regexp.MustCompile(`(?i)\b(?:(?:about|under|at most|roughly|up to)\s+(\d+)\s+added lines?|(\d+)-added-line|(?:budget|limit|cap|stop)(?:\s+(?:is|of|at))?\s*(?::\s*|\s+)(\d+)\s+added lines?)\b`)
 
 // budgetEmphasis removes the characters that mark emphasized text, so
