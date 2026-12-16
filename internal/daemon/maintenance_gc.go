@@ -932,6 +932,11 @@ func (d *Daemon) maintenanceGCCycle(databases []string, dataDir string, localDat
 			d.logger.Printf("scheduled_maintenance: gc of %s interrupted by daemon shutdown: %v — not a gc failure", c.name, err)
 			return maintenanceGCResult{outcome: gcOutcomeInterrupted, reason: err.Error()}
 		}
+		// Another actor holds the pause marker: the gc never started, so this is
+		// a deferral to the next tick, not a failed gc.
+		if errors.Is(err, doltpause.ErrHeld) {
+			return defer_(i, err.Error())
+		}
 		if err != nil {
 			d.maintenance().escalate(d, "scheduled_maintenance", fmt.Sprintf(
 				"scheduled_maintenance: CALL dolt_gc('--full') on %s (size before %s): %v\n"+
