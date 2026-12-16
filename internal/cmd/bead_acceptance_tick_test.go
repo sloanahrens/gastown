@@ -327,19 +327,77 @@ func TestAcceptanceTickRefusesAMissingBox(t *testing.T) {
 	}
 }
 
-// TestAcceptanceTickRefusalNamesAnEmptyField: a bead whose field is empty has
-// no box to tick. The refusal says so and names the write that sets the field,
-// and the store is not written.
+// TestAcceptanceTickRefusalNamesAnEmptyField: a bead whose field is empty and
+// whose description has no acceptance section has no box to tick. The refusal
+// says so and names the write that sets the field, and the store is not written.
 func TestAcceptanceTickRefusalNamesAnEmptyField(t *testing.T) {
 	t.Parallel()
 	fake := beadsfake.New()
-	id := seedAcceptance(t, fake, "")
+	id := mustCreateBead(t, fake, beads.CreateOptions{Title: "work", Description: "Free text, no acceptance heading."}).ID
 	v := &beadVerbs{client: untouchableStore{Client: fake, t: t}, actor: "me", out: &bytes.Buffer{}}
 	err := v.tick(id, "anything")
 	for _, want := range []string{"acceptance field is empty", "gt bead update " + id + " --acceptance="} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("tick of an empty field: error %v, want it to contain %q", err, want)
 		}
+	}
+}
+
+// TestAcceptanceTickTicksAnEmptyFieldFromTheDescriptionSection: an empty field
+// takes the description's Acceptance block with the named box ticked, through a
+// write guarded by the empty field. The description is not edited.
+func TestAcceptanceTickTicksAnEmptyFieldFromTheDescriptionSection(t *testing.T) {
+	t.Parallel()
+	fake := beadsfake.New()
+	description := "Context.\n\n## Acceptance\n- [ ] first\n- [ ] second\n"
+	id := mustCreateBead(t, fake, beads.CreateOptions{Title: "work", Description: description}).ID
+	store := &guardedStore{Client: fake, t: t}
+	var out bytes.Buffer
+	v := &beadVerbs{client: store, actor: "me", out: &out}
+
+	if err := v.tick(id, "first"); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(store.guards) != 1 || store.guards[0] != shaHex("") {
+		t.Errorf("guards = %q, want one guard of the empty field %s", store.guards, shaHex(""))
+	}
+	want := "- [x] first\n- [ ] second"
+	if got := mustShowBead(t, fake, id).AcceptanceCriteria; got != want {
+		t.Errorf("criteria = %q, want the section's block %q", got, want)
+	}
+	if got := mustShowBead(t, fake, id).Description; got != description {
+		t.Errorf("description = %q, want unchanged", got)
+	}
+	if !strings.Contains(out.String(), `Ticked "first"`) {
+		t.Errorf("output %q does not confirm the tick", out.String())
+	}
+}
+
+// TestAcceptanceTickRetriesAGuardMissOnAnEmptyField: an owner sets the empty
+// field between the tick's read and its write. bd refuses the guard of the empty
+// field, so the tick re-reads, ticks the box in the field now present, and keeps
+// the owner's boxes instead of writing the description's block over them.
+func TestAcceptanceTickRetriesAGuardMissOnAnEmptyField(t *testing.T) {
+	t.Parallel()
+	fake := beadsfake.New()
+	id := mustCreateBead(t, fake, beads.CreateOptions{Title: "work", Description: "## Acceptance\n- [ ] first\n- [ ] second"}).ID
+	owner := "- [ ] owner's box\n- [ ] first\n- [ ] second"
+	store := &guardedStore{Client: fake, t: t, amend: func(write int) {
+		if write == 1 {
+			setAcceptance(t, fake, id, owner)
+		}
+	}}
+	v := &beadVerbs{client: store, actor: "me", out: &bytes.Buffer{}}
+
+	if err := v.tick(id, "second"); err != nil {
+		t.Fatalf("tick: %v", err)
+	}
+	if len(store.guards) != 2 || store.guards[0] != shaHex("") || store.guards[1] != shaHex(owner) {
+		t.Errorf("guards = %q, want the empty field then the owner's block", store.guards)
+	}
+	want := "- [ ] owner's box\n- [ ] first\n- [x] second"
+	if got := mustShowBead(t, fake, id).AcceptanceCriteria; got != want {
+		t.Errorf("criteria = %q, want %q", got, want)
 	}
 }
 

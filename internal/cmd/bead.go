@@ -919,20 +919,28 @@ func (v *beadVerbs) tick(id, box string) error {
 		if err != nil {
 			return err
 		}
-		// A bead whose criteria sit only in its description has no field to
-		// tick. Say so, and name the one write that gives the field its block,
-		// rather than refuse as if a box had gone missing.
-		if strings.TrimSpace(is.AcceptanceCriteria) == "" {
+		// An empty field takes its block from the description's Acceptance
+		// section (beads.AcceptanceText), and the write sets the field to that
+		// block with the box ticked; the description is never edited. The guard
+		// still hashes the field as read, so a writer that set it since makes
+		// bd refuse and the loop re-reads. With no section either, there is no
+		// box to tick: refuse, and name the one write that gives the field its
+		// block, rather than refuse as if a box had gone missing.
+		block := is.AcceptanceCriteria
+		if strings.TrimSpace(block) == "" {
+			block = beads.AcceptanceText(is)
+		}
+		if strings.TrimSpace(block) == "" {
 			return fmt.Errorf("not ticking %s: its acceptance field is empty, so no box is in it; "+
 				"the criteria may sit in the description's Acceptance section, which tick does not edit. "+
 				"Set the field once with gt bead update %s --acceptance=\"<the block, those lines ticked>\", then tick", id, id)
 		}
-		next, err := beads.TickAcceptanceBox(is.AcceptanceCriteria, box)
+		next, err := beads.TickAcceptanceBox(block, box)
 		if err != nil {
 			return fmt.Errorf("not ticking %s: %q: %w; its criteria now read:\n%s",
-				id, box, err, is.AcceptanceCriteria)
+				id, box, err, block)
 		}
-		if next == is.AcceptanceCriteria {
+		if next == block {
 			_, err = fmt.Fprintf(v.out, "✓ %s already has %q ticked\n", id, box)
 			return err
 		}
