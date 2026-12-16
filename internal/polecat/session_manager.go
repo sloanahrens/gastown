@@ -513,6 +513,15 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 		return currentBranch, nil
 	}
 	canonicalBranch := strings.TrimPrefix(startPoint, "origin/")
+	if currentBranch == "HEAD" && opts.Issue != "" {
+		// A detached worktree names no branch, so the sandbox backend would
+		// refuse "HEAD". Resume the one branch the bead kept on origin instead.
+		branch, err := resumeKeptBranch(g, polecat, opts.Issue)
+		if err != nil {
+			return currentBranch, m.baseBranchRepairError(townRoot, polecat, currentBranch, "resume the kept branch for "+opts.Issue, err)
+		}
+		return branch, nil
+	}
 	if !shouldCreateFreshSessionBranch(currentBranch, opts.Issue, canonicalBranch) {
 		return currentBranch, nil
 	}
@@ -544,6 +553,37 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	pinBranchUpstream(g, newBranch, startPoint)
 
 	return newBranch, nil
+}
+
+// resumeKeptBranch checks out the one origin branch the bead kept under the
+// seat's name. Zero or several are refused rather than guessed at: a fresh
+// branch would strand the kept work, and no name says which one is the seat's.
+// A local branch of that name is never moved, since it may hold commits origin
+// lacks; the checkout fails on it instead.
+func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
+	// The issue is spliced into the ls-remote glob, so only a bead id, which
+	// holds no glob characters, may reach it.
+	if !beads.IsBeadIDToken(issue) {
+		return "", fmt.Errorf("issue %q is not a bead id", issue)
+	}
+	if err := g.Fetch("origin"); err != nil {
+		return "", fmt.Errorf("refresh origin: %w", err)
+	}
+	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/"+FormatGeneratedBranchName(polecat, issue, ""))
+	if err != nil {
+		return "", fmt.Errorf("list kept branches: %w", err)
+	}
+	if len(refs) != 1 {
+		return "", fmt.Errorf("found %d kept branches for %s, want 1", len(refs), issue)
+	}
+	branch := strings.TrimPrefix(refs[0].Name, "refs/heads/")
+	if err := g.FetchBranch("origin", branch); err != nil {
+		return "", fmt.Errorf("fetch %s: %w", branch, err)
+	}
+	if err := g.CheckoutNewBranch(branch, "origin/"+branch); err != nil {
+		return "", fmt.Errorf("check out %s: %w", branch, err)
+	}
+	return branch, nil
 }
 
 // baseBranchRepairError reports a repair that was needed, was attempted, and
