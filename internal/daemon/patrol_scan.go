@@ -189,6 +189,7 @@ func (d *Daemon) runPatrolScanOn(env *patrolScanHost) {
 		// again (gt-0e4kqg).
 		d.readSlungSeats(env, rigName)
 		report := scanner.Tick(rigName)
+		d.holdPatrolRestartRuns(rigName, report)
 		d.endPatrolRestartScan(rigName)
 		for _, line := range report.Lines() {
 			d.logger.Printf("patrol_scan: %s", line)
@@ -1054,11 +1055,36 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 		rig, name, last.scans, cause))
 }
 
+// holdPatrolRestartRuns keeps the run of each seat the scan found waiting for
+// its dead samples. Such a seat is still down, so a scan that did not restart
+// it has not ended its run (gt-p6ykpu). It marks the seat tried, as an attempt
+// does. It creates no run and changes no count: a seat with no run is skipped,
+// and a finding that is not a seat, or is not waiting, is skipped too.
+func (d *Daemon) holdPatrolRestartRuns(rig string, report patrolscan.Report) {
+	d.patrolRestartFailsMu.Lock()
+	defer d.patrolRestartFailsMu.Unlock()
+	for _, f := range report.Findings {
+		if f.Kind != "seat" || f.Outcome != patrolscan.OutcomeWaiting {
+			continue
+		}
+		key := patrolRestartKey(rig, f.Subject)
+		if _, ok := d.patrolRestartFails[key]; !ok {
+			continue
+		}
+		if d.patrolRestartTried == nil {
+			d.patrolRestartTried = map[string]bool{}
+		}
+		d.patrolRestartTried[key] = true
+	}
+}
+
 // endPatrolRestartScan closes one rig's patrol scan for the restart runs. A
 // run counts consecutive scans, so a seat of the rig whose restart the scan
 // did not try breaks its run: the seat recovered, or was not a restart this
-// scan. An open alert stays open until a restart succeeds (gt-6hhp8). The
-// tried set then starts over for the next scan.
+// scan. A seat the scan found waiting for its dead samples is still down, so
+// its run survives through holdPatrolRestartRuns (gt-p6ykpu). An open alert
+// stays open until a restart succeeds (gt-6hhp8). The tried set then starts
+// over for the next scan.
 func (d *Daemon) endPatrolRestartScan(rig string) {
 	prefix := patrolRestartKey(rig, "")
 	d.patrolRestartFailsMu.Lock()

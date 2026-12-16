@@ -10,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/supervisor"
 )
@@ -454,6 +455,81 @@ func TestPatrolScanRestartQuietScanBreaksTheRun(t *testing.T) {
 		_ = h.Restart("gastown", "goose", "patrol scan: dead")
 		if got := patrolRestartEscalations(rec, key); len(got) != 1 {
 			t.Errorf("escalations = %d, want 1: a scan of another rig broke the run", len(got))
+		}
+	})
+}
+
+// A seat the scan finds waiting for its dead samples is still down, so a scan
+// that did not restart it keeps its run: the failure two scans later is the
+// second consecutive failed scan and escalates (gt-p6ykpu). Any other finding
+// keeps no run, and a waiting seat with no run starts none.
+func TestPatrolScanRestartWaitingScanKeepsTheRun(t *testing.T) {
+	t.Parallel()
+	failure := errors.New("restarting gastown/goose: exit status 1: push refused")
+	const key = "patrol-restart:gastown/goose"
+	waiting := func(kind, subject string) patrolscan.Report {
+		return patrolscan.Report{Rig: "gastown", Findings: []patrolscan.Finding{{
+			Kind: kind, Subject: subject, Outcome: patrolscan.OutcomeWaiting,
+		}}}
+	}
+
+	t.Run("a waiting scan for the seat keeps its run", func(t *testing.T) {
+		t.Parallel()
+		d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return failure })
+		h := &patrolScanHost{d: d}
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		d.endPatrolRestartScan("gastown")
+		d.holdPatrolRestartRuns("gastown", waiting("seat", "goose"))
+		d.endPatrolRestartScan("gastown")
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		got := patrolRestartEscalations(rec, key)
+		if len(got) != 1 {
+			t.Fatalf("escalations = %d, want 1: a waiting scan broke the run", len(got))
+		}
+		if reason := got[0].Escalation.Reason; !strings.Contains(reason, "on 2 consecutive scans") {
+			t.Errorf("escalation reason = %q, want it to name two consecutive scans", reason)
+		}
+	})
+
+	t.Run("a waiting finding for another seat keeps no run", func(t *testing.T) {
+		t.Parallel()
+		d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return failure })
+		h := &patrolScanHost{d: d}
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		d.endPatrolRestartScan("gastown")
+		d.holdPatrolRestartRuns("gastown", waiting("seat", "heron"))
+		d.endPatrolRestartScan("gastown")
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		if got := patrolRestartEscalations(rec, key); len(got) != 0 {
+			t.Fatalf("a waiting finding for heron escalated goose: %+v", got)
+		}
+	})
+
+	t.Run("a waiting finding that is not a seat keeps no run", func(t *testing.T) {
+		t.Parallel()
+		d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return failure })
+		h := &patrolScanHost{d: d}
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		d.endPatrolRestartScan("gastown")
+		d.holdPatrolRestartRuns("gastown", waiting("molecule", "goose"))
+		d.endPatrolRestartScan("gastown")
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		if got := patrolRestartEscalations(rec, key); len(got) != 0 {
+			t.Fatalf("a molecule finding named goose escalated it: %+v", got)
+		}
+	})
+
+	t.Run("a waiting seat with no run starts none", func(t *testing.T) {
+		t.Parallel()
+		d, _ := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return failure })
+		h := &patrolScanHost{d: d}
+		d.holdPatrolRestartRuns("gastown", waiting("seat", "goose"))
+		if _, ok := d.patrolRestartFails[key]; ok {
+			t.Fatalf("a waiting finding started a run for goose")
+		}
+		_ = h.Restart("gastown", "goose", "patrol scan: dead")
+		if got := d.patrolRestartFails[key].scans; got != 1 {
+			t.Errorf("the first failure after a waiting scan is a run of %d scans, want 1", got)
 		}
 	})
 }
