@@ -1,6 +1,7 @@
 package doltpause
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"strings"
@@ -147,6 +148,48 @@ func TestRemove(t *testing.T) {
 	}
 	if had, err := Remove(town); had || err != nil {
 		t.Fatalf("second Remove = %v, %v; want false, nil", had, err)
+	}
+}
+
+func TestRemoveOwned(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		marker   Marker // written when Actor is set
+		raw      string // overwrites the marker when set
+		wantHad  bool
+		wantErr  bool
+		wantFile bool // the marker stays on disk, unchanged
+	}{
+		{name: "owned marker is removed", marker: Marker{Actor: "gc", Reason: "backup", Until: t0.Add(time.Hour)}, wantHad: true},
+		{name: "other actor's marker is kept", marker: Marker{Actor: "mayor", Reason: "pause", Until: t0.Add(time.Hour)}, wantFile: true},
+		{name: "missing marker"},
+		{name: "unparseable marker is kept", marker: Marker{Actor: "gc", Reason: "backup", Until: t0.Add(time.Hour)}, raw: "not json", wantErr: true, wantFile: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if c.marker.Actor != "" {
+				if err := Write(town, c.marker); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.raw != "" {
+				if err := os.WriteFile(Path(town), []byte(c.raw), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := os.ReadFile(Path(town))
+			had, err := RemoveOwned(town, "gc")
+			if had != c.wantHad || (err != nil) != c.wantErr || c.wantErr && !strings.Contains(err.Error(), Path(town)) {
+				t.Fatalf("RemoveOwned = %v, %v; want %v, wantErr %v naming %s", had, err, c.wantHad, c.wantErr, Path(town))
+			}
+			after, err := os.ReadFile(Path(town))
+			if kept := err == nil; kept != c.wantFile || kept && !bytes.Equal(before, after) {
+				t.Errorf("marker kept = %v, want %v; bytes %q became %q", kept, c.wantFile, before, after)
+			}
+		})
 	}
 }
 

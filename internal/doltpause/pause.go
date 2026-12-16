@@ -155,6 +155,22 @@ func Remove(townRoot string) (bool, error) {
 	return err == nil, err
 }
 
+// RemoveOwned deletes townRoot's pause marker only when its Actor is actor,
+// and reports whether it did. A missing or other-actor marker is kept and
+// returns false, nil; an unparseable one is kept and returns the Read error.
+// The read and the remove are two steps, so a marker replaced between them
+// is still removed.
+func RemoveOwned(townRoot, actor string) (bool, error) {
+	m, err := Read(townRoot)
+	if err != nil {
+		return false, err
+	}
+	if m == nil || m.Actor != actor {
+		return false, nil
+	}
+	return Remove(townRoot)
+}
+
 // Error is a Dolt call refused or failed because Dolt is paused. It wraps
 // the underlying failure, if any, so callers that classify errors still see
 // it.
