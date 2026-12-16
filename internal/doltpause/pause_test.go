@@ -81,6 +81,64 @@ func TestWrite_RequiresFields(t *testing.T) {
 	}
 }
 
+func TestClaim_HeldByOtherActorKeepsFile(t *testing.T) {
+	t.Parallel()
+	town := writeMarker(t, t0.Add(time.Hour))
+	before, err := os.ReadFile(Path(town))
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := Read(town)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = Claim(town, Marker{Actor: "backup", Reason: "nightly", Until: t0.Add(time.Hour)}, t0)
+	if !errors.Is(err, ErrHeld) || err.Error() != held.Message() {
+		t.Errorf("Claim = %v, want ErrHeld reading %q", err, held.Message())
+	}
+	after, err := os.ReadFile(Path(town))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Errorf("marker changed:\n%s\nwant:\n%s", after, before)
+	}
+}
+
+func TestClaim_ReplacesUnheld(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		held *Marker
+	}{
+		{"missing", nil},
+		{"lapsed other actor", &Marker{Actor: "deacon", Reason: "weekly gc", Until: t0.Add(-time.Minute)}},
+		{"live same actor", &Marker{Actor: "backup", Reason: "old run", Until: t0.Add(time.Hour)}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if c.held != nil {
+				if err := Write(town, *c.held); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := Marker{Actor: "backup", Reason: "nightly", Until: t0.Add(time.Hour)}
+			if err := Claim(town, want, t0); err != nil {
+				t.Fatalf("Claim = %v, want nil", err)
+			}
+			got, err := Read(town)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Actor != want.Actor || !got.Until.Equal(want.Until) {
+				t.Errorf("marker = %+v, want actor %q until %s", got, want.Actor, want.Until)
+			}
+		})
+	}
+}
+
 func TestRemove(t *testing.T) {
 	t.Parallel()
 	town := writeMarker(t, t0.Add(time.Hour))

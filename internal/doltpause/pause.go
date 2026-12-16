@@ -134,6 +134,18 @@ func Write(townRoot string, m Marker) error {
 	return nil
 }
 
+// ErrHeld is wrapped by the error Claim returns while another actor's pause is live.
+var ErrHeld = errors.New("doltpause: held by another actor")
+
+// Claim writes m unless another actor holds a live pause, which it leaves in
+// place: the error wraps ErrHeld and reads as that marker's Message.
+func Claim(townRoot string, m Marker, now time.Time) error {
+	if held := Current(townRoot, now); held != nil && held.Actor != m.Actor {
+		return &Error{Marker: *held, Cause: ErrHeld}
+	}
+	return Write(townRoot, m)
+}
+
 // Remove deletes townRoot's pause marker and reports whether there was one.
 func Remove(townRoot string) (bool, error) {
 	err := os.Remove(Path(townRoot))
