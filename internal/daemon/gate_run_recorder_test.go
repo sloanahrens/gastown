@@ -60,8 +60,8 @@ func assertUnmeasured(t *testing.T, runs []land.GateRun) {
 	if len(runs) != 1 {
 		t.Fatalf("the recorder appended %d row(s), want 1", len(runs))
 	}
-	if p, th, us := runs[0].RunnerPeriods, runs[0].RunnerThrottled, runs[0].RunnerThrottledUsec; p != -1 || th != -1 || us != -1 {
-		t.Errorf("counters = (%d, %d, %d), want all -1 for an unmeasured reading", p, th, us)
+	if p, th, us, uu := runs[0].RunnerPeriods, runs[0].RunnerThrottled, runs[0].RunnerThrottledUsec, runs[0].RunnerUsageUsec; p != -1 || th != -1 || us != -1 || uu != -1 {
+		t.Errorf("counters = (%d, %d, %d, %d), want all -1 for an unmeasured reading", p, th, us, uu)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestGateRunRecorderAppends(t *testing.T) {
 	root := gateRunRecorderRoot(t)
 	var log recorderLog
 	var reports []error
-	rec := NewGateRunRecorder(runnerExec("pod/"+runnerPod+"\n", "nr_periods 40\nnr_throttled 7\nthrottled_usec 3100\n"),
+	rec := NewGateRunRecorder(runnerExec("pod/"+runnerPod+"\n", "usage_usec 9100000\nnr_periods 40\nnr_throttled 7\nthrottled_usec 3100\n"),
 		root, log.logf, func(err error) { reports = append(reports, err) })
 	rec(land.GateRun{Rig: "gastown", Bead: "gt-a", SHA: "c0ffee", RunID: "bob/42", Passed: true})
 	if len(reports) != 1 || reports[0] != nil {
@@ -83,8 +83,8 @@ func TestGateRunRecorderAppends(t *testing.T) {
 		t.Fatalf("the recorder appended %d row(s), want 1", len(runs))
 	}
 	got := runs[0]
-	if p, th, us := got.RunnerPeriods, got.RunnerThrottled, got.RunnerThrottledUsec; p != 40 || th != 7 || us != 3100 {
-		t.Errorf("counters = (%d, %d, %d), want (40, 7, 3100)", p, th, us)
+	if p, th, us, uu := got.RunnerPeriods, got.RunnerThrottled, got.RunnerThrottledUsec, got.RunnerUsageUsec; p != 40 || th != 7 || us != 3100 || uu != 9100000 {
+		t.Errorf("counters = (%d, %d, %d, %d), want (40, 7, 3100, 9100000)", p, th, us, uu)
 	}
 	if got.Bead != "gt-a" || got.SHA != "c0ffee" || got.RunID != "bob/42" || !got.Passed {
 		t.Errorf("the row lost the run's fields: %+v", got)

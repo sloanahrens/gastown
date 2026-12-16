@@ -40,7 +40,7 @@ func (g *gateRunLogFailure) last() string {
 	return g.msg
 }
 
-// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all three when the read fails or passes its deadline. report, when set, is told the outcome of each append.
+// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append.
 func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), report func(error)) func(land.GateRun) {
 	return newGateRunRecorder(exec, townRoot, logf, gateRunThrottleTimeout, report)
 }
@@ -51,7 +51,7 @@ func newGateRunRecorder(exec func(context.Context, ...string) (string, error), t
 		logf = log.Printf
 	}
 	return func(run land.GateRun) {
-		run.RunnerPeriods, run.RunnerThrottled, run.RunnerThrottledUsec = runnerCounters(exec, logf, throttleTimeout)
+		run.RunnerPeriods, run.RunnerThrottled, run.RunnerThrottledUsec, run.RunnerUsageUsec = runnerCounters(exec, logf, throttleTimeout)
 		err := land.AppendGateRun(townRoot, run)
 		if err != nil {
 			logf("gate run recorder: appending the run for %s: %v", run.Bead, err)
@@ -66,7 +66,7 @@ func newGateRunRecorder(exec func(context.Context, ...string) (string, error), t
 // for each counter when the read fails or outlives the bound: -1 marks a reading
 // not taken and never reads as a real zero. The read runs beside the bound, so a
 // reader that ignores the context is abandoned, not waited on.
-func runnerCounters(exec func(context.Context, ...string) (string, error), logf func(string, ...any), throttleTimeout time.Duration) (periods, throttled, throttledUsec int64) {
+func runnerCounters(exec func(context.Context, ...string) (string, error), logf func(string, ...any), throttleTimeout time.Duration) (periods, throttled, throttledUsec, usageUsec int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), throttleTimeout)
 	defer cancel()
 	type reading struct {
@@ -82,11 +82,11 @@ func runnerCounters(exec func(context.Context, ...string) (string, error), logf 
 	case r := <-read:
 		if r.err != nil {
 			logf("gate run recorder: reading the runner throttle: %v", r.err)
-			return -1, -1, -1
+			return -1, -1, -1, -1
 		}
-		return r.t.Periods, r.t.Throttled, r.t.ThrottledUsec
+		return r.t.Periods, r.t.Throttled, r.t.ThrottledUsec, r.t.UsageUsec
 	case <-ctx.Done():
 		logf("gate run recorder: the runner throttle read abandoned at its %s bound: %v", throttleTimeout, ctx.Err())
-		return -1, -1, -1
+		return -1, -1, -1, -1
 	}
 }

@@ -14,10 +14,15 @@ type RunnerThrottle struct {
 	Periods       int64
 	Throttled     int64
 	ThrottledUsec int64
+	// UsageUsec is the container's cumulative CPU time used, -1 when cpu.stat has no usage_usec line.
+	UsageUsec int64
 }
 
 // runnerThrottleKeys are the counters a reading needs, in missing-key order.
 var runnerThrottleKeys = []string{"nr_periods", "nr_throttled", "throttled_usec"}
+
+// runnerUsageKey is the cumulative CPU time counter. A cpu.stat without it still parses, with -1.
+const runnerUsageKey = "usage_usec"
 
 // runnerThrottleArgs reads the named runner pod's dind cpu.stat through kubectl.
 // The pod is named outright: execing into deploy/forgejo-runner gets the
@@ -26,13 +31,14 @@ func runnerThrottleArgs(pod string) []string {
 	return []string{"-n", "forgejo", "exec", pod, "-c", "dind", "--", "cat", "/sys/fs/cgroup/cpu.stat"}
 }
 
-// ParseCPUStat reads cgroup v2 cpu.stat's three throttle counters. A missing
-// counter or a line that is not one count errors naming the key, never zero.
+// ParseCPUStat reads cgroup v2 cpu.stat's three throttle counters and its optional
+// usage_usec. A missing counter or a line that is not one count errors naming the key,
+// never zero; a missing usage_usec reads as -1.
 func ParseCPUStat(text string) (RunnerThrottle, error) {
-	counts := make(map[string]int64, len(runnerThrottleKeys))
+	counts := make(map[string]int64, len(runnerThrottleKeys)+1)
 	for _, line := range strings.Split(text, "\n") {
 		key, value, ok := strings.Cut(strings.TrimSpace(line), " ")
-		if !ok || !slices.Contains(runnerThrottleKeys, key) {
+		if !ok || !(key == runnerUsageKey || slices.Contains(runnerThrottleKeys, key)) {
 			continue
 		}
 		if _, dup := counts[key]; dup {
@@ -49,7 +55,11 @@ func ParseCPUStat(text string) (RunnerThrottle, error) {
 			return RunnerThrottle{}, fmt.Errorf("cpu.stat carries no %s", key)
 		}
 	}
-	return RunnerThrottle{Periods: counts["nr_periods"], Throttled: counts["nr_throttled"], ThrottledUsec: counts["throttled_usec"]}, nil
+	usage, ok := counts[runnerUsageKey]
+	if !ok {
+		usage = -1
+	}
+	return RunnerThrottle{Periods: counts["nr_periods"], Throttled: counts["nr_throttled"], ThrottledUsec: counts["throttled_usec"], UsageUsec: usage}, nil
 }
 
 // ReadRunnerThrottle reads the runner pod's cpu.stat through exec, the caller's
