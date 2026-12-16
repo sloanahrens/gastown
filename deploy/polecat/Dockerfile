@@ -13,6 +13,7 @@
 # Every download is pinned to a version and checked against a digest recorded
 # here, and every external image stage is pinned by digest. Update a digest only
 # together with the version it belongs to.
+# The hosts the build reaches: registry-1.docker.io (ubuntu), forgejo:3000 (docker-cli), snapshot.ubuntu.com, apt.postgresql.org and www.postgresql.org, deb.nodesource.com, registry.npmjs.org, ftp.gnu.org, go.dev, github.com, proxy.golang.org and sum.golang.org.
 
 # The Docker client, for the tier-sweep runner's container-backed packages:
 # internal/testutil decides Docker is available with `docker info`, and the
@@ -25,6 +26,10 @@
 # no daemon (gt-9lmam). TestPolecatImageInstallsDockerCLIPinned keeps this digest
 # equal to SweepDindImage's.
 ARG DOCKER_CLI_DIGEST=sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc
+# The index digest of ubuntu:24.04, read from registry-1.docker.io on 2026-12-16
+# (the image was created 2026-12-14T21:29Z). The final stage's FROM names it, so
+# the base cannot move under the dated apt snapshot UBUNTU_SNAPSHOT reads.
+ARG UBUNTU_BASE_DIGEST=sha256:71ce974fca8456629225ce15108a7d8907a5a24da3afc1d45936d043dbf0d8eb
 FROM forgejo:3000/bot-registry/docker-mirror@${DOCKER_CLI_DIGEST} AS docker-cli
 
 # GNU Make 4.4.1 built from source: Ubuntu's Make 4.3 fails inside OpenShell
@@ -44,7 +49,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
     && cd "make-${MAKE_VERSION}" && ./configure --prefix=/usr/local >/dev/null && make -j4 >/dev/null \
     && cp make /usr/local/bin/make
 
-FROM ubuntu:24.04
+FROM ubuntu:24.04@${UBUNTU_BASE_DIGEST}
+
+# UBUNTU_SNAPSHOT is the one knob for the apt archive this stage reads: the dated
+# snapshot of noble, so a pinned version stays installable after Ubuntu supersedes
+# it. It must not be earlier than the image UBUNTU_BASE_DIGEST names, or apt tries
+# to downgrade libc6 and fails. LIBICU_VERSION and LSOF_VERSION below are the
+# versions this snapshot serves (read 2026-12-16 from
+# https://snapshot.ubuntu.com/ubuntu/20261215T000000Z/dists/noble-updates/main/binary-arm64/Packages.gz:
+# libicu-dev 74.2-1ubuntu3.3; lsof 4.95.0-1build3 in noble main).
+ARG UBUNTU_SNAPSHOT=20261215T000000Z
 
 ARG GO_VERSION=1.27.1
 # GO_FLOOR is the highest `go` line of the rigs' go.mod files. make polecat-image
@@ -81,6 +95,13 @@ ARG LIBICU_VERSION=74.2-1ubuntu3.3
 ARG LSOF_VERSION=4.95.0-1build3
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+# The stock sources install ca-certificates first, since the base image has no CA
+# bundle and the snapshot is https only. Then the stock file is replaced by one
+# deb822 stanza that reads the dated snapshot, so the pins below come from it.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && printf "Types: deb\nURIs: https://snapshot.ubuntu.com/ubuntu/${UBUNTU_SNAPSHOT}\nSuites: noble noble-updates noble-security\nComponents: main universe\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n" > /etc/apt/sources.list.d/ubuntu.sources \
+    && rm -rf /var/lib/apt/lists/*
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential ca-certificates curl git gnupg jq openssh-client \
