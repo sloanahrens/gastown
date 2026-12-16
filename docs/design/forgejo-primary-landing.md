@@ -105,32 +105,34 @@ One worker per rig, serial within the rig and parallel across rigs. No refinery
 and no `gt mq` exist any more ([ADR 0004](../adr/0004-daemon-lands-work.md));
 the landing worker is the only writer of `main`.
 
-| Stage | Where | Code |
-|-------|-------|------|
-| Polecat pushes its branch and labels the bead | polecat worktree | `internal/done/done.go`, `markReadyToLand` |
-| Pick the bead | daemon, per-rig loop | `internal/landworker/worker.go` (`Pass`, `landReady`) lists `LabelReadyToLand` |
-| Pre-merge checks | daemon, bare repo | `internal/land/land.go` (`Land`), `internal/land/attribution.go`, `internal/land/riskpaths.go` |
-| Merge into a throwaway worktree | `WorkRoot/wt` | `internal/land/land.go` (`addWorktree`, `mergeWork`) |
-| Gate the merged tree | lander subprocess | `internal/land/gate.go` (`LandGate`, `CommandGate.Run`) |
-| om review | lander subprocess | `internal/land/review.go` (`OMReviewer`) |
-| Push to the target | `origin <target>` | `internal/land/land.go` (`PushForceWithLease`, `VerifyPushedCommit`) |
-| Record, reap, post-land | daemon | `internal/land/land.go` (`record`), `internal/landworker/branches.go`, `internal/landworker/postland.go` |
+A *bead* is a tracked unit of work. *om* is the code reviewer that returns a verdict on a diff. The landing worker is part of the daemon. These are the steps a submitted bead takes, from the polecat's `gt done` to the post-land verdict.
 
-Three facts drive everything below.
+### Landing
 
-- **The gate is a function, not a service.** `LandGate` (`internal/land/gate.go`)
-  merges the branch into a throwaway worktree and runs `merge_queue.gate`, else
-  `make gate` split into `make gate-lint` and `make gate-test`, else `make test`
-  — as a local subprocess on the operator's Mac, with the town's container
-  slots. Nothing consults a CI result today.
-- **Main is written by a force push, not a PR.** `Land` pushes
-  `HEAD:refs/heads/<target>` with `--force-with-lease` against the base it
-  merged onto. There is no landed branch and no protected-branch rule; the
-  lease is the only concurrency control.
-- **The candidate has no name.** The merged commit exists only as the throwaway
-  worktree HEAD; `landworker/branches.go` reaps the *polecat* branch after a
-  successful landing. A Forgejo gate needs the candidate to have a name CI can
-  see, which is why the design introduces `land/<bead>`.
+The landing worker takes the first ready bead of its rig in queue order and builds a *merge candidate*: it merges the branch into a throwaway worktree of `main`. The queue puts a P0 first, then the earliest submission, then the lower priority number, then the bead id. om reviews the candidate first (see Review below); an approved candidate is pushed as `land/<bead>`, and that is what the gate runs on, so the gate sees exactly what would become `main`, not the polecat's pre-rebase view. The landing is a `--no-ff` merge commit, one per bead on `main`'s first-parent line; it is a squash only when the range still holds auto-save commits. Reviews made ahead and stored are applied before the next bead is chosen, and the ready list is read again after each landing. Before it lands a bead, it waits for that bead's own ahead review of the head it is about to land, and reuses that verdict instead of starting a second om run. Its range checks also refuse a branch that adds an executable file, so a built binary never reaches a review, and a commit message that carries tool attribution. A landing that fails on infrastructure, not on the work, escalates at the first failure and parks the bead until the daemon restarts or someone labels it `gt:landing-retry`.
+The candidate push runs with every repository hook off, a push's pre-push included; the header of `.githooks/pre-push` says why the fence does not apply to the worker's own pushes (`land.Lander.openLanding`).
+
+### Review
+
+This happens before the candidate is pushed, so before the gate below: om reads the merge candidate and returns a verdict, and a rejected candidate never reaches the gate. After the gate passes, the landing bot posts that verdict to the candidate commit as the status `om / review`. The merge goes through only for an approval. An approval that carries a major or critical finding, or more than five minor ones, is still refused. A change to a path on the risk list carries a risk-path label. It is never a hold: the landing proceeds, and the item stays in the attention queue until a human has reviewed it. A landing from a `crew/` branch that carries the `gt:overseer-reviewed` label and an `OVERSEER REVIEWED <head>` note for the exact head skips om and records `om skipped (overseer-reviewed)`; `gt land takeover` writes both and refuses any other branch. Before om runs, a head that edits `.om.json` or the context file it names, or changes `.forgejo/` from a branch outside `crew/`, waits for a human.
+
+### The gate
+
+It runs on the pushed candidate, after the review above. The `ci` workflow runs on `land/**` on a clean runner and runs `make gate`: lint and its branch checks, the build, the unit tier with the check for untested new error returns, the integration vet and the red-on-base check. The integration tests and the shell tests are not in it. The gate's status is the required `ci / gate (push)`, one of the two statuses branch protection requires. The other is `om / review`. A red gate is a rejection. Nothing lands on a red candidate.
+
+### Merge
+
+The landing worker opens a pull request from `land/<bead>` to `main` and merges it pinned to the candidate commit, so a push that arrives meanwhile cannot slip in. The merge needs both required statuses green on that commit, `ci / gate (push)` and `om / review`. The worker reads `main`'s tip back. It also keeps the landed head at `refs/landed/<bead>`, in the rig's repository and on origin; the push to origin runs with every git hook off, a tracked `pre-push` included. Before changing any push a landing makes, read the header of `.githooks/pre-push`, which says why the worker's pushes run hook-free. It deletes the bead's stored ahead review, which nothing else removes. It records the landing three ways: a block on the bead, a line in the rig's append-only landings file, and the bead's close. A failed delete is logged and changes nothing else. A record the write cannot finish is finished by a later pass. If the target moved while the gate ran, the worker rebuilds the candidate and retries. A merge refused with a 405 is for a human. The fields the record carries are in [the landing record](#the-landing-record).
+
+### Rejection
+
+The landing worker writes a rejection on the bead with the findings. For a polecat's landing the daemon ends the rejected seat's held sandbox and releases its claim. A crew or overseer submission keeps its bead and hears of it from a `rejected:<bead>` attention item. The bead goes back for rework. A bead rejected twice raises a *rejected twice* item in the attention queue. The overseer decides what the seat does next. A landing refused `land.MaxReworkAttempts` times for one kind of reason is escalated instead of reworked again. The overseer takes the bead over. The minor findings of an approved landing become follow-up beads labeled `om-followup`, unless the skip policy drops them. The queue for a note the bead write could not take, the follow-up bundling and the skip policy are in [the rejection record](#a-rejection).
+
+### Post-land
+
+After the merge, two workflows run on `main`, `post-land` (the shell tier) and `post-land-integration`, and each posts a status. A green verdict also promotes GitHub `main` for a rig the tier sweep does not cover. The landing worker reads it as the rig's verdict on its own `main`. A red verdict raises a *red main* item in the attention queue, and a red run whose sole landing since the last green commit can have moved what failed is reverted through the landing worker. That revert's commit and its push of `revert/<bead>-<sha>` run with every git hook off, a push's pre-push included, since the pod refuses the tracked pre-push's `bd` call and the hook can never pass there (`land.RevertGit`). A landing whose bookkeeping is deferred stores its revert call to run at the next pass, on the worker's own goroutine.
+
+The sections below keep the design as it was written; the note at the top of this page says which parts the landing path has since replaced.
 
 ## The landing record
 
