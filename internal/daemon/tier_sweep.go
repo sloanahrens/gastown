@@ -1178,7 +1178,7 @@ func (d *Daemon) tierSweepMainReader() func(context.Context, string) (string, er
 // empty the prefix is not configured, and the title test decides.
 func tierSweepRedBeadsOpen(bd tierSweepBeadStore, rig, idPrefix string) (bool, error) {
 	titlePrefix := tierSweepRigBeadPrefix(rig)
-	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
+	for _, status := range tierSweepRedStatuses {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
 		if err != nil {
 			return false, err
@@ -4803,7 +4803,7 @@ type tierSweepUnitBead struct {
 // tier was filed for to its bead, by unit label first, else by its title (gt-8aqws8).
 // A bead a polecat has claimed is in progress
 // or hooked, not open, and still stands for the same failure
-// (tierSweepRedBeadsOpen counts the same three statuses). When one unit has
+// (tierSweepRedBeadsOpen counts the same five statuses). When one unit has
 // beads under several statuses the open one wins. A status list that fails
 // fails the whole lookup: with one status unread the sweep cannot tell which
 // units already have a bead.
@@ -4811,7 +4811,7 @@ func tierSweepOpenBeads(bd tierSweepBeadStore, rig, tier string) (map[string]tie
 	prefix := tierSweepBeadPrefix(rig, tier)
 	unitPrefix := tierSweepUnitLabelPrefix + tier + ":"
 	out := map[string]tierSweepUnitBead{}
-	for _, status := range []string{"open", string(beads.StatusInProgress), beads.StatusHooked} {
+	for _, status := range tierSweepRedStatuses {
 		issues, err := bd.List(beads.ListOptions{Status: status, Label: tierSweepRedLabel, Priority: -1, Limit: 0})
 		if err != nil {
 			return nil, err

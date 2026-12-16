@@ -85,6 +85,9 @@ const (
 	tierSweepAcceptanceNamesBytes = 8192
 )
 
+// tierSweepRedStatuses lists every status a red sweep bead can hold, as the reap pass does.
+var tierSweepRedStatuses = []string{"open", string(beads.StatusInProgress), beads.StatusHooked, string(beads.StatusBlocked), string(beads.StatusDeferred)}
+
 // tierSweepUnitRE is what a failing unit from a summary line must look like
 // before it is written into a check command: a package path or a repo-relative
 // script path, never a flag. The first character excludes "-" so a string like
