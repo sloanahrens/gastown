@@ -1863,6 +1863,68 @@ func TestEscalationSeatStateReadWritesNoSample(t *testing.T) {
 	}
 }
 
+// The seat read compares with the seat's recorded progress, as assessSeat does.
+// A dead sample the record holds must reach the verdict, or a dead seat counts
+// its dead samples from nothing.
+func TestEscalationSeatStateReadPassesRecordedBaseline(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", session.RolePolecat, "capable"))
+	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
+		r.Progress = &intent.Progress{DeadSamples: 2}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *intent.Progress
+	d.assessWhereItLivesFn = func(_ string, _ liveness.Probe, in liveness.Input) liveness.Result {
+		got = in.Prev
+		return liveness.Result{Verdict: liveness.Alive, Reason: "baseline sample"}
+	}
+	if _, err := d.escalationSeatState("gastown", "capable"); err == nil {
+		t.Fatal("escalationSeatState: nil error for an Alive verdict")
+	}
+	if got == nil || !reflect.DeepEqual(got, rec.Progress) {
+		t.Errorf("baseline = %+v, want the record's progress %+v", got, rec.Progress)
+	}
+}
+
+// A seat with no session and a recorded dead sample reads as not live through
+// the real assessment: no injected function and no sandbox record, so the host
+// verdict counts the sample. The read writes nothing.
+func TestEscalationSeatStateRealAssessmentReadsDeadSeat(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", session.RolePolecat, "capable"))
+	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
+		r.Progress = &intent.Progress{DeadSamples: 1}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.escalationSeatState("gastown", "capable")
+	if err != nil || got != (escalationSeat{}) {
+		t.Errorf("dead seat: %+v, %v; want not live and no error", got, err)
+	}
+	after, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(after, before) {
+		t.Errorf("the read changed the intent record: before %+v, after %+v", before, after)
+	}
+}
+
 // A failed read of the session, of the state file, or a failed write of it is
 // returned, never taken for a seat that is not live or an empty state.
 func TestEscalationCloseFailedReadsAndWritesAreReturned(t *testing.T) {
