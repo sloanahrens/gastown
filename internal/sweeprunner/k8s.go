@@ -436,8 +436,8 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// updated by git, which reads a repository a landing writes safely, where
 			// a tar of its files breaks (sweep 9ef45e87). Fetch, never retried:
 			// --prune drops refs the live repository deleted; --update-shallow because
-			// the repository is shallow. A full fetch into an EMPTY repository is what
-			// the daemon's 6 GiB cgroup killed (gt-2sylta), so the first copy is a clone.
+			// the repository is shallow. The first copy is a clone, since a full fetch into an EMPTY
+			// repository is what the daemon's 6 GiB cgroup killed (gt-2sylta); the fetch runs gc in the foreground, since a detached gc repacked the mirror under the copy (sweep fa899dd2).
 			{Argv: []string{"git", "clone", "--mirror", "--quiet", spec.RepoDir, spec.Snapshot}, SkipWhen: MirrorCloneSkipText},
 			// The detector: a clone killed part-way leaves a directory with no refs, the
 			// clone then reports 'already exists' and is skipped, and the fetch below would
@@ -445,7 +445,7 @@ func (Kubernetes) Render(spec Spec) (Plan, error) {
 			// good mirror resolves; here it exits 1 without reading any object, and the
 			// launch fails loud before the fetch.
 			{Argv: []string{"git", "--git-dir", spec.Snapshot, "rev-parse", "--verify", "--quiet", "HEAD"}},
-			{Argv: []string{"git", "--git-dir", spec.Snapshot, "fetch", "--quiet", "--force", "--prune", "--no-tags", "--update-shallow", spec.RepoDir, "+refs/*:refs/*"}},
+			{Argv: []string{"git", "-c", "gc.autoDetach=false", "-c", "maintenance.autoDetach=false", "--git-dir", spec.Snapshot, "fetch", "--quiet", "--force", "--prune", "--no-tags", "--update-shallow", spec.RepoDir, "+refs/*:refs/*"}},
 			// The repo claim is created before the sync pod mounts it, and stays
 			// for the next run: only its contents change per run.
 			{Argv: kubectlArgv(spec, "apply", "-f", "-"), Stdin: repoClaim.JSON()},
