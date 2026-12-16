@@ -27,11 +27,22 @@ func runnerExec(listing, stat string) func(context.Context, ...string) (string, 
 	}
 }
 
+// TestRunnerThrottleParses: a cpu.stat with usage_usec parses it into UsageUsec, and
+// one without it parses with UsageUsec -1 and the three throttle counters unchanged.
 func TestRunnerThrottleParses(t *testing.T) {
 	t.Parallel()
-	want := RunnerThrottle{Periods: 480, Throttled: 12, ThrottledUsec: 3400000}
-	if got, err := ParseCPUStat(throttledCPUStat); err != nil || got != want {
-		t.Fatalf("ParseCPUStat = %+v, %v, want %+v", got, err, want)
+	cases := []struct {
+		name string
+		text string
+		want RunnerThrottle
+	}{
+		{"with usage_usec", throttledCPUStat, RunnerThrottle{Periods: 480, Throttled: 12, ThrottledUsec: 3400000, UsageUsec: 125000000}},
+		{"without usage_usec", "nr_periods 480\nnr_throttled 12\nthrottled_usec 3400000\n", RunnerThrottle{Periods: 480, Throttled: 12, ThrottledUsec: 3400000, UsageUsec: -1}},
+	}
+	for _, c := range cases {
+		if got, err := ParseCPUStat(c.text); err != nil || got != c.want {
+			t.Errorf("%s: ParseCPUStat = %+v, %v, want %+v", c.name, got, err, c.want)
+		}
 	}
 }
 
@@ -53,7 +64,7 @@ func TestRunnerThrottleReadsThroughThePodByLabel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadRunnerThrottle: %v", err)
 	}
-	if want := (RunnerThrottle{Periods: 480, Throttled: 12, ThrottledUsec: 3400000}); got != want {
+	if want := (RunnerThrottle{Periods: 480, Throttled: 12, ThrottledUsec: 3400000, UsageUsec: 125000000}); got != want {
 		t.Errorf("ReadRunnerThrottle = %+v, want the pod's counters %+v", got, want)
 	}
 	want := []string{
@@ -117,6 +128,8 @@ func TestRunnerThrottleErrors(t *testing.T) {
 		{"a negative counter", "nr_periods -5\n", false, nil, "nr_periods is not a count"},
 		{"a counter named twice", "nr_periods 1\nnr_periods 2\n", false, nil, "names nr_periods twice"},
 		{"a counter with two values", "nr_periods 1 2\n", false, nil, "nr_periods is not a count"},
+		{"a repeated usage_usec", "usage_usec 1\nusage_usec 2\n", false, nil, "names usage_usec twice"},
+		{"a usage_usec that is not a count", "usage_usec lots\n", false, nil, "usage_usec is not a count"},
 	}
 	for _, c := range cases {
 		var err error
