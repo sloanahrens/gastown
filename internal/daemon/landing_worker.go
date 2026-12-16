@@ -881,6 +881,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		Diff: func(_ context.Context, rec land.LandingRecord) ([]string, error) {
 			return git.NewGit(repo).DiffNameOnly(rec.Base, rec.LandedCommit)
 		},
+		// A revert keeps a bird's culprit with the bird, as a rejection does
+		// (gt-lgg2ag).
+		BirdOwned: birdOwnedAssignee,
 	}
 	// A rig whose forgejo block names a promote_target advances GitHub main
 	// from its green verdicts (gt-fn9e6.37), instead of a push mirror that

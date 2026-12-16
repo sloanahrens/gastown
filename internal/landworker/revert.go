@@ -777,11 +777,13 @@ func (r *RedMain) RevertLanded(_ context.Context, work land.Work, res land.Resul
 	}
 	// A human-only culprit keeps its holder, as a rejection does: only a
 	// person can produce its branch (gt-me800). An overseer-only or
-	// operator-only culprit is kept the same way (gt-4rivs). An unreadable
-	// culprit keeps its assignee too, since the holder is not known to be wrong.
+	// operator-only culprit is kept the same way (gt-4rivs). A culprit a bird
+	// holds keeps that bird, which submitted the branch (gt-lgg2ag). An
+	// unreadable culprit keeps its assignee too, since the holder is not known
+	// to be wrong.
 	if cul, err := r.Beads.Show(culprit); err != nil {
 		r.logf("reading %s for its holder: %v", culprit, err)
-	} else if cul != nil && !dispatch.HumanHeld(cul.Labels) {
+	} else if cul != nil && !dispatch.HumanHeld(cul.Labels) && (r.BirdOwned == nil || !r.BirdOwned(cul.Assignee)) {
 		unassigned := ""
 		update.Assignee = &unassigned
 	}
