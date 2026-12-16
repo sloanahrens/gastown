@@ -11,6 +11,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
@@ -186,6 +187,55 @@ func TestASlingKilledAtItsBoundHandsBackAHalfHookedBead(t *testing.T) {
 	}
 	if got := fake.argvs("bead", "note", "gt-z"); len(got) != 1 {
 		t.Errorf("notes = %v, want the kill recorded on the handed-back bead", got)
+	}
+}
+
+// sandboxSeatKilledAtItsBound runs a sling killed at its bound after hooking
+// gt-z to a sandboxed polecat with no tmux session, read as res (gt-cblvm6).
+func sandboxSeatKilledAtItsBound(t *testing.T, res liveness.Result) *fakeCLI {
+	t.Helper()
+	fake, d, _ := boundKilledSling(t)
+	d.tmux = newFakeTmux(clockwork.NewRealClock())
+	d.assessWhereItLivesFn = func(string, liveness.Probe, liveness.Input) liveness.Result { return res }
+	bd := newWorkBD(t)
+	bd.db.Seed(beads.Issue{ID: "gt-z", Status: string(beads.IssueStatusHooked), Assignee: "gastown/polecats/p",
+		UpdatedAt: time.Now().UTC().Format(time.RFC3339)})
+	d.openWorkBeads = bd.open
+
+	d.runSpecDispatch()
+	waitSlings(t, d)
+	return fake
+}
+
+// A sandboxed seat still writing its transcript has no tmux session but is not
+// Dead, so the bead stays hooked and the hook is noted (gt-cblvm6).
+func TestASlingKilledAtItsBoundLeavesASandboxSeatWithNoTmuxSession(t *testing.T) {
+	t.Parallel()
+	fake := sandboxSeatKilledAtItsBound(t, liveness.Result{Verdict: liveness.Unknown,
+		Reason: "no tmux session but the transcript was written 4s ago"})
+
+	if got := fake.argvs("unsling"); len(got) != 0 {
+		t.Errorf("unsling calls = %v, want the bead left to a seat still working", got)
+	}
+	if got := fake.argvs("bead", "update"); len(got) != 0 {
+		t.Errorf("bead updates = %v, want no failure label on a bead its seat may own", got)
+	}
+	notes := fake.argvs("bead", "note", "gt-z")
+	if len(notes) != 1 {
+		t.Fatalf("notes = %v, want one naming the hook the daemon could not confirm", notes)
+	}
+	if note := notes[0][len(notes[0])-1]; !strings.Contains(note, "could not read whether gastown/polecats/p has a session") {
+		t.Errorf("note = %q, want it to name the unconfirmed hook", note)
+	}
+}
+
+// A sandboxed seat the assessment reads Dead has ended: its bead is handed back.
+func TestASlingKilledAtItsBoundHandsBackAnEndedSandboxSeat(t *testing.T) {
+	t.Parallel()
+	fake := sandboxSeatKilledAtItsBound(t, liveness.Result{Verdict: liveness.Dead, Reason: "no session"})
+
+	if got := fake.argvs("unsling"); len(got) != 1 || !slices.Equal(got[0], []string{"unsling", "gt-z", "gastown/polecats/p"}) {
+		t.Errorf("unsling calls = %v, want gt-z handed back from its ended seat once", got)
 	}
 }
 
