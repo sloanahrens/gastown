@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,52 @@ func TestSandboxLivenessCountsTheDeadSampleFromTheRecord(t *testing.T) {
 	}
 	if res.Sample == nil || res.Sample.DeadSamples != 3 {
 		t.Fatalf("sample = %+v, want 3 dead samples", res.Sample)
+	}
+}
+
+// A seat with no tmux session reads dead from its recorded sample unless its
+// transcript was written within sandboxWritingWindow, which reads unknown and
+// names the transcript. A seat with no recorded sample counts its first dead
+// sample as one. The probe answers that the session is absent, not that tmux
+// cannot be asked: an unanswered probe reads unknown before the transcript is
+// consulted.
+func TestSandboxLivenessNoSessionWindow(t *testing.T) {
+	t.Parallel()
+	const session = "gt-gastown-sandbox-window"
+	const path = sandboxProjectsDir + "/-sandbox-gt-gastown/9f2.jsonl"
+	t0 := time.Unix(1760000000, 0)
+	prev := &intent.Progress{SampledAt: t0.Add(-time.Minute), DeadSamples: 2}
+	tests := []struct {
+		name    string
+		mtime   time.Time
+		prev    *intent.Progress
+		want    liveness.Verdict
+		reason  string
+		samples int
+	}{
+		{"an old transcript with a recorded dead sample reads dead", t0.Add(-sandboxWritingWindow - time.Second), prev, liveness.Dead, "", 3},
+		{"a transcript inside the window reads unknown naming it", t0.Add(-30 * time.Second), prev, liveness.Unknown, "the transcript was written", 0},
+		{"an old transcript with no recorded sample reads dead at one", t0.Add(-sandboxWritingWindow - time.Second), nil, liveness.Dead, "", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			b, fake := sandboxPhaseBackend(t, session, phaseErrorReply(session))
+			fake.Reply["exec"] = fmt.Sprintf("%d 40960 %s\n", tt.mtime.Unix(), path)
+			b.probe = func(string) liveness.Probe {
+				return &sandboxProbe{Server: tmuxfake.New(clockwork.NewFakeClockAt(t0)), agentAlive: true}
+			}
+			res := b.ProgressSample(session, liveness.Input{Now: t0, Prev: tt.prev})
+			if res.Verdict != tt.want {
+				t.Fatalf("verdict = %v (%s), want %v", res.Verdict, res.Reason, tt.want)
+			}
+			if tt.reason != "" && !strings.Contains(res.Reason, tt.reason) {
+				t.Errorf("reason %q does not name %q", res.Reason, tt.reason)
+			}
+			if tt.samples != 0 && (res.Sample == nil || res.Sample.DeadSamples != tt.samples) {
+				t.Fatalf("sample = %+v, want %d dead samples", res.Sample, tt.samples)
+			}
+		})
 	}
 }
 
