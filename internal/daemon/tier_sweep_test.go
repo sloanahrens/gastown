@@ -4933,3 +4933,61 @@ func TestTierSweepMirrorRefusesAMarkerItCannotRead(t *testing.T) {
 		}
 	})
 }
+
+// filterByStatusBeads answers List with only the beads whose Status is the one
+// asked for, so a status the test leaves out reads as none.
+type filterByStatusBeads struct {
+	tierSweepFakeBeads
+}
+
+func (b *filterByStatusBeads) List(opts beads.ListOptions) ([]*beads.Issue, error) {
+	var out []*beads.Issue
+	for _, is := range b.open {
+		if is.Status == opts.Status {
+			out = append(out, is)
+		}
+	}
+	return out, nil
+}
+
+// A red bead set to blocked or deferred still holds the early re-run, as the
+// reap pass counts it.
+func TestTierSweepRedBeadsOpenCountsBlockedAndDeferred(t *testing.T) {
+	t.Parallel()
+	for _, status := range []string{string(beads.StatusBlocked), string(beads.StatusDeferred)} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			bd := &filterByStatusBeads{tierSweepFakeBeads: tierSweepFakeBeads{open: []*beads.Issue{
+				{ID: "gt-red", Title: tierSweepBeadPrefix("gastown", "integration") + "./internal/x", Status: status},
+			}}}
+			held, err := tierSweepRedBeadsOpen(bd, "gastown", "gt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !held {
+				t.Errorf("tierSweepRedBeadsOpen = false, want true for a red bead set to %s", status)
+			}
+		})
+	}
+}
+
+// A failing unit whose bead is deferred is commented on and gets no second bead.
+func TestTierSweepRecordBeadsCommentsOnADeferredBead(t *testing.T) {
+	t.Parallel()
+	d, _, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
+	bd := &filterByStatusBeads{tierSweepFakeBeads: tierSweepFakeBeads{open: []*beads.Issue{
+		{ID: "gt-deferred", Title: tierSweepBeadPrefix("gastown", "integration") + "./internal/x", Status: string(beads.StatusDeferred)},
+	}}}
+	d.tierSweepSeams.beads = func(string) tierSweepBeadStore { return bd }
+
+	red := map[string]tierSweepTierResult{
+		"integration": {Verdict: tierSweepRed, Failed: 1, FailedNames: []string{"./internal/x"}},
+	}
+	d.tierSweepRecordBeads("gastown", "abc123", red)
+	if len(bd.created) != 0 {
+		t.Errorf("created = %+v, want a comment on the deferred bead instead", bd.created)
+	}
+	if len(bd.comments) != 1 || !strings.HasPrefix(bd.comments[0], "gt-deferred: still red") {
+		t.Errorf("comments = %v, want one \"still red\" comment on gt-deferred", bd.comments)
+	}
+}
