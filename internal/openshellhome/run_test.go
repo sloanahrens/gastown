@@ -69,7 +69,7 @@ func TestOpenShellRunMirrors(t *testing.T) {
 				t.Errorf("exec(%q, %q) called %d times, want %q once", f.argv0, f.argv, f.execCalls, tt.argv)
 			}
 			if !reflect.DeepEqual(f.envv, wantEnv) {
-				t.Errorf("env = %q, want %q", f.envv, wantEnv)
+				t.Errorf("exec env has %d entries, want %d: XDG_CONFIG_HOME is the mirror and every other entry is unchanged", len(f.envv), len(wantEnv))
 			}
 		})
 	}
@@ -84,7 +84,7 @@ func TestOpenShellRunErrors(t *testing.T) {
 		wantExec   int
 		wantErr    string
 	}{
-		{"prepare fails", errors.New("prepare boom"), nil, 1, "prepare boom"},
+		{"prepare fails", errors.New("prepare boom"), errors.New("exec boom"), 1, "prepare boom"},
 		{"exec fails", nil, errors.New("exec boom"), 1, "exec boom"},
 		{"exec returns without replacing", nil, nil, 1, "without replacing"},
 	}
@@ -125,7 +125,7 @@ func TestOpenShellRunPassThrough(t *testing.T) {
 				t.Errorf("prepare called %d times, want 0", f.prepares)
 			}
 			if f.execCalls != 1 || !reflect.DeepEqual(f.envv, environ) {
-				t.Errorf("exec called %d times with env %q, want once with %q", f.execCalls, f.envv, environ)
+				t.Errorf("exec called %d times with %d env entries, want once with the %d entries unchanged", f.execCalls, len(f.envv), len(environ))
 			}
 			if want := "openshellhome: exec " + realCLI + ": stub\n"; f.stderr.String() != want {
 				t.Errorf("stderr = %q, want %q", f.stderr.String(), want)
@@ -156,7 +156,41 @@ func TestOpenShellRunFallback(t *testing.T) {
 				t.Errorf("stderr = %q, want the prepare error on one line, then the exec error", f.stderr.String())
 			}
 			if f.execCalls != 1 || !reflect.DeepEqual(f.envv, environ) {
-				t.Errorf("exec called %d times with env %q, want once with %q", f.execCalls, f.envv, environ)
+				t.Errorf("exec called %d times with %d env entries, want once with the %d entries unchanged", f.execCalls, len(f.envv), len(environ))
+			}
+		})
+	}
+}
+
+func TestOpenShellRunRealStat(t *testing.T) {
+	t.Parallel()
+	environ := []string{"PATH=/usr/bin", "XDG_CONFIG_HOME=/home/u/.config"}
+	tests := []struct {
+		name         string
+		mkSource     bool // make the source folder on disk
+		wantPrepares int
+	}{
+		{"missing source folder passes through", false, 0},
+		{"present source folder is prepared", true, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			xdg := t.TempDir()
+			if tt.mkSource {
+				if err := os.Mkdir(filepath.Join(xdg, "openshell"), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f := &fakeRun{xdg: xdg, environ: environ, execErr: errors.New("stub")}
+			r := f.runner()
+			r.stat = os.Stat // the production stat, not the fake that answers "exists"
+			r.run(nil)
+			if f.prepares != tt.wantPrepares {
+				t.Errorf("prepare called %d times, want %d", f.prepares, tt.wantPrepares)
+			}
+			if f.execCalls != 1 {
+				t.Errorf("exec called %d times, want 1", f.execCalls)
 			}
 		})
 	}
