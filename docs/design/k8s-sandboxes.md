@@ -51,6 +51,10 @@ The town cluster has a control plane and two workers, `core` and `sandbox`; the 
 - **NetworkPolicy lag.** kindnet enforces ingress and egress policy a few seconds after it is applied; OpenShell creates policies before it starts the workload, so this does not affect it.
 - **VM inotify limit.** `up.sh` sets `fs.inotify.max_user_instances` in the sandbox VM to 1024 (`inotify_min` in `deploy/k8s/kind/up.sh`). Every run reads the limit and raises it when it is lower, and a read or write that fails stops the run. A rebuilt VM starts at the kernel's 128, which containerd's OOM watches exhaust. A seat's OOM kill then has no exit code.
 
+## What the render keeps and drops
+
+The OpenShell gateway lives in the `gt-sbx` cluster and creates one pod per running polecat. The gateway and the agent-sandbox controller run Guaranteed (requests equal limits), so the kubelet evicts them last under memory pressure. The OpenShell render (`deploy/k8s/sbx/openshell.go`) drops the chart's helm hook documents and every Secret from the objects it applies, and names the Secrets for the existence check. A sandbox can reach only what its policy allows.
+
 ## VM DNS after a Mac reboot
 
 A Mac reboot can leave a Colima VM's resolver pointing at an address that no longer answers. `internal/vmstart` reads `/etc/resolv.conf` and runs a bounded lookup. When the lookup fails, it backs the file up to `/etc/resolv.conf.bak-<UTC stamp>`, points it at the Lima gateway `192.168.5.2`, and restarts what reads the resolver once at start-up. On `gt-control` that is `coredns` in the `kube-system` namespace. On `gt-sbx` it is the kind node containers.
