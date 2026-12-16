@@ -465,8 +465,13 @@ Apply **Push as you go** after each commit.
    Name what ends each cache, lock, retry, timeout or reset you added.
 6. Docs and comments (14): `D | grep -nE '^[+][[:space:]]*(//|#|[*]|-)'`; read each
    line against the code (no line numbers, no claim the code does not make). A
-   change under `deploy/`, to daemon start-up, or to a Secret, mount or namespace
-   updates `docs/architecture.md` or the commit body says why not.
+   change under `deploy/` updates `docs/guides/cluster-deploy.md`; a change to the
+   landing steps, `docs/design/forgejo-primary-landing.md`; the tier sweep,
+   `docs/testing.md`; daemon start-up, `docs/guides/daemon-patrols.md`; a host job,
+   `docs/host-jobs.md`; the wrapper, or a Secret, mount or namespace,
+   `docs/state-and-secrets.md`. Otherwise the commit body says why no page changes.
+   `docs/architecture.md` changes only when the town's parts or the path of a piece
+   of work change.
 7. Input and secrets (4, 11): each caller or file value that reaches a path, argv
    or request is validated first; no added error or log line prints captured
    output, a token or a password.
