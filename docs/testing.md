@@ -95,6 +95,15 @@ A test that needs a Dolt database on the shared test container leases one from t
 
 `go test -tags integration` compiles both tiers together, so a package with a `TestMain` in each tier tags the unit-tier one `//go:build !integration` (see `internal/tmux/main_test.go` and `internal/tmux/testmain_integration_test.go`). A unit test must pass with no tmux, ps or docker on `PATH`.
 
+## The tier sweep
+
+`make gate` is the fast gate every landing runs: the unit tier in the table above. The integration tests, the shell tests and the race detector are too slow or too heavy for it. The *tier sweep* is the daemon patrol that runs them on a timer, as Kubernetes Jobs in the `gt-sweeps` namespace.
+
+- **Cycle.** One cycle runs an hour by default (`daemon.patrols.tier_sweep.interval`). A cycle has two stages, the shell tier and then integration with race, and each is a Job that reports one summary line per tier. A cycle runs nothing when `origin/main` has not changed since it was last judged.
+- **Image.** The Jobs run in the polecat image, not in `ci-base`, so a tool a test needs must be in the polecat image.
+- **Container-backed packages.** A package listed in `internal/testpolicy/docker.txt` runs only when the change touched one of its trigger paths or the daily run is due. The other tiers run in every cycle that sweeps.
+- **A fully green cycle** does two separate things. For a rig that names a `merge_queue.forgejo.promote_target` and that the sweep covers, it promotes the commit to GitHub: a fast-forward push of the green commit to the rig's `main`. For a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes the commit as a *green ref*, the branch `green/<sha12>` on Forgejo, which starts the `images` workflow.
+
 ## The rules
 
 `go test ./internal/testpolicy/` scans every package not listed in `internal/testpolicy/unconverted.txt`. It prints one line per violation: `file:line:col: [rule] message`.
