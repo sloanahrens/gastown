@@ -331,6 +331,50 @@ func TestSignalGraceIsFiveSeconds(t *testing.T) {
 	}
 }
 
+// A panic in one heartbeat step is logged with its name and value, and the
+// later steps still run; without the recover the count stops at 1.
+func TestHeartbeatStepPanicLetsTheNextStepRun(t *testing.T) {
+	t.Parallel()
+	buf := &lockedBuffer{}
+	d := &Daemon{
+		config: DefaultConfig(t.TempDir()),
+		logger: log.New(buf, "", 0),
+	}
+	const value = "step boom"
+	calls := 0
+	d.seams.heartbeatStep = func(*Daemon, heartbeatStep) {
+		calls++
+		if calls == 1 {
+			panic(value)
+		}
+	}
+
+	d.heartbeatWork(&State{Running: true}, true)
+
+	if calls != len(heartbeatSteps) {
+		t.Fatalf("%s: heartbeat ran %d steps, want all %d after the panic", t.Name(), calls, len(heartbeatSteps))
+	}
+	want := `Heartbeat step "` + heartbeatSteps[0].name + `" panicked; the step failed for this tick: ` + value
+	if got := buf.String(); !strings.Contains(got, want) {
+		t.Errorf("%s: log lacks %q:\n%s", t.Name(), want, got)
+	}
+}
+
+// With no seam set, the default runner recovers and logs a panicking step.
+func TestHeartbeatStepPanicRecoversTheDefaultRunner(t *testing.T) {
+	t.Parallel()
+	buf := &lockedBuffer{}
+	d := &Daemon{logger: log.New(buf, "", 0)}
+	step := heartbeatStep{name: "panicking-step", run: func(*Daemon) { panic("default boom") }}
+
+	d.seams.runHeartbeatStep(d, step)
+
+	want := `Heartbeat step "panicking-step" panicked; the step failed for this tick: default boom`
+	if got := buf.String(); !strings.Contains(got, want) {
+		t.Errorf("%s: log lacks %q:\n%s", t.Name(), want, got)
+	}
+}
+
 // Shutdown saves a copy of the state taken under stateMu, so code that mutates
 // the shared state under that lock while shutdown runs cannot change what is
 // saved or race it (run under -race).
