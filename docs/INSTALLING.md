@@ -6,7 +6,7 @@ For the shortest path, use `brew install gastown` on macOS or the Docker setup i
 
 ## The live town is not a host install
 
-The live town runs in the control cluster, not on a machine you install onto. Its daemon and dashboard are Deployments there. Before you change how the live town runs or deploys, read [architecture.md](architecture.md), which owns the control plane, the daemon's replica and strategy, and the roll that delivers a new image, done by hand today. On the Mac, `gt`, `bd`, `om` and `hm` are the `gt-wrap` binary, which runs each tool inside the daemon pod, so the steps below do not describe the live town.
+The live town runs in the control cluster, not on a machine you install onto. Its daemon and dashboard are Deployments there. Before you change how the live town runs or deploys, read [architecture.md](architecture.md#the-control-plane), which owns the control plane and the daemon's replica and strategy, and [the roll](guides/cluster-deploy.md#the-roll) that delivers a new image, done by hand today. On the Mac, `gt`, `bd`, `om` and `hm` are the `gt-wrap` binary, which runs each tool inside the daemon pod, so the steps below do not describe the live town.
 
 The steps below are for a person who runs Gas Town on their own machine. Where they say `gt daemon` or `gt up`, they mean a daemon or services on that machine.
 

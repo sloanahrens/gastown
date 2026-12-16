@@ -39,8 +39,8 @@ package daemon
 // A pair whose bd pin carries another schema level than the live database would
 // roll a daemon its startup handshake refuses, so the check raises that skew
 // instead of the ready item, and raises an unreadable item in place of the ready
-// one when it cannot read the level (gt-5f0kue; "The roll" in docs/architecture.md
-// names the items).
+// one when it cannot read the level (gt-5f0kue; the items are named in
+// docs/guides/gt-update.md#what-the-job-does).
 //
 // Whether a green commit is newer than the running one is read from the rig's
 // bare clone, with no fetch: running is an ancestor of green. The Forgejo

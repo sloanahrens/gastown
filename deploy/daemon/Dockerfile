@@ -56,9 +56,9 @@ COPY --from=dolt /usr/local/bin/dolt /usr/local/bin/dolt
 # bd and om, built from their own pins rather than from this image's commit
 # (BuildBinaries resolves BDSrc and OMSrc), so their layers survive a commit
 # moving. bd is the binary a caller in the pod runs: before changing either path,
-# read docs/architecture.md, which owns the layout, and
-# internal/gtwrap/forwarder.go, which resolves bd.real beside the wrapper the
-# image installs as bd (gt-p4xncz).
+# read docs/state-and-secrets.md#the-town-state-claim, which states the two bd
+# paths, and internal/gtwrap/forwarder.go, which resolves bd.real beside the
+# wrapper the image installs as bd (gt-p4xncz).
 COPY --chmod=0755 bd /usr/local/bin/bd.real
 COPY --chmod=0755 om /usr/local/bin/om
 
