@@ -1,0 +1,9 @@
+# The dashboard and the tracker
+
+## The dashboard
+
+The dashboard is a second Deployment of the same image. It serves a read-only page, its state feed, the bird report pages and a bead view. A single hub polls the town's files on its own clock and pushes the result to every open browser tab, so a second tab costs nothing and a page nobody has open costs nothing. Nothing publishes it. The operator reaches it through a port-forward to the dashboard Service. The page opens at `http://127.0.0.1:8787/`, and the same address serves the page's state feed, `/api/state`. When the render lists `ledger-reader.dsn`, the dashboard mounts that Secret read-only at `/run/gt/xdg/gt/ledger-reader.dsn`, the SELECT-only reader's DSN the Cloud pane reads from Postgres. With `--bd-gateway-url` the dashboard's bd forwarder points at the bd gateway, and the dashboard mounts its own read-class token Secret (`bd-gateway-dashboard`) read-only. The Secret holds the read-class token only, and no dashboard manifest mounts the daemon's Secret (`bd-gateway-daemon`).
+
+## The tracker
+
+The tracker is an issue service the town owns. `trackerd` runs as its own Deployment beside the daemon and the dashboard, with its own Postgres. The render names the Secret that holds the connection string and never reads the DSN. It gives `trackerd` its own CPU and memory request and limit, not the daemon's. A render can hold `TRACKER_URL` back (`Values.NoTrackerURL`); the tracker program is deferred, and no rig is routed to the tracker. Where a render sets `--tracker-backup`, it adds a nightly dump and a reader Pod. The bd shim that would route tracker rigs is deferred with the tracker program and ships in no image. [Restoring the tracker database from a nightly dump](../tracker-restore.md) copies one out and restores it.
