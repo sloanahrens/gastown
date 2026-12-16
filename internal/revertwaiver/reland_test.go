@@ -32,7 +32,7 @@ func relandReads(subjects map[string]string, ancestors map[string]bool, ancestry
 	return subject, isAncestor, &calls
 }
 
-// TestRelandRules pins the ten cases of the re-landing rule. Ancestry is asked
+// TestRelandRules pins the cases of the re-landing rule. Ancestry is asked
 // only for a subject that passes the prefix and bead tests, once: IsAncestor(commit, target).
 func TestRelandRules(t *testing.T) {
 	t.Parallel()
@@ -56,6 +56,10 @@ func TestRelandRules(t *testing.T) {
 		{"7 git's own revert subject", map[string]string{relandCommit: `Revert "update: trackerd move (gt-ohe0hs)"`}, relandBead, onTarget, nil, true, asked},
 		{"8 an unreadable subject", nil, relandBead, onTarget, nil, false, nil},
 		{"9 an empty bead", map[string]string{relandCommit: relandRevert}, "", onTarget, nil, false, nil},
+		{"10 a child id named by its own revert", map[string]string{relandCommit: "revert: x (reverts bf16010ad, gt-ohe0hs.2)"}, "gt-ohe0hs.2", onTarget, nil, true, asked},
+		{"11 a child id not named by a revert of the parent", map[string]string{relandCommit: relandRevert}, "gt-ohe0hs.2", onTarget, nil, false, nil},
+		{"12 a parent id not named by a revert of the child", map[string]string{relandCommit: "revert: x (reverts bf16010ad, gt-ohe0hs.2)"}, relandBead, onTarget, nil, false, nil},
+		{"13 an id followed by a sentence period", map[string]string{relandCommit: "revert: x (reverts bf16010ad, gt-ohe0hs.)"}, relandBead, onTarget, nil, true, asked},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
