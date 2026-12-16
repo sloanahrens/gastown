@@ -131,10 +131,15 @@ func (d *Daemon) maintenance() maintenanceSeams {
 		s.pauseCurrent = doltpause.Current
 	}
 	if s.pauseWrite == nil {
-		s.pauseWrite = doltpause.Write
+		// Claim refuses another actor's live marker (doltpause.ErrHeld).
+		s.pauseWrite = func(townRoot string, m doltpause.Marker) error {
+			return doltpause.Claim(townRoot, m, s.now())
+		}
 	}
 	if s.pauseRemove == nil {
-		s.pauseRemove = doltpause.Remove
+		s.pauseRemove = func(townRoot string) (bool, error) {
+			return doltpause.RemoveOwned(townRoot, maintenancePauseActor)
+		}
 	}
 	if s.escalate == nil {
 		s.escalate = (*Daemon).escalate
