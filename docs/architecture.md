@@ -246,7 +246,7 @@ The table leaves out the detail that does not fit a row. These notes keep it, on
 - **Jev readers.** Each reader is opt-in, and each pass pays for Jev calls. Each reader logs what Jev answers and acts on none of it. `jev_scorecard` refreshes its cached scorecard instead. The `jev_dispatch` pass checks the day's spend before each Jev call, and it stops once the cap is spent (`internal/jev/dispatch/dispatch.go`).
 - **hm sync.** The program it runs is named by `daemon.patrols.hm_sync.command`, `hm` by default. A sync that fails is logged, and the next interval tries again (`internal/daemon/hm_sync.go`).
 - **Red hold.** Each heartbeat the daemon publishes `daemon/red-hold`, which holds automatic dispatch while main is red, a rig's sweep is red two cycles in a row, a swept rig has had no fully green cycle for 3 hours, the installed build is 100 or more landings behind main, a roll or an images build failed, or an image pair is stuck (`internal/daemon/redhold.go`).
-- **Dolt squash.** Once a day the maintenance tick checks each database that the `squash` block of `daemon.patrols.scheduled_maintenance` enables. For one that is due, it archives the history and then squashes the commits older than the keep window (`internal/daemon/maintenance_squash.go`; read `docs/design/dolt-rolling-squash.md` before you change it). It is off unless enabled. A squash run holds the maintenance flag, as a gc cycle and the backup do: the update patrol starts no roll while the flag is held, and a shutdown signal waits, bounded, for it.
+- **Dolt squash.** Once a day the maintenance tick checks each database that the `squash` block of `daemon.patrols.scheduled_maintenance` enables. For one that is due, it archives the history and then squashes the commits older than the keep window (`internal/daemon/maintenance_squash.go`; read `docs/design/dolt-rolling-squash.md` before you change it). It is off unless enabled. A squash run holds the maintenance flag, as a gc cycle and the backup do: the update patrol starts no roll while the flag is held, and a shutdown signal waits up to two minutes for it.
 - **With the landing worker.** The daemon also starts a deploy watch, which polls the rigs' post-release workflows every 5 minutes and escalates a failed one, and hourly om and hm version-skew monitors.
 
 The Deployment runs one replica with the `Recreate` strategy, so two daemons never write the same town. When the render names a bd gateway, the daemon reaches bd through it. The pod update runs as a Job that outlives the pod it replaces. The render detail is in [the daemon container doc](daemon-container.md#the-daemon-deployment).
@@ -285,7 +285,7 @@ The Claude seats (`sbx-haiku`), the om reviews, the overseer and the birds run o
 
 ### Forgejo and its runner
 
-Forgejo is the town's own git forge. It stores the repositories, runs pull requests, runs Actions workflows, and hosts a container registry. Its data is a claim in the control cluster; its database is the Postgres on Docker Desktop (see [The machines](#the-machines)).
+Forgejo is the town's own git forge. It stores the repositories, runs pull requests, runs Actions workflows, and hosts a container registry. Its data is a claim in the control cluster; its database is a Postgres on the host.
 
 A *Forgejo runner* executes workflows. It runs beside a docker-in-docker container so a workflow can build images. The town runs two. The *gate runner* takes the label `ci-base`, an image with Go and the tools the gate needs, and runs one job at a time; the `ci` workflow asks for it. The *aux runner* takes the label `ci-aux`, which names the same job image, and runs two jobs at a time; the `post-land`, `post-land-integration` and `images` workflows ask for it, so they never queue behind a landing gate, and at most two of them run at once. Jobs run as uid 1000. Both runners' jobs mount the cache volumes `ci-gomod`, `ci-gocache` and `ci-npm`, and the gate runner's also `ci-gocacheprog`. The job image creates those directories owned by the job user, so a new volume needs no manual step. The job image `ci-base:latest` is in no registry: it is built on the Mac in two layers (a host base image, then `make ci-base-image` over it, `deploy/ci-base/Dockerfile`) and loaded by hand into each runner's own engine, and an engine that loses it can run no job. The gate runner also takes the labels `docker-cli` and `node`, which name upstream images. Each runner's capacity and sizes are in `deploy/k8s/forgejo-runner/` (`values.control.yaml` and `values.aux.yaml`). Four workflow files matter:
 
@@ -335,7 +335,7 @@ flowchart LR
 - **The JSONL export.** On a timer the daemon can export beads as plain text into a git repository. It is a passive copy for recovery and inspection, not a sync channel.
 - **history-man's Postgres.** `hm` indexes beads, docs, review verdicts and commit messages into a Postgres with vector search, so an agent can ask "what did we decide about this" and get ranked sources.
 - **Forgejo's Postgres.** Holds Forgejo's own data: users, pull requests, Actions runs.
-- **The tracker's Postgres.** `trackerd` keeps its own database in a Docker Desktop container. The tracker program is deferred, and Dolt remains the bead store.
+- **The tracker's Postgres.** `trackerd` keeps its own database in a container on the host. The tracker program is deferred, and Dolt remains the bead store.
 
 The bd gateway runs `bd` calls for its callers over HTTP, so the daemon sends its calls there when `BD_GATEWAY_URL` is set. The gateway checks each call's token class and verb, and it writes each call to a call log. Its design, including the cutover from the Mac's container to the cluster Deployment, is in [the bd container design](design/bd-container.md).
 
@@ -378,7 +378,7 @@ flowchart TB
 - **om** is the reviewer. It reads a branch or a diff and returns a structured verdict: a score, findings, approve or request changes. The landing path calls it, and the directives it enforces are the same text a polecat reads when it starts.
 - **hm** (history-man) is the town's memory search described under [The data plane](#the-data-plane).
 
-Several older roles (mayor, deacon, witness, refinery, boot, dog, steward) are retired. Their files and names remain in old records. Nothing runs them. The `<rig>/mayor/rig` directory still exists on disk (see Rigs and repositories).
+Several older roles (mayor, deacon, witness, refinery, boot, dog, steward) are retired. Their files and names remain in old records. Nothing runs them. The `<rig>/mayor/rig` directory still exists on disk (for how rigs sit on disk, see [Rigs and repositories](#rigs-and-repositories)).
 
 ### Models
 
@@ -390,7 +390,7 @@ A sandbox seat is always in `files` mode: the seat reads its task from `TASK.md`
 
 ### How a polecat is isolated
 
-A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. A polecat reaches Forgejo only through a named Service in the sandbox cluster, which the policy names as `host.docker.internal`, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist. The policy also allows read-only access to the Go module proxy and checksum database and `storage.googleapis.com`, the npm registry and Google Fonts.
+A sandbox is a pod created by the OpenShell gateway from a profile (image, cpu and memory limits, a node selector, a cache claim, a network policy and a list of providers). The policy denies by default. A polecat reaches Forgejo only through a named Service in the sandbox cluster, which points at the control-plane host by address, and reaches the model through the provider attached to its seat. A sandbox's town carries the town's formulas, so a seat cooks its own checklist. The policy also allows read-only access to the Go module proxy and checksum database and `storage.googleapis.com`, the npm registry and Google Fonts.
 
 ## Rigs and repositories
 
