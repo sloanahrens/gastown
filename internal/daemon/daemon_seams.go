@@ -95,8 +95,14 @@ func (s daemonSeams) runHeartbeatWork(d *Daemon, state *State, lifecycle bool) {
 	d.heartbeatWork(state, lifecycle)
 }
 
-// runHeartbeatStep runs one step of a heartbeat.
+// runHeartbeatStep runs one step of a heartbeat. A panic in the step is
+// recovered and logged, so the heartbeat goes on to the next step.
 func (s daemonSeams) runHeartbeatStep(d *Daemon, step heartbeatStep) {
+	defer func() {
+		if r := recover(); r != nil {
+			d.noteHeartbeatStepPanic(step.name, r)
+		}
+	}()
 	if s.heartbeatStep != nil {
 		s.heartbeatStep(d, step)
 		return
