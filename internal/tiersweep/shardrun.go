@@ -276,6 +276,7 @@ func (r *Runner) reportShard(tier string, t *task) {
 	res := t.result
 	r.addShardTiming(tier, t.name, res, t.shard)
 	r.addSlowTests(tier, t.name, res.tests)
+	r.noteSkipped(tier, t.name, res.tests)
 	r.cgroup.report(r.Stderr, res.cgroupErr)
 	r.cgroup.report(r.Stderr, res.memPeakErr)
 	if res.logErr != nil {
