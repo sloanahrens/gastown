@@ -26,13 +26,19 @@ func Reland(reverted []git.RevertedMerge, bead, target string, subject func(comm
 }
 
 // isRevertNaming reports whether subject is a revert naming bead as a whole token.
+// A bead id may hold dots (a child bead is gt-abc.2), so a dot is part of a token; a
+// trailing dot is a sentence period and is trimmed from the token.
 func isRevertNaming(subject, bead string) bool {
 	s := strings.ToLower(strings.TrimSpace(subject))
 	id := strings.ToLower(strings.TrimSpace(bead))
 	if id == "" || !(strings.HasPrefix(s, "revert:") || strings.HasPrefix(s, `revert "`)) {
 		return false
 	}
-	return slices.Contains(strings.FieldsFunc(s, func(r rune) bool {
-		return !(r == '-' || r == '_' || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
-	}), id)
+	tokens := strings.FieldsFunc(s, func(r rune) bool {
+		return !(r == '-' || r == '_' || r == '.' || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'))
+	})
+	for i := range tokens {
+		tokens[i] = strings.TrimRight(tokens[i], ".")
+	}
+	return slices.Contains(tokens, id)
 }
