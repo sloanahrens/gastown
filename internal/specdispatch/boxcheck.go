@@ -95,6 +95,12 @@ var acceptanceBoxPhrases = []boxPhrase{
 		hint: "the landing worker runs the gate's lint after the seat submits, so leave it out " +
 			"of the boxes; the seat's own check is the narrow go vet or go test -run command",
 	},
+	// The Gate command runs after the seat submits, so a box saying it passes is untickable (gt-gft3s0).
+	{
+		text: "gate command",
+		re:   regexp.MustCompile(`(?i)\bgate\s+command\s+(?:exits?\s+0|passes|succeeds|is\s+green)\b`),
+		hint: `the landing gate runs the Gate command after the seat submits, so it is not a box; tick the named tests, or write "(read it from the diff; the landing gate runs it)"`,
+	},
 }
 
 // findingResolvedPrefix opens an acceptance item that names a finding. It is
