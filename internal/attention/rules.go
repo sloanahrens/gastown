@@ -370,6 +370,10 @@ const (
 	RuleSchedulerStoreUnreadable = "scheduler.store_unreadable"
 	// RuleNotifyEmailUnconfigured is escalation email that cannot be sent (gt-iw8i0d).
 	RuleNotifyEmailUnconfigured = "notify.email_unconfigured"
+
+	// RuleHeartbeatStepPanic is a heartbeat step that panicked for the tick; the
+	// overseer is woken to read the panic value (gt-h32bvx).
+	RuleHeartbeatStepPanic = "heartbeat.step_panic"
 )
 
 var (
@@ -680,6 +684,9 @@ var ruleFlags = map[string]RuleFlags{
 	RuleSchedulerStoreUnreadable: flagsWake,
 	// Escalation email that cannot go out wakes the operator (gt-iw8i0d).
 	RuleNotifyEmailUnconfigured: flagsWake,
+	// A heartbeat step that panicked skipped its work for the tick: the overseer
+	// is woken to read the panic value (gt-h32bvx).
+	RuleHeartbeatStepPanic: flagsWake,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -809,6 +816,7 @@ var kindRules = map[Kind]string{
 	KindDutyFailed:                    RuleDutyFailed,
 	KindSchedulerStoreUnreadable:      RuleSchedulerStoreUnreadable,
 	KindNotifyEmailUnconfigured:       RuleNotifyEmailUnconfigured,
+	KindHeartbeatStepPanic:            RuleHeartbeatStepPanic,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

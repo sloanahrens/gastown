@@ -348,6 +348,9 @@ const (
 	// KindNotifyEmailUnconfigured: escalation email cannot go out (gt-iw8i0d).
 	// It has no caller until the daemon collector lands.
 	KindNotifyEmailUnconfigured Kind = "notify-email-unconfigured"
+	// KindHeartbeatStepPanic: a heartbeat step panicked and skipped its work for
+	// the tick; it runs again on the next (gt-h32bvx).
+	KindHeartbeatStepPanic Kind = "heartbeat-step-panic"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -386,6 +389,7 @@ func Kinds() []Kind {
 		KindDutyFailed,
 		KindSchedulerStoreUnreadable,
 		KindNotifyEmailUnconfigured,
+		KindHeartbeatStepPanic,
 	}
 }
 
@@ -408,6 +412,27 @@ func UpdateJobParkedItem(sha12, why string) Item {
 		Summary: fmt.Sprintf("update Job launch for commit %s is parked: %s; "+
 			"it un-parks on a newer pair-ready commit, a hand-launched update Job, or a daemon restart",
 			sha12, why),
+	}
+}
+
+// HeartbeatStepPanicItem returns the high item a heartbeat step that panicked
+// raises, naming the step and the panic value, and saying the step failed for
+// that tick and runs again on the next (gt-h32bvx). An empty step or value
+// reads as unknown, so a panic whose value is empty still raises its item.
+func HeartbeatStepPanicItem(step, value string) Item {
+	if step == "" {
+		step = "unknown"
+	}
+	if value == "" {
+		value = "unknown"
+	}
+	return Item{
+		Key:      "heartbeat-step-panic:" + step,
+		Kind:     KindHeartbeatStepPanic,
+		Severity: SeverityHigh,
+		Summary: fmt.Sprintf("heartbeat step %s panicked: %s; "+
+			"the step failed for that tick and runs again on the next",
+			step, value),
 	}
 }
 
