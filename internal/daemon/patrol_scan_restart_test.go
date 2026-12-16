@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -639,6 +641,36 @@ func TestPatrolRestartEscalatedThirdFailureAlertsOnce(t *testing.T) {
 	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "fifth cause")
 	if got := patrolRestartEscalations(rec, alertKey); len(got) != 1 {
 		t.Errorf("alerts after the fifth failure = %d, want 1", len(got))
+	}
+}
+
+// A raise the town refuses is logged with the seat, bead and error, and the
+// next failure raises again, since only a raise that lands sets the flag
+// (gt-wia9ff).
+func TestPatrolRestartEscalatedRefusedRaiseIsLoggedAndRaisedAgain(t *testing.T) {
+	t.Parallel()
+	const alertKey = "patrol-restart-escalated:gastown/goose"
+	d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
+	var logs bytes.Buffer
+	d.logger = log.New(&logs, "", 0)
+	h := &patrolScanHost{d: d}
+	refused := errors.New("gt escalate: exit status 1")
+
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "first cause")
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "second cause")
+	rec.Fail(notifyfake.KindEscalate, refused)
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "third cause")
+	rec.Fail(notifyfake.KindEscalate, nil)
+	for _, want := range []string{"gastown/goose", "gt-pyh5p6", refused.Error()} {
+		if !strings.Contains(logs.String(), want) {
+			t.Errorf("log = %q, want it to name %q", logs.String(), want)
+		}
+	}
+
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "fourth cause")
+	got := patrolRestartEscalations(rec, alertKey)
+	if len(got) != 2 || got[1].Err != nil {
+		t.Errorf("alert attempts = %d, want the refused third and a raised fourth: %+v", len(got), got)
 	}
 }
 

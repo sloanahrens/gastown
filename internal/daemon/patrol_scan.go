@@ -925,28 +925,38 @@ func (h *patrolScanHost) Restart(rig, name, reason string) error {
 
 // EscalatedRestartFailed counts one failed restart of a seat the scan resumed
 // on its closed escalation, for bead, and returns how many in a row have
-// failed for that bead (gt-wia9ff). The third raises one alert naming the seat
-// and the last failure; the fourth and later raise nothing more.
+// failed for that bead (gt-wia9ff). From the third failure one alert names the
+// seat and the last failure, while this process holds none open for the seat;
+// a raise the town refuses is logged and tried by the next failure.
 func (h *patrolScanHost) EscalatedRestartFailed(rig, name, bead, cause string) int {
 	d := h.d
-	countKey := patrolRestartKey(rig, name) + "|" + bead
+	key := patrolRestartKey(rig, name)
 	d.patrolRestartFailsMu.Lock()
 	if d.patrolRestartEscalated == nil {
 		d.patrolRestartEscalated = map[string]int{}
 	}
-	d.patrolRestartEscalated[countKey]++
-	n := d.patrolRestartEscalated[countKey]
-	if n == 3 {
-		// The alert is a failure this process raised, so the next successful
-		// restart owes its clear (see notePatrolRestart).
-		delete(d.patrolRestartCleared, patrolRestartKey(rig, name))
-	}
+	d.patrolRestartEscalated[key+"|"+bead]++
+	n := d.patrolRestartEscalated[key+"|"+bead]
+	raise := n >= 3 && !d.patrolRestartEscalatedRaised[key]
 	d.patrolRestartFailsMu.Unlock()
-	if n == 3 {
-		d.escalateAlert(patrolRestartEscalatedKey(rig, name), "patrol-restart", fmt.Sprintf(
-			"%s/%s: the patrol scan could not resume the seat on its closed escalation, %d restarts in a row failed; the last failure: %s",
-			rig, name, n, cause))
+	if !raise {
+		return n
 	}
+	if err := d.escalateAlertErr(patrolRestartEscalatedKey(rig, name), "patrol-restart", fmt.Sprintf(
+		"%s/%s: the patrol scan could not resume the seat on its closed escalation, %d restarts in a row failed; the last failure: %s",
+		rig, name, n, cause)); err != nil {
+		d.logger.Printf("patrol scan: the alert for %s/%s on bead %s was not raised: %v", rig, name, bead, err)
+		return n
+	}
+	d.patrolRestartFailsMu.Lock()
+	if d.patrolRestartEscalatedRaised == nil {
+		d.patrolRestartEscalatedRaised = map[string]bool{}
+	}
+	d.patrolRestartEscalatedRaised[key] = true
+	// A failure this process raised an alert for owes the seat's clear (see
+	// notePatrolRestart).
+	delete(d.patrolRestartCleared, key)
+	d.patrolRestartFailsMu.Unlock()
 	return n
 }
 
@@ -1010,7 +1020,8 @@ func patrolRestartEscalatedKey(rig, name string) string {
 // The alert clears on the first restart that succeeds, and only that clears
 // it: a cause that changes is a different failure and is escalated again from
 // its own second scan. The success also ends the seat's run of failed restarts
-// on its closed escalation, and clears the alert that run raised (gt-wia9ff).
+// on its closed escalation, and clears the alert that run raised, if this
+// process raised one; an earlier process's alert stays open (gt-wia9ff).
 // A refusal is an attempt that started nothing, so it neither starts nor ends
 // a run, and the supervisor escalates its own refusals under their own keys.
 //
@@ -1042,9 +1053,13 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 			}
 		}
 		owed := !d.patrolRestartCleared[key]
+		// Only an escalated alert this process raised is named (gt-wia9ff).
+		keys := []string{key}
+		if d.patrolRestartEscalatedRaised[key] {
+			keys = append(keys, patrolRestartEscalatedKey(rig, name))
+		}
 		d.patrolRestartFailsMu.Unlock()
-		escalatedKey := patrolRestartEscalatedKey(rig, name)
-		if !owed || d.clearAlertsErr("restarting "+rig+"/"+name+" succeeded again", key, escalatedKey) != nil {
+		if !owed || d.clearAlertsErr("restarting "+rig+"/"+name+" succeeded again", keys...) != nil {
 			return
 		}
 		d.patrolRestartFailsMu.Lock()
@@ -1052,6 +1067,7 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 			d.patrolRestartCleared = map[string]bool{}
 		}
 		d.patrolRestartCleared[key] = true
+		delete(d.patrolRestartEscalatedRaised, key)
 		d.patrolRestartFailsMu.Unlock()
 		return
 	}
