@@ -17,18 +17,30 @@ const lastSandbox = "last_sandbox"
 
 // Prepare makes dest a writable mirror of src: directories are created under
 // dest with mode 0700, and files become symlinks to their src path, so a
-// rotated Secret is followed. dest should be empty; an entry already in it is an error.
+// rotated Secret is followed. An existing dest directory is merged into: its
+// subdirectories are reused, and an entry already where a link goes is an error.
+// A source directory that links back to one of its ancestors is an error.
 func Prepare(src, dest string) error {
 	// Links keep src as given, so a relative src would not resolve from dest.
 	if !filepath.IsAbs(src) {
 		return fmt.Errorf("openshellhome: source %s is not an absolute path", src)
 	}
-	return prepare(src, dest)
+	return prepare(src, dest, nil)
 }
 
 // prepare stats each entry, following links, so a Secret's ..data indirection is
 // seen as what it points at. The link it makes keeps the src path, not the resolved one.
-func prepare(src, dest string) error {
+func prepare(src, dest string, ancestors []os.FileInfo) error {
+	self, err := os.Stat(src)
+	if err != nil {
+		return fmt.Errorf("openshellhome: stat %s: %w", src, err)
+	}
+	for _, a := range ancestors {
+		if os.SameFile(a, self) {
+			return fmt.Errorf("openshellhome: source %s links back to one of its ancestors", src)
+		}
+	}
+	ancestors = append(ancestors, self)
 	if err := ensureDir(dest); err != nil {
 		return err
 	}
@@ -53,7 +65,7 @@ func prepare(src, dest string) error {
 			return fmt.Errorf("openshellhome: stat %s: %w", from, err)
 		}
 		if info.IsDir() {
-			if err := prepare(from, to); err != nil {
+			if err := prepare(from, to, ancestors); err != nil {
 				return err
 			}
 			continue

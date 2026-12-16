@@ -217,3 +217,35 @@ func TestMirrorErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestMirrorCycle(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		links map[string]string // link under src -> target under src
+		rel   string            // the link the error names; "" means no error
+	}{
+		{"link to source", map[string]string{"loop": "."}, "loop"},
+		{"link to ancestor", map[string]string{"shared/b/up": "shared"}, "shared/b/up"},
+		{"two links to a sibling", map[string]string{"x": "shared", "y": "shared"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src := t.TempDir()
+			writeFile(t, filepath.Join(src, "shared", "b", "key.pem"), "KEY")
+			for link, target := range tt.links {
+				symlink(t, filepath.Join(src, target), filepath.Join(src, link))
+			}
+			err := Prepare(src, t.TempDir())
+			// Without the check, a cycle fails later with a stat error that lacks this message.
+			want := "source " + filepath.Join(src, tt.rel) + " links back"
+			if tt.rel == "" && err != nil {
+				t.Errorf("Prepare = %v, want no error", err)
+			}
+			if tt.rel != "" && (err == nil || !strings.Contains(err.Error(), want)) {
+				t.Errorf("Prepare = %v, want an error containing %q", err, want)
+			}
+		})
+	}
+}
