@@ -343,6 +343,44 @@ func TestMaintenanceBackupRefusesWhenPauseCannotBeWritten(t *testing.T) {
 	}
 }
 
+// The default pause seams keep another actor's marker (gt-wjj198). Until is
+// relative to time.Now because the defaults read the real clock.
+func TestMaintenancePauseDefaultsKeepAnotherActorsMarker(t *testing.T) {
+	t.Parallel()
+	until := time.Now().Add(doltpause.MaxDuration)
+
+	d, _ := gcTestDaemon(t)
+	root := d.config.TownRoot
+	s := d.maintenance()
+	if err := doltpause.Write(root, doltpause.Marker{Actor: "operator", Reason: "manual restore", Until: until}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(doltpause.Path(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.pauseWrite(root, doltpause.Marker{Actor: maintenancePauseActor, Reason: "nightly backup of hq", Until: until})
+	if !errors.Is(err, doltpause.ErrHeld) {
+		t.Errorf("pauseWrite over another actor's marker = %v, want ErrHeld", err)
+	}
+	if removed, err := s.pauseRemove(root); removed || err != nil {
+		t.Errorf("pauseRemove over another actor's marker = %v, %v, want false, nil", removed, err)
+	}
+	if after, err := os.ReadFile(doltpause.Path(root)); err != nil || string(after) != string(before) {
+		t.Errorf("another actor's marker changed to %q (err %v), want %q", after, err, before)
+	}
+
+	if err := doltpause.Write(root, doltpause.Marker{Actor: maintenancePauseActor, Reason: "nightly backup of hq", Until: until}); err != nil {
+		t.Fatal(err)
+	}
+	if removed, err := s.pauseRemove(root); !removed || err != nil {
+		t.Errorf("pauseRemove over own marker = %v, %v, want true, nil", removed, err)
+	}
+	if _, err := os.Stat(doltpause.Path(root)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("own marker left behind: %v", err)
+	}
+}
+
 func TestDoltBackupSyncURLRefusesBadInputBeforeConnecting(t *testing.T) {
 	t.Parallel()
 	d, _ := gcTestDaemon(t)
