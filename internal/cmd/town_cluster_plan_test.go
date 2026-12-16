@@ -592,6 +592,7 @@ func TestPlanDryRunsChangeClass(t *testing.T) {
 		{"the diff exits 2", configured, "boom: kubectl diff failed", "", "the server-side diff of a.yaml", "boom", 2, 1, nil},
 		{"the diff cannot run", configured, "", "", "the server-side diff of a.yaml", "", 0, 1, errors.New("exec: kubectl: not found")},
 		{"an unknown verb", "deployment.apps/daemon pruned (server dry run)", "", "", "printed no verb the plan knows", "pruned", 0, 0, nil},
+		{"a missing last-applied warning before the configured line", "Warning: resource networkpolicies/x is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply.\nnetworkpolicy.networking.k8s.io/x configured", planDiffAdoption, "annotation-only", "", "", 1, 1, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -613,6 +614,9 @@ func TestPlanDryRunsChangeClass(t *testing.T) {
 				t.Fatalf("planDryRuns = %v after %d diffs %v, want %d diffs under the apply kubeconfig", err, len(diffs), diffs, tc.diffs)
 			}
 			r := results[0]
+			if r.Output != tc.output {
+				t.Errorf("a.yaml: Output = %q, want the dry run's output kept as kubectl printed it %q", r.Output, tc.output)
+			}
 			failed := r.Err != nil && strings.Contains(r.Err.Error(), tc.wantErr) && (tc.leak == "" || !strings.Contains(r.Err.Error(), tc.leak))
 			if tc.wantErr == "" && (r.Err != nil || string(r.Change) != tc.want) || tc.wantErr != "" && (!failed || r.Change != "") {
 				t.Fatalf("a.yaml: change %q with error %v, want %q, or an error holding %q and no class", r.Change, r.Err, tc.want, tc.wantErr)
@@ -682,13 +686,15 @@ func TestTownClusterPlanChangeIsRecordedAndPrinted(t *testing.T) {
 }
 
 // TestTownClusterPlanRefusesADryRunNamingNoVerb: a dry-run output holding a
-// well-formed line with a verb the plan does not know, or no line at all, fails the
-// plan before any diff or plan.json, naming the file and never echoing its output.
+// well-formed line with a verb the plan does not know, no line at all, or only a
+// kubectl Warning line, fails the plan before any diff or plan.json, naming the file
+// and never echoing its output.
 func TestTownClusterPlanRefusesADryRunNamingNoVerb(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, output, leak string }{
 		{"an unknown verb", "deployment.apps/x patched (server dry run)", "patched"},
 		{"no output", "", ""},
+		{"only a warning", "Warning: resource networkpolicies/x is missing the kubectl.kubernetes.io/last-applied-configuration annotation which is required by kubectl apply.", "kubectl.kubernetes.io/last-applied-configuration"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1849,9 +1855,11 @@ func planDiffOf(name string, args []string) (file, kubeconfig string, ok bool) {
 }
 
 // planDiffAnnotation is a diff that changes only a Deployment's last-applied
-// annotation, and planDiffSpec one that changes its replicas.
+// annotation, planDiffAdoption one that adds an annotations map holding only that
+// annotation to an object with none, and planDiffSpec one that changes its replicas.
 const (
 	planDiffAnnotation = "-    kubectl.kubernetes.io/last-applied-configuration: |\n-      {\"rev\":\"1\"}\n+    kubectl.kubernetes.io/last-applied-configuration: |\n+      {\"rev\":\"2\"}"
+	planDiffAdoption   = "+  annotations:\n+    kubectl.kubernetes.io/last-applied-configuration: |\n+      {\"rev\":\"2\"}"
 	planDiffSpec       = "-  replicas: 1\n+  replicas: 2"
 )
 

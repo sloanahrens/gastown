@@ -157,11 +157,16 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 // annotation churn; created is spec and unchanged is none, and the file takes the
 // worst class over its lines (spec over annotation-only over none). A line of any
 // other form, or with a verb the plan does not know, fails the file without echoing
-// the output, so no class is recorded that was not derived (gt-usk4vr).
+// the output, so no class is recorded that was not derived (gt-usk4vr). A `Warning: `
+// line, such as kubectl's for an object with no last-applied annotation, names no verb
+// and is skipped; it stays in the recorded output (gt-96pctr).
 func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, error) {
 	worst := planChange("")
 	created, differs := false, false
 	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "Warning: ") {
+			continue
+		}
 		fields := strings.Fields(strings.TrimSuffix(line, " (server dry run)"))
 		if len(fields) == 0 {
 			continue
