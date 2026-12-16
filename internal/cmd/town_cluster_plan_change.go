@@ -18,9 +18,10 @@ const (
 )
 
 // classifyDiff names what a plan file's kubectl diff changes: exit 0 is none;
-// exit 1 with changed lines that all belong to a last-applied block scalar is
-// annotation-only, spec otherwise. Any other exit, invalid UTF-8 or a NUL is an
-// error naming no class and never holding the output (gt-g19ulz).
+// exit 1 with changed lines that all belong to a last-applied block scalar, or to
+// the added annotations map that holds only it, is annotation-only, spec otherwise.
+// Any other exit, invalid UTF-8 or a NUL is an error naming no class and never
+// holding the output (gt-g19ulz).
 func classifyDiff(exit int, out string) (planChange, error) {
 	if exit != 0 && exit != 1 {
 		return "", fmt.Errorf("kubectl diff exited %d, which names no change class", exit)
@@ -32,16 +33,20 @@ func classifyDiff(exit int, out string) (planChange, error) {
 		return "", errors.New("kubectl diff output is not text a diff can be read from (invalid UTF-8 or a NUL)")
 	}
 	// kubectl prints the annotation's JSON on the block scalar's deeper changed lines; any other line ends it.
+	lines := strings.Split(out, "\n")
 	annotationIndent, inBlock, others := -1, 0, 0
-	for _, line := range strings.Split(out, "\n") {
+	for i, line := range lines {
 		if !strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "-") ||
 			strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") {
 			annotationIndent = -1
 			continue
 		}
 		text := line[1:]
-		indent := len(text) - len(strings.TrimLeft(text, " \t"))
+		indent := leadingSpace(text)
 		switch {
+		case addsOnlyLastAppliedMap(lines, i):
+			// The map an adopted object gains holds only the last-applied block: no change of its own.
+			annotationIndent = -1
 		case annotationIndent >= 0 && indent > annotationIndent:
 			inBlock++
 		case strings.HasPrefix(strings.TrimSpace(text), lastAppliedKey):
@@ -57,3 +62,29 @@ func classifyDiff(exit int, out string) (planChange, error) {
 	}
 	return planChangeAnnotation, nil
 }
+
+// addsOnlyLastAppliedMap reports whether lines[i] is an added `annotations:` header
+// whose next line is an added, deeper-indented last-applied key: the map then holds
+// that block and nothing else, which is what adopting an object with no annotations adds.
+func addsOnlyLastAppliedMap(lines []string, i int) bool {
+	if i+1 >= len(lines) {
+		return false
+	}
+	header, ok := addedText(lines[i])
+	if !ok || strings.TrimSpace(header) != "annotations:" {
+		return false
+	}
+	key, ok := addedText(lines[i+1])
+	return ok && leadingSpace(key) > leadingSpace(header) && strings.HasPrefix(strings.TrimSpace(key), lastAppliedKey)
+}
+
+// addedText is the text of an added diff line, and false for any other line.
+func addedText(line string) (string, bool) {
+	if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
+		return "", false
+	}
+	return line[1:], true
+}
+
+// leadingSpace counts the spaces and tabs a diff line's text is indented by.
+func leadingSpace(text string) int { return len(text) - len(strings.TrimLeft(text, " \t")) }

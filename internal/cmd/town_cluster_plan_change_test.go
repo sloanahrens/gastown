@@ -14,6 +14,10 @@ func TestClassifyDiff(t *testing.T) {
 -      {"metadata":{"labels":{"rev":"1"}}}
 +    kubectl.kubernetes.io/last-applied-configuration: |
 +      {"metadata":{"labels":{"rev":"2"}}}`
+	// adoptedHeader and adoptedBlock make a diff that adds an annotations map holding
+	// only the last-applied block, as an object with no annotations gains when adopted.
+	adoptedHeader := "--- a/np.yaml\n+++ b/np.yaml\n@@ -3,2 +3,5 @@\n   labels:\n+  annotations:\n"
+	adoptedBlock := "+    kubectl.kubernetes.io/last-applied-configuration: |\n+      {\"metadata\":{\"labels\":{\"rev\":\"2\"}}}"
 	tests := []struct {
 		name    string
 		out     string
@@ -24,6 +28,9 @@ func TestClassifyDiff(t *testing.T) {
 		{"exit 0 with no output", "", "", 0, planChangeNone},
 		{"exit 0 reads no output", "ignored", "", 0, planChangeNone},
 		{"only last-applied blocks", annotationOnly, "", 1, planChangeAnnotation},
+		{"an added annotations header holding only the last-applied block", adoptedHeader + adoptedBlock, "", 1, planChangeAnnotation},
+		{"an added annotations header also holding a sibling key", adoptedHeader + adoptedBlock + "\n+    note: x", "", 1, planChangeSpec},
+		{"an added annotations header followed by another key", adoptedHeader + "+    note: x\n" + adoptedBlock, "", 1, planChangeSpec},
 		{"a replicas change", annotationOnly + "\n-  replicas: 1\n+  replicas: 2", "", 1, planChangeSpec},
 		{"an image change in its own hunk", annotationOnly + "\n@@ -20,3 +20,3 @@\n-        image: old\n+        image: new", "", 1, planChangeSpec},
 		{"a sibling annotation key", annotationOnly + "\n-    note: old\n+    note: new", "", 1, planChangeSpec},
