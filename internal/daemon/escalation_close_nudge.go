@@ -16,9 +16,12 @@ import (
 
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/nudge/deliver"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // The escalation close nudge: a live seat that raised an escalation and stayed
@@ -697,6 +700,11 @@ func escapeSequenceEnd(runes []rune, i int) int {
 // escalationSeatState reads a polecat seat's session: live when it exists,
 // and idle when that session sits at its input prompt. A pane that cannot be
 // read is an error, so the seat is not taken for busy without a word.
+//
+// A sandboxed seat can have no tmux session while its agent still writes its
+// transcript, so a missing session is assessed where the seat lives. Only a
+// Dead verdict is not live; any other verdict is an error, which keeps the
+// close owed for the next tick and resumes nothing.
 func (d *Daemon) escalationSeatState(rig, name string) (escalationSeat, error) {
 	sessionName := session.PolecatSessionName(d.prefixRegistry().PrefixForRig(rig), name)
 	alive, err := d.tmux.HasSession(sessionName)
@@ -704,6 +712,10 @@ func (d *Daemon) escalationSeatState(rig, name string) (escalationSeat, error) {
 		return escalationSeat{}, err
 	}
 	if !alive {
+		res := d.assessSeatRead(supervisor.SeatIn(d.prefixRegistry(), rig, constants.RolePolecat, name), liveness.Input{})
+		if res.Verdict != liveness.Dead {
+			return escalationSeat{}, fmt.Errorf("seat session unproven: %s", res.Reason)
+		}
 		return escalationSeat{}, nil
 	}
 	idle, err := d.tmux.IsIdleErr(sessionName)

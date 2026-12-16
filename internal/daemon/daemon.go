@@ -816,6 +816,9 @@ type Daemon struct {
 	// restartSeatFn replaces restartSeat, the supervisor's restart executor,
 	// in tests that cannot run the role managers against a fake tmux.
 	restartSeatFn func(supervisor.Seat) error
+	// assessWhereItLivesFn replaces session.AssessWhereItLives, the assessment
+	// assessSeatRead runs, in tests that cannot make a sandboxed seat.
+	assessWhereItLivesFn func(townRoot string, host liveness.Probe, in liveness.Input) liveness.Result
 
 	// patrolRestartFails holds each seat's run of consecutive failed
 	// patrol-scan restarts under its alert key, so a seat whose restart
