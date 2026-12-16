@@ -650,7 +650,7 @@ func TestK8sPlanSyncsAMirrorNotTheLiveRepository(t *testing.T) {
 	if got, want := strings.Join(clone.Argv, " "), "git clone --mirror --quiet "+spec.RepoDir+" "+spec.Snapshot; got != want || clone.SkipWhen != "already exists and is not an empty directory" {
 		t.Errorf("the first apply is %q (SkipWhen %q), want %q skipping only an existing mirror", got, clone.SkipWhen, want)
 	}
-	if got, want := strings.Join(fetch.Argv, " "), "git --git-dir "+spec.Snapshot+" fetch --quiet --force --prune --no-tags --update-shallow "+spec.RepoDir+" +refs/*:refs/*"; got != want || fetch.Retry || fetch.SkipWhen != "" {
+	if got, want := strings.Join(fetch.Argv, " "), "git -c gc.autoDetach=false -c maintenance.autoDetach=false --git-dir "+spec.Snapshot+" fetch --quiet --force --prune --no-tags --update-shallow "+spec.RepoDir+" +refs/*:refs/*"; got != want || fetch.Retry || fetch.SkipWhen != "" {
 		t.Errorf("the third apply is %q (retry %v, skip %q), want %q, unretried and skipping nothing", got, fetch.Retry, fetch.SkipWhen, want)
 	}
 	for i, step := range plan.Apply {
