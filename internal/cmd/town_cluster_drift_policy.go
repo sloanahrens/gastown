@@ -196,7 +196,7 @@ func findPolicyDoc(docs []staticPolicyDoc, file, kind, name string) (staticPolic
 
 // policyComparedObject is the document reduced to what the compare reads, with
 // the object's identity kept so the live answer is matched to it:
-//   - a ValidatingAdmissionPolicy's spec,
+//   - a ValidatingAdmissionPolicy's and a CustomResourceDefinition's spec,
 //   - a ValidatingAdmissionPolicyBinding's policyName and validationActions,
 //   - a Role's and a ClusterRole's rules,
 //   - a RoleBinding's and a ClusterRoleBinding's roleRef and subjects,
@@ -227,7 +227,7 @@ func policyComparedObject(doc staticPolicyDoc) (map[string]any, error) {
 	}
 	object := map[string]any{"apiVersion": apiVersion, "kind": doc.kind, "metadata": metadata}
 	switch doc.kind {
-	case validatingPolicyKind:
+	case validatingPolicyKind, customResourceDefinitionKind:
 		spec, err := policyMapField(doc, "spec")
 		if err != nil {
 			return nil, err

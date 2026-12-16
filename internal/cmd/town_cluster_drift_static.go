@@ -22,6 +22,8 @@ const (
 	// secretKind is the one static kind the compare never reads: the cluster
 	// fills a Secret's data, so the object is named as not compared instead.
 	secretKind = "Secret"
+	// customResourceDefinitionKind is compared on its spec, never its status (gt-g3uzwd).
+	customResourceDefinitionKind = "CustomResourceDefinition"
 )
 
 // staticSource names the embedded set in a refusal, where a policy row names the
@@ -34,15 +36,16 @@ const staticSource = "the embedded static set"
 // read lands in the namespace it is given, and a cluster-scoped one in whatever
 // namespace kubectl's context holds.
 var staticTargetKinds = map[string]bool{
-	validatingPolicyKind:     true,
-	validatingPolicyBindKind: true,
-	clusterRoleKind:          true,
-	clusterRoleBindingKind:   true,
-	priorityClassKind:        true,
-	namespaceKind:            true,
-	serviceAccountKind:       false,
-	roleKind:                 false,
-	roleBindingKind:          false,
+	validatingPolicyKind:         true,
+	validatingPolicyBindKind:     true,
+	clusterRoleKind:              true,
+	clusterRoleBindingKind:       true,
+	priorityClassKind:            true,
+	namespaceKind:                true,
+	customResourceDefinitionKind: true,
+	serviceAccountKind:           false,
+	roleKind:                     false,
+	roleBindingKind:              false,
 }
 
 // staticObjectTargets is the drift targets of the static objects the policy rows
