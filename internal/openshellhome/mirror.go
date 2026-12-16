@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -15,22 +17,29 @@ import (
 // openshell creates its own copy in the mirror.
 const lastSandbox = "last_sandbox"
 
+// mirror injects the symlink call, which a real directory cannot make fail.
+type mirror struct {
+	symlink func(oldname, newname string) error
+}
+
 // Prepare makes dest a writable mirror of src: directories are created under
 // dest with mode 0700, and files become symlinks to their src path, so a
-// rotated Secret is followed. An existing dest directory is merged into: its
-// subdirectories are reused, and an entry already where a link goes is an error.
-// A source directory that links back to one of its ancestors is an error.
+// rotated Secret is followed. Prepare can run again, and concurrently: a link
+// already pointing at src is kept, and any other entry where a link goes (a
+// wrong link or a regular file) is replaced. A non-empty directory where a link
+// goes is an error. A source directory that links back to one of its ancestors
+// is an error.
 func Prepare(src, dest string) error {
 	// Links keep src as given, so a relative src would not resolve from dest.
 	if !filepath.IsAbs(src) {
 		return fmt.Errorf("openshellhome: source %s is not an absolute path", src)
 	}
-	return prepare(src, dest, nil)
+	return mirror{symlink: os.Symlink}.prepare(src, dest, nil)
 }
 
 // prepare stats each entry, following links, so a Secret's ..data indirection is
 // seen as what it points at. The link it makes keeps the src path, not the resolved one.
-func prepare(src, dest string, ancestors []os.FileInfo) error {
+func (m mirror) prepare(src, dest string, ancestors []os.FileInfo) error {
 	self, err := os.Stat(src)
 	if err != nil {
 		return fmt.Errorf("openshellhome: stat %s: %w", src, err)
@@ -65,14 +74,32 @@ func prepare(src, dest string, ancestors []os.FileInfo) error {
 			return fmt.Errorf("openshellhome: stat %s: %w", from, err)
 		}
 		if info.IsDir() {
-			if err := prepare(from, to, ancestors); err != nil {
+			if err := m.prepare(from, to, ancestors); err != nil {
 				return err
 			}
 			continue
 		}
-		if err := os.Symlink(from, to); err != nil {
-			return fmt.Errorf("openshellhome: link %s to %s: %w", to, from, err)
+		if err := m.link(from, to); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+// link makes to a symlink to from. A link already pointing at from is kept. Any
+// other entry at to is replaced: the link is made under a temporary name and
+// renamed over to, so no reader sees to missing.
+func (m mirror) link(from, to string) error {
+	// Readlink fails when to is missing or not a link; either way it is replaced below.
+	if target, err := os.Readlink(to); err == nil && target == from {
+		return nil
+	}
+	tmp := to + ".tmp-" + strconv.FormatUint(rand.Uint64(), 36)
+	if err := m.symlink(from, tmp); err != nil {
+		return fmt.Errorf("openshellhome: link %s to %s: %w", to, from, err)
+	}
+	if err := os.Rename(tmp, to); err != nil {
+		return errors.Join(fmt.Errorf("openshellhome: replace %s: %w", to, err), os.Remove(tmp))
 	}
 	return nil
 }

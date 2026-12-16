@@ -188,13 +188,6 @@ func TestMirrorErrors(t *testing.T) {
 			writeFile(t, dest, "x")
 			return src, dest, dest
 		}},
-		{"dest entry already exists", func(t *testing.T) (string, string, string) {
-			src := t.TempDir()
-			writeFile(t, filepath.Join(src, "key.pem"), "KEY")
-			dest := t.TempDir()
-			writeFile(t, filepath.Join(dest, "key.pem"), "x")
-			return src, dest, filepath.Join(dest, "key.pem")
-		}},
 		{"dest directory is a file", func(t *testing.T) (string, string, string) {
 			src := t.TempDir()
 			writeFile(t, filepath.Join(src, "gateways", "prod", "key.pem"), "KEY")
@@ -245,6 +238,86 @@ func TestMirrorCycle(t *testing.T) {
 			}
 			if tt.rel != "" && (err == nil || !strings.Contains(err.Error(), want)) {
 				t.Errorf("Prepare = %v, want an error containing %q", err, want)
+			}
+		})
+	}
+}
+
+func TestMirrorRepeat(t *testing.T) {
+	t.Parallel()
+	src := secretVolume(t)
+	dest := t.TempDir()
+	if err := Prepare(src, dest); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	writeFile(t, filepath.Join(dest, lastSandbox), "new")
+	if err := Prepare(src, dest); err != nil {
+		t.Fatalf("second run: %v", err)
+	}
+	results := make(chan error, 8)
+	for i := 0; i < 8; i++ {
+		go func() { results <- Prepare(src, dest) }()
+	}
+	for i := 0; i < 8; i++ {
+		select {
+		case err := <-results:
+			if err != nil {
+				t.Errorf("concurrent run: %v", err)
+			}
+		case <-t.Context().Done():
+			t.Fatalf("concurrent runs did not finish: %v", t.Context().Err())
+		}
+	}
+	if got, err := os.ReadFile(filepath.Join(dest, lastSandbox)); err != nil || string(got) != "new" {
+		t.Errorf("last_sandbox = %q, %v; want new", got, err)
+	}
+}
+
+func TestMirrorRepeatRepairs(t *testing.T) {
+	t.Parallel()
+	src := t.TempDir()
+	writeFile(t, filepath.Join(src, "linked.pem"), "KEY")
+	writeFile(t, filepath.Join(src, "plain.pem"), "KEY")
+	dest := t.TempDir()
+	symlink(t, "nowhere", filepath.Join(dest, "linked.pem"))
+	writeFile(t, filepath.Join(dest, "plain.pem"), "x")
+	if err := Prepare(src, dest); err != nil {
+		t.Fatalf("Prepare: %v", err)
+	}
+	for _, name := range []string{"linked.pem", "plain.pem"} {
+		path := filepath.Join(dest, name)
+		if target, err := os.Readlink(path); err != nil || target != filepath.Join(src, name) {
+			t.Errorf("%s links to %s, %v; want %s", path, target, err, filepath.Join(src, name))
+		}
+	}
+}
+
+func TestMirrorRepeatErrors(t *testing.T) {
+	t.Parallel()
+	refused := func(string, string) error { return errors.New("link refused") }
+	tests := []struct {
+		name    string
+		dir     bool
+		symlink func(oldname, newname string) error
+	}{
+		{"dest entry is a non-empty directory", true, os.Symlink},
+		{"link call fails", false, refused},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			src := t.TempDir()
+			writeFile(t, filepath.Join(src, "key.pem"), "KEY")
+			dest := t.TempDir()
+			if tt.dir {
+				writeFile(t, filepath.Join(dest, "key.pem", "x"), "x")
+			}
+			path := filepath.Join(dest, "key.pem")
+			if err := (mirror{symlink: tt.symlink}).prepare(src, dest, nil); err == nil || !strings.Contains(err.Error(), path) {
+				t.Errorf("prepare = %v, want an error naming %s", err, path)
+			}
+			if left, err := filepath.Glob(filepath.Join(dest, "*.tmp-*")); err != nil || len(left) != 0 {
+				t.Errorf("failed run left %v in dest, %v", left, err)
 			}
 		})
 	}
