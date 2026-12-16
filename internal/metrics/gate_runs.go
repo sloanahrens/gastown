@@ -9,7 +9,7 @@ import (
 )
 
 // gateRunColumns is the header gate_runs.csv is written under, in order.
-var gateRunColumns = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec"}
+var gateRunColumns = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1"}
 
 // GateRunRows renders one row per gate run in landings.csv's cell format: a
 // boolean as 1 or 0, a float through FormatFloat, an empty string as empty.
@@ -49,7 +49,18 @@ func gateRunCells(run land.GateRun) []string {
 		strconv.FormatInt(run.RunnerPeriods, 10),
 		strconv.FormatInt(run.RunnerThrottled, 10),
 		strconv.FormatInt(run.RunnerThrottledUsec, 10),
+		strconv.FormatInt(run.RunnerUsageUsec, 10),
+		loadCell(run.Load1),
 	}
+}
+
+// loadCell is a run's host load1 through FormatFloat; a run with no reading is
+// an empty cell, never 0.
+func loadCell(load1 *float64) string {
+	if load1 == nil {
+		return ""
+	}
+	return FormatFloat(*load1)
 }
 
 // gateRunTS is a run's time in UTC RFC3339; an unset (zero) time is empty.

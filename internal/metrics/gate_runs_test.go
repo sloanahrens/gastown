@@ -9,7 +9,7 @@ import (
 )
 
 // gateRunHeader is the column list gate_runs.csv is written under, in order.
-var gateRunHeader = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec"}
+var gateRunHeader = []string{"ts", "rig", "bead", "sha", "run_id", "queue_s", "run_s", "setup_s", "lint_s", "build_s", "unit_wall_s", "tier_s", "tier_bar_s", "over", "pole_pkg", "pole_s", "num_cpu", "gomaxprocs", "cgroup", "cached_pkgs", "passed", "running_runs", "runner_periods", "runner_throttled", "runner_throttled_usec", "runner_usage_usec", "load1"}
 
 // gateRunFixture is a run with every field off its zero value.
 func gateRunFixture() land.GateRun {
@@ -33,6 +33,11 @@ func gateRunByName(t *testing.T, columns, row []string) map[string]string {
 		cells[name] = row[i]
 	}
 	return cells
+}
+
+// loadOf is a pointer to a host load1 reading, for a run that has one.
+func loadOf(v float64) *float64 {
+	return &v
 }
 
 func TestGateRunRowsHeaderAndOneRowPerRunWithBooleansAsOneOrZero(t *testing.T) {
@@ -73,6 +78,11 @@ func TestGateRunRowsCellFormats(t *testing.T) {
 		{"a whole seconds value keeps its .0", func(*land.GateRun) {}, "setup_s", "2.0"},
 		{"a zero stage time is 0.0", func(r *land.GateRun) { r.SetupS = 0 }, "setup_s", "0.0"},
 		{"a zero counter is 0", func(r *land.GateRun) { r.RunnerThrottled = 0 }, "runner_throttled", "0"},
+		{"a runner's CPU time used is its usage in microseconds", func(r *land.GateRun) { r.RunnerUsageUsec = 4200000; r.Load1 = loadOf(35.93) }, "runner_usage_usec", "4200000"},
+		{"a host load1 reading keeps its digits", func(r *land.GateRun) { r.RunnerUsageUsec = 4200000; r.Load1 = loadOf(35.93) }, "load1", "35.93"},
+		{"a run with no load reading is an empty load1 cell", func(r *land.GateRun) { r.Load1 = nil }, "load1", ""},
+		{"a run written before usage existed reads 0", func(r *land.GateRun) { r.RunnerUsageUsec = 0 }, "runner_usage_usec", "0"},
+		{"a run whose usage reading was not taken is -1", func(r *land.GateRun) { r.RunnerUsageUsec = -1 }, "runner_usage_usec", "-1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
