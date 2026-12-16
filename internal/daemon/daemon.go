@@ -830,6 +830,15 @@ type Daemon struct {
 	patrolRestartFails   map[string]patrolRestartFailure
 	patrolRestartTried   map[string]bool
 	patrolRestartCleared map[string]bool
+	// patrolRestartEscalated counts each seat's failed restarts in a row while
+	// the scan resumes it on its closed escalation, keyed by patrolRestartKey,
+	// "|", and the bead (gt-wia9ff). Created on first write; guarded by the
+	// same mutex. A daemon restart starts the count over.
+	patrolRestartEscalated map[string]int
+	// patrolRestartEscalatedRaised holds the seats whose escalated-restart
+	// alert this process raised and has not cleared, keyed by patrolRestartKey
+	// (gt-wia9ff). Guarded by the same mutex.
+	patrolRestartEscalatedRaised map[string]bool
 
 	// jsonlPushFailures tracks consecutive git push failures for JSONL backup.
 	// Only accessed from heartbeat loop goroutine - no sync needed.

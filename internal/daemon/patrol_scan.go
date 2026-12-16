@@ -923,9 +923,41 @@ func (h *patrolScanHost) Restart(rig, name, reason string) error {
 	return err
 }
 
-// EscalatedRestartFailed is a stub: the next bead gives it the count.
-func (h *patrolScanHost) EscalatedRestartFailed(_, _, _, _ string) int {
-	return 0
+// EscalatedRestartFailed counts one failed restart of a seat the scan resumed
+// on its closed escalation, for bead, and returns how many in a row have
+// failed for that bead (gt-wia9ff). From the third failure one alert names the
+// seat and the last failure, while this process holds none open for the seat;
+// a raise the town refuses is logged and tried by the next failure.
+func (h *patrolScanHost) EscalatedRestartFailed(rig, name, bead, cause string) int {
+	d := h.d
+	key := patrolRestartKey(rig, name)
+	d.patrolRestartFailsMu.Lock()
+	if d.patrolRestartEscalated == nil {
+		d.patrolRestartEscalated = map[string]int{}
+	}
+	d.patrolRestartEscalated[key+"|"+bead]++
+	n := d.patrolRestartEscalated[key+"|"+bead]
+	raise := n >= 3 && !d.patrolRestartEscalatedRaised[key]
+	d.patrolRestartFailsMu.Unlock()
+	if !raise {
+		return n
+	}
+	if err := d.escalateAlertErr(patrolRestartEscalatedKey(rig, name), "patrol-restart", fmt.Sprintf(
+		"%s/%s: the patrol scan could not resume the seat on its closed escalation, %d restarts in a row failed; the last failure: %s",
+		rig, name, n, cause)); err != nil {
+		d.logger.Printf("patrol scan: the alert for %s/%s on bead %s was not raised: %v", rig, name, bead, err)
+		return n
+	}
+	d.patrolRestartFailsMu.Lock()
+	if d.patrolRestartEscalatedRaised == nil {
+		d.patrolRestartEscalatedRaised = map[string]bool{}
+	}
+	d.patrolRestartEscalatedRaised[key] = true
+	// A failure this process raised an alert for owes the seat's clear (see
+	// notePatrolRestart).
+	delete(d.patrolRestartCleared, key)
+	d.patrolRestartFailsMu.Unlock()
+	return n
 }
 
 // patrolRestartFailure is one seat's run of consecutive failed patrol-scan
@@ -973,6 +1005,12 @@ func patrolRestartKey(rig, name string) string {
 	return "patrol-restart:" + rig + "/" + name
 }
 
+// patrolRestartEscalatedKey is the alert key a seat's failed restarts on its
+// closed escalation are filed under: one key per seat (gt-wia9ff).
+func patrolRestartEscalatedKey(rig, name string) string {
+	return "patrol-restart-escalated:" + rig + "/" + name
+}
+
 // notePatrolRestart records how one patrol scan's restart attempt ended for a
 // seat and escalates a seat whose restart has failed with the same cause on
 // two consecutive scans, naming the seat and the cause (gt-6hhp8). A failure
@@ -981,9 +1019,11 @@ func patrolRestartKey(rig, name string) string {
 //
 // The alert clears on the first restart that succeeds, and only that clears
 // it: a cause that changes is a different failure and is escalated again from
-// its own second scan. A refusal is an attempt that started nothing, so it
-// neither starts nor ends a run, and the supervisor escalates its own
-// refusals under their own keys.
+// its own second scan. The success also ends the seat's run of failed restarts
+// on its closed escalation, and clears the alert that run raised, if this
+// process raised one; an earlier process's alert stays open (gt-wia9ff).
+// A refusal is an attempt that started nothing, so it neither starts nor ends
+// a run, and the supervisor escalates its own refusals under their own keys.
 //
 // A success clears the seat's key unless this process has already cleared it
 // and has seen no failed restart of the seat since. The alert lives in the
@@ -1005,9 +1045,21 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 	d.patrolRestartTried[key] = true
 	if err == nil {
 		delete(d.patrolRestartFails, key)
+		// The "|" ends the seat's name, so a seat named goose2 keeps its
+		// counts when goose succeeds (gt-wia9ff).
+		for countKey := range d.patrolRestartEscalated {
+			if strings.HasPrefix(countKey, key+"|") {
+				delete(d.patrolRestartEscalated, countKey)
+			}
+		}
 		owed := !d.patrolRestartCleared[key]
+		// Only an escalated alert this process raised is named (gt-wia9ff).
+		keys := []string{key}
+		if d.patrolRestartEscalatedRaised[key] {
+			keys = append(keys, patrolRestartEscalatedKey(rig, name))
+		}
 		d.patrolRestartFailsMu.Unlock()
-		if !owed || d.clearAlertsErr("restarting "+rig+"/"+name+" succeeded again", key) != nil {
+		if !owed || d.clearAlertsErr("restarting "+rig+"/"+name+" succeeded again", keys...) != nil {
 			return
 		}
 		d.patrolRestartFailsMu.Lock()
@@ -1015,6 +1067,7 @@ func (d *Daemon) notePatrolRestart(rig, name string, err error) {
 			d.patrolRestartCleared = map[string]bool{}
 		}
 		d.patrolRestartCleared[key] = true
+		delete(d.patrolRestartEscalatedRaised, key)
 		d.patrolRestartFailsMu.Unlock()
 		return
 	}
