@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -1288,6 +1289,28 @@ func TestUpdateLandingsWaitingStopsAtFirstDeployed(t *testing.T) {
 	}
 	if got != 1 {
 		t.Errorf("waiting = %d, want 1 (only the landing after the build)", got)
+	}
+}
+
+// The behind-main hold fires at redHoldBehind waiting landings, so the window
+// must read that many: a count at the threshold is reachable, not capped at the
+// record window.
+func TestUpdateLandingsWaitingReachesTheRedHoldThreshold(t *testing.T) {
+	t.Parallel()
+
+	fx := newUpdateWaitingFixture(t)
+	shas := make([]string, redHoldBehind+5)
+	for i := range shas {
+		shas[i] = fmt.Sprintf("%040x", i+1)
+	}
+	fx.appendLandings(t, shas...)
+
+	got, err := fx.d.updateLandingsWaiting(fx.repo, fx.build)
+	if err != nil {
+		t.Fatalf("updateLandingsWaiting: %v", err)
+	}
+	if got != redHoldBehind+5 {
+		t.Errorf("waiting = %d, want %d (every unknown landing counted)", got, redHoldBehind+5)
 	}
 }
 
