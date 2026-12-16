@@ -39,6 +39,9 @@ type fakeEnv struct {
 	submitErr   map[string]error
 	// escalatedFails records the EscalatedRestartFailed calls as "bead: cause".
 	escalatedFails []string
+	// thirdFail and thirdRec answer a seat's reads after three failed restarts.
+	thirdFail map[string]liveness.Result
+	thirdRec  map[string]intent.Record
 	// gitStates is the live worktree measurement per seat; an unset seat
 	// measures clean, the answer nothing-wrong. gitErr makes the probe fail.
 	gitStates map[string]GitState
@@ -194,9 +197,15 @@ func newFake() *fakeEnv {
 
 func (f *fakeEnv) Polecats(string) ([]string, error) { return f.polecats, f.polecatsErr }
 func (f *fakeEnv) Intent(_, p string) (intent.Record, error) {
+	if r, ok := f.thirdRec[p]; ok && len(f.escalatedFails) >= 3 {
+		return r, f.intentErr[p]
+	}
 	return f.intents[p], f.intentErr[p]
 }
 func (f *fakeEnv) Assess(_, p string) liveness.Result {
+	if r, ok := f.thirdFail[p]; ok && len(f.escalatedFails) >= 3 {
+		return r
+	}
 	if r, ok := f.verdicts[p]; ok {
 		return r
 	}
@@ -1360,6 +1369,57 @@ func TestEscalatedSeatIsReleasedByItsClosedEscalation(t *testing.T) {
 		if !strings.Contains(f.Detail, want) {
 			t.Errorf("detail = %q, want it to name %q", f.Detail, want)
 		}
+	}
+}
+
+// The third failed restart of an ESCALATED seat reopens its bead with the kept
+// branch, but only for a seat a fresh read finds dead (gt-946wwq).
+func TestEscalatedRestartThirdFailureReopensOnlyADeadSeat(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/ruby/gt-ruby+x"
+	cases := []struct {
+		name    string
+		verdict liveness.Result
+		rec     intent.Record
+		reopens bool
+	}{
+		{"dead seat", dead(2), intent.Record{}, true},
+		{"parked seat", dead(2), intent.Record{Desired: intent.DesiredPark, Reason: "operator"}, false},
+		{"fresh read unknown", liveness.Result{Verdict: liveness.Unknown, Reason: liveness.ReasonNoSession}, intent.Record{}, false},
+		{"fresh read alive", liveness.Result{Verdict: liveness.Alive}, intent.Record{}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			stoppedOnEscalation(env, "ruby")
+			env.raised = []Escalation{{ID: "hq-wisp-36g1ez", EscalatedBy: "gastown/polecats/ruby", Title: "gt-ruby: a decision"}}
+			env.restartErr["ruby"] = errors.New("tmux: session refused to start")
+			env.branches["gt-ruby"] = branch
+			env.thirdFail = map[string]liveness.Result{"ruby": tc.verdict}
+			env.thirdRec = map[string]intent.Record{"ruby": tc.rec}
+
+			var r Report
+			for tick := 1; tick <= 3; tick++ {
+				r = scanner(env, nil).Tick("gastown")
+				if got := len(env.escalatedFails); got != tick || (tick < 3 && len(env.reopened) > 0) {
+					t.Fatalf("tick %d: restart failures = %d, reopened = %v; want %d and none before the third", tick, got, env.reopened, tick)
+				}
+			}
+			if !tc.reopens {
+				if f := seatFinding(t, r, "ruby"); f.Outcome != OutcomeFailed || len(env.reopened) != 0 || len(env.recorded) != 0 {
+					t.Fatalf("finding = %v, reopened = %v, recorded = %v; want the failed restart and nothing reopened", f.Outcome, env.reopened, env.recorded)
+				}
+				return
+			}
+			if f := strandedFinding(t, r, "gt-ruby"); f.Outcome != OutcomeReopened {
+				t.Fatalf("reopen finding = %v (%q), want reopened", f.Outcome, f.Detail)
+			}
+			want := "gt-ruby=gastown/polecats/ruby gt-ruby=" + ResumeBranchNote(branch)
+			if got := strings.Join(env.reopened, ",") + " " + strings.Join(env.recorded, ","); got != want {
+				t.Fatalf("reopened and recorded = %q, want %q: the seat as assignee and the kept branch", got, want)
+			}
+		})
 	}
 }
 

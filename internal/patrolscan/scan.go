@@ -1472,12 +1472,26 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		}
 		f.Outcome, f.Detail = OutcomeFailed, err.Error()+spanNote
 		if recovery == ExitEscalated {
-			s.env.EscalatedRestartFailed(rig, name, work.ID, err.Error())
+			if s.env.EscalatedRestartFailed(rig, name, work.ID, err.Error()) >= 3 {
+				return s.reopenAfterFailures(rig, name, work, f)
+			}
 		}
 		return f, true
 	}
 	f.Outcome, f.Detail = OutcomeRestarted, reason+spanNote+closedNote
 	return f, true
+}
+
+// reopenAfterFailures reopens an ESCALATED seat's bead after its third failed
+// restart, but only while a fresh read finds the seat dead (gt-946wwq).
+func (s *Scanner) reopenAfterFailures(rig, name string, work *Work, failed Finding) (Finding, bool) {
+	if s.env.Assess(rig, name).Verdict != liveness.Dead {
+		return failed, true
+	}
+	if f, ok := s.recover(rig, *work, name); ok {
+		return f, true
+	}
+	return failed, true
 }
 
 // closedPoolResumeNote is what a recovery restart says about the pool it
