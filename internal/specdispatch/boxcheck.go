@@ -60,7 +60,7 @@ func toolNameRe(name string) *regexp.Regexp {
 // re that the text before it does not negate.
 func makeCommandMatch(re *regexp.Regexp, subject string) bool {
 	for _, loc := range re.FindAllStringIndex(subject, -1) {
-		before := strings.ToLower(strings.TrimRight(subject[:loc[0]], " \t"))
+		before := strings.ToLower(strings.TrimRight(subject[:loc[0]], " \t\x60\"'"))
 		negated := false
 		for _, neg := range makeNegations {
 			negated = negated || strings.HasSuffix(before, neg)
