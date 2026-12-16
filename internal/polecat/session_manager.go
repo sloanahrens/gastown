@@ -558,7 +558,14 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 // resumeKeptBranch checks out the one origin branch the bead kept under the
 // seat's name. Zero or several are refused rather than guessed at: a fresh
 // branch would strand the kept work, and no name says which one is the seat's.
+// A local branch of that name is never moved, since it may hold commits origin
+// lacks; the checkout fails on it instead.
 func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
+	// The issue is spliced into the ls-remote glob, so only a bead id, which
+	// holds no glob characters, may reach it.
+	if !beads.IsBeadIDToken(issue) {
+		return "", fmt.Errorf("issue %q is not a bead id", issue)
+	}
 	if err := g.Fetch("origin"); err != nil {
 		return "", fmt.Errorf("refresh origin: %w", err)
 	}
@@ -570,7 +577,10 @@ func resumeKeptBranch(g gitRepo, polecat, issue string) (string, error) {
 		return "", fmt.Errorf("found %d kept branches for %s, want 1", len(refs), issue)
 	}
 	branch := strings.TrimPrefix(refs[0].Name, "refs/heads/")
-	if err := g.CheckoutResetBranch(branch, "origin/"+branch); err != nil {
+	if err := g.FetchBranch("origin", branch); err != nil {
+		return "", fmt.Errorf("fetch %s: %w", branch, err)
+	}
+	if err := g.CheckoutNewBranch(branch, "origin/"+branch); err != nil {
 		return "", fmt.Errorf("check out %s: %w", branch, err)
 	}
 	return branch, nil
