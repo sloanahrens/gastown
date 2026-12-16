@@ -100,31 +100,73 @@ func TestOpenShellRunErrors(t *testing.T) {
 	}
 }
 
-func TestOpenShellRunPrepareHome(t *testing.T) {
+// makeHome returns a setup that makes home with mode 0700, then sets it to mode.
+func makeHome(mode os.FileMode) func(t *testing.T, home string) {
+	return func(t *testing.T, home string) {
+		t.Helper()
+		if err := os.Mkdir(home, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(home, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestOpenShellRunHome(t *testing.T) {
 	t.Parallel()
+	me := os.Getuid()
 	tests := []struct {
 		name    string
-		blocked bool
-		wantErr string
+		home    string // relative to a fresh temp dir
+		setup   func(t *testing.T, home string)
+		uid     int
+		refused bool // the error names the home path and nothing is prepared
 	}{
-		{"creates the mirror home", false, ""},
-		{"home folder blocked by a file", true, "not a directory"},
+		{name: "new home is made 0700", home: "home", uid: me},
+		{name: "own 0700 home is accepted", home: "home", setup: makeHome(0700), uid: me},
+		{name: "symlink is refused", home: "home", uid: me, refused: true,
+			setup: func(t *testing.T, home string) {
+				if err := os.Symlink(t.TempDir(), home); err != nil {
+					t.Fatal(err)
+				}
+			}},
+		{name: "file is refused", home: "home", uid: me, refused: true,
+			setup: func(t *testing.T, home string) { writeFile(t, home, "x") }},
+		{name: "group-writable directory is refused", home: "home", uid: me, refused: true,
+			setup: makeHome(0770)},
+		{name: "another uid is refused", home: "home", setup: makeHome(0700), uid: me + 1, refused: true},
+		{name: "missing parent is refused", home: "missing/home", uid: me, refused: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			home := filepath.Join(t.TempDir(), tt.home)
+			if tt.setup != nil {
+				tt.setup(t, home)
+			}
 			src := t.TempDir()
 			writeFile(t, filepath.Join(src, "key.pem"), "KEY")
-			dest := filepath.Join(t.TempDir(), "home", "openshell")
-			if tt.blocked {
-				writeFile(t, filepath.Dir(dest), "x")
-			}
-			err := prepareMirror(src, dest)
-			if tt.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
-					t.Errorf("prepareMirror = %v, want an error containing %q", err, tt.wantErr)
+			dest := filepath.Join(home, "openshell")
+			err := prepareMirror(home, tt.uid, src, dest)
+			if tt.refused {
+				if err == nil || !strings.Contains(err.Error(), home) {
+					t.Fatalf("prepareMirror = %v, want an error naming %s", err, home)
+				}
+				if _, statErr := os.Lstat(dest); statErr == nil {
+					t.Errorf("%s was prepared after the refusal", dest)
 				}
 				return
+			}
+			if err != nil {
+				t.Fatalf("prepareMirror = %v, want nil", err)
+			}
+			info, err := os.Stat(home)
+			if err != nil {
+				t.Fatalf("stat %s: %v", home, err)
+			}
+			if info.Mode().Perm() != 0700 {
+				t.Errorf("home mode = %v, want 0700", info.Mode().Perm())
 			}
 			if got, err := os.ReadFile(filepath.Join(dest, "key.pem")); err != nil || string(got) != "KEY" {
 				t.Errorf("key.pem through dest = %q, %v; want KEY", got, err)

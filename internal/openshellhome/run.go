@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -30,7 +31,7 @@ type runner struct {
 func Run(args []string) int {
 	return runner{
 		exec:    syscall.Exec,
-		prepare: prepareMirror,
+		prepare: func(src, dest string) error { return prepareMirror(mirrorHome, os.Getuid(), src, dest) },
 		getenv:  os.Getenv,
 		environ: os.Environ,
 		stderr:  os.Stderr,
@@ -52,12 +53,36 @@ func (r runner) run(args []string) int {
 	return 1
 }
 
-// prepareMirror creates the mirror home, which Prepare needs to exist, then the mirror under it.
-func prepareMirror(src, dest string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
-		return fmt.Errorf("openshellhome: create %s: %w", filepath.Dir(dest), err)
+// prepareMirror checks the mirror home, which Prepare needs to exist, then makes the mirror under it.
+func prepareMirror(home string, uid int, src, dest string) error {
+	if err := checkHome(home, uid); err != nil {
+		return err
 	}
 	return Prepare(src, dest)
+}
+
+// checkHome makes home with mode 0700, or accepts an existing one only when it is a
+// directory, not a link, owned by uid with no group or other bits. home sits at a fixed
+// path under world-writable /tmp, so another user may have made it first.
+func checkHome(home string, uid int) error {
+	err := os.Mkdir(home, 0700)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("openshellhome: create %s: %w", home, err)
+	}
+	info, err := os.Lstat(home)
+	if err != nil || !trustedHome(info, uid) {
+		return errors.Join(err, fmt.Errorf("openshellhome: refuse mirror home %s: want a directory, not a link, owned by uid %d with no group or other bits", home, uid))
+	}
+	return nil
+}
+
+// trustedHome reports whether info, from Lstat, is a directory owned by uid with no group or other bits.
+func trustedHome(info fs.FileInfo, uid int) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.IsDir() && info.Mode().Perm()&0077 == 0 && st.Uid == uint32(uid)
 }
 
 // mirrorEnv returns env with XDG_CONFIG_HOME set to home; every other entry is kept.
