@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -514,6 +515,7 @@ func (r *Runner) report(tier string, t *task) {
 	}
 	r.addTiming(tier, t.name, res)
 	r.addSlowTests(tier, t.name, res.tests)
+	r.noteSkipped(tier, t.name, res.tests)
 	r.cgroup.report(r.Stderr, res.cgroupErr)
 	r.cgroup.report(r.Stderr, res.memPeakErr)
 	r.reportLog(tier, t)
@@ -633,6 +635,27 @@ func (r *Runner) addSlowTests(tier, name string, tests []TestTime) {
 	for _, tt := range SlowTests(tests) {
 		r.Timings.AddTest(TestTimingOf(tier, name, tt))
 	}
+}
+
+// noteSkipped writes one line naming a package's skipped top-level tests, sorted,
+// the first five and a count of the rest (gt-q2wk7h). A skip is not a failure:
+// the counts and the verdict stay as they are. The caller holds stderrMu.
+func (r *Runner) noteSkipped(tier, name string, tests []TestTime) {
+	var skipped []string
+	for _, tt := range tests {
+		if tt.Action == "skip" && !strings.Contains(tt.Test, "/") {
+			skipped = append(skipped, tt.Test)
+		}
+	}
+	if len(skipped) == 0 {
+		return
+	}
+	sort.Strings(skipped)
+	named := strings.Join(skipped[:min(len(skipped), 5)], ", ")
+	if more := len(skipped) - 5; more > 0 {
+		named += fmt.Sprintf(", and %d more", more)
+	}
+	fmt.Fprintf(r.Stderr, "%s: %s %s: %d test(s) skipped: %s\n", Name, tier, name, len(skipped), named)
 }
 
 // TestTimingOf is the timings line of one slow test of a package in tier, the
