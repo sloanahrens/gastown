@@ -244,101 +244,55 @@ A sandbox is a pod that the OpenShell gateway creates from a profile. The profil
 
 A *rig* is one project the town works on: a git repository with the town's bookkeeping, such as a bare repository, a beads directory, settings and worktrees. The rule is Forgejo first, GitHub second. The town's primary remote is its own Forgejo, where landing, review and CI all happen. GitHub is a published mirror, and a rig's `main` reaches it only as a fast-forward of a commit that the tier sweep, or `gt promote`, has called green. Only a rig whose settings name both a promote target and a promote key publishes, and those keys are [Secrets](state-and-secrets.md#secrets) that the daemon mounts. Every other rig stays on Forgejo. The steps are in [the Forgejo landing design](design/forgejo-primary-landing.md#the-path-today), and [the tier sweep](testing.md#the-tier-sweep) says what counts as green. Agents work in worktrees, never in the rig root ([working directories by role](reference.md#working-directories-by-role)), and `gt rig list` shows the rigs ([reading the live town](#reading-the-live-town)).
 
-## The life of a piece of work
+## A piece of work, end to end
 
-This is the path of one bead from "someone had an idea" to "the commit is on GitHub and running".
+This is one bead's path from filing to a running cluster. The chart shows the order of the calls, and the text names the human gates and the rejection loop.
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor H as Person or bird
+    actor H as Person
     participant B as Beads (Dolt)
-    participant S as Spec dispatcher (daemon)
+    participant S as Spec dispatcher
     participant P as Polecat (sandbox)
-    participant F as Forgejo
-    participant R as Forgejo runner
+    participant L as Landing worker
     participant O as om (reviewer)
-    participant L as Landing worker (daemon)
-    participant T as Tier sweep (Jobs)
-    participant U as Update patrol (daemon)
-    participant G as GitHub
-
-    H->>B: file a shaped bead (goal, constraints, gate, acceptance)
-    H->>B: gt spec lint passes
-    S->>B: each tick: list ready beads
-    S->>S: lint again, check hold, estop, seat free
-    S->>P: sling the bead to a free seat (create sandbox)
-    P->>B: read the bead, work in a worktree
-    P->>F: push branch polecat/name/bead
-    P->>B: gt done (rebase, pre-submit check if set, mark ready to land)
-    L->>B: pick the next ready bead (P0, earliest submitted, priority, id)
-    L->>L: merge the branch into a throwaway worktree of main
-    L->>O: review the merge candidate
-    O-->>L: verdict (score, findings)
-    alt review rejects
-        L->>B: write the rejection on the bead, hand it back
-    else review approves
-        L->>F: push the merge candidate as land/bead
-        F->>R: ci workflow on land/**
-        R->>R: make gate
-        R-->>F: status ci / gate (push)
-        alt gate red
-            L->>B: write the rejection on the bead, hand it back
-        else gate green
-            L->>F: status om / review
-            L->>F: open PR land/bead to main, merge pinned to the candidate commit
-            L->>B: record the landing, close the bead
-        end
+    participant F as Forgejo
+    H->>B: file a shaped bead
+    S->>P: sling the bead to a free seat
+    P->>B: gt done: push branch, ready to land
+    L->>L: merge the branch into a candidate of main
+    L->>O: review the candidate
+    O-->>L: verdict
+    alt rejected by om or a red gate
+        L->>B: write the rejection, back for rework
+    else approved and green
+        L->>F: push land/bead, ci runs make gate
+        L->>F: merge to main, pinned to the candidate
     end
-    F->>R: post-land workflows on main
-    R-->>F: post-land statuses
-    L->>L: read the post-land verdict (red main raises attention)
-    T->>T: tier cycle (shell, integration, race)
-    T->>F: publish green/sha12
-    T->>G: fast-forward GitHub main (a rig the sweep covers)
-    F->>R: images workflow builds daemon, polecat and bd gateway images
-    U->>U: roll the cluster to the new image pair
 ```
 
-### The steps in words
+A person files a *shaped* bead, one with Goal, Constraints, Out of scope, Gate, Size and Acceptance sections, and `gt spec lint` checks that shape. The spec dispatcher, a daemon program, lints the ready beads on each tick and *slings* a clean one to a free *seat*, the slot a polecat runs in. A dispatch hold file, an emergency stop file or a `split` label keeps a bead off a seat until a person acts. The rules are in [the spec dispatcher guide](guides/spec-dispatcher.md#gt-spec-dispatch), and its [seats and budget](guides/spec-dispatcher.md#seats-and-budget) section has the limits.
 
-**1. Shape.** A bead is *shaped* when it has these sections: Goal, Constraints, Out of scope, Gate, Size and Acceptance (one to six checkboxes). `gt spec lint` checks the shape and also checks claims the text makes, such as whether the files it names exist. The spec dispatcher only takes beads that pass.
+The polecat is an AI agent in its own *sandbox*, a pod with its own worktree and a network policy that denies by default. It reads its task from `TASK.md`, edits files in its worktree and writes the tests. When it is done it runs `gt done`, which rebases the branch onto the current `main`, runs the rig's pre-submit check if one is set, pushes the branch to Forgejo, the town's own git host, and marks the bead ready to land. It never merges and never pushes `main`.
 
-**2. Dispatch.** Each tick the dispatcher looks for ready beads, lints them, and slings the clean ones to a free seat of the right class. It refuses when a dispatch hold file exists or when an emergency stop file exists for the town or the rig. The daemon's red hold ([The daemon](#the-daemon)) and boot gate also stop automatic dispatch. A fixed list of labels keeps a bead off the dispatcher, such as `overseer-only` and `needs-overseer`; the full list is `excludedLabels` in `internal/specdispatch/dispatch.go`. The dispatcher also skips an unshaped bead (lint refuses it), a deferred bead, and every bead while the dispatch hold is set. So a person can hold a bead until it is released. Three more holds apply before a sling. The story-point estimator's answer: an estimate at or over `story_points.split_over_minutes` labels the bead `split` and holds it for a person to split into smaller beads, except a bead that carries both `rework` and `size-ok`, whose work already sits on a branch and whose size was waived. A bead whose spec names a test file that another in-flight bead names waits until that bead closes. And the dispatcher refuses to sling when the pool's total of live seats is full.
+The landing worker is a daemon program and the only writer of `main`. It takes the first ready bead of its rig in queue order (a P0 first, then the earliest submission) and merges the branch into a throwaway worktree of `main`. That tree is the *merge candidate*. Before anything is pushed, *om*, the reviewer program, reads the candidate and returns a verdict. A head that changes `.om.json`, the context file that config names, or `.forgejo/` from a branch outside `crew/` waits for a person before om runs at all.
 
-**3. Work.** A polecat in a sandbox reads its task, edits files in its worktree, and writes tests. A seat whose directive says `you write code, the gate runs it` builds, lints and tests nothing; any other seat runs the checks its directive names. The task is `TASK.md`. It talks to the town only through git and its bead access ([Bead access](#bead-access)).
+An approved candidate is pushed as `land/<bead>`, and the `ci` workflow runs `make gate` on that exact commit, so the gate tests what would become `main`. When `ci / gate (push)` and `om / review` are both green, the worker opens a pull request from `land/<bead>` to `main` and merges it, pinned to the candidate commit. It then records the landing on the bead and closes the bead. [Forgejo-primary landing](design/forgejo-primary-landing.md#the-path-today) gives the steps in order.
 
-**4. `gt done`.** The polecat rebases onto the current `main`, runs the seat's pre-submit command where the rig's settings name one, pushes its branch, and marks the bead ready to land. It does not merge. The polecat's part of the work is finished. The branch push is leased. When origin's tip is not an ancestor of the local head — an earlier dispatch pushed the branch and the seat then rebased or reworked it — `gt done` compares the two change-sets first. The same work rebased, a rework on top of origin's commits, and a rebase whose conflict resolution kept origin's own lines in the files `main` rewrote are pushed over the lease. Origin work absent locally is real divergence: `gt done` refuses, pushes nothing, and prints both tips. It also refuses, before pushing, a branch that adds an executable file (ELF, Mach-O or PE), naming each path, since a later commit that deletes the binary leaves it in the branch history and the branch must be rebuilt from the base with only the source changes.
+A rejection loops back to the start. If om rejects the candidate, or the gate turns red, nothing lands. The worker writes the findings on the bead and hands it back for rework, and a later polecat reworks the branch and submits it again through the same path. A bead rejected twice raises an attention item, and repeated refusals of one kind go to the overseer, the agent that runs the town day to day. [The rejection record](design/forgejo-primary-landing.md#rejection) shows what the worker writes.
 
-**5. Landing.** The landing worker takes the first ready bead of its rig in queue order (a P0 first, then the earliest submission, then the lower priority number, then the bead id) and merges the branch into a throwaway worktree of `main`. That merged tree is the *merge candidate*. [The landing steps](design/forgejo-primary-landing.md#the-path-today) have the details.
+After the merge, the `post-land` workflows run on `main`. A red verdict raises a red-main item in the [attention queue](#attention-how-the-town-asks-for-a-human), the one list where the town asks a person for help, and it can revert the landing. On a schedule, the tier sweep runs the slow test tiers on `main`. When every tier passes for a commit of a rig the sweep covers, the daemon publishes `green/<sha12>` on Forgejo. A rig with a promote target also gets that commit as a fast-forward push to its GitHub `main`. The push is never a force push, and a commit reaches GitHub only after the sweep or `gt promote` has called it green. [The tier sweep](testing.md#the-tier-sweep) says what each tier runs.
 
-**6. Review.** om reads the merge candidate before it is pushed and returns a verdict, and a rejected candidate never reaches the gate. A head that edits `.om.json` or the context file it names, or changes `.forgejo/` from a branch outside `crew/`, waits for a human before om runs.
+The `images` workflow then builds the daemon, polecat and bd gateway images for the green commit. An update Job named `gt-update-<sha12>`, started by the update patrol or an operator, rolls the cluster to those images one component at a time. If a step fails, the Job puts the previous images back. [The update runbook](guides/gt-update.md#what-the-job-does) has the steps, and [the cluster deploy guide](guides/cluster-deploy.md) covers changes the roll never makes.
 
-**7. The gate.** The approved candidate is pushed as `land/<bead>`, and the `ci` workflow runs `make gate` on it, so the gate sees exactly what would become `main`. A red gate is a rejection: nothing lands on a red candidate.
+A person stays in the path at these points:
 
-**8. Merge.** The worker opens a pull request from `land/<bead>` to `main` and merges it pinned to the candidate commit once both required statuses, `ci / gate (push)` and `om / review`, are green. It then records the landing on the bead.
-
-**9. Rejection.** The landing worker writes a rejection with the findings on the bead, and the bead goes back for rework. A bead rejected twice raises an attention item, and repeated refusals of one kind go to the overseer.
-
-**10. Post-land.** After the merge, the `post-land` and `post-land-integration` workflows run on `main`. A red verdict raises a *red main* item and can revert the landing.
-
-**11. The tier sweep and the green ref.** The tier sweep runs the slow tiers once an hour by default. When one cycle shows every tier green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, the daemon publishes `green/<sha12>` on Forgejo; [the testing page](testing.md#the-tier-sweep) has the rest.
-
-**12. Images and promotion.** The `images` workflow runs on `green/**` and builds the daemon, polecat and bd gateway images at the same commit, then checks that each carries that commit's label, because a daemon and a polecat image from different commits cannot run together. For a rig the sweep covers, promotion happens at the sweep's all-green verdict, beside publishing the green ref, and does not wait for the images; a rig with `promote_via` set is left to `gt promote`. Promotion is a fast-forward push of the green commit to the rig's `main` on GitHub. It is exactly `<commit>:refs/heads/main`: never a force, never another branch or a tag. A failed promotion is recorded and retried by later sweep cycles and green verdicts; it never blocks the landing.
-
-**13. The roll.** A new image pair reaches the cluster through the `gt-update-<sha12>` Job, which the update patrol or an operator starts. The Job records the pair. The daemon starts no roll while another `gt-update` Job is active or main is red or unread, and it does not roll a commit again while that commit's Job exists. It moves the bd gateway, the daemon, the dashboard and `trackerd` in that order, and waits for each rollout. A step that fails puts the previous pair back. A pair whose bd schema level does not match the live database raises an attention item instead of a roll. So does a pair whose level cannot be read. After an ok run the town's values file names the new pair. The mechanics are in [the gt update runbook](guides/gt-update.md#what-the-job-does).
-
-What the Job does not do is change a Deployment's spec, a policy, a Role or a Secret. That goes through `gt town cluster drift`, `plan`, `apply`, `roll` and `rollback`, which [the cluster deploy guide](guides/cluster-deploy.md) describes.
-
-### Human gates inside the path
-
-The path is automatic except at these places:
-
-- a person shapes or approves what enters it (see Dispatch for what keeps a bead off the dispatcher);
-- a landing that touches a risk path is reviewed by a human afterwards, through the attention queue;
-- a head that changes `.om.json`, the context file it names or, from a branch outside `crew/`, `.forgejo/` waits for a human before om runs;
-- changing a CI workflow file is a human act (see [The security model](#the-security-model));
-- a change to a Deployment's spec is a person's step (an image roll is the update patrol's).
+- shaping a bead, and holding or splitting one;
+- a head that changes `.om.json`, the context file it names, or `.forgejo/` from outside `crew/`, before om runs;
+- a landing that touches a risk path, which a person reviews afterwards through the attention queue;
+- a change to a CI workflow file;
+- a change to a Deployment's spec, or to a policy, Role or Secret.
 
 ## Attention: how the town asks for a human
 
