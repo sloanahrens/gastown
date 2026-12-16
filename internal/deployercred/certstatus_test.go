@@ -4,8 +4,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"math/big"
 	"testing"
 	"time"
@@ -100,6 +102,75 @@ func TestCertStatus(t *testing.T) {
 			}
 			if err != nil || state != tc.want || !notAfter.Equal(tc.notAfter) {
 				t.Fatalf("CertStatus = %d, %v, %v; want %d, %v", state, notAfter, err, tc.want, tc.notAfter)
+			}
+		})
+	}
+}
+
+// embeddedKubeconfigFor is a kubeconfig whose first user names certPath and embeds data; an empty certPath leaves the path blank.
+func embeddedKubeconfigFor(data, certPath string) []byte {
+	return []byte(fmt.Sprintf("users:\n- name: gt-deployer-apply\n  user:\n    client-certificate: %s\n    client-certificate-data: %q\n", certPath, data))
+}
+
+func TestCertStatusEmbedded(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	day := 24 * time.Hour
+	warn := 30 * day
+	const certPath = "/cred/secret/apply.crt"
+	for _, tc := range []struct {
+		name       string
+		kubeconfig []byte
+		file       []byte // what the named path would read; the embedded data must win, so it is never read
+		notAfter   time.Time
+		want       deployercred.State
+	}{
+		{"fresh", embeddedKubeconfigFor(base64.StdEncoding.EncodeToString(certFor(t, now.Add(60*day))), ""), nil, now.Add(60 * day), deployercred.StateFresh},
+		{"near", embeddedKubeconfigFor(base64.StdEncoding.EncodeToString(certFor(t, now.Add(10*day))), ""), nil, now.Add(10 * day), deployercred.StateNear},
+		{"expired", embeddedKubeconfigFor(base64.StdEncoding.EncodeToString(certFor(t, now.Add(-time.Hour))), ""), nil, now.Add(-time.Hour), deployercred.StateExpired},
+		{"exactly at not-after", embeddedKubeconfigFor(base64.StdEncoding.EncodeToString(certFor(t, now)), ""), nil, now, deployercred.StateExpired},
+		{"both fields judged by the embedded data", embeddedKubeconfigFor(base64.StdEncoding.EncodeToString(certFor(t, now.Add(-time.Hour))), certPath), certFor(t, now.Add(60*day)), now.Add(-time.Hour), deployercred.StateExpired},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reads := 0
+			read := func(string) ([]byte, error) { reads++; return tc.file, nil }
+			state, notAfter, err := deployercred.CertStatus(tc.kubeconfig, read, now, warn)
+			if reads != 0 {
+				t.Fatalf("CertStatus read the certificate file %d times; embedded client-certificate-data must not be read", reads)
+			}
+			if err != nil || state != tc.want || !notAfter.Equal(tc.notAfter) {
+				t.Fatalf("CertStatus = %d, %v, %v; want %d, %v", state, notAfter, err, tc.want, tc.notAfter)
+			}
+		})
+	}
+}
+
+func TestCertStatusEmbeddedRefuses(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
+	warn := 30 * 24 * time.Hour
+	noBlock := base64.StdEncoding.EncodeToString([]byte("no block"))
+	badPEM := base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("garbage")}))
+	for _, tc := range []struct {
+		name    string
+		data    string
+		wantErr string
+	}{
+		{"not base64", "!!!", "the kubeconfig's client-certificate-data is not base64"},
+		{"no CERTIFICATE block", noBlock, "the kubeconfig's client-certificate-data holds no CERTIFICATE PEM block"},
+		{"does not parse", badPEM, "the certificate in client-certificate-data does not parse"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reads := 0
+			read := func(string) ([]byte, error) { reads++; return nil, nil }
+			state, notAfter, err := deployercred.CertStatus(embeddedKubeconfigFor(tc.data, ""), read, now, warn)
+			if reads != 0 {
+				t.Fatalf("CertStatus read the certificate file %d times; embedded client-certificate-data must not be read", reads)
+			}
+			if err == nil || err.Error() != tc.wantErr || state != deployercred.StateUnknown || !notAfter.IsZero() {
+				t.Fatalf("CertStatus = %d, %v, %v; want StateUnknown, a zero time and the error %q", state, notAfter, err, tc.wantErr)
 			}
 		})
 	}
