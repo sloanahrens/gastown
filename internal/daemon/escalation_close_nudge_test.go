@@ -18,6 +18,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -1837,7 +1838,7 @@ func TestEscalationSeatStateReadWritesNoSample(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
 	d := w.daemon()
-	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", session.RolePolecat, "capable"))
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
 	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
 		r.Progress = &intent.Progress{TranscriptPath: "/before"}
 		return nil
@@ -1870,7 +1871,7 @@ func TestEscalationSeatStateReadPassesRecordedBaseline(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
 	d := w.daemon()
-	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", session.RolePolecat, "capable"))
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
 	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
 		r.Progress = &intent.Progress{DeadSamples: 2}
 		return nil
@@ -1901,7 +1902,7 @@ func TestEscalationSeatStateRealAssessmentReadsDeadSeat(t *testing.T) {
 	t.Parallel()
 	w := newEscalationCloseTown(t)
 	d := w.daemon()
-	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", session.RolePolecat, "capable"))
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
 	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
 		r.Progress = &intent.Progress{DeadSamples: 1}
 		return nil
