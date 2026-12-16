@@ -868,6 +868,7 @@ func lint(s Spec, t Template, paths bool, opts LintOptions) LintVerdict {
 		v.Warnings = append(v.Warnings, readerWarnings(sections["constraints"], s.Target)...)
 		v.Warnings = append(v.Warnings, pinnedDocWarnings(sections["constraints"], s.Target)...)
 		v.Warnings = append(v.Warnings, taskmapWarnings(sections["goal"], sections["constraints"])...)
+		v.Warnings = append(v.Warnings, errbranchWarnings(sections["constraints"], acceptanceText(s, sections))...)
 		v.Warnings = append(v.Warnings, spellingWarnings(s.Description)...)
 	}
 	return v
