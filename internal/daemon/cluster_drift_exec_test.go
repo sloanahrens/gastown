@@ -110,15 +110,18 @@ func TestClusterDriftItemsSkipExplainedRole(t *testing.T) {
 }
 
 // TestParseClusterDriftRunExitTwo: exit 2 is the cannot-say answer, always an
-// error with no result. It names the first non-blank stderr line cut to 200
-// characters, never stdout, and wraps errNoRecordedRender when either stream
-// says no live render has recorded its flags (gt-b7p6jn).
+// error with no result. It names the first stderr line past the beads version
+// banner (or the banner header when it is all there is), cut to 200 characters,
+// never stdout, and wraps errNoRecordedRender when either stream says no live
+// render has recorded its flags (gt-b7p6jn, gt-9xw4b4).
 func TestParseClusterDriftRunExitTwo(t *testing.T) {
 	t.Parallel()
 	recorded := "no live render has recorded its flags, so there is nothing to compare; run gt town cluster render --record-flags"
 	forbidden := "forbidden: the read grant for the control cluster is missing"
 	long := "forbidden " + strings.Repeat("a", 490)
 	objects := "deployment/gt-daemon: spec.replicas fingerprint a1b2 != c3d4\n"
+	header := "⚠️  WARNING: beads (bd) version issue:"
+	banner := "\n" + header + "\n   bd 1.2.0 is older than the minimum 1.4.0\n   Run gt doctor for details.\n\n"
 	tests := []struct {
 		name         string
 		stdout       string
@@ -134,6 +137,9 @@ func TestParseClusterDriftRunExitTwo(t *testing.T) {
 		{name: "a 500 character line is cut to 200", stderr: long + "\n", wantSub: long[:200], notSub: long[:201]},
 		{name: "stdout object values are never echoed", stdout: objects, stderr: forbidden + "\n", wantSub: forbidden, notSub: "a1b2"},
 		{name: "empty stderr is still an error", stdout: objects},
+		{name: "a cause after the banner is named, not the header", stderr: banner + forbidden + "\n", wantSub: forbidden, notSub: "version issue"},
+		{name: "a banner only names its header", stderr: banner, wantSub: header},
+		{name: "recorded words after the banner wrap the sentinel", stderr: banner + recorded + "\n", wantSentinel: true, wantSub: recorded},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
