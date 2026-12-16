@@ -39,9 +39,12 @@ type fakeEnv struct {
 	submitErr   map[string]error
 	// escalatedFails records the EscalatedRestartFailed calls as "bead: cause".
 	escalatedFails []string
-	// thirdFail and thirdRec answer a seat's reads after three failed restarts.
-	thirdFail map[string]liveness.Result
-	thirdRec  map[string]intent.Record
+	// assessQueue holds a seat's next Assess answers, one per call, ahead of
+	// verdicts; assessCalls counts each seat's Assess calls.
+	assessQueue map[string][]liveness.Result
+	assessCalls map[string]int
+	// thirdRec answers a seat's intent reads after three failed restarts.
+	thirdRec map[string]intent.Record
 	// gitStates is the live worktree measurement per seat; an unset seat
 	// measures clean, the answer nothing-wrong. gitErr makes the probe fail.
 	gitStates map[string]GitState
@@ -182,7 +185,7 @@ func newFake() *fakeEnv {
 		sessions: map[string]bool{}, sessionErr: map[string]error{}, molStatus: map[string]string{},
 		molErr: map[string]error{}, wispStatus: map[string]string{}, wispStatusErr: map[string]error{}, branches: map[string]string{}, branchErr: map[string]error{},
 		notesErr: map[string]error{}, reopenErr: map[string]error{}, heldBeads: map[string]bool{},
-		comments:  map[string][]string{},
+		comments: map[string][]string{}, assessCalls: map[string]int{},
 		workBeads: map[string]*Work{}, workBeadErr: map[string]error{},
 		clearErr:  map[string]error{},
 		gitStates: map[string]GitState{}, gitErr: map[string]error{},
@@ -203,8 +206,10 @@ func (f *fakeEnv) Intent(_, p string) (intent.Record, error) {
 	return f.intents[p], f.intentErr[p]
 }
 func (f *fakeEnv) Assess(_, p string) liveness.Result {
-	if r, ok := f.thirdFail[p]; ok && len(f.escalatedFails) >= 3 {
-		return r
+	f.assessCalls[p]++
+	if q := f.assessQueue[p]; len(q) > 0 {
+		f.assessQueue[p] = q[1:]
+		return q[0]
 	}
 	if r, ok := f.verdicts[p]; ok {
 		return r
@@ -1396,15 +1401,24 @@ func TestEscalatedRestartThirdFailureReopensOnlyADeadSeat(t *testing.T) {
 			env.raised = []Escalation{{ID: "hq-wisp-36g1ez", EscalatedBy: "gastown/polecats/ruby", Title: "gt-ruby: a decision"}}
 			env.restartErr["ruby"] = errors.New("tmux: session refused to start")
 			env.branches["gt-ruby"] = branch
-			env.thirdFail = map[string]liveness.Result{"ruby": tc.verdict}
 			env.thirdRec = map[string]intent.Record{"ruby": tc.rec}
 
 			var r Report
+			var before int
 			for tick := 1; tick <= 3; tick++ {
+				if tick == 3 {
+					// The tick-start read sees Dead and lets the restart start and
+					// fail; the fresh read after the third failure gets the row's verdict.
+					env.assessQueue = map[string][]liveness.Result{"ruby": {dead(2), tc.verdict}}
+					before = env.assessCalls["ruby"]
+				}
 				r = scanner(env, nil).Tick("gastown")
 				if got := len(env.escalatedFails); got != tick || (tick < 3 && len(env.reopened) > 0) {
 					t.Fatalf("tick %d: restart failures = %d, reopened = %v; want %d and none before the third", tick, got, env.reopened, tick)
 				}
+			}
+			if n, left := env.assessCalls["ruby"]-before, len(env.assessQueue["ruby"]); n != 2 || left != 0 {
+				t.Fatalf("third tick: Assess calls = %d, unused verdicts = %d; want 2 and 0: the fresh read after the failed restart must run and decide", n, left)
 			}
 			if !tc.reopens {
 				if f := seatFinding(t, r, "ruby"); f.Outcome != OutcomeFailed || len(env.reopened) != 0 || len(env.recorded) != 0 {
