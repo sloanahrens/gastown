@@ -847,8 +847,9 @@ func TestJevSubmissionCapStopsThePass(t *testing.T) {
 // the cursor ends past the last of them.
 func TestRunDrainsABacklogLargerThanTheWindowOverSeveralPasses(t *testing.T) {
 	t.Parallel()
-	const backlog = 2*backlogLimit + 300
-	const capStop = 100
+	const window = 40
+	const backlog = 2*window + 30
+	const capStop = 10
 
 	r := newRig(t)
 	records := filepath.Join(t.TempDir(), land.SubmissionsSeenFile)
@@ -884,7 +885,7 @@ func TestRunDrainsABacklogLargerThanTheWindowOverSeveralPasses(t *testing.T) {
 		Branch: "polecat/opal/gt-late", Head: "head-gt-late", Target: "main", Submitted: last.Add(time.Hour),
 	})}
 	r.git.subjects["head-gt-late"] = []string{"fix: do the other thing (gt-late)"}
-	r.pass.Submissions = rigBeads{b: &recordingLister{waiting: []*beads.Issue{held, late}, byID: known}, records: records}
+	r.pass.Submissions = rigBeads{b: &recordingLister{waiting: []*beads.Issue{held, late}, byID: known}, records: records, window: window}
 
 	// The first pass stops at the day's cap after capStop asks.
 	checks := 0
@@ -910,8 +911,8 @@ func TestRunDrainsABacklogLargerThanTheWindowOverSeveralPasses(t *testing.T) {
 		if err != nil {
 			t.Fatalf("pass %d: %v", pass, err)
 		}
-		if sum.Asked > backlogLimit+2 {
-			t.Fatalf("pass %d asked %d, want at most backlogLimit (%d) plus the two waiting beads", pass, sum.Asked, backlogLimit)
+		if sum.Asked > window+2 {
+			t.Fatalf("pass %d asked %d, want at most the window (%d) plus the two waiting beads", pass, sum.Asked, window)
 		}
 		if sum.Asked == 0 {
 			break
@@ -946,6 +947,26 @@ func TestRunDrainsABacklogLargerThanTheWindowOverSeveralPasses(t *testing.T) {
 	}
 	if want := last.Add(time.Hour); !cur.Time.Equal(want) {
 		t.Fatalf("cursor = %v, want it past the last submission at %v", cur.Time, want)
+	}
+}
+
+// A rigBeads with no window lists all 41 submissions; a window of 40 trims to 40.
+func TestJevSubmissionListerWindowSetsTheReadWindow(t *testing.T) {
+	t.Parallel()
+	records := filepath.Join(t.TempDir(), land.SubmissionsSeenFile)
+	known := map[string]*beads.Issue{}
+	for i := range 41 {
+		id := fmt.Sprintf("gt-w-%d", i)
+		if err := battery.Append(records, land.SubmissionRecord{SeenAt: t0.Add(time.Duration(i+1) * time.Second), Bead: id, Head: "h-w", Target: "main"}); err != nil {
+			t.Fatal(err)
+		}
+		known[id] = &beads.Issue{ID: id, Status: "closed"}
+	}
+	for _, tc := range []struct{ window, want int }{{0, 41}, {40, 40}} {
+		got, err := rigBeads{b: &recordingLister{byID: known}, records: records, window: tc.window}.Since(t0.Add(-time.Hour))
+		if err != nil || len(got) != tc.want {
+			t.Fatalf("window %d listed %d entries (err %v), want %d", tc.window, len(got), err, tc.want)
+		}
 	}
 }
 
