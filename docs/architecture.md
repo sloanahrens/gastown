@@ -30,8 +30,8 @@ Numbers that change (how many agents may run at once, which versions are install
 4. The landing worker builds `land/<bead>`, a merge candidate of `main`.
 5. `main` accepts the candidate only when two statuses are green on it: `ci / gate (push)`, from `make gate` run by CI, and `om / review`, from om.
 6. The merge is pinned to the candidate commit, and the rig's post-land check then runs on `main`.
-7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published. A fully green sweep also promotes to GitHub a rig that publishes and that the sweep covers.
-8. The `images` workflow builds the daemon, polecat and bd gateway images for a published green commit, and a roll Job installs them. GitHub receives a commit by fast-forward: from a green sweep for a rig the sweep covers, and from a green post-land check for another rig that publishes. Promotion waits for neither the images nor the roll.
+7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published. A fully green sweep also promotes to GitHub a rig that names a `merge_queue.forgejo.promote_target` and that the sweep covers. That setting is separate from `image_rigs`, so a rig can promote to GitHub without publishing a green ref, and the reverse.
+8. The `images` workflow builds the daemon, polecat and bd gateway images for a published green commit, and a roll Job installs them. GitHub receives a commit by fast-forward: from a green sweep for a rig the sweep covers, and from a green post-land check for another rig that names a promote target. Promotion waits for neither the images nor the roll.
 9. The Mac holds no town. Its `gt`, `bd`, `om` and `hm` run in the daemon pod through `gt-wrap`, except the calls its config runs natively on the Mac.
 10. What a machine cannot decide goes to the attention queue, where a person looks.
 
@@ -137,14 +137,16 @@ flowchart TB
     subgraph GT["namespace gt"]
         DAEMON["Deployment: daemon<br/>1 replica, strategy Recreate"]
         SOCAT["two socat relays<br/>(registry, OpenShell gateway)"]
-        DASH["Deployment: dashboard<br/>same image, read-only page"]
+        DASH["Deployment: dashboard<br/>same image, serves a read-only page"]
         TRK["Deployment: trackerd"]
         BDG["Deployment: bd-gateway<br/>serves bd calls over HTTP"]
         UPD["Job: update<br/>rolls the images, started by the daemon"]
         PRUNE["CronJob: gt-registry-prune<br/>hourly"]
+        TBK["CronJob: tracker-backup<br/>nightly"]
+        GUP["CronJob: gt-update<br/>suspended, the template the roll Job is made from"]
         TS[("PVC town-state<br/>the one copy of the town")]
         LW[("PVC landing-work<br/>scratch for landings")]
-        DB[("host directory<br/>Dolt backups")]
+        DB[("host directories<br/>Dolt backups and town-state backups")]
         SECRETS["Secrets<br/>one per credential file"]
     end
 
