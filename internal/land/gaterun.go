@@ -11,9 +11,9 @@ import (
 	"unicode/utf8"
 )
 
-// GateRun is one gate run's record. ParseGateRunLog fills the stage, verdict, vet, check and
-// cached-package fields from the run's job log; the other fields are set by whatever records the
-// run, not by the parser.
+// GateRun is one gate run's record. ParseGateRunLog fills the stage, verdict, vet, check,
+// cached-package and load fields from the run's job log; the other fields are set by whatever
+// records the run, not by the parser.
 type GateRun struct {
 	TS           time.Time        `json:"ts"`
 	Rig          string           `json:"rig"`
@@ -54,6 +54,11 @@ type GateRun struct {
 	// CachedPkgs is how many packages go test served from its result cache: the unit tier's
 	// "(cached)" ok lines plus the tierwall series lines marked cached.
 	CachedPkgs int `json:"cached_pkgs"`
+
+	// Load1 is the host's one-minute load average the gate's tierwall run sampled, from the first
+	// series line with a reading. Tierwall samples it when it renders the series, after the unit
+	// tier's test stream has ended, not at the start. Nil when no reading is kept.
+	Load1 *float64 `json:"load1,omitempty"`
 }
 
 // gateRunPackagesKept is how many packages a row stores: the slowest. The tier lists every
@@ -119,9 +124,10 @@ const gateSeriesPrefix = "tierwall-series: "
 // gateSeriesLine is the part of a series line the record reads: a package wall line carries pkg
 // and no test, and cached marks a package go test served from its result cache.
 type gateSeriesLine struct {
-	Pkg    string `json:"pkg"`
-	Test   string `json:"test"`
-	Cached bool   `json:"cached"`
+	Pkg    string   `json:"pkg"`
+	Test   string   `json:"test"`
+	Cached bool     `json:"cached"`
+	Load1  *float64 `json:"load1"`
 }
 
 // ParseGateRunLog reads a gate job log into a GateRun. Setup runs from the runner's task line
@@ -131,7 +137,8 @@ type gateSeriesLine struct {
 // line adds one branch check's seconds to Checks. The tierwall report gives the tier, the
 // gateRunPackagesKept slowest packages with a count of the rest, the first gateRunSlowTestsMax
 // slow tests with a count of the rest, CPUs and pole; a "(cached)" ok line and a tierwall series
-// line marked cached each count one cached package. A missing marker, or a stage that does not
+// line marked cached each count one cached package; the first series line with a load1 at or
+// above zero sets Load1. A missing marker, or a stage that does not
 // run forward, leaves its field zero, a tierwall line, a vet duration, a check line or a series
 // line it cannot read is skipped rather than read as a value, and a line without a leading
 // RFC3339 timestamp is skipped. Each text field it copies is cut to gateRunTextMax bytes on a
@@ -195,9 +202,12 @@ func ParseGateRunLog(log string) GateRun {
 			// line with pkg set and no test says a package's cache was hit.
 			var line gateSeriesLine
 			body := strings.TrimSuffix(strings.TrimPrefix(msg, gateSeriesPrefix), "\r")
-			if err := json.Unmarshal([]byte(body), &line); err == nil &&
-				line.Cached && line.Pkg != "" && line.Test == "" {
+			err := json.Unmarshal([]byte(body), &line)
+			if err == nil && line.Cached && line.Pkg != "" && line.Test == "" {
 				run.CachedPkgs++
+			}
+			if err == nil && run.Load1 == nil && line.Load1 != nil && *line.Load1 >= 0 {
+				run.Load1 = line.Load1
 			}
 		}
 	}
