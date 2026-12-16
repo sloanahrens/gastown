@@ -89,8 +89,9 @@ COPY --chmod=0755 claude /usr/local/bin/claude
 # The client tools the daemon execs for dispatch (openshell, kubectl) and for the
 # tier sweep (docker, to the sweep engine through DOCKER_HOST): pinned linux-arm64
 # downloads the deployer verifies by sha256 (templates.DaemonClientTools) and
-# places in the build context. Nothing here downloads them.
-COPY --chmod=0755 openshell /usr/local/bin/openshell
+# places in the build context. Nothing here downloads them. openshell goes to
+# libexec, not bin: the gt copy below takes its name in bin (gt-1j4sds).
+COPY --chmod=0755 openshell /usr/local/libexec/openshell
 COPY --chmod=0755 docker /usr/local/bin/docker
 COPY --chmod=0755 kubectl /usr/local/bin/kubectl
 
@@ -99,6 +100,11 @@ COPY --chmod=0755 kubectl /usr/local/bin/kubectl
 # entries of the build context, which BuildImage sets to the output directory
 # BuildBinaries wrote them to.
 COPY --chmod=0755 gt /usr/local/bin/gt
+# The same gt, installed as openshell: cmd/gt runs openshellhome.Run when it is
+# called by that name, which gives the CLI at /usr/local/libexec/openshell a
+# writable config folder. Callers in the pod run openshell by name and get this
+# wrapper, so it must sit on the PATH at /usr/local/bin (gt-1j4sds).
+COPY --chmod=0755 gt /usr/local/bin/openshell
 # The forwarder the pod's bd calls reach, installed as bd: the layout note above
 # bd.real owns the pair (gt-p4xncz).
 COPY --chmod=0755 gt-wrap /usr/local/bin/bd

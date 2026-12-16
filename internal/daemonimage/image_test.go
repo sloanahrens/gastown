@@ -56,12 +56,14 @@ var imageBinaryNames = []string{"gt", "bd", "om", "trackerd", "trackerbackup", "
 
 // imageBinaryDestinations is where each binary copied from the build context is
 // installed in the image, for the binaries not installed under the name they
-// were built as. The bd pair is the one case (gt-p4xncz): before changing
+// were built as. The bd pair is one case (gt-p4xncz): before changing
 // either destination, read docs/state-and-secrets.md#the-town-state-claim, which
-// states the two bd paths.
+// states the two bd paths. openshell is the other: the CLI sits in libexec
+// behind the gt copy installed as /usr/local/bin/openshell (gt-1j4sds).
 var imageBinaryDestinations = map[string]string{
-	"gt-wrap": "/usr/local/bin/bd",
-	"bd":      "/usr/local/bin/bd.real",
+	"gt-wrap":   "/usr/local/bin/bd",
+	"bd":        "/usr/local/bin/bd.real",
+	"openshell": "/usr/local/libexec/openshell",
 }
 
 // installPath is where src, a binary of the build context, is installed in the
@@ -532,7 +534,9 @@ func gitConfigGlobal(in dockerfileInstruction) (key, value string, ok bool) {
 // once each; and each of mangoNames is copied from mango/ to
 // /usr/local/lib/gt/mango, once each. A COPY from any other source, or a second
 // copy of a name, fails, so the image cannot ship a binary the deployer did not
-// build or fetch, or miss one it did.
+// build or fetch, or miss one it did. The one extra copy allowed is gt as
+// /usr/local/bin/openshell, the image's openshell wrapper (gt-1j4sds); it is
+// counted on its own and required once, so a second gt copy still fails.
 func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 	t.Parallel()
 	wantOther := map[string]string{}
@@ -541,6 +545,7 @@ func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 	}
 	doltCopies := 0
 	knownHostsCopies := 0
+	gtWrapperCopies := 0
 	contextCopies := map[string]int{}
 	otherCopied := map[string]int{}
 	for _, in := range dockerfileInstructions(t, readDockerfile(t)) {
@@ -551,6 +556,10 @@ func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 		if from == "" {
 			if src == KnownHostsName && dst == "/etc/ssh/ssh_known_hosts" {
 				knownHostsCopies++
+				continue
+			}
+			if src == "gt" && dst == "/usr/local/bin/openshell" {
+				gtWrapperCopies++
 				continue
 			}
 			if !slices.Contains(imageBinaryNames, src) {
@@ -579,6 +588,9 @@ func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 	}
 	if knownHostsCopies != 1 {
 		t.Errorf("%s COPYs %s to /etc/ssh/ssh_known_hosts %d times, want once", DockerfilePath, KnownHostsName, knownHostsCopies)
+	}
+	if gtWrapperCopies != 1 {
+		t.Errorf("%s COPYs gt from the build context to /usr/local/bin/openshell %d times, want once", DockerfilePath, gtWrapperCopies)
 	}
 	for _, name := range imageBinaryNames {
 		if contextCopies[name] != 1 {
@@ -773,7 +785,7 @@ func TestDaemonDockerfileCopyTriples(t *testing.T) {
 	want := []copyTriple{
 		{"", KnownHostsName, "/etc/ssh/ssh_known_hosts"},
 		{"0755", claudeCLIName, "/usr/local/bin/claude"},
-		{"0755", "openshell", "/usr/local/bin/openshell"},
+		{"0755", "openshell", "/usr/local/libexec/openshell"},
 		{"0755", "docker", "/usr/local/bin/docker"},
 		{"0755", "kubectl", "/usr/local/bin/kubectl"},
 		{"0755", mangoDir + "/mango", "/usr/local/lib/gt/mango/mango"},
@@ -786,6 +798,7 @@ func TestDaemonDockerfileCopyTriples(t *testing.T) {
 		{"0755", "cloudcheck", "/usr/local/bin/cloudcheck"},
 		{"0644", CloudCheckAppsName, "/usr/local/bin/cloud-check.apps"},
 		{"0755", "gt", "/usr/local/bin/gt"},
+		{"0755", "gt", "/usr/local/bin/openshell"},
 		{"0755", "gt-wrap", "/usr/local/bin/bd"},
 		{"0755", "trackerd", "/usr/local/bin/trackerd"},
 		{"0755", "trackerbackup", "/usr/local/bin/trackerbackup"},
