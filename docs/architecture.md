@@ -1,26 +1,29 @@
 # Gas Town architecture
 
-Gas Town is a system that builds software with a crew of AI agents and a small set of programs that keep them in line. A person writes down work. Agents do it. Programs check it, merge it and publish it. A person watches a few screens and is called in only when a machine cannot decide.
+Gas Town builds software with a crew of AI agents and a small set of programs that keep them in line: a person writes down work, agents do it, programs check, merge and publish it, and a person is called in only when a machine cannot decide.
 
-This page explains every moving part as it runs today and how one piece of work travels from an idea to a published commit. It is written for a reader who has never seen the town.
+This page is for someone who may operate or adopt a town: it says what the town is made of, how a piece of work reaches `main` and where to read more, and it leaves out numbers that change, such as how many agents may run at once, because each place that needs one says where to read it live ([Operating it](#operating-it)).
 
-Numbers that change (how many agents may run at once, which versions are installed, how many rigs exist) are not written here. Each place that needs one says where to read it live. See [Reading the live town](#reading-the-live-town).
+Six words appear on nearly every page:
+
+- **Bead:** a record in a database that stands for one piece of work, with a title, a description and a state.
+- **Polecat:** an AI agent that builds one bead in its own sandbox.
+- **Rig:** one code repository the town works on.
+- **Landing:** the daemon's merge of a polecat's finished branch into `main`.
+- **Gate:** the build, lint and test check that must pass before a landing.
+- **Sweep:** the slower test run over `main`, off until the operator turns it on, that decides which commit is called green.
 
 ## Contents
 
 1. [The town in ten lines](#the-town-in-ten-lines)
-2. [The idea in one page](#the-idea-in-one-page)
+2. [The four ideas](#the-four-ideas)
 3. [The machines](#the-machines)
 4. [The control plane](#the-control-plane)
-5. [The data plane](#the-data-plane)
-6. [The agents](#the-agents)
-7. [Rigs and repositories](#rigs-and-repositories)
-8. [The life of a piece of work](#the-life-of-a-piece-of-work)
-9. [Attention: how the town asks for a human](#attention-how-the-town-asks-for-a-human)
-10. [The security model](#the-security-model)
-11. [Future work](#future-work)
-12. [Reading the live town](#reading-the-live-town)
-13. [Terms](#terms)
+5. [The data plane and the agents](#the-data-plane-and-the-agents)
+6. [A piece of work, end to end](#a-piece-of-work-end-to-end)
+7. [Attention and the security model](#attention-and-the-security-model)
+8. [Operating it](#operating-it)
+9. [Terms](#terms)
 
 ## The town in ten lines
 
@@ -30,8 +33,8 @@ Numbers that change (how many agents may run at once, which versions are install
 4. The landing worker builds `land/<bead>`, a merge candidate of `main`.
 5. `main` accepts the candidate only when two statuses are green on it: `ci / gate (push)`, from `make gate` run by CI, and `om / review`, from om.
 6. The merge is pinned to the candidate commit, and the rig's post-land check then runs on `main`.
-7. The operator turns the tier sweep on with `daemon.patrols.tier_sweep.enabled`. It then runs the slow tiers once an hour by default (`daemon.patrols.tier_sweep.interval`). When every tier is green for a commit of a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes that commit as `green/<sha12>`; with no rig named, nothing is published. A fully green sweep also promotes to GitHub a rig that names a `merge_queue.forgejo.promote_target` and that the sweep covers. That setting is separate from `image_rigs`, so a rig can promote to GitHub without publishing a green ref, and the reverse.
-8. The `images` workflow builds the daemon, polecat and bd gateway images for a published green commit, and a roll Job installs them. GitHub receives a commit by fast-forward: from a green sweep for a rig the sweep covers, and from a green post-land check for another rig that names a promote target. Promotion waits for neither the images nor the roll.
+7. The tier sweep, which the operator turns on, runs the slow test tiers on `main` about once an hour. A commit that is green on every tier is published as `green/<sha12>` for the rigs the operator names, and a fully green sweep also promotes it to GitHub for a rig that has a promote target (the green ref and the promotion are separate settings, so a rig can have either without the other). [Testing](testing.md#the-tier-sweep) says what each stage runs, and [Daemon patrols](guides/daemon-patrols.md) lists its settings.
+8. The `images` workflow builds the daemon, polecat and bd gateway images for a published green commit, and a roll Job installs them. GitHub receives a commit by fast-forward only, and promotion waits for neither the images nor the roll. [Cluster deploy](guides/cluster-deploy.md) describes the roll.
 9. The Mac holds no town. Its `gt`, `bd`, `om` and `hm` run in the daemon pod through `gt-wrap`, except the calls its config runs natively on the Mac.
 10. What a machine cannot decide goes to the attention queue, where a person looks.
 
@@ -45,14 +48,14 @@ Numbers that change (how many agents may run at once, which versions are install
 - [Daemon patrols](guides/daemon-patrols.md): every daemon patrol, what it does, its settings key and its default.
 - [State and secrets](state-and-secrets.md): the town-state claim, the Secrets the daemon mounts, and the nightly town-state archive.
 
-## The idea in one page
+## The four ideas
 
 Four ideas carry the whole design.
 
-1. **Work is a bead.** A bead is a record in a database: a title, a description, a state, links to other beads. Every task, bug, review finding and escalation is a bead. Agents read and write beads with the `bd` command, never by editing files.
-2. **A shaped bead can be built by a stranger.** A bead that has a goal, constraints, a gate command and a short list of acceptance boxes can be handed to an agent that knows nothing else. A program (`gt spec lint`) checks the shape. Only shaped beads are handed out automatically.
-3. **Nothing reaches `main` except through the landing path.** An agent finishes with `gt done`. The daemon, not the agent, merges the work: it builds a candidate, has a reviewer program read it, runs the gate on a clean machine, and only then merges. An agent never pushes to `main`.
-4. **The town watches itself.** A set of patrols and checks turn "something is wrong" into an item in one queue, the attention queue. A person looks at that queue instead of at logs.
+1. **Work is a bead.** Every task, bug, review finding and escalation is a bead. Agents read and write beads with the `bd` command, never by editing files.
+2. **A shaped bead can be built by a stranger.** A bead with a goal, constraints, a gate command and a short list of acceptance boxes can be handed to an agent that knows nothing else. A program (`gt spec lint`) checks the shape, and only shaped beads are handed out automatically.
+3. **Nothing reaches `main` except through the landing path.** An agent finishes with `gt done`. The daemon, not the agent, builds a candidate, has a reviewer program read it, runs the gate on a clean machine, and only then merges.
+4. **The town watches itself.** Patrols and checks turn "something is wrong" into an item in one queue, the attention queue. A person looks at that queue instead of at logs.
 
 ```mermaid
 flowchart LR
