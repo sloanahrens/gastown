@@ -1036,6 +1036,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// One item per parked reconciler duty, the alert its failed cycle
 		// raises until the overseer acknowledges it (gt-uk2n37).
 		{kind: attention.KindDutyFailed, collect: s.collectDutyFailed},
+		// A heartbeat step whose recovered panic is inside the last hour
+		// (gt-2gtjpn).
+		{kind: attention.KindHeartbeatStepPanic, collect: s.collectHeartbeatStepPanic},
 		// A landing rig whose repo .om.json rubric omits an om default (gt-qhk1ri).
 		{kind: attention.KindOMRubric, collect: s.collectOMRubric},
 	}, s.questionCollectors()...)

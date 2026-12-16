@@ -86,6 +86,10 @@ type Daemon struct {
 	// gate-run-log attention item reads (gt-nwea8n).
 	gateRunLog gateRunLogFailure
 
+	// heartbeatPanics is the newest recovered panic per heartbeat step, which
+	// the heartbeat-step-panic attention item reads for an hour (gt-2gtjpn).
+	heartbeatPanics heartbeatPanicRecords
+
 	// overrunCursorBead is the first seat the last overrun pass's budget did not reach, whose
 	// bead the next pass starts its reads at; empty starts at the first seat (gt-va12ze). Only
 	// the overrun pass, one at a time, reads and writes it.

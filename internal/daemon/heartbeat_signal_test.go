@@ -11,6 +11,9 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/attention"
 )
 
 // signalWait bounds every wait in these tests: a goroutine that never reaches
@@ -372,6 +375,95 @@ func TestHeartbeatStepPanicRecoversTheDefaultRunner(t *testing.T) {
 	want := `Heartbeat step "panicking-step" panicked; the step failed for this tick: default boom`
 	if got := buf.String(); !strings.Contains(got, want) {
 		t.Errorf("%s: log lacks %q:\n%s", t.Name(), want, got)
+	}
+}
+
+// A recovered heartbeat step panic raises one heartbeat-step-panic item keyed by
+// the step, and the heartbeat's next step still runs (gt-2gtjpn).
+func TestHeartbeatStepPanicRaisesItsItem(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{
+		config: DefaultConfig(t.TempDir()),
+		logger: log.New(&lockedBuffer{}, "", 0),
+	}
+	name := heartbeatSteps[0].name
+	calls := 0
+	d.seams.heartbeatStep = func(*Daemon, heartbeatStep) {
+		calls++
+		if calls == 1 {
+			panic("step boom")
+		}
+	}
+
+	d.heartbeatWork(&State{Running: true}, true)
+
+	if calls != len(heartbeatSteps) {
+		t.Fatalf("%s: heartbeat ran %d steps, want all %d after the panic", t.Name(), calls, len(heartbeatSteps))
+	}
+	s := &attentionSources{d: d, now: d.clk().Now()}
+	items, err := s.collectHeartbeatStepPanic(t.Context())
+	if err != nil {
+		t.Fatalf("%s: collect: %v", t.Name(), err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("%s: items = %+v, want one item for the panicked step", t.Name(), items)
+	}
+	if got, want := items[0].Key, "heartbeat-step-panic:"+name; got != want {
+		t.Errorf("%s: Key = %q, want %q", t.Name(), got, want)
+	}
+	if got := items[0].Kind; got != attention.KindHeartbeatStepPanic {
+		t.Errorf("%s: Kind = %q, want %q", t.Name(), got, attention.KindHeartbeatStepPanic)
+	}
+}
+
+// The heartbeat-step-panic item is raised only for a panic inside the last hour,
+// and a second panic of one step replaces its record, so it keeps one item.
+func TestCollectHeartbeatStepPanicWindow(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	fc := clockwork.NewFakeClockAt(t0)
+	d := &Daemon{
+		config: DefaultConfig(t.TempDir()),
+		logger: log.New(&lockedBuffer{}, "", 0),
+		clock:  fc,
+	}
+	collect := func() []attention.Item {
+		t.Helper()
+		s := &attentionSources{d: d, now: fc.Now()}
+		items, err := s.collectHeartbeatStepPanic(t.Context())
+		if err != nil {
+			t.Fatalf("%s: collect: %v", t.Name(), err)
+		}
+		return items
+	}
+
+	d.noteHeartbeatStepPanic("stale", "stale boom")
+	fc.Advance(2 * time.Hour)
+	d.noteHeartbeatStepPanic("fresh", "fresh boom")
+	d.noteHeartbeatStepPanic("repeat", "first boom")
+	fc.Advance(30 * time.Minute)
+	d.noteHeartbeatStepPanic("repeat", "second boom")
+
+	items := collect()
+	if len(items) != 2 {
+		t.Fatalf("%s: items = %+v, want the fresh and repeat steps and not the stale one", t.Name(), items)
+	}
+	if got := items[0].Key; got != "heartbeat-step-panic:fresh" {
+		t.Errorf("%s: first key = %q, want the fresh step (sorted by step)", t.Name(), got)
+	}
+	if got := items[1].Key; got != "heartbeat-step-panic:repeat" {
+		t.Errorf("%s: second key = %q, want the repeat step", t.Name(), got)
+	}
+	if got := items[1].Summary; !strings.Contains(got, "second boom") || strings.Contains(got, "first boom") {
+		t.Errorf("%s: repeat summary = %q, want only the second panic", t.Name(), got)
+	}
+
+	fc.Advance(5 * time.Hour)
+	if items := collect(); len(items) != 0 {
+		t.Errorf("%s: items after the window = %+v, want none", t.Name(), items)
+	}
+	if items, err := (&attentionSources{now: t0}).collectHeartbeatStepPanic(t.Context()); err != nil || len(items) != 0 {
+		t.Errorf("%s: no daemon: items = %+v, err = %v, want none", t.Name(), items, err)
 	}
 }
 
