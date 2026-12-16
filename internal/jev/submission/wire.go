@@ -160,6 +160,15 @@ type rigBeads struct {
 	// warnings receives a line for each record whose bead cannot be read. Nil
 	// drops them.
 	warnings io.Writer
+	window   int
+}
+
+// readWindow is the read window: recordWindow unless a test sets window.
+func (r rigBeads) readWindow() int {
+	if r.window == 0 {
+		return recordWindow
+	}
+	return r.window
 }
 
 // Since returns the submissions from t on: each first-sight record, then each
@@ -197,7 +206,7 @@ func (r rigBeads) Since(t time.Time) ([]Entry, error) {
 	// One record past the window tells a log that fits from one that does not:
 	// only a log longer than the window is trimmed, so a log of exactly
 	// recordWindow records is not rewritten on every pass.
-	recs, err := land.ReadRecentSubmissionRecords(r.records, recordWindow+1)
+	recs, err := land.ReadRecentSubmissionRecords(r.records, r.readWindow()+1)
 	if err != nil {
 		return nil, err
 	}
@@ -206,21 +215,21 @@ func (r rigBeads) Since(t time.Time) ([]Entry, error) {
 	// did not stop.
 	var deferred map[string]bool
 	var cut time.Time
-	if len(recs) > recordWindow {
+	if len(recs) > r.readWindow() {
 		keep := func(rec land.SubmissionRecord) bool {
 			return !rec.SeenAt.Before(t) || waitingKeys[land.SubmissionKey(rec.Bead, rec.Head)]
 		}
 		if _, err := land.TrimSubmissionRecords(r.records, keep); err != nil {
 			return nil, fmt.Errorf("jev submission: trimming %s: %w", r.records, err)
 		}
-		if recs, err = land.ReadRecentSubmissionRecords(r.records, recordWindow+1); err != nil {
+		if recs, err = land.ReadRecentSubmissionRecords(r.records, r.readWindow()+1); err != nil {
 			return nil, err
 		}
 		// A window still full after the trim is a backlog. The records past
 		// the window are the ones the dedupe needs, so the whole log is
-		// streamed, and only the oldest backlogLimit submissions are kept.
-		if len(recs) > recordWindow {
-			if recs, deferred, cut, err = readBacklog(r.records, t, waitingKeys, backlogLimit); err != nil {
+		// streamed, and only the oldest window submissions are kept.
+		if len(recs) > r.readWindow() {
+			if recs, deferred, cut, err = readBacklog(r.records, t, waitingKeys, r.readWindow()); err != nil {
 				return nil, err
 			}
 		}
