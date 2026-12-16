@@ -72,14 +72,14 @@ flowchart LR
 
 ## The machines
 
-The town runs on one Mac, and almost everything else runs in virtual machines on that Mac.
+The town runs on one Mac. Nearly everything else runs in virtual machines on that Mac, and the machines below are the ones you will see named in logs and commands.
 
 ```mermaid
 flowchart TB
     subgraph MAC["The Mac (macOS)"]
         direction TB
         SESS["Agent sessions<br/>overseer, birds, crew<br/>(claude in terminals)"]
-        LAUNCHD["launchd jobs<br/>com.gastown.colima-vms,<br/>com.gastown.forward-trackerd,<br/>com.gastown.forward-dashboard,<br/>stats and host watchers"]
+        LAUNCHD["launchd jobs that start<br/>the VMs and forward ports"]
         TUN["Colima SSH forwarding<br/>port 3000 to Forgejo"]
         RET["hm retrieval models<br/>embedder and reranker<br/>(ollama, llama-server)"]
 
@@ -120,18 +120,13 @@ flowchart TB
     CLOUD -.->|"deploys apps to cloud"| EXT["Cloud provider"]
 ```
 
-What each machine does:
-
 - **The Mac.** It hosts the human-facing sessions (the overseer, the birds and any crew session) and the launchd jobs that start the virtual machines at login, forward ports and watch the host. [The host jobs page](host-jobs.md#the-operators-login) lists each job and the port forward that publishes Forgejo.
-- **Docker Desktop.** Four database containers live here because they must survive everything else: `gt-dolt` (every bead), `forgejo-db-1`, `hm-postgres` and `tracker-tracker-db-1`. [The database containers](guides/dolt-container.md#the-database-containers) says what each holds.
-- **The Dolt compose unit.** `gt dolt start`, `stop` and `status` with `--compose-unit` operate it; [the database containers](guides/dolt-container.md#the-database-containers) says what to read before changing it.
-- **Colima VM `gt-control`.** A single-node k3s cluster, the *control cluster*. It runs the daemon, the dashboard, the bd gateway, `trackerd`, Forgejo and its two runners, and the tier sweep Jobs. Section [The control plane](#the-control-plane) covers it.
-- **Colima VM `gt-sbx`.** A three-node kind cluster, the *sandbox cluster*. The OpenShell gateway lives here and creates one pod per running polecat. [The sandbox cluster design](design/k8s-sandboxes.md) has the sizes, the inotify limit and the bootstrap rules, and [what the render keeps and drops](design/k8s-sandboxes.md#what-the-render-keeps-and-drops) says how the gateway is rendered and what a sandbox can reach.
-- **Colima VM `gt-kind`.** It runs the `gt-local` kind cluster where the apps are deployed locally; `gt town vms start` starts it with the others (`internal/vmstart`).
-- **VM DNS repair.** When a Mac reboot leaves a Colima VM's resolver stale, the start-up repair rewrites it; [the sandbox cluster design](design/k8s-sandboxes.md#vm-dns-after-a-mac-reboot) says what it changes and what it restarts.
-- **The retrieval models.** history-man's embedder and reranker run on the Mac through ollama and llama-server.
-- **The gt-cloud deployer.** A separate Colima profile owned by its own macOS user, `gt-cloud`, that holds the cloud-side keys. [The host jobs page](host-jobs.md#the-gt-cloud-user) lists its jobs and their schedules. See [Future work](#future-work).
-- **Other system users.** `gt-deployer` applies approved cluster manifests and `gt-forge` publishes Go modules; [the host jobs page](host-jobs.md#other-system-users) lists their jobs.
+- **Docker Desktop.** Four database containers live here because they must survive everything else: `gt-dolt` (every bead), `forgejo-db-1`, `hm-postgres` and `tracker-tracker-db-1`. [The database containers](guides/dolt-container.md#the-database-containers) says what each holds and what to read before changing the Dolt unit.
+- **Colima VM `gt-control`.** Colima runs Linux VMs on the Mac. This one holds a single-node k3s cluster (a small Kubernetes), the control cluster. It runs the daemon, the dashboard, the bd gateway, `trackerd`, Forgejo and its two runners, and the tier sweep Jobs. [The control plane](#the-control-plane) covers it.
+- **Colima VM `gt-sbx`.** A three-node kind cluster, the sandbox cluster. The OpenShell gateway lives here and creates one pod per running polecat. [The sandbox cluster design](design/k8s-sandboxes.md) has the sizes and the bootstrap rules. [What the render keeps and drops](design/k8s-sandboxes.md#what-the-render-keeps-and-drops) says how the gateway is rendered and what a sandbox can reach, and [VM DNS after a Mac reboot](design/k8s-sandboxes.md#vm-dns-after-a-mac-reboot) says what the start-up repair changes.
+- **Colima VM `gt-kind`.** It runs the `gt-local` kind cluster where apps are deployed locally, separate from the control and sandbox clusters. `gt town vms start` starts it with the others.
+- **The `gt-cloud` user.** A separate Colima profile owned by its own macOS user that holds the cloud-side keys; see [Future work](#future-work). [The host jobs page](host-jobs.md#the-gt-cloud-user) lists its jobs and schedules, and [Other system users](host-jobs.md#other-system-users) covers `gt-deployer` and `gt-forge`.
+- **The retrieval models.** history-man's embedder and reranker run on the Mac through ollama and llama-server, and history-man uses them to search the town's beads, docs and review verdicts.
 
 ## The control plane
 
