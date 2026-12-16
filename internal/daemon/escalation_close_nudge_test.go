@@ -1926,6 +1926,33 @@ func TestEscalationSeatStateRealAssessmentReadsDeadSeat(t *testing.T) {
 	}
 }
 
+// An unreadable intent record is Unknown with the reason named and an error, so
+// the close stays owed. The read leaves the broken file as it was.
+func TestAssessSeatReadUnreadableIntentRecordIsUnknown(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	seat := supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable")
+	path := supervisor.IntentSeat(seat).Path(w.root)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := d.assessSeatRead(seat, liveness.Input{})
+	if got.Verdict != liveness.Unknown || got.Reason != "intent record unreadable" || got.Err == nil {
+		t.Errorf("assessSeatRead = %+v; want Unknown %q with an error", got, "intent record unreadable")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != "{" {
+		t.Errorf("the read changed the unreadable record to %q", after)
+	}
+}
+
 // A failed read of the session, of the state file, or a failed write of it is
 // returned, never taken for a seat that is not live or an empty state.
 func TestEscalationCloseFailedReadsAndWritesAreReturned(t *testing.T) {
