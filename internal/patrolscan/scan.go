@@ -678,6 +678,9 @@ type Env interface {
 	Heartbeat(rig, polecat string) *Heartbeat
 	// Restart restarts the seat through the supervisor.
 	Restart(rig, polecat, reason string) error
+	// EscalatedRestartFailed records one failed restart of a seat resumed on
+	// its closed escalation, and returns how many in a row have failed for bead.
+	EscalatedRestartFailed(rig, polecat, bead, cause string) (failures int)
 	// Kill stops the seat's live session through the supervisor, which
 	// refuses it for a held or e-stopped seat exactly as it refuses Restart.
 	// It is the automatic-path kill, so a stall can never outrun an operator's
@@ -1468,6 +1471,9 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 			return f, true
 		}
 		f.Outcome, f.Detail = OutcomeFailed, err.Error()+spanNote
+		if recovery == ExitEscalated {
+			s.env.EscalatedRestartFailed(rig, name, work.ID, err.Error())
+		}
 		return f, true
 	}
 	f.Outcome, f.Detail = OutcomeRestarted, reason+spanNote+closedNote

@@ -834,6 +834,9 @@ func (e *passEnv) PushedSinceSling(string, string) (string, error) { return "", 
 func (e *passEnv) ReviveCooldown(string, string, string) (time.Time, error) {
 	return time.Time{}, nil
 }
+func (e *passEnv) EscalatedRestartFailed(string, string, string, string) int {
+	return 0
+}
 func (e *passEnv) MarkRevived(string, string, string, time.Time) error { return nil }
 func (e *passEnv) Heartbeat(string, string) *patrolscan.Heartbeat      { return nil }
 func (e *passEnv) Restart(string, string, string) error                { return nil }

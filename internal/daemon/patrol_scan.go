@@ -923,6 +923,11 @@ func (h *patrolScanHost) Restart(rig, name, reason string) error {
 	return err
 }
 
+// EscalatedRestartFailed is a stub: the next bead gives it the count.
+func (h *patrolScanHost) EscalatedRestartFailed(_, _, _, _ string) int {
+	return 0
+}
+
 // patrolRestartFailure is one seat's run of consecutive failed patrol-scan
 // restarts: the cause they share and how many scans ended on it.
 type patrolRestartFailure struct {

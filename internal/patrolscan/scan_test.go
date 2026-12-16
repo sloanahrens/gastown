@@ -37,6 +37,8 @@ type fakeEnv struct {
 	restartErr  map[string]error
 	idleErr     map[string]error
 	submitErr   map[string]error
+	// escalatedFails records the EscalatedRestartFailed calls as "bead: cause".
+	escalatedFails []string
 	// gitStates is the live worktree measurement per seat; an unset seat
 	// measures clean, the answer nothing-wrong. gitErr makes the probe fail.
 	gitStates map[string]GitState
@@ -340,6 +342,10 @@ func (f *fakeEnv) Restart(_, p, reason string) error {
 	rec.LastAction = &intent.Action{Verb: "restart", Reason: reason, Actor: Actor, Outcome: "started", At: now}
 	f.intents[p] = rec
 	return nil
+}
+func (f *fakeEnv) EscalatedRestartFailed(_, _, bead, cause string) int {
+	f.escalatedFails = append(f.escalatedFails, bead+": "+cause)
+	return len(f.escalatedFails)
 }
 func (f *fakeEnv) Kill(_, p, _ string) error {
 	if err := f.killErr[p]; err != nil {
@@ -1354,6 +1360,45 @@ func TestEscalatedSeatIsReleasedByItsClosedEscalation(t *testing.T) {
 		if !strings.Contains(f.Detail, want) {
 			t.Errorf("detail = %q, want it to name %q", f.Detail, want)
 		}
+	}
+}
+
+// Only a failed restart of a seat resumed on its closed escalation is reported,
+// once, with the bead and the failure text. A refusal, a success and a DEFERRED
+// recovery report nothing.
+func TestEscalatedRestartFailureIsReportedOnce(t *testing.T) {
+	t.Parallel()
+	const failure = "tmux: session refused to start"
+	cases := []struct {
+		name     string
+		err      error
+		deferred bool
+		want     string
+	}{
+		{"failed restart", errors.New(failure), false, "gt-ruby: " + failure},
+		{"refused restart", errRefused, false, ""},
+		{"successful restart", nil, false, ""},
+		{"failed DEFERRED recovery", errors.New(failure), true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			if tc.deferred {
+				deadWithWork(env, "ruby")
+				env.agents["ruby"] = AgentRecord{State: "stuck", ExitType: ExitDeferred, CleanupStatus: "has_unpushed"}
+			} else {
+				stoppedOnEscalation(env, "ruby")
+				env.raised = []Escalation{{ID: "hq-wisp-36g1ez", EscalatedBy: "gastown/polecats/ruby", Title: "gt-ruby: a decision"}}
+			}
+			env.restartErr["ruby"] = tc.err
+
+			r := scanner(env, nil).Tick("gastown")
+
+			if got := strings.Join(env.escalatedFails, "|"); got != tc.want {
+				t.Fatalf("EscalatedRestartFailed calls = %q, want %q; report %v", got, tc.want, r.Lines())
+			}
+		})
 	}
 }
 
