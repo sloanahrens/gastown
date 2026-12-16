@@ -1057,9 +1057,9 @@ func TestEnsureCanonicalSessionBranch_KeepsCurrentIssueBranch(t *testing.T) {
 }
 
 // TestEnsureCanonicalSessionBranch_DetachedWorktree covers a session that
-// starts on a detached HEAD with its bead bound: the one kept branch the bead
-// has on origin is resumed, and every other case is refused without moving the
-// checkout or a local branch.
+// starts on a detached HEAD with its bead bound: the one kept branch is resumed,
+// none cuts a fresh branch from origin's main, and every other case is refused
+// without moving the checkout or a local branch.
 func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 	t.Parallel()
 	const kept = "polecat/toast/gt-9qb+kept"
@@ -1072,11 +1072,12 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 		failList   bool     // origin's branch listing fails
 		failFetch  bool     // fetching the one kept branch fails
 		noGitCalls bool     // the issue is refused before any git call
+		wantFresh  bool     // no kept branch: a fresh polecat branch is cut from origin's main
 		wantBranch string
 		wantErr    string
 	}{
 		{name: "one kept branch resumes", kept: []string{kept}, wantBranch: kept},
-		{name: "no kept branch is refused", wantErr: "found 0"},
+		{name: "no kept branch cuts a fresh branch", wantFresh: true},
 		{name: "two kept branches are refused", kept: []string{kept, "polecat/toast/gt-9qb+other"}, wantErr: "found 2"},
 		{name: "failed fetch is refused", kept: []string{kept}, strand: true, wantErr: "refresh origin"},
 		{name: "failed listing is refused", kept: []string{kept}, failList: true, wantErr: "list kept branches"},
@@ -1110,6 +1111,7 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 			if tt.strand {
 				strandCanonicalBaseRef(t, w, workDir)
 			}
+			w.SetRef(t, origin, "refs/heads/main", base)
 
 			issue := tt.issue
 			if issue == "" {
@@ -1135,6 +1137,14 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 			}
 			if err != nil {
 				t.Fatalf("ensureCanonicalSessionBranch: %v", err)
+			}
+			if tt.wantFresh {
+				meta := parseFreshBranchName(branch)
+				head, tip := w.rev(t, workDir, "HEAD"), w.rev(t, origin, "refs/heads/main")
+				if !meta.ok || meta.polecat != "toast" || meta.issue != "gt-9qb" || w.branch(t, workDir) != branch || head != tip {
+					t.Fatalf("branch = %q at %s, want a fresh toast/gt-9qb branch at origin's main %s", branch, head, tip)
+				}
+				return
 			}
 			if branch != tt.wantBranch || w.branch(t, workDir) != tt.wantBranch {
 				t.Fatalf("branch = %q, worktree on %q, want %q", branch, w.branch(t, workDir), tt.wantBranch)
