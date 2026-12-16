@@ -595,6 +595,88 @@ func TestPatrolRestartDivergedEscalatesOnFirstScan(t *testing.T) {
 	})
 }
 
+// A failed restart of a seat resumed on its closed escalation is counted per
+// bead, in a row (gt-wia9ff).
+func TestPatrolRestartEscalatedFailuresCountInARow(t *testing.T) {
+	t.Parallel()
+	d, _ := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
+	h := &patrolScanHost{d: d}
+
+	for want := 1; want <= 3; want++ {
+		if got := h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "push refused"); got != want {
+			t.Fatalf("failure %d of gt-pyh5p6 counted %d, want %d", want, got, want)
+		}
+	}
+	if got := h.EscalatedRestartFailed("gastown", "goose", "gt-other", "push refused"); got != 1 {
+		t.Errorf("first failure of another bead of the seat counted %d, want 1", got)
+	}
+}
+
+// The third failure in a row raises one alert naming the seat and the last
+// failure. The fourth and fifth raise nothing more (gt-wia9ff).
+func TestPatrolRestartEscalatedThirdFailureAlertsOnce(t *testing.T) {
+	t.Parallel()
+	const alertKey = "patrol-restart-escalated:gastown/goose"
+	d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
+	h := &patrolScanHost{d: d}
+
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "first cause")
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "second cause")
+	if got := patrolRestartEscalations(rec, alertKey); len(got) != 0 {
+		t.Fatalf("alerts after two failures = %d, want 0", len(got))
+	}
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "third cause")
+	got := patrolRestartEscalations(rec, alertKey)
+	if len(got) != 1 {
+		t.Fatalf("alerts after the third failure = %d, want 1", len(got))
+	}
+	for _, want := range []string{"gastown/goose", "could not resume the seat on its closed escalation", "3 restarts in a row failed", "the last failure: third cause"} {
+		if !strings.Contains(got[0].Escalation.Reason, want) {
+			t.Errorf("escalation = %q, want it to contain %q", got[0].Escalation.Reason, want)
+		}
+	}
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "fourth cause")
+	h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "fifth cause")
+	if got := patrolRestartEscalations(rec, alertKey); len(got) != 1 {
+		t.Errorf("alerts after the fifth failure = %d, want 1", len(got))
+	}
+}
+
+// A successful restart clears the seat's escalated-restart alert and every
+// count of the seat, but not the count of another seat whose name starts with
+// the same letters (gt-wia9ff).
+func TestPatrolRestartEscalatedSuccessClearsTheRun(t *testing.T) {
+	t.Parallel()
+	const alertKey = "patrol-restart-escalated:gastown/goose"
+	d, rec := newPatrolRestartDaemon(t, 10, func(supervisor.Seat) error { return nil })
+	h := &patrolScanHost{d: d}
+
+	for range 3 {
+		h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "push refused")
+	}
+	h.EscalatedRestartFailed("gastown", "goose", "gt-other", "push refused")
+	h.EscalatedRestartFailed("gastown", "goose", "gt-other", "push refused")
+	h.EscalatedRestartFailed("gastown", "goose2", "gt-pyh5p6", "push refused")
+	h.EscalatedRestartFailed("gastown", "goose2", "gt-pyh5p6", "push refused")
+	if got := rec.OpenEscalations(alertKey); len(got) != 1 {
+		t.Fatalf("open escalations under %q before the success = %d, want 1", alertKey, len(got))
+	}
+
+	d.notePatrolRestart("gastown", "goose", nil)
+	if got := rec.OpenEscalations(alertKey); len(got) != 0 {
+		t.Errorf("open escalations under %q after the success = %+v, want none", alertKey, got)
+	}
+	if got := h.EscalatedRestartFailed("gastown", "goose", "gt-pyh5p6", "push refused"); got != 1 {
+		t.Errorf("failure after the success counted %d, want 1", got)
+	}
+	if got := h.EscalatedRestartFailed("gastown", "goose", "gt-other", "push refused"); got != 1 {
+		t.Errorf("failure of another bead after the success counted %d, want 1", got)
+	}
+	if got := h.EscalatedRestartFailed("gastown", "goose2", "gt-pyh5p6", "push refused"); got != 3 {
+		t.Errorf("failure of seat goose2 after goose succeeded counted %d, want 3", got)
+	}
+}
+
 // The patrol reads a restart failure as a divergence only when the child
 // printed the shape session.BranchDivergedError renders: a ref after the word
 // "branch", then the marker. A failure that merely mentions the marker waits
