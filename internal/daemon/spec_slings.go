@@ -16,8 +16,10 @@ import (
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dispatch"
+	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/specdispatch"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // Background slings (gt-5h70s).
@@ -760,7 +762,8 @@ func specSlingHalfHookNote(bead string, issue *beads.Issue, unconfirmed string) 
 }
 
 // polecatSessionAlive reports whether rig/polecats/name has a live session, and
-// whether tmux could be asked at all.
+// whether it could be told. A seat with no tmux session is read where it lives,
+// and only a Dead verdict is taken as ended (gt-cblvm6).
 func (d *Daemon) polecatSessionAlive(rig, polecat string) (alive, known bool) {
 	if d.tmux == nil {
 		return false, false
@@ -770,7 +773,11 @@ func (d *Daemon) polecatSessionAlive(rig, polecat string) (alive, known bool) {
 	if err != nil {
 		return false, false
 	}
-	return alive, true
+	if alive {
+		return true, true
+	}
+	res := d.assessSeatRead(supervisor.SeatIn(d.prefixRegistry(), rig, constants.RolePolecat, polecat), liveness.Input{})
+	return false, res.Verdict == liveness.Dead
 }
 
 // beadWrite runs one gt bead verb for f in the town root and logs a failure. A
