@@ -490,6 +490,12 @@ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON 
 `bdgw` cannot create the database itself, so the database exists before the
 grant.
 
+## The database containers
+
+Four database containers run in Docker Desktop, because they must survive everything else. `gt-dolt` is the Dolt server that holds every bead. `forgejo-db-1` is the Postgres that holds Forgejo's data. `hm-postgres` is the Postgres with the pgvector extension that holds history-man's index. `tracker-tracker-db-1` is the Postgres for the tracker, defined in `deploy/tracker/docker-compose.yml`. The bd gateway is not among them: it runs in the control cluster.
+
+`gt dolt start`, `stop` and `status` with `--compose-unit` operate the Dolt compose unit. That unit holds Dolt alone. Before changing its compose file or its host mounts, read the header of `deploy/data/docker-compose.yml`.
+
 ## Recording gt-dolt's memory and CPU
 
 Nothing recorded the container's memory or CPU before the 2026-11-24 21:37
