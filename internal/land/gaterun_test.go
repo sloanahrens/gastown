@@ -314,6 +314,42 @@ func TestParseGateRunLogCountsCachedSeries(t *testing.T) {
 	}
 }
 
+// TestParseGateRunLogLoad1: the first series load1 at or above zero sets Load1; a negative, missing
+// or unparsable one leaves it nil, a zero is kept, and a row with no reading omits load1 from JSON.
+func TestParseGateRunLogLoad1(t *testing.T) {
+	t.Parallel()
+	line := func(msg string) string { return "2026-11-19T10:02:00Z tierwall-series: " + msg + "\r\n" }
+	tests := []struct{ name, log, want string }{
+		{"a series reading", line(`{"pkg":"example.test/a","result":"ok","load1":35.93}`), "35.93"},
+		{"the first reading is kept", line(`{"pkg":"example.test/a","load1":35.93}`) + line(`{"pkg":"example.test/b","load1":12.5}`), "35.93"},
+		{"a negative reading", line(`{"pkg":"example.test/a","load1":-1}`), "nil"},
+		{"a zero reading", line(`{"pkg":"example.test/a","load1":0}`), "0"},
+		{"no reading", line(`{"pkg":"example.test/a","result":"ok"}`), "nil"},
+		{"a reading that does not parse", line(`{"pkg":"example.test/a","load1":"high"}`), "nil"},
+		{"no series line", "2026-11-19T10:02:00Z gate: PASSED in 139s wall\r\n", "nil"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := ParseGateRunLog(tc.log)
+			got := "nil"
+			if run.Load1 != nil {
+				got = strconv.FormatFloat(*run.Load1, 'g', -1, 64)
+			}
+			if got != tc.want {
+				t.Errorf("Load1 = %s, want %s", got, tc.want)
+			}
+			b, err := json.Marshal(run)
+			if err != nil {
+				t.Fatalf("marshal gate run: %v", err)
+			}
+			if has := strings.Contains(string(b), `"load1"`); has != (tc.want != "nil") {
+				t.Errorf("load1 in JSON = %v, want %v: %s", has, tc.want != "nil", b)
+			}
+		})
+	}
+}
+
 // TestParseGateRunLogKeepsTheSlowestPackages: a row stores the gateRunPackagesKept slowest
 // packages, slowest first with equal seconds in stream order, and the count of all of them. The
 // pole is read from the full list before the cut, so the 25th package in stream order, outside
