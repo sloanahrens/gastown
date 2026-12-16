@@ -296,7 +296,7 @@ A person stays in the path at these points:
 
 ## Attention and the security model
 
-The *attention queue* turns the town's signals into one list. Each heartbeat, collectors return the items whose condition holds now, such as a stuck landing, red main or an image pair ready to roll. Reconcile keeps the first time each item was seen and drops the ones that cleared. A person or the overseer acknowledges an item with a disposition, and `gt attention` hides it until its condition clears (`--all` shows it). Each `gt escalate` files a bead. By default the high and critical routes send email when email contacts are set, and the default critical route also carries `sms:human`. The `exec:`, `sms:` and `slack` actions run only for escalations the human's own session filed. An escalation still open after `escalation.unhandled_after` (30 minutes by default) gets one push through the notify command. Questions are items too. The overseer's beat refuses to run when it cannot read the acknowledgements, while any item is unacknowledged or an escalation is open, and once none are, while the town is stalled (no polecat seat running, a ready backlog). [The attention queue](reference.md#attention-queue) lists the items.
+The *attention queue* turns the town's signals into one list. Each heartbeat, collectors return the items whose condition holds now, such as a stuck landing, red main or an image pair ready to roll. Reconcile keeps the first time each item was seen and drops the ones that cleared. A person or the overseer acknowledges an item with a disposition, and `gt attention` hides it until its condition clears (`--all` shows it). Each `gt escalate` files a bead. What a route sends is set in the escalation settings. By default the high and critical routes carry an `email:` action, and an `email:` action runs for whoever owns the escalation and sends only when email contacts are set. The default critical route also carries `sms:human`, which sends only when an SMS contact and webhook are set and the escalation is the human's own. The `exec:`, `sms:` and `slack` actions run only for escalations the human's own session filed. An escalation filed by an agent or the daemon that is still open after `escalation.unhandled_after` (30 minutes by default) gets one push through the notify command, when one is set. A question that needs a decision is filed as an item and not as a chat message, so it survives the session that asked it. The overseer's beat refuses to run when it cannot read the acknowledgements, while any item is unacknowledged or an escalation is open, and once none are, while the town is stalled (no polecat seat running, a ready backlog). [The attention queue](reference.md#attention-queue) lists the items.
 
 ### The security model
 
@@ -306,24 +306,26 @@ Agents can be wrong or compromised, so the town limits what each one can reach.
 |---|---|---|
 | `main` | The landing worker, the only writer | A pull request from `land/<bead>` with both required statuses green, merged pinned to the candidate commit ([merge](design/forgejo-primary-landing.md#merge)). A direct push to `main` is refused for every account and raises a *direct push* item. |
 | Workflow files in `.forgejo/` | A human only | A pre-receive hook in Forgejo, since branch rules miss a new branch that adds a workflow file. It refuses any change except the human's own, a landing bot's carry of a reviewed change to `main`, a polecat's push to `polecat/` or `land/` refs, and the green ref publisher ([the hook](design/forgejo-primary-landing.md#what-protects-the-workflow-files)). |
-| Bot tokens and GitHub deploy keys | The daemon, as [Secrets](state-and-secrets.md#secrets) | One account per bot, each with the narrowest token that works: the landing bot pushes `land/**` and merges, polecats push work branches, a viewer reads, a registry bot pushes images. Agents never see a raw secret. |
-| Registry write and delete tokens | The registry bot; the prune CronJob for delete | Neither is in the daemon pod ([Secrets](state-and-secrets.md#secrets)). |
-| Landing bot token and promote keys | The daemon pod, which is the landing worker | Only the pod's boundary, until the landing worker is split out of the daemon. The pod also creates update Jobs and can write `images.yaml`. |
+| Bot tokens and GitHub deploy keys, except the registry bot's | The daemon, as [Secrets](state-and-secrets.md#secrets) | One account per bot, each with the narrowest token that works: the landing bot pushes `land/**` and merges, polecats push work branches, a viewer reads, a registry bot pushes images. Agents never see a raw secret. |
+| Registry write and delete tokens | The registry bot; the prune CronJob for delete | Neither is in the daemon pod, because the pod creates update Jobs and can write `images.yaml`, and one compromise of the pod must not be enough to roll images of the attacker's choosing ([Secrets](state-and-secrets.md#secrets)). |
+| Landing bot token and promote keys | The daemon pod, which is the landing worker | The pod's own boundary: polecats run in separate sandbox pods that do not mount them. The daemon needs them to land and promote, so this trust stays until the landing worker is split out of the daemon. |
 | Forgejo admin and cloud admin credentials | A human | No agent holds them. |
 
-**Sandboxes.** A polecat's pod denies traffic by default. Its network reaches only the named Services (Forgejo, the tracker and the control-plane host), its seat's model provider and, read only, the Go module proxy and checksum database, `storage.googleapis.com`, the npm registry and Google Fonts. A seat's outbox, `result.json` and `notes.md`, is applied to the bead when the seat ends, or sooner for an escalation in it.
+**Sandboxes.** A polecat's pod denies traffic by default. Its network reaches only the named Services (Forgejo, the tracker and the control-plane host), its seat's model provider and, read only, the Go module proxy and checksum database, `storage.googleapis.com`, the npm registry and Google Fonts. A seat's outbox, `result.json` and `notes.md`, is applied to the bead by the host when the seat ends, or sooner for an escalation in it.
 
 **Guards against silent failure.** A safety check answers pass, fail or unknown, and a check that cannot read its input never reports pass.
 
-**Stop switches.** The *dispatch hold* file stops new work from being handed out. The *landing hold* file, `landing.hold` at the town root, stops new landing passes, and the pass in flight finishes. Its first line is the reason the health line shows `landings paused`, and a file that cannot be read holds. The scheduled maintenance gc takes its own in-process landing hold once a database is due. `landing.hold` does not show it, because it is not a file. The hold lasts through the Dolt lock wait, the quiet guard and each database's gc, and is released on every exit, including a deferral. Its wait for in-flight passes is bounded at 15 minutes (`maintenanceGCHoldBound`); a pass that outlasts it defers the gc to a later tick. The *ESTOP* files stop dispatch and restarts for the town or one rig, and signal no running session. The overseer owns the dispatch and landing holds, and the operator owns the ESTOP files. The daemon also holds dispatch under [the red hold](guides/daemon-patrols.md#notes-on-each-patrol) and the boot gate, and takes its own landing holds for an upgrade restart, an om rebuild and a shutdown drain. A roll takes the landing hold for its apply, and `gt town runner roll` and `gt town cluster roll` each release it on every exit, a failed step and a signal included ([the roll](guides/cluster-deploy.md#the-roll)).
+**Stop switches.** The *dispatch hold* file stops new work from being handed out. The *landing hold* file, `landing.hold` at the town root, stops new landing passes, and the pass in flight finishes. Its first line is the reason the health line shows `landings paused`, and a file that cannot be read holds. The scheduled maintenance gc takes its own in-process landing hold once a database is due. `landing.hold` does not show it, because it is not a file. The hold lasts through the Dolt lock wait, the quiet guard and each database's gc, and is released on every exit, including a deferral. Its wait for in-flight passes is bounded at 15 minutes (`maintenanceGCHoldBound`); a pass that outlasts it defers the gc to a later tick. The *ESTOP* files stop dispatch and restarts for the town or one rig, and signal no running session. The overseer owns the dispatch and landing holds, and the operator owns the ESTOP files. The daemon also holds dispatch by itself under the *red hold*, which applies while main or the build is unhealthy ([red hold](guides/daemon-patrols.md#notes-on-each-patrol)), and under the *boot gate*, the start-up check that Dolt, Forgejo and the container engine answer. It takes its own landing holds for an upgrade restart, an om rebuild and a shutdown drain. A *roll* moves the cluster to new images, and it takes the landing hold for its apply, and `gt town runner roll` and `gt town cluster roll` each release it on every exit, a failed step and a signal included ([the roll](guides/cluster-deploy.md#the-roll)).
 
-**What humans do by hand.** Some acts stay with a person: changing a CI workflow file, pushing release and teardown tags, holding and rotating the Forgejo admin and cloud admin credentials, copying the reviewed `images` workflow into place, and applying cluster manifests ([apply](guides/cluster-deploy.md#apply), [policies, RBAC and Secrets](guides/cluster-deploy.md#policies-rbac-and-secrets)). The *auth broker*, `gt-approve`, runs some of them, one named rule per run ([operator-only acts](design/forgejo-primary-landing.md#operator-only-acts)).
+**What humans do by hand.** Some acts stay with a person: changing a CI workflow file, pushing release and teardown tags, holding and rotating the Forgejo admin and cloud admin credentials, copying the reviewed `images` workflow into place, and applying cluster manifests ([apply](guides/cluster-deploy.md#apply), [policies, RBAC and Secrets](guides/cluster-deploy.md#policies-rbac-and-secrets)). A workflow change reaches `main` when the human pushes a branch under their own account and the overseer lands it. The *auth broker*, `gt-approve`, runs some of them, one named rule per run ([operator-only acts](design/forgejo-primary-landing.md#operator-only-acts)).
 
 ## Operating it
 
 The guides own the procedures: [cluster deploy](guides/cluster-deploy.md), [the update runbook](guides/gt-update.md), [daemon patrols](guides/daemon-patrols.md), [state and secrets](state-and-secrets.md), [the spec dispatcher](guides/spec-dispatcher.md), [testing](testing.md) and [the CLI reference](reference.md).
 
 ### Reading the live town
+
+The town's files are in the pod, so a copy of a hold or ESTOP file in the Mac town directory has no effect on the pod.
 
 | Question | Where to read it |
 |---|---|
@@ -341,10 +343,12 @@ The guides own the procedures: [cluster deploy](guides/cluster-deploy.md), [the 
 
 ### Future work
 
+These are stated plans and open questions, not running systems.
+
 - **The gt-cloud deployer.** It is still a Colima profile on the Mac. What it becomes (its own cluster, a namespace or a cloud runner) is undecided and unowned.
 - **Retiring `<rig>/mayor/rig`.** Its contents are moving to `<rig>/.beads`, `<town>/directives` and `.runtime/`. Until then a rig may keep the old directory, which no agent commits in.
 - **Rolling Deployment specs.** The update Job moves images, not Deployment specs. Render flags and drift reporting are built ([the cluster deploy guide](guides/cluster-deploy.md)); letting the Job apply a render is not, and no bead carries it.
-- **Data services.** Dolt, Postgres and the retrieval models run on the Mac. Their cloud home is open (deferred bead `claude-q3f.12`).
+- **Data services.** Dolt, the Postgres databases and the retrieval models run on the Mac today. Dolt runs as the `gt-dolt` container of `deploy/data/docker-compose.yml`, and the daemon pod reaches the Mac's Ollama (`deploy/k8s/daemon/daemon.go`). Where they live in the cloud is undecided (deferred bead `claude-q3f.12`, in the `claude-beads` rig). The deploy values already name a `cloud` environment (`deploy/k8s/values/cloud`).
 
 ## Terms
 
@@ -354,17 +358,15 @@ The guides own the procedures: [cluster deploy](guides/cluster-deploy.md), [the 
 - **Shaped bead.** A bead with the sections an agent needs to build it alone.
 - **Rig.** A project the town works on, with its own bare repository and beads database.
 - **Polecat.** An agent that builds one bead in a sandbox and ends with `gt done`.
-- **Seat.** A slot a polecat runs in, with a class that fixes its model, sandbox profile and cap.
-- **Overseer.** The Claude session that runs the town day to day.
-- **Bird.** A long-lived named Claude session with a handoff bead.
+- **Seat.** A slot a polecat runs in, with a class that fixes its model, profile and cap.
+- **Overseer.** The session that runs the town day to day.
+- **Bird.** A long-lived named session with a handoff bead.
 - **Landing.** The daemon's merge of finished work onto `main` ([landing](design/forgejo-primary-landing.md#landing)).
 - **Merge candidate.** The merged tree pushed as `land/<bead>` for the gate to judge ([landing](design/forgejo-primary-landing.md#landing)).
-- **Landing hold.** The `landing.hold` file. While it exists, no new landing pass starts.
-- **Gate.** The fast test, integration-vet and lint run (`make gate`) that every candidate must pass ([the gate](design/forgejo-primary-landing.md#the-gate)).
+- **Gate.** The fast `make gate` run every candidate must pass ([the gate](design/forgejo-primary-landing.md#the-gate)).
 - **Tier sweep.** The slow test tiers run on `main`, once an hour by default ([the tier sweep](testing.md#the-tier-sweep)).
-- **Green ref.** The `green/<sha12>` branch published when a sweep cycle is fully green ([the tier sweep](testing.md#the-tier-sweep)).
-- **Promotion.** The fast-forward push of a green commit to GitHub ([the tier sweep](testing.md#the-tier-sweep)).
+- **Green ref.** The `green/<sha12>` branch published when a sweep cycle is fully green ([sweep](testing.md#the-tier-sweep)).
+- **Promotion.** The fast-forward push of a green commit to GitHub ([sweep](testing.md#the-tier-sweep)).
 - **Deploy pair.** The daemon and polecat image digests of one green commit, plus the bd gateway's when built. `deploy/values/images.yaml` in the town's gastown rig records them. An ok roll also writes `deploy/daemon/secrets.yaml` into that checkout, from the pinned commit.
 - **Roll.** The move of the cluster to a deploy pair. The `gt-update-<sha12>` Job moves the bd gateway, the daemon, the dashboard and `trackerd` in that order. `gt town cluster roll` and `gt town runner roll` are the attended commands ([the roll](guides/cluster-deploy.md#the-roll)).
 - **Attention queue.** The derived list of conditions that need a human.
-- **Hold and ESTOP.** The files that stop dispatch. The overseer owns the hold, the operator owns ESTOP, and the daemon's red hold also stops dispatch by itself.
