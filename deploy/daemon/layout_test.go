@@ -12,7 +12,7 @@ import (
 )
 
 // The bd layout the image ships (gt-p4xncz): this test holds the Dockerfile to
-// the two paths docs/architecture.md states.
+// the two paths docs/state-and-secrets.md states.
 const (
 	dockerfileName = "Dockerfile"
 	bdWrapperBuild = "gt-wrap"

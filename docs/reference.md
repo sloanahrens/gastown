@@ -2,7 +2,7 @@
 
 Technical reference for Gas Town internals. Read the README first.
 
-> For directory structure details, see [architecture.md](architecture.md).
+> For directory structure details, see [Rigs and repositories](architecture.md#rigs-and-repositories).
 
 ## Beads Routing
 
@@ -3159,4 +3159,4 @@ bd formula list          # Lists formulas
 | Stuck worker | `gt nudge`, then `gt peek` |
 | Dirty git state | Commit or discard, then `gt handoff` |
 
-> For architecture details (bare repo pattern, beads as control plane, nondeterministic idempotence), see [architecture.md](architecture.md).
+> For architecture details, see [architecture.md](architecture.md): the bare repo pattern is under [rigs and repositories](architecture.md#rigs-and-repositories), beads under [the data plane](architecture.md#the-data-plane), and [NDI](glossary.md#ndi-nondeterministic-idempotence) is in the glossary.

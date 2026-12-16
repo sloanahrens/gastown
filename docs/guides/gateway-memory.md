@@ -10,7 +10,7 @@ the Mac's `~/gt/.runtime/metrics/resources/<UTC date>.jsonl`.
 
 The daemon pod's copy of the rows is not fed: the pod reads its own town root on
 the `town-state` claim, which this job never writes (see
-[the architecture](../architecture.md)).
+[the town-state claim](../state-and-secrets.md#the-town-state-claim)).
 
 Installing the job is an overseer step, not a seat's: the Mac has `plutil` and
 `launchctl`, and a seat has neither. The template,

@@ -39,8 +39,8 @@ A piece of work takes this path ([the town in ten lines](architecture.md#the-tow
 1. A person files it as a bead, a record in Dolt that agents read and write with `bd` ([the data plane](architecture.md#the-data-plane)).
 2. The spec dispatcher slings the shaped bead to a free polecat in a sandbox ([the control plane](architecture.md#the-control-plane)).
 3. The polecat works in a worktree and runs `gt done`, which marks its branch ready to land and never pushes `main` ([the agents](architecture.md#the-agents)).
-4. The landing worker builds `land/<bead>` and merges only when the gate and om review are green on that candidate ([the life of a piece of work](architecture.md#the-life-of-a-piece-of-work)).
-5. What a machine cannot decide becomes an item in the attention queue, where a person looks ([attention: how the town asks for a human](architecture.md#attention-how-the-town-asks-for-a-human)).
+4. The landing worker builds `land/<bead>` and merges only when the gate and om review are green on that candidate ([a piece of work, end to end](architecture.md#a-piece-of-work-end-to-end)).
+5. What a machine cannot decide becomes an item in the attention queue, where a person looks ([attention and the security model](architecture.md#attention-and-the-security-model)).
 
 ## Where to read next
 

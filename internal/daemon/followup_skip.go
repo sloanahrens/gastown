@@ -37,7 +37,7 @@ const (
 	commentClaimClass = "comment-claim"
 
 	// protectedWorkflowDir is the repo directory whose files only a human may
-	// change; the security model in docs/architecture.md says why.
+	// change; docs/architecture.md#the-security-model says why.
 	protectedWorkflowDir = ".forgejo/workflows"
 
 	// followupTextSubject names a piece of text a wording nit can be about: a
