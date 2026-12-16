@@ -1737,6 +1737,8 @@ type fakeSeatFS struct {
 	files      map[string][]byte
 	ops        []string
 	readDirErr error
+	// readFileErr is the error a read of each path returns, by path.
+	readFileErr map[string]error
 }
 
 func newFakeSeatFS() *fakeSeatFS {
@@ -1812,6 +1814,9 @@ func (f *fakeSeatFS) Remove(name string) error {
 func (f *fakeSeatFS) ReadFile(name string) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := f.readFileErr[name]; err != nil {
+		return nil, err
+	}
 	data, ok := f.files[name]
 	if !ok {
 		return nil, &os.PathError{Op: "open", Path: name, Err: os.ErrNotExist}

@@ -1658,7 +1658,8 @@ func poolSeatClaimSessions(townRoot, ownID string) ([]poolSession, error) {
 // A claim whose sling is gone or past the TTL is not a seat (see stale). A live
 // sling's begin prunes those files before it reads; the dry run and the
 // dispatcher roster read without pruning, so they skip them here rather than
-// count a seat nobody holds. Nothing is deleted on this path.
+// count a seat nobody holds. A claim whose content does not parse or validate is
+// still pruned on this path, by read; a claim that cannot be read fails the set.
 //
 // The claim carries the bead its sling is for, so the roster can count the
 // running sling and this seat once (gt-75fma5).
@@ -1684,9 +1685,11 @@ func (l *poolSeatLedger) claimSessions(ownID string) ([]poolSession, error) {
 	return out, nil
 }
 
-// read reads the claims on disk, discarding entries that cannot be read or that
-// do not name themselves (a half-written or hand-edited file must not hold a
-// seat).
+// read reads the claims on disk, discarding entries whose content does not parse
+// or does not name themselves (a half-written or hand-edited file must not hold
+// a seat). A claim that vanished since the listing is skipped; any other failure
+// to read one is an error that removes nothing, since a read error is no
+// evidence the claim is dead.
 //
 // A missing directory is "no claim has ever been made here" and reads as an
 // empty set. Any other failure to read the directory is an error, because a
@@ -1711,8 +1714,12 @@ func (l *poolSeatLedger) read() ([]poolSeatClaim, error) {
 		path := filepath.Join(dir, entry.Name())
 		data, err := l.fs.ReadFile(path)
 		if err != nil {
-			_ = l.fs.Remove(path)
-			continue
+			// Released since the listing, or unreadable: a read error is no evidence
+			// the claim is dead, so only a vanished file is skipped (gt-a4l4x5).
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			return nil, fmt.Errorf("reading seat claim %s: %w", path, err)
 		}
 		var claim poolSeatClaim
 		if err := json.Unmarshal(data, &claim); err != nil {
