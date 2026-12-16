@@ -92,22 +92,18 @@ func TestTownStateBackupVerifyRefusesASecretNamedEntry(t *testing.T) {
 
 // hostPathToken matches an absolute or home-anchored path token in a help
 // string. A deployment value is a setting, not a path: the help names the
-// setting and leaves where it points to docs/architecture.md.
+// setting and leaves where it points to docs/state-and-secrets.md.
 var hostPathToken = regexp.MustCompile(`(^|[\s(])~?/`)
 
-// docsPointer matches the "docs/architecture.md (<section>)" pointer the help
-// carries and captures the section it names.
-var docsPointer = regexp.MustCompile(`docs/architecture\.md \(([^)]+)\)`)
+// docsPointer matches the "docs/<page>.md (<section>)" pointer the help
+// carries and captures the page and the section it names.
+var docsPointer = regexp.MustCompile(`docs/([a-z-]+\.md) \(([^)]+)\)`)
 
 // TestTownStateBackupHelpNamesNoMountPath: the help names the deployment setting
 // and no host path, and its docs pointer resolves to a heading the doc has, so a
 // pointer to a section the doc lacks turns the test red.
 func TestTownStateBackupHelpNamesNoMountPath(t *testing.T) {
 	t.Parallel()
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "architecture.md"))
-	if err != nil {
-		t.Fatalf("reading docs/architecture.md: %v", err)
-	}
 	for _, c := range []*cobra.Command{townStateBackupCmd, townStateBackupVerifyCmd} {
 		help := c.Long + "\n" + c.Example
 		if !strings.Contains(help, townStateBackupRootSetting) {
@@ -118,11 +114,20 @@ func TestTownStateBackupHelpNamesNoMountPath(t *testing.T) {
 		}
 		m := docsPointer.FindStringSubmatch(help)
 		if m == nil {
-			t.Errorf("%s help = %q, want a docs/architecture.md (<section>) pointer", c.Name(), help)
+			t.Errorf("%s help = %q, want a docs/<page>.md (<section>) pointer", c.Name(), help)
 			continue
 		}
-		if !strings.Contains(string(doc), "\n### "+m[1]+"\n") {
-			t.Errorf("%s points at docs/architecture.md (%s), which has no such heading", c.Name(), m[1])
+		if m[1] != "state-and-secrets.md" {
+			t.Errorf("%s points at docs/%s, want docs/state-and-secrets.md", c.Name(), m[1])
+			continue
+		}
+		doc, err := os.ReadFile(filepath.Join("..", "..", "docs", m[1]))
+		if err != nil {
+			t.Fatalf("reading docs/%s: %v", m[1], err)
+		}
+		text := string(doc)
+		if !strings.Contains(text, "\n## "+m[2]+"\n") && !strings.Contains(text, "\n### "+m[2]+"\n") {
+			t.Errorf("%s points at docs/%s (%s), which has no such heading", c.Name(), m[1], m[2])
 		}
 	}
 }

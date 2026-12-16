@@ -10,7 +10,7 @@ import (
 )
 
 // townStateBackupRootSetting names the nightly backup root, which the pod mounts
-// as a deployment value (docs/architecture.md).
+// as a deployment value (docs/state-and-secrets.md).
 const townStateBackupRootSetting = "maintenance.town_state_backup_root"
 
 var townStateBackupCmd = &cobra.Command{
@@ -19,7 +19,7 @@ var townStateBackupCmd = &cobra.Command{
 	Long: `Judge the nightly town-state backups the daemon writes (internal/townbackup):
 one dated directory per night under a backup root outside the town root. The
 root is the directory ` + townStateBackupRootSetting + ` names; the daemon pod
-mounts the host's copy there, as docs/architecture.md (The daemon) says. A
+mounts the host's copy there, as docs/state-and-secrets.md (The nightly town-state archive) says. A
 night's archive is its state.tar.gz.`,
 	RunE: requireSubcommand,
 }
@@ -34,7 +34,7 @@ no regular file or no mayor/town.json, and one carrying a secret-shaped name or
 a credential are all refused.
 
 The archive is <backup-root>/<date>/state.tar.gz, the root being the directory
-` + townStateBackupRootSetting + ` names; docs/architecture.md (The daemon) says
+` + townStateBackupRootSetting + ` names; docs/state-and-secrets.md (The nightly town-state archive) says
 where the daemon pod mounts the host's copy.
 
 Examples:
