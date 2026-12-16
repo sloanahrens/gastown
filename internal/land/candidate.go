@@ -485,6 +485,12 @@ func (g *CandidateGate) wait(parent context.Context, wf GateWorkflow, res Candid
 				// not a blip to tolerate.
 				return g.waitedOut(parent, wf, res)
 			}
+			if errors.Is(err, ErrCISilence) {
+				// An infrastructure red is a finished run's verdict, not a failed
+				// read: the run does not change between reads, so the first read ends the wait.
+				res.Err = err
+				return res
+			}
 			unreported = 0
 			blips++
 			if blips > candidateStatusErrorTolerance {
