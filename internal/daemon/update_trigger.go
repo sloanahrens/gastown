@@ -32,9 +32,9 @@ const (
 	updateLaunchSuppression = 5 * time.Minute
 
 	// updateLandingRecords bounds the landing records read to decide whether
-	// anything waits to deploy. It is the window the attention queue reads;
-	// landings older than it are long since in the installed build.
-	updateLandingRecords = 50
+	// anything waits to deploy; it must exceed redHoldBehind, or the behind-main
+	// hold could never fire. Older landings are not read.
+	updateLandingRecords = redHoldBehind + 50
 
 	// updateRemoteTimeout bounds the ls-remote the failed-run hold makes for
 	// main's tip. The read waits on the update check, so an origin that does
