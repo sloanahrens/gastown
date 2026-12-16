@@ -31,3 +31,9 @@ The credentials the daemon mounts are Kubernetes Secrets. The kinds are:
 The registry tokens are not in the daemon or dashboard pod. The registry bot can write the registry's packages where the viewer cannot, so one compromise of the daemon pod must not be enough to roll images. The hourly CronJob `gt-registry-prune` (`deploy/k8s/registry-prune.yaml`) alone mounts the delete token, from the Secret `gt-registry-delete`.
 
 The Claude seats (`sbx-haiku`), the om reviews, the overseer and the birds run on the Claude Pro Max plan's OAuth sign-in. The DeepSeek seat uses the DeepSeek key, held as a Secret. No raw Anthropic API key exists anywhere in the town.
+
+## The nightly town-state archive
+
+The claim is the one copy of the town, so the daemon also writes a verified copy of its configuration off the pod every night. The step runs in the scheduled-maintenance cycle after the Dolt backup, and it is independent of it: a night the Dolt copy fails still gets its town-state copy. Each night is a dated directory under a backup root, holding `state.tar.gz` and a `backup.json` manifest that is written last, so a directory with a date is always complete. Rotation keeps the newest 14 nights, and `gt town state backup verify <archive>` checks one archive.
+
+The root is the setting `maintenance.town_state_backup_root`, an absolute path. A key left out of a present section raises the `town_state_backup:nightly` alert, and an explicit empty string turns the step off. The pod mounts a host directory at the root (the `town-state-backup` volume), so the nights land outside the cluster. This is a different job from the `town_state_backup` patrol, which copies configuration into the JSONL backup repository and is a different copy. [Restoring the town configuration](daemon-container.md#restoring-the-town-configuration) gives the restore steps.
