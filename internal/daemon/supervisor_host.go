@@ -79,10 +79,38 @@ func declineIf(err error, declined ...error) error {
 // comparing with the progress sample in the seat's intent record and writing
 // the new sample back. An Unknown verdict leaves the record alone.
 func (d *Daemon) assessSeat(seat supervisor.Seat, in liveness.Input) liveness.Result {
-	iseat := supervisor.IntentSeat(seat)
-	rec, err := intent.Read(d.config.TownRoot, iseat)
+	in, rec, err := d.seatBaseline(seat, in)
 	if err != nil {
 		return liveness.Result{Verdict: liveness.Unknown, Reason: "intent record unreadable", Err: err}
+	}
+	res := d.runSeatAssessment(in)
+	if res.Verdict == liveness.Unknown {
+		return res
+	}
+	d.recordSeatSample(supervisor.IntentSeat(seat), rec, res.Sample)
+	return res
+}
+
+// assessSeatRead runs the liveness assessment for a seat's session against the
+// seat's recorded progress and writes nothing: the caller decides whether the
+// sample is recorded. An unreadable intent record is Unknown, as in assessSeat.
+func (d *Daemon) assessSeatRead(seat supervisor.Seat, in liveness.Input) liveness.Result {
+	in, _, err := d.seatBaseline(seat, in)
+	if err != nil {
+		return liveness.Result{Verdict: liveness.Unknown, Reason: "intent record unreadable", Err: err}
+	}
+	return d.runSeatAssessment(in)
+}
+
+// seatBaseline reads the seat's intent record and fills the liveness input
+// from it and from the daemon: the session, town and work directory, the clock,
+// and Prev, the record's progress sample the verdict compares with. It returns
+// the record it read, so a caller that writes a sample writes over the record
+// the verdict was taken against.
+func (d *Daemon) seatBaseline(seat supervisor.Seat, in liveness.Input) (liveness.Input, intent.Record, error) {
+	rec, err := intent.Read(d.config.TownRoot, supervisor.IntentSeat(seat))
+	if err != nil {
+		return in, intent.Record{}, err
 	}
 	if in.Session == "" {
 		in.Session = seat.SessionName()
@@ -97,14 +125,19 @@ func (d *Daemon) assessSeat(seat supervisor.Seat, in liveness.Input) liveness.Re
 	if in.Now.IsZero() {
 		in.Now = d.clk().Now()
 	}
-	// A sandboxed seat is assessed where it lives (session.SandboxLiveness);
-	// a host seat on the host. The tmux probes route either way.
-	res := session.AssessWhereItLives(d.config.TownRoot, d.tmux, in)
-	if res.Verdict == liveness.Unknown {
-		return res
+	return in, rec, nil
+}
+
+// runSeatAssessment runs the liveness assessment on in, through
+// assessWhereItLivesFn when a test set it. A sandboxed seat is assessed where
+// it lives (session.SandboxLiveness); a host seat on the host. The tmux probes
+// route either way.
+func (d *Daemon) runSeatAssessment(in liveness.Input) liveness.Result {
+	assess := session.AssessWhereItLives
+	if d.assessWhereItLivesFn != nil {
+		assess = d.assessWhereItLivesFn
 	}
-	d.recordSeatSample(iseat, rec, res.Sample)
-	return res
+	return assess(d.config.TownRoot, d.tmux, in)
 }
 
 // recordSeatSample writes sample as the seat's progress, but only while the

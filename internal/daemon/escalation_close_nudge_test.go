@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -17,10 +18,14 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/nudge/deliver"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // escalationCloseTown is one town the close nudge runs in: escalations and held
@@ -1794,6 +1799,157 @@ func TestEscalationSeatStateReadsSession(t *testing.T) {
 	got, err = d.escalationSeatState("gastown", "capable")
 	if err != nil || got != (escalationSeat{Live: true, Idle: true}) {
 		t.Errorf("idle session: %+v, %v; want live and idle", got, err)
+	}
+}
+
+// A seat with no tmux session is assessed where it lives: only a Dead verdict
+// is not live. An Unknown or Alive one is an error, so the close stays owed.
+func TestEscalationSeatStateNoSessionIsAssessed(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		res  liveness.Result
+	}{
+		{"dead", liveness.Result{Verdict: liveness.Dead, Reason: "no session"}},
+		{"unknown", liveness.Result{Verdict: liveness.Unknown, Reason: "no tmux session but the transcript was written 4s ago"}},
+		{"alive", liveness.Result{Verdict: liveness.Alive, Reason: "baseline sample"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := newEscalationCloseTown(t).daemon()
+			d.assessWhereItLivesFn = func(string, liveness.Probe, liveness.Input) liveness.Result { return tc.res }
+			got, err := d.escalationSeatState("gastown", "capable")
+			if tc.res.Verdict == liveness.Dead {
+				if err != nil || got != (escalationSeat{}) {
+					t.Errorf("dead: %+v, %v; want not live and no error", got, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.res.Reason) || got != (escalationSeat{}) {
+				t.Errorf("%s: %+v, %v; want an empty seat and an error naming %q", tc.name, got, err, tc.res.Reason)
+			}
+		})
+	}
+}
+
+// The seat read writes no liveness sample. The verdict here carries one, which
+// assessSeat would have written over the seat's intent record.
+func TestEscalationSeatStateReadWritesNoSample(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
+	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
+		r.Progress = &intent.Progress{TranscriptPath: "/before"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.assessWhereItLivesFn = func(string, liveness.Probe, liveness.Input) liveness.Result {
+		return liveness.Result{Verdict: liveness.Alive, Sample: &intent.Progress{TranscriptPath: "/read"}}
+	}
+	if _, err := d.escalationSeatState("gastown", "capable"); err == nil {
+		t.Fatal("escalationSeatState: nil error for a seat that may be working")
+	}
+	after, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(after, before) {
+		t.Errorf("the read changed the intent record: before %+v, after %+v", before, after)
+	}
+}
+
+// The seat read compares with the seat's recorded progress, as assessSeat does.
+// A dead sample the record holds must reach the verdict, or a dead seat counts
+// its dead samples from nothing.
+func TestEscalationSeatStateReadPassesRecordedBaseline(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
+	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
+		r.Progress = &intent.Progress{DeadSamples: 2}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got *intent.Progress
+	d.assessWhereItLivesFn = func(_ string, _ liveness.Probe, in liveness.Input) liveness.Result {
+		got = in.Prev
+		return liveness.Result{Verdict: liveness.Alive, Reason: "baseline sample"}
+	}
+	if _, err := d.escalationSeatState("gastown", "capable"); err == nil {
+		t.Fatal("escalationSeatState: nil error for an Alive verdict")
+	}
+	if got == nil || !reflect.DeepEqual(got, rec.Progress) {
+		t.Errorf("baseline = %+v, want the record's progress %+v", got, rec.Progress)
+	}
+}
+
+// A seat with no session and a recorded dead sample reads as not live through
+// the real assessment: no injected function and no sandbox record, so the host
+// verdict counts the sample. The read writes nothing.
+func TestEscalationSeatStateRealAssessmentReadsDeadSeat(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	iseat := supervisor.IntentSeat(supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable"))
+	if _, err := intent.Update(w.root, iseat, func(r *intent.Record) error {
+		r.Progress = &intent.Progress{DeadSamples: 1}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := d.escalationSeatState("gastown", "capable")
+	if err != nil || got != (escalationSeat{}) {
+		t.Errorf("dead seat: %+v, %v; want not live and no error", got, err)
+	}
+	after, err := intent.Read(w.root, iseat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(after, before) {
+		t.Errorf("the read changed the intent record: before %+v, after %+v", before, after)
+	}
+}
+
+// An unreadable intent record is Unknown with the reason named and an error, so
+// the close stays owed. The read leaves the broken file as it was.
+func TestAssessSeatReadUnreadableIntentRecordIsUnknown(t *testing.T) {
+	t.Parallel()
+	w := newEscalationCloseTown(t)
+	d := w.daemon()
+	seat := supervisor.SeatIn(d.prefixRegistry(), "gastown", constants.RolePolecat, "capable")
+	path := supervisor.IntentSeat(seat).Path(w.root)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := d.assessSeatRead(seat, liveness.Input{})
+	if got.Verdict != liveness.Unknown || got.Reason != "intent record unreadable" || got.Err == nil {
+		t.Errorf("assessSeatRead = %+v; want Unknown %q with an error", got, "intent record unreadable")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != "{" {
+		t.Errorf("the read changed the unreadable record to %q", after)
 	}
 }
 
