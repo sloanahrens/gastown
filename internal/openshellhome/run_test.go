@@ -3,6 +3,7 @@ package openshellhome
 import (
 	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,9 +14,11 @@ import (
 // fakeRun records what Run hands each seam and returns the configured errors.
 type fakeRun struct {
 	prepareErr, execErr error
+	statErr             error // nil: the source folder exists
 	xdg                 string
 	environ             []string
 	src, dest           string
+	prepares            int
 	execCalls           int
 	argv0               string
 	argv, envv          []string
@@ -30,9 +33,11 @@ func (f *fakeRun) runner() runner {
 			return f.execErr
 		},
 		prepare: func(src, dest string) error {
+			f.prepares++
 			f.src, f.dest = src, dest
 			return f.prepareErr
 		},
+		stat:    func(string) (fs.FileInfo, error) { return nil, f.statErr },
 		getenv:  func(string) string { return f.xdg },
 		environ: func() []string { return f.environ },
 		stderr:  &f.stderr,
@@ -79,7 +84,7 @@ func TestOpenShellRunErrors(t *testing.T) {
 		wantExec   int
 		wantErr    string
 	}{
-		{"prepare fails", errors.New("prepare boom"), nil, 0, "prepare boom"},
+		{"prepare fails", errors.New("prepare boom"), nil, 1, "prepare boom"},
 		{"exec fails", nil, errors.New("exec boom"), 1, "exec boom"},
 		{"exec returns without replacing", nil, nil, 1, "without replacing"},
 	}
@@ -95,6 +100,63 @@ func TestOpenShellRunErrors(t *testing.T) {
 			}
 			if !strings.Contains(f.stderr.String(), tt.wantErr) {
 				t.Errorf("stderr %q does not contain %q", f.stderr.String(), tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestOpenShellRunPassThrough(t *testing.T) {
+	t.Parallel()
+	environ := []string{"PATH=/usr/bin", "XDG_CONFIG_HOME=/home/u/.config"}
+	tests := []struct {
+		name    string
+		xdg     string
+		statErr error
+	}{
+		{"empty XDG_CONFIG_HOME", "", nil},
+		{"missing source folder", "/home/u/.config", &fs.PathError{Op: "stat", Path: "openshell", Err: fs.ErrNotExist}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeRun{xdg: tt.xdg, environ: environ, statErr: tt.statErr, execErr: errors.New("stub")}
+			f.runner().run(nil)
+			if f.prepares != 0 {
+				t.Errorf("prepare called %d times, want 0", f.prepares)
+			}
+			if f.execCalls != 1 || !reflect.DeepEqual(f.envv, environ) {
+				t.Errorf("exec called %d times with env %q, want once with %q", f.execCalls, f.envv, environ)
+			}
+			if want := "openshellhome: exec " + realCLI + ": stub\n"; f.stderr.String() != want {
+				t.Errorf("stderr = %q, want %q", f.stderr.String(), want)
+			}
+		})
+	}
+}
+
+func TestOpenShellRunFallback(t *testing.T) {
+	t.Parallel()
+	environ := []string{"PATH=/usr/bin", "XDG_CONFIG_HOME=/home/u/.config"}
+	tests := []struct {
+		name    string
+		statErr error
+	}{
+		{"prepare fails", nil},
+		{"stat error other than missing still prepares", fs.ErrPermission},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeRun{xdg: "/home/u/.config", environ: environ, statErr: tt.statErr,
+				prepareErr: errors.New("prepare boom"), execErr: errors.New("stub")}
+			f.runner().run([]string{"gateway"})
+			// Prepare must run in both rows: without it the stderr below has no prepare line.
+			first, rest, _ := strings.Cut(f.stderr.String(), "\n")
+			if !strings.Contains(first, "prepare boom") || rest != "openshellhome: exec "+realCLI+": stub\n" {
+				t.Errorf("stderr = %q, want the prepare error on one line, then the exec error", f.stderr.String())
+			}
+			if f.execCalls != 1 || !reflect.DeepEqual(f.envv, environ) {
+				t.Errorf("exec called %d times with env %q, want once with %q", f.execCalls, f.envv, environ)
 			}
 		})
 	}
