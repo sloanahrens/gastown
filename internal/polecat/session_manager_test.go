@@ -1055,6 +1055,63 @@ func TestEnsureCanonicalSessionBranch_KeepsCurrentIssueBranch(t *testing.T) {
 	}
 }
 
+// TestEnsureCanonicalSessionBranch_DetachedWorktree covers a session that
+// starts on a detached HEAD with its bead bound: the one kept branch the bead
+// has on origin is resumed, and every other case is refused by count.
+func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
+	t.Parallel()
+	const kept = "polecat/toast/gt-9qb+kept"
+	tests := []struct {
+		name       string
+		kept       []string
+		strand     bool // origin is gone, so the fetch fails
+		wantBranch string
+		wantErr    string
+	}{
+		{name: "one kept branch resumes", kept: []string{kept}, wantBranch: kept},
+		{name: "no kept branch is refused", wantErr: "found 0"},
+		{name: "two kept branches are refused", kept: []string{kept, "polecat/toast/gt-9qb+other"}, wantErr: "found 2"},
+		{name: "failed fetch is refused", kept: []string{kept}, strand: true, wantErr: "refresh origin"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			workDir, repoGit, w := setupSessionBranchTestRepo(t)
+			base := w.rev(t, workDir, "origin/main")
+			for _, b := range tt.kept {
+				w.branchAtNewCommit(t, workDir, b, base, "kept work on "+b)
+			}
+			if err := repoGit.CheckoutDetachForce(base); err != nil {
+				t.Fatalf("detach worktree: %v", err)
+			}
+			if tt.strand {
+				strandCanonicalBaseRef(t, w, workDir)
+			}
+
+			sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
+			branch, err := sm.ensureCanonicalSessionBranch(repoGit, "toast", SessionStartOptions{Issue: "gt-9qb"})
+			if tt.wantErr != "" {
+				if !errors.Is(err, ErrBaseBranchRepair) || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("err = %v, want ErrBaseBranchRepair naming %q", err, tt.wantErr)
+				}
+				if got := w.branch(t, workDir); got != "HEAD" {
+					t.Fatalf("worktree is on %q after the refusal, want it left detached", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ensureCanonicalSessionBranch: %v", err)
+			}
+			if branch != tt.wantBranch || w.branch(t, workDir) != tt.wantBranch {
+				t.Fatalf("branch = %q, worktree on %q, want %q", branch, w.branch(t, workDir), tt.wantBranch)
+			}
+			if got, want := w.rev(t, workDir, "HEAD"), w.rev(t, workDir, "origin/"+tt.wantBranch); got != want {
+				t.Fatalf("worktree at %s, want origin's tip %s", got, want)
+			}
+		})
+	}
+}
+
 // TestEnsureCanonicalSessionBranch_MissingBaseRefFailsOnBaseBranch covers the
 // incident state of gt-ns8t: the worktree sits on the base branch, the repair
 // is needed, and origin/<default> does not resolve — so the session used to
