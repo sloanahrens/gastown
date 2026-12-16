@@ -309,6 +309,9 @@ var ruleOwners = map[string]Owner{
 	RuleSchedulerStoreUnreadable: OwnerOverseer,
 	// Only the operator can give the escalation email its credential (gt-iw8i0d).
 	RuleNotifyEmailUnconfigured: OwnerOperator,
+	// A heartbeat step that panicked is the overseer's to read: the panic value
+	// names the step to look at before the next tick runs it again (gt-h32bvx).
+	RuleHeartbeatStepPanic: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
