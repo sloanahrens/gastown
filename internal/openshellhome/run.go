@@ -21,17 +21,20 @@ const (
 type runner struct {
 	exec    func(argv0 string, argv, envv []string) error
 	prepare func(src, dest string) error
+	stat    func(name string) (fs.FileInfo, error)
 	getenv  func(key string) string
 	environ func() []string
 	stderr  io.Writer
 }
 
 // Run execs the real openshell CLI on a writable mirror of $XDG_CONFIG_HOME/openshell,
-// changing only the child's XDG_CONFIG_HOME. On failure it prints the error and returns 1.
+// changing only the child's XDG_CONFIG_HOME. With no config folder, or when the mirror
+// cannot be prepared, it execs the CLI with the environment unchanged. On failure it returns 1.
 func Run(args []string) int {
 	return runner{
 		exec:    syscall.Exec,
 		prepare: func(src, dest string) error { return prepareMirror(mirrorHome, os.Getuid(), src, dest) },
+		stat:    os.Stat,
 		getenv:  os.Getenv,
 		environ: os.Environ,
 		stderr:  os.Stderr,
@@ -39,18 +42,35 @@ func Run(args []string) int {
 }
 
 func (r runner) run(args []string) int {
-	src := filepath.Join(r.getenv("XDG_CONFIG_HOME"), "openshell")
-	if err := r.prepare(src, mirrorTree); err != nil {
-		fmt.Fprintln(r.stderr, err)
-		return 1
+	env := r.environ()
+	if r.useMirror() {
+		env = mirrorEnv(env, mirrorHome)
 	}
 	argv := append([]string{realCLI}, args...)
-	err := r.exec(realCLI, argv, mirrorEnv(r.environ(), mirrorHome))
+	err := r.exec(realCLI, argv, env)
 	if err == nil { // syscall.Exec returns only on failure
 		err = errors.New("returned without replacing the process")
 	}
 	fmt.Fprintf(r.stderr, "openshellhome: exec %s: %v\n", realCLI, err)
 	return 1
+}
+
+// useMirror prepares the mirror and reports whether the child should run on it. An empty
+// XDG_CONFIG_HOME or a missing folder passes through silently; a failed Prepare prints one line.
+func (r runner) useMirror() bool {
+	xdg := r.getenv("XDG_CONFIG_HOME")
+	if xdg == "" {
+		return false
+	}
+	src := filepath.Join(xdg, "openshell")
+	if _, err := r.stat(src); errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	if err := r.prepare(src, mirrorTree); err != nil {
+		fmt.Fprintf(r.stderr, "%v; running %s with the unchanged environment\n", err, realCLI)
+		return false
+	}
+	return true
 }
 
 // prepareMirror checks the mirror home, which Prepare needs to exist, then makes the mirror under it.
