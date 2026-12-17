@@ -926,6 +926,7 @@ func TestExecutorEnv(t *testing.T) {
 		},
 		{name: "an unknown key", env: map[string]string{"GT_ROOT": "/Users/user/gt"}, wantErr: ErrEnvNotAllowed},
 		{name: "GT_TOWN_ROOT", env: map[string]string{"GT_TOWN_ROOT": "/Users/user/gt"}, wantErr: ErrEnvNotAllowed},
+		{name: "TRACKER_ALLOW_HTTP_HOST", env: map[string]string{"TRACKER_ALLOW_HTTP_HOST": "trackerd"}, wantErr: ErrEnvNotAllowed},
 		{name: "BEADS_DIR", env: map[string]string{"BEADS_DIR": "/etc"}, wantErr: ErrEnvNotAllowed},
 		{name: "HOME", env: map[string]string{"HOME": "/root"}, wantErr: ErrEnvNotAllowed},
 		{name: "PATH", env: map[string]string{"PATH": "/bin"}, wantErr: ErrEnvNotAllowed},
@@ -972,6 +973,56 @@ func TestExecutorEnv(t *testing.T) {
 			}
 			if got, want := len(env), 8+len(tc.env); got != want {
 				t.Errorf("environment holds %d entries, want %d", got, want)
+			}
+		})
+	}
+}
+
+// TestExecutorTrackerHTTPHost: the gateway's TRACKER_ALLOW_HTTP_HOST reaches
+// bd's environment with its value, and an unset one adds no entry, so bd's
+// environment is unchanged when the gateway names no host. The test runs Exec, so
+// it drives buildEnv through the call path.
+func TestExecutorTrackerHTTPHost(t *testing.T) {
+	t.Parallel()
+	root := testWorkspace(t)
+	cases := []struct {
+		name  string
+		allow string
+	}{
+		{name: "the gateway names the tracker host", allow: "trackerd"},
+		{name: "the gateway names no host"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &fakeRunner{bound: waitCtx(t)}
+			e, err := New(Options{
+				Binary:           "/opt/bd/bd",
+				WorkspaceRoot:    root,
+				Home:             "/home/bdgw",
+				Path:             "/usr/local/bin:/usr/bin:/bin",
+				DoltHost:         "gt-dolt",
+				DoltPort:         "3307",
+				TrackerURL:       "http://trackerd:7433",
+				TrackerTokenFile: "/run/secrets/tracker.token",
+				TrackerHTTPHost:  tc.allow,
+				runner:           runner,
+			})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			if err := e.Exec(context.Background(), Request{Argv: []string{"show", "gt-abc"}, Rig: "gastown"}, nil, io.Discard); err != nil {
+				t.Fatalf("Exec: %v", err)
+			}
+			got, ok := envMap(runner.only(t).env)["TRACKER_ALLOW_HTTP_HOST"]
+			if tc.allow == "" {
+				if ok {
+					t.Errorf("TRACKER_ALLOW_HTTP_HOST = %q with no host named, want the entry absent", got)
+				}
+				return
+			}
+			if !ok || got != tc.allow {
+				t.Errorf("TRACKER_ALLOW_HTTP_HOST = %q (present %t), want %q", got, ok, tc.allow)
 			}
 		})
 	}

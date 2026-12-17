@@ -115,6 +115,8 @@ type Options struct {
 	// never the caller's. Either may be empty when the town runs no tracker.
 	TrackerURL       string
 	TrackerTokenFile string
+	// TrackerHTTPHost is the plain-http host bd may reach; empty passes none.
+	TrackerHTTPHost string
 	// DoltCredentialFile is the file bd's Dolt user and password are read
 	// from; empty means no credential. It is read on every call, so a rotated
 	// credential reaches the next call without a restart.
@@ -152,6 +154,7 @@ type Executor struct {
 	doltPort           string
 	trackerURL         string
 	trackerToken       string
+	trackerHTTPHost    string
 	doltCredentialFile string
 	defaultTimeout     time.Duration
 	killGrace          time.Duration
@@ -234,6 +237,7 @@ func New(opts Options) (*Executor, error) {
 		doltPort:           opts.DoltPort,
 		trackerURL:         opts.TrackerURL,
 		trackerToken:       opts.TrackerTokenFile,
+		trackerHTTPHost:    opts.TrackerHTTPHost,
 		doltCredentialFile: opts.DoltCredentialFile,
 		defaultTimeout:     limit,
 		killGrace:          grace,
@@ -908,6 +912,9 @@ func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string) ([]st
 	}
 	if e.workspaceRoot != "" {
 		env = append(env, "GT_TOWN_ROOT="+e.workspaceRoot)
+	}
+	if e.trackerHTTPHost != "" {
+		env = append(env, "TRACKER_ALLOW_HTTP_HOST="+e.trackerHTTPHost)
 	}
 	cred, err := doltcred.Read(e.doltCredentialFile)
 	if err != nil {
