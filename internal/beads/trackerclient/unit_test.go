@@ -142,10 +142,33 @@ func TestUpdateRefusesABadPairOrAGuardWithNoCriteriaBeforeAnyRequest(t *testing.
 	}
 }
 
+func TestUpdateDropsAKeyNamedInBothSetAndUnsetFromTheSet(t *testing.T) {
+	t.Parallel()
+	var got api.UpdateRequest
+	c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		w.WriteHeader(204)
+	})
+	if err := c.Update("gt-m", beads.UpdateOptions{SetMetadata: []string{"both=1"}, UnsetMetadata: []string{"both"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, set := got.Patch.SetMetadata["both"]; set || len(got.Patch.UnsetMetadata) != 1 {
+		t.Errorf("set %v unset %v, want the key unset and not set, as the tracker refuses a key in both", got.Patch.SetMetadata, got.Patch.UnsetMetadata)
+	}
+}
+
 func TestIssueConversionCarriesMetadataAsBdReturnsIt(t *testing.T) {
 	t.Parallel()
 	if got := issue(api.Issue{Metadata: json.RawMessage(`{"retry": "2", "a": "x"}`)}).Metadata; string(got) != `{"a":"x","retry":"2"}` {
 		t.Errorf("Metadata = %s, want it compact with sorted keys, as bd returns it", got)
+	}
+}
+
+func TestIssueConversionLeavesNoMetadataNil(t *testing.T) {
+	t.Parallel()
+	if got := issue(api.Issue{}).Metadata; got != nil {
+		t.Errorf("Metadata = %q when the wire sends none, want nil", got)
 	}
 }
 

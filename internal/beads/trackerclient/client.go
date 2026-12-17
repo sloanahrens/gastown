@@ -128,12 +128,12 @@ func (c *Client) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 // Update changes the fields opts sets. A stale IfAcceptance is
 // beads.ErrGuardNotHeld, as bd's exit 13 is.
 func (c *Client) Update(id string, opts beads.UpdateOptions) error {
-	if opts.IfAcceptance != "" && opts.Acceptance == nil {
-		return fmt.Errorf("trackerclient: update %s: IfAcceptance needs Acceptance set: a guard with no criteria write", id)
+	if err := beads.CheckAcceptanceGuard(opts); err != nil {
+		return fmt.Errorf("trackerclient: update %s: %w", id, err)
 	}
 	p, err := patch(opts)
 	if err != nil {
-		return err
+		return fmt.Errorf("trackerclient: update %s: %w", id, err)
 	}
 	var g api.Guard
 	if opts.IfAcceptance != "" {
@@ -146,24 +146,19 @@ func (c *Client) Update(id string, opts beads.UpdateOptions) error {
 	return mapErr(err)
 }
 
-// patch is the wire patch for o. A SetMetadata entry splits at its first =.
+// patch is the wire patch for o. Its metadata edits are split as
+// beads.MetadataEdits splits them, so a refused pair sends nothing.
 func patch(o beads.UpdateOptions) (api.UpdatePatch, error) {
-	p := api.UpdatePatch{
+	set, unset, err := beads.MetadataEdits(o.SetMetadata, o.UnsetMetadata)
+	if err != nil {
+		return api.UpdatePatch{}, err
+	}
+	return api.UpdatePatch{
 		Title: o.Title, Status: o.Status, Priority: o.Priority, Description: o.Description, Assignee: o.Assignee,
 		Acceptance: o.Acceptance, AddLabels: o.AddLabels, RemoveLabels: o.RemoveLabels, SetLabels: o.SetLabels,
-		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force, UnsetMetadata: o.UnsetMetadata,
-	}
-	for _, pair := range o.SetMetadata {
-		k, v, ok := strings.Cut(pair, "=")
-		if !ok {
-			return p, errors.New("a SetMetadata entry is not key=value")
-		}
-		if p.SetMetadata == nil {
-			p.SetMetadata = map[string]string{}
-		}
-		p.SetMetadata[k] = v
-	}
-	return p, nil
+		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force,
+		SetMetadata: set, UnsetMetadata: unset,
+	}, nil
 }
 
 // Close closes issues.

@@ -732,24 +732,32 @@ func (f *Fake) setStatus(r *record, status, reason string) {
 	r.issue.CloseReason = ""
 }
 
-// applyMetadata returns raw with the set pairs written and the unset keys
-// removed, as the tracker stores it: string values, compact, nil when empty.
+// applyMetadata returns raw with the metadata edits applied, as the tracker
+// stores them: a key set takes a string value, a key unset is removed, and
+// every other key keeps its raw JSON value, so a number another writer stored
+// reads back unchanged. nil when no key is left.
 func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, error) {
-	if len(set) == 0 && len(unset) == 0 {
+	edits, unsets, err := beads.MetadataEdits(set, unset)
+	if err != nil {
+		return nil, err
+	}
+	if len(edits) == 0 && len(unsets) == 0 {
 		return raw, nil
 	}
-	m := map[string]string{}
-	if len(raw) > 0 && json.Unmarshal(raw, &m) != nil {
-		return nil, errors.New("metadata is not an object of strings")
-	}
-	for _, pair := range set {
-		k, v, ok := strings.Cut(pair, "=")
-		if !ok {
-			return nil, errors.New("a SetMetadata entry is not key=value")
+	var fields map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, fmt.Errorf("metadata is not a JSON object: %w", err)
 		}
+	}
+	m := make(map[string]any, len(fields)+len(edits))
+	for k, v := range fields {
 		m[k] = v
 	}
-	for _, k := range unset {
+	for k, v := range edits {
+		m[k] = v
+	}
+	for _, k := range unsets {
 		delete(m, k)
 	}
 	if len(m) == 0 {
@@ -774,8 +782,8 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	if err != nil {
 		return fmt.Errorf("update %s: %w", id, err)
 	}
-	if opts.IfAcceptance != "" && opts.Acceptance == nil {
-		return fmt.Errorf("update %s: IfAcceptance needs Acceptance set: a guard with no criteria write", id)
+	if err := beads.CheckAcceptanceGuard(opts); err != nil {
+		return fmt.Errorf("update %s: %w", id, err)
 	}
 	if opts.IfAcceptance != "" && acceptanceDigest(r.issue.AcceptanceCriteria) != opts.IfAcceptance {
 		return fmt.Errorf("update %s: acceptance criteria changed since they were read: %w", id, beads.ErrGuardNotHeld)

@@ -33,7 +33,7 @@ func issue(a api.Issue) *beads.Issue {
 		CloseReason: a.CloseReason, Parent: a.Parent, Assignee: a.Assignee,
 		Children: a.Children, DependsOn: a.DependsOn, BlockedBy: a.BlockedBy, Labels: a.Labels,
 		Ephemeral: a.Ephemeral, WispType: a.WispType, EventKind: a.EventKind, Payload: compactJSON(a.Payload),
-		AcceptanceCriteria: a.AcceptanceCriteria, Metadata: json.RawMessage(compactJSON(string(a.Metadata))),
+		AcceptanceCriteria: a.AcceptanceCriteria, Metadata: metadataOf(a.Metadata),
 		HookBead: a.HookBead, AgentState: a.AgentState, LastActivity: tsPtr(a.LastActivity),
 		CommentCount: a.CommentCount, DependencyCount: a.DependencyCount, DependentCount: a.DependentCount,
 	}
@@ -55,6 +55,16 @@ func compactJSON(raw string) string {
 		return raw
 	}
 	return string(b)
+}
+
+// metadataOf is the issue's metadata as bd returns it: compact, keys sorted,
+// nil when the wire sends none. The transport has already decoded the wire as
+// JSON, so the bytes are not checked again.
+func metadataOf(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	return json.RawMessage(compactJSON(string(raw)))
 }
 
 func issues(in []api.Issue) []*beads.Issue {

@@ -1395,6 +1395,11 @@ func contractUpdateMetadata(t *testing.T, s *scope) {
 	if _, kept := got["retry"]; kept || got["gone"] != "soon" || got["note"] != "a=b" {
 		t.Errorf("metadata %v, want retry unset, gone=soon, and note=a=b (a value runs past the first =)", got)
 	}
+	// A key named in both set and unset is unset, as bd unsets it.
+	mustDo(t, "set and unset one key", s.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"both=1"}, UnsetMetadata: []string{"both"}}))
+	if _, set := metadataOf(t, s.mustShow(t, is.ID))["both"]; set {
+		t.Error("a key named in both set and unset is set, want it unset")
+	}
 	// A pair with no = refuses the whole write, so the pair after it is not set.
 	refused(t, "set a pair with no =", s.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"bare", "later=1"}}))
 	if _, set := metadataOf(t, s.mustShow(t, is.ID))["later"]; set {
