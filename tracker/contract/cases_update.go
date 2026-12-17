@@ -2,9 +2,12 @@ package contract
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -13,6 +16,8 @@ import (
 )
 
 func init() {
+	register(Case{Name: "metadata keys set and unset show in show and list, an absent unset succeeds, an empty object is omitted", Run: updateMetadata})
+	register(Case{Name: "a store that does not model metadata refuses a metadata patch whole and writes nothing", Fake: true, Run: updateMetadataRefused})
 	register(Case{Name: "update changes fields, notes and labels and bumps updated_at", Run: updateFields})
 	register(Case{Name: "update refuses an empty title, an unknown status and a missing issue", Run: updateRefusals})
 	register(Case{Name: "update guards: a guard that does not hold writes nothing", Run: updateGuards})
@@ -46,6 +51,59 @@ func updateLabelOrder(t *testing.T, s store.Store) {
 	mustUpdate(t, s, is.ID, api.UpdatePatch{SetLabels: []string{}}, api.Guard{})
 	if got := mustGet(t, s, is.ID); len(got.Labels) != 0 {
 		t.Errorf("Labels = %v after an empty SetLabels, want none", got.Labels)
+	}
+}
+
+// updateMetadata is the metadata write the spec dispatcher makes: set, unset,
+// an absent unset, and show and list answer the object at each step.
+func updateMetadata(t *testing.T, s store.Store) {
+	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
+	before := mustGet(t, s, is.ID).UpdatedAt
+	mustUpdate(t, s, is.ID, api.UpdatePatch{SetMetadata: map[string]string{"retry": "2", "gone": "soon"}}, api.Guard{})
+	if got := mustGet(t, s, is.ID); !got.UpdatedAt.After(before) {
+		t.Errorf("a patch that only sets metadata left UpdatedAt at %v", before)
+	}
+	checkMetadata(t, s, is.ID, map[string]string{"retry": "2", "gone": "soon"})
+	mustUpdate(t, s, is.ID, api.UpdatePatch{UnsetMetadata: []string{"gone", "never-set"}}, api.Guard{})
+	checkMetadata(t, s, is.ID, map[string]string{"retry": "2"})
+	mustUpdate(t, s, is.ID, api.UpdatePatch{UnsetMetadata: []string{"retry"}}, api.Guard{})
+	checkMetadata(t, s, is.ID, nil)
+}
+
+// checkMetadata checks show and list each answer the metadata want (nil for
+// none); an absent object is no metadata field on the wire.
+func checkMetadata(t *testing.T, s store.Store, id string, want map[string]string) {
+	t.Helper()
+	page := mustList(t, s, api.ListFilter{Rig: "gt"})
+	i := slices.IndexFunc(page.Issues, func(is api.Issue) bool { return is.ID == id })
+	if i < 0 {
+		t.Fatalf("list does not return %s", id)
+	}
+	for _, got := range []api.Issue{mustGet(t, s, id), page.Issues[i]} {
+		var have map[string]string
+		if err := json.Unmarshal(got.Metadata, &have); len(got.Metadata) > 0 && err != nil {
+			t.Fatalf("metadata %s is not an object of strings: %v", got.Metadata, err)
+		}
+		b, err := json.Marshal(got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(have, want) || strings.Contains(string(b), `"metadata"`) != (len(want) > 0) {
+			t.Errorf("metadata = %v, want %v; wire %s", have, want, b)
+		}
+	}
+}
+
+// updateMetadataRefused: a store that does not model metadata refuses the patch whole.
+func updateMetadataRefused(t *testing.T, s store.Store) {
+	is := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t"})
+	err := s.UpdateIssue(ctx(), is.ID, api.UpdatePatch{Title: str("renamed"), SetMetadata: map[string]string{"k": "v"}}, api.Guard{})
+	if err == nil {
+		checkMetadata(t, s, is.ID, map[string]string{"k": "v"})
+		return
+	}
+	if got := mustGet(t, s, is.ID); !errors.Is(err, store.ErrUnimplemented) || got.Title != "t" || len(got.Metadata) != 0 {
+		t.Errorf("metadata patch = %v, title %q, metadata %s; want store.ErrUnimplemented and no change", err, got.Title, got.Metadata)
 	}
 }
 

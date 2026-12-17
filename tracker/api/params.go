@@ -89,6 +89,10 @@ type UpdatePatch struct {
 	DeferUntil *time.Time `json:"defer_until,omitempty"`
 	Force      bool       `json:"force,omitempty"`
 	Actor      string     `json:"actor,omitempty"`
+
+	// SetMetadata and UnsetMetadata change keys of the metadata; a key may not be both.
+	SetMetadata   map[string]string `json:"set_metadata,omitempty"`
+	UnsetMetadata []string          `json:"unset_metadata,omitempty"`
 }
 
 // Guard makes a write conditional: it applies only while the issue's assignee

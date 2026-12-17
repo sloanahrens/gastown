@@ -35,6 +35,9 @@ type Issue struct {
 	Ephemeral          bool       `json:"ephemeral,omitempty"`
 	WispType           string     `json:"wisp_type,omitempty"`
 
+	// Metadata is the issue's JSON object; absent when it is empty.
+	Metadata json.RawMessage `json:"metadata,omitempty"`
+
 	// Event beads (issue_type "event").
 	EventKind string `json:"event_kind,omitempty"`
 	Payload   string `json:"payload,omitempty"`
