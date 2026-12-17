@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -211,9 +212,13 @@ func TestResetSlingRespawnClearsStartupBackoff(t *testing.T) {
 		name       string
 		unreadable bool // the counter file cannot be parsed, so the reset fails
 		wantErr    bool
+		wantOut    string
 	}{
-		{name: "a reset clears the reset bead's backoff"},
-		{name: "a failed reset returns its error and keeps the backoff", unreadable: true, wantErr: true},
+		{
+			name:    "a reset clears the reset bead's backoff and names it",
+			wantOut: "Reset respawn counter and startup backoff for gt-reset. It can be slung again.\n",
+		},
+		{name: "a failed reset returns its error, keeps the backoff and prints nothing", unreadable: true, wantErr: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -229,8 +234,12 @@ func TestResetSlingRespawnClearsStartupBackoff(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := resetSlingRespawn(townRoot, "gt-reset"); (err != nil) != tt.wantErr {
+			var out bytes.Buffer
+			if err := resetSlingRespawn(&out, townRoot, "gt-reset"); (err != nil) != tt.wantErr {
 				t.Fatalf("resetSlingRespawn error = %v; want error %v", err, tt.wantErr)
+			}
+			if got := out.String(); got != tt.wantOut {
+				t.Errorf("resetSlingRespawn printed %q; want %q", got, tt.wantOut)
 			}
 			if got := dispatch.StartupBackoff(townRoot, "gt-reset"); (got != "") != tt.wantErr {
 				t.Errorf("reset bead's StartupBackoff = %q; want it kept = %v", got, tt.wantErr)

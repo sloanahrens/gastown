@@ -205,7 +205,8 @@ and no terminal counts as automated. The --actor a caller records on the bead
 does not decide this. --force gets past the limit without touching the
 counter, and this command clears it (gt-jogkx).
 
-It also clears the bead's startup backoff, the rest after a failed session start (gt-43t42k).`,
+The reset also clears the startup backoff that a failed session start set, so
+the next automatic dispatch can sling the bead at once (gt-43t42k).`,
 	Args: cobra.ExactArgs(1),
 	RunE: runSlingRespawnReset,
 }
@@ -216,20 +217,17 @@ func runSlingRespawnReset(_ *cobra.Command, args []string) error {
 	if err != nil {
 		return fmt.Errorf("not in a Gas Town workspace: %w", err)
 	}
-	if err := resetSlingRespawn(townRoot, beadID); err != nil {
-		return err
-	}
-	fmt.Printf("Reset respawn counter and startup backoff for %s. It can be slung again.\n", beadID)
-	return nil
+	return resetSlingRespawn(os.Stdout, townRoot, beadID)
 }
 
 // resetSlingRespawn clears beadID's respawn count, then its startup backoff,
-// and only when the count reset succeeded.
-func resetSlingRespawn(townRoot, beadID string) error {
+// and only when the count reset succeeded. It reports the reset on w.
+func resetSlingRespawn(w io.Writer, townRoot, beadID string) error {
 	if err := polecat.ResetBeadRespawnCount(townRoot, beadID); err != nil {
 		return fmt.Errorf("resetting respawn count for %s: %w", beadID, err)
 	}
 	dispatch.ClearStartupFailure(townRoot, beadID)
+	fmt.Fprintf(w, "Reset respawn counter and startup backoff for %s. It can be slung again.\n", beadID)
 	return nil
 }
 
