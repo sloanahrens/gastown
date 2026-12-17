@@ -11,7 +11,7 @@ import (
 )
 
 // planKeepLiveImages replaces in body every container image and the gastown.dev/polecat-image
-// annotation the live Deployment runs, returning one line per value kept; rolls belong to gt-update.
+// annotation the live Deployment or CronJob runs, returning one line per value kept; rolls belong to gt-update.
 // An absent or identical live object returns body with no line, and an unreadable one is an error.
 func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, []string, error) {
 	if absent {
@@ -21,10 +21,19 @@ func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, 
 	if err := yaml.Unmarshal(body, &rendered); err != nil {
 		return nil, nil, fmt.Errorf("cannot read the rendered Deployment: %w", err)
 	}
-	renderedImages, renderedImagesErr := planContainerImages(rendered)
-	liveImages, liveImagesErr := planContainerImages(live)
-	renderedPolecat, renderedPolecatErr := planPolecatImage(rendered)
-	livePolecat, livePolecatErr := planPolecatImage(live)
+	kind := "Deployment"
+	if rawKind, _ := rendered["kind"].(string); rawKind == "CronJob" {
+		kind = rawKind
+	}
+	renderedPod, renderedPodErr := planPodObject(rendered, kind)
+	livePod, livePodErr := planPodObject(live, kind)
+	if err := errors.Join(renderedPodErr, livePodErr); err != nil {
+		return nil, nil, err
+	}
+	renderedImages, renderedImagesErr := planContainerImages(renderedPod)
+	liveImages, liveImagesErr := planContainerImages(livePod)
+	renderedPolecat, renderedPolecatErr := planPolecatImage(renderedPod)
+	livePolecat, livePolecatErr := planPolecatImage(livePod)
 	if err := errors.Join(renderedImagesErr, liveImagesErr, renderedPolecatErr, livePolecatErr); err != nil {
 		return nil, nil, err
 	}
@@ -32,7 +41,7 @@ func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, 
 	namespace, _ := metadata["namespace"].(string)
 	name, _ := metadata["name"].(string)
 	// planContainerImages validated the pod spec, each entry object and its name.
-	pod, _, _ := planNestedObject(rendered, "spec", "template", "spec")
+	pod, _, _ := planNestedObject(renderedPod, "spec", "template", "spec")
 	var lines []string
 	for _, list := range []string{"initContainers", "containers", "ephemeralContainers"} {
 		entries, _ := pod[list].([]any)
@@ -41,15 +50,15 @@ func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, 
 			key := list + "/" + entry["name"].(string)
 			if liveImage, ok := liveImages[key]; ok && liveImage != renderedImages[key] {
 				entry["image"] = liveImage
-				lines = append(lines, fmt.Sprintf(planKeptImageFormat, namespace, name, key, liveImage))
+				lines = append(lines, fmt.Sprintf(planKeptImageFormat, kind, namespace, name, key, liveImage))
 			}
 		}
 	}
 	// An annotation only one side has leaves the rendered side; planPolecatImage validated it.
 	if renderedPolecat != "" && livePolecat != "" && renderedPolecat != livePolecat {
-		annotations, _, _ := planNestedObject(rendered, "spec", "template", "metadata", "annotations")
+		annotations, _, _ := planNestedObject(renderedPod, "spec", "template", "metadata", "annotations")
 		annotations[k8sdaemon.PolecatImageAnnotation] = livePolecat
-		lines = append(lines, fmt.Sprintf(planKeptImageFormat, namespace, name, k8sdaemon.PolecatImageAnnotation, livePolecat))
+		lines = append(lines, fmt.Sprintf(planKeptImageFormat, kind, namespace, name, k8sdaemon.PolecatImageAnnotation, livePolecat))
 	}
 	if len(lines) == 0 {
 		return body, nil, nil
@@ -60,5 +69,18 @@ func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, 
 	return out, lines, nil
 }
 
+// planPodObject is the object holding a workload's pod template: the doc itself, or a CronJob's
+// spec.jobTemplate, which has the same spec.template.spec shape.
+func planPodObject(doc map[string]any, kind string) (map[string]any, error) {
+	if kind != "CronJob" {
+		return doc, nil
+	}
+	jobTemplate, ok, err := planNestedObject(doc, "spec", "jobTemplate")
+	if err == nil && !ok {
+		err = errors.New("the CronJob has no spec.jobTemplate, so its container images cannot be read")
+	}
+	return jobTemplate, err
+}
+
 // planKeptImageFormat is the plan's line for one image kept from the live object.
-const planKeptImageFormat = "kept the live image: Deployment %s/%s %s %s"
+const planKeptImageFormat = "kept the live image: %s %s/%s %s %s"
