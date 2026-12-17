@@ -27,12 +27,19 @@ func TestLiveGatewayFlags(t *testing.T) {
 	secretVolume := func(name string) string {
 		return `{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + name + `"}}`
 	}
+	doltVolume := func(name string) string {
+		return `{"name":"` + k8sdaemon.BdGatewayDoltCredentialSecretVolume + `","secret":{"secretName":"` + name + `"}}`
+	}
 	cases := []struct {
 		name, live, wantErr string
 		want                liveGatewayFlags
 	}{
 		{name: "the live values are read and the default token Secret answers empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
 		{name: "another token Secret is kept", live: deployment("1", gateway(serve, cpu), secretVolume("other-tokens")), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32, bdGatewayTokenSecret: "other-tokens"}},
+		{name: "a Dolt credential Secret volume records its name", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+doltVolume("dolt-creds")), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32, bdGatewayDoltCredentialSecret: "dolt-creds"}},
+		{name: "a gateway without the Dolt credential volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
+		{name: "a Dolt credential volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayDoltCredentialSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-dolt-credential-secret" volume has no secretName`},
+		{name: "a Dolt credential volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+doltVolume("dolt-creds")+","+doltVolume("dolt-creds")), wantErr: `volumes names "bd-gateway-dolt-credential-secret" twice`},
 		{name: "no cpu request answers empty", live: deployment("1", gateway(serve, `{}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMaxConcurrent: 32}},
 		{name: "a nil gateway answers the zero flags", live: `null`},
 		{name: "a Deployment without the bd-gateway container is refused", live: deployment("1", `{"name":"daemon"}`, secretVolume(defaultBdGatewayTokenSecret)), wantErr: `no "bd-gateway" container`},
