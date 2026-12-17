@@ -33,6 +33,11 @@ func liveFlagsFromObjects(objs liveObjects, namespace string, getenv func(string
 		}
 		parts.tracker.noDaemonURL = !present
 	}
+	// The daemon's token Secret rides on TRACKER_URL, so the render validates it
+	// against the tracker flags assembled beside it.
+	if parts.daemonTrackerTokenSecret, err = liveDaemonTrackerTokenSecret(objs.daemon); err != nil {
+		return clusterRenderFlags{}, err
+	}
 	if parts.mountedSecrets, parts.mountedSecretsGiven, err = liveMountedSecrets(objs.daemon); err != nil {
 		return clusterRenderFlags{}, err
 	}

@@ -13,6 +13,8 @@ type liveParts struct {
 	mountedSecrets      []string
 	mountedSecretsGiven bool
 	gateway             liveGatewayFlags
+	// daemonTrackerTokenSecret is the daemon's tracker token Secret, empty when the daemon mounts none.
+	daemonTrackerTokenSecret string
 }
 
 // liveFlagsValidateOut is the --out the assembler validates with. A live record
@@ -79,6 +81,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		polecatImage:                  parts.relays.polecatImage,
 		mountedSecrets:                parts.mountedSecrets,
 		mountedSecretsGiven:           parts.mountedSecretsGiven,
+		daemonTrackerTokenSecret:      parts.daemonTrackerTokenSecret,
 		bdGatewayReplicas:             parts.gateway.bdGatewayReplicas,
 		bdGatewayCPURequest:           parts.gateway.bdGatewayCPURequest,
 		bdGatewayMaxConcurrent:        parts.gateway.bdGatewayMaxConcurrent,

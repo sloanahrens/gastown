@@ -101,6 +101,30 @@ func liveTrackerDSNSecret(container map[string]any) (string, error) {
 	return name, nil
 }
 
+// liveDaemonTrackerTokenSecretVolume is the volume that mounts the daemon's tracker
+// token Secret. The render names it daemon-tracker-token-secret; the emptyDir
+// beside it is the copy the init container fills.
+const liveDaemonTrackerTokenSecretVolume = "daemon-tracker-token-secret" //nolint:gosec // a volume name, not a credential
+
+// liveDaemonTrackerTokenSecret is the daemon's tracker token Secret, read from the
+// name of its daemon-tracker-token-secret volume and never from a value. An absent
+// volume answers "". A volume of that name with no secretName is an error, since
+// the render would drop a tracker token it cannot name.
+func liveDaemonTrackerTokenSecret(daemon map[string]any) (string, error) {
+	volume, present, err := liveVolume(daemon, liveDaemonTrackerTokenSecretVolume)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return "", nil
+	}
+	name := liveSecretName(volume)
+	if name == "" {
+		return "", fmt.Errorf("the %q volume has no secretName, so the daemon tracker token Secret is not read", liveDaemonTrackerTokenSecretVolume)
+	}
+	return name, nil
+}
+
 // liveDaemonTrackerURL reports whether the daemon container's env holds a
 // TRACKER_URL entry, which the daemon carries when the tracker is rendered; the
 // entry's value is never read. A nil daemon object, a missing daemon container,

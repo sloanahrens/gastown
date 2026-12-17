@@ -87,3 +87,67 @@ func TestLiveDaemonTrackerURL(t *testing.T) {
 		})
 	}
 }
+
+// daemonWithVolumes is a decoded-shape daemon Deployment whose pod spec holds
+// the given volume entries, each a JSON object.
+func daemonWithVolumes(volumes ...string) string {
+	return `{"spec":{"template":{"spec":{"volumes":[` + strings.Join(volumes, ",") + `]}}}}`
+}
+
+// daemonTokenVolume is the daemon's tracker token volume naming secret.
+func daemonTokenVolume(secret string) string {
+	return `{"name":"` + liveDaemonTrackerTokenSecretVolume + `","secret":{"secretName":"` + secret + `"}}`
+}
+
+// TestLiveDaemonTrackerTokenSecret holds liveDaemonTrackerTokenSecret to the Secret
+// name on the daemon's token volume, an absent volume, and each refusal it makes.
+func TestLiveDaemonTrackerTokenSecret(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, daemon, wantErr, want string
+	}{
+		{name: "a daemon with the token volume records its Secret name", daemon: daemonWithVolumes(daemonTokenVolume("tracker-token")), want: "tracker-token"},
+		{name: "a daemon with no token volume records nothing", daemon: daemonWithVolumes(`{"name":"other","secret":{"secretName":"x"}}`)},
+		{name: "a daemon with no volumes records nothing", daemon: `{"spec":{"template":{"spec":{"containers":[]}}}}`},
+		{name: "a token volume with no secretName is refused", daemon: daemonWithVolumes(`{"name":"` + liveDaemonTrackerTokenSecretVolume + `","emptyDir":{}}`), wantErr: "has no secretName"},
+		{name: "a token volume with an empty secretName is refused", daemon: daemonWithVolumes(daemonTokenVolume("")), wantErr: "has no secretName"},
+		{name: "a token volume that is not an object is refused", daemon: `{"spec":{"template":{"spec":{"volumes":["` + liveDaemonTrackerTokenSecretVolume + `"]}}}}`, wantErr: "is not an object"},
+		{name: "two token volumes are refused", daemon: daemonWithVolumes(daemonTokenVolume("a"), daemonTokenVolume("b")), wantErr: "twice"},
+		{name: "a daemon with no pod spec is refused", daemon: `{"spec":{}}`, wantErr: "spec.template.spec is missing or not an object"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveDaemonTrackerTokenSecret(liveDecoded(t, tc.daemon))
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != "" {
+					t.Fatalf("liveDaemonTrackerTokenSecret() = %q, %v; want an error containing %q and no name", got, err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || got != tc.want {
+				t.Fatalf("liveDaemonTrackerTokenSecret() = %q, %v; want %q, no error", got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestTownClusterLiveDaemonTrackerTokenRecorded holds liveFlagsFromObjects to the
+// daemon's token Secret name: a live daemon with the token volume records it in
+// the flags the render replays.
+func TestTownClusterLiveDaemonTrackerTokenRecorded(t *testing.T) {
+	t.Parallel()
+	objs := liveClusterObjects(t)
+	pod := objs.daemon["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+	pod["volumes"] = append(pod["volumes"].([]any), map[string]any{
+		"name":   liveDaemonTrackerTokenSecretVolume,
+		"secret": map[string]any{"secretName": "daemon-tracker-token"},
+	})
+	got, err := liveFlagsFromObjects(objs, "gt", liveObjectsXDG, liveObjectsNoHome)
+	if err != nil {
+		t.Fatalf("liveFlagsFromObjects: %v", err)
+	}
+	if got.daemonTrackerTokenSecret != "daemon-tracker-token" {
+		t.Fatalf("liveFlagsFromObjects() daemonTrackerTokenSecret = %q; want %q", got.daemonTrackerTokenSecret, "daemon-tracker-token")
+	}
+}
