@@ -269,9 +269,11 @@ subjects:
     name: gt-bird-read
     apiGroup: rbac.authorization.k8s.io
 ---
-# (gt-xxuww4): RBAC cannot name one Deployment's pods, so this bounds the one-day hook-install
-# certificate (user gt-deployer-hook) to forgejo-<replicaset hash>-<5 chars>; forgejo-runner pods are refused.
-# Not verified: this cluster's apiserver evaluates a ValidatingAdmissionPolicy on CONNECT pods/exec.
+# (gt-xxuww4): RBAC cannot name one Deployment's pods, so this asks that gt-deployer-hook (the one-day hook-install
+# certificate) exec or attach only the forgejo container of a pod named forgejo-<hash>-<5 chars> in namespace forgejo;
+# a forgejo-runner pod fails that name shape.
+# Gap, accepted: a pod someone else creates in forgejo with such a name and a forgejo container is admitted; gt-deployer-hook cannot create pods.
+# Not verified: that this cluster's apiserver evaluates this policy on CONNECT pods/exec.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -287,8 +289,8 @@ spec:
         resources: ["pods/exec", "pods/attach"]
         operations: ["CONNECT"]
   validations:
-    - expression: request.namespace == 'forgejo' && request.name.matches('^forgejo-[a-z0-9]+-[a-z0-9]{5}$')
-      message: gt-deployer-hook may exec or attach only into a pod of the forgejo Deployment in namespace forgejo, named forgejo-<hash>-<5 chars>
+    - expression: request.namespace == 'forgejo' && has(object.container) && object.container == 'forgejo' && request.name.matches('^forgejo-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')
+      message: gt-deployer-hook may exec or attach only the forgejo container of a pod in namespace forgejo named forgejo-<hash>-<5 chars>
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

@@ -1566,22 +1566,20 @@ func TestDeployerPolicyBindsEveryRole(t *testing.T) {
 	}
 }
 
-// deployerHookPattern is the pod-name pattern the policy's validation passes to matches (gt-xxuww4).
-const deployerHookPattern = "^forgejo-[a-z0-9]+-[a-z0-9]{5}$"
+// deployerHookDocs returns the policy and binding of gt-deployer-hook-exec in deployer-rbac.yaml (gt-xxuww4).
+func deployerHookDocs(t *testing.T) (policy, binding map[string]any) {
+	docs := map[string]map[string]any{}
+	for _, d := range decodeDocs(t, deployerRBACManifest) {
+		kind, _ := d["kind"].(string)
+		docs[kind] = d
+	}
+	return docs["ValidatingAdmissionPolicy"], docs["ValidatingAdmissionPolicyBinding"]
+}
 
-// TestDeployerHookExecPolicyAndBinding holds the policy and binding in deployer-rbac.yaml
-// to the exact operations, resources, match condition, validation and actions (gt-xxuww4).
+// TestDeployerHookExecPolicyAndBinding pins failurePolicy and compares the rest of the policy and binding exactly (gt-xxuww4).
 func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 	t.Parallel()
-	var policy, binding map[string]any
-	for _, d := range decodeDocs(t, deployerRBACManifest) {
-		switch d["kind"] {
-		case "ValidatingAdmissionPolicy":
-			policy = d
-		case "ValidatingAdmissionPolicyBinding":
-			binding = d
-		}
-	}
+	policy, binding := deployerHookDocs(t)
 	rules, _ := at(t, policy, "spec", "matchConstraints", "resourceRules").([]any)
 	conds, _ := at(t, policy, "spec", "matchConditions").([]any)
 	vals, _ := at(t, policy, "spec", "validations").([]any)
@@ -1589,28 +1587,41 @@ func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 		t.Fatalf("the policy holds %d rules, %d conditions and %d validations, want one each", len(rules), len(conds), len(vals))
 	}
 	rule, cond, val := rules[0].(map[string]any), conds[0].(map[string]any), vals[0].(map[string]any)
-	if !sameStrings(rule["resources"], "pods/exec", "pods/attach") || !sameStrings(rule["operations"], "CONNECT") {
-		t.Errorf("resource rule = %v, want pods/exec and pods/attach on CONNECT", rule)
-	}
-	if cond["expression"] != "request.userInfo.username == 'gt-deployer-hook'" || val["expression"] != "request.namespace == 'forgejo' && request.name.matches('"+deployerHookPattern+"')" {
-		t.Errorf("matchCondition = %v, validation = %v", cond["expression"], val["expression"])
-	}
-	if at(t, binding, "spec", "policyName") != "gt-deployer-hook-exec" || !sameStrings(at(t, binding, "spec", "validationActions"), "Deny") {
-		t.Errorf("binding = %v, want policy gt-deployer-hook-exec and validationActions [Deny]", binding["spec"])
+	if at(t, policy, "spec", "failurePolicy") != "Fail" || !sameStrings(rule["apiGroups"], "") || !sameStrings(rule["apiVersions"], "v1") ||
+		!sameStrings(rule["resources"], "pods/exec", "pods/attach") || !sameStrings(rule["operations"], "CONNECT") ||
+		cond["expression"] != "request.userInfo.username == 'gt-deployer-hook'" ||
+		val["expression"] != "request.namespace == 'forgejo' && has(object.container) && object.container == 'forgejo' && request.name.matches('^forgejo-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')" ||
+		at(t, binding, "spec", "policyName") != "gt-deployer-hook-exec" || !sameStrings(at(t, binding, "spec", "validationActions"), "Deny") {
+		t.Errorf("policy = %v, binding = %v, want the gt-deployer-hook-exec policy and binding as written", policy["spec"], binding["spec"])
 	}
 }
 
-// TestDeployerHookExecPatternNames holds deployerHookPattern, compiled by Go's regexp (RE2, as CEL uses), to the pod names it admits and refuses (gt-xxuww4).
+// TestDeployerHookExecPatternNames takes the pattern out of the YAML validation and holds it to the names it admits and refuses (gt-xxuww4).
 func TestDeployerHookExecPatternNames(t *testing.T) {
 	t.Parallel()
+	policy, _ := deployerHookDocs(t)
+	vals, _ := at(t, policy, "spec", "validations").([]any)
+	var expr string
+	if len(vals) == 1 {
+		expr, _ = vals[0].(map[string]any)["expression"].(string)
+	}
+	m := regexp.MustCompile(`matches\('([^']*)'\)`).FindStringSubmatch(expr)
+	if m == nil {
+		t.Fatalf("the validation expression %q names no matches('...') pattern", expr)
+	}
+	pattern, err := regexp.Compile(m[1])
+	if err != nil {
+		t.Fatalf("pattern %q does not compile: %v", m[1], err)
+	}
 	for pod, admit := range map[string]bool{
-		"forgejo-7c9f8b6d5-abcde":        true,
-		"forgejo-runner-7c9f8b6d5-abcde": false,
-		"forgejo-db-0":                   false,
-		"daemon-7c9f8b6d5-abcde":         false,
+		"forgejo-567f796b96-x7k2p":        true,
+		"forgejo-runner-567f796b96-x7k2p": false,
+		"forgejo-db-0":                    false,
+		"forgejo-admin-shell":             false,
+		"daemon-567f796b96-x7k2p":         false,
 	} {
-		if got := regexp.MustCompile(deployerHookPattern).MatchString(pod); got != admit {
-			t.Errorf("%s matches %s = %v, want %v", pod, deployerHookPattern, got, admit)
+		if got := pattern.MatchString(pod); got != admit {
+			t.Errorf("%s matches %s = %v, want %v", pod, m[1], got, admit)
 		}
 	}
 }
