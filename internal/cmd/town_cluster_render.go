@@ -175,6 +175,10 @@ type clusterRenderFlags struct {
 	// noDaemonTrackerURL keeps TRACKER_URL off the daemon container while trackerd
 	// renders; it needs tracker.
 	noDaemonTrackerURL bool
+	// daemonTrackerTokenSecret names the Secret whose token key every container that
+	// carries TRACKER_URL presents to trackerd; empty renders no token. The render
+	// names it and never reads it.
+	daemonTrackerTokenSecret string
 	// daemonBdGatewayURLSet is whether the flag was named at all, so an empty value
 	// is refused rather than read as absent.
 	daemonBdGatewayURLSet bool
@@ -375,6 +379,8 @@ func init() {
 		"the name of the Secret whose dsn key holds the tracker's connection string; the render prints the name and never reads the DSN; it needs --tracker")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.noDaemonTrackerURL, "no-daemon-tracker-url", false,
 		"the daemon container carries no TRACKER_URL although trackerd renders; needs --tracker")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.daemonTrackerTokenSecret, "daemon-tracker-token-secret", "",
+		"the Secret that holds the daemon's tracker token, copied into every container that carries TRACKER_URL at 0600 for it to present to trackerd; the render names it and never creates or reads it; it needs --tracker, and --no-daemon-tracker-url refuses it")
 
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.trackerBackup, "tracker-backup", false,
 		"also write the nightly tracker dump beside trackerd: the tracker-backup claim and its CronJob, after trackerd's Deployment; it needs --tracker and --tracker-backup-image")
@@ -501,6 +507,14 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--bd-gateway-tracker-token-secret needs --tracker: the gateway's shim reaches trackerd, which renders only with --tracker, so name --tracker with it, or drop the flag")
 	case f.bdGatewayTrackerTokenSecret != "" && strings.TrimSpace(f.bdGatewayTrackerTokenSecret) == "":
 		return errors.New("--bd-gateway-tracker-token-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && f.daemonTrackerTokenSecret != "":
+		return errors.New("--daemon-tracker-token-secret is for a live render: a rehearsal carries no tracker, so the token would ride on no TRACKER_URL; drop --rehearsal or the flag")
+	case f.daemonTrackerTokenSecret != "" && !f.tracker:
+		return errors.New("--daemon-tracker-token-secret needs --tracker: the token rides on TRACKER_URL, which renders only with --tracker, so name --tracker with it, or drop the flag")
+	case f.daemonTrackerTokenSecret != "" && f.noDaemonTrackerURL:
+		return errors.New("--daemon-tracker-token-secret is set with --no-daemon-tracker-url: the token rides on TRACKER_URL, which that flag keeps off the daemon; drop --no-daemon-tracker-url or the flag")
+	case f.daemonTrackerTokenSecret != "" && strings.TrimSpace(f.daemonTrackerTokenSecret) == "":
+		return errors.New("--daemon-tracker-token-secret is empty: name the Secret, or drop the flag")
 	case f.rehearsal && f.tracker:
 		return errors.New("--tracker is for a live render: a rehearsal never runs trackerd, so drop --rehearsal or --tracker")
 	case f.tracker && strings.TrimSpace(f.trackerDSNSecret) == "":
@@ -565,6 +579,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-token-secret", &f.bdGatewayTokenSecret, r.bdGatewayTokenSecret},
 		{"bd-gateway-dolt-credential-secret", &f.bdGatewayDoltCredentialSecret, r.bdGatewayDoltCredentialSecret},
 		{"bd-gateway-tracker-token-secret", &f.bdGatewayTrackerTokenSecret, r.bdGatewayTrackerTokenSecret},
+		{"daemon-tracker-token-secret", &f.daemonTrackerTokenSecret, r.daemonTrackerTokenSecret},
 		{"tracker-dsn-secret", &f.trackerDSNSecret, r.trackerDSNSecret},
 		{"tracker-backup-image", &f.trackerBackupImage, r.trackerBackupImage},
 		{"daemon-bd-gateway-url", &f.daemonBdGatewayURL, r.daemonBdGatewayURL},
@@ -1089,6 +1104,9 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	// named flag reaches Values in either render (gt-9gcfj3).
 	v.CloudReportsHostPath = f.cloudReportsHostPath
 	v.CloudReleasesHostPath = f.cloudReleasesHostPath
+	// The daemon's tracker token rides on TRACKER_URL, which renders only with
+	// --tracker; the flag's refusals keep it off a rehearsal and off --no-daemon-tracker-url.
+	v.DaemonTrackerTokenSecret = strings.TrimSpace(f.daemonTrackerTokenSecret)
 	// A values file that names a bd image renders the gateway, and points its clients
 	// at the gateway's Service and its push Service. A flag that names a URL wins. A
 	// rehearsal renders no gateway: it mounts no token and builds no hostAliases

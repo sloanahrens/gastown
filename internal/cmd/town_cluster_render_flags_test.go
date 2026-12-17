@@ -683,6 +683,7 @@ var renderFlagRecordNames = map[string]string{
 	"trackerBackup":                 "TrackerBackup",
 	"trackerBackupImage":            "TrackerBackupImage",
 	"noDaemonTrackerURL":            "NoDaemonTrackerURL",
+	"daemonTrackerTokenSecret":      "DaemonTrackerTokenSecret",
 	"daemonBdGatewayURL":            "DaemonBdGatewayURL",
 	"includeStatic":                 "IncludeStatic",
 	"cluster":                       "Cluster",
