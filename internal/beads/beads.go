@@ -3634,7 +3634,16 @@ func hasReadyRows(raw json.RawMessage) bool {
 // returns the page AND an ErrReadyTruncated sentinel so a caller that needs
 // the whole board can tell a full page from a whole board — a board whose
 // size is silently 100 mis-sizes every count built on it (gt-m7pq).
+//
+// On a tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) Ready() ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.Ready()
+	}
 	out, err := b.runReadyCLI(readyCliArgs()...)
 	if err != nil {
 		return nil, err
@@ -3644,8 +3653,16 @@ func (b *Beads) Ready() ([]*Issue, error) {
 }
 
 // ReadyAll returns every ready issue Ready would, uncapped, and errors on a
-// page bd reports as truncated (gt-59o9).
+// page bd reports as truncated (gt-59o9). On a tracker-backed rig the tracker
+// store answers and bd does not run.
 func (b *Beads) ReadyAll() ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ReadyAll()
+	}
 	// One machine-mode bd ready --limit 0: bd's default page of 100 does not
 	// apply, and the envelope's pagination says whether bd cut it anyway.
 	args := append(readyCliArgs(), "--limit", "0")
@@ -3684,8 +3701,17 @@ func (b *Beads) ReadyAll() ([]*Issue, error) {
 // On a *Beads built by NewPinned the query runs the pinned read-only policy
 // every other pinned call does: BEADS_DIR resolves from the wrapper instead of
 // an inherited one, and --allow-stale rides along when the installed bd takes
-// it. TestReadyFilteredCarriesThePinnedReadOnlyPolicy pins both.
+// it. TestReadyFilteredCarriesThePinnedReadOnlyPolicy pins both. On a
+// tracker-backed rig the tracker store answers with the same filters and bd
+// does not run.
 func (b *Beads) ReadyFiltered(opts ReadyOptions) ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ReadyFiltered(opts)
+	}
 	out, err := b.runReadyCLI(ReadyArgs(opts)...)
 	if err != nil {
 		return nil, err
