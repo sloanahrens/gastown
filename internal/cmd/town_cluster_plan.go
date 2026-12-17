@@ -384,9 +384,10 @@ type planLiveDeployment struct {
 // resourceVersion, or an answer that is no object at all, is an error: an empty
 // or unreadable value would let a later apply pass as unchanged. A StatefulSet
 // is handed to planLiveStatefulSet, which records the revision its
-// ControllerRevision names; any other kind reads no further than its kind, name
-// and rendered body, so the plan can leave a Secret or a Pod out without a cluster
-// read.
+// ControllerRevision names; a CronJob is read for the live object its images are
+// kept from, with no revision or resourceVersion; any other kind reads no further
+// than its kind, name and rendered body, so the plan can leave a Secret or a Pod
+// out without a cluster read.
 func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (planLiveDeployment, error) {
 	// The file's own fields are the rendered side of the compare, decoded as the
 	// drift compare decodes a rendered object, so the lines name the fields the
@@ -408,6 +409,17 @@ func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (pl
 		// Compared with the cluster below.
 	case "StatefulSet":
 		return planLiveStatefulSet(ctx, kube, rendered)
+	case "CronJob":
+		// The live object keeps the CronJob's images (planKeepLiveImages); no
+		// revision or resourceVersion is read, and no field is compared.
+		live, absent, err := readLiveObject(ctx, clusterDriftDeps{kubectl: kube}, "cronjob/"+name, namespace, false)
+		if err != nil {
+			return planLiveDeployment{}, fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
+		}
+		read.Absent = absent
+		read.Live = live
+		read.Rendered = rendered
+		return read, nil
 	default:
 		read.Rendered = rendered
 		return read, nil
@@ -804,7 +816,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			continue
 		}
 		data := bodies[i]
-		if read.Kind == "Deployment" {
+		if read.Kind == "Deployment" || read.Kind == "CronJob" {
 			kept, keptLines, err := planKeepLiveImages(data, read.Live, read.Absent)
 			if err != nil {
 				return fmt.Errorf("gt town cluster plan: cannot compare the images %s names with the cluster's, so no plan.json was written: %w", name, err)
