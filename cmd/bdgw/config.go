@@ -40,6 +40,8 @@ type config struct {
 	tokensDir        string
 	beadPrefixes     string
 	maxConcurrent    int
+	// trackerHTTPHost is the one plain-http host bd may reach; empty names none.
+	trackerHTTPHost string
 	// doltCredentialFile is the file bd reads its Dolt user and password from.
 	doltCredentialFile string
 	// logPerPod puts the call log in a subdirectory named for the pod, so two
@@ -59,6 +61,7 @@ func defaultConfig() config {
 		doltPort:         "3306",
 		trackerURL:       os.Getenv("TRACKER_URL"),
 		trackerTokenFile: os.Getenv("TRACKER_TOKEN_FILE"),
+		trackerHTTPHost:  os.Getenv("TRACKER_ALLOW_HTTP_HOST"),
 		beadPrefixes:     "gt,hq",
 		maxConcurrent:    bdgateway.DefaultMaxConcurrent,
 		hostname:         os.Hostname,
@@ -77,6 +80,7 @@ func bindShared(fs *flag.FlagSet, c *config) {
 	fs.StringVar(&c.doltPort, "dolt-port", c.doltPort, "the Dolt port the workspace resolves to")
 	fs.StringVar(&c.trackerURL, "tracker-url", c.trackerURL, "the tracker endpoint, empty when the town runs none")
 	fs.StringVar(&c.trackerTokenFile, "tracker-token-file", c.trackerTokenFile, "the gateway's tracker credential file")
+	fs.StringVar(&c.trackerHTTPHost, "tracker-allow-http-host", c.trackerHTTPHost, "the one non-loopback host bd may reach over plain http, empty for none")
 	fs.StringVar(&c.doltCredentialFile, "dolt-credential-file", c.doltCredentialFile, "the Dolt credential file bd reads its user and password from, empty for none")
 	fs.StringVar(&c.verbsPath, "verbs", c.verbsPath, "the verbs file (deploy/bd/verbs.json)")
 	fs.StringVar(&c.logDir, "log-dir", c.logDir, "the call log's directory")
@@ -140,6 +144,7 @@ func (c config) options() bdgateway.Options {
 		DoltCredentialFile: c.doltCredentialFile,
 		TrackerURL:         c.trackerURL,
 		TrackerTokenFile:   c.trackerTokenFile,
+		TrackerHTTPHost:    c.trackerHTTPHost,
 		MaxConcurrent:      c.maxConcurrent,
 	}
 }
