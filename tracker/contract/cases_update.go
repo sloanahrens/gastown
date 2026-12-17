@@ -276,6 +276,22 @@ func updateGuards(t *testing.T, s store.Store) {
 	if got := mustGet(t, s, is.ID); got.Assignee != "" {
 		t.Errorf("Assignee = %q after a release that held its guard, want empty", got.Assignee)
 	}
+
+	// An if_acceptance guard holds only while the criteria still read as the
+	// caller saw them: a digest of the old text is refused, the new one writes.
+	box := mustCreate(t, s, api.CreateParams{Rig: "gt", Title: "t", Acceptance: "box one"})
+	mustUpdate(t, s, box.ID, api.UpdatePatch{Acceptance: str("box one, amended")}, api.Guard{})
+	err = s.UpdateIssue(ctx(), box.ID, api.UpdatePatch{Title: str("x")}, api.Guard{IfAcceptance: str(api.AcceptanceDigest("box one"))})
+	if !errors.Is(err, api.ErrGuardFailed) {
+		t.Errorf("a stale if_acceptance = %v, want api.ErrGuardFailed", err)
+	}
+	if got := mustGet(t, s, box.ID); got.Title != "t" || got.AcceptanceCriteria != "box one, amended" {
+		t.Errorf("a refused if_acceptance write changed the issue: %+v", got)
+	}
+	mustUpdate(t, s, box.ID, api.UpdatePatch{Title: str("x")}, api.Guard{IfAcceptance: str(api.AcceptanceDigest("box one, amended"))})
+	if got := mustGet(t, s, box.ID); got.Title != "x" {
+		t.Errorf("Title = %q after a current if_acceptance, want x", got.Title)
+	}
 }
 
 func updateClaimRace(t *testing.T, s store.Store) {

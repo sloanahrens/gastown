@@ -129,6 +129,16 @@ func mayReassign(next *string, holder, actor string, scope api.Scope) bool {
 	return scope.MayActForOthers()
 }
 
+// acceptanceGuard refuses a write whose if_acceptance digest is not the digest
+// of the acceptance text the row now holds, so a caller that read the criteria
+// before they were amended writes nothing. A nil digest is no guard.
+func acceptanceGuard(id string, ifAcceptance *string, current string) error {
+	if ifAcceptance == nil || api.AcceptanceDigest(current) == *ifAcceptance {
+		return nil
+	}
+	return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
+}
+
 func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch, g api.Guard) error {
 	cur, err := lockIssue(ctx, tx, id)
 	if err != nil {
@@ -139,6 +149,9 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	}
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
+	}
+	if err := acceptanceGuard(id, g.IfAcceptance, cur.acceptance); err != nil {
+		return err
 	}
 	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {
 		return api.GuardFailed(fmt.Sprintf("%s is held by %q; only the holder can reassign it", id, cur.assignee))

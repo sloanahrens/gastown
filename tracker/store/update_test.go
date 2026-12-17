@@ -38,6 +38,33 @@ func TestUpdateMayReassign(t *testing.T) {
 	}
 }
 
+// TestUpdateAcceptanceGuard drives the if_acceptance decision in updateInTx: a
+// guard holds only over the digest of the text the row carries, and a refusal
+// is api.ErrGuardFailed. The call under the row lock is covered by the contract
+// rows in tracker/contract/cases_update.go.
+func TestUpdateAcceptanceGuard(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	str := func(s string) *string { return &s }
+	for _, tc := range []struct {
+		name    string
+		guard   *string
+		current string
+		refused bool
+	}{
+		{"no guard", nil, "box one", false},
+		{"a digest of the text the row carries", str(api.AcceptanceDigest("box one")), "box one", false},
+		{"a digest of the text before an amendment", str(api.AcceptanceDigest("box one")), "box one, amended", true},
+		{"an empty row against the digest of empty text", str(api.AcceptanceDigest("")), "", false},
+		{"an empty row against the digest of text", str(api.AcceptanceDigest("box one")), "", true},
+		{"a guard that is not a digest", str("box one"), "box one", true},
+	} {
+		err := acceptanceGuard("gt-a", tc.guard, tc.current)
+		if tc.refused != errors.Is(err, api.ErrGuardFailed) || (!tc.refused && err != nil) {
+			t.Errorf("%s: acceptanceGuard = %v, want refused=%v", tc.name, err, tc.refused)
+		}
+	}
+}
+
 func TestAppendNote(t *testing.T) {
 	t.Parallel() // unit tier: pure
 	for _, tc := range []struct{ have, add, want string }{

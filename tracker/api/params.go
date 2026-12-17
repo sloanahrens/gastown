@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"time"
 )
@@ -96,12 +98,22 @@ type UpdatePatch struct {
 }
 
 // Guard makes a write conditional: it applies only while the issue's assignee
-// (and, if set, status) still equal the expected values. A guard that does not
-// hold returns a guard_failed error and writes nothing. The zero Guard is no
-// guard.
+// (and, if set, status and acceptance criteria) still equal the expected
+// values. IfAcceptance is the AcceptanceDigest of the acceptance text the
+// caller read. A guard that does not hold returns a guard_failed error and
+// writes nothing. The zero Guard is no guard.
 type Guard struct {
-	IfAssignee *string `json:"if_assignee,omitempty"`
-	IfStatus   *string `json:"if_status,omitempty"`
+	IfAssignee   *string `json:"if_assignee,omitempty"`
+	IfStatus     *string `json:"if_status,omitempty"`
+	IfAcceptance *string `json:"if_acceptance,omitempty"`
+}
+
+// AcceptanceDigest is the hex sha256 of an acceptance text: the value a
+// Guard's IfAcceptance carries, so a write can be refused when the criteria
+// it was read against have changed.
+func AcceptanceDigest(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
 }
 
 // ReadyFilter selects ready or blocked work. Parent and Molecule scope to a
