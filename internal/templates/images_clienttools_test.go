@@ -54,7 +54,7 @@ func TestDaemonClientToolPinsMatchTheirTool(t *testing.T) {
 func TestDaemonClientToolURLsAreTownCopies(t *testing.T) {
 	t.Parallel()
 	want := []struct{ name, url string }{
-		{"openshell", "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz"},
+		{"openshell", "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.12/openshell-aarch64-unknown-linux-musl.tar.gz"},
 		{"docker", "http://forgejo:3000/api/packages/bot-registry/generic/docker/29.8.2/docker-29.8.2.tgz"},
 		{"kubectl", "http://forgejo:3000/api/packages/bot-registry/generic/kubectl/v1.37.0/kubectl"},
 		{"claude", "http://forgejo:3000/api/packages/bot-registry/generic/claude-cli/%s/claude"},

@@ -142,10 +142,10 @@ type ClientToolPin struct {
 // fail the build. A re-pin uploads the new file to that package first; the
 // publisher URL it comes from is named in the list below.
 //
-//   - openshell is NVIDIA/OpenShell's v0.1.5 release asset (the version the
-//     host runs), from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.5/
+//   - openshell is NVIDIA/OpenShell's v0.1.12 release asset (the version the
+//     gt-sbx gateway runs), from https://github.com/NVIDIA/OpenShell/releases/download/v0.1.12/
 //     openshell-aarch64-unknown-linux-musl.tar.gz; sha256 from that release's
-//     openshell-checksums-sha256.txt (read 2026-11-01).
+//     openshell-checksums-sha256.txt (read 2026-12-14).
 //   - docker is the static client from
 //     https://download.docker.com/linux/static/stable/aarch64/docker-29.8.2.tgz,
 //     the version inside the sweep engine (SweepDindImage). Docker publishes no
@@ -158,8 +158,8 @@ type ClientToolPin struct {
 var DaemonClientTools = []ClientToolPin{
 	{
 		Name:   "openshell",
-		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.5/openshell-aarch64-unknown-linux-musl.tar.gz",
-		SHA256: "30c949b4ac07a9c8245c1248eb82e4eb241615134fcabf3c9bf30dec7d00addf",
+		URL:    "http://forgejo:3000/api/packages/bot-registry/generic/openshell/v0.1.12/openshell-aarch64-unknown-linux-musl.tar.gz",
+		SHA256: "8eb74835466f39ca82d053462441680704b858410eacc42a9d5d9b735ea9f6bd",
 		Member: "openshell",
 	},
 	// Docker publishes no checksum file beside this tgz, so the docker sha256 is
