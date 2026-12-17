@@ -2,12 +2,15 @@ package cmd
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat"
 )
@@ -196,5 +199,45 @@ func TestSlingRespawnClearsWhenCommentsAreUnreadable(t *testing.T) {
 
 	if polecat.ShouldBlockRespawn(townRoot, reworkBead) {
 		t.Error("ShouldBlockRespawn after the sling = true; the block's stamp dates the round")
+	}
+}
+
+// TestResetSlingRespawnClearsStartupBackoff: a respawn reset clears the startup
+// backoff of the bead it resets and not another's, and a reset that fails keeps
+// it (gt-43t42k).
+func TestResetSlingRespawnClearsStartupBackoff(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name       string
+		unreadable bool // the counter file cannot be parsed, so the reset fails
+		wantErr    bool
+	}{
+		{name: "a reset clears the reset bead's backoff"},
+		{name: "a failed reset returns its error and keeps the backoff", unreadable: true, wantErr: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, _ := rigTown(t)
+			for _, bead := range []string{"gt-reset", "gt-other"} {
+				if err := dispatch.RecordStartupFailure(townRoot, bead, "session start failed: startup blocked"); err != nil {
+					t.Fatalf("RecordStartupFailure(%s): %v", bead, err)
+				}
+			}
+			if tt.unreadable {
+				// RecordStartupFailure has created .runtime/ for the counter file.
+				if err := os.WriteFile(filepath.Join(townRoot, ".runtime", "bead-respawn-counts.json"), []byte("{"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := resetSlingRespawn(townRoot, "gt-reset"); (err != nil) != tt.wantErr {
+				t.Fatalf("resetSlingRespawn error = %v; want error %v", err, tt.wantErr)
+			}
+			if got := dispatch.StartupBackoff(townRoot, "gt-reset"); (got != "") != tt.wantErr {
+				t.Errorf("reset bead's StartupBackoff = %q; want it kept = %v", got, tt.wantErr)
+			}
+			if dispatch.StartupBackoff(townRoot, "gt-other") == "" {
+				t.Error("another bead's StartupBackoff is empty; want its recorded failure reported")
+			}
+		})
 	}
 }
