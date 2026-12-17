@@ -7,6 +7,8 @@ import "fmt"
 type TrackerStore interface {
 	Client
 	Admin
+	// Blocked returns the issues under an open blocker, as bd blocked lists them.
+	Blocked() ([]*Issue, error)
 }
 
 // TrackerOpener opens the tracker store for beadsDir, a rig's beads directory
