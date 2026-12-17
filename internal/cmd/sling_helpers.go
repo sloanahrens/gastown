@@ -241,12 +241,23 @@ var moleculeBondTypes = map[string]bool{"blocks": true, "conditional-blocks": tr
 // DepListUp answers external targets on a tracker store, so a store without
 // SQL needs no second read. A bd-backed store also reads external targets by
 // ExternalMoleculesAttachedTo, because bd's dependency read does not.
+//
+// On a tracker rig it returns no molecules and reads nothing: a tracker sling
+// pours none, and the bd shim refuses both reads a bond check makes there.
 func (s slingStores) moleculeDeps(beadID, townRoot string) ([]string, error) {
 	if beadID == "" {
 		return nil, nil
 	}
 	if !beads.IsValidBeadID(beadID) {
 		return nil, fmt.Errorf("invalid bead ID: %q", beadID)
+	}
+
+	onTracker, err := beads.RigOnTracker(townRoot, beads.GetRigNameForPrefix(townRoot, beads.ExtractPrefix(beadID)))
+	if err != nil {
+		return nil, fmt.Errorf("deciding whether bead %s is on the tracker: %w", beadID, err)
+	}
+	if onTracker {
+		return nil, nil
 	}
 
 	store := s.pinnedAt(resolveBeadDirFromTownRoot(townRoot, beadID))
