@@ -970,11 +970,25 @@ func (f formulaBD) instantiate(formulaName, beadID, title, hookWorkDir, townRoot
 	// Route bd mutations to the correct beads context for the target bead.
 	formulaWorkDir := beads.ResolveHookDir(townRoot, beadID, hookWorkDir)
 
+	// The bd shim on a tracker rig refuses mol, so a tracker pour cooks the vars
+	// and makes no bond: there is no wisp to attach (gt-v8ah0d). A backend that is
+	// neither dolt nor tracker fails here, before any bd call.
+	onTracker, err := beads.RigOnTracker(townRoot, beads.GetRigNameForPrefix(townRoot, beads.ExtractPrefix(beadID)))
+	if err != nil {
+		return nil, fmt.Errorf("deciding whether bead %s is on the tracker: %w", beadID, err)
+	}
+
 	// The cook happens once, here: bd cooks the formula with the bond's vars, and a
 	// cook failure fails the pour with one line.
 	formulaVars, err := f.varsForBead(formulaName, beadID, title, formulaWorkDir, townRoot, extraVars)
 	if err != nil {
 		return nil, err
+	}
+	if onTracker {
+		return &FormulaOnBeadResult{
+			BeadToHook:  beadID,
+			FormulaVars: append([]string(nil), formulaVars...),
+		}, nil
 	}
 	wispRootID, err := f.bond(formulaName, formulaName, beadID, formulaWorkDir, townRoot, formulaVars)
 	if err != nil {

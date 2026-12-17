@@ -1093,8 +1093,11 @@ func (r *slingRun) run(ctx context.Context, cmd *cobra.Command, args []string) (
 			return fmt.Errorf("instantiating formula %s: %w", formulaName, err)
 		}
 
-		fmt.Fprintf(r.out, "%s Formula wisp created: %s\n", style.Bold.Render("✓"), result.WispRootID)
-		fmt.Fprintf(r.out, "%s Formula bonded to %s\n", style.Bold.Render("✓"), beadID)
+		// A tracker rig pours no wisp (gt-v8ah0d), so there is nothing to report.
+		if result.WispRootID != "" {
+			fmt.Fprintf(r.out, "%s Formula wisp created: %s\n", style.Bold.Render("✓"), result.WispRootID)
+			fmt.Fprintf(r.out, "%s Formula bonded to %s\n", style.Bold.Render("✓"), beadID)
+		}
 
 		// Record attached molecule - will be stored in BASE bead (not wisp).
 		// The base bead is hooked, and its attached_molecule points to the wisp.
