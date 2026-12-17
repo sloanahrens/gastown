@@ -9,14 +9,16 @@ import (
 // liveGatewayFlags is the bd gateway Deployment's recorded flags: its replica
 // count, its CPU request (empty when it has none), its max-concurrent total (0
 // when the flag is absent), its token Secret (empty for the default), its Dolt
-// credential Secret (empty when it mounts none), and the daemon's gateway URL,
-// which the daemon half of liveGateway fills.
+// credential Secret (empty when it mounts none), its tracker token Secret (empty
+// when it mounts none), and the daemon's gateway URL, which the daemon half of
+// liveGateway fills.
 type liveGatewayFlags struct {
 	bdGatewayReplicas             int
 	bdGatewayCPURequest           string
 	bdGatewayMaxConcurrent        int
 	bdGatewayTokenSecret          string
 	bdGatewayDoltCredentialSecret string
+	bdGatewayTrackerTokenSecret   string
 	daemonBdGatewayURL            string
 }
 
@@ -49,6 +51,10 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
+	trackerTokenSecret, err := liveGatewayTrackerTokenSecret(obj)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
 	// An absent request reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
 	daemonURL, err := liveDaemonGatewayURL(daemonObj, namespace)
@@ -61,6 +67,7 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		bdGatewayMaxConcurrent:        maxConcurrent,
 		bdGatewayTokenSecret:          tokenSecret,
 		bdGatewayDoltCredentialSecret: doltCredentialSecret,
+		bdGatewayTrackerTokenSecret:   trackerTokenSecret,
 		daemonBdGatewayURL:            daemonURL,
 	}, nil
 }
@@ -80,6 +87,25 @@ func liveGatewayDoltCredentialSecret(obj map[string]any) (string, error) {
 	name := liveSecretName(volume)
 	if name == "" {
 		return "", fmt.Errorf("the %q volume has no secretName, so the gateway Dolt credential Secret is not read", k8sdaemon.BdGatewayDoltCredentialSecretVolume)
+	}
+	return name, nil
+}
+
+// liveGatewayTrackerTokenSecret is the tracker token Secret the live gateway
+// mounts, read from the name of its bd-gateway-tracker-token-secret volume and
+// never from a value. An absent volume answers "". A volume of that name with no
+// secretName is an error, since the render would drop a tracker token it cannot name.
+func liveGatewayTrackerTokenSecret(obj map[string]any) (string, error) {
+	volume, present, err := liveVolume(obj, k8sdaemon.BdGatewayTrackerTokenSecretVolume)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return "", nil
+	}
+	name := liveSecretName(volume)
+	if name == "" {
+		return "", fmt.Errorf("the %q volume has no secretName, so the gateway tracker token Secret is not read", k8sdaemon.BdGatewayTrackerTokenSecretVolume)
 	}
 	return name, nil
 }
