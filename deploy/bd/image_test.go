@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -53,26 +52,13 @@ func readInstructions(t *testing.T) []string {
 	return instructionLines(readDockerfile(t))
 }
 
-// shimInstructions returns the instruction lines that name the bdshim binary.
-// The tracker program is deferred: the image runs the real bd as bd, and a
-// bdshim copied or invoked here would put the shim back on PATH.
-func shimInstructions(lines []string) []string {
-	var out []string
-	for _, l := range lines {
-		if strings.Contains(l, "bdshim") {
-			out = append(out, l)
-		}
-	}
-	return out
-}
-
 func TestDockerfileBdShape(t *testing.T) {
 	t.Parallel()
 	lines := readInstructions(t)
 	for _, tc := range []struct{ name, want string }{
 		{"the base is the daemon image's ubuntu base", "FROM ubuntu:24.04"},
 		{"the real bd is copied from the build context", "COPY --chmod=0755 bd.real /usr/local/bin/bd.real"},
-		{"the real bd is bd on PATH", "RUN ln -sf /usr/local/bin/bd.real /usr/local/bin/bd"},
+		{"the shim is bd on PATH, in front of the real bd", "COPY --chmod=0755 bdshim /usr/local/bin/bd"},
 		{"the gateway is copied in", "COPY --chmod=0755 bdgw /usr/local/bin/bdgw"},
 		{"the policy directory is traversable by the non-root user", "RUN mkdir -p /etc/bdgw && chmod 0755 /etc/bdgw"},
 		{"the policy file is copied at the compose unit's --verbs path", "COPY --chmod=0444 verbs.json " + composeVerbsPath},
@@ -99,10 +85,14 @@ func TestDockerfileBdShape(t *testing.T) {
 			t.Errorf("%s copies the policy before it makes /etc/bdgw, want the directory made first", dockerfileName)
 		}
 	})
-	t.Run("no instruction names the shim", func(t *testing.T) {
+	t.Run("no line links bd to the real bd", func(t *testing.T) {
 		t.Parallel()
-		if got := shimInstructions(lines); len(got) != 0 {
-			t.Errorf("%s has lines naming bdshim (%q), want the real bd on PATH", dockerfileName, got)
+		// A link from bd to bd.real would put the real bd on PATH and leave the
+		// shim out of the image.
+		for _, l := range lines {
+			if strings.HasPrefix(l, "RUN ln ") && strings.Contains(l, "bd.real") {
+				t.Errorf("%s links bd to the real bd (%q), want the shim as bd", dockerfileName, l)
+			}
 		}
 	})
 	t.Run("one stage", func(t *testing.T) {
@@ -136,44 +126,6 @@ func TestDockerfileBdShape(t *testing.T) {
 			t.Errorf("%s USER lines = %q, want one numeric uid above zero", dockerfileName, users)
 		}
 	})
-}
-
-// TestShimInstructions: a Dockerfile that copies or invokes bdshim has those
-// lines reported, so a shim returning to the image is caught, and one that
-// links the real bd as bd has none.
-func TestShimInstructions(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		name, dockerfile string
-		want             []string
-	}{
-		{
-			name:       "a shim copy",
-			dockerfile: "FROM base\nCOPY --chmod=0755 bdshim /usr/local/bin/bd\n",
-			want:       []string{"COPY --chmod=0755 bdshim /usr/local/bin/bd"},
-		},
-		{
-			name:       "a shim invocation",
-			dockerfile: "FROM base\nRUN /usr/local/bin/bdshim --version\n",
-			want:       []string{"RUN /usr/local/bin/bdshim --version"},
-		},
-		{
-			name:       "the real bd linked as bd",
-			dockerfile: "FROM base\nRUN ln -sf /usr/local/bin/bd.real /usr/local/bin/bd\n",
-		},
-		{
-			name:       "a comment naming the shim",
-			dockerfile: "# the bdshim is deferred\nFROM base\n",
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			got := shimInstructions(instructionLines(tc.dockerfile))
-			if !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("shimInstructions(%q) = %q, want %q", tc.dockerfile, got, tc.want)
-			}
-		})
-	}
 }
 
 // reporter is the part of *testing.T the shape checks report through, so a test

@@ -172,8 +172,9 @@ Its last line is "context: <absolute dir>", the directory to build the image
 from. Without --apply, --context-only prints that build's plan and runs nothing.
 
 With --gateway as well it stages the gt-bd image's build context instead of the
-daemon's: bd.real built from the bd source at the bd pin, and bdgw with its
-policy file verbs.json built from --gt-src at --rev. It prints the context
+daemon's: bd.real built from the bd source at the bd pin, bdgw and bdshim (the
+tracker shim the image installs as bd) built from --gt-src at --rev, and the
+gateway's policy file verbs.json. It prints the context
 directory, each staged file with its path, and the full bd commit as a label
 line; none of the daemon build's steps run. --gateway without --apply and
 --context-only is refused, and the error names the flags it lacks.`,

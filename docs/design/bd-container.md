@@ -14,10 +14,12 @@ differ, the code under `cmd/bdgw`, `internal/bdgateway` and `deploy/bd` is the
 source of truth. Facts below were read from origin/main at 440acced9 and from
 the live town on 2026-11-13; "not verified" marks what was not checked.
 
-The tracker program is deferred (operator, 2026-11-14): Dolt stays the store and
-no image carries the bd shim; `gt-bd` runs the real bd as `bd`. Until the program
-restarts, gt-p85pw holds the shim's design and beads; plan text below that names
-the shim describes that deferred state.
+The tracker program is deferred (operator, 2026-11-14): Dolt stays the store.
+The gateway image carries the bd shim: `gt-bd` runs the shim as `bd`, with the
+real bd beside it as `bd.real` (gt-dn9wwp, reversing gt-gi5lhe on the overseer's
+word for gt-p85pw.130). A town with no tracker route passes every command to
+`bd.real`. Until the program restarts, gt-p85pw holds the shim's design and
+beads; plan text below that names the shim describes that deferred state.
 
 ## Goal
 
@@ -32,7 +34,8 @@ Until the cutover it was the `gt-bd` container in the Mac's local Docker beside
 Dolt, in one compose unit started at system startup. Every caller that runs bd
 today calls the gateway instead, over a small authenticated protocol. The bd
 shim (tracker routing) belongs to the tracker program (the note above,
-gt-p85pw), so the image runs the real bd. Seats keep their own bd until approach
+gt-p85pw), and the gateway image carries it as `bd`, in front of the real bd as
+`bd.real`. Seats keep their own bd until approach
 A (TASK.md in, outbox out, gt-4fgpu5) is built.
 
 ## Facts this design rests on
@@ -95,10 +98,11 @@ gateway in the cluster, as described in
   policy, one auth and one call log: `bdgw serve` (HTTP) and `bdgw exec -- <bd
   args>` (local, for the Mac wrapper's docker target, so a Mac call is checked
   and logged the same way).
-- Inside the bd container (image `gt-bd`), `/usr/local/bin/bd` is the real bd:
-  `deploy/bd/Dockerfile.bd` links it to `/usr/local/bin/bd.real`, which the base
-  image sets. The gateway runs that binary and no shim is on PATH; the shim
-  belongs to the tracker program (the note at the top).
+- Inside the bd container (image `gt-bd`), `/usr/local/bin/bd` is the bd shim:
+  `deploy/bd/Dockerfile.bd` copies it there, and the real bd sits beside it as
+  `/usr/local/bin/bd.real`. The gateway runs `bd`, so the shim is on PATH in
+  front of the real bd; it passes a command to `bd.real` unless the command's rig
+  is a tracker route (the note at the top).
 - The bd container reaches Dolt over the compose network by service name, never
   through a published port.
 - The gateway holds one tracker credential: an operator-class tracker token
@@ -429,9 +433,9 @@ builds no image.
    it runs from the build context: `bd.real`, the real bd built from the beads
    source at the commit `deploy/daemon/image-pins` names; `bdgw`,
    cross-compiled for linux/arm64 from gastown at the green commit; and
-   `verbs.json`, the gateway's policy at that same commit. It links
-   `/usr/local/bin/bd` to `bd.real`, runs as the numeric user 65532, and puts
-   `tini` in front of `bdgw serve` as PID 1.
+   `verbs.json`, the gateway's policy at that same commit. It copies the shim
+   `bdshim` to `/usr/local/bin/bd` beside `bd.real`, runs as the numeric user
+   65532, and puts `tini` in front of `bdgw serve` as PID 1.
 2. **CI.** `.forgejo/workflows/images.yml` builds and pushes
    `forgejo:3000/bot-registry/gastown-bd` on a push to `green/**`, in the same
    job as the daemon and polecat images and at the same commit. Its "stage the

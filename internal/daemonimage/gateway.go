@@ -24,8 +24,8 @@ const BDShimPackage = "./cmd/bdshim"
 // gwName is the name bdgw takes in b.Out: the one deploy/bd/Dockerfile.bd COPYs.
 const gwName = "bdgw"
 
-// shimName is the name bdshim takes in b.Out. No image COPYs it yet: the
-// Dockerfile copies only the files it names.
+// shimName is the name bdshim takes in b.Out: the one deploy/bd/Dockerfile.bd
+// COPYs to /usr/local/bin/bd, in front of bd.real.
 const shimName = "bdshim"
 
 // verbsName is the name the gateway's policy file takes in b.Out: the one
