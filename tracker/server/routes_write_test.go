@@ -27,6 +27,7 @@ type writeStub struct {
 	transfer func(ctx context.Context, id, status, assignee string) error
 	close    func(ctx context.Context, ids []string, reason string, force bool) error
 	del      func(ctx context.Context, ids []string) error
+	config   func(ctx context.Context, key, value string) error
 }
 
 func (s writeStub) CreateIssue(ctx context.Context, p api.CreateParams) (api.Issue, error) {
@@ -50,6 +51,10 @@ func (s writeStub) CloseIssues(ctx context.Context, ids []string, reason string,
 }
 
 func (s writeStub) DeleteIssues(ctx context.Context, ids []string) error { return s.del(ctx, ids) }
+
+func (s writeStub) ConfigSet(ctx context.Context, key, value string) error {
+	return s.config(ctx, key, value)
+}
 
 func writeServer(t *testing.T, st store.Store) *httptest.Server {
 	t.Helper()
@@ -113,6 +118,7 @@ func okStub() writeStub {
 		transfer: func(context.Context, string, string, string) error { return nil },
 		close:    func(context.Context, []string, string, bool) error { return nil },
 		del:      func(context.Context, []string) error { return nil },
+		config:   func(context.Context, string, string) error { return nil },
 	}
 }
 
@@ -414,13 +420,15 @@ func TestPatchForceCloseNeedsProxyOrAdmin(t *testing.T) {
 // A proxy token force closes and reassigns a held issue, and the store sees its
 // scope on both; a seat is refused the close before the store (the seat's
 // reassign is the store's refusal, in the contract cases). A proxy token still
-// gets a 403 on an admin route and the store never sees it (gt-qr8pe).
+// gets a 403 on the admin routes, delete and the config write, and the store
+// never sees either (gt-qr8pe).
 func TestProxyTokenForceClosesAndReassignsButNotAdminRoutes(t *testing.T) {
 	t.Parallel()
 	var closeScope, reassignScope api.Scope
 	var closeForce bool
-	var deletes int
+	var deletes, configs int
 	st := okStub()
+	st.config = func(context.Context, string, string) error { configs++; return nil }
 	st.close = func(ctx context.Context, _ []string, _ string, f bool) error {
 		closeScope, closeForce = api.ScopeFrom(ctx), f
 		return nil
@@ -448,6 +456,12 @@ func TestProxyTokenForceClosesAndReassignsButNotAdminRoutes(t *testing.T) {
 	}
 	if deletes != 0 {
 		t.Errorf("the store saw a refused proxy delete %d times, want none", deletes)
+	}
+	if code, body := writeCallAs(t, "proxy-token", "PUT", ts.URL+"/v1/config/k", `{"value":"v"}`); code != 403 || decodeErr(t, body).Kind != api.KindForbidden {
+		t.Errorf("proxy config set = %d %q, want 403 forbidden", code, body)
+	}
+	if configs != 0 {
+		t.Errorf("the store saw a refused proxy config set %d times, want none", configs)
 	}
 }
 

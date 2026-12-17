@@ -91,6 +91,20 @@ func (p *Postgres) UpdateIssue(ctx context.Context, id string, patch api.UpdateP
 	return p.inTx(ctx, func(tx pgx.Tx) error { return updateInTx(ctx, tx, id, patch, g) })
 }
 
+// mayReassign reports whether a write may set the assignee to next (nil when
+// the patch does not reassign) over holder, the issue's current assignee, as
+// actor. Only the holder reassigns an issue, or a scope that may act for others
+// (a proxy or admin: the daemon recovers a dead holder's bead; landing and sling
+// reassign too). An unheld issue and an unchanged assignee are always allowed. A
+// guard does not make the caller the holder, since the caller writes it, so it
+// does not bypass this check.
+func mayReassign(next *string, holder, actor string, scope api.Scope) bool {
+	if next == nil || *next == holder || holder == "" || holder == actor {
+		return true
+	}
+	return scope.MayActForOthers()
+}
+
 func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch, g api.Guard) error {
 	cur, err := lockIssue(ctx, tx, id)
 	if err != nil {
@@ -102,12 +116,7 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
 	}
-	// Only the holder reassigns an issue, or a proxy or admin-scope token (the
-	// daemon recovers a dead holder's bead; landing and sling reassign too). A
-	// guard does not make the caller the holder, since the caller writes it, so
-	// it does not bypass this check.
-	if patch.Assignee != nil && *patch.Assignee != cur.assignee && cur.assignee != "" && cur.assignee != patch.Actor &&
-		!api.ScopeFrom(ctx).MayActForOthers() {
+	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {
 		return api.GuardFailed(fmt.Sprintf("%s is held by %q; only the holder can reassign it", id, cur.assignee))
 	}
 
