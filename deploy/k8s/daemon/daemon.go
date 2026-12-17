@@ -931,6 +931,9 @@ type Values struct {
 	// byte. The Secret is named, never created, and it is read only with
 	// BdGatewayImage, which renders the gateway pod.
 	BdGatewayDoltCredentialSecret string
+	// BdGatewayTrackerTokenSecret names the Secret of the token the gateway's shim presents
+	// to trackerd. Set, the gateway carries the three TRACKER_ settings; empty renders as before.
+	BdGatewayTrackerTokenSecret string
 	// BdGatewayMaxConcurrent is the gateway's concurrency cap across all its pods. Each
 	// pod renders it as --max-concurrent, the total divided by the replica count and
 	// rounded up, so the total is what Dolt serves whatever the replica count. Zero
@@ -2552,6 +2555,9 @@ func (v Values) validate() error {
 		return err
 	}
 	if err := v.validateBdGatewayWorkload(); err != nil {
+		return err
+	}
+	if err := v.validateBdGatewayTrackerToken(); err != nil {
 		return err
 	}
 	if err := v.validateBdGatewayReplicas(); err != nil {

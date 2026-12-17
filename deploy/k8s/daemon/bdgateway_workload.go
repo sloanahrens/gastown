@@ -67,6 +67,15 @@ const (
 	// gateway mounts.
 	BdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayDoltCredentialVolume       = "bd-gateway-dolt-credential"        //nolint:gosec // a volume name, not a credential
+	// bdGatewayTrackerDir holds the gateway's 0600 tracker token copy, read-only.
+	bdGatewayTrackerDir               = "/run/bdgw/tracker" //nolint:gosec // a directory path, not a credential
+	bdGatewayTrackerTokenPath         = bdGatewayTrackerDir + "/" + BdGatewayTokenKey
+	bdGatewayTrackerSecretDir         = "/tracker-secrets"
+	bdGatewayTrackerCopyDir           = "/tracker"
+	bdGatewayTrackerTokenSecretVolume = "bd-gateway-tracker-token-secret" //nolint:gosec // a volume name, not a credential
+	bdGatewayTrackerTokenVolume       = "bd-gateway-tracker-token"        //nolint:gosec // a volume name, not a credential
+	TrackerAllowHTTPHostEnv           = "TRACKER_ALLOW_HTTP_HOST"
+	TrackerTokenFileEnv               = "TRACKER_TOKEN_FILE" //nolint:gosec // an environment name, not a credential
 	// bdGatewayTokenSecretMode is owner and group read, so fsGroup lets the init
 	// container read the Secret.
 	bdGatewayTokenSecretMode = int32(0o440)
@@ -93,6 +102,24 @@ func (v Values) validateBdGatewayDoltCredential() error {
 	}
 	if v.Rehearsal {
 		return errors.New("Values.BdGatewayDoltCredentialSecret is set with Values.Rehearsal: the Dolt credential is a live-pod credential, and a rehearsal mounts none")
+	}
+	return nil
+}
+
+// validateBdGatewayTrackerToken refuses a tracker token Secret the gateway pod cannot
+// carry: a bad name, no tracker, or no gateway image. It runs with or without the image.
+func (v Values) validateBdGatewayTrackerToken() error {
+	if v.BdGatewayTrackerTokenSecret == "" {
+		return nil
+	}
+	if !validDNS1123Subdomain(v.BdGatewayTrackerTokenSecret) {
+		return fmt.Errorf("Values.BdGatewayTrackerTokenSecret %q: want a Secret name, a DNS-1123 subdomain", v.BdGatewayTrackerTokenSecret)
+	}
+	if !v.Tracker {
+		return errors.New("Values.BdGatewayTrackerTokenSecret is set but Values.Tracker is not: the gateway's shim reaches trackerd, which renders only with Tracker, so set Tracker or drop the name")
+	}
+	if v.BdGatewayImage == "" {
+		return errors.New("Values.BdGatewayTrackerTokenSecret is set but Values.BdGatewayImage is empty: the token is carried by the gateway's pod, which renders only with the gateway image, so set the image or drop the name")
 	}
 	return nil
 }
@@ -227,6 +254,13 @@ func bdGatewayTokenCopy(v Values) Container {
 			VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialCopyDir},
 		)
 	}
+	if v.BdGatewayTrackerTokenSecret != "" {
+		command += fmt.Sprintf(" && cp %s/* %s/ && chmod 0600 %s/*", bdGatewayTrackerSecretDir, bdGatewayTrackerCopyDir, bdGatewayTrackerCopyDir)
+		mounts = append(mounts,
+			VolumeMount{Name: bdGatewayTrackerTokenSecretVolume, MountPath: bdGatewayTrackerSecretDir, ReadOnly: true},
+			VolumeMount{Name: bdGatewayTrackerTokenVolume, MountPath: bdGatewayTrackerCopyDir},
+		)
+	}
 	return Container{
 		Name:    bdGatewayTokenInit,
 		Image:   v.ProxyImage,
@@ -297,10 +331,16 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	if v.BdGatewayDoltCredentialSecret != "" {
 		mounts = append(mounts, VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialDir, ReadOnly: true})
 	}
+	var env []EnvVar
+	if v.BdGatewayTrackerTokenSecret != "" {
+		env = []EnvVar{{Name: TrackerURLEnv, Value: trackerURL()}, {Name: TrackerAllowHTTPHostEnv, Value: TrackerName}, {Name: TrackerTokenFileEnv, Value: bdGatewayTrackerTokenPath}}
+		mounts = append(mounts, VolumeMount{Name: bdGatewayTrackerTokenVolume, MountPath: bdGatewayTrackerDir, ReadOnly: true})
+	}
 	return Container{
 		Name:    BdGatewayName,
 		Image:   v.BdGatewayImage,
 		Command: command,
+		Env:     env,
 		// The push listener is the one port the container declares, so the pod's
 		// spec names the port bdGatewayPushService forwards to.
 		Ports:     []ContainerPort{{Name: bdGatewayPushPortName, ContainerPort: BdGatewayPushPort, Protocol: "TCP"}},
@@ -332,7 +372,7 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 // and the workspace claim. The token Secret is mounted whole, since the init
 // container copies a directory of tokens. A named Dolt credential Secret adds its
 // own volume, at the same mode and carrying only the credential key, and the
-// emptyDir its 0600 copy lands in.
+// emptyDir its 0600 copy lands in. The tracker token Secret adds the same pair.
 func bdGatewayVolumes(v Values) []Volume {
 	mode := bdGatewayTokenSecretMode
 	volumes := []Volume{
@@ -350,6 +390,10 @@ func bdGatewayVolumes(v Values) []Volume {
 			}},
 			Volume{Name: bdGatewayDoltCredentialVolume, EmptyDir: &EmptyDirVolumeSource{}},
 		)
+	}
+	if v.BdGatewayTrackerTokenSecret != "" {
+		token := SecretVolumeSource{SecretName: v.BdGatewayTrackerTokenSecret, DefaultMode: &mode, Items: []KeyToPath{{Key: BdGatewayTokenKey, Path: BdGatewayTokenKey}}}
+		volumes = append(volumes, Volume{Name: bdGatewayTrackerTokenSecretVolume, Secret: &token}, Volume{Name: bdGatewayTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{}})
 	}
 	return volumes
 }

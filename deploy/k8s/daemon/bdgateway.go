@@ -227,13 +227,13 @@ func BdGatewayPushEnv(url string) []EnvVar {
 }
 
 // bdGatewaySecretNames are the operator-created bd-gateway Secrets the render's
-// Deployments mount: the gateway's token and Dolt credential by their values, and the
+// Deployments mount: the gateway's token, Dolt and tracker tokens by their values, and the
 // dashboard's and the daemon's tokens by fixed name, each only when the Deployment
 // that mounts it is rendered. An empty value adds no name.
 func bdGatewaySecretNames(v Values) []string {
 	var names []string
 	if v.BdGatewayImage != "" {
-		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret)
+		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret, v.BdGatewayTrackerTokenSecret)
 	}
 	if v.Dashboard && v.BdGatewayURL != "" {
 		names = append(names, BdGatewayDashboardSecretName)
