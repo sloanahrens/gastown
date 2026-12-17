@@ -1,10 +1,10 @@
-# The bd gateway image gt-bd: the real bd with the gateway bdgw in front of it
-# (docs/design/bd-container.md, Architecture).
+# The bd gateway image gt-bd: the bd shim as bd, with the real bd beside it and
+# the gateway bdgw in front of both (docs/design/bd-container.md, Architecture).
 #
 # It builds in one stage on the daemon image's base. The build context holds
-# bd.real (the real bd), bdgw (the gateway daemonimage.BuildGateway
-# cross-compiles for linux/arm64) and verbs.json (the gateway's policy), so this
-# file copies what it runs and builds nothing.
+# bdshim (the tracker shim), bd.real (the real bd), bdgw (the gateway
+# daemonimage.BuildGateway cross-compiles for linux/arm64) and verbs.json (the
+# gateway's policy), so this file copies what it runs and builds nothing.
 FROM ubuntu:24.04
 
 # ca-certificates is what bd's HTTPS calls verify against; git is what bd runs
@@ -16,11 +16,14 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git tini \
     && rm -rf /var/lib/apt/lists/*
 
-# The real bd, copied from the build context. The gateway runs /usr/local/bin/bd,
-# so the real bd takes that name: the tracker program is deferred and no shim
-# sits in front of it, so bd is a link to bd.real (gt-gi5lhe).
+# The real bd, copied from the build context beside the shim. The shim is bd on
+# PATH: it passes a command to bd.real unless the command's rig is a tracker
+# route (gt-dn9wwp, reversing gt-gi5lhe).
 COPY --chmod=0755 bd.real /usr/local/bin/bd.real
-RUN ln -sf /usr/local/bin/bd.real /usr/local/bin/bd
+# The shim, copied from the build context as bd. The gateway runs
+# /usr/local/bin/bd, so this is the binary it reaches. It finds bd.real beside
+# itself.
+COPY --chmod=0755 bdshim /usr/local/bin/bd
 
 # The gateway is the container's entrypoint. This file sets no flags for it.
 COPY --chmod=0755 bdgw /usr/local/bin/bdgw
