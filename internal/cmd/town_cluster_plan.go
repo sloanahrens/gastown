@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -765,6 +766,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	var keptImages []string
 	var keptFiles []planFile
 	var nonDeployments []planRecordFile
+	var plannedReads []planLiveDeployment
 	// A rendered Secret or Pod is left out of plan.json, the id, the counts and the
 	// dry runs. The Secret is still compared above; a Pod is the render's own, for
 	// by-hand use. So is a static ServiceAccount outside the render's namespace:
@@ -807,6 +809,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			}
 		}
 		files = append(files, planFile{Name: name, Data: data})
+		plannedReads = append(plannedReads, read)
 		sum := sha256.Sum256(data)
 		differences = append(differences, read.Lines...)
 		counts[phase]++
@@ -850,6 +853,24 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if !created {
 			return planImageRollRefusal()
 		}
+	}
+	// A widening of deployer-policy holds only that ClusterRole when a planned object
+	// waits for a name it adds; plannedReads is index-aligned with files (gt-vb8puk).
+	var waiting []string
+	policyAt, heldAt, err := planHoldForPolicy(ctx, readKube, plannedReads)
+	if err != nil {
+		return err
+	}
+	if policyAt >= 0 {
+		for _, i := range heldAt {
+			read := plannedReads[i]
+			waiting = append(waiting, read.Kind+" "+path.Join(read.Namespace, read.Name)+" waits for the next plan")
+		}
+		waiting = append(waiting, "apply this plan, then plan again")
+		counts = map[string]int{record.Files[policyAt].Phase: 1}
+		files = []planFile{files[policyAt]}
+		record.Files = []planRecordFile{record.Files[policyAt]}
+		keptImages, keptFiles = nil, nil
 	}
 	// The kept bytes replace the rendered files only once the plan is not a roll.
 	for _, kept := range keptFiles {
@@ -924,6 +945,9 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if rf.Change != string(planChangeNone) {
 			fmt.Fprintf(out, "%s: %s\n", rf.Name, rf.Change)
 		}
+	}
+	for _, line := range waiting {
+		fmt.Fprintln(out, line)
 	}
 	fmt.Fprintln(out, short)
 	return nil
