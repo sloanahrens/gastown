@@ -337,6 +337,13 @@ const (
 	// starts (the daemon and the wrapped gt and bd) reaches the tracker without
 	// a per-process file (gt-qtxmg7).
 	TrackerURLEnv = "TRACKER_URL"
+	// daemonTrackerDir holds the daemon's 0600 token copy, read-only; daemonTrackerPath
+	// is the file TRACKER_TOKEN_FILE names.
+	daemonTrackerDir               = "/run/daemon/tracker" //nolint:gosec // a directory path, not a credential
+	daemonTrackerPath              = daemonTrackerDir + "/" + BdGatewayTokenKey
+	daemonTrackerTokenSecretVolume = "daemon-tracker-token-secret" //nolint:gosec // a volume name, not a credential
+	daemonTrackerTokenVolume       = "daemon-tracker-token"        //nolint:gosec // a volume name, not a credential
+	daemonTrackerTokenInit         = "daemon-tracker-token-copy"
 )
 
 // trackerd's own share, small and separate from the daemon's Values.CPU and
@@ -934,6 +941,9 @@ type Values struct {
 	// BdGatewayTrackerTokenSecret names the Secret of the token the gateway's shim presents
 	// to trackerd. Set, the gateway carries the three TRACKER_ settings; empty renders as before.
 	BdGatewayTrackerTokenSecret string
+	// DaemonTrackerTokenSecret names the Secret whose token key every container that
+	// carries TRACKER_URL presents to trackerd. It needs Tracker and refuses NoTrackerURL.
+	DaemonTrackerTokenSecret string
 	// BdGatewayMaxConcurrent is the gateway's concurrency cap across all its pods. Each
 	// pod renders it as --max-concurrent, the total divided by the replica count and
 	// rounded up, so the total is what Dolt serves whatever the replica count. Zero
@@ -1426,7 +1436,7 @@ func deployment(v Values, namespace string) (Deployment, error) {
 		ServiceAccountName:            ServiceAccountName,
 		TerminationGracePeriodSeconds: &grace,
 		ShareProcessNamespace:         &shareProcessNamespace,
-		InitContainers:                proxyContainers(v),
+		InitContainers:                append(daemonTrackerInits(v), proxyContainers(v)...),
 		Containers:                    []Container{daemonContainer(v)},
 		Volumes:                       vols,
 	}
@@ -1483,6 +1493,51 @@ func proxyContainers(v Values) []Container {
 		proxyContainer(RegistryProxyContainer, v.ProxyImage, v.HostGatewayIP, RegistryProxyPort, v.RegistryProxyCPU),
 		proxyContainer(GatewayProxyContainer, v.ProxyImage, v.HostGatewayIP, GatewayProxyPort, v.GatewayProxyCPU),
 	}
+}
+
+// daemonTrackerInits is the init container that copies the token to the emptyDir at
+// mode 0600, as the gateway's copy does; none when no Secret is named.
+func daemonTrackerInits(v Values) []Container {
+	if v.DaemonTrackerTokenSecret == "" {
+		return nil
+	}
+	allowEscalation := false
+	return []Container{{
+		Name:            daemonTrackerTokenInit,
+		Image:           v.ProxyImage,
+		Command:         []string{"sh", "-c", "cp /tracker-secrets/* /tracker/ && chmod 0600 /tracker/*"},
+		SecurityContext: &ContainerSecurityContext{AllowPrivilegeEscalation: &allowEscalation},
+		VolumeMounts: []VolumeMount{
+			{Name: daemonTrackerTokenSecretVolume, MountPath: "/tracker-secrets", ReadOnly: true},
+			{Name: daemonTrackerTokenVolume, MountPath: "/tracker"},
+		},
+	}}
+}
+
+// daemonTrackerTokenVolumes are the token Secret volume, at the gateway's Secret mode
+// and carrying only the token key, and the emptyDir the copy lands in.
+func daemonTrackerTokenVolumes(v Values) []Volume {
+	mode := bdGatewayTokenSecretMode
+	secret := SecretVolumeSource{SecretName: v.DaemonTrackerTokenSecret, DefaultMode: &mode, Items: []KeyToPath{{Key: BdGatewayTokenKey, Path: BdGatewayTokenKey}}}
+	return []Volume{{Name: daemonTrackerTokenSecretVolume, Secret: &secret}, {Name: daemonTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{}}}
+}
+
+// validateDaemonTrackerToken refuses a token Secret with a bad name, no tracker (a
+// rehearsal has none), or a tracker URL held back.
+func (v Values) validateDaemonTrackerToken() error {
+	if v.DaemonTrackerTokenSecret == "" {
+		return nil
+	}
+	if !validDNS1123Subdomain(v.DaemonTrackerTokenSecret) {
+		return fmt.Errorf("Values.DaemonTrackerTokenSecret %q: want a Secret name, a DNS-1123 subdomain", v.DaemonTrackerTokenSecret)
+	}
+	if !v.Tracker {
+		return errors.New("Values.DaemonTrackerTokenSecret is set but Values.Tracker is not: the token rides on TRACKER_URL, which renders only with Tracker, and a rehearsal carries no tracker; set Tracker or drop the name")
+	}
+	if v.NoTrackerURL {
+		return errors.New("Values.DaemonTrackerTokenSecret is set with Values.NoTrackerURL: the token rides on TRACKER_URL, which NoTrackerURL holds back; clear NoTrackerURL or drop the name")
+	}
+	return nil
 }
 
 // proxyContainer is one relay: its socat addresses, the CPU share its Values
@@ -1675,6 +1730,10 @@ func sharedEnvironment(v Values) []EnvVar {
 	// NoTrackerURL holds the name back while the tracker renders.
 	if v.Tracker && !v.NoTrackerURL {
 		env = append(env, EnvVar{Name: TrackerURLEnv, Value: trackerURL()})
+		// The token file rides on the URL, in every container that carries it.
+		if v.DaemonTrackerTokenSecret != "" {
+			env = append(env, EnvVar{Name: TrackerAllowHTTPHostEnv, Value: TrackerName}, EnvVar{Name: TrackerTokenFileEnv, Value: daemonTrackerPath})
+		}
 	}
 	return env
 }
@@ -1776,6 +1835,7 @@ func dashboardDeployment(v Values, namespace string) (Deployment, error) {
 				Spec: PodSpec{
 					AutomountServiceAccountToken: &automount,
 					HostAliases:                  hostAliases(v),
+					InitContainers:               daemonTrackerInits(v),
 					Containers:                   []Container{dashboardContainer(v)},
 					Volumes:                      vols,
 				},
@@ -1792,7 +1852,7 @@ func dashboardDeployment(v Values, namespace string) (Deployment, error) {
 // only the daemon's retrain reads (daemonEnvironment). Set, Values.BdGatewayURL
 // adds the dashboard's own gateway pair after that list, and Values.BdGatewayPushURL
 // adds BD_GATEWAY_PUSH_URL; the daemon's pair is never carried here, since the
-// dashboard mounts no daemon token (gt-2bi7es).
+// dashboard mounts no daemon token (gt-2bi7es), but the tracker token copy is mounted when set.
 //
 // Its probes are curl on the index. The index is static HTML that reads no Dolt
 // (internal/dashboard/server.go), so a Dolt outage on the Mac does not restart the
@@ -1871,6 +1931,9 @@ func dashboardMounts(v Values) []VolumeMount {
 	if v.BdGatewayURL != "" {
 		m = append(m, BdGatewayMount())
 	}
+	if v.DaemonTrackerTokenSecret != "" {
+		m = append(m, VolumeMount{Name: daemonTrackerTokenVolume, MountPath: daemonTrackerDir, ReadOnly: true})
+	}
 	return m
 }
 
@@ -1901,6 +1964,9 @@ func dashboardVolumes(v Values) ([]Volume, error) {
 	}
 	if v.BdGatewayURL != "" {
 		vols = append(vols, BdGatewayVolume(BdGatewayDashboardSecretName))
+	}
+	if v.DaemonTrackerTokenSecret != "" {
+		vols = append(vols, daemonTrackerTokenVolumes(v)...)
 	}
 	return vols, nil
 }
@@ -2231,6 +2297,9 @@ func volumes(v Values) ([]Volume, error) {
 	if v.DaemonBdGatewayURL != "" {
 		vols = append(vols, BdGatewayVolume(BdGatewayDaemonSecretName))
 	}
+	if v.DaemonTrackerTokenSecret != "" {
+		vols = append(vols, daemonTrackerTokenVolumes(v)...)
+	}
 	return vols, nil
 }
 
@@ -2405,6 +2474,9 @@ func mounts(v Values) []VolumeMount {
 	if v.DaemonBdGatewayURL != "" {
 		m = append(m, BdGatewayMount())
 	}
+	if v.DaemonTrackerTokenSecret != "" {
+		m = append(m, VolumeMount{Name: daemonTrackerTokenVolume, MountPath: daemonTrackerDir, ReadOnly: true})
+	}
 	return m
 }
 
@@ -2558,6 +2630,9 @@ func (v Values) validate() error {
 		return err
 	}
 	if err := v.validateBdGatewayTrackerToken(); err != nil {
+		return err
+	}
+	if err := v.validateDaemonTrackerToken(); err != nil {
 		return err
 	}
 	if err := v.validateBdGatewayReplicas(); err != nil {
