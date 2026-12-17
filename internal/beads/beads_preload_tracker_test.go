@@ -108,6 +108,30 @@ func TestPreloadBeadsOnDoltRouteStillReads(t *testing.T) {
 	}
 }
 
+// TestPreloadBeadsFailsOnUnknownRouteBackend: a route naming a backend the route
+// table does not know is an error from PreloadBeads, naming the backend, and no
+// store is read: reading it as "not the tracker" would send the preload into a
+// store the table may have named as something else.
+func TestPreloadBeadsFailsOnUnknownRouteBackend(t *testing.T) {
+	t.Parallel()
+	rigPath := trackerRouteTown(t, "sqlite")
+	r := newRecorder(func(args []string) reply {
+		return reply{stderr: "the preload read a store on an unknown route backend: " + strings.Join(args, " "), err: exitError{code: 1}}
+	})
+	b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec})
+
+	err := b.PreloadBeads(preloadTestLabels, preloadTestStatuses)
+	if err == nil {
+		t.Fatal(`PreloadBeads() on a route naming backend "sqlite" error = nil, want an error naming it`)
+	}
+	if !strings.Contains(err.Error(), `"sqlite"`) {
+		t.Fatalf(`PreloadBeads() error = %v, want it to name the backend "sqlite"`, err)
+	}
+	if calls := r.argvs(); len(calls) != 0 {
+		t.Fatalf("PreloadBeads() read the store on an unknown route backend:\n%s", strings.Join(calls, "\n"))
+	}
+}
+
 // TestPreloadBeadsFailsClosedOnUnreadableRouteTable: whether a rig is on the
 // tracker is read from the town's route table, and a table that cannot be read
 // is an error rather than "not the tracker" — a false answer there would send

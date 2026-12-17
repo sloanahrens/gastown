@@ -3,7 +3,6 @@ package beads
 import (
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
@@ -115,8 +114,7 @@ func (b *Beads) onTrackerRoute() (bool, error) {
 	for _, route := range routes {
 		dir := filepath.Clean(resolveSymlinksBestEffort(filepath.Join(townRoot, route.Path, ".beads")))
 		if dir == store {
-			rig, _, _ := strings.Cut(route.Path, "/")
-			return RigOnTracker(townRoot, rig)
+			return RigOnTracker(townRoot, routeRigName(route))
 		}
 	}
 	return false, nil

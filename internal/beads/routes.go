@@ -287,11 +287,16 @@ func RigOnTracker(townRoot, rigName string) (bool, error) {
 	return onTracker, nil
 }
 
-// routeNamesRig reports whether r is one of rigName's routes: a route names its
-// rig as the first segment of its path ("gastown/mayor/rig").
+// routeNamesRig reports whether r is one of rigName's routes.
 func routeNamesRig(r Route, rigName string) bool {
+	return rigName != "" && routeRigName(r) == rigName
+}
+
+// routeRigName is the rig r belongs to: a route names its rig as the first
+// segment of its path ("gastown/mayor/rig" is rig "gastown").
+func routeRigName(r Route) string {
 	first, _, _ := strings.Cut(r.Path, "/")
-	return rigName != "" && first == rigName
+	return first
 }
 
 // rigPrefixOrDefault returns the rig's prefix from rigs.json, or "gt" when

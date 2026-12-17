@@ -32,8 +32,8 @@ func TestRigOnTracker(t *testing.T) {
 		want bool
 	}{
 		{"a tracker rig", "gastown", true},
-		{"a rig whose route names no backend", "beads", false},
-		{"a rig whose route names dolt", "dolt", false},
+		{"a Dolt rig", "beads", false},
+		{"a route that names the dolt backend", "dolt", false},
 		{"a rig the table does not name", "other", false},
 	}
 	for _, tt := range tests {
