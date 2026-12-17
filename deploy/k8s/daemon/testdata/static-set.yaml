@@ -1147,3 +1147,32 @@ subjects:
   - kind: User
     name: gt-bird-read
     apiGroup: rbac.authorization.k8s.io
+---
+# (gt-xxuww4): RBAC cannot name one Deployment's pods, so this bounds the one-day hook-install
+# certificate (user gt-deployer-hook) to forgejo-<replicaset hash>-<5 chars>; forgejo-runner pods are refused.
+# Not verified: this cluster's apiserver evaluates a ValidatingAdmissionPolicy on CONNECT pods/exec.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gt-deployer-hook-exec
+spec:
+  failurePolicy: Fail
+  matchConditions:
+    - {name: deployer-hook-user, expression: request.userInfo.username == 'gt-deployer-hook'}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods/exec", "pods/attach"]
+        operations: ["CONNECT"]
+  validations:
+    - expression: request.namespace == 'forgejo' && request.name.matches('^forgejo-[a-z0-9]+-[a-z0-9]{5}$')
+      message: gt-deployer-hook may exec or attach only into a pod of the forgejo Deployment in namespace forgejo, named forgejo-<hash>-<5 chars>
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gt-deployer-hook-exec
+spec:
+  policyName: gt-deployer-hook-exec
+  validationActions: [Deny]

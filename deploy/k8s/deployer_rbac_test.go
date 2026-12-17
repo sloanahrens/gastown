@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -1562,5 +1563,54 @@ func TestDeployerPolicyBindsEveryRole(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// deployerHookPattern is the pod-name pattern the policy's validation passes to matches (gt-xxuww4).
+const deployerHookPattern = "^forgejo-[a-z0-9]+-[a-z0-9]{5}$"
+
+// TestDeployerHookExecPolicyAndBinding holds the policy and binding in deployer-rbac.yaml
+// to the exact operations, resources, match condition, validation and actions (gt-xxuww4).
+func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
+	t.Parallel()
+	var policy, binding map[string]any
+	for _, d := range decodeDocs(t, deployerRBACManifest) {
+		switch d["kind"] {
+		case "ValidatingAdmissionPolicy":
+			policy = d
+		case "ValidatingAdmissionPolicyBinding":
+			binding = d
+		}
+	}
+	rules, _ := at(t, policy, "spec", "matchConstraints", "resourceRules").([]any)
+	conds, _ := at(t, policy, "spec", "matchConditions").([]any)
+	vals, _ := at(t, policy, "spec", "validations").([]any)
+	if len(rules) != 1 || len(conds) != 1 || len(vals) != 1 {
+		t.Fatalf("the policy holds %d rules, %d conditions and %d validations, want one each", len(rules), len(conds), len(vals))
+	}
+	rule, cond, val := rules[0].(map[string]any), conds[0].(map[string]any), vals[0].(map[string]any)
+	if !sameStrings(rule["resources"], "pods/exec", "pods/attach") || !sameStrings(rule["operations"], "CONNECT") {
+		t.Errorf("resource rule = %v, want pods/exec and pods/attach on CONNECT", rule)
+	}
+	if cond["expression"] != "request.userInfo.username == 'gt-deployer-hook'" || val["expression"] != "request.namespace == 'forgejo' && request.name.matches('"+deployerHookPattern+"')" {
+		t.Errorf("matchCondition = %v, validation = %v", cond["expression"], val["expression"])
+	}
+	if at(t, binding, "spec", "policyName") != "gt-deployer-hook-exec" || !sameStrings(at(t, binding, "spec", "validationActions"), "Deny") {
+		t.Errorf("binding = %v, want policy gt-deployer-hook-exec and validationActions [Deny]", binding["spec"])
+	}
+}
+
+// TestDeployerHookExecPatternNames holds deployerHookPattern, compiled by Go's regexp (RE2, as CEL uses), to the pod names it admits and refuses (gt-xxuww4).
+func TestDeployerHookExecPatternNames(t *testing.T) {
+	t.Parallel()
+	for pod, admit := range map[string]bool{
+		"forgejo-7c9f8b6d5-abcde":        true,
+		"forgejo-runner-7c9f8b6d5-abcde": false,
+		"forgejo-db-0":                   false,
+		"daemon-7c9f8b6d5-abcde":         false,
+	} {
+		if got := regexp.MustCompile(deployerHookPattern).MatchString(pod); got != admit {
+			t.Errorf("%s matches %s = %v, want %v", pod, deployerHookPattern, got, admit)
+		}
 	}
 }
