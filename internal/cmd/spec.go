@@ -5700,17 +5700,20 @@ func newTickHeads(read func() map[string]beadsql.RigHash) func() map[string]bead
 }
 
 // specTickHeadsHold is the tick's one read of the rigs' hashes, held for every
-// board read in the tick: the first call reads through the town's first rig
-// database (every rig database answers the one statement), later calls answer the
-// same map. A town with no rigs holds nil. A store with no SQLCSV yields nil with
-// no log line, on purpose: gt-mery73 says "nil without a line when the store has
-// no SQLCSV".
+// board read in the tick: the first call reads through the first rig that is not
+// on the tracker (every rig database answers the one statement), later calls
+// answer the same map. A tracker rig answers no SQLCSV, so it cannot carry the
+// read. A town with no rigs, or none off the tracker, holds nil with no read. A
+// store with no SQLCSV yields nil with no log line, on purpose: gt-mery73 says
+// "nil without a line when the store has no SQLCSV".
 func specTickHeadsHold(townRoot string, rigs []string, stores slingStores, logf func(string, ...any)) func() map[string]beadsql.RigHash {
 	return newTickHeads(func() map[string]beadsql.RigHash {
-		if len(rigs) == 0 {
-			return nil
+		for _, rig := range rigs {
+			if onTracker, err := beads.RigOnTracker(townRoot, rig); err == nil && !onTracker {
+				return specTickHeads(townRoot, rigs, stores.pinnedAt(filepath.Join(townRoot, rig)), logf)
+			}
 		}
-		return specTickHeads(townRoot, rigs, stores.pinnedAt(filepath.Join(townRoot, rigs[0])), logf)
+		return nil
 	})
 }
 

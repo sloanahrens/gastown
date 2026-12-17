@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
 )
@@ -13,11 +14,16 @@ import (
 // rigDatabases maps each named rig to the Dolt database its own bd
 // .beads/metadata.json records. A rig whose metadata names no readable
 // database — absent, unparseable or empty — is left out, so a caller asks for
-// no head it cannot address. The name is read from the file, never derived
-// from the rig name (gastown is gt, beads is be).
+// no head it cannot address. A rig on the tracker, or whose backend cannot be
+// decided, is left out too: the tracker's database never moves, and an
+// undecided rig is read rather than skipped. The name is read from the file,
+// never derived from the rig name (gastown is gt, beads is be).
 func rigDatabases(townRoot string, rigs []string) map[string]string {
 	databases := make(map[string]string, len(rigs))
 	for _, rig := range rigs {
+		if onTracker, err := beads.RigOnTracker(townRoot, rig); err != nil || onTracker {
+			continue
+		}
 		if db, _ := config.RigMetadataDatabase(townRoot, rig); db != "" {
 			databases[rig] = db
 		}
@@ -70,9 +76,10 @@ func parseRigHeads(records [][]string) ([]rigHashRow, error) {
 // name with the hashes of the database rigDatabases names for it, so a caller
 // holding a rig asks nothing about databases. The databases are sorted and each
 // is named once, so two runs send the same statement and two rigs stored in one
-// database do not name it twice. A rig whose metadata names no database is not
-// asked for and is keyed nowhere, and a set with none refuses rather than
-// answering empty (gt-j3vdg4, gt-ihvt1v, gt-5v8y37).
+// database do not name it twice. A rig rigDatabases leaves out (on the tracker,
+// backend undecided, or metadata naming no database) is not asked for and is
+// keyed nowhere, and a set with none refuses rather than answering empty
+// (gt-j3vdg4, gt-ihvt1v, gt-5v8y37).
 //
 // A database the server does not know — a stale metadata file names one the
 // server has dropped — costs only its own rig its hashes: it is dropped by
