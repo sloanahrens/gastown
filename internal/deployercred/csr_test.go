@@ -28,6 +28,7 @@ const (
 	day        = 24 * time.Hour
 	applyMax   = 30 * day
 	policyMax  = day
+	hookMax    = day
 	csrSigner  = "kubernetes.io/kube-apiserver-client"
 	csrVersion = "certificates.k8s.io/v1"
 )
@@ -142,6 +143,7 @@ func TestNewRequestSubject(t *testing.T) {
 		{name: "the policy identity", id: deployercred.IdentityPolicy, lifetime: policyMax, wantCN: "gt-deployer-policy", wantOrg: "gt-deployers"},
 		{name: "the ops identity", id: deployercred.IdentityOps, lifetime: applyMax, wantCN: "gt-deployer-ops", wantOrg: "gt-deployers"},
 		{name: "the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: applyMax, wantCN: "gt-bird-read", wantOrg: "gt-birds"},
+		{name: "the hook identity", id: deployercred.IdentityHook, lifetime: hookMax, wantCN: "gt-deployer-hook", wantOrg: "gt-hooks"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -182,8 +184,11 @@ func TestMaxLifetime(t *testing.T) {
 			t.Fatalf("MaxLifetime(%s) = %s, %v; want 30 days", id, max, err)
 		}
 	}
-	if _, err := deployercred.MaxLifetime("gt-deployer-admin"); err == nil || !strings.Contains(err.Error(), `not "gt-deployer-apply", "gt-deployer-policy", "gt-deployer-ops" or "gt-bird-read"`) {
-		t.Fatalf("MaxLifetime(gt-deployer-admin) = %v, want a refusal naming all four identities", err)
+	if max, err := deployercred.MaxLifetime(deployercred.IdentityHook); err != nil || max != hookMax {
+		t.Fatalf("MaxLifetime(gt-deployer-hook) = %s, %v; want one day", max, err)
+	}
+	if _, err := deployercred.MaxLifetime("gt-deployer-admin"); err == nil || !strings.Contains(err.Error(), `not "gt-deployer-apply", "gt-deployer-policy", "gt-deployer-ops", "gt-bird-read" or "gt-deployer-hook"`) {
+		t.Fatalf("MaxLifetime(gt-deployer-admin) = %v, want a refusal naming all five identities", err)
 	}
 }
 
@@ -199,6 +204,7 @@ func TestNewRequestRefusals(t *testing.T) {
 		{name: "a lifetime over the apply maximum", id: deployercred.IdentityApply, lifetime: applyMax + time.Second, wantErr: "at most"},
 		{name: "a lifetime over the policy maximum", id: deployercred.IdentityPolicy, lifetime: policyMax + time.Second, wantErr: "at most"},
 		{name: "31 days for the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: applyMax + day, wantErr: "at most"},
+		{name: "25 hours for the hook identity", id: deployercred.IdentityHook, lifetime: hookMax + time.Hour, wantErr: "at most"},
 		{name: "a lifetime under one hour", id: deployercred.IdentityApply, lifetime: time.Hour - time.Second, wantErr: "at least"},
 		{name: "a zero lifetime", id: deployercred.IdentityApply, lifetime: 0, wantErr: "at least"},
 		{name: "a negative lifetime", id: deployercred.IdentityPolicy, lifetime: -time.Hour, wantErr: "at least"},
@@ -269,6 +275,7 @@ func TestNewRequestObject(t *testing.T) {
 		{name: "the apply identity at 30 days", id: deployercred.IdentityApply, lifetime: applyMax, wantSeconds: 2592000},
 		{name: "the bird-read identity at 30 days", id: deployercred.IdentityBirdRead, lifetime: applyMax, wantSeconds: 2592000},
 		{name: "the policy identity at one day", id: deployercred.IdentityPolicy, lifetime: policyMax, wantSeconds: 86400},
+		{name: "the hook identity at one day", id: deployercred.IdentityHook, lifetime: hookMax, wantSeconds: 86400},
 		{name: "the shortest lifetime", id: deployercred.IdentityApply, lifetime: time.Hour, wantSeconds: 3600},
 	}
 	for _, tc := range cases {

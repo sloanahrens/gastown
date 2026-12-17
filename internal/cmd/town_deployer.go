@@ -29,8 +29,9 @@ var townDeployerCmd = &cobra.Command{
 }
 
 // maxRequestedDays bounds --days before it becomes a time.Duration: the apply,
-// ops and bird-read identities live at most 30 days (deployercred.MaxLifetime),
-// and the bound also keeps the multiplication below from overflowing.
+// ops and bird-read identities live at most 30 days, gt-deployer-policy and
+// gt-deployer-hook at most one day (deployercred.MaxLifetime), and the bound
+// also keeps the multiplication below from overflowing.
 const maxRequestedDays = 30
 
 var townDeployerCSRCmd = &cobra.Command{
@@ -45,7 +46,8 @@ The command runs only as the deployer user named by --as-user, and never inside
 a pod: the deployer credential is made by the deployer user on the host.
 
 --name is gt-deployer-apply, gt-deployer-ops or gt-bird-read (each at most 30
-days) or gt-deployer-policy (at most one day). The key is written to <dir>/<name>.key.
+days), gt-deployer-policy (at most one day) or gt-deployer-hook (at most one day).
+The key is written to <dir>/<name>.key.
 
 One login makes the split between identities instruction-only: the birds and the
 overseer share one login on one Mac, so the 0600 key does not keep a bird off
@@ -87,7 +89,7 @@ func init() {
 	townCmd.AddCommand(townDeployerCmd)
 	townDeployerCmd.AddCommand(townDeployerCSRCmd)
 	townDeployerCSRCmd.Flags().String("as-user", "", "the deployer user the command must run as (required)")
-	townDeployerCSRCmd.Flags().String("name", "", "the deployer identity: gt-deployer-apply, gt-deployer-ops, gt-deployer-policy or gt-bird-read (required)")
+	townDeployerCSRCmd.Flags().String("name", "", "the deployer identity: gt-deployer-apply, gt-deployer-ops, gt-deployer-policy, gt-bird-read or gt-deployer-hook (at most one day) (required)")
 	townDeployerCSRCmd.Flags().Int("days", 0, "the certificate lifetime in days (required)")
 	townDeployerCSRCmd.Flags().String("dir", "", "the deployer credential directory, verified 0700 and owned by --as-user (required)")
 	townDeployerCSRCmd.Flags().String("out-csr", "", "write the signing request here instead of standard output (optional)")
@@ -98,7 +100,7 @@ func init() {
 
 	townDeployerCmd.AddCommand(townDeployerKubeconfigCmd)
 	townDeployerKubeconfigCmd.Flags().String("as-user", "", "the deployer user the command must run as (required)")
-	townDeployerKubeconfigCmd.Flags().String("name", "", "the deployer identity (gt-deployer-apply, gt-deployer-ops, gt-deployer-policy or gt-bird-read), and the kubeconfig's context name (required)")
+	townDeployerKubeconfigCmd.Flags().String("name", "", "the deployer identity (gt-deployer-apply, gt-deployer-ops, gt-deployer-policy, gt-bird-read or gt-deployer-hook (at most one day)), and the kubeconfig's context name (required)")
 	townDeployerKubeconfigCmd.Flags().String("dir", "", "the deployer credential directory the key is in, verified 0700 and owned by --as-user (required)")
 	townDeployerKubeconfigCmd.Flags().String("server", "", "the control cluster's address as https on loopback, e.g. https://127.0.0.1:64459 (required)")
 	townDeployerKubeconfigCmd.Flags().String("ca", "", "the cluster CA certificate file, embedded in the kubeconfig (required)")
