@@ -1919,9 +1919,10 @@ func planKindScope(resource string) (cluster, known bool) {
 			return scoped, true
 		}
 	}
-	// A Deployment is the drift read's other get, besides the static objects: it
-	// is namespaced, and the fake answers it from its own answer, not the static set.
-	return false, named && kind == "deployment"
+	// A Deployment and a CronJob are the drift read's other gets, besides the static
+	// objects: each is namespaced, and the fake answers them from its own answer, not
+	// the static set.
+	return false, named && (kind == "deployment" || kind == "cronjob")
 }
 
 // TestClusterShapePlanStaticDiffersKeepsPhasePFakeShape: the fake fails any call but the drift read's get.
