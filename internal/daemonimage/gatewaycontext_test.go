@@ -57,20 +57,19 @@ func TestBuildBDOnly(t *testing.T) {
 	}
 }
 
-// TestStageGatewayContext: the staged context holds bd.real, bdgw and verbs.json,
-// the three files deploy/bd/Dockerfile.bd copies; the policy is the built rev's
-// bytes, never the working tree's; and the result names the full bd commit
-// bd.real was stamped with.
+// TestStageGatewayContext: the staged context holds bd.real, bdgw, bdshim and
+// verbs.json (gt-x1h99v); the policy is the built rev's bytes, never the working
+// tree's; and the result names the full bd commit bd.real was stamped with.
 func TestStageGatewayContext(t *testing.T) {
 	t.Parallel()
-	t.Run("the context holds bd.real, bdgw and verbs.json", func(t *testing.T) {
+	t.Run("the context holds bd.real, bdgw, bdshim and verbs.json", func(t *testing.T) {
 		t.Parallel()
 		b, _ := gatewayBuilder(t)
 		paths, bdCommit, err := b.StageGatewayContext(context.Background(), testRev)
 		if err != nil {
 			t.Fatalf("StageGatewayContext: %v", err)
 		}
-		want := []string{filepath.Join(b.Out, bdRealName), filepath.Join(b.Out, gwName), filepath.Join(b.Out, verbsName)}
+		want := []string{filepath.Join(b.Out, bdRealName), filepath.Join(b.Out, gwName), filepath.Join(b.Out, shimName), filepath.Join(b.Out, verbsName)}
 		if !reflect.DeepEqual(paths, want) {
 			t.Errorf("StageGatewayContext paths = %q, want %q", paths, want)
 		}
@@ -87,7 +86,7 @@ func TestStageGatewayContext(t *testing.T) {
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		if got, want := strings.Join(names, " "), "bd.real bdgw verbs.json"; got != want {
+		if got, want := strings.Join(names, " "), "bd.real bdgw bdshim verbs.json"; got != want {
 			t.Errorf("the build context holds %q, want %q", got, want)
 		}
 		if bdCommit != testBDCommit {
@@ -124,17 +123,17 @@ func TestStageGatewayContext(t *testing.T) {
 		if err != nil {
 			t.Fatalf("StageGatewayContext: %v", err)
 		}
-		wantAdds := []worktreeAdd{{src: b.GTSrc, commit: testRev}, {src: b.BDSrc, commit: testBDCommit}}
+		wantAdds := []worktreeAdd{{src: b.GTSrc, commit: testRev}, {src: b.GTSrc, commit: testRev}, {src: b.BDSrc, commit: testBDCommit}}
 		if got := addsOf(run); !reflect.DeepEqual(got, wantAdds) {
 			t.Errorf("worktrees added = %+v, want %+v", got, wantAdds)
 		}
 		if len(run.shortDirs) != 1 {
 			t.Fatalf("git was asked for a short sha in %d directories, want once, in the bd worktree", len(run.shortDirs))
 		}
-		if bdWorktree := run.adds[1].dir; run.shortDirs[0] != bdWorktree {
+		if bdWorktree := run.adds[2].dir; run.shortDirs[0] != bdWorktree {
 			t.Errorf("git was asked for the short sha in %q, want the bd worktree %q", run.shortDirs[0], bdWorktree)
 		}
-		if got := ldflagsOf(run.calls[1].argv); !reflect.DeepEqual(got, []string{"-s -w " + bdBuildFlag + testBDShort + " " + bdCommitFlag + bdCommit}) {
+		if got := ldflagsOf(run.calls[2].argv); !reflect.DeepEqual(got, []string{"-s -w " + bdBuildFlag + testBDShort + " " + bdCommitFlag + bdCommit}) {
 			t.Errorf("bd.real ldflags = %q, want the returned commit %s stamped", got, bdCommit)
 		}
 	})
@@ -216,7 +215,7 @@ func TestStageGatewayContextRefusesWithoutThePolicy(t *testing.T) {
 // returns its error and no paths, and leaves nothing in the output directory.
 func TestStageGatewayContextFailsWithoutLeavingPartialOutput(t *testing.T) {
 	t.Parallel()
-	for _, pkg := range []string{BDGWPackage, BDPackage} {
+	for _, pkg := range []string{BDGWPackage, BDShimPackage, BDPackage} {
 		t.Run(pkg, func(t *testing.T) {
 			t.Parallel()
 			b, run := gatewayBuilder(t)
@@ -249,7 +248,8 @@ func TestStageGatewayContextTakesBackWhatItMoved(t *testing.T) {
 		{
 			name:   "a file it cannot take back out is reported",
 			remove: func(string) error { return errors.New("remove refused") },
-			want:   2,
+			// bd.real, bdgw and bdshim were moved before verbs.json refused.
+			want: 3,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -25,11 +25,11 @@ func gatewayBuilder(t *testing.T) (Builder, *fakeRunner) {
 	return b, run
 }
 
-// TestBuildsBdgw: the gateway image's binary is cross-compiled for linux/arm64
-// from the gt checkout at rev, in a clean worktree of it, and lands in the
-// output directory under the name the image copies. It is the only binary the
-// call writes: the image runs the real bd, not a shim (gt-gi5lhe). The policy
-// file is staged beside it, and is no binary.
+// TestBuildsBdgw: the gateway image's binaries are cross-compiled for linux/arm64
+// from the gt checkout at rev, each in a clean worktree of it, and land in the
+// output directory under the names bdgw and bdshim (gt-x1h99v). bdshim is built
+// from the same commit and environment as bdgw, and the call returns both paths,
+// bdgw first. The policy file is staged beside them, and is no binary.
 func TestBuildsBdgw(t *testing.T) {
 	t.Parallel()
 	b, run := gatewayBuilder(t)
@@ -37,7 +37,7 @@ func TestBuildsBdgw(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildGateway: %v", err)
 	}
-	want := []string{filepath.Join(b.Out, "bdgw")}
+	want := []string{filepath.Join(b.Out, "bdgw"), filepath.Join(b.Out, "bdshim")}
 	if !reflect.DeepEqual(paths, want) {
 		t.Errorf("BuildGateway paths = %q, want %q", paths, want)
 	}
@@ -54,23 +54,31 @@ func TestBuildsBdgw(t *testing.T) {
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
-	if got, want := strings.Join(names, " "), "bdgw verbs.json"; got != want {
+	if got, want := strings.Join(names, " "), "bdgw bdshim verbs.json"; got != want {
 		t.Errorf("the output directory holds %q after the build, want %q", got, want)
 	}
-	if len(run.calls) != 1 {
-		t.Fatalf("recorded %d builds, want the one bdgw build", len(run.calls))
+	if len(run.calls) != 2 {
+		t.Fatalf("recorded %d builds, want the bdgw and bdshim builds", len(run.calls))
 	}
-	call := run.calls[0]
-	for _, want := range []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "GOENV=off"} {
-		if !contains(call.env, want) {
-			t.Errorf("bdgw build env = %q, want %s among them", call.env, want)
+	for _, call := range run.calls {
+		for _, want := range []string{"CGO_ENABLED=0", "GOOS=linux", "GOARCH=arm64", "GOENV=off"} {
+			if !contains(call.env, want) {
+				t.Errorf("build env = %q, want %s among them", call.env, want)
+			}
 		}
 	}
+	call := run.calls[0]
 	wantArgv := []string{"go", "build", "-trimpath", "-ldflags", "-s -w", "-o", "OUT", BDGWPackage}
 	if got := withOut(call.argv); !reflect.DeepEqual(got, wantArgv) {
 		t.Errorf("bdgw build argv = %q, want %q", call.argv, wantArgv)
 	}
-	wantAdds := []worktreeAdd{{src: b.GTSrc, commit: testRev}}
+	// bdshim is built from the same package shape, after bdgw, from the same
+	// commit, so the two binaries name one revision.
+	wantShimArgv := []string{"go", "build", "-trimpath", "-ldflags", "-s -w", "-o", "OUT", BDShimPackage}
+	if got := withOut(run.calls[1].argv); !reflect.DeepEqual(got, wantShimArgv) {
+		t.Errorf("bdshim build argv = %q, want %q", run.calls[1].argv, wantShimArgv)
+	}
+	wantAdds := []worktreeAdd{{src: b.GTSrc, commit: testRev}, {src: b.GTSrc, commit: testRev}}
 	if got := addsOf(run); !reflect.DeepEqual(got, wantAdds) {
 		t.Errorf("worktrees added = %+v, want %+v", got, wantAdds)
 	}
@@ -86,13 +94,14 @@ func addsOf(run *fakeRunner) []worktreeAdd {
 }
 
 // TestGatewayBuildContext: BuildGateway assembles the build context the gt-bd
-// image is built from, and it holds the two files the image's COPY lines read:
-// bdgw and the gateway's policy file, verbs.json, staged with the bytes of the
-// rev bdgw is built from (gt-3h694z). A rev without the policy file is refused
-// before any build runs, so the image never starts without it.
+// image is built from, and it holds the files the gateway's binaries and policy
+// are staged as: bdgw, bdshim and the gateway's policy file, verbs.json, staged
+// with the bytes of the rev bdgw is built from (gt-3h694z). A rev without the
+// policy file is refused before any build runs, so the image never starts
+// without it.
 func TestGatewayBuildContext(t *testing.T) {
 	t.Parallel()
-	t.Run("the context holds bdgw and verbs.json", func(t *testing.T) {
+	t.Run("the context holds bdgw, bdshim and verbs.json", func(t *testing.T) {
 		t.Parallel()
 		b, _ := gatewayBuilder(t)
 		if _, err := b.BuildGateway(context.Background(), testRev); err != nil {
@@ -106,7 +115,7 @@ func TestGatewayBuildContext(t *testing.T) {
 		for _, e := range entries {
 			names = append(names, e.Name())
 		}
-		if got, want := strings.Join(names, " "), "bdgw verbs.json"; got != want {
+		if got, want := strings.Join(names, " "), "bdgw bdshim verbs.json"; got != want {
 			t.Errorf("the build context holds %q, want %q", got, want)
 		}
 		got, err := os.ReadFile(filepath.Join(b.Out, verbsName))
@@ -167,25 +176,31 @@ func TestGatewayBuildContext(t *testing.T) {
 	})
 }
 
-// TestBuildGatewayFailsWithoutLeavingPartialOutput: a build that fails returns
-// its error, lists no paths and leaves the output directory empty.
+// TestBuildGatewayFailsWithoutLeavingPartialOutput: a build that fails, bdgw's or
+// bdshim's, returns its error, lists no paths and leaves the output directory
+// empty.
 func TestBuildGatewayFailsWithoutLeavingPartialOutput(t *testing.T) {
 	t.Parallel()
-	b, run := gatewayBuilder(t)
-	run.failPkg = BDGWPackage
-	paths, err := b.BuildGateway(context.Background(), testRev)
-	if err == nil {
-		t.Fatalf("a failed bdgw build returned no error (paths %q)", paths)
-	}
-	if len(paths) != 0 {
-		t.Errorf("a failed bdgw build listed %q, want no paths", paths)
-	}
-	entries, err := os.ReadDir(b.Out)
-	if err != nil {
-		t.Fatalf("reading the output directory: %v", err)
-	}
-	if len(entries) != 0 {
-		t.Errorf("a failed bdgw build left %d entries in the output directory, want none", len(entries))
+	for _, pkg := range []string{BDGWPackage, BDShimPackage} {
+		t.Run(pkg, func(t *testing.T) {
+			t.Parallel()
+			b, run := gatewayBuilder(t)
+			run.failPkg = pkg
+			paths, err := b.BuildGateway(context.Background(), testRev)
+			if err == nil {
+				t.Fatalf("a failed %s build returned no error (paths %q)", pkg, paths)
+			}
+			if len(paths) != 0 {
+				t.Errorf("a failed %s build listed %q, want no paths", pkg, paths)
+			}
+			entries, err := os.ReadDir(b.Out)
+			if err != nil {
+				t.Fatalf("reading the output directory: %v", err)
+			}
+			if len(entries) != 0 {
+				t.Errorf("a failed %s build left %d entries in the output directory, want none", pkg, len(entries))
+			}
+		})
 	}
 }
 
@@ -219,28 +234,34 @@ func TestBuildGatewayRefusesWhenThePolicyCannotBeStaged(t *testing.T) {
 }
 
 // TestBuildGatewayFailsWhenTheOutputCannotBeMoved: an output that cannot be
-// moved into Out fails the call, and the staging directory is removed, so Out
-// holds nothing but what was already there.
+// moved into Out fails the call, and the files already moved are taken back out
+// and the staging directory removed, so Out holds nothing but the blocking
+// directory. bdshim is the case that fails after bdgw has moved in (gt-x1h99v).
 func TestBuildGatewayFailsWhenTheOutputCannotBeMoved(t *testing.T) {
 	t.Parallel()
-	b, _ := gatewayBuilder(t)
-	// rename(2) cannot put a file over a directory, so bdgw cannot be moved in.
-	if err := os.Mkdir(filepath.Join(b.Out, "bdgw"), 0o755); err != nil {
-		t.Fatalf("making the blocking directory: %v", err)
-	}
-	paths, err := b.BuildGateway(context.Background(), testRev)
-	if err == nil || !strings.Contains(err.Error(), "cannot move bdgw") {
-		t.Fatalf("BuildGateway = %q, %v; want an error naming the bdgw move", paths, err)
-	}
-	if len(paths) != 0 {
-		t.Errorf("a failed move listed %q, want no paths", paths)
-	}
-	entries, err := os.ReadDir(b.Out)
-	if err != nil {
-		t.Fatalf("reading the output directory: %v", err)
-	}
-	if len(entries) != 1 || entries[0].Name() != "bdgw" {
-		t.Errorf("the output directory holds %d entries after a failed move, want only the blocking bdgw directory", len(entries))
+	for _, name := range []string{"bdgw", "bdshim"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			b, _ := gatewayBuilder(t)
+			// rename(2) cannot put a file over a directory, so the output cannot be moved in.
+			if err := os.Mkdir(filepath.Join(b.Out, name), 0o755); err != nil {
+				t.Fatalf("making the blocking directory: %v", err)
+			}
+			paths, err := b.BuildGateway(context.Background(), testRev)
+			if err == nil || !strings.Contains(err.Error(), "cannot move "+name) {
+				t.Fatalf("BuildGateway = %q, %v; want an error naming the %s move", paths, err, name)
+			}
+			if len(paths) != 0 {
+				t.Errorf("a failed move listed %q, want no paths", paths)
+			}
+			entries, err := os.ReadDir(b.Out)
+			if err != nil {
+				t.Fatalf("reading the output directory: %v", err)
+			}
+			if len(entries) != 1 || entries[0].Name() != name {
+				t.Errorf("the output directory holds %d entries after a failed move, want only the blocking %s directory", len(entries), name)
+			}
+		})
 	}
 }
 
@@ -280,9 +301,9 @@ func refuseVerbsMove(oldpath, newpath string) error {
 }
 
 // TestBuildGatewayTakesBdgwBackOutWhenThePolicyCannotBeMoved: a policy file the
-// build context cannot take fails the call, and the bdgw already moved is taken
-// back out, so a failed call leaves the context as it found it. When the bdgw
-// cannot be taken back out either, the error reports that too, so a caller
+// build context cannot take fails the call, and the bdgw and bdshim already moved
+// are taken back out, so a failed call leaves the context as it found it. When a
+// binary cannot be taken back out either, the error reports that too, so a caller
 // never reads a clean refusal over a context this call left changed.
 func TestBuildGatewayTakesBdgwBackOutWhenThePolicyCannotBeMoved(t *testing.T) {
 	t.Parallel()
@@ -292,11 +313,11 @@ func TestBuildGatewayTakesBdgwBackOutWhenThePolicyCannotBeMoved(t *testing.T) {
 		want   []string
 	}{
 		{
-			name: "the bdgw is taken back out",
+			name: "the binaries moved in are taken back out",
 			want: []string{"cannot move verbs.json", "verbs move refused"},
 		},
 		{
-			name:   "a bdgw that cannot be taken back out is reported",
+			name:   "a binary that cannot be taken back out is reported",
 			remove: func(string) error { return errors.New("remove refused") },
 			want:   []string{"cannot move verbs.json", "cannot take bdgw back out of", "remove refused"},
 		},
@@ -322,16 +343,17 @@ func TestBuildGatewayTakesBdgwBackOutWhenThePolicyCannotBeMoved(t *testing.T) {
 			if readErr != nil {
 				t.Fatalf("reading the build context: %v", readErr)
 			}
-			want := 0
+			var names []string
+			for _, e := range entries {
+				names = append(names, e.Name())
+			}
+			// The bdgw and bdshim the undo could not take back out stay, and are named.
+			var want []string
 			if tc.remove != nil {
-				// The bdgw the undo could not take back out stays, and is named.
-				want = 1
+				want = []string{"bdgw", "bdshim"}
 			}
-			if len(entries) != want {
-				t.Errorf("the build context holds %d entries after a failed policy move, want %d", len(entries), want)
-			}
-			if want == 1 && entries[0].Name() != "bdgw" {
-				t.Errorf("the build context holds %q, want the bdgw the undo could not remove", entries[0].Name())
+			if got := strings.Join(names, " "); got != strings.Join(want, " ") {
+				t.Errorf("the build context holds %q after a failed policy move, want %q", got, strings.Join(want, " "))
 			}
 		})
 	}

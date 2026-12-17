@@ -679,7 +679,7 @@ func TestEveryImageBinaryLinksWithStripFlags(t *testing.T) {
 		if _, err := b.BuildGateway(context.Background(), testRev); err != nil {
 			t.Fatalf("BuildGateway: %v", err)
 		}
-		checkStripped(t, run.calls, []string{"bdgw"})
+		checkStripped(t, run.calls, []string{"bdgw", "bdshim"})
 	})
 	t.Run("BuildTools", func(t *testing.T) {
 		t.Parallel()
