@@ -63,6 +63,7 @@ type planRecordFile struct {
 	Revision        string `json:"revision,omitempty"`
 	ResourceVersion string `json:"resourceVersion,omitempty"`
 	Absent          bool   `json:"absent,omitempty"`
+	ServerSide      bool   `json:"server_side,omitempty"`
 	DryRun          string `json:"dry_run"`
 	Change          string `json:"change"`
 }
@@ -118,6 +119,7 @@ type planDryRunResult struct {
 // under the kubeconfig phaseKubeconfig gives its phase, returning one result per
 // file. Kubeconfigs that are not paths, and phases without one, refuse before any
 // file is sent; a failed dry run is that file's result, not an error (gt-f1p2fw).
+// A server_side file adds --server-side after --dry-run=server (gt-e5395y).
 func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []planRecordFile, kubeconfigs planFlags) ([]planDryRunResult, error) {
 	byPhase := map[string]string{}
 	for _, file := range files {
@@ -134,7 +136,11 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 	}
 	results := make([]planDryRunResult, 0, len(files))
 	for _, file := range files {
-		out, exit, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", byPhase[file.Phase], "apply", "--dry-run=server", "-f", filepath.Join(dir, file.Name))
+		args := []string{"--kubeconfig", byPhase[file.Phase], "apply", "--dry-run=server"}
+		if file.ServerSide {
+			args = append(args, "--server-side")
+		}
+		out, exit, err := kube(ctx, "", nil, "kubectl", append(args, "-f", filepath.Join(dir, file.Name))...)
 		result := planDryRunResult{Name: file.Name, Output: out}
 		switch {
 		case err != nil:
@@ -160,7 +166,8 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 // other form, or with a verb the plan does not know, fails the file without echoing
 // the output, so no class is recorded that was not derived (gt-usk4vr). A `Warning: `
 // line, such as kubectl's for an object with no last-applied annotation, names no verb
-// and is skipped; it stays in the recorded output (gt-96pctr).
+// and is skipped; it stays in the recorded output (gt-96pctr). A serverside-applied
+// line reads as created (gt-e5395y).
 func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir, name, out string) (planChange, bool, error) {
 	worst := planChange("")
 	created, differs := false, false
@@ -178,7 +185,7 @@ func planDryRunChange(ctx context.Context, kube update.RunFunc, kubeconfig, dir,
 		switch fields[1] {
 		case "configured":
 			differs = true
-		case "created":
+		case "created", "serverside-applied":
 			created = true
 			worst = worsePlanChange(worst, planChangeSpec)
 		case "unchanged":
@@ -808,12 +815,20 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 				keptFiles = append(keptFiles, planFile{Name: name, Data: kept})
 			}
 		}
+		// A Role or ClusterRole the cluster lacks is dry-run server-side (gt-e5395y).
+		var serverSide bool
+		if phase == planPhaseStatic {
+			serverSide, err = planServerSideCreate(ctx, readKube, read)
+			if err != nil {
+				return err
+			}
+		}
 		files = append(files, planFile{Name: name, Data: data})
 		plannedReads = append(plannedReads, read)
 		sum := sha256.Sum256(data)
 		differences = append(differences, read.Lines...)
 		counts[phase]++
-		record.Files = append(record.Files, planRecordFile{Name: name, Phase: phase, SHA256: hex.EncodeToString(sum[:]), Revision: read.Revision, ResourceVersion: read.ResourceVersion, Absent: read.Absent})
+		record.Files = append(record.Files, planRecordFile{Name: name, Phase: phase, SHA256: hex.EncodeToString(sum[:]), Revision: read.Revision, ResourceVersion: read.ResourceVersion, Absent: read.Absent, ServerSide: serverSide})
 		if read.Kind != "Deployment" {
 			nonDeployments = append(nonDeployments, record.Files[len(record.Files)-1])
 		}
