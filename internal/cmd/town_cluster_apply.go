@@ -405,7 +405,13 @@ func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, pla
 	applied := make([]string, 0, len(ordered))
 	for i, step := range ordered {
 		f := step.file
-		_, exit, err := kube(withRunStdin(ctx, f.data), planDir, nil, "kubectl", "--kubeconfig", byPhase[f.file.Phase], "apply", "-f", "-")
+		// A file the plan dry-ran server-side is applied server-side too, so the
+		// object carries the name the dry run checked (gt-1vs74t).
+		args := []string{"--kubeconfig", byPhase[f.file.Phase], "apply"}
+		if f.file.ServerSide {
+			args = append(args, "--server-side")
+		}
+		_, exit, err := kube(withRunStdin(ctx, f.data), planDir, nil, "kubectl", append(args, "-f", "-")...)
 		if err != nil || exit != 0 {
 			return applied, fmt.Errorf("gt town cluster apply: the apply of %s failed, a partial apply: applied %s and not applied %s; nothing was rolled back", f.file.Name, applyFileNames(ordered[:i]), applyFileNames(ordered[i:]))
 		}
