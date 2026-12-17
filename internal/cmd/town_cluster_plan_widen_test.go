@@ -1,13 +1,18 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -243,6 +248,94 @@ func TestPlanHoldForPolicy(t *testing.T) {
 				t.Errorf("planHoldForPolicy = %d, %v; want %d, %v", policyAt, held, tt.wantAt, tt.wantHeld)
 			}
 		})
+	}
+}
+
+// planWidenedStatic is planStaticLive with deployer-ops dropped from the live
+// policy's roles names, so the rendered policy adds it; the quoted name is in the
+// policy's JSON once, and if the replace missed, nothing would wait and the row fails.
+func planWidenedStatic(t *testing.T) map[string]string {
+	t.Helper()
+	live := planStaticLive(t)
+	key := planStaticKey(clusterRoleKind, planPolicyName, "")
+	live[key] = strings.Replace(live[key], `"deployer-ops",`, "", 1)
+	return live
+}
+
+// TestClusterShapePlanTwoPasses: a widening holds the deployer-policy alone and
+// prints what waits; a plan with nothing waiting is whole, one dry run per file.
+func TestClusterShapePlanTwoPasses(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		kube     update.RunFunc
+		wantHeld bool
+	}{
+		{"a widening holds the policy alone", planKubectlReading(t, planWidenedStatic(t), planRevisionAnswer(t)), true},
+		{"a policy listing every name holds nothing", planKubectl(t), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dryRuns := 0
+			kube := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+				if _, _, ok := planDryRunOf(name, args); ok {
+					dryRuns++
+				}
+				return tt.kube(ctx, dir, env, name, args...)
+			}
+			dir, out := planOut(t), &bytes.Buffer{}
+			if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			rec, _ := readPlanRecord(t, dir)
+			lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+			waits := slices.ContainsFunc(lines, func(line string) bool { return strings.HasSuffix(line, " waits for the next plan") })
+			if dryRuns != len(rec.Files) || waits != tt.wantHeld {
+				t.Errorf("the plan sent %d dry runs for %d files, and waiting lines = %t; want one dry run each and waiting lines = %t", dryRuns, len(rec.Files), waits, tt.wantHeld)
+			}
+			if !tt.wantHeld {
+				if len(rec.Files) < 2 {
+					t.Errorf("a plan with nothing waiting lists %d files, want the whole set", len(rec.Files))
+				}
+				return
+			}
+			if len(rec.Files) != 1 {
+				t.Fatalf("plan.json lists %d files, want the deployer-policy alone", len(rec.Files))
+			}
+			if kind, _, name := planFileHead(t, planListedFiles(t, dir)[0]); kind != clusterRoleKind || name != planPolicyName {
+				t.Errorf("plan.json lists %s %s, want the %s ClusterRole", kind, name, planPolicyName)
+			}
+			if n := len(lines); n < 2 || lines[n-2] != "apply this plan, then plan again" {
+				t.Errorf("the output ends %q, want the apply line before the short id", lines)
+			}
+		})
+	}
+}
+
+// TestClusterShapePlanPolicyReadFailureWritesNoPlan: a failed read of the live
+// deployer-policy ends the plan with that error and writes no plan.json.
+func TestClusterShapePlanPolicyReadFailureWritesNoPlan(t *testing.T) {
+	t.Parallel()
+	errRead := errors.New("the apiserver refused the get")
+	kube, gets := planKubectl(t), 0
+	failing := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+		// The first get is the static compare's; the second is the policy hold's.
+		if resource, _, ok := planGetOf(name, args); ok && resource == "clusterrole/"+planPolicyName {
+			gets++
+			if gets == 2 {
+				return "", 1, errRead
+			}
+		}
+		return kube(ctx, dir, env, name, args...)
+	}
+	dir := planOut(t)
+	err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), failing, &bytes.Buffer{}, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+	if !errors.Is(err, errRead) {
+		t.Fatalf("runTownClusterPlan = %v, want the policy read's error", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, os.ErrNotExist) {
+		t.Errorf("plan.json exists (stat error %v) after a failed policy read, want none written", statErr)
 	}
 }
 
