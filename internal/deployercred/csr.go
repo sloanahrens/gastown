@@ -36,6 +36,10 @@ const (
 	// not gt-deployers, which the ClusterRole gt-deployer-reader-extra binds
 	// (gt-pm52di).
 	IdentityBirdRead Identity = "gt-bird-read"
+	// IdentityHook is the Forgejo hook install's identity, issued per use and
+	// held at most one day (gt-y2d7mi). It carries gt-hooks, not gt-deployers,
+	// which the ClusterRole gt-deployer-reader-extra binds to cluster-wide reads.
+	IdentityHook Identity = "gt-deployer-hook"
 
 	// organization is the subject organization the deployer identities carry.
 	organization = "gt-deployers"
@@ -71,16 +75,16 @@ type csrSpec struct {
 
 // MaxLifetime is the longest lifetime a certificate for id may be issued for:
 // 30 days for apply, ops and bird-read, one day for policy (gt-660bl8,
-// gt-rousx7, gt-pm52di). An unknown identity is an error, never a zero
-// lifetime a caller could print as unlimited.
+// gt-rousx7, gt-pm52di) and hook (gt-y2d7mi). An unknown identity is an error,
+// never a zero lifetime a caller could print as unlimited.
 func MaxLifetime(id Identity) (time.Duration, error) {
 	switch id {
 	case IdentityApply, IdentityOps, IdentityBirdRead:
 		return 30 * 24 * time.Hour, nil
-	case IdentityPolicy:
+	case IdentityPolicy, IdentityHook:
 		return 24 * time.Hour, nil
 	}
-	return 0, fmt.Errorf("the deployer identity is %q, not %q, %q, %q or %q", id, IdentityApply, IdentityPolicy, IdentityOps, IdentityBirdRead)
+	return 0, fmt.Errorf("the deployer identity is %q, not %q, %q, %q, %q or %q", id, IdentityApply, IdentityPolicy, IdentityOps, IdentityBirdRead, IdentityHook)
 }
 
 // NewRequest generates a P-256 client key (PKCS8 PEM) and the
@@ -125,6 +129,9 @@ func newRequest(id Identity, lifetime time.Duration, rand io.Reader, marshalKey 
 	org := organization
 	if id == IdentityBirdRead {
 		org = "gt-birds"
+	}
+	if id == IdentityHook {
+		org = "gt-hooks"
 	}
 	csrDER, err := createCSR(rand, &x509.CertificateRequest{
 		Subject: pkix.Name{CommonName: string(id), Organization: []string{org}},

@@ -799,16 +799,23 @@ func TestTownDeployerKubeconfigFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 }
 
 // TestTownDeployerHelpNamesEveryIdentity holds both --name help strings to all
-// four identities, and the csr help to the instruction-only split.
+// five identities, names the hook as a one-day identity in both and in the csr
+// help, and holds the csr help to the instruction-only split.
 func TestTownDeployerHelpNamesEveryIdentity(t *testing.T) {
 	t.Parallel()
 	for _, cmd := range []*cobra.Command{townDeployerCSRCmd, townDeployerKubeconfigCmd} {
 		usage := cmd.Flags().Lookup("name").Usage
-		for _, id := range []string{"gt-deployer-apply", "gt-deployer-ops", "gt-deployer-policy", "gt-bird-read"} {
+		for _, id := range []string{"gt-deployer-apply", "gt-deployer-ops", "gt-deployer-policy", "gt-bird-read", "gt-deployer-hook"} {
 			if !strings.Contains(usage, id) {
 				t.Errorf("gt town deployer %s --name help %q does not name %s", cmd.Name(), usage, id)
 			}
 		}
+		if !strings.Contains(usage, "gt-deployer-hook (at most one day)") {
+			t.Errorf("gt town deployer %s --name help %q does not name gt-deployer-hook as a one-day identity", cmd.Name(), usage)
+		}
+	}
+	if !strings.Contains(townDeployerCSRCmd.Long, "gt-deployer-hook (at most one day)") {
+		t.Error("the csr help does not name gt-deployer-hook as a one-day identity")
 	}
 	if !strings.Contains(townDeployerCSRCmd.Long, "instruction-only") {
 		t.Error("the csr help does not say the split between identities is instruction-only")
