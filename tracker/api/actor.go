@@ -26,10 +26,18 @@ const (
 	// ScopeAdmin may also write configuration, import and export, issue tokens
 	// and migrate. The daemon and operators hold it; a seat never does.
 	ScopeAdmin Scope = "admin"
+	// ScopeProxy is for a process that writes on behalf of others, such as the
+	// gt daemon and the bd gateway. It may act for other authors but passes no
+	// admin route; what it may do is decided where the verbs are checked.
+	ScopeProxy Scope = "proxy"
 )
 
 // Valid reports whether s is a scope a token can have.
-func (s Scope) Valid() bool { return s == ScopeSeat || s == ScopeAdmin }
+func (s Scope) Valid() bool { return s == ScopeSeat || s == ScopeAdmin || s == ScopeProxy }
+
+// MayActForOthers reports whether a token of scope s may write as an author
+// other than its own actor. A seat may not; a proxy and an admin may.
+func (s Scope) MayActForOthers() bool { return s == ScopeProxy || s == ScopeAdmin }
 
 // Identity is who a token belongs to and what it may do.
 type Identity struct {
