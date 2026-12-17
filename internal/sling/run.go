@@ -390,6 +390,9 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// 5. Instantiate formula on bead (wisp + bond)
 	beadToHook := opts.BeadID
 	attachedMoleculeID := ""
+	// A formula that applied keeps its name on the bead even when it poured no
+	// molecule (a tracker rig): the molecule id alone does not say it ran.
+	formulaApplied := false
 	var allVars []string
 	varsForAttachment := append([]string(nil), opts.Vars...)
 	formulaVarsForAttachment := strings.Join(varsForAttachment, "\n")
@@ -423,6 +426,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 			fmt.Fprintf(d.out(), "  %s Could not apply formula: %v (hooking raw bead)\n", style.Dim.Render("Warning:"), err)
 		} else {
 			fmt.Fprintf(d.out(), "  %s Formula %s applied\n", style.Bold.Render("✓"), opts.FormulaName)
+			formulaApplied = true
 			beadToHook = formulaResult.BeadToHook
 			attachedMoleculeID = formulaResult.WispRootID
 			if len(formulaResult.FormulaVars) > 0 {
@@ -445,11 +449,11 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 		Mode:             &opts.Mode,
 		FormulaVars:      formulaVarsForAttachment,
 	}
-	if attachedMoleculeID != "" || opts.NoMerge || opts.ReviewOnly {
+	if formulaApplied || opts.NoMerge || opts.ReviewOnly {
 		fieldUpdates.AttachedAt = time.Now().UTC().Format(time.RFC3339Nano)
 	}
 	if opts.FormulaName != "" {
-		if attachedMoleculeID != "" {
+		if formulaApplied {
 			fieldUpdates.AttachedFormula = opts.FormulaName
 		} else {
 			fieldUpdates.ClearAttachment = true
@@ -506,7 +510,7 @@ func Run(ctx context.Context, d *Deps, opts Options) (*Result, error) {
 	// The fields ride on the hook write, one bd update and one Dolt commit,
 	// unless raw metadata was stored ahead of it (then they are already there).
 	hookFields := &fieldUpdates
-	if attachedMoleculeID == "" && (opts.NoMerge || opts.ReviewOnly) {
+	if !formulaApplied && (opts.NoMerge || opts.ReviewOnly) {
 		hookFields = nil
 		if err := d.StoreFields(townRoot, beadToHook, fieldUpdates); err != nil {
 			// The dispatch never reached a hookable bead, so there is nothing
