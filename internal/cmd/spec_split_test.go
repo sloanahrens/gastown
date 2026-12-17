@@ -1190,6 +1190,23 @@ func TestSpecSplitRefusesAnUnjudgeableTown(t *testing.T) {
 	}
 }
 
+// TestSpecSplitApplyRefusesAnUnchoosableReader: a route table naming a backend
+// this code does not know stops the apply before the bead is read or any piece
+// is written. The error names the reader, and nothing is printed.
+func TestSpecSplitApplyRefusesAnUnchoosableReader(t *testing.T) {
+	t.Parallel()
+	town := writeTownFiles(t, map[string]string{".beads/routes.jsonl": `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"sqlite"}` + "\n"})
+
+	var out bytes.Buffer
+	err := runSpecSplitFrom(&out, &bytes.Buffer{}, "gt-split", false, true, func() (string, error) { return town, nil })
+	if err == nil || !strings.Contains(err.Error(), "cannot choose the dependency reader of gt-split") {
+		t.Errorf("runSpecSplitFrom() error = %v, want the reader refusal", err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("output on refusal = %q, want none", out.String())
+	}
+}
+
 // splitPieceFake is one piece's estimate and lint as the fakes answer them.
 type splitPieceFake struct {
 	minutes float64

@@ -127,7 +127,12 @@ func runSpecSplitFrom(out, errw io.Writer, beadID string, dryRun, apply bool, fi
 	check := specSplitCheck{Trigger: sd.StoryPointsSplitOver(), Estimate: specSplitEstimate(townRoot, errw), Lint: lint}
 	if apply {
 		db := beads.New(resolveBeadDirFromTownRoot(townRoot, beadID))
-		return runSpecSplitApplyOn(out, beadID, specBeadRig(townRoot, beadID), read, target, check, db, specSplitSQLDeps{db})
+		rig := specBeadRig(townRoot, beadID)
+		raw, err := specSplitRawDepsFor(townRoot, rig, db)
+		if err != nil {
+			return fmt.Errorf("cannot choose the dependency reader of %s: %w", beadID, err)
+		}
+		return runSpecSplitApplyOn(out, beadID, rig, read, target, check, db, raw)
 	}
 	return runSpecSplitOn(out, beadID, dryRun, read, target, check)
 }
