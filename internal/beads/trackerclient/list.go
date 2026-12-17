@@ -259,6 +259,24 @@ func (c *Client) ReadyFiltered(opts beads.ReadyOptions) ([]*beads.Issue, error) 
 	return out, nil
 }
 
+// Blocked returns every issue the client's rig holds under an open blocker,
+// following the tracker's blocked query to the last page. A client with no rig
+// is refused, since a read with no rig answers for every rig. A page error is
+// returned with no issues: a short list would read as a rig with nothing blocked.
+func (c *Client) Blocked() ([]*beads.Issue, error) {
+	if c.rig == "" {
+		return nil, fmt.Errorf("trackerclient: Blocked needs the client's rig: a read with no rig answers for every rig")
+	}
+	all, err := client.All(ctx(), func(cx context.Context, cursor string) ([]api.Issue, string, error) {
+		page, err := c.tc.Blocked(cx, api.ReadyFilter{Rig: c.rig, Cursor: cursor})
+		return page.Issues, page.NextCursor, err
+	})
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return issues(all), nil
+}
+
 // Children returns the direct children of parentID.
 func (c *Client) Children(parentID string) ([]*beads.Issue, error) {
 	m, err := c.ChildrenOf(parentID)
