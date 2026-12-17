@@ -88,3 +88,70 @@ func TestSpecSplitClientDepsReturnsReadErrors(t *testing.T) {
 		t.Errorf("Targets() error = %v, want %v", err, boom)
 	}
 }
+
+// specSplitTestStore is a specSplitStore built from the fake's client reads and
+// a separate SQL answer. Both fields are interfaces, so the store is comparable
+// and a reader built over it can be compared with ==.
+type specSplitTestStore struct {
+	beads.Client
+	sqlStore
+}
+
+// TestSpecSplitRawDepsForByBackend: a tracker rig reads through the client, and
+// a Dolt rig or a rig the route table does not name reads through SQL. Each row
+// compares the reader with the one built over the store it was given.
+func TestSpecSplitRawDepsForByBackend(t *testing.T) {
+	t.Parallel()
+	town := writeTownFiles(t, map[string]string{".beads/routes.jsonl": `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}
+{"prefix":"dl-","path":"dolt/mayor/rig","backend":"dolt"}
+`})
+	db := beadsfake.New()
+	store := specSplitTestStore{Client: db, sqlStore: db}
+	tests := []struct {
+		name string
+		rig  string
+		want specSplitRawDeps
+	}{
+		{"a tracker rig", "gastown", specSplitClientDeps{store}},
+		{"a Dolt rig", "dolt", specSplitSQLDeps{store}},
+		{"a rig the table does not name", "other", specSplitSQLDeps{store}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := specSplitRawDepsFor(town, tt.rig, store)
+			if err != nil {
+				t.Fatalf("specSplitRawDepsFor(%q) error = %v", tt.rig, err)
+			}
+			if got != tt.want {
+				t.Errorf("specSplitRawDepsFor(%q) = %#v, want %#v", tt.rig, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSpecSplitRawDepsForDecisionError: a route table naming a backend this code
+// does not know, or one that cannot be read, returns an error and no reader,
+// never the SQL one.
+func TestSpecSplitRawDepsForDecisionError(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		rig   string
+		files map[string]string
+	}{
+		{"an unknown backend", "zebra", map[string]string{".beads/routes.jsonl": `{"prefix":"zz-","path":"zebra/mayor/rig","backend":"sqlite"}` + "\n"}},
+		// routes.jsonl as a directory is a table that cannot be read.
+		{"an unreadable route table", "gastown", map[string]string{".beads/routes.jsonl/keep": ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := writeTownFiles(t, tt.files)
+			got, err := specSplitRawDepsFor(town, tt.rig, beadsfake.New())
+			if err == nil || got != nil {
+				t.Errorf("specSplitRawDepsFor(%q) = %T, %v; want no reader and an error", tt.rig, got, err)
+			}
+		})
+	}
+}
