@@ -816,6 +816,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			}
 		}
 		// A Role or ClusterRole the cluster lacks is dry-run server-side (gt-e5395y).
+		// control cluster only: gt-sbx returned above.
 		var serverSide bool
 		if phase == planPhaseStatic {
 			serverSide, err = planServerSideCreate(ctx, readKube, read)

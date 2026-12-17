@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 )
@@ -99,18 +102,53 @@ func TestClusterShapePlanServerSideForNewRole(t *testing.T) {
 			if !errors.Is(err, readErr) {
 				t.Fatalf("runTownClusterPlan = %v, want the Role read's error", err)
 			}
+			if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("after the failed read, stat %s = %v, want it absent", planFileName, statErr)
+			}
 			continue
 		}
 		if err != nil {
 			t.Fatalf("running the plan: %v", err)
 		}
 		rec, _ := readPlanRecord(t, dir)
-		for i, file := range planListedFiles(t, dir) {
-			kind, _, name := planFileHead(t, file)
+		if gets != 2 {
+			t.Errorf("the Role was read %d times, want 2: the compare, then the server-side read", gets)
+		}
+		listed := map[string]planFile{}
+		for _, file := range planListedFiles(t, dir) {
+			listed[file.Name] = file
+		}
+		for _, rf := range rec.Files {
+			kind, _, name := planFileHead(t, listed[rf.Name])
 			isRole := kind == roleKind && name == "planted-role"
-			if rec.Files[i].ServerSide != isRole || isRole && rec.Files[i].Change != string(planChangeSpec) {
-				t.Errorf("plan.json records %s %s server_side %t change %q, want server_side %t and the Role's change %q", kind, name, rec.Files[i].ServerSide, rec.Files[i].Change, isRole, planChangeSpec)
+			if rf.ServerSide != isRole || isRole && rf.Change != string(planChangeSpec) {
+				t.Errorf("plan.json records %s %s server_side %t change %q, want server_side %t and the Role's change %q", kind, name, rf.ServerSide, rf.Change, isRole, planChangeSpec)
 			}
 		}
+	}
+}
+
+// TestClusterShapePlanServerSideSbxRecordsNone: the gt-sbx plan returns before the
+// server-side read, so no record of it is server_side, a Role it lacks included.
+func TestClusterShapePlanServerSideSbxRecordsNone(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	role := k8s.StaticObject{APIVersion: "rbac.authorization.k8s.io/v1", Kind: roleKind, Name: "planted-role", Namespace: "gt", Doc: []byte(planServerSideRole)}
+	objects := append(sbxPlanObjects(t), role)
+	if err := runTownClusterPlan(context.Background(), sbxPlanDeps(t, objects), sbxPlanKube(t, map[string]string{}), io.Discard, dir, sbxPlanFlags(), atomicfile.WriteJSON); err != nil {
+		t.Fatalf("runTownClusterPlan: %v", err)
+	}
+	rec, _ := readPlanRecord(t, dir)
+	roles := 0
+	for _, rf := range rec.Files {
+		if rf.ServerSide {
+			t.Errorf("the gt-sbx plan records %s server_side", rf.Name)
+		}
+		if strings.HasSuffix(rf.Name, "-role-planted-role.yaml") {
+			roles++
+		}
+	}
+	if roles != 1 {
+		t.Errorf("the gt-sbx plan lists %d Role records, want the planted Role", roles)
 	}
 }

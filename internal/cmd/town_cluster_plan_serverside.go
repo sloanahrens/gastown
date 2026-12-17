@@ -7,11 +7,12 @@ import (
 	"github.com/steveyegge/gastown/internal/update"
 )
 
-// planServerSideCreate reports whether a phase P Role or ClusterRole the cluster lacks
-// is dry-run server-side: a client-side create carries no name, which deployer-policy's
-// resourceNames rule refuses. Other objects make no call. Not verified: how a later
-// client-side apply treats such a Role (gt-96pctr).
+// planServerSideCreate reports whether a planned object's dry run is server-side: true
+// only for a Role or ClusterRole the cluster lacks, and an error when that read fails.
 func planServerSideCreate(ctx context.Context, kube update.RunFunc, read planLiveDeployment) (bool, error) {
+	// A client-side create carries no name, which deployer-policy's resourceNames rule
+	// refuses. Not verified: how a later client-side apply treats such a Role, which has
+	// no last-applied annotation (the plan skips that warning, gt-96pctr).
 	resource, cluster := "role/"+read.Name, false
 	if read.Kind == clusterRoleKind && read.Name != planPolicyName {
 		resource, cluster = "clusterrole/"+read.Name, true
