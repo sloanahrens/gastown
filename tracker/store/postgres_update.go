@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,19 +40,31 @@ type current struct {
 	priority                                                int
 	ephemeral                                               bool
 	startedAt                                               *time.Time
+	metadata                                                map[string]json.RawMessage
 }
 
 func lockIssue(ctx context.Context, tx pgx.Tx, id string) (current, error) {
 	var c current
-	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at
-FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt)
+	var meta []byte
+	err := tx.QueryRow(ctx, `SELECT title, description, acceptance_criteria, notes, status, assignee, priority, ephemeral, started_at, metadata
+FROM tracker.issues WHERE id = $1 FOR UPDATE`, id).Scan(&c.title, &c.description, &c.acceptance, &c.notes, &c.status, &c.assignee, &c.priority, &c.ephemeral, &c.startedAt, &meta)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, api.NotFound(id)
 	}
 	if err != nil {
 		return c, fmt.Errorf("store: lock %s: %w", id, err)
 	}
-	return c, nil
+	c.metadata, err = parseMetadata(meta)
+	return c, err
+}
+
+// parseMetadata reads a stored metadata column; a non-object is an error.
+func parseMetadata(b []byte) (map[string]json.RawMessage, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("store: metadata is not an object: %w", err)
+	}
+	return m, nil
 }
 
 func validateStatus(ctx context.Context, tx pgx.Tx, status string) error {
@@ -72,6 +86,16 @@ func validateStatus(ctx context.Context, tx pgx.Tx, status string) error {
 func validatePatch(patch api.UpdatePatch) error {
 	if patch.Title != nil && strings.TrimSpace(*patch.Title) == "" {
 		return api.Invalid("title cannot be empty")
+	}
+	for _, k := range slices.Concat(slices.Collect(maps.Keys(patch.SetMetadata)), patch.UnsetMetadata) {
+		if k == "" {
+			return api.Invalid("metadata key cannot be empty")
+		}
+	}
+	for _, k := range patch.UnsetMetadata {
+		if _, both := patch.SetMetadata[k]; both {
+			return api.Invalid("metadata key %q is both set and unset", k)
+		}
 	}
 	return nil
 }
@@ -194,6 +218,16 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 			sets = append(sets, "started_at = now()")
 		}
 	}
+	if keys := metadataChanges(cur.metadata, patch); len(keys) > 0 {
+		obj, err := metadataJSON(cur.metadata, patch)
+		if err != nil {
+			return err
+		}
+		sets = append(sets, "metadata = "+arg(obj)+"::jsonb")
+		for _, k := range keys {
+			events = append(events, ev{op: "updated", comment: str("metadata." + k)})
+		}
+	}
 
 	labelEvents, err := applyLabels(ctx, tx, id, patch)
 	if err != nil {
@@ -227,6 +261,42 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 		return closeRow(ctx, tx, id, "", patch.Force, patch.Actor, []string{id}, false)
 	}
 	return nil
+}
+
+// metadataChanges returns the keys patch changes in cur; a no-op set or unset is none.
+func metadataChanges(cur map[string]json.RawMessage, patch api.UpdatePatch) []string {
+	var changed []string
+	for _, k := range slices.Sorted(maps.Keys(patch.SetMetadata)) {
+		var held string
+		if json.Unmarshal(cur[k], &held) != nil || held != patch.SetMetadata[k] {
+			changed = append(changed, k)
+		}
+	}
+	for _, k := range uniqueStrings(patch.UnsetMetadata) {
+		if _, ok := cur[k]; ok {
+			changed = append(changed, k)
+		}
+	}
+	return changed
+}
+
+// metadataJSON is the object patch leaves cur as, the JSON text the write stores.
+func metadataJSON(cur map[string]json.RawMessage, patch api.UpdatePatch) (string, error) {
+	obj := make(map[string]any, len(cur)+len(patch.SetMetadata))
+	for k, v := range cur {
+		obj[k] = v
+	}
+	for k, v := range patch.SetMetadata {
+		obj[k] = v
+	}
+	for _, k := range patch.UnsetMetadata {
+		delete(obj, k)
+	}
+	b, err := json.Marshal(obj)
+	if err != nil {
+		return "", fmt.Errorf("store: encode metadata: %w", err)
+	}
+	return string(b), nil
 }
 
 type labelEvent struct{ op, label string }

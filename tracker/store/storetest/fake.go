@@ -389,7 +389,8 @@ func appendNote(notes, line string) string {
 func fakePatch(patch api.UpdatePatch) error {
 	switch {
 	case patch.Priority != nil, patch.Assignee != nil,
-		patch.Persistent, patch.DeferUntil != nil:
+		patch.Persistent, patch.DeferUntil != nil,
+		len(patch.SetMetadata) > 0, len(patch.UnsetMetadata) > 0:
 		return unimplemented("UpdateIssue: a patch field other than title, description, acceptance, notes, status or labels")
 	}
 	return nil

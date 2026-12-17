@@ -1,6 +1,9 @@
 package store
 
 import (
+	"encoding/json"
+	"errors"
+	"slices"
 	"testing"
 
 	"github.com/steveyegge/gastown/tracker/api"
@@ -59,6 +62,57 @@ func TestBuiltinStatuses(t *testing.T) {
 	for _, s := range []string{"", "Open", "done", "wip", "staged_ready"} {
 		if isBuiltinStatus(s) {
 			t.Errorf("%q is not a built-in status (custom ones live in tracker.custom_statuses)", s)
+		}
+	}
+}
+
+func TestMetadataChanges(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	cur := map[string]json.RawMessage{"retry": json.RawMessage(`"1"`), "legacy": json.RawMessage(`{"a":1}`)}
+	for _, tc := range []struct {
+		patch api.UpdatePatch
+		want  []string
+	}{
+		{api.UpdatePatch{SetMetadata: map[string]string{"k": "v", "retry": "2"}}, []string{"k", "retry"}},
+		{api.UpdatePatch{SetMetadata: map[string]string{"retry": "1"}}, nil},
+		{api.UpdatePatch{SetMetadata: map[string]string{"legacy": "x"}}, []string{"legacy"}},
+		{api.UpdatePatch{UnsetMetadata: []string{"retry", "never"}}, []string{"retry"}},
+	} {
+		if got := metadataChanges(cur, tc.patch); !slices.Equal(got, tc.want) {
+			t.Errorf("metadataChanges(%+v) = %v, want %v", tc.patch, got, tc.want)
+		}
+	}
+}
+
+func TestMetadataJSON(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	cur := map[string]json.RawMessage{"legacy": json.RawMessage(`{"a":1}`), "gone": json.RawMessage(`"x"`)}
+	got, err := metadataJSON(cur, api.UpdatePatch{SetMetadata: map[string]string{"k": "v"}, UnsetMetadata: []string{"gone", "never"}})
+	if want := `{"k":"v","legacy":{"a":1}}`; err != nil || got != want {
+		t.Errorf("metadataJSON = %q, %v, want %s: unrelated keys are kept as stored", got, err, want)
+	}
+	if _, err := metadataJSON(map[string]json.RawMessage{"bad": json.RawMessage(`{`)}, api.UpdatePatch{}); err == nil {
+		t.Error("metadataJSON of an invalid stored value = nil error, want one")
+	}
+	for _, b := range []string{`[1]`, `{`, `"s"`} {
+		if _, err := parseMetadata([]byte(b)); err == nil {
+			t.Errorf("parseMetadata(%s) = nil error, want one: a stored value that is not an object is refused", b)
+		}
+	}
+}
+
+func TestValidateMetadataPatch(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	for _, tc := range []struct {
+		patch api.UpdatePatch
+		bad   bool
+	}{
+		{api.UpdatePatch{SetMetadata: map[string]string{"": "v"}}, true},
+		{api.UpdatePatch{UnsetMetadata: []string{""}}, true},
+		{api.UpdatePatch{SetMetadata: map[string]string{"k": "v"}, UnsetMetadata: []string{"k"}}, true},
+	} {
+		if err := validatePatch(tc.patch); (err != nil) != tc.bad || (tc.bad && !errors.Is(err, api.ErrInvalid)) {
+			t.Errorf("validatePatch(%+v) = %v, want invalid %v", tc.patch, err, tc.bad)
 		}
 	}
 }
