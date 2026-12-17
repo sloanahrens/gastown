@@ -102,11 +102,12 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
 	}
-	// Only the holder reassigns an issue, or an admin-scope token (the daemon
-	// recovers a dead holder's bead). A guard does not make the caller the
-	// holder, since the caller writes it, so it does not bypass this check.
+	// Only the holder reassigns an issue, or a proxy or admin-scope token (the
+	// daemon recovers a dead holder's bead; landing and sling reassign too). A
+	// guard does not make the caller the holder, since the caller writes it, so
+	// it does not bypass this check.
 	if patch.Assignee != nil && *patch.Assignee != cur.assignee && cur.assignee != "" && cur.assignee != patch.Actor &&
-		api.ScopeFrom(ctx) != api.ScopeAdmin {
+		!api.ScopeFrom(ctx).MayActForOthers() {
 		return api.GuardFailed(fmt.Sprintf("%s is held by %q; only the holder can reassign it", id, cur.assignee))
 	}
 

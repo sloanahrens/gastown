@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -41,7 +42,7 @@ func (s linkStub) Dependencies(ctx context.Context, id, t string) ([]api.IssueDe
 
 func linkServer(t *testing.T, st store.Store) *httptest.Server {
 	t.Helper()
-	s := New(Config{Auth: fakeAuth{"good-token": "town/crew/dipper"}, Health: fakeHealth{}, SchemaLevel: 3, Store: st})
+	s := New(Config{Auth: fakeAuth{"good-token": "town/crew/dipper", "proxy-token": "town/proxy", "admin-token": "town/daemon"}, Health: fakeHealth{}, SchemaLevel: 3, Store: st})
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return ts
@@ -49,11 +50,17 @@ func linkServer(t *testing.T, st store.Store) *httptest.Server {
 
 func linkCall(t *testing.T, method, url, body string) (int, string) {
 	t.Helper()
+	return linkCallAs(t, "good-token", method, url, body)
+}
+
+// linkCallAs sends a link request with tok, a seat token unless the test names another.
+func linkCallAs(t *testing.T, tok, method, url, body string) (int, string) {
+	t.Helper()
 	req, err := http.NewRequest(method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Authorization", "Bearer good-token")
+	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set(api.SchemaHeader, "3")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -93,8 +100,47 @@ func TestAddCommentDefaultsTheAuthorToTheTokensActorAndHonorsAnExplicitOne(t *te
 	if id != "gt-a" || author != linkTokenActor || text != "hello" {
 		t.Errorf("got id=%q author=%q text=%q, want the token's actor as the default author", id, author, text)
 	}
-	if code, _ := linkCall(t, "POST", ts.URL+"/v1/issues/gt-a/comments", `{"text":"x","author":"town/witness"}`); code != 204 || author != "town/witness" {
+	if code, _ := linkCallAs(t, "proxy-token", "POST", ts.URL+"/v1/issues/gt-a/comments", `{"text":"x","author":"town/witness"}`); code != 204 || author != "town/witness" {
 		t.Errorf("explicit author: %d, store got %q, want 204 and town/witness", code, author)
+	}
+}
+
+// A seat that names another author is refused 403 before the store and writes
+// nothing; naming its own actor, or none, records its own (gt-qr8pe).
+func TestSeatNamingAnotherCommentAuthorIsRefusedBeforeTheStore(t *testing.T) {
+	t.Parallel()
+	var authors []string
+	st := okLinks()
+	st.addComment = func(_ context.Context, _, a, _ string) error { authors = append(authors, a); return nil }
+	ts := linkServer(t, st)
+	code, body := linkCall(t, "POST", ts.URL+"/v1/issues/gt-a/comments", `{"text":"x","author":"town/witness"}`)
+	if e := decodeErr(t, body); code != 403 || e.Kind != api.KindForbidden {
+		t.Errorf("seat names another author = %d %q, want 403 forbidden", code, body)
+	}
+	for _, own := range []string{`{"text":"x","author":"town/crew/dipper"}`, `{"text":"x"}`} {
+		if code, body := linkCall(t, "POST", ts.URL+"/v1/issues/gt-a/comments", own); code != 204 || body != "" {
+			t.Errorf("seat with its own author %s = %d %q, want 204", own, code, body)
+		}
+	}
+	if !slices.Equal(authors, []string{linkTokenActor, linkTokenActor}) {
+		t.Errorf("store saw authors %q, want the seat's own twice; the refused write must not reach the store", authors)
+	}
+}
+
+// The proxy and admin scopes may name another author, and the store records it.
+func TestProxyAndAdminTokensRecordTheNamedCommentAuthor(t *testing.T) {
+	t.Parallel()
+	var authors []string
+	st := okLinks()
+	st.addComment = func(_ context.Context, _, a, _ string) error { authors = append(authors, a); return nil }
+	ts := linkServer(t, st)
+	for _, tok := range []string{"proxy-token", "admin-token"} {
+		if code, body := linkCallAs(t, tok, "POST", ts.URL+"/v1/issues/gt-a/comments", `{"text":"x","author":"town/witness"}`); code != 204 || body != "" {
+			t.Errorf("%s names an author = %d %q, want 204", tok, code, body)
+		}
+	}
+	if !slices.Equal(authors, []string{"town/witness", "town/witness"}) {
+		t.Errorf("store saw authors %q, want the named author for both tokens", authors)
 	}
 }
 

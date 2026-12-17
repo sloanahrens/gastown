@@ -37,9 +37,10 @@ func RunClientContract(t *testing.T, newRoles func(t *testing.T) Roles) {
 // Roles are the clients one contract case acts through, all on one store. The
 // suite runs as Seat. A store that authorizes writes by role may refuse the seat
 // some writes, so those rows act through the role the store grants: Admin for a
-// batch delete, a forced close and a takeover of a held issue, and Holder(actor)
-// for a reassignment or transfer that actor's claim allows. A store with no such
-// rules returns its one client for every role (see OneRole).
+// batch delete, a forced close, an add-as comment and a takeover of a held
+// issue, and Holder(actor) for a reassignment or transfer that actor's claim
+// allows. A store with no such rules returns its one client for every role
+// (see OneRole).
 type Roles struct {
 	Seat   beads.Client
 	Admin  beads.Client
@@ -886,7 +887,7 @@ func contractComments(t *testing.T, s *scope) {
 		t.Errorf("comment texts = %q", texts)
 	}
 	author := s.who("patrol")
-	mustDo(t, "comment as", s.AddCommentAs(is.ID, author, "third"))
+	mustDo(t, "comment as", s.roles.Admin.AddCommentAs(is.ID, author, "third"))
 	got, err = s.Comments(is.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -894,7 +895,7 @@ func contractComments(t *testing.T, s *scope) {
 	if last := got[len(got)-1]; last.Text != "third" || last.Author != author {
 		t.Errorf("AddCommentAs comment = %+v, want text third by %s", last, author)
 	}
-	if err := s.AddCommentAs(s.tag+"-nosuch", author, "x"); err == nil {
+	if err := s.roles.Admin.AddCommentAs(s.tag+"-nosuch", author, "x"); err == nil {
 		t.Error("AddCommentAs on a missing issue succeeded")
 	}
 }

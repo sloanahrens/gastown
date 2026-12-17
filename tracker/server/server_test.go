@@ -18,15 +18,19 @@ import (
 
 type fakeAuth map[string]string // token -> actor
 
-// Identify gives every token the seat scope except "admin-token".
+// Identify gives every token the seat scope except "admin-token" and
+// "proxy-token".
 func (f fakeAuth) Identify(_ context.Context, token string) (api.Identity, error) {
 	a, ok := f[token]
 	if !ok {
 		return api.Identity{}, api.ErrUnknownToken
 	}
 	scope := api.ScopeSeat
-	if token == "admin-token" {
+	switch token {
+	case "admin-token":
 		scope = api.ScopeAdmin
+	case "proxy-token":
+		scope = api.ScopeProxy
 	}
 	return api.Identity{Actor: a, Scope: scope}, nil
 }
