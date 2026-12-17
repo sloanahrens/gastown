@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -149,5 +150,53 @@ func TestTownClusterLiveDaemonTrackerTokenRecorded(t *testing.T) {
 	}
 	if got.daemonTrackerTokenSecret != "daemon-tracker-token" {
 		t.Fatalf("liveFlagsFromObjects() daemonTrackerTokenSecret = %q; want %q", got.daemonTrackerTokenSecret, "daemon-tracker-token")
+	}
+}
+
+// TestTownClusterLiveDaemonTrackerTokenRefuses holds liveFlagsFromObjects to the
+// token volume's refusal while trackerd renders, and to reading no token volume
+// when no trackerd renders: the same nameless volume is then no error and records
+// nothing.
+func TestTownClusterLiveDaemonTrackerTokenRefuses(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		mutate  func(o *liveObjects)
+		wantErr string
+	}{
+		{name: "a rendered trackerd with a token volume that has no secretName is refused", wantErr: "has no secretName"},
+		{name: "no trackerd and no dump reads no token volume", mutate: func(o *liveObjects) {
+			o.tracker, o.backup = nil, nil
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			objs := liveClusterObjects(t)
+			pod := objs.daemon["spec"].(map[string]any)["template"].(map[string]any)["spec"].(map[string]any)
+			pod["volumes"] = append(pod["volumes"].([]any), map[string]any{
+				"name":     liveDaemonTrackerTokenSecretVolume,
+				"emptyDir": map[string]any{},
+			})
+			if tc.mutate != nil {
+				tc.mutate(&objs)
+			}
+			got, err := liveFlagsFromObjects(objs, "gt", liveObjectsXDG, liveObjectsNoHome)
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("liveFlagsFromObjects() = %#v, %v; want an error containing %q", got, err, tc.wantErr)
+				}
+				if !reflect.DeepEqual(got, clusterRenderFlags{}) {
+					t.Errorf("flags = %#v, want the zero value", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("liveFlagsFromObjects: %v", err)
+			}
+			if got.daemonTrackerTokenSecret != "" {
+				t.Errorf("daemonTrackerTokenSecret = %q, want nothing recorded", got.daemonTrackerTokenSecret)
+			}
+		})
 	}
 }
