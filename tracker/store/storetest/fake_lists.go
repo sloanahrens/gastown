@@ -122,8 +122,6 @@ func (f *Fake) ListIssues(_ context.Context, flt api.ListFilter) (api.IssuePage,
 func refuseUnmodeledListFilter(flt api.ListFilter) error {
 	var unmodeled string
 	switch {
-	case flt.Rig != "":
-		unmodeled = "Rig"
 	case len(flt.Rigs) > 0:
 		unmodeled = "Rigs"
 	case flt.Assignee != "":
@@ -146,6 +144,9 @@ func refuseUnmodeledListFilter(flt api.ListFilter) error {
 // listMatches reports whether is is in flt's answer, applying the same rules
 // the list query does.
 func listMatches(is api.Issue, flt api.ListFilter) bool {
+	if flt.Rig != "" && rigOf(is.ID) != flt.Rig {
+		return false
+	}
 	if is.Ephemeral != flt.Ephemeral {
 		return false
 	}

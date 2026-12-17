@@ -78,6 +78,41 @@ func TestFakeListIssuesAppliesTheListRules(t *testing.T) {
 	}
 }
 
+// TestFakeListIssuesRigFilterReturnsThatRigOnly: a Rig filter answers the rig
+// the issue's id prefix names and leaves out every other rig's issues, the
+// same rule the real store applies on issues.rig.
+func TestFakeListIssuesRigFilterReturnsThatRigOnly(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		rig  string
+		want []string
+	}{
+		{name: "a rig holding issues", rig: "fx", want: []string{"fx-1", "fx-2"}},
+		{name: "the other rig", rig: "ot", want: []string{"ot-1"}},
+		{name: "a rig holding nothing", rig: "zz", want: []string{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := NewFakeWithClock(func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) })
+			ctx := api.WithIdentity(context.Background(), api.Identity{Actor: "tester", Scope: api.ScopeAdmin})
+			for _, id := range []string{"fx-1", "fx-2", "ot-1"} {
+				if _, err := f.CreateIssue(ctx, api.CreateParams{ID: id, Title: id, Actor: "tester"}); err != nil {
+					t.Fatalf("creating %s: %v", id, err)
+				}
+			}
+			page, err := f.ListIssues(ctx, api.ListFilter{Rig: tc.rig})
+			if err != nil {
+				t.Fatalf("ListIssues(Rig %q): %v", tc.rig, err)
+			}
+			if got := listedIDs(page); !slices.Equal(got, tc.want) {
+				t.Errorf("ListIssues(Rig %q) = %v, want %v", tc.rig, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestFakeListIssuesPagesAndCounts: one page holds the limit and names where
 // the next begins, and a row carries its comment and link counts.
 func TestFakeListIssuesPagesAndCounts(t *testing.T) {
@@ -117,6 +152,7 @@ func TestFakeListIssuesRefusesWhatItDoesNotModel(t *testing.T) {
 		flt  api.ListFilter
 		want error
 	}{
+		{name: "a rigs filter", flt: api.ListFilter{Rigs: []string{"fx", "ot"}}, want: store.ErrUnimplemented},
 		{name: "an assignee filter", flt: api.ListFilter{Assignee: "someone"}, want: store.ErrUnimplemented},
 		{name: "a priority filter", flt: api.ListFilter{Priority: new(int)}, want: store.ErrUnimplemented},
 		{name: "a cursor that is not one", flt: api.ListFilter{Cursor: "not-a-cursor"}, want: api.ErrInvalid},
