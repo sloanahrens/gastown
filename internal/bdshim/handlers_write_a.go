@@ -62,8 +62,8 @@ type writeStore interface {
 }
 
 // isGuardFailure reports whether err is the tracker's guard_failed: an
-// if_assignee or if_status guard did not hold and nothing was written
-// (tracker/api/errors.go), which bd answers with its guard exit code.
+// if_assignee, if_status or if_acceptance guard did not hold and nothing was
+// written (tracker/api/errors.go), which bd answers with its guard exit code.
 func isGuardFailure(err error) bool {
 	var apiErr *api.Error
 	return errors.As(err, &apiErr) && apiErr.Kind == api.KindGuardFailed
