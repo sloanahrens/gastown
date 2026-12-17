@@ -3966,10 +3966,18 @@ func parseShowIssues(out []byte) ([]*Issue, error) {
 
 // ShowText returns bd show's text for one issue, with args passed through
 // unchanged; id chooses the database, unless the wrapper is unrouted (NewPlain).
+// On a tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) ShowText(id string, args []string) (string, error) {
 	target := b
 	if !b.noRoute {
 		target = b.forIssueID(id)
+	}
+	store, err := target.trackerStore()
+	if err != nil {
+		return "", err
+	}
+	if store != nil {
+		return store.ShowText(id, args)
 	}
 	// bd reads the Dolt port file from its working directory, not BEADS_DIR, so
 	// the call runs in the database's own directory: forIssueID sets that
@@ -4024,11 +4032,20 @@ func ListByIDs(c Client, ids []string) (map[string]*Issue, error) {
 // tables. Discovered via gt-43t7 (mol-polecat-work
 // step wisps leaking without bound because closeDescendantsImpl couldn't
 // find them to close).
+//
+// On a tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) Children(parentID string) ([]*Issue, error) {
 	if !b.noRoute {
 		if target := b.forIssueID(parentID); target != b {
 			return target.Children(parentID)
 		}
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.Children(parentID)
 	}
 
 	out, err := b.run("show", parentID, "--children", "--json")
@@ -4049,6 +4066,13 @@ func (b *Beads) ChildrenOf(parentIDs ...string) (map[string][]*Issue, error) {
 		if target := b.forIssueID(parentIDs[0]); target != b {
 			return target.ChildrenOf(parentIDs...)
 		}
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ChildrenOf(parentIDs...)
 	}
 
 	args := append([]string{"show"}, parentIDs...)
@@ -4215,6 +4239,16 @@ func (b *Beads) showMultipleLocal(ids []string) (map[string]*Issue, error) {
 		if err := refuseFlagShapedID(id); err != nil {
 			return nil, err
 		}
+	}
+
+	// Each routed group reaches this builder through its own target, so the
+	// store that answers is the one that group's database resolves to.
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ShowMultiple(ids)
 	}
 
 	// bd show supports multiple IDs
@@ -4863,6 +4897,13 @@ func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
 // keeps every relation. Targets in other databases are left out, since bd
 // joins the edges with its own issues table.
 func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.DepList(id, depType)
+	}
 	return b.depList(id, "down", depType)
 }
 
@@ -4876,6 +4917,13 @@ func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
 // gt-wisp-1uf21r (issue_type molecule, ephemeral true, dependency_type blocks).
 // The fixture in dep_list_up_test.go records that answer shape.
 func (b *Beads) DepListUp(id, depType string) ([]IssueDep, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.DepListUp(id, depType)
+	}
 	return b.depList(id, "up", depType)
 }
 
