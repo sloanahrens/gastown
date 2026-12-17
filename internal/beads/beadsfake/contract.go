@@ -1,6 +1,9 @@
 package beadsfake
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"regexp"
@@ -183,6 +186,8 @@ var contractCases = []contractCase{
 	{"batch close of a blocks chain in reverse order", contractBatchCloseChain},
 	{"append notes", contractAppendNotes},
 	{"update append notes", contractUpdateAppendNotes},
+	{"update metadata", contractUpdateMetadata},
+	{"update acceptance guard", contractUpdateAcceptanceGuard},
 	{"guarded transfer", contractGuardedTransfer},
 	{"guard and note edges", contractGuardEdges},
 	{"merge request blockers", contractMergeRequestBlockers},
@@ -1369,6 +1374,57 @@ func contractUpdateAppendNotes(t *testing.T, s *scope) {
 	if n := s.mustShow(t, is.ID).Notes; n != "first line\n- second\nline" {
 		t.Errorf("notes after two updates = %q, want them joined by a newline", n)
 	}
+}
+
+// metadataOf reads an issue's metadata as the stores write it: string values,
+// or an empty map when there is none.
+func metadataOf(t *testing.T, is *beads.Issue) map[string]string {
+	t.Helper()
+	m := map[string]string{}
+	if len(is.Metadata) > 0 && json.Unmarshal(is.Metadata, &m) != nil {
+		t.Fatalf("%s metadata %q is not an object of strings", is.ID, is.Metadata)
+	}
+	return m
+}
+
+func contractUpdateMetadata(t *testing.T, s *scope) {
+	is := s.mustCreate(t, beads.CreateOptions{Title: "metadata"})
+	mustDo(t, "set metadata", s.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"retry=2", "note=a=b"}}))
+	mustDo(t, "unset and set metadata", s.Update(is.ID, beads.UpdateOptions{UnsetMetadata: []string{"retry"}, SetMetadata: []string{"gone=soon"}}))
+	got := metadataOf(t, s.mustShow(t, is.ID))
+	if _, kept := got["retry"]; kept || got["gone"] != "soon" || got["note"] != "a=b" {
+		t.Errorf("metadata %v, want retry unset, gone=soon, and note=a=b (a value runs past the first =)", got)
+	}
+	// A key named in both set and unset is unset, as bd unsets it.
+	mustDo(t, "set and unset one key", s.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"both=1"}, UnsetMetadata: []string{"both"}}))
+	if _, set := metadataOf(t, s.mustShow(t, is.ID))["both"]; set {
+		t.Error("a key named in both set and unset is set, want it unset")
+	}
+	// A pair with no = refuses the whole write, so the pair after it is not set.
+	refused(t, "set a pair with no =", s.Update(is.ID, beads.UpdateOptions{SetMetadata: []string{"bare", "later=1"}}))
+	if _, set := metadataOf(t, s.mustShow(t, is.ID))["later"]; set {
+		t.Error("a refused metadata write set later")
+	}
+}
+
+// acceptanceDigest is the hex sha256 of an acceptance text, the value an
+// IfAcceptance guard carries.
+func acceptanceDigest(text string) string {
+	sum := sha256.Sum256([]byte(text))
+	return hex.EncodeToString(sum[:])
+}
+
+func contractUpdateAcceptanceGuard(t *testing.T, s *scope) {
+	box, amended := "- [ ] first box", "- [x] first box\n- [ ] second box"
+	is := s.mustCreate(t, beads.CreateOptions{Title: "guard", Acceptance: box})
+	mustDo(t, "guarded acceptance write", s.Update(is.ID, beads.UpdateOptions{Acceptance: &amended, IfAcceptance: acceptanceDigest(box)}))
+	// The criteria now read as amended, so a guard on box is stale: the whole
+	// write is refused, the title change included.
+	err := s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), Acceptance: ptr("- [x] rewritten"), IfAcceptance: acceptanceDigest(box)})
+	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "guard" || got.AcceptanceCriteria != amended {
+		t.Errorf("stale IfAcceptance = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, criteria %q)", err, got.Title, got.AcceptanceCriteria)
+	}
+	refused(t, "IfAcceptance with no Acceptance", s.Update(is.ID, beads.UpdateOptions{Title: ptr("x"), IfAcceptance: acceptanceDigest(amended)}))
 }
 
 func contractGuardedTransfer(t *testing.T, s *scope) {

@@ -1,6 +1,7 @@
 package beadsfake
 
 import (
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -17,6 +18,46 @@ func TestFakeClientContract(t *testing.T) {
 	RunDepListUpContract(t, func(t *testing.T) beads.Client { return New() })
 	RunCreatorOptionContract(t, func(t *testing.T) beads.Client { return New() })
 	RunNotesFilterContract(t, func(t *testing.T) beads.Client { return New() })
+}
+
+// TestApplyMetadataRefusesWhatItCannotRead: a blob that is not a JSON object,
+// and a set pair with no =, are refused; unsetting the last key leaves no
+// metadata.
+func TestApplyMetadataRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		raw json.RawMessage
+		set []string
+	}{
+		"a blob that is not an object": {raw: json.RawMessage(`[1]`), set: []string{"k=v"}},
+		"a set pair with no =":         {set: []string{"bare"}},
+	} {
+		if _, err := applyMetadata(tc.raw, tc.set, nil); err == nil {
+			t.Errorf("applyMetadata with %s = nil error, want a refusal", name)
+		}
+	}
+	if got, err := applyMetadata(json.RawMessage(`{"k":"v"}`), nil, []string{"k"}); err != nil || got != nil {
+		t.Errorf("unsetting the last key = %s, %v; want no metadata", got, err)
+	}
+}
+
+// TestFakeUpdateKeepsANumberMetadataValue: a number another writer stored, as
+// the spec dispatcher's contention state holds, reads back unchanged through an
+// update that sets and unsets other keys.
+func TestFakeUpdateKeepsANumberMetadataValue(t *testing.T) {
+	t.Parallel()
+	f := New()
+	f.Seed(beads.Issue{ID: "gt-n", Title: "n", Metadata: json.RawMessage(`{"attempts":3,"gone":"x","k":"v"}`)})
+	if err := f.Update("gt-n", beads.UpdateOptions{SetMetadata: []string{"k=w"}, UnsetMetadata: []string{"gone"}}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	is, err := f.Show("gt-n")
+	if err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if want := `{"attempts":3,"k":"w"}`; string(is.Metadata) != want {
+		t.Errorf("metadata = %s, want %s: the number reads back unchanged, the set key is written, the unset key is gone", is.Metadata, want)
+	}
 }
 
 // TestFakeClientDepListUpExternal runs the external-target DepListUp case on

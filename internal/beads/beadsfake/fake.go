@@ -11,6 +11,7 @@
 package beadsfake
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -731,6 +732,40 @@ func (f *Fake) setStatus(r *record, status, reason string) {
 	r.issue.CloseReason = ""
 }
 
+// applyMetadata returns raw with the metadata edits applied, as the tracker
+// stores them: a key set takes a string value, a key unset is removed, and
+// every other key keeps its raw JSON value, so a number another writer stored
+// reads back unchanged. nil when no key is left.
+func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, error) {
+	edits, unsets, err := beads.MetadataEdits(set, unset)
+	if err != nil {
+		return nil, err
+	}
+	if len(edits) == 0 && len(unsets) == 0 {
+		return raw, nil
+	}
+	var fields map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, fmt.Errorf("metadata is not a JSON object: %w", err)
+		}
+	}
+	m := make(map[string]any, len(fields)+len(edits))
+	for k, v := range fields {
+		m[k] = v
+	}
+	for k, v := range edits {
+		m[k] = v
+	}
+	for _, k := range unsets {
+		delete(m, k)
+	}
+	if len(m) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(m)
+}
+
 // Update applies opts. Like bd it refuses, unless opts.Force, to reassign an
 // in_progress issue another assignee holds, and to close an issue that has
 // open children or an open blocker. (Close's assignee refusal does not apply
@@ -742,6 +777,16 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	r, ok := f.issues[id]
 	if !ok {
 		return notFound(id)
+	}
+	meta, err := applyMetadata(r.issue.Metadata, opts.SetMetadata, opts.UnsetMetadata)
+	if err != nil {
+		return fmt.Errorf("update %s: %w", id, err)
+	}
+	if err := beads.CheckAcceptanceGuard(opts); err != nil {
+		return fmt.Errorf("update %s: %w", id, err)
+	}
+	if opts.IfAcceptance != "" && acceptanceDigest(r.issue.AcceptanceCriteria) != opts.IfAcceptance {
+		return fmt.Errorf("update %s: acceptance criteria changed since they were read: %w", id, beads.ErrGuardNotHeld)
 	}
 	f.tick()
 	if !opts.Force {
@@ -774,6 +819,7 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	if opts.Acceptance != nil {
 		is.AcceptanceCriteria = *opts.Acceptance
 	}
+	is.Metadata = meta
 	if opts.AppendNotes != "" {
 		if is.Notes != "" {
 			is.Notes += "\n"

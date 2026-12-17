@@ -125,17 +125,40 @@ func (c *Client) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 	return issue(a), nil
 }
 
-// Update changes the fields opts sets.
+// Update changes the fields opts sets. A stale IfAcceptance is
+// beads.ErrGuardNotHeld, as bd's exit 13 is.
 func (c *Client) Update(id string, opts beads.UpdateOptions) error {
-	return mapErr(c.tc.Update(ctx(), id, patch(opts), api.Guard{}))
+	if err := beads.CheckAcceptanceGuard(opts); err != nil {
+		return fmt.Errorf("trackerclient: update %s: %w", id, err)
+	}
+	p, err := patch(opts)
+	if err != nil {
+		return fmt.Errorf("trackerclient: update %s: %w", id, err)
+	}
+	var g api.Guard
+	if opts.IfAcceptance != "" {
+		g.IfAcceptance = &opts.IfAcceptance
+	}
+	err = c.tc.Update(ctx(), id, p, g)
+	if opts.IfAcceptance != "" && errors.Is(err, api.ErrGuardFailed) {
+		return mapped{sentinel: beads.ErrGuardNotHeld, cause: err}
+	}
+	return mapErr(err)
 }
 
-func patch(o beads.UpdateOptions) api.UpdatePatch {
+// patch is the wire patch for o. Its metadata edits are split as
+// beads.MetadataEdits splits them, so a refused pair sends nothing.
+func patch(o beads.UpdateOptions) (api.UpdatePatch, error) {
+	set, unset, err := beads.MetadataEdits(o.SetMetadata, o.UnsetMetadata)
+	if err != nil {
+		return api.UpdatePatch{}, err
+	}
 	return api.UpdatePatch{
 		Title: o.Title, Status: o.Status, Priority: o.Priority, Description: o.Description, Assignee: o.Assignee,
 		Acceptance: o.Acceptance, AddLabels: o.AddLabels, RemoveLabels: o.RemoveLabels, SetLabels: o.SetLabels,
 		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force,
-	}
+		SetMetadata: set, UnsetMetadata: unset,
+	}, nil
 }
 
 // Close closes issues.
