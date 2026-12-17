@@ -60,9 +60,11 @@ const (
 	// directory's .token files.
 	bdGatewayDoltCredentialSecretDir = "/dolt-secrets"
 	bdGatewayDoltCredentialCopyDir   = "/dolt"
-	// BdGatewayDoltCredentialSecretVolume is the Secret the init container reads,
-	// and bdGatewayDoltCredentialVolume the emptyDir it fills and the gateway
-	// mounts.
+	// BdGatewayDoltCredentialSecretVolume names the gateway pod's volume that carries
+	// the Dolt credential Secret, the one the init container reads. record-live reads
+	// the Secret's name from the volume of this name, so renaming it breaks that read.
+	// bdGatewayDoltCredentialVolume is the emptyDir the init container fills and the
+	// gateway mounts.
 	BdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayDoltCredentialVolume       = "bd-gateway-dolt-credential"        //nolint:gosec // a volume name, not a credential
 	// bdGatewayTokenSecretMode is owner and group read, so fsGroup lets the init
