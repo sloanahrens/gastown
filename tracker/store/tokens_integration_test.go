@@ -43,6 +43,21 @@ func TestIssuedTokenResolvesToItsActorAndIsStoredHashed(t *testing.T) {
 	}
 }
 
+// Migration 0005 widens the scope check: a proxy token is issued and reads back
+// with the proxy scope.
+func TestProxyScopeIsIssuableAfterMigrationFive(t *testing.T) {
+	t.Parallel()
+	pg := NewPostgres(pgtest.New(t, "migrated"))
+	ctx := context.Background()
+	token, err := pg.IssueTokenScoped(ctx, "town/daemon", api.ScopeProxy, nil)
+	if err != nil {
+		t.Fatalf("issuing a proxy token: %v", err)
+	}
+	if id, err := pg.Identify(ctx, token); err != nil || id != (api.Identity{Actor: "town/daemon", Scope: api.ScopeProxy}) {
+		t.Errorf("Identify of a proxy token = %+v, %v; want town/daemon with the proxy scope", id, err)
+	}
+}
+
 func TestUnknownRevokedAndExpiredTokensAreRefused(t *testing.T) {
 	t.Parallel()
 	pg := NewPostgres(pgtest.New(t, "migrated"))

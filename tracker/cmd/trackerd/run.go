@@ -35,7 +35,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	listen := fs.String("listen", defaultListen, "loopback address to serve on")
 	migrate := fs.Bool("migrate", false, "bring the schema up to date, then exit")
 	issueFor := fs.String("issue-token", "", "create a token for this actor, then exit (needs -token-file)")
-	scopeFlag := fs.String("scope", string(api.ScopeSeat), "scope of an issued token: seat, or admin for the daemon and operators")
+	scopeFlag := fs.String("scope", string(api.ScopeSeat), "scope of an issued token: seat, admin for the daemon and operators, or proxy for a writer on others' behalf")
 	tokenFile := fs.String("token-file", "", "file to write an issued token to, mode 0600, created exclusively")
 	reapEvery := fs.Duration("reap-every", time.Hour, "how often the wisp reaper runs a pass; 0 turns it off")
 	maxAge := fs.Duration("reap-max-age", store.DefaultReapMaxAge, "close an open wisp created longer ago than this")
@@ -48,7 +48,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 	scope := api.Scope(*scopeFlag)
 	if !scope.Valid() {
-		return fmt.Errorf("-scope must be seat or admin, got %q", *scopeFlag)
+		return fmt.Errorf("-scope must be seat, admin or proxy, got %q", *scopeFlag)
 	}
 	if *reapEvery < 0 || *maxAge <= 0 || *purgeAge <= 0 {
 		return errors.New("-reap-every must not be negative, and -reap-max-age and -reap-purge-age must be positive")

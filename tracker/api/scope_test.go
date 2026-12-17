@@ -8,9 +8,19 @@ import (
 
 func TestScopeValidity(t *testing.T) {
 	t.Parallel() // unit tier: pure
-	for scope, want := range map[Scope]bool{ScopeSeat: true, ScopeAdmin: true, "": false, "root": false, "Admin": false} {
+	for scope, want := range map[Scope]bool{ScopeSeat: true, ScopeAdmin: true, ScopeProxy: true, "": false, "root": false, "Admin": false, "Proxy": false} {
 		if got := scope.Valid(); got != want {
 			t.Errorf("Scope(%q).Valid() = %v, want %v", scope, got, want)
+		}
+	}
+}
+
+// A seat may not act for another author; a proxy and an admin may.
+func TestMayActForOthers(t *testing.T) {
+	t.Parallel() // unit tier: pure
+	for scope, want := range map[Scope]bool{ScopeSeat: false, ScopeProxy: true, ScopeAdmin: true, "": false, "root": false} {
+		if got := scope.MayActForOthers(); got != want {
+			t.Errorf("Scope(%q).MayActForOthers() = %v, want %v", scope, got, want)
 		}
 	}
 }

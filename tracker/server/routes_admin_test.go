@@ -320,6 +320,7 @@ func TestRequireAdminRefusesAContextWithNoIdentityAndAnySeat(t *testing.T) {
 	for name, ctx := range map[string]context.Context{
 		"no identity": context.Background(),
 		"seat":        api.WithIdentity(context.Background(), api.Identity{Actor: "a", Scope: api.ScopeSeat}),
+		"proxy":       api.WithIdentity(context.Background(), api.Identity{Actor: "a", Scope: api.ScopeProxy}),
 		"junk scope":  api.WithIdentity(context.Background(), api.Identity{Actor: "a", Scope: "root"}),
 	} {
 		rec := httptest.NewRecorder()

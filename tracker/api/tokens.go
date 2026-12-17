@@ -37,7 +37,7 @@ func (r IssueTokenRequest) Validate() error {
 		return err
 	}
 	if !r.ScopeOrSeat().Valid() {
-		return Invalid("scope %q is not seat or admin", r.Scope)
+		return Invalid("scope %q is not seat, admin or proxy", r.Scope)
 	}
 	return nil
 }
