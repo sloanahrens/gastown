@@ -123,10 +123,40 @@ func TestServesWithRealPostgresTokensAndSchemaGate(t *testing.T) {
 	}
 }
 
-func TestRefusesToServeAnUnmigratedDatabase(t *testing.T) {
+// Serving a database that was never migrated brings it to this binary's level
+// first, then answers: the path a roll with a new migration takes.
+func TestServingAnUnmigratedDatabaseMigratesIt(t *testing.T) {
 	getenv := dsnEnv(t)
-	err := run(context.Background(), []string{"-listen", "127.0.0.1:0"}, getenv, io.Discard, io.Discard, nil)
-	if err == nil || !strings.Contains(err.Error(), "-migrate") {
-		t.Errorf("serving an unmigrated database = %v, want an error that says to run -migrate", err)
+	runCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var errb bytes.Buffer
+	addrCh := make(chan net.Addr, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- run(runCtx, []string{"-listen", "127.0.0.1:0"}, getenv, io.Discard, &errb, func(a net.Addr) { addrCh <- a })
+	}()
+	var addr net.Addr
+	select {
+	case addr = <-addrCh:
+	case err := <-errCh:
+		t.Fatalf("server exited before it was ready: %v", err)
+	case <-time.After(waitBound):
+		t.Fatal("server not ready in time")
+	}
+	want := "migrated schema from level 0 to " + strconv.Itoa(store.SchemaLevel())
+	if !strings.Contains(errb.String(), want) {
+		t.Errorf("stderr = %q, want it to say %q", errb.String(), want)
+	}
+	if code, body := do(t, "http://"+addr.String()+"/readyz", nil); code != 200 {
+		t.Errorf("/readyz = %d %s, want 200 after the migration", code, body)
+	}
+	cancel()
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Errorf("shutdown returned %v, want nil", err)
+		}
+	case <-time.After(waitBound):
+		t.Fatal("server did not shut down in time")
 	}
 }
