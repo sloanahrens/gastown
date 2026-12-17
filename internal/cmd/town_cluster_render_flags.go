@@ -113,6 +113,7 @@ type renderFlagsRecord struct {
 	TrackerBackup                 bool   `json:"tracker_backup"`
 	TrackerBackupImage            string `json:"tracker_backup_image"`
 	NoDaemonTrackerURL            bool   `json:"no_daemon_tracker_url,omitempty"`
+	DaemonTrackerTokenSecret      string `json:"daemon_tracker_token_secret,omitempty"`
 	DaemonBdGatewayURL            string `json:"daemon_bd_gateway_url"`
 	IncludeStatic                 bool   `json:"include_static"`
 	// Cluster is the cluster the render was for. A record written before it was
@@ -188,6 +189,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		TrackerBackup:                 f.trackerBackup,
 		TrackerBackupImage:            f.trackerBackupImage,
 		NoDaemonTrackerURL:            f.noDaemonTrackerURL,
+		DaemonTrackerTokenSecret:      f.daemonTrackerTokenSecret,
 		DaemonBdGatewayURL:            f.daemonBdGatewayURL,
 		IncludeStatic:                 f.includeStatic,
 		Cluster:                       f.cluster,
@@ -240,6 +242,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		trackerBackup:                 r.TrackerBackup,
 		trackerBackupImage:            r.TrackerBackupImage,
 		noDaemonTrackerURL:            r.NoDaemonTrackerURL,
+		daemonTrackerTokenSecret:      r.DaemonTrackerTokenSecret,
 		daemonBdGatewayURL:            r.DaemonBdGatewayURL,
 		daemonBdGatewayURLSet:         r.DaemonBdGatewayURL != "",
 		// A file written before the flag was recorded has no key for it, and false
