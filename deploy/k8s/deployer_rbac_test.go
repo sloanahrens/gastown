@@ -1586,7 +1586,12 @@ func TestDeployerHookExecPolicyAndBinding(t *testing.T) {
 	if len(rules) != 1 || len(conds) != 1 || len(vals) != 1 {
 		t.Fatalf("the policy holds %d rules, %d conditions and %d validations, want one each", len(rules), len(conds), len(vals))
 	}
-	rule, cond, val := rules[0].(map[string]any), conds[0].(map[string]any), vals[0].(map[string]any)
+	rule, okRule := rules[0].(map[string]any)
+	cond, okCond := conds[0].(map[string]any)
+	val, okVal := vals[0].(map[string]any)
+	if !okRule || !okCond || !okVal {
+		t.Fatalf("the rule, condition or validation is not a mapping: resourceRules[0] %T, matchConditions[0] %T, validations[0] %T", rules[0], conds[0], vals[0])
+	}
 	if at(t, policy, "spec", "failurePolicy") != "Fail" || !sameStrings(rule["apiGroups"], "") || !sameStrings(rule["apiVersions"], "v1") ||
 		!sameStrings(rule["resources"], "pods/exec", "pods/attach") || !sameStrings(rule["operations"], "CONNECT") ||
 		cond["expression"] != "request.userInfo.username == 'gt-deployer-hook'" ||
