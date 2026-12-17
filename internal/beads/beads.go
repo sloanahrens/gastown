@@ -1113,6 +1113,10 @@ type Beads struct {
 
 	// sqlRefusals is the bd sql refusal memory the reads share (WithSQLRefusalMemory).
 	sqlRefusals *SQLRefusalMemory
+
+	// trackerOpen opens the tracker store for a rig whose route is on the
+	// tracker (WithTrackerOpener); nil uses the process default.
+	trackerOpen TrackerOpener
 }
 
 // beadsFields holds every constructor-settable field of Beads. It exists so
@@ -1144,6 +1148,7 @@ type beadsFields struct {
 	// bondRootOnly asks bd's mol bond for --root-only (WithBondRootOnly).
 	bondRootOnly bool
 	sqlRefusals  *SQLRefusalMemory
+	trackerOpen  TrackerOpener
 }
 
 // Option configures a Beads at construction.
@@ -1280,6 +1285,7 @@ func (b *Beads) ActingAs(actor string) *Beads {
 		budget:       b.budget,
 		bondRootOnly: b.bondRootOnly,
 		sqlRefusals:  b.sqlRefusals,
+		trackerOpen:  b.trackerOpen,
 	})
 	c.plain, c.plainEnv, c.plainTimeout, c.plainGroup = b.plain, b.plainEnv, b.plainTimeout, b.plainGroup
 	c.accessMode = b.accessMode
@@ -1325,6 +1331,7 @@ func newBeads(f beadsFields) *Beads {
 		budget:       f.budget,
 		bondRootOnly: f.bondRootOnly,
 		sqlRefusals:  f.sqlRefusals,
+		trackerOpen:  f.trackerOpen,
 	}
 }
 
@@ -1409,6 +1416,7 @@ func (b *Beads) ForAgentBead() *Beads {
 		actor:        b.actor,
 		observe:      b.observe,
 		bondRootOnly: b.bondRootOnly,
+		trackerOpen:  b.trackerOpen,
 	})
 }
 
@@ -1454,6 +1462,7 @@ func (b *Beads) pinnedToBeadsDir(beadsDir string) *Beads {
 		actor:        b.actor,
 		observe:      b.observe,
 		bondRootOnly: b.bondRootOnly,
+		trackerOpen:  b.trackerOpen,
 	})
 }
 
@@ -1621,6 +1630,7 @@ func (b *Beads) forIssueID(id string) *Beads {
 		actor:        b.actor,
 		observe:      b.observe,
 		bondRootOnly: b.bondRootOnly,
+		trackerOpen:  b.trackerOpen,
 	})
 }
 
@@ -3835,6 +3845,13 @@ func (b *Beads) Show(id string) (*Issue, error) {
 			return target.Show(id)
 		}
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.Show(id)
+	}
 
 	out, err := b.run("show", id, "--json")
 	if err != nil {
@@ -4228,6 +4245,7 @@ func (b *Beads) Create(opts CreateOptions) (*Issue, error) {
 			actor:      b.actor,
 			observe:    b.observe,
 		})
+		bdForCreate.trackerOpen = b.trackerOpen
 		return bdForCreate.Create(opts)
 	}
 
@@ -4322,6 +4340,7 @@ func (b *Beads) createWithID(id string, opts CreateOptions) (*Issue, error) {
 			actor:      b.actor,
 			observe:    b.observe,
 		})
+		bdForCreate.trackerOpen = b.trackerOpen
 		return bdForCreate.createWithID(id, opts)
 	}
 
@@ -4501,6 +4520,13 @@ func (b *Beads) Comments(id string) ([]Comment, error) {
 		if target := b.forIssueID(id); target != b {
 			return target.Comments(id)
 		}
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.Comments(id)
 	}
 
 	out, err := b.run("comments", id, "--json")
