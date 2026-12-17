@@ -8,14 +8,16 @@ import (
 
 // liveGatewayFlags is the bd gateway Deployment's recorded flags: its replica
 // count, its CPU request (empty when it has none), its max-concurrent total (0
-// when the flag is absent), its token Secret (empty for the default), and the
-// daemon's gateway URL, which the daemon half of liveGateway fills.
+// when the flag is absent), its token Secret (empty for the default), its Dolt
+// credential Secret (empty when it mounts none), and the daemon's gateway URL,
+// which the daemon half of liveGateway fills.
 type liveGatewayFlags struct {
-	bdGatewayReplicas      int
-	bdGatewayCPURequest    string
-	bdGatewayMaxConcurrent int
-	bdGatewayTokenSecret   string
-	daemonBdGatewayURL     string
+	bdGatewayReplicas             int
+	bdGatewayCPURequest           string
+	bdGatewayMaxConcurrent        int
+	bdGatewayTokenSecret          string
+	bdGatewayDoltCredentialSecret string
+	daemonBdGatewayURL            string
 }
 
 // liveGateway reads the bd gateway Deployment's flags from the decoded obj and the
@@ -43,6 +45,10 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
+	doltCredentialSecret, err := liveGatewayDoltCredentialSecret(obj)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
 	// An absent request reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
 	daemonURL, err := liveDaemonGatewayURL(daemonObj, namespace)
@@ -50,10 +56,30 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		return liveGatewayFlags{}, err
 	}
 	return liveGatewayFlags{
-		bdGatewayReplicas:      replicas,
-		bdGatewayCPURequest:    cpu,
-		bdGatewayMaxConcurrent: maxConcurrent,
-		bdGatewayTokenSecret:   tokenSecret,
-		daemonBdGatewayURL:     daemonURL,
+		bdGatewayReplicas:             replicas,
+		bdGatewayCPURequest:           cpu,
+		bdGatewayMaxConcurrent:        maxConcurrent,
+		bdGatewayTokenSecret:          tokenSecret,
+		bdGatewayDoltCredentialSecret: doltCredentialSecret,
+		daemonBdGatewayURL:            daemonURL,
 	}, nil
+}
+
+// liveGatewayDoltCredentialSecret is the Dolt credential Secret the live gateway
+// mounts, read from the name of its bd-gateway-dolt-credential-secret volume and
+// never from a value. An absent volume answers "". A volume of that name with no
+// secretName is an error, since the render would unmount the credential it cannot name.
+func liveGatewayDoltCredentialSecret(obj map[string]any) (string, error) {
+	volume, present, err := liveVolume(obj, k8sdaemon.BdGatewayDoltCredentialSecretVolume)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return "", nil
+	}
+	name := liveSecretName(volume)
+	if name == "" {
+		return "", fmt.Errorf("the %q volume has no secretName, so the gateway Dolt credential Secret is not read", k8sdaemon.BdGatewayDoltCredentialSecretVolume)
+	}
+	return name, nil
 }

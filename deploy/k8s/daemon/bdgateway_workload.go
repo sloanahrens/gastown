@@ -60,10 +60,10 @@ const (
 	// directory's .token files.
 	bdGatewayDoltCredentialSecretDir = "/dolt-secrets"
 	bdGatewayDoltCredentialCopyDir   = "/dolt"
-	// bdGatewayDoltCredentialSecretVolume is the Secret the init container reads,
+	// BdGatewayDoltCredentialSecretVolume is the Secret the init container reads,
 	// and bdGatewayDoltCredentialVolume the emptyDir it fills and the gateway
 	// mounts.
-	bdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
+	BdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayDoltCredentialVolume       = "bd-gateway-dolt-credential"        //nolint:gosec // a volume name, not a credential
 	// bdGatewayTokenSecretMode is owner and group read, so fsGroup lets the init
 	// container read the Secret.
@@ -221,7 +221,7 @@ func bdGatewayTokenCopy(v Values) Container {
 	if v.BdGatewayDoltCredentialSecret != "" {
 		command += fmt.Sprintf(" && cp %s/* %s/ && chmod 0600 %s/*", bdGatewayDoltCredentialSecretDir, bdGatewayDoltCredentialCopyDir, bdGatewayDoltCredentialCopyDir)
 		mounts = append(mounts,
-			VolumeMount{Name: bdGatewayDoltCredentialSecretVolume, MountPath: bdGatewayDoltCredentialSecretDir, ReadOnly: true},
+			VolumeMount{Name: BdGatewayDoltCredentialSecretVolume, MountPath: bdGatewayDoltCredentialSecretDir, ReadOnly: true},
 			VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialCopyDir},
 		)
 	}
@@ -341,7 +341,7 @@ func bdGatewayVolumes(v Values) []Volume {
 	}
 	if v.BdGatewayDoltCredentialSecret != "" {
 		volumes = append(volumes,
-			Volume{Name: bdGatewayDoltCredentialSecretVolume, Secret: &SecretVolumeSource{
+			Volume{Name: BdGatewayDoltCredentialSecretVolume, Secret: &SecretVolumeSource{
 				SecretName:  v.BdGatewayDoltCredentialSecret,
 				DefaultMode: &mode,
 				Items:       []KeyToPath{{Key: bdGatewayDoltCredentialKey, Path: bdGatewayDoltCredentialKey}},
