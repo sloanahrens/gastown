@@ -1,6 +1,7 @@
 package beadsfake
 
 import (
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -17,6 +18,27 @@ func TestFakeClientContract(t *testing.T) {
 	RunDepListUpContract(t, func(t *testing.T) beads.Client { return New() })
 	RunCreatorOptionContract(t, func(t *testing.T) beads.Client { return New() })
 	RunNotesFilterContract(t, func(t *testing.T) beads.Client { return New() })
+}
+
+// TestApplyMetadataRefusesWhatItCannotRead: a blob that is not an object of
+// strings, and a set pair with no =, are refused; unsetting the last key
+// leaves no metadata.
+func TestApplyMetadataRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		raw json.RawMessage
+		set []string
+	}{
+		"a blob that is not an object of strings": {raw: json.RawMessage(`[1]`), set: []string{"k=v"}},
+		"a set pair with no =":                    {set: []string{"bare"}},
+	} {
+		if _, err := applyMetadata(tc.raw, tc.set, nil); err == nil {
+			t.Errorf("applyMetadata with %s = nil error, want a refusal", name)
+		}
+	}
+	if got, err := applyMetadata(json.RawMessage(`{"k":"v"}`), nil, []string{"k"}); err != nil || got != nil {
+		t.Errorf("unsetting the last key = %s, %v; want no metadata", got, err)
+	}
 }
 
 // TestFakeClientDepListUpExternal runs the external-target DepListUp case on

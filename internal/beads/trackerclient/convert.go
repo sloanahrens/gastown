@@ -33,8 +33,8 @@ func issue(a api.Issue) *beads.Issue {
 		CloseReason: a.CloseReason, Parent: a.Parent, Assignee: a.Assignee,
 		Children: a.Children, DependsOn: a.DependsOn, BlockedBy: a.BlockedBy, Labels: a.Labels,
 		Ephemeral: a.Ephemeral, WispType: a.WispType, EventKind: a.EventKind, Payload: compactJSON(a.Payload),
-		AcceptanceCriteria: a.AcceptanceCriteria,
-		HookBead:           a.HookBead, AgentState: a.AgentState, LastActivity: tsPtr(a.LastActivity),
+		AcceptanceCriteria: a.AcceptanceCriteria, Metadata: json.RawMessage(compactJSON(string(a.Metadata))),
+		HookBead: a.HookBead, AgentState: a.AgentState, LastActivity: tsPtr(a.LastActivity),
 		CommentCount: a.CommentCount, DependencyCount: a.DependencyCount, DependentCount: a.DependentCount,
 	}
 }

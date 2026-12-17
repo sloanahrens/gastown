@@ -125,17 +125,45 @@ func (c *Client) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 	return issue(a), nil
 }
 
-// Update changes the fields opts sets.
+// Update changes the fields opts sets. A stale IfAcceptance is
+// beads.ErrGuardNotHeld, as bd's exit 13 is.
 func (c *Client) Update(id string, opts beads.UpdateOptions) error {
-	return mapErr(c.tc.Update(ctx(), id, patch(opts), api.Guard{}))
+	if opts.IfAcceptance != "" && opts.Acceptance == nil {
+		return fmt.Errorf("trackerclient: update %s: IfAcceptance needs Acceptance set: a guard with no criteria write", id)
+	}
+	p, err := patch(opts)
+	if err != nil {
+		return err
+	}
+	var g api.Guard
+	if opts.IfAcceptance != "" {
+		g.IfAcceptance = &opts.IfAcceptance
+	}
+	err = c.tc.Update(ctx(), id, p, g)
+	if opts.IfAcceptance != "" && errors.Is(err, api.ErrGuardFailed) {
+		return mapped{sentinel: beads.ErrGuardNotHeld, cause: err}
+	}
+	return mapErr(err)
 }
 
-func patch(o beads.UpdateOptions) api.UpdatePatch {
-	return api.UpdatePatch{
+// patch is the wire patch for o. A SetMetadata entry splits at its first =.
+func patch(o beads.UpdateOptions) (api.UpdatePatch, error) {
+	p := api.UpdatePatch{
 		Title: o.Title, Status: o.Status, Priority: o.Priority, Description: o.Description, Assignee: o.Assignee,
 		Acceptance: o.Acceptance, AddLabels: o.AddLabels, RemoveLabels: o.RemoveLabels, SetLabels: o.SetLabels,
-		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force,
+		AppendNotes: o.AppendNotes, Persistent: o.Persistent, Force: o.Force, UnsetMetadata: o.UnsetMetadata,
 	}
+	for _, pair := range o.SetMetadata {
+		k, v, ok := strings.Cut(pair, "=")
+		if !ok {
+			return p, errors.New("a SetMetadata entry is not key=value")
+		}
+		if p.SetMetadata == nil {
+			p.SetMetadata = map[string]string{}
+		}
+		p.SetMetadata[k] = v
+	}
+	return p, nil
 }
 
 // Close closes issues.

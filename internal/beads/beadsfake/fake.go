@@ -11,6 +11,7 @@
 package beadsfake
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -731,6 +732,32 @@ func (f *Fake) setStatus(r *record, status, reason string) {
 	r.issue.CloseReason = ""
 }
 
+// applyMetadata returns raw with the set pairs written and the unset keys
+// removed, as the tracker stores it: string values, compact, nil when empty.
+func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, error) {
+	if len(set) == 0 && len(unset) == 0 {
+		return raw, nil
+	}
+	m := map[string]string{}
+	if len(raw) > 0 && json.Unmarshal(raw, &m) != nil {
+		return nil, errors.New("metadata is not an object of strings")
+	}
+	for _, pair := range set {
+		k, v, ok := strings.Cut(pair, "=")
+		if !ok {
+			return nil, errors.New("a SetMetadata entry is not key=value")
+		}
+		m[k] = v
+	}
+	for _, k := range unset {
+		delete(m, k)
+	}
+	if len(m) == 0 {
+		return nil, nil
+	}
+	return json.Marshal(m)
+}
+
 // Update applies opts. Like bd it refuses, unless opts.Force, to reassign an
 // in_progress issue another assignee holds, and to close an issue that has
 // open children or an open blocker. (Close's assignee refusal does not apply
@@ -742,6 +769,16 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	r, ok := f.issues[id]
 	if !ok {
 		return notFound(id)
+	}
+	meta, err := applyMetadata(r.issue.Metadata, opts.SetMetadata, opts.UnsetMetadata)
+	if err != nil {
+		return fmt.Errorf("update %s: %w", id, err)
+	}
+	if opts.IfAcceptance != "" && opts.Acceptance == nil {
+		return fmt.Errorf("update %s: IfAcceptance needs Acceptance set: a guard with no criteria write", id)
+	}
+	if opts.IfAcceptance != "" && acceptanceDigest(r.issue.AcceptanceCriteria) != opts.IfAcceptance {
+		return fmt.Errorf("update %s: acceptance criteria changed since they were read: %w", id, beads.ErrGuardNotHeld)
 	}
 	f.tick()
 	if !opts.Force {
@@ -774,6 +811,7 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	if opts.Acceptance != nil {
 		is.AcceptanceCriteria = *opts.Acceptance
 	}
+	is.Metadata = meta
 	if opts.AppendNotes != "" {
 		if is.Notes != "" {
 			is.Notes += "\n"

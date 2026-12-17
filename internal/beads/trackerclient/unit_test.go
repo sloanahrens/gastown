@@ -79,6 +79,76 @@ func TestIssueConversionCarriesFieldsTimesAndDependencies(t *testing.T) {
 	}
 }
 
+// patchServer is a client whose requests all go to handler, in process.
+func patchServer(t *testing.T, handler http.HandlerFunc) *Client {
+	t.Helper()
+	tc, err := client.New(client.Config{BaseURL: "http://127.0.0.1:1", Token: "t", SchemaLevel: api.SchemaLevel, MaxRetries: -1, HTTP: &http.Client{Transport: roundTrip(handler)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(tc, "gt")
+}
+
+func TestUpdateSendsSetAndUnsetMetadataAndTheGuard(t *testing.T) {
+	t.Parallel()
+	var got api.UpdateRequest
+	var route string
+	c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		route = r.Method + " " + r.URL.Path
+		_ = json.Unmarshal(b, &got)
+		w.WriteHeader(204)
+	})
+	criteria, read := "- [x] one", api.AcceptanceDigest("- [ ] one")
+	if err := c.Update("gt-m", beads.UpdateOptions{SetMetadata: []string{"retry=2", "note=a=b"}, UnsetMetadata: []string{"gone"}, Acceptance: &criteria, IfAcceptance: read}); err != nil {
+		t.Fatal(err)
+	}
+	p := got.Patch
+	if route != "PATCH /v1/issues/gt-m" || p.SetMetadata["retry"] != "2" || p.SetMetadata["note"] != "a=b" || len(p.SetMetadata) != 2 || len(p.UnsetMetadata) != 1 || p.UnsetMetadata[0] != "gone" {
+		t.Errorf("%s set %v unset %v, want PATCH with retry=2 and note=a=b (split at the first =) and gone unset", route, p.SetMetadata, p.UnsetMetadata)
+	}
+	if got.Guard.IfAcceptance == nil || *got.Guard.IfAcceptance != read {
+		t.Errorf("if_acceptance = %v, want the digest of the criteria read", got.Guard.IfAcceptance)
+	}
+}
+
+func TestUpdateAStaleIfAcceptanceIsErrGuardNotHeld(t *testing.T) {
+	t.Parallel()
+	c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(409)
+		_, _ = w.Write([]byte(`{"kind":"guard_failed","message":"criteria changed"}`))
+	})
+	criteria := "- [x] one"
+	err := c.Update("gt-m", beads.UpdateOptions{Acceptance: &criteria, IfAcceptance: api.AcceptanceDigest("- [ ] one")})
+	if !errors.Is(err, beads.ErrGuardNotHeld) || !errors.Is(err, api.ErrGuardFailed) {
+		t.Errorf("a stale IfAcceptance = %v, want beads.ErrGuardNotHeld with the API guard error reachable", err)
+	}
+}
+
+func TestUpdateRefusesABadPairOrAGuardWithNoCriteriaBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+	var requests atomic.Int32
+	c := patchServer(t, func(w http.ResponseWriter, r *http.Request) { requests.Add(1) })
+	for name, opts := range map[string]beads.UpdateOptions{
+		"a pair with no =":           {SetMetadata: []string{"retry=2", "bare"}},
+		"a guard with no acceptance": {IfAcceptance: api.AcceptanceDigest("- [ ] one")},
+	} {
+		if err := c.Update("gt-m", opts); err == nil {
+			t.Errorf("Update with %s = nil, want it refused", name)
+		}
+	}
+	if n := requests.Load(); n != 0 {
+		t.Errorf("%d requests sent for refused updates, want none", n)
+	}
+}
+
+func TestIssueConversionCarriesMetadataAsBdReturnsIt(t *testing.T) {
+	t.Parallel()
+	if got := issue(api.Issue{Metadata: json.RawMessage(`{"retry": "2", "a": "x"}`)}).Metadata; string(got) != `{"a":"x","retry":"2"}` {
+		t.Errorf("Metadata = %s, want it compact with sorted keys, as bd returns it", got)
+	}
+}
+
 func TestCompactJSONLeavesNonJSONAlone(t *testing.T) {
 	t.Parallel()
 	for in, want := range map[string]string{"": "", "plain text": "plain text", `{"b": 2,"a":1}`: `{"a":1,"b":2}`, `[1, 2]`: `[1,2]`} {
