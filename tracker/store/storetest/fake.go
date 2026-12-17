@@ -797,7 +797,7 @@ func (f *Fake) IssueTokenScoped(_ context.Context, actor string, scope api.Scope
 		return "", err
 	}
 	if !scope.Valid() {
-		return "", api.Invalid("scope %q is not seat or admin", scope)
+		return "", api.Invalid("scope %q is not seat, admin or proxy", scope)
 	}
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {

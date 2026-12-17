@@ -27,6 +27,7 @@ type writeStub struct {
 	transfer func(ctx context.Context, id, status, assignee string) error
 	close    func(ctx context.Context, ids []string, reason string, force bool) error
 	del      func(ctx context.Context, ids []string) error
+	config   func(ctx context.Context, key, value string) error
 }
 
 func (s writeStub) CreateIssue(ctx context.Context, p api.CreateParams) (api.Issue, error) {
@@ -51,9 +52,13 @@ func (s writeStub) CloseIssues(ctx context.Context, ids []string, reason string,
 
 func (s writeStub) DeleteIssues(ctx context.Context, ids []string) error { return s.del(ctx, ids) }
 
+func (s writeStub) ConfigSet(ctx context.Context, key, value string) error {
+	return s.config(ctx, key, value)
+}
+
 func writeServer(t *testing.T, st store.Store) *httptest.Server {
 	t.Helper()
-	s := New(Config{Auth: fakeAuth{"good-token": "town/crew/dipper", "admin-token": "town/daemon"}, Health: fakeHealth{}, SchemaLevel: 3, Store: st})
+	s := New(Config{Auth: fakeAuth{"good-token": "town/crew/dipper", "admin-token": "town/daemon", "proxy-token": "town/proxy"}, Health: fakeHealth{}, SchemaLevel: 3, Store: st})
 	ts := httptest.NewServer(s.Handler())
 	t.Cleanup(ts.Close)
 	return ts
@@ -113,6 +118,7 @@ func okStub() writeStub {
 		transfer: func(context.Context, string, string, string) error { return nil },
 		close:    func(context.Context, []string, string, bool) error { return nil },
 		del:      func(context.Context, []string) error { return nil },
+		config:   func(context.Context, string, string) error { return nil },
 	}
 }
 
@@ -350,13 +356,13 @@ func TestDeleteRefusesASeatTokenBeforeTheStore(t *testing.T) {
 	}
 }
 
-const forceCloseRefusal = "force close needs an admin token"
+const forceCloseRefusal = "force close needs a proxy or admin token"
 
 // The force flag skips the close fences (pinned, assigned elsewhere, open
 // children, open blockers), so a seat token cannot set it: the request is
-// refused before the store, naming the scope, and the admin token's reaches
-// the store (gt-gk7ga).
-func TestForceCloseNeedsAdmin(t *testing.T) {
+// refused before the store, naming the scope, and the proxy and admin tokens'
+// reach the store (gt-gk7ga, gt-qr8pe).
+func TestForceCloseNeedsProxyOrAdmin(t *testing.T) {
 	t.Parallel()
 	var calls int
 	var force bool
@@ -384,7 +390,7 @@ func TestForceCloseNeedsAdmin(t *testing.T) {
 
 // A patch that sets status closed with force is the close verb's force flag by
 // another route, and meets the same fence before the store.
-func TestPatchForceCloseNeedsAdmin(t *testing.T) {
+func TestPatchForceCloseNeedsProxyOrAdmin(t *testing.T) {
 	t.Parallel()
 	var calls int
 	var got api.UpdatePatch
@@ -408,6 +414,54 @@ func TestPatchForceCloseNeedsAdmin(t *testing.T) {
 	}
 	if calls != 1 || !got.Force || got.Status == nil || *got.Status != "closed" {
 		t.Errorf("the store saw %d patches, want one closing with force", calls)
+	}
+}
+
+// A proxy token force closes and reassigns a held issue, and the store sees its
+// scope on both; a seat is refused the close before the store (the seat's
+// reassign is the store's refusal, in the contract cases). A proxy token still
+// gets a 403 on the admin routes, delete and the config write, and the store
+// never sees either (gt-qr8pe).
+func TestProxyTokenForceClosesAndReassignsButNotAdminRoutes(t *testing.T) {
+	t.Parallel()
+	var closeScope, reassignScope api.Scope
+	var closeForce bool
+	var deletes, configs int
+	st := okStub()
+	st.config = func(context.Context, string, string) error { configs++; return nil }
+	st.close = func(ctx context.Context, _ []string, _ string, f bool) error {
+		closeScope, closeForce = api.ScopeFrom(ctx), f
+		return nil
+	}
+	st.update = func(ctx context.Context, _ string, _ api.UpdatePatch, _ api.Guard) error {
+		reassignScope = api.ScopeFrom(ctx)
+		return nil
+	}
+	st.del = func(context.Context, []string) error { deletes++; return nil }
+	ts := writeServer(t, st)
+	if code, body := writeCallAs(t, "proxy-token", "POST", ts.URL+"/v1/issues:close", `{"ids":["gt-a"],"reason":"done","force":true}`); code != 204 || body != "" {
+		t.Errorf("proxy force close = %d %q, want 204", code, body)
+	}
+	if closeScope != api.ScopeProxy || !closeForce {
+		t.Errorf("store saw close scope %q force %v, want proxy with force", closeScope, closeForce)
+	}
+	if code, body := writeCallAs(t, "proxy-token", "PATCH", ts.URL+"/v1/issues/gt-a", `{"patch":{"assignee":"dipper"},"guard":{"if_assignee":"alice"}}`); code != 204 || body != "" {
+		t.Errorf("proxy reassign = %d %q, want 204", code, body)
+	}
+	if reassignScope != api.ScopeProxy {
+		t.Errorf("store saw reassign scope %q, want proxy", reassignScope)
+	}
+	if code, body := writeCallAs(t, "proxy-token", "POST", ts.URL+"/v1/issues:delete", `{"ids":["gt-c"]}`); code != 403 || decodeErr(t, body).Kind != api.KindForbidden {
+		t.Errorf("proxy delete = %d %q, want 403 forbidden", code, body)
+	}
+	if deletes != 0 {
+		t.Errorf("the store saw a refused proxy delete %d times, want none", deletes)
+	}
+	if code, body := writeCallAs(t, "proxy-token", "PUT", ts.URL+"/v1/config/k", `{"value":"v"}`); code != 403 || decodeErr(t, body).Kind != api.KindForbidden {
+		t.Errorf("proxy config set = %d %q, want 403 forbidden", code, body)
+	}
+	if configs != 0 {
+		t.Errorf("the store saw a refused proxy config set %d times, want none", configs)
 	}
 }
 

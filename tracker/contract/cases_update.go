@@ -290,9 +290,10 @@ func updateClaimFence(t *testing.T, s store.Store) {
 
 // updateReassignHolder holds a reassignment to the issue's holder on every
 // status. A guard and a seat's force do not make the caller the holder; only
-// an admin-scope token takes a held issue, with or without force.
+// a proxy or admin-scope token takes a held issue, with or without force.
 func updateReassignHolder(t *testing.T, s store.Store) {
 	admin := api.WithIdentity(ctx(), api.Identity{Actor: "town/daemon", Scope: api.ScopeAdmin})
+	proxy := api.WithIdentity(ctx(), api.Identity{Actor: "town/proxy", Scope: api.ScopeProxy})
 	for _, tc := range []struct {
 		name    string
 		holder  string // the assignee at setup; "" for none
@@ -311,6 +312,9 @@ func updateReassignHolder(t *testing.T, s store.Store) {
 		{name: "a seat's force does not authorize another seat", holder: "alice", status: "in_progress", ctx: as("bob"), patch: api.UpdatePatch{Assignee: str("bob"), Force: true}, refused: true, want: "alice"},
 		{name: "an admin's force takes an abandoned claim", holder: "alice", status: "in_progress", ctx: admin, patch: api.UpdatePatch{Assignee: str("bob"), Force: true}, want: "bob"},
 		{name: "an admin takes a held issue without force, as the daemon's dead-holder reopen does", holder: "alice", status: "open", ctx: admin,
+			patch: api.UpdatePatch{Assignee: str("bob")}, guard: api.Guard{IfAssignee: str("alice")}, want: "bob"},
+		{name: "a proxy's force takes an abandoned claim", holder: "alice", status: "in_progress", ctx: proxy, patch: api.UpdatePatch{Assignee: str("bob"), Force: true}, want: "bob"},
+		{name: "a proxy takes a held issue without force, as a gateway's reassign does", holder: "alice", status: "open", ctx: proxy,
 			patch: api.UpdatePatch{Assignee: str("bob")}, guard: api.Guard{IfAssignee: str("alice")}, want: "bob"},
 		{name: "an unheld issue can be assigned", holder: "", status: "open", ctx: as("bob"), patch: api.UpdatePatch{Assignee: str("bob")}, want: "bob"},
 		{name: "the holder can reassign its issue", holder: "alice", status: "open", ctx: as("alice"), patch: api.UpdatePatch{Assignee: str("bob")}, want: "bob"},

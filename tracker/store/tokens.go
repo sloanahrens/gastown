@@ -51,7 +51,7 @@ func (p *Postgres) IssueTokenScoped(ctx context.Context, actor string, scope api
 		return "", api.Invalid("a token needs an actor")
 	}
 	if !scope.Valid() {
-		return "", api.Invalid("scope %q is not seat or admin", scope)
+		return "", api.Invalid("scope %q is not seat, admin or proxy", scope)
 	}
 	token, err := generateToken(rand.Reader)
 	if err != nil {

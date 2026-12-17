@@ -22,9 +22,15 @@ func (s *Server) addComment(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, s.cfg.Log)
 		return
 	}
-	author := req.Author
-	if author == "" {
-		author = api.ActorFrom(r.Context())
+	// Naming another author is the add-as contract, so only a token that may act
+	// for others (a proxy or admin) may name one; a seat's comment is its own.
+	author := api.ActorFrom(r.Context())
+	if req.Author != "" && req.Author != author {
+		if !api.ScopeFrom(r.Context()).MayActForOthers() {
+			writeAPIError(w, http.StatusForbidden, api.Forbidden("naming another comment author needs a proxy or admin token"))
+			return
+		}
+		author = req.Author
 	}
 	if err := s.cfg.Store.AddComment(r.Context(), r.PathValue("id"), author, req.Text); err != nil {
 		writeError(w, err, s.cfg.Log)

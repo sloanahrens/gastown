@@ -26,15 +26,15 @@ func (s *Server) registerWriteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/batch", s.batch)
 }
 
-// forceCloseNeedsAdmin refuses a force close from a token that is not
-// admin-scope, before the store, and reports whether it refused. The force
-// flag skips the close fences, so only the admin scope may set it; the store
-// is never told about roles.
-func forceCloseNeedsAdmin(w http.ResponseWriter, r *http.Request) bool {
-	if api.ScopeFrom(r.Context()) == api.ScopeAdmin {
+// forceCloseNeedsProxyOrAdmin refuses a force close from a token that may not
+// act for others (a seat), before the store, and reports whether it refused.
+// The force flag skips the close fences, so only a proxy or admin scope may set
+// it; the store is never told about roles.
+func forceCloseNeedsProxyOrAdmin(w http.ResponseWriter, r *http.Request) bool {
+	if api.ScopeFrom(r.Context()).MayActForOthers() {
 		return false
 	}
-	writeAPIError(w, http.StatusForbidden, api.Forbidden("force close needs an admin token"))
+	writeAPIError(w, http.StatusForbidden, api.Forbidden("force close needs a proxy or admin token"))
 	return true
 }
 
@@ -115,7 +115,7 @@ func (s *Server) batch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, s.cfg.Log)
 		return
 	}
-	if batchClosesWithForce(req) && forceCloseNeedsAdmin(w, r) {
+	if batchClosesWithForce(req) && forceCloseNeedsProxyOrAdmin(w, r) {
 		return
 	}
 	res, err := s.cfg.Store.Batch(r.Context(), req)
@@ -167,7 +167,7 @@ func (s *Server) updateIssue(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, s.cfg.Log)
 		return
 	}
-	if patchClosesWithForce(req.Patch) && forceCloseNeedsAdmin(w, r) {
+	if patchClosesWithForce(req.Patch) && forceCloseNeedsProxyOrAdmin(w, r) {
 		return
 	}
 	req.Patch.Actor = api.ActorFrom(r.Context())
@@ -184,7 +184,7 @@ func (s *Server) closeIssues(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, s.cfg.Log)
 		return
 	}
-	if req.Force && forceCloseNeedsAdmin(w, r) {
+	if req.Force && forceCloseNeedsProxyOrAdmin(w, r) {
 		return
 	}
 	if err := s.cfg.Store.CloseIssues(r.Context(), req.IDs, req.Reason, req.Force); err != nil {
