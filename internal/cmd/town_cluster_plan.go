@@ -352,8 +352,8 @@ func planRevisionIsNumber(revision string) bool {
 // name, the revision and resourceVersion a Deployment holds, whether the cluster
 // lacks it, the drift compare's lines for the rendered fields that differ, and the
 // two objects the compare read. A StatefulSet carries its ControllerRevision's
-// revision and no resourceVersion; any other kind carries its kind and name alone;
-// Rendered and Live are set only for a Deployment the cluster holds.
+// revision and no resourceVersion; any other kind carries its kind, name and
+// rendered body; Live is set only for a Deployment the cluster holds.
 type planLiveDeployment struct {
 	Kind            string
 	Name            string
@@ -376,8 +376,9 @@ type planLiveDeployment struct {
 // resourceVersion, or an answer that is no object at all, is an error: an empty
 // or unreadable value would let a later apply pass as unchanged. A StatefulSet
 // is handed to planLiveStatefulSet, which records the revision its
-// ControllerRevision names; any other kind reads no further than its kind and
-// name, so the plan can leave a Secret or a Pod out without a cluster read.
+// ControllerRevision names; any other kind reads no further than its kind, name
+// and rendered body, so the plan can leave a Secret or a Pod out without a cluster
+// read.
 func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (planLiveDeployment, error) {
 	// The file's own fields are the rendered side of the compare, decoded as the
 	// drift compare decodes a rendered object, so the lines name the fields the
@@ -400,6 +401,7 @@ func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (pl
 	case "StatefulSet":
 		return planLiveStatefulSet(ctx, kube, rendered)
 	default:
+		read.Rendered = rendered
 		return read, nil
 	}
 	resource := "deployment/" + name
