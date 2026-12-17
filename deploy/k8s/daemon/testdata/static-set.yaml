@@ -720,6 +720,37 @@ subjects:
     name: gt-deployers
     apiGroup: rbac.authorization.k8s.io
 ---
+# (gt-xxuww4): RBAC cannot name one Deployment's pods, so this asks that gt-deployer-hook (the one-day hook-install
+# certificate) exec or attach only the forgejo container of a pod named forgejo-<hash>-<5 chars> in namespace forgejo;
+# a forgejo-runner pod fails that name shape.
+# Gap, accepted: a pod someone else creates in forgejo with such a name and a forgejo container is admitted; gt-deployer-hook cannot create pods.
+# Not verified: that this cluster's apiserver evaluates this policy on CONNECT pods/exec.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gt-deployer-hook-exec
+spec:
+  failurePolicy: Fail
+  matchConditions:
+    - {name: deployer-hook-user, expression: request.userInfo.username == 'gt-deployer-hook'}
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods/exec", "pods/attach"]
+        operations: ["CONNECT"]
+  validations:
+    - expression: request.namespace == 'forgejo' && has(object.container) && object.container == 'forgejo' && request.name.matches('^forgejo-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')
+      message: gt-deployer-hook may exec or attach only the forgejo container of a pod in namespace forgejo named forgejo-<hash>-<5 chars>
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gt-deployer-hook-exec
+spec:
+  policyName: gt-deployer-hook-exec
+  validationActions: [Deny]
+---
 # The cluster access the pod-update Job runs as (gt-360i18): the gt-update
 # ServiceAccount in the gt namespace, its namespaced Role and the RoleBinding that
 # grants it. A daemon that runs as a pod is moved by four kinds of kubectl call: a
@@ -1147,34 +1178,3 @@ subjects:
   - kind: User
     name: gt-bird-read
     apiGroup: rbac.authorization.k8s.io
----
-# (gt-xxuww4): RBAC cannot name one Deployment's pods, so this asks that gt-deployer-hook (the one-day hook-install
-# certificate) exec or attach only the forgejo container of a pod named forgejo-<hash>-<5 chars> in namespace forgejo;
-# a forgejo-runner pod fails that name shape.
-# Gap, accepted: a pod someone else creates in forgejo with such a name and a forgejo container is admitted; gt-deployer-hook cannot create pods.
-# Not verified: that this cluster's apiserver evaluates this policy on CONNECT pods/exec.
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicy
-metadata:
-  name: gt-deployer-hook-exec
-spec:
-  failurePolicy: Fail
-  matchConditions:
-    - {name: deployer-hook-user, expression: request.userInfo.username == 'gt-deployer-hook'}
-  matchConstraints:
-    resourceRules:
-      - apiGroups: [""]
-        apiVersions: ["v1"]
-        resources: ["pods/exec", "pods/attach"]
-        operations: ["CONNECT"]
-  validations:
-    - expression: request.namespace == 'forgejo' && has(object.container) && object.container == 'forgejo' && request.name.matches('^forgejo-[bcdfghjklmnpqrstvwxz2456789]+-[bcdfghjklmnpqrstvwxz2456789]{5}$')
-      message: gt-deployer-hook may exec or attach only the forgejo container of a pod in namespace forgejo named forgejo-<hash>-<5 chars>
----
-apiVersion: admissionregistration.k8s.io/v1
-kind: ValidatingAdmissionPolicyBinding
-metadata:
-  name: gt-deployer-hook-exec
-spec:
-  policyName: gt-deployer-hook-exec
-  validationActions: [Deny]
