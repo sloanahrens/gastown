@@ -151,6 +151,10 @@ type clusterRenderFlags struct {
 	// bdGatewayDoltCredentialSecret names the Secret that holds the gateway's Dolt
 	// credential; empty mounts none. The render names it and never reads it.
 	bdGatewayDoltCredentialSecret string
+	// bdGatewayTrackerTokenSecret names the Secret that holds the gateway's tracker
+	// token; empty renders the gateway with no tracker token. The render names it
+	// and never reads it.
+	bdGatewayTrackerTokenSecret string
 	// bdGatewayMaxConcurrent is the bd gateway's concurrency cap across all its pods,
 	// written as --max-concurrent with a values file's bd image; each pod runs its
 	// share of the total, and zero means the gateway's own default of 8 in total.
@@ -384,6 +388,8 @@ func init() {
 		"the Secret the bd gateway reads its tokens from, mounted whole in the gateway (default "+defaultBdGatewayTokenSecret+"); the render names it and never creates it; it is read only when the values file names a bd image")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayDoltCredentialSecret, "bd-gateway-dolt-credential-secret", "",
 		"the Secret that holds the bd gateway's Dolt credential, mounted in the gateway; the render names it and never creates or reads it; a rehearsal and a values file with no bd image refuse it")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayTrackerTokenSecret, "bd-gateway-tracker-token-secret", "",
+		"the Secret that holds the bd gateway's tracker token, copied into the gateway at 0600 for its shim to present to trackerd; the render names it and never creates or reads it; it needs --tracker, and a values file with no bd image refuses it")
 	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayMaxConcurrent, "bd-gateway-max-concurrent", defaultBdGatewayMaxConcurrent,
 		"the most bd processes all the gateway's pods run at once, a positive total, or zero for the gateway's own default of 8 in total; each pod runs the total divided by --bd-gateway-replicas, rounded up; a rehearsal renders no gateway, so the cap reaches only a live render; a negative cap is refused")
 	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayReplicas, "bd-gateway-replicas", defaultBdGatewayReplicas,
@@ -489,6 +495,12 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--bd-gateway-dolt-credential-secret is for a live render: a rehearsal renders no gateway and mounts no Dolt credential, so drop --rehearsal or the flag")
 	case f.bdGatewayDoltCredentialSecret != "" && strings.TrimSpace(f.bdGatewayDoltCredentialSecret) == "":
 		return errors.New("--bd-gateway-dolt-credential-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && f.bdGatewayTrackerTokenSecret != "":
+		return errors.New("--bd-gateway-tracker-token-secret is for a live render: a rehearsal renders no gateway and carries no tracker token, so drop --rehearsal or the flag")
+	case f.bdGatewayTrackerTokenSecret != "" && !f.tracker:
+		return errors.New("--bd-gateway-tracker-token-secret needs --tracker: the gateway's shim reaches trackerd, which renders only with --tracker, so name --tracker with it, or drop the flag")
+	case f.bdGatewayTrackerTokenSecret != "" && strings.TrimSpace(f.bdGatewayTrackerTokenSecret) == "":
+		return errors.New("--bd-gateway-tracker-token-secret is empty: name the Secret, or drop the flag")
 	case f.rehearsal && f.tracker:
 		return errors.New("--tracker is for a live render: a rehearsal never runs trackerd, so drop --rehearsal or --tracker")
 	case f.tracker && strings.TrimSpace(f.trackerDSNSecret) == "":
@@ -552,6 +564,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-url", &f.bdGatewayURL, r.bdGatewayURL},
 		{"bd-gateway-token-secret", &f.bdGatewayTokenSecret, r.bdGatewayTokenSecret},
 		{"bd-gateway-dolt-credential-secret", &f.bdGatewayDoltCredentialSecret, r.bdGatewayDoltCredentialSecret},
+		{"bd-gateway-tracker-token-secret", &f.bdGatewayTrackerTokenSecret, r.bdGatewayTrackerTokenSecret},
 		{"tracker-dsn-secret", &f.trackerDSNSecret, r.trackerDSNSecret},
 		{"tracker-backup-image", &f.trackerBackupImage, r.trackerBackupImage},
 		{"daemon-bd-gateway-url", &f.daemonBdGatewayURL, r.daemonBdGatewayURL},
@@ -956,6 +969,10 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	if f.bdGatewayDoltCredentialSecret != "" && pair.Bd == "" {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-dolt-credential-secret needs a bd image in the values file under --dir: no gateway renders to mount the credential, so run gt update images --bd, or drop the flag")
 	}
+	// A values file with no bd image renders no gateway to carry the tracker token.
+	if f.bdGatewayTrackerTokenSecret != "" && pair.Bd == "" {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-tracker-token-secret needs a bd image in the values file under --dir: no gateway renders to carry the tracker token, so run gt update images --bd, or drop the flag")
+	}
 	townRoot, err := findTown()
 	if err != nil {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", err
@@ -1085,6 +1102,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		v.BdGatewayImage = pair.Bd
 		v.BdGatewayTokenSecret = strings.TrimSpace(f.bdGatewayTokenSecret)
 		v.BdGatewayDoltCredentialSecret = strings.TrimSpace(f.bdGatewayDoltCredentialSecret)
+		v.BdGatewayTrackerTokenSecret = strings.TrimSpace(f.bdGatewayTrackerTokenSecret)
 		v.BdGatewayMaxConcurrent = f.bdGatewayMaxConcurrent
 		v.BdGatewayReplicas = f.bdGatewayReplicas
 		// The render cannot see the cluster, so the push URLs below are refused
