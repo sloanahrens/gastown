@@ -3,6 +3,7 @@ package beads
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,6 +20,7 @@ func TestRigOnTracker(t *testing.T) {
 	}
 	table := `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}
 {"prefix":"bd-","path":"beads/mayor/rig"}
+{"prefix":"dl-","path":"dolt/mayor/rig","backend":"dolt"}
 `
 	if err := os.WriteFile(filepath.Join(beadsDir, RoutesFileName), []byte(table), 0o644); err != nil {
 		t.Fatal(err)
@@ -31,6 +33,7 @@ func TestRigOnTracker(t *testing.T) {
 	}{
 		{"a tracker rig", "gastown", true},
 		{"a Dolt rig", "beads", false},
+		{"a route that names the dolt backend", "dolt", false},
 		{"a rig the table does not name", "other", false},
 	}
 	for _, tt := range tests {
@@ -62,6 +65,32 @@ func TestRigOnTracker(t *testing.T) {
 	if got, err := RigOnTracker(emptyPath, ""); err != nil || got {
 		t.Errorf("RigOnTracker(\"\") = %v, %v; want false, nil", got, err)
 	}
+
+	// A town with no root names no rig, and reads no table.
+	if got, err := RigOnTracker("", "gastown"); err != nil || got {
+		t.Errorf("RigOnTracker with no town root = %v, %v; want false, nil", got, err)
+	}
+
+	// A backend that is neither dolt nor tracker is an error naming it, and that
+	// holds when another route of the same rig is on the tracker: the rig's
+	// other routes are checked too, so the unknown one cannot be skipped.
+	unknown := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(unknown, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	unknownTable := `{"prefix":"zz-","path":"zebra/mayor/rig","backend":"sqlite"}
+{"prefix":"zy-","path":"zebra/mayor/other","backend":"tracker"}
+`
+	if err := os.WriteFile(filepath.Join(unknown, ".beads", RoutesFileName), []byte(unknownTable), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("an unknown backend is an error naming it", func(t *testing.T) {
+		t.Parallel()
+		got, err := RigOnTracker(unknown, "zebra")
+		if err == nil || !strings.Contains(err.Error(), `"sqlite"`) {
+			t.Errorf("RigOnTracker(\"zebra\") = %v, %v; want an error naming \"sqlite\"", got, err)
+		}
+	})
 
 	// routes.jsonl that is a directory cannot be read.
 	if err := os.RemoveAll(filepath.Join(beadsDir, RoutesFileName)); err != nil {

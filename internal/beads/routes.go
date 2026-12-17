@@ -256,27 +256,47 @@ func GetPrefixForRig(townRoot, rigName string) string {
 }
 
 // RigOnTracker reports whether rigName has a route naming the tracker backend;
-// a rig the table does not name reads beads through bd. An unreadable route
+// a rig the table does not name reads beads through bd. Every route of the rig
+// is checked, and a backend that is neither dolt nor tracker is an error naming
+// it, even when another route of the rig is on the tracker. An unreadable route
 // table is an error, never false: a caller revoking a seat's tracker token must
 // not read a table it could not load as "this rig has no token" (gt-p85pw.86).
+// A town root that is empty names no table, so it is not on the tracker.
 func RigOnTracker(townRoot, rigName string) (bool, error) {
+	if townRoot == "" {
+		return false, nil
+	}
 	routes, err := LoadRoutes(GetTownBeadsPath(townRoot))
 	if err != nil {
 		return false, fmt.Errorf("reading the route table: %w", err)
 	}
+	onTracker := false
 	for _, r := range routes {
-		if routeNamesRig(r, rigName) && r.BackendName() == BackendTracker {
-			return true, nil
+		if !routeNamesRig(r, rigName) {
+			continue
+		}
+		switch r.BackendName() {
+		case BackendDolt:
+		case BackendTracker:
+			onTracker = true
+		default:
+			return false, fmt.Errorf("route %q of rig %q names backend %q; want %q or %q",
+				r.Prefix, rigName, r.BackendName(), BackendDolt, BackendTracker)
 		}
 	}
-	return false, nil
+	return onTracker, nil
 }
 
-// routeNamesRig reports whether r is one of rigName's routes: a route names its
-// rig as the first segment of its path ("gastown/mayor/rig").
+// routeNamesRig reports whether r is one of rigName's routes.
 func routeNamesRig(r Route, rigName string) bool {
+	return rigName != "" && routeRigName(r) == rigName
+}
+
+// routeRigName is the rig r belongs to: a route names its rig as the first
+// segment of its path ("gastown/mayor/rig" is rig "gastown").
+func routeRigName(r Route) string {
 	first, _, _ := strings.Cut(r.Path, "/")
-	return rigName != "" && first == rigName
+	return first
 }
 
 // rigPrefixOrDefault returns the rig's prefix from rigs.json, or "gt" when

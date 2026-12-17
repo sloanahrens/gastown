@@ -26,9 +26,10 @@ import (
 // every reader there takes its own per-call seam query, so the preload would
 // be one failed read and one warning per rig and warm nothing (gt-p85pw.108).
 //
-// The route check runs before any read, so an unreadable route table is an
-// error from PreloadBeads on every caller, not only on a tracker rig, and no
-// store is read. The production caller, preloadRigSeats, treats that error as
+// The route check runs before any read, so an unreadable route table, or a
+// route naming a backend other than dolt or tracker, is an error from
+// PreloadBeads on every caller, not only on a tracker rig, and no store is
+// read. The production caller, preloadRigSeats, treats that error as
 // a warning and falls back to its per-call query.
 func (b *Beads) PreloadBeads(labels []string, statuses []IssueStatus) error {
 	onTracker, err := b.onTrackerRoute()
@@ -94,11 +95,12 @@ func (b *Beads) PreloadBeads(labels []string, statuses []IssueStatus) error {
 // opens without bd. It matches the way that package does: by the beads
 // directory the route names, resolved through the rig's redirect.
 //
-// A wrapper outside a town, and one whose beads directory no route names, is
+// The decision is RigOnTracker's, asked for the rig this route names. A
+// wrapper outside a town, and one whose beads directory no route names, is
 // not on the tracker and reads through bd as before. An unreadable route
-// table is an error, never a false answer: reading it as "not the tracker"
-// would send the caller's read into a store the table may have said is not
-// there.
+// table, or a backend RigOnTracker does not know, is an error, never a false
+// answer: reading it as "not the tracker" would send the caller's read into a
+// store the table may have said is not there.
 func (b *Beads) onTrackerRoute() (bool, error) {
 	townRoot := b.getTownRoot()
 	if townRoot == "" {
@@ -112,7 +114,7 @@ func (b *Beads) onTrackerRoute() (bool, error) {
 	for _, route := range routes {
 		dir := filepath.Clean(resolveSymlinksBestEffort(filepath.Join(townRoot, route.Path, ".beads")))
 		if dir == store {
-			return route.BackendName() == BackendTracker, nil
+			return RigOnTracker(townRoot, routeRigName(route))
 		}
 	}
 	return false, nil
