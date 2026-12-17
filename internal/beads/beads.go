@@ -2669,10 +2669,17 @@ func stripEnvPrefixes(environ []string, prefixes ...string) []string {
 // wisps table (where ephemeral issues live in beads v0.59+). Without this,
 // "bd list" only searches the issues table and misses wisps entirely.
 func (b *Beads) List(opts ListOptions) ([]*Issue, error) {
+	if opts.Ephemeral && len(opts.LabelsAny) > 0 {
+		return nil, errors.New("beads: LabelsAny is not supported with Ephemeral")
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.List(opts)
+	}
 	if opts.Ephemeral {
-		if len(opts.LabelsAny) > 0 {
-			return nil, errors.New("beads: LabelsAny is not supported with Ephemeral")
-		}
 		return b.listEphemeral(opts)
 	}
 	return b.listIssues(opts)
@@ -2789,6 +2796,13 @@ func (b *Beads) ListIssueStatuses(statuses ...IssueStatus) ([]*Issue, error) {
 	if len(unique) == 0 {
 		return nil, nil
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ListIssueStatuses(unique...)
+	}
 
 	if issues, ok := b.issueSnapshot.byStatus(unique); ok {
 		return issues, nil
@@ -2838,6 +2852,13 @@ func (b *Beads) ListAssignedIssueStatuses(assignee string, statuses ...IssueStat
 	unique := uniqueStatuses(statuses)
 	if len(unique) == 0 {
 		return nil, nil
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ListAssignedIssueStatuses(assignee, unique...)
 	}
 
 	issues, err := b.queryAssignedAcrossTables(assignee, unique)
@@ -3439,6 +3460,13 @@ func normalizeUnresolvedBlockers(issue *Issue) {
 // ListByAssignee returns all issues assigned to a specific assignee.
 // The assignee is typically in the format "rig/polecats/polecatName" (e.g., "gastown/polecats/Toast").
 func (b *Beads) ListByAssignee(assignee string) ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ListByAssignee(assignee)
+	}
 	return b.List(ListOptions{
 		Status:   "all", // Include both open and closed for state derivation
 		Assignee: assignee,
@@ -3458,6 +3486,13 @@ func (b *Beads) ListByAssignee(assignee string) ([]*Issue, error) {
 // latency (gt-ct3). A single "status=all" query plus client-side precedence
 // filtering returns the same result with 1 bd call instead of 3.
 func (b *Beads) GetAssignedIssue(assignee string) (*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.GetAssignedIssue(assignee)
+	}
 	issues, err := b.List(ListOptions{
 		Status:   "all",
 		Assignee: assignee,

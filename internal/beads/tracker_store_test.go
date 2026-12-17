@@ -7,29 +7,61 @@ import (
 	"testing"
 )
 
-// bdTrackerJSON is what bd prints for both show and comments. Show reads it as
-// issues and Comments as comments, so one answer serves both reads.
-const bdTrackerJSON = `[{"id":"gt-abc","title":"from bd","text":"from bd"}]`
+// bdTrackerJSON is the bd answer for every read; its issue is open, so GetAssignedIssue keeps it.
+const bdTrackerJSON = `[{"id":"gt-abc","title":"from bd","text":"from bd","status":"open"}]`
 
-// fakeTrackerStore answers Show and Comments; its nil embedded store panics on
-// any other call.
+// errTrackerFilter is the refusal the fake tracker gives a filter it cannot serve.
+var errTrackerFilter = errors.New("tracker refuses the notes filter")
+
+// trackerIssue is the one issue the fake tracker holds.
+func trackerIssue() *Issue {
+	return &Issue{ID: "gt-abc", Title: "from the tracker", Status: "open"}
+}
+
+// trackerList is the answer to a list read: the one tracker issue.
+func trackerList() ([]*Issue, error) { return []*Issue{trackerIssue()}, nil }
+
+// fakeTrackerStore answers the reads in this file; its nil embedded store
+// panics on any other call. List refuses a notes filter.
 type fakeTrackerStore struct{ TrackerStore }
 
-func (fakeTrackerStore) Show(string) (*Issue, error) {
-	return &Issue{ID: "gt-abc", Title: "from the tracker"}, nil
-}
+func (fakeTrackerStore) Show(string) (*Issue, error) { return trackerIssue(), nil }
 
 func (fakeTrackerStore) Comments(string) ([]Comment, error) {
 	return []Comment{{IssueID: "gt-abc", Text: "from the tracker"}}, nil
 }
 
+func (fakeTrackerStore) List(opts ListOptions) ([]*Issue, error) {
+	if opts.NotesContains != "" {
+		return nil, errTrackerFilter
+	}
+	return trackerList()
+}
+
+func (fakeTrackerStore) ListByAssignee(string) ([]*Issue, error) { return trackerList() }
+
+func (fakeTrackerStore) GetAssignedIssue(string) (*Issue, error) { return trackerIssue(), nil }
+
+func (fakeTrackerStore) ListIssueStatuses(...IssueStatus) ([]*Issue, error) { return trackerList() }
+
+func (fakeTrackerStore) ListAssignedIssueStatuses(string, ...IssueStatus) ([]*Issue, error) {
+	return trackerList()
+}
+
 var errTrackerOpen = errors.New("tracker opener refused")
 
-// TestTrackerStoreRoutesShowAndComments: a tracker rig with an opener answers
-// Show and Comments from the store and runs no bd, also when the town wrapper
-// routes the id there. A Dolt rig, or a wrapper with no opener, runs bd. Every
-// refusal returns its error and runs no bd.
-func TestTrackerStoreRoutesShowAndComments(t *testing.T) {
+// firstTitle is the first issue's title; an empty answer reads as "", which no case wants.
+func firstTitle(issues []*Issue, err error) (string, error) {
+	if err != nil || len(issues) == 0 {
+		return "", err
+	}
+	return issues[0].Title, nil
+}
+
+// TestTrackerStoreRoutesReads: a tracker rig with an opener answers each read from
+// the store and runs no bd; only the id reads route from the town wrapper. A Dolt
+// rig or a wrapper with no opener runs bd, and each refusal returns its error.
+func TestTrackerStoreRoutesReads(t *testing.T) {
 	t.Parallel()
 	openStore := func(string, string) (TrackerStore, error) { return fakeTrackerStore{}, nil }
 	cases := []struct {
@@ -65,9 +97,27 @@ func TestTrackerStoreRoutesShowAndComments(t *testing.T) {
 			}
 			return comments[0].Text, nil
 		},
+		"List":           func(b *Beads) (string, error) { return firstTitle(b.List(ListOptions{Status: "all"})) },
+		"ListByAssignee": func(b *Beads) (string, error) { return firstTitle(b.ListByAssignee("gastown/polecats/toast")) },
+		"GetAssignedIssue": func(b *Beads) (string, error) {
+			issue, err := b.GetAssignedIssue("gastown/polecats/toast")
+			if err != nil || issue == nil {
+				return "", err
+			}
+			return issue.Title, nil
+		},
+		"ListIssueStatuses": func(b *Beads) (string, error) { return firstTitle(b.ListIssueStatuses(StatusOpen)) },
+		"ListAssignedIssueStatuses": func(b *Beads) (string, error) {
+			return firstTitle(b.ListAssignedIssueStatuses("gastown/polecats/toast", StatusOpen))
+		},
 	}
+	// byID reads route by the issue id, so only they reach the rig from the town.
+	byID := map[string]bool{"Show": true, "Comments": true}
 	for _, tc := range cases {
 		for name, read := range reads {
+			if tc.fromTown && !byID[name] {
+				continue
+			}
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				rigPath := trackerRouteTown(t, tc.backend)
@@ -90,5 +140,24 @@ func TestTrackerStoreRoutesShowAndComments(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestTrackerStoreListKeepsFilters: a filter the tracker refuses comes back as
+// its error, so List returns no issues and runs no bd. The filter must reach
+// the store as written: a List that dropped it would get the tracker's issue.
+func TestTrackerStoreListKeepsFilters(t *testing.T) {
+	t.Parallel()
+	rigPath := trackerRouteTown(t, BackendTracker)
+	r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+	open := func(string, string) (TrackerStore, error) { return fakeTrackerStore{}, nil }
+	b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+	issues, err := b.List(ListOptions{NotesContains: "needle"})
+	if !errors.Is(err, errTrackerFilter) || issues != nil {
+		t.Fatalf("List() = %d issue(s), error %v; want no issues and the tracker's refusal %v", len(issues), err, errTrackerFilter)
+	}
+	if calls := r.argvs(); len(calls) != 0 {
+		t.Fatalf("List() ran bd %d time(s), want none:\n%s", len(calls), strings.Join(calls, "\n"))
 	}
 }
