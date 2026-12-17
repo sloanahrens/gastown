@@ -265,6 +265,77 @@ func serve(t *testing.T, handler http.HandlerFunc) *Client {
 	return New(tc, "gt")
 }
 
+// Blocked follows the cursor to the last page and scopes every page to the
+// client's rig.
+func TestBlockedReadsEveryPageForTheClientsRig(t *testing.T) {
+	t.Parallel()
+	var asked []api.ReadyFilter
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		var f api.ReadyFilter
+		_ = json.NewDecoder(r.Body).Decode(&f)
+		asked = append(asked, f)
+		page := api.IssuePage{Issues: []api.Issue{{ID: "gt-a"}}, NextCursor: "page-2"}
+		if f.Cursor == "page-2" {
+			page = api.IssuePage{Issues: []api.Issue{{ID: "gt-b"}}}
+		}
+		_ = json.NewEncoder(w).Encode(page)
+	})
+	got, err := c.Blocked()
+	if err != nil {
+		t.Fatalf("Blocked: %v", err)
+	}
+	if len(got) != 2 || got[0].ID != "gt-a" || got[1].ID != "gt-b" {
+		t.Errorf("Blocked returned %d issues, want gt-a from the first page and gt-b from the second", len(got))
+	}
+	if len(asked) != 2 || asked[0].Cursor != "" || asked[1].Cursor != "page-2" {
+		t.Fatalf("requests = %+v, want the first page then the cursor it named", asked)
+	}
+	for _, f := range asked {
+		if f.Rig != "gt" {
+			t.Errorf("request rig = %q, want the client's rig gt", f.Rig)
+		}
+	}
+}
+
+// Blocked is all or nothing: an error on the second page is returned with no
+// issues, not the first page's.
+func TestBlockedReturnsNoIssuesWhenALaterPageFails(t *testing.T) {
+	t.Parallel()
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		var f api.ReadyFilter
+		_ = json.NewDecoder(r.Body).Decode(&f)
+		if f.Cursor == "" {
+			_ = json.NewEncoder(w).Encode(api.IssuePage{Issues: []api.Issue{{ID: "gt-a"}}, NextCursor: "page-2"})
+			return
+		}
+		w.WriteHeader(503)
+		_, _ = w.Write([]byte(`{"kind":"unavailable","message":"database does not answer"}`))
+	})
+	got, err := c.Blocked()
+	if !errors.Is(err, api.ErrUnavailable) {
+		t.Errorf("Blocked with the second page down = %v, want api.ErrUnavailable", err)
+	}
+	if got != nil {
+		t.Errorf("Blocked returned %d issues with a page refused, want none", len(got))
+	}
+}
+
+// Blocked refuses a client with no rig before any request: an unscoped read
+// would answer for every rig.
+func TestBlockedRefusesAClientWithNoRigBeforeAnyRequest(t *testing.T) {
+	t.Parallel()
+	tc, err := client.New(client.Config{BaseURL: "http://127.0.0.1:1", Token: "t", SchemaLevel: api.SchemaLevel, MaxRetries: -1,
+		HTTP: &http.Client{Transport: roundTrip(func(w http.ResponseWriter, r *http.Request) {
+			t.Errorf("Blocked sent %s for a client with no rig", r.URL.Path)
+		})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := New(tc, "").Blocked(); err == nil {
+		t.Error("Blocked on a client with no rig = nil error, want a refusal")
+	}
+}
+
 // ShowText renders the issue's id and title from one Show, as the shared
 // contract requires of every store (gt-trackershow).
 func TestShowTextRendersTheIssueLine(t *testing.T) {
