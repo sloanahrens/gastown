@@ -25,13 +25,17 @@ func liveFlagsFromObjects(objs liveObjects, namespace string, getenv func(string
 		return clusterRenderFlags{}, err
 	}
 	// --no-daemon-tracker-url applies only while trackerd renders, so the daemon
-	// env is read only then, and its reader's refusal is returned unchanged.
+	// env is read only then, and its reader's refusal is returned unchanged. The
+	// daemon's token Secret rides on TRACKER_URL, so it is read only then too.
 	if parts.tracker.tracker {
 		present, err := liveDaemonTrackerURL(objs.daemon)
 		if err != nil {
 			return clusterRenderFlags{}, err
 		}
 		parts.tracker.noDaemonURL = !present
+		if parts.daemonTrackerTokenSecret, err = liveDaemonTrackerTokenSecret(objs.daemon); err != nil {
+			return clusterRenderFlags{}, err
+		}
 	}
 	if parts.mountedSecrets, parts.mountedSecretsGiven, err = liveMountedSecrets(objs.daemon); err != nil {
 		return clusterRenderFlags{}, err
