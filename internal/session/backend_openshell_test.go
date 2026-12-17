@@ -2090,6 +2090,7 @@ func TestContractGoCacheSetWhenClaimNamed(t *testing.T) {
 	for k, want := range map[string]string{
 		"GOCACHE":    "/tmp/gt-cache/gocache",
 		"GOMODCACHE": "/tmp/gt-cache/gomodcache",
+		"GONOSUMDB":  "gt.local",
 	} {
 		if got := cs.Env[k]; got != want {
 			t.Errorf("Env[%s] = an unexpected value, want %q", k, want)
@@ -2115,7 +2116,7 @@ func TestContractGoCacheAbsentWithoutClaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("createSpec: %v", err)
 	}
-	for _, k := range []string{"GOCACHE", "GOMODCACHE"} {
+	for _, k := range []string{"GOCACHE", "GOMODCACHE", "GONOSUMDB"} {
 		if got, ok := cs.Env[k]; ok {
 			t.Errorf("Env[%s] = %q, want no key: only a kubernetes profile with a cache claim has a directory to point at", k, got)
 		}
@@ -2144,7 +2145,7 @@ func TestContractGoCacheAbsentOnOtherDriver(t *testing.T) {
 			if err != nil {
 				t.Fatalf("createSpec: %v", err)
 			}
-			for _, k := range []string{"GOCACHE", "GOMODCACHE"} {
+			for _, k := range []string{"GOCACHE", "GOMODCACHE", "GONOSUMDB"} {
 				if got, ok := cs.Env[k]; ok {
 					t.Errorf("Env[%s] = %q, want no key: a %q driver mounts no claim", k, got, driver)
 				}

@@ -1706,6 +1706,10 @@ func (b *openshellBackend) contract(spec SpawnSpec, tracker sandboxTracker) map[
 		// defaults.
 		env["GOCACHE"] = path.Join(sandboxCacheDir, cachevol.SeedBuildCacheDir)
 		env["GOMODCACHE"] = path.Join(sandboxCacheDir, cachevol.SeedModuleCacheDir)
+		// The seeded gt.local modules have no public checksum record. Without
+		// this Go asks sum.golang.org for a version go.sum does not yet pin and
+		// gets a 404. go.sum still pins every module by hash.
+		env["GONOSUMDB"] = "gt.local"
 	}
 	if tracker.on() {
 		// The token itself is a file the runtime archive stages, never a value
