@@ -119,7 +119,8 @@ var commentColumns = []string{"issue_id", "commented", "author", "text", "create
 // commentChunk. Every bead the rig's issues table holds has an entry, empty
 // when the bead has no comments, so the caller reads none of those again. An id
 // the table does not hold (a wisp, say) is absent, and the caller reads that
-// one on its own.
+// one on its own. A tracker rig has no bd sql, so it reads each id through
+// Comments instead, with the same absent answer.
 func (t *townNotes) Comments(rig string, ids []string) (map[string][]beads.Comment, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -127,6 +128,13 @@ func (t *townNotes) Comments(rig string, ids []string) (map[string][]beads.Comme
 	b, err := t.store(rig)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s's beads: %w", rig, err)
+	}
+	onTracker, err := beads.RigOnTracker(t.town, rig)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s's comments: %w", rig, err)
+	}
+	if onTracker {
+		return trackerComments(b, rig, ids)
 	}
 	records, err := b.SQLCSV(beadsql.CommentsOf(ids))
 	if err != nil {
@@ -164,6 +172,24 @@ func (t *townNotes) Comments(rig string, ids []string) (map[string][]beads.Comme
 			Text:      row[3],
 			CreatedAt: row[4],
 		})
+	}
+	return comments, nil
+}
+
+// trackerComments reads each id's comments through the tracker store's Comments.
+// A bead the store does not hold is left out of the answer; any other read error
+// is returned.
+func trackerComments(b *beads.Beads, rig string, ids []string) (map[string][]beads.Comment, error) {
+	comments := make(map[string][]beads.Comment, len(ids))
+	for _, id := range ids {
+		got, err := b.Comments(id)
+		if errors.Is(err, beads.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("reading %s's comments of %s: %w", rig, id, err)
+		}
+		comments[id] = got
 	}
 	return comments, nil
 }
