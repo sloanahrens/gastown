@@ -48,7 +48,25 @@ func (fakeTrackerStore) ListAssignedIssueStatuses(string, ...IssueStatus) ([]*Is
 	return trackerList()
 }
 
+func (fakeTrackerStore) Ready() ([]*Issue, error) { return trackerList() }
+
+func (fakeTrackerStore) ReadyAll() ([]*Issue, error) { return trackerList() }
+
+func (fakeTrackerStore) ReadyFiltered(ReadyOptions) ([]*Issue, error) { return trackerList() }
+
 var errTrackerOpen = errors.New("tracker opener refused")
+
+// errTrackerReady is the refusal a tracker store gives a ready read.
+var errTrackerReady = errors.New("tracker refuses the ready read")
+
+// refusingReadyStore is a tracker store whose ready reads all refuse.
+type refusingReadyStore struct{ TrackerStore }
+
+func (refusingReadyStore) Ready() ([]*Issue, error) { return nil, errTrackerReady }
+
+func (refusingReadyStore) ReadyAll() ([]*Issue, error) { return nil, errTrackerReady }
+
+func (refusingReadyStore) ReadyFiltered(ReadyOptions) ([]*Issue, error) { return nil, errTrackerReady }
 
 // firstTitle is the first issue's title; an empty answer reads as "", which no case wants.
 func firstTitle(issues []*Issue, err error) (string, error) {
@@ -110,6 +128,9 @@ func TestTrackerStoreRoutesReads(t *testing.T) {
 		"ListAssignedIssueStatuses": func(b *Beads) (string, error) {
 			return firstTitle(b.ListAssignedIssueStatuses("gastown/polecats/toast", StatusOpen))
 		},
+		"Ready":         func(b *Beads) (string, error) { return firstTitle(b.Ready()) },
+		"ReadyAll":      func(b *Beads) (string, error) { return firstTitle(b.ReadyAll()) },
+		"ReadyFiltered": func(b *Beads) (string, error) { return firstTitle(b.ReadyFiltered(ReadyOptions{Limit: 1})) },
 	}
 	// byID reads route by the issue id, so only they reach the rig from the town.
 	byID := map[string]bool{"Show": true, "Comments": true}
@@ -159,5 +180,33 @@ func TestTrackerStoreListKeepsFilters(t *testing.T) {
 	}
 	if calls := r.argvs(); len(calls) != 0 {
 		t.Fatalf("List() ran bd %d time(s), want none:\n%s", len(calls), strings.Join(calls, "\n"))
+	}
+}
+
+// TestTrackerStoreReadyReturnsStoreErrors: a tracker store that refuses a ready
+// read returns its error from each ready method, with no issues and no bd run.
+func TestTrackerStoreReadyReturnsStoreErrors(t *testing.T) {
+	t.Parallel()
+	reads := map[string]func(*Beads) ([]*Issue, error){
+		"Ready":         func(b *Beads) ([]*Issue, error) { return b.Ready() },
+		"ReadyAll":      func(b *Beads) ([]*Issue, error) { return b.ReadyAll() },
+		"ReadyFiltered": func(b *Beads) ([]*Issue, error) { return b.ReadyFiltered(ReadyOptions{Limit: 1}) },
+	}
+	for name, read := range reads {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rigPath := trackerRouteTown(t, BackendTracker)
+			r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+			open := func(string, string) (TrackerStore, error) { return refusingReadyStore{}, nil }
+			b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+			issues, err := read(b)
+			if !errors.Is(err, errTrackerReady) || issues != nil {
+				t.Fatalf("%s() = %d issue(s), error %v; want no issues and the store's refusal %v", name, len(issues), err, errTrackerReady)
+			}
+			if calls := r.argvs(); len(calls) != 0 {
+				t.Fatalf("%s() ran bd %d time(s), want none:\n%s", name, len(calls), strings.Join(calls, "\n"))
+			}
+		})
 	}
 }
