@@ -3296,7 +3296,7 @@ func TestClusterShapePlanPlansLiveImages(t *testing.T) {
 			t.Fatalf("running the plan: %v", err)
 		}
 		rec, _ := readPlanRecord(t, dir)
-		kept := fmt.Sprintf(planKeptImageFormat, k8sdaemon.DefaultNamespace, k8sdaemon.Name, "containers/"+k8sdaemon.Name, planOldImageDigest)
+		kept := fmt.Sprintf(planKeptImageFormat, "Deployment", k8sdaemon.DefaultNamespace, k8sdaemon.Name, "containers/"+k8sdaemon.Name, planOldImageDigest)
 		for i, f := range planListedFiles(t, dir) {
 			if planWantDeployment(t, f) != "deployment/"+k8sdaemon.Name {
 				continue
