@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -86,5 +87,62 @@ func TestSpecSplitClientDepsReturnsReadErrors(t *testing.T) {
 	}
 	if _, err := reader.Targets("gt-split"); !errors.Is(err, boom) {
 		t.Errorf("Targets() error = %v, want %v", err, boom)
+	}
+}
+
+// TestSpecSplitRawDepsForByBackend: a tracker rig reads through the client, and
+// a Dolt rig or a rig the route table does not name reads through SQL.
+func TestSpecSplitRawDepsForByBackend(t *testing.T) {
+	t.Parallel()
+	town := writeTownFiles(t, map[string]string{".beads/routes.jsonl": `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}
+{"prefix":"dl-","path":"dolt/mayor/rig","backend":"dolt"}
+`})
+	db := beadsfake.New()
+	tests := []struct {
+		name string
+		rig  string
+		want specSplitRawDeps
+	}{
+		{"a tracker rig", "gastown", specSplitClientDeps{}},
+		{"a Dolt rig", "dolt", specSplitSQLDeps{}},
+		{"a rig the table does not name", "other", specSplitSQLDeps{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := specSplitRawDepsFor(town, tt.rig, db)
+			if err != nil {
+				t.Fatalf("specSplitRawDepsFor(%q) error = %v", tt.rig, err)
+			}
+			if reflect.TypeOf(got) != reflect.TypeOf(tt.want) {
+				t.Errorf("specSplitRawDepsFor(%q) = %T, want %T", tt.rig, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestSpecSplitRawDepsForDecisionError: a route table naming a backend this code
+// does not know, or one that cannot be read, returns an error and no reader,
+// never the SQL one.
+func TestSpecSplitRawDepsForDecisionError(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		rig   string
+		files map[string]string
+	}{
+		{"an unknown backend", "zebra", map[string]string{".beads/routes.jsonl": `{"prefix":"zz-","path":"zebra/mayor/rig","backend":"sqlite"}` + "\n"}},
+		// routes.jsonl as a directory is a table that cannot be read.
+		{"an unreadable route table", "gastown", map[string]string{".beads/routes.jsonl/keep": ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := writeTownFiles(t, tt.files)
+			got, err := specSplitRawDepsFor(town, tt.rig, beadsfake.New())
+			if err == nil || got != nil {
+				t.Errorf("specSplitRawDepsFor(%q) = %T, %v; want no reader and an error", tt.rig, got, err)
+			}
+		})
 	}
 }
