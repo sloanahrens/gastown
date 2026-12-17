@@ -440,7 +440,8 @@ builds no image.
    `forgejo:3000/bot-registry/gastown-bd` on a push to `green/**`, in the same
    job as the daemon and polecat images and at the same commit. Its "stage the
    gt-bd image's build context" step runs `gt daemon image --apply
-   --context-only --gateway`, which stages the three files; the image carries
+   --context-only --gateway`, which stages the four files `bd.real`, `bdshim`,
+   `bdgw` and `verbs.json`; the image carries
    `org.gastown.gt-commit=<green sha>`, and `imagepublish check` reads that label
    back with the other two images'. A beads change reaches the image only through
    the bd pin.
