@@ -235,6 +235,7 @@ func bdGatewaySecretNames(v Values) []string {
 	if v.BdGatewayImage != "" {
 		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret, v.BdGatewayTrackerTokenSecret)
 	}
+	names = append(names, v.DaemonTrackerTokenSecret)
 	if v.Dashboard && v.BdGatewayURL != "" {
 		names = append(names, BdGatewayDashboardSecretName)
 	}
