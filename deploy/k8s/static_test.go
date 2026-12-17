@@ -104,6 +104,8 @@ func TestStaticObjectsDocuments(t *testing.T) {
 		{"deployer-rbac.yaml", rbac, "RoleBinding", birdReadRole, deployerNamespace, false, false},
 		{"deployer-rbac.yaml", admission, "ValidatingAdmissionPolicy", "gt-deployer-hook-exec", "", true, false},
 		{"deployer-rbac.yaml", admission, "ValidatingAdmissionPolicyBinding", "gt-deployer-hook-exec", "", true, false},
+		{"deployer-rbac.yaml", rbac, "Role", deployerHookRole, deployerOpsForgejoNamespace, false, false},
+		{"deployer-rbac.yaml", rbac, "RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, false, false},
 	}
 
 	objects, err := Static()

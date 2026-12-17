@@ -41,6 +41,9 @@ const (
 	// forgejo runner's dind container, so the second deployer-ops Role lives there.
 	deployerOpsForgejoNamespace = "forgejo"
 
+	deployerHookRole = "deployer-hook"
+	deployerHookUser = "gt-deployer-hook"
+
 	deployerRBACGroup      = "rbac.authorization.k8s.io"
 	deployerAdmissionGroup = "admissionregistration.k8s.io"
 	deployerSchedGroup     = "scheduling.k8s.io"
@@ -102,7 +105,7 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 // the daemon render's Role (daemon.SecretNamesRole), not one of deploy/k8s's
 // files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
-	"roles":        {"bird-read", "deployer-apply", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
+	"roles":        {"bird-read", "deployer-apply", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
 	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader", "gt-update-drift-reader"},
 }
 
@@ -135,6 +138,8 @@ var deployerOpsDeploymentNames = []string{"daemon", "dashboard", "bd-gateway", "
 // exactly these.
 var deployerOpsScaleNames = []string{"daemon", "dashboard"}
 
+var deployerHookDeploymentNames = []string{"forgejo"}
+
 // deployerOpsAllowed is the exact set the forgejo deployer-ops Role may grant; it names no Deployment because the disk monitor lists every Deployment there.
 var deployerOpsAllowed = map[string]deployerGrant{
 	"pods":        {"", deployerOpsReadVerbs},
@@ -164,6 +169,9 @@ var deployerBirdReadAllowed = map[string]deployerGrant{
 	"jobs":        {"batch", deployerOpsReadVerbs},
 	"roles":       {deployerRBACGroup, deployerOpsReadVerbs},
 }
+
+// deployerHookAllowed is the exact set the forgejo deployer-hook Role may grant.
+var deployerHookAllowed = map[string]deployerGrant{"deployments": {"apps", []string{"get"}}, "pods": {"", deployerOpsReadVerbs}, "pods/exec": {"", []string{"create"}}}
 
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
 // credential may name none of them.
@@ -197,6 +205,7 @@ var deployerRoles = []deployerRole{
 	{"Role", deployerOpsRole, deployerNamespace, deployerOpsGTAllowed},
 	{"Role", deployerOpsRole, deployerOpsForgejoNamespace, deployerOpsAllowed},
 	{"Role", birdReadRole, deployerNamespace, deployerBirdReadAllowed},
+	{"Role", deployerHookRole, deployerOpsForgejoNamespace, deployerHookAllowed},
 }
 
 // deployerBinding is one binding the file must hold: the role it refs and the
@@ -217,6 +226,7 @@ var deployerBindings = []deployerBinding{
 	{"RoleBinding", deployerOpsRole, deployerNamespace, "Role", deployerOpsRole, "User", deployerOpsUser},
 	{"RoleBinding", deployerOpsRole, deployerOpsForgejoNamespace, "Role", deployerOpsRole, "User", deployerOpsUser},
 	{"RoleBinding", birdReadRole, deployerNamespace, "Role", birdReadRole, "User", birdReadUser},
+	{"RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, "Role", deployerHookRole, "User", deployerHookUser},
 }
 
 // deployerRBACRule is one rule of a Role or ClusterRole.
@@ -487,16 +497,20 @@ func sameDeployerNames(got, want []string) bool {
 // bird-read Role's Deployment read to the names its namespace's design bounds it
 // to: the four named Deployments in gt, and no resourceNames in forgejo, where
 // the disk monitor lists every Deployment and a list cannot be bounded by name.
-// Any rule naming deployments/scale must name exactly daemon and dashboard.
+// The deployer-hook Role's read names exactly forgejo. Any rule naming
+// deployments/scale must name exactly daemon and dashboard.
 func deployerDeploymentNameViolations(docs []deployerRBACDoc) []deployerViolation {
 	var violations []deployerViolation
 	for _, role := range docs {
-		if role.Kind != "Role" || (role.Metadata.Name != deployerOpsRole && role.Metadata.Name != birdReadRole) {
+		if role.Kind != "Role" || (role.Metadata.Name != deployerOpsRole && role.Metadata.Name != birdReadRole && role.Metadata.Name != deployerHookRole) {
 			continue
 		}
 		want := deployerOpsDeploymentNames
 		if role.Metadata.Namespace == deployerOpsForgejoNamespace {
 			want = nil
+		}
+		if role.Metadata.Name == deployerHookRole {
+			want = deployerHookDeploymentNames
 		}
 		for i, rule := range role.Rules {
 			for _, check := range []struct {
@@ -763,6 +777,7 @@ func TestDeployerRBACRoles(t *testing.T) {
 	birdCronRule := deployerRoleRule(t, docs, birdReadRole, "cronjobs")
 	birdJobRule := deployerRoleRule(t, docs, birdReadRole, "jobs")
 	birdRolesRule := deployerRoleRule(t, docs, birdReadRole, "roles")
+	hookDeployRule := slices.IndexFunc(findDeployerRBAC(docs, "Role", deployerHookRole, deployerOpsForgejoNamespace).Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "deployments") }) + 1
 	scaleRule := deployerRBACRule{
 		APIGroups: []string{"apps"}, Resources: []string{"deployments/scale"},
 		ResourceNames: deployerOpsScaleNames, Verbs: []string{"get", "patch", "update"},
@@ -1030,6 +1045,19 @@ func TestDeployerRBACRoles(t *testing.T) {
 			},
 			want: deployerViolation{Role: birdReadRole, Kind: deployerUnlistedRole},
 		},
+		{name: "a deployer-hook deployments rule without resourceNames", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			findDeployerRBAC(docs, "Role", deployerHookRole, deployerOpsForgejoNamespace).Rules[hookDeployRule-1].ResourceNames = nil
+			return docs
+		}, want: deployerViolation{Role: deployerHookRole + " in " + deployerOpsForgejoNamespace, Rule: hookDeployRule, Kind: deployerOpsNameMismatch, Resource: "deployments"}},
+		{name: "a deployer-hook deployments rule naming forgejo-runner too", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			r := &findDeployerRBAC(docs, "Role", deployerHookRole, deployerOpsForgejoNamespace).Rules[hookDeployRule-1]
+			r.ResourceNames = append(slices.Clone(r.ResourceNames), "forgejo-runner")
+			return docs
+		}, want: deployerViolation{Role: deployerHookRole + " in " + deployerOpsForgejoNamespace, Rule: hookDeployRule, Kind: deployerOpsNameMismatch, Resource: "deployments"}},
+		{name: "the deployments get removed from the deployer-hook Role", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			findDeployerRBAC(docs, "Role", deployerHookRole, deployerOpsForgejoNamespace).Rules[hookDeployRule-1].Verbs = nil
+			return docs
+		}, want: deployerViolation{Role: deployerHookRole, Kind: deployerMissingGrant, APIGroup: "apps", Resource: "deployments", Verb: "get"}},
 		{
 			name: "the deployments/scale rule removed",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
@@ -1357,6 +1385,10 @@ func TestDeployerRBACSubjects(t *testing.T) {
 			},
 			want: fmt.Sprintf(`RoleBinding %q binds User "someone-else", want User %q`, birdReadRole, birdReadUser),
 		},
+		{name: "a deployer-hook binding to another user", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			findDeployerRBAC(docs, "RoleBinding", deployerHookRole, deployerOpsForgejoNamespace).Subjects[0].Name = "someone-else"
+			return docs
+		}, want: fmt.Sprintf(`RoleBinding %q binds User "someone-else", want User %q`, deployerHookRole, deployerHookUser)},
 		{
 			name: "a bird-read binding with a second subject",
 			edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
@@ -1411,6 +1443,8 @@ func TestDeployerRBACSubjects(t *testing.T) {
 			{"RoleBinding", deployerOpsRole, deployerOpsForgejoNamespace, false},
 			{"Role", birdReadRole, deployerNamespace, false},
 			{"RoleBinding", birdReadRole, deployerNamespace, false},
+			{"Role", deployerHookRole, deployerOpsForgejoNamespace, false},
+			{"RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, false},
 		}
 		for _, w := range want {
 			if !slices.ContainsFunc(objects, func(o StaticObject) bool {

@@ -75,7 +75,7 @@ rules:
   # the render binds it to gt-deployers.
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
-    resourceNames: ["bird-read", "deployer-apply", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
+    resourceNames: ["bird-read", "deployer-apply", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
@@ -299,3 +299,38 @@ metadata:
 spec:
   policyName: gt-deployer-hook-exec
   validationActions: [Deny]
+---
+# (gt-8iz1df): pods/exec here is namespace-wide in forgejo, because RBAC cannot name
+# one pod; only the gt-deployer-hook-exec policy above narrows it to the forgejo
+# container. Exec there is full control of Forgejo. The one-day certificate is issued
+# only when a hook install is due (operator ruling hq-yh91v).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: deployer-hook
+  namespace: forgejo
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["forgejo"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: deployer-hook
+  namespace: forgejo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: deployer-hook
+subjects:
+  - kind: User
+    name: gt-deployer-hook
+    apiGroup: rbac.authorization.k8s.io
