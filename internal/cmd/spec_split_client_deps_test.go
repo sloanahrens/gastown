@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"errors"
-	"reflect"
 	"slices"
 	"testing"
 
@@ -90,32 +89,42 @@ func TestSpecSplitClientDepsReturnsReadErrors(t *testing.T) {
 	}
 }
 
+// specSplitTestStore is a specSplitStore built from the fake's client reads and
+// a separate SQL answer. Both fields are interfaces, so the store is comparable
+// and a reader built over it can be compared with ==.
+type specSplitTestStore struct {
+	beads.Client
+	sqlStore
+}
+
 // TestSpecSplitRawDepsForByBackend: a tracker rig reads through the client, and
-// a Dolt rig or a rig the route table does not name reads through SQL.
+// a Dolt rig or a rig the route table does not name reads through SQL. Each row
+// compares the reader with the one built over the store it was given.
 func TestSpecSplitRawDepsForByBackend(t *testing.T) {
 	t.Parallel()
 	town := writeTownFiles(t, map[string]string{".beads/routes.jsonl": `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}
 {"prefix":"dl-","path":"dolt/mayor/rig","backend":"dolt"}
 `})
 	db := beadsfake.New()
+	store := specSplitTestStore{Client: db, sqlStore: db}
 	tests := []struct {
 		name string
 		rig  string
 		want specSplitRawDeps
 	}{
-		{"a tracker rig", "gastown", specSplitClientDeps{}},
-		{"a Dolt rig", "dolt", specSplitSQLDeps{}},
-		{"a rig the table does not name", "other", specSplitSQLDeps{}},
+		{"a tracker rig", "gastown", specSplitClientDeps{store}},
+		{"a Dolt rig", "dolt", specSplitSQLDeps{store}},
+		{"a rig the table does not name", "other", specSplitSQLDeps{store}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := specSplitRawDepsFor(town, tt.rig, db)
+			got, err := specSplitRawDepsFor(town, tt.rig, store)
 			if err != nil {
 				t.Fatalf("specSplitRawDepsFor(%q) error = %v", tt.rig, err)
 			}
-			if reflect.TypeOf(got) != reflect.TypeOf(tt.want) {
-				t.Errorf("specSplitRawDepsFor(%q) = %T, want %T", tt.rig, got, tt.want)
+			if got != tt.want {
+				t.Errorf("specSplitRawDepsFor(%q) = %#v, want %#v", tt.rig, got, tt.want)
 			}
 		})
 	}

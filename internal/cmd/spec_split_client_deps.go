@@ -2,11 +2,19 @@ package cmd
 
 import "github.com/steveyegge/gastown/internal/beads"
 
+// specSplitStore is a store that answers both the client reads and the declared
+// SQL reads. beads.Client has no SQLCSV, so the SQL reader needs this wider type;
+// *beads.Beads satisfies it.
+type specSplitStore interface {
+	beads.Client
+	sqlStore
+}
+
 // specSplitRawDepsFor returns the dependency reader for rig: the client reader
 // on a tracker rig, where bd sql is refused, else the SQL reader over db. A rig
 // whose backend cannot be decided returns an error and no reader; it is never
 // read as the SQL one.
-func specSplitRawDepsFor(townRoot, rig string, db beads.Client) (specSplitRawDeps, error) {
+func specSplitRawDepsFor(townRoot, rig string, db specSplitStore) (specSplitRawDeps, error) {
 	onTracker, err := beads.RigOnTracker(townRoot, rig)
 	if err != nil {
 		return nil, err
