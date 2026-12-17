@@ -21,7 +21,7 @@ func liveFlagsParts() liveParts {
 		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
 		mountedSecrets:      []string{"hm-config"},
 		mountedSecretsGiven: true,
-		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMaxConcurrent: 8, bdGatewayTokenSecret: "bd-tokens", daemonBdGatewayURL: "http://gw.example"},
+		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMaxConcurrent: 8, bdGatewayTokenSecret: "bd-tokens", bdGatewayDoltCredentialSecret: "dolt-creds", daemonBdGatewayURL: "http://gw.example"},
 	}
 }
 
@@ -57,6 +57,7 @@ func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
 		dashboardClaudeDir:            "",
 		bdGatewayURL:                  "http://bd.example",
 		bdGatewayTokenSecret:          "bd-tokens",
+		bdGatewayDoltCredentialSecret: "dolt-creds",
 		bdGatewayMaxConcurrent:        8,
 		bdGatewayCPURequest:           "1",
 		dashboardCPURequest:           "100m",

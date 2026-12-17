@@ -78,8 +78,8 @@ func TestBdGatewayDoltCredentialOff(t *testing.T) {
 	m := mustBuild(t, bdGatewayWorkloadValues(t))
 	compareGolden(t, filepath.Join(packageDir(t), "testdata"), "deployment-bd-gateway.yaml", document(t, m.BdGatewayDeployment))
 	pod := m.BdGatewayDeployment.Spec.Template.Spec
-	if vol := renderVolume(pod, bdGatewayDoltCredentialSecretVolume); vol != nil {
-		t.Errorf("a render with no Dolt credential Secret carries the %q volume", bdGatewayDoltCredentialSecretVolume)
+	if vol := renderVolume(pod, BdGatewayDoltCredentialSecretVolume); vol != nil {
+		t.Errorf("a render with no Dolt credential Secret carries the %q volume", BdGatewayDoltCredentialSecretVolume)
 	}
 	if cmd := pod.Containers[0].Command; slices.ContainsFunc(cmd, func(arg string) bool { return strings.HasPrefix(arg, "--dolt-credential-file") }) {
 		t.Errorf("a render with no Dolt credential Secret passes %v", cmd)
@@ -108,7 +108,7 @@ func TestBdGatewayDoltCredentialRender(t *testing.T) {
 	m := mustBuild(t, bdGatewayDoltCredentialValues(t))
 	pod := m.BdGatewayDeployment.Spec.Template.Spec
 
-	secret := renderVolume(pod, bdGatewayDoltCredentialSecretVolume)
+	secret := renderVolume(pod, BdGatewayDoltCredentialSecretVolume)
 	switch {
 	case secret == nil || secret.Secret == nil:
 		t.Fatalf("the gateway pod has no Dolt credential Secret volume: %+v", pod.Volumes)
@@ -135,7 +135,7 @@ func TestBdGatewayDoltCredentialRender(t *testing.T) {
 	var secretMount, copyMount *VolumeMount
 	for i := range init.VolumeMounts {
 		switch init.VolumeMounts[i].Name {
-		case bdGatewayDoltCredentialSecretVolume:
+		case BdGatewayDoltCredentialSecretVolume:
 			secretMount = &init.VolumeMounts[i]
 		case bdGatewayDoltCredentialVolume:
 			copyMount = &init.VolumeMounts[i]
@@ -151,7 +151,7 @@ func TestBdGatewayDoltCredentialRender(t *testing.T) {
 	gateway := pod.Containers[0]
 	var mount *VolumeMount
 	for i := range gateway.VolumeMounts {
-		if gateway.VolumeMounts[i].Name == bdGatewayDoltCredentialSecretVolume {
+		if gateway.VolumeMounts[i].Name == BdGatewayDoltCredentialSecretVolume {
 			t.Errorf("the gateway container mounts the Dolt credential Secret at %s; it must read only the 0600 copy", gateway.VolumeMounts[i].MountPath)
 		}
 		if gateway.VolumeMounts[i].Name == bdGatewayDoltCredentialVolume {
