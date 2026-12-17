@@ -140,6 +140,9 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	if g.IfStatus != nil && cur.status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, cur.status, *g.IfStatus))
 	}
+	if g.IfAcceptance != nil && api.AcceptanceDigest(cur.acceptance) != *g.IfAcceptance {
+		return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
+	}
 	if !mayReassign(patch.Assignee, cur.assignee, patch.Actor, api.ScopeFrom(ctx)) {
 		return api.GuardFailed(fmt.Sprintf("%s is held by %q; only the holder can reassign it", id, cur.assignee))
 	}

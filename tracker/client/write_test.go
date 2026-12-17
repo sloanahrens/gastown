@@ -39,8 +39,9 @@ func TestWriteMethodsSendTheRightRequestsAndHandle201And204(t *testing.T) {
 		t.Fatalf("Create = %+v, %v; want the issue from the 201 body", is, err)
 	}
 	title := "n"
+	digest := api.AcceptanceDigest("box one")
 	for name, err := range map[string]error{
-		"Update":   c.Update(ctx, "gt-a/b c", api.UpdatePatch{Title: &title}, api.Guard{}),
+		"Update":   c.Update(ctx, "gt-a/b c", api.UpdatePatch{Title: &title}, api.Guard{IfAcceptance: &digest}),
 		"Claim":    c.Claim(ctx, "gt-a/b c"),
 		"Release":  c.Release(ctx, "gt-a/b c"),
 		"Transfer": c.Transfer(ctx, "gt-a/b c", "hooked", "bob"),
@@ -63,7 +64,7 @@ func TestWriteMethodsSendTheRightRequestsAndHandle201And204(t *testing.T) {
 	}
 	for i, w := range []want{
 		{"POST", "/v1/issues", map[string]any{"title": "t", "rig": "gt"}},
-		{"PATCH", "/v1/issues/gt-a%2Fb%20c", map[string]any{"patch": map[string]any{"title": "n"}, "guard": map[string]any{}}},
+		{"PATCH", "/v1/issues/gt-a%2Fb%20c", map[string]any{"patch": map[string]any{"title": "n"}, "guard": map[string]any{"if_acceptance": digest}}},
 		{"POST", "/v1/issues/gt-a%2Fb%20c/claim", nil},
 		{"POST", "/v1/issues/gt-a%2Fb%20c/release", nil},
 		{"POST", "/v1/issues/gt-a%2Fb%20c/transfer", map[string]any{"status": "hooked", "assignee": "bob"}},

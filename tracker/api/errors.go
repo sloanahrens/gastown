@@ -13,7 +13,7 @@ type Kind string
 const (
 	// KindNotFound: the named issue or resource does not exist.
 	KindNotFound Kind = "not_found"
-	// KindGuardFailed: an if_assignee or if_status guard did not hold; nothing was written.
+	// KindGuardFailed: an if_assignee, if_status or if_acceptance guard did not hold; nothing was written.
 	KindGuardFailed Kind = "guard_failed"
 	// KindConflict: the request lost a race or collides with existing state (a duplicate id, an open child).
 	KindConflict Kind = "conflict"

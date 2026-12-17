@@ -34,7 +34,7 @@ func TestBatchPassesEveryOperationAndTheTokensActorToTheStore(t *testing.T) {
 	}})
 	code, body := writeCall(t, "POST", ts.URL+"/v1/batch", `{"operations":[
 		{"op":"create","create":{"rig":"gt","title":"t"}},
-		{"op":"update","update":{"id":"gt-a","patch":{"title":"new"},"guard":{"if_status":"open"}}},
+		{"op":"update","update":{"id":"gt-a","patch":{"title":"new"},"guard":{"if_status":"open","if_acceptance":"acc-digest"}}},
 		{"op":"comment","comment":{"id":"gt-a","text":"hi"}},
 		{"op":"close","close":{"ids":["gt-a"],"reason":"done"}}]}`)
 	if code != http.StatusOK || !strings.Contains(body, `"results":[]`) {
@@ -46,6 +46,7 @@ func TestBatchPassesEveryOperationAndTheTokensActorToTheStore(t *testing.T) {
 	if len(got.Operations) != 4 || got.Operations[0].Create == nil || got.Operations[0].Create.Title != "t" ||
 		got.Operations[1].Update == nil || got.Operations[1].Update.ID != "gt-a" || got.Operations[1].Update.Patch.Title == nil || *got.Operations[1].Update.Patch.Title != titled ||
 		got.Operations[1].Update.Guard.IfStatus == nil || *got.Operations[1].Update.Guard.IfStatus != "open" ||
+		got.Operations[1].Update.Guard.IfAcceptance == nil || *got.Operations[1].Update.Guard.IfAcceptance != "acc-digest" ||
 		got.Operations[2].Comment == nil || got.Operations[3].Close == nil || got.Operations[3].Close.Reason != "done" {
 		t.Errorf("the store got %+v, want every operation passed through", got)
 	}

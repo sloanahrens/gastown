@@ -302,6 +302,9 @@ func (f *Fake) UpdateIssue(_ context.Context, id string, patch api.UpdatePatch, 
 	if g.IfStatus != nil && is.Status != *g.IfStatus {
 		return api.GuardFailed(fmt.Sprintf("%s has status %q, not %q", id, is.Status, *g.IfStatus))
 	}
+	if g.IfAcceptance != nil && api.AcceptanceDigest(is.AcceptanceCriteria) != *g.IfAcceptance {
+		return api.GuardFailed(fmt.Sprintf("%s acceptance criteria changed since they were read", id))
+	}
 	changed := false
 	now := f.now()
 	if patch.Title != nil && *patch.Title != is.Title {
