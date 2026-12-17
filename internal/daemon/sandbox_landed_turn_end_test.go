@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
@@ -18,6 +19,7 @@ import (
 func TestRecordLandedTurnEnd(t *testing.T) {
 	t.Parallel()
 	at := time.Date(2026, 12, 4, 21, 0, 0, 0, time.UTC)
+	stoppedAt := at.Add(-time.Minute)
 	seat := intent.Seat{Rig: "gastown", Role: "polecat", Name: "furiosa"}
 	const landed = "gt-abc"
 	type facts struct {
@@ -39,6 +41,17 @@ func TestRecordLandedTurnEnd(t *testing.T) {
 			t.Fatalf("seed the recorded turn: %v", err)
 		}
 	}
+	// stopped seeds the record of a stop on landed, as the host writes it: the
+	// turn state DoneTurnState derives from exit, ended before the landing.
+	stopped := func(t *testing.T, town, exit, cleanup, last string) {
+		slung(t, town, landed)
+		if _, err := intent.Update(town, seat, func(r *intent.Record) error {
+			r.TurnState, r.ExitType, r.CleanupStatus, r.LastWorkBead, r.TurnEndedAt = done.DoneTurnState(exit), exit, cleanup, last, stoppedAt
+			return nil
+		}); err != nil {
+			t.Fatalf("seed the stop: %v", err)
+		}
+	}
 	for _, tc := range []struct {
 		name         string
 		seed         func(t *testing.T, town string)
@@ -52,6 +65,16 @@ func TestRecordLandedTurnEnd(t *testing.T) {
 			facts{slung: "gt-other"}},
 		{"a turn already recorded with cleanup has_unpushed", func(t *testing.T, town string) { recorded(t, town, string(polecat.CleanupUnpushed)) }, false, false,
 			facts{landed, "done", "COMPLETED", "has_unpushed", landed, time.Time{}}},
+		{"a HELP stop on the landed bead with no cleanup status", func(t *testing.T, town string) { stopped(t, town, done.ExitEscalated, "", landed) }, false, false,
+			facts{landed, "done", "COMPLETED", "clean", landed, at}},
+		{"a HELP stop with a cleanup status of its own", func(t *testing.T, town string) {
+			stopped(t, town, done.ExitEscalated, string(polecat.CleanupUnpushed), landed)
+		}, false, false,
+			facts{landed, "stuck", done.ExitEscalated, "has_unpushed", landed, stoppedAt}},
+		{"an escalated stop on another bead", func(t *testing.T, town string) { stopped(t, town, done.ExitEscalated, "", "gt-other") }, false, false,
+			facts{landed, "stuck", done.ExitEscalated, "", "gt-other", stoppedAt}},
+		{"a deferred stop with no cleanup status", func(t *testing.T, town string) { stopped(t, town, done.ExitDeferred, "", landed) }, false, false,
+			facts{landed, "stuck", done.ExitDeferred, "", landed, stoppedAt}},
 		{"a seat never slung", nil, false, true, facts{}},
 		{"an unreadable record", func(t *testing.T, town string) {
 			path := seat.Path(town)
