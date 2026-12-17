@@ -17,16 +17,17 @@ import (
 const bdRealName = "bd.real"
 
 // gatewayContextNames are the files StageGatewayContext writes to b.Out and
-// returns, in the order deploy/bd/Dockerfile.bd copies them.
-var gatewayContextNames = []string{bdRealName, gwName, verbsName}
+// returns, in the order they move in. deploy/bd/Dockerfile.bd copies bd.real,
+// bdgw and verbs.json; bdshim is staged for the step that copies it.
+var gatewayContextNames = []string{bdRealName, gwName, shimName, verbsName}
 
 // StageGatewayContext stages the gt-bd image's build context in b.Out: bd.real,
-// bdgw and verbs.json, the three files deploy/bd/Dockerfile.bd copies, and
-// returns their paths in that order and the full bd commit bd.real was stamped
-// with. bd.real is built in a clean worktree of the bd source at b.BDCommit;
-// bdgw is BuildGateway's build in a clean worktree of b.GTSrc at rev, which
-// reads verbs.json at that same commit, so the gateway and its policy name one
-// revision and no working tree reaches the context. Every refusal comes before
+// bdgw, bdshim and verbs.json, and returns their paths in that order and the
+// full bd commit bd.real was stamped with. bd.real is built in a clean worktree
+// of the bd source at b.BDCommit; bdgw and bdshim are BuildGateway's builds in
+// clean worktrees of b.GTSrc at rev, which reads verbs.json at that same commit,
+// so the gateway, the shim and the policy name one revision and no working tree
+// reaches the context. Every refusal comes before
 // the first build runs, and a failed call takes back out every file it moved.
 func (b Builder) StageGatewayContext(ctx context.Context, rev string) ([]string, string, error) {
 	if b.Run == nil {
@@ -53,9 +54,9 @@ func (b Builder) StageGatewayContext(ctx context.Context, rev string) ([]string,
 	if err != nil {
 		return nil, "", err
 	}
-	// BuildGateway stages bdgw and the policy into a staging directory of its
-	// own; pointing it at this call's stage keeps every file out of b.Out until
-	// all three exist.
+	// BuildGateway stages bdgw, bdshim and the policy into a staging directory of
+	// its own; pointing it at this call's stage keeps every file out of b.Out
+	// until all four exist.
 	gateway := b
 	gateway.Out = stage
 	if _, err := gateway.BuildGateway(ctx, rev); err != nil {
@@ -116,10 +117,10 @@ func (b Builder) buildBDOnly(ctx context.Context, src, commit, stage string, env
 	return b.build(ctx, bdBinary(src, commit, bdRealName), stage, env)
 }
 
-// moveGatewayContext moves bd.real, bdgw and verbs.json from stage into b.Out in
-// gatewayContextNames order and returns their paths. A move that fails takes
-// back out every file this call already moved, reporting anything it could not,
-// so a caller never reads a clean refusal over a context this call left changed.
+// moveGatewayContext moves the gatewayContextNames files from stage into b.Out in
+// that order and returns their paths. A move that fails takes back out every file
+// this call already moved, reporting anything it could not, so a caller never
+// reads a clean refusal over a context this call left changed.
 func (b Builder) moveGatewayContext(stage string) ([]string, error) {
 	ops := b.fileOps()
 	paths := make([]string, 0, len(gatewayContextNames))

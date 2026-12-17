@@ -12,12 +12,21 @@ import (
 )
 
 // BDGWPackage is the package the bd gateway image's entrypoint is built from,
-// inside the gt checkout. The image runs the real bd as bd, so bdgw is the only
-// binary BuildGateway builds (docs/design/bd-container.md, Architecture).
+// inside the gt checkout. The image runs the real bd as bd
+// (docs/design/bd-container.md, Architecture).
 const BDGWPackage = "./cmd/bdgw"
+
+// BDShimPackage is the package the tracker shim is built from, inside the gt
+// checkout, beside BDGWPackage. BuildGateway builds it from the same commit as
+// bdgw, so the two binaries name one revision (gt-x1h99v).
+const BDShimPackage = "./cmd/bdshim"
 
 // gwName is the name bdgw takes in b.Out: the one deploy/bd/Dockerfile.bd COPYs.
 const gwName = "bdgw"
+
+// shimName is the name bdshim takes in b.Out. No image COPYs it yet: the
+// Dockerfile copies only the files it names.
+const shimName = "bdshim"
 
 // verbsName is the name the gateway's policy file takes in b.Out: the one
 // deploy/bd/Dockerfile.bd COPYs to the path the compose unit's --verbs names.
@@ -27,12 +36,12 @@ const verbsName = "verbs.json"
 // whose COPY reads it from the build context.
 const verbsRelPath = "deploy/bd/verbs.json"
 
-// BuildGateway writes bdgw to b.Out and returns its path. It is built for
-// linux/arm64 in a clean worktree of b.GTSrc at rev, so the gateway runs the
-// code the rev names. The call also stages the gateway's policy file,
-// deploy/bd/verbs.json at that commit, beside bdgw, so the image's policy and
-// its binary name the same revision; the image's COPY of verbs.json reads only
-// the build context. Staging follows BuildBinaries:
+// BuildGateway writes bdgw and bdshim to b.Out and returns their paths, bdgw
+// first. Both are built for linux/arm64 in clean worktrees of b.GTSrc at rev, so
+// the gateway and the shim run the code the rev names. The call also stages the
+// gateway's policy file, deploy/bd/verbs.json at that commit, beside them, so the
+// image's policy and its binaries name the same revision; the image's COPY of
+// verbs.json reads only the build context. Staging follows BuildBinaries:
 // every refusal comes before the build runs, and a failed call takes back out
 // everything it placed, reporting anything it could not.
 func (b Builder) BuildGateway(ctx context.Context, rev string) ([]string, error) {
@@ -75,20 +84,38 @@ func (b Builder) BuildGateway(ctx context.Context, rev string) ([]string, error)
 	if err := ops.writeFile(filepath.Join(stage, verbsName), policy, 0o444); err != nil {
 		return nil, fmt.Errorf("daemonimage: cannot stage %s in %s: %w", verbsName, stage, err)
 	}
-	build := binary{name: gwName, src: b.GTSrc, commit: gtCommit, pkg: BDGWPackage}
-	if err := b.build(ctx, build, stage, bdbuild.Env(b.Environ)); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(b.Out, build.name)
-	if err := ops.rename(filepath.Join(stage, build.name), path); err != nil {
-		return nil, fmt.Errorf("daemonimage: cannot move %s into %s: %w", build.name, b.Out, err)
-	}
-	if err := ops.rename(filepath.Join(stage, verbsName), filepath.Join(b.Out, verbsName)); err != nil {
-		err = fmt.Errorf("daemonimage: cannot move %s into %s: %w", verbsName, b.Out, err)
-		if undoErr := ops.remove(path); undoErr != nil && !errors.Is(undoErr, fs.ErrNotExist) {
-			return nil, fmt.Errorf("%w; cannot take %s back out of %s: %w", err, build.name, b.Out, undoErr)
+	env := bdbuild.Env(b.Environ)
+	for _, bin := range []binary{
+		{name: gwName, src: b.GTSrc, commit: gtCommit, pkg: BDGWPackage},
+		{name: shimName, src: b.GTSrc, commit: gtCommit, pkg: BDShimPackage},
+	} {
+		if err := b.build(ctx, bin, stage, env); err != nil {
+			return nil, err
 		}
-		return nil, err
 	}
-	return []string{path}, nil
+	// Every file is built into stage before the first one moves into b.Out, so a
+	// failed build never touches b.Out.
+	paths := []string{filepath.Join(b.Out, gwName), filepath.Join(b.Out, shimName)}
+	var placed []string
+	for _, name := range []string{gwName, shimName, verbsName} {
+		path := filepath.Join(b.Out, name)
+		if err := ops.rename(filepath.Join(stage, name), path); err != nil {
+			err = fmt.Errorf("daemonimage: cannot move %s into %s: %w", name, b.Out, err)
+			return nil, takeBackOut(ops, placed, err)
+		}
+		placed = append(placed, path)
+	}
+	return paths, nil
+}
+
+// takeBackOut removes every file in placed, newest first, and returns err with
+// each one the removal could not take back out named, so a failed call never
+// reads as a clean refusal over an output directory it left changed.
+func takeBackOut(ops fileOps, placed []string, err error) error {
+	for i := len(placed) - 1; i >= 0; i-- {
+		if undoErr := ops.remove(placed[i]); undoErr != nil && !errors.Is(undoErr, fs.ErrNotExist) {
+			err = fmt.Errorf("%w; cannot take %s back out of %s: %w", err, filepath.Base(placed[i]), filepath.Dir(placed[i]), undoErr)
+		}
+	}
+	return err
 }
