@@ -724,3 +724,105 @@ func TestDepListUpReadsAnEmptyDependentsArrayAsNoDependents(t *testing.T) {
 		t.Errorf("DepListUp with dependents [] = %+v, %v; want an empty list and no error", deps, err)
 	}
 }
+
+// rigRead is one read the client's rig scopes, run on the client it is given.
+type rigRead struct {
+	name string
+	read func(c *Client) error
+}
+
+// rigReads holds one row per read that answers for the client's rig. The Ready
+// row is first: with the rig unsent, its request is the first to fail.
+var rigReads = []rigRead{
+	{"Ready", func(c *Client) error { _, err := c.Ready(); return err }},
+	{"ReadyAll", func(c *Client) error { _, err := c.ReadyAll(); return err }},
+	{"ReadyFiltered", func(c *Client) error { _, err := c.ReadyFiltered(beads.ReadyOptions{}); return err }},
+	{"List", func(c *Client) error { _, err := c.List(beads.ListOptions{Status: "all"}); return err }},
+	{"ListByAssignee", func(c *Client) error { _, err := c.ListByAssignee("gt-polecat"); return err }},
+	{"GetAssignedIssue", func(c *Client) error { _, err := c.GetAssignedIssue("gt-polecat"); return err }},
+	{"ListIssueStatuses", func(c *Client) error { _, err := c.ListIssueStatuses(beads.StatusOpen); return err }},
+	{"ListAssignedIssueStatuses", func(c *Client) error {
+		_, err := c.ListAssignedIssueStatuses("gt-polecat", beads.StatusOpen)
+		return err
+	}},
+}
+
+// rigClient returns a Client for rig whose service answers every read with an
+// empty page, and appends the rig each request sent to rigs.
+func rigClient(t *testing.T, rig string, rigs *[]string) *Client {
+	t.Helper()
+	tc, err := client.New(client.Config{BaseURL: "http://127.0.0.1:1", Token: "t", SchemaLevel: api.SchemaLevel, MaxRetries: -1,
+		HTTP: &http.Client{Transport: roundTrip(func(w http.ResponseWriter, r *http.Request) {
+			var f struct {
+				Rig string `json:"rig"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&f)
+			*rigs = append(*rigs, f.Rig)
+			_ = json.NewEncoder(w).Encode(api.IssuePage{})
+		})}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(tc, rig)
+}
+
+// Each read that answers for the client's rig sends that rig in its request.
+func TestRigScopedReadsSendTheClientsRig(t *testing.T) {
+	t.Parallel()
+	for _, r := range rigReads {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			var rigs []string
+			if err := r.read(rigClient(t, "gt", &rigs)); err != nil {
+				t.Fatalf("%s: %v", r.name, err)
+			}
+			if len(rigs) == 0 {
+				t.Fatalf("%s sent no request", r.name)
+			}
+			for _, got := range rigs {
+				if got != "gt" {
+					t.Errorf("%s sent rig %q, want the client's rig gt", r.name, got)
+				}
+			}
+		})
+	}
+}
+
+// A client with no rig sends no rig: its reads stay unscoped as they were.
+func TestRigScopedReadsSendNoRigForAClientWithNoRig(t *testing.T) {
+	t.Parallel()
+	for _, r := range rigReads {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			var rigs []string
+			if err := r.read(rigClient(t, "", &rigs)); err != nil {
+				t.Fatalf("%s: %v", r.name, err)
+			}
+			if len(rigs) == 0 {
+				t.Fatalf("%s sent no request", r.name)
+			}
+			for _, got := range rigs {
+				if got != "" {
+					t.Errorf("%s sent rig %q for a client with no rig, want none", r.name, got)
+				}
+			}
+		})
+	}
+}
+
+// ListAcross names its rigs itself, so it sends no rig even from a client that
+// has one.
+func TestRigScopedReadsLeaveListAcrossSendingNoRig(t *testing.T) {
+	t.Parallel()
+	c, asked := acrossServer(t, api.Issue{ID: "gt-a", Title: "a"})
+	if _, err := c.ListAcross([]string{"gt", "hq"}, beads.ListOptions{}); err != nil {
+		t.Fatalf("ListAcross: %v", err)
+	}
+	f := asked()[0]
+	if f.Rig != "" {
+		t.Errorf("ListAcross sent rig %q, want none: it names its rigs in Rigs", f.Rig)
+	}
+	if got := strings.Join(f.Rigs, ","); got != "gt,hq" {
+		t.Errorf("ListAcross named rigs %q, want gt,hq", got)
+	}
+}

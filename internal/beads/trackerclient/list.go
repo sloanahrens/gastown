@@ -57,12 +57,14 @@ func refusedListFilter(o beads.ListOptions) error {
 	return nil
 }
 
-// List returns the issues matching opts.
+// List returns the issues matching opts in the client's rig. A client with no
+// rig lists every rig.
 func (c *Client) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 	if err := refusedListFilter(opts); err != nil {
 		return nil, err
 	}
 	f := listFilter(opts)
+	f.Rig = c.rig
 	if f.Limit > 0 {
 		page, err := c.tc.List(ctx(), f)
 		if err != nil {
@@ -175,20 +177,22 @@ func statusNames(statuses []beads.IssueStatus) []string {
 	return out
 }
 
-// ListIssueStatuses returns the durable issues in any of statuses.
+// ListIssueStatuses returns the durable issues in any of statuses in the
+// client's rig.
 func (c *Client) ListIssueStatuses(statuses ...beads.IssueStatus) ([]*beads.Issue, error) {
 	names := statusNames(statuses)
 	if len(names) == 0 {
 		return nil, nil
 	}
-	all, err := c.tc.ListAll(ctx(), api.ListFilter{Statuses: names})
+	all, err := c.tc.ListAll(ctx(), api.ListFilter{Rig: c.rig, Statuses: names})
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	return issues(all), nil
 }
 
-// ListAssignedIssueStatuses returns assignee's issues and wisps in any of statuses.
+// ListAssignedIssueStatuses returns assignee's issues and wisps in the client's
+// rig in any of statuses.
 func (c *Client) ListAssignedIssueStatuses(assignee string, statuses ...beads.IssueStatus) ([]*beads.Issue, error) {
 	names := statusNames(statuses)
 	if assignee == "" || len(names) == 0 {
@@ -196,7 +200,7 @@ func (c *Client) ListAssignedIssueStatuses(assignee string, statuses ...beads.Is
 	}
 	var out []*beads.Issue
 	for _, wisps := range []bool{false, true} {
-		all, err := c.tc.ListAll(ctx(), api.ListFilter{Statuses: names, Assignee: assignee, Ephemeral: wisps, IncludeInfra: true})
+		all, err := c.tc.ListAll(ctx(), api.ListFilter{Rig: c.rig, Statuses: names, Assignee: assignee, Ephemeral: wisps, IncludeInfra: true})
 		if err != nil {
 			return nil, mapErr(err)
 		}
@@ -205,14 +209,16 @@ func (c *Client) ListAssignedIssueStatuses(assignee string, statuses ...beads.Is
 	return out, nil
 }
 
-// readyFilter is the dispatchable board: the same exclusions the fake models.
-func readyFilter() api.ReadyFilter {
-	return api.ReadyFilter{ExcludeLabels: constants.NonDispatchableBeadLabels, ExcludeTypes: constants.NonDispatchableBeadTypes}
+// readyFilter is the dispatchable board of the client's rig: the same exclusions
+// the fake models.
+func (c *Client) readyFilter() api.ReadyFilter {
+	return api.ReadyFilter{Rig: c.rig, ExcludeLabels: constants.NonDispatchableBeadLabels, ExcludeTypes: constants.NonDispatchableBeadTypes}
 }
 
-// Ready returns open, unblocked, dispatchable issues (the first page).
+// Ready returns open, unblocked, dispatchable issues of the client's rig (the
+// first page).
 func (c *Client) Ready() ([]*beads.Issue, error) {
-	page, err := c.tc.Ready(ctx(), readyFilter())
+	page, err := c.tc.Ready(ctx(), c.readyFilter())
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -221,7 +227,7 @@ func (c *Client) Ready() ([]*beads.Issue, error) {
 
 // ReadyAll returns every issue Ready would, across all pages.
 func (c *Client) ReadyAll() ([]*beads.Issue, error) {
-	all, err := c.tc.ReadyAll(ctx(), readyFilter())
+	all, err := c.tc.ReadyAll(ctx(), c.readyFilter())
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -236,6 +242,7 @@ func (c *Client) ReadyAll() ([]*beads.Issue, error) {
 // sentinel's TrueCount is the proven lower bound: one more than the page.
 func (c *Client) ReadyFiltered(opts beads.ReadyOptions) ([]*beads.Issue, error) {
 	f := api.ReadyFilter{
+		Rig:           c.rig,
 		Unassigned:    opts.Unassigned,
 		ExcludeLabels: opts.ExcludeLabels,
 		ExcludeTypes:  opts.ExcludeTypes,
