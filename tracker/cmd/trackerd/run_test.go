@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -61,5 +62,62 @@ func TestRunNeverEchoesTheDSN(t *testing.T) {
 	}
 	if all := err.Error() + out.String() + errb.String(); strings.Contains(all, "hunter2") {
 		t.Errorf("output leaks the DSN password: %q", all)
+	}
+}
+
+// The serve path migrates a database behind the binary and refuses one ahead.
+func TestSchemaStartup(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		level   int
+		migrate bool
+		refused bool
+	}{
+		"equal":          {level: 5},
+		"behind":         {level: 4, migrate: true},
+		"never migrated": {level: 0, migrate: true},
+		"ahead":          {level: 6, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			migrate, err := schemaStartup(tc.level, 5)
+			if migrate != tc.migrate || (err != nil) != tc.refused {
+				t.Errorf("schemaStartup(%d, 5) = %v, %v; want migrate %v, refused %v", tc.level, migrate, err, tc.migrate, tc.refused)
+			}
+		})
+	}
+}
+
+// startSchema migrates only when the database is behind, says so on one line,
+// and returns every failure, so nothing is served after one.
+func TestSchemaStartupRunsTheMigration(t *testing.T) {
+	t.Parallel()
+	errRead, errMigrate := errors.New("read failed"), errors.New("migrate failed")
+	for name, tc := range map[string]struct {
+		level               int
+		readErr, migrateErr error
+		migrations          int
+		wantErr, wantLog    string
+	}{
+		"equal":            {level: 5},
+		"behind":           {level: 4, migrations: 1, wantLog: "trackerd: migrated schema from level 4 to 5\n"},
+		"ahead":            {level: 6, wantErr: "level 6, this binary needs 5"},
+		"level unreadable": {readErr: errRead, wantErr: "read failed"},
+		"migration fails":  {level: 4, migrateErr: errMigrate, migrations: 1, wantErr: "migrate failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var errb bytes.Buffer
+			ran := 0
+			err := startSchema(context.Background(), &errb, 5,
+				func(context.Context) (int, error) { return tc.level, tc.readErr },
+				func(context.Context) error { ran++; return tc.migrateErr })
+			if (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("startSchema = %v, want error %q", err, tc.wantErr)
+			}
+			if ran != tc.migrations || errb.String() != tc.wantLog {
+				t.Errorf("migrations run = %d, stderr %q; want %d, %q", ran, errb.String(), tc.migrations, tc.wantLog)
+			}
+		})
 	}
 }

@@ -25,7 +25,8 @@ const (
 	headerTimeout   = 10 * time.Second
 )
 
-// run is trackerd. ready, when non-nil, is called with the listening address
+// run is trackerd. Serving first migrates a database that is behind this binary
+// (startSchema), so a start can change the schema with no operator step. ready, when non-nil, is called with the listening address
 // once the server accepts connections (tests use it to find a port 0 listener).
 // The DSN holds a password: it is read from the environment only and never
 // written to output or to an error.
@@ -87,12 +88,11 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return issueToken(ctx, pg, *issueFor, scope, *tokenFile, stdout)
 	}
 
-	level, err := store.CurrentLevel(ctx, pool)
+	err = startSchema(ctx, stderr, store.SchemaLevel(),
+		func(ctx context.Context) (int, error) { return store.CurrentLevel(ctx, pool) },
+		func(ctx context.Context) error { return store.Migrate(ctx, pool) })
 	if err != nil {
 		return err
-	}
-	if want := store.SchemaLevel(); level != want {
-		return fmt.Errorf("database is at schema level %d, this binary needs %d; run trackerd -migrate", level, want)
 	}
 	srv := server.New(server.Config{
 		Store: pg, Auth: pg, Health: pg, SchemaLevel: store.SchemaLevel(),
@@ -130,6 +130,36 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve: %w", err)
 	}
+	return nil
+}
+
+// schemaStartup decides what the serve path does with a database at level for a
+// binary that needs want: migrate one that is behind, and refuse one that is
+// ahead, since this binary does not know what the later migrations changed.
+func schemaStartup(level, want int) (migrate bool, err error) {
+	if level > want {
+		return false, fmt.Errorf("database is at schema level %d, this binary needs %d; run a trackerd that knows it", level, want)
+	}
+	return level < want, nil
+}
+
+// startSchema brings the database to want before anything is served. A roll
+// replaces only the image, so the new trackerd is what has to apply its own
+// migrations. migrate is store.Migrate, which holds an advisory lock, so two
+// starts do not collide.
+func startSchema(ctx context.Context, stderr io.Writer, want int, current func(context.Context) (int, error), migrate func(context.Context) error) error {
+	level, err := current(ctx)
+	if err != nil {
+		return err
+	}
+	behind, err := schemaStartup(level, want)
+	if err != nil || !behind {
+		return err
+	}
+	if err := migrate(ctx); err != nil {
+		return fmt.Errorf("migrate schema from level %d to %d: %w", level, want, err)
+	}
+	fmt.Fprintf(stderr, "trackerd: migrated schema from level %d to %d\n", level, want)
 	return nil
 }
 
