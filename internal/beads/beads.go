@@ -4266,8 +4266,16 @@ func partialShowFound(err error) ([]byte, bool) {
 	return env.Data, true
 }
 
-// Blocked returns issues that are blocked by dependencies.
+// Blocked returns issues that are blocked by dependencies. On a tracker-backed
+// rig the tracker store answers and bd does not run.
 func (b *Beads) Blocked() ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.Blocked()
+	}
 	out, err := b.run("blocked", "--json")
 	if err != nil {
 		return nil, err

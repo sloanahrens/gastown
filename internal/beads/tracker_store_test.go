@@ -54,7 +54,17 @@ func (fakeTrackerStore) ReadyAll() ([]*Issue, error) { return trackerList() }
 
 func (fakeTrackerStore) ReadyFiltered(ReadyOptions) ([]*Issue, error) { return trackerList() }
 
+func (fakeTrackerStore) Blocked() ([]*Issue, error) { return trackerList() }
+
 var errTrackerOpen = errors.New("tracker opener refused")
+
+// errTrackerBlocked is the refusal a tracker store gives a blocked read.
+var errTrackerBlocked = errors.New("tracker refuses the blocked read")
+
+// refusingBlockedStore is a tracker store whose blocked read refuses.
+type refusingBlockedStore struct{ TrackerStore }
+
+func (refusingBlockedStore) Blocked() ([]*Issue, error) { return nil, errTrackerBlocked }
 
 // errTrackerReady is the refusal a tracker store gives a ready read.
 var errTrackerReady = errors.New("tracker refuses the ready read")
@@ -131,6 +141,7 @@ func TestTrackerStoreRoutesReads(t *testing.T) {
 		"Ready":         func(b *Beads) (string, error) { return firstTitle(b.Ready()) },
 		"ReadyAll":      func(b *Beads) (string, error) { return firstTitle(b.ReadyAll()) },
 		"ReadyFiltered": func(b *Beads) (string, error) { return firstTitle(b.ReadyFiltered(ReadyOptions{Limit: 1})) },
+		"Blocked":       func(b *Beads) (string, error) { return firstTitle(b.Blocked()) },
 	}
 	// byID reads route by the issue id, so only they reach the rig from the town.
 	byID := map[string]bool{"Show": true, "Comments": true}
@@ -208,5 +219,23 @@ func TestTrackerStoreReadyReturnsStoreErrors(t *testing.T) {
 				t.Fatalf("%s() ran bd %d time(s), want none:\n%s", name, len(calls), strings.Join(calls, "\n"))
 			}
 		})
+	}
+}
+
+// TestTrackerStoreBlockedReturnsStoreError: a tracker store that refuses the
+// blocked read returns its error with no issues and no bd run.
+func TestTrackerStoreBlockedReturnsStoreError(t *testing.T) {
+	t.Parallel()
+	rigPath := trackerRouteTown(t, BackendTracker)
+	r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+	open := func(string, string) (TrackerStore, error) { return refusingBlockedStore{}, nil }
+	b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+	issues, err := b.Blocked()
+	if !errors.Is(err, errTrackerBlocked) || issues != nil {
+		t.Fatalf("Blocked() = %d issue(s), error %v; want no issues and the store's refusal %v", len(issues), err, errTrackerBlocked)
+	}
+	if calls := r.argvs(); len(calls) != 0 {
+		t.Fatalf("Blocked() ran bd %d time(s), want none:\n%s", len(calls), strings.Join(calls, "\n"))
 	}
 }
