@@ -1,8 +1,12 @@
 package cmd
 
 import (
+	"context"
+	"fmt"
 	"maps"
 	"slices"
+
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // planPolicyName is the ClusterRole whose escalate and bind rules a permission
@@ -73,6 +77,34 @@ func planWaitsForPolicy(read planLiveDeployment, added map[string][]string) bool
 		}
 	}
 	return false
+}
+
+// planHoldForPolicy narrows a plan to the live deployer-policy: when the rendered
+// policy adds a name a read waits for, it returns the policy's index and every other
+// read's index as held. Else -1 and nil; a failed read is an error.
+func planHoldForPolicy(ctx context.Context, kube update.RunFunc, reads []planLiveDeployment) (policyAt int, held []int, err error) {
+	policyAt = slices.IndexFunc(reads, func(read planLiveDeployment) bool {
+		return read.Kind == clusterRoleKind && read.Name == planPolicyName
+	})
+	if policyAt < 0 {
+		return -1, nil, nil
+	}
+	live, absent, err := readLiveObject(ctx, clusterDriftDeps{kubectl: kube}, "clusterrole/"+planPolicyName, "", true)
+	if err != nil {
+		return -1, nil, fmt.Errorf("gt town cluster plan: cannot read the live %s, so no plan was written: %w", planPolicyName, err)
+	}
+	policy := reads[policyAt]
+	policy.Live, policy.Absent = live, absent
+	added := planAddedBindNames(policy)
+	if !slices.ContainsFunc(reads, func(read planLiveDeployment) bool { return planWaitsForPolicy(read, added) }) {
+		return -1, nil, nil
+	}
+	for i := range reads {
+		if i != policyAt {
+			held = append(held, i)
+		}
+	}
+	return policyAt, held, nil
 }
 
 // planRules returns the rules of a decoded ClusterRole body. A body with no rules

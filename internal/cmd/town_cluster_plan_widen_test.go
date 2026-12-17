@@ -1,8 +1,14 @@
 package cmd
 
 import (
+	"context"
+	"errors"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // planWidenList is a decoded YAML list of strings.
@@ -176,6 +182,101 @@ func TestPlanWaitsForPolicy(t *testing.T) {
 			t.Parallel()
 			if got := planWaitsForPolicy(tt.read, tt.added); got != tt.want {
 				t.Errorf("planWaitsForPolicy(%s %s): got %t, want %t", tt.read.Kind, tt.read.Name, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPlanHoldForPolicy: which reads a widened deployer-policy holds, against its one live get.
+func TestPlanHoldForPolicy(t *testing.T) {
+	t.Parallel()
+	errRead := errors.New("the apiserver refused the get")
+	widen := planLiveDeployment{Kind: clusterRoleKind, Name: planPolicyName,
+		Rendered: planWidenBody(planWidenRule([]string{"escalate"}, []string{"roles"}, "gt-new-role"))}
+	waits := planLiveDeployment{Kind: roleBindingKind, Name: "gt-bind", Rendered: planWidenRoleRef(roleKind, "gt-new-role")}
+	other := planLiveDeployment{Kind: "Secret", Name: "gt-secret"}
+	tests := []struct {
+		name      string
+		reads     []planLiveDeployment
+		live      string // the object the get answers with; empty when the cluster lacks it
+		fail      error  // the get's failure, nil when it answers
+		wantAt    int
+		wantHeld  []int
+		wantErr   bool
+		wantCalls int
+	}{
+		{"narrowed when the widening adds a name a read waits for", []planLiveDeployment{waits, widen, other},
+			`{"rules":[]}`, nil, 1, []int{0, 2}, false, 1},
+		{"nothing narrowed when the cluster already lists the name", []planLiveDeployment{waits, widen, other},
+			`{"rules":[{"verbs":["escalate"],"resources":["roles"],"resourceNames":["gt-new-role"]}]}`, nil, -1, nil, false, 1},
+		{"nothing narrowed when the widening adds a name nothing waits for", []planLiveDeployment{other, widen},
+			`{"rules":[]}`, nil, -1, nil, false, 1},
+		{"nothing narrowed when the ClusterRole is absent in the cluster", []planLiveDeployment{waits, widen},
+			"", nil, -1, nil, false, 1},
+		{"a failed get is an error and narrows nothing", []planLiveDeployment{waits, widen},
+			"", errRead, -1, nil, true, 1},
+		{"no deployer-policy read makes no call", []planLiveDeployment{waits, other},
+			"", nil, -1, nil, false, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			calls := 0
+			var kube update.RunFunc = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+				calls++
+				if name != "kubectl" || !slices.Equal(args, []string{"get", "clusterrole/deployer-policy", "--ignore-not-found", "-o", "json"}) {
+					t.Fatalf("kubectl %s %v: the plan reads only the deployer-policy with one get", name, args)
+				}
+				return tt.live, 0, tt.fail
+			}
+			policyAt, held, err := planHoldForPolicy(context.Background(), kube, tt.reads)
+			if calls != tt.wantCalls {
+				t.Errorf("planHoldForPolicy made %d calls, want %d", calls, tt.wantCalls)
+			}
+			if (err != nil) != tt.wantErr || (err != nil && !strings.HasPrefix(err.Error(), "gt town cluster plan:")) {
+				t.Fatalf("planHoldForPolicy error = %v, want an error %t starting %q", err, tt.wantErr, "gt town cluster plan:")
+			}
+			if tt.fail != nil && !errors.Is(err, tt.fail) {
+				t.Errorf("planHoldForPolicy error = %v, want it to wrap %v", err, tt.fail)
+			}
+			if policyAt != tt.wantAt || !slices.Equal(held, tt.wantHeld) {
+				t.Errorf("planHoldForPolicy = %d, %v; want %d, %v", policyAt, held, tt.wantAt, tt.wantHeld)
+			}
+		})
+	}
+}
+
+// TestClusterShapePlanLiveVersionsRendersRoleBodies: a Role, RoleBinding or
+// ClusterRole keeps its rendered body, read with no cluster call.
+func TestClusterShapePlanLiveVersionsRendersRoleBodies(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		body string
+		kind string
+		key  string
+		want any
+	}{
+		{"a Role keeps its rules", "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: gt-new-role, namespace: gt}\nrules: [{verbs: [escalate], resources: [roles], resourceNames: [gt-new-role]}]\n",
+			roleKind, "rules", []any{planWidenRule([]string{"escalate"}, []string{"roles"}, "gt-new-role")}},
+		{"a RoleBinding keeps its roleRef", "apiVersion: rbac.authorization.k8s.io/v1\nkind: RoleBinding\nmetadata: {name: gt-bind, namespace: gt}\nroleRef: {kind: Role, name: gt-new-role}\n",
+			roleBindingKind, "roleRef", planWidenRoleRef(roleKind, "gt-new-role")["roleRef"]},
+		{"a ClusterRole keeps its rules", "apiVersion: rbac.authorization.k8s.io/v1\nkind: ClusterRole\nmetadata: {name: gt-binder}\nrules: [{verbs: [bind], resources: [clusterroles], resourceNames: [gt-new-binder]}]\n",
+			clusterRoleKind, "rules", []any{planWidenRule([]string{"bind"}, []string{"clusterroles"}, "gt-new-binder")}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var kube update.RunFunc = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+				t.Fatalf("kubectl %s %v: a %s read makes no cluster call", name, args, tt.kind)
+				return "", 1, nil
+			}
+			got, err := planLiveVersions(context.Background(), kube, []byte(tt.body))
+			if err != nil {
+				t.Fatalf("planLiveVersions: unexpected error %v", err)
+			}
+			if !reflect.DeepEqual(got.Rendered[tt.key], tt.want) {
+				t.Errorf("planLiveVersions Rendered[%q] = %v, want %v", tt.key, got.Rendered[tt.key], tt.want)
 			}
 		})
 	}
