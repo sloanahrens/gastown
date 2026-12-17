@@ -68,12 +68,17 @@ const (
 	BdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayDoltCredentialVolume       = "bd-gateway-dolt-credential"        //nolint:gosec // a volume name, not a credential
 	// bdGatewayTrackerDir holds the gateway's 0600 tracker token copy, read-only.
-	bdGatewayTrackerDir               = "/run/bdgw/tracker" //nolint:gosec // a directory path, not a credential
-	bdGatewayTrackerTokenPath         = bdGatewayTrackerDir + "/" + BdGatewayTokenKey
-	bdGatewayTrackerSecretDir         = "/tracker-secrets"
-	bdGatewayTrackerCopyDir           = "/tracker"
-	bdGatewayTrackerTokenSecretVolume = "bd-gateway-tracker-token-secret" //nolint:gosec // a volume name, not a credential
+	bdGatewayTrackerDir       = "/run/bdgw/tracker" //nolint:gosec // a directory path, not a credential
+	bdGatewayTrackerTokenPath = bdGatewayTrackerDir + "/" + BdGatewayTokenKey
+	bdGatewayTrackerSecretDir = "/tracker-secrets"
+	bdGatewayTrackerCopyDir   = "/tracker"
+	// BdGatewayTrackerTokenSecretVolume names the gateway pod's volume that carries
+	// the tracker token Secret. record-live reads the Secret's name from the volume of
+	// this name, so renaming it breaks that read.
+	BdGatewayTrackerTokenSecretVolume = "bd-gateway-tracker-token-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayTrackerTokenVolume       = "bd-gateway-tracker-token"        //nolint:gosec // a volume name, not a credential
+	// bdGatewayTrackerTokenSecretVolume is the same name, which the render and its tests use.
+	bdGatewayTrackerTokenSecretVolume = BdGatewayTrackerTokenSecretVolume
 	TrackerAllowHTTPHostEnv           = "TRACKER_ALLOW_HTTP_HOST"
 	TrackerTokenFileEnv               = "TRACKER_TOKEN_FILE" //nolint:gosec // an environment name, not a credential
 	// bdGatewayTokenSecretMode is owner and group read, so fsGroup lets the init

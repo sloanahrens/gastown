@@ -30,6 +30,9 @@ func TestLiveGatewayFlags(t *testing.T) {
 	doltVolume := func(name string) string {
 		return `{"name":"` + k8sdaemon.BdGatewayDoltCredentialSecretVolume + `","secret":{"secretName":"` + name + `"}}`
 	}
+	trackerVolume := func(name string) string {
+		return `{"name":"` + k8sdaemon.BdGatewayTrackerTokenSecretVolume + `","secret":{"secretName":"` + name + `"}}`
+	}
 	cases := []struct {
 		name, live, wantErr string
 		want                liveGatewayFlags
@@ -40,6 +43,10 @@ func TestLiveGatewayFlags(t *testing.T) {
 		{name: "a gateway without the Dolt credential volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
 		{name: "a Dolt credential volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayDoltCredentialSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-dolt-credential-secret" volume has no secretName`},
 		{name: "a Dolt credential volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+doltVolume("dolt-creds")+","+doltVolume("dolt-creds")), wantErr: `volumes names "bd-gateway-dolt-credential-secret" twice`},
+		{name: "a gateway that mounts the tracker token Secret records its name", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+trackerVolume("tracker-tokens")), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32, bdGatewayTrackerTokenSecret: "tracker-tokens"}},
+		{name: "a gateway without the tracker token volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
+		{name: "a tracker token volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayTrackerTokenSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-tracker-token-secret" volume has no secretName`},
+		{name: "a tracker token volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+trackerVolume("tracker-tokens")+","+trackerVolume("tracker-tokens")), wantErr: `volumes names "bd-gateway-tracker-token-secret" twice`},
 		{name: "no cpu request answers empty", live: deployment("1", gateway(serve, `{}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMaxConcurrent: 32}},
 		{name: "a nil gateway answers the zero flags", live: `null`},
 		{name: "a Deployment without the bd-gateway container is refused", live: deployment("1", `{"name":"daemon"}`, secretVolume(defaultBdGatewayTokenSecret)), wantErr: `no "bd-gateway" container`},
@@ -64,6 +71,25 @@ func TestLiveGatewayFlags(t *testing.T) {
 				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestLiveGatewayTrackerTokenAssembles holds a gateway's tracker token Secret name
+// through liveGateway and assembleLiveFlags into the render flags, so a record made
+// from the live cluster keeps it.
+func TestLiveGatewayTrackerTokenAssembles(t *testing.T) {
+	t.Parallel()
+	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
+	gateway := `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":["bdgw","serve","--max-concurrent","32"]}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}},{"name":"` + k8sdaemon.BdGatewayTrackerTokenSecretVolume + `","secret":{"secretName":"tracker-tokens"}}]}}}}`
+	gatewayFlags, err := liveGateway(liveDecoded(t, gateway), daemonObj, "gt")
+	if err != nil {
+		t.Fatalf("liveGateway() error = %v, want none", err)
+	}
+	parts := liveFlagsParts()
+	parts.gateway = gatewayFlags
+	got, err := assembleLiveFlags(parts, func(string) string { return "" }, func() (string, error) { return "/home/u", nil })
+	if err != nil || got.bdGatewayTrackerTokenSecret != "tracker-tokens" {
+		t.Fatalf("assembleLiveFlags() tracker token = %q, %v; want %q, no error", got.bdGatewayTrackerTokenSecret, err, "tracker-tokens")
 	}
 }
 
