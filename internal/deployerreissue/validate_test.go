@@ -1,4 +1,4 @@
-package deployerreissue_test
+package deployerreissue
 
 import (
 	"crypto/ecdsa"
@@ -8,13 +8,13 @@ import (
 	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
-	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
 type doc struct {
@@ -26,6 +26,9 @@ func (d doc) yaml() []byte {
 	const format = "apiVersion: %s\nkind: %s\nmetadata:\n  name: %s\nspec:\n  request: %s\n  signerName: %s\n  usages: %s\n  expirationSeconds: %d\n"
 	return []byte(fmt.Sprintf(format, d.apiVersion, d.kind, d.name, d.request, d.signer, d.usages, d.seconds))
 }
+
+// signed returns a base64 PEM request for subject, with an extension when ext
+// is set, and its last byte flipped when corrupt is set.
 func signed(t *testing.T, subject pkix.Name, dns []string, ext, corrupt bool) string {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -45,75 +48,101 @@ func signed(t *testing.T, subject pkix.Name, dns []string, ext, corrupt bool) st
 	}
 	return base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der}))
 }
-func orgSubject(orgs ...string) pkix.Name {
-	return pkix.Name{CommonName: string(deployercred.IdentityApply), Organization: orgs}
+
+func orgSubject(org string) pkix.Name {
+	return pkix.Name{CommonName: string(deployercred.IdentityApply), Organization: []string{org}}
 }
+
 func TestValidateAccepts(t *testing.T) {
 	t.Parallel()
+	const day = 24 * time.Hour
 	for _, tc := range []struct {
-		id   deployercred.Identity
-		org  string
-		days int
-	}{{deployercred.IdentityApply, "gt-deployers", 30}, {deployercred.IdentityOps, "gt-deployers", 30}, {deployercred.IdentityBirdRead, "gt-birds", 90}} {
-		t.Run(string(tc.id), func(t *testing.T) {
+		id       deployercred.Identity
+		lifetime time.Duration
+		org      string
+		days     int
+	}{
+		{deployercred.IdentityApply, 30 * day, "gt-deployers", 30},
+		{deployercred.IdentityOps, 30 * day, "gt-deployers", 30},
+		{deployercred.IdentityBirdRead, 90 * day, "gt-birds", 90},
+		{deployercred.IdentityApply, 36 * time.Hour, "gt-deployers", 2},
+		{deployercred.IdentityBirdRead, 30*day + time.Hour, "gt-birds", 31},
+	} {
+		t.Run(string(tc.id)+" "+tc.lifetime.String(), func(t *testing.T) {
 			t.Parallel()
-			_, raw, err := deployercred.NewRequest(tc.id, time.Duration(tc.days)*24*time.Hour, rand.Reader)
+			_, raw, err := deployercred.NewRequest(tc.id, tc.lifetime, rand.Reader)
 			if err != nil {
 				t.Fatal(err)
 			}
-			got, err := deployerreissue.Validate(raw, tc.id)
-			if err != nil || got != (deployerreissue.Request{Name: tc.id, Organization: tc.org, Days: tc.days}) {
+			got, err := Validate(raw, tc.id)
+			if err != nil || got != (Request{Name: tc.id, Organization: tc.org, Days: tc.days}) {
 				t.Errorf("Validate(%s) = %+v, %v; want org %s, %d days", tc.id, got, err, tc.org, tc.days)
 			}
 		})
 	}
 }
+
 func TestValidateRefuses(t *testing.T) {
 	t.Parallel()
 	apply, ops, policy, hook := deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityPolicy, deployercred.IdentityHook
-	base := doc{name: string(apply), request: signed(t, orgSubject("gt-deployers"), nil, false, false), signer: "kubernetes.io/kube-apiserver-client", usages: "[client auth]", apiVersion: "certificates.k8s.io/v1", kind: "CertificateSigningRequest", seconds: int64(30*24*time.Hour) / int64(time.Second)}
+	base := doc{name: string(apply), request: signed(t, orgSubject("gt-deployers"), nil, false, false), signer: "kubernetes.io/kube-apiserver-client", usages: "[client auth]", apiVersion: "certificates.k8s.io/v1", kind: "CertificateSigningRequest", seconds: 30 * 24 * 3600}
+	const subjectText = "the subject is not exactly CN=gt-deployer-apply, O=gt-deployers"
+	const maxText = "lifetime is not between one hour and 720h0m0s"
 	rows := []struct {
 		name, want, request string
 		id                  deployercred.Identity
-		edit                func(d *doc)
+		raw                 []byte
+		edit                func(*doc)
+		limit               func(deployercred.Identity) (time.Duration, error)
 	}{
-		{"wrong apiVersion", "apiVersion", "", "", func(d *doc) { d.apiVersion = "v1" }},
-		{"wrong kind", "kind", "", "", func(d *doc) { d.kind = "Certificate" }},
-		{"wrong metadata name", "name, signer or usages", "", "", func(d *doc) { d.name = string(ops) }},
-		{"wrong signer", "name, signer or usages", "", "", func(d *doc) { d.signer = "example.com/other" }},
-		{"extra usage", "name, signer or usages", "", "", func(d *doc) { d.usages = "[client auth, digital signature]" }},
-		{"missing usage", "name, signer or usages", "", "", func(d *doc) { d.usages = "[]" }},
-		{"over maximum lifetime", "lifetime", "", "", func(d *doc) { d.seconds = int64(30*24*time.Hour)/int64(time.Second) + 1 }},
-		{"under one hour lifetime", "lifetime", "", "", func(d *doc) { d.seconds = 3599 }},
-		{"system:masters organization", "subject", signed(t, orgSubject("system:masters"), nil, false, false), "", nil},
-		{"second organization", "subject", signed(t, orgSubject("gt-deployers", "gt-other"), nil, false, false), "", nil},
-		{"extra subject field", "subject", signed(t, pkix.Name{CommonName: string(apply), Organization: []string{"gt-deployers"}, OrganizationalUnit: []string{"ops"}}, nil, false, false), "", nil},
-		{"SAN present", "subject", signed(t, orgSubject("gt-deployers"), []string{"example.com"}, false, false), "", nil},
-		{"extension present", "subject", signed(t, orgSubject("gt-deployers"), nil, true, false), "", nil},
-		{"bad request signature", "signature", signed(t, orgSubject("gt-deployers"), nil, false, true), "", nil},
-		{"policy identity", "reissue identity", "", policy, nil},
-		{"hook identity", "reissue identity", "", hook, nil},
-		{"unparsable YAML", "parse the signing request", "", "", func(d *doc) { d.name = "[" }},
-		{"unparsable embedded request", "base64 PEM", base64.StdEncoding.EncodeToString([]byte("not a pem")), "", nil},
-		{"unparsable embedded request DER", "parse the embedded", base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: []byte("garbage")})), "", nil},
+		{name: "wrong apiVersion", want: "apiVersion is not certificates.k8s.io/v1", edit: func(d *doc) { d.apiVersion = "v1" }},
+		{name: "wrong kind", want: "kind is not CertificateSigningRequest", edit: func(d *doc) { d.kind = "Certificate" }},
+		{name: "wrong metadata name", want: "name is not gt-deployer-apply", edit: func(d *doc) { d.name = string(ops) }},
+		{name: "wrong signer", want: "signer is not kubernetes.io/kube-apiserver-client", edit: func(d *doc) { d.signer = "example.com/other" }},
+		{name: "extra usage", want: "usages are not exactly client auth", edit: func(d *doc) { d.usages = "[client auth, digital signature]" }},
+		{name: "missing usage", want: "usages are not exactly client auth", edit: func(d *doc) { d.usages = "[]" }},
+		{name: "over maximum lifetime", want: maxText, edit: func(d *doc) { d.seconds = 30*24*3600 + 1 }},
+		{name: "under one hour lifetime", want: maxText, edit: func(d *doc) { d.seconds = 3599 }},
+		{name: "system:masters organization", want: subjectText, request: signed(t, orgSubject("system:masters"), nil, false, false)},
+		{name: "second organization", want: subjectText, request: signed(t, pkix.Name{CommonName: string(apply), Organization: []string{"gt-deployers", "gt-other"}}, nil, false, false)},
+		{name: "extra subject field", want: subjectText, request: signed(t, pkix.Name{CommonName: string(apply), Organization: []string{"gt-deployers"}, OrganizationalUnit: []string{"ops"}}, nil, false, false)},
+		{name: "SAN present", want: "the request carries a subject alternative name", request: signed(t, orgSubject("gt-deployers"), []string{"example.com"}, false, false)},
+		{name: "extension present", want: "the request carries an extension", request: signed(t, orgSubject("gt-deployers"), nil, true, false)},
+		{name: "bad request signature", want: "the embedded request signature does not verify", request: signed(t, orgSubject("gt-deployers"), nil, false, true)},
+		{name: "policy identity", want: "gt-deployer-policy is not a reissue identity", id: policy},
+		{name: "hook identity", want: "gt-deployer-hook is not a reissue identity", id: hook},
+		{name: "unparsable YAML", want: "parse the signing request", raw: []byte("apiVersion: [\n")},
+		{name: "empty stream", want: "the signing request stream is empty", raw: []byte{}},
+		{name: "two documents", want: "the stream has more than one document", raw: append(append(base.yaml(), "---\n"...), base.yaml()...)},
+		{name: "embedded request not PEM", want: "the embedded request is not a base64 PEM certificate request", request: base64.StdEncoding.EncodeToString([]byte("not a pem"))},
+		{name: "embedded request does not parse", want: "the embedded request does not parse", request: base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: []byte("garbage")}))},
+		{name: "lifetime limit lookup fails", want: "look up the lifetime limit: no limit", limit: func(deployercred.Identity) (time.Duration, error) { return 0, errors.New("no limit") }},
 	}
 	for _, r := range rows {
 		t.Run(r.name, func(t *testing.T) {
 			t.Parallel()
-			d := base
-			if r.request != "" {
-				d.request = r.request
+			in, lim := r.raw, r.limit
+			if in == nil {
+				d := base
+				if r.request != "" {
+					d.request = r.request
+				}
+				if r.edit != nil {
+					r.edit(&d)
+				}
+				in = d.yaml()
 			}
-			if r.edit != nil {
-				r.edit(&d)
+			if lim == nil {
+				lim = deployercred.MaxLifetime
 			}
 			id := r.id
 			if id == "" {
 				id = apply
 			}
-			_, err := deployerreissue.Validate(d.yaml(), id)
-			if err == nil || !strings.Contains(err.Error(), r.want) {
-				t.Fatalf("Validate(%s) error = %v, want containing %q", r.name, err, r.want)
+			_, err := validate(in, id, lim)
+			// A wrapped row's text is followed by the cause after ": ".
+			if err == nil || (err.Error() != r.want && !strings.HasPrefix(err.Error(), r.want+": ")) {
+				t.Fatalf("validate(%s) error = %v, want %q", r.name, err, r.want)
 			}
 		})
 	}
