@@ -52,11 +52,17 @@ func planCronJobIn(t *testing.T, dir string) (map[string]any, map[string]any) {
 // planKubectlCronJob is the plan's cluster read with the tracker-backup CronJob
 // answered as the cluster holds it: the planned CronJob with image as its
 // trackerbackup-copy image, or, when getErr is set, a failed get. Every other read
-// is planKubectlRendered's.
-func planKubectlCronJob(t *testing.T, dir, image string, getErr error) update.RunFunc {
+// is planKubectlRendered's, which answers the forgejo runner objects; a runner name in another namespace fails report.
+func planKubectlCronJob(t *testing.T, report planFailer, dir, image string, getErr error) update.RunFunc {
 	t.Helper()
 	base := planKubectlRendered(t, dir, planStaticLive(t), nil)
 	return func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if resource, namespace, ok := planGetOf(name, args); ok {
+			if _, elsewhere := planRunnerLive(report, resource, planRunnerNamespace); elsewhere && namespace != planRunnerNamespace {
+				report.Fatalf("the plan read %s in namespace %q, which is no forgejo runner object", resource, namespace)
+				return "", 0, nil
+			}
+		}
 		if name != "kubectl" || !slices.Contains(args, "cronjob/tracker-backup") {
 			return base(ctx, cwd, env, name, args...)
 		}
@@ -90,7 +96,7 @@ func TestClusterShapePlanKeepsCronJobImage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir, out := planOut(t), &bytes.Buffer{}
-			kube := planKubectlCronJob(t, dir, tc.image, tc.read)
+			kube := planKubectlCronJob(t, t, dir, tc.image, tc.read)
 			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTownWithByHandPods(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
 			if tc.read != nil {
 				if err == nil || !errors.Is(err, tc.read) || !strings.HasPrefix(err.Error(), "gt town cluster plan:") {
@@ -115,5 +121,21 @@ func TestClusterShapePlanKeepsCronJobImage(t *testing.T) {
 				t.Fatalf("the plan's output has no kept line %q:\n%s", line, out.String())
 			}
 		})
+	}
+}
+
+// TestClusterShapePlanCronJobRunnerRead: the CronJob fake answers each forgejo runner object as unchanged and fails a runner name in another namespace.
+func TestClusterShapePlanCronJobRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc {
+		return planKubectlCronJob(t, rec, t.TempDir(), planCronJobLiveImage, nil)
+	})
+	rec := &planFatalRecorder{}
+	kube := planKubectlCronJob(t, rec, t.TempDir(), planCronJobLiveImage, nil)
+	for _, resource := range []string{"deployment/forgejo-runner", "deployment/forgejo-runner-aux", "configmap/forgejo-runner-config", "configmap/forgejo-runner-aux-config", "persistentvolumeclaim/forgejo-runner-dind", "persistentvolumeclaim/forgejo-runner-data", "persistentvolumeclaim/forgejo-runner-aux-dind", "persistentvolumeclaim/forgejo-runner-aux-data"} {
+		out, _, _ := kube(context.Background(), "", nil, "kubectl", "--kubeconfig", "/apply", "get", resource, "-n", planRunnerNamespace, "--ignore-not-found", "-o", "json")
+		if want, _ := planRunnerLive(t, resource, planRunnerNamespace); rec.msg != "" || out != want {
+			t.Fatalf("%s: refused %q or answered %q, want the unchanged answer", resource, rec.msg, out)
+		}
 	}
 }

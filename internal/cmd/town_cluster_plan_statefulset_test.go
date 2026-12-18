@@ -32,7 +32,8 @@ func sbxPlanStatefulSet() k8s.StaticObject {
 
 // sbxPlanStatefulSetKube answers the two gets from stateful and controller, every
 // other get as absent, dry runs as success, and fails any call it did not expect.
-func sbxPlanStatefulSetKube(t *testing.T, stateful, controller func() (string, int, error), gets map[string]string) update.RunFunc {
+// A forgejo runner get is answered through planRunnerGet, which refuses a runner name in another namespace.
+func sbxPlanStatefulSetKube(t planFailer, stateful, controller func() (string, int, error), gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if _, _, ok := planDryRunOf(name, args); ok {
 			return "statefulset.apps/openshell configured (server dry run)", 0, nil
@@ -45,6 +46,9 @@ func sbxPlanStatefulSetKube(t *testing.T, stateful, controller func() (string, i
 			return "", 1, nil
 		}
 		gets[args[3]] = args[1]
+		if live, ok := planRunnerGet(t, name, args); ok {
+			return live, 0, nil
+		}
 		switch {
 		case strings.HasPrefix(args[3], "statefulset/"):
 			return stateful()
@@ -147,5 +151,20 @@ func TestClusterShapeSbxPlanStatefulSetAbsent(t *testing.T) {
 	}
 	if _, ok := gets["controllerrevision/openshell-7"]; ok {
 		t.Errorf("the plan read a ControllerRevision of an absent StatefulSet")
+	}
+}
+
+// TestClusterShapeSbxPlanStatefulSetRunnerRead: the StatefulSet fake answers each forgejo runner object as unchanged and fails a runner name in another namespace.
+func TestClusterShapeSbxPlanStatefulSetRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc {
+		return sbxPlanStatefulSetKube(rec, sbxPlanAnswer(sbxPlanStatefulLive), sbxPlanAnswer(sbxPlanControllerLive), map[string]string{})
+	})
+	rec := &planFatalRecorder{}
+	for _, resource := range []string{"deployment/forgejo-runner", "deployment/forgejo-runner-aux", "configmap/forgejo-runner-config", "configmap/forgejo-runner-aux-config", "persistentvolumeclaim/forgejo-runner-dind", "persistentvolumeclaim/forgejo-runner-data", "persistentvolumeclaim/forgejo-runner-aux-dind", "persistentvolumeclaim/forgejo-runner-aux-data"} {
+		out, _, _ := sbxPlanStatefulSetKube(rec, sbxPlanAnswer(sbxPlanStatefulLive), sbxPlanAnswer(sbxPlanControllerLive), map[string]string{})(context.Background(), "", nil, "kubectl", "--kubeconfig", "/apply", "get", resource, "-n", planRunnerNamespace, "--ignore-not-found", "-o", "json")
+		if want, _ := planRunnerLive(t, resource, planRunnerNamespace); rec.msg != "" || out != want {
+			t.Fatalf("%s: refused %q or answered %q, want the unchanged answer", resource, rec.msg, out)
+		}
 	}
 }
