@@ -41,6 +41,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	reapEvery := fs.Duration("reap-every", time.Hour, "how often the wisp reaper runs a pass; 0 turns it off")
 	maxAge := fs.Duration("reap-max-age", store.DefaultReapMaxAge, "close an open wisp created longer ago than this")
 	purgeAge := fs.Duration("reap-purge-age", store.DefaultReapPurgeAge, "delete a closed wisp closed longer ago than this")
+	drain := fs.Duration("drain", 5*time.Second, "after SIGTERM, keep answering with keep-alives off for this long before shutting down; 0 turns it off")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -53,6 +54,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	}
 	if *reapEvery < 0 || *maxAge <= 0 || *purgeAge <= 0 {
 		return errors.New("-reap-every must not be negative, and -reap-max-age and -reap-purge-age must be positive")
+	}
+	if *drain < 0 {
+		return errors.New("-drain must not be negative")
 	}
 	if err := server.RequireLoopback(*listen); err != nil {
 		return err
@@ -123,9 +127,32 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return fmt.Errorf("serve: %w", err)
 	case <-ctx.Done():
 	}
+	return stopServing(ctx, httpSrv, done, *drain, time.After)
+}
+
+// drainer is the part of an http.Server that stopServing drives.
+type drainer interface {
+	SetKeepAlivesEnabled(bool)
+	Shutdown(context.Context) error
+}
+
+// stopServing ends a serve whose context has ended. Keep-alives go off first, so
+// each connection closes after its reply, and the listener keeps answering for
+// drain: a Service can still send connections to a pod being replaced. Then
+// Shutdown. wait returns a channel that fires after a delay (time.After in
+// production). A serve error during the drain is returned at once.
+func stopServing(ctx context.Context, srv drainer, done <-chan error, drain time.Duration, wait func(time.Duration) <-chan time.Time) error {
+	srv.SetKeepAlivesEnabled(false)
+	if drain > 0 {
+		select {
+		case err := <-done:
+			return fmt.Errorf("serve: %w", err)
+		case <-wait(drain):
+		}
+	}
 	shutCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 	defer cancel()
-	if err := httpSrv.Shutdown(shutCtx); err != nil {
+	if err := srv.Shutdown(shutCtx); err != nil {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	if err := <-done; !errors.Is(err, http.ErrServerClosed) {
