@@ -2677,6 +2677,9 @@ func (v Values) validate() error {
 	if err := v.validateBdGatewayGoMemLimit(); err != nil {
 		return err
 	}
+	if err := v.validateBdGatewayChildMemoryLimit(); err != nil {
+		return err
+	}
 	if err := v.validateBdGatewayMemory(); err != nil {
 		return err
 	}

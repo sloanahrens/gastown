@@ -347,17 +347,24 @@ func (v Values) validateBdGatewayMemory() error {
 // bdGatewayGoMemLimitSuffixes are the suffixes GOMEMLIMIT admits; the helper reads each binary unit without the trailing B.
 var bdGatewayGoMemLimitSuffixes = []string{"", "B", "KiB", "MiB", "GiB", "TiB"}
 
+// bdGatewayGoMemLimitBytes reads a GOMEMLIMIT-form value as a byte count: a positive whole
+// number with an optional B, KiB, MiB, GiB or TiB suffix. A value of another form is an
+// error naming field.
+func bdGatewayGoMemLimitBytes(field, value string) (uint64, error) {
+	suffix := strings.TrimLeft(value, "0123456789")
+	digits := strings.TrimSuffix(value, suffix)
+	if digits == "" || !slices.Contains(bdGatewayGoMemLimitSuffixes, suffix) {
+		return 0, fmt.Errorf("%s %q: want a positive whole number with an optional B, KiB, MiB, GiB or TiB suffix, such as 7GiB", field, value)
+	}
+	return bdGatewayMemoryBytes(field, digits+strings.TrimSuffix(suffix, "B"))
+}
+
 // validateBdGatewayGoMemLimit refuses a malformed GOMEMLIMIT or one at or above a set memory limit.
 func (v Values) validateBdGatewayGoMemLimit() error {
 	if v.BdGatewayGoMemLimit == "" {
 		return nil
 	}
-	suffix := strings.TrimLeft(v.BdGatewayGoMemLimit, "0123456789")
-	digits := strings.TrimSuffix(v.BdGatewayGoMemLimit, suffix)
-	if digits == "" || !slices.Contains(bdGatewayGoMemLimitSuffixes, suffix) {
-		return fmt.Errorf("Values.BdGatewayGoMemLimit %q: want a positive whole number with an optional B, KiB, MiB, GiB or TiB suffix, such as 7GiB", v.BdGatewayGoMemLimit)
-	}
-	golim, err := bdGatewayMemoryBytes("Values.BdGatewayGoMemLimit", digits+strings.TrimSuffix(suffix, "B"))
+	golim, err := bdGatewayGoMemLimitBytes("Values.BdGatewayGoMemLimit", v.BdGatewayGoMemLimit)
 	if err != nil {
 		return err
 	}
@@ -367,6 +374,26 @@ func (v Values) validateBdGatewayGoMemLimit() error {
 	}
 	if lim > 0 && golim >= lim {
 		return fmt.Errorf("Values.BdGatewayGoMemLimit %q is at or above Values.BdGatewayMemoryLimit %q: the collector would never act before the kill", v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit)
+	}
+	return nil
+}
+
+// validateBdGatewayChildMemoryLimit refuses a malformed child memory limit or one at or above a
+// set memory limit: a bd child at that limit would never collect before the gateway's kill.
+func (v Values) validateBdGatewayChildMemoryLimit() error {
+	if v.BdGatewayChildMemoryLimit == "" {
+		return nil
+	}
+	child, err := bdGatewayGoMemLimitBytes("Values.BdGatewayChildMemoryLimit", v.BdGatewayChildMemoryLimit)
+	if err != nil {
+		return err
+	}
+	lim, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryLimit", v.BdGatewayMemoryLimit)
+	if err != nil {
+		return err
+	}
+	if lim > 0 && child >= lim {
+		return fmt.Errorf("Values.BdGatewayChildMemoryLimit %q is at or above Values.BdGatewayMemoryLimit %q: a bd child would never collect before the kill", v.BdGatewayChildMemoryLimit, v.BdGatewayMemoryLimit)
 	}
 	return nil
 }
