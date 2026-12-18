@@ -1906,6 +1906,12 @@ func specLintEstimateRunFor(newStore func(beadID string) specEstimateStore, runn
 func specLintEstimateFirst(ctx context.Context, beadID string, spec specdispatch.Spec, run func(context.Context, string) (specEstimateOutcome, error)) (specdispatch.Spec, error) {
 	outcome, err := run(ctx, beadID)
 	if err != nil {
+		// An embedder that missed the deadline names the cause rather than the
+		// raw context error, so the refusal says why the estimate was cut off
+		// (gt-u1brlc).
+		if errors.Is(err, estimate.ErrEmbedderBusy) {
+			return spec, fmt.Errorf("embedder busy: Ollama did not answer in %s", specLintEstimateWait)
+		}
 		return spec, err
 	}
 	// A run that made no estimate — the estimator failed, its result could not
