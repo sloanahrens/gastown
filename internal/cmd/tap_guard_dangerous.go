@@ -786,7 +786,7 @@ func quotedHeredocBodyLoop(body string, depth int, read dangerousReader) (reason
 	script, err := shellparse.Parse(body)
 	if err != nil {
 		if mayHoldSubstitution(body) {
-			return quotedHeredocBodyUnreadableReason(err), ""
+			return quotedHeredocBodyUnreadableReason(err), "write the file with the editor or Write tool, not a quoted here-document, or use an unquoted body with no substitution"
 		}
 		return "", ""
 	}

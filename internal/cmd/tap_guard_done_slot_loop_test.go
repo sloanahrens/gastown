@@ -561,3 +561,41 @@ func TestDoneSlotLoopReadsParsedSubstitutions(t *testing.T) {
 		})
 	}
 }
+
+// TestQuotedHeredocUnreadableBodyNamesAlternative pins the alternative the
+// guard gives a quoted here-document body it refuses (gt-qhhl3y). The refusal
+// stays: an unreadable body names what to write instead, and a readable body
+// with a loop in a substitution is refused without that alternative.
+func TestQuotedHeredocUnreadableBodyNamesAlternative(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		command    string
+		wantReason string
+		wantAlt    []string
+		notAlt     string
+	}{
+		{"unreadable body", "cat <<'EOF'\n$(for i in 1; do gt done; done\nEOF", "cannot be read", []string{"Write tool", "unquoted"}, ""},
+		{"readable body with a loop in a substitution", "cat <<'EOF'\n$(for i in 1; do gt done; done)\nEOF", "", nil, "Write tool"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			reason, alt := evaluateDangerousCommand(tt.command, 0, noTownSession)
+			if reason == "" {
+				t.Fatalf("evaluateDangerousCommand(%q) allowed, want refused", tt.command)
+			}
+			if tt.wantReason != "" && !strings.Contains(reason, tt.wantReason) {
+				t.Errorf("reason %q does not contain %q", reason, tt.wantReason)
+			}
+			for _, want := range tt.wantAlt {
+				if !strings.Contains(alt, want) {
+					t.Errorf("alternative %q does not contain %q", alt, want)
+				}
+			}
+			if tt.notAlt != "" && strings.Contains(alt, tt.notAlt) {
+				t.Errorf("alternative %q contains %q, want none for a body that can be read", alt, tt.notAlt)
+			}
+		})
+	}
+}
