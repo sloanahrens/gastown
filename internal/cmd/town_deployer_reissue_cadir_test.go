@@ -28,6 +28,15 @@ func perm(t *testing.T, p string) os.FileMode {
 	return fi.Mode().Perm()
 }
 
+// neverOpen is a recording open fake that fails the test when called.
+func neverOpen(t *testing.T) func(name string, flag int, perm os.FileMode) (*os.File, error) {
+	t.Helper()
+	return func(string, int, os.FileMode) (*os.File, error) {
+		t.Error("open called; want none")
+		return nil, errors.New("open must not be called")
+	}
+}
+
 // TestTownDeployerReissueCADir: each row asserts the CA bytes or the fixed error text, and what is left on disk.
 func TestTownDeployerReissueCADir(t *testing.T) {
 	t.Parallel()
@@ -35,7 +44,7 @@ func TestTownDeployerReissueCADir(t *testing.T) {
 
 	t.Run("happy path writes 0644 bytes in a 0755 directory and cleanup removes both", func(t *testing.T) {
 		t.Parallel()
-		path, cleanup, err := placeClusterCA(os.OpenFile, t.TempDir(), "ca", ca)
+		path, cleanup, err := placeClusterCA(os.OpenFile, os.Chmod, t.TempDir(), "ca", ca)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -55,7 +64,7 @@ func TestTownDeployerReissueCADir(t *testing.T) {
 
 	t.Run("cleanup called twice is safe", func(t *testing.T) {
 		t.Parallel()
-		path, cleanup, err := placeClusterCA(os.OpenFile, t.TempDir(), "ca", ca)
+		path, cleanup, err := placeClusterCA(os.OpenFile, os.Chmod, t.TempDir(), "ca", ca)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,42 +74,65 @@ func TestTownDeployerReissueCADir(t *testing.T) {
 		gone(t, filepath.Dir(path))
 	})
 
-	t.Run("existing directory or symlink of that name is refused and left untouched", func(t *testing.T) {
+	t.Run("existing directory of that name is refused and left untouched", func(t *testing.T) {
 		t.Parallel()
-		parent, target := t.TempDir(), t.TempDir()
+		parent := t.TempDir()
 		dir := filepath.Join(parent, "ca")
 		if err := os.Mkdir(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := placeClusterCA(os.OpenFile, parent, "ca", ca)
+		_, _, err := placeClusterCA(neverOpen(t), os.Chmod, parent, "ca", ca)
 		if err == nil || !strings.HasPrefix(err.Error(), "make the CA directory: ") {
-			t.Errorf("existing directory: error %v; want the make-directory text", err)
+			t.Errorf("error %v; want the make-directory text", err)
 		}
 		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() {
 			t.Errorf("existing directory changed: %v, %v", fi, err)
 		}
-		if err := os.Remove(dir); err != nil {
-			t.Fatal(err)
+		if p := perm(t, dir); p != 0o700 {
+			t.Errorf("existing directory mode %v; want 0700", p)
 		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+			t.Errorf("existing directory entries %v, %v; want none", entries, err)
+		}
+	})
+
+	t.Run("existing symlink of that name is refused and left untouched", func(t *testing.T) {
+		t.Parallel()
+		parent, target := t.TempDir(), t.TempDir()
+		dir := filepath.Join(parent, "ca")
 		if err := os.Symlink(target, dir); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = placeClusterCA(os.OpenFile, parent, "ca", ca)
+		_, _, err := placeClusterCA(neverOpen(t), os.Chmod, parent, "ca", ca)
 		if err == nil || !strings.HasPrefix(err.Error(), "make the CA directory: ") {
-			t.Errorf("existing symlink: error %v; want the make-directory text", err)
+			t.Errorf("error %v; want the make-directory text", err)
 		}
 		if fi, err := os.Lstat(dir); err != nil || fi.Mode()&fs.ModeSymlink == 0 {
 			t.Errorf("symlink changed: %v, %v", fi, err)
 		}
-		if entries, _ := os.ReadDir(target); len(entries) != 0 {
-			t.Errorf("symlink target has %d entries; want none", len(entries))
+		if got, err := os.Readlink(dir); err != nil || got != target {
+			t.Errorf("symlink target %q, %v; want %q", got, err, target)
 		}
+		if entries, err := os.ReadDir(target); err != nil || len(entries) != 0 {
+			t.Errorf("symlink target entries %v, %v; want none", entries, err)
+		}
+	})
+
+	t.Run("chmod failure names the mode step, removes the directory and never opens the file", func(t *testing.T) {
+		t.Parallel()
+		parent := t.TempDir()
+		failChmod := func(string, os.FileMode) error { return fs.ErrPermission }
+		_, _, err := placeClusterCA(neverOpen(t), failChmod, parent, "ca", ca)
+		if err == nil || !strings.HasPrefix(err.Error(), "set the CA directory mode: ") || !errors.Is(err, fs.ErrPermission) {
+			t.Errorf("error %v; want the set-mode text wrapping the chmod error", err)
+		}
+		gone(t, filepath.Join(parent, "ca"))
 	})
 
 	t.Run("missing parent fails the make-directory step and leaves nothing", func(t *testing.T) {
 		t.Parallel()
 		parent := filepath.Join(t.TempDir(), "absent")
-		_, _, err := placeClusterCA(os.OpenFile, parent, "ca", ca)
+		_, _, err := placeClusterCA(neverOpen(t), os.Chmod, parent, "ca", ca)
 		if err == nil || !strings.HasPrefix(err.Error(), "make the CA directory: ") {
 			t.Errorf("error %v; want the make-directory text", err)
 		}
@@ -116,13 +148,14 @@ func TestTownDeployerReissueCADir(t *testing.T) {
 			gotName, gotFlag = name, flag
 			return nil, fs.ErrPermission
 		}
-		_, _, err := placeClusterCA(fail, parent, "ca", ca)
+		_, _, err := placeClusterCA(fail, os.Chmod, parent, "ca", ca)
 		if err == nil || !strings.HasPrefix(err.Error(), "create the CA file: ") || !errors.Is(err, fs.ErrPermission) {
 			t.Errorf("error %v; want the create text wrapping the open error", err)
 		}
 		if want := os.O_WRONLY | os.O_CREATE | os.O_EXCL; gotFlag != want || gotName != filepath.Join(parent, "ca", "ca.crt") {
 			t.Errorf("open(%q, %d); want ca.crt with flags %d", gotName, gotFlag, want)
 		}
+		gone(t, filepath.Join(parent, "ca", "ca.crt"))
 		gone(t, filepath.Join(parent, "ca"))
 	})
 
@@ -137,7 +170,7 @@ func TestTownDeployerReissueCADir(t *testing.T) {
 			_ = f.Close()
 			return f, nil
 		}
-		_, _, err := placeClusterCA(closed, parent, "ca", ca)
+		_, _, err := placeClusterCA(closed, os.Chmod, parent, "ca", ca)
 		if err == nil || !strings.HasPrefix(err.Error(), "write the CA file: ") {
 			t.Errorf("error %v; want the write text", err)
 		}
