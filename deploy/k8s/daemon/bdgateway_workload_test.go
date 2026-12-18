@@ -982,6 +982,19 @@ func TestBdGatewayGoMemLimit(t *testing.T) {
 	}
 }
 
+// TestBdGatewayChildMemoryLimitNotRendered holds Values.BdGatewayChildMemoryLimit to no
+// render until a later bead wires it: setting it leaves the gateway Deployment unchanged.
+func TestBdGatewayChildMemoryLimitNotRendered(t *testing.T) {
+	t.Parallel()
+	v := bdGatewayWorkloadValues(t)
+	v.BdGatewayChildMemoryLimit = "512MiB"
+	got := document(t, mustBuild(t, v).BdGatewayDeployment)
+	want := document(t, mustBuild(t, bdGatewayWorkloadValues(t)).BdGatewayDeployment)
+	if !bytes.Equal(got, want) {
+		t.Errorf("the gateway Deployment renders differently with BdGatewayChildMemoryLimit set:\n%s", got)
+	}
+}
+
 type goMemCase struct{ goMemLimit, memoryLimit, field, reason string }
 
 // checkGoMemCases builds each case and holds any refusal to the field and reason it names.
