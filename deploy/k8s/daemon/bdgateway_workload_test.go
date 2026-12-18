@@ -1045,8 +1045,9 @@ func TestBdGatewayGoMemLimitOverflow(t *testing.T) {
 	checkGoMemCases(t, []goMemCase{{"18446744073709551615GiB", "", "Values.BdGatewayGoMemLimit", "overflows a byte count"}})
 }
 
-// TestBdGatewayChildMemoryLimitValidate refuses a malformed child GOMEMLIMIT and one at or
-// above a set memory limit, naming Values.BdGatewayChildMemoryLimit, and builds the rest.
+// TestBdGatewayChildMemoryLimitValidate refuses a malformed child GOMEMLIMIT, one at or
+// above a set memory limit, and a malformed memory limit beside a valid child value, naming
+// the field at fault, and builds the rest.
 func TestBdGatewayChildMemoryLimitValidate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1058,6 +1059,7 @@ func TestBdGatewayChildMemoryLimitValidate(t *testing.T) {
 		{"a child at the memory limit", "4GiB", "4Gi", "Values.BdGatewayChildMemoryLimit", "is at or above"},
 		{"a child below the memory limit", "3GiB", "4Gi", "", ""},
 		{"a bare number with no memory limit", "1024", "", "", ""},
+		{"a malformed memory limit", "1GiB", "8G8", "Values.BdGatewayMemoryLimit", "want a positive quantity"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1065,11 +1067,21 @@ func TestBdGatewayChildMemoryLimitValidate(t *testing.T) {
 			v := bdGatewayWorkloadValues(t)
 			v.BdGatewayChildMemoryLimit, v.BdGatewayMemoryLimit = tc.child, tc.limit
 			_, err := Build(v)
-			if tc.field == "" && err != nil {
-				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want none", tc.child, tc.limit, err)
+			if tc.field == "" {
+				if err != nil {
+					t.Errorf("Build(child limit %q, memory limit %q) error = %v, want none", tc.child, tc.limit, err)
+				}
+				continue
 			}
-			if tc.field != "" && (err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.reason)) {
-				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want a refusal naming %s and %q", tc.child, tc.limit, err, tc.field, tc.reason)
+			if err == nil {
+				t.Errorf("Build(child limit %q, memory limit %q) error = nil, want a refusal naming %s", tc.child, tc.limit, tc.field)
+				continue
+			}
+			if !strings.Contains(err.Error(), tc.field) {
+				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want a refusal naming %s", tc.child, tc.limit, err, tc.field)
+			}
+			if !strings.Contains(err.Error(), tc.reason) {
+				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want the reason %q", tc.child, tc.limit, err, tc.reason)
 			}
 		})
 	}
