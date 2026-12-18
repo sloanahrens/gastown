@@ -1345,7 +1345,7 @@ func TestTrackerStoreOrdinaryTownWrapperRoutesByID(t *testing.T) {
 		wantStore bool
 	}{
 		{name: "ordinary town wrapper reaches the store", wantStore: true},
-		{name: "pinned town wrapper keeps its directory"},
+		{name: "pinned town wrapper keeps its directory", pinned: true},
 	}
 	calls := []struct {
 		method string
