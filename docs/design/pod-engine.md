@@ -176,6 +176,7 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/cmd/prime.go` `execPrimeExternalCommand`
 - `internal/cmd/rig.go` `runRigMenu`
 - `internal/cmd/town_cluster_render_sbx.go` `execHelm`
+- `internal/cmd/town_deployer_reissue_exec.go` `colimaFetcher`
 - `internal/cmd/town_reboot_check.go` `rebootExecRunner`
 - `internal/cmd/town_runner_podexec.go` `productionPodExec`
 - `internal/cmd/town_state_check.go` `runDayOneCommand`
