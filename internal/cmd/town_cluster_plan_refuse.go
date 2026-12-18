@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	updatejob "github.com/steveyegge/gastown/deploy/k8s/update-job"
+	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/secretpreflight"
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -397,5 +398,25 @@ func planImageRollDiffers(rendered, live map[string]any) (bool, error) {
 // apply would not reach. The refusal is a stopgap: revisit it after the first
 // five deployer applies (gt-s3vqzy).
 func planImageRollRefusal() error {
-	return fmt.Errorf("gt town cluster plan: the plan's only differences are container image digests and the %s annotation, so it is an image roll; roll an image with the %s Job (Role %s), not a plan apply, and no plan.json was written", k8sdaemon.PolecatImageAnnotation, updatejob.Name, updateRoleName)
+	return &deployerinbox.RefusalError{Text: fmt.Sprintf("gt town cluster plan: the plan's only differences are container image digests and the %s annotation, so it is an image roll; roll an image with the %s Job (Role %s), not a plan apply, and no plan.json was written", k8sdaemon.PolecatImageAnnotation, updatejob.Name, updateRoleName)}
 }
+
+// planUnreviewedSecretRefusal refuses a plan holding the unreviewed Secret
+// unreviewed (gt-s641uc). The CLI sentence names its carried keys; the answer keeps
+// only the text before " carrying ", the document's kind and name.
+func planUnreviewedSecretRefusal(unreviewed string) error {
+	document, _, _ := strings.Cut(unreviewed, " carrying ")
+	sentence := func(held string) string {
+		return "gt town cluster plan: the plan holds " + held + ", which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written"
+	}
+	return &planSecretRefusal{sentence(unreviewed), &deployerinbox.RefusalError{Text: sentence(document)}}
+}
+
+// planSecretRefusal is the CLI sentence wrapping the answer's RefusalError (gt-s641uc).
+type planSecretRefusal struct {
+	cli    string
+	answer *deployerinbox.RefusalError
+}
+
+func (e *planSecretRefusal) Error() string { return e.cli }
+func (e *planSecretRefusal) Unwrap() error { return e.answer }
