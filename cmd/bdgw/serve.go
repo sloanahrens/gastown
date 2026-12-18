@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -132,7 +133,7 @@ func serve(ctx context.Context, sc *serveConfig) error {
 	peakDone := make(chan struct{})
 	go func() {
 		defer close(peakDone)
-		bdgateway.RunPeakLog(peakCtx, peakTicker.C, runner.TakeWindowStats, func(format string, args ...any) {
+		bdgateway.RunPeakLog(peakCtx, peakTicker.C, runner.TakeWindowStats, readMemStats, func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "bdgw serve: "+format+"\n", args...)
 		})
 	}()
@@ -229,6 +230,14 @@ func serve(ctx context.Context, sc *serveConfig) error {
 	close(hup)
 	<-watchDone
 	return serveErr
+}
+
+// readMemStats reads the Go runtime's memory and goroutine count for the mem
+// line, so a log read shows whether the server's own heap holds the memory.
+func readMemStats() bdgateway.MemReading {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return bdgateway.MemReadingOf(m, runtime.NumGoroutine())
 }
 
 // newHTTPServer builds one listener's server with the gateway's timeouts, shared
