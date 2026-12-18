@@ -89,6 +89,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		bdGatewayGoMemLimit:           parts.gateway.bdGatewayGoMemLimit,
 		bdGatewayMaxConcurrent:        parts.gateway.bdGatewayMaxConcurrent,
 		bdGatewayHeapProfileBytes:     parts.gateway.bdGatewayHeapProfileBytes,
+		bdGatewayChildMemoryLimit:     parts.gateway.bdGatewayChildMemoryLimit,
 		bdGatewayTokenSecret:          parts.gateway.bdGatewayTokenSecret,
 		bdGatewayDoltCredentialSecret: parts.gateway.bdGatewayDoltCredentialSecret,
 		bdGatewayTrackerTokenSecret:   parts.gateway.bdGatewayTrackerTokenSecret,
