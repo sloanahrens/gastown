@@ -922,31 +922,54 @@ func TestBdGatewayGoMemLimit(t *testing.T) {
 	}
 }
 
-// TestBdGatewayGoMemLimitValidate refuses a GOMEMLIMIT outside the runtime's form, or at or above the memory limit.
+type goMemCase struct{ goMemLimit, memoryLimit, field, reason string }
+
+// checkGoMemCases builds each case and holds any refusal to the field and reason it names.
+func checkGoMemCases(t *testing.T, cases []goMemCase) {
+	t.Helper()
+	for _, c := range cases {
+		v := bdGatewayWorkloadValues(t)
+		v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit = c.goMemLimit, c.memoryLimit
+		_, err := Build(v)
+		if c.field == "" && err != nil {
+			t.Errorf("Build(goMemLimit %q, memory limit %q) error = %v, want none", c.goMemLimit, c.memoryLimit, err)
+		} else if c.field != "" && (err == nil || !strings.Contains(err.Error(), c.field) || !strings.Contains(err.Error(), c.reason)) {
+			t.Errorf("Build(goMemLimit %q, memory limit %q) error = %v, want a refusal naming %s and %q", c.goMemLimit, c.memoryLimit, err, c.field, c.reason)
+		}
+	}
+}
+
+// TestBdGatewayGoMemLimitValidate refuses a malformed GOMEMLIMIT and one at or above a set memory limit.
 func TestBdGatewayGoMemLimitValidate(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name, goMemLimit, memoryLimit string
-		refused                       bool
-	}{
-		{"a value below the limit builds", "7GiB", "8Gi", false},
-		{"a bare byte count builds", "1073741824", "", false},
-		{"a decimal suffix is refused", "7GB", "", true},
-		{"zero is refused", "0", "", true},
-		{"a count past uint64 bytes is refused", "16777216TiB", "", true},
-		{"a value equal to the limit is refused", "8GiB", "8Gi", true},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			v := bdGatewayWorkloadValues(t)
-			v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit = tc.goMemLimit, tc.memoryLimit
-			_, err := Build(v)
-			if got := err != nil && strings.Contains(err.Error(), "Values.BdGatewayGoMemLimit"); got != tc.refused {
-				t.Errorf("Build(goMemLimit %q, memory limit %q) error = %v, want a refusal naming Values.BdGatewayGoMemLimit: %t", tc.goMemLimit, tc.memoryLimit, err, tc.refused)
-			}
-		})
-	}
+	checkGoMemCases(t, []goMemCase{
+		{"7GB", "", "Values.BdGatewayGoMemLimit", ""}, {"8GiB", "8Gi", "Values.BdGatewayGoMemLimit", ""},
+	})
+}
+
+// TestBdGatewayGoMemLimitForm admits the runtime's suffixes and refuses decimal, PiB and lowercase ones.
+func TestBdGatewayGoMemLimitForm(t *testing.T) {
+	t.Parallel()
+	checkGoMemCases(t, []goMemCase{
+		{"7GiB", "", "", ""}, {"512MiB", "", "", ""}, {"1024", "", "", ""}, {"1B", "", "", ""},
+		{"8MB", "", "Values.BdGatewayGoMemLimit", ""}, {"7PiB", "", "Values.BdGatewayGoMemLimit", ""}, {"B", "", "Values.BdGatewayGoMemLimit", ""},
+		{"7gib", "", "Values.BdGatewayGoMemLimit", ""}, {"7GB", "", "Values.BdGatewayGoMemLimit", ""},
+	})
+}
+
+// TestBdGatewayGoMemLimitAgainstLimit compares GOMEMLIMIT with a set memory limit as byte counts.
+func TestBdGatewayGoMemLimitAgainstLimit(t *testing.T) {
+	t.Parallel()
+	checkGoMemCases(t, []goMemCase{
+		{"7GiB", "6Gi", "Values.BdGatewayGoMemLimit", ""}, {"7GiB", "7Gi", "Values.BdGatewayGoMemLimit", ""},
+		{"7GiB", "8Gi", "", ""}, {"7GiB", "8G8", "Values.BdGatewayMemoryLimit", ""},
+	})
+}
+
+// TestBdGatewayGoMemLimitOverflow refuses a GOMEMLIMIT past uint64 bytes with the helper's error.
+func TestBdGatewayGoMemLimitOverflow(t *testing.T) {
+	t.Parallel()
+	checkGoMemCases(t, []goMemCase{{"18446744073709551615GiB", "", "Values.BdGatewayGoMemLimit", "overflows a byte count"}})
 }
 
 // TestTickEffGatewayCPURequestInvalid holds the request to the cpuRE grammar: zero and
