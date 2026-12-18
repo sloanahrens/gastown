@@ -20,7 +20,7 @@ const (
 	reissueCAParent = "/Users/Shared"
 )
 
-// reissueDispatch is the Maker and Writer: apply goes to the sudo-form pair, ops and bird-read to the in-process pair.
+// reissueDispatch is the Maker and Writer: apply and policy go to the sudo-form pair, ops and bird-read to the in-process pair.
 type reissueDispatch struct {
 	apply  reissueApply
 	local  reissueLocal
@@ -28,14 +28,14 @@ type reissueDispatch struct {
 }
 
 func (d reissueDispatch) Make(ctx context.Context, id deployercred.Identity, days int, stamp string) ([]byte, string, error) {
-	if id == deployercred.IdentityApply {
+	if id == deployercred.IdentityApply || id == deployercred.IdentityPolicy {
 		return d.apply.Make(ctx, id, days, stamp)
 	}
 	return d.local.Make(ctx, id, days, stamp)
 }
 
 func (d reissueDispatch) Write(ctx context.Context, id deployercred.Identity, newDir string, certPEM []byte) (string, error) {
-	if id == deployercred.IdentityApply {
+	if id == deployercred.IdentityApply || id == deployercred.IdentityPolicy {
 		return d.apply.Write(ctx, id, newDir, certPEM)
 	}
 	ca, err := d.readCA()

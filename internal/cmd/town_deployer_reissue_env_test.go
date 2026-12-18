@@ -60,15 +60,24 @@ func TestTownDeployerReissueEnv(t *testing.T) {
 			sub := t.TempDir()
 			run, calls := fakeDeployerRun("")
 			withRun, _, _, _ := productionReissueEnvWith(sub, run, user.Current)
-			if _, _, err := withRun.Maker.Make(t.Context(), deployercred.IdentityApply, 30, "1218"); err != nil {
-				t.Fatalf("apply Make: %v", err)
-			}
-			if len(*calls) == 0 {
-				t.Error("apply Make ran no command; want the sudo form")
-			}
-			for _, argv := range *calls {
-				if argv[0] != reissueSudo {
-					t.Errorf("apply ran %q; want the sudo form", argv)
+			for _, tc := range []struct {
+				id   deployercred.Identity
+				days int
+			}{
+				{deployercred.IdentityApply, 30},
+				{deployercred.IdentityPolicy, 1},
+			} {
+				prior := len(*calls)
+				if _, _, err := withRun.Maker.Make(t.Context(), tc.id, tc.days, "1218"); err != nil {
+					t.Fatalf("%s Make: %v", tc.id, err)
+				}
+				if len(*calls) == prior {
+					t.Errorf("%s Make ran no command; want the sudo form", tc.id)
+				}
+				for _, argv := range (*calls)[prior:] {
+					if argv[0] != reissueSudo {
+						t.Errorf("%s ran %q; want the sudo form", tc.id, argv)
+					}
 				}
 			}
 			before := len(*calls)
@@ -95,6 +104,20 @@ func TestTownDeployerReissueEnv(t *testing.T) {
 			}
 			if ca, err := d.readCA(); err != nil || string(ca) != "CA" {
 				t.Errorf("readCA = %q, %v; want the CA of <dir>/gt-control.kubeconfig (CA)", ca, err)
+			}
+			d.apply.caParent = t.TempDir()
+			d.local.base.getenv = func(string) string { return "" }
+			prior := len(*calls)
+			kubeconfig, err := d.Write(t.Context(), deployercred.IdentityPolicy, filepath.Join(sub, "new"), []byte("cert"))
+			if err != nil || kubeconfig != filepath.Join(sub, "new", deployerNamedKubeconfig(deployercred.IdentityPolicy)) {
+				t.Fatalf("policy Write = %q, %v; want the policy kubeconfig from the apply pair", kubeconfig, err)
+			}
+			if len(*calls) != prior+1 || (*calls)[prior][0] != reissueSudo || !strings.Contains(fmt.Sprint((*calls)[prior]), string(deployercred.IdentityPolicy)) {
+				t.Errorf("policy Write ran %q; want one sudo command for gt-deployer-policy", (*calls)[prior:])
+			}
+			prior = len(*calls)
+			if _, err := d.Write(t.Context(), deployercred.IdentityOps, filepath.Join(sub, "new"), []byte("cert")); !strings.Contains(fmt.Sprint(err), "holds no CERTIFICATE PEM block") || len(*calls) != prior {
+				t.Errorf("ops Write = %v, runs %d; want the in-process refusal and no command", err, len(*calls)-prior)
 			}
 		}},
 		{"kube over the break-glass file", func(t *testing.T) {

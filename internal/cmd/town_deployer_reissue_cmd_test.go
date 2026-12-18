@@ -78,10 +78,10 @@ func TestTownDeployerReissueCmdPrints(t *testing.T) {
 	}
 }
 
-// TestTownDeployerReissueCmdIdentities: --identity maps to its identities, all to ops, bird-read, apply in order, and --stamp reaches the run unchanged.
+// TestTownDeployerReissueCmdIdentities: --identity maps to its identities, all to ops, bird-read, apply in order and never policy, and --stamp reaches the run unchanged.
 func TestTownDeployerReissueCmdIdentities(t *testing.T) {
 	t.Parallel()
-	ops, bird, apply := deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply
+	ops, bird, apply, policy := deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply, deployercred.IdentityPolicy
 	for _, tc := range []struct {
 		identity string
 		want     []deployercred.Identity
@@ -89,6 +89,7 @@ func TestTownDeployerReissueCmdIdentities(t *testing.T) {
 		{"apply", []deployercred.Identity{apply}},
 		{"ops", []deployercred.Identity{ops}},
 		{"bird-read", []deployercred.Identity{bird}},
+		{"policy", []deployercred.Identity{policy}},
 		{"all", []deployercred.Identity{ops, bird, apply}},
 	} {
 		t.Run(tc.identity, func(t *testing.T) {
@@ -111,7 +112,7 @@ func TestTownDeployerReissueCmdIdentities(t *testing.T) {
 func TestTownDeployerReissueCmdRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, identity, stamp, want string }{
-		{"unknown identity", "policy", "1218", `--identity "policy" is not apply, ops, bird-read or all`},
+		{"unknown identity", "bogus", "1218", `--identity "bogus" is not apply, ops, bird-read, policy or all`},
 		{"stamp with a dash", "ops", "12-18", `--stamp "12-18" is not MMDD`},
 		{"stamp month out of range", "ops", "1332", `--stamp "1332" is not MMDD`},
 		{"stamp day not in month", "ops", "0231", `--stamp "0231" is not MMDD`},
