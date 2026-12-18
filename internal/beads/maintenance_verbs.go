@@ -15,9 +15,16 @@ func (b *Beads) DeleteIssues(ids ...string) error {
 	if len(ids) == 0 {
 		return nil
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.DeleteIssues(ids...)
+	}
 	args := append([]string{"delete"}, ids...)
 	args = append(args, "--force")
-	_, err := b.runMachine(args...)
+	_, err = b.runMachine(args...)
 	return err
 }
 

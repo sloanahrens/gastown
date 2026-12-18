@@ -4352,6 +4352,16 @@ func (b *Beads) Create(opts CreateOptions) (*Issue, error) {
 		return bdForCreate.Create(opts)
 	}
 
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		// The tracker refuses a named actor; daemon patrols name one.
+		opts.Actor = ""
+		return store.Create(opts)
+	}
+
 	args := []string{"create", "--json"}
 
 	if opts.ID != "" {
@@ -4505,6 +4515,13 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 			return target.Update(id, opts)
 		}
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.Update(id, opts)
+	}
 
 	args := []string{"update", id}
 	var stdinData []byte
@@ -4571,7 +4588,7 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 		}
 	}
 
-	_, err := b.runWithStdin(stdinData, args...)
+	_, err = b.runWithStdin(stdinData, args...)
 	return err
 }
 

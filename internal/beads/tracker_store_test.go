@@ -260,6 +260,120 @@ func TestTrackerStoreBlockedReturnsStoreError(t *testing.T) {
 	}
 }
 
+var errTrackerWrite = errors.New("tracker refuses the write")
+
+// trackerWriteStore records each write's name in calls and returns refuse.
+type trackerWriteStore struct {
+	TrackerStore
+	calls  *[]string
+	seen   *CreateOptions
+	refuse error
+}
+
+func (s trackerWriteStore) Create(opts CreateOptions) (*Issue, error) {
+	*s.calls = append(*s.calls, "Create")
+	if s.seen != nil {
+		*s.seen = opts
+	}
+	if s.refuse != nil {
+		return nil, s.refuse
+	}
+	return &Issue{ID: "gt-new", Title: opts.Title, Status: "open"}, nil
+}
+
+func (s trackerWriteStore) Update(string, UpdateOptions) error {
+	*s.calls = append(*s.calls, "Update")
+	return s.refuse
+}
+
+func (s trackerWriteStore) DeleteIssues(...string) error {
+	*s.calls = append(*s.calls, "DeleteIssues")
+	return s.refuse
+}
+
+// bdCreateJSON is the bd answer to a create: the issue it made.
+const bdCreateJSON = `{"id":"gt-new","title":"from bd","status":"open"}`
+
+// TestTrackerStoreWritesGoToStore: on a tracker rig Create, Update and DeleteIssues
+// reach the store and run no bd; a Dolt rig runs bd. An opener or store error is
+// returned, with no bd run.
+func TestTrackerStoreWritesGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		backend   string // the rig's route backend; "" is Dolt
+		openErr   error  // what the opener refuses with, instead of a store
+		refuse    error  // what the store's writes return
+		wantStore bool   // the write reaches the store
+		wantBD    bool
+		wantErr   error
+	}{
+		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "Dolt rig runs bd", wantBD: true},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerWrite, wantStore: true, wantErr: errTrackerWrite},
+	}
+	writes := map[string]func(*Beads) error{
+		"Create":       func(b *Beads) error { _, err := b.Create(CreateOptions{Title: "new work"}); return err },
+		"Update":       func(b *Beads) error { title := "renamed"; return b.Update("gt-abc", UpdateOptions{Title: &title}) },
+		"DeleteIssues": func(b *Beads) error { return b.DeleteIssues("gt-abc") },
+	}
+	for name, write := range writes {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				rigPath := trackerRouteTown(t, tc.backend)
+				var calls []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerWriteStore{calls: &calls, refuse: tc.refuse}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+				if err := write(b); !errors.Is(err, tc.wantErr) {
+					t.Fatalf("%s() error = %v, want %v", name, err, tc.wantErr)
+				}
+				var wantCalls []string
+				if tc.wantStore {
+					wantCalls = []string{name}
+				}
+				if !slices.Equal(calls, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", name, calls, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", name, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
+
+// TestTrackerStoreCreateClearsActor: a Create that names an actor succeeds on the
+// store path with the actor cleared, and runs no bd.
+func TestTrackerStoreCreateClearsActor(t *testing.T) {
+	t.Parallel()
+	rigPath := trackerRouteTown(t, BackendTracker)
+	var seen CreateOptions
+	open := func(string, string) (TrackerStore, error) {
+		return trackerWriteStore{calls: new([]string), seen: &seen}, nil
+	}
+	r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+	b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+	if _, err := b.Create(CreateOptions{Title: "new work", Actor: "gastown/patrol"}); err != nil {
+		t.Fatalf("Create() error = %v, want the store's issue", err)
+	}
+	if seen.Actor != "" {
+		t.Fatalf("store got Actor %q, want it cleared", seen.Actor)
+	}
+	if bdCalls := r.argvs(); len(bdCalls) != 0 {
+		t.Fatalf("Create() ran bd %d time(s), want none:\n%s", len(bdCalls), strings.Join(bdCalls, "\n"))
+	}
+}
+
 // bdChildrenJSON is the bd answer to a children read: one child list, keyed by the parent.
 const bdChildrenJSON = `{"gt-abc":[{"id":"gt-abc","title":"from bd","status":"open"}],"schema_version":1}`
 
