@@ -20,6 +20,7 @@ type reissueSwitchTestEnv struct {
 	calls                        [][]string
 	renames                      [][2]string
 	failAt                       int
+	failRenameTo                 string
 	sw                           *reissueSwitcher
 }
 
@@ -45,11 +46,29 @@ func newReissueSwitchTestEnv(t *testing.T) *reissueSwitchTestEnv {
 	mustSymlink(t, e.old, filepath.Join(e.overseer, "bird-read-current"))
 	e.sw = newReissueSwitcher(home)
 	e.sw.run = e.run
+	e.sw.rename = func(old, new string) error {
+		e.renames = append(e.renames, [2]string{old, new})
+		if new == e.failRenameTo {
+			return os.ErrPermission
+		}
+		return os.Rename(old, new)
+	}
 	e.sw.now = func() time.Time { return time.Date(2026, 12, 18, 13, 30, 5, 0, time.FixedZone("test", -5*60*60)) }
 	return e
 }
+func (e *reissueSwitchTestEnv) certPath(id deployercred.Identity) string {
+	return filepath.Join(e.certs, deployerNamedCert(id))
+}
 func reissueSwitchTestBackupPath() string {
 	return reissueApplyKubeconfig + ".before-" + reissueSwitchTestStamp
+}
+func reissueSwitchTestOpsFail(e *reissueSwitchTestEnv, cause error, backedUp bool) string {
+	link := filepath.Join(e.overseer, "deployer-ops-current")
+	if !backedUp {
+		return fmt.Sprintf("gt-deployer-ops: switch failed: %v; to go back point %s at %s", cause, link, e.old)
+	}
+	name := deployerNamedCert(deployercred.IdentityOps)
+	return fmt.Sprintf("gt-deployer-ops: switch failed: %v; to go back point %s at %s and restore %s from %s.before-%s", cause, link, e.old, name, name, reissueSwitchTestStamp)
 }
 func reissueSwitchTestApplyArgv(e *reissueSwitchTestEnv) [][]string {
 	return [][]string{
@@ -72,6 +91,20 @@ func reissueSwitchTestWantCalls(t *testing.T, got, want [][]string) {
 		t.Fatalf("ran %v; want %v", got, want)
 	}
 }
+func reissueSwitchTestWantNoFile(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		t.Fatalf("%s exists: %v", path, err)
+	}
+}
+func reissueSwitchTestWantInstalled(t *testing.T, cert, want string) {
+	t.Helper()
+	reissueSwitchTestWantFile(t, cert, want)
+	if info, err := os.Stat(cert); err != nil || info.Mode().Perm() != 0o644 {
+		t.Fatalf("%s mode = %v, err %v; want 0644", cert, info, err)
+	}
+	reissueSwitchTestWantNoFile(t, cert+".new-"+reissueSwitchTestStamp)
+}
 func TestTownDeployerReissueSwitchLinkedChangesOnlyItsIdentity(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ id, link, other string }{
@@ -81,11 +114,21 @@ func TestTownDeployerReissueSwitchLinkedChangesOnlyItsIdentity(t *testing.T) {
 		t.Run(tc.id, func(t *testing.T) {
 			t.Parallel()
 			e := newReissueSwitchTestEnv(t)
+			cert := e.certPath(deployercred.Identity(tc.id))
+			tmp := cert + ".new-" + reissueSwitchTestStamp
+			if err := os.WriteFile(tmp, []byte("stale"), 0o600); err != nil {
+				t.Fatal(err)
+			}
 			if err := e.sw.Switch(t.Context(), deployercred.Identity(tc.id), e.newDir); err != nil {
 				t.Fatalf("Switch(%s) = %v", tc.id, err)
 			}
-			reissueSwitchTestWantFile(t, filepath.Join(e.certs, deployerNamedCert(deployercred.Identity(tc.id))), "new "+tc.id)
-			reissueSwitchTestWantLink(t, filepath.Join(e.overseer, tc.link), e.newDir)
+			reissueSwitchTestWantInstalled(t, cert, "new "+tc.id)
+			reissueSwitchTestWantInstalled(t, cert+".before-"+reissueSwitchTestStamp, "old "+tc.id)
+			link := filepath.Join(e.overseer, tc.link)
+			if len(e.renames) != 2 || e.renames[0] != [2]string{tmp, cert} || e.renames[1] != [2]string{link + ".new-" + reissueSwitchTestStamp, link} {
+				t.Fatalf("renames = %v; want certificate temp then unique link temp over %s", e.renames, link)
+			}
+			reissueSwitchTestWantLink(t, link, e.newDir)
 			reissueSwitchTestWantLink(t, filepath.Join(e.overseer, tc.other), e.old)
 			other := map[string]deployercred.Identity{"deployer-ops-current": deployercred.IdentityOps, "bird-read-current": deployercred.IdentityBirdRead}[tc.other]
 			reissueSwitchTestWantFile(t, filepath.Join(e.certs, deployerNamedCert(other)), "old "+string(other))
@@ -100,7 +143,8 @@ func TestTownDeployerReissueSwitchApplyBacksUpThenCopies(t *testing.T) {
 		t.Fatalf("Switch(apply) = %v", err)
 	}
 	reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestApplyArgv(e))
-	reissueSwitchTestWantFile(t, filepath.Join(e.certs, deployerNamedCert(deployercred.IdentityApply)), "new "+string(deployercred.IdentityApply))
+	reissueSwitchTestWantInstalled(t, e.certPath(deployercred.IdentityApply), "new "+string(deployercred.IdentityApply))
+	reissueSwitchTestWantInstalled(t, e.certPath(deployercred.IdentityApply)+".before-"+reissueSwitchTestStamp, "old "+string(deployercred.IdentityApply))
 	for _, id := range []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead} {
 		reissueSwitchTestWantFile(t, filepath.Join(e.certs, deployerNamedCert(id)), "old "+string(id))
 		reissueSwitchTestWantLink(t, filepath.Join(e.overseer, strings.TrimPrefix(string(id), "gt-")+"-current"), e.old)
@@ -120,18 +164,27 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 		}},
 		{"symlink creation fails", "gt-deployer-ops", "occupy", 0, func(e *reissueSwitchTestEnv) string {
 			link := filepath.Join(e.overseer, "deployer-ops-current")
-			err := os.Symlink(e.newDir, link+".new")
-			return fmt.Sprintf("gt-deployer-ops: switch failed: %v; to go back point %s at %s", err, link, e.old)
+			return reissueSwitchTestOpsFail(e, os.Symlink(e.newDir, link+".new-"+reissueSwitchTestStamp), true)
 		}},
 		{"certificate copy error prints way back", "gt-deployer-ops", "rm-new-ops", 0, func(e *reissueSwitchTestEnv) string {
-			link := filepath.Join(e.overseer, "deployer-ops-current")
 			_, err := os.ReadFile(filepath.Join(e.newDir, deployerNamedCert(deployercred.IdentityOps)))
-			return fmt.Sprintf("gt-deployer-ops: switch failed: %v; to go back point %s at %s", err, link, e.old)
+			return reissueSwitchTestOpsFail(e, err, false)
 		}},
 		{"rename fails keeps old link", "gt-deployer-ops", "deny-rename", 0, func(e *reissueSwitchTestEnv) string {
-			link := filepath.Join(e.overseer, "deployer-ops-current")
-			return fmt.Sprintf("gt-deployer-ops: switch failed: %v; to go back point %s at %s", os.ErrPermission, link, e.old)
+			return reissueSwitchTestOpsFail(e, os.ErrPermission, true)
 		}},
+		{"certificate write fails keeps old and backup", "gt-deployer-ops", "block-cert-temp", 0, func(e *reissueSwitchTestEnv) string {
+			return reissueSwitchTestOpsFail(e, os.WriteFile(e.certPath(deployercred.IdentityOps)+".new-"+reissueSwitchTestStamp, nil, 0o644), true)
+		}},
+		{"certificate backup write fails", "gt-deployer-ops", "block-cert-backup", 0, func(e *reissueSwitchTestEnv) string {
+			return reissueSwitchTestOpsFail(e, os.WriteFile(e.certPath(deployercred.IdentityOps)+".before-"+reissueSwitchTestStamp, nil, 0o644), false)
+		}},
+		{"unreadable current certificate fails", "gt-deployer-ops", "current-is-dir", 0, func(e *reissueSwitchTestEnv) string {
+			_, err := os.ReadFile(e.certPath(deployercred.IdentityOps))
+			return reissueSwitchTestOpsFail(e, err, false)
+		}},
+		{"certificate chmod fails keeps old and backup", "gt-deployer-ops", "deny-chmod", 0, func(e *reissueSwitchTestEnv) string { return reissueSwitchTestOpsFail(e, os.ErrPermission, true) }},
+		{"certificate rename fails keeps old and backup", "gt-deployer-ops", "deny-cert-rename", 0, func(e *reissueSwitchTestEnv) string { return reissueSwitchTestOpsFail(e, os.ErrPermission, true) }},
 		{"apply backup fails stops unchanged", "gt-deployer-apply", "fail-backup", 1, func(*reissueSwitchTestEnv) string {
 			return "gt-deployer-apply: back up the kubeconfig: " + os.ErrClosed.Error()
 		}},
@@ -153,16 +206,27 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 			case "unlink":
 				os.Remove(filepath.Join(e.overseer, "deployer-ops-current"))
 			case "occupy":
-				writeFile(t, filepath.Join(e.overseer, "deployer-ops-current.new"), "taken")
+				writeFile(t, filepath.Join(e.overseer, "deployer-ops-current.new-"+reissueSwitchTestStamp), "taken")
 			case "rm-new-ops":
 				os.Remove(filepath.Join(e.newDir, deployerNamedCert(deployercred.IdentityOps)))
 			case "rm-new-apply":
 				os.Remove(filepath.Join(e.newDir, deployerNamedCert(deployercred.IdentityApply)))
 			case "deny-rename":
-				e.sw.rename = func(old, new string) error {
-					e.renames = append(e.renames, [2]string{old, new})
-					return os.ErrPermission
-				}
+				e.failRenameTo = filepath.Join(e.overseer, "deployer-ops-current")
+			case "deny-cert-rename":
+				e.failRenameTo = e.certPath(deployercred.IdentityOps)
+			case "current-is-dir":
+				cert := e.certPath(deployercred.IdentityOps)
+				os.Remove(cert)
+				mustMkdirAll(t, cert)
+			case "block-cert-backup":
+				mustMkdirAll(t, e.certPath(deployercred.IdentityOps)+".before-"+reissueSwitchTestStamp)
+			case "block-cert-temp":
+				tmp := e.certPath(deployercred.IdentityOps) + ".new-" + reissueSwitchTestStamp
+				mustMkdirAll(t, tmp)
+				writeFile(t, filepath.Join(tmp, "keep"), "x")
+			case "deny-chmod":
+				e.sw.chmod = func(string, os.FileMode) error { return os.ErrPermission }
 			case "fail-backup":
 				e.failAt = 0
 			case "fail-copy":
@@ -176,6 +240,7 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 			if len(e.calls) != tc.calls {
 				t.Fatalf("Switch(%s) ran %d commands %v; want %d", tc.id, len(e.calls), e.calls, tc.calls)
 			}
+			cert := e.certPath(deployercred.Identity(tc.id))
 			switch tc.breakIt {
 			case "fail-backup":
 				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestApplyArgv(e)[:1])
@@ -183,9 +248,19 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestApplyArgv(e))
 			case "deny-rename":
 				link := filepath.Join(e.overseer, "deployer-ops-current")
-				if len(e.renames) != 1 || e.renames[0] != [2]string{link + ".new", link} {
-					t.Fatalf("rename called %v; want once on %s.new over %s", e.renames, link, link)
+				if len(e.renames) != 2 || e.renames[1] != [2]string{link + ".new-" + reissueSwitchTestStamp, link} {
+					t.Fatalf("rename called %v; want certificate then %s.new-%s over %s", e.renames, link, reissueSwitchTestStamp, link)
 				}
+				reissueSwitchTestWantNoFile(t, link+".new-"+reissueSwitchTestStamp)
+			case "deny-cert-rename":
+				if len(e.renames) != 1 || e.renames[0] != [2]string{cert + ".new-" + reissueSwitchTestStamp, cert} {
+					t.Fatalf("rename called %v; want certificate temp over %s", e.renames, cert)
+				}
+			}
+			switch tc.breakIt {
+			case "block-cert-temp", "deny-chmod", "deny-cert-rename":
+				reissueSwitchTestWantFile(t, cert, "old "+tc.id)
+				reissueSwitchTestWantFile(t, cert+".before-"+reissueSwitchTestStamp, "old "+tc.id)
 			}
 			if tc.id == "gt-deployer-ops" && tc.breakIt != "unlink" {
 				reissueSwitchTestWantLink(t, filepath.Join(e.overseer, "deployer-ops-current"), e.old)
@@ -197,4 +272,23 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 			}
 		})
 	}
+}
+func TestTownDeployerReissueSwitchMissingCurrentCert(t *testing.T) {
+	t.Parallel()
+	e := newReissueSwitchTestEnv(t)
+	os.Remove(e.certPath(deployercred.IdentityOps))
+	if err := e.sw.Switch(t.Context(), deployercred.IdentityOps, e.newDir); err != nil {
+		t.Fatalf("Switch(ops) with no current certificate = %v", err)
+	}
+	reissueSwitchTestWantInstalled(t, e.certPath(deployercred.IdentityOps), "new gt-deployer-ops")
+	reissueSwitchTestWantNoFile(t, e.certPath(deployercred.IdentityOps)+".before-"+reissueSwitchTestStamp)
+}
+func TestTownDeployerReissueSwitchStaleNewLink(t *testing.T) {
+	t.Parallel()
+	e := newReissueSwitchTestEnv(t)
+	writeFile(t, filepath.Join(e.overseer, "deployer-ops-current.new"), "stale")
+	if err := e.sw.Switch(t.Context(), deployercred.IdentityOps, e.newDir); err != nil {
+		t.Fatalf("Switch(ops) with a stale .new link = %v", err)
+	}
+	reissueSwitchTestWantLink(t, filepath.Join(e.overseer, "deployer-ops-current"), e.newDir)
 }
