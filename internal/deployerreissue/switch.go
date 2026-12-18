@@ -30,7 +30,7 @@ func Prove(ctx context.Context, probe Probe, id deployercred.Identity, kubeconfi
 		return fmt.Errorf("%s is not a reissue identity", id)
 	}
 	checks := []struct{ cmd, want string }{
-		{"auth whoami", string(id)},
+		{"auth whoami -o jsonpath={.status.userInfo.username}", string(id)},
 		{"auth can-i get secrets -n gt", "no"},
 		{"auth can-i create pods --subresource=exec -n gt", exec},
 		{"auth can-i patch deployments -n gt", patch},

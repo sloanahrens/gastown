@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	checkWhoami   = "auth whoami"
+	checkWhoami   = "auth whoami -o jsonpath={.status.userInfo.username}"
 	checkSecrets  = "auth can-i get secrets -n gt"
 	checkExec     = "auth can-i create pods --subresource=exec -n gt"
 	checkPatch    = "auth can-i patch deployments -n gt"
@@ -26,10 +26,12 @@ type fakeProbe struct {
 	errKey  string
 	err     error
 	calls   int
+	argv    [][]string
 }
 
 func (f *fakeProbe) probe(_ context.Context, kubeconfig string, args ...string) (string, error) {
 	f.calls++
+	f.argv = append(f.argv, args)
 	key := strings.Join(args, " ")
 	if kubeconfig != newKubeconfig {
 		return "", errors.New("not the new kubeconfig")
@@ -99,6 +101,7 @@ func TestReissueNeverSwitchesAfterFailedProof(t *testing.T) {
 		id                       deployercred.Identity
 	}{
 		{"wrong whoami name", checkWhoami, "gt-deployer-ops", checkWhoami, deployercred.IdentityApply},
+		{"whoami table text", checkWhoami, "ATTRIBUTE   VALUE\nUsername   gt-deployer-ops", checkWhoami, deployercred.IdentityOps},
 		{"yes on secrets", checkSecrets, "yes", checkSecrets, deployercred.IdentityApply},
 		{"missing exec for ops", checkExec, "no", checkExec, deployercred.IdentityOps},
 		{"exec for apply", checkExec, "yes", checkExec, deployercred.IdentityApply},
@@ -119,6 +122,20 @@ func TestReissueNeverSwitchesAfterFailedProof(t *testing.T) {
 				t.Errorf("Reissue switched %v after a failed proof; want none", sw.calls)
 			}
 		})
+	}
+}
+
+// TestProveAsksWhoamiForBareUserName: the whoami probe must receive exactly this
+// argument list, so a probe that asks for the table instead of the bare name fails.
+func TestProveAsksWhoamiForBareUserName(t *testing.T) {
+	t.Parallel()
+	probe := &fakeProbe{answers: good(deployercred.IdentityApply)}
+	if err := Prove(t.Context(), probe.probe, deployercred.IdentityApply, newKubeconfig); err != nil {
+		t.Fatalf("Prove = %v; want nil", err)
+	}
+	want := []string{"auth", "whoami", "-o", "jsonpath={.status.userInfo.username}"}
+	if len(probe.argv) == 0 || !slices.Equal(probe.argv[0], want) {
+		t.Errorf("whoami probe got %q; want %q", probe.argv, want)
 	}
 }
 
