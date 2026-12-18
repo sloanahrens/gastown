@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -818,6 +819,64 @@ func TestTickEffGatewayCPURequest(t *testing.T) {
 		m := mustBuild(t, bdGatewayWorkloadValues(t))
 		compareGolden(t, filepath.Join(packageDir(t), "testdata"), "deployment-bd-gateway.yaml", document(t, m.BdGatewayDeployment))
 	})
+}
+
+// TestBdGatewayMemoryRender holds the memory values to the container's requests and
+// limits: a limit with no request renders no memory request, so Kubernetes requests it.
+func TestBdGatewayMemoryRender(t *testing.T) {
+	t.Parallel()
+	t.Run("a request and a limit render memory", func(t *testing.T) {
+		t.Parallel()
+		v := bdGatewayWorkloadValues(t)
+		v.BdGatewayCPURequest = "4"
+		v.BdGatewayMemoryRequest = "2Gi"
+		v.BdGatewayMemoryLimit = "8Gi"
+		res := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0].Resources
+		if res == nil || !maps.Equal(res.Requests, map[string]string{"cpu": "4", "memory": "2Gi"}) || !maps.Equal(res.Limits, map[string]string{"memory": "8Gi"}) {
+			t.Errorf("the gateway's resources are %+v, want requests cpu 4 and memory 2Gi, limits memory 8Gi", res)
+		}
+	})
+	t.Run("a limit with no request renders no memory request", func(t *testing.T) {
+		t.Parallel()
+		v := bdGatewayWorkloadValues(t)
+		v.BdGatewayMemoryLimit = "8Gi"
+		res := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0].Resources
+		if res == nil || len(res.Requests) != 0 || !maps.Equal(res.Limits, map[string]string{"memory": "8Gi"}) {
+			t.Errorf("the gateway's resources are %+v, want limits memory 8Gi and no request", res)
+		}
+	})
+}
+
+// TestBdGatewayMemoryValidate refuses each bad memory value naming its field, and builds
+// each good one. The field is empty for a pair that builds.
+func TestBdGatewayMemoryValidate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, request, limit, field string
+	}{
+		{"a malformed request", "two-gigs", "", "Values.BdGatewayMemoryRequest"},
+		{"a zero request", "0Gi", "", "Values.BdGatewayMemoryRequest"},
+		{"an overflowing request", "99999999999999999999Gi", "", "Values.BdGatewayMemoryRequest"},
+		{"a malformed limit", "", "8G8", "Values.BdGatewayMemoryLimit"},
+		{"a limit below the request", "8Gi", "2Gi", "Values.BdGatewayMemoryLimit"},
+		{"a limit equal to the request", "2Gi", "2Gi", ""},
+		{"empty values", "", "", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayMemoryRequest = tc.request
+			v.BdGatewayMemoryLimit = tc.limit
+			_, err := Build(v)
+			if tc.field == "" && err != nil {
+				t.Errorf("Build(request %q, limit %q) error = %v, want none", tc.request, tc.limit, err)
+			}
+			if tc.field != "" && (err == nil || !strings.Contains(err.Error(), tc.field)) {
+				t.Errorf("Build(request %q, limit %q) error = %v, want a refusal naming %s", tc.request, tc.limit, err, tc.field)
+			}
+		})
+	}
 }
 
 // TestTickEffGatewayCPURequestInvalid holds the request to the cpuRE grammar: zero and

@@ -3,8 +3,10 @@ package daemon
 import (
 	"errors"
 	"fmt"
+	"math/big"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -263,4 +265,47 @@ func BdGatewayVolume(secret string) Volume {
 // BdGatewayMount places the token directory read-only in the container.
 func BdGatewayMount() VolumeMount {
 	return VolumeMount{Name: bdGatewayVolumeName, MountPath: BdGatewayTokenDir, ReadOnly: true}
+}
+
+// bdGatewayMemoryRE reads a positive whole number with an optional binary or decimal
+// suffix, such as 2Gi or 512M. Anything else is refused.
+var bdGatewayMemoryRE = regexp.MustCompile(`^([1-9][0-9]*)(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`)
+
+// bdGatewayMemoryUnits is the byte count of each suffix; the empty suffix is bytes.
+var bdGatewayMemoryUnits = map[string]int64{"": 1, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15, "E": 1e18,
+	"Ki": 1 << 10, "Mi": 1 << 20, "Gi": 1 << 30, "Ti": 1 << 40, "Pi": 1 << 50, "Ei": 1 << 60}
+
+// bdGatewayMemoryBytes reads a memory value as a byte count; empty reads as zero. A value
+// the grammar or a uint64 cannot read is an error naming field.
+func bdGatewayMemoryBytes(field, value string) (*big.Int, error) {
+	if value == "" {
+		return new(big.Int), nil
+	}
+	m := bdGatewayMemoryRE.FindStringSubmatch(value)
+	if m == nil {
+		return nil, fmt.Errorf("%s %q: want a positive quantity such as 2Gi or 512Mi, or empty for no value", field, value)
+	}
+	digits, err := strconv.ParseUint(m[1], 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("%s %q: %w", field, value, err)
+	}
+	return new(big.Int).Mul(new(big.Int).SetUint64(digits), big.NewInt(bdGatewayMemoryUnits[m[2]])), nil
+}
+
+// validateBdGatewayMemory refuses a bad memory value or a limit below the request, with or
+// without the gateway image.
+func (v Values) validateBdGatewayMemory() error {
+	req, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryRequest", v.BdGatewayMemoryRequest)
+	if err != nil {
+		return err
+	}
+	lim, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryLimit", v.BdGatewayMemoryLimit)
+	if err != nil {
+		return err
+	}
+	// An empty limit reads as zero, so only a set limit is compared.
+	if lim.Sign() > 0 && lim.Cmp(req) < 0 {
+		return fmt.Errorf("Values.BdGatewayMemoryLimit %q is below Values.BdGatewayMemoryRequest %q", v.BdGatewayMemoryLimit, v.BdGatewayMemoryRequest)
+	}
+	return nil
 }

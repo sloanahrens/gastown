@@ -154,14 +154,23 @@ func (v Values) validateBdGatewayCPURequest() error {
 	return fmt.Errorf("Values.BdGatewayCPURequest %q: want a positive whole number of cores or millicores, such as 4 or 500m, or empty for no request", v.BdGatewayCPURequest)
 }
 
-// bdGatewayResources is the gateway container's share: a CPU request when
-// Values.BdGatewayCPURequest is set, and no limit, so the container is Burstable. Empty
-// is nil, so the container renders no resources block, as it did before the request.
+// bdGatewayResources is the gateway container's share: the requests and memory limit
+// that are set, never a CPU limit. All empty is nil: no resources block renders.
 func bdGatewayResources(v Values) *ContainerResources {
-	if v.BdGatewayCPURequest == "" {
+	if v.BdGatewayCPURequest == "" && v.BdGatewayMemoryRequest == "" && v.BdGatewayMemoryLimit == "" {
 		return nil
 	}
-	return &ContainerResources{Requests: map[string]string{"cpu": v.BdGatewayCPURequest}}
+	res := &ContainerResources{Requests: map[string]string{}}
+	if v.BdGatewayCPURequest != "" {
+		res.Requests["cpu"] = v.BdGatewayCPURequest
+	}
+	if v.BdGatewayMemoryRequest != "" {
+		res.Requests["memory"] = v.BdGatewayMemoryRequest
+	}
+	if v.BdGatewayMemoryLimit != "" {
+		res.Limits = map[string]string{"memory": v.BdGatewayMemoryLimit}
+	}
+	return res
 }
 
 // bdGatewayReplicas is the Deployment's replica count: Values.BdGatewayReplicas, with
