@@ -99,11 +99,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	if err != nil {
 		return err
 	}
-	srv := server.New(server.Config{
-		Store: pg, Auth: pg, Health: pg, SchemaLevel: store.SchemaLevel(),
-		Log:  log.New(stderr, "trackerd: ", log.LstdFlags),
-		Reap: store.ReapPolicy{MaxAge: *maxAge, PurgeAge: *purgeAge},
-	})
+	srv := server.New(serverConfig(pg, log.New(stderr, "trackerd: ", log.LstdFlags), *maxAge, *purgeAge))
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return fmt.Errorf("listen: %w", err)
@@ -159,6 +155,18 @@ func stopServing(ctx context.Context, srv drainer, done <-chan error, drain time
 		return fmt.Errorf("serve: %w", err)
 	}
 	return nil
+}
+
+// serverConfig is the config run serves with: pg for the routes, auth and
+// health, the schema levels this binary serves, and the wisp ages. run calls
+// it, so a test of it reads the levels run really passes the server.
+func serverConfig(pg *store.Postgres, logger server.Logger, maxAge, purgeAge time.Duration) server.Config {
+	return server.Config{
+		Store: pg, Auth: pg, Health: pg,
+		SchemaLevel: store.SchemaLevel(), MinClientLevel: store.MinClientLevel(),
+		Log:  logger,
+		Reap: store.ReapPolicy{MaxAge: maxAge, PurgeAge: purgeAge},
+	}
 }
 
 // schemaStartup decides the serve path for a database at level, for a binary that

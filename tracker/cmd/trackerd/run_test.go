@@ -4,15 +4,37 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
+	"log"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/tracker/store"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+// The server config comes from serverConfig, which run calls, so this reads the
+// levels run really passes the server. It names the store and never dials it.
+func TestRunPassesTheSchemaLevelsToTheServer(t *testing.T) {
+	t.Parallel()
+	cfg := serverConfig(store.NewPostgres(nil), log.New(io.Discard, "", 0), time.Hour, time.Hour)
+	if cfg.SchemaLevel != store.SchemaLevel() {
+		t.Errorf("server SchemaLevel = %d, want store.SchemaLevel() = %d", cfg.SchemaLevel, store.SchemaLevel())
+	}
+	if cfg.MinClientLevel != store.MinClientLevel() {
+		t.Errorf("server MinClientLevel = %d, want store.MinClientLevel() = %d", cfg.MinClientLevel, store.MinClientLevel())
+	}
+	// 0 is the server's unset value, an exact match. The floor run passes is
+	// never 0, even when every migration is additive.
+	if cfg.MinClientLevel < 1 {
+		t.Errorf("server MinClientLevel = %d, want at least 1 so an all-additive set is not read as unset", cfg.MinClientLevel)
+	}
+}
 
 // drainServer records, in order, the calls stopServing makes.
 type drainServer struct {

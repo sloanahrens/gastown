@@ -75,6 +75,45 @@ func TestEmbeddedMigrationsLoad(t *testing.T) {
 
 var twoMigrations = []migration{{version: 1, name: "core"}, {version: 2, name: "labels"}}
 
+// marked builds a migration set from each version's additive flag, oldest first.
+func marked(additive ...bool) []migration {
+	var ms []migration
+	for i, a := range additive {
+		ms = append(ms, migration{version: i + 1, name: "m", additive: a})
+	}
+	return ms
+}
+
+// A client at the floor reads every version above it, all additive; one below
+// the newest non-additive version does not.
+func TestMinClientLevelIsTheNewestNonAdditiveVersion(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		ms   []migration
+		want int
+	}{
+		"none marked":   {marked(false, false, false), 3},
+		"newest marked": {marked(false, false, true), 2},
+		"middle marked": {marked(false, true, true), 1},
+		"all marked":    {marked(true, true), 1},
+		"single marked": {marked(true), 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := minClientLevelOf(tc.ms); got != tc.want {
+				t.Errorf("minClientLevelOf = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMinClientLevelWithinTheEmbeddedSet(t *testing.T) {
+	t.Parallel()
+	if got := MinClientLevel(); got < 1 || got > SchemaLevel() {
+		t.Errorf("MinClientLevel() = %d, want between 1 and SchemaLevel() = %d", got, SchemaLevel())
+	}
+}
+
 func TestCheckHistory(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
