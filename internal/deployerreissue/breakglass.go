@@ -11,11 +11,16 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-
-	"github.com/steveyegge/gastown/internal/deployercred"
+	"syscall"
 )
 
 const credentialName = "gt-control.kubeconfig"
+
+var (
+	errFetchFailed = errors.New("fetching the break-glass credential failed")
+	errWriteFailed = errors.New("writing the break-glass credential failed")
+	errCloseFailed = errors.New("closing the break-glass credential failed")
+)
 
 // Fetcher reads the admin kubeconfig from the control VM.
 type Fetcher func(ctx context.Context) ([]byte, error)
@@ -23,7 +28,8 @@ type Fetcher func(ctx context.Context) ([]byte, error)
 // BreakGlass is the credential file of one reissue window.
 type BreakGlass struct {
 	path    string
-	remove  func(name string) error
+	root    *os.Root
+	remove  func(root *os.Root, name string) error
 	removed bool
 }
 
@@ -33,87 +39,141 @@ type credFile interface {
 	io.Closer
 }
 
-// fetchEnv is what Fetch does to the disk. Tests swap its fields.
+// fetchEnv is what Fetch does to the disk and which uid owns dir. Tests swap
+// its fields.
 type fetchEnv struct {
-	uid    int
-	create func(name string) (credFile, error)
-	remove func(name string) error
+	uid      int
+	openRoot func(dir string) (*os.Root, error)
+	create   func(root *os.Root, name string) (credFile, error)
+	remove   func(root *os.Root, name string) error
 }
 
-// Fetch writes the admin kubeconfig from fetch into a new 0600 file in dir,
-// which must be a 0700 directory the user owns.
+// Fetch writes the admin kubeconfig from fetch into a new 0600 file named
+// credentialName in dir, which must be a 0700 directory the running user owns.
+// The directory is opened once and the file is created exclusively through that
+// root before fetch is called, so an existing file is refused without a fetch
+// and without overwriting it. Every failure after the create, and a panic,
+// removes the file before returning. A kill leaves the file behind: a later run
+// refuses it, naming its path, so the operator removes it by hand. Fetch does
+// not remove it automatically because it may be another run's credential.
 func Fetch(ctx context.Context, fetch Fetcher, dir string) (*BreakGlass, error) {
 	return fetchWith(ctx, osEnv(), fetch, dir)
 }
 
 func osEnv() fetchEnv {
-	create := func(name string) (credFile, error) {
-		f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-		if err != nil {
-			return nil, err
-		}
-		return f, nil
+	return fetchEnv{
+		uid:      os.Getuid(),
+		openRoot: os.OpenRoot,
+		create: func(root *os.Root, name string) (credFile, error) {
+			return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		},
+		remove: func(root *os.Root, name string) error {
+			return root.Remove(name)
+		},
 	}
-	return fetchEnv{uid: os.Getuid(), create: create, remove: os.Remove}
 }
 
-// fetchWith creates the file before the VM is read, so an existing file is
-// refused without a fetch.
-func fetchWith(ctx context.Context, env fetchEnv, fetch Fetcher, dir string) (*BreakGlass, error) {
-	if err := checkDir(env.uid, dir); err != nil {
+// fetchWith opens dir once, creates the file through that root, and removes the
+// file on every failure and on a panic.
+func fetchWith(ctx context.Context, env fetchEnv, fetch Fetcher, dir string) (bg *BreakGlass, err error) {
+	root, err := openDir(env, dir)
+	if err != nil {
 		return nil, err
 	}
+	keep := false
+	defer func() {
+		if !keep {
+			_ = root.Close()
+		}
+	}()
 	path := filepath.Join(dir, credentialName)
-	f, err := env.create(path)
-	if errors.Is(err, fs.ErrExist) {
+	f, cerr := env.create(root, credentialName)
+	if errors.Is(cerr, fs.ErrExist) {
 		return nil, fmt.Errorf("the break-glass credential %s already exists: refusing to overwrite it", path)
 	}
-	if err != nil {
-		return nil, fmt.Errorf("creating the break-glass credential %s: %w", path, err)
+	if cerr != nil {
+		return nil, fmt.Errorf("creating the break-glass credential %s: %w", path, cerr)
 	}
-	err = writeCredential(ctx, f, fetch, path)
-	if cerr := f.Close(); err == nil && cerr != nil {
-		err = fmt.Errorf("closing the break-glass credential %s: %w", path, cerr)
-	}
-	if err != nil {
-		if rerr := env.remove(path); rerr != nil {
-			err = errors.Join(err, fmt.Errorf("removing the break-glass credential %s: %w", path, rerr))
+	closed := false
+	defer func() {
+		if !closed {
+			_ = f.Close()
 		}
-		return nil, err
+		if !keep {
+			if rerr := env.remove(root, credentialName); rerr != nil && err != nil {
+				err = errors.Join(err, fmt.Errorf("removing the break-glass credential %s: %w", path, rerr))
+			}
+		}
+	}()
+	werr := writeCredential(ctx, f, fetch)
+	closed = true
+	if cerr := f.Close(); werr == nil && cerr != nil {
+		werr = errCloseFailed
 	}
-	return &BreakGlass{path: path, remove: env.remove}, nil
+	if werr != nil {
+		return nil, werr
+	}
+	keep = true
+	return &BreakGlass{path: path, root: root, remove: env.remove}, nil
 }
 
-// writeCredential writes the whole credential to w. Its errors name the path, never the bytes.
-func writeCredential(ctx context.Context, w io.Writer, fetch Fetcher, path string) error {
+// openDir opens dir once and checks that the opened root is a directory in
+// exactly 0700 owned by env.uid. Every later step goes through the root, so the
+// directory cannot be swapped between the check and the create. A symlink at
+// dir is refused before the open; the opened root's own Stat(".") carries the
+// mode and owner that are checked.
+func openDir(env fetchEnv, dir string) (*os.Root, error) {
+	link, err := os.Lstat(dir)
+	if err != nil {
+		return nil, fmt.Errorf("the break-glass directory %s: %w", dir, err)
+	}
+	if link.Mode()&fs.ModeSymlink != 0 {
+		return nil, fmt.Errorf("the break-glass directory %s is a symlink", dir)
+	}
+	root, err := env.openRoot(dir)
+	if err != nil {
+		return nil, fmt.Errorf("opening the break-glass directory %s: %w", dir, err)
+	}
+	info, err := root.Stat(".")
+	if err != nil {
+		_ = root.Close()
+		return nil, fmt.Errorf("reading the break-glass directory %s: %w", dir, err)
+	}
+	if info.Mode().Perm() != 0o700 {
+		_ = root.Close()
+		return nil, fmt.Errorf("the break-glass directory %s has mode %04o, not 0700", dir, info.Mode().Perm())
+	}
+	owner, known := ownerOf(info)
+	if !known || owner != env.uid {
+		_ = root.Close()
+		return nil, fmt.Errorf("the break-glass directory %s is owned by uid %d, not %d", dir, owner, env.uid)
+	}
+	return root, nil
+}
+
+// ownerOf is the uid that owns fi; known is false when the platform reports no
+// owner, which is never read as a matching uid.
+func ownerOf(fi fs.FileInfo) (uid int, known bool) {
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return -1, false
+	}
+	return int(st.Uid), true
+}
+
+// writeCredential writes the whole credential to w. Its errors are fixed
+// messages: a fetcher error may hold credential text and is never wrapped.
+func writeCredential(ctx context.Context, w io.Writer, fetch Fetcher) error {
 	data, err := fetch(ctx)
 	if err != nil {
-		return fmt.Errorf("fetching the break-glass credential: %w", err)
+		return errFetchFailed
 	}
 	n, err := w.Write(data)
 	if err == nil && n != len(data) {
 		err = io.ErrShortWrite
 	}
 	if err != nil {
-		return fmt.Errorf("writing the break-glass credential %s: %w", path, err)
-	}
-	return nil
-}
-
-// checkDir refuses dir unless it is a real directory in exactly 0700, owned by uid.
-func checkDir(uid int, dir string) error {
-	info, err := deployercred.Disk{}.Lstat(dir)
-	switch {
-	case err != nil:
-		return fmt.Errorf("the break-glass directory %s: %w", dir, err)
-	case info.Mode&fs.ModeSymlink != 0:
-		return fmt.Errorf("the break-glass directory %s is a symlink", dir)
-	case !info.Mode.IsDir():
-		return fmt.Errorf("the break-glass directory %s is not a directory", dir)
-	case info.Mode.Perm() != 0o700:
-		return fmt.Errorf("the break-glass directory %s has mode %04o, not 0700", dir, info.Mode.Perm())
-	case info.Owner != uid:
-		return fmt.Errorf("the break-glass directory %s is owned by uid %d, not %d", dir, info.Owner, uid)
+		return errWriteFailed
 	}
 	return nil
 }
@@ -121,14 +181,15 @@ func checkDir(uid int, dir string) error {
 // Path is the credential file's path.
 func (b *BreakGlass) Path() string { return b.path }
 
-// Close removes the credential file. It is safe to call twice; a failed removal is retried by the next call.
+// Close removes the credential file and closes the directory handle. It is safe
+// to call twice; a failed removal keeps the handle open for the next call.
 func (b *BreakGlass) Close() error {
 	if b.removed {
 		return nil
 	}
-	if err := b.remove(b.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := b.remove(b.root, credentialName); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing the break-glass credential %s: %w", b.path, err)
 	}
 	b.removed = true
-	return nil
+	return b.root.Close()
 }

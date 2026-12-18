@@ -3,6 +3,7 @@ package deployerreissue
 import (
 	"context"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,8 +11,10 @@ import (
 	"testing"
 )
 
-// credText is the admin kubeconfig every row fetches. No error may hold it.
-const credText = "apiVersion: v1 token=s3cret-control-token"
+// marker is in fetched bytes and in a fetcher's error; no error may hold it.
+const marker = "s3cret-control-token"
+
+const credText = "apiVersion: v1 token=" + marker
 
 func fetchCred(context.Context) ([]byte, error) { return []byte(credText), nil }
 
@@ -70,31 +73,49 @@ func TestFetchWritesCredentialAt0600(t *testing.T) {
 	if got, err := os.ReadFile(bg.Path()); err != nil || string(got) != credText {
 		t.Errorf("credential file holds %d bytes (%v), want the %d fetched", len(got), err, len(credText))
 	}
+	if err := bg.Close(); err != nil || !absent(bg.Path()) {
+		t.Errorf("Close = %v, file gone %v", err, absent(bg.Path()))
+	}
 }
 
 func TestFetchRefusesExistingFile(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
 	path := filepath.Join(dir, credentialName)
-	const old = "previous-credential"
+	const old = "previous-credential " + marker
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Fetch(t.Context(), fetchCred, dir); err == nil || !strings.Contains(err.Error(), path) {
-		t.Errorf("Fetch error %v, want a refusal naming %s", err, path)
+	_, err := Fetch(t.Context(), fetchCred, dir)
+	if err == nil {
+		t.Fatal("Fetch succeeded over an existing credential")
 	}
-	if got, err := os.ReadFile(path); err != nil || string(got) != old {
-		t.Errorf("existing file now holds %q (%v), want it untouched", got, err)
+	if !strings.Contains(err.Error(), path) {
+		t.Errorf("Fetch error %q, want a refusal naming %s", err, path)
+	}
+	if strings.Contains(err.Error(), old) {
+		t.Errorf("error %q holds the existing file's content", err)
+	}
+	if got, rerr := os.ReadFile(path); rerr != nil || string(got) != old {
+		t.Errorf("existing file now holds %q (%v), want it untouched", got, rerr)
 	}
 }
 
 func TestFetchFailingFetcherLeavesNoFile(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
-	reject := errors.New("control VM refused the read")
-	_, err := Fetch(t.Context(), func(context.Context) ([]byte, error) { return nil, reject }, dir)
-	if !errors.Is(err, reject) {
-		t.Errorf("Fetch error %v, want the fetcher's", err)
+	reject := errors.New("control VM refused: " + marker)
+	_, err := Fetch(t.Context(), func(context.Context) ([]byte, error) {
+		return []byte(marker), reject
+	}, dir)
+	if err == nil {
+		t.Fatal("Fetch succeeded, want the fixed fetch error")
+	}
+	if err.Error() != errFetchFailed.Error() || errors.Is(err, reject) {
+		t.Errorf("Fetch error %q, want the fixed message %q without the cause", err, errFetchFailed)
+	}
+	if strings.Contains(err.Error(), marker) {
+		t.Errorf("error %q holds the marker", err)
 	}
 	if !absent(filepath.Join(dir, credentialName)) {
 		t.Error("credential file left after a failed fetch")
@@ -103,26 +124,29 @@ func TestFetchFailingFetcherLeavesNoFile(t *testing.T) {
 
 func TestFetchWriteFailureRemovesFile(t *testing.T) {
 	t.Parallel()
-	boom := errors.New("disk full")
+	cause := errors.New("disk full: " + marker)
 	cannotUnlink := errors.New("cannot unlink")
 	cases := []struct {
 		name      string
 		fault     faultyFile
+		cause     error
 		removeErr error
-		want      string
+		wantErr   error
+		wantText  string
 	}{
-		{"write error", faultyFile{writeErr: boom}, nil, "disk full"},
-		{"short write", faultyFile{short: true}, nil, "short write"},
-		{"close error", faultyFile{closeErr: boom}, nil, "disk full"},
-		{"removal error joins", faultyFile{writeErr: boom}, cannotUnlink, "cannot unlink"},
+		{"write error", faultyFile{writeErr: cause}, cause, nil, errWriteFailed, ""},
+		{"short write", faultyFile{short: true}, io.ErrShortWrite, nil, errWriteFailed, ""},
+		{"close error", faultyFile{closeErr: cause}, cause, nil, errCloseFailed, ""},
+		{"removal error joins", faultyFile{writeErr: cause}, cause, cannotUnlink, nil, "cannot unlink"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir := testDir(t)
-			env, create := osEnv(), osEnv().create
-			env.create = func(name string) (credFile, error) {
-				f, err := create(name)
+			base := osEnv()
+			fe := base
+			fe.create = func(root *os.Root, name string) (credFile, error) {
+				f, err := base.create(root, name)
 				if err != nil {
 					return nil, err
 				}
@@ -131,10 +155,22 @@ func TestFetchWriteFailureRemovesFile(t *testing.T) {
 				return ff, nil
 			}
 			if c.removeErr != nil {
-				env.remove = func(string) error { return c.removeErr }
+				fe.remove = func(*os.Root, string) error { return c.removeErr }
 			}
-			if _, err := fetchWith(t.Context(), env, fetchCred, dir); err == nil || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("Fetch error %v, want one carrying %q", err, c.want)
+			_, err := fetchWith(t.Context(), fe, fetchCred, dir)
+			if err == nil {
+				t.Fatal("fetchWith succeeded, want a failure")
+			}
+			if c.wantErr != nil {
+				if err.Error() != c.wantErr.Error() || errors.Is(err, c.cause) {
+					t.Errorf("fetchWith error %q, want the fixed message %q without the cause", err, c.wantErr)
+				}
+			}
+			if c.wantText != "" && !strings.Contains(err.Error(), c.wantText) {
+				t.Errorf("fetchWith error %q, want it to carry %q", err, c.wantText)
+			}
+			if strings.Contains(err.Error(), marker) {
+				t.Errorf("error %q holds the cause's marker", err)
 			}
 			if c.removeErr == nil && !absent(filepath.Join(dir, credentialName)) {
 				t.Error("credential file left after the failed write")
@@ -146,73 +182,133 @@ func TestFetchWriteFailureRemovesFile(t *testing.T) {
 func TestFetchCreateErrorIsReturned(t *testing.T) {
 	t.Parallel()
 	denied := errors.New("permission denied")
-	env := osEnv()
-	env.create = func(string) (credFile, error) { return nil, denied }
-	if _, err := fetchWith(t.Context(), env, fetchCred, testDir(t)); !errors.Is(err, denied) {
-		t.Errorf("Fetch error %v, want the create error", err)
+	fe := osEnv()
+	fe.create = func(*os.Root, string) (credFile, error) { return nil, denied }
+	if _, err := fetchWith(t.Context(), fe, fetchCred, testDir(t)); !errors.Is(err, denied) {
+		t.Errorf("fetchWith error %v, want the create error", err)
 	}
 }
 
-func TestFetchRefusesUnsafeDirectory(t *testing.T) {
+func TestFetchDirectoryCheck(t *testing.T) {
 	t.Parallel()
-	cases := map[string]func(t *testing.T) (dir string, uid int){
-		"mode 0755": func(t *testing.T) (string, int) {
+	cases := []struct {
+		name    string
+		setup   func(t *testing.T) (dir string, fe fetchEnv)
+		wantErr bool
+	}{
+		{"matching owner and 0700 accepted", func(t *testing.T) (string, fetchEnv) {
+			fe := osEnv()
+			fe.uid = os.Getuid()
+			return testDir(t), fe
+		}, false},
+		{"mode 0755 refused", func(t *testing.T) (string, fetchEnv) {
 			dir := testDir(t)
 			if err := os.Chmod(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
-			return dir, os.Getuid()
-		},
-		"symlink": func(t *testing.T) (string, int) {
+			return dir, osEnv()
+		}, true},
+		{"different owner refused", func(t *testing.T) (string, fetchEnv) {
+			fe := osEnv()
+			fe.uid = os.Getuid() + 1
+			return testDir(t), fe
+		}, true},
+		{"symlink refused", func(t *testing.T) (string, fetchEnv) {
 			link := filepath.Join(t.TempDir(), "link")
 			if err := os.Symlink(testDir(t), link); err != nil {
 				t.Fatal(err)
 			}
-			return link, os.Getuid()
-		},
-		"not owned by the user": func(t *testing.T) (string, int) { return testDir(t), os.Getuid() + 1 },
-		"missing": func(t *testing.T) (string, int) {
-			return filepath.Join(t.TempDir(), "absent"), os.Getuid()
-		},
-		"not a directory": func(t *testing.T) (string, int) {
+			return link, osEnv()
+		}, true},
+		{"unreadable root refused", func(t *testing.T) (string, fetchEnv) {
+			fe := osEnv()
+			fe.openRoot = func(dir string) (*os.Root, error) {
+				root, err := os.OpenRoot(dir)
+				if err != nil {
+					return nil, err
+				}
+				if cerr := root.Close(); cerr != nil {
+					return nil, cerr
+				}
+				return root, nil
+			}
+			return testDir(t), fe
+		}, true},
+		{"missing refused", func(t *testing.T) (string, fetchEnv) {
+			return filepath.Join(t.TempDir(), "absent"), osEnv()
+		}, true},
+		{"not a directory refused", func(t *testing.T) (string, fetchEnv) {
 			file := filepath.Join(t.TempDir(), "file")
 			if err := os.WriteFile(file, nil, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			return file, os.Getuid()
-		},
+			return file, osEnv()
+		}, true},
 	}
-	for name, setup := range cases {
-		t.Run(name, func(t *testing.T) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dir, uid := setup(t)
-			env := osEnv()
-			env.uid = uid
-			if _, err := fetchWith(t.Context(), env, fetchCred, dir); err == nil {
-				t.Fatalf("Fetch into a %s succeeded, want refusal", name)
+			dir, fe := c.setup(t)
+			bg, err := fetchWith(t.Context(), fe, fetchCred, dir)
+			if c.wantErr {
+				if err == nil {
+					t.Fatalf("fetchWith into a %s succeeded, want refusal", c.name)
+				}
+				if _, serr := os.Lstat(filepath.Join(dir, credentialName)); serr == nil {
+					t.Error("credential file created in a refused directory")
+				}
+				return
 			}
-			if _, err := os.Lstat(filepath.Join(dir, credentialName)); err == nil {
-				t.Error("credential file created in a refused directory")
+			if err != nil {
+				t.Fatalf("fetchWith: %v", err)
+			}
+			if err := bg.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if !absent(bg.Path()) {
+				t.Error("Close left the credential file")
 			}
 		})
 	}
 }
 
-func TestCloseRemovesFileAndIsIdempotent(t *testing.T) {
+func TestFetchPanicRemovesFile(t *testing.T) {
+	t.Parallel()
+	dir := testDir(t)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("Fetch did not panic")
+			}
+		}()
+		_, err := Fetch(t.Context(), func(context.Context) ([]byte, error) {
+			panic("fetcher panic")
+		}, dir)
+		t.Errorf("Fetch returned %v, want a panic", err)
+	}()
+	if !absent(filepath.Join(dir, credentialName)) {
+		t.Error("credential file left after a panic")
+	}
+}
+
+func TestCloseRemovesFileTwice(t *testing.T) {
 	t.Parallel()
 	cannotUnlink := errors.New("cannot unlink")
-	env := osEnv()
-	env.remove = func(string) error { return cannotUnlink }
-	bg, err := fetchWith(t.Context(), env, fetchCred, testDir(t))
+	fe := osEnv()
+	fe.remove = func(*os.Root, string) error { return cannotUnlink }
+	bg, err := fetchWith(t.Context(), fe, fetchCred, testDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := bg.Close(); !errors.Is(err, cannotUnlink) {
 		t.Fatalf("Close with a failing removal: %v, want the removal error", err)
 	}
-	bg.remove = os.Remove
-	if err := bg.Close(); err != nil || !absent(bg.Path()) {
-		t.Fatalf("Close retried: %v, file gone %v", err, absent(bg.Path()))
+	bg.remove = func(root *os.Root, name string) error { return root.Remove(name) }
+	if err := bg.Close(); err != nil {
+		t.Fatalf("Close retried: %v", err)
+	}
+	if !absent(bg.Path()) {
+		t.Error("Close left the credential file")
 	}
 	if err := bg.Close(); err != nil {
 		t.Errorf("second Close: %v", err)
@@ -222,17 +318,21 @@ func TestCloseRemovesFileAndIsIdempotent(t *testing.T) {
 func TestErrorsNeverHoldTheCredential(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
-	if _, err := Fetch(t.Context(), fetchCred, dir); err != nil {
+	path := filepath.Join(dir, credentialName)
+	if err := os.WriteFile(path, []byte(marker), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, refused := Fetch(t.Context(), fetchCred, dir)
 	rejected := func(context.Context) ([]byte, error) {
-		return []byte(credText), errors.New("vm rejected the read")
+		return []byte(marker), errors.New("vm rejected: " + marker)
 	}
 	_, failed := Fetch(t.Context(), rejected, testDir(t))
 	for _, err := range []error{refused, failed} {
-		if err == nil || strings.Contains(err.Error(), credText) {
-			t.Errorf("error %v, want a refusal that does not hold the credential", err)
+		if err == nil {
+			t.Fatal("want an error")
+		}
+		if strings.Contains(err.Error(), marker) {
+			t.Errorf("error %q holds the marker", err)
 		}
 	}
 }
