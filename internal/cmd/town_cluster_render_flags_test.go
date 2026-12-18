@@ -683,6 +683,7 @@ var renderFlagRecordNames = map[string]string{
 	"bdGatewayMemoryRequest":        "BdGatewayMemoryRequest",
 	"bdGatewayMemoryLimit":          "BdGatewayMemoryLimit",
 	"bdGatewayGoMemLimit":           "BdGatewayGoMemLimit",
+	"bdGatewayChildMemoryLimit":     "BdGatewayChildMemoryLimit",
 	"dashboardCPURequest":           "DashboardCPURequest",
 	"tracker":                       "Tracker",
 	"trackerDSNSecret":              "TrackerDSNSecret",
@@ -1406,6 +1407,53 @@ func TestTownClusterRenderFlagsMemory(t *testing.T) {
 	}
 	if got.bdGatewayMemoryRequest != "" || got.bdGatewayMemoryLimit != "" || got.bdGatewayGoMemLimit != "" {
 		t.Errorf("a record without the keys loads the memory flags as %q, %q, %q, want empty", got.bdGatewayMemoryRequest, got.bdGatewayMemoryLimit, got.bdGatewayGoMemLimit)
+	}
+}
+
+// TestRenderFlagsChildMemoryLimitRoundTrip holds the child GOMEMLIMIT to the recorded-flags file.
+func TestRenderFlagsChildMemoryLimitRoundTrip(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "render-flags.json")
+	if err := saveRenderFlags(path, clusterRenderFlags{bdGatewayChildMemoryLimit: "512MiB"}); err != nil {
+		t.Fatalf("saveRenderFlags: %v", err)
+	}
+	got, ok, err := loadRenderFlags(path)
+	if err != nil || !ok || got.bdGatewayChildMemoryLimit != "512MiB" {
+		t.Errorf("loadRenderFlags = (%q, ok %v, err %v), want the recorded 512MiB", got.bdGatewayChildMemoryLimit, ok, err)
+	}
+}
+
+// TestClusterRenderFlagsChildMemoryLimitReplay holds the recorded child GOMEMLIMIT to --use-recorded: a named flag wins.
+func TestClusterRenderFlagsChildMemoryLimitReplay(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "render-flags.json")
+	if err := os.WriteFile(path, []byte(`{"dir": "/repo/gastown", "out": "/repo/manifests", "bd_gateway_child_memory_limit": "512MiB"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rec, ok, err := loadRenderFlags(path)
+	if err != nil || !ok {
+		t.Fatalf("loadRenderFlags = (ok %v, err %v), want the record", ok, err)
+	}
+	got, err := clusterRenderFlags{}.withRecorded(rec, func(string) bool { return false })
+	if err != nil || got.bdGatewayChildMemoryLimit != "512MiB" {
+		t.Errorf("replay with nothing named = %q (%v), want the recorded 512MiB", got.bdGatewayChildMemoryLimit, err)
+	}
+	named, err := clusterRenderFlags{bdGatewayChildMemoryLimit: "256MiB"}.withRecorded(rec, func(flag string) bool { return flag == "bd-gateway-child-memory-limit" })
+	if err != nil || named.bdGatewayChildMemoryLimit != "256MiB" {
+		t.Errorf("replay with the flag named = %q (%v), want the command line's 256MiB", named.bdGatewayChildMemoryLimit, err)
+	}
+}
+
+// TestRenderFlagsChildMemoryLimitAbsentKey holds a record without the key to a load that succeeds with the field empty.
+func TestRenderFlagsChildMemoryLimitAbsentKey(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "render-flags.json")
+	if err := os.WriteFile(path, []byte(`{"dir": "/repo/gastown", "out": "/repo/manifests"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := loadRenderFlags(path)
+	if err != nil || !ok || got.bdGatewayChildMemoryLimit != "" {
+		t.Errorf("loadRenderFlags of a record without the key = (%q, ok %v, err %v), want empty and loaded", got.bdGatewayChildMemoryLimit, ok, err)
 	}
 }
 

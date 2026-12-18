@@ -172,6 +172,8 @@ type clusterRenderFlags struct {
 	bdGatewayMemoryRequest string
 	bdGatewayMemoryLimit   string
 	bdGatewayGoMemLimit    string
+	// bdGatewayChildMemoryLimit is each bd child's GOMEMLIMIT; empty sets none.
+	bdGatewayChildMemoryLimit string
 	// dashboardCPURequest is the dashboard container's CPU request, written as its
 	// requests.cpu with no limit; empty renders no request, as the dashboard did before.
 	dashboardCPURequest string
@@ -607,6 +609,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-memory-request", &f.bdGatewayMemoryRequest, r.bdGatewayMemoryRequest},
 		{"bd-gateway-memory-limit", &f.bdGatewayMemoryLimit, r.bdGatewayMemoryLimit},
 		{"bd-gateway-gomemlimit", &f.bdGatewayGoMemLimit, r.bdGatewayGoMemLimit},
+		{"bd-gateway-child-memory-limit", &f.bdGatewayChildMemoryLimit, r.bdGatewayChildMemoryLimit},
 		{"dashboard-cpu-request", &f.dashboardCPURequest, r.dashboardCPURequest},
 		{"cluster", &f.cluster, r.cluster},
 		{"sbx-manifests", &f.sbxManifests, r.sbxManifests},
