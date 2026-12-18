@@ -39,3 +39,26 @@ The admission policies and their bindings, the priority classes, and the Roles a
 ## Rollback
 
 `gt town cluster rollback --plan <dir> --kubeconfig <file>` returns a plan's Deployments to their recorded revisions.
+
+## Reissue the deployer certificates
+
+The deployer's client certificates have a 30-day lifetime for gt-deployer-apply and gt-deployer-ops, and a 90-day lifetime for gt-bird-read. The cue is the attention item `host.deployer_cert_expiring`, raised 14 days before a certificate expires. Run the reissue on the host, in one sitting, not in a pod (the command refuses inside one). The installed deployer gt must be a build that has the verb before the first run.
+
+    gt town deployer reissue --identity all --stamp <MMDD>
+
+`--identity` takes `apply`, `ops`, `bird-read` or `all`; `all` runs ops, then bird-read, then apply. `--stamp` is the MMDD the new directories carry, and each must not exist already. The run prints one line per identity: its new notAfter, or `not reissued` for one it did not reach.
+
+For the apply identity the run also places the cluster CA, a certificate with no key, at `/Users/Shared/gt-reissue-ca-deployer-<stamp>/ca.crt`, where gt-deployer can read it, and removes it on every exit.
+
+The operator types the sudo password when sudo asks for the apply identity's steps, and types `yes` at each identity's `Type yes to approve:` prompt, once per identity, so `all` asks three times. That prompt reads the controlling terminal, so a piped answer does not count. Any other answer refuses that identity and the run stops there. Nothing else is typed.
+
+Before a new certificate replaces the old one, the run proves it with its own kubeconfig. `auth whoami` must name the identity, and `auth can-i get secrets -n gt` must answer no. Then gt-deployer-ops must answer yes to `create pods --subresource=exec -n gt` and no to `patch deployments -n gt`; gt-deployer-apply the reverse; gt-bird-read no to both. A failed proof switches nothing and leaves the old certificate in place.
+
+The cluster's admin kubeconfig is written to `gt-control.kubeconfig` in a 0700 directory the run makes under `$TMPDIR`, and the run removes that file and then the directory on every exit, a failed identity included. A kill skips the removal. The next run makes a new directory and does not see the old one, so the operator finds `gt-control.kubeconfig` under `$TMPDIR/gt-reissue-*` and removes it and its directory by hand.
+
+The sitting needs the cluster's admin credential for the minutes it takes, and only to approve each signing request, because the approval runs under it and RBAC cannot bound an approver by subject. The run checks each request before the cluster sees it: the subject is exactly CN and O for the identity, the one usage is client auth, and the lifetime is within the limit above. Option B, a broker-approved renewal that would keep the admin credential out, was ruled out without a further operator ruling; only a further operator ruling reopens it.
+
+The way back, per identity:
+
+- gt-deployer-apply: the run first copies the apply kubeconfig to `gt-deployer-apply.kubeconfig.before-<stamp>` in the gt-deployer account's home, where `<stamp>` is the UTC time the run prints (`YYYYMMDDTHHMMSSZ`), not the MMDD. To go back, copy that file over `gt-deployer-apply.kubeconfig`. If the run backed up the certificate too, restore `gt-deployer-apply.crt` in `~/.config/gt/deployer-certs` from its `.before-<stamp>` copy.
+- gt-deployer-ops and gt-bird-read: the run points `deployer-ops-current` or `bird-read-current` in `~/gt/.runtime/overseer` at the new directory, and copies the old certificate in `~/.config/gt/deployer-certs` to `<name>.before-<stamp>` when one exists. The old target prints only when a switch fails, so read the link with `readlink` before the sitting. To go back, point the link at that target, and restore the certificate from its `.before-<stamp>` copy when one was made.
