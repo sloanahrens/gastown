@@ -53,6 +53,18 @@ func TestDeployerInboxParse(t *testing.T) {
 			data: paddedRequest(deployerinbox.MaxRequestBytes),
 			want: deployerinbox.Request{ID: goodID, Kind: "plan", Plan: "p"},
 		},
+		{
+			name: "plan kind with a daemon hold",
+			file: goodFile,
+			data: `{"id":"` + goodID + `","kind":"plan","plan":"p","daemon_hold":"landing hold on"}`,
+			want: deployerinbox.Request{ID: goodID, Kind: "plan", Plan: "p", DaemonHold: "landing hold on"},
+		},
+		{
+			name: "plan kind without a daemon hold",
+			file: goodFile,
+			data: `{"id":"` + goodID + `","kind":"plan","plan":"q"}`,
+			want: deployerinbox.Request{ID: goodID, Kind: "plan", Plan: "q"},
+		},
 	}
 	for _, tc := range accept {
 		tc := tc
@@ -80,6 +92,25 @@ func TestDeployerInboxParse(t *testing.T) {
 			name: "an unknown key",
 			file: goodFile,
 			data: `{"id":"` + goodID + `","kind":"plan","plan":"p","cluster":"control"}`,
+			want: "id, kind, plan and daemon_hold",
+		},
+		{
+			name: "an empty daemon_hold",
+			file: goodFile,
+			data: `{"id":"` + goodID + `","kind":"plan","plan":"p","daemon_hold":""}`,
+			want: "daemon_hold",
+		},
+		{
+			name: "a daemon_hold over 200 bytes",
+			file: goodFile,
+			data: `{"id":"` + goodID + `","kind":"plan","plan":"p","daemon_hold":"` + strings.Repeat("a", 201) + `"}`,
+			want: "daemon_hold",
+		},
+		{
+			name: "a daemon_hold with a newline",
+			file: goodFile,
+			data: `{"id":"` + goodID + `","kind":"plan","plan":"p","daemon_hold":"hold\nline"}`,
+			want: "daemon_hold",
 		},
 		{
 			name: "a duplicate kind key",

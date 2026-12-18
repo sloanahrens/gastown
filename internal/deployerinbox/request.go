@@ -20,6 +20,9 @@ const (
 	// MaxDetailBytes is the largest Detail an answer carries; WriteAnswer
 	// refuses a larger one rather than truncate it.
 	MaxDetailBytes = 4096
+
+	// maxDaemonHoldBytes is the largest daemon_hold statement a request may carry.
+	maxDaemonHoldBytes = 200
 )
 
 // The kinds of work a request file asks the deployer for.
@@ -52,13 +55,15 @@ func IsRequestName(name string) bool {
 }
 
 // requestKeys is the exact key set a request file may carry.
-var requestKeys = map[string]bool{"id": true, "kind": true, "plan": true}
+var requestKeys = map[string]bool{"id": true, "kind": true, "plan": true, "daemon_hold": true}
 
-// Request is one file in the deployer's inbox: what to do and to which plan.
+// Request is one file in the deployer's inbox: what to do, to which plan, and
+// the operator's optional daemon_hold statement.
 type Request struct {
-	ID   string
-	Kind string
-	Plan string
+	ID         string
+	Kind       string
+	Plan       string
+	DaemonHold string
 }
 
 // ParseRequest validates the request file named name and returns what it asks
@@ -84,7 +89,11 @@ func ParseRequest(name string, data []byte) (Request, error) {
 	if err != nil {
 		return Request{}, fmt.Errorf("the request file %s %w", name, err)
 	}
-	req := Request{ID: id, Kind: kind, Plan: plan}
+	daemonHold, err := daemonHoldField(fields)
+	if err != nil {
+		return Request{}, fmt.Errorf("the request file %s %w", name, err)
+	}
+	req := Request{ID: id, Kind: kind, Plan: plan, DaemonHold: daemonHold}
 
 	switch req.Kind {
 	case KindPlan, KindApply, KindRollback:
@@ -128,7 +137,7 @@ func decodeRequestObject(data []byte) (map[string]string, error) {
 			return nil, fmt.Errorf("has the key %q twice, and a request carries each key once", key)
 		}
 		if !requestKeys[key] {
-			return nil, fmt.Errorf("has the key %q, and a request carries only id, kind and plan", key)
+			return nil, fmt.Errorf("has the key %q, and a request carries only id, kind, plan and daemon_hold", key)
 		}
 		valueTok, err := dec.Token()
 		if err != nil {
@@ -157,6 +166,27 @@ func textField(fields map[string]string, key string) (string, error) {
 	value, ok := fields[key]
 	if !ok {
 		return "", fmt.Errorf("has no %q field", key)
+	}
+	return value, nil
+}
+
+// daemonHoldField returns the optional daemon_hold statement, refusing a value
+// that is empty, over 200 bytes, or carries a control character.
+func daemonHoldField(fields map[string]string) (string, error) {
+	value, ok := fields["daemon_hold"]
+	if !ok {
+		return "", nil
+	}
+	if value == "" {
+		return "", errors.New(`has an empty "daemon_hold" field`)
+	}
+	if len(value) > maxDaemonHoldBytes {
+		return "", fmt.Errorf(`has a "daemon_hold" value of %d bytes, over the %d-byte limit`, len(value), maxDaemonHoldBytes)
+	}
+	for i := 0; i < len(value); i++ {
+		if value[i] < 0x20 || value[i] == 0x7f {
+			return "", fmt.Errorf(`has a "daemon_hold" value with a control character at byte %d`, i)
+		}
 	}
 	return value, nil
 }
