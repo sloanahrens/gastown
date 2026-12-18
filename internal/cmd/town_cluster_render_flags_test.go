@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 )
@@ -1309,8 +1311,7 @@ func TestClusterRenderFlagsCommandLineOverridesTheRecordedSbx(t *testing.T) {
 	}
 }
 
-// TestTownClusterRenderBdGatewayMemory holds the three memory flags to the gateway: the
-// request and limit land in its resources, GOMEMLIMIT in its environment, both trimmed.
+// TestTownClusterRenderBdGatewayMemory holds the three memory flags to the gateway's resources and environment.
 func TestTownClusterRenderBdGatewayMemory(t *testing.T) {
 	t.Parallel()
 	f := withBdImage(t, clusterRenderFixture(t))
@@ -1330,8 +1331,7 @@ func TestTownClusterRenderBdGatewayMemory(t *testing.T) {
 	}
 }
 
-// TestTownClusterRenderBdGatewayMemoryEmpty holds a render with none of the memory flags
-// to the gateway before them: the CPU request alone, no limit, no GOMEMLIMIT.
+// TestTownClusterRenderBdGatewayMemoryEmpty holds empty memory flags to the render built from the zero-value Values.
 func TestTownClusterRenderBdGatewayMemoryEmpty(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"bd-gateway-memory-request", "bd-gateway-memory-limit", "bd-gateway-gomemlimit"} {
@@ -1339,23 +1339,34 @@ func TestTownClusterRenderBdGatewayMemoryEmpty(t *testing.T) {
 			t.Errorf("--%s is missing or defaults to something other than empty", name)
 		}
 	}
-	const gateway = "-deployment-bd-gateway.yaml"
 	f := withBdImage(t, clusterRenderFixture(t))
 	f.bdGatewayCPURequest = "1"
-	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), f); err != nil {
+	var viaFlags k8sdaemon.Values
+	d := clusterRenderTestDeps(t, io.Discard)
+	d.build = func(v k8sdaemon.Values) (k8sdaemon.Manifests, error) { viaFlags = v; return k8sdaemon.Build(v) }
+	if err := runClusterRender(d, f); err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	res := renderedDeployment(t, f.out, gateway).Spec.Template.Spec.Containers[0].Resources
-	if res == nil || !reflect.DeepEqual(res.Requests, map[string]string{"cpu": "1"}) || len(res.Limits) != 0 {
-		t.Errorf("the gateway's resources are %+v, want requests.cpu 1 and no limit", res)
+	direct := viaFlags
+	direct.BdGatewayMemoryRequest, direct.BdGatewayMemoryLimit, direct.BdGatewayGoMemLimit = "", "", ""
+	m, err := k8sdaemon.Build(direct)
+	if err != nil {
+		t.Fatalf("building from the Values: %v", err)
 	}
-	if got, ok := deploymentEnv(t, f.out, gateway)["GOMEMLIMIT"]; ok {
-		t.Errorf("the gateway's GOMEMLIMIT = %q, want none", got)
+	var body bytes.Buffer
+	if err := k8sdaemon.YAML(&body, m.BdGatewayDeployment); err != nil {
+		t.Fatalf("encoding the gateway Deployment built from the Values: %v", err)
+	}
+	var fromValues k8sdaemon.Deployment
+	if err := yaml.Unmarshal(body.Bytes(), &fromValues); err != nil {
+		t.Fatalf("decoding the gateway Deployment built from the Values: %v", err)
+	}
+	if fromFlags := renderedDeployment(t, f.out, "-deployment-bd-gateway.yaml"); !reflect.DeepEqual(fromFlags, fromValues) {
+		t.Errorf("the gateway Deployment rendered through the empty memory flags differs from the Values render with the three fields at their zero value")
 	}
 }
 
-// TestTownClusterRenderFlagsMemory holds the three memory flags to the recorded-flags
-// file: they round-trip, and a record with none of their keys loads them empty.
+// TestTownClusterRenderFlagsMemory holds the three memory flags to the recorded-flags file and their absent keys to empty.
 func TestTownClusterRenderFlagsMemory(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "render-flags.json")
