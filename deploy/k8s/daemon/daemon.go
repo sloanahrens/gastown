@@ -963,6 +963,14 @@ type Values struct {
 	// contention. Empty renders no resources, as the gateway did before the request.
 	// A value cpuRE does not read is refused, with or without BdGatewayImage.
 	BdGatewayCPURequest string
+	// BdGatewayMemoryRequest is the bd gateway container's memory request, a quantity such
+	// as 2Gi, which bdgateway.go reads. Empty renders none. This change reaches the cluster
+	// only through the deployer's plan and apply; no apply happens in this bead.
+	BdGatewayMemoryRequest string
+	// BdGatewayMemoryLimit is the gateway container's memory limit, read and refused as the
+	// request is, and never below it. Empty renders none. This change reaches the cluster
+	// only through the deployer's plan and apply; no apply happens in this bead.
+	BdGatewayMemoryLimit string
 	// DashboardCPURequest is the dashboard container's CPU request, whole cores or
 	// millicores as cpuRE reads them, such as 2 or 100m. It sets requests.cpu only:
 	// the dashboard carries no CPU limit, so it is Burstable and is not throttled
@@ -2651,6 +2659,9 @@ func (v Values) validate() error {
 		return err
 	}
 	if err := v.validateBdGatewayCPURequest(); err != nil {
+		return err
+	}
+	if err := v.validateBdGatewayMemory(); err != nil {
 		return err
 	}
 	if err := v.validateTracker(); err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -263,4 +264,79 @@ func BdGatewayVolume(secret string) Volume {
 // BdGatewayMount places the token directory read-only in the container.
 func BdGatewayMount() VolumeMount {
 	return VolumeMount{Name: bdGatewayVolumeName, MountPath: BdGatewayTokenDir, ReadOnly: true}
+}
+
+// bdGatewayMemoryRE reads a positive whole number with an optional binary or decimal
+// suffix, such as 2Gi or 512M. Anything else is refused.
+var bdGatewayMemoryRE = regexp.MustCompile(`^([1-9][0-9]*)(Ki|Mi|Gi|Ti|Pi|Ei|k|M|G|T|P|E)?$`)
+
+// bdGatewayMemoryUnit is the byte count of a suffix bdGatewayMemoryRE admits. The empty
+// suffix is bytes, and the grammar admits no other suffix.
+func bdGatewayMemoryUnit(suffix string) uint64 {
+	switch suffix {
+	case "k":
+		return 1e3
+	case "M":
+		return 1e6
+	case "G":
+		return 1e9
+	case "T":
+		return 1e12
+	case "P":
+		return 1e15
+	case "E":
+		return 1e18
+	case "Ki":
+		return 1 << 10
+	case "Mi":
+		return 1 << 20
+	case "Gi":
+		return 1 << 30
+	case "Ti":
+		return 1 << 40
+	case "Pi":
+		return 1 << 50
+	case "Ei":
+		return 1 << 60
+	}
+	return 1
+}
+
+// bdGatewayMemoryBytes reads a memory value as a byte count; empty reads as zero. A value
+// the grammar does not read, or a count past uint64 bytes, is an error naming field.
+func bdGatewayMemoryBytes(field, value string) (uint64, error) {
+	if value == "" {
+		return 0, nil
+	}
+	m := bdGatewayMemoryRE.FindStringSubmatch(value)
+	if m == nil {
+		return 0, fmt.Errorf("%s %q: want a positive quantity such as 2Gi or 512Mi, or empty for no value", field, value)
+	}
+	digits, err := strconv.ParseUint(m[1], 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s %q: %w", field, value, err)
+	}
+	unit := bdGatewayMemoryUnit(m[2])
+	if digits > ^uint64(0)/unit {
+		return 0, fmt.Errorf("%s %q: overflows a byte count", field, value)
+	}
+	return digits * unit, nil
+}
+
+// validateBdGatewayMemory refuses a bad memory value or a limit below the request, with or
+// without the gateway image. Both are compared as byte counts, so 1Gi and 1024Mi are equal.
+func (v Values) validateBdGatewayMemory() error {
+	req, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryRequest", v.BdGatewayMemoryRequest)
+	if err != nil {
+		return err
+	}
+	lim, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryLimit", v.BdGatewayMemoryLimit)
+	if err != nil {
+		return err
+	}
+	// An empty limit reads as zero, so only a set limit is compared.
+	if lim > 0 && lim < req {
+		return fmt.Errorf("Values.BdGatewayMemoryLimit %q is below Values.BdGatewayMemoryRequest %q", v.BdGatewayMemoryLimit, v.BdGatewayMemoryRequest)
+	}
+	return nil
 }
