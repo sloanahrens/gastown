@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,10 +14,7 @@ import (
 // hanging the suite.
 const peakLogBound = 5 * time.Second
 
-// TestRunPeakLogWritesOnlyBusyMinutes: a tick whose window peak is above zero
-// writes its slots line and then its mem line; a tick with a zero peak writes
-// neither, its window is still taken so the next busy tick reports only its
-// own peak, and the memory reading is not called.
+// TestRunPeakLogWritesOnlyBusyMinutes: busy ticks write slots, mem and children lines; idle ticks write none but still take both windows and call no mem reading.
 func TestRunPeakLogWritesOnlyBusyMinutes(t *testing.T) {
 	t.Parallel()
 	bound, cancelBound := context.WithTimeout(t.Context(), peakLogBound)
@@ -32,13 +30,14 @@ func TestRunPeakLogWritesOnlyBusyMinutes(t *testing.T) {
 		takes++
 		return r[0], r[1], r[2], r[3]
 	}
+	childCalls := 0
 	reading := MemReading{HeapAlloc: 5<<20 + 1<<19, HeapInuse: 2 << 20, HeapIdle: 1 << 20, HeapReleased: 1<<20 - 1, StackInuse: 3<<20 + 1, Sys: 9 << 20, NumGC: 7, Goroutines: 12}
 	wantMem := "mem: heap_alloc 5 MiB, heap_inuse 2 MiB, heap_idle 1 MiB, heap_released 0 MiB, stack 3 MiB, sys 9 MiB, gc 7, goroutines 12"
 	memCalls := 0
 	logf := func(format string, args ...any) { lines <- fmt.Sprintf(format, args...) }
 	go func() {
 		defer close(done)
-		RunPeakLog(runCtx, ticks, take, func() MemReading { memCalls++; return reading }, logf)
+		RunPeakLog(runCtx, ticks, take, func() MemReading { memCalls++; return reading }, func() (uint64, uint64, uint64) { childCalls++; return 0, 0, 0 }, logf)
 	}()
 	tick := func() {
 		select {
@@ -64,6 +63,7 @@ func TestRunPeakLogWritesOnlyBusyMinutes(t *testing.T) {
 	if got := next(); got != wantMem {
 		t.Errorf("the busy tick's mem line = %q, want %q", got, wantMem)
 	}
+	next() // the busy tick's children line, asserted in TestRunPeakLogChildrenLine
 	// The idle tick writes nothing: the next line the test reads is the third
 	// reading's, and no line can overtake it since the loop finishes a tick
 	// before it takes the next one.
@@ -75,14 +75,15 @@ func TestRunPeakLogWritesOnlyBusyMinutes(t *testing.T) {
 	if got := next(); got != wantMem {
 		t.Errorf("the next busy tick's mem line = %q, want %q", got, wantMem)
 	}
+	next() // the next busy tick's children line
 	cancelRun()
 	select {
 	case <-done:
 	case <-bound.Done():
 		t.Fatal("RunPeakLog did not return after its context ended")
 	}
-	if takes != len(readings) {
-		t.Errorf("take ran %d times for %d ticks, want once per tick", takes, len(readings))
+	if takes != len(readings) || childCalls != len(readings) {
+		t.Errorf("take ran %d and children ran %d times for %d ticks, want once per tick", takes, childCalls, len(readings))
 	}
 	if memCalls != 2 {
 		t.Errorf("the memory reading ran %d times for %d ticks, want 2 (busy ticks only)", memCalls, len(readings))
@@ -108,6 +109,7 @@ func TestRunPeakLogStopsWithItsContext(t *testing.T) {
 		RunPeakLog(runCtx, make(chan time.Time),
 			func() (uint64, uint64, uint64, uint64) { return 0, 0, 0, 0 },
 			func() MemReading { return MemReading{} },
+			func() (uint64, uint64, uint64) { return 0, 0, 0 },
 			func(string, ...any) {})
 	}()
 	cancelRun()
@@ -115,6 +117,50 @@ func TestRunPeakLogStopsWithItsContext(t *testing.T) {
 	case <-done:
 	case <-bound.Done():
 		t.Fatal("RunPeakLog did not return after its context ended")
+	}
+}
+
+// TestRunPeakLogChildrenLine: a busy tick's children line follows its mem line, reporting peak and sum in MiB truncated under 1 MiB.
+func TestRunPeakLogChildrenLine(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name                 string
+		peakKB, sumKB, calls uint64
+		want                 string
+	}{
+		{"peak and sum in MiB", 1536, 4098, 2, "children: peak 1 MiB, sum of the minute's 2 calls 4 MiB"},
+		{"window under 1 MiB", 1023, 900, 1, "children: peak 0 MiB, sum of the minute's 1 calls 0 MiB"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), peakLogBound)
+			defer cancel()
+			ticks, lines := make(chan time.Time), make(chan string, 3)
+			go RunPeakLog(ctx, ticks,
+				func() (uint64, uint64, uint64, uint64) { return 1, 0, 8, 0 },
+				func() MemReading { return MemReading{} },
+				func() (uint64, uint64, uint64) { return tt.peakKB, tt.sumKB, tt.calls },
+				func(format string, args ...any) { lines <- fmt.Sprintf(format, args...) })
+			select {
+			case ticks <- time.Time{}:
+			case <-ctx.Done():
+				t.Fatal("RunPeakLog did not take the tick within the test's bound")
+			}
+			for i := 0; i < 3; i++ {
+				select {
+				case line := <-lines:
+					if i == 1 && !strings.HasPrefix(line, "mem: ") {
+						t.Errorf("the second line = %q, want the mem line before the children line", line)
+					}
+					if i == 2 && line != tt.want {
+						t.Errorf("the children line = %q, want %q", line, tt.want)
+					}
+				case <-ctx.Done():
+					t.Fatalf("RunPeakLog wrote %d lines, want 3 within the test's bound", i)
+				}
+			}
+		})
 	}
 }
 
