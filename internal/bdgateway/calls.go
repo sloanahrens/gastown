@@ -140,6 +140,8 @@ func podLogDirs(dir string, readDir func(string) ([]os.DirEntry, error)) ([]stri
 }
 
 var stampPrefix = []byte(`{"ts":"`)
+var tsToken = []byte(`"ts"`)   // quoted ts key: JSON matches keys case-insensitively
+var longS = []byte{0xC5, 0xBF} // U+017F: JSON folds the long s to s
 
 // readCallFile parses the entries of one call log file stamped after since, each
 // with its stamp, in file order. A missing file is no entries and no error. A
@@ -163,8 +165,8 @@ func readCallFile(path string, since time.Time) ([]stamped, error) {
 
 	var out []stamped
 	for len(data) > 0 {
-		var line []byte
-		line, data = data, nil
+		line := data
+		data = nil
 		if i := bytes.IndexByte(line, '\n'); i >= 0 {
 			line, data = line[:i], line[i+1:]
 		}
@@ -196,17 +198,28 @@ func readCallFile(path string, since time.Time) ([]stamped, error) {
 }
 
 // leadingStamp returns the raw stamp of a line opening `{"ts":"`, without a
-// decode. ok is false for another shape or an escaped stamp: decode those in full.
-func leadingStamp(line []byte) (raw []byte, ok bool) {
+// decode, when it holds exactly one quoted "ts" key in any ASCII case, no long s
+// and no escape; otherwise it reports false for the full decode, which keeps the last key.
+func leadingStamp(line []byte) ([]byte, bool) {
 	rest, found := bytes.CutPrefix(line, stampPrefix)
-	if !found {
+	if !found || bytes.Contains(line, longS) || bytes.IndexByte(line, '\\') >= 0 {
 		return nil, false
 	}
 	end := bytes.IndexByte(rest, '"')
-	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
+	if end < 0 {
 		return nil, false
 	}
-	return rest[:end], true
+	for n, i := 0, 0; ; {
+		j := bytes.IndexByte(line[i:], '"')
+		if j < 0 || i+j+len(tsToken) > len(line) {
+			return rest[:end], n == 1
+		}
+		i += j
+		if bytes.EqualFold(line[i:i+len(tsToken)], tsToken) {
+			n++
+		}
+		i++
+	}
 }
 
 // callLogFile is the part of *os.File readCallLogTail uses; a test substitutes
@@ -218,10 +231,8 @@ type callLogFile interface {
 }
 
 // readCallLogTail reads at most the last maxCallReadBytes of f, plus the byte
-// before them, into one buffer of the measured size. When the read starts inside
-// a line, the fragment up to its first newline is dropped: a partial line is not
-// an entry. When that byte is a newline, the window opens on a whole line and
-// nothing is dropped. A short read means the log shrank: an error.
+// before them, into one buffer of the measured size; a fragment up to the first
+// newline is dropped, a newline opens on a whole line, and a short read is an error.
 func readCallLogTail(f callLogFile) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil {
