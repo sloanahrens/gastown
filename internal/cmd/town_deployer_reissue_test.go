@@ -24,8 +24,8 @@ func (f *reissueFake) env() reissueEnv {
 	}
 }
 
-// runReissue reissues id over a fake that fails at the fail step.
-func runReissue(t *testing.T, id deployercred.Identity, fail string) (*reissueFake, time.Time, error) {
+// reissueOne reissues id over a fake that fails at the fail step.
+func reissueOne(t *testing.T, id deployercred.Identity, fail string) (*reissueFake, time.Time, error) {
 	t.Helper()
 	f := newReissueFake(t, id, fail)
 	notAfter, err := reissueIdentity(t.Context(), f.env(), id, "stamp")
@@ -47,7 +47,7 @@ func TestTownDeployerReissueIdentities(t *testing.T) {
 	} {
 		t.Run(string(tc.id), func(t *testing.T) {
 			t.Parallel()
-			f, notAfter, err := runReissue(t, tc.id, "")
+			f, notAfter, err := reissueOne(t, tc.id, "")
 			if err != nil {
 				t.Fatalf("reissueIdentity = %v", err)
 			}
@@ -121,7 +121,7 @@ func TestTownDeployerReissueStepFailures(t *testing.T) {
 	} {
 		t.Run(tc.fail, func(t *testing.T) {
 			t.Parallel()
-			f, _, err := runReissue(t, id, tc.fail)
+			f, _, err := reissueOne(t, id, tc.fail)
 			if err == nil || err.Error() != tc.want {
 				t.Errorf("reissueIdentity error = %v, want %q", err, tc.want)
 			}
