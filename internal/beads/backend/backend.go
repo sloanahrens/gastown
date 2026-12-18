@@ -10,6 +10,7 @@ package backend
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -106,9 +107,16 @@ func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 	if err != nil {
 		return beads.Route{}, false, fmt.Errorf("backend: reading the route table: %w", err)
 	}
-	want := resolvePath(beadsDir)
+	want, err := resolvePath(beadsDir)
+	if err != nil {
+		return beads.Route{}, false, err
+	}
 	for _, r := range routes {
-		if resolvePath(filepath.Join(townRoot, r.Path, ".beads")) == want {
+		dir, err := resolvePath(filepath.Join(townRoot, r.Path, ".beads"))
+		if err != nil {
+			return beads.Route{}, false, err
+		}
+		if dir == want {
 			return r, true, nil
 		}
 	}
@@ -117,16 +125,26 @@ func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 
 // resolvePath returns p cleaned, with its symlinks resolved. A path that does
 // not exist yet is resolved through its nearest existing ancestor, and the
-// missing suffix is kept as written.
-func resolvePath(p string) string {
-	if resolved, err := filepath.EvalSymlinks(p); err == nil {
-		return filepath.Clean(resolved)
+// missing suffix is kept as written. Any other resolution error (a symlink
+// loop, a permission refusal, a component that is not a directory) is
+// returned naming p, so it is never read as a path that matches no route.
+func resolvePath(p string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(p)
+	if err == nil {
+		return filepath.Clean(resolved), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", fmt.Errorf("backend: resolving %s: %w", p, err)
 	}
 	dir := filepath.Dir(p)
 	if dir == p {
-		return filepath.Clean(p)
+		return filepath.Clean(p), nil
 	}
-	return filepath.Join(resolvePath(dir), filepath.Base(p))
+	parent, err := resolvePath(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(p)), nil
 }
 
 func openTracker(r beads.Route, cfg Config) (Store, error) {

@@ -1,9 +1,11 @@
 package backend
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -172,6 +174,54 @@ func TestASymlinkToAnUnroutedDirectoryStaysOnDolt(t *testing.T) {
 		t.Errorf("Open: %v", err)
 	} else if _, ok := st.(*beads.Beads); !ok {
 		t.Errorf("opened %T, want *beads.Beads", st)
+	}
+}
+
+// A symlink loop in the town root is an error from Open and no store: the
+// route table cannot be read through it.
+func TestASymlinkLoopInTheTownRootIsAnErrorAndNoStore(t *testing.T) {
+	t.Parallel()
+	loop := filepath.Join(t.TempDir(), "town")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(loop, filepath.Join(loop, "elsewhere/.beads"), good)
+	if !errors.Is(err, syscall.ELOOP) || st != nil {
+		t.Errorf("Open = %v, %v; want a loop error and no store", st, err)
+	}
+}
+
+// A route whose path runs through a symlink loop is a resolution error, not
+// a route that does not match: a directory no other route names is refused
+// rather than answered as Dolt.
+func TestASymlinkLoopInARoutePathIsAnErrorNotNoRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker})
+	if err := os.Symlink(filepath.Join(root, "loopy"), filepath.Join(root, "loopy")); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(root, "elsewhere/.beads")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(root, elsewhere, good)
+	if !errors.Is(err, syscall.ELOOP) || st != nil {
+		t.Errorf("Open = %v, %v; want a loop error and no store", st, err)
+	}
+}
+
+// A beads directory that runs through a regular file is not a missing path:
+// Open returns the error rather than matching it to no route.
+func TestABeadsDirectoryThroughAFileIsAnErrorNotNoRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	file := filepath.Join(root, "afile")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(root, filepath.Join(file, ".beads"), good)
+	if !errors.Is(err, syscall.ENOTDIR) || st != nil {
+		t.Errorf("Open = %v, %v; want a not-a-directory error and no store", st, err)
 	}
 }
 
