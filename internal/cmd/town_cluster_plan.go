@@ -751,7 +751,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)
 	}
 	if unreviewed != "" {
-		return fmt.Errorf("gt town cluster plan: the plan holds %s, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", unreviewed)
+		return planUnreviewedSecretRefusal(unreviewed)
 	}
 	differences, differs, phasePDiffers, err := planStaticDifferences(ctx, d.encode, readKube, planReadTargets(targets, renderNamespace))
 	if err != nil {

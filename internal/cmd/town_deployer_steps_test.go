@@ -196,6 +196,32 @@ func TestTownDeployerStepsCalls(t *testing.T) {
 	})
 }
 
+// TestTownDeployerStepsPlanRefusals: a render error that is a plan's refusal by
+// design answers refused with its sentence through Plan and Handle; any other
+// render error answers failed (gt-s641uc).
+func TestTownDeployerStepsPlanRefusals(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, status, detail string
+		render               error
+	}{
+		{"an image roll", deployerinbox.StatusRefused, planImageRollRefusal().Error(), planImageRollRefusal()},
+		{"an unreviewed Secret", deployerinbox.StatusRefused, "gt town cluster plan: the plan holds Secret gt-sweeps/sweep-runner-token, which deploy/k8s does not review, and Secrets stay operator-created, so no plan.json was written", planUnreviewedSecretRefusal(`Secret gt-sweeps/sweep-runner-token carrying stringData key "token"`)},
+		{"another render error", deployerinbox.StatusFailed, "the plan step failed", errors.New("the render failed")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := &realSteps{state: t.TempDir(), kubeconfigs: stepsKubeconfigs(t), now: stepsNow}
+			s.render = func(context.Context, update.RunFunc, io.Writer, string, planFlags) error { return tc.render }
+			req := deployerinbox.Request{ID: "gt-s641uc", Kind: deployerinbox.KindPlan, Plan: "2026-12-18-refused"}
+			if answer := deployerinbox.Handle(context.Background(), s, req, stepsNow()); answer.Status != tc.status || answer.Detail != tc.detail {
+				t.Errorf("answer = %q %q, want %q %q", answer.Status, answer.Detail, tc.status, tc.detail)
+			}
+		})
+	}
+}
+
 // TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
 // <kind>/<namespace>/<name>, and a key of another shape or with a kind,
 // namespace or name that cannot be one is an error quoting the key with no
