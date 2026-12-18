@@ -10,6 +10,7 @@ package backend
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"strings"
 
@@ -99,19 +100,51 @@ func routeBackend(r beads.Route, found bool) string {
 	return r.BackendName()
 }
 
-// routeFor finds the route whose .beads directory is beadsDir.
+// routeFor finds the route whose .beads directory is beadsDir, comparing both
+// with symlinks resolved as internal/beads does for the tracker check.
 func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 	routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
 	if err != nil {
 		return beads.Route{}, false, fmt.Errorf("backend: reading the route table: %w", err)
 	}
-	want := filepath.Clean(beadsDir)
+	want, err := resolvePath(beadsDir)
+	if err != nil {
+		return beads.Route{}, false, err
+	}
 	for _, r := range routes {
-		if filepath.Clean(filepath.Join(townRoot, r.Path, ".beads")) == want {
+		dir, err := resolvePath(filepath.Join(townRoot, r.Path, ".beads"))
+		if err != nil {
+			return beads.Route{}, false, err
+		}
+		if dir == want {
 			return r, true, nil
 		}
 	}
 	return beads.Route{}, false, nil
+}
+
+// resolvePath returns p cleaned, with its symlinks resolved. A path that does
+// not exist yet is resolved through its nearest existing ancestor, and the
+// missing suffix is kept as written. Any other resolution error (a symlink
+// loop, a permission refusal, a component that is not a directory) is
+// returned naming p, so it is never read as a path that matches no route.
+func resolvePath(p string) (string, error) {
+	cur, missing := filepath.Clean(p), ""
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			return filepath.Join(filepath.Clean(resolved), missing), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("backend: resolving %s: %w", p, err)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Join(cur, missing), nil
+		}
+		missing = filepath.Join(filepath.Base(cur), missing)
+		cur = parent
+	}
 }
 
 func openTracker(r beads.Route, cfg Config) (Store, error) {

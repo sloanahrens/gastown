@@ -1,9 +1,11 @@
 package backend
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -106,6 +108,88 @@ func TestTheBackendSurvivesAWriteOfTheRouteTable(t *testing.T) {
 	routes, err := beads.LoadRoutes(filepath.Join(root, ".beads"))
 	if err != nil || len(routes) != 2 || routes[0].BackendName() != beads.BackendTracker || routes[1].BackendName() != beads.BackendDolt {
 		t.Errorf("routes after an append = %+v, %v; want the backend kept for al- and defaulted for zz-", routes, err)
+	}
+}
+
+// A tracker rig named through a symlinked town root, a symlinked beads
+// directory, or both opens the tracker, as its plain path does.
+func TestARigNamedThroughASymlinkOpensItsTrackerRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	rigBeads := filepath.Join(root, "agentlab/mayor/rig/.beads")
+	if err := os.MkdirAll(rigBeads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	links := t.TempDir()
+	townLink, beadsLink := filepath.Join(links, "town"), filepath.Join(links, "rig-beads")
+	if err := os.Symlink(root, townLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(rigBeads, beadsLink); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ townRoot, beadsDir string }{
+		"a plain path":                              {root, rigBeads},
+		"a symlinked town root":                     {townLink, rigBeads},
+		"a symlinked beads directory":               {root, beadsLink},
+		"a symlinked town root and beads directory": {townLink, beadsLink},
+	} {
+		if st, err := Open(c.townRoot, c.beadsDir, good); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if _, ok := st.(*trackerclient.Client); !ok {
+			t.Errorf("%s: opened %T, want *trackerclient.Client", name, st)
+		}
+	}
+}
+
+// A route whose beads directory does not exist yet still matches through a
+// symlinked town root: the missing suffix is compared as written.
+func TestARigWhoseBeadsDirectoryIsNotYetCreatedMatchesThroughASymlinkedTown(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "nw-", Path: "newrig/mayor/rig", Backend: beads.BackendTracker})
+	townLink := filepath.Join(t.TempDir(), "town")
+	if err := os.Symlink(root, townLink); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := Open(townLink, filepath.Join(root, "newrig/mayor/rig/.beads"), good); err != nil {
+		t.Errorf("Open: %v", err)
+	} else if _, ok := st.(*trackerclient.Client); !ok {
+		t.Errorf("opened %T, want *trackerclient.Client", st)
+	}
+}
+
+// A symlink loop in a route path is a resolution error, not a route that does
+// not match: a directory no other route names is refused rather than answered
+// as Dolt. The error names the route's .beads path.
+func TestASymlinkLoopInARoutePathIsAnErrorNotNoRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker})
+	if err := os.Symlink(filepath.Join(root, "loopy"), filepath.Join(root, "loopy")); err != nil {
+		t.Fatal(err)
+	}
+	elsewhere := filepath.Join(root, "elsewhere/.beads")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(root, elsewhere, good)
+	routeDir := filepath.Join(root, "loopy/mayor/rig/.beads")
+	if err == nil || st != nil || !strings.Contains(err.Error(), routeDir) {
+		t.Errorf("Open = %v, %v; want an error naming %s and no store", st, err, routeDir)
+	}
+}
+
+// A beads directory that runs through a regular file is not a missing path:
+// Open returns the error rather than matching it to no route.
+func TestABeadsDirectoryThroughAFileIsAnErrorNotNoRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	file := filepath.Join(root, "afile")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(root, filepath.Join(file, ".beads"), good)
+	if !errors.Is(err, syscall.ENOTDIR) || st != nil {
+		t.Errorf("Open = %v, %v; want a not-a-directory error and no store", st, err)
 	}
 }
 
