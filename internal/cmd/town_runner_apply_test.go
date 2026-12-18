@@ -2,16 +2,22 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
+	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/steveyegge/gastown/internal/deployerinbox"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/runnerroll"
 )
@@ -179,5 +185,99 @@ func TestTownRunnerApplyRequestEnvUsesItsClockAndRandom(t *testing.T) {
 	}
 	if !bytes.Equal(buf, known[:4]) {
 		t.Errorf("env.random read %x, want the reader's first 4 bytes %x", buf, known[:4])
+	}
+}
+
+// idleRunLister lists no runs, so the runs read finds nothing in flight.
+type idleRunLister struct{}
+
+func (idleRunLister) ListRuns(context.Context, string, string, forgejo.RunFilter) (*forgejo.RunList, error) {
+	return &forgejo.RunList{}, nil
+}
+
+// newRunnerApplyFixture runs the apply for one plan, with the deployer's answer set to answer. The pod is a fake
+// that keeps the hold in memory and records its Create and Remove in order; its landing and runs reads report nothing
+// in flight. It returns the events, the names of the request files in the inbox, and the apply's error.
+func newRunnerApplyFixture(t *testing.T, answer string) ([]string, []string, error) {
+	t.Helper()
+	town, inbox, answers := t.TempDir(), t.TempDir(), t.TempDir()
+	now := time.Date(2026, 12, 18, 10, 5, 0, 0, time.UTC)
+	random := []byte{0x0a, 0x0b, 0x0c, 0x0d}
+	id, err := newRequestID(now, bytes.NewReader(random))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(answers, id+".json"), []byte(fmt.Sprintf(`{"id":%q,"status":%q}`, id, answer)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var events []string
+	var content string // the hold file's text; "" while the hold is absent
+	// run is called on the test goroutine, so t.Fatalf stops this test.
+	run := func(cmd *exec.Cmd) error {
+		argv := cmd.Args[slices.Index(cmd.Args, "--")+1:]
+		script := strings.Join(argv, " ")
+		var out string
+		switch {
+		case argv[0] == "rm":
+			events, content = append(events, "Remove"), ""
+		case argv[0] == "cat":
+			paused := ""
+			if content != "" {
+				paused = runnerroll.RollPause
+			}
+			out = fmt.Sprintf(`{"at":%q,"landing_paused":%q,"landing_passes":0}`, now.Format(time.RFC3339), paused)
+		case strings.Contains(script, "mktemp") && content == "":
+			b, err := io.ReadAll(cmd.Stdin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			events, content, out = append(events, "Create"), string(b), "created\n"
+		case strings.Contains(script, "mktemp"):
+			out = "exists\n"
+		case strings.Contains(script, "echo absent") && content != "":
+			out = "present\n" + content
+		case strings.Contains(script, "echo absent"):
+			out = "absent\n"
+		default:
+			t.Fatalf("the fake pod does not answer %q", argv)
+		}
+		_, err := io.WriteString(cmd.Stdout, out)
+		return err
+	}
+
+	cmd := newTownRunnerApplyTestCmd(t, "/home/ops/.kube/deployer")
+	for name, v := range map[string]string{"plan": "2026-12-18-runner", "inbox": inbox, "answers": answers} {
+		if err := cmd.Flags().Set(name, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runs := runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return idleRunLister{}, nil },
+		repos:  func(string) ([]string, error) { return []string{"gastown/gastown"}, nil },
+	}
+	err = runTownRunnerApplyWith(cmd, nil, func() (string, error) { return town, nil },
+		func(string) string { return "" }, run, runs, bytes.NewReader(random), &rollClock{now: now})
+	entries, readErr := os.ReadDir(inbox)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	requests := make([]string, 0, len(entries))
+	for _, e := range entries {
+		requests = append(requests, e.Name())
+	}
+	return events, requests, err
+}
+
+// TestTownRunnerApplyFixtureRecordsTheHold: an applied run takes the hold and releases it, so the fake pod records
+// Create then Remove. A run that records nothing leaves the events empty, and this row fails.
+func TestTownRunnerApplyFixtureRecordsTheHold(t *testing.T) {
+	t.Parallel()
+	events, _, err := newRunnerApplyFixture(t, deployerinbox.StatusApplied)
+	if err != nil {
+		t.Fatalf("the applied run returned %v", err)
+	}
+	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
+		t.Errorf("the hold events = %q, want %q", events, want)
 	}
 }
