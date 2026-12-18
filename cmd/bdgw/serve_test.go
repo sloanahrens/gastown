@@ -1567,3 +1567,132 @@ func TestReadMemStats(t *testing.T) {
 		t.Errorf("readMemStats() = %+v, want a live runtime reading", got)
 	}
 }
+
+// fakeHeapWatch stands in for bdgateway.RunHeapWatch: it counts the starts and
+// returns serve makes, records the threshold it was given, and blocks until its
+// context ends, so no real heap or log directory is read or written.
+type fakeHeapWatch struct {
+	starts, returns atomic.Int32
+	threshold       atomic.Uint64
+}
+
+func (f *fakeHeapWatch) run(ctx context.Context, ticks <-chan time.Time, heapInUse func() uint64, threshold uint64, writeProfile func() error, logf func(format string, args ...any)) {
+	f.starts.Add(1)
+	f.threshold.Store(threshold)
+	for {
+		select {
+		case <-ctx.Done():
+			f.returns.Add(1)
+			return
+		case <-ticks:
+		}
+	}
+}
+
+// heapWatchServeConfig is a serve config whose heap watch is f and whose
+// listeners are in memory, so serve runs with no socket.
+func heapWatchServeConfig(t *testing.T, f *fakeHeapWatch) *serveConfig {
+	t.Helper()
+	sc := newServeTestConfig(t)
+	sc.home = t.TempDir()
+	sc.heapWatch = f.run
+	sc.listen = listenByAddr(sc.addr, newPipeListener(), sc.pushAddr, newPipeListener())
+	return sc
+}
+
+// TestHeapProfileBytes: a negative or non-numeric --heap-profile-bytes is a usage
+// error at start and starts no heap watch; zero starts none either.
+func TestHeapProfileBytes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, arg string }{
+		{"negative", "--heap-profile-bytes=-1"},
+		{"not a number", "--heap-profile-bytes=lots"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var f fakeHeapWatch
+			var stderr bytes.Buffer
+			// The listener refuses, so a regression that accepts the flag ends serve
+			// at once rather than serving until the signal context ends.
+			newConfig := func() *serveConfig {
+				sc := heapWatchServeConfig(t, &f)
+				sc.listen = func(string) (net.Listener, error) { return nil, errors.New("listen refused") }
+				return sc
+			}
+			if got := runServeWith([]string{tc.arg}, &stderr, newConfig); got != exitUsage {
+				t.Errorf("%s = %d, want exitUsage; stderr %q", tc.arg, got, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), "heap-profile-bytes") {
+				t.Errorf("stderr %q does not name --heap-profile-bytes", stderr.String())
+			}
+			if got := f.starts.Load(); got != 0 {
+				t.Errorf("heap watch starts = %d, want 0 for a refused flag", got)
+			}
+		})
+	}
+	t.Run("zero", func(t *testing.T) {
+		t.Parallel()
+		var f fakeHeapWatch
+		sc := heapWatchServeConfig(t, &f)
+		parseServeFlags(t, sc, "--heap-profile-bytes=0")
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if err := serve(ctx, sc); err != nil {
+			t.Fatalf("serve with --heap-profile-bytes=0 = %v, want nil", err)
+		}
+		if got := f.starts.Load(); got != 0 {
+			t.Errorf("heap watch starts = %d, want 0 for a zero flag", got)
+		}
+	})
+}
+
+// TestHeapInUse: with a block of size bytes held live, the reading is at least
+// that size, so it reads the heap's bytes rather than a constant or another metric.
+func TestHeapInUse(t *testing.T) {
+	t.Parallel()
+	const size = 32 << 20
+	block := make([]byte, size)
+	block[0] = 1
+	got := heapInUse()
+	runtime.KeepAlive(block)
+	if got < size {
+		t.Errorf("heapInUse() = %d with a %d-byte block held live, want at least the block", got, size)
+	}
+}
+
+// TestServeHeapWatch: a positive --heap-profile-bytes starts the heap watch once
+// with that threshold, and serve stops it and waits for it when serve returns.
+func TestServeHeapWatch(t *testing.T) {
+	t.Parallel()
+	bound, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	t.Cleanup(cancel)
+	var f fakeHeapWatch
+	sc := heapWatchServeConfig(t, &f)
+	parseServeFlags(t, sc, "--heap-profile-bytes=1048576")
+
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	served := make(chan error, 1)
+	go func() { served <- serve(ctx, sc) }()
+	waitFor(t, bound, "the heap watch starts", func() bool {
+		return f.starts.Load() >= 1
+	})
+	stop()
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Errorf("serve after the drain = %v, want nil", err)
+		}
+	case <-bound.Done():
+		t.Fatal("serve did not return after the drain")
+	}
+	if got := f.starts.Load(); got != 1 {
+		t.Errorf("heap watch starts = %d, want 1", got)
+	}
+	if got := f.returns.Load(); got != 1 {
+		t.Errorf("heap watch returns when serve returned = %d, want 1", got)
+	}
+	if got := f.threshold.Load(); got != 1<<20 {
+		t.Errorf("heap watch threshold = %d, want %d", got, 1<<20)
+	}
+}
