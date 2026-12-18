@@ -980,6 +980,10 @@ type Values struct {
 	// BdGatewayGoMemLimit is the gateway container's GOMEMLIMIT, a Go runtime soft heap limit
 	// such as 7GiB, empty by default; it reaches the cluster only through the deployer's plan and apply.
 	BdGatewayGoMemLimit string
+	// BdGatewayChildMemoryLimit is the memory limit each bd child gets as GOMEMLIMIT.
+	// A later bead renders it as `--child-memory-limit` on the serve command. Empty means
+	// none; it reaches the cluster only through the deployer's plan and apply.
+	BdGatewayChildMemoryLimit string
 	// DashboardCPURequest is the dashboard container's CPU request, whole cores or
 	// millicores as cpuRE reads them, such as 2 or 100m. It sets requests.cpu only:
 	// the dashboard carries no CPU limit, so it is Burstable and is not throttled
