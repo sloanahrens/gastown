@@ -971,6 +971,9 @@ type Values struct {
 	// request is, and never below it. Empty renders none. This change reaches the cluster
 	// only through the deployer's plan and apply; no apply happens in this bead.
 	BdGatewayMemoryLimit string
+	// BdGatewayGoMemLimit is the gateway container's GOMEMLIMIT, a Go runtime soft heap limit
+	// such as 7GiB, empty by default; it reaches the cluster only through the deployer's plan and apply.
+	BdGatewayGoMemLimit string
 	// DashboardCPURequest is the dashboard container's CPU request, whole cores or
 	// millicores as cpuRE reads them, such as 2 or 100m. It sets requests.cpu only:
 	// the dashboard carries no CPU limit, so it is Burstable and is not throttled
@@ -2659,6 +2662,9 @@ func (v Values) validate() error {
 		return err
 	}
 	if err := v.validateBdGatewayCPURequest(); err != nil {
+		return err
+	}
+	if err := v.validateBdGatewayGoMemLimit(); err != nil {
 		return err
 	}
 	if err := v.validateBdGatewayMemory(); err != nil {

@@ -340,3 +340,30 @@ func (v Values) validateBdGatewayMemory() error {
 	}
 	return nil
 }
+
+// bdGatewayGoMemLimitSuffixes are the suffixes GOMEMLIMIT admits; the helper reads each binary unit without the trailing B.
+var bdGatewayGoMemLimitSuffixes = []string{"", "B", "KiB", "MiB", "GiB", "TiB"}
+
+// validateBdGatewayGoMemLimit refuses a malformed GOMEMLIMIT or one at or above a set memory limit.
+func (v Values) validateBdGatewayGoMemLimit() error {
+	if v.BdGatewayGoMemLimit == "" {
+		return nil
+	}
+	suffix := strings.TrimLeft(v.BdGatewayGoMemLimit, "0123456789")
+	digits := strings.TrimSuffix(v.BdGatewayGoMemLimit, suffix)
+	if digits == "" || !slices.Contains(bdGatewayGoMemLimitSuffixes, suffix) {
+		return fmt.Errorf("Values.BdGatewayGoMemLimit %q: want a positive whole number with an optional B, KiB, MiB, GiB or TiB suffix, such as 7GiB", v.BdGatewayGoMemLimit)
+	}
+	golim, err := bdGatewayMemoryBytes("Values.BdGatewayGoMemLimit", digits+strings.TrimSuffix(suffix, "B"))
+	if err != nil {
+		return err
+	}
+	lim, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryLimit", v.BdGatewayMemoryLimit)
+	if err != nil {
+		return err
+	}
+	if lim > 0 && golim >= lim {
+		return fmt.Errorf("Values.BdGatewayGoMemLimit %q is at or above Values.BdGatewayMemoryLimit %q: the collector would never act before the kill", v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit)
+	}
+	return nil
+}
