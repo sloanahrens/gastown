@@ -7,14 +7,18 @@ import (
 )
 
 // liveGatewayFlags is the bd gateway Deployment's recorded flags: its replica
-// count, its CPU request (empty when it has none), its max-concurrent total (0
-// when the flag is absent), its token Secret (empty for the default), its Dolt
-// credential Secret (empty when it mounts none), its tracker token Secret (empty
-// when it mounts none), and the daemon's gateway URL, which the daemon half of
+// count, its CPU request, memory request, memory limit and GOMEMLIMIT (each
+// empty when the container sets none), its max-concurrent total (0 when the flag
+// is absent), its token Secret (empty for the default), its Dolt credential
+// Secret (empty when it mounts none), its tracker token Secret (empty when it
+// mounts none), and the daemon's gateway URL, which the daemon half of
 // liveGateway fills.
 type liveGatewayFlags struct {
 	bdGatewayReplicas             int
 	bdGatewayCPURequest           string
+	bdGatewayMemoryRequest        string
+	bdGatewayMemoryLimit          string
+	bdGatewayGoMemLimit           string
 	bdGatewayMaxConcurrent        int
 	bdGatewayTokenSecret          string
 	bdGatewayDoltCredentialSecret string
@@ -55,8 +59,11 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
-	// An absent request reads as "", so the presence flag is not needed.
+	// An absent request or limit reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
+	memoryRequest, _ := liveResource(container, "requests", "memory")
+	memoryLimit, _ := liveResource(container, "limits", "memory")
+	goMemLimit := liveGatewayGoMemLimit(container)
 	daemonURL, err := liveDaemonGatewayURL(daemonObj, namespace)
 	if err != nil {
 		return liveGatewayFlags{}, err
@@ -64,12 +71,29 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	return liveGatewayFlags{
 		bdGatewayReplicas:             replicas,
 		bdGatewayCPURequest:           cpu,
+		bdGatewayMemoryRequest:        memoryRequest,
+		bdGatewayMemoryLimit:          memoryLimit,
+		bdGatewayGoMemLimit:           goMemLimit,
 		bdGatewayMaxConcurrent:        maxConcurrent,
 		bdGatewayTokenSecret:          tokenSecret,
 		bdGatewayDoltCredentialSecret: doltCredentialSecret,
 		bdGatewayTrackerTokenSecret:   trackerTokenSecret,
 		daemonBdGatewayURL:            daemonURL,
 	}, nil
+}
+
+// liveGatewayGoMemLimit is the gateway container's GOMEMLIMIT env value, empty
+// when no entry has a string value. It refuses nothing: the render's validation
+// decides whether the value is a valid record.
+func liveGatewayGoMemLimit(container map[string]any) string {
+	env, _ := container["env"].([]any)
+	for _, item := range env {
+		if entry, ok := item.(map[string]any); ok && entry["name"] == "GOMEMLIMIT" {
+			value, _ := entry["value"].(string)
+			return value
+		}
+	}
+	return ""
 }
 
 // liveGatewayDoltCredentialSecret is the Dolt credential Secret the live gateway
