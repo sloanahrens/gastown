@@ -90,7 +90,7 @@ func readCalls(dir string, since time.Time, limit int, readDir func(string) ([]o
 	if limit <= 0 {
 		return nil, errors.New("bdgateway: read calls needs a positive limit")
 	}
-	kept, err := readCallFile(filepath.Join(dir, DefaultCallLogName))
+	kept, err := readCallFile(filepath.Join(dir, DefaultCallLogName), since)
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +99,12 @@ func readCalls(dir string, since time.Time, limit int, readDir func(string) ([]o
 		return nil, err
 	}
 	for _, pod := range pods {
-		entries, err := readCallFile(filepath.Join(pod, DefaultCallLogName))
+		entries, err := readCallFile(filepath.Join(pod, DefaultCallLogName), since)
 		if err != nil {
 			return nil, fmt.Errorf("bdgateway: read pod call log in %s: %w", pod, err)
 		}
 		kept = append(kept, entries...)
 	}
-	kept = slices.DeleteFunc(kept, func(s stamped) bool { return !s.ts.After(since) })
 	// Log stamps a call before it queues the line, and each pod writes its own
 	// file, so the merged list can be out of stamp order. The stable sort keeps
 	// the root log's lines ahead of a pod's on a tie, and the pods in name order.
@@ -140,10 +139,13 @@ func podLogDirs(dir string, readDir func(string) ([]os.DirEntry, error)) ([]stri
 	return pods, nil
 }
 
-// readCallFile parses the entries of one call log file, each with its stamp, in
-// file order. A missing file is no entries and no error. A torn line, or one
-// whose stamp does not parse, is skipped: it cannot be placed in the merge.
-func readCallFile(path string) ([]stamped, error) {
+var stampPrefix = []byte(`{"ts":"`)
+
+// readCallFile parses the entries of one call log file stamped after since, each
+// with its stamp, in file order. A missing file is no entries and no error. A
+// torn line, or one whose stamp does not parse, is skipped: it cannot be placed
+// in the merge.
+func readCallFile(path string, since time.Time) ([]stamped, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -160,9 +162,19 @@ func readCallFile(path string) ([]stamped, error) {
 	}
 
 	var out []stamped
-	for _, line := range bytes.Split(data, []byte{'\n'}) {
+	for len(data) > 0 {
+		var line []byte
+		line, data = data, nil
+		if i := bytes.IndexByte(line, '\n'); i >= 0 {
+			line, data = line[:i], line[i+1:]
+		}
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
+		}
+		if raw, ok := leadingStamp(line); ok {
+			if ts, err := time.Parse(time.RFC3339Nano, string(raw)); err != nil || !ts.After(since) {
+				continue
+			}
 		}
 		var e CallEntry
 		if err := json.Unmarshal(line, &e); err != nil {
@@ -175,9 +187,26 @@ func readCallFile(path string) ([]stamped, error) {
 			// Without a stamp the entry cannot be placed in the merge.
 			continue
 		}
+		if !ts.After(since) {
+			continue
+		}
 		out = append(out, stamped{entry: e, ts: ts})
 	}
 	return out, nil
+}
+
+// leadingStamp returns the raw stamp of a line opening `{"ts":"`, without a
+// decode. ok is false for another shape or an escaped stamp: decode those in full.
+func leadingStamp(line []byte) (raw []byte, ok bool) {
+	rest, found := bytes.CutPrefix(line, stampPrefix)
+	if !found {
+		return nil, false
+	}
+	end := bytes.IndexByte(rest, '"')
+	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
+		return nil, false
+	}
+	return rest[:end], true
 }
 
 // callLogFile is the part of *os.File readCallLogTail uses; a test substitutes
@@ -189,9 +218,10 @@ type callLogFile interface {
 }
 
 // readCallLogTail reads at most the last maxCallReadBytes of f, plus the byte
-// before them. When the read starts inside a line, the fragment up to its first
-// newline is dropped: a partial line is not an entry. When that byte is a
-// newline, the window opens on a whole line and nothing is dropped.
+// before them, into one buffer of the measured size. When the read starts inside
+// a line, the fragment up to its first newline is dropped: a partial line is not
+// an entry. When that byte is a newline, the window opens on a whole line and
+// nothing is dropped. A short read means the log shrank: an error.
 func readCallLogTail(f callLogFile) ([]byte, error) {
 	info, err := f.Stat()
 	if err != nil {
@@ -202,16 +232,12 @@ func readCallLogTail(f callLogFile) ([]byte, error) {
 	if _, err := f.Seek(offset-lead, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("bdgateway: seek call log: %w", err)
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxCallReadBytes+lead))
-	if err != nil {
+	data := make([]byte, info.Size()-offset+lead)
+	if _, err := io.ReadFull(f, data); err != nil {
 		return nil, fmt.Errorf("bdgateway: read call log: %w", err)
 	}
 	if lead == 0 {
 		return data, nil
-	}
-	if len(data) == 0 {
-		// The log shrank after it was measured; there is no tail left to read.
-		return nil, nil
 	}
 	if data[0] == '\n' {
 		return data[1:], nil

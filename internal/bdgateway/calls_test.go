@@ -255,9 +255,9 @@ func (f *failingCallFile) Read([]byte) (int, error) {
 	return 0, io.EOF
 }
 
-// TestReadCallsTailErrors drives each failure of the bounded tail read: a file
+// TestReadCallLogTailErrors drives each failure of the bounded tail read: a file
 // that cannot be measured, seeked or read is an error, never a short list.
-func TestReadCallsTailErrors(t *testing.T) {
+func TestReadCallLogTailErrors(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("log volume gone")
 	cases := []struct {
@@ -323,14 +323,10 @@ func TestReadCallsWindow(t *testing.T) {
 		})
 	}
 
-	t.Run("a log that shrank after it was measured reads as empty", func(t *testing.T) {
-		// The file measures past the window but reads back no bytes.
-		got, err := readCallLogTail(&failingCallFile{})
-		if err != nil {
-			t.Fatalf("readCallLogTail: %v", err)
-		}
-		if len(got) != 0 {
-			t.Errorf("readCallLogTail = %q, want no bytes", got)
+	t.Run("a log that shrank after it was measured is a read failure", func(t *testing.T) {
+		// The file measures past the window but reads back no bytes: a short read.
+		if _, err := readCallLogTail(&failingCallFile{}); !errors.Is(err, io.EOF) {
+			t.Errorf("readCallLogTail = %v, want io.EOF from the short read", err)
 		}
 	})
 }
@@ -424,6 +420,67 @@ func TestReadCallsFile(t *testing.T) {
 			t.Errorf("ReadCalls with no directory = %v, want a refusal", callers(got))
 		}
 	})
+}
+
+// TestReadCallsTable is acceptance box 1: over each kind of line, ReadCalls
+// returns the entries the decode-every-line read returned, in the same order.
+func TestReadCallsTable(t *testing.T) {
+	t.Parallel()
+	at := func(s int) time.Time { return callLogBase.Add(time.Duration(s) * time.Second) }
+	dir := t.TempDir()
+	writeCallLog(t, dir,
+		`{"ts":"`+at(5).Format(time.RFC3339Nano)+`","class":"read","caller":"torn","verb":"sh`,
+		`ss":"read","caller":"cut"}`,
+		callLine(t, at(4), "new-late"),
+		callLine(t, at(0), "old"),
+		callLine(t, at(1), "boundary"),
+		callLine(t, at(2), "new-early"),
+		`{"caller":"unshaped","ts":"`+at(3).Format(time.RFC3339Nano)+`"}`,
+		`{"ts":"2026-11-18T10:00:06\u005a","caller":"escaped"}`,
+		`{"ts":"not-a-time","caller":"bad-shaped"}`,
+		`{"caller":"bad-unshaped","ts":"nope"}`,
+	)
+	for _, tc := range []struct {
+		since time.Time
+		want  []string
+	}{
+		{at(0), []string{"boundary", "new-early", "unshaped", "new-late", "escaped"}},
+		{at(1), []string{"new-early", "unshaped", "new-late", "escaped"}},
+		{at(3), []string{"new-late", "escaped"}},
+	} {
+		got, err := ReadCalls(dir, tc.since, 10)
+		if err != nil {
+			t.Fatalf("ReadCalls since %s: %v", tc.since, err)
+		}
+		if !slices.Equal(callers(got), tc.want) {
+			t.Errorf("since %s: callers = %v, want %v", tc.since, callers(got), tc.want)
+		}
+	}
+}
+
+// TestReadCallsAllocs is acceptance box 2. It is not parallel: AllocsPerRun
+// counts every allocation in the process, so a parallel test would skew it.
+func TestReadCallsAllocs(t *testing.T) {
+	since := callLogBase
+	lines := make([]string, 0, 2003)
+	for range 2000 {
+		lines = append(lines, callLine(t, since, "old"))
+	}
+	for s := 1; s <= 3; s++ {
+		lines = append(lines, callLine(t, since.Add(time.Duration(s)*time.Second), "new"))
+	}
+	dir := t.TempDir()
+	writeCallLog(t, dir, lines...)
+
+	allocs := testing.AllocsPerRun(10, func() {
+		got, err := ReadCalls(dir, since, 10)
+		if err != nil || len(got) != 3 {
+			t.Fatalf("ReadCalls = %d entries, %v; want 3", len(got), err)
+		}
+	})
+	if allocs >= 200 {
+		t.Errorf("ReadCalls allocated %v times, want fewer than 200", allocs)
+	}
 }
 
 // getCalls drives GET /v1/calls with a token, if any, and the query string.
