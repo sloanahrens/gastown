@@ -42,7 +42,6 @@ type planRecord struct {
 	Files           []planRecordFile     `json:"files"`
 }
 
-// planDeferredSecret is a mounted Secret whose read phase P grants (gt-gcr0j8).
 type planDeferredSecret struct {
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
@@ -674,10 +673,10 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // kubeconfig: a missing one refuses the plan by name, a read it could not judge
 // is an error, never a missing Secret (gt-ettl5f), unless only the plan's own
 // deployer-secret-names Role grants it, which defers it (gt-gcr0j8). A plan whose
-// only differences are container images and the polecat-image annotation is refused, naming the
-// update Job that rolls an image, since an apply the plan drives would be a roll
-// with no wait and no record (gt-s3vqzy), unless the dry run reports a listed file
-// that is not a Deployment created. Each planned Deployment the cluster
+// only differences are container images and the polecat-image annotation is refused,
+// naming the update Job that rolls an image, since an apply the plan drives would be
+// a roll with no wait and no record (gt-s3vqzy), unless the dry run reports a listed
+// file that is not a Deployment created. Each planned Deployment the cluster
 // holds is kept on the live images it runs: the kept bytes are what it lists,
 // hashes and dry-runs, and they overwrite its file once the plan is not a roll;
 // a failed write refuses, and the kept lines print before the differences

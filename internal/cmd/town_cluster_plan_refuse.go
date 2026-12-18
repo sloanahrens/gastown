@@ -288,11 +288,11 @@ func planSecretPreflight(ctx context.Context, kube update.RunFunc, kubeconfig st
 		}
 		var refused []string
 		for _, name := range forbidden {
-			if slices.Contains(granted, name) {
-				deferred = append(deferred, planDeferredSecret{Namespace: namespace, Name: name})
-			} else {
+			if !slices.Contains(granted, name) {
 				refused = append(refused, name)
+				continue
 			}
+			deferred = append(deferred, planDeferredSecret{Namespace: namespace, Name: name})
 		}
 		if len(refused) > 0 {
 			return nil, fmt.Errorf("checking the Secrets the Deployments mount in namespace %s (%s): the apply identity may not read %s, and the plan's %s Role does not name %s, so no plan.json was written", namespace, strings.Join(names[namespace], ", "), strings.Join(refused, ", "), k8sdaemon.SecretNamesRole, strings.Join(refused, ", "))
