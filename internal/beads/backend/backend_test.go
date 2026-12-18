@@ -109,6 +109,72 @@ func TestTheBackendSurvivesAWriteOfTheRouteTable(t *testing.T) {
 	}
 }
 
+// A tracker rig named through a symlinked town root, a symlinked beads
+// directory, or both opens the tracker, as its plain path does.
+func TestARigNamedThroughASymlinkOpensItsTrackerRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	rigBeads := filepath.Join(root, "agentlab/mayor/rig/.beads")
+	if err := os.MkdirAll(rigBeads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	links := t.TempDir()
+	townLink, beadsLink := filepath.Join(links, "town"), filepath.Join(links, "rig-beads")
+	if err := os.Symlink(root, townLink); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(rigBeads, beadsLink); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ townRoot, beadsDir string }{
+		"a plain path":                              {root, rigBeads},
+		"a symlinked town root":                     {townLink, rigBeads},
+		"a symlinked beads directory":               {root, beadsLink},
+		"a symlinked town root and beads directory": {townLink, beadsLink},
+	} {
+		if st, err := Open(c.townRoot, c.beadsDir, good); err != nil {
+			t.Errorf("%s: %v", name, err)
+		} else if _, ok := st.(*trackerclient.Client); !ok {
+			t.Errorf("%s: opened %T, want *trackerclient.Client", name, st)
+		}
+	}
+}
+
+// A route whose beads directory does not exist yet still matches through a
+// symlinked town root: the missing suffix is compared as written.
+func TestARigWhoseBeadsDirectoryIsNotYetCreatedMatchesThroughASymlinkedTown(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "nw-", Path: "newrig/mayor/rig", Backend: beads.BackendTracker})
+	townLink := filepath.Join(t.TempDir(), "town")
+	if err := os.Symlink(root, townLink); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := Open(townLink, filepath.Join(root, "newrig/mayor/rig/.beads"), good); err != nil {
+		t.Errorf("Open: %v", err)
+	} else if _, ok := st.(*trackerclient.Client); !ok {
+		t.Errorf("opened %T, want *trackerclient.Client", st)
+	}
+}
+
+// A symlink to a beads directory that no route names stays on Dolt.
+func TestASymlinkToAnUnroutedDirectoryStaysOnDolt(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	elsewhere := filepath.Join(root, "elsewhere/.beads")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "elsewhere-beads")
+	if err := os.Symlink(elsewhere, link); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := Open(root, link, good); err != nil {
+		t.Errorf("Open: %v", err)
+	} else if _, ok := st.(*beads.Beads); !ok {
+		t.Errorf("opened %T, want *beads.Beads", st)
+	}
+}
+
 func TestFromEnvReadsTheTrackerSettings(t *testing.T) {
 	t.Parallel()
 	cfg := FromEnv(func(k string) string {

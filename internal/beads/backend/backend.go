@@ -99,19 +99,34 @@ func routeBackend(r beads.Route, found bool) string {
 	return r.BackendName()
 }
 
-// routeFor finds the route whose .beads directory is beadsDir.
+// routeFor finds the route whose .beads directory is beadsDir, comparing both
+// with symlinks resolved as internal/beads does for the tracker check.
 func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 	routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
 	if err != nil {
 		return beads.Route{}, false, fmt.Errorf("backend: reading the route table: %w", err)
 	}
-	want := filepath.Clean(beadsDir)
+	want := resolvePath(beadsDir)
 	for _, r := range routes {
-		if filepath.Clean(filepath.Join(townRoot, r.Path, ".beads")) == want {
+		if resolvePath(filepath.Join(townRoot, r.Path, ".beads")) == want {
 			return r, true, nil
 		}
 	}
 	return beads.Route{}, false, nil
+}
+
+// resolvePath returns p cleaned, with its symlinks resolved. A path that does
+// not exist yet is resolved through its nearest existing ancestor, and the
+// missing suffix is kept as written.
+func resolvePath(p string) string {
+	if resolved, err := filepath.EvalSymlinks(p); err == nil {
+		return filepath.Clean(resolved)
+	}
+	dir := filepath.Dir(p)
+	if dir == p {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(resolvePath(dir), filepath.Base(p))
 }
 
 func openTracker(r beads.Route, cfg Config) (Store, error) {
