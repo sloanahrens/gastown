@@ -1,0 +1,144 @@
+package cmd
+
+import (
+	"context"
+	"errors"
+	"io"
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// TestTownDeployerReissueKubeRunsClientThroughKubeconfigFirst: --kubeconfig comes first; args, stdin and stdout pass through.
+func TestTownDeployerReissueKubeRunsClientThroughKubeconfigFirst(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	var stdin []byte
+	out, err := breakGlassKube("/home/ops/.kube/break-glass", func(cmd *exec.Cmd) error {
+		argv = cmd.Args
+		stdin, _ = io.ReadAll(cmd.Stdin)             // a bytes.Reader cannot fail
+		_, _ = io.WriteString(cmd.Stdout, "created") // nor a bytes.Buffer
+		return nil
+	})(t.Context(), []byte("manifest"), "create", "-f", "-")
+	want := []string{runnerKubeClient, "--kubeconfig", "/home/ops/.kube/break-glass", "create", "-f", "-"}
+	if err != nil || !slices.Equal(argv, want) || string(stdin) != "manifest" || string(out) != "created" {
+		t.Errorf("err %v, argv %q, stdin %q, stdout %q; want nil, %q, manifest, created", err, argv, stdin, out, want)
+	}
+}
+
+// TestTownDeployerReissueKubeRefusesPinnedFlags: each pinned flag, as --flag value, --flag=value or -s<value>, is refused with no run.
+func TestTownDeployerReissueKubeRefusesPinnedFlags(t *testing.T) {
+	t.Parallel()
+	argvs := [][]string{{"-shttps://s3cret:6443"}}
+	for _, flag := range []string{"--kubeconfig", "--context", "--server", "-s", "--user", "--cluster", "--token", "--as", "--as-group"} {
+		argvs = append(argvs, []string{flag, "s3cret"}, []string{flag + "=s3cret"})
+	}
+	for _, argv := range argvs {
+		t.Run(strings.Join(argv, " "), func(t *testing.T) {
+			t.Parallel()
+			ran := false
+			run := func(*exec.Cmd) error { ran = true; return nil }
+			_, kerr := breakGlassKube("/home/ops/.kube/break-glass", run)(t.Context(), nil, argv...)
+			_, perr := newKubeconfigProbe(run)(t.Context(), "/home/ops/.kube/new", argv...)
+			if kerr == nil || perr == nil || ran {
+				t.Errorf("kube error %v, probe error %v, run %v; want both refused with no run", kerr, perr, ran)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueKubeProbeAnswers: the probe starts with the new path; exit 1 with stdout no is the answer, any other outcome is an error with no stdout.
+func TestTownDeployerReissueKubeProbeAnswers(t *testing.T) {
+	t.Parallel()
+	// exit -1 is a child that cannot start; an empty want is an error row.
+	for _, tc := range []struct {
+		name, stdout string
+		exit         int
+		want         string
+	}{
+		{"exit 1 with no", "no", 1, "no"},
+		{"exit 1 with no and a newline", "no\n", 1, "no\n"},
+		{"exit 1 with yes", "yes", 1, ""},
+		{"exit 2 with no", "no", 2, ""},
+		{"exit 0 with yes", "yes", 0, "yes"},
+		{"a child that cannot start", "", -1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var argv []string
+			got, err := newKubeconfigProbe(func(cmd *exec.Cmd) error {
+				argv = cmd.Args
+				_, _ = io.WriteString(cmd.Stdout, tc.stdout)
+				switch tc.exit {
+				case 0:
+					return nil
+				case -1:
+					return errors.New("exec: kubectl not found")
+				}
+				return exitStatusErr{code: tc.exit}
+			})(t.Context(), "/home/ops/.kube/new", "auth", "can-i", "get", "secrets")
+			want := []string{runnerKubeClient, "--kubeconfig", "/home/ops/.kube/new", "auth", "can-i", "get", "secrets"}
+			if (err != nil) != (tc.want == "") || got != tc.want || !slices.Equal(argv, want) {
+				t.Errorf("got (%q, %v), argv %q; want %q, error %t", got, err, argv, tc.want, tc.want == "")
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueKubeFailureNamesFirstStderrLine: a failing exit returns no stdout; its error names the exit and the scrubbed first stderr line only.
+func TestTownDeployerReissueKubeFailureNamesFirstStderrLine(t *testing.T) {
+	t.Parallel()
+	out, err := breakGlassKube("/home/ops/.kube/break-glass", func(cmd *exec.Cmd) error {
+		_, _ = io.WriteString(cmd.Stdout, "partial")
+		_, _ = io.WriteString(cmd.Stderr, "forbidden token=abc123\nsecond line\n")
+		return exitStatusErr{code: 3}
+	})(t.Context(), nil, "get", "secrets")
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	if out != nil || !strings.Contains(msg, "exited 3: forbidden") || strings.Contains(msg, "abc123") || strings.Contains(msg, "second line") || strings.Contains(msg, "partial") {
+		t.Errorf("out %q, error %q; want no stdout and an error naming exit 3 and the scrubbed first line", out, msg)
+	}
+}
+
+// TestTownDeployerReissueKubeRefusesRelativeKubeconfig: a relative kubeconfig is refused by refuseKubeconfigExec before any run, from each function.
+func TestTownDeployerReissueKubeRefusesRelativeKubeconfig(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		call func(ctx context.Context, run func(*exec.Cmd) error) error
+	}{
+		{"break-glass", func(ctx context.Context, run func(*exec.Cmd) error) error {
+			_, err := breakGlassKube("relative/break-glass", run)(ctx, nil, "get", "secrets")
+			return err
+		}},
+		{"probe", func(ctx context.Context, run func(*exec.Cmd) error) error {
+			_, err := newKubeconfigProbe(run)(ctx, "relative/new", "auth", "can-i", "get", "secrets")
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ran := false
+			err := tc.call(t.Context(), func(*exec.Cmd) error { ran = true; return nil })
+			if err == nil || !strings.Contains(err.Error(), "not an absolute path") || ran {
+				t.Errorf("error %v, run %v; want a refusal for the relative path with no run", err, ran)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueKubeCancelledContextIsNamed: a cancelled context is named as context canceled, with no stdout.
+func TestTownDeployerReissueKubeCancelledContextIsNamed(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	out, err := breakGlassKube("/home/ops/.kube/break-glass", func(*exec.Cmd) error {
+		return errors.New("signal: killed")
+	})(ctx, nil, "get", "secrets")
+	if out != nil || err == nil || !strings.Contains(err.Error(), "context canceled") {
+		t.Errorf("out %q, error %v; want no stdout and an error naming context canceled", out, err)
+	}
+}
