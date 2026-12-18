@@ -57,7 +57,7 @@ func newDriftFixture(t *testing.T) *driftFixture {
 func TestRenderDriftAnswersAfterVerify(t *testing.T) {
 	t.Parallel()
 	const (
-		threeLine  = "render differs: 3 objects (run gt town cluster roll)"
+		threeLine  = "render differs: 3 objects (gt town cluster plan, then a deployer apply)"
 		unreadable = "render drift: unreadable"
 	)
 	rows := []struct {
@@ -205,7 +205,7 @@ func TestRenderDriftFailedVerifyKeepsPartialOutcome(t *testing.T) {
 	if verify.Result != ResultFailed {
 		t.Errorf("verify Result = %q, want %q", verify.Result, ResultFailed)
 	}
-	if want := "render differs: 3 objects (run gt town cluster roll)"; !strings.HasSuffix(verify.Detail, "; "+want) {
+	if want := "render differs: 3 objects (gt town cluster plan, then a deployer apply)"; !strings.HasSuffix(verify.Detail, "; "+want) {
 		t.Errorf("verify Detail = %q, want it to end with %q", verify.Detail, want)
 	}
 }
