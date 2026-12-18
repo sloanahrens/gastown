@@ -1,0 +1,178 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/deployerreissue"
+)
+
+// reissueCmdFake records the seams the command calls, in order, and returns the run's scripted answer.
+type reissueCmdFake struct {
+	t       *testing.T
+	calls   []string
+	ids     []deployercred.Identity
+	stamp   string
+	dir     string
+	results []identityResult
+	runErr  error
+}
+
+// failWriter fails every write, so the results cannot be printed.
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write fake: closed") }
+
+// env is the command's env with every seam pointed at f; the run's directory is f.dir.
+func (f *reissueCmdFake) env(identity, stamp string, out io.Writer) townDeployerReissueEnv {
+	f.dir = f.t.TempDir()
+	f.results = []identityResult{{id: deployercred.IdentityOps}}
+	return townDeployerReissueEnv{
+		identity: identity, stamp: stamp, out: out,
+		getenv: func(string) string { return "" },
+		build: func() (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
+			f.calls = append(f.calls, "build")
+			return reissueEnv{}, nil, nil, nil
+		},
+		makeDir: func() (string, error) { f.calls = append(f.calls, "makeDir"); return f.dir, nil },
+		run: func(_ context.Context, _ reissueEnv, _ deployerreissue.Fetcher, _ func(string) ([]byte, error), dir string, ids []deployercred.Identity, stamp string) ([]identityResult, error) {
+			f.calls = append(f.calls, "run")
+			f.ids, f.stamp = ids, stamp
+			return f.results, f.runErr
+		},
+	}
+}
+
+// TestTownDeployerReissueCmdPrints: each identity prints its notAfter or not reissued, and a failing run still prints and returns its error.
+func TestTownDeployerReissueCmdPrints(t *testing.T) {
+	t.Parallel()
+	f := &reissueCmdFake{t: t, runErr: errors.New("run fake: failed")}
+	var out bytes.Buffer
+	in := f.env("all", "1218", &out)
+	f.results = []identityResult{
+		{deployercred.IdentityOps, time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC)},
+		{deployercred.IdentityBirdRead, time.Time{}},
+		{deployercred.IdentityApply, time.Time{}},
+	}
+	err := runTownDeployerReissueIn(t.Context(), in)
+	want := "gt-deployer-ops notAfter 2027-03-01T00:00:00Z\ngt-bird-read not reissued\ngt-deployer-apply not reissued\n"
+	if err == nil || err.Error() != "run fake: failed" || out.String() != want {
+		t.Errorf("runTownDeployerReissueIn = %v, output %q; want the run error and output %q", err, out.String(), want)
+	}
+}
+
+// TestTownDeployerReissueCmdIdentities: --identity maps to its identities, all to ops, bird-read, apply in order, and --stamp reaches the run unchanged.
+func TestTownDeployerReissueCmdIdentities(t *testing.T) {
+	t.Parallel()
+	ops, bird, apply := deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply
+	for _, tc := range []struct {
+		identity string
+		want     []deployercred.Identity
+	}{
+		{"apply", []deployercred.Identity{apply}},
+		{"ops", []deployercred.Identity{ops}},
+		{"bird-read", []deployercred.Identity{bird}},
+		{"all", []deployercred.Identity{ops, bird, apply}},
+	} {
+		t.Run(tc.identity, func(t *testing.T) {
+			t.Parallel()
+			f := &reissueCmdFake{t: t}
+			if err := runTownDeployerReissueIn(t.Context(), f.env(tc.identity, "1218", io.Discard)); err != nil {
+				t.Fatalf("runTownDeployerReissueIn = %v", err)
+			}
+			if !slices.Equal(f.ids, tc.want) || f.stamp != "1218" {
+				t.Errorf("run got identities %v and stamp %q; want %v and 1218", f.ids, f.stamp, tc.want)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueCmdRefuses: an unknown identity and a stamp that is not MMDD are refused before any seam is called.
+func TestTownDeployerReissueCmdRefuses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, identity, stamp, want string }{
+		{"unknown identity", "policy", "1218", `--identity "policy" is not apply, ops, bird-read or all`},
+		{"stamp with a dash", "ops", "12-18", `--stamp "12-18" is not MMDD`},
+		{"stamp month out of range", "ops", "1332", `--stamp "1332" is not MMDD`},
+		{"stamp day not in month", "ops", "0231", `--stamp "0231" is not MMDD`},
+		{"empty stamp", "ops", "", `--stamp "" is not MMDD`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := &reissueCmdFake{t: t}
+			err := runTownDeployerReissueIn(t.Context(), f.env(tc.identity, tc.stamp, io.Discard))
+			if err == nil || !strings.Contains(err.Error(), tc.want) || len(f.calls) != 0 {
+				t.Errorf("runTownDeployerReissueIn = %v, calls %v; want an error containing %q and no calls", err, f.calls, tc.want)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueCmdPodRefusesFirst: inside a pod a malformed identity and stamp get the pod refusal, and no seam is called.
+func TestTownDeployerReissueCmdPodRefusesFirst(t *testing.T) {
+	t.Parallel()
+	f := &reissueCmdFake{t: t}
+	in := f.env("bogus", "13", io.Discard)
+	in.getenv = func(string) string { return "10.0.0.1" }
+	err := runTownDeployerReissueIn(t.Context(), in)
+	if err == nil || !strings.Contains(err.Error(), "refuses inside a pod") || len(f.calls) != 0 {
+		t.Errorf("runTownDeployerReissueIn = %v, calls %v; want the pod refusal and no calls", err, f.calls)
+	}
+}
+
+// TestTownDeployerReissueCmdSeamErrors: a failing build, directory, directory removal or output write is returned with its cause.
+func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		set  func(*townDeployerReissueEnv, *reissueCmdFake)
+		want string
+	}{
+		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.build = productionReissueEnv }, "gt town deployer reissue: not wired"},
+		{"make directory", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
+			e.makeDir = func() (string, error) { return "", errors.New("no temp dir") }
+		}, "making the break-glass directory: no temp dir"},
+		{"directory removal", func(_ *townDeployerReissueEnv, f *reissueCmdFake) { f.dir = filepath.Join(f.t.TempDir(), "missing") }, "no such file"},
+		{"write", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.out = failWriter{} }, "printing the reissue results: write fake: closed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := &reissueCmdFake{t: t}
+			in := f.env("ops", "1218", io.Discard)
+			tc.set(&in, f)
+			err := runTownDeployerReissueIn(t.Context(), in)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("runTownDeployerReissueIn = %v; want an error containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueCmdFlagReads: a command that does not define a flag refuses the read of that flag.
+func TestTownDeployerReissueCmdFlagReads(t *testing.T) {
+	t.Parallel()
+	onlyIdentity := &cobra.Command{}
+	onlyIdentity.Flags().String("identity", "", "")
+	for _, tc := range []struct {
+		name string
+		cmd  *cobra.Command
+		want string
+	}{
+		{"identity", &cobra.Command{}, "reading --identity"},
+		{"stamp", onlyIdentity, "reading --stamp"},
+	} {
+		if err := runTownDeployerReissue(tc.cmd, nil); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: runTownDeployerReissue = %v; want an error containing %q", tc.name, err, tc.want)
+		}
+	}
+}
