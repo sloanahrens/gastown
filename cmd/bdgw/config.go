@@ -4,8 +4,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/bdgateway"
@@ -40,6 +42,8 @@ type config struct {
 	tokensDir        string
 	beadPrefixes     string
 	maxConcurrent    int
+	// childMemoryLimit is each bd child's GOMEMLIMIT in bytes; 0 sets none.
+	childMemoryLimit int64
 	// trackerHTTPHost is the one plain-http host bd may reach; empty names none.
 	trackerHTTPHost string
 	// doltCredentialFile is the file bd reads its Dolt user and password from.
@@ -87,6 +91,33 @@ func bindShared(fs *flag.FlagSet, c *config) {
 	fs.StringVar(&c.tokensDir, "tokens-dir", c.tokensDir, "the token directory")
 	fs.StringVar(&c.beadPrefixes, "bead-prefixes", c.beadPrefixes, "comma-separated bead id prefixes the call log may record")
 	fs.IntVar(&c.maxConcurrent, "max-concurrent", c.maxConcurrent, "the most bd processes allowed at once")
+	fs.Func("child-memory-limit", "the GOMEMLIMIT each bd child runs under: bytes, or with a B, KiB, MiB, GiB or TiB suffix; 0 for none", func(s string) (err error) {
+		c.childMemoryLimit, err = parseChildMemoryLimit(s)
+		return err
+	})
+}
+
+// parseChildMemoryLimit reads digits with an optional B, KiB, MiB, GiB or TiB
+// suffix, the Go runtime's GOMEMLIMIT grammar; a sign or a fraction is refused.
+func parseChildMemoryLimit(s string) (int64, error) {
+	num, mul := s, int64(1)
+	for _, u := range []struct {
+		suffix string
+		mul    int64
+	}{{"TiB", 1 << 40}, {"GiB", 1 << 30}, {"MiB", 1 << 20}, {"KiB", 1 << 10}, {"B", 1}} {
+		if strings.HasSuffix(s, u.suffix) {
+			num, mul = strings.TrimSuffix(s, u.suffix), u.mul
+			break
+		}
+	}
+	if num == "" || strings.Trim(num, "0123456789") != "" {
+		return 0, fmt.Errorf("%q is not a byte count", s)
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n > math.MaxInt64/mul {
+		return 0, fmt.Errorf("%q is out of range", s)
+	}
+	return n * mul, nil
 }
 
 // require fails when one of the named settings is empty, naming the flag, so a
@@ -146,6 +177,7 @@ func (c config) options() bdgateway.Options {
 		TrackerTokenFile:   c.trackerTokenFile,
 		TrackerHTTPHost:    c.trackerHTTPHost,
 		MaxConcurrent:      c.maxConcurrent,
+		ChildMemoryLimit:   c.childMemoryLimit,
 	}
 }
 

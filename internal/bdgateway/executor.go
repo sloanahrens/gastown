@@ -124,6 +124,8 @@ type Options struct {
 	// MaxConcurrent caps bd processes running at once; 0 means
 	// DefaultMaxConcurrent.
 	MaxConcurrent int
+	// ChildMemoryLimit is each bd child's GOMEMLIMIT in bytes; 0 sets none.
+	ChildMemoryLimit int64
 	// DefaultTimeout applies when the head's timeout_ms is 0; 0 means
 	// DefaultTimeout.
 	DefaultTimeout time.Duration
@@ -156,6 +158,7 @@ type Executor struct {
 	trackerToken       string
 	trackerHTTPHost    string
 	doltCredentialFile string
+	childMemoryLimit   int64
 	defaultTimeout     time.Duration
 	killGrace          time.Duration
 	slotWait           time.Duration
@@ -194,6 +197,9 @@ func New(opts Options) (*Executor, error) {
 	}
 	if opts.MaxConcurrent < 0 {
 		return nil, fmt.Errorf("%w: MaxConcurrent %d is negative", ErrUnconfigured, opts.MaxConcurrent)
+	}
+	if opts.ChildMemoryLimit < 0 {
+		return nil, fmt.Errorf("%w: ChildMemoryLimit %d is negative", ErrUnconfigured, opts.ChildMemoryLimit)
 	}
 	if opts.DefaultTimeout < 0 {
 		return nil, fmt.Errorf("%w: DefaultTimeout %s is negative", ErrUnconfigured, opts.DefaultTimeout)
@@ -239,6 +245,7 @@ func New(opts Options) (*Executor, error) {
 		trackerToken:       opts.TrackerTokenFile,
 		trackerHTTPHost:    opts.TrackerHTTPHost,
 		doltCredentialFile: opts.DoltCredentialFile,
+		childMemoryLimit:   opts.ChildMemoryLimit,
 		defaultTimeout:     limit,
 		killGrace:          grace,
 		slotWait:           wait,
@@ -915,6 +922,10 @@ func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string) ([]st
 	}
 	if e.trackerHTTPHost != "" {
 		env = append(env, "TRACKER_ALLOW_HTTP_HOST="+e.trackerHTTPHost)
+	}
+	// GOMEMLIMIT is set only when the option is positive; callerEnv omits it, so a request cannot set it.
+	if e.childMemoryLimit > 0 {
+		env = append(env, fmt.Sprintf("GOMEMLIMIT=%d", e.childMemoryLimit))
 	}
 	cred, err := doltcred.Read(e.doltCredentialFile)
 	if err != nil {

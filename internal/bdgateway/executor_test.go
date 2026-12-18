@@ -927,6 +927,7 @@ func TestExecutorEnv(t *testing.T) {
 		{name: "an unknown key", env: map[string]string{"GT_ROOT": "/Users/user/gt"}, wantErr: ErrEnvNotAllowed},
 		{name: "GT_TOWN_ROOT", env: map[string]string{"GT_TOWN_ROOT": "/Users/user/gt"}, wantErr: ErrEnvNotAllowed},
 		{name: "TRACKER_ALLOW_HTTP_HOST", env: map[string]string{"TRACKER_ALLOW_HTTP_HOST": "trackerd"}, wantErr: ErrEnvNotAllowed},
+		{name: "GOMEMLIMIT", env: map[string]string{"GOMEMLIMIT": "1"}, wantErr: ErrEnvNotAllowed},
 		{name: "BEADS_DIR", env: map[string]string{"BEADS_DIR": "/etc"}, wantErr: ErrEnvNotAllowed},
 		{name: "HOME", env: map[string]string{"HOME": "/root"}, wantErr: ErrEnvNotAllowed},
 		{name: "PATH", env: map[string]string{"PATH": "/bin"}, wantErr: ErrEnvNotAllowed},
@@ -1023,6 +1024,38 @@ func TestExecutorTrackerHTTPHost(t *testing.T) {
 			}
 			if !ok || got != tc.allow {
 				t.Errorf("TRACKER_ALLOW_HTTP_HOST = %q (present %t), want %q", got, ok, tc.allow)
+			}
+		})
+	}
+}
+
+// TestBuildEnvChildMemoryLimit: a set limit reaches bd's environment as GOMEMLIMIT; zero adds none.
+func TestBuildEnvChildMemoryLimit(t *testing.T) {
+	t.Parallel()
+	root := testWorkspace(t)
+	cases := []struct {
+		name  string
+		limit int64
+		want  string // empty means no GOMEMLIMIT entry
+	}{
+		{name: "512MiB", limit: 512 << 20, want: "536870912"},
+		{name: "zero", limit: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e, err := New(Options{Binary: "/opt/bd/bd", WorkspaceRoot: root, Home: "/home/bdgw",
+				Path: "/usr/local/bin:/usr/bin:/bin", DoltHost: "gt-dolt", DoltPort: "3307", ChildMemoryLimit: tc.limit})
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			env, err := e.buildEnv(filepath.Join(root, "gastown", ".beads"), nil)
+			if err != nil {
+				t.Fatalf("buildEnv: %v", err)
+			}
+			got, ok := envMap(env)["GOMEMLIMIT"]
+			if ok != (tc.want != "") || got != tc.want {
+				t.Errorf("GOMEMLIMIT = %q (present %t), want %q (present %t)", got, ok, tc.want, tc.want != "")
 			}
 		})
 	}
@@ -1214,6 +1247,7 @@ func TestExecutorNew(t *testing.T) {
 		"no Dolt host":         func(o *Options) { o.DoltHost = "" },
 		"no Dolt port":         func(o *Options) { o.DoltPort = "" },
 		"negative concurrency": func(o *Options) { o.MaxConcurrent = -1 },
+		"negative child limit": func(o *Options) { o.ChildMemoryLimit = -1 },
 		"negative timeout":     func(o *Options) { o.DefaultTimeout = -time.Second },
 		"negative kill grace":  func(o *Options) { o.KillGrace = -time.Second },
 	}

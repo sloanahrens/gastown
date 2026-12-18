@@ -55,6 +55,38 @@ func TestBdgwDoltCredentialFile(t *testing.T) {
 	}
 }
 
+// TestChildMemoryLimit: --child-memory-limit reads GOMEMLIMIT's grammar; a value outside it is a usage error.
+func TestChildMemoryLimit(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		value string
+		want  int64
+		bad   bool
+	}{
+		{value: "512MiB", want: 512 << 20},
+		{value: "1GiB", want: 1 << 30},
+		{value: "1048576", want: 1 << 20},
+		{value: "-1", bad: true},
+		{value: "1.5GiB", bad: true},
+		{value: "9007199254740992TiB", bad: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.value, func(t *testing.T) {
+			t.Parallel()
+			var c config
+			fs := flag.NewFlagSet("bdgw", flag.ContinueOnError)
+			bindShared(fs, &c)
+			err := fs.Parse([]string{"--child-memory-limit=" + tc.value})
+			if tc.bad != (err != nil) {
+				t.Fatalf("--child-memory-limit=%q: err = %v, want a refusal %t", tc.value, err, tc.bad)
+			}
+			if got := c.options().ChildMemoryLimit; !tc.bad && got != tc.want {
+				t.Errorf("Options.ChildMemoryLimit = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestBdgwCallLogNeedsDir: the call log refuses to open without a directory,
 // so a call is never run with nowhere to be recorded.
 func TestBdgwCallLogNeedsDir(t *testing.T) {
