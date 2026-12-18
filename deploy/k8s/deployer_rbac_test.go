@@ -44,6 +44,8 @@ const (
 	deployerHookRole = "deployer-hook"
 	deployerHookUser = "gt-deployer-hook"
 
+	deployerApplyRunnerRole = "deployer-apply-runner"
+
 	deployerRBACGroup      = "rbac.authorization.k8s.io"
 	deployerAdmissionGroup = "admissionregistration.k8s.io"
 	deployerSchedGroup     = "scheduling.k8s.io"
@@ -73,6 +75,8 @@ var (
 	// deployerOpsReadVerbs is what deployer-ops lists and reads pods and
 	// Deployments with.
 	deployerOpsReadVerbs = []string{"get", "list"}
+	// deployerRunnerVerbs is every verb deployer-apply-runner may grant: it creates and removes nothing.
+	deployerRunnerVerbs = []string{"get", "list", "watch", "update", "patch"}
 )
 
 // deployerApplyAllowed is the exact set the Role deployer-apply in gt may grant:
@@ -105,7 +109,7 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 // the daemon render's Role (daemon.SecretNamesRole), not one of deploy/k8s's
 // files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
-	"roles":        {"bird-read", "deployer-apply", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
+	"roles":        {"bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
 	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader", "gt-update-drift-reader"},
 }
 
@@ -173,6 +177,12 @@ var deployerBirdReadAllowed = map[string]deployerGrant{
 // deployerHookAllowed is the exact set the forgejo deployer-hook Role may grant.
 var deployerHookAllowed = map[string]deployerGrant{"deployments": {"apps", []string{"get"}}, "pods": {"", deployerOpsReadVerbs}, "pods/exec": {"", []string{"create"}}}
 
+// deployerApplyRunnerAllowed is the exact set the forgejo Role deployer-apply-runner may grant, each resource by the names deployerApplyRunnerNames gives it.
+var deployerApplyRunnerAllowed = map[string]deployerGrant{"configmaps": {"", deployerRunnerVerbs}, "persistentvolumeclaims": {"", deployerRunnerVerbs}, "deployments": {"apps", deployerRunnerVerbs}}
+
+// deployerApplyRunnerNames are the runner objects the render writes in forgejo, by resource; every rule of the Role carries exactly these resourceNames.
+var deployerApplyRunnerNames = map[string][]string{"configmaps": {"forgejo-runner-config", "forgejo-runner-aux-config"}, "persistentvolumeclaims": {"forgejo-runner-dind", "forgejo-runner-data", "forgejo-runner-aux-dind", "forgejo-runner-aux-data"}, "deployments": {"forgejo-runner", "forgejo-runner-aux"}}
+
 // deployerWorkloadKinds are the kinds only deployer-apply writes; the policy
 // credential may name none of them.
 var deployerWorkloadKinds = []string{"serviceaccounts", "services", "persistentvolumeclaims", "deployments", "cronjobs"}
@@ -206,6 +216,7 @@ var deployerRoles = []deployerRole{
 	{"Role", deployerOpsRole, deployerOpsForgejoNamespace, deployerOpsAllowed},
 	{"Role", birdReadRole, deployerNamespace, deployerBirdReadAllowed},
 	{"Role", deployerHookRole, deployerOpsForgejoNamespace, deployerHookAllowed},
+	{"Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace, deployerApplyRunnerAllowed},
 }
 
 // deployerBinding is one binding the file must hold: the role it refs and the
@@ -227,6 +238,7 @@ var deployerBindings = []deployerBinding{
 	{"RoleBinding", deployerOpsRole, deployerOpsForgejoNamespace, "Role", deployerOpsRole, "User", deployerOpsUser},
 	{"RoleBinding", birdReadRole, deployerNamespace, "Role", birdReadRole, "User", birdReadUser},
 	{"RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, "Role", deployerHookRole, "User", deployerHookUser},
+	{"RoleBinding", deployerApplyRunnerRole, deployerOpsForgejoNamespace, "Role", deployerApplyRunnerRole, "User", deployerApplyUser},
 }
 
 // deployerRBACRule is one rule of a Role or ClusterRole.
@@ -529,6 +541,24 @@ func deployerDeploymentNameViolations(docs []deployerRBACDoc) []deployerViolatio
 	return violations
 }
 
+// deployerRunnerNameViolations holds each deployer-apply-runner rule to the names its
+// resource is bounded to: a rule with no resourceNames grants every object of its kind in forgejo.
+func deployerRunnerNameViolations(docs []deployerRBACDoc) []deployerViolation {
+	role := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+	if role == nil {
+		return nil
+	}
+	var violations []deployerViolation
+	for i, rule := range role.Rules {
+		for _, resource := range rule.Resources {
+			if !sameDeployerNames(rule.ResourceNames, deployerApplyRunnerNames[resource]) {
+				violations = append(violations, deployerViolation{Role: deployerApplyRunnerRole, Rule: i + 1, Kind: deployerOpsNameMismatch, Resource: resource})
+			}
+		}
+	}
+	return violations
+}
+
 // deployerGrantViolations holds every grant-bearing object in docs to its
 // allowlist, and reports an object the allowlist does not name and one it names
 // that is missing.
@@ -547,6 +577,7 @@ func deployerGrantViolations(docs []deployerRBACDoc) []deployerViolation {
 		violations = append(violations, deployerEscalateNameViolations(d.Rules, role.name)...)
 	}
 	violations = append(violations, deployerDeploymentNameViolations(docs)...)
+	violations = append(violations, deployerRunnerNameViolations(docs)...)
 	for _, d := range docs {
 		if d.Kind != "Role" && d.Kind != "ClusterRole" {
 			continue
@@ -778,6 +809,8 @@ func TestDeployerRBACRoles(t *testing.T) {
 	birdJobRule := deployerRoleRule(t, docs, birdReadRole, "jobs")
 	birdRolesRule := deployerRoleRule(t, docs, birdReadRole, "roles")
 	hookDeployRule := slices.IndexFunc(findDeployerRBAC(docs, "Role", deployerHookRole, deployerOpsForgejoNamespace).Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "deployments") }) + 1
+	runnerConfigRule := slices.IndexFunc(findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace).Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "configmaps") }) + 1
+	runnerDeployRule := slices.IndexFunc(findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace).Rules, func(r deployerRBACRule) bool { return slices.Contains(r.Resources, "deployments") }) + 1
 	scaleRule := deployerRBACRule{
 		APIGroups: []string{"apps"}, Resources: []string{"deployments/scale"},
 		ResourceNames: deployerOpsScaleNames, Verbs: []string{"get", "patch", "update"},
@@ -1161,6 +1194,21 @@ func TestDeployerRBACRoles(t *testing.T) {
 				return appendDeployerRule(docs, birdReadRole, deployerRBACRule{APIGroups: []string{deployerRBACGroup}, Resources: []string{"rolebindings"}, Verbs: []string{"get"}})
 			},
 			want: deployerViolation{Role: birdReadRole, Rule: birdRules + 1, Kind: deployerUnknownResource, Resource: "rolebindings"}},
+		{name: "a create verb added to the runner deployments rule", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			d := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+			d.Rules[runnerDeployRule-1].Verbs = append(d.Rules[runnerDeployRule-1].Verbs, "create")
+			return docs
+		}, want: deployerViolation{Role: deployerApplyRunnerRole, Rule: runnerDeployRule, Kind: deployerVerbOutsideBound, Resource: "deployments", Verb: "create"}},
+		{name: "the runner deployments rule without resourceNames grants an unnamed write", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			d := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+			d.Rules[runnerDeployRule-1].ResourceNames = nil
+			return docs
+		}, want: deployerViolation{Role: deployerApplyRunnerRole, Rule: runnerDeployRule, Kind: deployerOpsNameMismatch, Resource: "deployments"}},
+		{name: "a name outside the runner list added to the configmaps rule", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			d := findDeployerRBAC(docs, "Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+			d.Rules[runnerConfigRule-1].ResourceNames = append(d.Rules[runnerConfigRule-1].ResourceNames, "forgejo-server")
+			return docs
+		}, want: deployerViolation{Role: deployerApplyRunnerRole, Rule: runnerConfigRule, Kind: deployerOpsNameMismatch, Resource: "configmaps"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1411,6 +1459,15 @@ func TestDeployerRBACSubjects(t *testing.T) {
 			},
 			want: `holds a RoleBinding "deployer-apply-2"`,
 		},
+		{name: "a deployer-apply-runner binding to another user", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			findDeployerRBAC(docs, "RoleBinding", deployerApplyRunnerRole, deployerOpsForgejoNamespace).Subjects[0].Name = "someone-else"
+			return docs
+		}, want: fmt.Sprintf(`RoleBinding %q binds User "someone-else", want User %q`, deployerApplyRunnerRole, deployerApplyUser)},
+		{name: "a deployer-apply-runner binding with a second subject", edit: func(docs []deployerRBACDoc) []deployerRBACDoc {
+			b := findDeployerRBAC(docs, "RoleBinding", deployerApplyRunnerRole, deployerOpsForgejoNamespace)
+			b.Subjects = append(b.Subjects, b.Subjects[0])
+			return docs
+		}, want: "binds 2 subjects"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1445,6 +1502,8 @@ func TestDeployerRBACSubjects(t *testing.T) {
 			{"RoleBinding", birdReadRole, deployerNamespace, false},
 			{"Role", deployerHookRole, deployerOpsForgejoNamespace, false},
 			{"RoleBinding", deployerHookRole, deployerOpsForgejoNamespace, false},
+			{"Role", deployerApplyRunnerRole, deployerOpsForgejoNamespace, false},
+			{"RoleBinding", deployerApplyRunnerRole, deployerOpsForgejoNamespace, false},
 		}
 		for _, w := range want {
 			if !slices.ContainsFunc(objects, func(o StaticObject) bool {
