@@ -30,10 +30,9 @@ const clusterRollOwner = "cluster-roll"
 var townClusterRollCmd = &cobra.Command{
 	Use:   "roll",
 	Short: "Apply the daemon namespace's render, holding landings and waiting for runs",
-	Long: `Apply the daemon namespace's render to the control cluster, the way a render
-change reaches the cluster between rolls. This is the overseer's attended path:
-it runs with the operator's own kubeconfig, and it needs no approval record and
-no deployer credential.
+	Long: `Preview the daemon namespace's render on the control cluster, the way a render
+change reaches the cluster between rolls. Run it with --dry-run: it prints the
+diff and applies nothing.
 
 The render is built the way drift builds its: from the flags the last live
 render recorded and the image values file, so run gt town cluster render
@@ -68,16 +67,16 @@ which works while the daemon is down.
 The hold is released on every exit path, SIGINT and SIGTERM included, so a
 failed apply, rollout or Ready wait releases it and exits non-zero.
 
-A real roll takes the landing hold, waits for the landing pass in flight and
-the gate and post-land runs, and only then applies; --dry-run takes no hold and
-writes nothing. Run it in the town root. A real roll refuses inside the daemon
-pod, where the landing hold cannot be taken: run it on the Mac instead. A dry
-run outside a pod runs true in the daemon pod and says if a real roll can take
-the landing hold.
+A real roll refuses, everywhere, before it looks the town up, takes
+the landing hold or runs kubectl. Plan the change with gt town cluster plan,
+then request a deployer apply with gt town deployer request --kind apply, which
+the operator approves: that path waits for each rollout and Available condition
+the way this roll does, with a ledger and a rollback. --dry-run takes no hold
+and writes nothing. A dry run outside a pod runs true in the daemon pod and says
+whether the pod is reachable for the landing hold.
 
 Examples:
-  gt town cluster roll --dry-run
-  gt town cluster roll --landing-wait 5m --runs-wait 30m --rollout-wait 15m`,
+  gt town cluster roll --dry-run`,
 	Args: cobra.NoArgs,
 	RunE: runTownClusterRollCmd,
 }
@@ -99,9 +98,9 @@ func runTownClusterRollCmd(cmd *cobra.Command, _ []string) error {
 
 // runTownClusterRollIn reads the roll's flags from cmd and runs the roll in the
 // town findTown names, with exec as the daemon pod's exec. A real roll refuses
-// inside the daemon pod before the town is looked up, since the pod's account may
-// not take the landing hold; a dry run there runs, prints that refusal as a note,
-// and runs nothing in the pod.
+// before the town is looked up, inside the daemon pod or outside it, since no
+// control-cluster credential exists for it; a dry run there runs, prints that
+// refusal as a note, and runs nothing in the pod.
 func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), getenv func(string) string, exec podExec) error {
 	landingWait, err := cmd.Flags().GetDuration("landing-wait")
 	if err != nil {
@@ -119,12 +118,12 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 	if err != nil {
 		return fmt.Errorf("reading --dry-run: %w", err)
 	}
+	if !dryRun {
+		return fmt.Errorf("gt town cluster roll refuses a real roll: no credential for the control cluster exists on the Mac or in the daemon pod, so the roll cannot apply the render or take the landing hold. Plan the change with gt town cluster plan, then run gt town deployer request --kind apply and apply it once the operator's approval clears it; see docs/guides/cluster-deploy.md (Plan, Apply). --dry-run prints the steps and the diff without a credential")
+	}
 	inPod := getenv(podEnv) != ""
 	if inPod {
-		if !dryRun {
-			return fmt.Errorf("gt town cluster roll refuses inside a pod, where %s is set: the daemon pod's account may not take the landing hold; on the Mac, build gt from the commit the town runs, copy the image values and render flags from the daemon pod, and run ./gt town cluster roll from the town root with a kubeconfig whose current context is the control cluster", podEnv)
-		}
-		fmt.Fprintf(cmd.OutOrStdout(), "a real roll refuses here, where %s is set: run ./gt town cluster roll on the Mac\n", podEnv)
+		fmt.Fprintf(cmd.OutOrStdout(), "a real roll refuses here, where %s is set: the way is gt town cluster plan, then gt town deployer request --kind apply\n", podEnv)
 	}
 	townRoot, err := findTown()
 	if err != nil {
