@@ -9,6 +9,7 @@ import (
 
 	"github.com/steveyegge/gastown/deploy/k8s"
 	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // sandboxCRD is the agent-sandbox CRD the set holds: a spec and a status, no server default.
@@ -27,6 +28,23 @@ func TestClusterCRDPlan(t *testing.T) {
 	want := sbxObjectFileName(len(objects)-1, crd)
 	if !slices.ContainsFunc(rec.Files, func(f planRecordFile) bool { return f.Name == want && f.Phase == planPhaseStatic }) {
 		t.Fatalf("plan.json does not list %s in phase %s", want, planPhaseStatic)
+	}
+}
+
+// TestClusterCRDCompareRunnerRead: the CRD compare's absent-CRD fake and the sandbox plan fake answer a forgejo runner read as unchanged and fail a runner name in another namespace.
+func TestClusterCRDCompareRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc { return planCRDAbsentKube(rec) })
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc { return sbxPlanKube(rec, map[string]string{}) })
+}
+
+// planCRDAbsentKube is the CRD compare's fake for an absent CRD: a forgejo runner read answers planRunnerGet, any other get absent.
+func planCRDAbsentKube(t planFailer) update.RunFunc {
+	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+		if live, ok := planRunnerGet(t, name, args); ok {
+			return live, 0, nil
+		}
+		return "", 0, nil
 	}
 }
 
@@ -59,7 +77,7 @@ func TestClusterCRDCompare(t *testing.T) {
 		t.Errorf("a changed served flag printed %q (err %v), want one line at spec.versions[0].served", lines, err)
 	}
 	target, d = crdSeams(t, func(map[string]any) {})
-	d.kubectl = func(context.Context, string, []string, string, ...string) (string, int, error) { return "", 0, nil }
+	d.kubectl = planCRDAbsentKube(t)
 	if lines, absent, err := target.differencesAndAbsence(context.Background(), d); err != nil || !absent || len(lines) == 0 {
 		t.Errorf("an absent CRD printed %q (absent %v, err %v), want it reported absent", lines, absent, err)
 	}

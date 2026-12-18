@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/atomicfile"
+	"github.com/steveyegge/gastown/internal/update"
 )
 
 // planServerSideRole is a rendered Role the cluster lacks, with rules for the drift builder.
@@ -45,13 +46,7 @@ func TestPlanServerSideCreate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
-				calls++
-				if name != "kubectl" || !slices.Equal(args, tt.wantGet) {
-					t.Fatalf("kubectl %s %v: want only kubectl %v", name, args, tt.wantGet)
-				}
-				return tt.live, 0, tt.fail
-			}
+			kube := planAnswerKube(t, tt.wantGet, tt.live, tt.fail, &calls, "want only the row's kubectl call")
 			got, err := planServerSideCreate(context.Background(), kube, tt.read)
 			if (calls > 0) != (tt.wantGet != nil) || got != tt.want || (err != nil) != (tt.fail != nil) ||
 				(err != nil && (!errors.Is(err, tt.fail) || !strings.HasPrefix(err.Error(), "gt town cluster plan:"))) {
@@ -59,6 +54,14 @@ func TestPlanServerSideCreate(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClusterShapePlanServerSideRunnerRead: the server-side create fake answers a forgejo runner read as unchanged and fails a runner name in another namespace.
+func TestClusterShapePlanServerSideRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc {
+		return planAnswerKube(rec, nil, "", nil, new(int), "want only the row's kubectl call")
+	})
 }
 
 // TestClusterShapePlanServerSideForNewRole: the fake refuses the Role's unnamed create
