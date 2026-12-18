@@ -6,8 +6,14 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
+
+// kubeconfigPinnedFlags name the credential, the cluster or the identity kubectl
+// uses. The caller's argv may not carry one, in either form, so the kubeconfig
+// given here is the only credential the call can reach.
+var kubeconfigPinnedFlags = []string{"--kubeconfig", "--context", "--server", "-s", "--user", "--cluster", "--token", "--as", "--as-group"}
 
 // kubeconfigPodExec runs a kubectl argv through the named kubeconfig, with no --context pin.
 func kubeconfigPodExec(kubeconfig string) podExec {
@@ -37,8 +43,8 @@ func refuseKubeconfigExec(kubeconfig string, argv []string) error {
 		return errors.New("kubeconfig exec runs only kubectl, so nothing was run")
 	}
 	for _, arg := range argv[1:] {
-		if flag, _, _ := strings.Cut(arg, "="); flag == "--kubeconfig" || flag == "--context" {
-			return errors.New("kubeconfig exec pins --kubeconfig and --context itself, so nothing was run")
+		if flag, _, _ := strings.Cut(arg, "="); slices.Contains(kubeconfigPinnedFlags, flag) {
+			return errors.New("kubeconfig exec pins its kubeconfig, context, server, user, cluster, token and as flags itself, so nothing was run")
 		}
 	}
 	return nil
