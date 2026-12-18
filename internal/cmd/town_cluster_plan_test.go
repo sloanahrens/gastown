@@ -3170,7 +3170,6 @@ func TestClusterShapePlanRefuseSecretMissing(t *testing.T) {
 		want   string
 	}{
 		{"the cluster lacks it", "Error from server (NotFound): secrets not found", 1, nil, "does not hold"},
-		{"a forbidden get", "Error from server (Forbidden): forbidden", 1, nil, "checking the Secrets"},
 		{"a get that could not run", "", 0, errors.New("exec: kubectl: not found"), "checking the Secrets"},
 	}
 	for _, tc := range cases {
@@ -3252,12 +3251,128 @@ func TestClusterShapePlanRefuseSecretMissingRefusals(t *testing.T) {
 			t.Fatalf("runTownClusterPlan = %v, want the unreadable-Deployment refusal", err)
 		}
 	})
-	err := planSecretPreflight(context.Background(), planKubectl(t), "", []planMountedSecret{{namespace: "gt", name: "gt-secret"}})
+	_, err := planSecretPreflight(context.Background(), planKubectl(t), "", []planMountedSecret{{namespace: "gt", name: "gt-secret"}}, nil)
 	if err == nil || !strings.Contains(err.Error(), "--apply-kubeconfig") {
 		t.Fatalf("planSecretPreflight with no kubeconfig = %v, want a refusal naming --apply-kubeconfig", err)
 	}
-	if err := planSecretPreflight(context.Background(), planKubectl(t), "-x", []planMountedSecret{{namespace: "gt", name: "gt-secret"}}); err == nil || !strings.Contains(err.Error(), "starts with '-'") {
+	if _, err := planSecretPreflight(context.Background(), planKubectl(t), "-x", []planMountedSecret{{namespace: "gt", name: "gt-secret"}}, nil); err == nil || !strings.Contains(err.Error(), "starts with '-'") {
 		t.Fatalf("planSecretPreflight with a kubeconfig that is not a path = %v, want the refusal", err)
+	}
+	t.Run("an unreadable Role refuses a Forbidden Secret", func(t *testing.T) {
+		t.Parallel()
+		forbidden := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+			return "Error from server (Forbidden): secrets is forbidden", 1, nil
+		}
+		_, err := planSecretPreflight(context.Background(), forbidden, "/kube/apply.yaml", []planMountedSecret{{namespace: "gt", name: "gt-secret"}}, [][]byte{[]byte("kind: [")})
+		if err == nil || !strings.Contains(err.Error(), "cannot read a rendered file") {
+			t.Fatalf("planSecretPreflight = %v, want a refusal naming the unreadable Role", err)
+		}
+	})
+}
+
+// planRoleNamesNothing is d with the render's deployer-secret-names Role naming no Secret.
+func planRoleNamesNothing(d clusterRenderDeps) clusterRenderDeps {
+	build := d.build
+	d.build = func(v k8sdaemon.Values) (k8sdaemon.Manifests, error) {
+		m, err := build(v)
+		if err == nil {
+			m.SecretNamesRole.Rules[0].ResourceNames = nil
+		}
+		return m, err
+	}
+	return d
+}
+
+// TestClusterShapePlanDefersSecretGrantedByItsRole: a Forbidden Secret the plan's
+// deployer-secret-names Role grants is deferred, recorded and printed; one the Role
+// does not name fails the plan, and a missing Secret refuses although the Role names
+// it. A held Secret defers nothing, so plan.json has no deferred_secrets key.
+func TestClusterShapePlanDefersSecretGrantedByItsRole(t *testing.T) {
+	t.Parallel()
+	const forbidden, missing = "Error from server (Forbidden): secrets is forbidden", "Error from server (NotFound): secrets not found"
+	cases := []struct {
+		name, output, refusal string
+		unnamed, deferred     bool
+	}{
+		{name: "granted", output: forbidden, deferred: true},
+		{name: "held"},
+		{name: "not named", output: forbidden, unnamed: true, refusal: "checking the Secrets"},
+		{name: "missing", output: missing, refusal: "does not hold"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, planted := plantMountedSecret(t, clusterRenderDepsAt(t, planTown(t), io.Discard))
+			if tc.unnamed {
+				d = planRoleNamesNothing(d)
+			}
+			base := planKubectl(t)
+			kube := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+				if _, _, secret, ok := planSecretGetOf(name, args); ok && secret == planted() && tc.output != "" {
+					return tc.output, 1, nil
+				}
+				return base(ctx, dir, env, name, args...)
+			}
+			kubeconfigs := planTestKubeconfigs
+			kubeconfigs.daemonHold = "alice took the hold"
+			dir, out := planOut(t), &bytes.Buffer{}
+			err := runTownClusterPlan(context.Background(), d, kube, out, dir, kubeconfigs, atomicfile.WriteJSON)
+			if tc.refusal != "" {
+				_, statErr := os.Stat(filepath.Join(dir, planFileName))
+				if err == nil || !strings.Contains(err.Error(), planted()) || !strings.Contains(err.Error(), tc.refusal) || !errors.Is(statErr, fs.ErrNotExist) {
+					t.Fatalf("runTownClusterPlan = %v, want a refusal naming %s and %q with no plan.json", err, planted(), tc.refusal)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("running the plan: %v", err)
+			}
+			rec, body := readPlanRecord(t, dir)
+			if !tc.deferred {
+				if bytes.Contains(body, []byte("deferred_secrets")) {
+					t.Fatalf("plan.json = %s, want no deferred_secrets key when no Secret is deferred", body)
+				}
+				return
+			}
+			want := []planDeferredSecret{{Namespace: k8sdaemon.DefaultNamespace, Name: planted()}}
+			line := fmt.Sprintf("Secret %s in namespace %s: not verified until phase P is applied (this plan's deployer-secret-names Role grants its read)\n", planted(), k8sdaemon.DefaultNamespace)
+			if !reflect.DeepEqual(rec.DeferredSecrets, want) || !strings.Contains(out.String(), line) {
+				t.Fatalf("plan.json deferred_secrets = %+v and the plan printed %q, want %+v and the line %q", rec.DeferredSecrets, out.String(), want, line)
+			}
+		})
+	}
+}
+
+// TestClusterShapePlanGrantedSecretNames: only the plan's own deployer-secret-names
+// Role grants its named Secrets, and only its get on secrets in its namespace; a
+// document that cannot be read is an error.
+func TestClusterShapePlanGrantedSecretNames(t *testing.T) {
+	t.Parallel()
+	const grant, mine = "rules:\n  - apiGroups: [\"\"]\n    resources: [secrets]\n    verbs: [get]\n    resourceNames: [gt-b, gt-a]\n", "deployer-secret-names"
+	role := func(name, namespace, rules string) []byte {
+		return []byte("kind: Role\nmetadata:\n  name: " + name + "\n  namespace: " + namespace + "\n" + rules)
+	}
+	for _, tc := range []struct {
+		name   string
+		bodies [][]byte
+		want   []string
+		err    bool
+	}{
+		{"named", [][]byte{role(mine, "gt", grant)}, []string{"gt-a", "gt-b"}, false},
+		{"another namespace", [][]byte{role(mine, "other", grant)}, nil, false},
+		{"another Role", [][]byte{role("deployer-apply", "gt", grant)}, nil, false},
+		{"no get", [][]byte{role(mine, "gt", strings.Replace(grant, "[get]", "[list]", 1))}, nil, false},
+		{"other resources", [][]byte{role(mine, "gt", strings.Replace(grant, "[secrets]", "[configmaps]", 1))}, nil, false},
+		{"unreadable", [][]byte{[]byte("kind: [")}, nil, true},
+		{"rules not a list", [][]byte{role(mine, "gt", "rules: unreadable\n")}, nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := planGrantedSecretNames(tc.bodies, "gt")
+			if (err != nil) != tc.err || !slices.Equal(got, tc.want) {
+				t.Fatalf("planGrantedSecretNames = %q, %v, want %q and an error %t", got, err, tc.want, tc.err)
+			}
+		})
 	}
 }
 

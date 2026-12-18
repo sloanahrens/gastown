@@ -35,10 +35,17 @@ const planRevisionAnnotation = "deployment.kubernetes.io/revision"
 // template, and every file the id names, in the order the plan applies them.
 // Apply's --cluster gate refuses a record whose cluster is not the flag's.
 type planRecord struct {
-	Cluster    string           `json:"cluster"`
-	ID         string           `json:"id"`
-	DaemonHold string           `json:"daemon_hold,omitempty"`
-	Files      []planRecordFile `json:"files"`
+	Cluster         string               `json:"cluster"`
+	ID              string               `json:"id"`
+	DaemonHold      string               `json:"daemon_hold,omitempty"`
+	DeferredSecrets []planDeferredSecret `json:"deferred_secrets,omitempty"`
+	Files           []planRecordFile     `json:"files"`
+}
+
+// planDeferredSecret is a mounted Secret whose read phase P grants (gt-gcr0j8).
+type planDeferredSecret struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
 }
 
 // planPhaseStatic and planPhaseWorkloads name a plan's two phases, in the order
@@ -665,8 +672,9 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // are read, since Secrets stay operator-created (gt-8bck5o). Every Secret the
 // Deployments mount is then checked with internal/secretpreflight under the apply
 // kubeconfig: a missing one refuses the plan by name, a read it could not judge
-// is an error, never a missing Secret (gt-ettl5f). A plan whose only differences
-// are container images and the polecat-image annotation is refused, naming the
+// is an error, never a missing Secret (gt-ettl5f), unless only the plan's own
+// deployer-secret-names Role grants it, which defers it (gt-gcr0j8). A plan whose
+// only differences are container images and the polecat-image annotation is refused, naming the
 // update Job that rolls an image, since an apply the plan drives would be a roll
 // with no wait and no record (gt-s3vqzy), unless the dry run reports a listed file
 // that is not a Deployment created. Each planned Deployment the cluster
@@ -944,9 +952,11 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
-	if err := planSecretPreflight(ctx, kube, kubeconfigs.applyKubeconfig, mounted); err != nil {
+	deferred, err := planSecretPreflight(ctx, kube, kubeconfigs.applyKubeconfig, mounted, bodies)
+	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w", err)
 	}
+	record.DeferredSecrets = deferred
 	// Each file's server-side dry run runs before plan.json is written, and a run
 	// that fails for any file ends the plan here: plan.json is written last, so its
 	// presence means every file it names passed its dry run (gt-f1p2fw).
@@ -996,6 +1006,9 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		held = append(held, fmt.Sprintf("%s (workloads, %d files)", planPhaseWorkloads, counts[planPhaseWorkloads]))
 	}
 	fmt.Fprintf(out, "Phases in apply order: %s\n", strings.Join(held, ", then "))
+	for _, secret := range record.DeferredSecrets {
+		fmt.Fprintf(out, "Secret %s in namespace %s: not verified until phase %s is applied (this plan's %s Role grants its read)\n", secret.Name, secret.Namespace, planPhaseStatic, k8sdaemon.SecretNamesRole)
+	}
 	// One line per omitted object, after the phases and before the differences.
 	for _, line := range omitted {
 		fmt.Fprintln(out, line)
