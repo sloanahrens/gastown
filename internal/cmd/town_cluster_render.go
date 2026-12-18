@@ -163,6 +163,11 @@ type clusterRenderFlags struct {
 	// requests.cpu. The flag defaults it to 1 core; an explicit empty value renders
 	// no request, and the gateway carries no limit either way.
 	bdGatewayCPURequest string
+	// bdGatewayMemoryRequest and bdGatewayMemoryLimit are the gateway container's
+	// requests.memory and limits.memory; bdGatewayGoMemLimit is its GOMEMLIMIT. Empty renders none.
+	bdGatewayMemoryRequest string
+	bdGatewayMemoryLimit   string
+	bdGatewayGoMemLimit    string
 	// dashboardCPURequest is the dashboard container's CPU request, written as its
 	// requests.cpu with no limit; empty renders no request, as the dashboard did before.
 	dashboardCPURequest string
@@ -402,6 +407,12 @@ func init() {
 		"the bd gateway's pod count, one or two; two pods serve from one Service and share its claims, one serving while the other rolls (gt-yz0s8v); a rehearsal renders no gateway, so the count reaches only a live render; a count below zero or above two is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayCPURequest, "bd-gateway-cpu-request", "1",
 		"the bd gateway container's CPU request, whole cores or millicores such as 4 or 500m, with no CPU limit so the gateway is Burstable and not throttled under contention; defaults to 1, an explicit empty value renders no request; a value that is not whole cores or millicores is refused")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayMemoryRequest, "bd-gateway-memory-request", "",
+		"the bd gateway container's memory request, a quantity such as 2Gi or 512Mi; empty, the default, renders no request; a value the quantity grammar does not read is refused")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayMemoryLimit, "bd-gateway-memory-limit", "",
+		"the bd gateway container's memory limit, a quantity such as 8Gi; empty, the default, renders no limit; a limit below --bd-gateway-memory-request is refused")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayGoMemLimit, "bd-gateway-gomemlimit", "",
+		"the bd gateway's GOMEMLIMIT, such as 7GiB, under the memory limit so the Go collector acts before the kill; empty, the default, sets none; a value the grammar does not read, or one at or above the limit, is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardCPURequest, "dashboard-cpu-request", "",
 		"the dashboard container's CPU request, whole cores or millicores such as 2 or 100m, with no CPU limit so the dashboard is Burstable; empty, the default, renders no request; a value that is not whole cores or millicores is refused")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.includeStatic, "include-static", false,
@@ -584,6 +595,9 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"tracker-backup-image", &f.trackerBackupImage, r.trackerBackupImage},
 		{"daemon-bd-gateway-url", &f.daemonBdGatewayURL, r.daemonBdGatewayURL},
 		{"bd-gateway-cpu-request", &f.bdGatewayCPURequest, r.bdGatewayCPURequest},
+		{"bd-gateway-memory-request", &f.bdGatewayMemoryRequest, r.bdGatewayMemoryRequest},
+		{"bd-gateway-memory-limit", &f.bdGatewayMemoryLimit, r.bdGatewayMemoryLimit},
+		{"bd-gateway-gomemlimit", &f.bdGatewayGoMemLimit, r.bdGatewayGoMemLimit},
 		{"dashboard-cpu-request", &f.dashboardCPURequest, r.dashboardCPURequest},
 		{"cluster", &f.cluster, r.cluster},
 		{"sbx-manifests", &f.sbxManifests, r.sbxManifests},
@@ -1088,6 +1102,9 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		TrackerBackupImage:      strings.TrimSpace(f.trackerBackupImage),
 		DaemonBdGatewayURL:      strings.TrimSpace(f.daemonBdGatewayURL),
 		BdGatewayCPURequest:     strings.TrimSpace(f.bdGatewayCPURequest),
+		BdGatewayMemoryRequest:  strings.TrimSpace(f.bdGatewayMemoryRequest),
+		BdGatewayMemoryLimit:    strings.TrimSpace(f.bdGatewayMemoryLimit),
+		BdGatewayGoMemLimit:     strings.TrimSpace(f.bdGatewayGoMemLimit),
 		DashboardCPURequest:     strings.TrimSpace(f.dashboardCPURequest),
 	}
 	if !f.rehearsal {
