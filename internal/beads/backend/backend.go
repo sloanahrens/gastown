@@ -100,8 +100,33 @@ func routeBackend(r beads.Route, found bool) string {
 	return r.BackendName()
 }
 
+// BrokenRoute is a route whose .beads directory does not resolve.
+type BrokenRoute struct {
+	Prefix string
+	Path   string
+	Err    error
+}
+
+// BrokenRoutes returns the routes whose .beads directory fails to resolve. A
+// table that cannot be read returns its error unchanged.
+func BrokenRoutes(townRoot string) ([]BrokenRoute, error) {
+	routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
+	if err != nil {
+		return nil, err
+	}
+	var broken []BrokenRoute
+	for _, r := range routes {
+		if _, err := resolveRoute(townRoot, r); err != nil {
+			broken = append(broken, BrokenRoute{Prefix: r.Prefix, Path: r.Path, Err: err})
+		}
+	}
+	return broken, nil
+}
+
 // routeFor finds the route whose .beads directory is beadsDir, comparing both
-// with symlinks resolved as internal/beads does for the tracker check.
+// with symlinks resolved as internal/beads does for the tracker check. A route
+// that fails to resolve is set aside; it is an error only when no route matched,
+// since it might have been the match.
 func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 	routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
 	if err != nil {
@@ -111,16 +136,37 @@ func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 	if err != nil {
 		return beads.Route{}, false, err
 	}
+	var broken []BrokenRoute
 	for _, r := range routes {
-		dir, err := resolvePath(filepath.Join(townRoot, r.Path, ".beads"))
+		dir, err := resolveRoute(townRoot, r)
 		if err != nil {
-			return beads.Route{}, false, err
+			broken = append(broken, BrokenRoute{Prefix: r.Prefix, Path: r.Path, Err: err})
+			continue
 		}
 		if dir == want {
 			return r, true, nil
 		}
 	}
+	if len(broken) > 0 {
+		return beads.Route{}, false, brokenRoutesError(beadsDir, broken)
+	}
 	return beads.Route{}, false, nil
+}
+
+// resolveRoute resolves the .beads directory of r, the one resolution both
+// routeFor and BrokenRoutes use.
+func resolveRoute(townRoot string, r beads.Route) (string, error) {
+	return resolvePath(filepath.Join(townRoot, r.Path, ".beads"))
+}
+
+// brokenRoutesError is the error for beadsDir when no route matched and these
+// routes did not resolve: each is named by prefix and path, and its error wrapped.
+func brokenRoutesError(beadsDir string, broken []BrokenRoute) error {
+	errs := make([]error, 0, len(broken))
+	for _, b := range broken {
+		errs = append(errs, fmt.Errorf("route %s (%s): %w", b.Prefix, b.Path, b.Err))
+	}
+	return fmt.Errorf("backend: no route matches %s, and a route that did not resolve might have been its match: %w", beadsDir, errors.Join(errs...))
 }
 
 // resolvePath returns p cleaned, with its symlinks resolved. A path that does
