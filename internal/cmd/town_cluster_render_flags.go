@@ -105,6 +105,7 @@ type renderFlagsRecord struct {
 	BdGatewayDoltCredentialSecret string `json:"bd_gateway_dolt_credential_secret,omitempty"`
 	BdGatewayTrackerTokenSecret   string `json:"bd_gateway_tracker_token_secret,omitempty"`
 	BdGatewayMaxConcurrent        int    `json:"bd_gateway_max_concurrent"`
+	BdGatewayHeapProfileBytes     int    `json:"bd_gateway_heap_profile_bytes"`
 	BdGatewayReplicas             int    `json:"bd_gateway_replicas"`
 	BdGatewayCPURequest           string `json:"bd_gateway_cpu_request"`
 	BdGatewayMemoryRequest        string `json:"bd_gateway_memory_request"`
@@ -135,12 +136,14 @@ type renderFlagsRecord struct {
 	MountedSecretsGiven bool `json:"mounted_secrets_given"`
 }
 
-// renderFlagsFile is the record as the file's JSON decodes into it. Its cap,
-// replica and cluster fields shadow the record's own fields of the same keys, so an
-// absent key is nil rather than the zero the record's field would read it as
+// renderFlagsFile is the record as the file's JSON decodes into it. Its cap, heap
+// profile, replica and cluster fields shadow the record's own fields of the same
+// keys, so an absent key is nil rather than the zero the record's field would read it as
 // (loadRenderFlags).
 type renderFlagsFile struct {
 	renderFlagsRecord
+	BdGatewayHeapProfileBytes *int `json:"bd_gateway_heap_profile_bytes"`
+
 	BdGatewayMaxConcurrent *int    `json:"bd_gateway_max_concurrent"`
 	BdGatewayReplicas      *int    `json:"bd_gateway_replicas"`
 	Cluster                *string `json:"cluster"`
@@ -184,6 +187,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		BdGatewayDoltCredentialSecret: f.bdGatewayDoltCredentialSecret,
 		BdGatewayTrackerTokenSecret:   f.bdGatewayTrackerTokenSecret,
 		BdGatewayMaxConcurrent:        f.bdGatewayMaxConcurrent,
+		BdGatewayHeapProfileBytes:     f.bdGatewayHeapProfileBytes,
 		BdGatewayReplicas:             f.bdGatewayReplicas,
 		BdGatewayCPURequest:           f.bdGatewayCPURequest,
 		BdGatewayMemoryRequest:        f.bdGatewayMemoryRequest,
@@ -240,6 +244,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		bdGatewayDoltCredentialSecret: r.BdGatewayDoltCredentialSecret,
 		bdGatewayTrackerTokenSecret:   r.BdGatewayTrackerTokenSecret,
 		bdGatewayMaxConcurrent:        r.BdGatewayMaxConcurrent,
+		bdGatewayHeapProfileBytes:     r.BdGatewayHeapProfileBytes,
 		bdGatewayReplicas:             r.BdGatewayReplicas,
 		bdGatewayCPURequest:           r.BdGatewayCPURequest,
 		bdGatewayMemoryRequest:        r.BdGatewayMemoryRequest,
@@ -314,6 +319,11 @@ func loadRenderFlags(path string) (clusterRenderFlags, bool, error) {
 	r.BdGatewayMaxConcurrent = defaultBdGatewayMaxConcurrent
 	if f.BdGatewayMaxConcurrent != nil {
 		r.BdGatewayMaxConcurrent = *f.BdGatewayMaxConcurrent
+	}
+	// A record written before the heap profile threshold was recorded has no key
+	// for it, and such a record meant zero, the flag's default.
+	if f.BdGatewayHeapProfileBytes != nil {
+		r.BdGatewayHeapProfileBytes = *f.BdGatewayHeapProfileBytes
 	}
 	// A record written before the replica count was recorded has no key for it, and
 	// such a record meant the flag's default of one, not zero.

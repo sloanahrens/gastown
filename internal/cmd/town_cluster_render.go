@@ -159,6 +159,10 @@ type clusterRenderFlags struct {
 	// written as --max-concurrent with a values file's bd image; each pod runs its
 	// share of the total, and zero means the gateway's own default of 8 in total.
 	bdGatewayMaxConcurrent int
+	// bdGatewayHeapProfileBytes is the heap in use, in bytes, at which the bd
+	// gateway writes a heap profile into its call log directory, written as
+	// --heap-profile-bytes; zero, the default, leaves the flag off.
+	bdGatewayHeapProfileBytes int
 	// bdGatewayCPURequest is the bd gateway container's CPU request, written as its
 	// requests.cpu. The flag defaults it to 1 core; an explicit empty value renders
 	// no request, and the gateway carries no limit either way.
@@ -403,6 +407,8 @@ func init() {
 		"the Secret that holds the bd gateway's tracker token, copied into the gateway at 0600 for its shim to present to trackerd; the render names it and never creates or reads it; it needs --tracker, and a values file with no bd image refuses it")
 	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayMaxConcurrent, "bd-gateway-max-concurrent", defaultBdGatewayMaxConcurrent,
 		"the most bd processes all the gateway's pods run at once, a positive total, or zero for the gateway's own default of 8 in total; each pod runs the total divided by --bd-gateway-replicas, rounded up; a rehearsal renders no gateway, so the cap reaches only a live render; a negative cap is refused")
+	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayHeapProfileBytes, "bd-gateway-heap-profile-bytes", 0,
+		"the heap in use, in bytes, at which the bd gateway writes a heap profile into its call log directory; zero, the default, leaves --heap-profile-bytes off so no profile is written; a live render with a bd image passes it to Values.BdGatewayHeapProfileBytes, which refuses a negative value")
 	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayReplicas, "bd-gateway-replicas", defaultBdGatewayReplicas,
 		"the bd gateway's pod count, one or two; two pods serve from one Service and share its claims, one serving while the other rolls (gt-yz0s8v); a rehearsal renders no gateway, so the count reaches only a live render; a count below zero or above two is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayCPURequest, "bd-gateway-cpu-request", "1",
@@ -611,6 +617,9 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 	}
 	if !named("bd-gateway-max-concurrent") {
 		f.bdGatewayMaxConcurrent = r.bdGatewayMaxConcurrent
+	}
+	if !named("bd-gateway-heap-profile-bytes") {
+		f.bdGatewayHeapProfileBytes = r.bdGatewayHeapProfileBytes
 	}
 	if !named("bd-gateway-replicas") {
 		f.bdGatewayReplicas = r.bdGatewayReplicas
@@ -1139,6 +1148,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		v.BdGatewayDoltCredentialSecret = strings.TrimSpace(f.bdGatewayDoltCredentialSecret)
 		v.BdGatewayTrackerTokenSecret = strings.TrimSpace(f.bdGatewayTrackerTokenSecret)
 		v.BdGatewayMaxConcurrent = f.bdGatewayMaxConcurrent
+		v.BdGatewayHeapProfileBytes = f.bdGatewayHeapProfileBytes
 		v.BdGatewayReplicas = f.bdGatewayReplicas
 		// The render cannot see the cluster, so the push URLs below are refused
 		// unless the operator says the Service policy that bounds the name is
