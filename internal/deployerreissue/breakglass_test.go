@@ -14,9 +14,9 @@ import (
 // marker is in fetched bytes and in a fetcher's error; no error may hold it.
 const marker = "s3cret-control-token"
 
-const credText = "apiVersion: v1 token=" + marker
+const kubeconfigText = "apiVersion: v1 token=" + marker
 
-func fetchCred(context.Context) ([]byte, error) { return []byte(credText), nil }
+func fetchKubeconfig(context.Context) ([]byte, error) { return []byte(kubeconfigText), nil }
 
 // testDir is a fresh directory in 0700, owned by the running user.
 func testDir(t *testing.T) string {
@@ -60,18 +60,18 @@ func (f faultyFile) Close() error {
 func TestFetchWritesCredentialAt0600(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
-	bg, err := Fetch(t.Context(), fetchCred, dir)
+	bg, err := Fetch(t.Context(), fetchKubeconfig, dir)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
-	if bg.Path() != filepath.Join(dir, credentialName) {
+	if bg.Path() != filepath.Join(dir, breakGlassFileName) {
 		t.Errorf("Path() = %s", bg.Path())
 	}
 	if info, err := os.Lstat(bg.Path()); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("credential file Lstat %v (%v), want mode 0600", info, err)
 	}
-	if got, err := os.ReadFile(bg.Path()); err != nil || string(got) != credText {
-		t.Errorf("credential file holds %d bytes (%v), want the %d fetched", len(got), err, len(credText))
+	if got, err := os.ReadFile(bg.Path()); err != nil || string(got) != kubeconfigText {
+		t.Errorf("credential file holds %d bytes (%v), want the %d fetched", len(got), err, len(kubeconfigText))
 	}
 	if err := bg.Close(); err != nil || !absent(bg.Path()) {
 		t.Errorf("Close = %v, file gone %v", err, absent(bg.Path()))
@@ -81,12 +81,12 @@ func TestFetchWritesCredentialAt0600(t *testing.T) {
 func TestFetchRefusesExistingFile(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
-	path := filepath.Join(dir, credentialName)
+	path := filepath.Join(dir, breakGlassFileName)
 	const old = "previous-credential " + marker
 	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Fetch(t.Context(), fetchCred, dir)
+	_, err := Fetch(t.Context(), fetchKubeconfig, dir)
 	if err == nil {
 		t.Fatal("Fetch succeeded over an existing credential")
 	}
@@ -117,7 +117,7 @@ func TestFetchFailingFetcherLeavesNoFile(t *testing.T) {
 	if strings.Contains(err.Error(), marker) {
 		t.Errorf("error %q holds the marker", err)
 	}
-	if !absent(filepath.Join(dir, credentialName)) {
+	if !absent(filepath.Join(dir, breakGlassFileName)) {
 		t.Error("credential file left after a failed fetch")
 	}
 }
@@ -157,7 +157,7 @@ func TestFetchWriteFailureRemovesFile(t *testing.T) {
 			if c.removeErr != nil {
 				fe.remove = func(*os.Root, string) error { return c.removeErr }
 			}
-			_, err := fetchWith(t.Context(), fe, fetchCred, dir)
+			_, err := fetchWith(t.Context(), fe, fetchKubeconfig, dir)
 			if err == nil {
 				t.Fatal("fetchWith succeeded, want a failure")
 			}
@@ -172,7 +172,7 @@ func TestFetchWriteFailureRemovesFile(t *testing.T) {
 			if strings.Contains(err.Error(), marker) {
 				t.Errorf("error %q holds the cause's marker", err)
 			}
-			if c.removeErr == nil && !absent(filepath.Join(dir, credentialName)) {
+			if c.removeErr == nil && !absent(filepath.Join(dir, breakGlassFileName)) {
 				t.Error("credential file left after the failed write")
 			}
 		})
@@ -184,7 +184,7 @@ func TestFetchCreateErrorIsReturned(t *testing.T) {
 	denied := errors.New("permission denied")
 	fe := osEnv()
 	fe.create = func(*os.Root, string) (credFile, error) { return nil, denied }
-	if _, err := fetchWith(t.Context(), fe, fetchCred, testDir(t)); !errors.Is(err, denied) {
+	if _, err := fetchWith(t.Context(), fe, fetchKubeconfig, testDir(t)); !errors.Is(err, denied) {
 		t.Errorf("fetchWith error %v, want the create error", err)
 	}
 }
@@ -249,12 +249,12 @@ func TestFetchDirectoryCheck(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			dir, fe := c.setup(t)
-			bg, err := fetchWith(t.Context(), fe, fetchCred, dir)
+			bg, err := fetchWith(t.Context(), fe, fetchKubeconfig, dir)
 			if c.wantErr {
 				if err == nil {
 					t.Fatalf("fetchWith into a %s succeeded, want refusal", c.name)
 				}
-				if _, serr := os.Lstat(filepath.Join(dir, credentialName)); serr == nil {
+				if _, serr := os.Lstat(filepath.Join(dir, breakGlassFileName)); serr == nil {
 					t.Error("credential file created in a refused directory")
 				}
 				return
@@ -286,7 +286,7 @@ func TestFetchPanicRemovesFile(t *testing.T) {
 		}, dir)
 		t.Errorf("Fetch returned %v, want a panic", err)
 	}()
-	if !absent(filepath.Join(dir, credentialName)) {
+	if !absent(filepath.Join(dir, breakGlassFileName)) {
 		t.Error("credential file left after a panic")
 	}
 }
@@ -296,7 +296,7 @@ func TestCloseRemovesFileTwice(t *testing.T) {
 	cannotUnlink := errors.New("cannot unlink")
 	fe := osEnv()
 	fe.remove = func(*os.Root, string) error { return cannotUnlink }
-	bg, err := fetchWith(t.Context(), fe, fetchCred, testDir(t))
+	bg, err := fetchWith(t.Context(), fe, fetchKubeconfig, testDir(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,11 +318,11 @@ func TestCloseRemovesFileTwice(t *testing.T) {
 func TestErrorsNeverHoldTheCredential(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
-	path := filepath.Join(dir, credentialName)
+	path := filepath.Join(dir, breakGlassFileName)
 	if err := os.WriteFile(path, []byte(marker), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, refused := Fetch(t.Context(), fetchCred, dir)
+	_, refused := Fetch(t.Context(), fetchKubeconfig, dir)
 	rejected := func(context.Context) ([]byte, error) {
 		return []byte(marker), errors.New("vm rejected: " + marker)
 	}

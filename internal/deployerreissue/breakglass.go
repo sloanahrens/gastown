@@ -14,7 +14,7 @@ import (
 	"syscall"
 )
 
-const credentialName = "gt-control.kubeconfig"
+const breakGlassFileName = "gt-control.kubeconfig"
 
 var (
 	errFetchFailed = errors.New("fetching the break-glass credential failed")
@@ -49,7 +49,7 @@ type fetchEnv struct {
 }
 
 // Fetch writes the admin kubeconfig from fetch into a new 0600 file named
-// credentialName in dir, which must be a 0700 directory the running user owns.
+// breakGlassFileName in dir, which must be a 0700 directory the running user owns.
 // The directory is opened once and the file is created exclusively through that
 // root before fetch is called, so an existing file is refused without a fetch
 // and without overwriting it. Every failure after the create, and a panic,
@@ -86,8 +86,8 @@ func fetchWith(ctx context.Context, env fetchEnv, fetch Fetcher, dir string) (bg
 			_ = root.Close()
 		}
 	}()
-	path := filepath.Join(dir, credentialName)
-	f, cerr := env.create(root, credentialName)
+	path := filepath.Join(dir, breakGlassFileName)
+	f, cerr := env.create(root, breakGlassFileName)
 	if errors.Is(cerr, fs.ErrExist) {
 		return nil, fmt.Errorf("the break-glass credential %s already exists: refusing to overwrite it", path)
 	}
@@ -100,7 +100,7 @@ func fetchWith(ctx context.Context, env fetchEnv, fetch Fetcher, dir string) (bg
 			_ = f.Close()
 		}
 		if !keep {
-			if rerr := env.remove(root, credentialName); rerr != nil && err != nil {
+			if rerr := env.remove(root, breakGlassFileName); rerr != nil && err != nil {
 				err = errors.Join(err, fmt.Errorf("removing the break-glass credential %s: %w", path, rerr))
 			}
 		}
@@ -187,7 +187,7 @@ func (b *BreakGlass) Close() error {
 	if b.removed {
 		return nil
 	}
-	if err := b.remove(b.root, credentialName); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := b.remove(b.root, breakGlassFileName); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing the break-glass credential %s: %w", b.path, err)
 	}
 	b.removed = true
