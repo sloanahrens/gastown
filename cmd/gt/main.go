@@ -19,5 +19,6 @@ func main() {
 	if filepath.Base(os.Args[0]) == "openshell" {
 		os.Exit(openshellhome.Run(os.Args[1:]))
 	}
+	cmd.RegisterTrackerOpener()
 	os.Exit(cmd.Execute())
 }

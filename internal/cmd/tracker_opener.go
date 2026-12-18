@@ -9,12 +9,15 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/trackerclient"
 )
 
-// The gt binary registers the tracker opener at start, so a beads call on a rig
-// whose route names the tracker goes to the tracker (hq-ft8uu). The opener
-// reads TRACKER_URL and the token from the environment on each call, so a
-// missing setting is that call's error.
-func init() {
-	beads.RegisterTrackerOpener(newTrackerOpener(os.Getenv))
+// RegisterTrackerOpener makes the tracker opener the process default (hq-ft8uu).
+// The gt binary calls it once at start; package tests do not, so they keep bd.
+func RegisterTrackerOpener() {
+	registerTrackerOpener(beads.RegisterTrackerOpener, os.Getenv)
+}
+
+// registerTrackerOpener hands register the opener that reads getenv.
+func registerTrackerOpener(register func(beads.TrackerOpener), getenv func(string) string) {
+	register(newTrackerOpener(getenv))
 }
 
 // newTrackerOpener returns the opener that backend.Open builds with getenv. The

@@ -112,3 +112,19 @@ func TestTrackerOpenerRefusesAStoreThatIsNotTheTrackerClient(t *testing.T) {
 		}
 	}
 }
+
+// If registerTrackerOpener stops calling register, got stays nil and the test fails.
+func TestTrackerOpenerRegistrationInstallsTheOpenerOnTheEnvironment(t *testing.T) {
+	t.Parallel()
+	var got beads.TrackerOpener
+	registerTrackerOpener(func(open beads.TrackerOpener) { got = open }, trackerOpenerEnv(trackerOpenerGoodEnv))
+	root := trackerOpenerTown(t, trackerOpenerTrackerRoute)
+	if got == nil {
+		t.Fatal("no opener was registered")
+	}
+	if st, err := got(root, filepath.Join(root, "agentlab/mayor/rig/.beads")); err != nil {
+		t.Fatalf("registered opener on a tracker rig: %v", err)
+	} else if _, ok := st.(*trackerclient.Client); !ok {
+		t.Fatalf("registered opener opened %T, want *trackerclient.Client", st)
+	}
+}
