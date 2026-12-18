@@ -1,6 +1,7 @@
 package doctor
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 
@@ -43,7 +44,11 @@ func (c *TrackerOpenerCheck) Run(ctx *CheckContext) *CheckResult {
 	}
 	var failed []string
 	for _, rig := range rigs {
-		if _, err := open(ctx.TownRoot, beads.ResolveBeadsDir(filepath.Join(ctx.TownRoot, rig))); err != nil {
+		store, err := open(ctx.TownRoot, beads.ResolveBeadsDir(filepath.Join(ctx.TownRoot, rig)))
+		if err == nil && store == nil {
+			err = errors.New("tracker opener returned no store")
+		}
+		if err != nil {
 			failed = append(failed, rig+": "+err.Error())
 		}
 	}

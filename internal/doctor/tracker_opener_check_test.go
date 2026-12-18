@@ -11,6 +11,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
+// stubTrackerStore is the store the success rows return; its methods are never called.
+type stubTrackerStore struct{ beads.TrackerStore }
+
 // fakeTrackerOpen refuses the failing beads dir and opens the rest; it records each dir asked for.
 func fakeTrackerOpen(failing string, asked *[]string) beads.TrackerOpener {
 	return func(_, beadsDir string) (beads.TrackerStore, error) {
@@ -18,7 +21,52 @@ func fakeTrackerOpen(failing string, asked *[]string) beads.TrackerOpener {
 		if beadsDir == failing {
 			return nil, errors.New("tracker refused the open")
 		}
-		return nil, nil
+		return stubTrackerStore{}, nil
+	}
+}
+
+// An opener that returns no store and no error has not opened the rig: an error naming its path.
+func TestTrackerOpenerCheckNilStoreIsError(t *testing.T) {
+	t.Parallel()
+	c := NewTrackerOpenerCheck()
+	c.open = func(_, _ string) (beads.TrackerStore, error) { return nil, nil }
+
+	res := c.Run(&CheckContext{TownRoot: trackerTown(t)})
+	if res.Status != StatusError || !strings.Contains(res.Message, "trackerrig: tracker opener returned no store") {
+		t.Fatalf("status = %v (%s), want ERROR naming trackerrig", res.Status, res.Message)
+	}
+}
+
+// With no open set and no opener registered, the default opener's error names the rig.
+func TestTrackerOpenerCheckDefaultOpenerNoneRegistered(t *testing.T) {
+	t.Parallel()
+	res := NewTrackerOpenerCheck().Run(&CheckContext{TownRoot: trackerTown(t)})
+	if res.Status != StatusError || !strings.Contains(res.Message, "trackerrig: no tracker opener is registered") {
+		t.Fatalf("status = %v (%s), want ERROR naming trackerrig", res.Status, res.Message)
+	}
+}
+
+// A rig whose .beads/redirect points elsewhere is opened at the redirect target, not its own .beads.
+func TestTrackerOpenerCheckOpensRedirectTarget(t *testing.T) {
+	t.Parallel()
+	town := writeTownRoutes(t, `{"prefix":"ra-","path":"rigA","backend":"tracker"}`+"\n"+
+		`{"prefix":"rb-","path":"rigB","backend":"tracker"}`+"\n")
+	if err := os.MkdirAll(filepath.Join(town, "rigA", ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(town, "rigA", ".beads", "redirect"), []byte("../shared/.beads\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	c := NewTrackerOpenerCheck()
+	c.open = fakeTrackerOpen("", &asked)
+
+	res := c.Run(&CheckContext{TownRoot: town})
+
+	slices.Sort(asked)
+	want := []string{filepath.Join(town, "rigB", ".beads"), filepath.Join(town, "shared", ".beads")}
+	if !slices.Equal(asked, want) || res.Status != StatusOK {
+		t.Fatalf("status = %v (%s), opened %v, want OK and opened %v", res.Status, res.Message, asked, want)
 	}
 }
 
