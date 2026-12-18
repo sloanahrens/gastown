@@ -17,7 +17,8 @@ type Switcher interface {
 }
 
 // Prove runs four checks with the new kubeconfig, in order, and refuses id on
-// the first one that does not answer as id should.
+// the first one that does not answer as id should. The policy identity runs a
+// fifth check after them, that it can escalate its own cluster role.
 func Prove(ctx context.Context, probe Probe, id deployercred.Identity, kubeconfig string) error {
 	exec, patch := "no", "no"
 	switch id {
@@ -25,7 +26,7 @@ func Prove(ctx context.Context, probe Probe, id deployercred.Identity, kubeconfi
 		patch = "yes"
 	case deployercred.IdentityOps:
 		exec = "yes"
-	case deployercred.IdentityBirdRead:
+	case deployercred.IdentityBirdRead, deployercred.IdentityPolicy:
 	default:
 		return fmt.Errorf("%s is not a reissue identity", id)
 	}
@@ -34,6 +35,9 @@ func Prove(ctx context.Context, probe Probe, id deployercred.Identity, kubeconfi
 		{"auth can-i get secrets -n gt", "no"},
 		{"auth can-i create pods --subresource=exec -n gt", exec},
 		{"auth can-i patch deployments -n gt", patch},
+	}
+	if id == deployercred.IdentityPolicy {
+		checks = append(checks, struct{ cmd, want string }{"auth can-i escalate clusterrole/deployer-policy", "yes"})
 	}
 	for _, c := range checks {
 		out, err := probe(ctx, kubeconfig, strings.Fields(c.cmd)...)
