@@ -43,9 +43,33 @@ func refuseKubeconfigExec(kubeconfig string, argv []string) error {
 		return errors.New("kubeconfig exec runs only kubectl, so nothing was run")
 	}
 	for _, arg := range argv[1:] {
-		if flag, _, _ := strings.Cut(arg, "="); slices.Contains(kubeconfigPinnedFlags, flag) {
+		if flag, _, _ := strings.Cut(arg, "="); slices.Contains(kubeconfigPinnedFlags, flag) || shorthandReachesServer(arg) {
 			return errors.New("kubeconfig exec pins its kubeconfig, context, server, user, cluster, token and as flags itself, so nothing was run")
 		}
 	}
 	return nil
+}
+
+// kubectlValueShorthands are kubectl's one-letter flags that take the rest of their
+// cluster as the value (-ojson, -nkube-system), so a scan stops at one of them.
+const kubectlValueShorthands = "nolfcpkLv"
+
+// shorthandReachesServer reports whether a one-dash cluster reaches -s, the server
+// shorthand, as kubectl's flag parser reads it: "-shttps://x", "-s=x", and "-its..."
+// after boolean shorthands. Letters are read left to right until -s (pinned) or a
+// shorthand that takes the rest as its value (not pinned). Any other letter is read
+// as a boolean and the scan goes on, so an unknown shorthand fails closed.
+func shorthandReachesServer(arg string) bool {
+	if len(arg) < 2 || arg[0] != '-' || arg[1] == '-' {
+		return false
+	}
+	for _, c := range arg[1:] {
+		switch {
+		case c == 's':
+			return true
+		case strings.ContainsRune(kubectlValueShorthands, c), c == '=':
+			return false
+		}
+	}
+	return false
 }
