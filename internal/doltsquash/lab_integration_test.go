@@ -224,14 +224,25 @@ func requireLabDolt(t *testing.T) {
 // its global config and event log under DOLT_ROOT_PATH (HOME's ~/.dolt by
 // default), so a dolt child started with this environment writes nothing outside
 // the test's scratch tree.
+//
+// It also sets DOLT_DISABLE_EVENT_FLUSH=true. After a command, dolt starts a
+// detached "dolt send-metrics" child (emitUsageEvents and flushEventsDir in
+// dolt's cmd/dolt/dolt.go) that it does not wait for, and that child writes under
+// DOLT_ROOT_PATH/.dolt. The lab waits only for the server process, so the child
+// can still be writing when the test removes its scratch tree: the "directory not
+// empty" failure under dolt-root/.dolt in
+// TestIntegrationSwapWindowCommitPassesTheCheck (gt-i1bxrx). With the switch set,
+// dolt starts no such child; both cases were run against the dolt binary
+// (recorded on gt-i1bxrx). The env entries are set on the server and the version
+// probe.
 func labDoltEnv(dir string) []string {
-	env := make([]string, 0, len(os.Environ())+1)
+	env := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "DOLT_ROOT_PATH=") {
+		if !strings.HasPrefix(kv, "DOLT_ROOT_PATH=") && !strings.HasPrefix(kv, "DOLT_DISABLE_EVENT_FLUSH=") {
 			env = append(env, kv)
 		}
 	}
-	return append(env, "DOLT_ROOT_PATH="+filepath.Join(dir, "dolt-root"))
+	return append(env, "DOLT_ROOT_PATH="+filepath.Join(dir, "dolt-root"), "DOLT_DISABLE_EVENT_FLUSH=true")
 }
 
 // labServer is one throwaway Dolt server: the process, the data directory it
@@ -1006,5 +1017,22 @@ func TestIntegrationLabStartOnFreePortGivesUpAfterThreeStarts(t *testing.T) {
 	}
 	if picks != labStartAttempts || calls != labStartAttempts {
 		t.Errorf("picked %d ports and started %d times, want %d of each", picks, calls, labStartAttempts)
+	}
+}
+
+// The lab's dolt environment carries DOLT_DISABLE_EVENT_FLUSH=true exactly once:
+// a copy left inherited, or a value other than true, would be passed to the
+// server. This pins the environment entry only; it does not show the flush is
+// off, which the integration sweep checks (gt-i1bxrx).
+func TestIntegrationLabDoltEnvSetsEventFlushSwitch(t *testing.T) {
+	t.Parallel()
+	var values []string
+	for _, kv := range labDoltEnv(t.TempDir()) {
+		if v, ok := strings.CutPrefix(kv, "DOLT_DISABLE_EVENT_FLUSH="); ok {
+			values = append(values, v)
+		}
+	}
+	if len(values) != 1 || values[0] != "true" {
+		t.Errorf("DOLT_DISABLE_EVENT_FLUSH values = %q, want one value %q", values, "true")
 	}
 }
