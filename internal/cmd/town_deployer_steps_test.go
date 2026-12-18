@@ -222,6 +222,56 @@ func TestTownDeployerStepsPlanRefusals(t *testing.T) {
 	}
 }
 
+// TestTownDeployerStepsDaemonHold: SetDaemonHold hands the trimmed hold statement
+// to the plan code, and a plan whose plan.json records it warns with the restart phrase (gt-cgh7wf).
+func TestTownDeployerStepsDaemonHold(t *testing.T) {
+	t.Parallel()
+	const hold = "held by the overseer"
+	const phrase = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
+	fresh, near := stepsClock.Add(365*24*time.Hour), stepsClock.Add(2*24*time.Hour)
+	tests := []struct {
+		name, statement, recordHold, wantFlags, wantWarning string
+		notAfter                                            time.Time
+		setHold                                             bool
+	}{
+		{"SetDaemonHold hands the trimmed statement to the render", " " + hold + " ", "", hold, "", fresh, true},
+		{"without SetDaemonHold the render gets no statement", "", "", "", "", fresh, false},
+		{"a recorded daemon_hold puts the restart phrase in Warning", hold, hold, hold, phrase, fresh, true},
+		{"a plan record without daemon_hold adds no phrase", hold, "", hold, "", fresh, true},
+		{"the daemon phrase joins a near-expiry credential warning", hold, hold, hold, "the gt-deployer-apply credential expires " + near.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then; " + phrase, near, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(stepsTempDir(t), "gt-deployer-apply.kubeconfig")
+			stepsWriteKubeconfig(t, path, tc.notAfter)
+			s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: path}, now: stepsNow}
+			var got planFlags
+			s.render = func(_ context.Context, _ update.RunFunc, _ io.Writer, dir string, f planFlags) error {
+				got = f
+				record := `{"cluster":"control","id":"` + strings.Repeat("a1", 32) + `"`
+				if tc.recordHold != "" {
+					record += `,"daemon_hold":"` + tc.recordHold + `"`
+				}
+				record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`
+				return os.WriteFile(filepath.Join(dir, planFileName), []byte(record), 0o644)
+			}
+			if tc.setHold {
+				s.SetDaemonHold(tc.statement)
+			}
+			if _, err := s.Plan(context.Background(), "2026-12-18-plan"); err != nil {
+				t.Fatalf("Plan = %v", err)
+			}
+			if got.daemonHold != tc.wantFlags {
+				t.Errorf("the render got daemonHold %q, want %q", got.daemonHold, tc.wantFlags)
+			}
+			if warning := s.Warning(); warning != tc.wantWarning {
+				t.Errorf("Warning = %q, want %q", warning, tc.wantWarning)
+			}
+		})
+	}
+}
+
 // TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
 // <kind>/<namespace>/<name>, and a key of another shape or with a kind,
 // namespace or name that cannot be one is an error quoting the key with no
