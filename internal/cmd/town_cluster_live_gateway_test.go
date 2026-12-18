@@ -74,6 +74,46 @@ func TestLiveGatewayFlags(t *testing.T) {
 	}
 }
 
+// TestLiveGatewayHeapProfile holds liveGateway to the --heap-profile-bytes number
+// it records, the zero an absent flag answers, and each command shape it refuses,
+// so a record rebuilt from the cluster keeps the heap watcher on.
+func TestLiveGatewayHeapProfile(t *testing.T) {
+	t.Parallel()
+	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
+	deployment := func(command string) string {
+		return `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":` + command + `}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
+	}
+	cases := []struct {
+		name, command, wantErr string
+		want                   int
+	}{
+		{name: "the number after the flag is read", command: `["bdgw","serve","--heap-profile-bytes","1048576"]`, want: 1048576},
+		{name: "an absent flag answers zero", command: `["bdgw","serve"]`},
+		{name: "a non-numeric value is refused", command: `["bdgw","--heap-profile-bytes","lots"]`, wantErr: "value is not a whole number, or is negative"},
+		{name: "a negative value is refused", command: `["bdgw","--heap-profile-bytes","-1"]`, wantErr: "value is not a whole number, or is negative"},
+		{name: "the equals form is refused", command: `["bdgw","--heap-profile-bytes=1"]`, wantErr: "writes --heap-profile-bytes in one entry"},
+		{name: "a duplicate flag is refused", command: `["bdgw","--heap-profile-bytes","1","--heap-profile-bytes","2"]`, wantErr: "more than once"},
+		{name: "a missing value is refused", command: `["bdgw","--heap-profile-bytes"]`, wantErr: "no value after --heap-profile-bytes"},
+		{name: "a non-string entry is refused", command: `["bdgw",7]`, wantErr: "command[1] is not a string"},
+		{name: "a command that is not a list is refused", command: `"bdgw"`, wantErr: "command is not a list"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveGateway(liveDecoded(t, deployment(tc.command)), daemonObj, "gt")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != (liveGatewayFlags{}) {
+					t.Fatalf("liveGateway() = %+v, %v; want an error containing %q and no flags", got, err, tc.wantErr)
+				}
+				return
+			}
+			if want := (liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayHeapProfileBytes: tc.want}); err != nil || got != want {
+				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, want)
+			}
+		})
+	}
+}
+
 // TestLiveGatewayTrackerTokenAssembles holds a gateway's tracker token Secret name
 // through liveGateway and assembleLiveFlags into the render flags, so a record made
 // from the live cluster keeps it.
