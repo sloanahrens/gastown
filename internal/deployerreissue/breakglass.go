@@ -17,6 +17,7 @@ import (
 )
 
 const breakGlassFileName = "gt-control.kubeconfig"
+const BreakGlassFileName = breakGlassFileName
 
 // dirOpenFlags opens the directory; the open refuses a symlink at dir, so no
 // separate check is needed.

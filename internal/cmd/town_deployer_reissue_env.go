@@ -4,21 +4,27 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-// productionReissueEnv builds the first seams of the real break-glass window:
-// the Fetcher, Probe, ttyConfirm, MaxLifetime and Issue. Kube, Maker, Writer,
-// Switcher and the cluster-CA reader stay nil until 7b/10 and 7c/10, so it
-// returns "not wired". dir is the break-glass directory the Kube opens in 7b/10.
+// productionReissueEnv builds the real break-glass window's seams: the Fetcher,
+// Probe, Kube over dir's break-glass file, ttyConfirm, MaxLifetime, Issue and
+// readClusterCA; Maker, Writer and Switcher stay nil until 7c/10 ("not wired").
 func productionReissueEnv(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
+	return productionReissueEnvWith(dir, (*exec.Cmd).Run)
+}
+
+// productionReissueEnvWith is productionReissueEnv with its exec step passed in.
+func productionReissueEnvWith(dir string, run func(*exec.Cmd) error) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
 	env := reissueEnv{
-		Probe:       newKubeconfigProbe((*exec.Cmd).Run),
+		Probe:       newKubeconfigProbe(run),
+		Kube:        breakGlassKube(filepath.Join(dir, deployerreissue.BreakGlassFileName), run),
 		Confirm:     ttyConfirm(func() (io.ReadWriteCloser, error) { return openTTYAt("/dev/tty") }),
 		MaxLifetime: deployercred.MaxLifetime,
 		Issue:       deployerreissue.Issue,
 	}
-	return env, colimaFetcher((*exec.Cmd).Run), nil, errors.New("not wired")
+	return env, colimaFetcher(run), readClusterCA, errors.New("not wired")
 }
