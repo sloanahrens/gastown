@@ -68,8 +68,11 @@ func validate(csrYAML []byte, name deployercred.Identity, maxLifetime func(deplo
 	// would reach kubectl apply unvalidated: a second document, or a read
 	// error after the first, refuses the whole input.
 	var rest any
-	if err := dec.Decode(&rest); !errors.Is(err, io.EOF) {
+	switch err := dec.Decode(&rest); {
+	case err == nil:
 		return Request{}, errors.New("the stream has more than one document")
+	case !errors.Is(err, io.EOF):
+		return Request{}, fmt.Errorf("read past the first document: %w", err)
 	}
 	if obj.APIVersion != "certificates.k8s.io/v1" {
 		return Request{}, errors.New("apiVersion is not certificates.k8s.io/v1")

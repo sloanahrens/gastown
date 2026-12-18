@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/pem"
 	"errors"
@@ -87,7 +88,18 @@ func TestValidateRefuses(t *testing.T) {
 	apply, ops, policy, hook := deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityPolicy, deployercred.IdentityHook
 	base := doc{name: string(apply), request: signed(t, orgSubject("gt-deployers"), nil, false, false), signer: "kubernetes.io/kube-apiserver-client", usages: "[client auth]", apiVersion: "certificates.k8s.io/v1", kind: "CertificateSigningRequest", seconds: 30 * 24 * 3600}
 	const subjectText = "the subject is not exactly CN=gt-deployer-apply, O=gt-deployers"
-	const maxText = "lifetime is not between one hour and 720h0m0s"
+	limit, err := deployercred.MaxLifetime(apply)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maxText := fmt.Sprintf("lifetime is not between one hour and %s", limit)
+	// Attributes pkix.Name has no field for: parsed, they land only in Names.
+	emailOID, dcOID := asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 1}, asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 25}
+	unknownAttr := func(oid asn1.ObjectIdentifier, v string) pkix.Name {
+		n := orgSubject("gt-deployers")
+		n.ExtraNames = []pkix.AttributeTypeAndValue{{Type: oid, Value: v}}
+		return n
+	}
 	rows := []struct {
 		name, want, request string
 		id                  deployercred.Identity
@@ -106,6 +118,8 @@ func TestValidateRefuses(t *testing.T) {
 		{name: "system:masters organization", want: subjectText, request: signed(t, orgSubject("system:masters"), nil, false, false)},
 		{name: "second organization", want: subjectText, request: signed(t, pkix.Name{CommonName: string(apply), Organization: []string{"gt-deployers", "gt-other"}}, nil, false, false)},
 		{name: "extra subject field", want: subjectText, request: signed(t, pkix.Name{CommonName: string(apply), Organization: []string{"gt-deployers"}, OrganizationalUnit: []string{"ops"}}, nil, false, false)},
+		{name: "emailAddress subject attribute", want: subjectText, request: signed(t, unknownAttr(emailOID, "a@example.com"), nil, false, false)},
+		{name: "domainComponent subject attribute", want: subjectText, request: signed(t, unknownAttr(dcOID, "example"), nil, false, false)},
 		{name: "SAN present", want: "the request carries a subject alternative name", request: signed(t, orgSubject("gt-deployers"), []string{"example.com"}, false, false)},
 		{name: "extension present", want: "the request carries an extension", request: signed(t, orgSubject("gt-deployers"), nil, true, false)},
 		{name: "bad request signature", want: "the embedded request signature does not verify", request: signed(t, orgSubject("gt-deployers"), nil, false, true)},
@@ -114,6 +128,7 @@ func TestValidateRefuses(t *testing.T) {
 		{name: "unparsable YAML", want: "parse the signing request", raw: []byte("apiVersion: [\n")},
 		{name: "empty stream", want: "the signing request stream is empty", raw: []byte{}},
 		{name: "two documents", want: "the stream has more than one document", raw: append(append(base.yaml(), "---\n"...), base.yaml()...)},
+		{name: "malformed second document", want: "read past the first document", raw: append(append(base.yaml(), "---\n"...), "apiVersion: [\n"...)},
 		{name: "embedded request not PEM", want: "the embedded request is not a base64 PEM certificate request", request: base64.StdEncoding.EncodeToString([]byte("not a pem"))},
 		{name: "embedded request does not parse", want: "the embedded request does not parse", request: base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: []byte("garbage")}))},
 		{name: "lifetime limit lookup fails", want: "look up the lifetime limit: no limit", limit: func(deployercred.Identity) (time.Duration, error) { return 0, errors.New("no limit") }},
