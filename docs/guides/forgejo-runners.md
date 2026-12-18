@@ -19,13 +19,11 @@ The workflow files in Forgejo are protected: only named accounts may change them
 
 ## Rolling a runner
 
-A runner change reaches the cluster by plan and apply, in six steps:
+A runner change reaches the cluster by plan and apply, in four steps:
 
-1. The overseer writes `landing.hold` at the town root, so no new landing pass starts ([stop switches](../architecture.md)).
-2. The overseer waits until no `ci` or `post-land` run is in progress on Forgejo.
-3. The deployer plans the change and requests the apply: `gt town deployer request --kind plan --plan <name>`, then `--kind apply` once the plan is written. Each answer appears under the deployer's answers directory. A plan whose only change is a non-runner image is refused as an image roll; a runner's image is not counted toward that refusal, so the plan lists it.
-4. The operator approves the apply: `gt-approve apply-plan control <id12>`.
-5. The apply writes the runner's ConfigMaps, claims and Deployment in `forgejo` and waits for the Deployment's rollout there. The Role `deployer-apply-runner` bounds what it may write: update and patch on those named objects, with no create or delete ([deployer-rbac.yaml](../../deploy/k8s/deployer-rbac.yaml)).
-6. The overseer checks the rollout and removes `landing.hold`.
+1. The deployer plans the change: `gt town deployer request --kind plan --plan <name>`. Each answer appears under the deployer's answers directory. A plan whose only change is a non-runner image is refused as an image roll; a runner's image is not counted toward that refusal, so the plan lists it.
+2. The operator approves the apply: `gt-approve apply-plan control <id12>`.
+3. After the operator approves, the overseer runs `gt town runner apply --plan <name> --inbox <inbox> --answers <answers> --kubeconfig <the gt-deployer-ops kubeconfig>`. It takes the hold through the pod exec, waits for the landing pass and the gate and post-land runs, writes the apply request, waits for the answer and releases the hold on every exit.
+4. The apply writes the runner's ConfigMaps, claims and Deployment in `forgejo` and waits for the Deployment's rollout there. The Role `deployer-apply-runner` bounds what it may write: update and patch on those named objects, with no create or delete ([deployer-rbac.yaml](../../deploy/k8s/deployer-rbac.yaml)).
 
 The hold matters because the runner Deployments use the `Recreate` strategy: the rollout replaces the pod, so a gate running in it dies with it. [Plan](cluster-deploy.md#plan) and [Apply](cluster-deploy.md#apply) say what each deployer step writes.
