@@ -477,3 +477,108 @@ func TestTrackerStoreRoutesMultiIDAndDependencyReads(t *testing.T) {
 		}
 	}
 }
+
+var errTrackerClose = errors.New("tracker refuses the close or release")
+
+// trackerCloseStore records each close and release in calls and returns refuse.
+type trackerCloseStore struct {
+	TrackerStore
+	calls  *[]string
+	refuse error
+}
+
+func (s trackerCloseStore) Close(...string) error {
+	*s.calls = append(*s.calls, "Close")
+	return s.refuse
+}
+
+func (s trackerCloseStore) CloseWithReason(string, ...string) error {
+	*s.calls = append(*s.calls, "CloseWithReason")
+	return s.refuse
+}
+
+func (s trackerCloseStore) ForceCloseWithReason(string, ...string) error {
+	*s.calls = append(*s.calls, "ForceCloseWithReason")
+	return s.refuse
+}
+
+func (s trackerCloseStore) Release(string) error {
+	*s.calls = append(*s.calls, "Release")
+	return s.refuse
+}
+
+func (s trackerCloseStore) TransferIfAssignee(string, string, string, string) (bool, error) {
+	*s.calls = append(*s.calls, "TransferIfAssignee")
+	return s.refuse == nil, s.refuse
+}
+
+// TestTrackerStoreClosesAndReleasesGoToStore: on a tracker rig each close and
+// release reaches the store as the variant its method names, and runs no bd; a
+// Dolt rig runs bd. An opener or store error is returned, with no bd run.
+func TestTrackerStoreClosesAndReleasesGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		backend   string // the rig's route backend; "" is Dolt
+		openErr   error  // what the opener refuses with, instead of a store
+		refuse    error  // what the store's closes and releases return
+		wantStore bool   // the call reaches the store
+		wantBD    bool
+		wantErr   error
+	}{
+		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "Dolt rig runs bd", wantBD: true},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerClose, wantStore: true, wantErr: errTrackerClose},
+	}
+	// store is the store call each method makes: ReleaseIfAssignee is a TransferIfAssignee.
+	writes := []struct {
+		method string
+		store  string
+		run    func(*Beads) error
+	}{
+		{"Close", "Close", func(b *Beads) error { return b.Close("gt-abc") }},
+		{"CloseWithReason", "CloseWithReason", func(b *Beads) error { return b.CloseWithReason("done", "gt-abc") }},
+		{"ForceCloseWithReason", "ForceCloseWithReason", func(b *Beads) error { return b.ForceCloseWithReason("done", "gt-abc") }},
+		{"Release", "Release", func(b *Beads) error { return b.Release("gt-abc") }},
+		{"ReleaseIfAssignee", "TransferIfAssignee", func(b *Beads) error {
+			_, err := b.ReleaseIfAssignee("gt-abc", "gastown/polecats/toast")
+			return err
+		}},
+		{"TransferIfAssignee", "TransferIfAssignee", func(b *Beads) error {
+			_, err := b.TransferIfAssignee("gt-abc", "gastown/polecats/toast", "open", "")
+			return err
+		}},
+	}
+	for _, w := range writes {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+w.method, func(t *testing.T) {
+				t.Parallel()
+				rigPath := trackerRouteTown(t, tc.backend)
+				var calls []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerCloseStore{calls: &calls, refuse: tc.refuse}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+				if err := w.run(b); !errors.Is(err, tc.wantErr) {
+					t.Fatalf("%s() error = %v, want %v", w.method, err, tc.wantErr)
+				}
+				var wantCalls []string
+				if tc.wantStore {
+					wantCalls = []string{w.store}
+				}
+				if !slices.Equal(calls, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", w.method, calls, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", w.method, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}

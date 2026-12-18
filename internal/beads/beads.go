@@ -4752,6 +4752,14 @@ func (b *Beads) closeWithOptions(opts closeOptions, ids ...string) error {
 }
 
 func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return closeInStore(store, opts, ids...)
+	}
+
 	args := append([]string{"close"}, ids...)
 	if opts.withReason {
 		args = append(args, "--reason="+opts.reason)
@@ -4785,6 +4793,19 @@ func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
 	// A bd from before the machine surface skips a refused issue in a batch
 	// and still exits 0.
 	return b.verifyBatchClosed(ids)
+}
+
+// closeInStore closes ids through a tracker store with the close variant opts
+// names. The store takes no session id, so bd's --session attribution is not
+// sent on this path.
+func closeInStore(store TrackerStore, opts closeOptions, ids ...string) error {
+	switch {
+	case opts.force:
+		return store.ForceCloseWithReason(opts.reason, ids...)
+	case opts.withReason:
+		return store.CloseWithReason(opts.reason, ids...)
+	}
+	return store.Close(ids...)
 }
 
 // batchCloseFailure turns a failed multi-issue close into the
@@ -4891,7 +4912,14 @@ func (b *Beads) verifyBatchClosed(ids []string) error {
 // still holds in_progress (gt-v8ujv), so recovering a dead worker's claim is
 // ReleaseIfAssignee or TransferIfAssignee, not this.
 func (b *Beads) Release(id string) error {
-	_, err := b.run("update", id, "--status=open", "--assignee=")
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.Release(id)
+	}
+	_, err = b.run("update", id, "--status=open", "--assignee=")
 	return err
 }
 
