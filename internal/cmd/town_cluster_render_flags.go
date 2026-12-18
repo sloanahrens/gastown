@@ -111,16 +111,19 @@ type renderFlagsRecord struct {
 	BdGatewayMemoryRequest        string `json:"bd_gateway_memory_request"`
 	BdGatewayMemoryLimit          string `json:"bd_gateway_memory_limit"`
 	BdGatewayGoMemLimit           string `json:"bd_gateway_gomemlimit"`
-	BdGatewayChildMemoryLimit     string `json:"bd_gateway_child_memory_limit"`
-	DashboardCPURequest           string `json:"dashboard_cpu_request"`
-	Tracker                       bool   `json:"tracker"`
-	TrackerDSNSecret              string `json:"tracker_dsn_secret"`
-	TrackerBackup                 bool   `json:"tracker_backup"`
-	TrackerBackupImage            string `json:"tracker_backup_image"`
-	NoDaemonTrackerURL            bool   `json:"no_daemon_tracker_url,omitempty"`
-	DaemonTrackerTokenSecret      string `json:"daemon_tracker_token_secret,omitempty"`
-	DaemonBdGatewayURL            string `json:"daemon_bd_gateway_url"`
-	IncludeStatic                 bool   `json:"include_static"`
+	// omitempty: a record without the bd_gateway_child_memory_limit key still loads in a build that predates the flag.
+	// A set value is still written and needs a deployer gt that knows the key (the older pinned build refuses a
+	// recorded 512MiB), so the deployer re-pin must come before the first non-empty record (gt-0lxviu).
+	BdGatewayChildMemoryLimit string `json:"bd_gateway_child_memory_limit,omitempty"`
+	DashboardCPURequest       string `json:"dashboard_cpu_request"`
+	Tracker                   bool   `json:"tracker"`
+	TrackerDSNSecret          string `json:"tracker_dsn_secret"`
+	TrackerBackup             bool   `json:"tracker_backup"`
+	TrackerBackupImage        string `json:"tracker_backup_image"`
+	NoDaemonTrackerURL        bool   `json:"no_daemon_tracker_url,omitempty"`
+	DaemonTrackerTokenSecret  string `json:"daemon_tracker_token_secret,omitempty"`
+	DaemonBdGatewayURL        string `json:"daemon_bd_gateway_url"`
+	IncludeStatic             bool   `json:"include_static"`
 	// Cluster is the cluster the render was for. A record written before it was
 	// recorded has no key here and reads as the control render (renderFlagsFile).
 	Cluster string `json:"cluster"`
