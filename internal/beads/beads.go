@@ -2274,6 +2274,13 @@ func lastLineOfText(s string) string {
 
 // KVList returns the rig database's key-value store, values rendered as text.
 func (b *Beads) KVList() (map[string]string, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.KVList()
+	}
 	out, err := b.run("kv", "list", "--json")
 	if err != nil {
 		return nil, err
@@ -2287,6 +2294,13 @@ func (b *Beads) KVList() (map[string]string, error) {
 func (b *Beads) KVGet(key string) (string, error) {
 	if key == "" || strings.HasPrefix(key, "-") {
 		return "", fmt.Errorf("kv get: invalid key %q", key)
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return "", err
+	}
+	if store != nil {
+		return store.KVGet(key)
 	}
 	out, err := b.run("kv", "get", key, "--json")
 	if err != nil {
@@ -2306,10 +2320,17 @@ func (b *Beads) KVGet(key string) (string, error) {
 // KVSet stores value at key, replacing what the store held there. A key bd
 // would read as a flag is refused before it reaches argv, and a value bd would
 // read as one is passed after "--" so it reaches the store as text. A failure
-// names bd's own reason (see withKVSetReason).
+// names bd's own reason (see withKVSetReason); a tracker's is returned as is.
 func (b *Beads) KVSet(key, value string) error {
 	if key == "" || strings.HasPrefix(key, "-") {
 		return fmt.Errorf("kv set: invalid key %q", key)
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.KVSet(key, value)
 	}
 	args := []string{"kv", "set", key}
 	if strings.HasPrefix(value, "-") {
@@ -2317,7 +2338,7 @@ func (b *Beads) KVSet(key, value string) error {
 		// separator keeps a value like "-x" positional (gt-m0fvn).
 		args = append(args, "--")
 	}
-	_, err := b.run(append(args, value)...)
+	_, err = b.run(append(args, value)...)
 	if err != nil {
 		return withKVSetReason(err)
 	}
