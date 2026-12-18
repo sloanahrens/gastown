@@ -736,8 +736,11 @@ func TestTownClusterPlanRefusesADryRunNamingNoVerb(t *testing.T) {
 }
 
 // TestTownClusterPlanDaemonTemplate: a changed or unreadable daemon pod template
-// refuses the plan with no plan.json; a strategy-only change, an absent one, or an
-// annotation-only daemon diff plans, and an annotation-only one makes no template read.
+// refuses the plan with no plan.json, unless --daemon-landing-hold carries a
+// non-empty statement, which admits the change and is printed and recorded; a
+// strategy-only change, an absent one, or an annotation-only daemon diff plans
+// with no daemon_hold even when a statement is given, and an annotation-only one
+// makes no template read.
 func TestTownClusterPlanDaemonTemplate(t *testing.T) {
 	t.Parallel()
 	v1 := planTemplateDeployment("gt-image:v1", "RollingUpdate")
@@ -746,12 +749,17 @@ func TestTownClusterPlanDaemonTemplate(t *testing.T) {
 		getExit                 int
 		getErr                  error
 		annotation              bool
+		hold, wantHold          string
 	}{
 		{name: "changed template", dry: planTemplateDeployment("gt-image:v2", "RollingUpdate"), get: v1, refused: "gt-update-"},
+		{name: "changed template with landing hold", dry: planTemplateDeployment("gt-image:v2", "RollingUpdate"), get: v1, hold: "  alice took the hold  ", wantHold: "alice took the hold"},
+		{name: "changed template with whitespace hold", dry: planTemplateDeployment("gt-image:v2", "RollingUpdate"), get: v1, hold: "   ", refused: "or state the hold with --daemon-landing-hold"},
 		{name: "strategy only", dry: planTemplateDeployment("gt-image:v1", "Recreate"), get: v1},
+		{name: "strategy only with landing hold", dry: planTemplateDeployment("gt-image:v1", "Recreate"), get: v1, hold: "alice took the hold"},
 		{name: "absent deployment", dry: v1, get: `Error from server (NotFound): deployments.apps "daemon" not found`, getExit: 1},
 		{name: "failed read", dry: v1, getErr: errors.New("no route"), refused: "get deployment daemon"},
 		{name: "annotation-only diff reads no template", dry: v1, get: v1, annotation: true},
+		{name: "annotation-only diff with landing hold", dry: v1, get: v1, annotation: true, hold: "alice took the hold"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -779,12 +787,32 @@ func TestTownClusterPlanDaemonTemplate(t *testing.T) {
 				}
 				return gets(ctx, cwd, env, name, args...)
 			}
+			flags := planTestKubeconfigs
+			flags.daemonHold = tc.hold
 			dir, out := planOut(t), &bytes.Buffer{}
-			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, flags, atomicfile.WriteJSON)
 			_, statErr := os.Stat(filepath.Join(dir, planFileName))
 			if tc.refused == "" {
 				if err != nil || statErr != nil {
 					t.Fatalf("runTownClusterPlan = %v, plan.json stat %v; want the plan written", err, statErr)
+				}
+				rec, body := readPlanRecord(t, dir)
+				if rec.DaemonHold != tc.wantHold {
+					t.Errorf("plan.json daemon_hold = %q, want %q", rec.DaemonHold, tc.wantHold)
+				}
+				if hasKey := strings.Contains(string(body), `"daemon_hold"`); hasKey != (tc.wantHold != "") {
+					t.Errorf("plan.json holds daemon_hold = %t, want %t", hasKey, tc.wantHold != "")
+				}
+				wantLine := ""
+				if tc.wantHold != "" {
+					wantLine = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + tc.wantHold
+				}
+				if wantLine != "" {
+					if !slices.Contains(strings.Split(out.String(), "\n"), wantLine) {
+						t.Errorf("the plan printed %q, want the line %q", out.String(), wantLine)
+					}
+				} else if strings.Contains(out.String(), "landing hold stated by the operator") {
+					t.Errorf("the plan printed %q with no daemon pod-template change, want no hold line", out.String())
 				}
 				return
 			}
