@@ -41,7 +41,7 @@ type townDeployerReissueEnv struct {
 	identity, stamp string
 	getenv          func(string) string
 	out             io.Writer
-	build           func() (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error)
+	build           func(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error)
 	makeDir         func() (string, error)
 	run             func(context.Context, reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), string, []deployercred.Identity, string) ([]identityResult, error)
 }
@@ -80,15 +80,15 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 	if _, err := time.Parse("0102", env.stamp); err != nil {
 		return fmt.Errorf("--stamp %q is not MMDD: %w", env.stamp, err)
 	}
-	reissue, fetch, clusterCA, err := env.build()
-	if err != nil {
-		return fmt.Errorf("gt town deployer reissue: %w", err)
-	}
 	dir, err := env.makeDir()
 	if err != nil {
 		return fmt.Errorf("making the break-glass directory: %w", err)
 	}
 	defer func() { err = errors.Join(err, os.Remove(dir)) }()
+	reissue, fetch, clusterCA, err := env.build(dir)
+	if err != nil {
+		return fmt.Errorf("gt town deployer reissue: %w", err)
+	}
 	results, err := env.run(ctx, reissue, fetch, clusterCA, dir, ids, env.stamp)
 	return errors.Join(err, printReissueResults(env.out, results))
 }
@@ -125,6 +125,6 @@ func printReissueResults(out io.Writer, results []identityResult) error {
 
 // productionReissueEnv builds the seams of the real break-glass window. It is not
 // wired yet: beads 5a to 5d replace it.
-func productionReissueEnv() (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
+func productionReissueEnv(_ string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
 	return reissueEnv{}, nil, nil, errors.New("not wired")
 }
