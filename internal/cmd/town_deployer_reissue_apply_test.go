@@ -26,10 +26,15 @@ func fakeDeployerRun(failOn string) (func(*exec.Cmd) error, *[][]string) {
 	}, &calls
 }
 
+// newTestApply builds the apply seam with the server and CA the Write rows use.
+func newTestApply(run func(*exec.Cmd) error) reissueApply {
+	return reissueApply{run: run, server: "https://127.0.0.1:64459", caFile: reissueDeployerHome + "/ca.crt"}
+}
+
 func TestTownDeployerReissueApplyMakeArgv(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeDeployerRun("")
-	csr, newDir, err := reissueApply{run: run}.Make(context.Background(), deployercred.IdentityApply, 30, "20261218T131500Z")
+	csr, newDir, err := newTestApply(run).Make(context.Background(), deployercred.IdentityApply, 30, "20261218T131500Z")
 	if err != nil {
 		t.Fatalf("Make: %v", err)
 	}
@@ -51,10 +56,10 @@ func TestTownDeployerReissueApplyWriteArgv(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeDeployerRun("")
 	var stdin []byte
-	a := reissueApply{run: func(cmd *exec.Cmd) error {
+	a := newTestApply(func(cmd *exec.Cmd) error {
 		stdin, _ = io.ReadAll(cmd.Stdin)
 		return run(cmd)
-	}, server: "https://127.0.0.1:64459", caFile: reissueDeployerHome + "/ca.crt"}
+	})
 	newDir := reissueDeployerHome + "/.gt/deployer-20261218T131500Z"
 	kubeconfig, err := a.Write(context.Background(), deployercred.IdentityApply, newDir, []byte("CERT"))
 	if err != nil {
@@ -92,7 +97,7 @@ func TestTownDeployerReissueApplyErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		run, calls := fakeDeployerRun(tt.failOn)
-		a := reissueApply{run: run}
+		a := newTestApply(run)
 		var err error
 		if tt.write {
 			_, err = a.Write(context.Background(), tt.id, newDir, []byte("CERT"))
