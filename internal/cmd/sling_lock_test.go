@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/lock"
 	"github.com/steveyegge/gastown/internal/procid"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
@@ -37,6 +38,9 @@ func TestTryAcquireSlingBeadLock_Contention(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "already being slung") {
 		t.Fatalf("expected deterministic contention error, got: %v", err)
+	}
+	if !errors.Is(err, ErrBeadSlingHeld) || !errors.Is(err, lock.ErrFlockHeld) {
+		t.Fatalf("contention error %v: want ErrBeadSlingHeld and lock.ErrFlockHeld both to match", err)
 	}
 
 	release1()

@@ -1633,7 +1633,7 @@ func tryAcquireSlingBeadLock(townRoot, beadID string) (func(), error) {
 	lockPath := filepath.Join(lockDir, safeBeadID+".flock")
 	unlock, err := lock.FlockTryAcquireStable(lockPath)
 	if errors.Is(err, lock.ErrFlockHeld) {
-		return nil, fmt.Errorf("bead %s is already being slung; retry after the current assignment completes", beadID)
+		return nil, beadSlingHeld{beadID: beadID}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("acquiring sling lock for bead %s: %w", beadID, err)
@@ -1641,6 +1641,18 @@ func tryAcquireSlingBeadLock(townRoot, beadID string) (func(), error) {
 
 	return unlinkThenUnlock(lockPath, unlock), nil
 }
+
+// beadSlingHeld keeps the message a person and the CLI read; a %w wrap would
+// append to it. Is matches ErrBeadSlingHeld and Unwrap reaches lock.ErrFlockHeld.
+type beadSlingHeld struct{ beadID string }
+
+func (e beadSlingHeld) Error() string {
+	return fmt.Sprintf("bead %s is already being slung; retry after the current assignment completes", e.beadID)
+}
+
+func (beadSlingHeld) Is(target error) bool { return target == ErrBeadSlingHeld }
+
+func (beadSlingHeld) Unwrap() error { return lock.ErrFlockHeld }
 
 // unlinkThenUnlock wraps a sling lock's unlock so the sentinel file goes with
 // the lock. The flock is the lock and the kernel drops it on exit, but nothing
@@ -1705,6 +1717,11 @@ func tryAcquireSlingAssigneeLock(townRoot, targetAgent string) (func(), error) {
 // it out of the queue — has to match it through the "serializing hook write"
 // wrap (internal/sling) without reading English (gt-a4cdcd).
 var ErrAssigneeLockTimeout = errors.New("assignee sling lock timed out")
+
+// ErrBeadSlingHeld is the sentinel a per-bead sling lock held by another sling
+// matches. The spec dispatcher defers the bead: the lock frees when that sling
+// ends (gt-n8osqa).
+var ErrBeadSlingHeld = errors.New("bead sling lock is held by another sling")
 
 // assigneeLockTimeout is the give-up on a lock that never freed, with the
 // message a person reads and Is so errors.Is reaches ErrAssigneeLockTimeout.
