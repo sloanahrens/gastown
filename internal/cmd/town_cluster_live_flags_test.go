@@ -21,7 +21,7 @@ func liveFlagsParts() liveParts {
 		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
 		mountedSecrets:      []string{"hm-config"},
 		mountedSecretsGiven: true,
-		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 8, bdGatewayHeapProfileBytes: 4096, bdGatewayTokenSecret: "bd-tokens", bdGatewayDoltCredentialSecret: "dolt-creds", daemonBdGatewayURL: "http://gw.example"},
+		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayChildMemoryLimit: "512MiB", bdGatewayMaxConcurrent: 8, bdGatewayHeapProfileBytes: 4096, bdGatewayTokenSecret: "bd-tokens", bdGatewayDoltCredentialSecret: "dolt-creds", daemonBdGatewayURL: "http://gw.example"},
 	}
 }
 
@@ -64,6 +64,7 @@ func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
 		bdGatewayMemoryRequest:        "2Gi",
 		bdGatewayMemoryLimit:          "8Gi",
 		bdGatewayGoMemLimit:           "7GiB",
+		bdGatewayChildMemoryLimit:     "512MiB",
 		dashboardCPURequest:           "100m",
 		daemonClaudeDir:               "",
 		tracker:                       true,
@@ -189,22 +190,24 @@ func TestLiveFlagsAssembleRefusal(t *testing.T) {
 const liveFlagsSecret = "SECRET-IMAGE-VALUE"
 
 // TestLiveFlagsGatewayMemoryFromDeployment drives a gateway Deployment fixture
-// through liveGateway and assembleLiveFlags: the memory request, limit and
-// GOMEMLIMIT reach clusterRenderFlags.
+// through liveGateway and assembleLiveFlags: the memory request, limit,
+// GOMEMLIMIT and --child-memory-limit reach clusterRenderFlags, and a gateway
+// without the child limit assembles it empty.
 func TestLiveFlagsGatewayMemoryFromDeployment(t *testing.T) {
 	t.Parallel()
 	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
 	xdg := func(key string) string { return map[string]string{"XDG_CONFIG_HOME": "/xdg"}[key] }
 	noHome := func() (string, error) { return "", errors.New("no home") }
 	cases := []struct {
-		name, resources, extra, wantRequest, wantLimit, wantGoMemLimit string
+		name, command, resources, extra, wantRequest, wantLimit, wantGoMemLimit, wantChild string
 	}{
-		{name: "the three values reach the render flags", resources: `{"requests":{"memory":"2Gi"},"limits":{"memory":"8Gi"}}`, extra: `,"env":[{"name":"GOMEMLIMIT","value":"7GiB"}]`, wantRequest: "2Gi", wantLimit: "8Gi", wantGoMemLimit: "7GiB"},
+		{name: "the three values reach the render flags", command: `["bdgw","serve","--max-concurrent","32"]`, resources: `{"requests":{"memory":"2Gi"},"limits":{"memory":"8Gi"}}`, extra: `,"env":[{"name":"GOMEMLIMIT","value":"7GiB"}]`, wantRequest: "2Gi", wantLimit: "8Gi", wantGoMemLimit: "7GiB"},
+		{name: "the child limit reaches the assembled flags", command: `["bdgw","serve","--max-concurrent","32","--child-memory-limit","512MiB"]`, resources: `{"requests":{"memory":"2Gi"},"limits":{"memory":"8Gi"}}`, extra: `,"env":[{"name":"GOMEMLIMIT","value":"7GiB"}]`, wantRequest: "2Gi", wantLimit: "8Gi", wantGoMemLimit: "7GiB", wantChild: "512MiB"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			live := `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":["bdgw","serve","--max-concurrent","32"]` + tc.extra + `,"resources":` + tc.resources + `}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
+			live := `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":` + tc.command + tc.extra + `,"resources":` + tc.resources + `}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
 			gatewayFlags, err := liveGateway(liveDecoded(t, live), daemonObj, "gt")
 			if err != nil {
 				t.Fatalf("liveGateway() error = %v, want none", err)
@@ -215,8 +218,8 @@ func TestLiveFlagsGatewayMemoryFromDeployment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("assembleLiveFlags() error = %v, want none", err)
 			}
-			if got.bdGatewayMemoryRequest != tc.wantRequest || got.bdGatewayMemoryLimit != tc.wantLimit || got.bdGatewayGoMemLimit != tc.wantGoMemLimit {
-				t.Errorf("render flags memory = %q, %q, %q; want %q, %q, %q", got.bdGatewayMemoryRequest, got.bdGatewayMemoryLimit, got.bdGatewayGoMemLimit, tc.wantRequest, tc.wantLimit, tc.wantGoMemLimit)
+			if got.bdGatewayMemoryRequest != tc.wantRequest || got.bdGatewayMemoryLimit != tc.wantLimit || got.bdGatewayGoMemLimit != tc.wantGoMemLimit || got.bdGatewayChildMemoryLimit != tc.wantChild {
+				t.Errorf("render flags memory = %q, %q, %q; child limit %q; want %q, %q, %q; child limit %q", got.bdGatewayMemoryRequest, got.bdGatewayMemoryLimit, got.bdGatewayGoMemLimit, got.bdGatewayChildMemoryLimit, tc.wantRequest, tc.wantLimit, tc.wantGoMemLimit, tc.wantChild)
 			}
 		})
 	}
