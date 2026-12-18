@@ -109,6 +109,18 @@ func firstTitle(issues []*Issue, err error) (string, error) {
 	return issues[0].Title, nil
 }
 
+// trackerCaller is the wrapper a row calls through: the rig's own wrapper, or,
+// when town is set, a plain wrapper in the town above the rig. The plain wrapper
+// has no BEADS_DIR in its env, so it decides each call by the ids the call names.
+func trackerCaller(rigPath string, town bool, open TrackerOpener, r *recorder) *Beads {
+	if !town {
+		return newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+	}
+	b := NewPlain(filepath.Dir(rigPath), nil, WithTrackerOpener(open))
+	b.exec = r.exec
+	return b
+}
+
 // TestTrackerStoreRoutesReads: a tracker rig with an opener answers each read from
 // the store and runs no bd; only the id reads route from the town wrapper. A Dolt
 // rig or a wrapper with no opener runs bd, and each refusal returns its error.
@@ -176,12 +188,8 @@ func TestTrackerStoreRoutesReads(t *testing.T) {
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				rigPath := trackerRouteTown(t, tc.backend)
-				start := rigPath
-				if tc.fromTown {
-					start = filepath.Dir(rigPath)
-				}
 				r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
-				b := newBeads(beadsFields{workDir: start, isolated: true, exec: r.exec, trackerOpen: tc.open})
+				b := trackerCaller(rigPath, tc.fromTown, tc.open, r)
 
 				got, err := read(b)
 				if (err != nil) != tc.wantErr || (tc.wantIs != nil && !errors.Is(err, tc.wantIs)) {
@@ -298,8 +306,9 @@ func (s trackerWriteStore) DeleteIssues(...string) error {
 const bdCreateJSON = `{"id":"gt-new","title":"from bd","status":"open"}`
 
 // TestTrackerStoreWritesGoToStore: on a tracker rig Create, Update and DeleteIssues
-// reach the store and run no bd; a Dolt rig runs bd. An opener or store error is
-// returned, with no bd run.
+// reach the store and run no bd; a Dolt rig runs bd. Update and DeleteIssues also
+// reach it from a plain wrapper in the town, which decides them by their id. An
+// opener or store error is returned, with no bd run.
 func TestTrackerStoreWritesGoToStore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -308,10 +317,12 @@ func TestTrackerStoreWritesGoToStore(t *testing.T) {
 		openErr   error  // what the opener refuses with, instead of a store
 		refuse    error  // what the store's writes return
 		wantStore bool   // the write reaches the store
+		fromTown  bool   // the call runs through a plain wrapper in the town
 		wantBD    bool
 		wantErr   error
 	}{
 		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "town route hands the id to the store", backend: BackendTracker, fromTown: true, wantStore: true},
 		{name: "Dolt rig runs bd", wantBD: true},
 		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
 		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerWrite, wantStore: true, wantErr: errTrackerWrite},
@@ -321,8 +332,13 @@ func TestTrackerStoreWritesGoToStore(t *testing.T) {
 		"Update":       func(b *Beads) error { title := "renamed"; return b.Update("gt-abc", UpdateOptions{Title: &title}) },
 		"DeleteIssues": func(b *Beads) error { return b.DeleteIssues("gt-abc") },
 	}
+	// byID is every write that names an id, so each one also runs from the town.
+	byID := map[string]bool{"Update": true, "DeleteIssues": true}
 	for name, write := range writes {
 		for _, tc := range cases {
+			if tc.fromTown && !byID[name] {
+				continue
+			}
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				rigPath := trackerRouteTown(t, tc.backend)
@@ -334,7 +350,7 @@ func TestTrackerStoreWritesGoToStore(t *testing.T) {
 					return trackerWriteStore{calls: &calls, refuse: tc.refuse}, nil
 				}
 				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
-				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+				b := trackerCaller(rigPath, tc.fromTown, open, r)
 
 				if err := write(b); !errors.Is(err, tc.wantErr) {
 					t.Fatalf("%s() error = %v, want %v", name, err, tc.wantErr)
@@ -448,9 +464,8 @@ func TestTrackerStoreRoutesMultiIDAndDependencyReads(t *testing.T) {
 		"DepList":   func(b *Beads) (string, error) { return firstDepTitle(b.DepList("gt-abc", "")) },
 		"DepListUp": func(b *Beads) (string, error) { return firstDepTitle(b.DepListUp("gt-abc", "")) },
 	}
-	// byID reads route by the issue id, so only they reach the rig from the town;
-	// dependency reads do not route.
-	byID := map[string]bool{"ShowMultiple": true, "ShowText": true, "Children": true, "ChildrenOf": true}
+	// byID is every read that names an id, so each one also runs from the town.
+	byID := map[string]bool{"ShowMultiple": true, "ShowText": true, "Children": true, "ChildrenOf": true, "DepList": true, "DepListUp": true}
 	for _, tc := range cases {
 		for name, read := range reads {
 			if tc.fromTown && !byID[name] {
@@ -459,12 +474,8 @@ func TestTrackerStoreRoutesMultiIDAndDependencyReads(t *testing.T) {
 			t.Run(tc.name+"/"+name, func(t *testing.T) {
 				t.Parallel()
 				rigPath := trackerRouteTown(t, tc.backend)
-				start := rigPath
-				if tc.fromTown {
-					start = filepath.Dir(rigPath)
-				}
 				r := newRecorder(trackerReadBD)
-				b := newBeads(beadsFields{workDir: start, isolated: true, exec: r.exec, trackerOpen: tc.open})
+				b := trackerCaller(rigPath, tc.fromTown, tc.open, r)
 
 				got, err := read(b)
 				if (err != nil) != tc.wantErr || (tc.wantIs != nil && !errors.Is(err, tc.wantIs)) {
@@ -517,7 +528,9 @@ func (s trackerCloseStore) TransferIfAssignee(string, string, string, string) (b
 
 // TestTrackerStoreClosesAndReleasesGoToStore: on a tracker rig each close and
 // release reaches the store as the variant its method names, and runs no bd; a
-// Dolt rig runs bd. An opener or store error is returned, with no bd run.
+// Dolt rig runs bd. A plain wrapper in the town, which decides each by its id,
+// reaches the store the same way. An opener or store error is returned, with no
+// bd run.
 func TestTrackerStoreClosesAndReleasesGoToStore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -526,10 +539,12 @@ func TestTrackerStoreClosesAndReleasesGoToStore(t *testing.T) {
 		openErr   error  // what the opener refuses with, instead of a store
 		refuse    error  // what the store's closes and releases return
 		wantStore bool   // the call reaches the store
+		fromTown  bool   // the call runs through a plain wrapper in the town
 		wantBD    bool
 		wantErr   error
 	}{
 		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "town route hands the id to the store", backend: BackendTracker, fromTown: true, wantStore: true},
 		{name: "Dolt rig runs bd", wantBD: true},
 		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
 		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerClose, wantStore: true, wantErr: errTrackerClose},
@@ -566,7 +581,7 @@ func TestTrackerStoreClosesAndReleasesGoToStore(t *testing.T) {
 					return trackerCloseStore{calls: &calls, refuse: tc.refuse}, nil
 				}
 				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
-				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+				b := trackerCaller(rigPath, tc.fromTown, open, r)
 
 				if err := w.run(b); !errors.Is(err, tc.wantErr) {
 					t.Fatalf("%s() error = %v, want %v", w.method, err, tc.wantErr)
@@ -670,8 +685,10 @@ func (s trackerNoteStore) AppendNotes(string, string) error { return s.note("App
 func (s trackerNoteStore) GateCheck(...string) (string, error) { return "", s.note("GateCheck") }
 
 // TestTrackerStoreNotesAndLinksGoToStore: on a tracker rig each comment, link,
-// note and gate check reaches the store and runs no bd; a Dolt rig runs bd. An
-// opener or store error is returned, with no bd run.
+// note and gate check reaches the store and runs no bd; a Dolt rig runs bd. Each
+// call that names an id also reaches the store from a plain wrapper in the town;
+// a gate check names none and does not. An opener or store error is returned,
+// with no bd run.
 func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -680,10 +697,12 @@ func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 		openErr   error  // what the opener refuses with, instead of a store
 		refuse    error  // what the store's writes return
 		wantStore bool   // the call reaches the store
+		fromTown  bool   // the call runs through a plain wrapper in the town
 		wantBD    bool
 		wantErr   error
 	}{
 		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "town route hands the id to the store", backend: BackendTracker, fromTown: true, wantStore: true},
 		{name: "Dolt rig runs bd", wantBD: true},
 		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
 		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerWrite, wantStore: true, wantErr: errTrackerWrite},
@@ -703,6 +722,10 @@ func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 	}
 	for _, w := range writes {
 		for _, tc := range cases {
+			// GateCheck names no id, so a town wrapper decides it by the town directory.
+			if tc.fromTown && w.method == "GateCheck" {
+				continue
+			}
 			t.Run(tc.name+"/"+w.method, func(t *testing.T) {
 				t.Parallel()
 				rigPath := trackerRouteTown(t, tc.backend)
@@ -714,7 +737,7 @@ func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
 					return trackerNoteStore{calls: &calls, refuse: tc.refuse}, nil
 				}
 				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
-				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+				b := trackerCaller(rigPath, tc.fromTown, open, r)
 
 				if err := w.run(b); !errors.Is(err, tc.wantErr) {
 					t.Fatalf("%s() error = %v, want %v", w.method, err, tc.wantErr)
@@ -743,12 +766,14 @@ func TestTrackerStoreCommentAuthor(t *testing.T) {
 		name    string
 		actor   string   // the wrapper's actor (WithActor)
 		baseEnv []string // the environment the wrapper's bd calls start from
+		town    bool     // a plain wrapper in the town, which decides the call by its id
 		want    string   // the call the store receives
 	}{
 		{name: "wrapper actor", actor: "gastown/witness", baseEnv: []string{"PATH=/usr/bin:/bin"}, want: "AddCommentAs gastown/witness"},
 		{name: "wrapper actor over BD_ACTOR", actor: "gastown/witness", baseEnv: []string{"BD_ACTOR=gastown/patrol"}, want: "AddCommentAs gastown/witness"},
 		{name: "BD_ACTOR from the environment", baseEnv: []string{"BD_ACTOR=gastown/patrol"}, want: "AddCommentAs gastown/patrol"},
 		{name: "no author", baseEnv: []string{"PATH=/usr/bin:/bin"}, want: "AddComment"},
+		{name: "no author from the town", town: true, baseEnv: []string{"PATH=/usr/bin:/bin"}, want: "AddComment"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -758,6 +783,10 @@ func TestTrackerStoreCommentAuthor(t *testing.T) {
 			open := func(string, string) (TrackerStore, error) { return trackerNoteStore{calls: &calls}, nil }
 			r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
 			b := newBeads(beadsFields{workDir: rigPath, actor: tc.actor, baseEnv: tc.baseEnv, exec: r.exec, trackerOpen: open})
+			if tc.town {
+				b = NewPlain(filepath.Dir(rigPath), tc.baseEnv, WithTrackerOpener(open))
+				b.exec = r.exec
+			}
 
 			if err := b.AddComment("gt-abc", "note"); err != nil {
 				t.Fatalf("AddComment() error = %v, want the store's answer", err)
@@ -1239,6 +1268,9 @@ func TestTrackerStoreMergeRequestWispsGoToStore(t *testing.T) {
 // errTrackerIDRefused is the refusal idCallStore gives each call: reaching it proves the store was called.
 var errTrackerIDRefused = errors.New("tracker refused the id call")
 
+// errBDRefused is the failure a bd fake gives each call: reaching it proves bd was called.
+var errBDRefused = errors.New("bd refused the id call")
+
 // idCallStore refuses each call and records its name in calls; its nil embedded store panics on others.
 type idCallStore struct {
 	TrackerStore
@@ -1250,11 +1282,10 @@ func (s idCallStore) note(name string) error {
 	return errTrackerIDRefused
 }
 
-func (s idCallStore) Show(string) (*Issue, error)               { return nil, s.note("Show") }
-func (s idCallStore) AddComment(string, string) error           { return s.note("AddComment") }
-func (s idCallStore) AddCommentAs(string, string, string) error { return s.note("AddComment") }
-func (s idCallStore) AppendNotes(string, string) error          { return s.note("AppendNotes") }
-func (s idCallStore) Release(string) error                      { return s.note("Release") }
+func (s idCallStore) Show(string) (*Issue, error)      { return nil, s.note("Show") }
+func (s idCallStore) AddComment(string, string) error  { return s.note("AddComment") }
+func (s idCallStore) AppendNotes(string, string) error { return s.note("AppendNotes") }
+func (s idCallStore) Release(string) error             { return s.note("Release") }
 func (s idCallStore) ForceCloseWithReason(string, ...string) error {
 	return s.note("ForceCloseWithReason")
 }
@@ -1309,11 +1340,12 @@ func TestTrackerStorePlainIDRouting(t *testing.T) {
 		t.Run(method+"/Dolt rig id runs bd", func(t *testing.T) {
 			t.Parallel()
 			var stored []string
-			r := newRecorder(nil)
+			r := newRecorder(func([]string) reply { return reply{err: errBDRefused} })
 			b := idRouteBeads(t, &stored, r)
 
-			// bd's own answer is not what this row checks, so its error is ignored.
-			_ = call(b, "ot-abc")
+			if err := call(b, "ot-abc"); !errors.Is(err, errBDRefused) {
+				t.Fatalf("%s() error = %v, want bd's refusal", method, err)
+			}
 			if len(stored) != 0 {
 				t.Fatalf("%s() reached the store %q, want bd", method, stored)
 			}
