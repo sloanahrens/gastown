@@ -9,18 +9,19 @@ import (
 )
 
 // liveGatewayFlags is the bd gateway Deployment's recorded flags: its replica
-// count, its CPU request, memory request, memory limit and GOMEMLIMIT (each
-// empty when the container sets none), its max-concurrent total and heap-profile
-// bytes (0 when the flag is absent), its token Secret (empty for the default), its
-// Dolt credential Secret (empty when it mounts none), its tracker token Secret
-// (empty when it mounts none), and the daemon's gateway URL, which the daemon half
-// of liveGateway fills.
+// count, its CPU request, memory request, memory limit, GOMEMLIMIT and
+// --child-memory-limit (each empty when the container sets none), its
+// max-concurrent total and heap-profile bytes (0 when the flag is absent), its
+// token Secret (empty for the default), its Dolt credential Secret (empty when it
+// mounts none), its tracker token Secret (empty when it mounts none), and the
+// daemon's gateway URL, which the daemon half of liveGateway fills.
 type liveGatewayFlags struct {
 	bdGatewayReplicas             int
 	bdGatewayCPURequest           string
 	bdGatewayMemoryRequest        string
 	bdGatewayMemoryLimit          string
 	bdGatewayGoMemLimit           string
+	bdGatewayChildMemoryLimit     string
 	bdGatewayMaxConcurrent        int
 	bdGatewayHeapProfileBytes     int
 	bdGatewayTokenSecret          string
@@ -47,8 +48,12 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		return liveGatewayFlags{}, err
 	}
 	// Read before --max-concurrent: that read would refuse the shapes both share
-	// first, so the heap refusals would never reach the record.
+	// first, so the heap and child-limit refusals would never reach the record.
 	heapProfileBytes, err := liveGatewayHeapProfileBytes(container)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
+	childMemoryLimit, err := liveGatewayChildMemoryLimit(container)
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
@@ -83,6 +88,7 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		bdGatewayMemoryRequest:        memoryRequest,
 		bdGatewayMemoryLimit:          memoryLimit,
 		bdGatewayGoMemLimit:           goMemLimit,
+		bdGatewayChildMemoryLimit:     childMemoryLimit,
 		bdGatewayMaxConcurrent:        maxConcurrent,
 		bdGatewayHeapProfileBytes:     heapProfileBytes,
 		bdGatewayTokenSecret:          tokenSecret,
@@ -144,41 +150,59 @@ func liveGatewayTrackerTokenSecret(obj map[string]any) (string, error) {
 	return name, nil
 }
 
-// liveGatewayHeapProfileBytes is the whole number after --heap-profile-bytes in
-// the bdgw container's command, and 0 when the flag is absent. It refuses a
-// malformed command rather than reading it as absent or as a value: a command
-// that is not a list, a non-string entry, the "=" form, a duplicate flag, a
-// flag with no value, and a value that is not a whole number or is negative.
-func liveGatewayHeapProfileBytes(container map[string]any) (int, error) {
+// liveGatewayFlagValue is the string after flag in the bdgw container's command,
+// and whether the flag is present. It refuses a malformed command rather than
+// reading it as absent or as a value: a command that is not a list, a non-string
+// entry, the "=" form, a duplicate flag, and a flag with no value.
+func liveGatewayFlagValue(container map[string]any, flag string) (string, bool, error) {
 	raw, present := container["command"]
 	if !present || raw == nil {
-		return 0, nil
+		return "", false, nil
 	}
 	command, ok := raw.([]any)
 	if !ok {
-		return 0, fmt.Errorf("the %q container's command is not a list, so the heap-profile flag is not read", k8sdaemon.BdGatewayName)
+		return "", false, fmt.Errorf("the %q container's command is not a list, so the %s flag is not read", k8sdaemon.BdGatewayName, flag)
 	}
 	flagAt := -1
 	for index, rawArg := range command {
 		arg, ok := rawArg.(string)
 		switch {
 		case !ok:
-			return 0, fmt.Errorf("the %q container's command[%d] is not a string", k8sdaemon.BdGatewayName, index)
-		case strings.HasPrefix(arg, "--heap-profile-bytes="):
-			return 0, fmt.Errorf("the %q container's command writes --heap-profile-bytes in one entry; the flag and its value are two", k8sdaemon.BdGatewayName)
-		case arg == "--heap-profile-bytes" && flagAt >= 0:
-			return 0, fmt.Errorf("the %q container's command carries --heap-profile-bytes more than once", k8sdaemon.BdGatewayName)
-		case arg == "--heap-profile-bytes":
+			return "", false, fmt.Errorf("the %q container's command[%d] is not a string", k8sdaemon.BdGatewayName, index)
+		case strings.HasPrefix(arg, flag+"="):
+			return "", false, fmt.Errorf("the %q container's command writes %s in one entry; the flag and its value are two", k8sdaemon.BdGatewayName, flag)
+		case arg == flag && flagAt >= 0:
+			return "", false, fmt.Errorf("the %q container's command carries %s more than once", k8sdaemon.BdGatewayName, flag)
+		case arg == flag:
 			flagAt = index
 		}
 	}
 	if flagAt < 0 {
-		return 0, nil
+		return "", false, nil
 	}
 	if flagAt+1 == len(command) {
-		return 0, fmt.Errorf("the %q container's command has no value after --heap-profile-bytes", k8sdaemon.BdGatewayName)
+		return "", false, fmt.Errorf("the %q container's command has no value after %s", k8sdaemon.BdGatewayName, flag)
 	}
 	value, _ := command[flagAt+1].(string)
+	return value, true, nil
+}
+
+// liveGatewayChildMemoryLimit is the --child-memory-limit value as written, empty
+// when the flag is absent. The render's validation decides whether it is a record.
+func liveGatewayChildMemoryLimit(container map[string]any) (string, error) {
+	value, _, err := liveGatewayFlagValue(container, "--child-memory-limit")
+	return value, err
+}
+
+// liveGatewayHeapProfileBytes is the whole number after --heap-profile-bytes in
+// the bdgw container's command, and 0 when the flag is absent. It refuses a
+// malformed command as liveGatewayFlagValue does, and a value that is not a
+// whole number or is negative.
+func liveGatewayHeapProfileBytes(container map[string]any) (int, error) {
+	value, present, err := liveGatewayFlagValue(container, "--heap-profile-bytes")
+	if err != nil || !present {
+		return 0, err
+	}
 	number, err := strconv.Atoi(value)
 	if err != nil || number < 0 {
 		return 0, fmt.Errorf("the %q container's --heap-profile-bytes value is not a whole number, or is negative, so the gateway flags are not read", k8sdaemon.BdGatewayName)

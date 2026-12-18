@@ -122,6 +122,41 @@ func TestLiveGatewayHeapProfile(t *testing.T) {
 	}
 }
 
+// TestLiveGatewayChildMemoryLimit holds liveGateway to the --child-memory-limit
+// value it records, the empty an absent flag answers, and each refused shape.
+func TestLiveGatewayChildMemoryLimit(t *testing.T) {
+	t.Parallel()
+	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
+	deployment := func(command string) string {
+		return `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":` + command + `}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
+	}
+	cases := []struct {
+		name, command, wantErr string
+		want                   string
+	}{
+		{name: "the value after the flag is read as written", command: `["bdgw","serve","--child-memory-limit","512MiB"]`, want: "512MiB"},
+		{name: "an absent flag answers empty", command: `["bdgw","serve"]`},
+		{name: "the equals form is refused", command: `["bdgw","--child-memory-limit=512MiB"]`, wantErr: "writes --child-memory-limit in one entry"},
+		{name: "a duplicate flag is refused", command: `["bdgw","--child-memory-limit","512MiB","--child-memory-limit","1GiB"]`, wantErr: "carries --child-memory-limit more than once"},
+		{name: "a missing value is refused", command: `["bdgw","--child-memory-limit"]`, wantErr: "no value after --child-memory-limit"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveGateway(liveDecoded(t, deployment(tc.command)), daemonObj, "gt")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != (liveGatewayFlags{}) {
+					t.Fatalf("liveGateway() = %+v, %v; want an error containing %q and no flags", got, err, tc.wantErr)
+				}
+				return
+			}
+			if want := (liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayChildMemoryLimit: tc.want}); err != nil || got != want {
+				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, want)
+			}
+		})
+	}
+}
+
 // TestLiveGatewayTrackerTokenAssembles holds a gateway's tracker token Secret name
 // through liveGateway and assembleLiveFlags into the render flags, so a record made
 // from the live cluster keeps it.
