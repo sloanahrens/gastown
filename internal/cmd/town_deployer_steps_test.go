@@ -1520,6 +1520,48 @@ func TestRealStepsWarnOfANearExpiryApplyCredential(t *testing.T) {
 	}
 }
 
+// TestRealStepsRecomputeTheNearExpiryWarning: a later check recomputes Warning (gt-yzbrsm).
+func TestRealStepsRecomputeTheNearExpiryWarning(t *testing.T) {
+	t.Parallel()
+	near, later := stepsClock.Add(2*24*time.Hour), stepsClock.Add(3*24*time.Hour)
+	phrase := func(at time.Time) string {
+		return "the gt-deployer-apply credential expires " + at.UTC().Format(time.RFC3339) + "; reissue it with the gt-negjz0 sitting before then"
+	}
+	for _, tc := range []struct {
+		name     string
+		state    deployercred.State
+		notAfter time.Time
+		want     string
+	}{
+		{"fresh after near", deployercred.StateFresh, stepsClock.Add(60 * 24 * time.Hour), ""},
+		{"later near after near", deployercred.StateNear, later, phrase(later)},
+		{"expired after near", deployercred.StateExpired, stepsClock.Add(-24 * time.Hour), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, plan, _ := stepsCredentialSteps(t, near, new([]string))
+			calls := 0
+			s.certStatus = func(_ []byte, _ func(string) ([]byte, error), _ time.Time, _ time.Duration) (deployercred.State, time.Time, error) {
+				if calls++; calls == 1 {
+					return deployercred.StateNear, near, nil
+				}
+				return tc.state, tc.notAfter, nil
+			}
+			if _, err := s.LiveVersions(context.Background(), plan); err != nil || s.Warning() != phrase(near) {
+				t.Fatalf("near LiveVersions = %v with Warning %q, want the near-expiry phrase", err, s.Warning())
+			}
+			_, err := s.LiveVersions(context.Background(), plan)
+			refused := tc.state == deployercred.StateExpired
+			if (err != nil) != refused || (refused && !errors.As(err, new(*deployerinbox.CredentialError))) {
+				t.Errorf("second LiveVersions = %v, want refused %t with a CredentialError", err, refused)
+			}
+			if got := s.Warning(); got != tc.want {
+				t.Errorf("Warning = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestRealStepsLetAUsableApplyCredentialThrough: a fresh or near-expiry apply
 // certificate lets Plan, LiveVersions, Apply and Rollback reach their step
 // unchanged (gt-fo061b).
