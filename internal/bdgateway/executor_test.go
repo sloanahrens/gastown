@@ -9,12 +9,14 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -1314,6 +1316,9 @@ type fakeProcess struct {
 	// state reports after Wait; cpuKnown is false when the fake has none.
 	cpuUser, cpuSys time.Duration
 	cpuKnown        bool
+	// maxRSS and maxRSSKnown stand in for peak memory; a fake has no reading by default.
+	maxRSS      int64
+	maxRSSKnown bool
 }
 
 func newExitedFake(status int, stdout, stderr string) *fakeProcess {
@@ -1426,6 +1431,9 @@ func (p *fakeProcess) CPUTime() (time.Duration, bool) {
 	}
 	return p.cpuUser + p.cpuSys, true
 }
+
+// MaxRSSKB reports the injected peak memory, as a real process state would after Wait.
+func (p *fakeProcess) MaxRSSKB() (int64, bool) { return p.maxRSS, p.maxRSSKnown }
 
 func (p *fakeProcess) Kill() error {
 	select {
@@ -2201,4 +2209,60 @@ func TestTickEffExecutorCPU(t *testing.T) {
 			t.Errorf("result CPU time = %d ms for a call that started no child, want none", *frames.result.CPUMS)
 		}
 	})
+}
+
+// TestExecutorMaxRSSKB: ExecResult carries a child's peak memory and leaves it nil with no reading or child.
+func TestExecutorMaxRSSKB(t *testing.T) {
+	t.Parallel()
+	peak := newExitedFake(0, "", "")
+	peak.maxRSS, peak.maxRSSKnown = 20480, true
+	for _, tc := range []struct {
+		name         string
+		runner       *fakeRunner
+		set, wantErr bool
+	}{
+		{"reported peak", &fakeRunner{queue: []Process{peak}}, true, false},
+		{"no reading", &fakeRunner{}, false, false},
+		{"no child", &fakeRunner{err: errors.New("no bd")}, false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var frames resultFrames
+			err := newTestExecutor(t, testWorkspace(t), tc.runner).Exec(context.Background(), Request{Argv: []string{"list"}, Rig: "gastown"}, nil, &frames)
+			got := frames.result.MaxRSSKB
+			if (err != nil) != tc.wantErr || (got != nil) != tc.set {
+				t.Fatalf("Exec error = %v, MaxRSSKB present = %v, want error = %v, present = %v", err, got != nil, tc.wantErr, tc.set)
+			}
+			if got != nil && *got != 20480 {
+				t.Errorf("result MaxRSSKB = %d, want 20480", *got)
+			}
+		})
+	}
+}
+
+// TestMaxRSSKB: Linux kilobytes pass through, darwin bytes divide by 1024, and no rusage is ok false.
+func TestMaxRSSKB(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, goos string
+		sysUsage   any
+		want       int64
+		ok         bool
+	}{
+		{"linux kilobytes", "linux", &syscall.Rusage{Maxrss: 20480}, 20480, true},
+		{"darwin bytes", "darwin", &syscall.Rusage{Maxrss: 20480 * 1024}, 20480, true},
+		{"no rusage", "linux", (*syscall.Rusage)(nil), 0, false},
+		{"not a rusage", "linux", "x", 0, false},
+		{"unknown goos", "plan9", &syscall.Rusage{Maxrss: 1}, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := maxRSSKB(tc.goos, tc.sysUsage); got != tc.want || ok != tc.ok {
+				t.Errorf("maxRSSKB(%s) = %d, %v, want %d, %v", tc.goos, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+	if _, ok := (&realProcess{cmd: &exec.Cmd{}}).MaxRSSKB(); ok {
+		t.Error("realProcess with no process state reported a reading")
+	}
 }
