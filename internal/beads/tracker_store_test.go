@@ -1058,3 +1058,74 @@ func TestTrackerStoreEventsTruncationReachesCaller(t *testing.T) {
 		t.Fatalf("EventsTail(3) ran bd %d time(s):\n%s", len(bdCalls), strings.Join(bdCalls, "\n"))
 	}
 }
+
+// TestTrackerStorePlainWrapperDecidesByEnvBeadsDir: a plain wrapper in the town
+// whose env names a rig's BEADS_DIR is decided by that rig, since bd runs with
+// that environment. The tracker rig answers from the store and runs no bd; the
+// Dolt rig runs bd.
+func TestTrackerStorePlainWrapperDecidesByEnvBeadsDir(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		backend string // the rig's route backend; "" is Dolt
+		wantBD  bool
+		want    string
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker, want: "from the tracker"},
+		{name: "Dolt rig runs bd", wantBD: true, want: "from bd"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rigPath := trackerRouteTown(t, tc.backend)
+			env := []string{"BEADS_DIR=" + filepath.Join(rigPath, ".beads")}
+			r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+			open := func(string, string) (TrackerStore, error) { return fakeTrackerStore{}, nil }
+			b := NewPlain(filepath.Dir(rigPath), env, WithTrackerOpener(open))
+			b.exec = r.exec
+
+			issue, err := b.Show("gt-abc")
+			if err != nil {
+				t.Fatalf("Show() error = %v", err)
+			}
+			if issue.Title != tc.want {
+				t.Fatalf("Show() title = %q, want %q", issue.Title, tc.want)
+			}
+			if calls := r.argvs(); (len(calls) > 0) != tc.wantBD {
+				t.Fatalf("Show() ran bd %d time(s), want bd %t:\n%s", len(calls), tc.wantBD, strings.Join(calls, "\n"))
+			}
+		})
+	}
+}
+
+// TestTrackerStoreOpenerSurvivesPlainCopies: WithTimeout and WithProcessGroup
+// copy a plain wrapper's opener, so a copy on a tracker rig answers from the
+// store and runs no bd.
+func TestTrackerStoreOpenerSurvivesPlainCopies(t *testing.T) {
+	t.Parallel()
+	copies := map[string]func(*Beads) *Beads{
+		"WithTimeout":      func(b *Beads) *Beads { return b.WithTimeout(time.Hour) },
+		"WithProcessGroup": func(b *Beads) *Beads { return b.WithProcessGroup() },
+	}
+	for name, copyOf := range copies {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rigPath := trackerRouteTown(t, BackendTracker)
+			r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+			open := func(string, string) (TrackerStore, error) { return fakeTrackerStore{}, nil }
+			b := NewPlain(rigPath, nil, WithTrackerOpener(open))
+			b.exec = r.exec
+
+			issue, err := copyOf(b).Show("gt-abc")
+			if err != nil {
+				t.Fatalf("%s copy Show() error = %v", name, err)
+			}
+			if issue.Title != "from the tracker" {
+				t.Fatalf("%s copy Show() title = %q, want the store's %q", name, issue.Title, "from the tracker")
+			}
+			if calls := r.argvs(); len(calls) != 0 {
+				t.Fatalf("%s copy Show() ran bd %d time(s), want none:\n%s", name, len(calls), strings.Join(calls, "\n"))
+			}
+		})
+	}
+}
