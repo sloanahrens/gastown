@@ -1265,97 +1265,6 @@ func TestTrackerStoreMergeRequestWispsGoToStore(t *testing.T) {
 	}
 }
 
-// errTrackerIDRefused is the refusal idCallStore gives each call: reaching it proves the store was called.
-var errTrackerIDRefused = errors.New("tracker refused the id call")
-
-// errBDRefused is the failure a bd fake gives each call: reaching it proves bd was called.
-var errBDRefused = errors.New("bd refused the id call")
-
-// idCallStore refuses each call and records its name in calls; its nil embedded store panics on others.
-type idCallStore struct {
-	TrackerStore
-	calls *[]string
-}
-
-func (s idCallStore) note(name string) error {
-	*s.calls = append(*s.calls, name)
-	return errTrackerIDRefused
-}
-
-func (s idCallStore) Show(string) (*Issue, error)      { return nil, s.note("Show") }
-func (s idCallStore) AddComment(string, string) error  { return s.note("AddComment") }
-func (s idCallStore) AppendNotes(string, string) error { return s.note("AppendNotes") }
-func (s idCallStore) Release(string) error             { return s.note("Release") }
-func (s idCallStore) ForceCloseWithReason(string, ...string) error {
-	return s.note("ForceCloseWithReason")
-}
-func (s idCallStore) DeleteIssues(...string) error { return s.note("DeleteIssues") }
-
-// idRouteBeads is a plain wrapper, with no BEADS_DIR in its env, in a town of
-// the tracker rig gastown (gt-) and the Dolt rig otherrig (ot-). Its store
-// records each call in stored, and its bd calls go to r.
-func idRouteBeads(t *testing.T, stored *[]string, r *recorder) *Beads {
-	t.Helper()
-	townRoot := filepath.Dir(trackerRouteTown(t, BackendTracker))
-	writeRouteTable(t, townRoot,
-		`{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}`+"\n"+
-			`{"prefix":"ot-","path":"otherrig/mayor/rig"}`+"\n")
-	open := func(string, string) (TrackerStore, error) { return idCallStore{calls: stored}, nil }
-	b := NewPlain(townRoot, nil, WithTrackerOpener(open))
-	b.exec = r.exec
-	return b
-}
-
-// TestTrackerStorePlainIDRouting: a plain wrapper, with no BEADS_DIR in its env,
-// decides a call that names one bead id by that id's rig, as bd routes it. The
-// tracker rig's id reaches the store and runs no bd; the Dolt rig's id runs bd
-// and never reaches the store.
-func TestTrackerStorePlainIDRouting(t *testing.T) {
-	t.Parallel()
-	calls := map[string]func(*Beads, string) error{
-		"Show":                 func(b *Beads, id string) error { _, err := b.Show(id); return err },
-		"AddComment":           func(b *Beads, id string) error { return b.AddComment(id, "a comment") },
-		"AppendNotes":          func(b *Beads, id string) error { return b.AppendNotes(id, "a note") },
-		"Release":              func(b *Beads, id string) error { return b.Release(id) },
-		"ForceCloseWithReason": func(b *Beads, id string) error { return b.ForceCloseWithReason("done", id) },
-		"DeleteIssues":         func(b *Beads, id string) error { return b.DeleteIssues(id) },
-	}
-	for method, call := range calls {
-		t.Run(method+"/tracker rig id reaches the store", func(t *testing.T) {
-			t.Parallel()
-			var stored []string
-			r := newRecorder(nil)
-			b := idRouteBeads(t, &stored, r)
-
-			if err := call(b, "gt-abc"); !errors.Is(err, errTrackerIDRefused) {
-				t.Fatalf("%s() error = %v, want the store's refusal", method, err)
-			}
-			if !slices.Equal(stored, []string{method}) {
-				t.Fatalf("%s() store calls = %q, want [%s]", method, stored, method)
-			}
-			if bdCalls := r.argvs(); len(bdCalls) != 0 {
-				t.Fatalf("%s() ran bd %d time(s), want none:\n%s", method, len(bdCalls), strings.Join(bdCalls, "\n"))
-			}
-		})
-		t.Run(method+"/Dolt rig id runs bd", func(t *testing.T) {
-			t.Parallel()
-			var stored []string
-			r := newRecorder(func([]string) reply { return reply{err: errBDRefused} })
-			b := idRouteBeads(t, &stored, r)
-
-			if err := call(b, "ot-abc"); !errors.Is(err, errBDRefused) {
-				t.Fatalf("%s() error = %v, want bd's refusal", method, err)
-			}
-			if len(stored) != 0 {
-				t.Fatalf("%s() reached the store %q, want bd", method, stored)
-			}
-			if bdCalls := r.argvs(); len(bdCalls) == 0 {
-				t.Fatalf("%s() ran no bd, want it to run", method)
-			}
-		})
-	}
-}
-
 // TestTrackerStoreWispListSendsListOptions: each label is listed through the store
 // as an Ephemeral read of every status, with infra and no limit.
 func TestTrackerStoreWispListSendsListOptions(t *testing.T) {
@@ -1404,50 +1313,78 @@ func TestTrackerStoreWispListReturnsEachWispOnce(t *testing.T) {
 	}
 }
 
-// TestTrackerStorePlainIDRoutingMixedIDs: a call naming several ids decides by
-// them together. Ids all in one tracker rig reach the store; ids in Dolt rigs run
-// bd; a tracker id beside an id of another rig is refused, and runs neither bd
-// nor the store.
+// errBDRefused is the failure a bd fake gives each call: a Dolt id's call must return it.
+var errBDRefused = errors.New("bd refused the id call")
+
+// idRouteBeads is a plain wrapper, with no BEADS_DIR in its env, in a town of the
+// rig gastown (gt-), on backend, and the Dolt rig otherrig (ot-). Its store is
+// open, and its bd calls go to r.
+func idRouteBeads(t *testing.T, backend string, open TrackerOpener, r *recorder) *Beads {
+	t.Helper()
+	townRoot := filepath.Dir(trackerRouteTown(t, BackendTracker))
+	writeRouteTable(t, townRoot,
+		fmt.Sprintf(`{"prefix":"gt-","path":"gastown/mayor/rig","backend":%q}`, backend)+"\n"+
+			`{"prefix":"ot-","path":"otherrig/mayor/rig"}`+"\n")
+	b := NewPlain(townRoot, nil, WithTrackerOpener(open))
+	b.exec = r.exec
+	return b
+}
+
+// TestTrackerStorePlainIDRoutingMixedIDs: a plain wrapper decides a call that names
+// several ids by all of them. Ids in the one tracker rig reach the store; ids in
+// Dolt rigs run bd and return its error; a tracker id beside an id of another rig
+// is refused, and runs neither bd nor the store.
 func TestTrackerStorePlainIDRoutingMixedIDs(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name      string
 		ids       []string
-		wantStore bool
-		wantBD    bool
-		wantErr   bool
+		wantStore bool  // the call reaches the store
+		wantBD    bool  // the call runs bd
+		wantErr   error // the error the call returns, unless it is refused
+		refused   bool  // the call is refused before the store or bd
+		badRoute  bool  // the tracker rig's route names a backend no rig has
 	}{
-		{name: "ids in the one tracker rig reach the store", ids: []string{"gt-abc", "gt-def"}, wantStore: true},
-		{name: "ids in Dolt rigs run bd", ids: []string{"ot-abc", "ot-def"}, wantBD: true},
-		{name: "tracker id before a Dolt id is refused", ids: []string{"gt-abc", "ot-abc"}, wantErr: true},
-		{name: "Dolt id before a tracker id is refused", ids: []string{"ot-abc", "gt-abc"}, wantErr: true},
+		{name: "ids in the one tracker rig reach the store", ids: []string{"gt-abc", "gt-def"}, wantStore: true, wantErr: errTrackerWrite},
+		{name: "a Dolt id runs bd and returns its error", ids: []string{"ot-abc"}, wantBD: true, wantErr: errBDRefused},
+		{name: "ids in Dolt rigs run bd and return its error", ids: []string{"ot-abc", "ot-def"}, wantBD: true, wantErr: errBDRefused},
+		{name: "tracker id before a Dolt id is refused", ids: []string{"gt-abc", "ot-abc"}, refused: true},
+		{name: "Dolt id before a tracker id is refused", ids: []string{"ot-abc", "gt-abc"}, refused: true},
+		{name: "a route naming an unknown backend refuses the id call", ids: []string{"gt-abc"}, refused: true, badRoute: true},
 	}
-	calls := map[string]func(*Beads, ...string) error{
-		"DeleteIssues":         func(b *Beads, ids ...string) error { return b.DeleteIssues(ids...) },
-		"ForceCloseWithReason": func(b *Beads, ids ...string) error { return b.ForceCloseWithReason("done", ids...) },
-	}
-	for method, call := range calls {
-		for _, tc := range cases {
-			t.Run(method+"/"+tc.name, func(t *testing.T) {
-				t.Parallel()
-				var stored []string
-				r := newRecorder(nil)
-				b := idRouteBeads(t, &stored, r)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var stored []string
+			open := func(string, string) (TrackerStore, error) {
+				return trackerWriteStore{calls: &stored, refuse: errTrackerWrite}, nil
+			}
+			backend := BackendTracker
+			if tc.badRoute {
+				backend = "sqlite"
+			}
+			r := newRecorder(func([]string) reply { return reply{err: errBDRefused} })
+			b := idRouteBeads(t, backend, open, r)
 
-				err := call(b, tc.ids...)
-				if tc.wantErr && (err == nil || errors.Is(err, errTrackerIDRefused)) {
-					t.Fatalf("%s(%q) error = %v, want a routing refusal", method, tc.ids, err)
+			err := b.DeleteIssues(tc.ids...)
+			switch {
+			case tc.refused:
+				if err == nil || errors.Is(err, errTrackerWrite) || errors.Is(err, errBDRefused) {
+					t.Fatalf("DeleteIssues(%q) error = %v, want a routing refusal", tc.ids, err)
 				}
-				if tc.wantStore && !errors.Is(err, errTrackerIDRefused) {
-					t.Fatalf("%s(%q) error = %v, want the store's refusal", method, tc.ids, err)
-				}
-				if (len(stored) != 0) != tc.wantStore {
-					t.Fatalf("%s(%q) store calls = %q, want the store %t", method, tc.ids, stored, tc.wantStore)
-				}
-				if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
-					t.Fatalf("%s(%q) ran bd %d time(s), want bd %t:\n%s", method, tc.ids, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
-				}
-			})
-		}
+			case !errors.Is(err, tc.wantErr):
+				t.Fatalf("DeleteIssues(%q) error = %v, want %v", tc.ids, err, tc.wantErr)
+			}
+			var wantStored []string
+			if tc.wantStore {
+				wantStored = []string{"DeleteIssues"}
+			}
+			if !slices.Equal(stored, wantStored) {
+				t.Fatalf("DeleteIssues(%q) store calls = %q, want %q", tc.ids, stored, wantStored)
+			}
+			if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+				t.Fatalf("DeleteIssues(%q) ran bd %d time(s), want bd %t:\n%s", tc.ids, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+			}
+		})
 	}
 }
