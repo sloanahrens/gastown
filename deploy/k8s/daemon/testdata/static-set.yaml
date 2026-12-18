@@ -1217,6 +1217,8 @@ subjects:
 # (gt-crre3d): the runner's Deployments, ConfigMaps and claims in forgejo, by name, with no
 # create or delete. list and watch stay: kubectl's rollout wait reads one named object
 # through a metadata.name field selector, which a resourceNames rule admits; an unnamed list is refused.
+# Operator-approved scope (hq-dfcun, hq-83a7l): update and patch on the two runner Deployments
+# let the identity roll them, so the write is reachable only through a plan the operator approves.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
