@@ -22,11 +22,12 @@ import (
 	"github.com/steveyegge/gastown/internal/runnerroll"
 )
 
-// newTownRunnerApplyTestCmd is the apply's command with its flags bound, the kubeconfig set, and its output discarded.
+// newTownRunnerApplyTestCmd is the apply's command with its flags bound, the kubeconfig set, a background context, and its output discarded.
 func newTownRunnerApplyTestCmd(t *testing.T, kubeconfig string) *cobra.Command {
 	t.Helper()
 	c := &cobra.Command{}
 	bindTownRunnerApplyFlags(c)
+	c.SetContext(context.Background())
 	c.SetOut(io.Discard)
 	if err := c.Flags().Set("kubeconfig", kubeconfig); err != nil {
 		t.Fatal(err)
@@ -195,20 +196,31 @@ func (idleRunLister) ListRuns(context.Context, string, string, forgejo.RunFilter
 	return &forgejo.RunList{}, nil
 }
 
-// newRunnerApplyFixture runs the apply for one plan, with the deployer's answer set to answer. The pod is a fake
-// that keeps the hold in memory and records its Create and Remove in order; its landing and runs reads report nothing
-// in flight. It returns the events, the names of the request files in the inbox, and the apply's error.
+// newRunnerApplyFixture runs the apply for one plan, with the deployer's answer set to answer, on a background
+// context and a clock that starts at 2026-12-18 10:05 UTC. See newRunnerApplyFixtureWith.
 func newRunnerApplyFixture(t *testing.T, answer string) ([]string, []string, error) {
 	t.Helper()
+	return newRunnerApplyFixtureWith(t, answer, &rollClock{now: time.Date(2026, 12, 18, 10, 5, 0, 0, time.UTC)}, context.Background())
+}
+
+// newRunnerApplyFixtureWith runs the apply for one plan on ctx, which is the command's context, with the deployer's
+// answer set to answer; an empty answer writes no answer, so the wait for one runs until ctx or the bound ends. The
+// apply's clock is clock. The pod is a fake that keeps the hold in memory and records its Create and Remove in order;
+// its landing and runs reads report nothing in flight. It returns the events, the names of the request files in the
+// inbox, and the apply's error.
+func newRunnerApplyFixtureWith(t *testing.T, answer string, clock *rollClock, ctx context.Context) ([]string, []string, error) {
+	t.Helper()
 	town, inbox, answers := t.TempDir(), t.TempDir(), t.TempDir()
-	now := time.Date(2026, 12, 18, 10, 5, 0, 0, time.UTC)
+	now := clock.Now()
 	random := []byte{0x0a, 0x0b, 0x0c, 0x0d}
 	id, err := newRequestID(now, bytes.NewReader(random))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(answers, id+".json"), []byte(fmt.Sprintf(`{"id":%q,"status":%q}`, id, answer)), 0o644); err != nil {
-		t.Fatal(err)
+	if answer != "" {
+		if err := os.WriteFile(filepath.Join(answers, id+".json"), []byte(fmt.Sprintf(`{"id":%q,"status":%q}`, id, answer)), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	var events []string
@@ -247,6 +259,7 @@ func newRunnerApplyFixture(t *testing.T, answer string) ([]string, []string, err
 	}
 
 	cmd := newTownRunnerApplyTestCmd(t, "/home/ops/.kube/deployer")
+	cmd.SetContext(ctx)
 	for name, v := range map[string]string{"plan": "2026-12-18-runner", "inbox": inbox, "answers": answers} {
 		if err := cmd.Flags().Set(name, v); err != nil {
 			t.Fatal(err)
@@ -257,7 +270,7 @@ func newRunnerApplyFixture(t *testing.T, answer string) ([]string, []string, err
 		repos:  func(string) ([]string, error) { return []string{"gastown/gastown"}, nil },
 	}
 	err = runTownRunnerApplyWith(cmd, nil, func() (string, error) { return town, nil },
-		func(string) string { return "" }, run, runs, bytes.NewReader(random), &rollClock{now: now})
+		func(string) string { return "" }, run, runs, bytes.NewReader(random), clock)
 	entries, readErr := os.ReadDir(inbox)
 	if readErr != nil {
 		t.Fatal(readErr)
@@ -321,5 +334,27 @@ func TestTownRunnerApplyRefused(t *testing.T) {
 	}
 	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
 		t.Errorf("the hold events = %q, want %q (the release is the Remove)", events, want)
+	}
+}
+
+// TestTownRunnerApplyCanceledAnswerWaitReleasesTheHold: a context canceled while the apply waits for the answer ends
+// the run with the cancellation, releases the hold and writes at most one request. The clock's sleep cancels the
+// command's context, so the wait sees it on its next check, and no answer is written. A run that ignores cmd.Context()
+// waits out the bound and returns another error, and a function that skips the release leaves the events without
+// Remove; each fails this row.
+func TestTownRunnerApplyCanceledAnswerWaitReleasesTheHold(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	clock := &rollClock{now: time.Date(2026, 12, 18, 10, 5, 0, 0, time.UTC), onSleep: cancel}
+	events, requests, err := newRunnerApplyFixtureWith(t, "", clock, ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("the canceled run returned %v, want the cancellation", err)
+	}
+	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
+		t.Errorf("the hold events = %q, want %q (the release is the Remove)", events, want)
+	}
+	if len(requests) > 1 {
+		t.Errorf("the inbox holds %d requests %q, want at most one", len(requests), requests)
 	}
 }
