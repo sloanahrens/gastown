@@ -951,8 +951,9 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		record.Files[i].Change = string(results[i].Change)
 	}
 	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
+	// Only a spec-class file can change its template, so an unchanged or annotation-only one makes no read.
 	for _, rf := range record.Files {
-		if rf.Name != daemonFile {
+		if rf.Name != daemonFile || rf.Change != string(planChangeSpec) {
 			continue
 		}
 		kubeconfig, err := phaseKubeconfig(rf.Phase, kubeconfigs)
