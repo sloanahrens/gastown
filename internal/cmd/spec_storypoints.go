@@ -120,7 +120,9 @@ func specStoryPointRun(env specDispatchEnv, beadID string) specStoryPointAnswer 
 	select {
 	case answer := <-done:
 		if errors.Is(answer.err, estimate.ErrEmbedderBusy) {
-			answer.err = fmt.Errorf("embedder busy: Ollama did not answer in %s", specStoryPointTimeout)
+			answer.err = fmt.Errorf("embedder busy: Ollama did not answer in %s: %w", specStoryPointTimeout, answer.err)
+		} else if errors.Is(answer.err, context.DeadlineExceeded) {
+			return specStoryPointAnswer{timedOut: true}
 		}
 		return answer
 	case <-after(specStoryPointTimeout + specStoryPointGrace):

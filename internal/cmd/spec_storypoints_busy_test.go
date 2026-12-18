@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -9,42 +10,74 @@ import (
 	"github.com/steveyegge/gastown/internal/storypoints/estimate"
 )
 
-// blockedUntilCanceled never answers on its own; the tick's cancel ends it.
-func blockedUntilCanceled(ctx context.Context, _ string) (specEstimateOutcome, error) {
-	<-ctx.Done()
-	return specEstimateOutcome{}, ctx.Err()
-}
-
-// TestSpecStoryPointRunNamesABusyEmbedder: ErrEmbedderBusy reads as the busy embedder.
-func TestSpecStoryPointRunNamesABusyEmbedder(t *testing.T) {
-	t.Parallel()
-	env := specDispatchEnv{After: neverTimer, StoryPointEstimate: func(context.Context, string) (specEstimateOutcome, error) {
-		return specEstimateOutcome{}, fmt.Errorf("storypoints/estimate: %w", estimate.ErrEmbedderBusy)
-	}}
-	answer := specStoryPointRun(env, "gt-a")
-	if want := "embedder busy: Ollama did not answer in 20s"; answer.err == nil || answer.err.Error() != want {
-		t.Fatalf("err = %v, want %q", answer.err, want)
+// blockedUntilCanceled blocks until the tick cancels the estimate's context.
+func blockedUntilCanceled(t *testing.T) func(context.Context, string) (specEstimateOutcome, error) {
+	return func(ctx context.Context, _ string) (specEstimateOutcome, error) {
+		select {
+		case <-ctx.Done():
+			return specEstimateOutcome{}, ctx.Err()
+		case <-t.Context().Done():
+			if ctx.Err() == nil {
+				t.Error("the estimate's context was not canceled before the test ended")
+			}
+			return specEstimateOutcome{}, ctx.Err()
+		}
 	}
 }
 
-// TestSpecStoryPointRunTimesOutAnEstimateThatNeverReturns: no answer by the timer
-// is the timeout, and the timer waits the grace past the deadline.
-func TestSpecStoryPointRunTimesOutAnEstimateThatNeverReturns(t *testing.T) {
+// TestSpecStoryPointRunAnswers: busy, never-returning and bare-deadline estimates.
+func TestSpecStoryPointRunAnswers(t *testing.T) {
 	t.Parallel()
-	var waits []time.Duration
-	env := specDispatchEnv{StoryPointEstimate: blockedUntilCanceled, After: func(d time.Duration) <-chan time.Time {
-		waits = append(waits, d)
-		return firedTimer(d)
-	}}
-	answer := specStoryPointRun(env, "gt-a")
-
-	if want := specStoryPointTimeout + specStoryPointGrace; !answer.timedOut || answer.err != nil || len(waits) != 1 || waits[0] != want {
-		t.Fatalf("answer = %+v, waits = %v, want the timeout after one wait of %s", answer, waits, want)
+	busy := fmt.Errorf("storypoints/estimate: %w: %w", estimate.ErrEmbedderBusy, context.DeadlineExceeded)
+	returns := func(err error) func(context.Context, string) (specEstimateOutcome, error) {
+		return func(context.Context, string) (specEstimateOutcome, error) {
+			return specEstimateOutcome{}, err
+		}
+	}
+	tests := []struct {
+		name      string
+		block     bool
+		err       error
+		after     func(time.Duration) <-chan time.Time
+		wantTimed bool
+		wantErr   string
+		wantWait  time.Duration
+	}{
+		{"a busy embedder before the timer", false, busy, neverTimer, false, "embedder busy: Ollama did not answer in 20s: " + busy.Error(), 0},
+		{"an estimate that never returns", true, nil, firedTimer, true, "", specStoryPointTimeout + specStoryPointGrace},
+		{"a bare deadline error", false, context.DeadlineExceeded, neverTimer, true, "", 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			estimateFn := returns(tt.err)
+			if tt.block {
+				estimateFn = blockedUntilCanceled(t)
+			}
+			var waits []time.Duration
+			after := tt.after
+			if tt.wantWait > 0 {
+				after = func(d time.Duration) <-chan time.Time {
+					waits = append(waits, d)
+					return firedTimer(d)
+				}
+			}
+			answer := specStoryPointRun(specDispatchEnv{After: after, StoryPointEstimate: estimateFn}, "gt-a")
+			if (answer.err == nil) != (tt.wantErr == "") || answer.timedOut != tt.wantTimed || (answer.err != nil && answer.err.Error() != tt.wantErr) {
+				t.Fatalf("answer = %+v, want timedOut %v and error %q", answer, tt.wantTimed, tt.wantErr)
+			}
+			if tt.wantWait > 0 && (len(waits) != 1 || waits[0] != tt.wantWait) {
+				t.Fatalf("waits = %v, want one wait of %s", waits, tt.wantWait)
+			}
+			if tt.wantErr != "" && (!errors.Is(answer.err, estimate.ErrEmbedderBusy) || !errors.Is(answer.err, context.DeadlineExceeded)) {
+				t.Errorf("err = %v, want it to match both %v and %v", answer.err, estimate.ErrEmbedderBusy, context.DeadlineExceeded)
+			}
+		})
 	}
 }
 
-// TestSpecStoryPointRunGivesTheEstimateItsDeadline: the context ends a timeout
-// after the call, bounded below by a clock baseline taken before it.
+// TestSpecStoryPointRunGivesTheEstimateItsDeadline: the context deadline is a
+// timeout after the call, not before a baseline read before it.
 func TestSpecStoryPointRunGivesTheEstimateItsDeadline(t *testing.T) {
 	t.Parallel()
 	deadlines := make(chan time.Time, 1)
@@ -55,7 +88,13 @@ func TestSpecStoryPointRunGivesTheEstimateItsDeadline(t *testing.T) {
 	}}
 	before := time.Now()
 	specStoryPointRun(env, "gt-a")
-	if d := <-deadlines; d.Before(before.Add(specStoryPointTimeout)) {
+	var d time.Time
+	select {
+	case d = <-deadlines:
+	default:
+		t.Fatal("the estimator never ran")
+	}
+	if d.Before(before.Add(specStoryPointTimeout)) {
 		t.Fatalf("estimate deadline = %v, want at least %s after %v", d, specStoryPointTimeout, before)
 	}
 }
