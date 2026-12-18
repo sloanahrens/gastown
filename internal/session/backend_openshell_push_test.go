@@ -288,6 +288,106 @@ func TestPushDivergedRefusedWhenCherryFails(t *testing.T) {
 	}
 }
 
+// divergedCloneScript answers a stop whose clone head aaa diverged from origin's
+// bbb, with origin's default-branch head at defaultHead. The unique count is 0
+// here; a case overrides it.
+func divergedCloneScript(defaultHead string) map[string][]gitReply {
+	return map[string][]gitReply{
+		"push origin b":                                      {refusedPushReply},
+		"fetch origin b":                                     {{}},
+		"rev-parse --verify refs/heads/b":                    {{stdout: "aaa\n"}},
+		"rev-parse --verify FETCH_HEAD":                      {{stdout: "bbb\n"}, {stdout: defaultHead + "\n"}},
+		"merge-base aaa bbb":                                 {{stdout: "mmm\n"}},
+		"merge-base bbb aaa":                                 {{stdout: "mmm\n"}},
+		"rev-list --count bbb..aaa":                          {{stdout: "2\n"}},
+		"rev-list --count aaa..bbb":                          {{stdout: "1\n"}},
+		"fetch origin HEAD":                                  {{}},
+		"rev-list --count aaa ^" + defaultHead:               {{stdout: "0\n"}},
+		"rev-list --count --merges bbb..aaa ^" + defaultHead: {{stdout: "0\n"}},
+		"cherry bbb aaa " + defaultHead:                      {{stdout: "- aaa\n"}},
+	}
+}
+
+// A clone whose head is origin's default-branch head holds no commit that
+// branch lacks, so the refused push loses nothing, whatever origin's copy of
+// the seat's branch holds. The stop goes on and nothing is pushed again
+// (gt-kid05s).
+func TestPushDivergedAcceptedWhenCloneHeadIsOnOriginDefault(t *testing.T) {
+	t.Parallel()
+	b, s := scriptedStopBackend(t, divergedCloneScript("aaa"))
+	if err := b.pushWork(pushRec("b")); err != nil {
+		t.Fatalf("pushWork = %v, want nil: the clone holds nothing origin's default branch lacks", err)
+	}
+	if n := s.verbCalls("push"); n != 1 {
+		t.Errorf("push calls = %d, want the refused push only", n)
+	}
+}
+
+// A clone whose head is behind origin's default-branch head holds no commit
+// outside it either, so the stop goes on (gt-kid05s).
+func TestPushDivergedAcceptedWhenCloneHeadIsBehindOriginDefault(t *testing.T) {
+	t.Parallel()
+	b, s := scriptedStopBackend(t, divergedCloneScript("ccc"))
+	if err := b.pushWork(pushRec("b")); err != nil {
+		t.Fatalf("pushWork = %v, want nil: the clone head is an ancestor of origin's default branch", err)
+	}
+	if n := s.verbCalls("push"); n != 1 {
+		t.Errorf("push calls = %d, want the refused push only", n)
+	}
+}
+
+// A count of the clone's commits outside origin's default branch that git
+// cannot give, by a failed command or an unparseable reply, is no answer: the
+// divergence is refused as it is today, and nothing is forced (gt-kid05s).
+func TestPushDivergedRefusedWhenCloneCountFails(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		count gitReply
+	}{
+		{"count_errors", gitReply{err: errors.New("exit status 128"), stderr: "fatal: bad revision"}},
+		{"count_unparseable", gitReply{stdout: "many\n"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			replies := divergedCloneScript("ccc")
+			replies["rev-list --count aaa ^ccc"] = []gitReply{tc.count}
+			b, s := scriptedStopBackend(t, replies)
+			err := b.pushWork(pushRec("b"))
+			var diverged *BranchDivergedError
+			if !errors.As(err, &diverged) {
+				t.Fatalf("pushWork = %T %v, want a *BranchDivergedError", err, err)
+			}
+			if !strings.Contains(err.Error(), "nothing is forced") {
+				t.Errorf("diverged refusal = %q, want it to say nothing is forced", err.Error())
+			}
+			if n := s.verbCalls("push"); n != 1 {
+				t.Errorf("push calls = %d, want the refused push only", n)
+			}
+		})
+	}
+}
+
+// A clone with a commit outside origin's default branch that origin lacks by
+// patch identity stays refused: the count is 1, and git cherry lists that
+// commit as "+", so the patch check does not accept it (gt-kid05s).
+func TestPushDivergedRefusedWhenCloneHasUniqueCommit(t *testing.T) {
+	t.Parallel()
+	replies := divergedCloneScript("ccc")
+	replies["rev-list --count aaa ^ccc"] = []gitReply{{stdout: "1\n"}}
+	replies["cherry bbb aaa ccc"] = []gitReply{{stdout: "+ aaa\n"}}
+	b, s := scriptedStopBackend(t, replies)
+	err := b.pushWork(pushRec("b"))
+	var diverged *BranchDivergedError
+	if !errors.As(err, &diverged) {
+		t.Fatalf("pushWork = %T %v, want a *BranchDivergedError", err, err)
+	}
+	if n := s.verbCalls("push"); n != 1 {
+		t.Errorf("push calls = %d, want the refused push only", n)
+	}
+}
+
 // TestPushRecordsThePublishedTip pins that every accepted push records the host
 // head at refs/gt/published/<branch>, a refused push records nothing, and a
 // failed record is reported to the warning writer without failing the push

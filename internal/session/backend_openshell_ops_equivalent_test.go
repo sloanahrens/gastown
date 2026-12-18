@@ -13,6 +13,7 @@ func equivalentScript() map[string][]gitReply {
 	return map[string][]gitReply{
 		"fetch origin HEAD":                       {{}},
 		"rev-parse --verify FETCH_HEAD":           {{stdout: "ccc\n"}},
+		"rev-list --count aaa ^ccc":               {{stdout: "2\n"}},
 		"rev-list --count --merges bbb..aaa ^ccc": {{stdout: "0\n"}},
 		"cherry bbb aaa ccc":                      {{stdout: "- 1111111\n- 2222222\n"}},
 	}
