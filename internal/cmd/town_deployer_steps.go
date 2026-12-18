@@ -66,7 +66,7 @@ type realSteps struct {
 	certStatus func(kubeconfig []byte, read func(path string) ([]byte, error), now time.Time, warn time.Duration) (deployercred.State, time.Time, error)
 
 	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
-	// one run answers one request, so it needs no reset.
+	// every credential check recomputes it and clears it when none is near.
 	warning string
 
 	// daemonWarning is the restart phrase Plan stores when the plan records a
@@ -91,6 +91,7 @@ var _ deployerinbox.DaemonHoldSetter = (*realSteps)(nil)
 // deployerinbox.CredentialError, which Handle answers as refused; the
 // kubeconfig's content and path are not quoted.
 func (s *realSteps) checkApplyCredential() error {
+	s.warning = ""
 	now := s.now
 	if now == nil {
 		now = time.Now
@@ -123,7 +124,7 @@ func (s *realSteps) checkApplyCredential() error {
 
 // Warning is the near-expiry phrase checkApplyCredential stores and the daemon
 // restart phrase Plan stores under the operator's landing hold, joined by "; ";
-// it is empty until one applies (gt-4lmpxs, gt-cgh7wf).
+// the near-expiry phrase is recomputed at every credential check (gt-4lmpxs, gt-cgh7wf).
 func (s *realSteps) Warning() string {
 	var parts []string
 	for _, part := range []string{s.warning, s.daemonWarning} {
