@@ -175,6 +175,50 @@ func TestSecretPreflightErrors(t *testing.T) {
 	}
 }
 
+// TestSecretPreflightCheckSplitsForbidden holds the split: a Forbidden get goes
+// to forbidden, a NotFound get to missing, present to neither, and a name after
+// a Forbidden one is still judged. Forbidden is read from output and error text.
+func TestSecretPreflightCheckSplitsForbidden(t *testing.T) {
+	t.Parallel()
+	run := &fakeRunner{answers: map[string]answer{
+		"alpha":   {out: secretTable("alpha")},
+		"bravo":   {out: []byte(`Error from server (Forbidden): secrets "bravo" is forbidden` + "\n"), err: kubectlExit{code: 1, text: "exit status 1"}},
+		"charlie": {err: kubectlExit{code: 1, text: `exit status 1: Error from server (NotFound): secrets "charlie" not found`}},
+		"delta":   {err: kubectlExit{code: 1, text: `exit status 1: Error from server (Forbidden): secrets "delta" is forbidden`}},
+	}}
+
+	missing, forbidden, err := Check(context.Background(), run.run, "gt-sbx", "gt", []string{"delta", "charlie", "bravo", "alpha"})
+	if err != nil || !slices.Equal(missing, []string{"charlie"}) || !slices.Equal(forbidden, []string{"bravo", "delta"}) {
+		t.Fatalf("Check = %q, %q, %v; want missing [charlie], forbidden [bravo delta], no error", missing, forbidden, err)
+	}
+}
+
+// TestSecretPreflightCheckErrors holds the reads Check ends the run on: a
+// Forbidden get under another exit status, a get with neither word, and a
+// Forbidden get before another failure. Each names alpha and returns no lists.
+func TestSecretPreflightCheckErrors(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		names   []string
+		answers map[string]answer
+	}{
+		{"Forbidden under another exit status", []string{"alpha"}, map[string]answer{"alpha": {out: []byte(`Error from server (Forbidden): secrets "alpha" is forbidden` + "\n"), err: kubectlExit{code: 2, text: "exit status 2"}}}},
+		{"exit 1 with neither NotFound nor Forbidden", []string{"alpha"}, map[string]answer{"alpha": {out: []byte("Error from server (InternalError): etcd timed out\n"), err: kubectlExit{code: 1, text: "exit status 1"}}}},
+		{"Forbidden then another failure", []string{"bravo", "alpha"}, map[string]answer{"bravo": {out: []byte(`Error from server (Forbidden): secrets "bravo" is forbidden` + "\n"), err: kubectlExit{code: 1, text: "exit status 1"}}, "alpha": {err: kubectlExit{code: 1, text: "exit status 1"}}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := &fakeRunner{answers: tc.answers}
+			missing, forbidden, err := Check(context.Background(), run.run, "gt-sbx", "gt", tc.names)
+			if err == nil || !strings.Contains(err.Error(), "alpha") || missing != nil || forbidden != nil {
+				t.Fatalf("Check = %q, %q, %v; want an error naming alpha and no lists", missing, forbidden, err)
+			}
+		})
+	}
+}
+
 // TestSecretPreflightRefuses holds the answers and inputs the check refuses
 // before or after the read: nothing is passed to kubectl for an unnamed
 // cluster, namespace or Secret, and a successful get is read as present only

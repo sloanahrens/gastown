@@ -34,47 +34,66 @@ type Runner func(ctx context.Context, name string, args ...string) ([]byte, erro
 // an error naming the Secret, because an answer the check could not read must
 // not pass as absent or as present.
 func Missing(ctx context.Context, run Runner, kubeContext, namespace string, names []string) ([]string, error) {
+	missing, _, err := check(ctx, run, kubeContext, namespace, names, true)
+	return missing, err
+}
+
+// Check returns, each sorted, the names that the cluster does not hold as
+// Secrets in namespace (missing), and the names whose get the identity may not
+// make yet (forbidden), so a caller can defer a Secret its own plan's Role
+// grants. Any other failed read is an error naming the Secret.
+func Check(ctx context.Context, run Runner, kubeContext, namespace string, names []string) (missing, forbidden []string, err error) {
+	return check(ctx, run, kubeContext, namespace, names, false)
+}
+
+// check is the walk behind Check and Missing. With forbiddenIsError, a Forbidden
+// get is an error too, as Missing has always reported it.
+func check(ctx context.Context, run Runner, kubeContext, namespace string, names []string, forbiddenIsError bool) (missing, forbidden []string, err error) {
 	if kubeContext == "" {
-		return nil, errors.New("secret preflight: no cluster context, so the check cannot name the cluster it reads")
+		return nil, nil, errors.New("secret preflight: no cluster context, so the check cannot name the cluster it reads")
 	}
 	if namespace == "" {
-		return nil, errors.New("secret preflight: no namespace, so the check cannot name the namespace it reads")
+		return nil, nil, errors.New("secret preflight: no namespace, so the check cannot name the namespace it reads")
 	}
 	// Every name is judged before the first get, so a refusal leaves the
 	// cluster untouched.
 	for _, name := range names {
 		if name == "" || strings.HasPrefix(name, "-") {
-			return nil, fmt.Errorf("secret preflight: %q is not a Secret name: an empty name or one starting with '-' is not passed to kubectl", name)
+			return nil, nil, fmt.Errorf("secret preflight: %q is not a Secret name: an empty name or one starting with '-' is not passed to kubectl", name)
 		}
 	}
-	var missing []string
 	for _, name := range names {
 		argv := []string{"--context", kubeContext, "-n", namespace, "get", "secret", name}
 		out, err := run(ctx, Command, argv...)
 		if err != nil {
-			if isNotFound(out, err) {
+			if isExit(out, err, "NotFound") {
 				missing = append(missing, name)
 				continue
 			}
-			return nil, fmt.Errorf("check Secret %s in namespace %s: %w", name, namespace, err)
+			if !forbiddenIsError && isExit(out, err, "Forbidden") {
+				forbidden = append(forbidden, name)
+				continue
+			}
+			return nil, nil, fmt.Errorf("check Secret %s in namespace %s: %w", name, namespace, err)
 		}
 		if !tableNames(out, name) {
-			return nil, fmt.Errorf("the get of Secret %s in namespace %s printed a table whose data row does not name it", name, namespace)
+			return nil, nil, fmt.Errorf("the get of Secret %s in namespace %s printed a table whose data row does not name it", name, namespace)
 		}
 	}
 	slices.Sort(missing)
-	return missing, nil
+	slices.Sort(forbidden)
+	return missing, forbidden, nil
 }
 
-// isNotFound reports whether the failure is kubectl's NotFound: exit status 1
-// with NotFound in what the command wrote. Another exit status, or NotFound
-// with no exit status to read, is a different failure.
-func isNotFound(out []byte, err error) bool {
+// isExit reports whether the failure is kubectl's word (NotFound or Forbidden)
+// with exit status 1. Another exit status, or the word with no exit status to
+// read, is a different failure.
+func isExit(out []byte, err error, word string) bool {
 	var coded interface{ ExitCode() int }
 	if !errors.As(err, &coded) || coded.ExitCode() != 1 {
 		return false
 	}
-	return strings.Contains(err.Error(), "NotFound") || bytes.Contains(out, []byte("NotFound"))
+	return strings.Contains(err.Error(), word) || bytes.Contains(out, []byte(word))
 }
 
 // tableNames reports whether the table's data row names the Secret. The header
