@@ -1189,6 +1189,17 @@ func TestTownClusterRollDryRunInAPodPrintsTheRefusalLine(t *testing.T) {
 			if got := strings.Contains(out.String(), "a real roll refuses here"); got != tc.wantLine {
 				t.Errorf("refusal line printed = %v, want %v; output:\n%s", got, tc.wantLine, out.String())
 			}
+			if !tc.wantLine {
+				return
+			}
+			for _, want := range []string{"gt town cluster plan", "gt town deployer request --kind apply"} {
+				if !strings.Contains(out.String(), want) {
+					t.Errorf("refusal line = %q, want it to hold %q", out.String(), want)
+				}
+			}
+			if strings.Contains(out.String(), "on the Mac") {
+				t.Errorf("refusal line = %q, want no route to the Mac", out.String())
+			}
 		})
 	}
 }

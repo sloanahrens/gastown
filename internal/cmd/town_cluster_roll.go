@@ -30,12 +30,9 @@ const clusterRollOwner = "cluster-roll"
 var townClusterRollCmd = &cobra.Command{
 	Use:   "roll",
 	Short: "Apply the daemon namespace's render, holding landings and waiting for runs",
-	Long: `Apply the daemon namespace's render to the control cluster, the way a render
-change reaches the cluster between rolls. A real roll refuses: no credential for
-the control cluster exists on the Mac or in the daemon pod, since the admin entry
-is gone. The path that works is gt town cluster plan, then gt town deployer
-request --kind apply, which the operator approves; see docs/guides/cluster-deploy.md
-(Plan, Apply).
+	Long: `Preview the daemon namespace's render on the control cluster, the way a render
+change reaches the cluster between rolls. Run it with --dry-run: it prints the
+diff and applies nothing.
 
 The render is built the way drift builds its: from the flags the last live
 render recorded and the image values file, so run gt town cluster render
@@ -126,7 +123,7 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 	}
 	inPod := getenv(podEnv) != ""
 	if inPod {
-		fmt.Fprintf(cmd.OutOrStdout(), "a real roll refuses here, where %s is set: run ./gt town cluster roll on the Mac\n", podEnv)
+		fmt.Fprintf(cmd.OutOrStdout(), "a real roll refuses here, where %s is set: the way is gt town cluster plan, then gt town deployer request --kind apply\n", podEnv)
 	}
 	townRoot, err := findTown()
 	if err != nil {
