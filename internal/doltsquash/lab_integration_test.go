@@ -225,15 +225,16 @@ func requireLabDolt(t *testing.T) {
 // default), so a dolt child started with this environment writes nothing outside
 // the test's scratch tree.
 //
-// It also sets DOLT_DISABLE_EVENT_FLUSH=true. The dolt binary carries that switch
-// beside its usage-event flush code, and the flush writes into the event log
-// under .dolt. The cause of the scratch-tree removal failure in
-// TestIntegrationSwapWindowCommitPassesTheCheck ("directory not empty" under
-// .dolt, gt-i1bxrx) is inferred, not reproduced: the lab waits only for the server
-// process, so a writer left after it is a process the server started. Whether the
-// switch stops that writer is checked by the integration sweep. The env entries
-// are set on the server and the version probe; a process the binary starts
-// inherits its environment, and nothing in this file checks that.
+// It also sets DOLT_DISABLE_EVENT_FLUSH=true. After a command, dolt starts a
+// detached "dolt send-metrics" child (emitUsageEvents and flushEventsDir in
+// dolt's cmd/dolt/dolt.go) that it does not wait for, and that child writes under
+// DOLT_ROOT_PATH/.dolt. The lab waits only for the server process, so the child
+// can still be writing when the test removes its scratch tree: the "directory not
+// empty" failure under dolt-root/.dolt in
+// TestIntegrationSwapWindowCommitPassesTheCheck (gt-i1bxrx). With the switch set,
+// dolt starts no such child; both cases were run against the dolt binary
+// (recorded on gt-i1bxrx). The env entries are set on the server and the version
+// probe.
 func labDoltEnv(dir string) []string {
 	env := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {
