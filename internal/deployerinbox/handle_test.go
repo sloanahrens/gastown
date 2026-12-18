@@ -690,6 +690,32 @@ func TestHandleRefusesACredentialError(t *testing.T) {
 	}
 }
 
+// TestHandleRefusesARefusalError: a step's RefusalError, bare or wrapped, answers refused with its own text, never the wrapper's; any other step error fails (gt-wmmoty).
+func TestHandleRefusesARefusalError(t *testing.T) {
+	t.Parallel()
+
+	refusal := &deployerinbox.RefusalError{Text: "the plan rolls an image the deployer does not allow (gt-s3vqzy)"}
+	cases := []struct {
+		name, status, detail string
+		steps                *fakeSteps
+	}{
+		{"the plan step refuses", deployerinbox.StatusRefused, refusal.Text, &fakeSteps{planErr: refusal}},
+		{"the plan step wraps a refusal", deployerinbox.StatusRefused, refusal.Text, &fakeSteps{planErr: fmt.Errorf("kubectl: %w; token=%s", refusal, handleToken)}},
+		{"the plan step errors", deployerinbox.StatusFailed, "the plan step failed", &fakeSteps{planErr: errors.New("kubectl: " + handleToken)}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			req := deployerinbox.Request{ID: handleRequestID, Kind: deployerinbox.KindPlan, Plan: "p"}
+			answer := deployerinbox.Handle(context.Background(), tc.steps, req, handleNow)
+
+			if answer.Status != tc.status || answer.Detail != tc.detail {
+				t.Errorf("answer = %q %q, want %q %q", answer.Status, answer.Detail, tc.status, tc.detail)
+			}
+		})
+	}
+}
+
 // applyCalls is the sequence of steps an apply runs before Apply.
 func applyCalls(id string) []string {
 	return []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Apply"}

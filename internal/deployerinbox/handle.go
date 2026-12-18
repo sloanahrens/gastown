@@ -34,6 +34,18 @@ func (e *CredentialError) Error() string {
 	return fmt.Sprintf("the %s credential %s; reissue it with the gt-negjz0 sitting (gt town deployer csr --name %s, then gt town deployer kubeconfig)", e.Name, e.Problem, e.Name)
 }
 
+// RefusalError reports a deliberate refusal by a step. Handle answers the request
+// refused with Text (gt-wmmoty). Text is a fixed sentence the caller writes with
+// no cluster output, path or token: the answer file is world-readable.
+type RefusalError struct {
+	Text string
+}
+
+// Error returns Text.
+func (e *RefusalError) Error() string {
+	return e.Text
+}
+
 // Warner is an optional Steps interface: Warning returns a phrase Handle
 // appends to a successful answer's detail, such as a credential near expiry
 // (gt-4lmpxs).
@@ -291,13 +303,17 @@ func answerRefused(answer Answer, cause error) Answer {
 	return answer
 }
 
-// stepAnswer answers a step that errored. A CredentialError, bare or wrapped, is
-// refused with its own text, never the wrapper's, which can carry a callee's
-// stderr; any other error fails with the fixed detail (gt-b1ou9r).
+// stepAnswer answers a step that errored. A CredentialError or RefusalError, bare
+// or wrapped, is refused with its own text, never the wrapper's; any other error
+// fails with the fixed detail (gt-b1ou9r, gt-wmmoty).
 func stepAnswer(answer Answer, detail string, err error) Answer {
 	var credential *CredentialError
 	if errors.As(err, &credential) {
 		return answerRefused(answer, credential)
+	}
+	var refusal *RefusalError
+	if errors.As(err, &refusal) {
+		return answerRefused(answer, refusal)
 	}
 	return answerFailed(answer, detail, err)
 }
