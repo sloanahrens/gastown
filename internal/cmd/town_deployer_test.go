@@ -221,6 +221,39 @@ func TestTownDeployerCSR(t *testing.T) {
 		}
 	})
 
+	t.Run("a bird-read key at 90 days prints a 90-day request", func(t *testing.T) {
+		t.Parallel()
+		fsys := newFakeDeployerFS(1000)
+		var out bytes.Buffer
+		env := newCSREnv(fsys, &out)
+		env.name = "gt-bird-read"
+		env.days = 90
+		if err := runTownDeployerCSRIn(env); err != nil {
+			t.Fatalf("runTownDeployerCSRIn at 90 days = %v", err)
+		}
+		if !bytes.Contains(out.Bytes(), []byte("expirationSeconds: 7776000")) {
+			t.Errorf("the printed request does not carry expirationSeconds 7776000: %s", out.Bytes())
+		}
+	})
+
+	t.Run("refuses each identity past its own bound", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name, want string
+			days       int
+		}{
+			{name: "gt-deployer-apply", days: 31, want: "--days 31: a gt-deployer-apply certificate lives at most 30 days"},
+			{name: "gt-bird-read", days: 91, want: "--days 91 is not between 1 and 90"},
+		}
+		for _, tc := range cases {
+			env := newCSREnv(newFakeDeployerFS(1000), &bytes.Buffer{})
+			env.name, env.days = tc.name, tc.days
+			if err := runTownDeployerCSRIn(env); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("%s at %d days = %v, want a refusal naming %q", tc.name, tc.days, err, tc.want)
+			}
+		}
+	})
+
 	t.Run("writes the ops key and prints its request", func(t *testing.T) {
 		t.Parallel()
 		fsys := newFakeDeployerFS(1000)
