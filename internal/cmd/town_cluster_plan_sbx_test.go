@@ -264,6 +264,23 @@ func TestClusterShapeSbxPlanRefuses(t *testing.T) {
 	}
 }
 
+// TestClusterShapeSbxPlanRefusesForbiddenSecret: a gt-sbx Deployment mounting a Secret the apply identity may not read refuses it and defers nothing (gt-gcr0j8).
+func TestClusterShapeSbxPlanRefusesForbiddenSecret(t *testing.T) {
+	t.Parallel()
+	kube := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+		if _, _, _, ok := planSecretGetOf(name, args); ok {
+			return "Error from server (Forbidden): secrets is forbidden", 1, nil
+		}
+		return sbxPlanKube(t, map[string]string{})(ctx, dir, env, name, args...)
+	}
+	dir := t.TempDir()
+	err := runTownClusterPlan(context.Background(), sbxPlanDeps(t, append(sbxPlanObjects(t), k8s.StaticObject{Kind: "Deployment", Name: "mounts", Namespace: "gt", Doc: []byte("apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: mounts\n  namespace: gt\nspec:\n  template:\n    spec:\n      volumes:\n      - name: bd\n        secret:\n          secretName: bd-token\n")})), kube, io.Discard, dir, sbxPlanFlags(), atomicfile.WriteJSON)
+	_, statErr := os.Stat(filepath.Join(dir, planFileName))
+	if err == nil || !strings.Contains(err.Error(), "bd-token") || !strings.Contains(err.Error(), "checking the Secrets") || !os.IsNotExist(statErr) {
+		t.Fatalf("runTownClusterPlan = %v, want a refusal naming bd-token and no plan.json", err)
+	}
+}
+
 // TestClusterShapeSbxPlanRunnerRead: the sandbox fake answers a forgejo runner read as unchanged and fails a runner name in another namespace.
 func TestClusterShapeSbxPlanRunnerRead(t *testing.T) {
 	t.Parallel()

@@ -26,7 +26,7 @@ The credentials the daemon mounts are Kubernetes Secrets. The kinds are:
 - the DeepSeek balance key the `deepseek_balance` patrol reads;
 - the SMTP password for escalation email, mounted only when the operator's config directory holds it.
 
-`deploy/daemon/secrets.yaml` lists the file-mount credentials only. The Secrets the operator creates (SMTP, DeepSeek balance, the cloud check key and the hm config) are not in that list.
+`deploy/daemon/secrets.yaml` lists the file-mount credentials only. The Secrets the operator creates (SMTP, DeepSeek balance, the cloud check key and the hm config) are not in that list. A Secret that only the plan's own `deployer-secret-names` Role grants is printed as not verified until phase P is applied, and plan.json records it under `deferred_secrets`.
 
 The registry tokens are not in the daemon or dashboard pod. The registry bot can write the registry's packages where the viewer cannot, so one compromise of the daemon pod must not be enough to roll images. The hourly CronJob `gt-registry-prune` (`deploy/k8s/registry-prune.yaml`) alone mounts the delete token, from the Secret `gt-registry-delete`.
 

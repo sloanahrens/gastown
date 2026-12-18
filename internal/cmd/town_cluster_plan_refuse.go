@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
@@ -216,17 +217,53 @@ func planDeploymentSecretVolumes(doc map[string]any) ([]string, error) {
 // planSecretContext is the context name Missing requires; the runner replaces it.
 const planSecretContext = "apply"
 
+// planGrantedSecretNames returns, sorted, the Secret names the plan's own
+// deployer-secret-names Role grants get on in namespace, and none without such a
+// Role. An unreadable document is an error (gt-gcr0j8).
+func planGrantedSecretNames(bodies [][]byte, namespace string) ([]string, error) {
+	var granted []string
+	for _, body := range bodies {
+		var doc struct {
+			Kind     string `yaml:"kind"`
+			Metadata struct {
+				Name      string `yaml:"name"`
+				Namespace string `yaml:"namespace"`
+			} `yaml:"metadata"`
+			Rules []struct {
+				Resources     []string `yaml:"resources"`
+				Verbs         []string `yaml:"verbs"`
+				ResourceNames []string `yaml:"resourceNames"`
+			} `yaml:"rules"`
+		}
+		if err := yaml.Unmarshal(body, &doc); err != nil {
+			return nil, fmt.Errorf("cannot read a rendered file to find the Secrets the plan's Role grants: %w", err)
+		}
+		if doc.Kind != "Role" || doc.Metadata.Name != k8sdaemon.SecretNamesRole || doc.Metadata.Namespace != namespace {
+			continue
+		}
+		for _, rule := range doc.Rules {
+			if slices.Contains(rule.Resources, "secrets") && slices.Contains(rule.Verbs, "get") {
+				granted = append(granted, rule.ResourceNames...)
+			}
+		}
+	}
+	slices.Sort(granted)
+	return granted, nil
+}
+
 // planSecretPreflight refuses a plan whose Deployments mount a Secret the cluster
 // does not hold, naming it, and errors for one it could not judge, never as missing.
-func planSecretPreflight(ctx context.Context, kube update.RunFunc, kubeconfig string, mounted []planMountedSecret) error {
+// A Forbidden Secret the plan's own Role grants is deferred and returned; any other
+// Forbidden Secret is an error.
+func planSecretPreflight(ctx context.Context, kube update.RunFunc, kubeconfig string, mounted []planMountedSecret, bodies [][]byte) ([]planDeferredSecret, error) {
 	if len(mounted) == 0 {
-		return nil
+		return nil, nil
 	}
 	if err := checkClusterKubeconfig(kubeconfig); err != nil {
-		return err
+		return nil, err
 	}
 	if kubeconfig == "" {
-		return errors.New("the Deployments mount Secrets and the plan has no --apply-kubeconfig, so they were not checked")
+		return nil, errors.New("the Deployments mount Secrets and the plan has no --apply-kubeconfig, so they were not checked")
 	}
 	names := map[string][]string{}
 	var order []string
@@ -236,16 +273,32 @@ func planSecretPreflight(ctx context.Context, kube update.RunFunc, kubeconfig st
 		}
 		names[mount.namespace] = append(names[mount.namespace], mount.name)
 	}
+	var deferred []planDeferredSecret
 	for _, namespace := range order {
-		missing, err := secretpreflight.Missing(ctx, planSecretRunner(kube, kubeconfig), planSecretContext, namespace, names[namespace])
+		missing, forbidden, err := secretpreflight.Check(ctx, planSecretRunner(kube, kubeconfig), planSecretContext, namespace, names[namespace])
+		var granted []string
+		if err == nil && len(forbidden) > 0 {
+			granted, err = planGrantedSecretNames(bodies, namespace)
+		}
 		if err != nil {
-			return fmt.Errorf("checking the Secrets the Deployments mount in namespace %s (%s): %w", namespace, strings.Join(names[namespace], ", "), err)
+			return nil, fmt.Errorf("checking the Secrets the Deployments mount in namespace %s (%s): %w", namespace, strings.Join(names[namespace], ", "), err)
 		}
 		if len(missing) > 0 {
-			return fmt.Errorf("the Deployment in namespace %s mounts Secret %s, which the cluster does not hold, so no plan.json was written", namespace, strings.Join(missing, ", "))
+			return nil, fmt.Errorf("the Deployment in namespace %s mounts Secret %s, which the cluster does not hold, so no plan.json was written", namespace, strings.Join(missing, ", "))
+		}
+		var refused []string
+		for _, name := range forbidden {
+			if !slices.Contains(granted, name) {
+				refused = append(refused, name)
+				continue
+			}
+			deferred = append(deferred, planDeferredSecret{Namespace: namespace, Name: name})
+		}
+		if len(refused) > 0 {
+			return nil, fmt.Errorf("checking the Secrets the Deployments mount in namespace %s (%s): the apply identity may not read %s, and the plan's %s Role does not name %s, so no plan.json was written", namespace, strings.Join(names[namespace], ", "), strings.Join(refused, ", "), k8sdaemon.SecretNamesRole, strings.Join(refused, ", "))
 		}
 	}
-	return nil
+	return deferred, nil
 }
 
 // planSecretRunner reads through kube under the apply kubeconfig, carrying a

@@ -101,7 +101,7 @@ func runSbxPlan(ctx context.Context, d clusterRenderDeps, kube update.RunFunc, o
 	if err != nil {
 		return fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
 	}
-	if err := planSecretPreflight(ctx, kube, f.applyKubeconfig, mounted); err != nil {
+	if _, err := planSecretPreflight(ctx, kube, f.applyKubeconfig, mounted, nil); err != nil {
 		return fmt.Errorf("gt town cluster plan: %w", err)
 	}
 	results, err := planDryRuns(ctx, kube, outDir, record.Files, f)
