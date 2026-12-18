@@ -1507,6 +1507,22 @@ func (b *Beads) getActor() string {
 	return os.Getenv("BD_ACTOR")
 }
 
+// storeAuthor is the name a comment on the tracker store is recorded under: the
+// wrapper's actor, else BD_ACTOR in the environment its bd calls start from
+// (buildRunEnv, so isolated mode names none), else "". The first BD_ACTOR
+// entry wins, as the bd gateway reads it.
+func (b *Beads) storeAuthor() string {
+	if b.actor != "" {
+		return b.actor
+	}
+	for _, kv := range b.buildRunEnv() {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == "BD_ACTOR" {
+			return v
+		}
+	}
+	return ""
+}
+
 // getTownRoot returns the Gas Town root directory, using lazy caching.
 // The town root is found by walking up from workDir looking for mayor/town.json.
 // Returns empty string if not in a Gas Town project.
@@ -2199,7 +2215,15 @@ func (b *Beads) PurgeClosedEphemeral(olderThan string) (string, error) {
 // GateCheck evaluates the open gates of each of types and returns the line bd
 // reported for the caller's log, empty when nothing was resolved. A plain
 // wrapper reads stdout first, then stderr; a machine-mode notice is on stderr.
+// On a tracker-backed rig the tracker store evaluates them.
 func (b *Beads) GateCheck(types ...string) (string, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return "", err
+	}
+	if store != nil {
+		return store.GateCheck(types...)
+	}
 	args := []string{"gate", "check"}
 	for _, t := range types {
 		args = append(args, "--type="+t)
@@ -4593,11 +4617,23 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 }
 
 // AddComment appends a comment to an issue, routing by issue ID when needed.
+// On a tracker-backed rig the comment goes to the tracker store as the writer's
+// name (storeAuthor), or as the store's own actor when no name is set.
 func (b *Beads) AddComment(id, comment string) error {
 	if !b.noRoute {
 		if target := b.forIssueID(id); target != b {
 			return target.AddComment(id, comment)
 		}
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		if author := b.storeAuthor(); author != "" {
+			return store.AddCommentAs(id, author, comment)
+		}
+		return store.AddComment(id, comment)
 	}
 
 	args := []string{"comments", "add", id}
@@ -4608,16 +4644,24 @@ func (b *Beads) AddComment(id, comment string) error {
 		// so bd takes the text as the comment (gt-m0fvn).
 		args = append(args, "--")
 	}
-	_, err := b.run(append(args, comment)...)
+	_, err = b.run(append(args, comment)...)
 	return err
 }
 
-// AddCommentAs appends a comment recorded as written by author.
+// AddCommentAs appends a comment recorded as written by author. On a
+// tracker-backed rig the tracker store records it.
 func (b *Beads) AddCommentAs(id, author, comment string) error {
 	if !b.noRoute {
 		if target := b.forIssueID(id); target != b {
 			return target.AddCommentAs(id, author, comment)
 		}
+	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.AddCommentAs(id, author, comment)
 	}
 
 	// --author leads the comment because the separator below needs the text
@@ -4630,7 +4674,7 @@ func (b *Beads) AddCommentAs(id, author, comment string) error {
 		// and leaves the comment positional (gt-1q9nl).
 		args = append(args, "--")
 	}
-	_, err := b.run(append(args, comment)...)
+	_, err = b.run(append(args, comment)...)
 	return err
 }
 
@@ -4929,15 +4973,29 @@ func (b *Beads) Release(id string) error {
 
 // AddDependency adds a dependency: issue depends on dependsOn.
 func (b *Beads) AddDependency(issue, dependsOn string) error {
-	_, err := b.run("dep", "add", issue, dependsOn)
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.AddDependency(issue, dependsOn)
+	}
+	_, err = b.run("dep", "add", issue, dependsOn)
 	return err
 }
 
 // AddTypedDependency records that issue depends on dependsOn with relation
 // depType, through bd dep add --type. It is one of the writes moved off the
-// library (gt-7iwy0.2).
+// library (gt-7iwy0.2). On a tracker-backed rig the tracker store records it.
 func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
-	_, err := b.run("dep", "add", issue, dependsOn, "--type="+depType)
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.AddTypedDependency(issue, dependsOn, depType)
+	}
+	_, err = b.run("dep", "add", issue, dependsOn, "--type="+depType)
 	return err
 }
 
@@ -5001,7 +5059,14 @@ func (b *Beads) depList(id, direction, depType string) ([]IssueDep, error) {
 // bd's dep remove maintains is_blocked, the journal and row_lock itself
 // (gt-fcxe9.11).
 func (b *Beads) RemoveDependency(issue, dependsOn string) error {
-	_, err := b.run("dep", "remove", issue, dependsOn)
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.RemoveDependency(issue, dependsOn)
+	}
+	_, err = b.run("dep", "remove", issue, dependsOn)
 	return err
 }
 
