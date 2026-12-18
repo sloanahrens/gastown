@@ -17,8 +17,8 @@ func driveHeapWatch(t *testing.T, readings []uint64, writeErr func(call int) err
 	ctx, cancel := context.WithTimeout(t.Context(), peakLogBound)
 	defer cancel()
 	ticks := make(chan time.Time, len(readings))
-	for range readings {
-		ticks <- time.Time{}
+	for i := range readings {
+		ticks <- time.Unix(int64(i), 0)
 	}
 	reads := 0
 	heapInUse := func() uint64 {
@@ -81,5 +81,38 @@ func TestHeapWatchWriteFails(t *testing.T) {
 	}
 	if len(logs) != 1 || !strings.Contains(logs[0], "disk full") || strings.Contains(logs[0], "\n") {
 		t.Errorf("log lines = %q, want one line naming the write error", logs)
+	}
+}
+
+// TestHeapWatchClosedTicks: once the ticks channel is closed after two buffered
+// ticks, the watch reads the heap twice and returns rather than spinning on the
+// closed channel. The bound fails the test if the watch is still running.
+func TestHeapWatchClosedTicks(t *testing.T) {
+	t.Parallel()
+	bound, cancelBound := context.WithTimeout(t.Context(), peakLogBound)
+	defer cancelBound()
+	runCtx, cancelRun := context.WithCancel(t.Context())
+	defer cancelRun()
+	ticks := make(chan time.Time, 2)
+	ticks <- time.Time{}
+	ticks <- time.Time{}
+	close(ticks)
+	reads := 0
+	heapInUse := func() uint64 {
+		reads++
+		return 0
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		RunHeapWatch(runCtx, ticks, heapInUse, 100, func() error { return nil }, func(string, ...any) {})
+	}()
+	select {
+	case <-done:
+	case <-bound.Done():
+		t.Fatal("RunHeapWatch did not return after its ticks channel closed")
+	}
+	if reads != 2 {
+		t.Errorf("the watch read the heap %d times for two ticks, want 2", reads)
 	}
 }
