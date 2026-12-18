@@ -193,6 +193,101 @@ func TestABeadsDirectoryThroughAFileIsAnErrorNotNoRoute(t *testing.T) {
 	}
 }
 
+// selfLoop makes root/rel a symlink to itself, so resolving it is a loop error.
+func selfLoop(t *testing.T, root, rel string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.Symlink(p, p); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A looping route listed before the match does not stop that match opening.
+func TestABrokenUnrelatedRouteDoesNotStopAMatchingRigFromOpening(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker}, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	selfLoop(t, root, "loopy")
+	st, err := Open(root, filepath.Join(root, "agentlab/mayor/rig/.beads"), good)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	if _, ok := st.(*trackerclient.Client); !ok {
+		t.Errorf("opened %T, want *trackerclient.Client", st)
+	}
+}
+
+// With no match, a route that does not resolve fails the open and is named.
+func TestWithNoMatchABrokenRouteFailsTheOpenAndIsNamed(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker})
+	selfLoop(t, root, "loopy")
+	st, err := Open(root, filepath.Join(root, "elsewhere/.beads"), good)
+	if err == nil || st != nil || !strings.Contains(err.Error(), "lp- (loopy/mayor/rig)") {
+		t.Errorf("Open = %v, %v; want an error naming lp- (loopy/mayor/rig) and no store", st, err)
+	}
+}
+
+// With no match, every route that does not resolve is named.
+func TestWithNoMatchEveryBrokenRouteIsNamed(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker}, beads.Route{Prefix: "l2-", Path: "loopy2/mayor/rig", Backend: beads.BackendTracker})
+	selfLoop(t, root, "loopy")
+	selfLoop(t, root, "loopy2")
+	st, err := Open(root, filepath.Join(root, "elsewhere/.beads"), good)
+	if err == nil || st != nil || !strings.Contains(err.Error(), "lp- (loopy/mayor/rig)") || !strings.Contains(err.Error(), "l2- (loopy2/mayor/rig)") {
+		t.Errorf("Open = %v, %v; want an error naming lp- and l2- and no store", st, err)
+	}
+}
+
+func TestATargetPathThatLoopsIsAnErrorFromOpen(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	selfLoop(t, root, "target")
+	dir := filepath.Join(root, "target/.beads")
+	st, err := Open(root, dir, good)
+	if err == nil || st != nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("Open = %v, %v; want an error naming %s and no store", st, err, dir)
+	}
+}
+
+// An unreadable route table is an error from Open and from BrokenRoutes. A
+// directory named routes.jsonl fails to read for any user, unlike a chmod.
+func TestAnUnreadableRouteTableIsAnError(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".beads", beads.RoutesFileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(root, filepath.Join(root, "agentlab/mayor/rig/.beads"), good)
+	if err == nil || st != nil || !strings.Contains(err.Error(), beads.RoutesFileName) {
+		t.Errorf("Open = %v, %v; want an error naming %s and no store", st, err, beads.RoutesFileName)
+	}
+	if broken, err := BrokenRoutes(root); err == nil || broken != nil || !strings.Contains(err.Error(), beads.RoutesFileName) {
+		t.Errorf("BrokenRoutes = %v, %v; want the route table's read error", broken, err)
+	}
+}
+
+func TestBrokenRoutesReturnsTheRouteThatDoesNotResolve(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker}, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	selfLoop(t, root, "loopy")
+	broken, err := BrokenRoutes(root)
+	if err != nil || len(broken) != 1 {
+		t.Fatalf("BrokenRoutes = %+v, %v; want one broken route", broken, err)
+	}
+	if broken[0].Prefix != "lp-" || broken[0].Path != "loopy/mayor/rig" || broken[0].Err == nil {
+		t.Errorf("BrokenRoutes[0] = %+v; want lp- at loopy/mayor/rig with its error", broken[0])
+	}
+}
+
+func TestBrokenRoutesIsEmptyForACleanTable(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
+	if broken, err := BrokenRoutes(root); err != nil || len(broken) != 0 {
+		t.Errorf("BrokenRoutes = %+v, %v; want none", broken, err)
+	}
+}
+
 func TestFromEnvReadsTheTrackerSettings(t *testing.T) {
 	t.Parallel()
 	cfg := FromEnv(func(k string) string {
