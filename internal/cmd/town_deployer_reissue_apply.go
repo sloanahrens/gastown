@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -20,14 +21,15 @@ const (
 
 // reissueApply is the apply identity's Maker and Writer. run is the exec step.
 type reissueApply struct {
-	run    func(*exec.Cmd) error
-	server string
-	caFile string
+	run      func(*exec.Cmd) error
+	server   string
+	readCA   func() ([]byte, error)
+	caParent string
 }
 
 // newReissueApply is the apply identity's Maker and Writer as the reissue runs them.
-func newReissueApply(server, caFile string) reissueApply {
-	return reissueApply{run: (*exec.Cmd).Run, server: server, caFile: caFile}
+func newReissueApply(server string, readCA func() ([]byte, error), caParent string) reissueApply {
+	return reissueApply{run: (*exec.Cmd).Run, server: server, readCA: readCA, caParent: caParent}
 }
 
 var _ reissueMaker = reissueApply{}
@@ -49,12 +51,21 @@ func (a reissueApply) Make(ctx context.Context, id deployercred.Identity, days i
 	return csr, newDir, nil
 }
 
-// Write runs the kubeconfig verb into newDir with the certificate on stdin, and returns the kubeconfig's path.
+// Write places the cluster CA, runs the kubeconfig verb with --ca naming it, and removes the CA on every exit after placement.
 func (a reissueApply) Write(ctx context.Context, id deployercred.Identity, newDir string, certPEM []byte) (string, error) {
 	if id != deployercred.IdentityApply {
 		return "", fmt.Errorf("%s is not the apply identity", id)
 	}
-	args := []string{"town", "deployer", "kubeconfig", "--as-user", reissueDeployerUser, "--name", string(id), "--dir", newDir, "--server", a.server, "--ca", a.caFile, "--cert", "/dev/stdin"}
+	ca, err := a.readCA()
+	if err != nil {
+		return "", fmt.Errorf("%s: read the cluster CA: %w", id, err)
+	}
+	caPath, cleanup, err := placeClusterCA(os.OpenFile, os.Chmod, a.caParent, "gt-reissue-ca-"+filepath.Base(newDir), ca)
+	if err != nil {
+		return "", fmt.Errorf("%s: place the cluster CA: %w", id, err)
+	}
+	defer cleanup()
+	args := []string{"town", "deployer", "kubeconfig", "--as-user", reissueDeployerUser, "--name", string(id), "--dir", newDir, "--server", a.server, "--ca", caPath, "--cert", "/dev/stdin"}
 	if _, err := a.runAsDeployer(ctx, certPEM, reissueDeployerGT, args...); err != nil {
 		return "", fmt.Errorf("%s: write the kubeconfig: %w", id, err)
 	}
