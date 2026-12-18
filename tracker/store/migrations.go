@@ -32,12 +32,19 @@ const undefinedTable = "42P01"
 var ErrSchemaTooNew = errors.New("store: database schema is newer than this binary")
 
 type migration struct {
-	version int
-	name    string
-	sql     string
+	version  int
+	name     string
+	sql      string
+	additive bool
 }
 
 var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.sql$`)
+
+// additiveMarker reports whether a migration's first line marks it additive.
+func additiveMarker(sql string) bool {
+	first, _, _ := strings.Cut(sql, "\n")
+	return strings.TrimRight(first, " \t\r") == "-- additive"
+}
 
 // loadMigrations reads dir of fsys: NNNN_name.sql files numbered 0001 upward
 // with no gap or duplicate, each non-empty. Anything else in dir is an error,
@@ -67,7 +74,7 @@ func loadMigrations(fsys fs.FS, dir string) ([]migration, error) {
 			return nil, fmt.Errorf("store: migration %s is empty", e.Name())
 		}
 		v, _ := strconv.Atoi(m[1])
-		out = append(out, migration{version: v, name: m[2], sql: string(body)})
+		out = append(out, migration{version: v, name: m[2], sql: string(body), additive: additiveMarker(string(body))})
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("store: no migrations in %s", dir)
@@ -160,7 +167,8 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
     version    integer PRIMARY KEY,
     name       text NOT NULL,
     applied_at timestamptz NOT NULL DEFAULT now()
-)`, pgx.QueryExecModeSimpleProtocol); err != nil {
+);
+ALTER TABLE tracker.schema_migrations ADD COLUMN IF NOT EXISTS additive boolean NOT NULL DEFAULT false`, pgx.QueryExecModeSimpleProtocol); err != nil {
 		return fmt.Errorf("store: migrate: bootstrap: %w", err)
 	}
 
@@ -200,7 +208,7 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("store: migrate %04d_%s: %w", m.version, m.name, err)
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO tracker.schema_migrations (version, name) VALUES ($1, $2)", m.version, m.name); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO tracker.schema_migrations (version, name, additive) VALUES ($1, $2, $3)", m.version, m.name, m.additive); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("store: migrate %04d_%s: record: %w", m.version, m.name, err)
 		}
@@ -209,6 +217,20 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
 		}
 	}
 	return nil
+}
+
+// RowQuerier is the pool surface NonAdditiveAbove reads through.
+type RowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// NonAdditiveAbove counts the applied versions above level not marked additive.
+func NonAdditiveAbove(ctx context.Context, q RowQuerier, level int) (int, error) {
+	var n int
+	if err := q.QueryRow(ctx, "SELECT count(*) FROM tracker.schema_migrations WHERE version > $1 AND NOT additive", level).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: count versions above %d that are not additive: %w", level, err)
+	}
+	return n, nil
 }
 
 // CurrentLevel is the newest version applied to the database: 0 when the

@@ -1,10 +1,13 @@
 package store
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func fsOf(files map[string]string) fstest.MapFS {
@@ -112,4 +115,48 @@ func TestLevelOfPanicsOnABrokenSet(t *testing.T) {
 		}
 	}()
 	levelOf(nil, errors.New("boom"))
+}
+
+// The mark is the first line exactly, read through the loadMigrations call that sets it.
+func TestMigrationAdditiveMarker(t *testing.T) {
+	t.Parallel()
+	for body, want := range map[string]bool{
+		"-- additive\nALTER TABLE x;":            true,
+		"-- additive \r\nALTER TABLE x;":         true,
+		"-- header\n-- additive\nALTER TABLE x;": false,
+		"-- additive: widens\nALTER TABLE x;":    false,
+		"-- Additive\nALTER TABLE x;":            false,
+	} {
+		got, err := loadMigrations(fsOf(map[string]string{"schema/0001_a.sql": body}), "schema")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0].additive != want {
+			t.Errorf("marker in %q: additive = %v, want %v", body, got[0].additive, want)
+		}
+	}
+}
+
+// fakeQuerier is the pool and the row it returns, so a failed count can be driven.
+type fakeQuerier struct {
+	n   int
+	err error
+}
+
+func (q fakeQuerier) QueryRow(context.Context, string, ...any) pgx.Row { return q }
+
+func (q fakeQuerier) Scan(dest ...any) error {
+	*dest[0].(*int) = q.n
+	return q.err
+}
+
+func TestMigrationNonAdditiveAbove(t *testing.T) {
+	t.Parallel()
+	n, err := NonAdditiveAbove(context.Background(), fakeQuerier{n: 2}, 5)
+	if err != nil || n != 2 {
+		t.Errorf("NonAdditiveAbove = %d, %v; want 2, nil", n, err)
+	}
+	if _, err := NonAdditiveAbove(context.Background(), fakeQuerier{err: errors.New("undefined column")}, 5); err == nil {
+		t.Error("a failed count returned no error")
+	}
 }

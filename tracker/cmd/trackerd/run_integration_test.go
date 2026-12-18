@@ -123,6 +123,32 @@ func TestServesWithRealPostgresTokensAndSchemaGate(t *testing.T) {
 	}
 }
 
+// Integration tier: one version ahead is served when additive, refused when not.
+func TestSchemaStartupServesAnAdditiveAheadDatabase(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		additive bool
+		wantErr  string
+	}{{additive: true}, {wantErr: "1 of the versions above"}} {
+		p := pgtest.New(t, "empty")
+		if err := store.Migrate(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Exec(ctx, "INSERT INTO tracker.schema_migrations (version, name, additive) VALUES ($1, 'ahead', $2)", store.SchemaLevel()+1, tc.additive); err != nil {
+			t.Fatal(err)
+		}
+		var errb bytes.Buffer
+		err := startSchema(ctx, &errb, store.SchemaLevel(),
+			func(ctx context.Context) (int, error) { return store.CurrentLevel(ctx, p) },
+			func(ctx context.Context, level int) (int, error) { return store.NonAdditiveAbove(ctx, p, level) },
+			func(context.Context) error { t.Error("migrate ran on a database ahead of the binary"); return nil })
+		if (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+			t.Errorf("startSchema(additive %v) = %v, want error %q", tc.additive, err, tc.wantErr)
+		}
+	}
+}
+
 // Serving a database that was never migrated brings it to this binary's level
 // first, then answers: the path a roll with a new migration takes.
 func TestServingAnUnmigratedDatabaseMigratesIt(t *testing.T) {

@@ -65,24 +65,34 @@ func TestRunNeverEchoesTheDSN(t *testing.T) {
 	}
 }
 
-// The serve path migrates a database behind the binary and refuses one ahead.
+// The serve path migrates a database behind the binary, serves one ahead only
+// when every version above is additive, and refuses the rest. The count is
+// asked only of a database ahead.
 func TestSchemaStartup(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		level   int
-		migrate bool
-		refused bool
+		level, nonAdditive int
+		countErr           error
+		migrate            bool
+		counts             int
+		wantErr            string
 	}{
-		"equal":          {level: 5},
-		"behind":         {level: 4, migrate: true},
-		"never migrated": {level: 0, migrate: true},
-		"ahead":          {level: 6, refused: true},
+		"equal":                  {level: 5},
+		"behind":                 {level: 4, migrate: true},
+		"never migrated":         {level: 0, migrate: true},
+		"ahead and additive":     {level: 6, counts: 1},
+		"ahead and not additive": {level: 6, nonAdditive: 1, counts: 1, wantErr: "1 of the versions above 5"},
+		"ahead, count fails":     {level: 6, countErr: errors.New("count failed"), counts: 1, wantErr: "count failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			migrate, err := schemaStartup(tc.level, 5)
-			if migrate != tc.migrate || (err != nil) != tc.refused {
-				t.Errorf("schemaStartup(%d, 5) = %v, %v; want migrate %v, refused %v", tc.level, migrate, err, tc.migrate, tc.refused)
+			counts := 0
+			migrate, err := schemaStartup(context.Background(), tc.level, 5, func(context.Context, int) (int, error) {
+				counts++
+				return tc.nonAdditive, tc.countErr
+			})
+			if migrate != tc.migrate || counts != tc.counts || (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("schemaStartup(%d, 5) = %v, %v with %d counts; want migrate %v, error %q, %d counts", tc.level, migrate, err, counts, tc.migrate, tc.wantErr, tc.counts)
 			}
 		})
 	}
@@ -94,16 +104,17 @@ func TestSchemaStartupRunsTheMigration(t *testing.T) {
 	t.Parallel()
 	errRead, errMigrate := errors.New("read failed"), errors.New("migrate failed")
 	for name, tc := range map[string]struct {
-		level               int
+		level, nonAdditive  int
 		readErr, migrateErr error
 		migrations          int
 		wantErr, wantLog    string
 	}{
-		"equal":            {level: 5},
-		"behind":           {level: 4, migrations: 1, wantLog: "trackerd: migrated schema from level 4 to 5\n"},
-		"ahead":            {level: 6, wantErr: "level 6, this binary needs 5"},
-		"level unreadable": {readErr: errRead, wantErr: "read failed"},
-		"migration fails":  {level: 4, migrateErr: errMigrate, migrations: 1, wantErr: "migrate failed"},
+		"equal":              {level: 5},
+		"behind":             {level: 4, migrations: 1, wantLog: "trackerd: migrated schema from level 4 to 5\n"},
+		"ahead and additive": {level: 6, wantLog: "trackerd: serving schema level 6 with a binary at 5: every version above 5 is additive\n"},
+		"ahead":              {level: 6, nonAdditive: 1, wantErr: "level 6, this binary needs 5"},
+		"level unreadable":   {readErr: errRead, wantErr: "read failed"},
+		"migration fails":    {level: 4, migrateErr: errMigrate, migrations: 1, wantErr: "migrate failed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -111,6 +122,7 @@ func TestSchemaStartupRunsTheMigration(t *testing.T) {
 			ran := 0
 			err := startSchema(context.Background(), &errb, 5,
 				func(context.Context) (int, error) { return tc.level, tc.readErr },
+				func(context.Context, int) (int, error) { return tc.nonAdditive, nil },
 				func(context.Context) error { ran++; return tc.migrateErr })
 			if (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Errorf("startSchema = %v, want error %q", err, tc.wantErr)
