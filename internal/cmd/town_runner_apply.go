@@ -119,13 +119,15 @@ func runTownRunnerApplyWith(cmd *cobra.Command, _ []string, findTown func() (str
 	if err != nil {
 		return fmt.Errorf("the apply's deps cannot be built, so it takes no hold: %w", err)
 	}
-	ctx, stop := rollContextFrom(liveRollSignals)
+	signalCtx, stop := rollContextFrom(liveRollSignals)
 	defer stop()
-	// The run also ends when the command's context ends, so a caller that cancels it stops the answer wait.
-	ctx, cancelRun := context.WithCancel(ctx)
+	// The run is a child of cmd.Context(), so a cancel of the command reaches it synchronously: the run
+	// has ended before cancel returns, and a caller or test sees it at once. A signal is not a child of
+	// the command, so it arrives through AfterFunc, which calls cancelRun in its own goroutine.
+	ctx, cancelRun := context.WithCancel(cmd.Context())
 	defer cancelRun()
-	stopOnEnd := context.AfterFunc(cmd.Context(), cancelRun)
-	defer stopOnEnd()
+	stopOnSignal := context.AfterFunc(signalCtx, cancelRun)
+	defer stopOnSignal()
 	target := runnerApplyTarget{plan: env.plan, inbox: env.inbox, answers: env.answers, request: env.request, read: env.read, clock: clock, bound: env.applyWait}
 	opts := runnerroll.RollOptions{LandingWait: env.landingWait, RunsWait: env.runsWait, Step: townRunnerApplyStep(env)}
 	return runnerroll.Run(ctx, deps, target, opts)
