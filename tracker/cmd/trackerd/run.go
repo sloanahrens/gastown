@@ -136,7 +136,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 // schemaStartup decides the serve path for a database at level, for a binary that
 // needs want. Behind is migrated. Ahead is served only when nonAdditive counts 0
-// versions above want; it is asked only then, since it fails before the marker column.
+// versions above want; it is asked only then, since the count reads the marker column.
 func schemaStartup(ctx context.Context, level, want int, nonAdditive func(context.Context, int) (int, error)) (migrate bool, err error) {
 	if level <= want {
 		return level < want, nil

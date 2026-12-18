@@ -40,7 +40,7 @@ type migration struct {
 
 var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.sql$`)
 
-// additiveMarker reports whether a migration's first line is exactly "-- additive".
+// additiveMarker reports whether a migration's first line marks it additive.
 func additiveMarker(sql string) bool {
 	first, _, _ := strings.Cut(sql, "\n")
 	return strings.TrimRight(first, " \t\r") == "-- additive"
@@ -167,7 +167,8 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
     version    integer PRIMARY KEY,
     name       text NOT NULL,
     applied_at timestamptz NOT NULL DEFAULT now()
-)`, pgx.QueryExecModeSimpleProtocol); err != nil {
+);
+ALTER TABLE tracker.schema_migrations ADD COLUMN IF NOT EXISTS additive boolean NOT NULL DEFAULT false`, pgx.QueryExecModeSimpleProtocol); err != nil {
 		return fmt.Errorf("store: migrate: bootstrap: %w", err)
 	}
 
@@ -207,11 +208,7 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("store: migrate %04d_%s: %w", m.version, m.name, err)
 		}
-		record := "INSERT INTO tracker.schema_migrations (version, name) VALUES ($1, $2)"
-		if m.additive { // the column comes from 0006, so only a later migration can be marked
-			record = "INSERT INTO tracker.schema_migrations (version, name, additive) VALUES ($1, $2, true)"
-		}
-		if _, err := tx.Exec(ctx, record, m.version, m.name); err != nil {
+		if _, err := tx.Exec(ctx, "INSERT INTO tracker.schema_migrations (version, name, additive) VALUES ($1, $2, $3)", m.version, m.name, m.additive); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("store: migrate %04d_%s: record: %w", m.version, m.name, err)
 		}
@@ -222,12 +219,13 @@ CREATE TABLE IF NOT EXISTS tracker.schema_migrations (
 	return nil
 }
 
-type rowQuerier interface {
+// RowQuerier is the pool surface NonAdditiveAbove reads through.
+type RowQuerier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 // NonAdditiveAbove counts the applied versions above level not marked additive.
-func NonAdditiveAbove(ctx context.Context, q rowQuerier, level int) (int, error) {
+func NonAdditiveAbove(ctx context.Context, q RowQuerier, level int) (int, error) {
 	var n int
 	if err := q.QueryRow(ctx, "SELECT count(*) FROM tracker.schema_migrations WHERE version > $1 AND NOT additive", level).Scan(&n); err != nil {
 		return 0, fmt.Errorf("store: count versions above %d that are not additive: %w", level, err)
