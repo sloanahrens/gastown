@@ -225,11 +225,15 @@ func requireLabDolt(t *testing.T) {
 // default), so a dolt child started with this environment writes nothing outside
 // the test's scratch tree.
 //
-// It also sets DOLT_DISABLE_EVENT_FLUSH=true. Dolt flushes its usage events into
-// that event log when a command exits, and the flush can run after the server
-// process the lab waits for has gone. A flush still writing when the test removes
-// its scratch tree fails the removal: TestIntegrationSwapWindowCommitPassesTheCheck
-// hit it as "directory not empty" under .dolt (gt-i1bxrx).
+// It also sets DOLT_DISABLE_EVENT_FLUSH=true. The dolt binary carries that switch
+// beside its usage-event flush code, and the flush writes into the event log
+// under .dolt. The cause of the scratch-tree removal failure in
+// TestIntegrationSwapWindowCommitPassesTheCheck ("directory not empty" under
+// .dolt, gt-i1bxrx) is inferred, not reproduced: the lab waits only for the server
+// process, so a writer left after it is a process the server started. Whether the
+// switch stops that writer is checked by the integration sweep. The env entries
+// are set on the server and the version probe; a process the binary starts
+// inherits its environment, and nothing in this file checks that.
 func labDoltEnv(dir string) []string {
 	env := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {
@@ -1015,10 +1019,11 @@ func TestIntegrationLabStartOnFreePortGivesUpAfterThreeStarts(t *testing.T) {
 	}
 }
 
-// The lab's dolt environment turns the event flush off, exactly once: a copy
-// left inherited, or a value other than true, lets the flush run after the
-// server stops and write into the scratch tree (gt-i1bxrx).
-func TestIntegrationLabDoltEnvDisablesEventFlush(t *testing.T) {
+// The lab's dolt environment carries DOLT_DISABLE_EVENT_FLUSH=true exactly once:
+// a copy left inherited, or a value other than true, would be passed to the
+// server. This pins the environment entry only; it does not show the flush is
+// off, which the integration sweep checks (gt-i1bxrx).
+func TestIntegrationLabDoltEnvSetsEventFlushSwitch(t *testing.T) {
 	t.Parallel()
 	var values []string
 	for _, kv := range labDoltEnv(t.TempDir()) {
