@@ -340,3 +340,32 @@ func (v Values) validateBdGatewayMemory() error {
 	}
 	return nil
 }
+
+// bdGatewayGoMemLimitRE is the Go runtime's GOMEMLIMIT form: a positive whole number, with an optional B, KiB, MiB, GiB or TiB suffix.
+var bdGatewayGoMemLimitRE = regexp.MustCompile(`^([1-9][0-9]*)(B|KiB|MiB|GiB|TiB)?$`)
+var bdGatewayGoMemLimitUnits = map[string]uint64{"": 1, "B": 1, "KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30, "TiB": 1 << 40}
+
+// validateBdGatewayGoMemLimit refuses a GOMEMLIMIT the runtime's form does not read, and one
+// at or above a set memory limit, where the collector would never act before the kill.
+func (v Values) validateBdGatewayGoMemLimit() error {
+	if v.BdGatewayGoMemLimit == "" {
+		return nil
+	}
+	m := bdGatewayGoMemLimitRE.FindStringSubmatch(v.BdGatewayGoMemLimit)
+	if m == nil {
+		return fmt.Errorf("Values.BdGatewayGoMemLimit %q: want a positive whole number with an optional B, KiB, MiB, GiB or TiB suffix, such as 7GiB", v.BdGatewayGoMemLimit)
+	}
+	digits, err := strconv.ParseUint(m[1], 10, 64)
+	unit := bdGatewayGoMemLimitUnits[m[2]]
+	if err != nil || digits > ^uint64(0)/unit {
+		return fmt.Errorf("Values.BdGatewayGoMemLimit %q: overflows a byte count", v.BdGatewayGoMemLimit)
+	}
+	lim, err := bdGatewayMemoryBytes("Values.BdGatewayMemoryLimit", v.BdGatewayMemoryLimit)
+	if err != nil {
+		return err
+	}
+	if lim > 0 && digits*unit >= lim {
+		return fmt.Errorf("Values.BdGatewayGoMemLimit %q is at or above Values.BdGatewayMemoryLimit %q: the collector would never act before the kill", v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit)
+	}
+	return nil
+}

@@ -34,6 +34,9 @@ func bdGatewayWorkloadValues(t *testing.T) Values {
 func TestBdGatewayWorkloadGolden(t *testing.T) {
 	t.Parallel()
 	m := mustBuild(t, bdGatewayWorkloadValues(t))
+	if slices.ContainsFunc(m.BdGatewayDeployment.Spec.Template.Spec.Containers[0].Env, func(e EnvVar) bool { return e.Name == "GOMEMLIMIT" }) {
+		t.Errorf("the gateway container carries GOMEMLIMIT with the field empty")
+	}
 	dir := filepath.Join(packageDir(t), "testdata")
 	compareGolden(t, dir, "deployment-bd-gateway.yaml", document(t, m.BdGatewayDeployment))
 	compareGolden(t, dir, "service-bd-gateway.yaml", document(t, m.BdGatewayService))
@@ -904,6 +907,43 @@ func TestBdGatewayMemoryUnits(t *testing.T) {
 			}
 			if tc.refused && (err == nil || !strings.Contains(err.Error(), "Values.BdGatewayMemoryLimit")) {
 				t.Errorf("Build(request %q, limit %q) error = %v, want a refusal naming Values.BdGatewayMemoryLimit", tc.request, tc.limit, err)
+			}
+		})
+	}
+}
+
+func TestBdGatewayGoMemLimit(t *testing.T) {
+	t.Parallel()
+	v := bdGatewayWorkloadValues(t)
+	v.BdGatewayGoMemLimit = "7GiB"
+	c := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0]
+	if !slices.ContainsFunc(c.Env, func(e EnvVar) bool { return e.Name == "GOMEMLIMIT" && e.Value == "7GiB" }) {
+		t.Errorf("the gateway container does not carry GOMEMLIMIT=7GiB")
+	}
+}
+
+// TestBdGatewayGoMemLimitValidate refuses a GOMEMLIMIT outside the runtime's form, or at or above the memory limit.
+func TestBdGatewayGoMemLimitValidate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, goMemLimit, memoryLimit string
+		refused                       bool
+	}{
+		{"a value below the limit builds", "7GiB", "8Gi", false},
+		{"a bare byte count builds", "1073741824", "", false},
+		{"a decimal suffix is refused", "7GB", "", true},
+		{"zero is refused", "0", "", true},
+		{"a count past uint64 bytes is refused", "16777216TiB", "", true},
+		{"a value equal to the limit is refused", "8GiB", "8Gi", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayGoMemLimit, v.BdGatewayMemoryLimit = tc.goMemLimit, tc.memoryLimit
+			_, err := Build(v)
+			if got := err != nil && strings.Contains(err.Error(), "Values.BdGatewayGoMemLimit"); got != tc.refused {
+				t.Errorf("Build(goMemLimit %q, memory limit %q) error = %v, want a refusal naming Values.BdGatewayGoMemLimit: %t", tc.goMemLimit, tc.memoryLimit, err, tc.refused)
 			}
 		})
 	}

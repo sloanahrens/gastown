@@ -350,6 +350,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 		env = []EnvVar{{Name: TrackerURLEnv, Value: trackerURL()}, {Name: TrackerAllowHTTPHostEnv, Value: TrackerName}, {Name: TrackerTokenFileEnv, Value: bdGatewayTrackerTokenPath}}
 		mounts = append(mounts, VolumeMount{Name: bdGatewayTrackerTokenVolume, MountPath: bdGatewayTrackerDir, ReadOnly: true})
 	}
+	if v.BdGatewayGoMemLimit != "" {
+		env = append(env, EnvVar{Name: "GOMEMLIMIT", Value: v.BdGatewayGoMemLimit})
+	}
 	return Container{
 		Name:    BdGatewayName,
 		Image:   v.BdGatewayImage,
