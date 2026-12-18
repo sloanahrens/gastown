@@ -159,8 +159,8 @@ func TestCandidateGateKeepsTheRejectedJobLog(t *testing.T) {
 	tests := []struct {
 		name string
 		log  string
-		// want is the part of the log the gate keeps: all of it, or the last
-		// candidateFullLogBytes bytes of a log past the bound.
+		// want is the part of the log the gate keeps: all of it (no marker), or
+		// the last candidateFullLogBytes bytes behind a marker when the read was cut.
 		want string
 	}{
 		{name: "a short log", log: redGateLog(), want: redGateLog()},
@@ -174,7 +174,7 @@ func TestCandidateGateKeepsTheRejectedJobLog(t *testing.T) {
 		{
 			name: "a log past the full cap",
 			log:  fullCapLog,
-			want: fullCapLog[len(fullCapLog)-candidateFullLogBytes:],
+			want: fmt.Sprintf("gate log: truncated, the last %d bytes of the job log follow; its head is not kept\n", candidateFullLogBytes) + fullCapLog[len(fullCapLog)-candidateFullLogBytes:],
 		},
 	}
 	for _, tt := range tests {

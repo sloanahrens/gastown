@@ -232,8 +232,9 @@ type CandidateResult struct {
 	// GateLog is the job log the gate read, kept on disk for a rejected gate so
 	// the rework note's excerpt can be checked against it after the run record
 	// is gone (gt-wwqx8). It is the whole log: a log longer than
-	// candidateFullLogBytes is kept as its last candidateFullLogBytes bytes,
-	// the widest read this bead allows. Empty when no log was kept: a gate built
+	// candidateFullLogBytes is kept as its last candidateFullLogBytes bytes
+	// behind a first line that says so (gt-nbo3fw), the widest read this bead
+	// allows. Empty when no log was kept: a gate built
 	// with no log directory, an unreadable log, or a write that failed.
 	GateLog string
 	// RunStatus is the status of the run that tested SHA: for a red context,
@@ -643,18 +644,22 @@ func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *Ca
 	}
 	if logErr == nil {
 		res.Tail = failureExcerpt(excerptSource(log), gateTailLines)
-		g.keepGateLog(res, log)
+		g.keepGateLog(res, log, whole)
 	}
 	return CandidateFailed, nil
 }
 
-// keepGateLog keeps the whole job log the red verdict was read from -- the one
-// read at candidateFullLogBytes -- and records where the note names it
-// (gt-wwqx8). A write that fails is logged and leaves the rejection and its
-// excerpt as they are, so a full disk costs the log, never the verdict.
-func (g *CandidateGate) keepGateLog(res *CandidateResult, log string) {
+// keepGateLog keeps the job log the red verdict was read from and records where
+// the note names it (gt-wwqx8). A log the read cut short (not whole) opens with
+// a marker line naming its bytes (gt-nbo3fw). A write that fails is logged and
+// leaves the rejection and its excerpt as they are, so a full disk costs the
+// log, never the verdict.
+func (g *CandidateGate) keepGateLog(res *CandidateResult, log string, whole bool) {
 	if g.GateLogDir == "" {
 		return
+	}
+	if !whole {
+		log = fmt.Sprintf("gate log: truncated, the last %d bytes of the job log follow; its head is not kept\n", len(log)) + log
 	}
 	path, err := keepGateLog(gateLogFS{}, g.GateLogDir, res.SHA, log, g.now())
 	if err != nil {
