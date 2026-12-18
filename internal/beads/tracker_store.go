@@ -1,6 +1,10 @@
 package beads
 
-import "fmt"
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+)
 
 // TrackerStore is the store a tracker-backed rig's calls go to: the Client and
 // Admin surfaces, served by the tracker client rather than bd.
@@ -48,12 +52,13 @@ func (b *Beads) trackerStore() (TrackerStore, error) {
 	if open == nil {
 		return nil, nil
 	}
-	onTracker, err := b.onTrackerRoute()
+	route := b.routeWrapper()
+	onTracker, err := route.onTrackerRoute()
 	if err != nil || !onTracker {
 		return nil, err
 	}
-	beadsDir := b.getResolvedBeadsDir()
-	store, err := open(b.getTownRoot(), beadsDir)
+	beadsDir := route.getResolvedBeadsDir()
+	store, err := open(route.getTownRoot(), beadsDir)
 	if err != nil {
 		return nil, fmt.Errorf("opening the tracker store for %s: %w", beadsDir, err)
 	}
@@ -61,4 +66,39 @@ func (b *Beads) trackerStore() (TrackerStore, error) {
 		return nil, fmt.Errorf("tracker opener returned no store for %s", beadsDir)
 	}
 	return store, nil
+}
+
+// routeWrapper is the wrapper whose beads directory decides the store for b's
+// calls. A plain wrapper whose env names a BEADS_DIR is decided by that
+// directory, since bd runs with that environment, not by the directory it runs
+// in (the town). Every other wrapper is decided by its own directory.
+func (b *Beads) routeWrapper() *Beads {
+	if !b.plain {
+		return b
+	}
+	dir, ok := envBeadsDir(b.workDir, b.plainEnv)
+	if !ok {
+		return b
+	}
+	return newBeads(beadsFields{workDir: b.workDir, beadsDir: dir})
+}
+
+// envBeadsDir is the BEADS_DIR that env sets, the first entry as the bd gateway
+// reads it. A relative value is relative to workDir, where bd starts. It reports
+// false when env sets none, or sets it empty.
+func envBeadsDir(workDir string, env []string) (string, bool) {
+	for _, kv := range env {
+		k, v, found := strings.Cut(kv, "=")
+		if !found || k != "BEADS_DIR" {
+			continue
+		}
+		if v == "" {
+			return "", false
+		}
+		if !filepath.IsAbs(v) {
+			v = filepath.Join(workDir, v)
+		}
+		return v, true
+	}
+	return "", false
 }

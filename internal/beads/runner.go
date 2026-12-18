@@ -141,7 +141,7 @@ func (b *Beads) WithTimeout(d time.Duration) *Beads {
 	if !b.plain {
 		panic("beads: WithTimeout on a wrapper not built by NewPlain")
 	}
-	c := NewPlain(b.workDir, b.plainEnv, WithBin(b.bin), WithCallObserver(b.observe))
+	c := NewPlain(b.workDir, b.plainEnv, WithBin(b.bin), WithCallObserver(b.observe), WithTrackerOpener(b.trackerOpen))
 	c.exec = b.exec
 	c.plainTimeout = d
 	c.plainGroup = b.plainGroup
@@ -155,7 +155,7 @@ func (b *Beads) WithProcessGroup() *Beads {
 	if !b.plain {
 		panic("beads: WithProcessGroup on a wrapper not built by NewPlain")
 	}
-	c := NewPlain(b.workDir, b.plainEnv, WithBin(b.bin), WithCallObserver(b.observe))
+	c := NewPlain(b.workDir, b.plainEnv, WithBin(b.bin), WithCallObserver(b.observe), WithTrackerOpener(b.trackerOpen))
 	c.exec = b.exec
 	c.plainTimeout = b.plainTimeout
 	c.plainGroup = true
