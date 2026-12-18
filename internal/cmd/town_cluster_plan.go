@@ -16,6 +16,7 @@ import (
 
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/update"
@@ -482,6 +483,42 @@ func planLiveVersions(ctx context.Context, kube update.RunFunc, body []byte) (pl
 	return read, nil
 }
 
+// planRunnerRead reads a forgejo runner ConfigMap or claim as the drift compare
+// reads it, refusing the plan when the read or compare fails.
+func planRunnerRead(ctx context.Context, kube update.RunFunc, read planLiveDeployment) (planLiveDeployment, error) {
+	resource := strings.ToLower(read.Kind) + "/" + read.Name
+	live, absent, err := readLiveObject(ctx, clusterDriftDeps{kubectl: kube}, resource, read.Namespace, false)
+	if err != nil {
+		return planLiveDeployment{}, fmt.Errorf("gt town cluster plan: %w, so no plan was written", err)
+	}
+	read.Absent, read.Live = absent, live
+	if absent {
+		return read, nil
+	}
+	diff, err := objectDrift(read.Kind, read.Rendered, live)
+	if err != nil {
+		return planLiveDeployment{}, fmt.Errorf("gt town cluster plan: cannot compare %s with its live object, so no plan was written: %w", resource, err)
+	}
+	read.Lines = make([]string, len(diff))
+	for i, line := range diff {
+		read.Lines[i] = planDiffLine(resource, line)
+	}
+	return read, nil
+}
+
+// planRunnerChanged reports whether a runner object differs from the cluster's:
+// absent, a rendered field differs, or a runner Deployment's image differs, which
+// the drift compare skips and the plan applies rather than keeping the live one.
+func planRunnerChanged(read planLiveDeployment) (bool, error) {
+	if read.Absent || len(read.Lines) > 0 {
+		return true, nil
+	}
+	if read.Kind != deploymentKind {
+		return false, nil
+	}
+	return planImageRollDiffers(read.Rendered, read.Live)
+}
+
 // planDiffLine is one line the plan prints after the phases: the resource the
 // drift compare read, then the compare's line as `gt town cluster drift` prints
 // it, value or fingerprint as that command decides.
@@ -648,6 +685,8 @@ func planStaticDifferences(ctx context.Context, encode func(io.Writer, any) erro
 // runClusterRender, reads each rendered Deployment, StatefulSet, static object and
 // phase P document through kube, writes plan.json into outDir with writeJSON, and
 // prints the phases, the drift compare's differences and the short plan id to out.
+// The forgejo runner objects join the plan in phase W, after the render's files,
+// only when one differs from the cluster's (gt-w72qo5).
 // The plan takes the file set, its apply order and its bytes
 // from the render's own writes, so the id names exactly what the render wrote; the
 // render's own output is dropped. A file is phase P when its bytes are one of the
@@ -755,6 +794,21 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	if err := runClusterRender(d, f); err != nil {
 		return err
 	}
+	// The runner objects follow the render's files in apply order, gate before aux.
+	runners := d.runners
+	if runners == nil {
+		runners = func() ([]planRunnerFile, error) { return planRunnerFiles(forgejorunner.Build, forgejorunner.YAML) }
+	}
+	runnerFiles, err := runners()
+	if err != nil {
+		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)
+	}
+	runnerFrom := len(names)
+	for _, runner := range runnerFiles {
+		if err := d.writeFile(filepath.Join(outDir, runner.Name), runner.Body); err != nil {
+			return fmt.Errorf("gt town cluster plan: cannot write the runner object %s, so no plan.json was written: %w", runner.Name, err)
+		}
+	}
 	// Every static object builds its target through the drift walk's builder, so a
 	// static document that names another object refuses the plan here, before
 	// plan.json is written. Each target is then read, and a read that fails refuses
@@ -818,6 +872,13 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	for i, name := range names {
 		read := reads[i]
 		staticDoc := staticDocs[string(bodies[i])]
+		// A runner ConfigMap or claim is read here; a runner Deployment is read by planLiveVersions.
+		runner := i >= runnerFrom
+		if runner && read.Kind != deploymentKind {
+			if read, err = planRunnerRead(ctx, readKube, read); err != nil {
+				return err
+			}
+		}
 		if read.Kind == secretKind || read.Kind == "Pod" ||
 			(staticDoc && read.Kind == serviceAccountKind && read.Namespace != renderNamespace) {
 			label := read.Kind + " " + read.Name
@@ -838,8 +899,19 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if phase == planPhaseStatic && !phasePDiffers {
 			continue
 		}
+		// A runner object the cluster holds as rendered is left out, as an unchanged phase P document is.
+		if runner {
+			changed, err := planRunnerChanged(read)
+			if err != nil {
+				return fmt.Errorf("gt town cluster plan: cannot compare the runner object %s with the cluster's, so no plan.json was written: %w", name, err)
+			}
+			if !changed {
+				continue
+			}
+		}
 		data := bodies[i]
-		if read.Kind == "Deployment" || read.Kind == "CronJob" {
+		// A runner Deployment keeps no live image: its new image is what the plan applies.
+		if !runner && (read.Kind == "Deployment" || read.Kind == "CronJob") {
 			kept, keptLines, err := planKeepLiveImages(data, read.Live, read.Absent)
 			if err != nil {
 				return fmt.Errorf("gt town cluster plan: cannot compare the images %s names with the cluster's, so no plan.json was written: %w", name, err)
@@ -871,7 +943,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if read.Kind == "Deployment" && read.Name == k8sdaemon.Name {
 			daemonFile = name
 		}
-		if phase != planPhaseWorkloads || read.Kind != "Deployment" {
+		// A runner Deployment's image is the plan's to apply, not the update Job's, so it is not counted.
+		if phase != planPhaseWorkloads || read.Kind != "Deployment" || runner {
 			continue
 		}
 		deployments++
