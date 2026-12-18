@@ -281,3 +281,19 @@ func TestTownRunnerApplyFixtureRecordsTheHold(t *testing.T) {
 		t.Errorf("the hold events = %q, want %q", events, want)
 	}
 }
+
+// TestTownRunnerApplyApplied: an applied answer takes the hold, writes one apply request for the plan and releases
+// the hold, with no error. A function that skips the release leaves the events without Remove, and this row fails.
+func TestTownRunnerApplyApplied(t *testing.T) {
+	t.Parallel()
+	events, requests, err := newRunnerApplyFixture(t, deployerinbox.StatusApplied)
+	if err != nil {
+		t.Fatalf("the applied run returned %v", err)
+	}
+	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
+		t.Errorf("the hold events = %q, want %q (the release is the Remove)", events, want)
+	}
+	if len(requests) != 1 {
+		t.Errorf("the inbox holds %d requests %q, want one apply request for the plan", len(requests), requests)
+	}
+}
