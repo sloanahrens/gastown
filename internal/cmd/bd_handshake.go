@@ -287,42 +287,45 @@ func trackerProbeClient(rt http.RoundTripper) *http.Client {
 // Readyz asks the tracker whether it is ready. Every failure names the
 // readiness answer, never a database cause: trackerd's body says what failed
 // and keeps why in its own log.
-func (p townTrackerProbe) Readyz(ctx context.Context) (int, error) {
+func (p townTrackerProbe) Readyz(ctx context.Context) (int, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url+"/readyz", nil)
 	if err != nil {
-		return 0, fmt.Errorf("the tracker at %s cannot be asked: %w", p.url, err)
+		return 0, 0, fmt.Errorf("the tracker at %s cannot be asked: %w", p.url, err)
 	}
 	resp, err := trackerProbeClient(p.transport).Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("the tracker did not answer: %w", err)
+		return 0, 0, fmt.Errorf("the tracker did not answer: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, trackerProbeBodyLimit))
 	if err != nil {
-		return 0, fmt.Errorf("the tracker's answer could not be read: %w", err)
+		return 0, 0, fmt.Errorf("the tracker's answer could not be read: %w", err)
 	}
 	var answer struct {
-		Status      string `json:"status"`
-		SchemaLevel int    `json:"schema_level"`
-		Message     string `json:"message"`
+		Status         string `json:"status"`
+		SchemaLevel    int    `json:"schema_level"`
+		MinClientLevel int    `json:"min_client_level"`
+		Message        string `json:"message"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return 0, fmt.Errorf("the tracker answered %d with a body that is not its readiness report", resp.StatusCode)
+		return 0, 0, fmt.Errorf("the tracker answered %d with a body that is not its readiness report", resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
 		if answer.Message != "" {
-			return 0, fmt.Errorf("the tracker is not ready: %s", answer.Message)
+			return 0, 0, fmt.Errorf("the tracker is not ready: %s", answer.Message)
 		}
-		return 0, fmt.Errorf("the tracker answered %d to its readiness probe", resp.StatusCode)
+		return 0, 0, fmt.Errorf("the tracker answered %d to its readiness probe", resp.StatusCode)
 	}
 	if answer.Status != trackerReadyStatus {
-		return 0, fmt.Errorf("the tracker answered %d but its readiness report says %q, not %q",
+		return 0, 0, fmt.Errorf("the tracker answered %d but its readiness report says %q, not %q",
 			resp.StatusCode, answer.Status, trackerReadyStatus)
 	}
 	if answer.SchemaLevel <= 0 {
-		return 0, errors.New("the tracker reported no schema level")
+		return 0, 0, errors.New("the tracker reported no schema level")
 	}
-	return answer.SchemaLevel, nil
+	// An older trackerd does not report min_client_level; zero is read as
+	// the schema level alone by CheckTrackerHandshake.
+	return answer.SchemaLevel, answer.MinClientLevel, nil
 }
 
 // requiresBDHandshake reports whether cmd is a town-running command.

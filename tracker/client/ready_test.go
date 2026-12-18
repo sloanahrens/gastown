@@ -10,7 +10,8 @@ import (
 )
 
 // TestReadyzReadsTheAnswer shows a ready service answering 200 with its
-// schema level, through the production client and a real request path.
+// schema level and its min client level, through the production client and a
+// real request path.
 func TestReadyzReadsTheAnswer(t *testing.T) {
 	t.Parallel()
 	var paths atomic.Int32
@@ -20,15 +21,15 @@ func TestReadyzReadsTheAnswer(t *testing.T) {
 			t.Errorf("path = %q, want /readyz", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"ready","schema_level":3}`))
+		_, _ = w.Write([]byte(`{"status":"ready","schema_level":3,"min_client_level":2}`))
 	}), nil)
 
 	got, err := c.Readyz(t.Context())
 	if err != nil {
 		t.Fatalf("Readyz = %v", err)
 	}
-	if got.Status != "ready" || got.SchemaLevel != 3 {
-		t.Errorf("Readyz = %+v, want ready at schema level 3", got)
+	if got.Status != "ready" || got.SchemaLevel != 3 || got.MinClientLevel != 2 {
+		t.Errorf("Readyz = %+v, want ready at schema level 3 with min client level 2", got)
 	}
 }
 

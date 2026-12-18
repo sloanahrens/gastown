@@ -181,32 +181,41 @@ func checkBDHandshakeClock(bdPath string, store Store, storeRetryWait time.Durat
 
 // Tracker is the tracker's part of the startup handshake for a store whose
 // route names the tracker backend: it names itself for a refusal and answers
-// one readiness read, which carries the schema level trackerd reports.
-// internal/cmd asks the town's endpoint over /readyz, which takes no token; a
-// test passes its own.
+// one readiness read, which carries the schema level trackerd reports and the
+// oldest client level it still serves. internal/cmd asks the town's endpoint
+// over /readyz, which takes no token; a test passes its own.
 type Tracker interface {
 	// URL names the tracker, without credentials.
 	URL() string
-	// Readyz reports the tracker ready at the schema level its store is at. A
-	// tracker that did not answer, or answered that it is not ready, is an
-	// error.
-	Readyz(ctx context.Context) (schemaLevel int, err error)
+	// Readyz reports the tracker ready at the schema level its store is at,
+	// and the oldest client level it serves (zero when it does not report
+	// one). A tracker that did not answer, or answered that it is not ready,
+	// is an error.
+	Readyz(ctx context.Context) (schemaLevel, minClientLevel int, err error)
 }
 
 // CheckTrackerHandshake decides whether the town may run against trackerd, the
 // store a tracker route names. No bd build and no Dolt database are behind such
 // a route, so the bd checks do not apply: the town may run when the tracker
-// answers ready at the schema level this gt speaks, which the caller passes as
-// wantLevel (internal/cmd passes tracker/api.SchemaLevel; this package holds no
-// tracker client). Every refusal wraps ErrTrackerHandshake and names the
-// tracker and its URL.
+// answers ready and wantLevel, the level this gt speaks (internal/cmd passes
+// tracker/api.SchemaLevel; this package holds no tracker client), is from its
+// min client level up to its schema level. An absent or zero min client level
+// means the schema level alone, so an older trackerd is matched exactly. A min
+// client level above the schema level is refused. Every refusal wraps
+// ErrTrackerHandshake and names the tracker and its URL.
 func CheckTrackerHandshake(ctx context.Context, tr Tracker, wantLevel int) error {
-	level, err := tr.Readyz(ctx)
+	level, floor, err := tr.Readyz(ctx)
 	if err != nil {
 		return refuseTracker(tr.URL(), err.Error())
 	}
-	if level != wantLevel {
-		return refuseTracker(tr.URL(), fmt.Sprintf("the tracker is at schema level %d but this gt speaks level %d", level, wantLevel))
+	if floor <= 0 {
+		floor = level
+	}
+	if floor > level {
+		return refuseTracker(tr.URL(), fmt.Sprintf("the tracker's min client level %d is above its schema level %d", floor, level))
+	}
+	if wantLevel < floor || wantLevel > level {
+		return refuseTracker(tr.URL(), fmt.Sprintf("the tracker serves schema levels %d to %d but this gt speaks level %d", floor, level, wantLevel))
 	}
 	return nil
 }

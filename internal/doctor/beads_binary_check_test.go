@@ -188,7 +188,7 @@ func (droppedBody) Read([]byte) (int, error) { return 0, errors.New("connection 
 func TestReadyzTrackerRefusesAnUnbuildableURL(t *testing.T) {
 	t.Parallel()
 	tr := readyzTracker{url: "http://[::1", client: &http.Client{Transport: failingTransport{}}}
-	_, err := tr.Readyz(context.Background())
+	_, _, err := tr.Readyz(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "cannot be asked") {
 		t.Fatalf("Readyz() error = %v, want the tracker named as unaskable", err)
 	}
@@ -246,7 +246,13 @@ func TestBeadsBinaryCheck_TrackerStore(t *testing.T) {
 			fmt.Sprintf(`{"status":"starting","schema_level":%d}`, api.SchemaLevel))}, false, `"starting"`},
 		{"another schema level", handlerTransport{trackerReadyz(http.StatusOK,
 			fmt.Sprintf(`{"status":"ready","schema_level":%d}`, api.SchemaLevel+1))}, false,
-			fmt.Sprintf("schema level %d", api.SchemaLevel+1)},
+			fmt.Sprintf("schema levels %d to %d", api.SchemaLevel+1, api.SchemaLevel+1)},
+		{"ready with a floor below its level", handlerTransport{trackerReadyz(http.StatusOK,
+			fmt.Sprintf(`{"status":"ready","schema_level":%d,"min_client_level":%d}`, api.SchemaLevel+1, api.SchemaLevel))}, true,
+			fmt.Sprintf("schema level %d", api.SchemaLevel)},
+		{"a floor above its level", handlerTransport{trackerReadyz(http.StatusOK,
+			fmt.Sprintf(`{"status":"ready","schema_level":%d,"min_client_level":%d}`, api.SchemaLevel, api.SchemaLevel+1))}, false,
+			"min client level"},
 		{"unreachable", failingTransport{}, false, "did not answer"},
 		{"answers with no readiness report", handlerTransport{trackerReadyz(http.StatusOK, "not json")}, false,
 			"not its readiness report"},

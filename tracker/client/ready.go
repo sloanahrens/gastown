@@ -12,10 +12,13 @@ import (
 
 // ReadyzStatus is the service's answer to GET /readyz: it reports ready only
 // when the database answers a ping and accepts a write, and carries the
-// server's schema level.
+// server's schema level and the oldest client level it still serves.
 type ReadyzStatus struct {
 	Status      string `json:"status"`
 	SchemaLevel int    `json:"schema_level"`
+	// MinClientLevel is zero when an older server does not report it, which
+	// means the server serves SchemaLevel alone.
+	MinClientLevel int `json:"min_client_level"`
 }
 
 // NotReady is the service's own answer that it is not ready: it is up, and its

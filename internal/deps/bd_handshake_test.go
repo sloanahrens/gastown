@@ -731,44 +731,50 @@ func TestCheckBDHandshake_DeadlineThroughTheStore(t *testing.T) {
 	}
 }
 
-// fakeTracker answers the tracker handshake's one read.
+// fakeTracker answers the tracker handshake's one read: its schema level and
+// its min client level (zero when it reports none).
 type fakeTracker struct {
 	url   string
 	level int
+	floor int
 	err   error
 }
 
 func (f fakeTracker) URL() string { return f.url }
 
-func (f fakeTracker) Readyz(context.Context) (int, error) { return f.level, f.err }
+func (f fakeTracker) Readyz(context.Context) (int, int, error) { return f.level, f.floor, f.err }
 
-// TestCheckTrackerHandshake: a tracker at the schema level the caller asks
-// for passes, and a tracker that did not answer ready or is at another level
-// refuses, naming the tracker and its URL (gt-p85pw.110).
+// TestCheckTrackerHandshake: a tracker passes when the level the caller speaks
+// is from its min client level (absent meaning its schema level) up to its
+// schema level. A level outside that range, a floor above the level, and a
+// tracker that did not answer ready refuse, naming the tracker, its URL and the
+// range (gt-p85pw.110).
 func TestCheckTrackerHandshake(t *testing.T) {
 	t.Parallel()
 	const url = "http://127.0.0.1:7433"
-	const wantLevel = 7
 	for _, tc := range []struct {
 		name    string
 		tracker fakeTracker
+		want    int
 		wants   []string
 	}{
-		{"ready at the level the caller asks for", fakeTracker{url: url, level: wantLevel}, nil},
+		{"at the floor", fakeTracker{url: url, level: 9, floor: 7}, 7, nil},
+		{"below the floor", fakeTracker{url: url, level: 9, floor: 7}, 6, []string{"schema levels 7 to 9", "speaks level 6"}},
+		{"at the level", fakeTracker{url: url, level: 9, floor: 7}, 9, nil},
+		{"above the level", fakeTracker{url: url, level: 9, floor: 7}, 10, []string{"schema levels 7 to 9", "speaks level 10"}},
+		{"no floor, at the level", fakeTracker{url: url, level: 7}, 7, nil},
+		{"no floor, below the level", fakeTracker{url: url, level: 8}, 7, []string{"schema levels 8 to 8", "speaks level 7"}},
+		{"floor above the level", fakeTracker{url: url, level: 7, floor: 8}, 7, []string{"min client level 8 is above its schema level 7"}},
 		{
 			name:    "did not answer ready",
 			tracker: fakeTracker{url: url, err: errors.New("the tracker did not answer: connection refused")},
+			want:    7,
 			wants:   []string{"connection refused"},
-		},
-		{
-			name:    "at another schema level",
-			tracker: fakeTracker{url: url, level: wantLevel + 1},
-			wants:   []string{"schema level", "7"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			err := CheckTrackerHandshake(context.Background(), tc.tracker, wantLevel)
+			err := CheckTrackerHandshake(context.Background(), tc.tracker, tc.want)
 			if tc.wants == nil {
 				if err != nil {
 					t.Fatalf("CheckTrackerHandshake = %v, want a pass", err)
