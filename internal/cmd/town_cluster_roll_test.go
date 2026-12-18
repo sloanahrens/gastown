@@ -209,14 +209,18 @@ func TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing(t *testing.T) {
 }
 
 // TestTownClusterRollDryRunPrintsItsWholeOutput pins the dry run's whole stdout for
-// a cluster whose Deployments match, with the pod reachable: the header, the reach
-// note and the no-differences line, byte for byte. A dry run that prints a step
-// line, or any other line, fails here.
+// the four-Deployment fixture with the daemon's readiness period moved: the header,
+// the reach note, the diff heading and the diff line, byte for byte. A dry run that
+// prints a step line, or any other line, fails here.
 func TestTownClusterRollDryRunPrintsItsWholeOutput(t *testing.T) {
 	t.Parallel()
 	d, _, town := driftFourDeploymentSeams(t)
 	m := driftTestRendered(t, d, driftTestFlags(t, town))
-	f := newClusterRollFixture(t, d.render, driftAnswering(t, m, nil))
+	f := newClusterRollFixture(t, d.render, driftAnswering(t, m, func(_ *testing.T, live map[string]any) {
+		if live["kind"] == "Deployment" && live["metadata"].(map[string]any)["name"] == k8sdaemon.Name {
+			driftContainer(t, live, "daemon")["readinessProbe"].(map[string]any)["periodSeconds"] = 15
+		}
+	}))
 	f.deps.podReach = func(context.Context) error { return nil }
 
 	if err := runTownClusterRoll(f.deps); err != nil {
@@ -224,7 +228,8 @@ func TestTownClusterRollDryRunPrintsItsWholeOutput(t *testing.T) {
 	}
 	want := "dry run: nothing is applied; the daemon namespace render is compared with the live cluster\n" +
 		"the daemon pod is reachable for the landing hold\n" +
-		"no differences: the live Deployments match the rendered Deployments\n"
+		"the live Deployments differ from the rendered Deployments:\n" +
+		"deployment/" + k8sdaemon.Name + ": " + driftWantLine(t, "spec.template.spec.containers[name=daemon].readinessProbe.periodSeconds", driftHiddenMarker, 10, 15) + "\n"
 	if f.out.String() != want {
 		t.Errorf("dry run printed:\n%s\nwant:\n%s", f.out.String(), want)
 	}
