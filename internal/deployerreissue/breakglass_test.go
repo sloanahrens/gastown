@@ -284,6 +284,11 @@ func TestFetchDirectoryCheck(t *testing.T) {
 			fe.openRoot = func(string) (*os.Root, error) { return os.OpenRoot(other) }
 			return testDir(t), fe
 		}, true, "changed"},
+		{"directory stat failure refused", func(t *testing.T) (string, fetchEnv) {
+			fe := osEnv()
+			fe.statDir = func(*os.File) (fs.FileInfo, error) { return nil, errors.New("stat unavailable") }
+			return testDir(t), fe
+		}, true, "reading the break-glass directory"},
 		{"openRoot failure refused", func(t *testing.T) (string, fetchEnv) {
 			fe := osEnv()
 			fe.openRoot = func(string) (*os.Root, error) { return nil, errors.New("root unavailable") }

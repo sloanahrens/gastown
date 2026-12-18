@@ -53,6 +53,7 @@ type credFile interface {
 type fetchEnv struct {
 	uid      int
 	owner    func(fs.FileInfo) (int, bool)
+	statDir  func(fd *os.File) (fs.FileInfo, error)
 	openRoot func(dir string) (*os.Root, error)
 	create   func(root *os.Root, name string) (credFile, error)
 	remove   func(root *os.Root, name string) error
@@ -76,6 +77,7 @@ func osEnv() fetchEnv {
 	return fetchEnv{
 		uid:      os.Getuid(),
 		owner:    ownerOf,
+		statDir:  (*os.File).Stat,
 		openRoot: os.OpenRoot,
 		create: func(root *os.Root, name string) (credFile, error) {
 			return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -147,7 +149,7 @@ func openDir(env fetchEnv, dir string) (*os.Root, error) {
 		return nil, fmt.Errorf("opening the break-glass directory %s: %w", dir, err)
 	}
 	defer func() { _ = fd.Close() }()
-	info, err := fd.Stat()
+	info, err := env.statDir(fd)
 	if err != nil {
 		return nil, fmt.Errorf("reading the break-glass directory %s: %w", dir, err)
 	}
