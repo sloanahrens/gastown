@@ -224,14 +224,20 @@ func requireLabDolt(t *testing.T) {
 // its global config and event log under DOLT_ROOT_PATH (HOME's ~/.dolt by
 // default), so a dolt child started with this environment writes nothing outside
 // the test's scratch tree.
+//
+// It also sets DOLT_DISABLE_EVENT_FLUSH=true. Dolt flushes its usage events into
+// that event log when a command exits, and the flush can run after the server
+// process the lab waits for has gone. A flush still writing when the test removes
+// its scratch tree fails the removal: TestIntegrationSwapWindowCommitPassesTheCheck
+// hit it as "directory not empty" under .dolt (gt-i1bxrx).
 func labDoltEnv(dir string) []string {
-	env := make([]string, 0, len(os.Environ())+1)
+	env := make([]string, 0, len(os.Environ())+2)
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "DOLT_ROOT_PATH=") {
+		if !strings.HasPrefix(kv, "DOLT_ROOT_PATH=") && !strings.HasPrefix(kv, "DOLT_DISABLE_EVENT_FLUSH=") {
 			env = append(env, kv)
 		}
 	}
-	return append(env, "DOLT_ROOT_PATH="+filepath.Join(dir, "dolt-root"))
+	return append(env, "DOLT_ROOT_PATH="+filepath.Join(dir, "dolt-root"), "DOLT_DISABLE_EVENT_FLUSH=true")
 }
 
 // labServer is one throwaway Dolt server: the process, the data directory it
@@ -1006,5 +1012,21 @@ func TestIntegrationLabStartOnFreePortGivesUpAfterThreeStarts(t *testing.T) {
 	}
 	if picks != labStartAttempts || calls != labStartAttempts {
 		t.Errorf("picked %d ports and started %d times, want %d of each", picks, calls, labStartAttempts)
+	}
+}
+
+// The lab's dolt environment turns the event flush off, exactly once: a copy
+// left inherited, or a value other than true, lets the flush run after the
+// server stops and write into the scratch tree (gt-i1bxrx).
+func TestIntegrationLabDoltEnvDisablesEventFlush(t *testing.T) {
+	t.Parallel()
+	var values []string
+	for _, kv := range labDoltEnv(t.TempDir()) {
+		if v, ok := strings.CutPrefix(kv, "DOLT_DISABLE_EVENT_FLUSH="); ok {
+			values = append(values, v)
+		}
+	}
+	if len(values) != 1 || values[0] != "true" {
+		t.Errorf("DOLT_DISABLE_EVENT_FLUSH values = %q, want one value %q", values, "true")
 	}
 }
