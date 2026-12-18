@@ -1045,6 +1045,36 @@ func TestBdGatewayGoMemLimitOverflow(t *testing.T) {
 	checkGoMemCases(t, []goMemCase{{"18446744073709551615GiB", "", "Values.BdGatewayGoMemLimit", "overflows a byte count"}})
 }
 
+// TestBdGatewayChildMemoryLimitValidate refuses a malformed child GOMEMLIMIT and one at or
+// above a set memory limit, naming Values.BdGatewayChildMemoryLimit, and builds the rest.
+func TestBdGatewayChildMemoryLimitValidate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, child, limit, field, reason string
+	}{
+		{"a malformed suffix", "8MB", "", "Values.BdGatewayChildMemoryLimit", "want a positive whole number"},
+		{"an empty count", "B", "", "Values.BdGatewayChildMemoryLimit", "want a positive whole number"},
+		{"a count past uint64 bytes", "18446744073709551615GiB", "", "Values.BdGatewayChildMemoryLimit", "overflows a byte count"},
+		{"a child at the memory limit", "4GiB", "4Gi", "Values.BdGatewayChildMemoryLimit", "is at or above"},
+		{"a child below the memory limit", "3GiB", "4Gi", "", ""},
+		{"a bare number with no memory limit", "1024", "", "", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayChildMemoryLimit, v.BdGatewayMemoryLimit = tc.child, tc.limit
+			_, err := Build(v)
+			if tc.field == "" && err != nil {
+				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want none", tc.child, tc.limit, err)
+			}
+			if tc.field != "" && (err == nil || !strings.Contains(err.Error(), tc.field) || !strings.Contains(err.Error(), tc.reason)) {
+				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want a refusal naming %s and %q", tc.child, tc.limit, err, tc.field, tc.reason)
+			}
+		})
+	}
+}
+
 // TestTickEffGatewayCPURequestInvalid holds the request to the cpuRE grammar: zero and
 // a unit word fail the render naming the field, and whole cores and millicores pass.
 func TestTickEffGatewayCPURequestInvalid(t *testing.T) {
