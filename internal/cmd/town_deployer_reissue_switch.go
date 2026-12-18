@@ -21,10 +21,11 @@ type reissueSwitcher struct {
 	home   string
 	run    func(context.Context, string, ...string) error
 	rename func(string, string) error
+	now    func() time.Time
 }
 
 func newReissueSwitcher(home string) *reissueSwitcher {
-	return &reissueSwitcher{home: home, rename: os.Rename, run: func(ctx context.Context, program string, args ...string) error {
+	return &reissueSwitcher{home: home, rename: os.Rename, now: time.Now, run: func(ctx context.Context, program string, args ...string) error {
 		return exec.CommandContext(ctx, program, args...).Run()
 	}}
 }
@@ -36,13 +37,18 @@ func (s *reissueSwitcher) copyCert(id deployercred.Identity, newDir string) erro
 	return err
 }
 func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, newDir string) error {
+	stamp := s.now().UTC().Format(requestStampLayout)
 	if id == deployercred.IdentityApply {
+		backup := reissueApplyKubeconfig + ".before-" + stamp
+		if err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", reissueApplyKubeconfig, backup); err != nil {
+			return fmt.Errorf("%s: back up the kubeconfig: %w", id, err)
+		}
 		err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedKubeconfig(id)), reissueApplyKubeconfig)
 		if err == nil {
 			err = s.copyCert(id, newDir)
 		}
 		if err != nil {
-			return fmt.Errorf("%s: switch failed: %w; the way back is %s.before-%s", id, err, reissueApplyKubeconfig, time.Now().UTC().Format(requestStampLayout))
+			return fmt.Errorf("%s: switch failed: %w; the way back is %s", id, err, backup)
 		}
 		return nil
 	}
