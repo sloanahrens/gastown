@@ -91,13 +91,13 @@ func readTownRunnerApplyEnv(c *cobra.Command) (townRunnerApplyEnv, error) {
 
 // runTownRunnerApplyCmd is what `gt town runner apply` runs, with the kubeconfig's pod exec and the production runs seam.
 func runTownRunnerApplyCmd(cmd *cobra.Command, args []string) error {
-	return runTownRunnerApplyWith(cmd, args, workspace.FindFromCwdOrError, os.Getenv, (*exec.Cmd).Run, productionRunsSeam())
+	return runTownRunnerApplyWith(cmd, args, workspace.FindFromCwdOrError, os.Getenv, (*exec.Cmd).Run, productionRunsSeam(), rand.Reader, wallRollClock{})
 }
 
 // runTownRunnerApplyWith runs the apply. It refuses in a pod before it reads the flags or looks the
 // town up, builds the exec over run and the roll's deps over that exec and runs, then runs
-// runnerroll.Run over the apply target.
-func runTownRunnerApplyWith(cmd *cobra.Command, _ []string, findTown func() (string, error), getenv func(string) string, run func(*exec.Cmd) error, runs runnerRollRunsSeam) error {
+// runnerroll.Run over the apply target. The request id and the waits read random and clock.
+func runTownRunnerApplyWith(cmd *cobra.Command, _ []string, findTown func() (string, error), getenv func(string) string, run func(*exec.Cmd) error, runs runnerRollRunsSeam, random io.Reader, clock runnerroll.Clock) error {
 	if getenv(podEnv) != "" {
 		return fmt.Errorf("gt town runner apply refuses inside a pod, where %s is set: the deployer's inbox is a host directory", podEnv)
 	}
@@ -111,24 +111,31 @@ func runTownRunnerApplyWith(cmd *cobra.Command, _ []string, findTown func() (str
 	}
 	env.exec = kubeconfigPodExecWith(env.kubeconfig, run)
 	env.runs = runs
-	env.request = townDeployerRequestEnv{now: time.Now, random: rand.Reader, marshal: json.Marshal, create: createRequestFile, chmod: os.Chmod, remove: os.Remove}
+	env.request = townRunnerApplyRequestEnv(clock, random)
 	env.read = os.ReadFile
 	env.out = cmd.OutOrStdout()
-	deps, err := townRunnerApplyDeps(townRoot, env)
+	deps, err := townRunnerApplyDeps(townRoot, env, clock)
 	if err != nil {
 		return fmt.Errorf("the apply's deps cannot be built, so it takes no hold: %w", err)
 	}
 	ctx, stop := rollContextFrom(liveRollSignals)
 	defer stop()
-	target := runnerApplyTarget{plan: env.plan, inbox: env.inbox, answers: env.answers, request: env.request, read: env.read, clock: wallRollClock{}, bound: env.applyWait}
+	target := runnerApplyTarget{plan: env.plan, inbox: env.inbox, answers: env.answers, request: env.request, read: env.read, clock: clock, bound: env.applyWait}
 	opts := runnerroll.RollOptions{LandingWait: env.landingWait, RunsWait: env.runsWait, Step: townRunnerApplyStep(env)}
 	return runnerroll.Run(ctx, deps, target, opts)
 }
 
+// townRunnerApplyRequestEnv is the request writer's seam for the apply: the request id reads its time
+// from clock and its random suffix from random, and the file writes are createRequestFile and the os calls.
+func townRunnerApplyRequestEnv(clock runnerroll.Clock, random io.Reader) townDeployerRequestEnv {
+	return townDeployerRequestEnv{now: clock.Now, random: random, marshal: json.Marshal, create: createRequestFile, chmod: os.Chmod, remove: os.Remove}
+}
+
 // townRunnerApplyDeps builds what runnerroll.Run reads and holds, as runnerRollDepsForValues
 // builds the roll's: the store and the landing read run through env.exec, and the runs read
-// lists the rig repos through env.runs. A store or read that cannot be built is the error.
-func townRunnerApplyDeps(townRoot string, env townRunnerApplyEnv) (runnerroll.RollDeps, error) {
+// lists the rig repos through env.runs, and the roll waits on clock. A store or read that cannot
+// be built is the error.
+func townRunnerApplyDeps(townRoot string, env townRunnerApplyEnv, clock runnerroll.Clock) (runnerroll.RollDeps, error) {
 	store, storeErr := podHoldStore(townRoot, env.exec)
 	runs, runsErr := runnerRollRunsRead(townRoot, env.runs)
 	return runnerroll.RollDeps{
@@ -138,8 +145,8 @@ func townRunnerApplyDeps(townRoot string, env townRunnerApplyEnv) (runnerroll.Ro
 		Reason:   runnerroll.RollPause,
 		Landing:  podLandingRead(townRoot, newPodRunner(env.exec)),
 		Runs:     runs,
-		Clock:    wallRollClock{},
-		Now:      time.Now,
+		Clock:    clock,
+		Now:      clock.Now,
 		TownRoot: townRoot,
 		Out:      env.out,
 	}, errors.Join(storeErr, runsErr)
