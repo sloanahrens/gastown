@@ -1167,3 +1167,92 @@ func TestClusterShapeApplyMissingRevision(t *testing.T) {
 		t.Errorf("the run made %d apply calls, want none: %v", got, kube.calls)
 	}
 }
+
+// shapeDeferredPlanJSON is readPlanJSON with deferred Secrets recorded.
+func shapeDeferredPlanJSON(deferred []planDeferredSecret, files ...planRecordFile) []byte {
+	data, err := json.Marshal(planRecord{ID: readSHA, DeferredSecrets: deferred, Files: files})
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
+
+// TestClusterShapeApplyDeferredSecrets: after phase P and before phase W the
+// apply reads each deferred Secret under phase W's kubeconfig. A present Secret
+// lets phase W apply; one absent or unreadable refuses phase W naming it, sends
+// no phase W file and records a partial run; none deferred reads no Secret.
+func TestClusterShapeApplyDeferredSecrets(t *testing.T) {
+	t.Parallel()
+	const name, ns = "gt-secret", "gastown"
+	deferred := []planDeferredSecret{{Namespace: ns, Name: name}}
+	refusal := "gt town cluster apply: the Secret " + name + " in namespace " + ns + " was deferred at plan time and is %s after phase P, so phase W was not applied: applied policy.yaml and not applied deployment-web.yaml"
+	tests := []struct {
+		name        string
+		deferred    []planDeferredSecret
+		out         string
+		exit        int
+		wantErr     string
+		wantApplies int
+		wantResult  string
+		wantObjects []string
+	}{
+		{"present", deferred, "NAME TYPE DATA AGE\n" + name + " Opaque 1 2d\n", 0, "", 2, applyResultApplied, []string{"policy.yaml", "deployment-web.yaml"}},
+		{"absent", deferred, `Error from server (NotFound): secrets "gt-secret" not found`, 1, fmt.Sprintf(refusal, "absent"), 1, applyResultPartial, []string{"policy.yaml"}},
+		{"unreadable", deferred, `Error from server (Forbidden): secrets "gt-secret" is forbidden`, 1, fmt.Sprintf(refusal, "unreadable"), 1, applyResultPartial, []string{"policy.yaml"}},
+		{"no deferred Secrets", nil, "", 0, "", 2, applyResultApplied, []string{"policy.yaml", "deployment-web.yaml"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			writeReadFile(t, filepath.Join(dir, "policy.yaml"), shapePolicyDoc)
+			writeReadFile(t, filepath.Join(dir, "deployment-web.yaml"), readWebDoc)
+			writeReadFile(t, filepath.Join(dir, planFileName), shapeDeferredPlanJSON(tc.deferred, shapePolicyFile, shapeWebFile))
+			approvalPath := filepath.Join(dir, "approval.json")
+			writeReadFile(t, approvalPath, readApprovalOK)
+			base := shapeAnswering(map[string]string{"web": "7"}, "True")
+			kube := &shapeLiveKube{answer: func(args []string) (string, int, error) {
+				if slices.Contains(args, "get") && slices.Contains(args, "secret") {
+					return tc.out, tc.exit, nil
+				}
+				return base(args)
+			}}
+			err := runTownClusterApply(context.Background(), kube.run, io.Discard, dir, approvalPath, shapeFlags, shapeVerifier(new(int), nil))
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("runTownClusterApply = %v, want %q", err, tc.wantErr)
+				}
+			} else if err != nil {
+				t.Fatalf("runTownClusterApply returned %v, want the plan applied", err)
+			}
+			if got := shapeApplies(kube.calls); got != tc.wantApplies {
+				t.Errorf("the run made %d apply calls, want %d: %v", got, tc.wantApplies, kube.calls)
+			}
+			if lines := shapeLedgerLines(t, approvalPath); len(lines) != 1 || lines[0].Result != tc.wantResult || !slices.Equal(lines[0].Objects, tc.wantObjects) {
+				t.Errorf("the ledger lines = %+v, want one line with result %q and objects %v", lines, tc.wantResult, tc.wantObjects)
+			}
+			policyApply, secretRead, workloadApply := -1, -1, -1
+			for i, call := range kube.calls {
+				switch {
+				case slices.Contains(call, "get") && slices.Contains(call, "secret"):
+					if secretRead < 0 {
+						secretRead = i
+					}
+					if !slices.Contains(call, shapeFlags.applyKubeconfig) || !slices.Contains(call, ns) || !slices.Contains(call, name) {
+						t.Errorf("the deferred Secret read %v, want it under the apply kubeconfig naming %s/%s", call, ns, name)
+					}
+				case slices.Contains(call, "apply") && slices.Contains(call, shapeFlags.policyKubeconfig):
+					policyApply = i
+				case slices.Contains(call, "apply") && slices.Contains(call, shapeFlags.applyKubeconfig):
+					workloadApply = i
+				}
+			}
+			if len(tc.deferred) > 0 && (secretRead < policyApply || (tc.wantApplies == 2) != (workloadApply > secretRead)) {
+				t.Errorf("the run's calls %v, want the deferred Secret read after phase P and before phase W, and phase W applied only when the Secret is present", kube.calls)
+			}
+			if len(tc.deferred) == 0 && secretRead >= 0 {
+				t.Errorf("a plan with no deferred Secrets read the Secret: %v", kube.calls)
+			}
+		})
+	}
+}
