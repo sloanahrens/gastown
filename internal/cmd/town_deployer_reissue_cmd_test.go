@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,18 +36,24 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write fake:
 
 // env is the command's env with every seam pointed at f; the run's directory is f.dir.
 func (f *reissueCmdFake) env(identity, stamp string, out io.Writer) townDeployerReissueEnv {
-	f.dir = f.t.TempDir()
 	f.results = []identityResult{{id: deployercred.IdentityOps}}
 	return townDeployerReissueEnv{
 		identity: identity, stamp: stamp, out: out,
 		getenv: func(string) string { return "" },
-		build: func() (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
-			f.calls = append(f.calls, "build")
+		build: func(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
+			f.calls = append(f.calls, "build:"+dir)
 			return reissueEnv{}, nil, nil, nil
 		},
-		makeDir: func() (string, error) { f.calls = append(f.calls, "makeDir"); return f.dir, nil },
+		makeDir: func() (string, error) {
+			f.calls = append(f.calls, "makeDir")
+			f.dir = filepath.Join(f.t.TempDir(), "break-glass")
+			if err := os.Mkdir(f.dir, 0o700); err != nil {
+				f.t.Fatal(err)
+			}
+			return f.dir, nil
+		},
 		run: func(_ context.Context, _ reissueEnv, _ deployerreissue.Fetcher, _ func(string) ([]byte, error), dir string, ids []deployercred.Identity, stamp string) ([]identityResult, error) {
-			f.calls = append(f.calls, "run")
+			f.calls = append(f.calls, "run:"+dir)
 			f.ids, f.stamp = ids, stamp
 			return f.results, f.runErr
 		},
@@ -93,6 +100,9 @@ func TestTownDeployerReissueCmdIdentities(t *testing.T) {
 			if !slices.Equal(f.ids, tc.want) || f.stamp != "1218" {
 				t.Errorf("run got identities %v and stamp %q; want %v and 1218", f.ids, f.stamp, tc.want)
 			}
+			if f.dir == "" || !slices.Contains(f.calls, "build:"+f.dir) || !slices.Contains(f.calls, "run:"+f.dir) {
+				t.Errorf("calls %v; want build and run to get the directory makeDir made, %q", f.calls, f.dir)
+			}
 		})
 	}
 }
@@ -134,16 +144,21 @@ func TestTownDeployerReissueCmdPodRefusesFirst(t *testing.T) {
 func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name string
-		set  func(*townDeployerReissueEnv, *reissueCmdFake)
-		want string
+		name    string
+		set     func(*townDeployerReissueEnv, *reissueCmdFake)
+		want    string
+		dirGone bool
+		noBuild bool
 	}{
-		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.build = productionReissueEnv }, "gt town deployer reissue: not wired"},
+		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.build = productionReissueEnv }, "gt town deployer reissue: not wired", true, false},
 		{"make directory", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
 			e.makeDir = func() (string, error) { return "", errors.New("no temp dir") }
-		}, "making the break-glass directory: no temp dir"},
-		{"directory removal", func(_ *townDeployerReissueEnv, f *reissueCmdFake) { f.dir = filepath.Join(f.t.TempDir(), "missing") }, "no such file"},
-		{"write", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.out = failWriter{} }, "printing the reissue results: write fake: closed"},
+		}, "making the break-glass directory: no temp dir", false, true},
+		{"directory removal", func(e *townDeployerReissueEnv, f *reissueCmdFake) {
+			missing := filepath.Join(f.t.TempDir(), "missing")
+			e.makeDir = func() (string, error) { return missing, nil }
+		}, "no such file", false, false},
+		{"write", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.out = failWriter{} }, "printing the reissue results: write fake: closed", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -153,6 +168,12 @@ func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 			err := runTownDeployerReissueIn(t.Context(), in)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("runTownDeployerReissueIn = %v; want an error containing %q", err, tc.want)
+			}
+			if _, statErr := os.Stat(f.dir); tc.dirGone && !os.IsNotExist(statErr) {
+				t.Errorf("break-glass directory %s still exists after the build error: %v", f.dir, statErr)
+			}
+			if tc.noBuild && len(f.calls) != 0 {
+				t.Errorf("calls %v; want no build after the makeDir error", f.calls)
 			}
 		})
 	}
