@@ -857,6 +857,7 @@ func TestBdGatewayMemoryValidate(t *testing.T) {
 		{"a malformed request", "two-gigs", "", "Values.BdGatewayMemoryRequest"},
 		{"a zero request", "0Gi", "", "Values.BdGatewayMemoryRequest"},
 		{"an overflowing request", "99999999999999999999Gi", "", "Values.BdGatewayMemoryRequest"},
+		{"a request past uint64 bytes", "16Ei", "", "Values.BdGatewayMemoryRequest"},
 		{"a malformed limit", "", "8G8", "Values.BdGatewayMemoryLimit"},
 		{"a limit below the request", "8Gi", "2Gi", "Values.BdGatewayMemoryLimit"},
 		{"a limit equal to the request", "2Gi", "2Gi", ""},
@@ -874,6 +875,35 @@ func TestBdGatewayMemoryValidate(t *testing.T) {
 			}
 			if tc.field != "" && (err == nil || !strings.Contains(err.Error(), tc.field)) {
 				t.Errorf("Build(request %q, limit %q) error = %v, want a refusal naming %s", tc.request, tc.limit, err, tc.field)
+			}
+		})
+	}
+}
+
+// TestBdGatewayMemoryUnits holds the limit check to byte counts, not the digits and suffix
+// as written: 1Gi and 1024Mi are the same size, and 2G is more than 1Gi.
+func TestBdGatewayMemoryUnits(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, request, limit string
+		refused              bool
+	}{
+		{"a binary limit equal to a binary request", "1Gi", "1024Mi", false},
+		{"a binary limit below a binary request", "1Gi", "512Mi", true},
+		{"a decimal request above a binary limit", "2G", "1Gi", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayMemoryRequest = tc.request
+			v.BdGatewayMemoryLimit = tc.limit
+			_, err := Build(v)
+			if !tc.refused && err != nil {
+				t.Errorf("Build(request %q, limit %q) error = %v, want none", tc.request, tc.limit, err)
+			}
+			if tc.refused && (err == nil || !strings.Contains(err.Error(), "Values.BdGatewayMemoryLimit")) {
+				t.Errorf("Build(request %q, limit %q) error = %v, want a refusal naming Values.BdGatewayMemoryLimit", tc.request, tc.limit, err)
 			}
 		})
 	}
