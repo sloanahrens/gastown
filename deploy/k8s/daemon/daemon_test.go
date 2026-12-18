@@ -673,7 +673,8 @@ func TestTrackerdDeploymentGolden(t *testing.T) {
 // TestTrackerDeployment walks the tracker pod: trackerd on loopback with the DSN
 // Secret's dsn key in TRACKER_DSN, the relay sidecar publishing TrackerPort from
 // TrackerListenPort, and the pod shape that reaches nothing else: no
-// ServiceAccount token, no volume, Recreate, its own small resource pair.
+// ServiceAccount token, no volume, a surge roll with no unavailable pod, its own small
+// resource pair.
 func TestTrackerDeployment(t *testing.T) {
 	t.Parallel()
 	v := trackerValues(t)
@@ -681,8 +682,15 @@ func TestTrackerDeployment(t *testing.T) {
 	if dep.Kind != "Deployment" || dep.Metadata.Name != TrackerName || dep.Metadata.Namespace != DefaultNamespace {
 		t.Fatalf("the tracker Deployment = %s %s/%s, want Deployment %s/%s", dep.Kind, dep.Metadata.Namespace, dep.Metadata.Name, DefaultNamespace, TrackerName)
 	}
-	if dep.Spec.Replicas != 1 || dep.Spec.Strategy.Type != "Recreate" {
-		t.Errorf("the tracker Deployment runs %d replicas under %q, want 1 under Recreate", dep.Spec.Replicas, dep.Spec.Strategy.Type)
+	if dep.Spec.Replicas != 1 || dep.Spec.Strategy.Type != "RollingUpdate" {
+		t.Errorf("the tracker Deployment runs %d replicas under %q, want 1 under RollingUpdate", dep.Spec.Replicas, dep.Spec.Strategy.Type)
+	}
+	ru := dep.Spec.Strategy.RollingUpdate
+	if ru == nil || ru.MaxUnavailable == nil || ru.MaxSurge == nil {
+		t.Fatalf("the tracker strategy is %+v, want RollingUpdate with maxUnavailable and maxSurge set", dep.Spec.Strategy)
+	}
+	if *ru.MaxUnavailable != 0 || *ru.MaxSurge != 1 {
+		t.Errorf("the tracker rolls with maxUnavailable %d and maxSurge %d, want 0 and 1", *ru.MaxUnavailable, *ru.MaxSurge)
 	}
 	pod := dep.Spec.Template.Spec
 	if pod.AutomountServiceAccountToken == nil || *pod.AutomountServiceAccountToken {
