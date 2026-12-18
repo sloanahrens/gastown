@@ -1423,6 +1423,33 @@ func TestRenderFlagsChildMemoryLimitRoundTrip(t *testing.T) {
 	}
 }
 
+// TestRenderFlagsChildMemoryLimitWrittenOnlyWhenSet holds the child GOMEMLIMIT key out of a record with an empty limit and in one that sets it (gt-0lxviu).
+func TestRenderFlagsChildMemoryLimitWrittenOnlyWhenSet(t *testing.T) {
+	t.Parallel()
+	for _, limit := range []string{"", "512MiB"} {
+		t.Run("limit="+limit, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "render-flags.json")
+			if err := saveRenderFlags(path, clusterRenderFlags{bdGatewayChildMemoryLimit: limit}); err != nil {
+				t.Fatalf("saveRenderFlags: %v", err)
+			}
+			var obj map[string]json.RawMessage
+			if err := json.Unmarshal([]byte(renderedText(t, path)), &obj); err != nil {
+				t.Fatal(err)
+			}
+			raw, present := obj["bd_gateway_child_memory_limit"]
+			if want := limit != ""; present != want || (want && string(raw) != "\""+limit+"\"") {
+				t.Fatalf("bd_gateway_child_memory_limit = %s (present %v), want present %v", raw, present, want)
+			}
+			if limit != "" {
+				if got, ok, err := loadRenderFlags(path); err != nil || !ok || got.bdGatewayChildMemoryLimit != limit {
+					t.Errorf("loadRenderFlags = (%q, ok %v, err %v), want %q", got.bdGatewayChildMemoryLimit, ok, err, limit)
+				}
+			}
+		})
+	}
+}
+
 // TestClusterRenderFlagsChildMemoryLimitReplay holds the recorded child GOMEMLIMIT to --use-recorded: a named flag wins.
 func TestClusterRenderFlagsChildMemoryLimitReplay(t *testing.T) {
 	t.Parallel()
