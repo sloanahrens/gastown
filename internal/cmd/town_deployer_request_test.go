@@ -137,6 +137,50 @@ func TestTownDeployerRequestWrites(t *testing.T) {
 	}
 }
 
+// TestTownDeployerRequestDaemonHold: --daemon-landing-hold writes daemon_hold
+// into the request, and an empty flag keeps the three-key request (gt-h7rywi).
+func TestTownDeployerRequestDaemonHold(t *testing.T) {
+	t.Parallel()
+
+	const statement = "operator jane: landing hold on, no landing in flight"
+	for _, tc := range []struct {
+		name, kind, statement string
+	}{
+		{"a plan request with the statement", "plan", statement},
+		{"a request without the flag", "plan", ""},
+		{"an apply request with the statement", "apply", statement},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, inbox := newRequestTestInbox(t)
+			env := newRequestTestEnv(inbox, &bytes.Buffer{})
+			env.kind, env.hold = tc.kind, tc.statement
+			if err := runTownDeployerRequestIn(env); err != nil {
+				t.Fatalf("runTownDeployerRequestIn = %v", err)
+			}
+			path := filepath.Join(inbox, requestTestID+".json")
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatalf("reading the request %s: %v", path, err)
+			}
+			got, err := deployerinbox.ParseRequest(requestTestID+".json", data)
+			if err != nil {
+				t.Fatalf("the written request does not parse: %v\n%s", err, data)
+			}
+			var raw map[string]string
+			if err := json.Unmarshal(data, &raw); err != nil {
+				t.Fatalf("decoding the request %s: %v", path, err)
+			}
+			if got.DaemonHold != tc.statement || raw["daemon_hold"] != tc.statement {
+				t.Errorf("the request parses daemon_hold %q and carries %q, want %q", got.DaemonHold, raw["daemon_hold"], tc.statement)
+			}
+			if tc.statement == "" && (len(raw) != 3 || raw["id"] != requestTestID || raw["kind"] != tc.kind || raw["plan"] != requestTestPlan) {
+				t.Errorf("the request without the flag holds %v, want exactly id, kind and plan", raw)
+			}
+		})
+	}
+}
+
 // failingRequestFile is a real request file whose write or close fails after
 // the file exists, so a test drives the failure and the removal that follows.
 type failingRequestFile struct {
@@ -226,6 +270,11 @@ func TestTownDeployerRequestRefuses(t *testing.T) {
 			name: "no plan name",
 			edit: func(env *townDeployerRequestEnv, _ string) { env.plan = "" },
 			want: "not a plan directory name",
+		},
+		{
+			name: "a daemon_hold statement with a newline",
+			edit: func(env *townDeployerRequestEnv, _ string) { env.hold = "hold\nline" },
+			want: "daemon_hold",
 		},
 		{
 			name:     "an existing request",
@@ -346,7 +395,7 @@ func TestTownDeployerRequestRefuses(t *testing.T) {
 // fails here.
 func TestTownDeployerRequestFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 	t.Parallel()
-	flags := []string{"kind", "plan", "inbox"}
+	flags := []string{"kind", "plan", "inbox", "daemon-landing-hold"}
 	for i := range flags {
 		defined := flags[:i]
 		want := "reading --" + flags[i]
@@ -368,7 +417,7 @@ func TestTownDeployerRequestFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 // holds every flag the run function reads.
 func TestTownDeployerRequestFlagsRegistered(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{"kind", "plan", "inbox"} {
+	for _, name := range []string{"kind", "plan", "inbox", "daemon-landing-hold"} {
 		if townDeployerRequestCmd.Flags().Lookup(name) == nil {
 			t.Errorf("gt town deployer request has no --%s flag", name)
 		}
