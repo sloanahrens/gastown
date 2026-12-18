@@ -167,9 +167,13 @@ type Executor struct {
 	// the stats route reads them while calls run, and the refusal path must not
 	// take a lock per call the cap turns away. peakInFlight is the peak since
 	// start; windowPeak is the peak since TakeWindowStats last read it.
+	// childPeakKB, childSumKB, childCalls: the window TakeChildMemStats resets.
 	capRefusals  atomic.Uint64
 	peakInFlight atomic.Uint64
 	windowPeak   atomic.Uint64
+	childPeakKB  atomic.Uint64
+	childSumKB   atomic.Uint64
+	childCalls   atomic.Uint64
 	runner       processRunner
 	after        func(d time.Duration) (<-chan time.Time, func() bool)
 }
@@ -299,6 +303,17 @@ func (e *Executor) TakeWindowStats() (peak, inFlight, capacity, refused uint64) 
 	}
 	inFlight = uint64(len(e.slots))
 	return e.windowPeak.Swap(inFlight), inFlight, uint64(cap(e.slots)), e.capRefusals.Load()
+}
+
+// TakeChildMemStats returns the bd children's peak memory since the last call
+// and resets the window: peakKB is the largest MaxRSSKB, sumKB the sum of the
+// peaks and calls how many children reported one (a child with no reading
+// counts in none of the three); sumKB is not a concurrent total.
+func (e *Executor) TakeChildMemStats() (peakKB, sumKB, calls uint64) {
+	if e == nil || e.slots == nil {
+		return 0, 0, 0
+	}
+	return e.childPeakKB.Swap(0), e.childSumKB.Swap(0), e.childCalls.Swap(0)
 }
 
 // recordInFlight raises the peaks to the number of calls holding a slot now. It
@@ -579,6 +594,9 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 		}
 		if kb, ok := proc.MaxRSSKB(); ok {
 			w.maxRSSKB = &kb
+			raisePeak(&e.childPeakKB, uint64(kb))
+			e.childSumKB.Add(uint64(kb))
+			e.childCalls.Add(1)
 		}
 		waitCh <- w
 	}()
