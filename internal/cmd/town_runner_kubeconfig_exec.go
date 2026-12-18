@@ -26,13 +26,13 @@ func kubeconfigPodExecWith(kubeconfig string, run func(*exec.Cmd) error) podExec
 	}
 }
 
-// refuseKubeconfigExec names why a call must not run; its errors never repeat the path or the argv.
+// refuseKubeconfigExec names why a call must not run. Its errors never repeat the path or the argv.
 func refuseKubeconfigExec(kubeconfig string, argv []string) error {
 	switch {
 	case !filepath.IsAbs(kubeconfig):
 		return errors.New("kubeconfig is not an absolute path, so nothing was run")
 	case checkClusterKubeconfig(kubeconfig) != nil:
-		return errors.New("kubeconfig refused: it holds a control character, so nothing was run")
+		return errors.New("kubeconfig refused by checkClusterKubeconfig (a flag-shaped or control-character path), so nothing was run")
 	case len(argv) == 0 || argv[0] != runnerKubeClient:
 		return errors.New("kubeconfig exec runs only kubectl, so nothing was run")
 	}
