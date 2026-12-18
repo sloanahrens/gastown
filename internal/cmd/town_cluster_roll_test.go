@@ -1034,25 +1034,37 @@ func TestTownClusterRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 	}
 }
 
-// TestTownClusterRollRefusesInsideAPod: a real roll in the daemon pod refuses
-// before it looks the town up or takes the hold, and names the Mac route.
-func TestTownClusterRollRefusesInsideAPod(t *testing.T) {
+// TestTownClusterRollRefusesARealRoll: a real roll refuses inside the daemon pod
+// and outside it, before it looks the town up or takes the hold, and names the
+// plan and deployer apply path.
+func TestTownClusterRollRefusesARealRoll(t *testing.T) {
 	t.Parallel()
-	out := &bytes.Buffer{}
-	cmd := clusterRollFlagsCmd("")
-	cmd.SetOut(out)
-	findTown := func() (string, error) {
-		t.Error("the town was looked up although the roll refuses inside a pod")
-		return "", nil
-	}
-	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: "10.20.30.40"}), nil)
-	if err == nil || out.Len() != 0 {
-		t.Fatalf("a real roll in a pod: error = %v, output = %q, want a refusal that prints nothing", err, out.String())
-	}
-	for _, want := range []string{podEnv, "landing hold", "on the Mac", "build gt from the commit the town runs", "image values and render flags", "./gt town cluster roll from the town root", "control cluster"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error = %v, want it to hold %q", err, want)
-		}
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+	}{
+		{name: "inside a pod", env: map[string]string{podEnv: "10.20.30.40"}},
+		{name: "outside a pod", env: nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			out := &bytes.Buffer{}
+			cmd := clusterRollFlagsCmd("")
+			cmd.SetOut(out)
+			findTown := func() (string, error) {
+				t.Error("the town was looked up although a real roll refuses")
+				return "", nil
+			}
+			err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(tc.env), nil)
+			if err == nil || out.Len() != 0 {
+				t.Fatalf("a real roll: error = %v, output = %q, want a refusal that prints nothing", err, out.String())
+			}
+			for _, want := range []string{"no credential for the control cluster", "gt town cluster plan", "gt town deployer request --kind apply", "operator's approval", "docs/guides/cluster-deploy.md"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error = %v, want it to hold %q", err, want)
+				}
+			}
+		})
 	}
 }
 
