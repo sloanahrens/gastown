@@ -122,9 +122,3 @@ func printReissueResults(out io.Writer, results []identityResult) error {
 	}
 	return nil
 }
-
-// productionReissueEnv builds the seams of the real break-glass window. It is not
-// wired yet: beads 5a to 5d replace it.
-func productionReissueEnv(_ string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
-	return reissueEnv{}, nil, nil, errors.New("not wired")
-}
