@@ -1368,6 +1368,52 @@ func TestTownClusterRenderBdGatewayMemoryEmpty(t *testing.T) {
 	}
 }
 
+// TestTownClusterRenderBdGatewayChildMemoryLimitEmpty holds the flag's default to empty and an
+// empty flag to no --child-memory-limit entry in the gateway's serve command.
+func TestTownClusterRenderBdGatewayChildMemoryLimitEmpty(t *testing.T) {
+	t.Parallel()
+	if flag := townClusterRenderCmd.Flags().Lookup("bd-gateway-child-memory-limit"); flag == nil || flag.DefValue != "" {
+		t.Fatalf("--bd-gateway-child-memory-limit = %v, want a flag whose default is empty", flag)
+	}
+	f := withBdImage(t, clusterRenderFixture(t))
+	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), f); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	command := renderedDeployment(t, f.out, "-deployment-bd-gateway.yaml").Spec.Template.Spec.Containers[0].Command
+	if slices.Contains(command, "--child-memory-limit") {
+		t.Errorf("the gateway's serve command carries --child-memory-limit with the flag empty: %v", command)
+	}
+}
+
+// TestTownClusterRenderBdGatewayChildMemoryLimit holds the trimmed flag to --child-memory-limit on serve.
+func TestTownClusterRenderBdGatewayChildMemoryLimit(t *testing.T) {
+	t.Parallel()
+	f := withBdImage(t, clusterRenderFixture(t))
+	f.bdGatewayChildMemoryLimit = " 512MiB "
+	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), f); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	command := renderedDeployment(t, f.out, "-deployment-bd-gateway.yaml").Spec.Template.Spec.Containers[0].Command
+	i := slices.Index(command, "--child-memory-limit")
+	if i < 0 || i+1 >= len(command) || command[i+1] != "512MiB" {
+		t.Errorf("the gateway's serve command = %v, want --child-memory-limit then 512MiB", command)
+	}
+}
+
+// TestTownClusterRenderBdGatewayChildMemoryLimitRefused refuses a malformed child GOMEMLIMIT without writing --out.
+func TestTownClusterRenderBdGatewayChildMemoryLimitRefused(t *testing.T) {
+	t.Parallel()
+	f := withBdImage(t, clusterRenderFixture(t))
+	f.bdGatewayChildMemoryLimit = "8MB"
+	err := runClusterRender(clusterRenderTestDeps(t, io.Discard), f)
+	if err == nil || !strings.Contains(err.Error(), "Values.BdGatewayChildMemoryLimit") {
+		t.Fatalf("render with child limit 8MB = %v, want an error naming Values.BdGatewayChildMemoryLimit", err)
+	}
+	if _, statErr := os.Stat(f.out); !os.IsNotExist(statErr) {
+		t.Errorf("--out %s exists after a refused render (stat error %v), want nothing written", f.out, statErr)
+	}
+}
+
 // TestTownClusterRenderFlagsMemory holds the three memory flags to the recorded-flags file and their absent keys to empty.
 func TestTownClusterRenderFlagsMemory(t *testing.T) {
 	t.Parallel()

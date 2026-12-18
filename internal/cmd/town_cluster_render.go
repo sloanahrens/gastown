@@ -424,6 +424,8 @@ func init() {
 		"the bd gateway container's memory limit, a quantity such as 8Gi; empty, the default, renders no limit; a limit below --bd-gateway-memory-request is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayGoMemLimit, "bd-gateway-gomemlimit", "",
 		"the bd gateway's GOMEMLIMIT, such as 7GiB, under the memory limit so the Go collector acts before the kill; empty, the default, sets none; a value the grammar does not read, or one at or above the limit, is refused")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayChildMemoryLimit, "bd-gateway-child-memory-limit", "",
+		"the GOMEMLIMIT each bd child of the gateway runs under, a number with an optional B, KiB, MiB, GiB or TiB suffix; empty, the default, sets none; a malformed value, or one at or above --bd-gateway-memory-limit, is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.dashboardCPURequest, "dashboard-cpu-request", "",
 		"the dashboard container's CPU request, whole cores or millicores such as 2 or 100m, with no CPU limit so the dashboard is Burstable; empty, the default, renders no request; a value that is not whole cores or millicores is refused")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.includeStatic, "include-static", false,
@@ -1122,6 +1124,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		BdGatewayGoMemLimit:     strings.TrimSpace(f.bdGatewayGoMemLimit),
 		DashboardCPURequest:     strings.TrimSpace(f.dashboardCPURequest),
 	}
+	v.BdGatewayChildMemoryLimit = strings.TrimSpace(f.bdGatewayChildMemoryLimit)
 	if !f.rehearsal {
 		// The live pod's arguments equal the live compose command's: the om token
 		// file and the forge host with the landing bot's token (gt-22wubb).
