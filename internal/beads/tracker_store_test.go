@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // bdTrackerJSON is the bd answer for every read; its issue is open, so GetAssignedIssue keeps it.
@@ -942,5 +943,118 @@ func TestTrackerStoreCountsGoToStore(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// trackerWispStore answers the wisp and event reads, recording each call; err is returned by each.
+type trackerWispStore struct {
+	TrackerStore
+	calls *[]string
+	err   error
+}
+
+func (s trackerWispStore) MolWispList() ([]*Issue, error) {
+	*s.calls = append(*s.calls, "MolWispList")
+	return []*Issue{trackerIssue()}, s.err
+}
+
+func (s trackerWispStore) WispGCCandidates(time.Duration) ([]string, error) {
+	*s.calls = append(*s.calls, "WispGCCandidates")
+	return []string{"gt-abc"}, s.err
+}
+
+func (s trackerWispStore) EventsTail(int64, int) (*EventsPage, error) {
+	*s.calls = append(*s.calls, "EventsTail")
+	return &EventsPage{Records: []EventRecord{{Seq: 7, Op: "close", IssueID: "gt-abc"}}, NextSince: 7}, s.err
+}
+
+// TestTrackerStoreWispAndEventReadsGoToStore: on a tracker rig the wisp, gc and event
+// reads reach the store and run no bd; a store error comes back as it is. A Dolt rig runs bd.
+func TestTrackerStoreWispAndEventReadsGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name              string
+		backend           string
+		openErr, storeErr error
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker},
+		{name: "Dolt rig runs bd"},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen},
+		{name: "store error is returned as it is", backend: BackendTracker, storeErr: errTrackerForbidden},
+	}
+	reads := map[string]struct {
+		read func(*Beads) (string, error)
+		want string
+	}{
+		"MolWispList": {func(b *Beads) (string, error) { issues, err := b.MolWispList(); return fmt.Sprint(len(issues)), err }, "1"},
+		"WispGCCandidates": {func(b *Beads) (string, error) {
+			ids, err := b.WispGCCandidates(time.Hour)
+			return strings.Join(ids, ","), err
+		}, "gt-abc"},
+		"EventsTail": {func(b *Beads) (string, error) {
+			page, err := b.EventsTail(0, 0)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprint(page.NextSince), nil
+		}, "7"},
+	}
+	for name, c := range reads {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				var seen []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerWispStore{calls: &seen, err: tc.storeErr}, nil
+				}
+				r := newRecorder(func(args []string) reply {
+					if slices.Contains(args, "events") {
+						return reply{stdout: tailEnvelope}
+					}
+					return reply{stdout: "{}"}
+				})
+				b := newBeads(beadsFields{workDir: trackerRouteTown(t, tc.backend), isolated: true, exec: r.exec, trackerOpen: open})
+
+				got, err := c.read(b)
+				onStore := tc.backend == BackendTracker && tc.openErr == nil
+				wantErr := cmp.Or(tc.openErr, tc.storeErr)
+				if !errors.Is(err, wantErr) || (onStore && wantErr == nil && got != c.want) {
+					t.Fatalf("%s() = %q, %v; want %q and error %v", name, got, err, c.want, wantErr)
+				}
+				var wantCalls []string
+				if onStore {
+					wantCalls = []string{name}
+				}
+				if !slices.Equal(seen, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", name, seen, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != (tc.backend != BackendTracker) {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", name, len(bdCalls), tc.backend != BackendTracker, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
+
+// TestTrackerStoreEventsTruncationReachesCaller: a pruned-past since the store refuses
+// reaches the caller as the store's own error, with no bd run.
+func TestTrackerStoreEventsTruncationReachesCaller(t *testing.T) {
+	t.Parallel()
+	want := &EventsTruncatedError{Since: 3, Floor: 40, Head: 90}
+	open := func(string, string) (TrackerStore, error) {
+		return trackerWispStore{calls: new([]string), err: want}, nil
+	}
+	r := newRecorder(nil)
+	b := newBeads(beadsFields{workDir: trackerRouteTown(t, BackendTracker), isolated: true, exec: r.exec, trackerOpen: open})
+	_, err := b.EventsTail(3, 0)
+	var trunc *EventsTruncatedError
+	if !errors.As(err, &trunc) || trunc != want {
+		t.Fatalf("EventsTail(3) error = %v, want the store's truncation %v as it is", err, want)
+	}
+	if bdCalls := r.argvs(); len(bdCalls) != 0 {
+		t.Fatalf("EventsTail(3) ran bd %d time(s):\n%s", len(bdCalls), strings.Join(bdCalls, "\n"))
 	}
 }

@@ -51,8 +51,16 @@ const eventsJournalTruncatedCode = "events_journal_truncated"
 // them (0 = all), through one machine-mode bd events tail. A bd from before
 // machine mode answers in JSON lines, which are read too. A pruned-past
 // since is an *EventsTruncatedError; any other failure, and output that is
-// neither form, is an error, never an empty page.
+// neither form, is an error, never an empty page. On a tracker-backed rig the
+// tracker store answers and bd does not run.
 func (b *Beads) EventsTail(since int64, limit int) (*EventsPage, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.EventsTail(since, limit)
+	}
 	args := []string{"events", "tail", "--since", strconv.FormatInt(since, 10)}
 	if limit > 0 {
 		args = append(args, "--limit", strconv.Itoa(limit))
