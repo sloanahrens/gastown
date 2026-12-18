@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os/exec"
@@ -99,5 +100,45 @@ func TestTownDeployerReissueKubeFailureNamesFirstStderrLine(t *testing.T) {
 	}
 	if out != nil || !strings.Contains(msg, "exited 3: forbidden") || strings.Contains(msg, "abc123") || strings.Contains(msg, "second line") || strings.Contains(msg, "partial") {
 		t.Errorf("out %q, error %q; want no stdout and an error naming exit 3 and the scrubbed first line", out, msg)
+	}
+}
+
+// TestTownDeployerReissueKubeRefusesRelativeKubeconfig: a relative kubeconfig is refused by refuseKubeconfigExec before any run, from each function.
+func TestTownDeployerReissueKubeRefusesRelativeKubeconfig(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		call func(ctx context.Context, run func(*exec.Cmd) error) error
+	}{
+		{"break-glass", func(ctx context.Context, run func(*exec.Cmd) error) error {
+			_, err := breakGlassKube("relative/break-glass", run)(ctx, nil, "get", "secrets")
+			return err
+		}},
+		{"probe", func(ctx context.Context, run func(*exec.Cmd) error) error {
+			_, err := newKubeconfigProbe(run)(ctx, "relative/new", "auth", "can-i", "get", "secrets")
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ran := false
+			err := tc.call(t.Context(), func(*exec.Cmd) error { ran = true; return nil })
+			if err == nil || !strings.Contains(err.Error(), "not an absolute path") || ran {
+				t.Errorf("error %v, run %v; want a refusal for the relative path with no run", err, ran)
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueKubeCancelledContextIsNamed: a cancelled context is named as context canceled, with no stdout.
+func TestTownDeployerReissueKubeCancelledContextIsNamed(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	out, err := breakGlassKube("/home/ops/.kube/break-glass", func(*exec.Cmd) error {
+		return errors.New("signal: killed")
+	})(ctx, nil, "get", "secrets")
+	if out != nil || err == nil || !strings.Contains(err.Error(), "context canceled") {
+		t.Errorf("out %q, error %v; want no stdout and an error naming context canceled", out, err)
 	}
 }

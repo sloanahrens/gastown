@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"os/exec"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/deployerreissue"
-	"github.com/steveyegge/gastown/internal/report"
 )
 
 // breakGlassKube is the reissue's Kube, through the break-glass kubeconfig at path.
@@ -35,8 +33,10 @@ func newKubeconfigProbe(run func(*exec.Cmd) error) deployerreissue.Probe {
 	}
 }
 
-// runKubeClient runs the cluster client with --kubeconfig first, then args. A failure
-// names the exit and the scrubbed first stderr line; stdout is never in an error.
+// runKubeClient runs the cluster client with --kubeconfig first, then args. A failing
+// exit is an error naming the exit and the scrubbed first line of the retained tail of
+// stderr (the last podExecStderrBuffer bytes). Stdout comes back with it, and
+// breakGlassKube and the probe keep it out of the error.
 func runKubeClient(ctx context.Context, kubeconfig string, stdin []byte, args []string, run func(*exec.Cmd) error) ([]byte, int, error) {
 	if err := refuseKubeconfigExec(kubeconfig, append([]string{runnerKubeClient}, args...)); err != nil {
 		return nil, 0, err
@@ -47,13 +47,11 @@ func runKubeClient(ctx context.Context, kubeconfig string, stdin []byte, args []
 	stderr := &tailWriter{max: podExecStderrBuffer}
 	cmd.Stdout, cmd.Stderr = &stdout, stderr
 	err := run(cmd)
-	if err == nil {
-		return stdout.Bytes(), 0, nil
-	}
-	var exit interface{ ExitCode() int } // *exec.ExitError, or a test's stand-in
-	if !errors.As(err, &exit) {
-		return stdout.Bytes(), -1, fmt.Errorf("running %s: %w", runnerKubeClient, err)
+	status := -1
+	var exit interface{ ExitCode() int } // exec.ExitError, and a test's stand-in
+	if errors.As(err, &exit) {
+		status = exit.ExitCode()
 	}
 	first, _, _ := strings.Cut(string(stderr.buf), "\n")
-	return stdout.Bytes(), exit.ExitCode(), fmt.Errorf("%s exited %d: %s", runnerKubeClient, exit.ExitCode(), report.Scrub(first))
+	return podExecOutcome(ctx, runnerKubeClient, stdout.Bytes(), []byte(first), status, err)
 }
