@@ -21,6 +21,13 @@ import (
 // (bd prints "<key> (not set)" and exits 0). Informational "Note:" lines bd
 // may print are skipped (ParseConfigOutput).
 func (b *Beads) ConfigGet(key string) (string, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return "", err
+	}
+	if store != nil {
+		return store.ConfigGet(key)
+	}
 	out, err := b.run("config", "get", key)
 	if err != nil {
 		return "", err
@@ -28,9 +35,16 @@ func (b *Beads) ConfigGet(key string) (string, error) {
 	return ParseConfigOutput(out), nil
 }
 
-// ConfigSet sets a bd config key.
+// ConfigSet sets a bd config key, or the tracker store's key on a tracker rig.
 func (b *Beads) ConfigSet(key, value string) error {
-	_, err := b.run("config", "set", key, value)
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.ConfigSet(key, value)
+	}
+	_, err = b.run("config", "set", key, value)
 	return err
 }
 

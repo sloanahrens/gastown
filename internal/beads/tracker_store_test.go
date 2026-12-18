@@ -768,3 +768,104 @@ func TestTrackerStoreCommentAuthor(t *testing.T) {
 		})
 	}
 }
+
+var errTrackerForbidden = errors.New("tracker refused the admin-only write with HTTP 403")
+
+// trackerAdminStore records each config and key-value call in calls; its writes return refuse.
+type trackerAdminStore struct {
+	TrackerStore
+	calls  *[]string
+	refuse error
+}
+
+func (s trackerAdminStore) note(name string) string {
+	*s.calls = append(*s.calls, name)
+	return "from the tracker"
+}
+
+func (s trackerAdminStore) write(name string) error {
+	*s.calls = append(*s.calls, name)
+	return s.refuse
+}
+
+func (s trackerAdminStore) ConfigGet(string) (string, error) { return s.note("ConfigGet"), nil }
+
+func (s trackerAdminStore) ConfigSet(string, string) error { return s.write("ConfigSet") }
+
+func (s trackerAdminStore) KVList() (map[string]string, error) {
+	return map[string]string{"gt.note": s.note("KVList")}, nil
+}
+
+func (s trackerAdminStore) KVGet(string) (string, error) { return s.note("KVGet"), nil }
+
+func (s trackerAdminStore) KVSet(string, string) error { return s.write("KVSet") }
+
+func kvNote(kvs map[string]string, err error) (string, error) { return kvs["gt.note"], err }
+
+// TestTrackerStoreConfigAndKVGoToStore: on a tracker rig the config and key-value
+// calls reach the store and run no bd, and a write returns the store's refusal as it
+// is. A Dolt rig runs bd; an opener error is returned with no bd and no store call.
+func TestTrackerStoreConfigAndKVGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		backend string // the rig's route backend; "" is Dolt
+		openErr error  // what the opener refuses with, instead of a store
+		refuse  error  // what the store's writes return
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker},
+		{name: "Dolt rig runs bd"},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen},
+		{name: "store refusal is returned as it is", backend: BackendTracker, refuse: errTrackerForbidden},
+	}
+	calls := map[string]struct {
+		call  func(*Beads) (string, error)
+		write bool
+		want  string
+	}{
+		"ConfigGet": {func(b *Beads) (string, error) { return b.ConfigGet("beads.role") }, false, "from the tracker"},
+		"ConfigSet": {func(b *Beads) (string, error) { return "", b.ConfigSet("beads.role", "tracker") }, true, ""},
+		"KVList":    {func(b *Beads) (string, error) { return kvNote(b.KVList()) }, false, "from the tracker"},
+		"KVGet":     {func(b *Beads) (string, error) { return b.KVGet("gt.note") }, false, "from the tracker"},
+		"KVSet":     {func(b *Beads) (string, error) { return "", b.KVSet("gt.note", "from the caller") }, true, ""},
+	}
+	for name, c := range calls {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				rigPath := trackerRouteTown(t, tc.backend)
+				var seen []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerAdminStore{calls: &seen, refuse: tc.refuse}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: "from bd"} })
+				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+				got, err := c.call(b)
+				onStore := tc.backend == BackendTracker && tc.openErr == nil
+				wantErr := tc.openErr
+				if c.write && tc.refuse != nil {
+					wantErr = tc.refuse
+				}
+				if onStore || wantErr != nil {
+					if !errors.Is(err, wantErr) || (onStore && got != c.want) {
+						t.Fatalf("%s() = %q, %v; want %q and error %v", name, got, err, c.want, wantErr)
+					}
+				}
+				var wantCalls []string
+				if onStore {
+					wantCalls = []string{name}
+				}
+				if !slices.Equal(seen, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", name, seen, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != (tc.backend != BackendTracker) {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", name, len(bdCalls), tc.backend != BackendTracker, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
