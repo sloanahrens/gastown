@@ -96,7 +96,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 		return err
 	}
 	srv := server.New(server.Config{
-		Store: pg, Auth: pg, Health: pg, SchemaLevel: store.SchemaLevel(),
+		Store: pg, Auth: pg, Health: pg, SchemaLevel: store.SchemaLevel(), MinClientLevel: store.MinClientLevel(),
 		Log:  log.New(stderr, "trackerd: ", log.LstdFlags),
 		Reap: store.ReapPolicy{MaxAge: *maxAge, PurgeAge: *purgeAge},
 	})

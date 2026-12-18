@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -170,6 +171,45 @@ func TestSchemaSkewIsRefusedBeforeAnyRoute(t *testing.T) {
 		if code != tc.code || !strings.Contains(body, tc.want) {
 			t.Errorf("%s: %d %q, want %d containing %q", name, code, body, tc.code, tc.want)
 		}
+	}
+}
+
+// A client behind the server is served from the floor up, because every
+// version between them is additive. Below the floor, or above the server, it
+// is refused. An unset floor is an exact match.
+func TestSchemaGateServesFromTheFloorToTheServerLevel(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		floor, client, code int
+	}{
+		"floor":                     {floor: 4, client: 4, code: 200},
+		"floor minus one":           {floor: 4, client: 3, code: 409},
+		"server level":              {floor: 4, client: 5, code: 200},
+		"server plus one":           {floor: 4, client: 6, code: 409},
+		"unset floor":               {floor: 0, client: 4, code: 409},
+		"unset floor, server level": {floor: 0, client: 5, code: 200},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := New(Config{Auth: fakeAuth{"good-token": "town/crew/dipper"}, Health: fakeHealth{}, SchemaLevel: 5, MinClientLevel: tc.floor})
+			ts := httptest.NewServer(s.Handler())
+			t.Cleanup(ts.Close)
+			code, body := get(t, ts.URL+"/v1/whoami", map[string]string{"Authorization": "Bearer good-token", api.SchemaHeader: strconv.Itoa(tc.client)})
+			if code != tc.code {
+				t.Errorf("client %d at floor %d = %d %q, want %d", tc.client, tc.floor, code, body, tc.code)
+			}
+		})
+	}
+}
+
+func TestReadyzReportsMinClientLevel(t *testing.T) {
+	t.Parallel()
+	s := New(Config{Auth: fakeAuth{}, Health: fakeHealth{}, SchemaLevel: 5, MinClientLevel: 4})
+	ts := httptest.NewServer(s.Handler())
+	t.Cleanup(ts.Close)
+	code, body := get(t, ts.URL+"/readyz", nil)
+	if code != 200 || !strings.Contains(body, `"min_client_level":4`) || !strings.Contains(body, `"schema_level":5`) {
+		t.Errorf("GET /readyz = %d %q, want 200 with min_client_level 4 beside schema_level 5", code, body)
 	}
 }
 
