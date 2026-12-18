@@ -24,6 +24,9 @@ func TestLiveGatewayFlags(t *testing.T) {
 	gateway := func(command, resources string) string {
 		return `{"name":"` + k8sdaemon.BdGatewayName + `","command":` + command + `,"resources":` + resources + `}`
 	}
+	gatewayWithEnv := func(command, resources, env string) string {
+		return `{"name":"` + k8sdaemon.BdGatewayName + `","command":` + command + `,"resources":` + resources + `,"env":` + env + `}`
+	}
 	secretVolume := func(name string) string {
 		return `{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + name + `"}}`
 	}
@@ -48,6 +51,11 @@ func TestLiveGatewayFlags(t *testing.T) {
 		{name: "a tracker token volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayTrackerTokenSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-tracker-token-secret" volume has no secretName`},
 		{name: "a tracker token volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+trackerVolume("tracker-tokens")+","+trackerVolume("tracker-tokens")), wantErr: `volumes names "bd-gateway-tracker-token-secret" twice`},
 		{name: "no cpu request answers empty", live: deployment("1", gateway(serve, `{}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMaxConcurrent: 32}},
+		{name: "the memory request, limit and GOMEMLIMIT are read", live: deployment("1", gatewayWithEnv(serve, `{"requests":{"cpu":"750m","memory":"2Gi"},"limits":{"memory":"8Gi"}}`, `[{"name":"GOMEMLIMIT","value":"7GiB"}]`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 32}},
+		{name: "a gateway with no memory settings records all three empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
+		{name: "a GOMEMLIMIT entry with no string value records empty and the rest stays", live: deployment("1", gatewayWithEnv(serve, `{"requests":{"memory":"2Gi"}}`, `[{"name":"GOMEMLIMIT","value":7}]`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMemoryRequest: "2Gi", bdGatewayMaxConcurrent: 32}},
+		{name: "an env list with entries but no GOMEMLIMIT records it empty", live: deployment("1", gatewayWithEnv(serve, `{"requests":{"memory":"2Gi"}}`, `[{"name":"OTHER","value":"7GiB"}]`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMemoryRequest: "2Gi", bdGatewayMaxConcurrent: 32}},
+		{name: "a container with limits but no requests records the limit and an empty request", live: deployment("1", gateway(serve, `{"limits":{"memory":"8Gi"}}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMemoryLimit: "8Gi", bdGatewayMaxConcurrent: 32}},
 		{name: "a nil gateway answers the zero flags", live: `null`},
 		{name: "a Deployment without the bd-gateway container is refused", live: deployment("1", `{"name":"daemon"}`, secretVolume(defaultBdGatewayTokenSecret)), wantErr: `no "bd-gateway" container`},
 		{name: "a containers field that is not a list is refused", live: `{"spec":{"replicas":1,"template":{"spec":{"containers":"bd-gateway"}}}}`, wantErr: "spec.template.spec.containers is not a list"},
