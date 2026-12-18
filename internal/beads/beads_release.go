@@ -33,6 +33,13 @@ func (b *Beads) TransferIfAssignee(id, expected, status, assignee string) (trans
 			return target.TransferIfAssignee(id, expected, status, assignee)
 		}
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return false, err
+	}
+	if store != nil {
+		return store.TransferIfAssignee(id, expected, status, assignee)
+	}
 	_, err = b.run("update", id, "--status="+status, "--assignee="+assignee, "--if-assignee="+expected)
 	switch {
 	case err == nil:

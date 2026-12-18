@@ -4671,23 +4671,26 @@ type closeOptions struct {
 	force      bool
 }
 
-// Close closes one or more issues.
-// If a runtime session ID is set in the environment, it is passed to bd close
-// for work attribution tracking (see decision 009-session-events-architecture.md).
+// Close closes one or more issues. On a Dolt rig, a runtime session ID set in
+// the environment is passed to bd close for work attribution tracking (see
+// decision 009-session-events-architecture.md). On a tracker rig the close goes
+// to the tracker store, which has no session field, so no session ID is sent;
+// that is accepted. A batch that closes some of its issues returns a
+// *PartialCloseError naming the closed and not-closed ids.
 func (b *Beads) Close(ids ...string) error {
 	return b.closeWithOptions(closeOptions{}, ids...)
 }
 
-// CloseWithReason closes one or more issues with a reason.
-// If a runtime session ID is set in the environment, it is passed to bd close
-// for work attribution tracking (see decision 009-session-events-architecture.md).
+// CloseWithReason closes one or more issues with a reason. Session attribution
+// and partial-close reporting are as for Close.
 func (b *Beads) CloseWithReason(reason string, ids ...string) error {
 	return b.closeWithOptions(closeOptions{reason: reason, withReason: true}, ids...)
 }
 
 // ForceCloseWithReason closes one or more issues with --force, bypassing
 // dependency checks. Used by gt done where the polecat is about to be nuked
-// and open molecule wisps should not block issue closure.
+// and open molecule wisps should not block issue closure. Session attribution
+// and partial-close reporting are as for Close.
 func (b *Beads) ForceCloseWithReason(reason string, ids ...string) error {
 	return b.closeWithOptions(closeOptions{reason: reason, withReason: true, force: true}, ids...)
 }
@@ -4752,6 +4755,14 @@ func (b *Beads) closeWithOptions(opts closeOptions, ids ...string) error {
 }
 
 func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return closeInStore(store, opts, ids...)
+	}
+
 	args := append([]string{"close"}, ids...)
 	if opts.withReason {
 		args = append(args, "--reason="+opts.reason)
@@ -4785,6 +4796,20 @@ func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
 	// A bd from before the machine surface skips a refused issue in a batch
 	// and still exits 0.
 	return b.verifyBatchClosed(ids)
+}
+
+// closeInStore closes ids through a tracker store with the close variant opts
+// names. The store takes no session id, so bd's --session attribution is not
+// sent on this path. The store's error is returned as it is: a batch the store
+// closes in part comes back as the *PartialCloseError it built, unchanged.
+func closeInStore(store TrackerStore, opts closeOptions, ids ...string) error {
+	switch {
+	case opts.force:
+		return store.ForceCloseWithReason(opts.reason, ids...)
+	case opts.withReason:
+		return store.CloseWithReason(opts.reason, ids...)
+	}
+	return store.Close(ids...)
 }
 
 // batchCloseFailure turns a failed multi-issue close into the
@@ -4891,7 +4916,14 @@ func (b *Beads) verifyBatchClosed(ids []string) error {
 // still holds in_progress (gt-v8ujv), so recovering a dead worker's claim is
 // ReleaseIfAssignee or TransferIfAssignee, not this.
 func (b *Beads) Release(id string) error {
-	_, err := b.run("update", id, "--status=open", "--assignee=")
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.Release(id)
+	}
+	_, err = b.run("update", id, "--status=open", "--assignee=")
 	return err
 }
 
