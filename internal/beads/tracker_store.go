@@ -47,6 +47,25 @@ func WithTrackerOpener(open TrackerOpener) Option {
 // error from the route read, the id decision or the opener is returned, and the
 // caller must not fall back to bd.
 func (b *Beads) trackerStore(ids ...string) (TrackerStore, error) {
+	return b.openRouteStore(b.routeWrapper, ids)
+}
+
+// idTrackerStore is trackerStore for the dependency and release calls that name
+// bead ids. An ordinary wrapper, neither pinned nor plain, decides by the rig each
+// id names (see idRouteWrapper), as a plain wrapper does, instead of by its own
+// directory. A pinned or rig-local wrapper keeps its directory, and a plain one
+// keeps trackerStore's rule.
+func (b *Beads) idTrackerStore(ids ...string) (TrackerStore, error) {
+	if b.noRoute || b.plain || len(ids) == 0 {
+		return b.trackerStore(ids...)
+	}
+	return b.openRouteStore(b.idRouteWrapper, ids)
+}
+
+// openRouteStore opens the store for the wrapper route picks for ids, or returns
+// nil when bd serves the call. An error from route, the route read or the opener
+// is returned, and the caller must not fall back to bd.
+func (b *Beads) openRouteStore(route func([]string) (*Beads, error), ids []string) (TrackerStore, error) {
 	open := b.trackerOpen
 	if open == nil {
 		open = trackerOpenerDefault
@@ -54,16 +73,16 @@ func (b *Beads) trackerStore(ids ...string) (TrackerStore, error) {
 	if open == nil {
 		return nil, nil
 	}
-	route, err := b.routeWrapper(ids)
+	r, err := route(ids)
 	if err != nil {
 		return nil, err
 	}
-	onTracker, err := route.onTrackerRoute()
+	onTracker, err := r.onTrackerRoute()
 	if err != nil || !onTracker {
 		return nil, err
 	}
-	beadsDir := route.getResolvedBeadsDir()
-	store, err := open(route.getTownRoot(), beadsDir)
+	beadsDir := r.getResolvedBeadsDir()
+	store, err := open(r.getTownRoot(), beadsDir)
 	if err != nil {
 		return nil, fmt.Errorf("opening the tracker store for %s: %w", beadsDir, err)
 	}

@@ -1316,6 +1316,112 @@ func TestTrackerStoreWispListReturnsEachWispOnce(t *testing.T) {
 // errBDRefused is the failure a bd fake gives each call: a Dolt id's call must return it.
 var errBDRefused = errors.New("bd refused the id call")
 
+// trackerRouteStore is the tracker store a dependency read or release is routed to;
+// it records each such call in calls.
+type trackerRouteStore struct {
+	fakeTrackerStore
+	calls *[]string
+}
+
+func (s trackerRouteStore) DepListUp(string, string) ([]IssueDep, error) {
+	*s.calls = append(*s.calls, "DepListUp")
+	return trackerDeps(), nil
+}
+
+func (s trackerRouteStore) Release(string) error {
+	*s.calls = append(*s.calls, "Release")
+	return nil
+}
+
+// TestTrackerStoreOrdinaryTownWrapperRoutesByID: an ordinary wrapper in the town (not
+// pinned, rig-local or plain) sends a dependency read or a release of a tracker id to
+// the store and runs no bd, as a plain wrapper does. A NewPinned wrapper on the town's
+// beads directory keeps that directory, so the same calls run bd and never reach the store.
+func TestTrackerStoreOrdinaryTownWrapperRoutesByID(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		pinned    bool // NewPinned on the town's beads directory, not New on the town root
+		wantStore bool
+	}{
+		{name: "ordinary town wrapper reaches the store", wantStore: true},
+		{name: "pinned town wrapper keeps its directory", pinned: true},
+	}
+	calls := []struct {
+		method string
+		run    func(*Beads) error
+	}{
+		{"DepListUp", func(b *Beads) error {
+			_, err := b.DepListUp("gt-abc", "")
+			return err
+		}},
+		{"Release", func(b *Beads) error { return b.Release("gt-abc") }},
+	}
+	for _, c := range calls {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+c.method, func(t *testing.T) {
+				t.Parallel()
+				townRoot := filepath.Dir(trackerRouteTown(t, BackendTracker))
+				var reached []string
+				open := func(string, string) (TrackerStore, error) {
+					return trackerRouteStore{calls: &reached}, nil
+				}
+				r := newRecorder(trackerReadBD)
+				var b *Beads
+				if tc.pinned {
+					b = NewPinned(filepath.Join(townRoot, ".beads"), WithTrackerOpener(open))
+				} else {
+					b = New(townRoot, WithTrackerOpener(open))
+				}
+				b.exec = r.exec
+
+				if err := c.run(b); err != nil {
+					t.Fatalf("%s() error = %v, want nil", c.method, err)
+				}
+				var wantStore []string
+				if tc.wantStore {
+					wantStore = []string{c.method}
+				}
+				if !slices.Equal(reached, wantStore) {
+					t.Fatalf("%s() reached the store %q, want %q", c.method, reached, wantStore)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) == tc.wantStore {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", c.method, len(bdCalls), !tc.wantStore, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
+
+// TestTrackerStoreOrdinaryWrapperRefusesMixedIDs: an ordinary wrapper's dependency
+// write whose two ids name a tracker rig and another rig is refused, and runs
+// neither the store nor bd.
+func TestTrackerStoreOrdinaryWrapperRefusesMixedIDs(t *testing.T) {
+	t.Parallel()
+	townRoot := filepath.Dir(trackerRouteTown(t, BackendTracker))
+	writeRouteTable(t, townRoot,
+		fmt.Sprintf(`{"prefix":"gt-","path":"gastown/mayor/rig","backend":%q}`, BackendTracker)+"\n"+
+			`{"prefix":"ot-","path":"otherrig/mayor/rig"}`+"\n")
+	var reached []string
+	open := func(string, string) (TrackerStore, error) {
+		return trackerRouteStore{calls: &reached}, nil
+	}
+	r := newRecorder(func([]string) reply { return reply{err: errBDRefused} })
+	b := New(townRoot, WithTrackerOpener(open))
+	b.exec = r.exec
+
+	err := b.AddDependency("gt-abc", "ot-abc")
+	if err == nil || errors.Is(err, errBDRefused) {
+		t.Fatalf("AddDependency(gt-abc, ot-abc) error = %v, want a routing refusal", err)
+	}
+	if len(reached) != 0 {
+		t.Fatalf("AddDependency(gt-abc, ot-abc) reached the store %q, want none", reached)
+	}
+	if bdCalls := r.argvs(); len(bdCalls) != 0 {
+		t.Fatalf("AddDependency(gt-abc, ot-abc) ran bd %d time(s), want none:\n%s", len(bdCalls), strings.Join(bdCalls, "\n"))
+	}
+}
+
 // idRouteBeads is a plain wrapper, with no BEADS_DIR in its env, in a town of the
 // rig gastown (gt-), on backend, and the Dolt rig otherrig (ot-). Its store is
 // open, and its bd calls go to r.
