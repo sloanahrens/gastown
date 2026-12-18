@@ -2,34 +2,73 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// TestKubeconfigPodExecCommand: --kubeconfig follows kubectl with no --context pin; refusals build nothing.
-func TestKubeconfigPodExecCommand(t *testing.T) {
+// TestKubeconfigPodExecRefuses: each refusal errors before the run step, and its error never repeats the planted marker.
+func TestKubeconfigPodExecRefuses(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, kubeconfig string
-		argv, want       []string
+		argv             []string
 	}{
-		{"a kubectl argv", "/home/ops/.kube/gt", []string{"kubectl", "get", "pods"}, []string{"kubectl", "--kubeconfig", "/home/ops/.kube/gt", "get", "pods"}},
-		{"an empty kubeconfig", "", []string{"kubectl"}, nil},
-		{"a relative kubeconfig", ".kube/config", []string{"kubectl"}, nil},
-		{"a control character", "/home/ops/\n.kube", []string{"kubectl"}, nil},
-		{"an empty argv", "/home/ops/.kube/gt", nil, nil},
-		{"a non-kubectl argv", "/home/ops/.kube/gt", []string{"helm", "list"}, nil},
+		{"an empty kubeconfig", "", []string{"kubectl", "s3cret"}},
+		{"a relative kubeconfig", "s3cret", []string{"kubectl"}},
+		{"a control character", "/home/ops/\ns3cret", []string{"kubectl"}},
+		{"an empty argv", "/home/ops/s3cret", nil},
+		{"a non-kubectl argv", "/home/ops/s3cret", []string{"helm", "s3cret"}},
+		{"a --context pin", "/home/ops/s3cret", []string{"kubectl", "--context", "s3cret"}},
+		{"a --context= pin", "/home/ops/s3cret", []string{"kubectl", "--context=s3cret"}},
+		{"a second --kubeconfig", "/home/ops/s3cret", []string{"kubectl", "--kubeconfig=s3cret"}},
 	} {
-		if got, err := kubeconfigPodExecCommand(tc.kubeconfig, tc.argv); strings.Join(got, " ") != strings.Join(tc.want, " ") || (err == nil) == (tc.want == nil) {
-			t.Errorf("%s: command = %q, %v, want %q", tc.name, got, err, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ran := false
+			_, _, err := kubeconfigPodExecWith(tc.kubeconfig, func(*exec.Cmd) error { ran = true; return nil })(t.Context(), tc.argv, nil)
+			if err == nil {
+				t.Fatal("the refusal returned no error")
+			}
+			if ran {
+				t.Error("the run step was called after a refusal")
+			}
+			if strings.Contains(err.Error(), "s3cret") {
+				t.Errorf("error repeats the marker: %v", err)
+			}
+		})
 	}
 }
 
-// TestKubeconfigPodExecExitTail: a non-zero exit keeps stdout and the scrubbed stderr tail; the status comes from podExecOutcome.
-func TestKubeconfigPodExecExitTail(t *testing.T) {
+// TestKubeconfigPodExecRuns: the exec site starts kubectl with --kubeconfig and no --context,
+// and a failing child's stderr reaches the error scrubbed, with no stdout reply.
+func TestKubeconfigPodExecRuns(t *testing.T) {
 	t.Parallel()
-	if out, status, err := podExecOutcome(t.Context(), runnerKubeClient, []byte("partial"), []byte("forbidden\ntoken=abc123 now"), 3, errors.New("exit status 3")); status != 3 || string(out) != "partial" || err == nil || !strings.Contains(err.Error(), "kubectl exited 3: forbidden [redacted] now") {
-		t.Fatalf("podExecOutcome = %q, %d, %v; want partial, status 3 and the scrubbed tail", out, status, err)
+	const kubeconfig = "/home/ops/.kube/gt"
+	var args []string
+	if _, _, err := kubeconfigPodExecWith(kubeconfig, func(cmd *exec.Cmd) error { args = cmd.Args; return nil })(t.Context(), []string{"kubectl", "get", "pods"}, nil); err != nil {
+		t.Fatalf("a kubectl argv was refused: %v", err)
+	}
+	if !slices.Equal(args, []string{"kubectl", "--kubeconfig", kubeconfig, "get", "pods"}) {
+		t.Errorf("started argv = %q, want --kubeconfig after kubectl and no --context", args)
+	}
+	out, _, err := kubeconfigPodExecWith(kubeconfig, func(cmd *exec.Cmd) error {
+		fmt.Fprint(cmd.Stdout, "partial")
+		fmt.Fprint(cmd.Stderr, "forbidden\ntoken=abc123 now")
+		return errors.New("exit status 3")
+	})(t.Context(), []string{"kubectl", "get", "pods"}, nil)
+	if err == nil {
+		t.Fatal("a failing child returned no error")
+	}
+	if !strings.Contains(err.Error(), "forbidden [redacted] now") {
+		t.Errorf("error = %v, want the scrubbed stderr tail", err)
+	}
+	if strings.Contains(err.Error(), "abc123") {
+		t.Errorf("error carries the credential: %v", err)
+	}
+	if out != nil {
+		t.Errorf("stdout = %q, want no reply from a failing child", out)
 	}
 }

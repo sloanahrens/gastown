@@ -6,30 +6,40 @@ import (
 	"errors"
 	"os/exec"
 	"path/filepath"
+	"strings"
 )
 
-// kubeconfigPodExec runs a kubectl argv with --kubeconfig <kubeconfig> and no --context pin; kubeconfigPodExecCommand refuses first.
+// kubeconfigPodExec runs a kubectl argv through the named kubeconfig, with no --context pin.
 func kubeconfigPodExec(kubeconfig string) podExec {
+	return kubeconfigPodExecWith(kubeconfig, (*exec.Cmd).Run)
+}
+
+// kubeconfigPodExecWith is kubeconfigPodExec with its run step passed in, so a test starts no process.
+func kubeconfigPodExecWith(kubeconfig string, run func(*exec.Cmd) error) podExec {
 	return func(ctx context.Context, argv []string, stdin []byte) ([]byte, int, error) {
-		command, err := kubeconfigPodExecCommand(kubeconfig, argv)
-		if err != nil {
+		if err := refuseKubeconfigExec(kubeconfig, argv); err != nil {
 			return nil, 0, err
 		}
-		cmd := exec.CommandContext(ctx, command[0], command[1:]...)
+		cmd := exec.CommandContext(ctx, runnerKubeClient, append([]string{"--kubeconfig", kubeconfig}, argv[1:]...)...)
 		cmd.Stdin = bytes.NewReader(stdin)
-		return collectPodExec(ctx, cmd, command[0], (*exec.Cmd).Run)
+		return collectPodExec(ctx, cmd, runnerKubeClient, run)
 	}
 }
 
-func kubeconfigPodExecCommand(kubeconfig string, argv []string) ([]string, error) {
-	if kubeconfig == "" || !filepath.IsAbs(kubeconfig) {
-		return nil, errors.New("kubeconfig is not an absolute path, so nothing was run")
+// refuseKubeconfigExec names why a call must not run; its errors never repeat the path or the argv.
+func refuseKubeconfigExec(kubeconfig string, argv []string) error {
+	switch {
+	case !filepath.IsAbs(kubeconfig):
+		return errors.New("kubeconfig is not an absolute path, so nothing was run")
+	case checkClusterKubeconfig(kubeconfig) != nil:
+		return errors.New("kubeconfig refused: it holds a control character, so nothing was run")
+	case len(argv) == 0 || argv[0] != runnerKubeClient:
+		return errors.New("kubeconfig exec runs only kubectl, so nothing was run")
 	}
-	if err := checkClusterKubeconfig(kubeconfig); err != nil {
-		return nil, errors.New("kubeconfig refused: " + err.Error())
+	for _, arg := range argv[1:] {
+		if flag, _, _ := strings.Cut(arg, "="); flag == "--kubeconfig" || flag == "--context" {
+			return errors.New("kubeconfig exec pins --kubeconfig and --context itself, so nothing was run")
+		}
 	}
-	if len(argv) == 0 || argv[0] != runnerKubeClient {
-		return nil, errors.New("kubeconfig exec runs only kubectl, so nothing was run")
-	}
-	return append([]string{argv[0], "--kubeconfig", kubeconfig}, argv[1:]...), nil
+	return nil
 }
