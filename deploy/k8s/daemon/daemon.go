@@ -2003,14 +2003,26 @@ func daemonResourceRequests(v Values) map[string]string {
 // Secret's dsn key in TRACKER_DSN, and a socat sidecar publishing it. The pod
 // takes no ServiceAccount token and mounts no volume, so it reaches nothing on
 // the Mac and nothing in the town.
+//
+// Its strategy is RollingUpdate with maxUnavailable 0 and maxSurge 1, as the
+// gateway's is: the new tracker starts, and passes its readiness, before the old one
+// stops, so a roll leaves no gap in tracker service. Two tracker pods are safe for
+// the length of a roll: the pod mounts no volume and binds no host port, its state is
+// in Postgres, migrations run under an advisory lock, and the reaper's passes repeat
+// safely. Replicas stays 1 in steady state.
 func trackerDeployment(v Values, namespace string) Deployment {
 	automount := false
+	maxUnavailable := int32(0)
+	maxSurge := int32(1)
 	return Deployment{
 		TypeMeta: TypeMeta{APIVersion: "apps/v1", Kind: "Deployment"},
 		Metadata: ObjectMeta{Name: TrackerName, Namespace: namespace, Labels: trackerLabels()},
 		Spec: DeploymentSpec{
 			Replicas: 1,
-			Strategy: DeploymentStrategy{Type: "Recreate"},
+			Strategy: DeploymentStrategy{
+				Type:          "RollingUpdate",
+				RollingUpdate: &RollingUpdateStrategy{MaxUnavailable: &maxUnavailable, MaxSurge: &maxSurge},
+			},
 			Selector: LabelSelector{MatchLabels: trackerSelectorLabels()},
 			Template: PodTemplate{
 				Metadata: PodTemplateMeta{Labels: trackerLabels()},
