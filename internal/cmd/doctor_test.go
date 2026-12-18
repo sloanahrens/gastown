@@ -179,6 +179,19 @@ func TestDoctorRegistersTrackerCheck(t *testing.T) {
 	t.Fatal("expected the tracker check in the default doctor set")
 }
 
+// TestDoctorRegistersTrackerOpenerCheck fails without the Register call in
+// newDoctorForCommand: no registered check then carries the name.
+func TestDoctorRegistersTrackerOpenerCheck(t *testing.T) {
+	t.Parallel()
+	d := newDoctorForCommand("")
+	for _, check := range d.Checks() {
+		if check.Name() == "tracker-opener" {
+			return
+		}
+	}
+	t.Fatal("expected the tracker-opener check in the default doctor set")
+}
+
 // Nothing copies a rig's tracked .beads/config.yaml to its live store after
 // 'gt rig add', so a landed settings change is silently ignored unless doctor
 // reports the drift (gt-z4mlnf).

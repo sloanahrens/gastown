@@ -464,6 +464,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewPatrolPluginsAccessibleCheck())
 	d.Register(doctor.NewPatrolPluginDriftCheck())
 	d.Register(doctor.NewTrackerCheck())
+	d.Register(doctor.NewTrackerOpenerCheck())
 	d.Register(doctor.NewRigBeadsCheck())
 	d.Register(doctor.NewOrphanedRoleOverridesCheck())
 
