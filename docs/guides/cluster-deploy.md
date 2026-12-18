@@ -32,7 +32,7 @@ The admission policies and their bindings, the priority classes, and the Roles a
 
 ## The roll
 
-`gt town cluster roll` is the attended path for the daemon namespace's render: it applies the claims, the ServiceAccount and the Services, then the bd gateway, the daemon, the dashboard and trackerd, waiting for each Deployment's rollout and Available condition, prints the same undo lines from the revisions the live cluster records, and refuses a render that holds a static document or a Secret before it takes the landing hold. It compares only the Deployments, so a Service or claim change alone is applied only beside a Deployment that differs, and a cluster whose Deployments already match is not restarted. A dry run outside a pod runs true in the daemon pod and says whether a real roll can take the landing hold.
+`gt town cluster roll` previews a render change, and it only previews: run it with `--dry-run`. The dry run prints the steps, their bounds and the Deployment differences the daemon namespace's render would cause, and it takes no hold and writes nothing. Run from outside a pod, the dry run runs in the daemon pod and says whether that pod can reach the landing hold. A real roll refuses, everywhere, before it looks the town up or runs kubectl, since no control-cluster credential exists on the Mac or in the daemon pod. The way to change the cluster is [Plan](#plan), then [Apply](#apply): `gt town cluster plan` writes the plan, and `gt town deployer request --kind apply` asks the operator to approve the apply.
 
 ## Rollback
 
