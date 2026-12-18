@@ -34,10 +34,9 @@ path the answer will appear at, <inbox>/../answers/<id>.json.
 
 The file is <inbox>/<id>.json, where the id is a UTC stamp and eight random hex
 digits. It is created exclusively, so a new request never replaces one already
-in the inbox. Its three keys, id, kind and plan, are the request schema
-internal/deployerinbox reads: a kind that is not plan, apply or rollback, or a
-plan name that is not a plan directory name, is refused before anything is
-written.
+in the inbox. Its keys are the request schema internal/deployerinbox reads: id,
+kind and plan, plus daemon_hold with --daemon-landing-hold. A bad kind, plan
+name or daemon_hold is refused before anything is written.
 
 The command reads no kubeconfig and no credential; it needs only the inbox
 directory. It refuses inside a pod, which cannot reach the deployer's host
@@ -45,6 +44,7 @@ inbox.
 
 Examples:
   gt town deployer request --kind plan --plan 2026-11-19-first --inbox ~/gt/deployer/inbox
+  gt town deployer request --kind plan --plan 2026-11-19-first --daemon-landing-hold "operator jane: landing hold on, no landing in flight" --inbox ~/gt/deployer/inbox
   gt town deployer request --kind apply --plan 2026-11-19-first --inbox ~/gt/deployer/inbox`,
 	Args: cobra.NoArgs,
 	RunE: runTownDeployerRequest,
@@ -55,6 +55,7 @@ func init() {
 	townDeployerRequestCmd.Flags().String("kind", "", "what to ask for: plan, apply or rollback (required)")
 	townDeployerRequestCmd.Flags().String("plan", "", "the plan directory name to plan, apply or roll back (required)")
 	townDeployerRequestCmd.Flags().String("inbox", "", "the deployer's inbox directory (required)")
+	townDeployerRequestCmd.Flags().String("daemon-landing-hold", "", "the operator's statement that the landing hold is on and no landing is in flight, naming who took it; the deployer needs it for a plan whose daemon pod template changes, and for the apply and rollback requests of that plan; an empty flag writes no key")
 	_ = townDeployerRequestCmd.MarkFlagRequired("kind")
 	_ = townDeployerRequestCmd.MarkFlagRequired("plan")
 	_ = townDeployerRequestCmd.MarkFlagRequired("inbox")
@@ -66,6 +67,7 @@ type townDeployerRequestEnv struct {
 	kind    string
 	plan    string
 	inbox   string
+	hold    string
 	getenv  func(string) string
 	now     func() time.Time
 	random  io.Reader
@@ -76,12 +78,14 @@ type townDeployerRequestEnv struct {
 	out     io.Writer
 }
 
-// townDeployerRequestFile is the request's wire form: the three keys
-// deployerinbox.ParseRequest accepts.
+// townDeployerRequestFile is the request's wire form: the keys
+// deployerinbox.ParseRequest accepts. daemon_hold is omitted when empty, so a
+// request without a statement stays byte-identical to the three-key request.
 type townDeployerRequestFile struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Plan string `json:"plan"`
+	ID         string `json:"id"`
+	Kind       string `json:"kind"`
+	Plan       string `json:"plan"`
+	DaemonHold string `json:"daemon_hold,omitempty"`
 }
 
 func runTownDeployerRequest(cmd *cobra.Command, _ []string) error {
@@ -97,10 +101,15 @@ func runTownDeployerRequest(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("reading --inbox: %w", err)
 	}
+	daemonHold, err := cmd.Flags().GetString("daemon-landing-hold")
+	if err != nil {
+		return fmt.Errorf("reading --daemon-landing-hold: %w", err)
+	}
 	return runTownDeployerRequestIn(townDeployerRequestEnv{
 		kind:    kind,
 		plan:    plan,
 		inbox:   inbox,
+		hold:    daemonHold,
 		getenv:  os.Getenv,
 		now:     time.Now,
 		random:  rand.Reader,
@@ -125,7 +134,7 @@ func runTownDeployerRequestIn(env townDeployerRequestEnv) error {
 	if err != nil {
 		return err
 	}
-	data, err := env.marshal(townDeployerRequestFile{ID: id, Kind: env.kind, Plan: env.plan})
+	data, err := env.marshal(townDeployerRequestFile{ID: id, Kind: env.kind, Plan: env.plan, DaemonHold: env.hold})
 	if err != nil {
 		return fmt.Errorf("encoding the %s request for the plan %s: %w", env.kind, env.plan, err)
 	}
