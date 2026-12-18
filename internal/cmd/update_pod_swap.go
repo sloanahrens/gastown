@@ -33,13 +33,14 @@ func isDNSLabel(name string) bool {
 // container takes the gateway image; the daemon's, whose container takes the daemon
 // image and whose pod template takes the polecat image annotation; the dashboard's,
 // whose container takes the daemon image; and the trackerd's, whose container takes
-// the daemon image too. The gateway moves first and the daemon does not move until
-// the gateway's rollout is complete and its pod Ready (its readiness probe is bdgw
-// ready), since the compatibility rule lets a gateway change run with the previous
-// daemon for one roll. The gateway, the dashboard and the trackerd are optional, so
-// Apply asks the cluster whether each Deployment exists and moves it only when it
-// does and the pair names its image. The trackerd moves with the dashboard, after
-// it, because only the gateway has a compatibility rule that needs it first.
+// the daemon image too. The trackerd moves first and its rollout completes before
+// anything else moves: a new gateway speaks the new level to trackerd, which refuses
+// a level it does not yet know. The gateway moves next, and the daemon does not move
+// until the gateway's rollout is complete and its pod Ready (its readiness probe is
+// bdgw ready), since the compatibility rule lets a gateway change run with the
+// previous daemon for one roll. The gateway, the dashboard and the trackerd are
+// optional, so Apply asks the cluster whether each Deployment exists and moves it only
+// when it does and the pair names its image.
 // It patches what it moves, then waits for each rollout, so the pair moves as one
 // step and the caller's wait, restore and escalation work as they do for the
 // container daemon. Before the first real patch it issues every patch, the
@@ -186,21 +187,22 @@ func (s podDaemonSwap) gatewayImage(ctx context.Context) (string, error) {
 }
 
 // Apply waits for any daemon pod the cluster is still terminating, then patches
-// the bd gateway's Deployment when the cluster has one and the pair
+// the trackerd's Deployment when the cluster has one and waits for that rollout,
+// then patches the bd gateway's Deployment when the cluster has one and the pair
 // names its image, waits for that rollout, then patches the daemon's Deployment and
-// the dashboard's and the trackerd's when the cluster has each, and waits for each
-// of those. All the bodies are encoded, and the cluster is asked which Deployments
-// and registry prune CronJob exist, before any patch runs. Each patch is then
-// issued once with --dry-run=server, the trackerd's included, in the order the real
-// patches run, so a patch the cluster refuses fails the swap before the first real
-// patch. A failure before the first real patch, the drain wait and the existence
-// reads included, is returned as update.SwapNotStartedError; a failed step stops
-// the swap at that step. The trackerd is patched right after the dashboard and
-// waited on right after the dashboard's wait, before the CronJob; an absent
-// trackerd runs no further command and prints nothing. The drain wait comes before
-// the first patch, so a restore cannot patch the draining pod's own ReplicaSet up
-// beside it. After the daemon's rollout and the dashboard's and trackerd's steps, each
-// present CronJob is patched to the pair and not waited on, or its absent line printed.
+// the dashboard's when the cluster has it, and waits for each of those. All the bodies
+// are encoded, and the cluster is asked which Deployments and registry prune CronJob
+// exist, before any patch runs. Each patch is then issued once with --dry-run=server,
+// the trackerd's included, in the order the real patches run, so a patch the cluster
+// refuses fails the swap before the first real patch. A failure before the first real
+// patch, the drain wait and the existence reads included, is returned as
+// update.SwapNotStartedError; a failed step stops the swap at that step, and a failed
+// trackerd step moves nothing else. The trackerd is patched and waited on before the
+// gateway's patch; an absent trackerd runs no further command and prints nothing. The
+// drain wait comes before the first patch, so a restore cannot patch the draining
+// pod's own ReplicaSet up beside it. After the daemon's rollout and the dashboard's
+// step, each present CronJob is patched to the pair and not waited on, or its absent
+// line printed.
 // The caller restores the previous pair through this same Apply, which asks the same
 // question and moves whichever Deployments and CronJobs exist.
 func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
@@ -255,15 +257,15 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 	// authorizes the verb as the real patch does, so a Role without it refuses here
 	// and the swap has moved nothing.
 	var writes []swapPatch
+	if trackerdPresent {
+		writes = append(writes, swapPatch{"the trackerd's patch", "deployment/" + k8sdaemon.TrackerName, trackerdPatch})
+	}
 	if movesGateway {
 		writes = append(writes, swapPatch{"the bd gateway's patch", "deployment/" + k8sdaemon.BdGatewayName, gatewayPatch})
 	}
 	writes = append(writes, swapPatch{"the daemon's patch", "deployment/" + daemon, daemonPatch})
 	if present {
 		writes = append(writes, swapPatch{"the dashboard's patch", "deployment/" + dashboard, dashboardPatch})
-	}
-	if trackerdPresent {
-		writes = append(writes, swapPatch{"the trackerd's patch", "deployment/" + k8sdaemon.TrackerName, trackerdPatch})
 	}
 	if move.present {
 		writes = append(writes, swapPatch{"the registry prune CronJob's patch", "cronjob/" + registryPruneCronJob, move.patch})
@@ -276,28 +278,33 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 			return update.SwapNotStartedError{Err: err}
 		}
 	}
+	timeout := "--timeout=" + s.RolloutTimeout.String()
+	if trackerdPresent {
+		// The trackerd is new and Ready before the gateway that speaks the new level
+		// to it moves; a trackerd step that fails moves nothing else.
+		if err := s.kubectl(ctx, "the trackerd's patch", "patch", "deployment/"+k8sdaemon.TrackerName, "--type=strategic", "-p", trackerdPatch); err != nil {
+			return err
+		}
+		if err := s.kubectl(ctx, "the trackerd's rollout status", "rollout", "status", "deployment/"+k8sdaemon.TrackerName, timeout); err != nil {
+			return err
+		}
+	}
 	if movesGateway {
 		// The gateway is new before the daemon that needs it: the daemon's patch
 		// waits on this rollout, whose completion requires the bdgw ready probe.
 		if err := s.kubectl(ctx, "the bd gateway's patch", "patch", "deployment/"+k8sdaemon.BdGatewayName, "--type=strategic", "-p", gatewayPatch); err != nil {
 			return update.GatewayStepError{Err: err}
 		}
-		timeout := "--timeout=" + s.GatewayRolloutTimeout.String()
-		if err := s.kubectl(ctx, "the bd gateway's rollout status", "rollout", "status", "deployment/"+k8sdaemon.BdGatewayName, timeout); err != nil {
+		gatewayTimeout := "--timeout=" + s.GatewayRolloutTimeout.String()
+		if err := s.kubectl(ctx, "the bd gateway's rollout status", "rollout", "status", "deployment/"+k8sdaemon.BdGatewayName, gatewayTimeout); err != nil {
 			return update.GatewayStepError{Err: err}
 		}
 	}
-	timeout := "--timeout=" + s.RolloutTimeout.String()
 	if err := s.kubectl(ctx, "the daemon's patch", "patch", "deployment/"+daemon, "--type=strategic", "-p", daemonPatch); err != nil {
 		return err
 	}
 	if present {
 		if err := s.kubectl(ctx, "the dashboard's patch", "patch", "deployment/"+dashboard, "--type=strategic", "-p", dashboardPatch); err != nil {
-			return err
-		}
-	}
-	if trackerdPresent {
-		if err := s.kubectl(ctx, "the trackerd's patch", "patch", "deployment/"+k8sdaemon.TrackerName, "--type=strategic", "-p", trackerdPatch); err != nil {
 			return err
 		}
 	}
@@ -310,11 +317,6 @@ func (s podDaemonSwap) Apply(ctx context.Context, pair update.ImagePair) error {
 		}
 	} else {
 		fmt.Fprintln(s.out(), dashboardAbsentLine)
-	}
-	if trackerdPresent {
-		if err := s.kubectl(ctx, "the trackerd's rollout status", "rollout", "status", "deployment/"+k8sdaemon.TrackerName, timeout); err != nil {
-			return err
-		}
 	}
 	// The CronJobs go last and are not waited on; their next scheduled Jobs take the pair up.
 	if !move.present {
