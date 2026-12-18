@@ -4128,6 +4128,12 @@ func specSlingOne(env specDispatchEnv, p specPendingSling) specSlingOutcome {
 			entry.Line = fmt.Sprintf("%s: sling deferred, the bead is held by another actor: %s", id, firstErrLine(err))
 			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
 		}
+		// Another sling of the bead holds its lock: that sling is the bead's
+		// assignment in progress, so the bead stays unlabeled for the next tick (gt-n8osqa).
+		if errors.Is(err, ErrBeadSlingHeld) {
+			entry.Line = fmt.Sprintf("%s: sling deferred, another sling of the bead holds its lock: %s", id, firstErrLine(err))
+			return done(specSlingOutcome{kind: specSlingSkipped, entry: entry})
+		}
 		// An assignee lock that never freed is the seat's contention, not the
 		// bead's defect: two slings admitted to one seat can pick the same free
 		// polecat name, and only one of them holds that polecat's hook write.
