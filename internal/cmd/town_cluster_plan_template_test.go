@@ -18,7 +18,7 @@ func planTemplateDeployment(image, strategy string) string {
 	return fmt.Sprintf(`{"metadata":{"name":"daemon","namespace":"gt"},"spec":{"strategy":{"type":%q},"template":{"spec":{"containers":[{"name":"daemon","image":%q}]}}}}`, strategy, image)
 }
 
-func TestPlanDaemonTemplateChanges(t *testing.T) {
+func TestTownClusterPlanDaemonTemplateChanges(t *testing.T) {
 	t.Parallel()
 	v1 := planTemplateDeployment("gt-image:v1", "RollingUpdate")
 	v2 := planTemplateDeployment("gt-image:v2", "RollingUpdate")

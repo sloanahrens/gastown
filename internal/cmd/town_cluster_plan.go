@@ -107,12 +107,14 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 
 // planDryRunResult is one file's server-side dry run and why it failed, if it did.
 // Created reports whether the dry run printed the created verb for any object.
+// Kubeconfig is the file's phase kubeconfig the dry run ran under.
 type planDryRunResult struct {
-	Name    string
-	Output  string
-	Change  planChange
-	Created bool
-	Err     error
+	Name       string
+	Output     string
+	Kubeconfig string
+	Change     planChange
+	Created    bool
+	Err        error
 }
 
 // planDryRuns sends every file to the cluster as `kubectl apply --dry-run=server`
@@ -141,7 +143,7 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 			args = append(args, "--server-side")
 		}
 		out, exit, err := kube(ctx, "", nil, "kubectl", append(args, "-f", filepath.Join(dir, file.Name))...)
-		result := planDryRunResult{Name: file.Name, Output: out}
+		result := planDryRunResult{Name: file.Name, Output: out, Kubeconfig: byPhase[file.Phase]}
 		switch {
 		case err != nil:
 			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s could not run: %w", file.Name, err)
@@ -952,15 +954,11 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	}
 	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
 	// Only a spec-class file can change its template, so an unchanged or annotation-only one makes no read.
-	for _, rf := range record.Files {
+	for i, rf := range record.Files {
 		if rf.Name != daemonFile || rf.Change != string(planChangeSpec) {
 			continue
 		}
-		kubeconfig, err := phaseKubeconfig(rf.Phase, kubeconfigs)
-		if err != nil {
-			return err
-		}
-		changed, err := planDaemonTemplateChanges(ctx, kube, kubeconfig, outDir, rf)
+		changed, err := planDaemonTemplateChanges(ctx, kube, results[i].Kubeconfig, outDir, rf)
 		if err != nil {
 			return fmt.Errorf("%w, so no plan.json was written", err)
 		}
