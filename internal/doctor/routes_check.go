@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
 )
@@ -77,8 +78,42 @@ func NewRoutesCheck() *RoutesCheck {
 	}
 }
 
-// Run checks the beads routing configuration.
+// Run checks the beads routing configuration. backend.Open sets aside a route whose
+// directory does not resolve when another route matches, so this check reports it.
 func (c *RoutesCheck) Run(ctx *CheckContext) *CheckResult {
+	result := c.checkRouteTable(ctx)
+	broken, err := backend.BrokenRoutes(ctx.TownRoot)
+	if err != nil {
+		return withFindings(result, "Failed to check route directories: "+err.Error(), nil)
+	}
+	if len(broken) == 0 {
+		return result
+	}
+	var prefixes, details []string
+	for _, b := range broken {
+		prefixes = append(prefixes, b.Prefix)
+		details = append(details, fmt.Sprintf("Route %s -> %s: directory does not resolve: %v", b.Prefix, b.Path, b.Err))
+	}
+	return withFindings(result, fmt.Sprintf("%d route(s) whose directory does not resolve: %s", len(broken), strings.Join(prefixes, ", ")), details)
+}
+
+// withFindings makes result an error that reports findings, ahead of its details.
+func withFindings(result *CheckResult, summary string, findings []string) *CheckResult {
+	if result.Status != StatusOK {
+		summary += ", " + result.Message
+	}
+	result.Status, result.Message = StatusError, summary
+	result.Details = append(findings, result.Details...)
+	hint := "repair the route's directory or remove the route from routes.jsonl"
+	if result.FixHint != "" {
+		hint = result.FixHint + "; " + hint
+	}
+	result.FixHint = hint
+	return result
+}
+
+// checkRouteTable checks the routes table, its rigs and the paths the routes name.
+func (c *RoutesCheck) checkRouteTable(ctx *CheckContext) *CheckResult {
 	beadsDir := filepath.Join(ctx.TownRoot, ".beads")
 	routesPath := filepath.Join(beadsDir, beads.RoutesFileName)
 

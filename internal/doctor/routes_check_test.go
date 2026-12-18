@@ -701,3 +701,56 @@ func TestRoutesCheck_CorruptedRoutesJsonl(t *testing.T) {
 		}
 	})
 }
+
+func TestRoutesCheck_BrokenRoutes(t *testing.T) {
+	t.Parallel()
+	const hq = `{"prefix":"hq-","path":"."}` + "\n"
+	must := func(t *testing.T, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	routes := func(t *testing.T, town, body string) {
+		t.Helper()
+		must(t, os.MkdirAll(filepath.Join(town, ".beads"), 0755))
+		must(t, os.WriteFile(filepath.Join(town, ".beads", "routes.jsonl"), []byte(body), 0644))
+	}
+	tests := []struct {
+		name   string
+		setup  func(t *testing.T, town string)
+		status CheckStatus
+		prefix string
+	}{
+		{"clean route", func(t *testing.T, town string) {
+			routes(t, town, hq+`{"prefix":"ok-","path":"clean"}`+"\n")
+			must(t, os.MkdirAll(filepath.Join(town, "clean", ".beads"), 0755))
+		}, StatusOK, ""},
+		{"symlink loop", func(t *testing.T, town string) {
+			routes(t, town, hq+`{"prefix":"loop-","path":"loop"}`+"\n")
+			must(t, os.MkdirAll(filepath.Join(town, "loop"), 0755))
+			must(t, os.Symlink(".beads", filepath.Join(town, "loop", ".beads")))
+		}, StatusError, "loop-"},
+		{"path through a regular file", func(t *testing.T, town string) {
+			routes(t, town, hq+`{"prefix":"file-","path":"afile"}`+"\n")
+			must(t, os.WriteFile(filepath.Join(town, "afile"), nil, 0644))
+		}, StatusError, "file-"},
+		{"route table cannot be read", func(t *testing.T, town string) {
+			must(t, os.MkdirAll(filepath.Join(town, ".beads", "routes.jsonl"), 0755))
+		}, StatusError, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			tt.setup(t, town)
+			result := NewRoutesCheck().Run(&CheckContext{TownRoot: town})
+			if result.Status != tt.status {
+				t.Errorf("expected status %v, got %v: %s (details: %v)", tt.status, result.Status, result.Message, result.Details)
+			}
+			if tt.prefix != "" && !strings.Contains(result.Message, tt.prefix) {
+				t.Errorf("expected message to name route %s, got %q", tt.prefix, result.Message)
+			}
+		})
+	}
+}
