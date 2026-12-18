@@ -85,6 +85,17 @@ func TestMigrateRefusesARenamedMigration(t *testing.T) {
 	}
 }
 
+func TestMigrationCountsNonAdditiveVersionsAbove(t *testing.T) {
+	t.Parallel()
+	p := pgtest.New(t, "migrated")
+	ctx := context.Background()
+	for _, tc := range []struct{ level, want int }{{0, 5}, {4, 1}, {5, 0}, {6, 0}} {
+		if got, err := NonAdditiveAbove(ctx, p, tc.level); err != nil || got != tc.want {
+			t.Errorf("NonAdditiveAbove above %d = %d, %v; want %d", tc.level, got, err, tc.want)
+		}
+	}
+}
+
 func TestConcurrentMigratorsApplyEachMigrationOnce(t *testing.T) {
 	t.Parallel()
 	p := pgtest.New(t, "empty")

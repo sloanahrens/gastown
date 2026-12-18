@@ -90,6 +90,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 
 	err = startSchema(ctx, stderr, store.SchemaLevel(),
 		func(ctx context.Context) (int, error) { return store.CurrentLevel(ctx, pool) },
+		func(ctx context.Context, level int) (int, error) { return store.NonAdditiveAbove(ctx, pool, level) },
 		func(ctx context.Context) error { return store.Migrate(ctx, pool) })
 	if err != nil {
 		return err
@@ -133,26 +134,37 @@ func run(ctx context.Context, args []string, getenv func(string) string, stdout,
 	return nil
 }
 
-// schemaStartup decides what the serve path does with a database at level for a
-// binary that needs want: migrate one that is behind, and refuse one that is
-// ahead, since this binary does not know what the later migrations changed.
-func schemaStartup(level, want int) (migrate bool, err error) {
-	if level > want {
-		return false, fmt.Errorf("database is at schema level %d, this binary needs %d; run a trackerd that knows it", level, want)
+// schemaStartup decides the serve path for a database at level, for a binary that
+// needs want. Behind is migrated. Ahead is served only when nonAdditive counts 0
+// versions above want; it is asked only then, since it fails before the marker column.
+func schemaStartup(ctx context.Context, level, want int, nonAdditive func(context.Context, int) (int, error)) (migrate bool, err error) {
+	if level <= want {
+		return level < want, nil
 	}
-	return level < want, nil
+	n, err := nonAdditive(ctx, want)
+	if err != nil {
+		return false, fmt.Errorf("count schema versions above %d that are not additive: %w", want, err)
+	}
+	if n > 0 {
+		return false, fmt.Errorf("database is at schema level %d, this binary needs %d, and %d of the versions above %d are not additive; run a trackerd that knows them", level, want, n, want)
+	}
+	return false, nil
 }
 
-// startSchema brings the database to want before anything is served. A roll
+// startSchema brings the database to want before anything is served, or serves
+// it as it is when it is ahead with only additive versions above want. A roll
 // replaces only the image, so the new trackerd is what has to apply its own
 // migrations. migrate is store.Migrate, which holds an advisory lock, so two
 // starts do not collide.
-func startSchema(ctx context.Context, stderr io.Writer, want int, current func(context.Context) (int, error), migrate func(context.Context) error) error {
+func startSchema(ctx context.Context, stderr io.Writer, want int, current func(context.Context) (int, error), nonAdditive func(context.Context, int) (int, error), migrate func(context.Context) error) error {
 	level, err := current(ctx)
 	if err != nil {
 		return err
 	}
-	behind, err := schemaStartup(level, want)
+	behind, err := schemaStartup(ctx, level, want, nonAdditive)
+	if level > want && err == nil {
+		fmt.Fprintf(stderr, "trackerd: serving schema level %d with a binary at %d: every version above %d is additive\n", level, want, want)
+	}
 	if err != nil || !behind {
 		return err
 	}
