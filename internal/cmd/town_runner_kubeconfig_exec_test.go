@@ -1,13 +1,16 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 )
+
+// kubeconfigExecChildEnv marks the child that TestKubeconfigPodExecHelper is.
+const kubeconfigExecChildEnv = "KUBECONFIG_EXEC_CHILD"
 
 // TestKubeconfigPodExecRefuses: each refusal errors before the run step, and its error never repeats the planted marker.
 func TestKubeconfigPodExecRefuses(t *testing.T) {
@@ -47,8 +50,7 @@ func TestKubeconfigPodExecRefuses(t *testing.T) {
 	}
 }
 
-// TestKubeconfigPodExecRuns: the exec site starts kubectl with --kubeconfig and no --context, and a child
-// that fails returns no reply, with its stderr tail scrubbed into the error.
+// TestKubeconfigPodExecRuns: the exec site starts kubectl with --kubeconfig after it and no --context.
 func TestKubeconfigPodExecRuns(t *testing.T) {
 	t.Parallel()
 	const kubeconfig = "/home/ops/.kube/gt"
@@ -59,21 +61,47 @@ func TestKubeconfigPodExecRuns(t *testing.T) {
 	if !slices.Equal(args, []string{"kubectl", "--kubeconfig", kubeconfig, "get", "pods"}) {
 		t.Errorf("started argv = %q, want --kubeconfig after kubectl and no --context", args)
 	}
-	out, status, err := kubeconfigPodExecWith(kubeconfig, func(cmd *exec.Cmd) error {
-		fmt.Fprint(cmd.Stdout, "partial")
-		fmt.Fprint(cmd.Stderr, "forbidden\ntoken=abc123 now")
-		return errors.New("exit status 3")
+}
+
+// TestKubeconfigPodExecExitStatus: a child that exits 3 returns status 3, no reply, and an error holding
+// the exit status and the stderr tail with its credential replaced.
+func TestKubeconfigPodExecExitStatus(t *testing.T) {
+	t.Parallel()
+	out, status, err := kubeconfigPodExecWith("/home/ops/.kube/gt", func(cmd *exec.Cmd) error {
+		//testpolicy:allow no-subprocess — exec.ExitError has no public constructor, so the exit-status branch of podExecOutcome can only be driven by a real child; the child is this test binary re-run under an environment flag, starts no external program, does not sleep, and exits 3 at once
+		helper := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestKubeconfigPodExecHelper$", "-test.count=1")
+		helper.Env = append(os.Environ(), kubeconfigExecChildEnv+"=1")
+		helper.Stdout = cmd.Stdout
+		helper.Stderr = cmd.Stderr
+		return helper.Run()
 	})(t.Context(), []string{"kubectl", "get", "pods"}, nil)
 	if err == nil {
-		t.Fatal("a failing child returned no error")
+		t.Fatal("a child that exits 3 returned no error")
 	}
-	if !strings.Contains(err.Error(), "exit status 3") || !strings.Contains(err.Error(), "forbidden [redacted] now") {
-		t.Errorf("error = %v, want the child's exit status and the scrubbed stderr tail", err)
+	if status != 3 {
+		t.Errorf("status = %d, want the child's exit status 3", status)
+	}
+	if !strings.Contains(err.Error(), "exited 3") {
+		t.Errorf("error = %v, want the exit status 3 named", err)
+	}
+	if !strings.Contains(err.Error(), "forbidden [redacted] now") {
+		t.Errorf("error = %v, want the stderr tail with the credential replaced", err)
 	}
 	if strings.Contains(err.Error(), "abc123") {
 		t.Errorf("error carries the credential: %v", err)
 	}
-	if out != nil || status != 0 {
-		t.Errorf("reply = %q, %d; want no reply and status 0 from a child with no exit status", out, status)
+	if len(out) != 0 {
+		t.Errorf("reply = %q; want no reply from a child that printed none", out)
 	}
+}
+
+// TestKubeconfigPodExecHelper is the child of TestKubeconfigPodExecExitStatus: it writes a
+// credential-shaped line to stderr and exits 3. It does nothing unless the environment flag is set.
+func TestKubeconfigPodExecHelper(t *testing.T) {
+	t.Parallel()
+	if os.Getenv(kubeconfigExecChildEnv) == "" {
+		return
+	}
+	fmt.Fprint(os.Stderr, "forbidden\ntoken=abc123 now\n")
+	os.Exit(3)
 }
