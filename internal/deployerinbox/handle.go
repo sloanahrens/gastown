@@ -60,6 +60,13 @@ type NotUndoneReporter interface {
 	NotUndone(ctx context.Context, name string) ([]string, error)
 }
 
+// DaemonHoldSetter is an optional Steps interface: SetDaemonHold takes the
+// request's daemon_hold statement, or empty, once per request before any other
+// step (gt-4u4upr).
+type DaemonHoldSetter interface {
+	SetDaemonHold(statement string)
+}
+
 // Steps is the deployer's work as Handle sequences it, injected so the
 // sequence runs in a test without a cluster (gt-v3nzkf).
 type Steps interface {
@@ -92,6 +99,12 @@ type Steps interface {
 // appendWarning, so a successful one carries a step's warning (gt-4lmpxs).
 func Handle(ctx context.Context, steps Steps, req Request, now time.Time) Answer {
 	answer := Answer{ID: req.ID, At: now}
+	setter, canHold := steps.(DaemonHoldSetter)
+	if canHold {
+		setter.SetDaemonHold(req.DaemonHold)
+	} else if req.DaemonHold != "" {
+		return appendWarning(steps, answerRefused(answer, errors.New("the request carries a daemon_hold statement and this runner cannot take it; nothing was planned")))
+	}
 	switch req.Kind {
 	case KindPlan:
 		plan, err := steps.Plan(ctx, req.Plan)

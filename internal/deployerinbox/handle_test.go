@@ -184,6 +184,59 @@ func TestHandleAppendsAStepWarning(t *testing.T) {
 	}
 }
 
+// holdSteps is fakeSteps that also takes the request's daemon_hold statement.
+type holdSteps struct {
+	*fakeSteps
+	holds []string
+}
+
+func (h *holdSteps) SetDaemonHold(statement string) {
+	h.holds = append(h.holds, statement)
+	h.calls = append(h.calls, "SetDaemonHold")
+}
+
+// TestHandlePassesTheDaemonHoldToTheSteps: Handle gives the statement to a step that takes it before Plan, and refuses one a step cannot take (gt-4u4upr).
+func TestHandlePassesTheDaemonHoldToTheSteps(t *testing.T) {
+	t.Parallel()
+	const hold = "hold landings until the staging check passes"
+	plan := handlePlan()
+	ready := func() *fakeSteps {
+		return &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan)}
+	}
+	cases := []struct {
+		name, kind, hold, status string
+		steps                    *holdSteps
+	}{
+		{"a plan", deployerinbox.KindPlan, hold, deployerinbox.StatusProposed, &holdSteps{fakeSteps: &fakeSteps{plan: plan}}},
+		{"an apply", deployerinbox.KindApply, hold, deployerinbox.StatusApplied, &holdSteps{fakeSteps: ready()}},
+		{"a rollback", deployerinbox.KindRollback, hold, deployerinbox.StatusRolledBack, &holdSteps{fakeSteps: ready()}},
+		{"no statement", deployerinbox.KindPlan, "", deployerinbox.StatusProposed, &holdSteps{fakeSteps: &fakeSteps{plan: plan}}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			answer := deployerinbox.Handle(context.Background(), tc.steps, deployerinbox.Request{ID: handleRequestID, Kind: tc.kind, Plan: "p", DaemonHold: tc.hold}, handleNow)
+			if answer.Status != tc.status {
+				t.Errorf("status = %q, want %q; detail %q", answer.Status, tc.status, answer.Detail)
+			}
+			if !slices.Equal(tc.steps.holds, []string{tc.hold}) {
+				t.Errorf("SetDaemonHold saw %q, want once with %q", tc.steps.holds, tc.hold)
+			}
+			if len(tc.steps.calls) < 2 || tc.steps.calls[0] != "SetDaemonHold" || tc.steps.calls[1] != "Plan p" {
+				t.Errorf("calls = %v, want SetDaemonHold before Plan", tc.steps.calls)
+			}
+		})
+	}
+	steps := &fakeSteps{plan: plan}
+	answer := deployerinbox.Handle(context.Background(), steps, deployerinbox.Request{ID: handleRequestID, Kind: deployerinbox.KindPlan, Plan: "p", DaemonHold: hold}, handleNow)
+	if answer.Status != deployerinbox.StatusRefused || answer.Detail != "the request carries a daemon_hold statement and this runner cannot take it; nothing was planned" {
+		t.Errorf("answer = %q %q, want refused naming daemon_hold and saying nothing was planned", answer.Status, answer.Detail)
+	}
+	if len(steps.calls) != 0 {
+		t.Errorf("calls = %v, want no step run", steps.calls)
+	}
+}
+
 func TestDeployerInboxHandlePlan(t *testing.T) {
 	t.Parallel()
 
