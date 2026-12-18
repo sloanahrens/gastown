@@ -23,6 +23,7 @@ import (
 
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/update"
@@ -1777,7 +1778,7 @@ func TestClusterShapePlanStaticGetsOnce(t *testing.T) {
 // Its pod template spec is an empty object, so the plan can read the live images'
 // shape and keeps none; a row that needs a live image to keep answers from the
 // rendered file instead (planKubectlRendered).
-func planLiveAnswer(t *testing.T, resource, revision string) string {
+func planLiveAnswer(t planFailer, resource, revision string) string {
 	t.Helper()
 	name := strings.TrimPrefix(resource, "deployment/")
 	body, err := json.Marshal(map[string]any{"metadata": map[string]any{
@@ -1870,6 +1871,14 @@ func planKubectlReading(t planFailer, static map[string]string, answer func(reso
 		if !ok {
 			t.Fatalf("the plan ran %s %q, want only a get or a server-side dry run", name, args)
 			return "", 0, nil // a recording reporter returns where *testing.T does not
+		}
+		if live, ok := planRunnerLive(t, resource, namespace); ok {
+			return live, 0, nil
+		}
+		// Any other ConfigMap or claim, or a runner object outside forgejo, is refused, never answered absent.
+		if _, runner := planRunnerLive(t, resource, planRunnerNamespace); runner || strings.HasPrefix(resource, "configmap/") || strings.HasPrefix(resource, "persistentvolumeclaim/") {
+			t.Fatalf("the plan read %s in namespace %q, which is no forgejo runner object", resource, namespace)
+			return "", 0, nil
 		}
 		if strings.HasPrefix(resource, "deployment/") {
 			return answer(resource)
@@ -1992,10 +2001,10 @@ func planKindScope(resource string) (cluster, known bool) {
 			return scoped, true
 		}
 	}
-	// A Deployment and a CronJob are the drift read's other gets, besides the static
-	// objects: each is namespaced, and the fake answers them from its own answer, not
-	// the static set.
-	return false, named && (kind == "deployment" || kind == "cronjob")
+	// A Deployment, a CronJob, a ConfigMap and a claim are the drift read's other gets,
+	// besides the static objects: each is namespaced, and the fake answers them from its
+	// own answer, not the static set.
+	return false, named && (kind == "deployment" || kind == "cronjob" || kind == "configmap" || kind == "persistentvolumeclaim")
 }
 
 // TestClusterShapePlanStaticDiffersKeepsPhasePFakeShape: the fake fails any call but the drift read's get.
@@ -2044,6 +2053,80 @@ func TestClusterShapePlanStaticDiffersKeepsPhasePFakeRefusesNonGet(t *testing.T)
 	}
 	if out != "" || code != 0 || err != nil {
 		t.Fatalf("a refused call answered %q, exit %d, err %v; want no answer", out, code, err)
+	}
+}
+
+// TestClusterShapePlanKindScopeKnowsConfigMapAndClaim: a ConfigMap and a claim are namespaced kinds the fake knows.
+func TestClusterShapePlanKindScopeKnowsConfigMapAndClaim(t *testing.T) {
+	t.Parallel()
+	for _, resource := range []string{"configmap/forgejo-runner-config", "persistentvolumeclaim/forgejo-runner-dind"} {
+		if cluster, known := planKindScope(resource); cluster || !known {
+			t.Errorf("planKindScope(%q) = cluster %v, known %v; want namespaced and known", resource, cluster, known)
+		}
+	}
+}
+
+// TestClusterShapePlanRunnerLiveAnswersEachObject: planRunnerLive answers each of the eight runner objects as unchanged.
+func TestClusterShapePlanRunnerLiveAnswersEachObject(t *testing.T) {
+	t.Parallel()
+	for _, resource := range []string{"deployment/forgejo-runner", "deployment/forgejo-runner-aux", "configmap/forgejo-runner-config", "configmap/forgejo-runner-aux-config", "persistentvolumeclaim/forgejo-runner-dind", "persistentvolumeclaim/forgejo-runner-data", "persistentvolumeclaim/forgejo-runner-aux-dind", "persistentvolumeclaim/forgejo-runner-aux-data"} {
+		live, ok := planRunnerLive(t, resource, planRunnerNamespace)
+		if !ok {
+			t.Errorf("planRunnerLive refused %s, want its answer", resource)
+			continue
+		}
+		var got struct {
+			Metadata struct{ Annotations map[string]string } `json:"metadata"`
+		}
+		if err := json.Unmarshal([]byte(live), &got); err != nil {
+			t.Fatalf("decoding the live %s: %v", resource, err)
+		}
+		name := resource[strings.Index(resource, "/")+1:]
+		if rev := got.Metadata.Annotations[planRevisionAnnotation]; strings.HasPrefix(resource, "deployment/") && rev != planRevisionOf(name) {
+			t.Errorf("planRunnerLive answered %s at revision %q, want %q", resource, rev, planRevisionOf(name))
+		}
+	}
+}
+
+// TestClusterShapePlanRunnerLiveRefusesUnknownAndWrongNamespace: planRunnerLive refuses an unknown name and a runner object outside namespace forgejo.
+func TestClusterShapePlanRunnerLiveRefusesUnknownAndWrongNamespace(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, resource, namespace string }{
+		{"an unknown Deployment", "deployment/forgejo-runner-other", planRunnerNamespace},
+		{"an unknown ConfigMap", "configmap/forgejo-runner-other", planRunnerNamespace},
+		{"an unknown claim", "persistentvolumeclaim/forgejo-runner-other", planRunnerNamespace},
+		{"a runner ConfigMap in namespace gt", "configmap/forgejo-runner-config", "gt"},
+		{"a runner Deployment with no namespace", "deployment/forgejo-runner", ""},
+	}
+	for _, tc := range cases {
+		if live, ok := planRunnerLive(t, tc.resource, tc.namespace); ok {
+			t.Errorf("%s: planRunnerLive answered %q, want a refusal", tc.name, live)
+		}
+	}
+}
+
+// TestClusterShapePlanRunnerReadAnswersOrRefuses: the fake answers a runner read in namespace forgejo and refuses any other ConfigMap, claim or runner name.
+func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
+	t.Parallel()
+	static := planStaticLive(t)
+	cases := []struct {
+		resource, namespace string
+		refused             bool
+	}{
+		{"configmap/forgejo-runner-config", planRunnerNamespace, false},
+		{"persistentvolumeclaim/forgejo-runner-aux-data", planRunnerNamespace, false},
+		{"deployment/forgejo-runner", planRunnerNamespace, false},
+		{"configmap/forgejo-runner-other", planRunnerNamespace, true},
+		{"configmap/forgejo-runner-config", "gt", true},
+		{"deployment/forgejo-runner", "gt", true},
+	}
+	for _, tc := range cases {
+		rec := &planFatalRecorder{}
+		kube := planKubectlReading(rec, static, planRevisionAnswer(t))
+		out, code, err := kube(context.Background(), "", nil, "kubectl", "get", tc.resource, "-n", tc.namespace, "--ignore-not-found", "-o", "json")
+		if refused := rec.msg != ""; refused != tc.refused || (!refused && (out == "" || code != 0 || err != nil)) {
+			t.Errorf("%s in %s: the fake refused %q or answered %q, exit %d, err %v; want refused %v", tc.resource, tc.namespace, rec.msg, out, code, err, tc.refused)
+		}
 	}
 }
 
@@ -2365,6 +2448,42 @@ func planRevisionAnswer(t *testing.T) func(resource string) (string, int, error)
 	return func(resource string) (string, int, error) {
 		return planLiveAnswer(t, resource, planRevisionOf(strings.TrimPrefix(resource, "deployment/"))), 0, nil
 	}
+}
+
+// planRunnerNamespace is the namespace the forgejo runner's objects are read in.
+const planRunnerNamespace = "forgejo"
+
+// planRunnerLive is the cluster's answer to a get of one forgejo runner object in
+// namespace forgejo, and whether resource is one: a Deployment at the revision
+// planWantRevision expects, a ConfigMap or claim as planRunnerFiles renders it.
+func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
+	t.Helper()
+	files, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	if err != nil {
+		t.Fatalf("rendering the forgejo runners: %v", err)
+		return "", false
+	}
+	for _, f := range files {
+		var doc map[string]any
+		if err := yaml.Unmarshal(f.Body, &doc); err != nil {
+			t.Fatalf("decoding the rendered runner object %s: %v", f.Name, err)
+			return "", false
+		}
+		kind, name := strings.ToLower(fmt.Sprint(doc["kind"])), fmt.Sprint(planObjectField(t, doc, "metadata")["name"])
+		if namespace != planRunnerNamespace || kind+"/"+name != resource {
+			continue
+		}
+		if kind == "deployment" {
+			return planLiveAnswer(t, resource, planRevisionOf(name)), true
+		}
+		body, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatalf("encoding the live %s: %v", resource, err)
+			return "", false
+		}
+		return string(body), true
+	}
+	return "", false
 }
 
 // planWantDeployment is the resource a rendered file names when it is a Deployment,
