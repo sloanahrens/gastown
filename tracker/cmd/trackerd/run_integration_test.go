@@ -82,7 +82,7 @@ func TestServesWithRealPostgresTokensAndSchemaGate(t *testing.T) {
 	addrCh := make(chan net.Addr, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- run(runCtx, []string{"-listen", "127.0.0.1:0"}, getenv, io.Discard, io.Discard, func(a net.Addr) { addrCh <- a })
+		errCh <- run(runCtx, []string{"-listen", "127.0.0.1:0", "-drain", "0"}, getenv, io.Discard, io.Discard, func(a net.Addr) { addrCh <- a })
 	}()
 	var addr net.Addr
 	select {
@@ -159,7 +159,7 @@ func TestServingAnUnmigratedDatabaseMigratesIt(t *testing.T) {
 	addrCh := make(chan net.Addr, 1)
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- run(runCtx, []string{"-listen", "127.0.0.1:0"}, getenv, io.Discard, &errb, func(a net.Addr) { addrCh <- a })
+		errCh <- run(runCtx, []string{"-listen", "127.0.0.1:0", "-drain", "0"}, getenv, io.Discard, &errb, func(a net.Addr) { addrCh <- a })
 	}()
 	var addr net.Addr
 	select {

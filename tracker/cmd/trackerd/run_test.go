@@ -4,11 +4,70 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/http"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+
+// drainServer records, in order, the calls stopServing makes.
+type drainServer struct {
+	calls []string
+	done  chan error
+}
+
+func (s *drainServer) SetKeepAlivesEnabled(on bool) {
+	s.calls = append(s.calls, "keep-alives "+strconv.FormatBool(on))
+}
+
+func (s *drainServer) Shutdown(context.Context) error {
+	s.calls = append(s.calls, "shutdown")
+	s.done <- http.ErrServerClosed
+	return nil
+}
+
+// The drain turns keep-alives off, waits, then shuts down; a serve error during it is returned.
+func TestDrainStopsKeepAlivesWaitsThenShutsDown(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		drain     time.Duration
+		serveErr  error
+		wantCalls []string
+		wantErr   string
+	}{
+		"keep-alives off, wait, then shutdown": {drain: 5 * time.Second, wantCalls: []string{"keep-alives false", "wait 5s", "shutdown"}},
+		"zero drain skips the wait":            {wantCalls: []string{"keep-alives false", "shutdown"}},
+		"serve error during the drain":         {drain: 5 * time.Second, serveErr: errors.New("boom"), wantCalls: []string{"keep-alives false", "wait 5s"}, wantErr: "serve: boom"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := &drainServer{done: make(chan error, 1)}
+			if tc.serveErr != nil {
+				srv.done <- tc.serveErr
+			}
+			// The wait fires only when no serve error is waiting: the error must win the drain.
+			wait := func(d time.Duration) <-chan time.Time {
+				srv.calls = append(srv.calls, "wait "+d.String())
+				fire := make(chan time.Time, 1)
+				if tc.serveErr == nil {
+					fire <- time.Time{}
+				}
+				return fire
+			}
+			err := stopServing(context.Background(), srv, srv.done, tc.drain, wait)
+			if (tc.wantErr == "") != (err == nil) || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Errorf("stopServing = %v, want error %q", err, tc.wantErr)
+			}
+			if !slices.Equal(srv.calls, tc.wantCalls) {
+				t.Errorf("calls = %q, want %q", srv.calls, tc.wantCalls)
+			}
+		})
+	}
+}
 
 // Unit tier: argument handling fails before any connection is attempted.
 func TestRunRefusesBadInvocations(t *testing.T) {
@@ -25,6 +84,7 @@ func TestRunRefusesBadInvocations(t *testing.T) {
 		"token without a file": {[]string{"-issue-token", "me"}, map[string]string{"TRACKER_DSN": "x"}, "-token-file"},
 		"unknown scope":        {[]string{"-issue-token", "me", "-token-file", "/x", "-scope", "root"}, map[string]string{"TRACKER_DSN": "x"}, "seat, admin or proxy"},
 		"file without a token": {[]string{"-token-file", "/x"}, map[string]string{"TRACKER_DSN": "x"}, "-issue-token"},
+		"negative drain":       {[]string{"-drain", "-1s"}, map[string]string{"TRACKER_DSN": "x"}, "-drain must not be negative"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
