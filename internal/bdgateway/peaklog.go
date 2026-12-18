@@ -2,6 +2,7 @@ package bdgateway
 
 import (
 	"context"
+	"runtime"
 	"time"
 )
 
@@ -9,7 +10,16 @@ import (
 // runtime.MemStats, the GC count and the goroutine count.
 type MemReading struct {
 	HeapAlloc, HeapInuse, HeapIdle, HeapReleased, StackInuse, Sys uint64
-	NumGC, Goroutines                                             uint64
+	NumGC                                                         uint64
+	Goroutines                                                    int
+}
+
+// MemReadingOf converts a runtime.MemStats reading and a goroutine count into
+// a MemReading; it calls nothing from the runtime.
+func MemReadingOf(m runtime.MemStats, goroutines int) MemReading {
+	return MemReading{HeapAlloc: m.HeapAlloc, HeapInuse: m.HeapInuse, HeapIdle: m.HeapIdle,
+		HeapReleased: m.HeapReleased, StackInuse: m.StackInuse, Sys: m.Sys,
+		NumGC: uint64(m.NumGC), Goroutines: goroutines}
 }
 
 // RunPeakLog writes one slots line per minute in which calls held a slot, so the

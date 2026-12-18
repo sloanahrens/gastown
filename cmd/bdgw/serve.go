@@ -237,9 +237,7 @@ func serve(ctx context.Context, sc *serveConfig) error {
 func readMemStats() bdgateway.MemReading {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	return bdgateway.MemReading{HeapAlloc: m.HeapAlloc, HeapInuse: m.HeapInuse, HeapIdle: m.HeapIdle,
-		HeapReleased: m.HeapReleased, StackInuse: m.StackInuse, Sys: m.Sys, NumGC: uint64(m.NumGC),
-		Goroutines: uint64(runtime.NumGoroutine())}
+	return bdgateway.MemReadingOf(m, runtime.NumGoroutine())
 }
 
 // newHTTPServer builds one listener's server with the gateway's timeouts, shared

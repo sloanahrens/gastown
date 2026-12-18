@@ -1557,3 +1557,13 @@ func TestServeLogPerPodRefusesThroughRunServe(t *testing.T) {
 		}
 	}
 }
+
+// TestReadMemStats: the serve reader returns a live runtime reading with a
+// non-zero system footprint and at least this goroutine counted.
+func TestReadMemStats(t *testing.T) {
+	t.Parallel()
+	got := readMemStats()
+	if got.Sys == 0 || got.Goroutines < 1 {
+		t.Errorf("readMemStats() = %+v, want a live runtime reading", got)
+	}
+}
