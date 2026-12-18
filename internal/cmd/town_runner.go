@@ -398,25 +398,15 @@ lines against the live cluster, and takes no hold and writes nothing.
 --render-only prints the runner's manifests to standard output, in the order an
 apply writes them, and touches no cluster and takes no hold.
 
-A real roll refuses inside a pod, where KUBERNETES_SERVICE_HOST is set: the
-pod's account may not take the hold or write the runner, so build the commit to
-be applied and run it on the Mac. --dry-run runs anywhere.
-
-Once the hold store and the two waits are wired, a roll releases the hold on
-every exit path, including SIGINT and SIGTERM; until then a real roll refuses
-before it takes the hold. A second signal restores the default action and can end
-the process before the release finishes, which leaves the hold for the operator
-to clear. A failed release reads the hold again and prints what to do by whose
-hold it is now: a removal command only while the file is this roll's. A wait
-that times out, a manifest that cannot be built, an apply that fails and a
-rollout that does not become ready each exit non-zero and release the hold. The
-Deployment's Recreate strategy rolls the pod; this never deletes it.
+A real roll refuses, on the Mac and in a pod: no credential reaches the forgejo
+namespace from either, and no deployer identity may write it. A runner change
+goes through gt town cluster plan, then a deployer apply request once the plan
+lists the runner objects. --dry-run and --render-only still run.
 
 Examples:
   gt town runner roll --dry-run
   gt town runner roll --runner aux --dry-run
-  gt town runner roll --render-only > runner.yaml
-  gt town runner roll --landing-wait 5m --runs-wait 30m`,
+  gt town runner roll --render-only > runner.yaml`,
 	Args: cobra.NoArgs,
 	RunE: runTownRunnerRollCmd,
 }
@@ -442,7 +432,7 @@ func runTownRunnerRollCmd(cmd *cobra.Command, _ []string) error {
 }
 
 // runTownRunnerRollIn reads the roll's flags from cmd and runs the roll in the
-// town findTown names. getenv is the environment the pod refusal reads.
+// town findTown names. getenv tells the refusal whether this is a pod.
 func runTownRunnerRollIn(cmd *cobra.Command, findTown func() (string, error), getenv func(string) string) error {
 	landingWait, err := cmd.Flags().GetDuration("landing-wait")
 	if err != nil {
@@ -480,8 +470,12 @@ func runTownRunnerRollIn(cmd *cobra.Command, findTown func() (string, error), ge
 		}
 		return renderRunnerManifests(cmd.OutOrStdout(), values, forgejorunner.Build, forgejorunner.YAML)
 	}
-	if !dryRun && getenv(podEnv) != "" {
-		return fmt.Errorf("gt town runner roll refuses inside a pod, where %s is set: the daemon pod's account may not take the landing hold or write the runner, so build the commit to be applied and run it on the Mac instead: make build, then ./gt town runner roll", podEnv)
+	if !dryRun {
+		where := "outside a pod"
+		if getenv(podEnv) != "" {
+			where = "inside a pod, where " + podEnv + " is set"
+		}
+		return fmt.Errorf("gt town runner roll refuses a real roll %s: no credential reaches the forgejo namespace from the Mac or the pod, and no deployer identity may write it. A runner change goes through gt town cluster plan, then a deployer apply request once the plan lists the runner objects. --dry-run and --render-only still run.", where)
 	}
 	townRoot, err := findTown()
 	if err != nil {

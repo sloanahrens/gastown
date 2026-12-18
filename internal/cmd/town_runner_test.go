@@ -1505,6 +1505,9 @@ func TestTownRunnerRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 	out := &bytes.Buffer{}
 	cmd := rollFlagsCmd("")
 	cmd.SetOut(out)
+	if err := cmd.Flags().Set("dry-run", "true"); err != nil {
+		t.Fatalf("setting --dry-run: %v", err)
+	}
 	findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
 
 	err := runTownRunnerRollIn(cmd, findTown, adminCheckGetenv(nil))
@@ -1518,40 +1521,55 @@ func TestTownRunnerRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 }
 
 // TestTownRunnerRollRefusesInsideAPod: a real roll in the daemon pod refuses
-// before it reads the town or takes the hold.
+// before it reads the town or takes the hold, and names the path that runs.
 func TestTownRunnerRollRefusesInsideAPod(t *testing.T) {
 	t.Parallel()
+	assertRealRollRefuses(t, map[string]string{podEnv: "10.20.30.40"}, "inside a pod")
+}
+
+// TestTownRunnerRollRefusesOutsideAPod: a real roll outside a pod refuses the same
+// way, with the same names, before it reads the town or takes the hold.
+func TestTownRunnerRollRefusesOutsideAPod(t *testing.T) {
+	t.Parallel()
+	assertRealRollRefuses(t, nil, "outside a pod")
+}
+
+// assertRealRollRefuses runs a real roll with the environment env and checks the
+// refusal: it prints nothing, never looks the town up, and its error names where
+// the roll ran and the path that runs instead.
+func assertRealRollRefuses(t *testing.T, env map[string]string, where string) {
+	t.Helper()
 	out := &bytes.Buffer{}
 	cmd := rollFlagsCmd("")
 	cmd.SetOut(out)
 	findTown := func() (string, error) {
-		t.Error("the town was looked up although the roll refuses inside a pod")
+		t.Error("the town was looked up although a real roll refuses")
 		return "", nil
 	}
-	err := runTownRunnerRollIn(cmd, findTown, adminCheckGetenv(map[string]string{podEnv: "10.20.30.40"}))
+	err := runTownRunnerRollIn(cmd, findTown, adminCheckGetenv(env))
 	if err == nil || out.Len() != 0 {
-		t.Fatalf("a real roll in a pod: error = %v, output = %q, want a refusal that prints nothing", err, out.String())
+		t.Fatalf("a real roll %s: error = %v, output = %q, want a refusal that prints nothing", where, err, out.String())
 	}
-	for _, want := range []string{podEnv, "landing hold", "write the runner", "on the Mac", "make build, then ./gt town runner roll"} {
+	for _, want := range []string{where, "gt town cluster plan", "--dry-run", "--render-only", "forgejo namespace", "deployer apply request"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %v, want it to hold %q", err, want)
 		}
 	}
 }
 
-// TestTownRunnerRollLooksUpTheTownOutsideTheRefusal: the pod refusal covers
-// only a real roll, so --dry-run in a pod and a real roll outside a pod look
-// the town up; the error is the lookup's own.
+// TestTownRunnerRollLooksUpTheTownOutsideTheRefusal: --dry-run is outside the
+// refusal, so in a pod and outside one it looks the town up; the error is the
+// lookup's own.
 func TestTownRunnerRollLooksUpTheTownOutsideTheRefusal(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ name, dryRun, pod string }{
-		{"dry run in a pod", "true", "10.20.30.40"},
-		{"real roll outside a pod", "false", ""},
+	for _, tc := range []struct{ name, pod string }{
+		{"dry run in a pod", "10.20.30.40"},
+		{"dry run outside a pod", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			cmd := rollFlagsCmd("")
-			if err := cmd.Flags().Set("dry-run", tc.dryRun); err != nil {
+			if err := cmd.Flags().Set("dry-run", "true"); err != nil {
 				t.Fatalf("setting --dry-run: %v", err)
 			}
 			findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
