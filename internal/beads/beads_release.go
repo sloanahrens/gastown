@@ -33,7 +33,7 @@ func (b *Beads) TransferIfAssignee(id, expected, status, assignee string) (trans
 			return target.TransferIfAssignee(id, expected, status, assignee)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return false, err
 	}
@@ -147,7 +147,7 @@ func (b *Beads) AppendNotes(id, note string) error {
 			return target.AppendNotes(id, note)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return err
 	}

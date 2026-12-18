@@ -15,7 +15,7 @@ func (b *Beads) DeleteIssues(ids ...string) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(ids...)
 	if err != nil {
 		return err
 	}

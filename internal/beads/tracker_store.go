@@ -3,6 +3,7 @@ package beads
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -42,9 +43,10 @@ func WithTrackerOpener(open TrackerOpener) Option {
 }
 
 // trackerStore returns the store that serves this wrapper's calls, or nil when
-// bd serves them. With no opener it reads no route. An error from the route
-// read or the opener is returned, and the caller must not fall back to bd.
-func (b *Beads) trackerStore() (TrackerStore, error) {
+// bd serves them. ids are the bead ids the call names (see routeWrapper). An
+// error from the route read, the id decision or the opener is returned, and the
+// caller must not fall back to bd.
+func (b *Beads) trackerStore(ids ...string) (TrackerStore, error) {
 	open := b.trackerOpen
 	if open == nil {
 		open = trackerOpenerDefault
@@ -52,7 +54,10 @@ func (b *Beads) trackerStore() (TrackerStore, error) {
 	if open == nil {
 		return nil, nil
 	}
-	route := b.routeWrapper()
+	route, err := b.routeWrapper(ids)
+	if err != nil {
+		return nil, err
+	}
 	onTracker, err := route.onTrackerRoute()
 	if err != nil || !onTracker {
 		return nil, err
@@ -69,18 +74,44 @@ func (b *Beads) trackerStore() (TrackerStore, error) {
 }
 
 // routeWrapper is the wrapper whose beads directory decides the store for b's
-// calls. A plain wrapper whose env names a BEADS_DIR is decided by that
-// directory, since bd runs with that environment, not by the directory it runs
-// in (the town). Every other wrapper is decided by its own directory.
-func (b *Beads) routeWrapper() *Beads {
+// calls. A plain wrapper decides by the BEADS_DIR its env names, else by the ids
+// a call names (see idRouteWrapper), else by its own directory. Every other
+// wrapper decides by its own directory.
+func (b *Beads) routeWrapper(ids []string) (*Beads, error) {
 	if !b.plain {
-		return b
+		return b, nil
 	}
-	dir, ok := envBeadsDir(b.workDir, b.plainEnv)
-	if !ok {
-		return b
+	if dir, ok := envBeadsDir(b.workDir, b.plainEnv); ok {
+		return newBeads(beadsFields{workDir: b.workDir, beadsDir: dir}), nil
 	}
-	return newBeads(beadsFields{workDir: b.workDir, beadsDir: dir})
+	if len(ids) == 0 {
+		return b, nil
+	}
+	return b.idRouteWrapper(ids)
+}
+
+// idRouteWrapper decides a plain call that names ids the way bd routes them: each
+// id's rig is ResolveBeadsDirForID from the wrapper's beads directory. A tracker
+// rig among the ids must be the only rig they name, else the call is refused,
+// not sent to bd.
+func (b *Beads) idRouteWrapper(ids []string) (*Beads, error) {
+	home := b.getResolvedBeadsDir()
+	var dirs []string
+	for _, id := range ids {
+		if dir := ResolveBeadsDirForID(home, id); !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	for _, dir := range dirs {
+		onTracker, err := newBeads(beadsFields{workDir: b.workDir, beadsDir: dir}).onTrackerRoute()
+		switch {
+		case err != nil:
+			return nil, err
+		case onTracker && len(dirs) > 1:
+			return nil, fmt.Errorf("beads: ids %s span a tracker rig and another rig", strings.Join(ids, ", "))
+		}
+	}
+	return newBeads(beadsFields{workDir: b.workDir, beadsDir: dirs[0]}), nil
 }
 
 // envBeadsDir is the BEADS_DIR that env sets, the first entry as the bd gateway
