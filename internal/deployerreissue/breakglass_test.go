@@ -1,3 +1,5 @@
+//go:build unix
+
 package deployerreissue
 
 import (
@@ -8,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -15,6 +18,9 @@ import (
 const marker = "s3cret-control-token"
 
 const kubeconfigText = "apiVersion: v1 token=" + marker
+
+// old is the content of a file that must survive a refused fetch.
+const old = "previous-credential " + marker
 
 func fetchKubeconfig(context.Context) ([]byte, error) { return []byte(kubeconfigText), nil }
 
@@ -78,26 +84,67 @@ func TestFetchWritesCredentialAt0600(t *testing.T) {
 	}
 }
 
-func TestFetchRefusesExistingFile(t *testing.T) {
+func TestFetchRefusesExistingPath(t *testing.T) {
 	t.Parallel()
-	dir := testDir(t)
-	path := filepath.Join(dir, breakGlassFileName)
-	const old = "previous-credential " + marker
-	if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name         string
+		link         bool
+		targetExists bool
+	}{
+		{"existing file", false, false},
+		{"symlink to an existing file", true, true},
+		{"symlink to a missing file", true, false},
 	}
-	_, err := Fetch(t.Context(), fetchKubeconfig, dir)
-	if err == nil {
-		t.Fatal("Fetch succeeded over an existing credential")
-	}
-	if !strings.Contains(err.Error(), path) {
-		t.Errorf("Fetch error %q, want a refusal naming %s", err, path)
-	}
-	if strings.Contains(err.Error(), old) {
-		t.Errorf("error %q holds the existing file's content", err)
-	}
-	if got, rerr := os.ReadFile(path); rerr != nil || string(got) != old {
-		t.Errorf("existing file now holds %q (%v), want it untouched", got, rerr)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := testDir(t)
+			path := filepath.Join(dir, breakGlassFileName)
+			target := filepath.Join(dir, "target")
+			switch {
+			case !c.link:
+				if err := os.WriteFile(path, []byte(old), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				if c.targetExists {
+					if err := os.WriteFile(target, []byte(old), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if err := os.Symlink(target, path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			fetch := func(context.Context) ([]byte, error) {
+				t.Error("the fetcher ran over an existing path")
+				return []byte(kubeconfigText), nil
+			}
+			_, err := Fetch(t.Context(), fetch, dir)
+			if err == nil {
+				t.Fatal("Fetch succeeded over an existing path")
+			}
+			if !strings.Contains(err.Error(), path) {
+				t.Errorf("Fetch error %q, want a refusal naming %s", err, path)
+			}
+			if strings.Contains(err.Error(), old) || strings.Contains(err.Error(), marker) {
+				t.Errorf("error %q holds the existing content", err)
+			}
+			switch {
+			case !c.link:
+				if got, rerr := os.ReadFile(path); rerr != nil || string(got) != old {
+					t.Errorf("existing file now holds %q (%v), want it untouched", got, rerr)
+				}
+			case c.targetExists:
+				if got, rerr := os.ReadFile(target); rerr != nil || string(got) != old {
+					t.Errorf("symlink target now holds %q (%v), want it untouched", got, rerr)
+				}
+			default:
+				if !absent(target) {
+					t.Error("a missing symlink target was created through the link")
+				}
+			}
+		})
 	}
 }
 
@@ -119,6 +166,18 @@ func TestFetchFailingFetcherLeavesNoFile(t *testing.T) {
 	}
 	if !absent(filepath.Join(dir, breakGlassFileName)) {
 		t.Error("credential file left after a failed fetch")
+	}
+}
+
+func TestFetchEmptyCredentialLeavesNoFile(t *testing.T) {
+	t.Parallel()
+	dir := testDir(t)
+	_, err := Fetch(t.Context(), func(context.Context) ([]byte, error) { return nil, nil }, dir)
+	if !errors.Is(err, errEmptyCredential) {
+		t.Errorf("Fetch of an empty credential = %v, want %q", err, errEmptyCredential)
+	}
+	if !absent(filepath.Join(dir, breakGlassFileName)) {
+		t.Error("credential file left after an empty fetch")
 	}
 }
 
@@ -195,31 +254,36 @@ func TestFetchDirectoryCheck(t *testing.T) {
 		name    string
 		setup   func(t *testing.T) (dir string, fe fetchEnv)
 		wantErr bool
+		want    string
 	}{
 		{"matching owner and 0700 accepted", func(t *testing.T) (string, fetchEnv) {
 			fe := osEnv()
 			fe.uid = os.Getuid()
 			return testDir(t), fe
-		}, false},
+		}, false, ""},
 		{"mode 0755 refused", func(t *testing.T) (string, fetchEnv) {
 			dir := testDir(t)
 			if err := os.Chmod(dir, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			return dir, osEnv()
-		}, true},
+		}, true, "not 0700"},
 		{"different owner refused", func(t *testing.T) (string, fetchEnv) {
 			fe := osEnv()
 			fe.uid = os.Getuid() + 1
 			return testDir(t), fe
-		}, true},
-		{"symlink refused", func(t *testing.T) (string, fetchEnv) {
-			link := filepath.Join(t.TempDir(), "link")
-			if err := os.Symlink(testDir(t), link); err != nil {
-				t.Fatal(err)
-			}
-			return link, osEnv()
-		}, true},
+		}, true, "owned by uid"},
+		{"directory swapped after the check refused", func(t *testing.T) (string, fetchEnv) {
+			other := testDir(t)
+			fe := osEnv()
+			fe.openRoot = func(string) (*os.Root, error) { return os.OpenRoot(other) }
+			return testDir(t), fe
+		}, true, "changed"},
+		{"openRoot failure refused", func(t *testing.T) (string, fetchEnv) {
+			fe := osEnv()
+			fe.openRoot = func(string) (*os.Root, error) { return nil, errors.New("root unavailable") }
+			return testDir(t), fe
+		}, true, "root unavailable"},
 		{"unreadable root refused", func(t *testing.T) (string, fetchEnv) {
 			fe := osEnv()
 			fe.openRoot = func(dir string) (*os.Root, error) {
@@ -233,17 +297,17 @@ func TestFetchDirectoryCheck(t *testing.T) {
 				return root, nil
 			}
 			return testDir(t), fe
-		}, true},
+		}, true, ""},
 		{"missing refused", func(t *testing.T) (string, fetchEnv) {
 			return filepath.Join(t.TempDir(), "absent"), osEnv()
-		}, true},
+		}, true, ""},
 		{"not a directory refused", func(t *testing.T) (string, fetchEnv) {
 			file := filepath.Join(t.TempDir(), "file")
 			if err := os.WriteFile(file, nil, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			return file, osEnv()
-		}, true},
+		}, true, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -253,6 +317,9 @@ func TestFetchDirectoryCheck(t *testing.T) {
 			if c.wantErr {
 				if err == nil {
 					t.Fatalf("fetchWith into a %s succeeded, want refusal", c.name)
+				}
+				if c.want != "" && !strings.Contains(err.Error(), c.want) {
+					t.Errorf("fetchWith error %q, want it to carry %q", err, c.want)
 				}
 				if _, serr := os.Lstat(filepath.Join(dir, breakGlassFileName)); serr == nil {
 					t.Error("credential file created in a refused directory")
@@ -272,6 +339,18 @@ func TestFetchDirectoryCheck(t *testing.T) {
 	}
 }
 
+func TestFetchRefusesSymlinkDirByOpen(t *testing.T) {
+	t.Parallel()
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(testDir(t), link); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Fetch(t.Context(), fetchKubeconfig, link)
+	if !errors.Is(err, syscall.ELOOP) || !strings.Contains(err.Error(), link) {
+		t.Errorf("Fetch through a symlink = %v, want the open's ELOOP naming %s", err, link)
+	}
+}
+
 func TestFetchPanicRemovesFile(t *testing.T) {
 	t.Parallel()
 	dir := testDir(t)
@@ -288,6 +367,23 @@ func TestFetchPanicRemovesFile(t *testing.T) {
 	}()
 	if !absent(filepath.Join(dir, breakGlassFileName)) {
 		t.Error("credential file left after a panic")
+	}
+}
+
+func TestFetchPanicReportsFailedRemoval(t *testing.T) {
+	t.Parallel()
+	cannotUnlink := errors.New("cannot unlink")
+	fe := osEnv()
+	fe.remove = func(*os.Root, string) error { return cannotUnlink }
+	var got any
+	func() {
+		defer func() { got = recover() }()
+		_, _ = fetchWith(t.Context(), fe, func(context.Context) ([]byte, error) {
+			panic("fetcher panic")
+		}, testDir(t))
+	}()
+	if err, ok := got.(error); !ok || !errors.Is(err, cannotUnlink) {
+		t.Errorf("recovered %v, want a panic carrying the removal error", got)
 	}
 }
 
@@ -312,6 +408,19 @@ func TestCloseRemovesFileTwice(t *testing.T) {
 	}
 	if err := bg.Close(); err != nil {
 		t.Errorf("second Close: %v", err)
+	}
+}
+
+func TestCloseIgnoresMissingFile(t *testing.T) {
+	t.Parallel()
+	fe := osEnv()
+	fe.remove = func(*os.Root, string) error { return fs.ErrNotExist }
+	bg, err := fetchWith(t.Context(), fe, fetchKubeconfig, testDir(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bg.Close(); err != nil {
+		t.Errorf("Close of an already-gone file = %v, want nil", err)
 	}
 }
 
