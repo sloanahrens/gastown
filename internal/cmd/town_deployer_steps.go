@@ -68,6 +68,11 @@ type realSteps struct {
 	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
 	// one run answers one request, so it needs no reset.
 	warning string
+
+	// daemonWarning is the restart phrase Plan stores when the plan records a
+	// landing hold. Plan resets it on every call, so a reused realSteps never
+	// carries a phrase from an earlier plan.
+	daemonWarning string
 }
 
 // The assertion makes a renamed NotUndone fail the build: Handle answers a
@@ -120,7 +125,13 @@ func (s *realSteps) checkApplyCredential() error {
 // restart phrase Plan stores under the operator's landing hold, joined by "; ";
 // it is empty until one applies (gt-4lmpxs, gt-cgh7wf).
 func (s *realSteps) Warning() string {
-	return s.warning
+	var parts []string
+	for _, part := range []string{s.warning, s.daemonWarning} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "; ")
 }
 
 // SetDaemonHold stores the operator's landing-hold statement, trimmed, for Plan.
@@ -187,6 +198,7 @@ func (s *realSteps) renderDeps(out io.Writer) clusterRenderDeps {
 // credential that is expired or cannot be read is refused first; the code's
 // error is returned unchanged.
 func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan, error) {
+	s.daemonWarning = ""
 	if err := s.checkApplyCredential(); err != nil {
 		return clusterapproval.Plan{}, err
 	}
@@ -208,11 +220,7 @@ func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan
 		return clusterapproval.Plan{}, err
 	}
 	if hold != "" {
-		phrase := "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
-		if s.warning != "" {
-			s.warning += "; "
-		}
-		s.warning += phrase
+		s.daemonWarning = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
 	}
 	return plan, nil
 }
@@ -532,7 +540,8 @@ func (s *realSteps) planDir(name string) (string, error) {
 // each held Deployment's resourceVersion keyed as readApplyDeployment builds it.
 // An object the cluster does not hold carries no version, so it is not in the
 // map: Verify checks the objects the plan names and no others. It returns the
-// record's daemon_hold statement beside the plan, empty unless the daemon pod template changes under a hold.
+// record's daemon_hold statement beside the plan, empty unless the daemon pod
+// template changes under a hold.
 func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, string, error) {
 	// loadApplyPlan holds every file to its phase's kubeconfig and refuses a
 	// phase but P and W, so the switch below sees only those two.

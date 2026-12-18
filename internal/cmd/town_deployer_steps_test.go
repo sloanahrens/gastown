@@ -272,6 +272,49 @@ func TestTownDeployerStepsDaemonHold(t *testing.T) {
 	}
 }
 
+// TestTownDeployerStepsDaemonHoldAcrossPlans: one realSteps runs two Plans, and
+// the second answers with the restart phrase only when its own plan records a
+// hold; the same hold planned twice names the phrase once (gt-cgh7wf).
+func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
+	t.Parallel()
+	const hold = "held by the overseer"
+	const phrase = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
+	tests := []struct {
+		name         string
+		holds, wants []string
+	}{
+		{"a plan with no hold after one with a hold has no restart phrase", []string{hold, ""}, []string{phrase, ""}},
+		{"two plans under the same hold name the restart once", []string{hold, hold}, []string{phrase, phrase}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(stepsTempDir(t), "gt-deployer-apply.kubeconfig")
+			stepsWriteKubeconfig(t, path, stepsClock.Add(365*24*time.Hour))
+			s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: path}, now: stepsNow}
+			var recordHold string
+			s.render = func(_ context.Context, _ update.RunFunc, _ io.Writer, dir string, _ planFlags) error {
+				record := `{"cluster":"control","id":"` + strings.Repeat("a1", 32) + `"`
+				if recordHold != "" {
+					record += `,"daemon_hold":"` + recordHold + `"`
+				}
+				record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`
+				return os.WriteFile(filepath.Join(dir, planFileName), []byte(record), 0o644)
+			}
+			for i, hold := range tc.holds {
+				s.SetDaemonHold(hold)
+				recordHold = hold
+				if _, err := s.Plan(context.Background(), "2026-12-18-plan"); err != nil {
+					t.Fatalf("Plan %d = %v", i+1, err)
+				}
+				if warning := s.Warning(); warning != tc.wants[i] {
+					t.Errorf("Plan %d: Warning = %q, want %q", i+1, warning, tc.wants[i])
+				}
+			}
+		})
+	}
+}
+
 // TestTownDeployerStepsLiveKey: splitLiveVersionKey returns the three parts of
 // <kind>/<namespace>/<name>, and a key of another shape or with a kind,
 // namespace or name that cannot be one is an error quoting the key with no
