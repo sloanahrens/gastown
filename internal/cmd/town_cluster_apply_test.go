@@ -1256,3 +1256,52 @@ func TestClusterShapeApplyDeferredSecrets(t *testing.T) {
 		})
 	}
 }
+
+// TestClusterApplyRunnerObjects: a plan holding the forgejo runner's ConfigMap,
+// its two claims and Deployment in forgejo applies each and waits there for its rollout.
+func TestClusterApplyRunnerObjects(t *testing.T) {
+	t.Parallel()
+	const namespace = "forgejo"
+	objects := []struct{ api, kind, name, revision, version string }{
+		{"v1", "ConfigMap", "forgejo-runner-config", "", ""},
+		{"v1", "PersistentVolumeClaim", "forgejo-runner-dind", "", ""},
+		{"v1", "PersistentVolumeClaim", "forgejo-runner-data", "", ""},
+		{"apps/v1", deploymentKind, "forgejo-runner", "3", "7"},
+	}
+	docs := make(map[string][]byte, len(objects))
+	var files []planRecordFile
+	var ordered [][]byte
+	for i, o := range objects {
+		doc := shapeDoc(o.api, o.kind, o.name, namespace)
+		name := fmt.Sprintf("%02d-%s.yaml", 90+i, o.name)
+		docs[name] = doc
+		ordered = append(ordered, doc)
+		files = append(files, planRecordFile{Name: name, Phase: planPhaseWorkloads, SHA256: clusterApplyFileSHA(doc), Revision: o.revision, ResourceVersion: o.version})
+	}
+	dir, approvalPath := shapeWritePlan(t, docs, files)
+	kube := &shapeLiveKube{answer: shapeAnswering(map[string]string{"forgejo-runner": "7"}, "True")}
+	if err := runTownClusterApply(context.Background(), kube.run, io.Discard, dir, approvalPath, readKubeconfs, shapeVerifier(new(int), nil)); err != nil {
+		t.Fatalf("runTownClusterApply returned %v, want the plan applied", err)
+	}
+	applies, stdins := shapeApplyCalls(kube)
+	wantArgs := []string{"--kubeconfig", readKubeconfs.applyKubeconfig, "apply", "-f", "-"}
+	wantRollout := []string{"rollout", "status", "deployment/forgejo-runner", "-n", namespace}
+	deployed, waited := -1, -1
+	for i, call := range kube.calls {
+		v := shapeVerb(call)
+		if len(v) > 0 && v[0] == "apply" && strings.Contains(kube.stdins[i], "name: forgejo-runner\n") {
+			deployed = i
+		}
+		if len(v) >= len(wantRollout) && slices.Equal(v[:len(wantRollout)], wantRollout) {
+			waited = i
+		}
+	}
+	if len(applies) != len(objects) || deployed < 0 || waited <= deployed {
+		t.Fatalf("the run's calls %v applied %v, want %d applies and the deployment applied before its rollout wait in %s", kube.calls, applies, len(objects), namespace)
+	}
+	for i, args := range applies {
+		if !slices.Equal(args, wantArgs) || stdins[i] != string(ordered[i]) {
+			t.Errorf("apply %d = %v with stdin %q, want %v with the checked bytes %q", i, args, stdins[i], wantArgs, ordered[i])
+		}
+	}
+}
