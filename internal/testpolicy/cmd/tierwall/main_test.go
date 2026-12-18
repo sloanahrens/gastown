@@ -121,6 +121,24 @@ func TestReport_FailingStreamKeepsTheFailureAndExitsOne(t *testing.T) {
 	}
 }
 
+// TestReport_CrashedStreamDropsThePausedTestsMarkers: a binary that died with
+// three tests paused prints the panic of the test that ran, not their markers.
+func TestReport_CrashedStreamDropsThePausedTestsMarkers(t *testing.T) {
+	t.Parallel()
+	code, stdout, _ := runFile(t, "crash.jsonl")
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1: a FAIL event is go test's verdict", code)
+	}
+	for _, want := range []string{"panic: runtime error", "goroutine 19 [running]:"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q", want)
+		}
+	}
+	if strings.Contains(stdout, "=== PAUSE") {
+		t.Errorf("stdout holds a PAUSE marker, want none")
+	}
+}
+
 // TestReport_BarIsALabelAndMaxWallIsTheFailure pins the two knobs apart:
 // -bar moves the OK/OVER label and fails nothing, and -max-wall is what turns
 // an over-bar run red, with exit 3 so a caller can tell the wall from a test
@@ -1618,6 +1636,7 @@ func TestReport_CrashedPackageKeepsTheHeldOutput(t *testing.T) {
 			"panic: late goroutine panic\ngoroutine 19 [running]:\nFAIL\tp/crash\t0.06s\n"},
 		{"os.Exit with two tests open", append([]ev{run1("TestA"), out("TestA", "about to exit\n"), run1("TestB"), out("TestB", "second\n")}, pkgFail...),
 			"about to exit\nsecond\nFAIL\tp/crash\t0.06s\n"},
+		{"paused tests that held only markers", append([]ev{run1("TestA"), out("TestA", "=== RUN   TestA\n"), run1("TestB"), out("TestB", "=== PAUSE TestB\n")}, pkgFail...), "FAIL\tp/crash\t0.06s\n"},
 		{"a test with its own verdict", []ev{run1("TestA"), out("TestA", "--- FAIL: TestA\n"), {"Action": "fail", "Test": "TestA"},
 			out("", "FAIL\n"), out("", "FAIL\tp/crash\t0.06s\n"), {"Action": "fail", "Elapsed": 0.06}},
 			"--- FAIL: TestA\nFAIL\nFAIL\tp/crash\t0.06s\n"},

@@ -1,0 +1,14 @@
+{"Time":"2026-12-18T01:00:00.100000-05:00","Action":"run","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedOne"}
+{"Time":"2026-12-18T01:00:00.100200-05:00","Action":"pause","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedOne"}
+{"Time":"2026-12-18T01:00:00.100300-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedOne","Output":"=== PAUSE TestPausedOne\n","OutputType":"frame"}
+{"Time":"2026-12-18T01:00:00.200000-05:00","Action":"run","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedTwo"}
+{"Time":"2026-12-18T01:00:00.200200-05:00","Action":"pause","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedTwo"}
+{"Time":"2026-12-18T01:00:00.200300-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedTwo","Output":"=== PAUSE TestPausedTwo\n","OutputType":"frame"}
+{"Time":"2026-12-18T01:00:00.300000-05:00","Action":"run","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedThree"}
+{"Time":"2026-12-18T01:00:00.300200-05:00","Action":"pause","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedThree"}
+{"Time":"2026-12-18T01:00:00.300300-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestPausedThree","Output":"=== PAUSE TestPausedThree\n","OutputType":"frame"}
+{"Time":"2026-12-18T01:00:00.400000-05:00","Action":"run","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestNilCrash"}
+{"Time":"2026-12-18T01:00:00.400100-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestNilCrash","Output":"=== RUN   TestNilCrash\n","OutputType":"frame"}
+{"Time":"2026-12-18T01:00:00.400200-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestNilCrash","Output":"panic: runtime error: invalid memory address or nil pointer dereference\n","OutputType":"error"}
+{"Time":"2026-12-18T01:00:00.400300-05:00","Action":"output","Package":"github.com/steveyegge/gastown/internal/cmd","Test":"TestNilCrash","Output":"goroutine 19 [running]:\n","OutputType":"error"}
+{"Time":"2026-12-18T01:00:00.500100-05:00","Action":"fail","Package":"github.com/steveyegge/gastown/internal/cmd","Elapsed":0.5}
