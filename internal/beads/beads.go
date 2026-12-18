@@ -3253,12 +3253,43 @@ func mrWispStatusMatches(status, filter string) bool {
 // listWispsByLabels queries the wisps table for every wisp carrying any of
 // the given labels, via one bd sql round trip. ListMergeRequests uses this —
 // an MR *is* the wisp carrying gt:merge-request, so the label filter is the
-// definition, not a narrowing of it.
+// definition, not a narrowing of it. On a tracker rig the tracker store lists
+// each label instead, and bd does not run; a store or opener error is returned.
 func (b *Beads) listWispsByLabels(labels []string) ([]*Issue, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return listTrackerWisps(store, labels)
+	}
 	return b.queryWisps(beadsql.WispsWithLabels(labels))
+}
+
+// listTrackerWisps lists each label's wisps through the tracker store as
+// Ephemeral reads of every status, with infra and no limit. A wisp carrying
+// more than one label is returned once, in the order the labels first list it.
+func listTrackerWisps(store TrackerStore, labels []string) ([]*Issue, error) {
+	seen := make(map[string]bool)
+	var wisps []*Issue
+	for _, label := range labels {
+		listed, err := store.List(ListOptions{Label: label, Status: "all", Ephemeral: true, IncludeInfra: true})
+		if err != nil {
+			return nil, fmt.Errorf("listing %s wisps on the tracker store: %w", label, err)
+		}
+		for _, w := range listed {
+			if seen[w.ID] {
+				continue
+			}
+			seen[w.ID] = true
+			w.Ephemeral = true
+			wisps = append(wisps, w)
+		}
+	}
+	return wisps, nil
 }
 
 // mergeRequestWispsByLabel is ListMergeRequests' fallback for a read token the
