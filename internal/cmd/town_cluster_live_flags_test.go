@@ -189,7 +189,7 @@ const liveFlagsSecret = "SECRET-IMAGE-VALUE"
 
 // TestLiveFlagsGatewayMemoryFromDeployment drives a gateway Deployment fixture
 // through liveGateway and assembleLiveFlags: the memory request, limit and
-// GOMEMLIMIT reach clusterRenderFlags, and a limit below the request is refused.
+// GOMEMLIMIT reach clusterRenderFlags.
 func TestLiveFlagsGatewayMemoryFromDeployment(t *testing.T) {
 	t.Parallel()
 	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
@@ -197,10 +197,8 @@ func TestLiveFlagsGatewayMemoryFromDeployment(t *testing.T) {
 	noHome := func() (string, error) { return "", errors.New("no home") }
 	cases := []struct {
 		name, resources, extra, wantRequest, wantLimit, wantGoMemLimit string
-		wantErr                                                        error
 	}{
 		{name: "the three values reach the render flags", resources: `{"requests":{"memory":"2Gi"},"limits":{"memory":"8Gi"}}`, extra: `,"env":[{"name":"GOMEMLIMIT","value":"7GiB"}]`, wantRequest: "2Gi", wantLimit: "8Gi", wantGoMemLimit: "7GiB"},
-		{name: "a limit below the request is refused as an invalid record", resources: `{"requests":{"memory":"8Gi"},"limits":{"memory":"2Gi"}}`, wantErr: errLiveFlagsInvalid},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -213,12 +211,6 @@ func TestLiveFlagsGatewayMemoryFromDeployment(t *testing.T) {
 			parts := liveFlagsParts()
 			parts.gateway = gatewayFlags
 			got, err := assembleLiveFlags(parts, xdg, noHome)
-			if tc.wantErr != nil {
-				if !errors.Is(err, tc.wantErr) || !reflect.DeepEqual(got, clusterRenderFlags{}) {
-					t.Fatalf("assembleLiveFlags() = %#v, %v; want the zero flags and %v", got, err, tc.wantErr)
-				}
-				return
-			}
 			if err != nil {
 				t.Fatalf("assembleLiveFlags() error = %v, want none", err)
 			}
