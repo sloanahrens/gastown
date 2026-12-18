@@ -21,7 +21,7 @@ func liveFlagsParts() liveParts {
 		relays:              liveRelays{proxyImage: "proxy@sha256:1", gatewayProxyCPU: "1", registryProxyCPU: "1", polecatImage: "polecat@sha256:2"},
 		mountedSecrets:      []string{"hm-config"},
 		mountedSecretsGiven: true,
-		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 8, bdGatewayTokenSecret: "bd-tokens", bdGatewayDoltCredentialSecret: "dolt-creds", daemonBdGatewayURL: "http://gw.example"},
+		gateway:             liveGatewayFlags{bdGatewayReplicas: 2, bdGatewayCPURequest: "1", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 8, bdGatewayHeapProfileBytes: 4096, bdGatewayTokenSecret: "bd-tokens", bdGatewayDoltCredentialSecret: "dolt-creds", daemonBdGatewayURL: "http://gw.example"},
 	}
 }
 
@@ -59,6 +59,7 @@ func liveFlagsWant(configDir, openShellConfigDir string) clusterRenderFlags {
 		bdGatewayTokenSecret:          "bd-tokens",
 		bdGatewayDoltCredentialSecret: "dolt-creds",
 		bdGatewayMaxConcurrent:        8,
+		bdGatewayHeapProfileBytes:     4096,
 		bdGatewayCPURequest:           "1",
 		bdGatewayMemoryRequest:        "2Gi",
 		bdGatewayMemoryLimit:          "8Gi",
