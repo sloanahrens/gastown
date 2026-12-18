@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"bytes"
+	"crypto/rand"
 	"errors"
 	"io"
 	"os/exec"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -43,7 +46,7 @@ func TestTownRunnerApplyRefusesInPod(t *testing.T) {
 	}
 	err := runTownRunnerApplyWith(newTownRunnerApplyTestCmd(t, "/home/ops/.kube/deployer"), nil,
 		func() (string, error) { looked = true; return "/town", nil },
-		func(string) string { return "1" }, run, testTownRunnerRunsSeam())
+		func(string) string { return "1" }, run, testTownRunnerRunsSeam(), rand.Reader, wallRollClock{})
 	if err == nil {
 		t.Fatal("the apply ran inside a pod")
 	}
@@ -79,7 +82,7 @@ func TestTownRunnerApplyRefusesBeforeTheHold(t *testing.T) {
 				ran = true
 				return nil
 			}
-			err := runTownRunnerApplyWith(tc.cmd, nil, tc.findTown, func(string) string { return "" }, run, tc.runs)
+			err := runTownRunnerApplyWith(tc.cmd, nil, tc.findTown, func(string) string { return "" }, run, tc.runs, rand.Reader, wallRollClock{})
 			if err == nil || (tc.cause != nil && !errors.Is(err, tc.cause)) {
 				t.Fatalf("the apply returned %v, want a refusal wrapping %v", err, tc.cause)
 			}
@@ -111,7 +114,7 @@ func TestTownRunnerApplyReadsThroughKubeconfig(t *testing.T) {
 		runs: testTownRunnerRunsSeam(),
 		out:  io.Discard,
 	}
-	deps, err := townRunnerApplyDeps("/town", env)
+	deps, err := townRunnerApplyDeps("/town", env, wallRollClock{})
 	if err != nil {
 		t.Fatalf("the apply's deps cannot be built: %v", err)
 	}
@@ -146,7 +149,7 @@ func TestTownRunnerApplyWithRunsThroughTheKubeconfigExec(t *testing.T) {
 	}
 	err := runTownRunnerApplyWith(newTownRunnerApplyTestCmd(t, kubeconfig), nil,
 		func() (string, error) { return t.TempDir(), nil },
-		func(string) string { return "" }, run, testTownRunnerRunsSeam())
+		func(string) string { return "" }, run, testTownRunnerRunsSeam(), rand.Reader, wallRollClock{})
 	if err == nil {
 		t.Fatal("the apply went on past a read that failed")
 	}
@@ -156,5 +159,25 @@ func TestTownRunnerApplyWithRunsThroughTheKubeconfigExec(t *testing.T) {
 	want := []string{runnerKubeClient, "--kubeconfig", kubeconfig}
 	if len(argvs[0]) < len(want) || !slices.Equal(argvs[0][:len(want)], want) {
 		t.Errorf("first started argv = %q, want it to begin %q", argvs[0], want)
+	}
+}
+
+// TestTownRunnerApplyRequestEnvUsesItsClockAndRandom: the request env reads its now from the clock and its random
+// from the reader it is given, so a fixed clock and known bytes come back out of it. A builder that kept time.Now or
+// rand.Reader would return the wall time and random bytes and fail a check. No process starts and nothing sleeps.
+func TestTownRunnerApplyRequestEnvUsesItsClockAndRandom(t *testing.T) {
+	t.Parallel()
+	fixed := time.Date(2026, 12, 18, 10, 5, 0, 0, time.UTC)
+	known := []byte{0x0a, 0x0b, 0x0c, 0x0d, 0x0e}
+	env := townRunnerApplyRequestEnv(&rollClock{now: fixed}, bytes.NewReader(known))
+	if got := env.now(); !got.Equal(fixed) {
+		t.Errorf("env.now() = %v, want the clock's %v", got, fixed)
+	}
+	buf := make([]byte, 4)
+	if _, err := io.ReadFull(env.random, buf); err != nil {
+		t.Fatalf("reading 4 bytes from env.random: %v", err)
+	}
+	if !bytes.Equal(buf, known[:4]) {
+		t.Errorf("env.random read %x, want the reader's first 4 bytes %x", buf, known[:4])
 	}
 }
