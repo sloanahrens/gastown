@@ -48,10 +48,11 @@ type credFile interface {
 	io.Closer
 }
 
-// fetchEnv is what Fetch does to the disk and which uid owns dir. Tests swap
-// its fields.
+// fetchEnv is how Fetch reads dir's owner and touches the disk. Tests swap its
+// fields.
 type fetchEnv struct {
 	uid      int
+	owner    func(fs.FileInfo) (int, bool)
 	openRoot func(dir string) (*os.Root, error)
 	create   func(root *os.Root, name string) (credFile, error)
 	remove   func(root *os.Root, name string) error
@@ -62,8 +63,9 @@ type fetchEnv struct {
 // The directory is opened once and the file is created exclusively through that
 // root before fetch is called, so an existing file is refused without a fetch
 // and without overwriting it. Every failure after the create removes the file
-// before returning; a panic does too, and if that removal fails the panic
-// carries the removal error. A kill leaves the file behind: a later run refuses
+// before returning; a panic does too, and re-panics with a fixed error, joined
+// with the removal error if the removal fails, so no fetcher value leaks. A
+// kill leaves the file behind: a later run refuses
 // it, naming its path, so the operator removes it by hand. Fetch does not remove
 // it automatically because it may be another run's credential.
 func Fetch(ctx context.Context, fetch Fetcher, dir string) (*BreakGlass, error) {
@@ -73,6 +75,7 @@ func Fetch(ctx context.Context, fetch Fetcher, dir string) (*BreakGlass, error) 
 func osEnv() fetchEnv {
 	return fetchEnv{
 		uid:      os.Getuid(),
+		owner:    ownerOf,
 		openRoot: os.OpenRoot,
 		create: func(root *os.Root, name string) (credFile, error) {
 			return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -115,7 +118,7 @@ func fetchWith(ctx context.Context, env fetchEnv, fetch Fetcher, dir string) (bg
 			if rerr != nil {
 				panic(errors.Join(errPanicked, removeErr(path, rerr)))
 			}
-			panic(p)
+			panic(errPanicked)
 		}
 		if rerr != nil {
 			err = errors.Join(err, removeErr(path, rerr))
@@ -151,7 +154,7 @@ func openDir(env fetchEnv, dir string) (*os.Root, error) {
 	if info.Mode().Perm() != 0o700 {
 		return nil, fmt.Errorf("the break-glass directory %s has mode %04o, not 0700", dir, info.Mode().Perm())
 	}
-	owner, known := ownerOf(info)
+	owner, known := env.owner(info)
 	if !known || owner != env.uid {
 		return nil, fmt.Errorf("the break-glass directory %s is owned by uid %d, not %d", dir, owner, env.uid)
 	}
