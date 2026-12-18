@@ -3982,7 +3982,7 @@ func (b *Beads) Show(id string) (*Issue, error) {
 			return target.Show(id)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -4048,7 +4048,7 @@ func (b *Beads) ShowText(id string, args []string) (string, error) {
 	if !b.noRoute {
 		target = b.forIssueID(id)
 	}
-	store, err := target.trackerStore()
+	store, err := target.trackerStore(id)
 	if err != nil {
 		return "", err
 	}
@@ -4116,7 +4116,7 @@ func (b *Beads) Children(parentID string) ([]*Issue, error) {
 			return target.Children(parentID)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(parentID)
 	if err != nil {
 		return nil, err
 	}
@@ -4143,7 +4143,7 @@ func (b *Beads) ChildrenOf(parentIDs ...string) (map[string][]*Issue, error) {
 			return target.ChildrenOf(parentIDs...)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(parentIDs...)
 	if err != nil {
 		return nil, err
 	}
@@ -4319,7 +4319,7 @@ func (b *Beads) showMultipleLocal(ids []string) (map[string]*Issue, error) {
 
 	// Each routed group reaches this builder through its own target, so the
 	// store that answers is the one that group's database resolves to.
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(ids...)
 	if err != nil {
 		return nil, err
 	}
@@ -4591,7 +4591,7 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 			return target.Update(id, opts)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return err
 	}
@@ -4677,7 +4677,7 @@ func (b *Beads) AddComment(id, comment string) error {
 			return target.AddComment(id, comment)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return err
 	}
@@ -4708,7 +4708,7 @@ func (b *Beads) AddCommentAs(id, author, comment string) error {
 			return target.AddCommentAs(id, author, comment)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return err
 	}
@@ -4737,7 +4737,7 @@ func (b *Beads) Comments(id string) ([]Comment, error) {
 			return target.Comments(id)
 		}
 	}
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -4851,7 +4851,7 @@ func (b *Beads) closeWithOptions(opts closeOptions, ids ...string) error {
 }
 
 func (b *Beads) closeInCurrentDB(opts closeOptions, ids ...string) error {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(ids...)
 	if err != nil {
 		return err
 	}
@@ -5012,7 +5012,7 @@ func (b *Beads) verifyBatchClosed(ids []string) error {
 // still holds in_progress (gt-v8ujv), so recovering a dead worker's claim is
 // ReleaseIfAssignee or TransferIfAssignee, not this.
 func (b *Beads) Release(id string) error {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return err
 	}
@@ -5025,7 +5025,7 @@ func (b *Beads) Release(id string) error {
 
 // AddDependency adds a dependency: issue depends on dependsOn.
 func (b *Beads) AddDependency(issue, dependsOn string) error {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
@@ -5040,7 +5040,7 @@ func (b *Beads) AddDependency(issue, dependsOn string) error {
 // depType, through bd dep add --type. It is one of the writes moved off the
 // library (gt-7iwy0.2). On a tracker-backed rig the tracker store records it.
 func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
@@ -5056,7 +5056,7 @@ func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
 // keeps every relation. Targets in other databases are left out, since bd
 // joins the edges with its own issues table.
 func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -5076,7 +5076,7 @@ func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
 // gt-wisp-1uf21r (issue_type molecule, ephemeral true, dependency_type blocks).
 // The fixture in dep_list_up_test.go records that answer shape.
 func (b *Beads) DepListUp(id, depType string) ([]IssueDep, error) {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -5111,7 +5111,7 @@ func (b *Beads) depList(id, direction, depType string) ([]IssueDep, error) {
 // bd's dep remove maintains is_blocked, the journal and row_lock itself
 // (gt-fcxe9.11).
 func (b *Beads) RemoveDependency(issue, dependsOn string) error {
-	store, err := b.trackerStore()
+	store, err := b.trackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
