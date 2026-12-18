@@ -65,6 +65,7 @@ func TestValidateAccepts(t *testing.T) {
 	}{
 		{deployercred.IdentityApply, 30 * day, "gt-deployers", 30},
 		{deployercred.IdentityOps, 30 * day, "gt-deployers", 30},
+		{deployercred.IdentityPolicy, day, "gt-deployers", 1},
 		{deployercred.IdentityBirdRead, 90 * day, "gt-birds", 90},
 		{deployercred.IdentityApply, 36 * time.Hour, "gt-deployers", 2},
 		{deployercred.IdentityBirdRead, 30*day + time.Hour, "gt-birds", 31},
@@ -123,7 +124,7 @@ func TestValidateRefuses(t *testing.T) {
 		{name: "SAN present", want: "the request carries a subject alternative name", request: signed(t, orgSubject("gt-deployers"), []string{"example.com"}, false, false)},
 		{name: "extension present", want: "the request carries an extension", request: signed(t, orgSubject("gt-deployers"), nil, true, false)},
 		{name: "bad request signature", want: "the embedded request signature does not verify", request: signed(t, orgSubject("gt-deployers"), nil, false, true)},
-		{name: "policy identity", want: "gt-deployer-policy is not a reissue identity", id: policy},
+		{name: "policy two days", want: "lifetime is not between one hour and 24h0m0s", id: policy, request: signed(t, pkix.Name{CommonName: string(policy), Organization: []string{"gt-deployers"}}, nil, false, false), edit: func(d *doc) { d.name = string(policy); d.seconds = 2 * 24 * 3600 }},
 		{name: "hook identity", want: "gt-deployer-hook is not a reissue identity", id: hook},
 		{name: "unparsable YAML", want: "parse the signing request", raw: []byte("apiVersion: [\n")},
 		{name: "empty stream", want: "the signing request stream is empty", raw: []byte{}},

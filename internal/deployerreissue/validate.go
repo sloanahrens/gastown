@@ -37,7 +37,7 @@ type csrObject struct {
 	} `yaml:"spec"`
 }
 
-// Validate refuses any signing request that is not one of the three reissue
+// Validate refuses any signing request that is not one of the four reissue
 // identities with the exact subject. The approval runs under the cluster's
 // admin credential, and RBAC cannot bound the approver by subject.
 func Validate(csrYAML []byte, name deployercred.Identity) (Request, error) {
@@ -49,7 +49,7 @@ func Validate(csrYAML []byte, name deployercred.Identity) (Request, error) {
 func validate(csrYAML []byte, name deployercred.Identity, maxLifetime func(deployercred.Identity) (time.Duration, error)) (Request, error) {
 	var org string
 	switch name {
-	case deployercred.IdentityApply, deployercred.IdentityOps:
+	case deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityPolicy:
 		org = "gt-deployers"
 	case deployercred.IdentityBirdRead:
 		org = "gt-birds"

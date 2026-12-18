@@ -15,6 +15,7 @@ const (
 	checkSecrets  = "auth can-i get secrets -n gt"
 	checkExec     = "auth can-i create pods --subresource=exec -n gt"
 	checkPatch    = "auth can-i patch deployments -n gt"
+	checkEscalate = "auth can-i escalate clusterrole/deployer-policy"
 	newKubeconfig = "new.kubeconfig"
 	newDir        = "new"
 )
@@ -59,14 +60,29 @@ func (f *fakeSwitcher) Switch(_ context.Context, id deployercred.Identity, dir s
 
 // good returns the replies id gets when every check answers as id should.
 func good(id deployercred.Identity) map[string]string {
-	exec, patch := "no", "no"
+	exec, patch, escalate := "no", "no", "no"
 	switch id {
 	case deployercred.IdentityApply:
 		patch = "yes"
 	case deployercred.IdentityOps:
 		exec = "yes"
+	case deployercred.IdentityPolicy:
+		escalate = "yes"
 	}
-	return map[string]string{checkWhoami: string(id), checkSecrets: "no", checkExec: exec, checkPatch: patch}
+	return map[string]string{checkWhoami: string(id), checkSecrets: "no", checkExec: exec, checkPatch: patch, checkEscalate: escalate}
+}
+
+// TestProveAcceptsPolicyAnswers: the policy identity runs five checks, and the
+// fifth, the escalate check, must answer yes.
+func TestProveAcceptsPolicyAnswers(t *testing.T) {
+	t.Parallel()
+	probe := &fakeProbe{answers: good(deployercred.IdentityPolicy)}
+	if err := Prove(t.Context(), probe.probe, deployercred.IdentityPolicy, newKubeconfig); err != nil {
+		t.Fatalf("Prove(policy) = %v; want nil", err)
+	}
+	if probe.calls != 5 {
+		t.Errorf("Prove(policy) ran %d probes; want 5", probe.calls)
+	}
 }
 
 func TestProveAcceptsEachIdentitysAnswers(t *testing.T) {
@@ -108,6 +124,8 @@ func TestReissueNeverSwitchesAfterFailedProof(t *testing.T) {
 		{"patch for ops", checkPatch, "yes", checkPatch, deployercred.IdentityOps},
 		{"patch missing for apply", checkPatch, "no", checkPatch, deployercred.IdentityApply},
 		{"unexpected answer", checkExec, "maybe", checkExec, deployercred.IdentityOps},
+		{"escalate no for policy", checkEscalate, "no", checkEscalate, deployercred.IdentityPolicy},
+		{"patch yes for policy", checkPatch, "yes", checkPatch, deployercred.IdentityPolicy},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -170,10 +188,10 @@ func TestReissueWrapsSwitchError(t *testing.T) {
 func TestProveRefusesNonReissueIdentity(t *testing.T) {
 	t.Parallel()
 	probe := &fakeProbe{answers: map[string]string{}}
-	if err := Prove(t.Context(), probe.probe, deployercred.IdentityPolicy, newKubeconfig); err == nil {
-		t.Fatal("Prove(policy) = nil; want a refusal")
+	if err := Prove(t.Context(), probe.probe, deployercred.IdentityHook, newKubeconfig); err == nil {
+		t.Fatal("Prove(hook) = nil; want a refusal")
 	}
 	if probe.calls != 0 {
-		t.Errorf("Prove(policy) ran %d probes; want none", probe.calls)
+		t.Errorf("Prove(hook) ran %d probes; want none", probe.calls)
 	}
 }
