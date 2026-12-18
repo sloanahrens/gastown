@@ -42,7 +42,7 @@ The admission policies and their bindings, the priority classes, and the Roles a
 
 ## Reissue the deployer certificates
 
-The deployer's client certificates have a 30-day lifetime for gt-deployer-apply and gt-deployer-ops, and a 90-day lifetime for gt-bird-read. The cue is the attention item `host.deployer_cert_expiring`, raised 14 days before a certificate expires. Run the reissue on the host, in one sitting, not in a pod (the command refuses inside one). The installed deployer gt must be a build that has the verb before the first run.
+The deployer's client certificates have a 30-day lifetime for gt-deployer-apply and gt-deployer-ops, and a 90-day lifetime for gt-bird-read. The cue is the attention item `host.deployer_cert_expiring`, raised 14 days before a certificate expires. Run the reissue on the host, in one sitting, not in a pod (the command refuses inside one). The host's `gt-native` must be a build that has the verb before the first run (`gt-native town deployer reissue --help` prints it), and the wrapper `gt` refuses the verb because it runs in a pod.
 
     gt town deployer reissue --identity all --stamp <MMDD>
 
@@ -60,5 +60,5 @@ The sitting needs the cluster's admin credential for the minutes it takes, and o
 
 The way back, per identity:
 
-- gt-deployer-apply: the run first copies the apply kubeconfig to `gt-deployer-apply.kubeconfig.before-<stamp>` in the gt-deployer account's home, where `<stamp>` is the UTC time the run prints (`YYYYMMDDTHHMMSSZ`), not the MMDD. To go back, copy that file over `gt-deployer-apply.kubeconfig`. If the run backed up the certificate too, restore `gt-deployer-apply.crt` in `~/.config/gt/deployer-certs` from its `.before-<stamp>` copy.
-- gt-deployer-ops and gt-bird-read: the run points `deployer-ops-current` or `bird-read-current` in `~/gt/.runtime/overseer` at the new directory, and copies the old certificate in `~/.config/gt/deployer-certs` to `<name>.before-<stamp>` when one exists. The old target prints only when a switch fails, so read the link with `readlink` before the sitting. To go back, point the link at that target, and restore the certificate from its `.before-<stamp>` copy when one was made.
+- gt-deployer-apply: the run first copies the apply kubeconfig to `gt-deployer-apply.kubeconfig.before-<stamp>` in the gt-deployer account's home, where `<stamp>` is the UTC time the run prints (`YYYYMMDDTHHMMSSZ`), not the MMDD. To go back, copy that file over `gt-deployer-apply.kubeconfig`. If the run backed up the certificate too, restore `gt-deployer-apply.crt` in `~/.config/gt/deployer-certs` from `gt-deployer-apply.crt.before-<stamp>`.
+- gt-deployer-ops and gt-bird-read: the run points `deployer-ops-current` or `bird-read-current` in `~/gt/.runtime/overseer` at the new directory, and copies the old certificate in `~/.config/gt/deployer-certs` to `gt-deployer-ops.crt.before-<stamp>` or `gt-bird-read.crt.before-<stamp>` when one exists, with `<stamp>` the UTC time the apply bullet defines. The old target prints only when a switch fails, so read the link with `readlink` before the sitting. To go back, point the link at that target, and restore the certificate from `gt-deployer-ops.crt.before-<stamp>` or `gt-bird-read.crt.before-<stamp>` when one was made.
