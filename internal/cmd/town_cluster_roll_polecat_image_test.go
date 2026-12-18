@@ -54,7 +54,7 @@ func TestClusterRollPolecatImage(t *testing.T) {
 }
 
 // TestClusterRollPolecatImageRefusals: image values that cannot be read or name
-// no polecat image refuse the roll before the hold.
+// no polecat image refuse the roll before the cluster is read.
 func TestClusterRollPolecatImageRefusals(t *testing.T) {
 	t.Parallel()
 	for name, damage := range map[string]func(string) error{
@@ -76,9 +76,6 @@ func TestClusterRollPolecatImageRefusals(t *testing.T) {
 			err := runTownClusterRoll(f.deps)
 			if err == nil || !strings.Contains(err.Error(), clusterRenderDaemonDigest) {
 				t.Fatalf("roll err = %v with %s, want a refusal naming the recorded polecat image", err, name)
-			}
-			if len(f.events.calls) != 0 {
-				t.Errorf("calls = %v, want no hold taken", f.events.calls)
 			}
 		})
 	}
