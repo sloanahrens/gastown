@@ -48,6 +48,10 @@ type CallEntry struct {
 	// A line written before the key existed, or for a call that started no
 	// child, omits it.
 	CPUMS *int64 `json:"cpu_ms,omitempty"`
+	// MaxRSSKB is the peak resident memory bd's child reached, in kilobytes. A
+	// line written before the key existed, or for a call that started no child
+	// or whose reading failed, omits it; nil is unknown, not zero.
+	MaxRSSKB *int64 `json:"max_rss_kb,omitempty"`
 	// StdoutBytes is how many bytes of framed stdout bd's child wrote. A line
 	// written before the key existed, or whose bytes the executor could not
 	// count, omits it; nil is unknown, not zero.

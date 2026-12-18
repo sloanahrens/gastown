@@ -353,6 +353,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 			Error:    internalDetail(err),
 		}
 		rec.StdoutBytes = frames.Result().StdoutBytes
+		rec.MaxRSSKB = frames.Result().MaxRSSKB
 		switch status {
 		case http.StatusInternalServerError:
 			// The caller reads the fixed message; the operator reads the cause in the
@@ -393,6 +394,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		Conflict: frames.Conflict(),
 	}
 	rec.StdoutBytes = frames.Result().StdoutBytes
+	rec.MaxRSSKB = frames.Result().MaxRSSKB
 	if !seen {
 		// Say in the log that the reply was lost, so a reader does not take the
 		// ExitRefused status for a cause bd reported. It is set before
