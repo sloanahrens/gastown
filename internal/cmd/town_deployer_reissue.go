@@ -13,7 +13,7 @@ import (
 )
 
 // reissueEnv is the seams of one identity's reissue. The verb that runs it for
-// each identity sets MaxLifetime and CA and Server.
+// each identity sets MaxLifetime, Issue, CA and Server.
 type reissueEnv struct {
 	Maker       reissueMaker
 	Kube        deployerreissue.Kube
@@ -22,6 +22,7 @@ type reissueEnv struct {
 	Probe       deployerreissue.Probe
 	Switcher    deployerreissue.Switcher
 	MaxLifetime func(deployercred.Identity) (time.Duration, error)
+	Issue       func(ctx context.Context, kube deployerreissue.Kube, confirm deployerreissue.Confirm, id deployercred.Identity, csrYAML []byte) ([]byte, error)
 	CA          []byte
 	Server      string
 }
@@ -53,7 +54,7 @@ func reissueIdentity(ctx context.Context, env reissueEnv, id deployercred.Identi
 	if err != nil {
 		return time.Time{}, fmt.Errorf("reissue %s: make: %w", id, err)
 	}
-	certPEM, err := deployerreissue.Issue(ctx, env.Kube, env.Confirm, id, csrYAML)
+	certPEM, err := env.Issue(ctx, env.Kube, env.Confirm, id, csrYAML)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("reissue %s: issue: %w", id, err)
 	}
