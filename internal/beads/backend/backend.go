@@ -129,22 +129,22 @@ func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 // loop, a permission refusal, a component that is not a directory) is
 // returned naming p, so it is never read as a path that matches no route.
 func resolvePath(p string) (string, error) {
-	resolved, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		return filepath.Clean(resolved), nil
+	cur, missing := filepath.Clean(p), ""
+	for {
+		resolved, err := filepath.EvalSymlinks(cur)
+		if err == nil {
+			return filepath.Join(filepath.Clean(resolved), missing), nil
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("backend: resolving %s: %w", p, err)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return filepath.Join(cur, missing), nil
+		}
+		missing = filepath.Join(filepath.Base(cur), missing)
+		cur = parent
 	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("backend: resolving %s: %w", p, err)
-	}
-	dir := filepath.Dir(p)
-	if dir == p {
-		return filepath.Clean(p), nil
-	}
-	parent, err := resolvePath(dir)
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(parent, filepath.Base(p)), nil
 }
 
 func openTracker(r beads.Route, cfg Config) (Store, error) {

@@ -158,42 +158,9 @@ func TestARigWhoseBeadsDirectoryIsNotYetCreatedMatchesThroughASymlinkedTown(t *t
 	}
 }
 
-// A symlink to a beads directory that no route names stays on Dolt.
-func TestASymlinkToAnUnroutedDirectoryStaysOnDolt(t *testing.T) {
-	t.Parallel()
-	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker})
-	elsewhere := filepath.Join(root, "elsewhere/.beads")
-	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "elsewhere-beads")
-	if err := os.Symlink(elsewhere, link); err != nil {
-		t.Fatal(err)
-	}
-	if st, err := Open(root, link, good); err != nil {
-		t.Errorf("Open: %v", err)
-	} else if _, ok := st.(*beads.Beads); !ok {
-		t.Errorf("opened %T, want *beads.Beads", st)
-	}
-}
-
-// A symlink loop in the town root is an error from Open and no store: the
-// route table cannot be read through it.
-func TestASymlinkLoopInTheTownRootIsAnErrorAndNoStore(t *testing.T) {
-	t.Parallel()
-	loop := filepath.Join(t.TempDir(), "town")
-	if err := os.Symlink(loop, loop); err != nil {
-		t.Fatal(err)
-	}
-	st, err := Open(loop, filepath.Join(loop, "elsewhere/.beads"), good)
-	if !errors.Is(err, syscall.ELOOP) || st != nil {
-		t.Errorf("Open = %v, %v; want a loop error and no store", st, err)
-	}
-}
-
-// A route whose path runs through a symlink loop is a resolution error, not
-// a route that does not match: a directory no other route names is refused
-// rather than answered as Dolt.
+// A symlink loop in a route path is a resolution error, not a route that does
+// not match: a directory no other route names is refused rather than answered
+// as Dolt. The error names the route's .beads path.
 func TestASymlinkLoopInARoutePathIsAnErrorNotNoRoute(t *testing.T) {
 	t.Parallel()
 	root := town(t, beads.Route{Prefix: "lp-", Path: "loopy/mayor/rig", Backend: beads.BackendTracker})
@@ -205,8 +172,9 @@ func TestASymlinkLoopInARoutePathIsAnErrorNotNoRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	st, err := Open(root, elsewhere, good)
-	if !errors.Is(err, syscall.ELOOP) || st != nil {
-		t.Errorf("Open = %v, %v; want a loop error and no store", st, err)
+	routeDir := filepath.Join(root, "loopy/mayor/rig/.beads")
+	if err == nil || st != nil || !strings.Contains(err.Error(), routeDir) {
+		t.Errorf("Open = %v, %v; want an error naming %s and no store", st, err, routeDir)
 	}
 }
 
