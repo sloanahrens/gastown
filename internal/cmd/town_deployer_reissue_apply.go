@@ -1,0 +1,75 @@
+package cmd
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+
+	"github.com/steveyegge/gastown/internal/deployercred"
+)
+
+// The apply identity's csr and kubeconfig run as the deployer user through sudo (gt-lq2la8).
+const (
+	reissueDeployerGT   = "/usr/local/libexec/gt-deployer/gt"
+	reissueDeployerUser = "gt-deployer"
+)
+
+// reissueApply is the apply identity's Maker and Writer. run is the exec step.
+type reissueApply struct {
+	run    func(*exec.Cmd) error
+	server string
+	caFile string
+}
+
+// newReissueApply is the apply identity's Maker and Writer as the reissue runs them.
+func newReissueApply(server, caFile string) reissueApply {
+	return reissueApply{run: (*exec.Cmd).Run, server: server, caFile: caFile}
+}
+
+var _ reissueMaker = reissueApply{}
+var _ reissueWriter = reissueApply{}
+
+// Make backs up the apply kubeconfig as the deployer user, then runs csr into the directory for stamp.
+func (a reissueApply) Make(ctx context.Context, id deployercred.Identity, days int, stamp string) ([]byte, string, error) {
+	if id != deployercred.IdentityApply {
+		return nil, "", fmt.Errorf("%s is not the apply identity", id)
+	}
+	newDir := reissueDeployerHome + "/.gt/deployer-" + stamp
+	if _, err := a.runAsDeployer(ctx, nil, reissueCp, "-p", reissueApplyKubeconfig, reissueApplyKubeconfig+".before-"+stamp); err != nil {
+		return nil, "", fmt.Errorf("%s: back up the kubeconfig: %w", id, err)
+	}
+	csr, err := a.runAsDeployer(ctx, nil, reissueDeployerGT, "town", "deployer", "csr", "--as-user", reissueDeployerUser, "--name", string(id), "--days", strconv.Itoa(days), "--dir", newDir)
+	if err != nil {
+		return nil, "", fmt.Errorf("%s: make the signing request: %w", id, err)
+	}
+	return csr, newDir, nil
+}
+
+// Write runs the kubeconfig verb into newDir with the certificate on stdin, and returns the kubeconfig's path.
+func (a reissueApply) Write(ctx context.Context, id deployercred.Identity, newDir string, certPEM []byte) (string, error) {
+	if id != deployercred.IdentityApply {
+		return "", fmt.Errorf("%s is not the apply identity", id)
+	}
+	args := []string{"town", "deployer", "kubeconfig", "--as-user", reissueDeployerUser, "--name", string(id), "--dir", newDir, "--server", a.server, "--ca", a.caFile, "--cert", "/dev/stdin"}
+	if _, err := a.runAsDeployer(ctx, certPEM, reissueDeployerGT, args...); err != nil {
+		return "", fmt.Errorf("%s: write the kubeconfig: %w", id, err)
+	}
+	return filepath.Join(newDir, deployerNamedKubeconfig(id)), nil
+}
+
+// runAsDeployer runs program through sudo as the deployer user and returns its stdout.
+// The error names the exit code only: stderr is dropped, as colimaFetcher drops it.
+func (a reissueApply) runAsDeployer(ctx context.Context, stdin []byte, program string, args ...string) ([]byte, error) {
+	argv := append([]string{reissueSudo, "-u", reissueDeployerUser, program}, args...)
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	var stdout bytes.Buffer
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(stdin), &stdout, io.Discard
+	if err := a.run(cmd); err != nil {
+		return nil, fmt.Errorf("exited %d", exitCodeOf(err))
+	}
+	return stdout.Bytes(), nil
+}
