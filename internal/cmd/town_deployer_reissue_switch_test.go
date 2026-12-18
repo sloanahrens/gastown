@@ -76,6 +76,12 @@ func reissueSwitchTestApplyArgv(e *reissueSwitchTestEnv) [][]string {
 		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", filepath.Join(e.newDir, deployerNamedKubeconfig(deployercred.IdentityApply)), reissueApplyKubeconfig},
 	}
 }
+func reissueSwitchTestPolicyArgv(e *reissueSwitchTestEnv) [][]string {
+	return [][]string{
+		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", reissuePolicyKubeconfig, reissuePolicyKubeconfig + ".before-" + reissueSwitchTestStamp},
+		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", filepath.Join(e.newDir, deployerNamedKubeconfig(deployercred.IdentityPolicy)), reissuePolicyKubeconfig},
+	}
+}
 func reissueSwitchTestWantFile(t *testing.T, path, want string) {
 	if got := string(readFile(t, path)); got != want {
 		t.Fatalf("%s = %q; want %q", path, got, want)
@@ -150,6 +156,26 @@ func TestTownDeployerReissueSwitchApplyBacksUpThenCopies(t *testing.T) {
 		reissueSwitchTestWantLink(t, filepath.Join(e.overseer, strings.TrimPrefix(string(id), "gt-")+"-current"), e.old)
 	}
 }
+func TestTownDeployerReissueSwitchPolicyPublishesNoCertificate(t *testing.T) {
+	t.Parallel()
+	e := newReissueSwitchTestEnv(t)
+	for _, id := range []deployercred.Identity{deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityBirdRead} {
+		if err := os.Remove(filepath.Join(e.newDir, deployerNamedCert(id))); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(e.certPath(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(e.newDir, deployerNamedKubeconfig(deployercred.IdentityPolicy)), "new kubeconfig")
+	if err := e.sw.Switch(t.Context(), deployercred.IdentityPolicy, e.newDir); err != nil {
+		t.Fatalf("Switch(policy) with no certificate in %s = %v", e.newDir, err)
+	}
+	reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestPolicyArgv(e))
+	if entries, err := os.ReadDir(e.certs); err != nil || len(entries) != 0 {
+		t.Fatalf("%s holds %d entries, err %v; want none after the policy switch", e.certs, len(entries), err)
+	}
+}
 func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -199,8 +225,14 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 			name := deployerNamedCert(deployercred.IdentityApply)
 			return fmt.Sprintf("gt-deployer-apply: switch failed: %v; the way back is %s, and restore %s from %s.before-%s", os.ErrPermission, reissueSwitchTestBackupPath(), name, name, reissueSwitchTestStamp)
 		}},
-		{"policy refuses", "gt-deployer-policy", "", 0, func(*reissueSwitchTestEnv) string {
-			return "gt-deployer-policy is not a reissue identity"
+		{"policy backup fails stops unchanged", "gt-deployer-policy", "fail-policy-backup", 1, func(*reissueSwitchTestEnv) string {
+			return "gt-deployer-policy: back up the kubeconfig: " + os.ErrClosed.Error()
+		}},
+		{"policy copy error prints way back", "gt-deployer-policy", "fail-policy-copy", 2, func(*reissueSwitchTestEnv) string {
+			return fmt.Sprintf("gt-deployer-policy: switch failed: %v; the way back is %s", os.ErrClosed, reissuePolicyKubeconfig+".before-"+reissueSwitchTestStamp)
+		}},
+		{"hook refuses", "gt-deployer-hook", "", 0, func(*reissueSwitchTestEnv) string {
+			return "gt-deployer-hook is not a reissue identity"
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -235,6 +267,10 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 				e.failAt = 0
 			case "fail-copy":
 				e.failAt = 1
+			case "fail-policy-backup":
+				e.failAt = 0
+			case "fail-policy-copy":
+				e.failAt = 1
 			}
 			err := e.sw.Switch(t.Context(), deployercred.Identity(tc.id), e.newDir)
 			want := tc.want(e)
@@ -250,6 +286,10 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestApplyArgv(e)[:1])
 			case "fail-copy", "rm-new-apply":
 				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestApplyArgv(e))
+			case "fail-policy-backup":
+				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestPolicyArgv(e)[:1])
+			case "fail-policy-copy":
+				reissueSwitchTestWantCalls(t, e.calls, reissueSwitchTestPolicyArgv(e))
 			case "deny-rename":
 				link := filepath.Join(e.overseer, "deployer-ops-current")
 				if len(e.renames) != 2 || e.renames[1] != [2]string{link + ".new-" + reissueSwitchTestStamp, link} {
