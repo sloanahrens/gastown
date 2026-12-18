@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,29 +16,33 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-// runFake is every seam of a break-glass run over all identities. It records the
-// clusterCA, make and switch calls in order and clusterCA's path and call count.
+// runFake is every seam of a break-glass run; it records the calls in order and clusterCA's path.
 type runFake struct {
-	t        *testing.T
-	failID   deployercred.Identity
-	fetchErr error
-	caErr    error
-	made     deployercred.Identity
-	calls    []string
-	caCalls  int
-	path     string
+	t               *testing.T
+	failID          deployercred.Identity
+	fetchErr, caErr error
+	made            deployercred.Identity
+	calls           []string
+	path            string
 }
 
 func runNotAfter() time.Time { return time.Date(2027, 3, 1, 0, 0, 0, 0, time.UTC) }
 
+// reissueRunDir is a fresh 0700 break-glass directory under t.TempDir().
+func reissueRunDir(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "dir")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func (f *runFake) env() reissueEnv {
 	return reissueEnv{Maker: f, Writer: f, Probe: f.Probe, Switcher: f, MaxLifetime: deployercred.MaxLifetime, Issue: f.Issue}
 }
-
 func (f *runFake) Fetch(context.Context) ([]byte, error) { return []byte("admin"), f.fetchErr }
-
 func (f *runFake) ClusterCA(path string) ([]byte, error) {
-	f.caCalls++
 	f.path = path
 	f.calls = append(f.calls, "clusterCA")
 	return []byte("ca"), f.caErr
@@ -59,17 +64,13 @@ func (f *runFake) Issue(_ context.Context, _ deployerreissue.Kube, _ deployerrei
 func (f *runFake) Write(context.Context, deployercred.Identity, string, []byte) (string, error) {
 	return "kubeconfig", nil
 }
-
 func (f *runFake) Probe(_ context.Context, _ string, args ...string) (string, error) {
 	return reissueProofAnswers(f.made)[strings.Join(args, " ")], nil
 }
-
 func (f *runFake) Switch(_ context.Context, id deployercred.Identity, _ string) error {
 	f.calls = append(f.calls, "switch "+string(id))
 	return nil
 }
-
-// assertRemoved fails t unless the break-glass file at path is gone.
 func assertRemoved(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -77,22 +78,20 @@ func assertRemoved(t *testing.T, path string) {
 	}
 }
 
-// TestTownDeployerReissueRunIdentities: ops, bird-read and apply reissue in order
-// after clusterCA is called once with the fetched file's path, each not-after is
-// returned, and the file is removed.
+// TestTownDeployerReissueRunIdentities: the identities reissue in order after one clusterCA call with the fetched file's path, and the file is removed.
 func TestTownDeployerReissueRunIdentities(t *testing.T) {
 	t.Parallel()
 	f := &runFake{t: t}
 	ids := []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply}
-	dir := t.TempDir()
+	dir := reissueRunDir(t)
 	results, err := runReissue(t.Context(), f.env(), f.Fetch, f.ClusterCA, dir, ids, "stamp")
 	if err != nil {
 		t.Fatalf("runReissue = %v", err)
 	}
 	wantCalls := []string{"clusterCA", "make gt-deployer-ops", "switch gt-deployer-ops", "make gt-bird-read", "switch gt-bird-read", "make gt-deployer-apply", "switch gt-deployer-apply"}
 	wantPath := filepath.Join(dir, "gt-control.kubeconfig")
-	if !slices.Equal(f.calls, wantCalls) || f.caCalls != 1 || f.path != wantPath {
-		t.Errorf("calls = %v, clusterCA %d at %s; want %v, once at %s", f.calls, f.caCalls, f.path, wantCalls, wantPath)
+	if !slices.Equal(f.calls, wantCalls) || f.path != wantPath || len(results) != len(ids) {
+		t.Errorf("calls = %v, clusterCA at %s; want %v, at %s; %d results, want %d", f.calls, f.path, wantCalls, wantPath, len(results), len(ids))
 	}
 	for i, r := range results {
 		if r.id != ids[i] || !r.notAfter.Equal(runNotAfter()) {
@@ -102,12 +101,9 @@ func TestTownDeployerReissueRunIdentities(t *testing.T) {
 	assertRemoved(t, f.path)
 }
 
-// TestTownDeployerReissueRunFailures: a Fetch failure, a clusterCA failure and a
-// failing identity each stop the run with that error; the results hold a zero
-// not-after for the identities not reached, and the file is closed on every exit.
+// TestTownDeployerReissueRunFailures: a Fetch, clusterCA or identity failure stops the run with that error, leaves zero not-afters where skipped, and closes the file on every exit.
 func TestTownDeployerReissueRunFailures(t *testing.T) {
 	t.Parallel()
-	ids := []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply}
 	beforeApply := []string{"make gt-deployer-ops", "switch gt-deployer-ops", "make gt-bird-read", "switch gt-bird-read", "make gt-deployer-apply"}
 	for _, tc := range []struct {
 		name            string
@@ -124,7 +120,8 @@ func TestTownDeployerReissueRunFailures(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := &runFake{t: t, fetchErr: tc.fetchErr, caErr: tc.caErr, failID: tc.failID}
-			dir := t.TempDir()
+			dir := reissueRunDir(t)
+			ids := []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply}
 			results, err := runReissue(t.Context(), f.env(), f.Fetch, f.ClusterCA, dir, ids, "stamp")
 			if err == nil || err.Error() != tc.want || !slices.Equal(f.calls, tc.calls) {
 				t.Errorf("runReissue = %v, calls %v; want error %q, calls %v", err, f.calls, tc.want, tc.calls)
@@ -136,29 +133,29 @@ func TestTownDeployerReissueRunFailures(t *testing.T) {
 			}
 			wantPath := filepath.Join(dir, "gt-control.kubeconfig")
 			if tc.fetchErr != nil {
-				// Fetch returned no file, so there is no Close to call: the fake
-				// records no clusterCA or identity call and no credential remains.
-				if f.caCalls != 0 || f.path != "" {
-					t.Errorf("clusterCA calls = %d, path = %q; want none", f.caCalls, f.path)
+				// Fetch returned no file: the fake records no Close call and nothing remains.
+				if len(f.calls) != 0 || f.path != "" {
+					t.Errorf("calls = %v, clusterCA path = %q; want none after a Fetch failure", f.calls, f.path)
 				}
-				assertRemoved(t, wantPath)
-				return
+			} else if f.path != wantPath {
+				t.Errorf("clusterCA path = %s, want %s", f.path, wantPath)
 			}
-			if f.caCalls != 1 || f.path != wantPath {
-				t.Errorf("clusterCA calls = %d, path = %s; want once at %s", f.caCalls, f.path, wantPath)
-			}
-			assertRemoved(t, f.path)
+			assertRemoved(t, wantPath)
 		})
 	}
 }
 
-// TestTownDeployerReissueRunCloseError: when Close cannot remove the file, its
-// error is joined to the run's error, and the identities still report their not-afters.
+// TestTownDeployerReissueRunCloseError: a Close error is joined to the run's error and the identities keep their not-afters.
 func TestTownDeployerReissueRunCloseError(t *testing.T) {
 	t.Parallel()
 	f := &runFake{t: t}
-	// root.Remove refuses a directory that is not empty, so Close fails.
-	swapForDir := func(path string) ([]byte, error) {
+	dir := reissueRunDir(t)
+	path := filepath.Join(dir, "gt-control.kubeconfig")
+	// Replacing the credential with a non-empty directory makes Close fail to remove it.
+	swapForDir := func(got string) ([]byte, error) {
+		if got != path {
+			t.Errorf("clusterCA path = %s, want %s", got, path)
+		}
 		if err := os.Remove(path); err != nil {
 			return nil, err
 		}
@@ -167,10 +164,10 @@ func TestTownDeployerReissueRunCloseError(t *testing.T) {
 		}
 		return []byte("ca"), os.WriteFile(filepath.Join(path, "held"), nil, 0o600)
 	}
-	ids := []deployercred.Identity{deployercred.IdentityApply}
-	results, err := runReissue(t.Context(), f.env(), f.Fetch, swapForDir, t.TempDir(), ids, "stamp")
-	if err == nil || !strings.HasPrefix(err.Error(), "removing the break-glass credential ") {
-		t.Errorf("runReissue error = %v, want the removal error", err)
+	results, err := runReissue(t.Context(), f.env(), f.Fetch, swapForDir, dir, []deployercred.Identity{deployercred.IdentityApply}, "stamp")
+	want := "removing the break-glass credential " + path + ": removeat gt-control.kubeconfig: " + syscall.ENOTEMPTY.Error()
+	if !errors.Is(err, syscall.ENOTEMPTY) || err.Error() != want {
+		t.Errorf("runReissue error = %v, want %q joining ENOTEMPTY", err, want)
 	}
 	if len(results) != 1 || !results[0].notAfter.Equal(runNotAfter()) {
 		t.Errorf("results = %+v, want apply reissued", results)
