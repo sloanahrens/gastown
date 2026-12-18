@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -48,7 +47,7 @@ func (d reissueDispatch) Write(ctx context.Context, id deployercred.Identity, ne
 	return local.Write(ctx, id, newDir, certPEM)
 }
 
-// productionReissueEnv builds the real break-glass window's seams; Switcher stays nil until 7d/10 ("not wired").
+// productionReissueEnv builds the real break-glass window's seams, the Switcher over the running login's home directory.
 func productionReissueEnv(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
 	return productionReissueEnvWith(dir, (*exec.Cmd).Run, user.Current)
 }
@@ -72,6 +71,7 @@ func productionReissueEnvWith(dir string, run func(*exec.Cmd) error, current fun
 		Confirm:     ttyConfirm(func() (io.ReadWriteCloser, error) { return openTTYAt("/dev/tty") }),
 		MaxLifetime: deployercred.MaxLifetime,
 		Issue:       deployerreissue.Issue,
+		Switcher:    newReissueSwitcher(u.HomeDir),
 	}
-	return env, colimaFetcher(run), readClusterCA, errors.New("not wired")
+	return env, colimaFetcher(run), readClusterCA, nil
 }
