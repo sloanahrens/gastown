@@ -441,6 +441,33 @@ func TestTownStartHandshakeTrackerRefusals(t *testing.T) {
 	}
 }
 
+// TestTrackerProbeReadsTheFloor: the probe reads min_client_level from the
+// answer, so the handshake checks the range the tracker serves. An answer that
+// omits it reads as zero, which the handshake takes as the schema level alone.
+func TestTrackerProbeReadsTheFloor(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		body      string
+		wantFloor int
+	}{
+		{"reports its floor", fmt.Sprintf(`{"status":"ready","schema_level":%d,"min_client_level":4}`, api.SchemaLevel), 4},
+		{"omits its floor", fmt.Sprintf(`{"status":"ready","schema_level":%d}`, api.SchemaLevel), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			probe := townTrackerProbe{url: trackerTownURL, transport: trackerAnswer{status: http.StatusOK, body: tc.body}}
+			level, floor, err := probe.Readyz(context.Background())
+			if err != nil {
+				t.Fatalf("Readyz = %v, want the ready answer", err)
+			}
+			if level != api.SchemaLevel || floor != tc.wantFloor {
+				t.Errorf("Readyz = (%d, %d), want (%d, %d)", level, floor, api.SchemaLevel, tc.wantFloor)
+			}
+		})
+	}
+}
+
 // roundTripFunc is a transport that answers with fn, so a test drives the
 // probe's production client without opening a socket.
 type roundTripFunc func(*http.Request) (*http.Response, error)
@@ -459,7 +486,7 @@ func TestTrackerProbeReadIsBounded(t *testing.T) {
 		carriesDeadline = r.Context().Done() != nil
 		return readyAnswer().RoundTrip(r)
 	})}
-	level, err := probe.Readyz(context.Background())
+	level, _, err := probe.Readyz(context.Background())
 	if err != nil {
 		t.Fatalf("Readyz = %v, want the ready answer", err)
 	}

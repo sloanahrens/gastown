@@ -190,38 +190,40 @@ type readyzTracker struct {
 // URL names the tracker in a refusal.
 func (t readyzTracker) URL() string { return t.url }
 
-// Readyz returns the schema level of a tracker that answers ready. Every other
+// Readyz returns the schema level and min client level of a tracker that
+// answers ready; an absent min client level comes back as zero. Every other
 // answer, and every failure to get one, is an error naming the tracker.
-func (t readyzTracker) Readyz(ctx context.Context) (int, error) {
+func (t readyzTracker) Readyz(ctx context.Context) (int, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.url+"/readyz", nil)
 	if err != nil {
-		return 0, fmt.Errorf("the tracker at %s cannot be asked: %w", t.url, err)
+		return 0, 0, fmt.Errorf("the tracker at %s cannot be asked: %w", t.url, err)
 	}
 	resp, err := t.client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("the tracker at %s did not answer: %w", t.url, err)
+		return 0, 0, fmt.Errorf("the tracker at %s did not answer: %w", t.url, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, readyzBodyLimit))
 	if err != nil {
-		return 0, fmt.Errorf("the tracker at %s answered, but the answer could not be read: %w", t.url, err)
+		return 0, 0, fmt.Errorf("the tracker at %s answered, but the answer could not be read: %w", t.url, err)
 	}
 	var answer struct {
-		Status      string `json:"status"`
-		SchemaLevel int    `json:"schema_level"`
-		Message     string `json:"message"`
+		Status         string `json:"status"`
+		SchemaLevel    int    `json:"schema_level"`
+		MinClientLevel int    `json:"min_client_level"`
+		Message        string `json:"message"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return 0, fmt.Errorf("the tracker at %s answered %d with a body that is not its readiness report", t.url, resp.StatusCode)
+		return 0, 0, fmt.Errorf("the tracker at %s answered %d with a body that is not its readiness report", t.url, resp.StatusCode)
 	}
 	if resp.StatusCode != http.StatusOK {
 		if answer.Message != "" {
-			return 0, fmt.Errorf("the tracker at %s is not ready: %s", t.url, answer.Message)
+			return 0, 0, fmt.Errorf("the tracker at %s is not ready: %s", t.url, answer.Message)
 		}
-		return 0, fmt.Errorf("the tracker at %s answered %d to its readiness probe", t.url, resp.StatusCode)
+		return 0, 0, fmt.Errorf("the tracker at %s answered %d to its readiness probe", t.url, resp.StatusCode)
 	}
 	if answer.Status != "ready" {
-		return 0, fmt.Errorf("the tracker at %s answered %q, not ready", t.url, answer.Status)
+		return 0, 0, fmt.Errorf("the tracker at %s answered %q, not ready", t.url, answer.Status)
 	}
-	return answer.SchemaLevel, nil
+	return answer.SchemaLevel, answer.MinClientLevel, nil
 }
