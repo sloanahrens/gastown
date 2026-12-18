@@ -17,6 +17,7 @@ import (
 	k8s "github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/runnerroll"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -205,6 +206,91 @@ func TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing(t *testing.T) {
 		if len(call.args) == 0 || call.args[0] != "get" {
 			t.Errorf("ran kubectl %v, want only the diff's reads", call.args)
 		}
+	}
+}
+
+// TestTownClusterRollDryRunPrintsItsStepsVerbatim pins the dry run's whole text
+// for a cluster whose Deployments match: the steps' wording and bounds, byte for
+// byte, so a change to either shows here.
+func TestTownClusterRollDryRunPrintsItsStepsVerbatim(t *testing.T) {
+	t.Parallel()
+	d, _, town := driftFourDeploymentSeams(t)
+	m := driftTestRendered(t, d, driftTestFlags(t, town))
+	f := newClusterRollFixture(t, d.render, driftAnswering(t, m, nil))
+
+	if err := runTownClusterRoll(f.deps); err != nil {
+		t.Fatalf("dry run: %v\nprinted:\n%s", err, f.out.String())
+	}
+	want := "dry run: no hold is taken and nothing is applied; the daemon namespace is compared with the live cluster\n" +
+		"step 1/5: take the landing hold (owner cluster-roll, reason \"runner roll\")\n" +
+		"step 2/5: wait for the landing pass in flight to end (bound 10m0s)\n" +
+		"step 3/5: wait for the gate and post-land runs to finish (bound 20m0s)\n" +
+		"step 4/5: apply the daemon namespace's objects, the bd gateway first, waiting for each Deployment's rollout (bound 10m0s) and its Available condition before the next\n" +
+		"step 5/5: release the landing hold\n" +
+		"no differences: the live Deployments match the rendered Deployments\n"
+	if f.out.String() != want {
+		t.Errorf("dry run printed:\n%s\nwant:\n%s", f.out.String(), want)
+	}
+}
+
+// dryRunOracle is the daemon namespace's compare run as runnerroll's dry run
+// reads it: the roll printed its dry run through that code before the dry run was
+// built by hand. A dry run never applies or waits, so neither method is reached.
+type dryRunOracle struct {
+	clusterRollTarget
+}
+
+// Apply is never reached: a dry run applies nothing.
+func (*dryRunOracle) Apply(context.Context) error {
+	return errors.New("the dry run applied something")
+}
+
+// WaitReady is never reached: a dry run waits for nothing.
+func (*dryRunOracle) WaitReady(context.Context) error {
+	return errors.New("the dry run waited for something")
+}
+
+// TestTownClusterRollDryRunOutputIsRunnerRollsDryRun: with a difference to print,
+// the dry run's output is the output runnerroll.Run prints for the same target and
+// steps, byte for byte.
+func TestTownClusterRollDryRunOutputIsRunnerRollsDryRun(t *testing.T) {
+	t.Parallel()
+	f := clusterRollFourDeployments(t)
+	m, err := f.deps.apply.manifests()
+	if err != nil {
+		t.Fatalf("manifests: %v", err)
+	}
+	oracle := &dryRunOracle{clusterRollTarget: clusterRollTarget{applier: f.deps.apply, manifests: m}}
+	opts := runnerroll.RollOptions{LandingWait: time.Minute, RunsWait: time.Minute, DryRun: true, Step: clusterRollStep}
+	var want bytes.Buffer
+	if err := runnerroll.Run(t.Context(), runnerroll.RollDeps{Out: &want}, oracle, opts); err != nil {
+		t.Fatalf("runnerroll dry run: %v", err)
+	}
+
+	if err := runTownClusterRoll(f.deps); err != nil {
+		t.Fatalf("dry run: %v\nprinted:\n%s", err, f.out.String())
+	}
+	if f.out.String() != want.String() {
+		t.Errorf("dry run printed:\n%s\nwant runnerroll's:\n%s", f.out.String(), want.String())
+	}
+}
+
+// TestTownClusterRollDryRunStopsOnASignal: the dry run's reads run under its
+// signal source's context, so a signal that cancels the roll reaches the pod check
+// and the dry run returns that cancellation.
+func TestTownClusterRollDryRunStopsOnASignal(t *testing.T) {
+	t.Parallel()
+	f := clusterRollFourDeployments(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	f.deps.signals = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	f.deps.podReach = func(reachCtx context.Context) error {
+		cancel()
+		return reachCtx.Err()
+	}
+
+	err := runTownClusterRoll(f.deps)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want the signal's cancellation", err)
 	}
 }
 

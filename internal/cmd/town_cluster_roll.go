@@ -22,50 +22,30 @@ import (
 
 var townClusterRollCmd = &cobra.Command{
 	Use:   "roll",
-	Short: "Apply the daemon namespace's render, holding landings and waiting for runs",
+	Short: "Preview the daemon namespace's render: its steps and the diff of its Deployments",
 	Long: `Preview the daemon namespace's render on the control cluster, the way a render
 change reaches the cluster between rolls. Run it with --dry-run: it prints the
-diff and applies nothing.
+steps a roll would take and the diff, and applies nothing.
 
 The render is built the way drift builds its: from the flags the last live
 render recorded and the image values file, so run gt town cluster render
---record-flags first. The roll applies the claims, the ServiceAccount and the
-Services, then the bd gateway, the daemon, the dashboard and trackerd, waiting
-for each Deployment's rollout and its Available condition before it applies the
-next object. The gateway moves first and finishes first, so a gateway change
-works with the previous daemon for one roll and the daemon with the previous
-gateway; a Deployment that does not come back stops the roll with nothing
-further applied. The Namespace and the Secret documents are not applied: the
-namespace the recorded flags name must already exist, and Secrets stay
-operator-created. A render that holds a static document, a Secret, an admission
-policy or a Role among them, is refused by name before the hold is taken.
+--record-flags first. The Namespace and the Secret documents are never applied,
+and Secrets stay operator-created. A render that holds a static document, a
+Secret, an admission policy or a Role among them, is refused by name before the
+cluster is read.
 
-Before the hold is taken the roll compares the rendered Deployments with the
-live ones and prints every difference. Only the Deployments are compared: a
-change to a Service, a claim, the ServiceAccount or the tracker backup CronJob
-alone is not a difference this command sees, and those kinds are applied only
-beside a Deployment that differs. A cluster whose Deployments already match is
-never restarted: the roll says so and exits 0 without taking the hold. An input
-it cannot read stops it there too, since an unread object is not one in step.
---dry-run prints the steps, their bounds and the diff lines, and takes no hold
-and writes nothing.
+The dry run compares the rendered Deployments with the live ones and prints
+every difference. Only the Deployments are compared: a change to a Service, a
+claim, the ServiceAccount or the tracker backup CronJob alone is not a
+difference this command sees. A cluster whose Deployments already match prints
+so and exits 0. An input it cannot read stops it there too, since an unread
+object is not one in step.
 
-Before the first apply the roll prints the kubectl rollout undo command for
-every Deployment that changes, with the revision the live Deployment records
-read from the cluster then; a changed Deployment that records no revision stops
-the roll before anything is applied. The roll prints those commands and never
-runs one, so an operator can undo by hand with only kubectl and a kubeconfig,
-which works while the daemon is down.
-
-The hold is released on every exit path, SIGINT and SIGTERM included, so a
-failed apply, rollout or Ready wait releases it and exits non-zero.
-
-A real roll refuses, everywhere, before it looks the town up, takes
-the landing hold or runs kubectl. Plan the change with gt town cluster plan,
-then request a deployer apply with gt town deployer request --kind apply, which
-the operator approves: that path waits for each rollout and Available condition
-the way this roll does, with a ledger and a rollback. --dry-run takes no hold
-and writes nothing. A dry run outside a pod runs true in the daemon pod and says
+A real roll refuses, everywhere, before it looks the town up or runs kubectl.
+Plan the change with gt town cluster plan, then request a deployer apply with
+gt town deployer request --kind apply, which the operator approves: that path
+waits for each rollout and Available condition, with a ledger and a rollback.
+--dry-run takes no hold and writes nothing. A dry run outside a pod runs true in the daemon pod and says
 whether the pod is reachable for the landing hold.
 
 Examples:
@@ -132,16 +112,19 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 }
 
 // clusterRollDeps is what the cluster roll's dry run runs with: the applier, the
-// pod reach check and the writer it prints to. The production command builds it
-// with clusterRollDepsFor.
+// pod reach check, the signal source its reads run under and the writer it
+// prints to. The production command builds it with clusterRollDepsFor.
 type clusterRollDeps struct {
 	apply    *clusterRollApplier
 	podReach func(ctx context.Context) error
-	out      io.Writer
+	// signals is the source a Ctrl-C cancels the dry run's reads through; nil
+	// runs them on a background context.
+	signals rollSignals
+	out     io.Writer
 }
 
 // clusterRollDepsFor is the dry run's deps: the applier over the render seams and
-// kubectl, and the pod reach check run through exec.
+// kubectl, and the pod reach check run through exec, with a Ctrl-C cancelling it.
 func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer) clusterRollDeps {
 	// The command found the town already; the render takes that root rather than
 	// searching for one again.
@@ -154,6 +137,7 @@ func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer) clusterRol
 			notes:   os.Stderr,
 		},
 		podReach: podReachCheck(newPodRunner(exec)),
+		signals:  liveRollSignals,
 		out:      out,
 	}
 }
@@ -224,7 +208,8 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 	if err := d.apply.Wired(); err != nil {
 		return err
 	}
-	ctx := context.Background()
+	ctx, stop := rollContextFrom(d.signals)
+	defer stop()
 
 	// A failed check is joined into whatever the dry run returns after it, so a
 	// render or a compare error cannot hide it. When nothing else fails the dry run
