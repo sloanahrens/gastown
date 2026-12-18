@@ -36,7 +36,7 @@ func TestExecutorRealProcess(t *testing.T) {
 	}
 
 	t.Run("exit status and streams", func(t *testing.T) {
-		var out bytes.Buffer
+		var out resultFrames
 		if err := runBounded(t, func() error {
 			return e.Exec(context.Background(), Request{Argv: bdArgv("3"), Rig: "gastown"}, nil, &out)
 		}); err != nil {
@@ -54,6 +54,12 @@ func TestExecutorRealProcess(t *testing.T) {
 		}
 		if got := streamOf(frames, FrameStderr); got != "err\n" {
 			t.Errorf("stderr frames = %q, want %q", got, "err\n")
+		}
+		if out.result.MaxRSSKB == nil {
+			t.Fatal("result carries no MaxRSSKB for a real child")
+		}
+		if got := *out.result.MaxRSSKB; got <= 0 {
+			t.Errorf("result MaxRSSKB = %d, want a positive reading", got)
 		}
 	})
 

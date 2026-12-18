@@ -5,7 +5,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/util"
@@ -25,6 +27,8 @@ type Process interface {
 	// has returned: it is what tells a call that waited for CPU from one that
 	// worked. ok is false when there is no reading to report.
 	CPUTime() (time.Duration, bool)
+	// MaxRSSKB is the process's peak resident memory in kilobytes after Wait; ok is false with no reading.
+	MaxRSSKB() (int64, bool)
 	// Kill terminates the process group, so a bd that started a child leaves no
 	// orphan when the call ends early.
 	Kill() error
@@ -147,6 +151,29 @@ func (p *realProcess) CPUTime() (time.Duration, bool) {
 		return 0, false
 	}
 	return p.cmd.ProcessState.UserTime() + p.cmd.ProcessState.SystemTime(), true
+}
+
+// MaxRSSKB reads the peak resident memory bd used from its process state, which Wait fills in.
+func (p *realProcess) MaxRSSKB() (int64, bool) {
+	if p.cmd.ProcessState == nil {
+		return 0, false
+	}
+	return maxRSSKB(runtime.GOOS, p.cmd.ProcessState.SysUsage())
+}
+
+// maxRSSKB converts SysUsage to kilobytes: Maxrss is kilobytes on Linux and bytes on darwin; ok is false without a rusage or a known unit.
+func maxRSSKB(goos string, sysUsage any) (int64, bool) {
+	usage, ok := sysUsage.(*syscall.Rusage)
+	if !ok || usage == nil {
+		return 0, false
+	}
+	switch goos {
+	case "linux":
+		return usage.Maxrss, true
+	case "darwin":
+		return usage.Maxrss / 1024, true
+	}
+	return 0, false
 }
 
 func (p *realProcess) Kill() error {

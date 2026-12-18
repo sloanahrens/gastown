@@ -364,9 +364,10 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 	// set once its wait returns. A sink gets the result on every ending,
 	// including a refusal that started no child, where it stays nil.
 	var cpuMS *int64
+	var maxRSSKB *int64
 	var stdoutBytes *int64
 	if sink, ok := frames.(ExecResultSink); ok {
-		defer func() { sink.SetExecResult(ExecResult{CPUMS: cpuMS, StdoutBytes: stdoutBytes}) }()
+		defer func() { sink.SetExecResult(ExecResult{CPUMS: cpuMS, MaxRSSKB: maxRSSKB, StdoutBytes: stdoutBytes}) }()
 	}
 	body, err := readStdin(stdin)
 	if err != nil {
@@ -569,12 +570,16 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 			ms := cpu.Milliseconds()
 			w.cpuMS = &ms
 		}
+		if kb, ok := proc.MaxRSSKB(); ok {
+			w.maxRSSKB = &kb
+		}
 		waitCh <- w
 	}()
 	select {
 	case w := <-waitCh:
 		out.waitedAs(w.status, w.err)
 		cpuMS = w.cpuMS
+		maxRSSKB = w.maxRSSKB
 	case <-runCtx.Done():
 		// The call's end fired while the wait was running. Both pumps have
 		// ended by here, so what is left to bound is bd's own end.
@@ -584,6 +589,7 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 		case w := <-waitCh:
 			out.waitedAs(w.status, w.err)
 			cpuMS = w.cpuMS
+			maxRSSKB = w.maxRSSKB
 		case <-grace.C:
 			// bd is still running: the wait goroutine reaps it when it ends.
 		}
@@ -639,7 +645,8 @@ type waitResult struct {
 	err    error
 	// cpuMS is the CPU time the child used, in milliseconds, read after Wait
 	// returned; nil when the process state had no reading.
-	cpuMS *int64
+	cpuMS    *int64
+	maxRSSKB *int64 // the child's peak resident memory in kilobytes, read after Wait; nil with no reading
 }
 
 // ExecResult is what Exec reports about the bd child one call started.
@@ -647,7 +654,8 @@ type ExecResult struct {
 	// CPUMS is the CPU time bd's child used, user plus system in milliseconds,
 	// read from its process state after Wait; nil when the call started no
 	// child or its wait ended with no reading.
-	CPUMS *int64
+	CPUMS    *int64
+	MaxRSSKB *int64 // bd's child's peak resident memory in kilobytes, read after Wait; nil with no child or reading
 	// StdoutBytes is bd's framed stdout bytes, read once both pumps ended; nil when no child started or a pump outlived the call.
 	StdoutBytes *int64
 }
