@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/hmhints"
@@ -691,6 +692,56 @@ func TestEstimateEndedContextKeepsUnnamedInput(t *testing.T) {
 			}
 		})
 	}
+}
+
+// blockingEmbedder waits for the estimate's context to end, or for the test's
+// own context stop to end, and reports that end as its error.
+type blockingEmbedder struct{ stop context.Context }
+
+func (b blockingEmbedder) Embed(ctx context.Context, _ string) ([]float32, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-b.stop.Done():
+		return nil, b.stop.Err()
+	}
+}
+
+// TestEstimateEmbedderBusy: a deadline that passes while the embedder has not
+// answered refuses the estimate with ErrEmbedderBusy and the deadline error, so
+// a caller can retry later. A canceled context keeps the context error alone
+// (gt-ya0gs9).
+func TestEstimateEmbedderBusy(t *testing.T) {
+	t.Parallel()
+	t.Run("deadline passes while the embedder blocks", func(t *testing.T) {
+		t.Parallel()
+		// A deadline already in the past ends the context at once; no clock is read.
+		ctx, cancel := context.WithDeadline(context.Background(), time.Unix(1, 0))
+		defer cancel()
+		deps := workingDeps()
+		deps.Embedder = blockingEmbedder{stop: t.Context()}
+		_, err := Estimate(ctx, deps, sampleBead())
+		if !errors.Is(err, ErrEmbedderBusy) {
+			t.Fatalf("Estimate error = %v, want it to match %v", err, ErrEmbedderBusy)
+		}
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("Estimate error = %v, want it to match %v", err, context.DeadlineExceeded)
+		}
+	})
+	t.Run("context canceled while the embedder blocks", func(t *testing.T) {
+		t.Parallel()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		deps := workingDeps()
+		deps.Embedder = cancelEmbedder(cancel)
+		_, err := Estimate(ctx, deps, sampleBead())
+		if errors.Is(err, ErrEmbedderBusy) {
+			t.Fatalf("Estimate error = %v, want no match for %v: the caller gave up", err, ErrEmbedderBusy)
+		}
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("Estimate error = %v, want it to match %v", err, context.Canceled)
+		}
+	})
 }
 
 func TestEstimateNearestLimit(t *testing.T) {

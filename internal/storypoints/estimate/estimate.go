@@ -34,6 +34,11 @@ var ErrNoBead = errors.New("storypoints/estimate: estimate needs a bead")
 // estimate; the caller records the rung as none.
 var ErrNoBeadText = errors.New("storypoints/estimate: bead has no text to estimate")
 
+// ErrEmbedderBusy reports an estimate whose deadline passed while the embedder
+// had not answered. The embedder is shared and may queue requests, so the caller
+// can retry later; a canceled context does not carry this sentinel.
+var ErrEmbedderBusy = errors.New("embedder busy")
+
 // Deps are the estimate's inputs. Every dependency is optional: a nil one is
 // skipped, the reason goes in the result, and the blend falls to the rung its
 // remaining inputs make.
@@ -248,6 +253,9 @@ func estimateWith(ctx context.Context, deps Deps, issue *beads.Issue, blend func
 		// refusal names the input that did not answer and why.
 		for _, skip := range skipped {
 			if skip.Input == "embed" {
+				if errors.Is(err, context.DeadlineExceeded) {
+					return Result{}, fmt.Errorf("storypoints/estimate: %w: %w (embed input: %s)", ErrEmbedderBusy, err, oneLine(skip.Reason))
+				}
 				return Result{}, fmt.Errorf("storypoints/estimate: %w (embed input: %s)", err, oneLine(skip.Reason))
 			}
 		}
