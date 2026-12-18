@@ -1,6 +1,7 @@
 package beads
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -34,6 +35,15 @@ var trackerOpenerDefault TrackerOpener
 // before any wrapper makes a call.
 func RegisterTrackerOpener(open TrackerOpener) {
 	trackerOpenerDefault = open
+}
+
+// OpenTrackerStore opens beadsDir through the process default opener. It returns
+// the opener's store and error unchanged, or an error when none is registered.
+func OpenTrackerStore(townRoot, beadsDir string) (TrackerStore, error) {
+	if trackerOpenerDefault == nil {
+		return nil, errors.New("no tracker opener is registered")
+	}
+	return trackerOpenerDefault(townRoot, beadsDir)
 }
 
 // WithTrackerOpener sets the opener this wrapper, and the wrappers derived from

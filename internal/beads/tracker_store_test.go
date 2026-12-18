@@ -1127,6 +1127,55 @@ func TestTrackerStorePlainWrapperDecidesByEnvBeadsDir(t *testing.T) {
 	}
 }
 
+// TestTrackerStoreOpenTrackerStore: OpenTrackerStore calls the process default
+// opener once with its two arguments and returns the opener's store and error
+// unchanged. With none registered it returns the no-opener error. It sets the
+// default, so it is not parallel, and restores it after.
+func TestTrackerStoreOpenTrackerStore(t *testing.T) {
+	prev := trackerOpenerDefault
+	t.Cleanup(func() { RegisterTrackerOpener(prev) })
+	cases := []struct {
+		name       string
+		registered bool
+		store      TrackerStore // the registered opener's store, returned as it is
+		err        error        // the registered opener's error, returned as it is
+		wantMsg    string       // the no-opener error's text, when none is registered
+	}{
+		{name: "no opener registered", wantMsg: "no tracker opener is registered"},
+		{name: "registered opener's store is returned", registered: true, store: fakeTrackerStore{}},
+		{name: "registered opener's error is returned as it is", registered: true, err: errTrackerOpen},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls [][2]string
+			RegisterTrackerOpener(nil)
+			if tc.registered {
+				RegisterTrackerOpener(func(town, dir string) (TrackerStore, error) {
+					calls = append(calls, [2]string{town, dir})
+					return tc.store, tc.err
+				})
+			}
+
+			store, err := OpenTrackerStore("/town", "/town/gastown/.beads")
+			switch {
+			case tc.wantMsg != "" && (err == nil || err.Error() != tc.wantMsg):
+				t.Fatalf("OpenTrackerStore() error = %v, want %q", err, tc.wantMsg)
+			case tc.wantMsg == "" && err != tc.err:
+				t.Fatalf("OpenTrackerStore() error = %v, want %v", err, tc.err)
+			case store != tc.store:
+				t.Fatalf("OpenTrackerStore() store = %v, want %v", store, tc.store)
+			}
+			var wantCalls [][2]string
+			if tc.registered {
+				wantCalls = [][2]string{{"/town", "/town/gastown/.beads"}}
+			}
+			if !slices.Equal(calls, wantCalls) {
+				t.Fatalf("opener calls = %v, want %v", calls, wantCalls)
+			}
+		})
+	}
+}
+
 // TestTrackerStoreOpenerSurvivesPlainCopies: WithTimeout and WithProcessGroup
 // copy a plain wrapper's opener, so a copy on a tracker rig answers from the
 // store and runs no bd.
