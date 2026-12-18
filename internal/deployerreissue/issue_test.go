@@ -11,6 +11,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
@@ -39,10 +40,13 @@ func TestIssue(t *testing.T) {
 	t.Parallel()
 	apply, ops, bird := deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityBirdRead
 	_, otherCert, _ := valid(t, ops)
+	errWait := errors.New("wait boom")
 	rows := []struct {
 		name, fail, wantErr string
 		id                  deployercred.Identity
 		csr, get            []byte
+		emptyGets, waits    int
+		isErr               error
 		calls               int
 	}{
 		{name: "good apply", id: apply, calls: 5},
@@ -55,7 +59,10 @@ func TestIssue(t *testing.T) {
 		{name: "no answer", id: apply, fail: "no", wantErr: "was not confirmed", calls: 3},
 		{name: "approve error", id: apply, fail: "certificate", wantErr: "approve csr", calls: 4},
 		{name: "get error", id: apply, fail: "get", wantErr: "get csr", calls: 5},
-		{name: "empty certificate", id: apply, get: []byte{}, wantErr: "empty or not PEM", calls: 5},
+		{name: "never issued", id: apply, get: []byte{}, wantErr: "csr apply: the certificate was not issued within 20 attempts", calls: 24, waits: 19},
+		{name: "late certificate", id: apply, emptyGets: 1, calls: 6, waits: 1},
+		{name: "get error on second attempt", id: apply, fail: "get", emptyGets: 1, wantErr: "get csr", calls: 6, waits: 1},
+		{name: "wait error", id: apply, fail: "wait", emptyGets: 1, wantErr: "wait for the certificate", calls: 5, waits: 1, isErr: errWait},
 		{name: "bad base64 certificate", id: apply, get: []byte("!!!"), wantErr: "empty or not PEM", calls: 5},
 		{name: "garbage DER certificate", id: apply, get: []byte(base64.StdEncoding.EncodeToString(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: []byte("x")}))), wantErr: "parse the certificate", calls: 5},
 		{name: "subject mismatch", id: apply, get: []byte(base64.StdEncoding.EncodeToString(otherCert)), wantErr: "subject is not", calls: 5},
@@ -67,16 +74,20 @@ func TestIssue(t *testing.T) {
 			if tc.csr != nil {
 				csr = tc.csr
 			}
-			calls, summary := []string{}, ""
+			calls, summary, gets, waits := []string{}, "", 0, 0
 			kube := func(_ context.Context, stdin []byte, args ...string) ([]byte, error) {
 				calls = append(calls, strings.Join(args, " "))
 				if args[0] == "apply" && string(stdin) != string(csr) {
 					t.Errorf("apply stdin = %q", stdin)
 				}
-				if args[0] == tc.fail {
+				if args[0] == tc.fail && (args[0] != "get" || gets >= tc.emptyGets) {
 					return nil, errors.New("boom")
 				}
 				if args[0] == "get" {
+					gets++
+					if gets <= tc.emptyGets {
+						return []byte{}, nil
+					}
 					if tc.get != nil {
 						return tc.get, nil
 					}
@@ -91,14 +102,31 @@ func TestIssue(t *testing.T) {
 				}
 				return tc.fail != "no", nil
 			}
-			got, err := Issue(t.Context(), kube, confirm, tc.id, csr)
-			if tc.wantErr != "" && (got != nil || err == nil || !strings.Contains(err.Error(), tc.wantErr)) || tc.wantErr == "" && (err != nil || string(got) != string(cert)) {
-				t.Fatalf("Issue() = %q, %v; wantErr %q", got, err, tc.wantErr)
+			wait := func(_ context.Context, d time.Duration) error {
+				waits++
+				if d != time.Second {
+					t.Errorf("wait = %v", d)
+				}
+				if tc.fail == "wait" {
+					return errWait
+				}
+				return nil
+			}
+			got, err := IssueWith(t.Context(), kube, confirm, wait, tc.id, csr)
+			if tc.wantErr != "" && (got != nil || err == nil || !strings.Contains(err.Error(), tc.wantErr) || tc.isErr != nil && !errors.Is(err, tc.isErr)) || tc.wantErr == "" && (err != nil || string(got) != string(cert)) {
+				t.Fatalf("IssueWith() = %q, %v; wantErr %q", got, err, tc.wantErr)
 			}
 			full := []string{"delete csr " + string(tc.id) + " --ignore-not-found", "apply -f -", "confirm", "certificate approve " + string(tc.id), "get csr " + string(tc.id) + " -o jsonpath={.status.certificate}"}
 			// Exact order: confirm precedes approve, so approving before the answer fails.
-			if strings.Join(calls, ";") != strings.Join(full[:tc.calls], ";") {
-				t.Errorf("calls = %q, want %q", calls, full[:tc.calls])
+			wantCalls := append([]string{}, full[:min(tc.calls, len(full))]...)
+			for len(wantCalls) < tc.calls {
+				wantCalls = append(wantCalls, full[len(full)-1])
+			}
+			if strings.Join(calls, ";") != strings.Join(wantCalls, ";") {
+				t.Errorf("calls = %q, want %q", calls, wantCalls)
+			}
+			if waits != tc.waits {
+				t.Errorf("waits = %d, want %d", waits, tc.waits)
 			}
 			if tc.wantErr == "" && !strings.Contains(summary, string(tc.id)+", O="+org+", lifetime 30 days") {
 				t.Errorf("summary = %q", summary)

@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
@@ -17,10 +18,27 @@ type Kube func(ctx context.Context, stdin []byte, args ...string) ([]byte, error
 // Confirm asks the operator for a typed yes to summary.
 type Confirm func(summary string) (bool, error)
 
+// Wait delays d, returning the context's error if the context ends first.
+type Wait func(ctx context.Context, d time.Duration) error
+
+func realWait(ctx context.Context, d time.Duration) error {
+	select {
+	case <-time.After(d):
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Issue validates name's request, submits it, confirms it, approves it and
 // returns the signed certificate. Validate runs before any cluster call and
 // approval follows the operator's typed yes.
-func Issue(ctx context.Context, kube Kube, confirm Confirm, name deployercred.Identity, csrYAML []byte) (certPEM []byte, err error) {
+func Issue(ctx context.Context, kube Kube, confirm Confirm, name deployercred.Identity, csrYAML []byte) ([]byte, error) {
+	return IssueWith(ctx, kube, confirm, realWait, name, csrYAML)
+}
+
+// IssueWith is Issue, waiting via wait between up to 20 certificate reads.
+func IssueWith(ctx context.Context, kube Kube, confirm Confirm, wait Wait, name deployercred.Identity, csrYAML []byte) (certPEM []byte, err error) {
 	req, err := Validate(csrYAML, name)
 	if err != nil {
 		return nil, fmt.Errorf("validate csr %s: %w", name, err)
@@ -48,9 +66,21 @@ func Issue(ctx context.Context, kube Kube, confirm Confirm, name deployercred.Id
 	if _, err := run("approve", nil, "certificate", "approve", string(name)); err != nil {
 		return nil, err
 	}
-	out, err := run("get", nil, "get", "csr", string(name), "-o", "jsonpath={.status.certificate}")
-	if err != nil {
-		return nil, err
+	var out []byte
+	for attempt := 1; ; attempt++ {
+		out, err = run("get", nil, "get", "csr", string(name), "-o", "jsonpath={.status.certificate}")
+		if err != nil {
+			return nil, err
+		}
+		if len(out) > 0 {
+			break
+		}
+		if attempt == 20 {
+			return nil, fmt.Errorf("get csr %s: the certificate was not issued within 20 attempts", name)
+		}
+		if err := wait(ctx, time.Second); err != nil {
+			return nil, fmt.Errorf("get csr %s: wait for the certificate: %w", name, err)
+		}
 	}
 	der, err := base64.StdEncoding.DecodeString(string(out))
 	block, _ := pem.Decode(der)
