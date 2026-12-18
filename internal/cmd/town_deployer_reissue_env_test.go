@@ -26,8 +26,8 @@ func TestTownDeployerReissueEnv(t *testing.T) {
 	}{
 		{"seams non-nil", func(t *testing.T) {
 			t.Parallel()
-			if fetch == nil || env.Kube == nil || env.Probe == nil || env.Confirm == nil || env.MaxLifetime == nil || env.Issue == nil || readCA == nil || env.Maker == nil || env.Writer == nil {
-				t.Errorf("Fetcher=%v Kube=%v Probe=%v Confirm=%v MaxLifetime=%v Issue=%v CA=%v Maker=%v Writer=%v; want all wired", fetch != nil, env.Kube != nil, env.Probe != nil, env.Confirm != nil, env.MaxLifetime != nil, env.Issue != nil, readCA != nil, env.Maker != nil, env.Writer != nil)
+			if fetch == nil || env.Kube == nil || env.Probe == nil || env.Confirm == nil || env.MaxLifetime == nil || env.Issue == nil || readCA == nil || env.Maker == nil || env.Writer == nil || env.Switcher == nil {
+				t.Errorf("Fetcher=%v Kube=%v Probe=%v Confirm=%v MaxLifetime=%v Issue=%v CA=%v Maker=%v Writer=%v Switcher=%v; want all wired", fetch != nil, env.Kube != nil, env.Probe != nil, env.Confirm != nil, env.MaxLifetime != nil, env.Issue != nil, readCA != nil, env.Maker != nil, env.Writer != nil, env.Switcher != nil)
 			}
 		}},
 		{"production functions", func(t *testing.T) {
@@ -41,13 +41,10 @@ func TestTownDeployerReissueEnv(t *testing.T) {
 				t.Errorf("MaxLifetime=%v,%v Issue=%q,%v; want %v,%v %q,%v", lt, ltErr, cert, issueErr, wantLt, wantLtErr, wantCert, wantIssueErr)
 			}
 		}},
-		{"not wired", func(t *testing.T) {
+		{"nil error", func(t *testing.T) {
 			t.Parallel()
-			if err == nil || err.Error() != "not wired" {
-				t.Errorf("error = %v; want not wired", err)
-			}
-			if env.Switcher != nil {
-				t.Error("Switcher is set; want nil until 7d/10")
+			if err != nil {
+				t.Errorf("error = %v; want nil", err)
 			}
 		}},
 		{"no login refuses", func(t *testing.T) {

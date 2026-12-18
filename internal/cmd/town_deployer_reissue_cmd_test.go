@@ -150,7 +150,11 @@ func TestTownDeployerReissueCmdSeamErrors(t *testing.T) {
 		dirGone bool
 		noBuild bool
 	}{
-		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) { e.build = productionReissueEnv }, "gt town deployer reissue: not wired", true, false},
+		{"build", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
+			e.build = func(string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error) {
+				return reissueEnv{}, nil, nil, errors.New("build failed")
+			}
+		}, "gt town deployer reissue: build failed", true, false},
 		{"make directory", func(e *townDeployerReissueEnv, _ *reissueCmdFake) {
 			e.makeDir = func() (string, error) { return "", errors.New("no temp dir") }
 		}, "making the break-glass directory: no temp dir", false, true},
