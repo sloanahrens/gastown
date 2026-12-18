@@ -9,53 +9,101 @@ import (
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
-type statFailFS struct{ *fakeDeployerFS }
+type reissueStatFailFS struct{ *fakeDeployerFS }
 
-func (statFailFS) Lstat(string) (deployercred.Info, error) {
+func (reissueStatFailFS) Lstat(string) (deployercred.Info, error) {
 	return deployercred.Info{}, os.ErrInvalid
 }
 func TestTownDeployerReissueLocal(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, want, exp string
-		id              deployercred.Identity
-		days            int
-		flags           string
+		name, exp string
+		id        deployercred.Identity
+		days      int
 	}{
-		{"ops", "", "expirationSeconds: 2592000", deployercred.IdentityOps, 30, ""},
-		{"bird-read", "", "expirationSeconds: 7776000", deployercred.IdentityBirdRead, 90, ""},
-		{"days passed", "", "expirationSeconds: 1123200", deployercred.IdentityOps, 13, ""},
-		{"existing directory", "must not exist", "", deployercred.IdentityOps, 30, "x"},
-		{"directory read error", "must not exist: invalid argument", "", deployercred.IdentityOps, 30, "s"},
-		{"days refused", "make the signing request", "", deployercred.IdentityOps, 0, ""},
-		{"certificate refused", "write the kubeconfig", "", deployercred.IdentityOps, 30, "w"},
+		{"ops", "expirationSeconds: 2592000", deployercred.IdentityOps, 30},
+		{"bird-read", "expirationSeconds: 7776000", deployercred.IdentityBirdRead, 90},
+		{"days passed", "expirationSeconds: 1123200", deployercred.IdentityOps, 13},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fsys := newFakeDeployerFS(1000)
 			l := reissueLocal{home: t.TempDir(), server: "https://127.0.0.1:64459", ca: deployerTestCertificate(t, "ca"), base: deployerEnv{asUser: "deployer", getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000"), fs: fsys}}
-			dir := filepath.Join(l.home, "gt/.runtime/overseer", strings.TrimPrefix(string(tc.id), "gt-")+"-stamp")
-			if tc.flags == "s" {
-				l.base.fs = statFailFS{fsys}
-			} else if tc.flags == "x" {
-				fsys.entries[dir] = deployerEntry{mode: os.ModeDir | 0o700, owner: 1000}
+			csr, dir, err := l.Make(t.Context(), tc.id, tc.days, "stamp")
+			if err != nil {
+				t.Fatalf("Make = %v", err)
 			}
-			var csr []byte
-			var err error
-			if tc.flags == "w" {
-				_, err = l.Write(t.Context(), tc.id, dir, []byte("junk"))
-			} else if csr, dir, err = l.Make(t.Context(), tc.id, tc.days, "stamp"); err == nil && tc.want == "" {
-				cert := deployerTestCertificate(t, string(tc.id))
-				kubePath, werr := l.Write(t.Context(), tc.id, dir, cert)
-				key, certPath := filepath.Join(dir, deployerNamedKey(tc.id)), filepath.Join(dir, deployerNamedCert(tc.id))
-				if werr != nil || !strings.Contains(string(csr), tc.exp) || fsys.entries[dir].mode != os.ModeDir|0o700 || fsys.entries[key].mode != 0o600 || string(fsys.entries[certPath].data) != string(cert) || !strings.Contains(string(fsys.entries[kubePath].data), "https://127.0.0.1:64459") || !strings.Contains(string(fsys.entries[kubePath].data), certPath) {
-					t.Errorf("write %v; dir %v key %v kube %s csr %s, want 0700, 0600, server and %s", werr, fsys.entries[dir].mode, fsys.entries[key].mode, fsys.entries[kubePath].data, csr, certPath)
+			cert := deployerTestCertificate(t, string(tc.id))
+			kubePath, err := l.Write(t.Context(), tc.id, dir, cert)
+			if err != nil {
+				t.Fatalf("Write = %v", err)
+			}
+			certPath := filepath.Join(dir, deployerNamedCert(tc.id))
+			kube := string(fsys.entries[kubePath].data)
+			for what, ok := range map[string]bool{
+				"csr days":       strings.Contains(string(csr), tc.exp),
+				"directory mode": fsys.entries[dir].mode == os.ModeDir|0o700,
+				"key mode":       fsys.entries[filepath.Join(dir, deployerNamedKey(tc.id))].mode == 0o600,
+				"kube server":    strings.Contains(kube, "https://127.0.0.1:64459"),
+				"kube cert":      strings.Contains(kube, certPath),
+			} {
+				if !ok {
+					t.Errorf("%s is not as expected", what)
 				}
 			}
-			if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("err = %v, want %q", err, tc.want)
-			} else if tc.want == "" && err != nil {
-				t.Fatalf("err = %v", err)
+		})
+	}
+}
+func TestTownDeployerReissueLocalRefuses(t *testing.T) {
+	t.Parallel()
+	ops, junk := deployercred.IdentityOps, []byte("junk")
+	for _, tc := range []struct {
+		name, want string
+		run        func(*testing.T, reissueLocal, *fakeDeployerFS) error
+	}{
+		{"Make refuses another running user", `runs as "someone"`, func(_ *testing.T, l reissueLocal, _ *fakeDeployerFS) error {
+			l.base.current = deployerUser("someone", "1000")
+			_, _, err := l.Make(t.Context(), ops, 30, "stamp")
+			return err
+		}},
+		{"Write refuses another running user", `runs as "someone"`, func(_ *testing.T, l reissueLocal, _ *fakeDeployerFS) error {
+			l.base.current = deployerUser("someone", "1000")
+			_, err := l.Write(t.Context(), ops, filepath.Join(l.home, "new"), junk)
+			return err
+		}},
+		{"stamp is not a path component", "not a path component", func(_ *testing.T, l reissueLocal, _ *fakeDeployerFS) error {
+			_, _, err := l.Make(t.Context(), ops, 30, "../stamp")
+			return err
+		}},
+		{"existing directory", "must not exist", func(_ *testing.T, l reissueLocal, fsys *fakeDeployerFS) error {
+			fsys.entries[filepath.Join(l.home, "gt/.runtime/overseer/deployer-ops-stamp")] = deployerEntry{mode: os.ModeDir | 0o700, owner: 1000}
+			_, _, err := l.Make(t.Context(), ops, 30, "stamp")
+			return err
+		}},
+		{"directory read error", "must not exist: invalid argument", func(_ *testing.T, l reissueLocal, fsys *fakeDeployerFS) error {
+			l.base.fs = reissueStatFailFS{fsys}
+			_, _, err := l.Make(t.Context(), ops, 30, "stamp")
+			return err
+		}},
+		{"days refused", "make the signing request", func(_ *testing.T, l reissueLocal, _ *fakeDeployerFS) error {
+			_, _, err := l.Make(t.Context(), ops, 0, "stamp")
+			return err
+		}},
+		{"certificate refused", "write the kubeconfig", func(_ *testing.T, l reissueLocal, _ *fakeDeployerFS) error {
+			_, err := l.Write(t.Context(), ops, filepath.Join(l.home, "new"), junk)
+			return err
+		}},
+		{"unknown read path", "not the cluster CA or the new certificate", func(_ *testing.T, _ reissueLocal, _ *fakeDeployerFS) error {
+			_, err := reissueLocalRead("ca", nil, "cert", nil)("other")
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fsys := newFakeDeployerFS(1000)
+			l := reissueLocal{home: t.TempDir(), server: "https://127.0.0.1:64459", ca: deployerTestCertificate(t, "ca"), base: deployerEnv{asUser: "deployer", getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000"), fs: fsys}}
+			if err := tc.run(t, l, fsys); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to contain %q", err, tc.want)
 			}
 		})
 	}
