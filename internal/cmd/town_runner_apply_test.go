@@ -1,30 +1,50 @@
 package cmd
 
 import (
-	"context"
 	"errors"
 	"io"
 	"os/exec"
 	"slices"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/runnerroll"
 )
+
+// newTownRunnerApplyTestCmd is the apply's command with its flags bound, the kubeconfig set, and its output discarded.
+func newTownRunnerApplyTestCmd(t *testing.T, kubeconfig string) *cobra.Command {
+	t.Helper()
+	c := &cobra.Command{}
+	bindTownRunnerApplyFlags(c)
+	c.SetOut(io.Discard)
+	if err := c.Flags().Set("kubeconfig", kubeconfig); err != nil {
+		t.Fatal(err)
+	}
+	return c
+}
+
+// testTownRunnerRunsSeam is a runs seam that names one rig and needs no viewer token.
+func testTownRunnerRunsSeam() runnerRollRunsSeam {
+	return runnerRollRunsSeam{
+		client: func() (runnerroll.ForgejoRunLister, error) { return (*forgejo.Client)(nil), nil },
+		repos:  func(string) ([]string, error) { return []string{"gastown/gastown"}, nil },
+	}
+}
 
 // TestTownRunnerApplyRefusesInPod: inside a pod the apply refuses before it looks the town up, and no exec runs.
 func TestTownRunnerApplyRefusesInPod(t *testing.T) {
 	t.Parallel()
 	looked := false
-	env := townRunnerApplyEnv{
-		getenv:   func(string) string { return "1" },
-		findTown: func() (string, error) { looked = true; return "/town", nil },
-		exec: func(context.Context, []string, []byte) ([]byte, int, error) {
-			t.Error("the pod exec ran inside a pod")
-			return nil, 0, nil
-		},
+	run := func(*exec.Cmd) error {
+		t.Error("the kubeconfig exec ran inside a pod")
+		return nil
 	}
-	if err := runTownRunnerApplyWith(env); err == nil {
+	err := runTownRunnerApplyWith(newTownRunnerApplyTestCmd(t, "/home/ops/.kube/deployer"), nil,
+		func() (string, error) { looked = true; return "/town", nil },
+		func(string) string { return "1" }, run, testTownRunnerRunsSeam())
+	if err == nil {
 		t.Fatal("the apply ran inside a pod")
 	}
 	if looked {
@@ -38,32 +58,30 @@ func TestTownRunnerApplyRefusesBeforeTheHold(t *testing.T) {
 	t.Parallel()
 	townErr := errors.New("no town here")
 	reposErr := errors.New("the rig registry cannot be read")
+	const kubeconfig = "/home/ops/.kube/deployer"
+	town := func() (string, error) { return "/town", nil }
 	tests := []struct {
 		name     string
+		cmd      *cobra.Command
 		findTown func() (string, error)
-		repos    func(string) ([]string, error)
-		cause    error
+		runs     runnerRollRunsSeam
+		cause    error // nil: any refusal
 	}{
-		{"no town", func() (string, error) { return "", townErr }, nil, townErr},
-		{"no runs read", func() (string, error) { return "/town", nil }, func(string) ([]string, error) { return nil, reposErr }, reposErr},
+		{"no town", newTownRunnerApplyTestCmd(t, kubeconfig), func() (string, error) { return "", townErr }, testTownRunnerRunsSeam(), townErr},
+		{"no runs read", newTownRunnerApplyTestCmd(t, kubeconfig), town, runnerRollRunsSeam{repos: func(string) ([]string, error) { return nil, reposErr }}, reposErr},
+		{"flags unreadable", &cobra.Command{}, town, testTownRunnerRunsSeam(), nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			ran := false
-			env := townRunnerApplyEnv{
-				getenv:   func(string) string { return "" },
-				findTown: tc.findTown,
-				exec: func(context.Context, []string, []byte) ([]byte, int, error) {
-					ran = true
-					return nil, 0, nil
-				},
-				runs: runnerRollRunsSeam{repos: tc.repos},
-				out:  io.Discard,
+			run := func(*exec.Cmd) error {
+				ran = true
+				return nil
 			}
-			err := runTownRunnerApplyWith(env)
-			if !errors.Is(err, tc.cause) {
-				t.Fatalf("the apply returned %v, want it to wrap %v", err, tc.cause)
+			err := runTownRunnerApplyWith(tc.cmd, nil, tc.findTown, func(string) string { return "" }, run, tc.runs)
+			if err == nil || (tc.cause != nil && !errors.Is(err, tc.cause)) {
+				t.Fatalf("the apply returned %v, want a refusal wrapping %v", err, tc.cause)
 			}
 			if ran {
 				t.Error("an exec ran before the refusal, so a hold could be taken")
@@ -90,11 +108,8 @@ func TestTownRunnerApplyReadsThroughKubeconfig(t *testing.T) {
 	}
 	env := townRunnerApplyEnv{
 		exec: kubeconfigPodExecWith(kubeconfig, run),
-		runs: runnerRollRunsSeam{
-			client: func() (runnerroll.ForgejoRunLister, error) { return (*forgejo.Client)(nil), nil },
-			repos:  func(string) ([]string, error) { return []string{"gastown/gastown"}, nil },
-		},
-		out: io.Discard,
+		runs: testTownRunnerRunsSeam(),
+		out:  io.Discard,
 	}
 	deps, err := townRunnerApplyDeps("/town", env)
 	if err != nil {
@@ -114,5 +129,32 @@ func TestTownRunnerApplyReadsThroughKubeconfig(t *testing.T) {
 		if len(args) < len(want) || !slices.Equal(args[:len(want)], want) {
 			t.Errorf("started argv = %q, want it to begin %q", args, want)
 		}
+	}
+}
+
+// TestTownRunnerApplyWithRunsThroughTheKubeconfigExec: runTownRunnerApplyWith, given a recording run, makes the
+// hold store's first read through the kubeconfig exec, so the command it starts begins kubectl --kubeconfig <path>.
+// The run fails every read, so the apply stops at the first one and starts no wait. If runTownRunnerApplyWith fell
+// back to productionPodExec, run would never be called and no argv would be recorded.
+func TestTownRunnerApplyWithRunsThroughTheKubeconfigExec(t *testing.T) {
+	t.Parallel()
+	const kubeconfig = "/home/ops/.kube/deployer"
+	var argvs [][]string
+	run := func(cmd *exec.Cmd) error {
+		argvs = append(argvs, cmd.Args)
+		return errors.New("the recording run fails every read")
+	}
+	err := runTownRunnerApplyWith(newTownRunnerApplyTestCmd(t, kubeconfig), nil,
+		func() (string, error) { return t.TempDir(), nil },
+		func(string) string { return "" }, run, testTownRunnerRunsSeam())
+	if err == nil {
+		t.Fatal("the apply went on past a read that failed")
+	}
+	if len(argvs) == 0 {
+		t.Fatalf("the kubeconfig exec ran no command, so the hold store's first read did not go through it (the apply returned %v)", err)
+	}
+	want := []string{runnerKubeClient, "--kubeconfig", kubeconfig}
+	if len(argvs[0]) < len(want) || !slices.Equal(argvs[0][:len(want)], want) {
+		t.Errorf("first started argv = %q, want it to begin %q", argvs[0], want)
 	}
 }

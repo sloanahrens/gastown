@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -15,12 +16,6 @@ import (
 	"github.com/steveyegge/gastown/internal/runnerroll"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
-
-// townRunnerApplyFlags holds the apply's flags, which init binds.
-var townRunnerApplyFlags struct {
-	plan, inbox, answers, kubeconfig string
-	landingWait, runsWait, applyWait time.Duration
-}
 
 var townRunnerApplyCmd = &cobra.Command{
 	Use:   "apply",
@@ -39,26 +34,29 @@ Example:
 
 func init() {
 	townRunnerCmd.AddCommand(townRunnerApplyCmd)
-	f := townRunnerApplyCmd.Flags()
-	f.StringVar(&townRunnerApplyFlags.plan, "plan", "", "the plan directory name to apply (required)")
-	f.StringVar(&townRunnerApplyFlags.inbox, "inbox", "", "the deployer's inbox directory the apply request goes into (required)")
-	f.StringVar(&townRunnerApplyFlags.answers, "answers", "", "the deployer's answers directory the answer is read from (required)")
-	f.StringVar(&townRunnerApplyFlags.kubeconfig, "kubeconfig", "", "the kubeconfig that takes and reads the landing hold (required)")
-	f.DurationVar(&townRunnerApplyFlags.landingWait, "landing-wait", 10*time.Minute, "longest wait for the landing pass in flight to end")
-	f.DurationVar(&townRunnerApplyFlags.runsWait, "runs-wait", 20*time.Minute, "longest wait for the gate and post-land runs to finish")
-	f.DurationVar(&townRunnerApplyFlags.applyWait, "apply-wait", runnerApplyBound, "longest wait for the deployer's answer to the apply request")
+	bindTownRunnerApplyFlags(townRunnerApplyCmd)
+}
+
+// bindTownRunnerApplyFlags declares the apply's flags on c, with the roll's waits as defaults.
+func bindTownRunnerApplyFlags(c *cobra.Command) {
+	f := c.Flags()
+	f.String("plan", "", "the plan directory name to apply (required)")
+	f.String("inbox", "", "the deployer's inbox directory the apply request goes into (required)")
+	f.String("answers", "", "the deployer's answers directory the answer is read from (required)")
+	f.String("kubeconfig", "", "the kubeconfig that takes and reads the landing hold (required)")
+	f.Duration("landing-wait", 10*time.Minute, "longest wait for the landing pass in flight to end")
+	f.Duration("runs-wait", 20*time.Minute, "longest wait for the gate and post-land runs to finish")
+	f.Duration("apply-wait", runnerApplyBound, "longest wait for the deployer's answer to the apply request")
 	for _, name := range []string{"plan", "inbox", "answers", "kubeconfig"} {
-		_ = townRunnerApplyCmd.MarkFlagRequired(name)
+		_ = c.MarkFlagRequired(name)
 	}
 }
 
-// townRunnerApplyEnv is what the apply runs with: its flags, the pod check and the
-// town lookup, the pod exec the hold runs through, and the seams its reads and writes use.
+// townRunnerApplyEnv is what the apply runs with: its flags, the pod exec the hold runs through,
+// and the seams its reads and writes use.
 type townRunnerApplyEnv struct {
-	plan, inbox, answers             string
+	plan, inbox, answers, kubeconfig string
 	landingWait, runsWait, applyWait time.Duration
-	findTown                         func() (string, error)
-	getenv                           func(string) string
 	exec                             podExec
 	runs                             runnerRollRunsSeam
 	request                          townDeployerRequestEnv
@@ -66,36 +64,56 @@ type townRunnerApplyEnv struct {
 	out                              io.Writer
 }
 
-// runTownRunnerApplyCmd is what `gt town runner apply` runs, with the kubeconfig's pod exec.
-func runTownRunnerApplyCmd(cmd *cobra.Command, _ []string) error {
-	f := townRunnerApplyFlags
-	return runTownRunnerApplyWith(townRunnerApplyEnv{
-		plan:        f.plan,
-		inbox:       f.inbox,
-		answers:     f.answers,
-		landingWait: f.landingWait,
-		runsWait:    f.runsWait,
-		applyWait:   f.applyWait,
-		findTown:    workspace.FindFromCwdOrError,
-		getenv:      os.Getenv,
-		exec:        kubeconfigPodExec(f.kubeconfig),
-		runs:        productionRunsSeam(),
-		request:     townDeployerRequestEnv{now: time.Now, random: rand.Reader, marshal: json.Marshal, create: createRequestFile, chmod: os.Chmod, remove: os.Remove},
-		read:        os.ReadFile,
-		out:         cmd.OutOrStdout(),
-	})
+// readTownRunnerApplyEnv reads the apply's flags from c into an env. A flag that cannot be read is the error.
+func readTownRunnerApplyEnv(c *cobra.Command) (townRunnerApplyEnv, error) {
+	var errs []error
+	str := func(name string) string {
+		v, err := c.Flags().GetString(name)
+		errs = append(errs, err)
+		return v
+	}
+	dur := func(name string) time.Duration {
+		v, err := c.Flags().GetDuration(name)
+		errs = append(errs, err)
+		return v
+	}
+	env := townRunnerApplyEnv{
+		plan:        str("plan"),
+		inbox:       str("inbox"),
+		answers:     str("answers"),
+		kubeconfig:  str("kubeconfig"),
+		landingWait: dur("landing-wait"),
+		runsWait:    dur("runs-wait"),
+		applyWait:   dur("apply-wait"),
+	}
+	return env, errors.Join(errs...)
 }
 
-// runTownRunnerApplyWith runs the apply. It refuses in a pod before it looks the town
-// up, builds the roll's deps through env.exec, and runs runnerroll.Run over the apply target.
-func runTownRunnerApplyWith(env townRunnerApplyEnv) error {
-	if env.getenv(podEnv) != "" {
+// runTownRunnerApplyCmd is what `gt town runner apply` runs, with the kubeconfig's pod exec and the production runs seam.
+func runTownRunnerApplyCmd(cmd *cobra.Command, args []string) error {
+	return runTownRunnerApplyWith(cmd, args, workspace.FindFromCwdOrError, os.Getenv, (*exec.Cmd).Run, productionRunsSeam())
+}
+
+// runTownRunnerApplyWith runs the apply. It refuses in a pod before it reads the flags or looks the
+// town up, builds the exec over run and the roll's deps over that exec and runs, then runs
+// runnerroll.Run over the apply target.
+func runTownRunnerApplyWith(cmd *cobra.Command, _ []string, findTown func() (string, error), getenv func(string) string, run func(*exec.Cmd) error, runs runnerRollRunsSeam) error {
+	if getenv(podEnv) != "" {
 		return fmt.Errorf("gt town runner apply refuses inside a pod, where %s is set: the deployer's inbox is a host directory", podEnv)
 	}
-	townRoot, err := env.findTown()
+	env, err := readTownRunnerApplyEnv(cmd)
+	if err != nil {
+		return fmt.Errorf("reading the apply's flags: %w", err)
+	}
+	townRoot, err := findTown()
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
+	env.exec = kubeconfigPodExecWith(env.kubeconfig, run)
+	env.runs = runs
+	env.request = townDeployerRequestEnv{now: time.Now, random: rand.Reader, marshal: json.Marshal, create: createRequestFile, chmod: os.Chmod, remove: os.Remove}
+	env.read = os.ReadFile
+	env.out = cmd.OutOrStdout()
 	deps, err := townRunnerApplyDeps(townRoot, env)
 	if err != nil {
 		return fmt.Errorf("the apply's deps cannot be built, so it takes no hold: %w", err)
