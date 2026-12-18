@@ -138,7 +138,7 @@ func serve(ctx context.Context, sc *serveConfig) error {
 	peakDone := make(chan struct{})
 	go func() {
 		defer close(peakDone)
-		bdgateway.RunPeakLog(peakCtx, peakTicker.C, runner.TakeWindowStats, readMemStats, func(format string, args ...any) {
+		bdgateway.RunPeakLog(peakCtx, peakTicker.C, runner.TakeWindowStats, readMemStats, runner.TakeChildMemStats, func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "bdgw serve: "+format+"\n", args...)
 		})
 	}()
