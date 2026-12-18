@@ -54,6 +54,49 @@ func TestTownDeployerReissueApplyMakeArgv(t *testing.T) {
 	}
 }
 
+func TestTownDeployerReissueApplyPolicyArgv(t *testing.T) {
+	t.Parallel()
+	const stamp = "20261218T131500Z"
+	kc := reissueDeployerHome + "/gt-deployer-policy.kubeconfig"
+	dir := reissueDeployerHome + "/.gt/deployer-policy-" + stamp
+	t.Run("make", func(t *testing.T) {
+		t.Parallel()
+		run, calls := fakeDeployerRun("")
+		csr, newDir, err := newTestApply(t, run).Make(context.Background(), deployercred.IdentityPolicy, 1, stamp)
+		if err != nil {
+			t.Fatalf("Make: %v", err)
+		}
+		want := [][]string{
+			{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", kc, kc + ".before-" + stamp},
+			{"sudo", "-u", "gt-deployer", "/usr/local/libexec/gt-deployer/gt", "town", "deployer", "csr", "--as-user", "gt-deployer", "--name", "gt-deployer-policy", "--days", "1", "--dir", dir},
+		}
+		if !reflect.DeepEqual(*calls, want) {
+			t.Errorf("Make ran %q, want the policy before-copy then csr %q", *calls, want)
+		}
+		if string(csr) != "CSR" || newDir != dir {
+			t.Errorf("Make returned csr %q and dir %q, want dir %q", csr, newDir, dir)
+		}
+	})
+	t.Run("write", func(t *testing.T) {
+		t.Parallel()
+		run, calls := fakeDeployerRun("")
+		a := newTestApply(t, run)
+		kubeconfig, err := a.Write(context.Background(), deployercred.IdentityPolicy, dir, []byte("CERT"))
+		if err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		ca := filepath.Join(a.caParent, "gt-reissue-ca-deployer-policy-"+stamp, "ca.crt")
+		want := [][]string{{"sudo", "-u", "gt-deployer", "/usr/local/libexec/gt-deployer/gt", "town", "deployer", "kubeconfig", "--as-user", "gt-deployer", "--name", "gt-deployer-policy", "--dir", dir, "--server", "https://127.0.0.1:64459", "--ca", ca, "--cert", "/dev/stdin"}}
+		if !reflect.DeepEqual(*calls, want) {
+			t.Errorf("Write ran %q, want %q", *calls, want)
+		}
+		if kubeconfig != dir+"/gt-deployer-policy.kubeconfig" {
+			t.Errorf("Write returned %q, want the policy kubeconfig in the new directory", kubeconfig)
+		}
+		gone(t, filepath.Dir(ca))
+	})
+}
+
 func TestTownDeployerReissueApplyWriteArgv(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeDeployerRun("")
@@ -94,9 +137,9 @@ func TestTownDeployerReissueApplyErrors(t *testing.T) {
 	}{
 		{name: "make: the before-copy fails, so csr never runs", id: apply, failOn: "/bin/cp", want: "back up the kubeconfig", calls: 1},
 		{name: "make: csr fails", id: apply, failOn: "csr", want: "make the signing request", calls: 2},
-		{name: "make: a non-apply identity is refused before any command", id: ops, want: "is not the apply identity"},
+		{name: "make: a non-apply identity is refused before any command", id: ops, want: "is not the apply or policy identity"},
 		{name: "write: the kubeconfig verb fails", id: apply, write: true, failOn: "kubeconfig", want: "write the kubeconfig", calls: 1},
-		{name: "write: a non-apply identity is refused before any command", id: ops, write: true, want: "is not the apply identity"},
+		{name: "write: a non-apply identity is refused before any command", id: ops, write: true, want: "is not the apply or policy identity"},
 	}
 	for _, tt := range tests {
 		run, calls := fakeDeployerRun(tt.failOn)
