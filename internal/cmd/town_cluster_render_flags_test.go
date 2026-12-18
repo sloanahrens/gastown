@@ -677,6 +677,7 @@ var renderFlagRecordNames = map[string]string{
 	"bdGatewayDoltCredentialSecret": "BdGatewayDoltCredentialSecret",
 	"bdGatewayTrackerTokenSecret":   "BdGatewayTrackerTokenSecret",
 	"bdGatewayMaxConcurrent":        "BdGatewayMaxConcurrent",
+	"bdGatewayHeapProfileBytes":     "BdGatewayHeapProfileBytes",
 	"bdGatewayReplicas":             "BdGatewayReplicas",
 	"bdGatewayCPURequest":           "BdGatewayCPURequest",
 	"bdGatewayMemoryRequest":        "BdGatewayMemoryRequest",
@@ -1405,5 +1406,69 @@ func TestTownClusterRenderFlagsMemory(t *testing.T) {
 	}
 	if got.bdGatewayMemoryRequest != "" || got.bdGatewayMemoryLimit != "" || got.bdGatewayGoMemLimit != "" {
 		t.Errorf("a record without the keys loads the memory flags as %q, %q, %q, want empty", got.bdGatewayMemoryRequest, got.bdGatewayMemoryLimit, got.bdGatewayGoMemLimit)
+	}
+}
+
+// TestTownClusterRenderBdGatewayHeapProfile holds --bd-gateway-heap-profile-bytes to the gateway's serve command and Values.
+func TestTownClusterRenderBdGatewayHeapProfile(t *testing.T) {
+	t.Parallel()
+	if flag := townClusterRenderCmd.Flags().Lookup("bd-gateway-heap-profile-bytes"); flag == nil || flag.DefValue != "0" {
+		t.Fatalf("--bd-gateway-heap-profile-bytes = %v, want a flag whose default is 0", flag)
+	}
+	named := withBdImage(t, clusterRenderFixture(t))
+	named.bdGatewayHeapProfileBytes = 4294967296
+	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), named); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	if got, ok := gatewayCommandFlag(t, named.out, "--heap-profile-bytes"); !ok || got != "4294967296" {
+		t.Errorf("the gateway's --heap-profile-bytes = %q (named %v), want 4294967296", got, ok)
+	}
+	absent := withBdImage(t, clusterRenderFixture(t))
+	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), absent); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	direct := absent
+	direct.out = filepath.Join(t.TempDir(), "direct")
+	d := clusterRenderTestDeps(t, io.Discard)
+	d.build = func(v k8sdaemon.Values) (k8sdaemon.Manifests, error) {
+		v.BdGatewayHeapProfileBytes = 0
+		return k8sdaemon.Build(v)
+	}
+	if err := runClusterRender(d, direct); err != nil {
+		t.Fatalf("render with the Values field at zero: %v", err)
+	}
+	if got, want := renderedFile(t, absent.out, "-deployment-bd-gateway.yaml"), renderedFile(t, direct.out, "-deployment-bd-gateway.yaml"); got != want {
+		t.Errorf("the gateway Deployment rendered without the flag differs from the render with Values.BdGatewayHeapProfileBytes set to zero directly")
+	}
+}
+
+// TestTownClusterRenderFlagsHeapProfile holds --bd-gateway-heap-profile-bytes to the recorded-flags file and its absent key to 0.
+func TestTownClusterRenderFlagsHeapProfile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "render-flags.json")
+	f := renderFlagsFixture()
+	f.bdGatewayHeapProfileBytes = 4294967296
+	if err := saveRenderFlags(path, f); err != nil {
+		t.Fatalf("saveRenderFlags: %v", err)
+	}
+	if data, err := os.ReadFile(path); err != nil {
+		t.Fatalf("reading the record: %v", err)
+	} else if !bytes.Contains(data, []byte(`"bd_gateway_heap_profile_bytes": 4294967296`)) {
+		t.Error("the record does not hold the threshold under the bd_gateway_heap_profile_bytes key")
+	}
+	got, ok, err := loadRenderFlags(path)
+	if err != nil || !ok || got.bdGatewayHeapProfileBytes != 4294967296 {
+		t.Fatalf("loadRenderFlags = %d (ok %v, err %v), want the recorded threshold 4294967296", got.bdGatewayHeapProfileBytes, ok, err)
+	}
+	if replay, err := (clusterRenderFlags{}).withRecorded(got, func(string) bool { return false }); err != nil || replay.bdGatewayHeapProfileBytes != 4294967296 {
+		t.Errorf("the replayed heap profile threshold = %d (err %v), want 4294967296", replay.bdGatewayHeapProfileBytes, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"dir": "/repo/gastown"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if old, ok, err := loadRenderFlags(path); err != nil || !ok || old.bdGatewayHeapProfileBytes != 0 {
+		t.Fatalf("the old record threshold = %d (ok %v, err %v), want 0", old.bdGatewayHeapProfileBytes, ok, err)
+	} else if replay, err := (clusterRenderFlags{}).withRecorded(old, func(string) bool { return false }); err != nil || replay.bdGatewayHeapProfileBytes != 0 {
+		t.Errorf("the old record replays the heap profile threshold as %d (err %v), want 0", replay.bdGatewayHeapProfileBytes, err)
 	}
 }
