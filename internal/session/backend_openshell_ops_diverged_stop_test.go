@@ -18,6 +18,7 @@ func divergedEquivalentScript() map[string][]gitReply {
 		"rev-list --count bbb..aaa":               {{stdout: "2\n"}},
 		"rev-list --count aaa..bbb":               {{stdout: "1\n"}},
 		"fetch origin HEAD":                       {{}},
+		"rev-list --count aaa ^ccc":               {{stdout: "2\n"}},
 		"rev-list --count --merges bbb..aaa ^ccc": {{stdout: "0\n"}},
 		"cherry bbb aaa ccc":                      {{stdout: "- 1\n- 2\n"}},
 	}
