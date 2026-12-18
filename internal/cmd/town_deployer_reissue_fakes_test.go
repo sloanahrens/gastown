@@ -109,3 +109,41 @@ func TestReissueFakeRecords(t *testing.T) {
 		t.Errorf("days: got %v, want [30]", f.days)
 	}
 }
+
+func TestReissueFakeFails(t *testing.T) {
+	t.Parallel()
+	// stepOf names the one method each fail value makes return an error. The
+	// reissue value fails by its whoami answer instead, so no method errors.
+	stepOf := map[string]string{"make": "make", "issue": "kube", "write": "write"}
+	for _, fail := range []string{"", "make", "issue", "write", "reissue"} {
+		for _, id := range []deployercred.Identity{deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityBirdRead} {
+			t.Run(string(id)+" fail="+fail, func(t *testing.T) {
+				t.Parallel()
+				f := newReissueFake(t, id, fail)
+				ctx := t.Context()
+				newDir := "new/" + string(id)
+				_, _, makeErr := f.Make(ctx, id, 30, "20261218T120000Z")
+				_, kubeErr := f.Kube(ctx, nil, "get", "csr", string(id), "-o", "jsonpath={.status.certificate}")
+				kubeconfig, writeErr := f.Write(ctx, id, newDir, []byte("cert"))
+				whoami, probeErr := f.Probe(ctx, kubeconfig, "auth", "whoami", "-o", "jsonpath={.status.userInfo.username}")
+				switchErr := f.Switch(ctx, id, newDir)
+				failed := map[string]bool{"make": makeErr != nil, "kube": kubeErr != nil, "write": writeErr != nil, "probe": probeErr != nil, "switch": switchErr != nil}
+				for step, got := range failed {
+					if want := step == stepOf[fail]; got != want {
+						t.Errorf("%s errored=%v, want %v", step, got, want)
+					}
+				}
+				wantCalls := []string{"make", "kube", "write", "probe", "switch"}
+				if !slices.Equal(f.calls, wantCalls) {
+					t.Errorf("calls: got %v, want %v", f.calls, wantCalls)
+				}
+				if (whoami == string(id)) != (fail != "reissue") {
+					t.Errorf("whoami: got %q for %s, fail=%q", whoami, id, fail)
+				}
+				if err := deployerreissue.Prove(ctx, f.Probe, id, kubeconfig); (err == nil) != (fail != "reissue") {
+					t.Errorf("Prove: got err=%v, fail=%q", err, fail)
+				}
+			})
+		}
+	}
+}
