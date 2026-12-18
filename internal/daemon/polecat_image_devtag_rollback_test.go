@@ -2,9 +2,12 @@ package daemon
 
 import (
 	"bytes"
+	"context"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -72,5 +75,83 @@ func TestPolecatImageDevTagRolledBackTarget(t *testing.T) {
 				t.Fatalf("log = %q, want the line %q and, unless dev moves, the descendant left alone", logged, tc.wantLog)
 			}
 		})
+	}
+}
+
+// devTagRepublish is a daemon whose dev tag sits at a descendant of the running
+// commit, as a rolled-back run leaves it. The channel gets a value per PUT.
+func devTagRepublish(t *testing.T) (*Daemon, *devTagRegistry, <-chan struct{}) {
+	t.Helper()
+	reg := newDevTagRegistry()
+	reg.addImage("dev", devTagOtherCommit)
+	reg.addImage(devTagRevision, devTagRunningCommit)
+	d, _, _ := devTagDaemon(t, reg)
+	d.polecatDevTagSeams.ancestor = func(a, desc string) (bool, error) {
+		return a == devTagRunningCommit && desc == devTagOtherCommit, nil
+	}
+	put := make(chan struct{}, 4)
+	d.polecatDevTagSeams.http = &http.Client{Transport: devTagTransport(func(w http.ResponseWriter, r *http.Request) {
+		reg.serve(w, r)
+		if r.Method == http.MethodPut {
+			put <- struct{}{}
+		}
+	})}
+	return d, reg, put
+}
+
+// awaitDevTagPut waits, bounded, for a PUT of dev.
+func awaitDevTagPut(t *testing.T, put <-chan struct{}) {
+	t.Helper()
+	bounded, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+	select {
+	case <-put:
+	case <-bounded.Done():
+		t.Fatal("the dev tag step never PUT dev")
+	}
+}
+
+// TestPolecatImageDevTagRepublishAfterRollback: no state starts nothing; a
+// rolled-back run starts the step once, and dev moves back.
+func TestPolecatImageDevTagRepublishAfterRollback(t *testing.T) {
+	t.Parallel()
+	d, reg, put := devTagRepublish(t)
+	if d.republishDevTagAfterRollback() {
+		t.Fatal("republish with no update state = true, want false")
+	}
+	if err := (&update.Store{Dir: update.Dir(d.config.TownRoot)}).Write(devTagRolledBack(devTagOtherCommit)); err != nil {
+		t.Fatalf("write update state: %v", err)
+	}
+	if !d.republishDevTagAfterRollback() {
+		t.Fatal("republish for a rolled-back run = false, want true")
+	}
+	awaitDevTagPut(t, put)
+	if !bytes.Equal(reg.tagBytes("dev"), reg.tagBytes(devTagRevision)) {
+		t.Fatal("dev tag was not moved to the running commit's tag")
+	}
+	if d.republishDevTagAfterRollback() {
+		t.Fatal("second republish for the same run = true, want false")
+	}
+	if _, puts := reg.requests(); len(puts) != 1 {
+		t.Fatalf("PUTs = %v, want one for the run", puts)
+	}
+}
+
+// TestPolecatImageDevTagHeartbeatRepublishes: the update-alerts heartbeat step
+// moves dev back after a rolled-back run.
+func TestPolecatImageDevTagHeartbeatRepublishes(t *testing.T) {
+	t.Parallel()
+	d, reg, put := devTagRepublish(t)
+	if err := (&update.Store{Dir: update.Dir(d.config.TownRoot)}).Write(devTagRolledBack(devTagOtherCommit)); err != nil {
+		t.Fatalf("write update state: %v", err)
+	}
+	for _, step := range heartbeatSteps {
+		if step.name == "update-alerts" {
+			step.run(d)
+		}
+	}
+	awaitDevTagPut(t, put)
+	if !bytes.Equal(reg.tagBytes("dev"), reg.tagBytes(devTagRevision)) {
+		t.Fatal("dev tag was not moved to the running commit's tag")
 	}
 }
