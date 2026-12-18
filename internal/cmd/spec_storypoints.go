@@ -27,6 +27,9 @@ import (
 // specStoryPointTimeout bounds one estimate as the tick sees it.
 const specStoryPointTimeout = 20 * time.Second
 
+// specStoryPointGrace is the wait past the estimate's deadline before a timeout.
+const specStoryPointGrace = 2 * time.Second
+
 // specStoryPointSplitNotePrefix begins the comment the split route writes on a
 // bead it holds. The annotate seam keys the comment by its prefix, so a later
 // tick cannot write a second copy.
@@ -103,7 +106,7 @@ func specStoryPointRun(env specDispatchEnv, beadID string) specStoryPointAnswer 
 	if env.StoryPointEstimate == nil {
 		return specStoryPointAnswer{err: errNoStoryPointEstimator}
 	}
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), specStoryPointTimeout)
 	defer cancel()
 	done := make(chan specStoryPointAnswer, 1)
 	go func() {
@@ -116,8 +119,11 @@ func specStoryPointRun(env specDispatchEnv, beadID string) specStoryPointAnswer 
 	}
 	select {
 	case answer := <-done:
+		if errors.Is(answer.err, estimate.ErrEmbedderBusy) {
+			answer.err = fmt.Errorf("embedder busy: Ollama did not answer in %s", specStoryPointTimeout)
+		}
 		return answer
-	case <-after(specStoryPointTimeout):
+	case <-after(specStoryPointTimeout + specStoryPointGrace):
 		return specStoryPointAnswer{timedOut: true}
 	}
 }
