@@ -20,7 +20,7 @@ func (f *reissueFake) env() reissueEnv {
 	return reissueEnv{
 		Maker: f, Kube: f.Kube, Confirm: func(string) (bool, error) { return true, nil },
 		Writer: f, Probe: f.Probe, Switcher: f, MaxLifetime: deployercred.MaxLifetime,
-		Issue: deployerreissue.Issue, CA: []byte("ca"), Server: "https://cluster.example",
+		Issue: deployerreissue.Issue,
 	}
 }
 

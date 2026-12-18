@@ -16,7 +16,7 @@ import (
 )
 
 // runFake is every seam of a break-glass run over all identities. It records the
-// make and switch calls in order and the path clusterCA was given.
+// clusterCA, make and switch calls in order and clusterCA's path and call count.
 type runFake struct {
 	t        *testing.T
 	failID   deployercred.Identity
@@ -24,6 +24,7 @@ type runFake struct {
 	caErr    error
 	made     deployercred.Identity
 	calls    []string
+	caCalls  int
 	path     string
 }
 
@@ -36,7 +37,9 @@ func (f *runFake) env() reissueEnv {
 func (f *runFake) Fetch(context.Context) ([]byte, error) { return []byte("admin"), f.fetchErr }
 
 func (f *runFake) ClusterCA(path string) ([]byte, error) {
+	f.caCalls++
 	f.path = path
+	f.calls = append(f.calls, "clusterCA")
 	return []byte("ca"), f.caErr
 }
 
@@ -74,8 +77,9 @@ func assertRemoved(t *testing.T, path string) {
 	}
 }
 
-// TestTownDeployerReissueRunIdentities: ops, bird-read and apply reissue in order,
-// each not-after is returned, clusterCA gets the fetched file, and the file is removed.
+// TestTownDeployerReissueRunIdentities: ops, bird-read and apply reissue in order
+// after clusterCA is called once with the fetched file's path, each not-after is
+// returned, and the file is removed.
 func TestTownDeployerReissueRunIdentities(t *testing.T) {
 	t.Parallel()
 	f := &runFake{t: t}
@@ -85,9 +89,10 @@ func TestTownDeployerReissueRunIdentities(t *testing.T) {
 	if err != nil {
 		t.Fatalf("runReissue = %v", err)
 	}
-	wantCalls := []string{"make gt-deployer-ops", "switch gt-deployer-ops", "make gt-bird-read", "switch gt-bird-read", "make gt-deployer-apply", "switch gt-deployer-apply"}
-	if !slices.Equal(f.calls, wantCalls) || filepath.Dir(f.path) != dir {
-		t.Errorf("calls = %v, clusterCA path = %s, want %v in %s", f.calls, f.path, wantCalls, dir)
+	wantCalls := []string{"clusterCA", "make gt-deployer-ops", "switch gt-deployer-ops", "make gt-bird-read", "switch gt-bird-read", "make gt-deployer-apply", "switch gt-deployer-apply"}
+	wantPath := filepath.Join(dir, "gt-control.kubeconfig")
+	if !slices.Equal(f.calls, wantCalls) || f.caCalls != 1 || f.path != wantPath {
+		t.Errorf("calls = %v, clusterCA %d at %s; want %v, once at %s", f.calls, f.caCalls, f.path, wantCalls, wantPath)
 	}
 	for i, r := range results {
 		if r.id != ids[i] || !r.notAfter.Equal(runNotAfter()) {
@@ -113,13 +118,14 @@ func TestTownDeployerReissueRunFailures(t *testing.T) {
 		reached         int
 	}{
 		{"fetch", errors.New("run fake: fetch failed"), nil, "", "fetching the break-glass credential failed", nil, 0},
-		{"cluster CA", nil, errors.New("run fake: no CA"), "", "read the cluster CA: run fake: no CA", nil, 0},
-		{"identity", nil, nil, deployercred.IdentityApply, "reissue gt-deployer-apply: make: run fake: make failed", beforeApply, 2},
+		{"cluster CA", nil, errors.New("run fake: no CA"), "", "read the cluster CA: run fake: no CA", []string{"clusterCA"}, 0},
+		{"identity", nil, nil, deployercred.IdentityApply, "reissue gt-deployer-apply: make: run fake: make failed", append([]string{"clusterCA"}, beforeApply...), 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := &runFake{t: t, fetchErr: tc.fetchErr, caErr: tc.caErr, failID: tc.failID}
-			results, err := runReissue(t.Context(), f.env(), f.Fetch, f.ClusterCA, t.TempDir(), ids, "stamp")
+			dir := t.TempDir()
+			results, err := runReissue(t.Context(), f.env(), f.Fetch, f.ClusterCA, dir, ids, "stamp")
 			if err == nil || err.Error() != tc.want || !slices.Equal(f.calls, tc.calls) {
 				t.Errorf("runReissue = %v, calls %v; want error %q, calls %v", err, f.calls, tc.want, tc.calls)
 			}
@@ -128,9 +134,20 @@ func TestTownDeployerReissueRunFailures(t *testing.T) {
 					t.Errorf("result %d reissued = %v, want %v", i, reissued, i < tc.reached)
 				}
 			}
-			if f.path != "" {
-				assertRemoved(t, f.path)
+			wantPath := filepath.Join(dir, "gt-control.kubeconfig")
+			if tc.fetchErr != nil {
+				// Fetch returned no file, so there is no Close to call: the fake
+				// records no clusterCA or identity call and no credential remains.
+				if f.caCalls != 0 || f.path != "" {
+					t.Errorf("clusterCA calls = %d, path = %q; want none", f.caCalls, f.path)
+				}
+				assertRemoved(t, wantPath)
+				return
 			}
+			if f.caCalls != 1 || f.path != wantPath {
+				t.Errorf("clusterCA calls = %d, path = %s; want once at %s", f.caCalls, f.path, wantPath)
+			}
+			assertRemoved(t, f.path)
 		})
 	}
 }

@@ -12,8 +12,7 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-// reissueEnv is the seams of one identity's reissue. The verb that runs it for
-// each identity sets MaxLifetime, Issue, CA and Server.
+// reissueEnv is the seams of one identity's reissue.
 type reissueEnv struct {
 	Maker       reissueMaker
 	Kube        deployerreissue.Kube
@@ -23,8 +22,6 @@ type reissueEnv struct {
 	Switcher    deployerreissue.Switcher
 	MaxLifetime func(deployercred.Identity) (time.Duration, error)
 	Issue       func(ctx context.Context, kube deployerreissue.Kube, confirm deployerreissue.Confirm, id deployercred.Identity, csrYAML []byte) ([]byte, error)
-	CA          []byte
-	Server      string
 }
 
 // reissueMaker makes the key and signing request for id and the directory the new files go in.

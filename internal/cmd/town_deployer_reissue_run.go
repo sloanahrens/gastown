@@ -10,9 +10,6 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-// forwardedServer is the control cluster's API address through the local forward.
-const forwardedServer = "https://127.0.0.1:64459"
-
 // identityResult is one identity's not-after, zero when its reissue did not finish.
 type identityResult struct {
 	id       deployercred.Identity
@@ -32,10 +29,9 @@ func runReissue(ctx context.Context, env reissueEnv, fetch deployerreissue.Fetch
 		return results, err
 	}
 	defer func() { err = errors.Join(err, bg.Close()) }()
-	if env.CA, err = clusterCA(bg.Path()); err != nil {
-		return results, fmt.Errorf("read the cluster CA: %w", err)
+	if _, caErr := clusterCA(bg.Path()); caErr != nil {
+		return results, fmt.Errorf("read the cluster CA: %w", caErr)
 	}
-	env.Server = forwardedServer
 	for i, id := range ids {
 		if results[i].notAfter, err = reissueIdentity(ctx, env, id, stamp); err != nil {
 			return results, err
