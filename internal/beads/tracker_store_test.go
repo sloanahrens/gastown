@@ -1129,3 +1129,157 @@ func TestTrackerStoreOpenerSurvivesPlainCopies(t *testing.T) {
 		})
 	}
 }
+
+// trackerMRStore is a tracker store with wisps: an Ephemeral List answers the
+// wisps carrying the label and records its options; err, when set, fails it.
+type trackerMRStore struct {
+	TrackerStore
+	wisps []*Issue
+	calls *[]ListOptions
+	err   error
+}
+
+func (s trackerMRStore) List(opts ListOptions) ([]*Issue, error) {
+	if !opts.Ephemeral {
+		return nil, nil
+	}
+	*s.calls = append(*s.calls, opts)
+	if s.err != nil {
+		return nil, s.err
+	}
+	var out []*Issue
+	for _, w := range s.wisps {
+		if HasLabel(w, opts.Label) {
+			cp := *w
+			out = append(out, &cp)
+		}
+	}
+	return out, nil
+}
+
+func (s trackerMRStore) ShowMultiple(ids []string) (map[string]*Issue, error) {
+	out := make(map[string]*Issue, len(ids))
+	for _, w := range s.wisps {
+		if slices.Contains(ids, w.ID) {
+			cp := *w
+			out[w.ID] = &cp
+		}
+	}
+	return out, nil
+}
+
+// trackerMRWisps are the open and closed merge-request wisps the tracker holds.
+func trackerMRWisps() []*Issue {
+	return []*Issue{
+		{ID: "gt-wisp-mr-open", Status: "open", Labels: []string{"gt:merge-request"}},
+		{ID: "gt-wisp-mr-closed", Status: "closed", Labels: []string{"gt:merge-request"}},
+	}
+}
+
+// TestTrackerStoreMergeRequestWispsGoToStore: on a tracker rig the merge-request
+// list reads its wisps from the store and runs no bd; a store or opener error is
+// returned, and a Dolt rig runs bd sql.
+func TestTrackerStoreMergeRequestWispsGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name              string
+		backend           string
+		openErr, storeErr error
+		opensBeforeErr    int
+		wantIDs           []string
+		wantStoreReads    int
+		wantErr           error
+		wantBD            bool
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker, wantIDs: []string{"gt-wisp-mr-open", "gt-wisp-mr-closed"}, wantStoreReads: 1},
+		{name: "opener error on the issues read is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "opener error on the wisp read is returned", backend: BackendTracker, openErr: errTrackerOpen, opensBeforeErr: 1, wantErr: errTrackerOpen},
+		{name: "store error is returned as it is", backend: BackendTracker, storeErr: errTrackerForbidden, wantStoreReads: 1, wantErr: errTrackerForbidden},
+		{name: "Dolt rig reads bd sql", wantIDs: []string{"gt-sql-mr-open", "gt-sql-mr-closed"}, wantBD: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls []ListOptions
+			// The issues read opens the store first; the wisp read opens it again.
+			// opensBeforeErr opens succeed, then openErr is returned.
+			opens := 0
+			open := func(string, string) (TrackerStore, error) {
+				opens++
+				if tc.openErr != nil && opens > tc.opensBeforeErr {
+					return nil, tc.openErr
+				}
+				return trackerMRStore{wisps: trackerMRWisps(), calls: &calls, err: tc.storeErr}, nil
+			}
+			replies := map[string]string{"sql": mergeRequestSQLRows, "show": mergeRequestSQLShow}
+			r := newRecorder(func(args []string) reply { return reply{stdout: cmp.Or(replies[args[0]], "[]")} })
+			b := newBeads(beadsFields{workDir: trackerRouteTown(t, tc.backend), isolated: true, exec: r.exec, trackerOpen: open})
+
+			mrs, err := b.ListMergeRequests(ListOptions{Label: "gt:merge-request", Status: "all", Priority: -1})
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("ListMergeRequests() error = %v, want %v", err, tc.wantErr)
+			}
+			var ids []string
+			for _, mr := range mrs {
+				ids = append(ids, mr.ID)
+			}
+			if !slices.Equal(ids, tc.wantIDs) {
+				t.Fatalf("ListMergeRequests() ids = %v, want %v", ids, tc.wantIDs)
+			}
+			if len(calls) != tc.wantStoreReads {
+				t.Fatalf("store wisp reads = %d, want %d", len(calls), tc.wantStoreReads)
+			}
+			if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+				t.Fatalf("ListMergeRequests() ran bd %d time(s), want bd %t:\n%s", len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+			}
+		})
+	}
+}
+
+// TestTrackerStoreWispListSendsListOptions: each label is listed through the store
+// as an Ephemeral read of every status, with infra and no limit.
+func TestTrackerStoreWispListSendsListOptions(t *testing.T) {
+	t.Parallel()
+	var calls []ListOptions
+	open := func(string, string) (TrackerStore, error) {
+		return trackerMRStore{wisps: trackerMRWisps(), calls: &calls}, nil
+	}
+	b := newBeads(beadsFields{workDir: trackerRouteTown(t, BackendTracker), isolated: true, exec: newRecorder(nil).exec, trackerOpen: open})
+
+	if _, err := b.listWispsByLabels([]string{"gt:merge-request", "gt:agent"}); err != nil {
+		t.Fatalf("listWispsByLabels() error = %v", err)
+	}
+	var got []string
+	for _, opts := range calls {
+		got = append(got, fmt.Sprintf("%s/%s/ephemeral=%t/infra=%t/limit=%d", opts.Label, opts.Status, opts.Ephemeral, opts.IncludeInfra, opts.Limit))
+	}
+	want := []string{"gt:merge-request/all/ephemeral=true/infra=true/limit=0", "gt:agent/all/ephemeral=true/infra=true/limit=0"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("store wisp reads = %v, want %v", got, want)
+	}
+}
+
+// TestTrackerStoreWispListReturnsEachWispOnce: a wisp carrying two of the labels
+// comes back once, Ephemeral.
+func TestTrackerStoreWispListReturnsEachWispOnce(t *testing.T) {
+	t.Parallel()
+	wisps := []*Issue{{ID: "gt-wisp-both", Labels: []string{"gt:merge-request", "gt:wip"}}, {ID: "gt-wisp-wip", Labels: []string{"gt:wip"}}}
+	var calls []ListOptions
+	open := func(string, string) (TrackerStore, error) { return trackerMRStore{wisps: wisps, calls: &calls}, nil }
+	b := newBeads(beadsFields{workDir: trackerRouteTown(t, BackendTracker), isolated: true, exec: newRecorder(nil).exec, trackerOpen: open})
+
+	got, err := b.listWispsByLabels([]string{"gt:merge-request", "gt:wip"})
+	if err != nil {
+		t.Fatalf("listWispsByLabels() error = %v", err)
+	}
+	var ids []string
+	for _, w := range got {
+		ids = append(ids, w.ID)
+		if !w.Ephemeral {
+			t.Errorf("listWispsByLabels() wisp %s Ephemeral = false, want true", w.ID)
+		}
+	}
+	if want := []string{"gt-wisp-both", "gt-wisp-wip"}; !slices.Equal(ids, want) {
+		t.Fatalf("listWispsByLabels() ids = %v, want %v: each wisp once", ids, want)
+	}
+}
