@@ -734,6 +734,79 @@ func TestTownClusterPlanRefusesADryRunNamingNoVerb(t *testing.T) {
 	}
 }
 
+// TestTownClusterPlanDaemonTemplate: a changed or unreadable daemon pod template
+// refuses the plan with no plan.json; a strategy-only change, an absent one, or an
+// annotation-only daemon diff plans, and an annotation-only one makes no template read.
+func TestTownClusterPlanDaemonTemplate(t *testing.T) {
+	t.Parallel()
+	v1 := planTemplateDeployment("gt-image:v1", "RollingUpdate")
+	for _, tc := range []struct {
+		name, dry, get, refused string
+		getExit                 int
+		getErr                  error
+		annotation              bool
+	}{
+		{name: "changed template", dry: planTemplateDeployment("gt-image:v2", "RollingUpdate"), get: v1, refused: "gt-update-"},
+		{name: "strategy only", dry: planTemplateDeployment("gt-image:v1", "Recreate"), get: v1},
+		{name: "absent deployment", dry: v1, get: `Error from server (NotFound): deployments.apps "daemon" not found`, getExit: 1},
+		{name: "failed read", dry: v1, getErr: errors.New("no route"), refused: "get deployment daemon"},
+		{name: "annotation-only diff reads no template", dry: v1, get: v1, annotation: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			gets := planKubectl(t)
+			kube := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+				// The daemon file's diff is a spec change, or annotation-only in its row; no other file changes.
+				if file, _, ok := planDiffOf(name, args); ok && planDaemonFile(t, file) {
+					if tc.annotation {
+						return planDiffAnnotation, 1, nil
+					}
+					return planDiffSpec, 1, nil
+				}
+				if file, _, ok := planDryRunOf(name, args); ok && planDaemonFile(t, file) {
+					return "deployment.apps/daemon configured (server dry run)", 0, nil
+				}
+				switch {
+				// Only the phase W kubeconfig and the daemon file's read answer; the annotation-only row fails on it.
+				case len(args) > 3 && args[1] == planTestKubeconfigs.applyKubeconfig && args[2] == "apply" && slices.Contains(args, "-o") && planDaemonFile(t, args[len(args)-1]):
+					if tc.annotation {
+						t.Fatalf("the plan read the daemon pod template for an annotation-only change: %q", args)
+					}
+					return tc.dry, 0, nil
+				case len(args) > 4 && args[1] == planTestKubeconfigs.applyKubeconfig && args[2] == "get" && args[3] == "deployment" && args[4] == "daemon":
+					return tc.get, tc.getExit, tc.getErr
+				}
+				return gets(ctx, cwd, env, name, args...)
+			}
+			dir, out := planOut(t), &bytes.Buffer{}
+			err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON)
+			_, statErr := os.Stat(filepath.Join(dir, planFileName))
+			if tc.refused == "" {
+				if err != nil || statErr != nil {
+					t.Fatalf("runTownClusterPlan = %v, plan.json stat %v; want the plan written", err, statErr)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.refused) || strings.Contains(err.Error(), "gt-image") {
+				t.Fatalf("runTownClusterPlan = %v, want a refusal naming %q and no template text", err, tc.refused)
+			}
+			if !errors.Is(statErr, fs.ErrNotExist) || out.Len() != 0 {
+				t.Errorf("the refused plan wrote plan.json (stat error %v) or printed %q, want neither", statErr, out.String())
+			}
+		})
+	}
+}
+
+// planDaemonFile reports whether the plan file at path holds the daemon Deployment.
+func planDaemonFile(t *testing.T, path string) bool {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("reading the planned file %s: %v", path, err)
+	}
+	return planWantDeployment(t, planFile{Name: filepath.Base(path), Data: data}) == "deployment/daemon"
+}
+
 // TestClusterShapePlanKubeconfigHelpSaysItDoesNotRunInTheDaemonPod: the help text
 // says, beside the per-phase flags, that the command does not run inside the
 // daemon pod, so an operator does not expect the plan to run there.
