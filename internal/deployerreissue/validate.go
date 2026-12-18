@@ -20,7 +20,9 @@ type Request struct {
 	Days         int
 }
 type csrObject struct {
-	Metadata struct {
+	APIVersion string `yaml:"apiVersion"`
+	Kind       string `yaml:"kind"`
+	Metadata   struct {
 		Name string `yaml:"name"`
 	} `yaml:"metadata"`
 	Spec struct {
@@ -41,8 +43,8 @@ func Validate(csrYAML []byte, name deployercred.Identity) (Request, error) {
 	if err := yaml.Unmarshal(csrYAML, &obj); err != nil {
 		return Request{}, fmt.Errorf("parse the signing request: %w", err)
 	}
-	if obj.Metadata.Name != string(name) || obj.Spec.SignerName != "kubernetes.io/kube-apiserver-client" || len(obj.Spec.Usages) != 1 || obj.Spec.Usages[0] != "client auth" {
-		return Request{}, fmt.Errorf("the request name, signer or usages do not match a %s request", name)
+	if obj.APIVersion != "certificates.k8s.io/v1" || obj.Kind != "CertificateSigningRequest" || obj.Metadata.Name != string(name) || obj.Spec.SignerName != "kubernetes.io/kube-apiserver-client" || len(obj.Spec.Usages) != 1 || obj.Spec.Usages[0] != "client auth" {
+		return Request{}, fmt.Errorf("the request apiVersion, kind, name, signer or usages do not match a %s request", name)
 	}
 	if obj.Spec.ExpirationSeconds < 3600 || obj.Spec.ExpirationSeconds > int64(max/time.Second) {
 		return Request{}, fmt.Errorf("the lifetime %ds is not between one hour and %s", obj.Spec.ExpirationSeconds, max)
@@ -59,7 +61,10 @@ func Validate(csrYAML []byte, name deployercred.Identity) (Request, error) {
 	if err := csr.CheckSignature(); err != nil {
 		return Request{}, fmt.Errorf("the embedded request signature does not verify: %w", err)
 	}
-	org := map[bool]string{true: "gt-birds", false: "gt-deployers"}[name == deployercred.IdentityBirdRead]
+	org := "gt-deployers"
+	if name == deployercred.IdentityBirdRead {
+		org = "gt-birds"
+	}
 	sub := csr.Subject
 	extra := len(sub.Country) + len(sub.OrganizationalUnit) + len(sub.Locality) + len(sub.Province) + len(sub.StreetAddress) + len(sub.PostalCode) + len(sub.ExtraNames) + len(csr.Extensions) + len(csr.Attributes) + len(csr.DNSNames) + len(csr.EmailAddresses) + len(csr.IPAddresses) + len(csr.URIs)
 	if len(sub.Names) != 2 || sub.CommonName != string(name) || len(sub.Organization) != 1 ||
