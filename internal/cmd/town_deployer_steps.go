@@ -68,12 +68,20 @@ type realSteps struct {
 	// warning is the near-expiry phrase checkApplyCredential stores for Warning;
 	// one run answers one request, so it needs no reset.
 	warning string
+
+	// daemonWarning is the restart phrase Plan stores when the plan records a
+	// landing hold. Plan resets it on every call, so a reused realSteps never
+	// carries a phrase from an earlier plan.
+	daemonWarning string
 }
 
 // The assertion makes a renamed NotUndone fail the build: Handle answers a
 // rollback from this reporter, so a missing method would turn the answer
 // silent (gt-i2snag).
 var _ deployerinbox.NotUndoneReporter = (*realSteps)(nil)
+
+// The assertion fails a renamed DaemonHoldSetter: Handle would refuse requests that carry a hold (gt-cgh7wf).
+var _ deployerinbox.DaemonHoldSetter = (*realSteps)(nil)
 
 // checkApplyCredential refuses when the gt-deployer-apply certificate is expired
 // or cannot be read, naming the credential and its not-after time so the answer
@@ -113,11 +121,22 @@ func (s *realSteps) checkApplyCredential() error {
 	}
 }
 
-// Warning is the near-expiry phrase checkApplyCredential stores, so the answer
-// names the date and the overseer reissues the certificate before it lapses; it
-// is empty for a fresh certificate and until the check has run (gt-4lmpxs).
+// Warning is the near-expiry phrase checkApplyCredential stores and the daemon
+// restart phrase Plan stores under the operator's landing hold, joined by "; ";
+// it is empty until one applies (gt-4lmpxs, gt-cgh7wf).
 func (s *realSteps) Warning() string {
-	return s.warning
+	var parts []string
+	for _, part := range []string{s.warning, s.daemonWarning} {
+		if part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, "; ")
+}
+
+// SetDaemonHold stores the operator's landing-hold statement, trimmed, for Plan.
+func (s *realSteps) SetDaemonHold(statement string) {
+	s.kubeconfigs.daemonHold = strings.TrimSpace(statement)
 }
 
 // newRealSteps is the steps `gt town deployer serve` runs unless a test injects
@@ -179,6 +198,7 @@ func (s *realSteps) renderDeps(out io.Writer) clusterRenderDeps {
 // credential that is expired or cannot be read is refused first; the code's
 // error is returned unchanged.
 func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan, error) {
+	s.daemonWarning = ""
 	if err := s.checkApplyCredential(); err != nil {
 		return clusterapproval.Plan{}, err
 	}
@@ -195,7 +215,14 @@ func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan
 	if err := s.render(ctx, s.kube, io.Discard, dir, s.kubeconfigs); err != nil {
 		return clusterapproval.Plan{}, err
 	}
-	return readPlanApproval(dir, s.kubeconfigs)
+	plan, hold, err := readPlanApproval(dir, s.kubeconfigs)
+	if err != nil {
+		return clusterapproval.Plan{}, err
+	}
+	if hold != "" {
+		s.daemonWarning = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
+	}
+	return plan, nil
 }
 
 // WriteProposal writes proposal into the proposals directory, named for the
@@ -456,7 +483,7 @@ func (s *realSteps) Rollback(ctx context.Context, name string, verified clustera
 	if err != nil {
 		return err
 	}
-	rendered, err := readPlanApproval(dir, s.kubeconfigs)
+	rendered, _, err := readPlanApproval(dir, s.kubeconfigs)
 	if err != nil {
 		return err
 	}
@@ -512,13 +539,15 @@ func (s *realSteps) planDir(name string) (string, error) {
 // record names it: the full id as its SHA-256, its phases in apply order, and
 // each held Deployment's resourceVersion keyed as readApplyDeployment builds it.
 // An object the cluster does not hold carries no version, so it is not in the
-// map: Verify checks the objects the plan names and no others.
-func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, error) {
+// map: Verify checks the objects the plan names and no others. It returns the
+// record's daemon_hold statement beside the plan, empty unless the daemon pod
+// template changes under a hold.
+func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, string, error) {
 	// loadApplyPlan holds every file to its phase's kubeconfig and refuses a
 	// phase but P and W, so the switch below sees only those two.
 	record, held, err := loadApplyPlan(dir, f)
 	if err != nil {
-		return clusterapproval.Plan{}, fmt.Errorf("gt town deployer steps: %w", err)
+		return clusterapproval.Plan{}, "", fmt.Errorf("gt town deployer steps: %w", err)
 	}
 	plan := clusterapproval.Plan{Cluster: record.Cluster, SHA256: record.ID, Versions: map[string]string{}}
 	for _, d := range held {
@@ -530,5 +559,5 @@ func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, error) {
 			plan.Phases = append(plan.Phases, phase)
 		}
 	}
-	return plan, nil
+	return plan, record.DaemonHold, nil
 }
