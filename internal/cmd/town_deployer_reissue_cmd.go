@@ -20,6 +20,7 @@ var townDeployerReissueCmd = &cobra.Command{
 	Long: `Reissue --identity's deployer certificates at their maximum lifetime through the
 break-glass admin kubeconfig, into directories named by the MMDD --stamp. Prints each
 identity's notAfter, or not reissued for one the run did not reach. Refuses inside a pod.
+The policy certificate is issued for one day and is named on its own, not by all.
 
 Example:
   gt town deployer reissue --identity all --stamp 1218`,
@@ -29,7 +30,7 @@ Example:
 
 func init() {
 	townDeployerCmd.AddCommand(townDeployerReissueCmd)
-	townDeployerReissueCmd.Flags().String("identity", "", "apply, ops, bird-read or all (required)")
+	townDeployerReissueCmd.Flags().String("identity", "", "apply, ops, bird-read, policy or all (required)")
 	townDeployerReissueCmd.Flags().String("stamp", "", "the MMDD the new credential directories carry (required)")
 	_ = townDeployerReissueCmd.MarkFlagRequired("identity")
 	_ = townDeployerReissueCmd.MarkFlagRequired("stamp")
@@ -95,7 +96,7 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 
 // reissueIdentities maps --identity to the identities it reissues, in the order they run.
 func reissueIdentities(name string) ([]deployercred.Identity, error) {
-	ops, bird, apply := deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply
+	ops, bird, apply, policy := deployercred.IdentityOps, deployercred.IdentityBirdRead, deployercred.IdentityApply, deployercred.IdentityPolicy
 	switch name {
 	case "apply":
 		return []deployercred.Identity{apply}, nil
@@ -103,10 +104,12 @@ func reissueIdentities(name string) ([]deployercred.Identity, error) {
 		return []deployercred.Identity{ops}, nil
 	case "bird-read":
 		return []deployercred.Identity{bird}, nil
+	case "policy":
+		return []deployercred.Identity{policy}, nil
 	case "all":
 		return []deployercred.Identity{ops, bird, apply}, nil
 	}
-	return nil, fmt.Errorf("--identity %q is not apply, ops, bird-read or all", name)
+	return nil, fmt.Errorf("--identity %q is not apply, ops, bird-read, policy or all", name)
 }
 
 // printReissueResults prints one line per identity: its notAfter, or not reissued for one the run did not reach.
