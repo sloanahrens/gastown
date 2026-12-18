@@ -297,3 +297,29 @@ func TestTownRunnerApplyApplied(t *testing.T) {
 		t.Errorf("the inbox holds %d requests %q, want one apply request for the plan", len(requests), requests)
 	}
 }
+
+// TestTownRunnerApplyFailed: a failed answer returns an error naming the status, and still releases the hold, so the
+// fake pod records Create then Remove. A function that skips the release leaves the events without Remove, and this row fails.
+func TestTownRunnerApplyFailed(t *testing.T) {
+	t.Parallel()
+	events, _, err := newRunnerApplyFixture(t, deployerinbox.StatusFailed)
+	if err == nil || !strings.Contains(err.Error(), deployerinbox.StatusFailed) {
+		t.Fatalf("the failed run returned %v, want an error naming the status %q", err, deployerinbox.StatusFailed)
+	}
+	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
+		t.Errorf("the hold events = %q, want %q (the release is the Remove)", events, want)
+	}
+}
+
+// TestTownRunnerApplyRefused: a refused answer returns an error naming the status, and still releases the hold, so the
+// fake pod records Create then Remove. A function that skips the release leaves the events without Remove, and this row fails.
+func TestTownRunnerApplyRefused(t *testing.T) {
+	t.Parallel()
+	events, _, err := newRunnerApplyFixture(t, deployerinbox.StatusRefused)
+	if err == nil || !strings.Contains(err.Error(), deployerinbox.StatusRefused) {
+		t.Fatalf("the refused run returned %v, want an error naming the status %q", err, deployerinbox.StatusRefused)
+	}
+	if want := []string{"Create", "Remove"}; !slices.Equal(events, want) {
+		t.Errorf("the hold events = %q, want %q (the release is the Remove)", events, want)
+	}
+}
