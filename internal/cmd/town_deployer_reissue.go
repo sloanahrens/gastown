@@ -13,16 +13,17 @@ import (
 )
 
 // reissueEnv is the seams of one identity's reissue. The verb that runs it for
-// each identity sets CA and Server.
+// each identity sets MaxLifetime and CA and Server.
 type reissueEnv struct {
-	Maker    reissueMaker
-	Kube     deployerreissue.Kube
-	Confirm  deployerreissue.Confirm
-	Writer   reissueWriter
-	Probe    deployerreissue.Probe
-	Switcher deployerreissue.Switcher
-	CA       []byte
-	Server   string
+	Maker       reissueMaker
+	Kube        deployerreissue.Kube
+	Confirm     deployerreissue.Confirm
+	Writer      reissueWriter
+	Probe       deployerreissue.Probe
+	Switcher    deployerreissue.Switcher
+	MaxLifetime func(deployercred.Identity) (time.Duration, error)
+	CA          []byte
+	Server      string
 }
 
 // reissueMaker makes the key and signing request for id and the directory the new files go in.
@@ -36,12 +37,17 @@ type reissueWriter interface {
 }
 
 // reissueIdentity reissues id's certificate at its maximum lifetime: it makes the
-// request, issues the certificate, writes the kubeconfig, proves it and switches
-// to it. It returns the certificate's not-after time. A failure stops at its step.
+// request, issues the certificate, writes the kubeconfig, reads the certificate's
+// not-after, proves it and switches to it, and returns the not-after time. A
+// lifetime that is not a positive whole number of days is refused before the
+// request is made; a failure stops at its step (gt-7h26on).
 func reissueIdentity(ctx context.Context, env reissueEnv, id deployercred.Identity, stamp string) (time.Time, error) {
-	lifetime, err := deployercred.MaxLifetime(id)
+	lifetime, err := env.MaxLifetime(id)
 	if err != nil {
-		return time.Time{}, fmt.Errorf("reissue %s: days: %w", id, err)
+		return time.Time{}, fmt.Errorf("reissue %s: lifetime: %w", id, err)
+	}
+	if lifetime <= 0 || lifetime%(24*time.Hour) != 0 {
+		return time.Time{}, fmt.Errorf("reissue %s: the lifetime %v is not a whole number of days", id, lifetime)
 	}
 	csrYAML, newDir, err := env.Maker.Make(ctx, id, int(lifetime/(24*time.Hour)), stamp)
 	if err != nil {
@@ -55,12 +61,12 @@ func reissueIdentity(ctx context.Context, env reissueEnv, id deployercred.Identi
 	if err != nil {
 		return time.Time{}, fmt.Errorf("reissue %s: write: %w", id, err)
 	}
-	if err := deployerreissue.Reissue(ctx, env.Probe, env.Switcher, id, newDir, kubeconfig); err != nil {
-		return time.Time{}, fmt.Errorf("reissue %s: reissue: %w", id, err)
-	}
 	notAfter, err := certNotAfter(certPEM)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("reissue %s: not-after: %w", id, err)
+	}
+	if err := deployerreissue.Reissue(ctx, env.Probe, env.Switcher, id, newDir, kubeconfig); err != nil {
+		return time.Time{}, fmt.Errorf("reissue %s: reissue: %w", id, err)
 	}
 	return notAfter, nil
 }
