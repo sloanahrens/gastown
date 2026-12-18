@@ -5012,7 +5012,7 @@ func (b *Beads) verifyBatchClosed(ids []string) error {
 // still holds in_progress (gt-v8ujv), so recovering a dead worker's claim is
 // ReleaseIfAssignee or TransferIfAssignee, not this.
 func (b *Beads) Release(id string) error {
-	store, err := b.trackerStore(id)
+	store, err := b.idTrackerStore(id)
 	if err != nil {
 		return err
 	}
@@ -5025,7 +5025,7 @@ func (b *Beads) Release(id string) error {
 
 // AddDependency adds a dependency: issue depends on dependsOn.
 func (b *Beads) AddDependency(issue, dependsOn string) error {
-	store, err := b.trackerStore(issue, dependsOn)
+	store, err := b.idTrackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
@@ -5040,7 +5040,7 @@ func (b *Beads) AddDependency(issue, dependsOn string) error {
 // depType, through bd dep add --type. It is one of the writes moved off the
 // library (gt-7iwy0.2). On a tracker-backed rig the tracker store records it.
 func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
-	store, err := b.trackerStore(issue, dependsOn)
+	store, err := b.idTrackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
@@ -5056,7 +5056,7 @@ func (b *Beads) AddTypedDependency(issue, dependsOn, depType string) error {
 // keeps every relation. Targets in other databases are left out, since bd
 // joins the edges with its own issues table.
 func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
-	store, err := b.trackerStore(id)
+	store, err := b.idTrackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -5076,7 +5076,7 @@ func (b *Beads) DepList(id, depType string) ([]IssueDep, error) {
 // gt-wisp-1uf21r (issue_type molecule, ephemeral true, dependency_type blocks).
 // The fixture in dep_list_up_test.go records that answer shape.
 func (b *Beads) DepListUp(id, depType string) ([]IssueDep, error) {
-	store, err := b.trackerStore(id)
+	store, err := b.idTrackerStore(id)
 	if err != nil {
 		return nil, err
 	}
@@ -5111,7 +5111,7 @@ func (b *Beads) depList(id, direction, depType string) ([]IssueDep, error) {
 // bd's dep remove maintains is_blocked, the journal and row_lock itself
 // (gt-fcxe9.11).
 func (b *Beads) RemoveDependency(issue, dependsOn string) error {
-	store, err := b.trackerStore(issue, dependsOn)
+	store, err := b.idTrackerStore(issue, dependsOn)
 	if err != nil {
 		return err
 	}
