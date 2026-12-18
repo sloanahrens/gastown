@@ -91,6 +91,19 @@ func (d *Daemon) startPolecatDevTag() {
 	go d.publishPolecatDevTag()
 }
 
+// republishDevTagAfterRollback starts the dev tag step once per rolled-back run,
+// for the heartbeat: the start-time step can run while the run is still recorded
+// as running (gt-8s0cyr). It reports whether it started the step.
+func (d *Daemon) republishDevTagAfterRollback() bool {
+	_, runID := d.rolledBackRun()
+	if runID == "" || runID == d.devTagRolledBackRun {
+		return false
+	}
+	d.devTagRolledBackRun = runID
+	d.startPolecatDevTag()
+	return true
+}
+
 // devTagState is what the registry holds for the dev tag as the step read it:
 // the manifest digest and commit label of a tag that is there, no tag at all, or
 // a tag the step could not read.

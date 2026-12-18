@@ -1964,6 +1964,9 @@ type Daemon struct {
 	// polecatDevTagSeams replace the start-time dev tag step's read of the
 	// running build in tests; the zero value is production (gt-llx27r).
 	polecatDevTagSeams polecatDevTagSeams
+	// devTagRolledBackRun is the run id of the last rolled-back update run the
+	// heartbeat started the dev tag step for; one run starts it once (gt-8s0cyr).
+	devTagRolledBackRun string
 	// tierSweepImageFileLast is the reason each runner image file path last
 	// logged as unused, keyed by path. It lives on the daemon, not in the
 	// package, so one daemon's log latch never silences another's; a reason logs
@@ -3509,11 +3512,14 @@ var heartbeatSteps = []heartbeatStep{
 	{name: "rebuild-gt", lifecycle: true, run: (*Daemon).triggerRebuildGT},
 
 	// Read the update job's state and raise or clear its stale, overrun and
-	// last-run-failed alerts (gt-o4sk8.15). Non-lifecycle: it only reads and
-	// alerts, never dispatches or restarts, and a job that died is exactly
-	// what the operator needs to see while the town is E-stopped or Ringed.
+	// last-run-failed alerts (gt-o4sk8.15), then start the dev tag step after a
+	// rolled-back run (gt-8s0cyr). Non-lifecycle: it reads and alerts, and the dev
+	// tag step writes only the registry, never dispatches or restarts, and a job
+	// that died is exactly what the operator needs to see while the town is
+	// E-stopped or Ringed.
 	{name: "update-alerts", run: func(d *Daemon) {
 		d.checkUpdateAlerts(d.clk().Now())
+		d.republishDevTagAfterRollback()
 	}},
 
 	// Decide whether `gt update` is due and launch it detached when it is
