@@ -119,6 +119,29 @@ func levelOf(ms []migration, err error) int {
 	return len(ms)
 }
 
+// MinClientLevel is the oldest client level this binary serves: the newest
+// embedded migration not marked additive. A client at that level has every
+// version above it additive, so it reads and writes the database correctly.
+// It is 1 when every migration is marked: 1 is the oldest level a client can
+// have, and 0 is the unset value the server reads as an exact match. It panics
+// on invalid migrations, as SchemaLevel does.
+func MinClientLevel() int {
+	ms, err := embeddedMigrations()
+	levelOf(ms, err)
+	return minClientLevelOf(ms)
+}
+
+// minClientLevelOf is the version of the newest migration not marked additive,
+// or 1 when none is.
+func minClientLevelOf(ms []migration) int {
+	for i := len(ms) - 1; i >= 0; i-- {
+		if !ms[i].additive {
+			return ms[i].version
+		}
+	}
+	return 1
+}
+
 // checkHistory validates the versions a database has applied against this
 // binary's migrations: none newer than the binary knows, none missing below
 // the newest applied, and every name the same. A violation is an error so a

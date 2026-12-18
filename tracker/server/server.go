@@ -46,7 +46,11 @@ type Config struct {
 	Auth        Authenticator
 	Health      Health
 	SchemaLevel int
-	Log         Logger
+	// MinClientLevel is the oldest client level served; the levels from it to
+	// SchemaLevel inclusive are served. Unset, or above SchemaLevel, means
+	// SchemaLevel: an exact match.
+	MinClientLevel int
+	Log            Logger
 	// ExportTimeout bounds one export, the time its read holds one snapshot
 	// open while a slow client reads; default 30 min.
 	ExportTimeout time.Duration
@@ -80,6 +84,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.ExportTimeout == 0 {
 		cfg.ExportTimeout = defaultExportTimeout
+	}
+	if cfg.MinClientLevel <= 0 || cfg.MinClientLevel > cfg.SchemaLevel {
+		cfg.MinClientLevel = cfg.SchemaLevel
 	}
 	s := &Server{cfg: cfg, mux: http.NewServeMux(), metrics: newMetrics(cfg.Log)}
 	// Probes carry no token: the daemon and launchd call them.
@@ -133,12 +140,13 @@ func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusServiceUnavailable, api.Unavailable("database does not accept writes"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"status": "ready", "schema_level": s.cfg.SchemaLevel})
+	writeJSON(w, http.StatusOK, map[string]any{"status": "ready", "schema_level": s.cfg.SchemaLevel, "min_client_level": s.cfg.MinClientLevel})
 }
 
 // schemaGate refuses a /v1 request whose schema level is missing, malformed
-// or different from the server's, before any route sees it. It runs after
-// authentication, so only a caller with a token learns the server's level here.
+// or outside the levels the server serves (MinClientLevel to SchemaLevel), before
+// any route sees it. It runs after authentication, so only a caller with a token
+// learns the server's level here.
 func (s *Server) schemaGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.Header.Get(api.SchemaHeader)
@@ -151,7 +159,7 @@ func (s *Server) schemaGate(next http.Handler) http.Handler {
 			writeAPIError(w, http.StatusBadRequest, api.Invalid("the %s header must be an integer, got %q", api.SchemaHeader, raw))
 			return
 		}
-		if got != s.cfg.SchemaLevel {
+		if got < s.cfg.MinClientLevel || got > s.cfg.SchemaLevel {
 			writeAPIError(w, http.StatusConflict, api.Conflict("schema level skew: client %d, server %d", got, s.cfg.SchemaLevel))
 			return
 		}
