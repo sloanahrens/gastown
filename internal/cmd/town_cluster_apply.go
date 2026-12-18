@@ -19,6 +19,7 @@ import (
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/clusterapproval"
+	"github.com/steveyegge/gastown/internal/secretpreflight"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -102,7 +103,7 @@ func runTownClusterApplyLedger(ctx context.Context, kube update.RunFunc, out io.
 	// The plan names the cluster it is for, and that picks the apply's order, so
 	// the order comes from the plan the approval authorized, not from a flag.
 	kubeconfigs.cluster = record.Cluster
-	applied, err = applyPlanFiles(ctx, kube, out, planDir, files, kubeconfigs)
+	applied, err = applyPlanFiles(ctx, kube, out, planDir, files, kubeconfigs, record.DeferredSecrets...)
 	return err
 }
 
@@ -376,10 +377,12 @@ func (s applyStep) rolloutResource() string {
 // gt-sbx plan a StatefulSet is waited for the same way, through its ready replica
 // count (waitStatefulSetReady). A failed call or a failed wait stops the run with
 // no rollback, and the error names
-// the files applied and not applied, never kubectl's output. It returns the files
-// it applied, in order, so the ledger records them; on a failure that list is the
-// files applied before it.
-func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, planDir string, files []applyPlanFile, kubeconfigs planFlags) ([]string, error) {
+// the files applied and not applied, never kubectl's output. Before the first
+// phase W file, with phase P applied or absent, it reads each deferred Secret
+// through secretpreflight.Missing under phase W's kubeconfig and refuses phase W
+// when one is absent or unreadable. It returns the files it applied, in order, so
+// the ledger records them; on a failure that list is the files applied before it.
+func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, planDir string, files []applyPlanFile, kubeconfigs planFlags, deferred ...planDeferredSecret) ([]string, error) {
 	if out == nil {
 		return nil, errors.New("gt town cluster apply: the apply has nowhere to print its rollback lines, so an operator could not undo by hand, and nothing was applied")
 	}
@@ -403,8 +406,16 @@ func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, pla
 		return nil, err
 	}
 	applied := make([]string, 0, len(ordered))
+	deferredChecked := len(deferred) == 0
 	for i, step := range ordered {
 		f := step.file
+		if !deferredChecked && f.file.Phase == planPhaseWorkloads {
+			deferredChecked = true
+			secret, state := checkApplyDeferredSecrets(ctx, kube, byPhase[planPhaseWorkloads], deferred)
+			if state != "" {
+				return applied, fmt.Errorf("gt town cluster apply: the Secret %s in namespace %s was deferred at plan time and is %s after phase P, so phase W was not applied: applied %s and not applied %s", secret.Name, secret.Namespace, state, applyFileNames(ordered[:i]), applyFileNames(ordered[i:]))
+			}
+		}
 		// A file the plan dry-ran server-side is applied server-side too, so the
 		// object carries the name the dry run checked (gt-1vs74t).
 		args := []string{"--kubeconfig", byPhase[f.file.Phase], "apply"}
@@ -427,6 +438,25 @@ func applyPlanFiles(ctx context.Context, kube update.RunFunc, out io.Writer, pla
 		}
 	}
 	return applied, nil
+}
+
+// checkApplyDeferredSecrets reads each deferred Secret in plan order through
+// secretpreflight.Missing under the phase W kubeconfig, and returns the first one
+// that is absent or unreadable with that state; an empty state means every
+// deferred Secret is present. A read that fails in any way is unreadable, never
+// present.
+func checkApplyDeferredSecrets(ctx context.Context, kube update.RunFunc, kubeconfig string, deferred []planDeferredSecret) (planDeferredSecret, string) {
+	runner := planSecretRunner(kube, kubeconfig)
+	for _, secret := range deferred {
+		missing, err := secretpreflight.Missing(ctx, runner, planSecretContext, secret.Namespace, []string{secret.Name})
+		if err != nil {
+			return secret, "unreadable"
+		}
+		if len(missing) > 0 {
+			return secret, "absent"
+		}
+	}
+	return planDeferredSecret{}, ""
 }
 
 // applySteps returns the files in the order the apply sends them: phase P's in
