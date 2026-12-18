@@ -930,16 +930,6 @@ func planWantPhase(t *testing.T, static map[string]bool, f planFile) string {
 	return planPhaseWorkloads
 }
 
-// planRunnerDoc reports whether f is a forgejo runner object planRunnerFiles renders.
-func planRunnerDoc(t *testing.T, f planFile) bool {
-	t.Helper()
-	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
-	if err != nil {
-		t.Fatalf("rendering the forgejo runners: %v", err)
-	}
-	return slices.ContainsFunc(runners, func(r planRunnerFile) bool { return bytes.Equal(r.Body, f.Data) })
-}
-
 // planWantPlanned returns the files plan.json lists from the files the render
 // wrote, in apply order: a Secret and a Pod are left out, and a phase P document
 // only when differs says a document the compare reads differs.
@@ -1349,6 +1339,10 @@ func planFilesIn(t *testing.T, dir string) []planFile {
 // The forgejo runner objects the plan writes beside the render's are left out too.
 func planWrittenFiles(t *testing.T, dir string) []planFile {
 	t.Helper()
+	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	if err != nil {
+		t.Fatalf("rendering the forgejo runners: %v", err)
+	}
 	entries, err := os.ReadDir(dir) // sorted by name, and the render numbers its files in apply order
 	if err != nil {
 		t.Fatalf("reading the plan directory: %v", err)
@@ -1362,7 +1356,7 @@ func planWrittenFiles(t *testing.T, dir string) []planFile {
 		if err != nil {
 			t.Fatalf("reading the planned file %s: %v", e.Name(), err)
 		}
-		if planRunnerDoc(t, planFile{Name: e.Name(), Data: body}) {
+		if slices.ContainsFunc(runners, func(r planRunnerFile) bool { return bytes.Equal(r.Body, body) }) {
 			continue
 		}
 		files = append(files, planFile{Name: e.Name(), Data: body})
@@ -1798,7 +1792,9 @@ func TestClusterShapePlanStaticGetsOnce(t *testing.T) {
 	kube := planKubectlStaticEqual(t)
 	counting := func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
 		if resource, namespace, ok := planGetOf(name, args); ok && !strings.HasPrefix(resource, "deployment/") {
-			got[planStaticResourceKey(resource, namespace)]++
+			if _, runner := planRunnerLive(t, resource, namespace); !runner {
+				got[planStaticResourceKey(resource, namespace)]++
+			}
 		}
 		return kube(ctx, dir, env, name, args...)
 	}
@@ -2172,31 +2168,41 @@ func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
 	}
 }
 
-// TestClusterPlanRunnerListsChangedObjectsOnly: a runner ConfigMap the cluster holds
-// with other data is listed in phase W, the gate's before the aux's, and the runner
-// objects the cluster holds as rendered are not listed.
+// planKubeReplaces is kube with the get of resource answered by answer and exit.
+func planKubeReplaces(kube update.RunFunc, resource, answer string, exit int) update.RunFunc {
+	return func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if got, _, ok := planGetOf(name, args); ok && got == resource {
+			return answer, exit, nil
+		}
+		return kube(ctx, cwd, env, name, args...)
+	}
+}
+
+// planRunnerImageLive is planRunnerLive's answer for the gate runner Deployment
+// with its runner container's image replaced by image (empty makes it unreadable).
+func planRunnerImageLive(t *testing.T, image string) string {
+	t.Helper()
+	live, _ := planRunnerLive(t, "deployment/"+forgejorunner.Name, planRunnerNamespace)
+	old := `"image":"` + forgejorunner.Image + `"`
+	if !strings.Contains(live, old) {
+		t.Fatal("the live runner Deployment holds no runner image")
+	}
+	return strings.Replace(live, old, `"image":"`+image+`"`, 1)
+}
+
+// TestClusterPlanRunnerListsChangedObjectsOnly: runner ConfigMaps and the gate
+// runner Deployment the cluster holds with other data or image are listed in phase
+// W, the gate's before the aux's, in namespace forgejo, and are not refused as an
+// image roll; the runner objects the cluster holds as rendered are not listed.
 func TestClusterPlanRunnerListsChangedObjectsOnly(t *testing.T) {
 	t.Parallel()
 	dir := planOut(t)
 	kube := planKubectlRendered(t, dir, planStaticLive(t), nil)
-	emptied := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
-		if resource, namespace, ok := planGetOf(name, args); ok {
-			if live, runner := planRunnerLive(t, resource, namespace); runner && strings.HasPrefix(resource, "configmap/") {
-				var doc map[string]any
-				if err := json.Unmarshal([]byte(live), &doc); err != nil {
-					t.Fatalf("decoding the live %s: %v", resource, err)
-				}
-				doc["data"] = map[string]any{}
-				body, err := json.Marshal(doc)
-				if err != nil {
-					t.Fatalf("encoding the live %s: %v", resource, err)
-				}
-				return string(body), 0, nil
-			}
-		}
-		return kube(ctx, cwd, env, name, args...)
+	for _, resource := range []string{"configmap/" + runnerConfigMapName, "configmap/forgejo-runner-aux-config"} {
+		kube = planKubeReplaces(kube, resource, `{"data":{}}`, 0)
 	}
-	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), emptied, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+	kube = planKubeReplaces(kube, "deployment/"+forgejorunner.Name, planRunnerImageLive(t, "registry.example.test/changed:1"), 0)
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
 		t.Fatalf("running the plan: %v", err)
 	}
 	rec, _ := readPlanRecord(t, dir)
@@ -2204,68 +2210,62 @@ func TestClusterPlanRunnerListsChangedObjectsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rendering the forgejo runners: %v", err)
 	}
-	var runnerNames, wantListed, gotListed []string
+	var want, got []string
 	for _, r := range runners {
-		runnerNames = append(runnerNames, r.Name)
-		if kind, namespace, _ := planFileHead(t, planFile{Name: r.Name, Data: r.Body}); kind == "ConfigMap" {
-			if namespace != planRunnerNamespace {
-				t.Errorf("the runner ConfigMap %s is in namespace %q, want %q", r.Name, namespace, planRunnerNamespace)
-			}
-			wantListed = append(wantListed, r.Name)
+		kind, namespace, name := planFileHead(t, planFile{Name: r.Name, Data: r.Body})
+		if kind != "ConfigMap" && (kind != "Deployment" || name != forgejorunner.Name) {
+			continue
 		}
+		if namespace != planRunnerNamespace {
+			t.Errorf("the runner %s %s is in namespace %q, want %q", kind, r.Name, namespace, planRunnerNamespace)
+		}
+		want = append(want, r.Name)
 	}
 	for _, f := range rec.Files {
-		if !slices.Contains(runnerNames, f.Name) {
+		if !slices.ContainsFunc(runners, func(r planRunnerFile) bool { return r.Name == f.Name }) {
 			continue
 		}
 		if f.Phase != planPhaseWorkloads {
 			t.Errorf("plan.json phase for the runner object %s = %q, want %q", f.Name, f.Phase, planPhaseWorkloads)
 		}
-		gotListed = append(gotListed, f.Name)
+		got = append(got, f.Name)
 	}
-	if !slices.Equal(gotListed, wantListed) {
-		t.Fatalf("plan.json lists the runner objects %v, want the changed ConfigMaps %v in gate then aux order", gotListed, wantListed)
+	if !slices.Equal(got, want) {
+		t.Fatalf("plan.json lists the runner objects %v, want the changed ConfigMaps and gate Deployment %v in gate then aux order", got, want)
 	}
 }
 
-// TestClusterPlanRunnerRefusesBeforePlanJSON: a Forbidden runner read, a failing
-// planRunnerFiles and a runner object the plan cannot write each refuse the plan,
-// and no plan.json is written.
+// TestClusterPlanRunnerRefusesBeforePlanJSON: a Forbidden or empty runner read, an
+// image-less runner Deployment, a failing planRunnerFiles and an unwritable runner
+// object each refuse the plan, and no plan.json is written.
 func TestClusterPlanRunnerRefusesBeforePlanJSON(t *testing.T) {
 	t.Parallel()
 	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
 	if err != nil {
 		t.Fatalf("rendering the forgejo runners: %v", err)
 	}
-	forbidden := func(kube update.RunFunc) update.RunFunc {
-		return func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
-			if resource, _, ok := planGetOf(name, args); ok && resource == "configmap/"+runnerConfigMapName {
-				return "Error from server (Forbidden)", 1, nil
-			}
-			return kube(ctx, cwd, env, name, args...)
-		}
-	}
-	failing := planTestKubeconfigs
-	failing.runners = func() ([]planRunnerFile, error) { return nil, errors.New("the runner values are unreadable") }
-	unwritable := func(d clusterRenderDeps) clusterRenderDeps {
-		write := d.writeFile
-		d.writeFile = func(path string, data []byte) error {
-			if filepath.Base(path) == runners[0].Name {
-				return errors.New("disk full")
-			}
-			return write(path, data)
-		}
-		return d
-	}
 	for _, tc := range []struct {
-		name        string
-		kubeconfigs planFlags
-		deps        func(clusterRenderDeps) clusterRenderDeps
-		kube        func(update.RunFunc) update.RunFunc
+		name, resource, answer string
+		exit                   int
+		deps                   func(clusterRenderDeps) clusterRenderDeps
 	}{
-		{"a Forbidden runner read", planTestKubeconfigs, nil, forbidden},
-		{"a failing planRunnerFiles", failing, nil, nil},
-		{"a runner object the plan cannot write", planTestKubeconfigs, unwritable, nil},
+		{"a Forbidden runner read", "configmap/" + runnerConfigMapName, "Error from server (Forbidden)", 1, nil},
+		{"a runner read with no live object", "configmap/" + runnerConfigMapName, "{}", 0, nil},
+		{"a runner Deployment with no image to compare", "deployment/" + forgejorunner.Name, planRunnerImageLive(t, ""), 0, nil},
+		{"a failing planRunnerFiles", "", "", 0, func(d clusterRenderDeps) clusterRenderDeps {
+			d.runners = func() ([]planRunnerFile, error) { return nil, errors.New("the runner values are unreadable") }
+			return d
+		}},
+		{"a runner object the plan cannot write", "", "", 0, func(d clusterRenderDeps) clusterRenderDeps {
+			write := d.writeFile
+			d.writeFile = func(path string, data []byte) error {
+				if filepath.Base(path) == runners[0].Name {
+					return errors.New("disk full")
+				}
+				return write(path, data)
+			}
+			return d
+		}},
 	} {
 		dir := planOut(t)
 		deps := clusterRenderDepsAt(t, planTown(t), io.Discard)
@@ -2273,10 +2273,10 @@ func TestClusterPlanRunnerRefusesBeforePlanJSON(t *testing.T) {
 			deps = tc.deps(deps)
 		}
 		kube := planKubectlRendered(t, dir, planStaticLive(t), nil)
-		if tc.kube != nil {
-			kube = tc.kube(kube)
+		if tc.resource != "" {
+			kube = planKubeReplaces(kube, tc.resource, tc.answer, tc.exit)
 		}
-		if err := runTownClusterPlan(context.Background(), deps, kube, io.Discard, dir, tc.kubeconfigs, atomicfile.WriteJSON); err == nil {
+		if err := runTownClusterPlan(context.Background(), deps, kube, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err == nil {
 			t.Errorf("%s: the plan ran, want a refusal", tc.name)
 		}
 		if _, err := os.Stat(filepath.Join(dir, planFileName)); !os.IsNotExist(err) {
@@ -2609,8 +2609,9 @@ func planRevisionAnswer(t *testing.T) func(resource string) (string, int, error)
 const planRunnerNamespace = "forgejo"
 
 // planRunnerLive is the cluster's answer to a get of one forgejo runner object in
-// namespace forgejo, and whether resource is one: a Deployment at the revision
-// planWantRevision expects, a ConfigMap or claim as planRunnerFiles renders it.
+// namespace forgejo, and whether resource is one: each object as planRunnerFiles
+// renders it, and a Deployment also at the revision and resourceVersion the plan
+// expects, so the compare finds no difference.
 func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
 	t.Helper()
 	files, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
@@ -2624,12 +2625,15 @@ func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
 			t.Fatalf("decoding the rendered runner object %s: %v", f.Name, err)
 			return "", false
 		}
-		kind, name := strings.ToLower(fmt.Sprint(doc["kind"])), fmt.Sprint(planObjectField(t, doc, "metadata")["name"])
+		metadata := planObjectField(t, doc, "metadata")
+		kind, name := strings.ToLower(fmt.Sprint(doc["kind"])), fmt.Sprint(metadata["name"])
 		if namespace != planRunnerNamespace || kind+"/"+name != resource {
 			continue
 		}
 		if kind == "deployment" {
-			return planLiveAnswer(t, resource, planRevisionOf(name)), true
+			revision := planRevisionOf(name)
+			metadata["resourceVersion"] = "rv-" + revision
+			metadata["annotations"] = map[string]any{planRevisionAnnotation: revision}
 		}
 		body, err := json.Marshal(doc)
 		if err != nil {

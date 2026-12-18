@@ -284,6 +284,9 @@ type clusterRenderDeps struct {
 	// a test supplies a failing read to drive the guard's refusal of a set it
 	// cannot read, since the embedded FS has no failing seam of its own.
 	reviewedStatic func() ([]k8s.StaticObject, error)
+	// runners returns the forgejo runner plan files the plan lists; nil reads them
+	// with planRunnerFiles. A test supplies a failing one.
+	runners func() ([]planRunnerFile, error)
 	// embeddedSecretsManifestOnMissing is whether a --dir with no
 	// deploy/daemon/secrets.yaml renders the manifest deploy/daemon embeds
 	// instead of refusing. Only `gt town cluster render` sets it: a roll or a
