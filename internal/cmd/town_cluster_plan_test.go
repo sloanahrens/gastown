@@ -930,6 +930,16 @@ func planWantPhase(t *testing.T, static map[string]bool, f planFile) string {
 	return planPhaseWorkloads
 }
 
+// planRunnerDoc reports whether f is a forgejo runner object planRunnerFiles renders.
+func planRunnerDoc(t *testing.T, f planFile) bool {
+	t.Helper()
+	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	if err != nil {
+		t.Fatalf("rendering the forgejo runners: %v", err)
+	}
+	return slices.ContainsFunc(runners, func(r planRunnerFile) bool { return bytes.Equal(r.Body, f.Data) })
+}
+
 // planWantPlanned returns the files plan.json lists from the files the render
 // wrote, in apply order: a Secret and a Pod are left out, and a phase P document
 // only when differs says a document the compare reads differs.
@@ -1336,6 +1346,7 @@ func planFilesIn(t *testing.T, dir string) []planFile {
 
 // planWrittenFiles reads every file the render wrote in dir, in apply order, with
 // plan.json left out: the files a plan chooses from, a Secret and a Pod among them.
+// The forgejo runner objects the plan writes beside the render's are left out too.
 func planWrittenFiles(t *testing.T, dir string) []planFile {
 	t.Helper()
 	entries, err := os.ReadDir(dir) // sorted by name, and the render numbers its files in apply order
@@ -1350,6 +1361,9 @@ func planWrittenFiles(t *testing.T, dir string) []planFile {
 		body, err := os.ReadFile(filepath.Join(dir, e.Name()))
 		if err != nil {
 			t.Fatalf("reading the planned file %s: %v", e.Name(), err)
+		}
+		if planRunnerDoc(t, planFile{Name: e.Name(), Data: body}) {
+			continue
 		}
 		files = append(files, planFile{Name: e.Name(), Data: body})
 	}
@@ -2154,6 +2168,119 @@ func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
 		out, code, err := kube(context.Background(), "", nil, "kubectl", "get", tc.resource, "-n", tc.namespace, "--ignore-not-found", "-o", "json")
 		if refused := rec.msg != ""; refused != tc.refused || (!refused && (out == "" || code != 0 || err != nil)) {
 			t.Errorf("%s in %s: the fake refused %q or answered %q, exit %d, err %v; want refused %v", tc.resource, tc.namespace, rec.msg, out, code, err, tc.refused)
+		}
+	}
+}
+
+// TestClusterPlanRunnerListsChangedObjectsOnly: a runner ConfigMap the cluster holds
+// with other data is listed in phase W, the gate's before the aux's, and the runner
+// objects the cluster holds as rendered are not listed.
+func TestClusterPlanRunnerListsChangedObjectsOnly(t *testing.T) {
+	t.Parallel()
+	dir := planOut(t)
+	kube := planKubectlRendered(t, dir, planStaticLive(t), nil)
+	emptied := func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+		if resource, namespace, ok := planGetOf(name, args); ok {
+			if live, runner := planRunnerLive(t, resource, namespace); runner && strings.HasPrefix(resource, "configmap/") {
+				var doc map[string]any
+				if err := json.Unmarshal([]byte(live), &doc); err != nil {
+					t.Fatalf("decoding the live %s: %v", resource, err)
+				}
+				doc["data"] = map[string]any{}
+				body, err := json.Marshal(doc)
+				if err != nil {
+					t.Fatalf("encoding the live %s: %v", resource, err)
+				}
+				return string(body), 0, nil
+			}
+		}
+		return kube(ctx, cwd, env, name, args...)
+	}
+	if err := runTownClusterPlan(context.Background(), clusterRenderDepsAt(t, planTown(t), io.Discard), emptied, io.Discard, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+		t.Fatalf("running the plan: %v", err)
+	}
+	rec, _ := readPlanRecord(t, dir)
+	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	if err != nil {
+		t.Fatalf("rendering the forgejo runners: %v", err)
+	}
+	var runnerNames, wantListed, gotListed []string
+	for _, r := range runners {
+		runnerNames = append(runnerNames, r.Name)
+		if kind, namespace, _ := planFileHead(t, planFile{Name: r.Name, Data: r.Body}); kind == "ConfigMap" {
+			if namespace != planRunnerNamespace {
+				t.Errorf("the runner ConfigMap %s is in namespace %q, want %q", r.Name, namespace, planRunnerNamespace)
+			}
+			wantListed = append(wantListed, r.Name)
+		}
+	}
+	for _, f := range rec.Files {
+		if !slices.Contains(runnerNames, f.Name) {
+			continue
+		}
+		if f.Phase != planPhaseWorkloads {
+			t.Errorf("plan.json phase for the runner object %s = %q, want %q", f.Name, f.Phase, planPhaseWorkloads)
+		}
+		gotListed = append(gotListed, f.Name)
+	}
+	if !slices.Equal(gotListed, wantListed) {
+		t.Fatalf("plan.json lists the runner objects %v, want the changed ConfigMaps %v in gate then aux order", gotListed, wantListed)
+	}
+}
+
+// TestClusterPlanRunnerRefusesBeforePlanJSON: a Forbidden runner read, a failing
+// planRunnerFiles and a runner object the plan cannot write each refuse the plan,
+// and no plan.json is written.
+func TestClusterPlanRunnerRefusesBeforePlanJSON(t *testing.T) {
+	t.Parallel()
+	runners, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	if err != nil {
+		t.Fatalf("rendering the forgejo runners: %v", err)
+	}
+	forbidden := func(kube update.RunFunc) update.RunFunc {
+		return func(ctx context.Context, cwd string, env []string, name string, args ...string) (string, int, error) {
+			if resource, _, ok := planGetOf(name, args); ok && resource == "configmap/"+runnerConfigMapName {
+				return "Error from server (Forbidden)", 1, nil
+			}
+			return kube(ctx, cwd, env, name, args...)
+		}
+	}
+	failing := planTestKubeconfigs
+	failing.runners = func() ([]planRunnerFile, error) { return nil, errors.New("the runner values are unreadable") }
+	unwritable := func(d clusterRenderDeps) clusterRenderDeps {
+		write := d.writeFile
+		d.writeFile = func(path string, data []byte) error {
+			if filepath.Base(path) == runners[0].Name {
+				return errors.New("disk full")
+			}
+			return write(path, data)
+		}
+		return d
+	}
+	for _, tc := range []struct {
+		name        string
+		kubeconfigs planFlags
+		deps        func(clusterRenderDeps) clusterRenderDeps
+		kube        func(update.RunFunc) update.RunFunc
+	}{
+		{"a Forbidden runner read", planTestKubeconfigs, nil, forbidden},
+		{"a failing planRunnerFiles", failing, nil, nil},
+		{"a runner object the plan cannot write", planTestKubeconfigs, unwritable, nil},
+	} {
+		dir := planOut(t)
+		deps := clusterRenderDepsAt(t, planTown(t), io.Discard)
+		if tc.deps != nil {
+			deps = tc.deps(deps)
+		}
+		kube := planKubectlRendered(t, dir, planStaticLive(t), nil)
+		if tc.kube != nil {
+			kube = tc.kube(kube)
+		}
+		if err := runTownClusterPlan(context.Background(), deps, kube, io.Discard, dir, tc.kubeconfigs, atomicfile.WriteJSON); err == nil {
+			t.Errorf("%s: the plan ran, want a refusal", tc.name)
+		}
+		if _, err := os.Stat(filepath.Join(dir, planFileName)); !os.IsNotExist(err) {
+			t.Errorf("%s: plan.json exists or cannot be checked (%v), want none written", tc.name, err)
 		}
 	}
 }
