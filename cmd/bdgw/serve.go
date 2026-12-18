@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"runtime/metrics"
 	"sync"
 	"syscall"
 	"time"
@@ -37,6 +38,9 @@ type serveConfig struct {
 	// so readiness does not inherit its limit from the caller's context; a test
 	// replaces it to drive each answer without a socket.
 	dial func(ctx context.Context, network, addr string) (net.Conn, error)
+	// heapWatch runs the heap watch --heap-profile-bytes starts. A test replaces
+	// it with a wrapper that counts its starts and returns.
+	heapWatch func(ctx context.Context, ticks <-chan time.Time, heapInUse func() uint64, threshold uint64, writeProfile func() error, logf func(format string, args ...any))
 }
 
 func newServeConfig() *serveConfig {
@@ -48,6 +52,7 @@ func newServeConfig() *serveConfig {
 		// running at shutdown finishes rather than being cut by the drain.
 		shutdownGrace: 130 * time.Second,
 		newGateway:    bdgateway.NewGateway,
+		heapWatch:     bdgateway.RunHeapWatch,
 		listen: func(addr string) (net.Listener, error) {
 			return net.Listen("tcp", addr)
 		},
@@ -142,6 +147,25 @@ func serve(ctx context.Context, sc *serveConfig) error {
 		peakTicker.Stop()
 		<-peakDone
 	}()
+	// The heap watch writes a profile, in the call log's directory, when the heap
+	// in use first passes the flag's threshold. It stops and is waited for on
+	// return, as the peak log is; zero starts none.
+	if sc.heapProfileBytes > 0 {
+		heapCtx, stopHeap := context.WithCancel(ctx)
+		heapTicker := time.NewTicker(time.Second)
+		heapDone := make(chan struct{})
+		go func() {
+			defer close(heapDone)
+			sc.heapWatch(heapCtx, heapTicker.C, heapInUse, uint64(sc.heapProfileBytes),
+				func() error { return bdgateway.WriteHeapProfile(log.Dir()) },
+				func(format string, args ...any) { fmt.Fprintf(os.Stderr, "bdgw serve: "+format+"\n", args...) })
+		}()
+		defer func() {
+			stopHeap()
+			heapTicker.Stop()
+			<-heapDone
+		}()
+	}
 	gateway, err := sc.newGateway(bdgateway.GatewayOptions{
 		Auth:       auth,
 		Policy:     policy,
@@ -230,6 +254,14 @@ func serve(ctx context.Context, sc *serveConfig) error {
 	close(hup)
 	<-watchDone
 	return serveErr
+}
+
+// heapInUse is the runtime's heap-in-use reading: the bytes in live objects and in
+// dead objects the collector has not yet freed.
+func heapInUse() uint64 {
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+	metrics.Read(sample)
+	return sample[0].Value.Uint64()
 }
 
 // readMemStats reads the Go runtime's memory and goroutine count for the mem

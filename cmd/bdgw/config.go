@@ -42,6 +42,9 @@ type config struct {
 	tokensDir        string
 	beadPrefixes     string
 	maxConcurrent    int
+	// heapProfileBytes is the heap in use, in bytes, above which serve writes a
+	// heap profile; 0 starts no heap watch.
+	heapProfileBytes int64
 	// childMemoryLimit is each bd child's GOMEMLIMIT in bytes; 0 sets none.
 	childMemoryLimit int64
 	// trackerHTTPHost is the one plain-http host bd may reach; empty names none.
@@ -91,6 +94,13 @@ func bindShared(fs *flag.FlagSet, c *config) {
 	fs.StringVar(&c.tokensDir, "tokens-dir", c.tokensDir, "the token directory")
 	fs.StringVar(&c.beadPrefixes, "bead-prefixes", c.beadPrefixes, "comma-separated bead id prefixes the call log may record")
 	fs.IntVar(&c.maxConcurrent, "max-concurrent", c.maxConcurrent, "the most bd processes allowed at once")
+	fs.Func("heap-profile-bytes", "the heap in use, in bytes, above which serve writes a heap profile; 0 for none", func(s string) (err error) {
+		c.heapProfileBytes, err = strconv.ParseInt(s, 10, 64)
+		if err == nil && c.heapProfileBytes < 0 {
+			return fmt.Errorf("%q is negative", s)
+		}
+		return err
+	})
 	fs.Func("child-memory-limit", "the GOMEMLIMIT each bd child runs under: bytes, or with a B, KiB, MiB, GiB or TiB suffix; 0 for none", func(s string) (err error) {
 		c.childMemoryLimit, err = parseChildMemoryLimit(s)
 		return err
