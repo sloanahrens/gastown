@@ -1,7 +1,9 @@
 package beads
 
 import (
+	"cmp"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -854,6 +856,79 @@ func TestTrackerStoreConfigAndKVGoToStore(t *testing.T) {
 					if !errors.Is(err, wantErr) || (onStore && got != c.want) {
 						t.Fatalf("%s() = %q, %v; want %q and error %v", name, got, err, c.want, wantErr)
 					}
+				}
+				var wantCalls []string
+				if onStore {
+					wantCalls = []string{name}
+				}
+				if !slices.Equal(seen, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", name, seen, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != (tc.backend != BackendTracker) {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", name, len(bdCalls), tc.backend != BackendTracker, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
+
+// trackerCountStore answers both count reads and records each call; err is what both return.
+type trackerCountStore struct {
+	TrackerStore
+	calls *[]string
+	err   error
+}
+
+func (s trackerCountStore) CountIssues() (int, error) {
+	*s.calls = append(*s.calls, "CountIssues")
+	return 7, s.err
+}
+
+func (s trackerCountStore) StatsJSON() ([]byte, error) {
+	*s.calls = append(*s.calls, "StatsJSON")
+	return []byte("tracker"), s.err
+}
+
+// TestTrackerStoreCountsGoToStore: on a tracker rig the count reads reach the store and run no bd,
+// and a store error comes back as it is. A Dolt rig runs bd; an opener error is returned.
+func TestTrackerStoreCountsGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name              string
+		backend           string
+		openErr, storeErr error
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker},
+		{name: "Dolt rig runs bd"},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen},
+		{name: "store error is returned as it is", backend: BackendTracker, storeErr: errTrackerForbidden},
+	}
+	reads := map[string]struct {
+		read func(*Beads) (string, error)
+		want string
+	}{
+		"CountIssues": {func(b *Beads) (string, error) { n, err := b.CountIssues(); return fmt.Sprint(n), err }, "7"},
+		"StatsJSON":   {func(b *Beads) (string, error) { out, err := b.StatsJSON(); return string(out), err }, "tracker"},
+	}
+	for name, c := range reads {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				var seen []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerCountStore{calls: &seen, err: tc.storeErr}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: "count\n99\n"} })
+				b := newBeads(beadsFields{workDir: trackerRouteTown(t, tc.backend), isolated: true, exec: r.exec, trackerOpen: open})
+
+				got, err := c.read(b)
+				onStore := tc.backend == BackendTracker && tc.openErr == nil
+				wantErr := cmp.Or(tc.openErr, tc.storeErr)
+				if !errors.Is(err, wantErr) || (onStore && wantErr == nil && got != c.want) {
+					t.Fatalf("%s() = %q, %v; want %q and error %v", name, got, err, c.want, wantErr)
 				}
 				var wantCalls []string
 				if onStore {

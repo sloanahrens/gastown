@@ -82,8 +82,16 @@ func (b *Beads) SQLCSV(query beadsql.Query) ([][]string, error) {
 }
 
 // CountIssues returns how many rows the issues table holds, closed issues
-// included and wisps (their own table) not.
+// included and wisps (their own table) not. On a tracker-backed rig the tracker
+// store answers and bd does not run.
 func (b *Beads) CountIssues() (int, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return 0, err
+	}
+	if store != nil {
+		return store.CountIssues()
+	}
 	records, err := b.SQLCSV(beadsql.IssueCount())
 	if err != nil {
 		return 0, err
@@ -99,8 +107,16 @@ func (b *Beads) CountIssues() (int, error) {
 }
 
 // StatsJSON returns bd stats --json. A caller that only needs to know bd
-// can open the database checks the error.
+// can open the database checks the error. On a tracker-backed rig the tracker
+// store answers and bd does not run.
 func (b *Beads) StatsJSON() ([]byte, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.StatsJSON()
+	}
 	return b.run("stats", "--json")
 }
 
