@@ -1015,13 +1015,17 @@ func TestTownClusterRollRefusesAFlagItCannotRead(t *testing.T) {
 	}
 }
 
-// TestTownClusterRollRefusesWhenTheTownIsNotFound: the roll names the lookup it
-// could not make rather than running outside a town.
+// TestTownClusterRollRefusesWhenTheTownIsNotFound: a dry run names the lookup it
+// could not make rather than running outside a town. A real roll refuses before
+// the lookup, so this row sets --dry-run.
 func TestTownClusterRollRefusesWhenTheTownIsNotFound(t *testing.T) {
 	t.Parallel()
 	out := &bytes.Buffer{}
 	cmd := clusterRollFlagsCmd("")
 	cmd.SetOut(out)
+	if err := cmd.Flags().Set("dry-run", "true"); err != nil {
+		t.Fatalf("setting --dry-run: %v", err)
+	}
 	findTown := func() (string, error) { return "", errors.New("no town above the working directory") }
 
 	err := runTownClusterRollIn(cmd, findTown, adminCheckGetenv(nil), nil)

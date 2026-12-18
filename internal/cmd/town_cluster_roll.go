@@ -73,7 +73,7 @@ then request a deployer apply with gt town deployer request --kind apply, which
 the operator approves: that path waits for each rollout and Available condition
 the way this roll does, with a ledger and a rollback. --dry-run takes no hold
 and writes nothing. A dry run outside a pod runs true in the daemon pod and says
-if a real roll can take the landing hold.
+whether the pod is reachable for the landing hold.
 
 Examples:
   gt town cluster roll --dry-run`,
