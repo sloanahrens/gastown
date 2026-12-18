@@ -20,6 +20,7 @@ const reissueSudo, reissueCp = "sudo", "/bin/cp"
 // literal spelling of a home directory path.
 const reissueDeployerHome = "/Users/gt-deployer"
 const reissueApplyKubeconfig = reissueDeployerHome + "/gt-deployer-apply.kubeconfig"
+const reissuePolicyKubeconfig = reissueDeployerHome + "/gt-deployer-policy.kubeconfig"
 
 var _ deployerreissue.Switcher = (*reissueSwitcher)(nil)
 
@@ -67,14 +68,21 @@ func (s *reissueSwitcher) installCert(id deployercred.Identity, newDir, stamp st
 }
 func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, newDir string) error {
 	stamp := s.now().UTC().Format(requestStampLayout)
-	if id == deployercred.IdentityApply {
-		backup := reissueApplyKubeconfig + ".before-" + stamp
-		if err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", reissueApplyKubeconfig, backup); err != nil {
+	if id == deployercred.IdentityApply || id == deployercred.IdentityPolicy {
+		kubeconfig := reissueApplyKubeconfig
+		if id == deployercred.IdentityPolicy {
+			kubeconfig = reissuePolicyKubeconfig
+		}
+		backup := kubeconfig + ".before-" + stamp
+		if err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", kubeconfig, backup); err != nil {
 			return fmt.Errorf("%s: back up the kubeconfig: %w", id, err)
 		}
 		var backedUp bool
-		err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedKubeconfig(id)), reissueApplyKubeconfig)
-		if err == nil {
+		err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedKubeconfig(id)), kubeconfig)
+		// The policy identity publishes no certificate: a policy certificate lives
+		// one day, and the expiry patrol raises an item at the date of every
+		// certificate in deployer-certs, so a copy there would alert all day.
+		if err == nil && id == deployercred.IdentityApply {
 			backedUp, err = s.installCert(id, newDir, stamp)
 		}
 		if err != nil {
