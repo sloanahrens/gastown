@@ -1569,24 +1569,31 @@ func TestReadMemStats(t *testing.T) {
 }
 
 // fakeHeapWatch stands in for bdgateway.RunHeapWatch: it counts the starts and
-// returns serve makes, records the threshold it was given, and blocks until its
-// context ends, so no real heap or log directory is read or written.
+// returns serve makes, records what serve handed it, and calls the profile
+// writer once so the profile lands in the directory serve chose. It returns on
+// the context or a tick, since serve's own stop is what the test drives.
 type fakeHeapWatch struct {
 	starts, returns atomic.Int32
 	threshold       atomic.Uint64
+	heapReader      atomic.Bool
+	profileWriter   atomic.Bool
+	profileErr      atomic.Pointer[error]
 }
 
 func (f *fakeHeapWatch) run(ctx context.Context, ticks <-chan time.Time, heapInUse func() uint64, threshold uint64, writeProfile func() error, logf func(format string, args ...any)) {
 	f.starts.Add(1)
 	f.threshold.Store(threshold)
-	for {
-		select {
-		case <-ctx.Done():
-			f.returns.Add(1)
-			return
-		case <-ticks:
-		}
+	f.heapReader.Store(heapInUse != nil)
+	f.profileWriter.Store(writeProfile != nil)
+	if writeProfile != nil {
+		err := writeProfile()
+		f.profileErr.Store(&err)
 	}
+	select {
+	case <-ctx.Done():
+	case <-ticks:
+	}
+	f.returns.Add(1)
 }
 
 // heapWatchServeConfig is a serve config whose heap watch is f and whose
@@ -1661,14 +1668,17 @@ func TestHeapInUse(t *testing.T) {
 }
 
 // TestServeHeapWatch: a positive --heap-profile-bytes starts the heap watch once
-// with that threshold, and serve stops it and waits for it when serve returns.
+// with that threshold, a heap reader and a profile writer that writes into the
+// call log's directory, and serve stops it and waits for it when serve returns.
 func TestServeHeapWatch(t *testing.T) {
 	t.Parallel()
 	bound, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	t.Cleanup(cancel)
 	var f fakeHeapWatch
 	sc := heapWatchServeConfig(t, &f)
-	parseServeFlags(t, sc, "--heap-profile-bytes=1048576")
+	sc.hostname = func() (string, error) { return "gw-0", nil }
+	parseServeFlags(t, sc, "--heap-profile-bytes=1048576", "--log-per-pod")
+	logDir := filepath.Join(sc.logDir, "gw-0")
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -1694,5 +1704,21 @@ func TestServeHeapWatch(t *testing.T) {
 	}
 	if got := f.threshold.Load(); got != 1<<20 {
 		t.Errorf("heap watch threshold = %d, want %d", got, 1<<20)
+	}
+	if !f.heapReader.Load() {
+		t.Error("heap watch was handed a nil heap reader")
+	}
+	if !f.profileWriter.Load() {
+		t.Error("heap watch was handed a nil profile writer")
+	}
+	if errp := f.profileErr.Load(); errp != nil && *errp != nil {
+		t.Errorf("heap profile write = %v, want nil", *errp)
+	}
+	profiles, err := filepath.Glob(filepath.Join(logDir, "heap-*.pprof"))
+	if err != nil {
+		t.Fatalf("glob heap profiles: %v", err)
+	}
+	if len(profiles) == 0 {
+		t.Errorf("no heap-*.pprof in the call log directory %s", logDir)
 	}
 }
