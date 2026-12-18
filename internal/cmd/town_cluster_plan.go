@@ -31,12 +31,14 @@ const planFileName = "plan.json"
 const planRevisionAnnotation = "deployment.kubernetes.io/revision"
 
 // planRecord is what plan.json holds: the cluster the plan is for, the full plan
-// id, and every file the id names, in the order the plan applies them. Apply's
-// --cluster gate refuses a record whose cluster is not the flag's.
+// id, the operator's landing-hold statement when the plan changes the daemon pod
+// template, and every file the id names, in the order the plan applies them.
+// Apply's --cluster gate refuses a record whose cluster is not the flag's.
 type planRecord struct {
-	Cluster string           `json:"cluster"`
-	ID      string           `json:"id"`
-	Files   []planRecordFile `json:"files"`
+	Cluster    string           `json:"cluster"`
+	ID         string           `json:"id"`
+	DaemonHold string           `json:"daemon_hold,omitempty"`
+	Files      []planRecordFile `json:"files"`
 }
 
 // planPhaseStatic and planPhaseWorkloads name a plan's two phases, in the order
@@ -72,10 +74,14 @@ type planRecordFile struct {
 // deployer-policy certificate), applyKubeconfig phase W's (the deployer-apply one),
 // and cluster is the cluster the plan is for (empty or control for the control
 // cluster, gt-sbx for the sandbox), whose sbx inputs a control plan refuses.
+// daemonHold is the operator's statement that the landing hold is on and no
+// landing is in flight, naming who took it; with it a changed daemon pod
+// template is planned, without it the plan refuses.
 type planFlags struct {
 	policyKubeconfig string
 	applyKubeconfig  string
 	cluster          string
+	daemonHold       string
 	sbx              planSbxInputs
 }
 
@@ -297,7 +303,10 @@ gastown.dev/polecat-image annotation is refused, naming the gt-update Job
 that is not a Deployment created: a plan that creates an object is not refused
 as an image roll; revisit that refusal after the first five deployer applies.
 A plan whose daemon Deployment's pod template changes is refused, since that
-restarts the daemon with no landing hold.
+restarts the daemon with no landing hold, unless --daemon-landing-hold carries
+the operator's statement that the landing hold is on and no landing is in
+flight, naming who took it; the plan then records the statement in plan.json,
+which the apply cannot check.
 A phase P file is listed only when a document
 other than the static Secret or a ServiceAccount differs from the cluster's,
 and then the id names it too; a document of a phase P kind the render
@@ -341,6 +350,8 @@ func init() {
 		"phase W's kubeconfig, the deployer-apply certificate's: required when phase W has files")
 	townClusterPlanCmd.Flags().StringVar(&clusterPlanKubeconfigs.cluster, "cluster", clusterControl,
 		"the cluster the plan is for: "+clusterControl+", the default, or "+clusterSbx)
+	townClusterPlanCmd.Flags().StringVar(&clusterPlanKubeconfigs.daemonHold, "daemon-landing-hold", "",
+		"the operator's statement that the landing hold is on and no landing is in flight, naming who took it; with it a changed daemon pod template is planned, without it the plan refuses")
 	townClusterPlanCmd.Flags().StringVar(&clusterPlanKubeconfigs.sbx.manifests, "sbx-manifests", "",
 		"the pinned agent-sandbox manifest; for --cluster "+clusterSbx+" only")
 	townClusterPlanCmd.Flags().StringVar(&clusterPlanKubeconfigs.sbx.chart, "sbx-chart", "",
@@ -954,6 +965,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	}
 	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
 	// Only a spec-class file can change its template, so an unchanged or annotation-only one makes no read.
+	// The operator's --daemon-landing-hold statement admits the change and is recorded.
+	var daemonHoldLine string
 	for i, rf := range record.Files {
 		if rf.Name != daemonFile || rf.Change != string(planChangeSpec) {
 			continue
@@ -963,7 +976,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			return fmt.Errorf("%w, so no plan.json was written", err)
 		}
 		if changed {
-			return fmt.Errorf("gt town cluster plan: the daemon Deployment's pod template changes, which restarts the daemon with no landing hold; roll it with the update Job (gt-update-<sha12>), which takes the hold")
+			hold := strings.TrimSpace(kubeconfigs.daemonHold)
+			if hold == "" {
+				return fmt.Errorf("gt town cluster plan: the daemon Deployment's pod template changes, which restarts the daemon with no landing hold; roll it with the update Job (gt-update-<sha12>), which takes the hold, or state the hold with --daemon-landing-hold")
+			}
+			record.DaemonHold = hold
+			daemonHoldLine = "the daemon pod template changes, so the daemon restarts at apply; landing hold stated by the operator: " + hold
 		}
 	}
 	if err := writeJSON(filepath.Join(outDir, planFileName), record); err != nil {
@@ -982,9 +1000,13 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	for _, line := range omitted {
 		fmt.Fprintln(out, line)
 	}
-	// The kept images, so a preview never keeps one silently, then the differences.
+	// The kept images, so a preview never keeps one silently, then the daemon
+	// hold statement when a pod-template change was planned, then the differences.
 	for _, line := range keptImages {
 		fmt.Fprintln(out, line)
+	}
+	if daemonHoldLine != "" {
+		fmt.Fprintln(out, daemonHoldLine)
 	}
 	// The differences follow the phases, then each file whose change is not none, and
 	// the short id stays the last line.
