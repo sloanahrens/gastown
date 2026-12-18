@@ -22,10 +22,10 @@ import (
 
 var townClusterRollCmd = &cobra.Command{
 	Use:   "roll",
-	Short: "Preview the daemon namespace's render: its steps and the diff of its Deployments",
+	Short: "Preview the daemon namespace's render: the diff of its Deployments",
 	Long: `Preview the daemon namespace's render on the control cluster, the way a render
 change reaches the cluster between rolls. Run it with --dry-run: it prints the
-steps a roll would take and the diff, and applies nothing.
+diff and applies nothing.
 
 The render is built the way drift builds its: from the flags the last live
 render recorded and the image values file, so run gt town cluster render
@@ -54,8 +54,8 @@ Examples:
 	RunE: runTownClusterRollCmd,
 }
 
-// The bounds the dry run prints for the roll's three waits. The flags that once
-// set them are accepted and ignored: a real roll refuses before it waits.
+// The defaults of the roll's three wait flags. The flags are accepted and ignored:
+// a real roll refuses before it waits.
 const (
 	clusterRollLandingBound = 10 * time.Minute
 	clusterRollRunsBound    = 20 * time.Minute
@@ -68,7 +68,7 @@ func init() {
 	townClusterRollCmd.Flags().Duration("landing-wait", clusterRollLandingBound, "accepted and ignored; a real roll refuses")
 	townClusterRollCmd.Flags().Duration("runs-wait", clusterRollRunsBound, "accepted and ignored; a real roll refuses")
 	townClusterRollCmd.Flags().Duration("rollout-wait", clusterRollRolloutBound, "accepted and ignored; a real roll refuses")
-	townClusterRollCmd.Flags().Bool("dry-run", false, "print the steps, their bounds and the diff lines; take no hold and apply nothing")
+	townClusterRollCmd.Flags().Bool("dry-run", false, "print the diff lines; apply nothing")
 }
 
 // runTownClusterRollCmd is what `gt town cluster roll` runs, in the town the
@@ -94,7 +94,7 @@ func runTownClusterRollIn(cmd *cobra.Command, findTown func() (string, error), g
 		return fmt.Errorf("reading --dry-run: %w", err)
 	}
 	if !dryRun {
-		return fmt.Errorf("gt town cluster roll refuses a real roll: no credential for the control cluster exists on the Mac or in the daemon pod, so the roll cannot apply the render or take the landing hold. Plan the change with gt town cluster plan, then run gt town deployer request --kind apply and apply it once the operator's approval clears it; see docs/guides/cluster-deploy.md (Plan, Apply). --dry-run prints the steps and the diff without a credential")
+		return fmt.Errorf("gt town cluster roll refuses a real roll: no credential for the control cluster exists on the Mac or in the daemon pod, so the roll cannot apply the render or take the landing hold. Plan the change with gt town cluster plan, then run gt town deployer request --kind apply and apply it once the operator's approval clears it; see docs/guides/cluster-deploy.md (Plan, Apply). --dry-run prints the diff without a credential")
 	}
 	inPod := getenv(podEnv) != ""
 	if inPod {
@@ -142,23 +142,6 @@ func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer) clusterRol
 	}
 }
 
-// clusterRollStep names step n of the roll, with its bound where it has one. The
-// dry run prints every step.
-func clusterRollStep(n int) string {
-	switch n {
-	case 1:
-		return fmt.Sprintf("take the landing hold (owner cluster-roll, reason %q)", runnerroll.RollPause)
-	case 2:
-		return fmt.Sprintf("wait for the landing pass in flight to end (bound %s)", clusterRollLandingBound)
-	case 3:
-		return fmt.Sprintf("wait for the gate and post-land runs to finish (bound %s)", clusterRollRunsBound)
-	case 4:
-		return fmt.Sprintf("apply the daemon namespace's objects, the bd gateway first, waiting for each Deployment's rollout (bound %s) and its Available condition before the next", clusterRollRolloutBound)
-	default:
-		return "release the landing hold"
-	}
-}
-
 // rollContextFrom is the context a roll runs under: its signal source's, with
 // the listening stopped after the first signal, so a second Ctrl-C takes the
 // default action. A nil source runs the roll on a background context.
@@ -193,12 +176,12 @@ func podReachCheck(run runnerroll.Runner) func(ctx context.Context) error {
 }
 
 // runTownClusterRoll runs the dry run over the daemon namespace: it prints the pod
-// reach note, the steps and the diff of the Deployments, and applies nothing. The
-// render is built once, before the diff, so the diff reads the one render the
-// roll would apply.
+// reach note and the diff of the Deployments, and applies nothing. The render is
+// built once, before the diff, so the diff reads the one render the roll would
+// apply.
 func runTownClusterRoll(d clusterRollDeps) (err error) {
 	if d.out == nil {
-		return errors.New("the roll has nowhere to print, so an operator could not see the steps it took")
+		return errors.New("the roll has nowhere to print, so an operator could not see the diff")
 	}
 	if d.apply == nil {
 		return errors.New("the roll has no applier, so it cannot compare the daemon namespace")
@@ -210,10 +193,11 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 	}
 	ctx, stop := rollContextFrom(d.signals)
 	defer stop()
+	fmt.Fprintf(d.out, "dry run: nothing is applied; the %s render is compared with the live cluster\n", d.apply.Name())
 
 	// A failed check is joined into whatever the dry run returns after it, so a
 	// render or a compare error cannot hide it. When nothing else fails the dry run
-	// still prints its steps and diff first.
+	// still prints its diff first.
 	var reachErr error
 	if d.podReach != nil {
 		if reachErr = d.podReach(ctx); reachErr == nil {
@@ -231,10 +215,6 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 		return err
 	}
 	target := &clusterRollTarget{applier: d.apply, manifests: m}
-	fmt.Fprintf(d.out, "dry run: no hold is taken and nothing is applied; the %s is compared with the live cluster\n", target.Name())
-	for n := 1; n <= 5; n++ {
-		fmt.Fprintf(d.out, "step %d/5: %s\n", n, clusterRollStep(n))
-	}
 	lines, err := target.Diff(ctx)
 	if err != nil {
 		return fmt.Errorf("comparing the %s with the live cluster: %w", target.Name(), err)
@@ -251,7 +231,7 @@ func runTownClusterRoll(d clusterRollDeps) (err error) {
 }
 
 // clusterRollTarget is the daemon namespace as the dry run compares it: the one
-// render the run built, so the steps and the diff cannot read different renders.
+// render the run built, so the diff cannot read a render other than the one checked.
 type clusterRollTarget struct {
 	applier   *clusterRollApplier
 	manifests k8sdaemon.Manifests

@@ -17,7 +17,6 @@ import (
 	k8s "github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	"github.com/steveyegge/gastown/internal/imagevalues"
-	"github.com/steveyegge/gastown/internal/runnerroll"
 	"github.com/steveyegge/gastown/internal/update"
 )
 
@@ -183,7 +182,7 @@ func TestTownClusterRollRefusesStaticDocuments(t *testing.T) {
 }
 
 // TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing: the dry run prints the
-// steps and the diff lines and makes no write call.
+// diff lines, no step lines, and makes no write call.
 func TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing(t *testing.T) {
 	t.Parallel()
 	f := clusterRollFourDeployments(t)
@@ -191,9 +190,9 @@ func TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing(t *testing.T) {
 	if err := runTownClusterRoll(f.deps); err != nil {
 		t.Fatalf("dry run: %v\nprinted:\n%s", err, f.out.String())
 	}
-	for _, step := range []string{"step 1/5:", "step 5/5:"} {
-		if !strings.Contains(f.out.String(), step) {
-			t.Errorf("the dry run did not print %q; printed:\n%s", step, f.out.String())
+	for _, line := range driftLines(f.out) {
+		if strings.HasPrefix(line, "step ") {
+			t.Errorf("the dry run printed the step line %q, want none; printed:\n%s", line, f.out.String())
 		}
 	}
 	if !strings.Contains(f.out.String(), "deployment/bd-gateway: ") {
@@ -209,69 +208,25 @@ func TestTownClusterRollDryRunPrintsTheDiffAndWritesNothing(t *testing.T) {
 	}
 }
 
-// TestTownClusterRollDryRunPrintsItsStepsVerbatim pins the dry run's whole text
-// for a cluster whose Deployments match: the steps' wording and bounds, byte for
-// byte, so a change to either shows here.
-func TestTownClusterRollDryRunPrintsItsStepsVerbatim(t *testing.T) {
+// TestTownClusterRollDryRunPrintsItsWholeOutput pins the dry run's whole stdout for
+// a cluster whose Deployments match, with the pod reachable: the header, the reach
+// note and the no-differences line, byte for byte. A dry run that prints a step
+// line, or any other line, fails here.
+func TestTownClusterRollDryRunPrintsItsWholeOutput(t *testing.T) {
 	t.Parallel()
 	d, _, town := driftFourDeploymentSeams(t)
 	m := driftTestRendered(t, d, driftTestFlags(t, town))
 	f := newClusterRollFixture(t, d.render, driftAnswering(t, m, nil))
+	f.deps.podReach = func(context.Context) error { return nil }
 
 	if err := runTownClusterRoll(f.deps); err != nil {
 		t.Fatalf("dry run: %v\nprinted:\n%s", err, f.out.String())
 	}
-	want := "dry run: no hold is taken and nothing is applied; the daemon namespace is compared with the live cluster\n" +
-		"step 1/5: take the landing hold (owner cluster-roll, reason \"runner roll\")\n" +
-		"step 2/5: wait for the landing pass in flight to end (bound 10m0s)\n" +
-		"step 3/5: wait for the gate and post-land runs to finish (bound 20m0s)\n" +
-		"step 4/5: apply the daemon namespace's objects, the bd gateway first, waiting for each Deployment's rollout (bound 10m0s) and its Available condition before the next\n" +
-		"step 5/5: release the landing hold\n" +
+	want := "dry run: nothing is applied; the daemon namespace render is compared with the live cluster\n" +
+		"the daemon pod is reachable for the landing hold\n" +
 		"no differences: the live Deployments match the rendered Deployments\n"
 	if f.out.String() != want {
 		t.Errorf("dry run printed:\n%s\nwant:\n%s", f.out.String(), want)
-	}
-}
-
-// dryRunOracle is the daemon namespace's compare run as runnerroll's dry run
-// reads it: the roll printed its dry run through that code before the dry run was
-// built by hand. A dry run never applies or waits, so neither method is reached.
-type dryRunOracle struct {
-	clusterRollTarget
-}
-
-// Apply is never reached: a dry run applies nothing.
-func (*dryRunOracle) Apply(context.Context) error {
-	return errors.New("the dry run applied something")
-}
-
-// WaitReady is never reached: a dry run waits for nothing.
-func (*dryRunOracle) WaitReady(context.Context) error {
-	return errors.New("the dry run waited for something")
-}
-
-// TestTownClusterRollDryRunOutputIsRunnerRollsDryRun: with a difference to print,
-// the dry run's output is the output runnerroll.Run prints for the same target and
-// steps, byte for byte.
-func TestTownClusterRollDryRunOutputIsRunnerRollsDryRun(t *testing.T) {
-	t.Parallel()
-	f := clusterRollFourDeployments(t)
-	m, err := f.deps.apply.manifests()
-	if err != nil {
-		t.Fatalf("manifests: %v", err)
-	}
-	oracle := &dryRunOracle{clusterRollTarget: clusterRollTarget{applier: f.deps.apply, manifests: m}}
-	opts := runnerroll.RollOptions{LandingWait: time.Minute, RunsWait: time.Minute, DryRun: true, Step: clusterRollStep}
-	var want bytes.Buffer
-	if err := runnerroll.Run(t.Context(), runnerroll.RollDeps{Out: &want}, oracle, opts); err != nil {
-		t.Fatalf("runnerroll dry run: %v", err)
-	}
-
-	if err := runTownClusterRoll(f.deps); err != nil {
-		t.Fatalf("dry run: %v\nprinted:\n%s", err, f.out.String())
-	}
-	if f.out.String() != want.String() {
-		t.Errorf("dry run printed:\n%s\nwant runnerroll's:\n%s", f.out.String(), want.String())
 	}
 }
 
@@ -541,8 +496,8 @@ func TestTownClusterRollRefusesARealRoll(t *testing.T) {
 }
 
 // TestTownClusterRollDryRunSaysIfThePodIsReachable: a passing pod check prints the
-// reachable line; a failing one prints the steps and diff, then refuses by the
-// check; a failed check survives a render that fails too.
+// reachable line; a failing one prints the diff, then refuses by the check; a
+// failed check survives a render that fails too.
 func TestTownClusterRollDryRunSaysIfThePodIsReachable(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -772,7 +727,7 @@ func TestTownClusterRollRefusesAnUnreadableRender(t *testing.T) {
 }
 
 // TestTownClusterRollRendersOnce: the dry run builds the render once and looks the
-// town up once, so the steps and the diff cannot read different renders.
+// town up once, so the diff cannot read a different render from the one it checks.
 func TestTownClusterRollRendersOnce(t *testing.T) {
 	t.Parallel()
 	d, _, town := driftFourDeploymentSeams(t)
@@ -816,9 +771,9 @@ func TestClusterRollDepsUseTheTownTheCommandFound(t *testing.T) {
 	}
 }
 
-// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help sentence on a real
+// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help paragraph on a real
 // roll: it refuses before any hold or wait, and --dry-run takes no hold. The name
-// is kept from gt-llht88, when a real roll took them.
+// is kept from gt-llht88.
 func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
 	t.Parallel()
 	// The sentence is the paragraph before the examples, which ends the help.
