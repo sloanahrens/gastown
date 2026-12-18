@@ -693,7 +693,7 @@ func renderDriftLine(differing int, err error) string {
 	case err != nil, differing < 0:
 		return "render drift: unreadable"
 	case differing > 0:
-		return fmt.Sprintf("render differs: %d objects (run gt town cluster roll)", differing)
+		return fmt.Sprintf("render differs: %d objects (gt town cluster plan, then a deployer apply)", differing)
 	}
 	return ""
 }

@@ -815,7 +815,7 @@ func TestSystemUpdatesShowsRenderDrift(t *testing.T) {
 		return s
 	}
 
-	for _, detail := range []string{"render drift: unreadable", "render differs: 3 objects (run gt town cluster roll)"} {
+	for _, detail := range []string{"render drift: unreadable", "render differs: 3 objects (gt town cluster plan, then a deployer apply)"} {
 		t.Run("an ok run draws its verify detail: "+detail, func(t *testing.T) {
 			t.Parallel()
 
