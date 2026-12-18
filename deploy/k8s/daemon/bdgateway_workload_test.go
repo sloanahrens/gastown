@@ -1071,11 +1071,11 @@ func TestBdGatewayChildMemoryLimitValidate(t *testing.T) {
 				if err != nil {
 					t.Errorf("Build(child limit %q, memory limit %q) error = %v, want none", tc.child, tc.limit, err)
 				}
-				continue
+				return
 			}
 			if err == nil {
 				t.Errorf("Build(child limit %q, memory limit %q) error = nil, want a refusal naming %s", tc.child, tc.limit, tc.field)
-				continue
+				return
 			}
 			if !strings.Contains(err.Error(), tc.field) {
 				t.Errorf("Build(child limit %q, memory limit %q) error = %v, want a refusal naming %s", tc.child, tc.limit, err, tc.field)

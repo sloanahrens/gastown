@@ -378,7 +378,7 @@ func (v Values) validateBdGatewayGoMemLimit() error {
 	return nil
 }
 
-// validateBdGatewayChildMemoryLimit refuses a malformed child GOMEMLIMIT or one at or above a
+// validateBdGatewayChildMemoryLimit refuses a malformed child memory limit or one at or above a
 // set memory limit: a bd child at that limit would never collect before the gateway's kill.
 func (v Values) validateBdGatewayChildMemoryLimit() error {
 	if v.BdGatewayChildMemoryLimit == "" {
