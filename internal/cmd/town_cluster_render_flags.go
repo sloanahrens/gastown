@@ -111,6 +111,7 @@ type renderFlagsRecord struct {
 	BdGatewayMemoryRequest        string `json:"bd_gateway_memory_request"`
 	BdGatewayMemoryLimit          string `json:"bd_gateway_memory_limit"`
 	BdGatewayGoMemLimit           string `json:"bd_gateway_gomemlimit"`
+	BdGatewayChildMemoryLimit     string `json:"bd_gateway_child_memory_limit"`
 	DashboardCPURequest           string `json:"dashboard_cpu_request"`
 	Tracker                       bool   `json:"tracker"`
 	TrackerDSNSecret              string `json:"tracker_dsn_secret"`
@@ -193,6 +194,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		BdGatewayMemoryRequest:        f.bdGatewayMemoryRequest,
 		BdGatewayMemoryLimit:          f.bdGatewayMemoryLimit,
 		BdGatewayGoMemLimit:           f.bdGatewayGoMemLimit,
+		BdGatewayChildMemoryLimit:     f.bdGatewayChildMemoryLimit,
 		DashboardCPURequest:           f.dashboardCPURequest,
 		Tracker:                       f.tracker,
 		TrackerDSNSecret:              f.trackerDSNSecret,
@@ -250,6 +252,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		bdGatewayMemoryRequest:        r.BdGatewayMemoryRequest,
 		bdGatewayMemoryLimit:          r.BdGatewayMemoryLimit,
 		bdGatewayGoMemLimit:           r.BdGatewayGoMemLimit,
+		bdGatewayChildMemoryLimit:     r.BdGatewayChildMemoryLimit,
 		dashboardCPURequest:           r.DashboardCPURequest,
 		tracker:                       r.Tracker,
 		trackerDSNSecret:              r.TrackerDSNSecret,
