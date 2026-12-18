@@ -1185,13 +1185,15 @@ func TestTrackerStoreMergeRequestWispsGoToStore(t *testing.T) {
 		name              string
 		backend           string
 		openErr, storeErr error
+		opensBeforeErr    int
 		wantIDs           []string
 		wantStoreReads    int
 		wantErr           error
 		wantBD            bool
 	}{
 		{name: "tracker rig answers from the store", backend: BackendTracker, wantIDs: []string{"gt-wisp-mr-open", "gt-wisp-mr-closed"}, wantStoreReads: 1},
-		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "opener error on the issues read is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "opener error on the wisp read is returned", backend: BackendTracker, openErr: errTrackerOpen, opensBeforeErr: 1, wantErr: errTrackerOpen},
 		{name: "store error is returned as it is", backend: BackendTracker, storeErr: errTrackerForbidden, wantStoreReads: 1, wantErr: errTrackerForbidden},
 		{name: "Dolt rig reads bd sql", wantIDs: []string{"gt-sql-mr-open", "gt-sql-mr-closed"}, wantBD: true},
 	}
@@ -1199,8 +1201,12 @@ func TestTrackerStoreMergeRequestWispsGoToStore(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var calls []ListOptions
+			// The issues read opens the store first; the wisp read opens it again.
+			// opensBeforeErr opens succeed, then openErr is returned.
+			opens := 0
 			open := func(string, string) (TrackerStore, error) {
-				if tc.openErr != nil {
+				opens++
+				if tc.openErr != nil && opens > tc.opensBeforeErr {
 					return nil, tc.openErr
 				}
 				return trackerMRStore{wisps: trackerMRWisps(), calls: &calls, err: tc.storeErr}, nil
