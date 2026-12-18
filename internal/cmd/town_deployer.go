@@ -28,11 +28,11 @@ var townDeployerCmd = &cobra.Command{
 	RunE:  requireSubcommand,
 }
 
-// maxRequestedDays bounds --days before it becomes a time.Duration: the apply,
-// ops and bird-read identities live at most 30 days, gt-deployer-policy and
-// gt-deployer-hook at most one day (deployercred.MaxLifetime), and the bound
-// also keeps the multiplication below from overflowing.
-const maxRequestedDays = 30
+// maxRequestedDays bounds --days before it becomes a time.Duration: no identity
+// lives longer than 90 days (gt-bird-read, deployercred.MaxLifetime), and the
+// bound also keeps the multiplication below from overflowing. The per-identity
+// bound is checked in runTownDeployerCSRIn.
+const maxRequestedDays = 90
 
 var townDeployerCSRCmd = &cobra.Command{
 	Use:   "csr",
@@ -45,8 +45,9 @@ the deployer user, and the command never prints it.
 The command runs only as the deployer user named by --as-user, and never inside
 a pod: the deployer credential is made by the deployer user on the host.
 
---name is gt-deployer-apply, gt-deployer-ops or gt-bird-read (each at most 30
-days), gt-deployer-policy (at most one day) or gt-deployer-hook (at most one day).
+--name is gt-deployer-apply, gt-deployer-ops or gt-bird-read (gt-bird-read at most
+90 days; gt-deployer-apply and gt-deployer-ops at most 30), gt-deployer-policy (at
+most one day) or gt-deployer-hook (at most one day).
 The key is written to <dir>/<name>.key.
 
 One login makes the split between identities instruction-only: the birds and the
@@ -89,7 +90,7 @@ func init() {
 	townCmd.AddCommand(townDeployerCmd)
 	townDeployerCmd.AddCommand(townDeployerCSRCmd)
 	townDeployerCSRCmd.Flags().String("as-user", "", "the deployer user the command must run as (required)")
-	townDeployerCSRCmd.Flags().String("name", "", "the deployer identity: gt-deployer-apply, gt-deployer-ops, gt-deployer-policy, gt-bird-read or gt-deployer-hook (at most one day) (required)")
+	townDeployerCSRCmd.Flags().String("name", "", "the deployer identity: gt-deployer-apply, gt-deployer-ops, gt-deployer-policy, gt-bird-read or gt-deployer-hook (at most one day) (gt-bird-read at most 90 days; gt-deployer-apply and gt-deployer-ops at most 30) (required)")
 	townDeployerCSRCmd.Flags().Int("days", 0, "the certificate lifetime in days (required)")
 	townDeployerCSRCmd.Flags().String("dir", "", "the deployer credential directory, verified 0700 and owned by --as-user (required)")
 	townDeployerCSRCmd.Flags().String("out-csr", "", "write the signing request here instead of standard output (optional)")
@@ -220,6 +221,13 @@ func runTownDeployerCSRIn(env townDeployerCSREnv) error {
 	}
 
 	id := deployercred.Identity(env.name)
+	limit, err := deployercred.MaxLifetime(id)
+	if err != nil {
+		return fmt.Errorf("making the %s signing request: %w", env.name, err)
+	}
+	if maxDays := int(limit / (24 * time.Hour)); env.days > maxDays {
+		return fmt.Errorf("--days %d: a %s certificate lives at most %d days", env.days, env.name, maxDays)
+	}
 	keyPEM, csrYAML, err := deployercred.NewRequest(id, time.Duration(env.days)*24*time.Hour, rand.Reader)
 	if err != nil {
 		return fmt.Errorf("making the %s signing request: %w", env.name, err)

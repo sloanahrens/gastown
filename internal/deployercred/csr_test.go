@@ -27,6 +27,7 @@ import (
 const (
 	day        = 24 * time.Hour
 	applyMax   = 30 * day
+	birdMax    = 90 * day
 	policyMax  = day
 	hookMax    = day
 	csrSigner  = "kubernetes.io/kube-apiserver-client"
@@ -179,10 +180,13 @@ func TestNewRequestSubject(t *testing.T) {
 
 func TestMaxLifetime(t *testing.T) {
 	t.Parallel()
-	for _, id := range []deployercred.Identity{deployercred.IdentityOps, deployercred.IdentityBirdRead} {
+	for _, id := range []deployercred.Identity{deployercred.IdentityApply, deployercred.IdentityOps} {
 		if max, err := deployercred.MaxLifetime(id); err != nil || max != applyMax {
 			t.Fatalf("MaxLifetime(%s) = %s, %v; want 30 days", id, max, err)
 		}
+	}
+	if max, err := deployercred.MaxLifetime(deployercred.IdentityBirdRead); err != nil || max != birdMax {
+		t.Fatalf("MaxLifetime(gt-bird-read) = %s, %v; want 90 days", max, err)
 	}
 	if max, err := deployercred.MaxLifetime(deployercred.IdentityHook); err != nil || max != hookMax {
 		t.Fatalf("MaxLifetime(gt-deployer-hook) = %s, %v; want one day", max, err)
@@ -203,7 +207,8 @@ func TestNewRequestRefusals(t *testing.T) {
 		{name: "an unknown identity", id: "gt-deployer-admin", lifetime: applyMax, wantErr: "the deployer identity is"},
 		{name: "a lifetime over the apply maximum", id: deployercred.IdentityApply, lifetime: applyMax + time.Second, wantErr: "at most"},
 		{name: "a lifetime over the policy maximum", id: deployercred.IdentityPolicy, lifetime: policyMax + time.Second, wantErr: "at most"},
-		{name: "31 days for the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: applyMax + day, wantErr: "at most"},
+		{name: "91 days for the bird-read identity", id: deployercred.IdentityBirdRead, lifetime: birdMax + day, wantErr: "at most"},
+		{name: "31 days for the apply identity", id: deployercred.IdentityApply, lifetime: applyMax + day, wantErr: "at most"},
 		{name: "25 hours for the hook identity", id: deployercred.IdentityHook, lifetime: hookMax + time.Hour, wantErr: "at most"},
 		{name: "a lifetime under one hour", id: deployercred.IdentityApply, lifetime: time.Hour - time.Second, wantErr: "at least"},
 		{name: "a zero lifetime", id: deployercred.IdentityApply, lifetime: 0, wantErr: "at least"},
@@ -273,7 +278,7 @@ func TestNewRequestObject(t *testing.T) {
 		wantSeconds int64
 	}{
 		{name: "the apply identity at 30 days", id: deployercred.IdentityApply, lifetime: applyMax, wantSeconds: 2592000},
-		{name: "the bird-read identity at 30 days", id: deployercred.IdentityBirdRead, lifetime: applyMax, wantSeconds: 2592000},
+		{name: "the bird-read identity at 90 days", id: deployercred.IdentityBirdRead, lifetime: birdMax, wantSeconds: 7776000},
 		{name: "the policy identity at one day", id: deployercred.IdentityPolicy, lifetime: policyMax, wantSeconds: 86400},
 		{name: "the hook identity at one day", id: deployercred.IdentityHook, lifetime: hookMax, wantSeconds: 86400},
 		{name: "the shortest lifetime", id: deployercred.IdentityApply, lifetime: time.Hour, wantSeconds: 3600},

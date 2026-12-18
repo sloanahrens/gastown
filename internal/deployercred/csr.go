@@ -74,12 +74,14 @@ type csrSpec struct {
 }
 
 // MaxLifetime is the longest lifetime a certificate for id may be issued for:
-// 30 days for apply, ops and bird-read, one day for policy (gt-660bl8,
-// gt-rousx7, gt-pm52di) and hook (gt-y2d7mi). An unknown identity is an error,
-// never a zero lifetime a caller could print as unlimited.
+// 90 days for bird-read (gt-7n86j6), 30 days for apply and ops, and one day for
+// policy and hook (gt-660bl8, gt-rousx7, gt-pm52di, gt-y2d7mi). An unknown
+// identity is an error, never a zero lifetime a caller could print as unlimited.
 func MaxLifetime(id Identity) (time.Duration, error) {
 	switch id {
-	case IdentityApply, IdentityOps, IdentityBirdRead:
+	case IdentityBirdRead:
+		return 90 * 24 * time.Hour, nil
+	case IdentityApply, IdentityOps:
 		return 30 * 24 * time.Hour, nil
 	case IdentityPolicy, IdentityHook:
 		return 24 * time.Hour, nil
