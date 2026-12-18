@@ -276,21 +276,40 @@ func TestTownClusterRollDryRunOutputIsRunnerRollsDryRun(t *testing.T) {
 }
 
 // TestTownClusterRollDryRunStopsOnASignal: the dry run's reads run under its
-// signal source's context, so a signal that cancels the roll reaches the pod check
-// and the dry run returns that cancellation.
+// signal source's context, so a signal that cancels the roll during the pod check
+// or during the compare returns that cancellation.
 func TestTownClusterRollDryRunStopsOnASignal(t *testing.T) {
 	t.Parallel()
-	f := clusterRollFourDeployments(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	f.deps.signals = func() (context.Context, context.CancelFunc) { return ctx, cancel }
-	f.deps.podReach = func(reachCtx context.Context) error {
-		cancel()
-		return reachCtx.Err()
+	cases := []struct {
+		name string
+		arm  func(f *clusterRollFixture, cancel context.CancelFunc)
+	}{
+		{"the pod check", func(f *clusterRollFixture, cancel context.CancelFunc) {
+			f.deps.podReach = func(reachCtx context.Context) error {
+				cancel()
+				return reachCtx.Err()
+			}
+		}},
+		{"the compare", func(f *clusterRollFixture, cancel context.CancelFunc) {
+			f.deps.apply.kubectl = func(readCtx context.Context, _ string, _ []string, _ string, _ ...string) (string, int, error) {
+				cancel()
+				return "", 1, readCtx.Err()
+			}
+		}},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRollFourDeployments(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			f.deps.signals = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+			tc.arm(f, cancel)
 
-	err := runTownClusterRoll(f.deps)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("err = %v, want the signal's cancellation", err)
+			err := runTownClusterRoll(f.deps)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("err = %v, want the signal's cancellation", err)
+			}
+		})
 	}
 }
 
@@ -797,9 +816,9 @@ func TestClusterRollDepsUseTheTownTheCommandFound(t *testing.T) {
 	}
 }
 
-// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help sentence a real roll
-// shows now the hold and waits are wired (gt-llht88): it takes the hold and
-// waits, and --dry-run takes nothing.
+// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help sentence on a real
+// roll: it refuses before any hold or wait, and --dry-run takes no hold. The name
+// is kept from gt-llht88, when a real roll took them.
 func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
 	t.Parallel()
 	// The sentence is the paragraph before the examples, which ends the help.

@@ -45,8 +45,8 @@ A real roll refuses, everywhere, before it looks the town up or runs kubectl.
 Plan the change with gt town cluster plan, then request a deployer apply with
 gt town deployer request --kind apply, which the operator approves: that path
 waits for each rollout and Available condition, with a ledger and a rollback.
---dry-run takes no hold and writes nothing. A dry run outside a pod runs true in the daemon pod and says
-whether the pod is reachable for the landing hold.
+--dry-run takes no hold and writes nothing. A dry run outside a pod runs true
+in the daemon pod and says whether the pod is reachable for the landing hold.
 
 Examples:
   gt town cluster roll --dry-run`,
@@ -124,7 +124,7 @@ type clusterRollDeps struct {
 }
 
 // clusterRollDepsFor is the dry run's deps: the applier over the render seams and
-// kubectl, and the pod reach check run through exec, with a Ctrl-C cancelling it.
+// kubectl, and the pod reach check run through exec, with a Ctrl-C canceling it.
 func clusterRollDepsFor(townRoot string, exec podExec, out io.Writer) clusterRollDeps {
 	// The command found the town already; the render takes that root rather than
 	// searching for one again.
