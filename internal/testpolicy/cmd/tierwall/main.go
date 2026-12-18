@@ -435,10 +435,13 @@ func (r *report) verdict(e event) {
 		r.failed = true
 		// A binary that panicked from a goroutine or called os.Exit never gave its
 		// running tests a verdict: their held output is the crash, so it prints
-		// first, in the order the tests started.
+		// first, in the order the tests started. A test holding only go test's
+		// markers prints nothing, so thousands of paused tests do not bury the panic.
 		for _, key := range r.started {
 			if strings.HasPrefix(key, e.Package+"\x00") {
-				r.printLines(r.tests[key])
+				if holdsContext(r.tests[key]) {
+					r.printLines(r.tests[key])
+				}
 				delete(r.tests, key)
 			}
 		}
@@ -898,6 +901,18 @@ func (r *report) printLines(lines []string) {
 	for _, line := range lines {
 		r.write(line)
 	}
+}
+
+// holdsContext reports whether held lines hold anything besides go test's own
+// markers (=== RUN, PAUSE, CONT, NAME), such as a panic, a log line or a failure.
+func holdsContext(lines []string) bool {
+	for _, line := range lines {
+		if !strings.HasPrefix(line, "=== RUN ") && !strings.HasPrefix(line, "=== PAUSE ") &&
+			!strings.HasPrefix(line, "=== CONT ") && !strings.HasPrefix(line, "=== NAME ") {
+			return true
+		}
+	}
+	return false
 }
 
 // testKey keeps one package's TestFoo out of another's bucket. NUL cannot
