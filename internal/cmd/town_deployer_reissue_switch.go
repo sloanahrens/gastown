@@ -27,20 +27,43 @@ type reissueSwitcher struct {
 	home   string
 	run    func(context.Context, string, ...string) error
 	rename func(string, string) error
+	chmod  func(string, os.FileMode) error
 	now    func() time.Time
 }
 
 func newReissueSwitcher(home string) *reissueSwitcher {
-	return &reissueSwitcher{home: home, rename: os.Rename, now: time.Now, run: func(ctx context.Context, program string, args ...string) error {
+	return &reissueSwitcher{home: home, rename: os.Rename, chmod: os.Chmod, now: time.Now, run: func(ctx context.Context, program string, args ...string) error {
 		return exec.CommandContext(ctx, program, args...).Run()
 	}}
 }
-func (s *reissueSwitcher) copyCert(id deployercred.Identity, newDir string) error {
-	data, err := os.ReadFile(filepath.Join(newDir, deployerNamedCert(id)))
-	if err == nil {
-		err = os.WriteFile(filepath.Join(s.home, ".config/gt/deployer-certs", deployerNamedCert(id)), data, 0o644)
+func (s *reissueSwitcher) installCert(id deployercred.Identity, newDir, stamp string) (bool, error) {
+	name := deployerNamedCert(id)
+	cur := filepath.Join(s.home, ".config/gt/deployer-certs", name)
+	data, err := os.ReadFile(filepath.Join(newDir, name))
+	if err != nil {
+		return false, err
 	}
-	return err
+	backedUp := false
+	if old, err := os.ReadFile(cur); err == nil {
+		if err := os.WriteFile(cur+".before-"+stamp, old, 0o644); err != nil {
+			return false, err
+		}
+		backedUp = true
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	tmp := cur + ".new-" + stamp
+	defer os.Remove(tmp)
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return backedUp, err
+	}
+	if err := s.chmod(tmp, 0o644); err != nil {
+		return backedUp, err
+	}
+	if err := s.rename(tmp, cur); err != nil {
+		return backedUp, err
+	}
+	return backedUp, nil
 }
 func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, newDir string) error {
 	stamp := s.now().UTC().Format(requestStampLayout)
@@ -51,7 +74,7 @@ func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, 
 		}
 		err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedKubeconfig(id)), reissueApplyKubeconfig)
 		if err == nil {
-			err = s.copyCert(id, newDir)
+			_, err = s.installCert(id, newDir, stamp)
 		}
 		if err != nil {
 			return fmt.Errorf("%s: switch failed: %w; the way back is %s", id, err, backup)
@@ -66,16 +89,20 @@ func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, 
 	if err != nil {
 		return fmt.Errorf("%s: read the current link %s: %w", id, link, err)
 	}
-	err = s.copyCert(id, newDir)
+	backedUp, err := s.installCert(id, newDir, stamp)
 	if err == nil {
-		tmp := link + ".new"
+		tmp := link + ".new-" + stamp
 		if err = os.Symlink(newDir, tmp); err == nil {
 			defer os.Remove(tmp)
 			err = s.rename(tmp, link)
 		}
 	}
-	if err != nil {
-		return fmt.Errorf("%s: switch failed: %w; to go back point %s at %s", id, err, link, old)
+	if err == nil {
+		return nil
 	}
-	return nil
+	if backedUp {
+		name := deployerNamedCert(id)
+		return fmt.Errorf("%s: switch failed: %w; to go back point %s at %s and restore %s from %s.before-%s", id, err, link, old, name, name, stamp)
+	}
+	return fmt.Errorf("%s: switch failed: %w; to go back point %s at %s", id, err, link, old)
 }
