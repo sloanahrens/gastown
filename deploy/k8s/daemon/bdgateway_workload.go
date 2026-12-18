@@ -321,7 +321,8 @@ func bdGatewayMaxConcurrentPerPod(total int, replicas int32) (perPod int, render
 // a Dolt credential Secret; the serve command and the readiness probe both take that
 // one set, so they cannot name different Dolt endpoints or credentials. Above zero,
 // Values.BdGatewayHeapProfileBytes adds --heap-profile-bytes to serve alone, not the
-// readiness probe. The host
+// readiness probe; when set, Values.BdGatewayChildMemoryLimit adds
+// --child-memory-limit and its value to serve alone, not the readiness probe. The host
 // resolves through the pod's hostAliases entry when the render has a host gateway
 // address. Its readiness is bdgw ready on the tokens, the verb table and the
 // workspace, the three flags bdgw ready requires, plus the same Dolt settings, so a
@@ -337,6 +338,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	command := append([]string{"bdgw", "serve", "--tokens-dir", bdGatewayTokensDir, "--verbs", bdGatewayVerbs, "--log-dir", bdGatewayLogDir, "--log-per-pod", "--workspace", bdGatewayWorkspaceDir}, dolt...)
 	if v.BdGatewayHeapProfileBytes > 0 {
 		command = append(command, "--heap-profile-bytes", strconv.Itoa(v.BdGatewayHeapProfileBytes))
+	}
+	if v.BdGatewayChildMemoryLimit != "" {
+		command = append(command, "--child-memory-limit", v.BdGatewayChildMemoryLimit)
 	}
 	command = append(command, "--push-addr", ":"+strconv.Itoa(BdGatewayPushPort))
 	if perPod, render := bdGatewayMaxConcurrentPerPod(v.BdGatewayMaxConcurrent, v.bdGatewayReplicas()); render {

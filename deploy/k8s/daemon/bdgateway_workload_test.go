@@ -376,6 +376,41 @@ func TestBdGatewayHeapProfileBytes(t *testing.T) {
 	}
 }
 
+// TestBdGatewayChildMemoryLimit holds --child-memory-limit to serve: a set value follows
+// --heap-profile-bytes and precedes --push-addr; empty leaves it out; the probe has neither.
+func TestBdGatewayChildMemoryLimit(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, child string
+		heap        int
+		want        []string
+	}{
+		{"empty leaves the flag off", "", 0, nil},
+		{"a set value follows the heap pair before push", "512MiB", 4294967296, []string{"--heap-profile-bytes", "4294967296", "--child-memory-limit", "512MiB", "--push-addr"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayChildMemoryLimit, v.BdGatewayHeapProfileBytes = tc.child, tc.heap
+			c := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0]
+			if tc.want == nil {
+				if slices.Contains(c.Command, "--child-memory-limit") {
+					t.Errorf("the serve command carries --child-memory-limit with the field empty: %v", c.Command)
+				}
+				return
+			}
+			i := slices.Index(c.Command, tc.want[0])
+			if i < 0 || len(c.Command)-i < len(tc.want) || !slices.Equal(c.Command[i:i+len(tc.want)], tc.want) {
+				t.Errorf("the serve command does not hold %v in order: %v", tc.want, c.Command)
+			}
+			if p := c.ReadinessProbe; p == nil || p.Exec == nil || slices.Contains(p.Exec.Command, "--child-memory-limit") || slices.Contains(p.Exec.Command, "512MiB") {
+				t.Errorf("the readiness probe carries a child memory limit entry: %+v", c.ReadinessProbe)
+			}
+		})
+	}
+}
+
 // TestBdGatewayHeapProfileBytesValidate refuses a negative heap profile threshold
 // with an error naming the field, with or without the gateway image.
 func TestBdGatewayHeapProfileBytesValidate(t *testing.T) {
@@ -979,19 +1014,6 @@ func TestBdGatewayGoMemLimit(t *testing.T) {
 	c := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0]
 	if !slices.ContainsFunc(c.Env, func(e EnvVar) bool { return e.Name == "GOMEMLIMIT" && e.Value == "7GiB" }) {
 		t.Errorf("the gateway container does not carry GOMEMLIMIT=7GiB")
-	}
-}
-
-// TestBdGatewayChildMemoryLimitNotRendered holds Values.BdGatewayChildMemoryLimit to no
-// render until a later bead wires it: setting it leaves the gateway Deployment unchanged.
-func TestBdGatewayChildMemoryLimitNotRendered(t *testing.T) {
-	t.Parallel()
-	v := bdGatewayWorkloadValues(t)
-	v.BdGatewayChildMemoryLimit = "512MiB"
-	got := document(t, mustBuild(t, v).BdGatewayDeployment)
-	want := document(t, mustBuild(t, bdGatewayWorkloadValues(t)).BdGatewayDeployment)
-	if !bytes.Equal(got, want) {
-		t.Errorf("the gateway Deployment renders differently with BdGatewayChildMemoryLimit set:\n%s", got)
 	}
 }
 
