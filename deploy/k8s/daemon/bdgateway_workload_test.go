@@ -341,6 +341,66 @@ func TestBdGatewayRenderMaxConcurrentRefusal(t *testing.T) {
 	}
 }
 
+// TestBdGatewayHeapProfileBytes: zero leaves --heap-profile-bytes off; a positive
+// threshold adds the flag and its value to serve, not the readiness probe.
+func TestBdGatewayHeapProfileBytes(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		value int
+		want  string
+	}{
+		{"zero leaves the flag off", 0, ""},
+		{"a positive threshold is passed", 4294967296, "4294967296"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayHeapProfileBytes = tc.value
+			m := mustBuild(t, v)
+			c := m.BdGatewayDeployment.Spec.Template.Spec.Containers[0]
+			if got := flagValue(c.Command, "--heap-profile-bytes"); got != tc.want {
+				t.Errorf("--heap-profile-bytes is %q, want %q; command %v", got, tc.want, c.Command)
+			}
+			if tc.want == "" && slices.Contains(c.Command, "--heap-profile-bytes") {
+				t.Errorf("the flag is in the command with a threshold of 0: %v", c.Command)
+			}
+			if c.ReadinessProbe == nil || c.ReadinessProbe.Exec == nil {
+				t.Fatalf("the gateway has no readiness probe")
+			}
+			if slices.Contains(c.ReadinessProbe.Exec.Command, "--heap-profile-bytes") {
+				t.Errorf("the readiness probe carries --heap-profile-bytes: %v", c.ReadinessProbe.Exec.Command)
+			}
+		})
+	}
+}
+
+// TestBdGatewayHeapProfileBytesValidate refuses a negative heap profile threshold
+// with an error naming the field, with or without the gateway image.
+func TestBdGatewayHeapProfileBytesValidate(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		image string
+	}{
+		{"with the gateway image", testBdGatewayImage},
+		{"with no gateway image", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			v := bdGatewayWorkloadValues(t)
+			v.BdGatewayImage = tc.image
+			v.BdGatewayHeapProfileBytes = -1
+			_, err := Build(v)
+			if err == nil || !strings.Contains(err.Error(), "Values.BdGatewayHeapProfileBytes") {
+				t.Errorf("Build error = %v, want a refusal naming Values.BdGatewayHeapProfileBytes", err)
+			}
+		})
+	}
+}
+
 // TestBdGatewayReplicasRender holds Values.BdGatewayReplicas to the Deployment's
 // replica count: two renders two pods, and zero and one render one, so the count a
 // render keeps is one until an operator sets two.

@@ -951,6 +951,12 @@ type Values struct {
 	// the gateway applies 8, and at two pods each renders 4. A negative value is
 	// refused. It is read only with BdGatewayImage.
 	BdGatewayMaxConcurrent int
+	// BdGatewayHeapProfileBytes is the heap in use, in bytes, at which the gateway
+	// writes a heap profile into its call log directory, rendered as
+	// --heap-profile-bytes on the serve command. Zero leaves the flag off, so no
+	// profile is written. A negative value is refused. It reaches the cluster only
+	// through the deployer's plan and apply.
+	BdGatewayHeapProfileBytes int
 	// BdGatewayReplicas is the gateway Deployment's replica count. Zero means one, the
 	// default a render keeps until an operator sets two; a value above two or below
 	// zero is refused, with or without BdGatewayImage. The count is rendered only with
