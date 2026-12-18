@@ -49,11 +49,14 @@ var planPhases = []string{"policy", "workloads"}
 // Plan is one rendered and hashed apply: the cluster it targets, the SHA-256
 // of its rendered files in apply order, its phases in apply order and the live
 // resourceVersion of each object, keyed by <kind>/<namespace>/<name>.
+// DaemonHold is the operator's optional landing-hold statement.
 type Plan struct {
 	Cluster  string
 	SHA256   string
 	Phases   []string
 	Versions map[string]string
+
+	DaemonHold string
 }
 
 // ValidCluster reports whether name is one of the two clusters a plan names.
@@ -238,6 +241,7 @@ type proposalJSON struct {
 	PlanSHA256 string            `json:"plan_sha256"`
 	Phases     []string          `json:"phases"`
 	Versions   map[string]string `json:"versions"`
+	DaemonHold string            `json:"daemon_hold,omitempty"`
 }
 
 // NewProposal returns p's canonical proposal JSON and its id, the first 12 hex
@@ -257,6 +261,7 @@ func NewProposal(p Plan) ([]byte, string, error) {
 		PlanSHA256: p.SHA256,
 		Phases:     p.Phases,
 		Versions:   versions,
+		DaemonHold: p.DaemonHold,
 	})
 	sum := sha256.Sum256(body)
 	return body, hex.EncodeToString(sum[:])[:proposalIDChars], nil
@@ -269,6 +274,14 @@ func validatePlan(p Plan) error {
 	}
 	if !isPlanSHA256(p.SHA256) {
 		return fmt.Errorf("clusterapproval: the plan's SHA256 is %q, not 64 lower-case hex characters", p.SHA256)
+	}
+	if len(p.DaemonHold) > 200 {
+		return fmt.Errorf("clusterapproval: the plan's daemon_hold is %d bytes, over the 200-byte limit", len(p.DaemonHold))
+	}
+	for i := 0; i < len(p.DaemonHold); i++ {
+		if p.DaemonHold[i] < 0x20 || p.DaemonHold[i] == 0x7f {
+			return fmt.Errorf("clusterapproval: the plan's daemon_hold has a control character at byte %d", i)
+		}
 	}
 	if len(p.Phases) == 0 {
 		return errors.New("clusterapproval: the plan has no phases")
