@@ -294,6 +294,8 @@ gastown.dev/polecat-image annotation is refused, naming the gt-update Job
 (Role gt-update) that rolls an image, unless the dry run reports a listed file
 that is not a Deployment created: a plan that creates an object is not refused
 as an image roll; revisit that refusal after the first five deployer applies.
+A plan whose daemon Deployment's pod template changes is refused, since that
+restarts the daemon with no landing hold.
 A phase P file is listed only when a document
 other than the static Secret or a ServiceAccount differs from the cluster's,
 and then the id names it too; a document of a phase P kind the render
@@ -785,6 +787,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	var keptImages []string
 	var keptFiles []planFile
 	var nonDeployments []planRecordFile
+	var daemonFile string
 	var plannedReads []planLiveDeployment
 	// A rendered Secret or Pod is left out of plan.json, the id, the counts and the
 	// dry runs. The Secret is still compared above; a Pod is the render's own, for
@@ -844,6 +847,9 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		record.Files = append(record.Files, planRecordFile{Name: name, Phase: phase, SHA256: hex.EncodeToString(sum[:]), Revision: read.Revision, ResourceVersion: read.ResourceVersion, Absent: read.Absent, ServerSide: serverSide})
 		if read.Kind != "Deployment" {
 			nonDeployments = append(nonDeployments, record.Files[len(record.Files)-1])
+		}
+		if read.Kind == "Deployment" && read.Name == k8sdaemon.Name {
+			daemonFile = name
 		}
 		if phase != planPhaseWorkloads || read.Kind != "Deployment" {
 			continue
@@ -943,6 +949,23 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		// dry run of record.Files[i].
 		record.Files[i].DryRun = results[i].Output
 		record.Files[i].Change = string(results[i].Change)
+	}
+	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
+	for _, rf := range record.Files {
+		if rf.Name != daemonFile {
+			continue
+		}
+		kubeconfig, err := phaseKubeconfig(rf.Phase, kubeconfigs)
+		if err != nil {
+			return err
+		}
+		changed, err := planDaemonTemplateChanges(ctx, kube, kubeconfig, outDir, rf)
+		if err != nil {
+			return fmt.Errorf("%w, so no plan.json was written", err)
+		}
+		if changed {
+			return fmt.Errorf("gt town cluster plan: the daemon Deployment's pod template changes, which restarts the daemon with no landing hold; roll it with the update Job (gt-update-<sha12>), which takes the hold")
+		}
 	}
 	if err := writeJSON(filepath.Join(outDir, planFileName), record); err != nil {
 		return fmt.Errorf("gt town cluster plan: cannot write %s, so the plan is not whole and no id was printed: %w", filepath.Join(outDir, planFileName), err)
