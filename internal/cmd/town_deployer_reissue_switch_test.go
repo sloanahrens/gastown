@@ -195,6 +195,10 @@ func TestTownDeployerReissueSwitchErrorRows(t *testing.T) {
 			_, err := os.ReadFile(filepath.Join(e.newDir, deployerNamedCert(deployercred.IdentityApply)))
 			return fmt.Sprintf("gt-deployer-apply: switch failed: %v; the way back is %s", err, reissueSwitchTestBackupPath())
 		}},
+		{"apply cert chmod fails names certificate backup", "gt-deployer-apply", "deny-chmod", 2, func(e *reissueSwitchTestEnv) string {
+			name := deployerNamedCert(deployercred.IdentityApply)
+			return fmt.Sprintf("gt-deployer-apply: switch failed: %v; the way back is %s, and restore %s from %s.before-%s", os.ErrPermission, reissueSwitchTestBackupPath(), name, name, reissueSwitchTestStamp)
+		}},
 		{"policy refuses", "gt-deployer-policy", "", 0, func(*reissueSwitchTestEnv) string {
 			return "gt-deployer-policy is not a reissue identity"
 		}},

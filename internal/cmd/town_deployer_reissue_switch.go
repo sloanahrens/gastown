@@ -72,11 +72,16 @@ func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, 
 		if err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", reissueApplyKubeconfig, backup); err != nil {
 			return fmt.Errorf("%s: back up the kubeconfig: %w", id, err)
 		}
+		var backedUp bool
 		err := s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedKubeconfig(id)), reissueApplyKubeconfig)
 		if err == nil {
-			_, err = s.installCert(id, newDir, stamp)
+			backedUp, err = s.installCert(id, newDir, stamp)
 		}
 		if err != nil {
+			if backedUp {
+				name := deployerNamedCert(id)
+				return fmt.Errorf("%s: switch failed: %w; the way back is %s, and restore %s from %s.before-%s", id, err, backup, name, name, stamp)
+			}
 			return fmt.Errorf("%s: switch failed: %w; the way back is %s", id, err, backup)
 		}
 		return nil
