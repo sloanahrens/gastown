@@ -68,7 +68,7 @@ func collectPodExec(ctx context.Context, cmd *exec.Cmd, name string, run func(*e
 	cmd.Stderr = stderr
 	err := run(cmd)
 	status := -1
-	var exit *exec.ExitError
+	var exit interface{ ExitCode() int } // exec.ExitError, and a test's stand-in
 	if errors.As(err, &exit) {
 		status = exit.ExitCode()
 	}
