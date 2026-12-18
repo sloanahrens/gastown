@@ -14,6 +14,8 @@ import (
 	"github.com/steveyegge/gastown/internal/diskmaint/registry"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/imagevalues"
+	"github.com/steveyegge/gastown/internal/update"
+	"github.com/steveyegge/gastown/internal/version"
 )
 
 const (
@@ -152,16 +154,23 @@ func (d *Daemon) copyPolecatDevTag(ctx context.Context, host string) error {
 		return nil
 	}
 	// A dev tag at a descendant of the running commit is newer than this build, so
-	// it is left alone: a daemon at an older commit never moves it back.
+	// it is left alone: a daemon at an older commit never moves it back. The one
+	// exception is the target of a rolled-back update run, whose roll the rollback
+	// undid (gt-qz6qoy).
 	if dev.present {
 		ahead, err := d.polecatDevTagAncestor(running, dev.label)
 		if err != nil {
 			return devTagFailure(host, running, dev, err.Error())
 		}
 		if ahead {
-			d.logger.Printf("polecat image: %s/%s:%s carries gt commit %s, a descendant of the running commit %s; left alone",
-				host, repo, polecatDevTagName, dev.label, running)
-			return nil
+			target, runID := d.rolledBackRun()
+			if !version.SameCommit(target, dev.label) {
+				d.logger.Printf("polecat image: %s/%s:%s carries gt commit %s, a descendant of the running commit %s; left alone",
+					host, repo, polecatDevTagName, dev.label, running)
+				return nil
+			}
+			d.logger.Printf("polecat image: %s/%s:%s carries gt commit %s, the target of rolled-back update run %s; moving it to the running commit %s",
+				host, repo, polecatDevTagName, dev.label, runID, running)
 		}
 	}
 
@@ -298,6 +307,25 @@ func (d *Daemon) polecatDevTagAncestor(ancestor, descendant string) (bool, error
 		return false, fmt.Errorf("the gastown repository cannot answer whether commit %s descends from %s", descendant, ancestor)
 	}
 	return ahead, nil
+}
+
+// rolledBackRun is the target and run id of the rolled-back update run in
+// state.json, or two empty strings. A state that cannot be read is logged and
+// answers the same.
+func (d *Daemon) rolledBackRun() (targetSHA, runID string) {
+	store := update.Store{Dir: update.Dir(d.config.TownRoot)}
+	st, err := store.Read()
+	if errors.Is(err, update.ErrNoState) {
+		return "", ""
+	}
+	if err != nil {
+		d.logger.Printf("polecat image: the update state cannot be read, so no rolled-back run is looked for: %v", err)
+		return "", ""
+	}
+	if st.Rollback == nil || st.Outcome == update.OutcomeRunning {
+		return "", ""
+	}
+	return st.Target.SHA, st.RunID
 }
 
 // polecatDevTagRunningCommit is the full commit of the running gt.
