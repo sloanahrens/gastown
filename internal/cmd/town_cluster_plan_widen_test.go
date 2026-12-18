@@ -192,6 +192,9 @@ func TestPlanWaitsForPolicy(t *testing.T) {
 	}
 }
 
+// planHoldGet is the policy-hold fake's one non-runner call.
+var planHoldGet = []string{"get", "clusterrole/deployer-policy", "--ignore-not-found", "-o", "json"}
+
 // TestPlanHoldForPolicy: which reads a widened deployer-policy holds, against its one live get.
 func TestPlanHoldForPolicy(t *testing.T) {
 	t.Parallel()
@@ -227,13 +230,7 @@ func TestPlanHoldForPolicy(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			calls := 0
-			var kube update.RunFunc = func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
-				calls++
-				if name != "kubectl" || !slices.Equal(args, []string{"get", "clusterrole/deployer-policy", "--ignore-not-found", "-o", "json"}) {
-					t.Fatalf("kubectl %s %v: the plan reads only the deployer-policy with one get", name, args)
-				}
-				return tt.live, 0, tt.fail
-			}
+			kube := planAnswerKube(t, planHoldGet, tt.live, tt.fail, &calls, "the plan reads only the deployer-policy with one get")
 			policyAt, held, err := planHoldForPolicy(context.Background(), kube, tt.reads)
 			if calls != tt.wantCalls {
 				t.Errorf("planHoldForPolicy made %d calls, want %d", calls, tt.wantCalls)
@@ -260,6 +257,14 @@ func planWidenedStatic(t *testing.T) map[string]string {
 	key := planStaticKey(clusterRoleKind, planPolicyName, "")
 	live[key] = strings.Replace(live[key], `"deployer-ops",`, "", 1)
 	return live
+}
+
+// TestClusterShapePlanHoldRunnerRead: the policy-hold fake answers a forgejo runner read as unchanged and fails a runner name in another namespace.
+func TestClusterShapePlanHoldRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc {
+		return planAnswerKube(rec, planHoldGet, "", nil, new(int), "the plan reads only the deployer-policy with one get")
+	})
 }
 
 // TestClusterShapePlanTwoPasses: a widening holds the deployer-policy alone and

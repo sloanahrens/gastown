@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,8 +44,9 @@ func sbxPlanObjects(t *testing.T) []k8s.StaticObject {
 // configured was read for the diff call and answers it too: the inline runners of
 // the dry-run and whole-plan tests, beside planKubectlReading, planKubectlRecording
 // (which planKubectl and its variants use) and sbxPlanStatefulSetKube. Fakes that
-// return a failed dry run never reach the diff.
-func sbxPlanKube(t *testing.T, gets map[string]string) update.RunFunc {
+// return a failed dry run never reach the diff. A forgejo runner get answers
+// planRunnerLive's answer and a runner name in another namespace fails the test.
+func sbxPlanKube(t planFailer, gets map[string]string) update.RunFunc {
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
 		if name != "kubectl" || len(args) < 3 || args[0] != "--kubeconfig" {
 			t.Fatalf("kubectl %s %v: a sandbox plan call with no --kubeconfig", name, args)
@@ -56,10 +58,59 @@ func sbxPlanKube(t *testing.T, gets map[string]string) update.RunFunc {
 			return "", 0, nil
 		case "get":
 			gets[args[3]] = args[1]
+			if live, ok := planRunnerGet(t, name, args); ok {
+				return live, 0, nil
+			}
 			return "", 0, nil
 		}
 		t.Fatalf("kubectl %v: a sandbox plan makes only dry runs, diffs and gets", args)
 		return "", 1, nil
+	}
+}
+
+// planRunnerGet answers a forgejo runner get with planRunnerLive's answer,
+// refusing a runner name in another namespace.
+func planRunnerGet(t planFailer, name string, args []string) (string, bool) {
+	resource, namespace, ok := planGetOf(name, args)
+	if !ok {
+		return "", false
+	}
+	if live, ok := planRunnerLive(t, resource, namespace); ok {
+		return live, true
+	}
+	if _, runner := planRunnerLive(t, resource, planRunnerNamespace); runner {
+		t.Fatalf("the plan read %s in namespace %q, which is no forgejo runner object", resource, namespace)
+	}
+	return "", false
+}
+
+// planAnswerKube answers a forgejo runner get through planRunnerGet, wantGet with
+// live and fail, and fails any other call in msg.
+func planAnswerKube(t planFailer, wantGet []string, live string, fail error, calls *int, msg string) update.RunFunc {
+	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+		*calls++
+		if body, ok := planRunnerGet(t, name, args); ok {
+			return body, 0, nil
+		}
+		if name != "kubectl" || !slices.Equal(args, wantGet) {
+			t.Fatalf("kubectl %s %v: %s", name, args, msg)
+		}
+		return live, 0, fail
+	}
+}
+
+// planFakeRunnerRead drives a plan fake built with rec through a forgejo runner read: the answer is planRunnerLive's, and a name in gt fails the test.
+func planFakeRunnerRead(t *testing.T, fake func(planFailer) update.RunFunc) {
+	t.Helper()
+	rec, resource := &planFatalRecorder{}, "configmap/forgejo-runner-config"
+	want, _ := planRunnerLive(t, resource, planRunnerNamespace)
+	out, _, _ := fake(rec)(context.Background(), "", nil, "kubectl", "--kubeconfig", "/apply", "get", resource, "-n", planRunnerNamespace, "--ignore-not-found", "-o", "json")
+	if rec.msg != "" || out != want {
+		t.Fatalf("the fake refused %q or answered %q, want the unchanged answer", rec.msg, out)
+	}
+	_, _, _ = fake(rec)(context.Background(), "", nil, "kubectl", "--kubeconfig", "/apply", "get", resource, "-n", "gt", "--ignore-not-found", "-o", "json")
+	if rec.msg == "" {
+		t.Errorf("a runner name in another namespace did not fail the test")
 	}
 }
 
@@ -211,6 +262,12 @@ func TestClusterShapeSbxPlanRefuses(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestClusterShapeSbxPlanRunnerRead: the sandbox fake answers a forgejo runner read as unchanged and fails a runner name in another namespace.
+func TestClusterShapeSbxPlanRunnerRead(t *testing.T) {
+	t.Parallel()
+	planFakeRunnerRead(t, func(rec planFailer) update.RunFunc { return sbxPlanKube(rec, map[string]string{}) })
 }
 
 // TestClusterShapePlanIDCoversTheCluster: the control id is planID's; any other
