@@ -50,14 +50,14 @@ func (t runnerApplyTarget) Diff(context.Context) ([]string, error) { return nil,
 func (t runnerApplyTarget) WaitReady(context.Context) error { return nil }
 
 // Apply writes one apply request for the plan and returns nil only when the
-// deployer answers applied. Any other status, an answer that does not parse or
-// names another request, and a bound that ends are errors naming the request.
+// deployer answers applied. Any other status, an answer that names another
+// request, and a bound that ends are errors naming the request.
 func (t runnerApplyTarget) Apply(ctx context.Context) error {
 	id, err := newRequestID(t.request.now(), t.request.random)
 	if err != nil {
 		return err
 	}
-	data, err := json.Marshal(townDeployerRequestFile{ID: id, Kind: deployerinbox.KindApply, Plan: t.plan})
+	data, err := t.request.marshal(townDeployerRequestFile{ID: id, Kind: deployerinbox.KindApply, Plan: t.plan})
 	if err != nil {
 		return fmt.Errorf("encoding the apply request %s for the plan %s: %w", id, t.plan, err)
 	}
@@ -68,13 +68,15 @@ func (t runnerApplyTarget) Apply(ctx context.Context) error {
 }
 
 // await polls the answer to request id every runnerApplyPollInterval until it
-// arrives, or until the bound ends.
+// arrives, or until the bound ends. An answer that does not parse yet may be
+// half written, so it is read again; the bound's error carries it.
 func (t runnerApplyTarget) await(ctx context.Context, id string) error {
 	bound := t.bound
 	if bound == 0 {
 		bound = runnerApplyBound
 	}
 	deadline := t.clock.Now().Add(bound)
+	var unparsed error
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -84,7 +86,8 @@ func (t runnerApplyTarget) await(ctx context.Context, id string) error {
 		case err == nil:
 			var a deployerinbox.Answer
 			if err := json.Unmarshal(data, &a); err != nil {
-				return fmt.Errorf("the answer to the apply request %s does not parse: %w", id, err)
+				unparsed = fmt.Errorf("the answer to the apply request %s does not parse: %w", id, err)
+				break
 			}
 			if a.ID != id {
 				return fmt.Errorf("the answer for the apply request %s names the request %s", id, a.ID)
@@ -98,6 +101,9 @@ func (t runnerApplyTarget) await(ctx context.Context, id string) error {
 		}
 		now := t.clock.Now()
 		if !now.Before(deadline) {
+			if unparsed != nil {
+				return fmt.Errorf("%w; no parseable answer within %s", unparsed, bound)
+			}
 			return fmt.Errorf("no answer to the apply request %s within %s", id, bound)
 		}
 		t.clock.Sleep(ctx, min(deadline.Sub(now), runnerApplyPollInterval))
