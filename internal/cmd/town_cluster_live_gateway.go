@@ -145,9 +145,10 @@ func liveGatewayTrackerTokenSecret(obj map[string]any) (string, error) {
 }
 
 // liveGatewayHeapProfileBytes is the whole number after --heap-profile-bytes in
-// the bdgw container's command, and 0 when the flag is absent. It refuses the
-// shapes liveGatewayMaxConcurrent refuses for its flag, so a malformed command is
-// never read as a live value.
+// the bdgw container's command, and 0 when the flag is absent. It refuses a
+// malformed command rather than reading it as absent or as a value: a command
+// that is not a list, a non-string entry, the "=" form, a duplicate flag, a
+// flag with no value, and a value that is not a whole number or is negative.
 func liveGatewayHeapProfileBytes(container map[string]any) (int, error) {
 	raw, present := container["command"]
 	if !present || raw == nil {
