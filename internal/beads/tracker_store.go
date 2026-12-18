@@ -4,6 +4,12 @@ import "fmt"
 
 // TrackerStore is the store a tracker-backed rig's calls go to: the Client and
 // Admin surfaces, served by the tracker client rather than bd.
+//
+// Close, CloseWithReason and ForceCloseWithReason return a *PartialCloseError
+// when a batch closes some of its ids, naming the closed and not-closed ids. The
+// caller gets that error unchanged, so errors.As sees the same ids the store
+// reported. Release, ReleaseIfAssignee and TransferIfAssignee return the store's
+// error as it is. No close or release is retried through bd.
 type TrackerStore interface {
 	Client
 	Admin

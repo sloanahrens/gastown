@@ -582,3 +582,54 @@ func TestTrackerStoreClosesAndReleasesGoToStore(t *testing.T) {
 		}
 	}
 }
+
+// TestTrackerStorePartialCloseReachesCaller: a batch the store closes in part
+// reaches the caller as its *PartialCloseError, with the same closed and
+// not-closed ids, from the rig wrapper and from the town wrapper's routed merge.
+// Each run makes no bd call.
+func TestTrackerStorePartialCloseReachesCaller(t *testing.T) {
+	t.Parallel()
+	partial := &PartialCloseError{Closed: []string{"gt-a"}, NotClosed: []string{"gt-b", "gt-c"}}
+	closes := []struct {
+		method string
+		run    func(*Beads) error
+	}{
+		{"Close", func(b *Beads) error { return b.Close("gt-a", "gt-b", "gt-c") }},
+		{"CloseWithReason", func(b *Beads) error { return b.CloseWithReason("done", "gt-a", "gt-b", "gt-c") }},
+		{"ForceCloseWithReason", func(b *Beads) error { return b.ForceCloseWithReason("done", "gt-a", "gt-b", "gt-c") }},
+	}
+	// from is the directory the wrapper starts in: the rig itself, or the town
+	// above it, where the ids route to the rig's store.
+	froms := []struct {
+		name string
+		from func(rigPath string) string
+	}{
+		{"rig wrapper", func(rigPath string) string { return rigPath }},
+		{"town wrapper", func(rigPath string) string { return filepath.Dir(rigPath) }},
+	}
+	for _, c := range closes {
+		for _, f := range froms {
+			t.Run(c.method+"/"+f.name, func(t *testing.T) {
+				t.Parallel()
+				rigPath := trackerRouteTown(t, BackendTracker)
+				var calls []string
+				open := func(string, string) (TrackerStore, error) {
+					return trackerCloseStore{calls: &calls, refuse: partial}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+				b := newBeads(beadsFields{workDir: f.from(rigPath), isolated: true, exec: r.exec, trackerOpen: open})
+
+				var pe *PartialCloseError
+				if err := c.run(b); !errors.As(err, &pe) {
+					t.Fatalf("%s() error = %T %v, want a *PartialCloseError", c.method, err, err)
+				}
+				if !slices.Equal(pe.Closed, partial.Closed) || !slices.Equal(pe.NotClosed, partial.NotClosed) {
+					t.Fatalf("%s() closed %v and not closed %v, want %v and %v", c.method, pe.Closed, pe.NotClosed, partial.Closed, partial.NotClosed)
+				}
+				if bdCalls := r.argvs(); len(bdCalls) > 0 {
+					t.Fatalf("%s() ran bd %d time(s), want none:\n%s", c.method, len(bdCalls), strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
