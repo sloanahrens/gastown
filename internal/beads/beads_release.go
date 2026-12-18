@@ -135,7 +135,8 @@ func transferIfUnassigned(b *Beads, id, status, assignee string) (transferred bo
 
 // AppendNotes appends note to an issue's notes (bd update --append-notes),
 // which bd joins to existing notes with a newline. It routes by the issue's
-// prefix the way Update does. An empty note is a no-op.
+// prefix the way Update does. An empty note is a no-op. On a tracker-backed rig
+// the tracker store appends it.
 func (b *Beads) AppendNotes(id, note string) error {
 	if note == "" {
 		// bd would append a bare newline to existing notes.
@@ -146,10 +147,17 @@ func (b *Beads) AppendNotes(id, note string) error {
 			return target.AppendNotes(id, note)
 		}
 	}
+	store, err := b.trackerStore()
+	if err != nil {
+		return err
+	}
+	if store != nil {
+		return store.AppendNotes(id, note)
+	}
 	// A dash-leading note needs no separator: bd takes the next argument as
 	// --append-notes' value whatever it looks like, unlike a bare positional
 	// (gt-1q9nl).
-	_, err := b.run("update", id, "--append-notes", note)
+	_, err = b.run("update", id, "--append-notes", note)
 	return err
 }
 

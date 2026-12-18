@@ -633,3 +633,138 @@ func TestTrackerStorePartialCloseReachesCaller(t *testing.T) {
 		}
 	}
 }
+
+// trackerNoteStore records each comment, link, note and gate check in calls and
+// returns refuse. A comment written as an author records the author's name.
+type trackerNoteStore struct {
+	TrackerStore
+	calls  *[]string
+	refuse error
+}
+
+// note records name as a store call and returns refuse.
+func (s trackerNoteStore) note(name string) error {
+	*s.calls = append(*s.calls, name)
+	return s.refuse
+}
+
+func (s trackerNoteStore) AddComment(string, string) error { return s.note("AddComment") }
+
+func (s trackerNoteStore) AddCommentAs(_, author, _ string) error {
+	return s.note("AddCommentAs " + author)
+}
+
+func (s trackerNoteStore) AddDependency(string, string) error { return s.note("AddDependency") }
+
+func (s trackerNoteStore) AddTypedDependency(string, string, string) error {
+	return s.note("AddTypedDependency")
+}
+
+func (s trackerNoteStore) RemoveDependency(string, string) error { return s.note("RemoveDependency") }
+
+func (s trackerNoteStore) AppendNotes(string, string) error { return s.note("AppendNotes") }
+
+func (s trackerNoteStore) GateCheck(...string) (string, error) { return "", s.note("GateCheck") }
+
+// TestTrackerStoreNotesAndLinksGoToStore: on a tracker rig each comment, link,
+// note and gate check reaches the store and runs no bd; a Dolt rig runs bd. An
+// opener or store error is returned, with no bd run.
+func TestTrackerStoreNotesAndLinksGoToStore(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		backend   string // the rig's route backend; "" is Dolt
+		openErr   error  // what the opener refuses with, instead of a store
+		refuse    error  // what the store's writes return
+		wantStore bool   // the call reaches the store
+		wantBD    bool
+		wantErr   error
+	}{
+		{name: "tracker rig writes to the store", backend: BackendTracker, wantStore: true},
+		{name: "Dolt rig runs bd", wantBD: true},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "store error is returned", backend: BackendTracker, refuse: errTrackerWrite, wantStore: true, wantErr: errTrackerWrite},
+	}
+	writes := []struct {
+		method string
+		store  string
+		run    func(*Beads) error
+	}{
+		{"AddComment", "AddComment", func(b *Beads) error { return b.AddComment("gt-abc", "note") }},
+		{"AddCommentAs", "AddCommentAs gastown/witness", func(b *Beads) error { return b.AddCommentAs("gt-abc", "gastown/witness", "note") }},
+		{"AddDependency", "AddDependency", func(b *Beads) error { return b.AddDependency("gt-abc", "gt-def") }},
+		{"AddTypedDependency", "AddTypedDependency", func(b *Beads) error { return b.AddTypedDependency("gt-abc", "gt-def", "blocks") }},
+		{"RemoveDependency", "RemoveDependency", func(b *Beads) error { return b.RemoveDependency("gt-abc", "gt-def") }},
+		{"AppendNotes", "AppendNotes", func(b *Beads) error { return b.AppendNotes("gt-abc", "note") }},
+		{"GateCheck", "GateCheck", func(b *Beads) error { _, err := b.GateCheck("human"); return err }},
+	}
+	for _, w := range writes {
+		for _, tc := range cases {
+			t.Run(tc.name+"/"+w.method, func(t *testing.T) {
+				t.Parallel()
+				rigPath := trackerRouteTown(t, tc.backend)
+				var calls []string
+				open := func(string, string) (TrackerStore, error) {
+					if tc.openErr != nil {
+						return nil, tc.openErr
+					}
+					return trackerNoteStore{calls: &calls, refuse: tc.refuse}, nil
+				}
+				r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+				b := newBeads(beadsFields{workDir: rigPath, isolated: true, exec: r.exec, trackerOpen: open})
+
+				if err := w.run(b); !errors.Is(err, tc.wantErr) {
+					t.Fatalf("%s() error = %v, want %v", w.method, err, tc.wantErr)
+				}
+				var wantCalls []string
+				if tc.wantStore {
+					wantCalls = []string{w.store}
+				}
+				if !slices.Equal(calls, wantCalls) {
+					t.Fatalf("%s() reached the store %v, want %v", w.method, calls, wantCalls)
+				}
+				if bdCalls := r.argvs(); (len(bdCalls) > 0) != tc.wantBD {
+					t.Fatalf("%s() ran bd %d time(s), want bd %t:\n%s", w.method, len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
+				}
+			})
+		}
+	}
+}
+
+// TestTrackerStoreCommentAuthor: a comment on the tracker store is recorded as
+// the wrapper's actor, else BD_ACTOR from the environment its bd calls start
+// from, else with no author named. The wrapper's actor wins over BD_ACTOR.
+func TestTrackerStoreCommentAuthor(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		actor   string   // the wrapper's actor (WithActor)
+		baseEnv []string // the environment the wrapper's bd calls start from
+		want    string   // the call the store receives
+	}{
+		{name: "wrapper actor", actor: "gastown/witness", baseEnv: []string{"PATH=/usr/bin:/bin"}, want: "AddCommentAs gastown/witness"},
+		{name: "wrapper actor over BD_ACTOR", actor: "gastown/witness", baseEnv: []string{"BD_ACTOR=gastown/patrol"}, want: "AddCommentAs gastown/witness"},
+		{name: "BD_ACTOR from the environment", baseEnv: []string{"BD_ACTOR=gastown/patrol"}, want: "AddCommentAs gastown/patrol"},
+		{name: "no author", baseEnv: []string{"PATH=/usr/bin:/bin"}, want: "AddComment"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rigPath := trackerRouteTown(t, BackendTracker)
+			var calls []string
+			open := func(string, string) (TrackerStore, error) { return trackerNoteStore{calls: &calls}, nil }
+			r := newRecorder(func([]string) reply { return reply{stdout: bdCreateJSON} })
+			b := newBeads(beadsFields{workDir: rigPath, actor: tc.actor, baseEnv: tc.baseEnv, exec: r.exec, trackerOpen: open})
+
+			if err := b.AddComment("gt-abc", "note"); err != nil {
+				t.Fatalf("AddComment() error = %v, want the store's answer", err)
+			}
+			if !slices.Equal(calls, []string{tc.want}) {
+				t.Fatalf("AddComment() reached the store %v, want %v", calls, tc.want)
+			}
+			if bdCalls := r.argvs(); len(bdCalls) != 0 {
+				t.Fatalf("AddComment() ran bd %d time(s), want none:\n%s", len(bdCalls), strings.Join(bdCalls, "\n"))
+			}
+		})
+	}
+}
