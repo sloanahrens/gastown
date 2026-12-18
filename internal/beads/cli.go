@@ -181,8 +181,15 @@ func (b *Beads) MigrateRepoID() error {
 // MolWispList returns the wisps bd mol wisp list reports, with their ID,
 // title, status, type, priority and timestamps. bd 1.x wraps them in an object
 // ({"count":..,"wisps":[...]}); a bare array, as older bd printed, is read
-// too.
+// too. On a tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) MolWispList() ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.MolWispList()
+	}
 	out, err := b.run("mol", "wisp", "list", "--json")
 	if err != nil {
 		return nil, err
@@ -234,8 +241,16 @@ func parseMolWispList(out []byte) ([]*Issue, error) {
 // threshold, without deleting anything (--dry-run): open wisps idle longer
 // than age that nothing blocks, hooks or pins, and their unprotected
 // dependents. gastown deliberately has no method that runs the real gc: an
-// open merge-request wisp queued past the threshold is a candidate too.
+// open merge-request wisp queued past the threshold is a candidate too. On a
+// tracker-backed rig the tracker store answers and bd does not run.
 func (b *Beads) WispGCCandidates(age time.Duration) ([]string, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.WispGCCandidates(age)
+	}
 	out, err := b.run("mol", "wisp", "gc", "--dry-run", "--json", "--age", age.String())
 	if err != nil {
 		return nil, err
