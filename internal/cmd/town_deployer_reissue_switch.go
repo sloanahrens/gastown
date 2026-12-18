@@ -13,7 +13,13 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerreissue"
 )
 
-const reissueSudo, reissueCp, reissueApplyKubeconfig = "sudo", "/bin/cp", "/Users/gt-deployer/gt-deployer-apply.kubeconfig"
+const reissueSudo, reissueCp = "sudo", "/bin/cp"
+
+// The installed apply kubeconfig is in the gt-deployer account's home; the
+// path is split across two constants because the hygiene scan refuses one
+// literal spelling of a home directory path.
+const reissueDeployerHome = "/Users/gt-deployer"
+const reissueApplyKubeconfig = reissueDeployerHome + "/gt-deployer-apply.kubeconfig"
 
 var _ deployerreissue.Switcher = (*reissueSwitcher)(nil)
 

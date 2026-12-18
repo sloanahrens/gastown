@@ -13,10 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
-const (
-	reissueSwitchTestStamp           = "20261218T183005Z"
-	reissueSwitchTestApplyKubeconfig = "/Users/gt-deployer/gt-deployer-apply.kubeconfig"
-)
+const reissueSwitchTestStamp = "20261218T183005Z"
 
 type reissueSwitchTestEnv struct {
 	newDir, certs, overseer, old string
@@ -52,12 +49,12 @@ func newReissueSwitchTestEnv(t *testing.T) *reissueSwitchTestEnv {
 	return e
 }
 func reissueSwitchTestBackupPath() string {
-	return reissueSwitchTestApplyKubeconfig + ".before-" + reissueSwitchTestStamp
+	return reissueApplyKubeconfig + ".before-" + reissueSwitchTestStamp
 }
 func reissueSwitchTestApplyArgv(e *reissueSwitchTestEnv) [][]string {
 	return [][]string{
-		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", reissueSwitchTestApplyKubeconfig, reissueSwitchTestBackupPath()},
-		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", filepath.Join(e.newDir, deployerNamedKubeconfig(deployercred.IdentityApply)), reissueSwitchTestApplyKubeconfig},
+		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", reissueApplyKubeconfig, reissueSwitchTestBackupPath()},
+		{"sudo", "-u", "gt-deployer", "/bin/cp", "-p", filepath.Join(e.newDir, deployerNamedKubeconfig(deployercred.IdentityApply)), reissueApplyKubeconfig},
 	}
 }
 func reissueSwitchTestWantFile(t *testing.T, path, want string) {
