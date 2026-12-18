@@ -54,6 +54,48 @@ func TestTownDeployerReissueLocal(t *testing.T) {
 		})
 	}
 }
+func newReissueLocalRefusal(t *testing.T) (reissueLocal, *fakeDeployerFS, string) {
+	t.Helper()
+	home := filepath.Join(t.TempDir(), "home")
+	if err := os.Mkdir(home, 0o700); err != nil {
+		t.Fatalf("make the home directory: %v", err)
+	}
+	fsys := newFakeDeployerFS(1000)
+	return reissueLocal{home: home, server: "https://127.0.0.1:64459", ca: deployerTestCertificate(t, "ca"), base: deployerEnv{asUser: "deployer", getenv: func(string) string { return "" }, current: deployerUser("deployer", "1000"), fs: fsys}}, fsys, home
+}
+func TestTownDeployerReissueLocalRefusesOtherMake(t *testing.T) {
+	t.Parallel()
+	for _, id := range []deployercred.Identity{deployercred.IdentityApply, deployercred.IdentityPolicy, deployercred.IdentityHook} {
+		t.Run(string(id), func(t *testing.T) {
+			t.Parallel()
+			l, fsys, home := newReissueLocalRefusal(t)
+			_, _, err := l.Make(t.Context(), id, 30, "stamp")
+			if want := string(id) + " is not an ops or bird-read identity"; err == nil || err.Error() != want {
+				t.Errorf("Make err = %v, want %q", err, want)
+			}
+			if entries, err := os.ReadDir(home); len(fsys.entries) != 0 || err != nil || len(entries) != 0 {
+				t.Errorf("fake filesystem holds %s; home holds %d entries (err %v), want none", fsys.paths(), len(entries), err)
+			}
+		})
+	}
+}
+func TestTownDeployerReissueLocalRefusesOtherWrite(t *testing.T) {
+	t.Parallel()
+	for _, id := range []deployercred.Identity{deployercred.IdentityApply, deployercred.IdentityPolicy, deployercred.IdentityHook} {
+		t.Run(string(id), func(t *testing.T) {
+			t.Parallel()
+			l, fsys, home := newReissueLocalRefusal(t)
+			_, err := l.Write(t.Context(), id, filepath.Join(home, "new"), deployerTestCertificate(t, string(id)))
+			if want := string(id) + " is not an ops or bird-read identity"; err == nil || err.Error() != want {
+				t.Errorf("Write err = %v, want %q", err, want)
+			}
+			if _, ok := fsys.entries[filepath.Join(home, "new", deployerNamedKubeconfig(id))]; ok || len(fsys.entries) != 0 {
+				t.Errorf("fake filesystem holds %s, want no kubeconfig and no entry", fsys.paths())
+			}
+		})
+	}
+}
+
 func TestTownDeployerReissueLocalRefuses(t *testing.T) {
 	t.Parallel()
 	ops, junk := deployercred.IdentityOps, []byte("junk")

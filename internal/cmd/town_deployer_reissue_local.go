@@ -16,7 +16,17 @@ type reissueLocal struct {
 	base         deployerEnv
 }
 
+func reissueLocalIdentity(id deployercred.Identity) error {
+	if id != deployercred.IdentityOps && id != deployercred.IdentityBirdRead {
+		return fmt.Errorf("%s is not an ops or bird-read identity", id)
+	}
+	return nil
+}
+
 func (l reissueLocal) Make(_ context.Context, id deployercred.Identity, days int, stamp string) ([]byte, string, error) {
+	if err := reissueLocalIdentity(id); err != nil {
+		return nil, "", err
+	}
 	env := l.base
 	if stamp == "." || stamp == ".." || filepath.Base(stamp) != stamp {
 		return nil, "", fmt.Errorf("%s: the stamp %q is not a path component", id, stamp)
@@ -51,6 +61,9 @@ func reissueLocalRead(ca string, caPEM []byte, cert string, certPEM []byte) func
 	}
 }
 func (l reissueLocal) Write(_ context.Context, id deployercred.Identity, newDir string, certPEM []byte) (string, error) {
+	if err := reissueLocalIdentity(id); err != nil {
+		return "", err
+	}
 	ca, cert := filepath.Join(newDir, "ca.crt"), filepath.Join(newDir, deployerNamedCert(id))
 	env := townDeployerKubeconfigEnv{deployerEnv: l.base, name: string(id), dir: newDir, server: l.server, ca: ca, cert: cert}
 	env.command, env.readFile = "kubeconfig", reissueLocalRead(ca, l.ca, cert, certPEM)
