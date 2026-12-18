@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -26,15 +28,15 @@ func fakeDeployerRun(failOn string) (func(*exec.Cmd) error, *[][]string) {
 	}, &calls
 }
 
-// newTestApply builds the apply seam with the server and CA the Write rows use.
-func newTestApply(run func(*exec.Cmd) error) reissueApply {
-	return reissueApply{run: run, server: "https://127.0.0.1:64459", caFile: reissueDeployerHome + "/ca.crt"}
+// newTestApply builds the apply seam with the server, a CA reader that returns "CA", and a CA parent under t.TempDir().
+func newTestApply(t *testing.T, run func(*exec.Cmd) error) reissueApply {
+	return reissueApply{run: run, server: "https://127.0.0.1:64459", readCA: func() ([]byte, error) { return []byte("CA"), nil }, caParent: t.TempDir()}
 }
 
 func TestTownDeployerReissueApplyMakeArgv(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeDeployerRun("")
-	csr, newDir, err := newTestApply(run).Make(context.Background(), deployercred.IdentityApply, 30, "20261218T131500Z")
+	csr, newDir, err := newTestApply(t, run).Make(context.Background(), deployercred.IdentityApply, 30, "20261218T131500Z")
 	if err != nil {
 		t.Fatalf("Make: %v", err)
 	}
@@ -56,7 +58,7 @@ func TestTownDeployerReissueApplyWriteArgv(t *testing.T) {
 	t.Parallel()
 	run, calls := fakeDeployerRun("")
 	var stdin []byte
-	a := newTestApply(func(cmd *exec.Cmd) error {
+	a := newTestApply(t, func(cmd *exec.Cmd) error {
 		stdin, _ = io.ReadAll(cmd.Stdin)
 		return run(cmd)
 	})
@@ -66,7 +68,8 @@ func TestTownDeployerReissueApplyWriteArgv(t *testing.T) {
 		t.Fatalf("Write: %v", err)
 	}
 	// Dropping --dir from the argv, or the certificate from stdin, fails this row.
-	want := [][]string{{"sudo", "-u", "gt-deployer", "/usr/local/libexec/gt-deployer/gt", "town", "deployer", "kubeconfig", "--as-user", "gt-deployer", "--name", "gt-deployer-apply", "--dir", newDir, "--server", "https://127.0.0.1:64459", "--ca", reissueDeployerHome + "/ca.crt", "--cert", "/dev/stdin"}}
+	ca := filepath.Join(a.caParent, "gt-reissue-ca-deployer-20261218T131500Z", "ca.crt")
+	want := [][]string{{"sudo", "-u", "gt-deployer", "/usr/local/libexec/gt-deployer/gt", "town", "deployer", "kubeconfig", "--as-user", "gt-deployer", "--name", "gt-deployer-apply", "--dir", newDir, "--server", "https://127.0.0.1:64459", "--ca", ca, "--cert", "/dev/stdin"}}
 	if !reflect.DeepEqual(*calls, want) || string(stdin) != "CERT" {
 		t.Errorf("Write ran %q with stdin %q, want %q with CERT", *calls, stdin, want)
 	}
@@ -74,7 +77,7 @@ func TestTownDeployerReissueApplyWriteArgv(t *testing.T) {
 		t.Errorf("Write returned %q", kubeconfig)
 	}
 	// The production constructor must wire the exec step; a nil run would panic in Make.
-	if newReissueApply("", "").run == nil {
+	if newReissueApply("", nil, "").run == nil {
 		t.Error("newReissueApply leaves the exec step unset")
 	}
 }
@@ -97,7 +100,7 @@ func TestTownDeployerReissueApplyErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		run, calls := fakeDeployerRun(tt.failOn)
-		a := newTestApply(run)
+		a := newTestApply(t, run)
 		var err error
 		if tt.write {
 			_, err = a.Write(context.Background(), tt.id, newDir, []byte("CERT"))
@@ -109,6 +112,54 @@ func TestTownDeployerReissueApplyErrors(t *testing.T) {
 		}
 		if len(*calls) != tt.calls {
 			t.Errorf("%s: ran %d commands, want %d", tt.name, len(*calls), tt.calls)
+		}
+	}
+}
+
+// TestTownDeployerReissueApplyCAFile: --ca names a file holding readCA's bytes while the verb runs; the file and its directory are gone after Write, on success or failure.
+func TestTownDeployerReissueApplyCAFile(t *testing.T) {
+	t.Parallel()
+	newDir := reissueDeployerHome + "/.gt/deployer-20261218T131500Z"
+	for _, failOn := range []string{"", "kubeconfig"} {
+		var caPath string
+		var during []byte
+		a := newTestApply(t, func(cmd *exec.Cmd) error {
+			caPath = cmd.Args[slices.Index(cmd.Args, "--ca")+1]
+			during, _ = os.ReadFile(caPath)
+			if failOn != "" && slices.Contains(cmd.Args, failOn) {
+				return errors.New("boom")
+			}
+			return nil
+		})
+		_, err := a.Write(context.Background(), deployercred.IdentityApply, newDir, []byte("CERT"))
+		if (err != nil) != (failOn != "") {
+			t.Fatalf("Write (failOn %q) err = %v", failOn, err)
+		}
+		if string(during) != "CA" {
+			t.Errorf("CA file held %q while the verb ran, want readCA's bytes", during)
+		}
+		gone(t, caPath)
+		gone(t, filepath.Dir(caPath))
+	}
+}
+
+// TestTownDeployerReissueApplyCAErrors: a readCA error and a placement error each stop before the verb and name their step.
+func TestTownDeployerReissueApplyCAErrors(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct{ name, want string }{{"readCA", "read the cluster CA"}, {"placement", "place the cluster CA"}} {
+		run, calls := fakeDeployerRun("")
+		a := newTestApply(t, run)
+		if tt.name == "readCA" {
+			a.readCA = func() ([]byte, error) { return nil, errors.New("no CA") }
+		} else {
+			a.caParent = filepath.Join(t.TempDir(), "missing")
+		}
+		_, err := a.Write(context.Background(), deployercred.IdentityApply, reissueDeployerHome+"/.gt/deployer-20261218T131500Z", []byte("CERT"))
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Errorf("%s: err = %v, want it to name %q", tt.name, err, tt.want)
+		}
+		if len(*calls) != 0 {
+			t.Errorf("%s: ran %d commands, want none", tt.name, len(*calls))
 		}
 	}
 }
