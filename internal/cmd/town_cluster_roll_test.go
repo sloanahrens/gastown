@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -230,8 +231,13 @@ func TestTownClusterRollDryRunPrintsItsWholeOutput(t *testing.T) {
 		"the daemon pod is reachable for the landing hold\n" +
 		"the live Deployments differ from the rendered Deployments:\n" +
 		"deployment/" + k8sdaemon.Name + ": " + driftWantLine(t, "spec.template.spec.containers[name=daemon].readinessProbe.periodSeconds", driftHiddenMarker, 10, 15) + "\n"
-	if f.out.String() != want {
-		t.Errorf("dry run printed:\n%s\nwant:\n%s", f.out.String(), want)
+	// A diff line carries the digest of main's own render, which moves whenever the
+	// render does, so both sides replace every digest and the row pins the shape of
+	// each line, not the render.
+	digest := regexp.MustCompile(`sha256:[0-9a-f]{12}`)
+	got := digest.ReplaceAllString(f.out.String(), "sha256:HASH")
+	if wantHashed := digest.ReplaceAllString(want, "sha256:HASH"); got != wantHashed {
+		t.Errorf("dry run printed:\n%s\nwant (digests replaced):\n%s", f.out.String(), wantHashed)
 	}
 }
 
@@ -776,29 +782,33 @@ func TestClusterRollDepsUseTheTownTheCommandFound(t *testing.T) {
 	}
 }
 
-// TestClusterRollHelpTakesTheHoldAndTheWaits pins the help paragraph on a real
-// roll: it refuses before any hold or wait, and --dry-run takes no hold. The name
-// is kept from gt-llht88.
-func TestClusterRollHelpTakesTheHoldAndTheWaits(t *testing.T) {
+// TestClusterRollHelpDescribesThePreview pins the help paragraph that starts "A real
+// roll": it names the plan and the deployer request, says --dry-run takes no hold,
+// and says the dry run reports whether the daemon pod is reachable for the landing
+// hold. It never says a real roll waits for the landing pass.
+func TestClusterRollHelpDescribesThePreview(t *testing.T) {
 	t.Parallel()
-	// The sentence is the paragraph before the examples, which ends the help.
-	paragraphs := strings.Split(townClusterRollCmd.Long, "\n\n")
-	sentence := paragraphs[len(paragraphs)-2]
-	if !strings.HasPrefix(sentence, "A real roll") {
-		t.Fatalf("the help paragraph before the examples = %q, want the sentence on what a real roll does", sentence)
-	}
-	cases := []struct {
-		text    string
-		contain bool
-	}{
-		{"wires neither", false},
-		{"--dry-run takes no hold", true},
-		{"the landing hold", true},
-		{"runs true in the daemon pod and says", true},
-	}
-	for _, tc := range cases {
-		if got := strings.Contains(sentence, tc.text); got != tc.contain {
-			t.Errorf("the sentence contains %q = %t, want %t", tc.text, got, tc.contain)
+	// The help wraps its lines, so the paragraph is read with its whitespace folded.
+	var paragraph string
+	for _, p := range strings.Split(townClusterRollCmd.Long, "\n\n") {
+		if strings.HasPrefix(p, "A real roll") {
+			paragraph = strings.Join(strings.Fields(p), " ")
 		}
+	}
+	if paragraph == "" {
+		t.Fatal("the help has no paragraph that starts \"A real roll\", want the one on what a real roll does")
+	}
+	for _, text := range []string{
+		"gt town cluster plan",
+		"gt town deployer request --kind apply",
+		"--dry-run takes no hold",
+		"runs true in the daemon pod and says",
+	} {
+		if !strings.Contains(paragraph, text) {
+			t.Errorf("the paragraph does not contain %q; paragraph:\n%s", text, paragraph)
+		}
+	}
+	if strings.Contains(paragraph, "waits for the landing pass") {
+		t.Errorf("the paragraph says a real roll waits for the landing pass; paragraph:\n%s", paragraph)
 	}
 }
