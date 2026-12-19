@@ -406,9 +406,11 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	for i, row := range joined {
 		beads[i] = row["bead"]
 	}
-	workUsage, err := ReadWorkUsage(env, beads)
-	if err != nil {
-		o.Reportf("analyse: work usage not joined, the work_ columns stay empty: %v", err)
+	// Its own error: a shared err left set here would end the run at the
+	// targets check below.
+	workUsage, usageErr := ReadWorkUsage(env, beads)
+	if usageErr != nil {
+		o.Reportf("analyse: work usage not joined, the work_ columns stay empty: %v", usageErr)
 		workUsage = map[string]WorkUsage{}
 	}
 	joinHeader, joined = JoinWorkUsage(joinHeader, joined, workUsage)
