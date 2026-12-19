@@ -523,61 +523,62 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 
 	// With a bd gateway configured, initialize the rig's database through bd.real
 	// in a temporary workspace and push the town copy, so the rig is usable through
-	// the gateway at once. A gateway failure is a warning; the identity bead error
-	// finishes the command after the remaining steps (gt-40865m).
+	// the gateway at once. A gateway or identity bead failure undoes the
+	// registration (rigAddAfterWorkspace), so no half-made rig stays registered and
+	// the steps below run only when both succeed (gt-40865m, gt-pfuhg4).
 	gatewayErr, identityErr := processRigAddWorkspace(os.Getenv).runWithIdentity(cmd.Context(), townRoot, name, newRig.Config.Prefix, createIdentity)
-	if gatewayErr != nil {
-		fmt.Printf("  %s Bd gateway: %v\n", style.Warning.Render("!"), gatewayErr)
-	}
+	// The rest of the command runs only when the registration is kept: a failed
+	// gateway or identity step undoes it and returns its error (gt-pfuhg4).
+	return rigAddContinue(processRigAddUndo(), townRoot, name, newRig.Config.Prefix, filepath.Join(townRoot, name), gatewayErr, identityErr, func() error {
+		// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
+		autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
 
-	// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
-	autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
+		// Ensure hooks-base.json exists before syncing (needed for gt hooks diff).
+		ensureHooksBase()
 
-	// Ensure hooks-base.json exists before syncing (needed for gt hooks diff).
-	ensureHooksBase()
+		// Sync hooks for the new rig's targets
+		if err := syncRigHooks(townRoot, name); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: failed to sync hooks for new rig: %v\n", err)
+		}
 
-	// Sync hooks for the new rig's targets
-	if err := syncRigHooks(townRoot, name); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to sync hooks for new rig: %v\n", err)
-	}
+		// Commit town-level config changes (rigs.json, daemon.json, routes.jsonl)
+		// so they aren't reverted by git restore/checkout operations.
+		commitTownConfigChanges(townRoot, name)
 
-	// Commit town-level config changes (rigs.json, daemon.json, routes.jsonl)
-	// so they aren't reverted by git restore/checkout operations.
-	commitTownConfigChanges(townRoot, name)
+		// Refresh tmux cycle bindings on all running sessions so the new rig's
+		// prefix is recognized by C-b n/p. Without this, existing sessions have
+		// a stale grep pattern that doesn't include the new prefix.
+		// See: https://github.com/steveyegge/gastown/issues/2299
+		refreshCycleBindingsOnExistingSessions()
 
-	// Refresh tmux cycle bindings on all running sessions so the new rig's
-	// prefix is recognized by C-b n/p. Without this, existing sessions have
-	// a stale grep pattern that doesn't include the new prefix.
-	// See: https://github.com/steveyegge/gastown/issues/2299
-	refreshCycleBindingsOnExistingSessions()
+		elapsed := time.Since(startTime)
 
-	elapsed := time.Since(startTime)
+		// Read default branch from rig config
+		defaultBranch := "main"
+		rigPath := filepath.Join(townRoot, name)
+		if rigCfg, cfgErr := rig.LoadRigConfigIfPresent(rigPath); cfgErr != nil {
+			rig.WarnRigConfigOnce(rigPath, cfgErr)
+		} else if rigCfg != nil && rigCfg.DefaultBranch != "" {
+			defaultBranch = rigCfg.DefaultBranch
+		}
 
-	// Read default branch from rig config
-	defaultBranch := "main"
-	rigPath := filepath.Join(townRoot, name)
-	if rigCfg, cfgErr := rig.LoadRigConfigIfPresent(rigPath); cfgErr != nil {
-		rig.WarnRigConfigOnce(rigPath, cfgErr)
-	} else if rigCfg != nil && rigCfg.DefaultBranch != "" {
-		defaultBranch = rigCfg.DefaultBranch
-	}
+		fmt.Printf("\n%s Rig created in %.1fs\n", style.Success.Render("✓"), elapsed.Seconds())
+		fmt.Printf("\nStructure:\n")
+		fmt.Printf("  %s/\n", name)
+		fmt.Printf("  ├── config.json\n")
+		fmt.Printf("  ├── .repo.git/        (shared bare repo for polecats)\n")
+		fmt.Printf("  ├── .beads/           (prefix: %s)\n", newRig.Config.Prefix)
+		fmt.Printf("  ├── plugins/          (rig-level plugins)\n")
+		fmt.Printf("  ├── mayor/rig/        (clone: %s)\n", defaultBranch)
+		fmt.Printf("  ├── crew/             (empty - add crew with 'gt crew add')\n")
+		fmt.Printf("  └── polecats/         (.claude/ scaffolded for polecat sessions)\n")
 
-	fmt.Printf("\n%s Rig created in %.1fs\n", style.Success.Render("✓"), elapsed.Seconds())
-	fmt.Printf("\nStructure:\n")
-	fmt.Printf("  %s/\n", name)
-	fmt.Printf("  ├── config.json\n")
-	fmt.Printf("  ├── .repo.git/        (shared bare repo for polecats)\n")
-	fmt.Printf("  ├── .beads/           (prefix: %s)\n", newRig.Config.Prefix)
-	fmt.Printf("  ├── plugins/          (rig-level plugins)\n")
-	fmt.Printf("  ├── mayor/rig/        (clone: %s)\n", defaultBranch)
-	fmt.Printf("  ├── crew/             (empty - add crew with 'gt crew add')\n")
-	fmt.Printf("  └── polecats/         (.claude/ scaffolded for polecat sessions)\n")
+		fmt.Printf("\nNext steps:\n")
+		fmt.Printf("  gt crew add <name> --rig %s   # Create your personal workspace\n", name)
+		fmt.Printf("  cd %s/crew/<name>              # Start working\n", filepath.Join(townRoot, name))
 
-	fmt.Printf("\nNext steps:\n")
-	fmt.Printf("  gt crew add <name> --rig %s   # Create your personal workspace\n", name)
-	fmt.Printf("  cd %s/crew/<name>              # Start working\n", filepath.Join(townRoot, name))
-
-	return rigAddFinish(name, beads.RigBeadIDWithPrefix(newRig.Config.Prefix, name), identityErr)
+		return nil
+	})
 }
 
 // GetRigLED returns the LED indicator for a rig based on session and operational state.
