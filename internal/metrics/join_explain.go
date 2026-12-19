@@ -6,6 +6,7 @@ import "slices"
 func joinExplainOnlyColumns() []string {
 	var columns []string // Join files add: columns = append(columns, <list>...)
 	columns = append(columns, gateExplainOnly...)
+	columns = append(columns, reviewExplainOnly...)
 	return columns
 }
 
