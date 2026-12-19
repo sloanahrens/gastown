@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -10,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -93,15 +96,20 @@ func init() {
 	_ = townDeployerSnapshotCmd.MarkFlagRequired("out")
 }
 
+// imageValuesReadWait bounds the pod read of the image values file before the
+// first write, so a wedged kubectl exec cannot hold the snapshot there.
+const imageValuesReadWait = 30 * time.Second
+
 // townDeployerSnapshotEnv is what `gt town deployer snapshot` reads: the flag,
 // the host seams and the output, so a test drives every refusal.
 type townDeployerSnapshotEnv struct {
-	out      string
-	getenv   func(string) string
-	findTown func() (string, error)
-	chmod    func(string, fs.FileMode) error
-	write    func(path string, data []byte) error
-	w        io.Writer
+	out         string
+	getenv      func(string) string
+	findTown    func() (string, error)
+	chmod       func(string, fs.FileMode) error
+	write       func(path string, data []byte) error
+	podReadFile func(ctx context.Context, path string) ([]byte, error)
+	w           io.Writer
 }
 
 func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
@@ -109,8 +117,14 @@ func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("reading --out: %w", err)
 	}
+	run := newPodRunner(productionPodExec)
+	podReadFile := func(ctx context.Context, path string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(ctx, imageValuesReadWait)
+		defer cancel()
+		return run(ctx, []string{"cat", "--", path}, nil)
+	}
 	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, getenv: os.Getenv,
-		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, w: cmd.OutOrStdout()})
+		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: podReadFile, w: cmd.OutOrStdout()})
 }
 
 // snapshotContainerEnv is the snapshot's environment read: containerEnvFor
@@ -154,6 +168,16 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 		return fmt.Errorf("gt town deployer snapshot: the image values %s: %w",
 			filepath.Join(townRoot, imagevalues.PathIn("gastown")), err)
 	}
+	// The Mac's copy must match the daemon pod's, the live one: a plan from a
+	// stale copy would roll the town back to older images (gt-t6sb8j).
+	imagesPath := filepath.Join(townRoot, imagevalues.PathIn("gastown"))
+	podFile, err := env.podReadFile(context.Background(), imagesPath)
+	if err != nil {
+		return fmt.Errorf("gt town deployer snapshot: reading the image values file %s in the daemon pod: %w", imagesPath, err)
+	}
+	if !bytes.Equal(files[imagevalues.PathIn("gastown")], podFile) {
+		return imageValuesDiffer(imagesPath, images, podFile)
+	}
 	names := slices.Sorted(maps.Keys(files))
 	for _, rel := range names {
 		if dir := filepath.Dir(rel); dir != "." {
@@ -170,6 +194,18 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 		return fmt.Errorf("printing the snapshot names and the image values commit: %w", err)
 	}
 	return nil
+}
+
+// imageValuesDiffer refuses a Mac image values file whose bytes differ from the
+// daemon pod's copy. It names both commits when the pod's copy parses, and the
+// path alone when it does not.
+func imageValuesDiffer(path string, local imagevalues.Values, pod []byte) error {
+	fix := fmt.Sprintf("copy the pod's file over %s on the Mac, then run the snapshot again", path)
+	podImages, err := imagevalues.Parse(pod)
+	if err != nil {
+		return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy, and the pod's copy does not parse: %s", path, fix)
+	}
+	return fmt.Errorf("gt town deployer snapshot: the image values file %s differs from the daemon pod's copy: the Mac holds commit %s and the pod holds commit %s, and the pod's copy is the one the town runs, so a plan from the Mac would roll back to older images: %s", path, local.Commit, podImages.Commit, fix)
 }
 
 // makeSnapshotDirs makes rel under root one component at a time and sets the
