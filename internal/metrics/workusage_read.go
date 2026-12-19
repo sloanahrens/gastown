@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // WorkUsage is a bead's work cost and activity; CostUSD is empty when unpriced.
@@ -28,12 +30,15 @@ type workUsageRec struct {
 }
 
 // ReadWorkUsage reads each bead's <town>/.runtime/usage/beads/<bead>.work.json
-// through env.ReadFile: missing records are left out, bad JSON is skipped, an
+// through env.ReadFile: missing records and non-plain ids are left out, bad JSON is skipped, an
 // all-bad read errors with the skipped count, any other read error names the bead.
-func ReadWorkUsage(env Env, beads []string) (map[string]WorkUsage, error) {
-	out := make(map[string]WorkUsage, len(beads))
+func ReadWorkUsage(env Env, ids []string) (map[string]WorkUsage, error) {
+	out := make(map[string]WorkUsage, len(ids))
 	bad, read := 0, 0
-	for _, bead := range beads {
+	for _, bead := range ids {
+		if !beads.IsBeadIDToken(bead) {
+			continue
+		}
 		data, err := env.ReadFile(filepath.Join(env.Town, ".runtime", "usage", "beads", bead+".work.json"))
 		if os.IsNotExist(err) {
 			continue
