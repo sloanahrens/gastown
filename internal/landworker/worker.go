@@ -189,6 +189,11 @@ type Worker struct {
 	// whose record failed to write, or a landing. A human refusal keeps its
 	// ready label, so a later pass reads it and calls this again. nil skips it.
 	AfterRejected func(w land.Work)
+	// CancelGate cancels a gate run held past GateHold; nil never cancels.
+	CancelGate func(ctx context.Context, runID int64) error
+	// GateHold is the age past which a held gate run is canceled; zero or
+	// negative never cancels (gt-0q3o7x).
+	GateHold time.Duration
 	// SeatAgentRecord answers the agent a polecat's seat record names, the sling's
 	// surviving statement of the agent the seat runs (gt-gznkza): a blank answer
 	// records no agent, an error logs and records none, and nil records none.
@@ -420,6 +425,9 @@ type beadState struct {
 	// pendingHead is the head that the landing which left pendingGate running
 	// took; the gate is handed on only to a landing of that same head (gt-jvfbem).
 	pendingHead string
+	// pendingRun is the run pendingGate is on, and pendingSince when it was first held.
+	pendingRun   int64
+	pendingSince time.Time
 	// escalated marks that this run of failures has raised an escalation
 	// through any rule, so a lint timeout or a CI silence that escalated at
 	// the same count does not escalate again through the general rule.
@@ -560,6 +568,7 @@ func (w *Worker) Pass(ctx context.Context) Report {
 	// before this pass claims anything (gt-qa5ge8).
 	w.drainRecordQueue()
 	rep := w.landReady(ctx)
+	w.cancelStaleGates(ctx)
 	if !w.draining() {
 		w.watchTarget(ctx)
 		// The pending post-land verdicts are read here, once per pass: status
@@ -597,6 +606,35 @@ func (w *Worker) pollPending(ctx context.Context) {
 // last poll ended at least PostLandStatusPollInterval ago, or none ran yet.
 func (w *Worker) pollDue() bool {
 	return w.lastPollEnd.IsZero() || w.now().Sub(w.lastPollEnd) >= PostLandStatusPollInterval
+}
+
+// cancelStaleGates cancels each gate run the worker holds past GateHold, on
+// every pass, parked bead or not: a parked bead is skipped by landReady, so
+// nothing else would read its run again (gt-0q3o7x).
+func (w *Worker) cancelStaleGates(ctx context.Context) {
+	for id, st := range w.state {
+		if st.pendingRun != 0 && w.now().Sub(st.pendingSince) >= w.GateHold {
+			w.cancelGate(ctx, id, st)
+		}
+	}
+}
+
+// cancelGate cancels the gate run st holds, once. The state is cleared whether
+// the cancel worked or not, so a run is never canceled twice and a failing
+// cancel is not repeated each pass. The bead's landing outcome is unchanged.
+func (w *Worker) cancelGate(ctx context.Context, id string, st *beadState) {
+	if w.CancelGate == nil || w.GateHold <= 0 {
+		return
+	}
+	run := st.pendingRun
+	err := w.CancelGate(ctx, run)
+	st.pendingGate, st.pendingHead, st.pendingRun, st.pendingSince = "", "", 0, time.Time{}
+	if err != nil {
+		w.logf("%s: cancel of gate run %d FAILED: %v", id, run, err)
+		w.announce(id, "cancel-gate", fmt.Sprintf("Landing worker: could not cancel gate run %d on %s (%v). The run is still running on Forgejo; cancel it by hand: POST /actions/runs/%d/cancel on the rig's Forgejo repository.", run, id, err, run))
+		return
+	}
+	w.logf("%s: canceled gate run %d, held past %s", id, run, w.GateHold)
 }
 
 // triggerPostLand triggers pl on each runner that is set. Either may be nil
@@ -1671,12 +1709,18 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	cancel()
 
 	st := w.bead(work.BeadID)
-	// A still-running gate keeps its SHA and head for the next landing; any other
-	// outcome consumed or replaced them.
-	st.pendingGate, st.pendingHead = "", ""
+	// A still-running gate keeps its SHA, head and run for the next landing; any
+	// other outcome consumed or replaced them.
+	prevRun, prevSince := st.pendingRun, st.pendingSince
+	st.pendingGate, st.pendingHead, st.pendingRun, st.pendingSince = "", "", 0, time.Time{}
 	var still *land.StillRunningError
 	if errors.As(err, &still) {
 		st.pendingGate, st.pendingHead = still.SHA, work.Head
+		// The age runs from the first landing that held this run, not from each retry.
+		st.pendingRun, st.pendingSince = still.RunID, prevSince
+		if prevRun != still.RunID {
+			st.pendingSince = w.now()
+		}
 		w.logf("gate for %s still running at %s (run %d) after the wait; the next attempt reads its verdict before pushing", work.BeadID, short(still.SHA), still.RunID)
 	}
 	_, wasRepair := w.pendingRepair[work.BeadID]
