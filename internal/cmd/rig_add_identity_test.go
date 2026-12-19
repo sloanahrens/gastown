@@ -60,7 +60,7 @@ func TestRigAddIdentityAfterGatewayFailure(t *testing.T) {
 	t.Run("failed workspace step still runs the bead", func(t *testing.T) {
 		t.Parallel()
 		w, events, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
-		w.bdReal = func(context.Context, string, []string) error { return cause }
+		w.bdReal = func(context.Context, string, []string, []string) error { return cause }
 		gatewayErr, identityErr := w.runWithIdentity(context.Background(), "/town", "gastown", "gt", recordIdentity(events, nil))
 		if !errors.Is(gatewayErr, cause) || identityErr != nil || !slices.Contains(*events, "create") {
 			t.Errorf("gatewayErr = %v, identityErr = %v, events = %q, want the bd.real failure, nil, and a bead create", gatewayErr, identityErr, *events)
