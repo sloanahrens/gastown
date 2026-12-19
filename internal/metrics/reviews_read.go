@@ -32,33 +32,32 @@ type reviewRecord struct {
 }
 
 // reviewCounts counts finding severities and classes into keys built from
-// reviewCountSuffixes (null, unknown or omitted counterpart is other; a finding
-// naming neither field is skipped; a non-array or other value type is not ok).
+// reviewCounts counts finding severities and classes into keys built from
+// reviewCountSuffixes: a null, unknown or absent severity or class is other,
+// so a finding naming neither counts once in each other. A line with no
+// finding_text field returns nil: its counts are unknown and its cells stay
+// blank. Any line that has the field returns a map, so its cells hold numbers,
+// zero when it has none; a non-array or a value of another type is not ok and
+// leaves zero counts.
 func reviewCounts(raw json.RawMessage) (map[string]int, bool) {
 	if raw = bytes.TrimSpace(raw); len(raw) == 0 {
 		return nil, true
 	}
+	counts := map[string]int{}
 	var findings []map[string]json.RawMessage
 	if json.Unmarshal(raw, &findings) != nil || findings == nil {
-		return nil, false
+		return map[string]int{}, false
 	}
-	var counts map[string]int
 	for _, f := range findings {
 		if f == nil {
-			return nil, false
-		}
-		if f["severity"] == nil && f["class"] == nil {
-			continue
-		}
-		if counts == nil {
-			counts = map[string]int{}
+			return map[string]int{}, false
 		}
 		for _, k := range []struct{ field, prefix string }{{"severity", "sev_"}, {"class", "class_"}} {
 			key := k.prefix + "other"
 			if rawValue, ok := f[k.field]; ok {
 				var value *string
 				if json.Unmarshal(rawValue, &value) != nil {
-					return nil, false
+					return map[string]int{}, false
 				}
 				if value != nil && slices.Contains(reviewCountSuffixes, k.prefix+*value) {
 					key = k.prefix + *value

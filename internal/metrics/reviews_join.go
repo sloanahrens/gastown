@@ -25,7 +25,7 @@ var reviewExplainOnly = func() []string {
 	return cols
 }()
 
-// JoinReviews appends the first and last attempt's verdict, score, finding and round counts, and each round's severity and class counts when it carries Counts; rows are copies. A row with no rounds leaves every base review cell empty and carries no count cell; WriteLandings writes an absent column as an empty cell.
+// JoinReviews appends the first and last attempt's verdict, score, finding and round counts, and each round's severity and class counts when it carries Counts; rows are copies. A row with no rounds, and a round whose log line had no finding_text, carries no count cell rather than an empty string, so rows built before the counts existed keep their exact maps; WriteLandings writes an absent column as an empty cell, so the CSV shows a blank, never a zero, where the counts are unknown.
 func JoinReviews(header []string, rows []Row, reviews map[string][]ReviewRound) ([]string, []Row) {
 	header = slices.Clone(header)
 	for _, column := range reviewExplainOnly {

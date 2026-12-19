@@ -77,8 +77,8 @@ func TestJoinReviewsCountColumns(t *testing.T) {
 	for i, suffix := range reviewCountSuffixes {
 		first[suffix], last[suffix] = i+1, (i+1)*10
 	}
-	reviews := map[string][]ReviewRound{"a": {{Attempt: 1, Counts: first}, {Attempt: 2, Counts: last}}, "b": {{Attempt: 1, Counts: first}}}
-	_, rows := JoinReviews([]string{"bead"}, []Row{{"bead": "a"}, {"bead": "b"}, {"bead": "c"}}, reviews)
+	reviews := map[string][]ReviewRound{"a": {{Attempt: 1, Counts: first}, {Attempt: 2, Counts: last}}, "b": {{Attempt: 1, Counts: first}}, "d": {{Attempt: 1, Counts: map[string]int{}}}}
+	_, rows := JoinReviews([]string{"bead"}, []Row{{"bead": "a"}, {"bead": "b"}, {"bead": "c"}, {"bead": "d"}}, reviews)
 	cols := joinExplainOnlyColumns()
 	for _, suffix := range reviewCountSuffixes {
 		for _, prefix := range reviewPrefixes {
@@ -89,6 +89,14 @@ func TestJoinReviewsCountColumns(t *testing.T) {
 		got := []string{rows[0]["rev1_"+suffix], rows[0]["revn_"+suffix], rows[1]["rev1_"+suffix], rows[1]["revn_"+suffix], rows[2]["rev1_"+suffix], rows[2]["revn_"+suffix]}
 		if want := []string{strconv.Itoa(first[suffix]), strconv.Itoa(last[suffix]), strconv.Itoa(first[suffix]), strconv.Itoa(first[suffix]), "", ""}; !slices.Equal(got, want) {
 			t.Errorf("%s cells = %v, want %v", suffix, got, want)
+		}
+		for _, prefix := range reviewPrefixes {
+			if _, present := rows[2][prefix+suffix]; present {
+				t.Errorf("row with no rounds carries %s; want the cell absent, written blank", prefix+suffix)
+			}
+			if got := rows[3][prefix+suffix]; got != "0" {
+				t.Errorf("round with no findings: %s = %q, want \"0\"", prefix+suffix, got)
+			}
 		}
 	}
 }

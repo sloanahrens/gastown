@@ -31,7 +31,7 @@ not json
 	var reports []string
 	got, err := ReadReviews(env, func(f string, a ...any) { reports = append(reports, fmt.Sprintf(f, a...)) })
 	want := map[string][]ReviewRound{
-		"gt-a": {{Attempt: 1, Verdict: "request_changes", Score: "0.62", Findings: 3}, {Attempt: 2, Verdict: "approve", Score: "1.00"}},
+		"gt-a": {{Attempt: 1, Verdict: "request_changes", Score: "0.62", Findings: 3}, {Attempt: 2, Verdict: "approve", Score: "1.00", Counts: map[string]int{"sev_other": 1, "class_other": 1}}},
 		"gt-b": {{Attempt: 1, Verdict: "approve", Score: "0.90", Findings: 1}},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -69,11 +69,13 @@ func TestReadReviewsFindingTextShapes(t *testing.T) {
 		counts     map[string]int
 		skips      int
 	}{
-		{"string", `"oops"`, nil, 1},
-		{"object", `{"severity":"major"}`, nil, 1},
-		{"array non-object", `[1]`, nil, 1},
-		{"numeric severity", `[{"severity":3,"class":"design"}]`, nil, 1},
-		{"null", `null`, nil, 1},
+		{"string", `"oops"`, map[string]int{}, 1},
+		{"object", `{"severity":"major"}`, map[string]int{}, 1},
+		{"array non-object", `[1]`, map[string]int{}, 1},
+		{"numeric severity", `[{"severity":3,"class":"design"}]`, map[string]int{}, 1},
+		{"null", `null`, map[string]int{}, 1},
+		{"empty list", `[]`, map[string]int{}, 0},
+		{"neither field", `[{"note":"x"}]`, map[string]int{"sev_other": 1, "class_other": 1}, 0},
 		{"null severity", `[{"severity":null,"class":"design"}]`, map[string]int{"sev_other": 1, "class_design": 1}, 0},
 		{"null class", `[{"severity":"major","class":null}]`, map[string]int{"sev_major": 1, "class_other": 1}, 0},
 		{"omitted class", `[{"severity":"major"}]`, map[string]int{"sev_major": 1, "class_other": 1}, 0},
@@ -89,7 +91,7 @@ func TestReadReviewsFindingTextShapes(t *testing.T) {
 			if err != nil || len(rounds) != 1 {
 				t.Fatalf("ReadReviews = %d rounds, %v; want 1 and no error", len(rounds), err)
 			}
-			if round := rounds[0]; round.Attempt != 1 || round.Findings != 2 || !maps.Equal(round.Counts, tc.counts) {
+			if round := rounds[0]; round.Attempt != 1 || round.Findings != 2 || !maps.Equal(round.Counts, tc.counts) || round.Counts == nil {
 				t.Fatalf("round = attempt %d, findings %d, counts %v; want attempt 1, findings 2, counts %v", round.Attempt, round.Findings, round.Counts, tc.counts)
 			}
 			if tc.skips > 0 {
