@@ -171,6 +171,8 @@ func runBdRealInit(ctx context.Context, dir string, argv, loginEnv []string) err
 // injected, so its failure paths are tested without starting bd.real. A ctx that
 // is already done stops it before anything starts.
 // The parent environment is injected too, so tests can supply an inherited login.
+// It runs only on the database rig add itself created just before, so it sets
+// BD_ALLOW_REMOTE_MIGRATE=1: bd may then migrate that database to the current schema.
 func bdRealInit(ctx context.Context, locate func() (string, error), run func(*exec.Cmd) error, environ []string, dir string, argv, loginEnv []string) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("bd.real %s not started: %w", argv[0], err)
@@ -183,7 +185,8 @@ func bdRealInit(ctx context.Context, locate func() (string, error), run func(*ex
 	env = beads.StripEnvKey(env, "BD_ALLOW_NEW_DATABASE")
 	// bd.real's login comes only from loginEnv, never an inherited password.
 	env = beads.StripEnvKey(env, "BEADS_DOLT_PASSWORD")
-	env = append(env, "BEADS_DIR="+filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1")
+	env = beads.StripEnvKey(env, "BD_ALLOW_REMOTE_MIGRATE")
+	env = append(env, "BEADS_DIR="+filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1", "BD_ALLOW_REMOTE_MIGRATE=1")
 	env = append(env, loginEnv...)
 	ctx, cancel := context.WithTimeout(ctx, rigInitBdRealTimeout)
 	defer cancel()
