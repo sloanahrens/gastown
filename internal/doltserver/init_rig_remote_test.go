@@ -29,6 +29,11 @@ type remoteFakeServer struct {
 	failOpenAfter int
 	queryErr      error
 	execErr       error
+	accounts      int64            // the count mysql.user answers
+	grants        [][]driver.Value // SHOW GRANTS rows, one text column each
+	failQuery     string           // statements containing it fail with failErr
+	failErr       error
+	rowsErr       error // ends a query's rows with this error instead of io.EOF
 }
 
 // open is the host's openDB seam for server: the connector it hands back
@@ -106,6 +111,15 @@ func (c *remoteFakeConn) QueryContext(_ context.Context, query string, args []dr
 	if s.queryErr != nil {
 		return nil, s.queryErr
 	}
+	if s.failQuery != "" && strings.Contains(query, s.failQuery) {
+		return nil, s.failErr
+	}
+	if strings.HasPrefix(query, "SHOW GRANTS") {
+		return &remoteFakeRows{values: s.grants, rowsErr: s.rowsErr}, nil
+	}
+	if strings.Contains(query, "FROM mysql.user") {
+		return &remoteFakeRows{values: [][]driver.Value{{s.accounts}}}, nil
+	}
 	name, _ := args[0].Value.(string)
 	listed := int64(0)
 	for _, db := range s.databases {
@@ -117,8 +131,9 @@ func (c *remoteFakeConn) QueryContext(_ context.Context, query string, args []dr
 }
 
 type remoteFakeRows struct {
-	values [][]driver.Value
-	next   int
+	values  [][]driver.Value
+	next    int
+	rowsErr error
 }
 
 func (r *remoteFakeRows) Columns() []string { return []string{"COUNT(*)"} }
@@ -126,6 +141,9 @@ func (r *remoteFakeRows) Close() error      { return nil }
 
 func (r *remoteFakeRows) Next(dest []driver.Value) error {
 	if r.next >= len(r.values) {
+		if r.rowsErr != nil {
+			return r.rowsErr
+		}
 		return io.EOF
 	}
 	copy(dest, r.values[r.next])

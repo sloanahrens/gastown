@@ -1,6 +1,10 @@
 package doltserver
 
-import "strings"
+import (
+	"context"
+	"fmt"
+	"strings"
+)
 
 // GatewayUser is the Dolt account the bd gateway connects as.
 const GatewayUser = "bdgw"
@@ -50,4 +54,48 @@ func grantTarget(line string) (string, bool) {
 		return "", false
 	}
 	return strings.Trim(strings.TrimSpace(name), "`"), true
+}
+
+// gatewayGrantLines reads whether the gateway account exists on config's server
+// and, if it does, its SHOW GRANTS lines in server order. A missing account is
+// present false with no error; a failed read is an error, never an absent answer.
+func (h *host) gatewayGrantLines(config *Config) (present bool, grants []string, err error) {
+	dsn, err := config.tcpDSN()
+	if err != nil {
+		return false, nil, fmt.Errorf("gateway grants: building the DSN: %w", err)
+	}
+	db, err := h.openMySQL(dsn)
+	if err != nil {
+		return false, nil, fmt.Errorf("gateway grants: opening the connection: %w", err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+
+	ctx, cancel := context.WithTimeout(context.Background(), remoteDoltTimeout)
+	defer cancel()
+
+	var count int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM mysql.user WHERE user = ? AND host = ?", GatewayUser, GatewayAccountHost).Scan(&count); err != nil {
+		return false, nil, fmt.Errorf("gateway grants: counting the account: %w", err)
+	}
+	if count == 0 {
+		return false, nil, nil
+	}
+
+	rows, err := db.QueryContext(ctx, GatewayGrantsQuery)
+	if err != nil {
+		return false, nil, fmt.Errorf("gateway grants: reading the grants: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			return false, nil, fmt.Errorf("gateway grants: scanning a grant line: %w", err)
+		}
+		grants = append(grants, line)
+	}
+	if err := rows.Err(); err != nil {
+		return false, nil, fmt.Errorf("gateway grants: reading the grant lines: %w", err)
+	}
+	return true, grants, nil
 }
