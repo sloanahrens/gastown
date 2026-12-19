@@ -1322,7 +1322,7 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns)-(len(joinExplainOnlyColumns())-len(ciFailExplainOnly)) : len(header)-(len(joinExplainOnlyColumns())-len(ciFailExplainOnly))]; !reflect.DeepEqual(got, shapeColumns) {
+			if got := header[len(header)-len(shapeColumns)-len(joinExplainOnlyColumns()) : len(header)-len(joinExplainOnlyColumns())]; !reflect.DeepEqual(got, shapeColumns) {
 				t.Errorf("joined header has %v before the join columns, want the six shape columns", got)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
@@ -1332,6 +1332,38 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 				t.Errorf("archive reads = %d listings and %d opens, want 1 and %d", reads.list, reads.open, len(tc.files))
 			}
 		})
+	}
+}
+
+// TestRunAnalysisJoinsCIFailureCounts checks a named landing's gate-failure counts join, unlisted landings get zeros, and a ledger read error fails the run.
+func TestRunAnalysisJoinsCIFailureCounts(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	writeTownFile(t, filepath.Join(town, ".runtime", "ci-failures.jsonl"), `{"bead":"gt-a000","package":"internal/x","test":"TestOne"}`+"\n"+`{"bead":"gt-a000","unparsed":true}`+"\n")
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	header, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := header[len(header)-len(ciFailExplainOnly):]; !reflect.DeepEqual(got, ciFailExplainOnly) {
+		t.Errorf("joined header ends %v, want %v", got, ciFailExplainOnly)
+	}
+	if got := []string{rows[0]["ci_fail_lines"], rows[0]["ci_fail_tests"], rows[0]["ci_fail_packages"], rows[0]["ci_fail_unparsed"], rows[1]["ci_fail_lines"], rows[1]["ci_fail_tests"], rows[1]["ci_fail_packages"], rows[1]["ci_fail_unparsed"]}; !reflect.DeepEqual(got, []string{"2", "1", "1", "1", "0", "0", "0", "0"}) {
+		t.Errorf("gt-a000 and gt-a001 ci_fail counts = %v, want 2 1 1 1 0 0 0 0", got)
+	}
+	env.Now = func() time.Time { return analyseNow.Add(2 * DailyDueAfter) }
+	env.ReadFile = func(path string) ([]byte, error) {
+		if path == filepath.Join(town, ".runtime", "ci-failures.jsonl") {
+			return nil, fs.ErrPermission
+		}
+		return os.ReadFile(path)
+	}
+	if _, err := RunAnalysis(context.Background(), env, analysisOptions(town)); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("RunAnalysis ledger read error = %v, want permission denied", err)
 	}
 }
 
@@ -1362,7 +1394,7 @@ func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTail := append(append(append([]string{}, shapeColumns...), gateExplainOnly...), reviewExplainOnly...)
+	wantTail := append(append(append(append([]string{}, shapeColumns...), gateExplainOnly...), reviewExplainOnly...), ciFailExplainOnly...)
 	if got := joinedHeader[len(joinedHeader)-len(wantTail):]; !reflect.DeepEqual(got, wantTail) {
 		t.Errorf("joined header ends %v, want %v", got, wantTail)
 	}
