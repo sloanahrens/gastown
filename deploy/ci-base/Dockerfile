@@ -6,7 +6,7 @@
 # runner image the operator builds from the host file
 # ~/forgejo/runner-image/Dockerfile, which is outside this repo; this layer is
 # the part gastown adds to it, and every check below fails the image build
-# rather than one landing.
+# rather than one landing. The base must carry Node ${CI_NODE_MAJOR}.
 #
 # The base has no default: an empty CI_BASE_IMAGE fails the build before any
 # stage runs, so an image cannot be tagged as the gate's without extending a
@@ -102,6 +102,9 @@ RUN test -x /usr/local/bin/bd && commit=$(bd version --json | jq -r '.commit // 
 RUN install -d -o "${BASE_USER}" /home/ci/go /home/ci/.cache/go-build /home/ci/.npm \
  && chown -R "${BASE_USER}" /home/ci/go /home/ci/.cache/go-build /home/ci/.npm \
  && out=$(find /home/ci/go /home/ci/.cache/go-build /home/ci/.npm ! -user "${BASE_USER}") && test -z "$out"
+
+ARG CI_NODE_MAJOR=22
+RUN node --version && test "$(node --version | cut -d. -f1)" = "v${CI_NODE_MAJOR}"
 
 # Back to the base image's user, so the image runs as the user it was built on.
 USER ${BASE_USER}
