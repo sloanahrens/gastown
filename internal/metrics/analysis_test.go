@@ -1368,6 +1368,39 @@ func TestRunAnalysisJoinsCIFailureCounts(t *testing.T) {
 	}
 }
 
+// TestRunAnalysisJoinsRespawnCounts checks a named landing's respawn count joins, an unlisted landing gets zero, and a respawn-count read error fails the run.
+func TestRunAnalysisJoinsRespawnCounts(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	respawnFile := filepath.Join(town, ".runtime", "bead-respawn-counts.json")
+	writeTownFile(t, respawnFile, `{"beads":{"gt-a000":{"count":3}}}`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	header, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := headerNamesOnceInOrder(header, respawnExplainOnly); err != nil {
+		t.Errorf("joined header respawn_count: %v", err)
+	}
+	if got := []string{rows[0]["respawn_count"], rows[1]["respawn_count"]}; !reflect.DeepEqual(got, []string{"3", "0"}) {
+		t.Errorf("gt-a000 and gt-a001 respawn_count = %v, want [3 0]", got)
+	}
+	env.Now = func() time.Time { return analyseNow.Add(2 * DailyDueAfter) }
+	env.ReadFile = func(path string) ([]byte, error) {
+		if path == respawnFile {
+			return nil, fs.ErrPermission
+		}
+		return os.ReadFile(path)
+	}
+	if _, err := RunAnalysis(context.Background(), env, analysisOptions(town)); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("RunAnalysis respawn read error = %v, want permission denied", err)
+	}
+}
+
 // TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the header carries the
 // shape columns and the join explain-only columns once in order; gate cells are
 // empty for unparseable text.
