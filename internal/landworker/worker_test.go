@@ -1669,16 +1669,39 @@ func TestWorkerCancelsAHeldGateRunPastTheHoldBound(t *testing.T) {
 	}
 }
 
-// TestWorkerCancelFailureKeepsThePark: a gate cancel that fails leaves the bead
-// parked as the landing left it, logs one line, posts one comment holding the
-// run id and the error, and is not tried again on a later pass (gt-0q3o7x).
-func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
+// TestWorkerCancelHoldSurvivesARetryOfTheSameRun: a retry that lands the same
+// still-running run keeps the age the run was first held at, so the pass that
+// retries it is past the bound and cancels it (gt-0q3o7x).
+func TestWorkerCancelHoldSurvivesARetryOfTheSameRun(t *testing.T) {
 	t.Parallel()
 	const hold = 20 * time.Minute
 	h := newHarness(t)
 	h.seedReady(t, "gt-abc")
 	h.lander.fn = func(int, land.Work) (land.Result, error) {
 		return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: 7}
+	}
+	h.w.CancelGate, h.w.GateHold = h.cancel.Cancel, hold
+	h.w.Pass(context.Background())
+	// The park ends, so this pass retries run 7; a reset age would not reach the bound.
+	h.now = h.now.Add(infraParkWait)
+	h.w.Pass(context.Background())
+	if len(h.lander.calls) != 2 || !slices.Equal(h.cancel.runs, []int64{7}) {
+		t.Fatalf("retry of run 7: Land called %d times, canceled %v; want 2 calls and [7]", len(h.lander.calls), h.cancel.runs)
+	}
+}
+
+// TestWorkerCancelFailureKeepsThePark: a gate cancel that fails leaves the bead
+// parked as the landing left it, logs one line and posts one comment holding
+// the run id and the error. A later run on the bead that fails to cancel is
+// announced too, and neither run is tried again on a later pass (gt-0q3o7x).
+func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
+	t.Parallel()
+	const hold = 20 * time.Minute
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	runs := []int64{7, 8}
+	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+		return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: runs[n-1]}
 	}
 	h.cancel.err = errors.New("forgejo: 500")
 	var logs []string
@@ -1689,29 +1712,40 @@ func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
 	h.w.Pass(context.Background())
 	h.now = h.now.Add(time.Minute)
 	h.w.Pass(context.Background())
+	// The park ends and the retry holds run 8, whose age starts there.
+	h.now = h.now.Add(infraParkWait)
+	h.w.Pass(context.Background())
 	if !slices.Equal(h.cancel.runs, []int64{7}) {
-		t.Fatalf("canceled runs %v; want [7] once", h.cancel.runs)
+		t.Fatalf("canceled runs %v before run 8 was past the bound; want [7] once", h.cancel.runs)
 	}
-	if !h.w.parked("gt-abc") || len(h.lander.calls) != 1 {
-		t.Fatalf("a failed cancel changed the landing: parked %t, Land called %d times; want parked, 1 call", h.w.parked("gt-abc"), len(h.lander.calls))
+	h.now = h.now.Add(hold)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.cancel.runs, []int64{7, 8}) {
+		t.Fatalf("canceled runs %v; want [7 8], each once", h.cancel.runs)
+	}
+	if !h.w.parked("gt-abc") || len(h.lander.calls) != 2 {
+		t.Fatalf("a failed cancel changed the landing: parked %t, Land called %d times; want parked, 2 calls", h.w.parked("gt-abc"), len(h.lander.calls))
 	}
 	var cancelLogs int
 	for _, l := range logs {
-		if strings.Contains(l, "cancel") {
+		if strings.Contains(l, "cancel of gate run") {
 			cancelLogs++
 		}
 	}
-	if cancelLogs != 1 {
-		t.Fatalf("cancel wrote %d log lines; want 1 of %q", cancelLogs, logs)
+	if cancelLogs != 2 {
+		t.Fatalf("failed cancels wrote %d log lines; want one per run, of %q", cancelLogs, logs)
 	}
-	var notes []string
-	for _, c := range h.comments(t, "gt-abc") {
-		if strings.Contains(c, "/actions/runs/7/cancel") {
-			notes = append(notes, c)
+	comments := h.comments(t, "gt-abc")
+	for _, run := range runs {
+		var notes []string
+		for _, c := range comments {
+			if strings.Contains(c, fmt.Sprintf("/actions/runs/%d/cancel", run)) {
+				notes = append(notes, c)
+			}
 		}
-	}
-	if len(notes) != 1 || !strings.Contains(notes[0], "forgejo: 500") {
-		t.Fatalf("cancel comments %q; want one holding run 7 and the error", notes)
+		if len(notes) != 1 || !strings.Contains(notes[0], "forgejo: 500") {
+			t.Fatalf("cancel comments for run %d %q; want one holding the error", run, notes)
+		}
 	}
 }
 

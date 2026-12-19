@@ -191,8 +191,8 @@ type Worker struct {
 	AfterRejected func(w land.Work)
 	// CancelGate cancels a gate run held past GateHold; nil never cancels.
 	CancelGate func(ctx context.Context, runID int64) error
-	// GateHold is the age past which a held gate run is canceled; zero or
-	// negative never cancels (gt-0q3o7x).
+	// GateHold is the age at which a held gate run is canceled, the cancel
+	// coming at or past it; zero or negative never cancels (gt-0q3o7x).
 	GateHold time.Duration
 	// SeatAgentRecord answers the agent a polecat's seat record names, the sling's
 	// surviving statement of the agent the seat runs (gt-gznkza): a blank answer
@@ -631,7 +631,8 @@ func (w *Worker) cancelGate(ctx context.Context, id string, st *beadState) {
 	st.pendingGate, st.pendingHead, st.pendingRun, st.pendingSince = "", "", 0, time.Time{}
 	if err != nil {
 		w.logf("%s: cancel of gate run %d FAILED: %v", id, run, err)
-		w.announce(id, "cancel-gate", fmt.Sprintf("Landing worker: could not cancel gate run %d on %s (%v). The run is still running on Forgejo; cancel it by hand: POST /actions/runs/%d/cancel on the rig's Forgejo repository.", run, id, err, run))
+		// Keyed by run, so each run's failed cancel is announced, not only the bead's first.
+		w.announce(id, fmt.Sprintf("cancel-gate:%d", run), fmt.Sprintf("Landing worker: could not cancel gate run %d on %s (%v). The run is still running on Forgejo; cancel it by hand: POST /actions/runs/%d/cancel on the rig's Forgejo repository.", run, id, err, run))
 		return
 	}
 	w.logf("%s: canceled gate run %d, held past %s", id, run, w.GateHold)
