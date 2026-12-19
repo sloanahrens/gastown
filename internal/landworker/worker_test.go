@@ -1783,6 +1783,43 @@ func TestWorkerDropsAStillRunningGateForAnotherHead(t *testing.T) {
 	}
 }
 
+// TestWorkerCancelsTheGateOfADroppedHead: a landing of another head cancels the
+// held gate run once with its run id and lands with no pending gate; a landing
+// of the same head cancels nothing and carries the gate (gt-xrsw1e).
+func TestWorkerCancelsTheGateOfADroppedHead(t *testing.T) {
+	t.Parallel()
+	const next = "3333333333333333333333333333333333333333"
+	for _, tc := range []struct {
+		name, head, gate string
+		cancel           []int64
+	}{
+		{"another head cancels", next, "", []int64{7}},
+		{"same head carries", tipHead, "abc", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.seedReady(t, "gt-abc")
+			errs := []error{&land.StillRunningError{SHA: "abc", RunID: 7}, nil}
+			h.lander.fn = func(n int, _ land.Work) (land.Result, error) { return land.Result{}, errs[n-1] }
+			h.w.CancelGate, h.w.GateHold = h.cancel.Cancel, 20*time.Minute
+			h.w.Pass(context.Background())
+			if tc.head != tipHead {
+				h.remote.tips[branch] = tc.head
+				h.bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task", Assignee: "gastown/polecats/opal", Labels: []string{land.LabelReadyToLand}, Notes: land.FormatReadyNote(land.Work{Branch: branch, Head: tc.head, Target: "main", Worker: "opal"}), UpdatedAt: seededRowAt})
+			}
+			h.now = h.now.Add(infraParkWait)
+			h.w.Pass(context.Background())
+			if !slices.Equal(h.cancel.runs, tc.cancel) || len(h.lander.calls) != 2 {
+				t.Fatalf("canceled %v, Land called %d times; want %v and 2", h.cancel.runs, len(h.lander.calls), tc.cancel)
+			}
+			if got := h.lander.calls[1]; got.Head != tc.head || got.PendingGate != tc.gate {
+				t.Fatalf("second landing of head %s carried PendingGate %q; want head %s and %q", got.Head, got.PendingGate, tc.head, tc.gate)
+			}
+		})
+	}
+}
+
 // TestPassRepeatedCISilencesEscalateEachAttempt: DefaultCISilenceEscalateAfter
 // candidate-gate silences in a row raise one escalation naming the bead, and
 // further silences stay quiet (gt-fn9e6.5).

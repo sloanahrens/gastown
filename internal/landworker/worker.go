@@ -1704,6 +1704,9 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	// otherwise get that head's red for a head that was never gated (gt-jvfbem).
 	if st := w.bead(work.BeadID); st.pendingHead == work.Head {
 		work.PendingGate = st.pendingGate
+	} else if st.pendingRun != 0 {
+		// Another head does not carry the held gate run on, so cancel it (gt-xrsw1e).
+		w.cancelGate(ctx, work.BeadID, st)
 	}
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	res, err := w.Lander.Land(lctx, work)
