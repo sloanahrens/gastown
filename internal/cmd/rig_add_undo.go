@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -54,4 +55,15 @@ func rigAddContinue(undo rigAddUndo, townRoot, name, prefix, dir string, gateway
 		return err
 	}
 	return tail()
+}
+
+// rigAdoptAfterIdentity pushes the town copy to the gateway for an adopted rig with a
+// beads prefix, then continues as rigAddContinue does. A rig with no prefix has no
+// beads database to push, so it skips the push.
+func rigAdoptAfterIdentity(ctx context.Context, w rigAddWorkspace, undo rigAddUndo, townRoot, name, prefix, dir string, identityErr error, tail func() error) error {
+	var gatewayErr error
+	if prefix != "" {
+		gatewayErr = w.pushWorkspace(ctx, townRoot, name)
+	}
+	return rigAddContinue(undo, townRoot, name, prefix, dir, gatewayErr, identityErr, tail)
 }

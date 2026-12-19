@@ -66,6 +66,14 @@ func TestRigAddWorkspaceInitThenPush(t *testing.T) {
 	}
 }
 
+// failingRigAddPush is a push seam that records the call in events and fails with err.
+func failingRigAddPush(events *[]string, err error) func(context.Context, string) (string, error) {
+	return func(context.Context, string) (string, error) {
+		*events = append(*events, "push")
+		return "", err
+	}
+}
+
 func TestRigAddWorkspaceInitPassesTownPort(t *testing.T) {
 	t.Parallel()
 	w, events, dir := fakeRigAddWorkspace(t, "http://gateway.test:7440")

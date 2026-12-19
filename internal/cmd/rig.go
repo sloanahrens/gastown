@@ -1148,13 +1148,6 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		fmt.Printf("  Run 'gt doctor fix rig-database' to repair if needed.\n")
 	}
 
-	// Push the town copy to the bd gateway, so the adopted rig is served by it at
-	// once (gt-w47f4a). A failed push undoes the registration, as in gt rig add.
-	var gatewayErr error
-	if result.BeadsPrefix != "" {
-		gatewayErr = processRigAddWorkspace(os.Getenv).pushWorkspace(cmd.Context(), townRoot, name)
-	}
-
 	// Create rig identity bead if prefix is set. An existing bead is left alone;
 	// a failed create undoes the registration and skips the rest of the command,
 	// so no registered rig lacks the bead its status reads (gt-40865m, gt-pfuhg4).
@@ -1202,7 +1195,9 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		}
 		return nil
 	}
-	return rigAddContinue(processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, gatewayErr, identityErr, tail)
+	// The gateway push runs after the identity bead, and a failed push undoes the
+	// registration as in gt rig add (gt-w47f4a).
+	return rigAdoptAfterIdentity(cmd.Context(), processRigAddWorkspace(os.Getenv), processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, identityErr, tail)
 }
 
 // resetMailRole returns the role whose mail a reset clears: the --role value

@@ -95,8 +95,8 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 }
 
 // pushWorkspace sends the town copy to the bd gateway, so the rig is served by it.
-// It does nothing without a gateway URL. A failed push is returned naming the rig,
-// with the retry command. gt rig adopt calls it too (gt-w47f4a).
+// A failed push is returned naming the rig and the retry command; gt rig adopt
+// calls it too (gt-w47f4a).
 func (w rigAddWorkspace) pushWorkspace(ctx context.Context, townRoot, rig string) error {
 	if w.gatewayURL == "" {
 		return nil
