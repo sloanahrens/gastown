@@ -165,7 +165,7 @@ Every rig's precondition is the same: its gate workflow is on GitHub `main`
 operator has approved the cutover's deploy key (the promote key by default, the
 mirror's with `--mirror`), and the operator has decided what to do with GitHub
 Actions. The runner image in `~/forgejo/runner-image` is
-part of it: Go 1.27.1, Node 20, jq, shellcheck, lsof, procps, dolt, the Docker
+part of it: Go 1.27.1, Node 22, jq, shellcheck, lsof, procps, dolt, the Docker
 CLI, an unprivileged `ci` user, job containers started with `--init`, and Go
 and npm cache volumes.
 
