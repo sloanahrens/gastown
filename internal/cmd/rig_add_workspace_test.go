@@ -318,13 +318,14 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 	argv := []string{"init", "--database", "gastown"}
 	loginVars := []string{"BEADS_DOLT_SERVER_USER=daemon", "BEADS_DOLT_PASSWORD=" + rigAddLoginPassword}
 	tests := []struct {
-		name     string
-		canceled bool
-		login    []string
-		locate   func() (string, error)
-		run      func(*exec.Cmd) error
-		wantErr  string
-		wantRun  bool
+		name      string
+		canceled  bool
+		login     []string
+		inherited []string
+		locate    func() (string, error)
+		run       func(*exec.Cmd) error
+		wantErr   string
+		wantRun   bool
 	}{
 		{
 			name:    "gt cannot be located, so bd.real is not started",
@@ -359,6 +360,19 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			run:     func(*exec.Cmd) error { return nil },
 			wantRun: true,
 		},
+		{
+			name:    "database rig add created: bd.real may migrate it",
+			locate:  gtExe,
+			run:     func(*exec.Cmd) error { return nil },
+			wantRun: true,
+		},
+		{
+			name:      "inherited BD_ALLOW_REMOTE_MIGRATE=0 replaced by the opt-in",
+			inherited: []string{"BD_ALLOW_REMOTE_MIGRATE=0"},
+			locate:    gtExe,
+			run:       func(*exec.Cmd) error { return nil },
+			wantRun:   true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -377,7 +391,7 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			err := bdRealInit(ctx, tt.locate, func(cmd *exec.Cmd) error {
 				started = cmd
 				return tt.run(cmd)
-			}, []string{"PATH=/usr/bin", "BEADS_DOLT_PASSWORD=inherited-" + rigAddLoginPassword}, dir, argv, login)
+			}, append([]string{"PATH=/usr/bin", "BEADS_DOLT_PASSWORD=inherited-" + rigAddLoginPassword}, tt.inherited...), dir, argv, login)
 
 			if err != nil && strings.Contains(err.Error(), rigAddLoginPassword) {
 				t.Fatal("bdRealInit() error carries the Dolt login password")
@@ -409,7 +423,7 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			if started.Dir != dir {
 				t.Errorf("bd.real dir = %q, want the temp workspace %q", started.Dir, dir)
 			}
-			for _, want := range append([]string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1"}, login...) {
+			for _, want := range append([]string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1", "BD_ALLOW_REMOTE_MIGRATE=1"}, login...) {
 				if !slices.Contains(started.Env, want) {
 					t.Errorf("bd.real child lacks the variable %s", strings.SplitN(want, "=", 2)[0])
 				}
@@ -417,6 +431,9 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			for _, entry := range started.Env {
 				if strings.HasPrefix(entry, "BEADS_DOLT_PASSWORD=") && !slices.Contains(login, entry) {
 					t.Error("bd.real child kept an inherited BEADS_DOLT_PASSWORD")
+				}
+				if strings.HasPrefix(entry, "BD_ALLOW_REMOTE_MIGRATE=") && entry != "BD_ALLOW_REMOTE_MIGRATE=1" {
+					t.Error("bd.real child kept an inherited BD_ALLOW_REMOTE_MIGRATE")
 				}
 			}
 		})
