@@ -67,3 +67,17 @@ func TestBeadTablePublishReadFile(t *testing.T) {
 		}
 	})
 }
+
+// TestBeadTablePublishReadOutsideContainerMode: the machine's own reader answers
+// with the sentinel, not a nil field that would read as a host that never published.
+func TestBeadTablePublishReadOutsideContainerMode(t *testing.T) {
+	t.Parallel()
+	host := attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil)
+	field, err := host.(systemHostProbes).BeadTablePublish()
+	if field != nil {
+		t.Errorf("BeadTablePublish = %+v, want no field outside container mode", *field)
+	}
+	if !errors.Is(err, errBeadTablePublishNotPublished) {
+		t.Errorf("BeadTablePublish error = %v, want the not-published sentinel", err)
+	}
+}
