@@ -284,9 +284,15 @@ func TestWriteBeadChangesCSVIsStable(t *testing.T) {
 	if records[1][1] != "gt-a" {
 		t.Errorf("first row is %q, want gt-a: rows sort by database then issue id", records[1][1])
 	}
-	description := records[1][len(BeadChangeColumns)-1]
-	if description != `one, "two"`+"\nthree" {
-		t.Errorf("description cell = %q, want the text as filed", description)
+	if got := records[1][len(BeadChangeColumns)-1]; got != "60" {
+		t.Errorf("seconds_from_created_to_first_text_update cell = %q, want 60: the last column", got)
+	}
+	for _, record := range records {
+		for _, cell := range record {
+			if strings.Contains(cell, "three") {
+				t.Errorf("a written cell holds the description text: %q", cell)
+			}
+		}
 	}
 }
 

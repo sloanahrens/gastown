@@ -100,8 +100,10 @@ counts as nothing.
 The daily analysis (`gt metrics analyse`, which `gt metrics run` also calls)
 reads every events file, folds one bead's events into one row, and publishes
 `~/gt/.runtime/metrics/latest/bead-changes.csv`: one row per database and
-issue id, with the creation, first-update, claim and last-close stamps, the
-counts, and the description the bead was filed with. `BeadChangeColumns` in
+issue id, with the creation, first-update, claim and last-close stamps and the
+counts: numbers, stamps and ids, and no bead text. The description a bead was
+filed with is read only in memory, for the shape and spec columns, and is not in
+the file. `BeadChangeColumns` in
 [the events-archive loader](../../internal/metrics/loaders_events_archive.go)
 is the column order, and `BeadChangeRow` above it says what each one means;
 read that comment rather than a copy of it. The rows the load refuses or has

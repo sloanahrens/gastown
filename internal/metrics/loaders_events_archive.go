@@ -80,14 +80,15 @@ var BeadChangeColumns = []string{
 	"label_removed_count",
 	"distinct_actor_count",
 	"seconds_from_created_to_first_text_update",
-	"first_filed_description",
 }
 
 // BeadChangeRow is one bead's change history from the events archive: when it
 // was created, first updated, claimed and last closed, what changed, and the
-// description it was filed with. A stamp the archive does not carry is empty,
-// and SecondsFromCreatedToFirstTextUpdate is nil when no update changed the
-// bead's text or its creation time is unknown, so neither reads as zero.
+// description it was filed with. That description is held in memory for the
+// shape and spec joins only; WriteBeadChangesCSV does not write it. A stamp the
+// archive does not carry is empty, and SecondsFromCreatedToFirstTextUpdate is
+// nil when no update changed the bead's text or its creation time is unknown,
+// so neither reads as zero.
 type BeadChangeRow struct {
 	Database                            string
 	IssueID                             string
@@ -638,8 +639,9 @@ func archiveStringField(fields map[string]json.RawMessage, name string) string {
 
 // WriteBeadChangesCSV writes rows to w as a CSV with one header row, ordered by
 // database then issue id and then by the remaining cells, so the same rows in
-// any input order produce byte-identical output. A bead text cell is written as
-// the archive carried it, quoted when it holds a comma, a quote or a newline.
+// any input order produce byte-identical output. The file holds counts, stamps
+// and ids only: no bead text is written, so the description a bead was filed
+// with never reaches it.
 //
 // When dropped names a failed source, the writer refuses and writes nothing:
 // rows from that source are missing from rows, and a CSV that silently leaves
@@ -684,7 +686,6 @@ func beadChangeCells(row BeadChangeRow) []string {
 		strconv.Itoa(row.LabelRemovedCount),
 		strconv.Itoa(row.DistinctActorCount),
 		seconds,
-		row.FirstFiledDescription,
 	}
 }
 
