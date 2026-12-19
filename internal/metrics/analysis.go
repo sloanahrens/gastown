@@ -365,6 +365,11 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		phases.end("join")
 		return res, err
 	}
+	ciFails, err := ReadCIFailures(env)
+	if err != nil {
+		phases.end("join")
+		return res, err
+	}
 	reviews, err := ReadReviews(env, o.Reportf)
 	if err != nil {
 		phases.end("join")
@@ -384,6 +389,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	}
 	joinHeader, joined = JoinGate(joinHeader, joined)
 	joinHeader, joined = JoinReviews(joinHeader, joined, reviews)
+	joinHeader, joined = JoinCIFailures(joinHeader, joined, ciFails)
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
 	// The options narrow only what the split, and so the search, reads; the
