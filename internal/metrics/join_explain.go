@@ -5,6 +5,7 @@ import "slices"
 // joinExplainOnlyColumns returns the read-only explain-only lists the join files declare, concatenated.
 func joinExplainOnlyColumns() []string {
 	var columns []string // Join files add: columns = append(columns, <list>...)
+	columns = append(columns, gateExplainOnly...)
 	return columns
 }
 
