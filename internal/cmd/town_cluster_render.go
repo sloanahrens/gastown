@@ -1407,6 +1407,12 @@ func secretCreateLines(m k8sdaemon.Manifests, namespace, configDir, openShellDir
 		if name == k8sdaemon.BdGatewayDaemonSecretName {
 			continue
 		}
+		// The daemon's tracker token Secret is operator-created too: the operator
+		// creates it, and the render never writes it, so it has no create line here.
+		// The volume name decides this, since the operator chooses the Secret's name.
+		if vol.Name == liveDaemonTrackerTokenSecretVolume {
+			continue
+		}
 		sec, ok := secrets[name]
 		if !ok {
 			return nil, fmt.Errorf("the Deployment mounts Secret %s, which the render did not write, so no create command can be printed for it", name)

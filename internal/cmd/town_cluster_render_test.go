@@ -2139,6 +2139,18 @@ func TestSecretCreateLinesRefusesAVolumeItCannotName(t *testing.T) {
 			t.Fatalf("a refused Secret still printed %q", lines)
 		}
 	})
+	t.Run("the daemon tracker token Secret is operator-created", func(t *testing.T) {
+		t.Parallel()
+		var m k8sdaemon.Manifests
+		m.Deployment.Spec.Template.Spec.Volumes = []k8sdaemon.Volume{{
+			Name:   liveDaemonTrackerTokenSecretVolume,
+			Secret: &k8sdaemon.SecretVolumeSource{SecretName: "daemon-tracker-token"},
+		}}
+		lines, err := secretCreateLines(m, "gt", "/cfg", "/ossl", "/town")
+		if err != nil || len(lines) != 0 {
+			t.Fatalf("secretCreateLines = %q, %v; want no line and no refusal for the operator-created token Secret", lines, err)
+		}
+	})
 }
 
 // TestSecretCreateLinesQuotesEachWord holds the create line to one shell word
