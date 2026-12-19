@@ -62,10 +62,35 @@ func TestGatewayGrant(t *testing.T) {
 	}
 }
 
-// TestGatewayGrantStatement checks the operator's GRANT line for one database.
+// TestGatewayGrantStatement checks the operator's GRANT line for one database,
+// and that a name databaseIdentifier refuses gets its error and no statement.
 func TestGatewayGrantStatement(t *testing.T) {
 	t.Parallel()
-	if got := GatewayGrantStatement("openexec"); got != "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `openexec`.* TO 'bdgw'@'%';" {
-		t.Errorf("GatewayGrantStatement(openexec) = %q, want the statement as docs/guides/dolt-container.md has it", got)
+	for _, tc := range []struct {
+		name, database, want string
+		refused              bool
+	}{
+		{"a good name", "openexec", "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `openexec`.* TO 'bdgw'@'%';", false},
+		{"a name with a backtick", "a`b", "", true},
+		{"a name with a semicolon", "hq; DROP DATABASE be", "", true},
+		{"an empty name", "", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := GatewayGrantStatement(tc.database)
+			if got != tc.want {
+				t.Errorf("GatewayGrantStatement(%q) = %q, want %q", tc.database, got, tc.want)
+			}
+			if !tc.refused {
+				if err != nil {
+					t.Errorf("GatewayGrantStatement(%q) error = %v, want nil", tc.database, err)
+				}
+				return
+			}
+			_, refusal := databaseIdentifier(tc.database)
+			if refusal == nil || err == nil || err.Error() != refusal.Error() {
+				t.Errorf("GatewayGrantStatement(%q) error = %v, want databaseIdentifier's refusal %v", tc.database, err, refusal)
+			}
+		})
 	}
 }
