@@ -888,6 +888,10 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// field raises nothing, and outside container mode the read is the
 		// not-published sentinel, so it raises the probe item (gt-m662a3).
 		{kind: attention.KindHostDesktopPrune, collect: s.collectHostDesktopPrune},
+		// The bead-table publisher duty, from the probe file's field; a nil
+		// field raises nothing, and outside container mode the read is the
+		// not-published sentinel, so it raises the probe item (gt-c1bq96).
+		{kind: attention.KindHostBeadTablePublish, collect: s.collectHostBeadTablePublish},
 		// The backup upload duty, from the probe file's field; a nil field
 		// raises nothing because the uploader is not installed, and only a
 		// test fake's host lacks the read (gt-vsn1yl).

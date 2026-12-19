@@ -117,6 +117,11 @@ type hostProbes interface {
 	// only in the probe file; the machine reads it as unreadable, never as a
 	// finished cleanup.
 	DesktopPrune() (*hostprobe.Field[hostprobe.DesktopPrune], error)
+	// BeadTablePublish is the published bead-table publish reading, nil for a
+	// probe file without the field. errBeadTablePublishNotPublished says the
+	// reading exists only in the probe file; the machine reads it as
+	// unreadable, never as a published table.
+	BeadTablePublish() (*hostprobe.Field[hostprobe.BeadTablePublish], error)
 	// DeployerCerts is the published expiry reading, nil for a probe file
 	// without the field. errDeployerCertsNotPublished says the reading exists
 	// only in the probe file; a refused file is an error, never a nil field.

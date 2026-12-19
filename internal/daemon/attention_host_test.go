@@ -46,6 +46,9 @@ type fakeHost struct {
 	// desktopPrune is the cleanup reading a test sets; nil is a probe file
 	// without the field.
 	desktopPrune *hostprobe.Field[hostprobe.DesktopPrune]
+	// beadTablePublish is the publish reading a test sets; nil is a probe file
+	// without the field.
+	beadTablePublish *hostprobe.Field[hostprobe.BeadTablePublish]
 	// deployerCerts is the expiry reading a test sets. With nothing set the
 	// host holds two far-future certificates so tick tests stay quiet once the
 	// collector lands; a test that wants nil sets deployerCertsNil.
@@ -126,6 +129,12 @@ func (f *fakeHost) GoCacheTrim() (*hostprobe.Field[hostprobe.GoCacheTrim], error
 // without the cleanup field.
 func (f *fakeHost) DesktopPrune() (*hostprobe.Field[hostprobe.DesktopPrune], error) {
 	return f.desktopPrune, nil
+}
+
+// BeadTablePublish answers the reading a test sets, and nil otherwise: a probe
+// file without the publish field.
+func (f *fakeHost) BeadTablePublish() (*hostprobe.Field[hostprobe.BeadTablePublish], error) {
+	return f.beadTablePublish, nil
 }
 
 // DeployerCerts answers the reading a test sets. With nothing set it holds two
