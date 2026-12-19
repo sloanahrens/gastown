@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -88,5 +90,61 @@ func TestBeadTablePublishCollectRegistered(t *testing.T) {
 	items := beadTablePublishCollect(t, s)
 	if len(items) != 1 || items[0].Key != attention.RuleHostBeadTablePublish {
 		t.Fatalf("items = %+v, want one %q item", items, attention.RuleHostBeadTablePublish)
+	}
+}
+
+// beadTablePublishReadErrHost is a host whose publish read fails, since
+// fakeHost itself never errors.
+type beadTablePublishReadErrHost struct {
+	fakeHost
+	err error
+}
+
+func (h *beadTablePublishReadErrHost) BeadTablePublish() (*hostprobe.Field[hostprobe.BeadTablePublish], error) {
+	return nil, h.err
+}
+
+// TestBeadTablePublishCollectReadFailures: a failed read, a refused probe file
+// and the outside-container sentinel each raise the probe item, keep the earlier
+// publisher item and raise no publisher item of their own (gt-rvagcg).
+func TestBeadTablePublishCollectReadFailures(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	readErr := errors.New("publish probe read failed")
+	for _, tt := range []struct {
+		name string
+		host func(t *testing.T) hostProbes
+		text string
+	}{
+		{"read error", func(*testing.T) hostProbes {
+			return &beadTablePublishReadErrHost{err: readErr}
+		}, readErr.Error()},
+		{"refused probe file", func(t *testing.T) hostProbes {
+			p := beadTablePublishProbes(t, now, nil)
+			if err := os.Remove(p.path); err != nil {
+				t.Fatal(err)
+			}
+			return p
+		}, errProbeFileRefused.Error()},
+		{"outside container mode", func(t *testing.T) hostProbes {
+			return attentionHostProbes(t.TempDir(), func(string) string { return "" }, nil, nil)
+		}, errBeadTablePublishNotPublished.Error()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := &attentionSources{host: tt.host(t), now: now}
+			s.prev = attention.State{Items: []attention.Item{{Key: attention.RuleHostBeadTablePublish, Kind: attention.KindHostBeadTablePublish, Summary: "held"}}}
+			st := attention.State{Items: beadTablePublishCollect(t, s)}
+			probe, ok := attention.Find(st, hostProbeFailedPrefix+hostProbeBeadTablePublish)
+			if !ok || probe.Kind != attention.KindHostProbe || probe.Severity != attention.SeverityLow {
+				t.Fatalf("probe item = %+v (found %v), want a low host-probe item", probe, ok)
+			}
+			if !strings.Contains(probe.Summary, tt.text) {
+				t.Errorf("probe summary = %q, want %q named", probe.Summary, tt.text)
+			}
+			if kept, ok := attention.Find(st, attention.RuleHostBeadTablePublish); len(st.Items) != 2 || !ok || kept.Summary != "held" {
+				t.Errorf("items = %+v, want the held publisher item beside the probe item and no raised publisher item", st.Items)
+			}
+		})
 	}
 }
