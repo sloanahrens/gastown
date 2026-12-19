@@ -433,7 +433,9 @@ func TestTailMainPicture_NamesAnUnknownCommit(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("error = %v, want it to hold %q", err, want)
 	}
-	if got := "main picture read failed: " + want; len(lines) != 1 || lines[0] != got {
+	// dashWhyText cuts each word holding a slash to its last element, so the
+	// why-log names the ref as "main" while the error keeps "origin/main".
+	if got := "main picture read failed: commit of the installed gt or of main is unknown"; len(lines) != 1 || lines[0] != got {
 		t.Errorf("why-log = %q, want exactly %q", lines, got)
 	}
 }
