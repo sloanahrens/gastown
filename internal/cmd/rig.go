@@ -1064,6 +1064,10 @@ func runRigAdopt(cmd *cobra.Command, args []string) error {
 		upstreamURL: rigAddUpstreamURL,
 		prefix:      rigAddPrefix,
 		force:       rigAddAdoptForce,
+		// An unreadable gateway answer is a refusal too, so adopt on a town
+		// whose Dolt cannot be read now refuses instead of warning and going on
+		// (gt-eqncrl).
+		grantCheck: func(m *rig.Manager, database string) error { return m.CheckGatewayGrant(database) },
 	}, func(workDir string) (string, error) {
 		return beads.NewPlain(workDir, nil).ConfigGet("issue_prefix")
 	})

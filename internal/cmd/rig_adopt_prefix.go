@@ -26,6 +26,7 @@ type rigAdoptRequest struct {
 	upstreamURL string
 	prefix      string // --prefix, empty when not given
 	force       bool
+	grantCheck  func(mgr *rig.Manager, database string) error
 }
 
 // errNoDetectablePrefix marks a dolt .beads whose prefix neither bd nor the
@@ -122,7 +123,10 @@ func detectBeadsDirPrefix(beadsDir, flagPrefix string, configGet func(workDir st
 // settled before anything is written, so a --prefix that disagrees with the
 // beads fails with the town untouched and a retry is not met by ErrRigExists,
 // and a rig adopted without --prefix is registered under the prefix its
-// database holds rather than one derived from its name (gt-prqdo).
+// database holds rather than one derived from its name (gt-prqdo). A non-nil
+// grantCheck runs before RegisterRig rewrites the rig's git config (gt-eqncrl). A non-nil
+// grantCheck runs there too, before RegisterRig rewrites the rig's git config
+// (gt-eqncrl).
 func adoptRegisterIn(townRoot string, req rigAdoptRequest, configGet func(workDir string) (string, error)) (*rig.Manager, *rig.RegisterRigResult, error) {
 	// A missing rigs.json is a town with no rigs yet; one that does not parse is
 	// damage and adopting a rig must not replace it with one entry (gt-52mgl).
@@ -140,6 +144,16 @@ func adoptRegisterIn(townRoot string, req rigAdoptRequest, configGet func(workDi
 	}
 	if prefix == "" {
 		prefix = detected
+	}
+
+	if req.grantCheck != nil {
+		db, _ := config.RigMetadataDatabase(townRoot, req.name)
+		if db == "" {
+			db = req.name
+		}
+		if err := req.grantCheck(mgr, db); err != nil {
+			return nil, nil, fmt.Errorf("adopting rig %s: %w", req.name, err)
+		}
 	}
 
 	result, err := mgr.RegisterRig(rig.RegisterRigOptions{
