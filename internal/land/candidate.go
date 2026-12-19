@@ -446,6 +446,17 @@ func (g *CandidateGate) Discard(ctx context.Context, w Work, res CandidateResult
 	g.logf("%s: deleted the candidate %s left by the gate", w.BeadID, res.Branch)
 }
 
+// CancelRun cancels gate run runID on the rig's repo; a client without the cancel refuses it.
+func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
+	c, ok := g.Client.(interface {
+		CancelRun(ctx context.Context, owner, repo string, runID int64) error
+	})
+	if !ok {
+		return fmt.Errorf("the gate's Forgejo client cannot cancel run %d", runID)
+	}
+	return c.CancelRun(ctx, g.Owner, g.RepoName, runID)
+}
+
 // push force-updates the candidate branch to head and reads it back. The
 // branch belongs to the landing bot (land/** is push-whitelisted to it), and
 // every retry rebuilds it, so the new tip replaces the old rather than racing

@@ -377,6 +377,16 @@ func TestLandingWorkerConfigDefaults(t *testing.T) {
 	}
 }
 
+// TestCandidateWait: the default for an unset wait, the set value otherwise (gt-ob6nbx).
+func TestCandidateWait(t *testing.T) {
+	t.Parallel()
+	unset := candidateWait(&land.CandidateGate{})
+	set := candidateWait(&land.CandidateGate{WaitTimeout: 7 * time.Minute})
+	if unset != land.DefaultCandidateWaitTimeout || set != 7*time.Minute {
+		t.Fatalf("candidateWait = (%s unset, %s set); want the default %s and 7m", unset, set, land.DefaultCandidateWaitTimeout)
+	}
+}
+
 // TestLandingRigLandTimeout: every rig lands through Forgejo CI, so its
 // deadline is the whole pipeline — the CI wait, the om review and the merge —
 // and follows the rig's om_timeout (gt-fn9e6.26, gt-fn9e6.32).
