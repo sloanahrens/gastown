@@ -145,6 +145,32 @@ func TestDeleteRunReturnsTheRefusalAsAnAPIError(t *testing.T) {
 	assert.True(t, apiErr.IsConflict())
 }
 
+// CancelRun sends one POST to the run's cancel path with the token, so the
+// landing worker stops exactly the run it stopped waiting for.
+func TestCancelRunSendsPostToTheCancelPath(t *testing.T) {
+	t.Parallel()
+	rec := &recorder{status: http.StatusNoContent}
+	c := newTestClient(t, rec)
+
+	require.NoError(t, c.CancelRun(context.Background(), "alice", "gastown", 4217))
+	assert.Equal(t, http.MethodPost, rec.req.Method)
+	assert.Equal(t, "/api/v1/repos/alice/gastown/actions/runs/4217/cancel", rec.req.URL.Path)
+	assert.Equal(t, "token test-token", rec.req.Header.Get("Authorization"))
+}
+
+// A refused cancel surfaces as the API error with its status, so the caller
+// can tell a run Forgejo would not cancel from a transport failure.
+func TestCancelRunReturnsTheRefusalAsAnAPIError(t *testing.T) {
+	t.Parallel()
+	rec := &recorder{status: http.StatusConflict, body: []byte(`{"message":"conflict"}`)}
+	c := newTestClient(t, rec)
+
+	err := c.CancelRun(context.Background(), "alice", "gastown", 4217)
+	var apiErr *APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.StatusCode)
+}
+
 // taskPages answers each task page with the body stored at its page number,
 // so a walk runs without a socket; fallback answers unlisted pages.
 type taskPages struct {
