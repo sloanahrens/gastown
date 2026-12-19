@@ -19,7 +19,8 @@ const tierSweepRunnerSidecarBudget = 30 * time.Second
 // cgroup counters it prints, and stores them in the run's output directory. A
 // plan with no Sidecar step stores nothing. A failed step that is early or done
 // (tierSweepSidecarEarly) returns nil and stores nothing, so the next poll reads
-// it (gt-vg7y6r). Any other failed step quotes the last stderr lines, and an
+// it (gt-vg7y6r). That includes an exec the runtime tore down with its pod's
+// end (gt-ynojt0). Any other failed step quotes the last stderr lines, and an
 // output parseDindCgroup refuses is returned; either way nothing is stored
 // (gt-ios201).
 func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Spec) error {
@@ -71,9 +72,13 @@ func (d *Daemon) tierSweepRunnerSidecar(ctx context.Context, spec sweeprunner.Sp
 // container's missing-container line is checked here, one line holding both it
 // and the upgrade phrase, compared without regard to case. The runner
 // container's own missing-container message, a refused connection and the
-// upgrade phrase alone are failures.
+// upgrade phrase alone are failures. An exec the runtime tore down with its
+// container is early too, when the stderr is only its report (gt-ynojt0).
 func tierSweepSidecarEarly(stderr []byte) bool {
 	if tierSweepProgressUnscheduled(stderr) || tierSweepProgressPodSucceeded(stderr) || tierSweepProgressContainerStopped(stderr) {
+		return true
+	}
+	if tierSweepTornDownExec(stderr) {
 		return true
 	}
 	const (
@@ -86,4 +91,25 @@ func tierSweepSidecarEarly(stderr []byte) bool {
 		}
 	}
 	return false
+}
+
+// tierSweepTornDownExec reports whether stderr is only the runtime's report that
+// an exec ended with its container: exit code 128 is not a status the shell or
+// cat returned, and the dind read ends in true, so a read that ran to the end
+// never reports it (gt-ynojt0). Each non-blank line must be that report, compared
+// without regard to case; a blank stderr is not one.
+func tierSweepTornDownExec(stderr []byte) bool {
+	const report = "command terminated with exit code 128"
+	found := false
+	for _, line := range strings.Split(string(stderr), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if !strings.EqualFold(line, report) {
+			return false
+		}
+		found = true
+	}
+	return found
 }

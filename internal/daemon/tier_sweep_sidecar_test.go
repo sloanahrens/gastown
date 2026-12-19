@@ -40,6 +40,9 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 		{name: "a pod that already succeeded is done", runStderr: "error: cannot exec into a container in a completed pod; current phase is Succeeded"},
 		{name: "a missing runner container is still a failure", runStderr: `error: unable to upgrade connection: container not found ("runner")`, wantErr: "runner"},
 		{name: "a runner container that has stopped is early", runStderr: "error: unable to upgrade connection: rpc error: code = Unknown desc = container not running (6f4c9a)"},
+		{name: "a dind exec ended with its pod is early", runStderr: "command terminated with exit code 128"},
+		{name: "exit code 1 is still a failure", runStderr: "command terminated with exit code 1", wantErr: "exit code 1"},
+		{name: "exit 128 beside another error line is still a failure", runStderr: "error: Internal error occurred: boom\ncommand terminated with exit code 128", wantErr: "boom"},
 		{name: "an unparsable read stores nothing", stdout: "usage_usec nope\n", wantErr: "usage_usec is not an integer"},
 		{name: "an unwritable run directory stores nothing", stdout: good, missingDir: true, wantErr: "no such file or directory"},
 	} {
@@ -96,9 +99,11 @@ func TestTierSweepRunnerSidecarStoresOrFails(t *testing.T) {
 }
 
 // TestTierSweepSidecarEarly: a failed dind cgroup read is early or done for the
-// four shapes the progress read also treats that way, and a failure for the
-// runner container's own missing-container message, a refused connection and the
-// upgrade phrase alone (gt-vg7y6r, gt-tujo6s).
+// four shapes the progress read also treats that way, and for an exec the
+// runtime tore down with its container (gt-ynojt0). It is a failure for the
+// runner container's own missing-container message, a refused connection, the
+// upgrade phrase alone, and the teardown report beside another line (gt-vg7y6r,
+// gt-tujo6s).
 func TestTierSweepSidecarEarly(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -115,6 +120,14 @@ func TestTierSweepSidecarEarly(t *testing.T) {
 		{name: "the two container-not-running phrases on separate lines are a failure", stderr: "error: unable to upgrade connection\nerror: container not running (6f4c9a)"},
 		{name: "a refused connection is a failure", stderr: "error: dial tcp 10.0.0.1:10250: connect: connection refused"},
 		{name: "the upgrade phrase alone is a failure", stderr: "error: unable to upgrade connection: forbidden"},
+		{name: "a torn-down exec's bare report is early", stderr: "command terminated with exit code 128", want: true},
+		{name: "a torn-down exec's report with a blank line around it is early", stderr: "\ncommand terminated with exit code 128\n", want: true},
+		{name: "exit code 1 is a failure", stderr: "command terminated with exit code 1"},
+		{name: "exit code 12 is a failure", stderr: "command terminated with exit code 12"},
+		{name: "exit code 1280 is a failure", stderr: "command terminated with exit code 1280"},
+		{name: "exit code 137 is a failure", stderr: "command terminated with exit code 137"},
+		{name: "the report after an error prefix is a failure", stderr: "error: command terminated with exit code 128"},
+		{name: "the report beside another error line is a failure", stderr: "error: Internal error occurred: boom\ncommand terminated with exit code 128"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
