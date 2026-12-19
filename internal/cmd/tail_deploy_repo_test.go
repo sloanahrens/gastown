@@ -388,6 +388,7 @@ func TestTailMainPicture_NamesWhyTheCheckGaveNoAnswer(t *testing.T) {
 		{"nil answer", nil, "the check gave no answer"},
 		{"error", &version.StaleBinaryInfo{Error: errors.New("binary commit not in repo")}, "binary commit not in repo"},
 		{"skipped", &version.StaleBinaryInfo{Skipped: true, SkipReason: "no tip in a bare repo"}, "no tip in a bare repo"},
+		{"skipped without reason", &version.StaleBinaryInfo{Skipped: true}, "the check was skipped"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -431,9 +432,12 @@ func TestTailMainPicture_LogsAFailureOnceAndItsReturn(t *testing.T) {
 		lines = append(lines, fmt.Sprintf(format, args...))
 	})
 
-	for range answers {
+	poll := func() {
 		_, _, _, _ = tailMainPictureIn(townRoot, binary, why, tailStatBare(townRoot), check)
 	}
+	poll()
+	poll()
+	poll()
 	wantFail := "main picture read failed: staleness of the installed gt is unknown: the check gave no answer"
 	if len(lines) != 2 || lines[0] != wantFail || lines[1] != "main picture read is back" {
 		t.Errorf("why-log = %q, want the failure once, then its return", lines)
