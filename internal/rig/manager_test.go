@@ -2430,6 +2430,70 @@ func TestAddRig_RouteNamesTheRigDirectory(t *testing.T) {
 	}
 }
 
+// TestAddRig_GatewayGrantGatesTheRoute: a refused gateway grant registers no route, rig or init.
+func TestAddRig_GatewayGrantGatesTheRoute(t *testing.T) {
+	t.Parallel()
+	const rigName = "gated"
+	stmt, err := doltserver.GatewayGrantStatement(rigName)
+	if err != nil {
+		t.Fatalf("GatewayGrantStatement(%q): %v", rigName, err)
+	}
+	cause := errors.New("connection refused")
+	for _, tt := range []struct {
+		name    string
+		state   doltserver.GatewayGrantState
+		cause   error
+		refused bool
+	}{
+		{"not granted", doltserver.GatewayNotGranted, nil, true},
+		{"lookup error", doltserver.GatewayGrantUnknown, cause, true},
+		{"granted", doltserver.GatewayGranted, nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			root, rigsConfig := setupTestTown(t)
+			manager, f, bd := testManager(root, rigsConfig)
+			manager.gatewayGrant = func(string) (doltserver.GatewayGrantState, error) { return tt.state, tt.cause }
+
+			_, err := manager.AddRig(AddRigOptions{Name: rigName, GitURL: trackedBeadsRepo(t, f, rigName, "gd"), BeadsPrefix: "gd", SkipDoltCheck: true})
+			routes, loadErr := beads.LoadRoutes(filepath.Join(root, ".beads"))
+			if loadErr != nil {
+				t.Fatalf("LoadRoutes: %v", loadErr)
+			}
+			var paths []string
+			for _, r := range routes {
+				if r.Prefix == "gd-" {
+					paths = append(paths, r.Path)
+				}
+			}
+
+			if !tt.refused {
+				if err != nil || !slices.Equal(paths, []string{rigName}) {
+					t.Errorf("AddRig error = %v, routes for gd- = %v, want nil and [%s]", err, paths, rigName)
+				}
+				return
+			}
+			switch {
+			case err == nil:
+				t.Fatalf("AddRig error = nil, want a gateway grant refusal")
+			case tt.cause != nil && !errors.Is(err, tt.cause):
+				t.Errorf("AddRig error %v does not wrap %v", err, tt.cause)
+			case tt.cause == nil && !strings.Contains(err.Error(), stmt):
+				t.Errorf("AddRig error %q does not hold the GRANT line %q", err, stmt)
+			}
+			if len(paths) != 0 {
+				t.Errorf("routes for gd- = %v, want none after the refusal", paths)
+			}
+			if _, statErr := os.Stat(filepath.Join(root, rigName)); !os.IsNotExist(statErr) {
+				t.Errorf("rig directory after the refusal: stat error %v, want it removed", statErr)
+			}
+			if inits := bd.withVerb("init"); len(inits) != 0 {
+				t.Errorf("bd init calls = %+v, want none after the refusal", inits)
+			}
+		})
+	}
+}
+
 // TestAddRig_BranchFlag verifies that --branch is passed to the bare clone so
 // the bare repo's HEAD and origin tracking ref both point to the specified branch.
 func TestAddRig_BranchFlag(t *testing.T) {
