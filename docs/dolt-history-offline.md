@@ -97,7 +97,7 @@ are the procedure it ran. Nothing here touches the live server on port 3307.
    cp -a ~/gt-backups/dolt/<night>/gt "$SCRATCH/backup"
    docker run --rm --entrypoint sh \
      -v "$SCRATCH/backup:/backup/gt" -v "$SCRATCH/data:/data" -w /data \
-     dolthub/dolt-sql-server:2.7.2 \
+     dolthub/dolt-sql-server:2.7.5 \
      -c 'dolt config --global --add user.name <name> && dolt config --global --add user.email <email> && dolt backup restore file:///backup/gt gt'
    ```
 
@@ -114,7 +114,7 @@ are the procedure it ran. Nothing here touches the live server on port 3307.
    docker run -d --name gt-rehearsal --memory 8g -e DOLT_ROOT_HOST=% \
      -p 127.0.0.1:13306:3306 \
      -v "$SCRATCH/data:/var/lib/dolt" -v "$SCRATCH/config.yaml:/config.yaml" \
-     dolthub/dolt-sql-server:2.7.2 --config /config.yaml
+     dolthub/dolt-sql-server:2.7.5 --config /config.yaml
    ```
 
 3. Count rows for every table, before the flatten, after it and after the full

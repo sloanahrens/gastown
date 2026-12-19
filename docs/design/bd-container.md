@@ -477,8 +477,8 @@ copies:
 
 `deploy/data/docker-compose.yml`, project `gt-data`, replaces the container
 `gt doltserver` creates today with `ContainerPlan` (internal/doltserver/
-containerplan.go). Today's `gt-dolt`: image `dolthub/dolt-sql-server:2.7.2@sha256:
-4208ed89...`, command `--config /Users/sloan/gt/.runtime/dolt-container/config.yaml`,
+containerplan.go). Today's `gt-dolt`: image `dolthub/dolt-sql-server:2.7.5@sha256:
+66d08c12...`, command `--config /Users/sloan/gt/.runtime/dolt-container/config.yaml`,
 restart `unless-stopped`, memory 8 GiB with `memory-swap` equal, published
 `127.0.0.1:3307`, bridge network, no health check, one label (`org.gastown.keep`).
 Mounts: an anonymous volume at `/var/lib/dolt`, `/Users/sloan/gt-backups/dolt`,
