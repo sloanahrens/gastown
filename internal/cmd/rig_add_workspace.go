@@ -89,7 +89,7 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 		loginVars = append(loginVars, "BEADS_DOLT_PASSWORD="+password)
 	}
 	if err := w.bdReal(ctx, dir, argv, loginVars); err != nil {
-		return fmt.Errorf("rig %s: bd.real init in the temporary workspace: %w; the rig's database is not in the gateway yet, so run `bd.real %s` from an empty directory with BEADS_DIR set to that directory's .beads and BD_ALLOW_NEW_DATABASE=1, then `gt bd workspace push`", rig, err, strings.Join(argv, " "))
+		return fmt.Errorf("rig %s: bd.real init in the temporary workspace as Dolt user %s: %w; the rig's database is not in the gateway yet, so run `bd.real %s` from an empty directory with BEADS_DIR set to that directory's .beads and BD_ALLOW_NEW_DATABASE=1, then `gt bd workspace push`", rig, user, err, strings.Join(argv, " "))
 	}
 	if _, err := w.push(ctx, townRoot); err != nil {
 		return fmt.Errorf("rig %s: pushing the workspace to the bd gateway: %w; retry it with `gt bd workspace push` once the gateway answers", rig, err)
@@ -171,6 +171,8 @@ func runBdRealInit(ctx context.Context, dir string, argv, loginEnv []string) err
 // injected, so its failure paths are tested without starting bd.real. A ctx that
 // is already done stops it before anything starts.
 // The parent environment is injected too, so tests can supply an inherited login.
+// It runs only on the database rig add itself created just before, so it sets
+// BD_ALLOW_REMOTE_MIGRATE=1: bd may then migrate that database to the current schema.
 func bdRealInit(ctx context.Context, locate func() (string, error), run func(*exec.Cmd) error, environ []string, dir string, argv, loginEnv []string) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("bd.real %s not started: %w", argv[0], err)
@@ -183,7 +185,8 @@ func bdRealInit(ctx context.Context, locate func() (string, error), run func(*ex
 	env = beads.StripEnvKey(env, "BD_ALLOW_NEW_DATABASE")
 	// bd.real's login comes only from loginEnv, never an inherited password.
 	env = beads.StripEnvKey(env, "BEADS_DOLT_PASSWORD")
-	env = append(env, "BEADS_DIR="+filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1")
+	env = beads.StripEnvKey(env, "BD_ALLOW_REMOTE_MIGRATE")
+	env = append(env, "BEADS_DIR="+filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1", "BD_ALLOW_REMOTE_MIGRATE=1")
 	env = append(env, loginEnv...)
 	ctx, cancel := context.WithTimeout(ctx, rigInitBdRealTimeout)
 	defer cancel()
