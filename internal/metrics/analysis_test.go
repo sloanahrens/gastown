@@ -1568,6 +1568,50 @@ func TestRunAnalysisPublishesTheBeadChangesTable(t *testing.T) {
 	}
 }
 
+// One landed bead and one respawned stub: landed is 1 then 0, no gate_result column.
+func TestRunAnalysisPublishesTheBeadTable(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	header, rows := analysisLandings()
+	var landings bytes.Buffer
+	if err := WriteLandings(&landings, header, rows[:1]); err != nil {
+		t.Fatal(err)
+	}
+	writeTownFile(t, filepath.Join(dayDir, landingsName), landings.String())
+	writeTownFile(t, filepath.Join(town, ".runtime", "bead-respawn-counts.json"), `{"beads":{"gt-r":{"count":2}}}`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	header, got, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, beadTableName))))
+	if err != nil || slices.Contains(header, "gate_result") || len(got) != 2 || got[0]["bead"] != "gt-a000" || got[0]["landed"] != "1" || got[1]["bead"] != "gt-r" || got[1]["landed"] != "0" {
+		t.Fatalf("bead-table.csv = %v, %v; want gt-a000 landed 1 then gt-r landed 0, no gate_result column", got, err)
+	}
+}
+
+// A bead table that cannot be published is one report line, and the stamp still publishes.
+func TestRunAnalysisReportsABeadTableThatCannotBePublished(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	var reported []string
+	opts := analysisOptions(town)
+	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
+	dir := filepath.Join(town, ".runtime", "metrics", analysisDirName)
+	writeTownFile(t, filepath.Join(dir, beadTableName, "blocker"), "x\n") // a non-empty directory: the rename cannot replace it
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want the run to publish", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, stampName)); err != nil {
+		t.Errorf("stamp: %v; a bead-table failure must not cost it", err)
+	}
+	if report := strings.Join(reported, "\n"); !strings.Contains(report, "bead-table.csv not published") {
+		t.Errorf("report = %q, want one line naming the bead-table failure", report)
+	}
+}
+
 // A failed bead-change table costs that file and nothing else: the panel, the
 // landings and the stamp still publish, a stale table is removed, and the run
 // reports one line that names the failure.
