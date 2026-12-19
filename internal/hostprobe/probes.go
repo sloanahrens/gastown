@@ -155,6 +155,9 @@ type Probes struct {
 	// before the field decodes to nil, which a reader takes as unknown, not as
 	// no deployer certificates to check.
 	DeployerCerts *Field[[]DeployerCert] `json:"deployer_certs"`
+	// BeadTablePublish is a pointer for the same reason as Launchd: a file without
+	// the key decodes to nil, which a reader takes as unknown, not as a publish at zero.
+	BeadTablePublish *Field[BeadTablePublish] `json:"bead_table_publish"`
 }
 
 // Path is the probe file under townRoot: the host agent writes it there and a
