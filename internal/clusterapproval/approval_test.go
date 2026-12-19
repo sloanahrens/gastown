@@ -287,7 +287,7 @@ func TestClusterApprovalProposal(t *testing.T) {
 func TestClusterApprovalProposalDaemonHold(t *testing.T) {
 	t.Parallel()
 	base := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: []string{"policy", "workloads"}, Versions: map[string]string{"apps/gt/deployer": "100", "batch/gt/nightly": "200"}}
-	const head = `{"act":"apply-plan","cluster":"control","plan_sha256":"` + goodSHA + `","phases":["policy","workloads"],"versions":{"apps/gt/deployer":"100","batch/gt/nightly":"200"}`
+	head := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + goodSHA + `","phases":["policy","workloads"],"versions":{"apps/gt/deployer":"100","batch/gt/nightly":"200"}`
 	tests := []struct{ name, hold, want string }{
 		{"no hold keeps the bytes and id", "", head + `}`},
 		{"another hold gets another id", "hold the daemon longer", head + `,"daemon_hold":"hold the daemon longer"}`},
