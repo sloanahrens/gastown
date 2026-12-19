@@ -266,6 +266,16 @@ func specEstimateBead(ctx context.Context, beadID string, store specEstimateStor
 	if opts.DryRun {
 		return outcome, nil
 	}
+	// The bead can change while the estimate runs. A label for superseded text
+	// would fail lint, and staleAfterWrite keeps the larger of two racing labels,
+	// so a run whose text changed writes nothing and the next run estimates again.
+	reread, err := store.Show(beadID)
+	if err != nil {
+		return specEstimateOutcome{}, fmt.Errorf("re-reading %s before labeling: %w", beadID, err)
+	}
+	if estimate.SectionHash(reread) != hash {
+		return specEstimateOutcome{}, fmt.Errorf("estimating %s: the bead's text changed while it was estimated; estimate it again", beadID)
+	}
 	// The labels go first. A failed label write leaves the bead with no note
 	// for this hash, so the next run estimates it again. A note written before
 	// the labels would make the bead look estimated when its labels are not.

@@ -248,13 +248,15 @@ func TestSpecEstimateForceReplacesOldLabels(t *testing.T) {
 	}
 }
 
-// specEstimateRereadStore is a store whose re-read after the label write shows
-// labels a racing estimate of the same bead wrote. Show's first read is the
-// run's own; a later read adds racing to the bead's labels, or fails with
-// rereadErr. Update records the labels each write removes and fails with
-// removeErr when it names a removal.
+// specEstimateRereadStore is a store whose reads after the first are the run's
+// pre-write read (the second) and its post-write re-read. The pre-write read
+// returns newText as the description, or fails with preErr. The post-write read
+// adds racing to the labels, or fails with rereadErr. Update records removals
+// from the third read on and fails with removeErr when it names one.
 type specEstimateRereadStore struct {
 	*beadsfake.Fake
+	newText   string
+	preErr    error
 	racing    []string
 	rereadErr error
 	removeErr error
@@ -268,6 +270,12 @@ func (s *specEstimateRereadStore) Show(id string) (*beads.Issue, error) {
 	if err != nil || s.shows == 1 {
 		return issue, err
 	}
+	if s.shows == 2 {
+		if s.newText != "" {
+			issue.Description = s.newText
+		}
+		return issue, s.preErr
+	}
 	if s.rereadErr != nil {
 		return nil, s.rereadErr
 	}
@@ -275,10 +283,10 @@ func (s *specEstimateRereadStore) Show(id string) (*beads.Issue, error) {
 	return issue, nil
 }
 
-// Update records only the removals made after the re-read: the run's first
-// write also names removals of labels the run read before it wrote.
+// Update records only the removals made after the post-write read: the label
+// write names removals of labels the run read before it wrote.
 func (s *specEstimateRereadStore) Update(id string, opts beads.UpdateOptions) error {
-	if len(opts.RemoveLabels) > 0 && s.shows >= 2 {
+	if len(opts.RemoveLabels) > 0 && s.shows >= 3 {
 		if s.removeErr != nil {
 			return s.removeErr
 		}
@@ -342,6 +350,47 @@ func TestStaleAfterWrite(t *testing.T) {
 			slices.Sort(want)
 			if !slices.Equal(got, want) {
 				t.Errorf("removed labels = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// A bead whose text changed, or whose pre-write read failed, gets no labels,
+// note or log line: the run returns an error and the next run estimates again.
+func TestSpecEstimatePreWriteRereadWritesNothing(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		changed string
+		preErr  error
+		wantErr string
+	}{
+		{name: "the text changed while it was estimated", changed: strings.Replace(specEstimateBody, "Make the thing.", "Make a smaller thing.", 1), wantErr: "estimating gt-est: the bead's text changed while it was estimated; estimate it again"},
+		{name: "the pre-write re-read fails", preErr: errors.New("bd show refused"), wantErr: "re-reading gt-est before labeling: bd show refused"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := specEstimateSeed()
+			store := &specEstimateRereadStore{Fake: db, newText: tc.changed, preErr: tc.preErr}
+			run := specEstimateRunnerFor(specEstimateOK())
+			logged := 0
+			run.Log = func(string, string, estimate.Result) error {
+				logged++
+				return nil
+			}
+			err := runSpecEstimateOn(&bytes.Buffer{}, "gt-est", store, specEstimateOpts{}, run)
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("runSpecEstimateOn error = %v, want %q", err, tc.wantErr)
+			}
+			if got := specEstimateLabelsOn(t, db); len(got) != 0 {
+				t.Errorf("labels = %v, want none written", got)
+			}
+			if got := specEstimateCommentsOn(t, db); len(got) != 0 {
+				t.Errorf("the run wrote %d notes, want none", len(got))
+			}
+			if logged != 0 {
+				t.Errorf("the run appended %d log lines, want none", logged)
 			}
 		})
 	}
