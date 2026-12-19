@@ -123,6 +123,8 @@ type Manager struct {
 	bdVersion func() (deps.BeadsStatus, string)    // nil: deps.CheckBeads
 	dolt      doltDatabases                        // nil: the town's Dolt server
 	writeMeta metadataWriter                       // nil: doltserver.EnsureMetadataForBeadsDir
+
+	gatewayGrant func(name string) (doltserver.GatewayGrantState, error) // nil: doltserver.GatewayGrant on the town's Dolt
 }
 
 // NewManager creates a new rig manager.
