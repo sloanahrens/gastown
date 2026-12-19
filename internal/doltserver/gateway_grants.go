@@ -133,7 +133,12 @@ func GatewayGrant(townRoot, database string) (GatewayGrantState, error) {
 }
 
 // GatewayGrantStatement is the GRANT an operator runs when the gateway account
-// may not open database. The caller passes a name that went through databaseIdentifier.
-func GatewayGrantStatement(database string) string {
-	return "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `" + database + "`.* TO 'bdgw'@'%';"
+// may not open database. The name is checked here by databaseIdentifier: a
+// refused name returns an error and no statement.
+func GatewayGrantStatement(database string) (string, error) {
+	ident, err := databaseIdentifier(database)
+	if err != nil {
+		return "", err
+	}
+	return "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON " + ident + ".* TO 'bdgw'@'%';", nil
 }
