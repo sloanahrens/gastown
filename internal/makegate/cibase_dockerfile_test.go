@@ -388,6 +388,84 @@ func TestCIBaseDockerfileJQDigest(t *testing.T) {
 	}
 }
 
+// uvLayerSteps are the && steps of the uv layer, as the shipped Dockerfile writes them.
+var uvLayerSteps = []string{
+	`curl -fsSL -o /tmp/uv.tar.gz "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-aarch64-unknown-linux-gnu.tar.gz"`,
+	`echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c -`,
+	`uvdir=$(mktemp -d)`,
+	`tar -xzf /tmp/uv.tar.gz -C "$uvdir" --strip-components=1`,
+	`install -m 0755 "$uvdir/uv" /usr/local/bin/uv`,
+	`install -m 0755 "$uvdir/uvx" /usr/local/bin/uvx`,
+	`rm -rf "$uvdir" /tmp/uv.tar.gz`,
+	`test "$(uv --version | cut -d' ' -f2)" = "${UV_VERSION}"`,
+}
+
+// checkCIBaseUV reports why the uv layer of a ci-base Dockerfile does not keep
+// its integrity control: UV_SHA256 must be 64 lower-case hex characters, exactly
+// one RUN may write /usr/local/bin/uv, and that RUN's && steps must be
+// uvLayerSteps in order, so a dropped check, a || fallback or a second layer is refused.
+func checkCIBaseUV(text string) error {
+	ins := parseDockerfile(text)
+	digest := dockerArgDefault(ins, "UV_SHA256")
+	if _, err := hex.DecodeString(digest); err != nil || len(digest) != 64 || digest != strings.ToLower(digest) {
+		return fmt.Errorf("ARG UV_SHA256 must be 64 lower-case hex characters (the value has %d)", len(digest))
+	}
+	var layers []string
+	for _, in := range ins {
+		if in.keyword == "RUN" && strings.Contains(in.args, "/usr/local/bin/uv") {
+			layers = append(layers, in.args)
+		}
+	}
+	if len(layers) != 1 {
+		return fmt.Errorf("%d RUN steps write /usr/local/bin/uv, want exactly one uv layer", len(layers))
+	}
+	got := strings.Split(layers[0], "&&")
+	for i, want := range uvLayerSteps {
+		if i >= len(got) || strings.TrimSpace(got[i]) != want {
+			return fmt.Errorf("the uv layer has no step %q at position %d; a dropped, reordered or || step is refused", want, i+1)
+		}
+	}
+	if len(got) != len(uvLayerSteps) {
+		return fmt.Errorf("the uv layer has %d && steps, want the %d it ships; an extra step is refused", len(got), len(uvLayerSteps))
+	}
+	return nil
+}
+
+// TestCIBaseDockerfileUV checks the uv layer, which puts the uv and uvx the
+// openexec gate runs into the image. Each row mutates one part of it, or adds a
+// second uv RUN, and the check must refuse it naming the cause.
+func TestCIBaseDockerfileUV(t *testing.T) {
+	t.Parallel()
+	shipped := readCIBaseDockerfile(t)
+	tests := []struct {
+		name, old, new, text, wantErr string
+	}{
+		{name: "shipped file", text: shipped},
+		{name: "digest step dropped", old: `echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c - && `, wantErr: "sha256sum -c -"},
+		{name: "digest step ends in || true", old: "sha256sum -c - && uvdir", new: "sha256sum -c - || true && uvdir", wantErr: "sha256sum -c -"},
+		{name: "digest has 61 characters", old: "7a88fef\n", new: "7a88\n", wantErr: "64 lower-case hex"},
+		{name: "digest is upper-case", old: "UV_SHA256=8c02faed", new: "UV_SHA256=8C02FAED", wantErr: "64 lower-case hex"},
+		{name: "version test dropped", old: " \\\n && test \"$(uv --version | cut -d' ' -f2)\" = \"${UV_VERSION}\"", wantErr: "uv --version"},
+		{name: "second RUN writes uv", text: shipped + "RUN install -m 0755 /dev/null /usr/local/bin/uv\n", wantErr: "2 RUN steps write"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := tc.text
+			if tc.old != "" {
+				text = mutate(t, shipped, tc.old, tc.new)
+			}
+			err := checkCIBaseUV(text)
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("checkCIBaseUV refused the Dockerfile: %v", err)
+			}
+			if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("checkCIBaseUV: got %v, want a refusal naming %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // lintInstallStep is the install segment of the lint RUN as the shipped
 // Dockerfile writes it, so the synthetic rows match the real step.
 const lintInstallStep = `GOBIN=/usr/local/bin GOFLAGS= go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"`

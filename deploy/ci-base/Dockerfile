@@ -48,6 +48,21 @@ RUN curl -fsSL -o /usr/local/bin/jq \
  && chmod 0755 /usr/local/bin/jq \
  && test "$(jq --version)" = "jq-${JQ_VERSION}"
 
+# uv for the openexec rig's gate (uv lock --check, uv sync, uv run pytest). It
+# comes from this image, not the setup-uv action, whose default sends the job
+# token to GitHub's API. Pinned by digest and checked after download; arm64 as
+# the runner host is Apple silicon.
+ARG UV_VERSION=0.14.0
+ARG UV_SHA256=8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+RUN curl -fsSL -o /tmp/uv.tar.gz \
+      "https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-aarch64-unknown-linux-gnu.tar.gz" \
+ && echo "${UV_SHA256}  /tmp/uv.tar.gz" | sha256sum -c - && uvdir=$(mktemp -d) \
+ && tar -xzf /tmp/uv.tar.gz -C "$uvdir" --strip-components=1 \
+ && install -m 0755 "$uvdir/uv" /usr/local/bin/uv \
+ && install -m 0755 "$uvdir/uvx" /usr/local/bin/uvx \
+ && rm -rf "$uvdir" /tmp/uv.tar.gz \
+ && test "$(uv --version | cut -d' ' -f2)" = "${UV_VERSION}"
+
 # The Dolt the town's server runs, at its own path beside the base image's Dolt
 # on PATH, which this layer leaves alone (gt-v9dxcy). The tarball is checked
 # against SERVER_DOLT_SHA256, and the binary must report SERVER_DOLT_VERSION in
