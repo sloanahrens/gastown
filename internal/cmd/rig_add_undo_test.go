@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -38,6 +39,53 @@ func TestRigAddUndo(t *testing.T) {
 			u := rigAddUndo{removeRoute: seam("remove", tt.rErr), deleteEntry: seam("delete", tt.eErr)}
 			if err := u.run("/town", "gastown", "gt"); fmt.Sprint(calls, routes, err) != tt.want || (tt.rErr != nil && !errors.Is(err, tt.rErr)) || (tt.eErr != nil && !errors.Is(err, tt.eErr)) {
 				t.Errorf("run() = %q, want %q; error = %v, want wrap of %v and %v", fmt.Sprint(calls, routes, err), tt.want, err, tt.rErr, tt.eErr)
+			}
+		})
+	}
+}
+
+func TestRigAddAfterWorkspace(t *testing.T) {
+	t.Parallel()
+	gatewayErr, identityErr, undoErr := errors.New("gateway refused"), errors.New("identity refused"), errors.New("route refused")
+	const dir = "/town/rigs/gastown"
+	for _, tt := range []struct {
+		name                            string
+		gatewayErr, identityErr, remErr error
+		wantNil                         bool
+		wantErr, wantJoined, wantNot    error
+	}{
+		{"gateway step fails", gatewayErr, nil, nil, false, gatewayErr, nil, nil},
+		{"identity bead fails", nil, identityErr, nil, false, identityErr, nil, nil},
+		{"step and undo both fail", gatewayErr, nil, undoErr, false, gatewayErr, undoErr, nil},
+		{"both errors set wraps gateway first", gatewayErr, identityErr, nil, false, gatewayErr, nil, identityErr},
+		{"both nil does nothing", nil, nil, nil, true, nil, nil, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			calls, routes := []string{}, []string{"gt-", "hq-"}
+			u := rigAddUndo{
+				removeRoute: func(townRoot, prefix string) error {
+					calls = append(calls, "remove "+townRoot+" "+prefix)
+					routes = slices.DeleteFunc(routes, func(p string) bool { return p == prefix })
+					return tt.remErr
+				},
+				deleteEntry: func(path, name string) error {
+					calls = append(calls, "delete "+path+" "+name)
+					return nil
+				},
+			}
+			err := rigAddAfterWorkspace(u, "/town", "gastown", "gt", dir, tt.gatewayErr, tt.identityErr)
+			if tt.wantNil {
+				if err != nil || len(calls) != 0 || len(routes) != 2 {
+					t.Fatalf("rigAddAfterWorkspace() = %v, calls = %v, routes = %v, want nil and no undo", err, calls, routes)
+				}
+				return
+			}
+			if !slices.Equal(routes, []string{"hq-"}) || !slices.Contains(calls, "delete /town/mayor/rigs.json gastown") {
+				t.Errorf("undo left routes %v, calls %v; want route removed and registry entry deleted", routes, calls)
+			}
+			if !errors.Is(err, tt.wantErr) || (tt.wantJoined != nil && !errors.Is(err, tt.wantJoined)) || (tt.wantNot != nil && errors.Is(err, tt.wantNot)) || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "left in place") {
+				t.Errorf("error = %v, want wrap of %v and %v, not %v, naming kept directory %s left in place", err, tt.wantErr, tt.wantJoined, tt.wantNot, dir)
 			}
 		})
 	}

@@ -34,3 +34,14 @@ func (u rigAddUndo) run(townRoot, name, prefix string) error {
 	}
 	return errors.Join(errs...)
 }
+
+func rigAddAfterWorkspace(undo rigAddUndo, townRoot, name, prefix, dir string, gatewayErr, identityErr error) error {
+	if gatewayErr == nil && identityErr == nil {
+		return nil
+	}
+	stepErr := gatewayErr
+	if stepErr == nil {
+		stepErr = identityErr
+	}
+	return errors.Join(fmt.Errorf("rig add: %w; rig directory %s and its Dolt database were left in place", stepErr, dir), undo.run(townRoot, name, prefix))
+}
