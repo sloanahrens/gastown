@@ -284,6 +284,38 @@ func TestClusterApprovalProposal(t *testing.T) {
 	}
 }
 
+func TestClusterApprovalProposalDaemonHold(t *testing.T) {
+	t.Parallel()
+	base := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: []string{"policy", "workloads"}, Versions: map[string]string{"apps/gt/deployer": "100", "batch/gt/nightly": "200"}}
+	head := `{"act":"apply-plan","cluster":"control","plan_sha256":"` + goodSHA + `","phases":["policy","workloads"],"versions":{"apps/gt/deployer":"100","batch/gt/nightly":"200"}`
+	tests := []struct{ name, hold, want string }{
+		{"no hold keeps the bytes and id", "", head + `}`},
+		{"another hold gets another id", "hold the daemon longer", head + `,"daemon_hold":"hold the daemon longer"}`},
+		{"hold is written after versions", "hold the daemon", head + `,"daemon_hold":"hold the daemon"}`},
+	}
+	ids := []string{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			body, id, err := NewProposal(withPlan(base, func(p *Plan) { p.DaemonHold = tt.hold }))
+			if err != nil {
+				t.Fatalf("NewProposal: %v", err)
+			}
+			if string(body) != tt.want {
+				t.Errorf("proposal = %s, want %s", body, tt.want)
+			}
+			if sum := sha256.Sum256([]byte(tt.want)); id != hex.EncodeToString(sum[:])[:12] {
+				t.Errorf("id = %q, want the id of %s", id, tt.want)
+			}
+			for _, prev := range ids {
+				if prev == id {
+					t.Errorf("id %q equals an earlier plan's id, want a different id", id)
+				}
+			}
+			ids = append(ids, id)
+		})
+	}
+}
+
 func TestClusterApprovalProposalRefuses(t *testing.T) {
 	t.Parallel()
 	valid := Plan{
@@ -316,6 +348,19 @@ func TestClusterApprovalProposalRefuses(t *testing.T) {
 				t.Errorf("NewProposal returned bytes %s and id %q with its error, want neither", body, id)
 			}
 		})
+	}
+}
+
+func TestClusterApprovalProposalRefusesDaemonHold(t *testing.T) {
+	t.Parallel()
+	valid := Plan{Cluster: ClusterControl, SHA256: goodSHA, Phases: []string{"policy", "workloads"}}
+	for _, tt := range []struct{ name, hold, wantErr string }{
+		{"over 200 bytes", strings.Repeat("a", 201), "daemon_hold is 201 bytes"},
+		{"a newline", "hold\nline", "daemon_hold has a control character"},
+	} {
+		if _, _, err := NewProposal(withPlan(valid, func(p *Plan) { p.DaemonHold = tt.hold })); err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+			t.Errorf("%s: error = %v, want it to name %q", tt.name, err, tt.wantErr)
+		}
 	}
 }
 
