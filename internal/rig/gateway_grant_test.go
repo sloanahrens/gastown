@@ -46,15 +46,15 @@ func TestCheckGatewayGrant(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := (&Manager{gatewayGrant: func(string) (doltserver.GatewayGrantState, error) { return tt.state, tt.cause }}).checkGatewayGrant(tt.db)
+			err := (&Manager{gatewayGrant: func(string) (doltserver.GatewayGrantState, error) { return tt.state, tt.cause }}).CheckGatewayGrant(tt.db)
 			if tt.ok {
 				if err != nil {
-					t.Errorf("checkGatewayGrant(%q) error = %v, want nil", tt.db, err)
+					t.Errorf("CheckGatewayGrant(%q) error = %v, want nil", tt.db, err)
 				}
 				return
 			}
 			if err == nil {
-				t.Fatalf("checkGatewayGrant(%q) = nil, want an error", tt.db)
+				t.Fatalf("CheckGatewayGrant(%q) = nil, want an error", tt.db)
 			}
 			for _, w := range tt.want {
 				if !strings.Contains(err.Error(), w.text) {

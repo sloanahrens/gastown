@@ -687,7 +687,7 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 
 	// Refuse before the route is registered (gt-p0qdlp).
 	if m.gatewayGrant != nil || !opts.SkipDoltCheck {
-		if err := m.checkGatewayGrant(opts.Name); err != nil {
+		if err := m.CheckGatewayGrant(opts.Name); err != nil {
 			return nil, err
 		}
 	}
