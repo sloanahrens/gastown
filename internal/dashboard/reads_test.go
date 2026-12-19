@@ -52,6 +52,52 @@ func TestFailedSeatsReadKeepsThePreviousSeatsAndHoldsTheAlerts(t *testing.T) {
 	}
 }
 
+// Failed main reads keep the previous MainTip, InstalledGT and Behind and flag
+// SourceMain at its last good At, or start empty; a good read clears the flag.
+func TestFailedMainRead(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	behind := []int{2, 0}
+	first := Summary{MainTip: "tip1", InstalledGT: "gt1", Behind: &behind[0]}
+	next := Summary{MainTip: "tip2", InstalledGT: "gt2", Behind: &behind[1]}
+	for _, tc := range []struct {
+		name     string
+		reads    []Summary
+		want     Summary
+		wantRead ReadStatus
+	}{
+		{"failed read keeps previous", []Summary{first, {MainError: true}}, first, ReadStatus{At: base, Error: true}},
+		{"first failed read is empty and flagged", []Summary{{MainError: true}}, Summary{}, ReadStatus{Error: true}},
+		{"good read after failure clears flag", []Summary{first, {MainError: true}, next}, next, ReadStatus{At: base.Add(2 * time.Minute)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			now, calls := base, 0
+			h := NewHub(Config{
+				Now: func() time.Time { return now },
+				Summary: func() Summary {
+					r := tc.reads[calls]
+					calls++
+					return r
+				},
+			})
+			for i := 0; i < len(tc.reads); i++ {
+				h.pollSummary()
+				now = now.Add(time.Minute)
+			}
+			st := h.State()
+			s := st.Summary
+			if s == nil || s.MainTip != tc.want.MainTip || s.InstalledGT != tc.want.InstalledGT ||
+				(s.Behind == nil) != (tc.want.Behind == nil) || (s.Behind != nil && *s.Behind != *tc.want.Behind) {
+				t.Fatalf("main picture = %+v, want (%q, %q, %v)", s, tc.want.MainTip, tc.want.InstalledGT, tc.want.Behind)
+			}
+			if r, al := st.Reads[SourceMain], st.Alerts; r.Error != tc.wantRead.Error || !r.At.Equal(tc.wantRead.At) || len(al) != 0 {
+				t.Errorf("Reads[main] = %+v, alerts = %+v, want error %v at %v", r, al, tc.wantRead.Error, tc.wantRead.At)
+			}
+		})
+	}
+}
+
 // A ready-to-land read that fails keeps the previous oldest waiting bead, so
 // the stuck-queue rule stays armed instead of re-alerting on the next jam
 // (gt-q6h8e).
