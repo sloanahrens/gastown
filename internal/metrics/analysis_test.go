@@ -1322,8 +1322,8 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns)-2 : len(header)-2]; !reflect.DeepEqual(got, shapeColumns) {
-				t.Errorf("joined header ends %v, want the six shape columns", got)
+			if got := header[len(header)-len(shapeColumns)-len(joinExplainOnlyColumns()) : len(header)-len(joinExplainOnlyColumns())]; !reflect.DeepEqual(got, shapeColumns) {
+				t.Errorf("joined header has %v before the join columns, want the six shape columns", got)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
 				t.Errorf("gt-a000 shape_boxes = %q, want %q", got, tc.boxes)
@@ -1336,7 +1336,7 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 }
 
 // TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the table ends with the
-// shape columns then gate_verdict and gate_s, empty for unparseable text.
+// shape, gate and review columns; gate cells are empty for unparseable text.
 func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -1362,7 +1362,7 @@ func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTail := append(append([]string{}, shapeColumns...), "gate_verdict", "gate_s")
+	wantTail := append(append(append([]string{}, shapeColumns...), gateExplainOnly...), reviewExplainOnly...)
 	if got := joinedHeader[len(joinedHeader)-len(wantTail):]; !reflect.DeepEqual(got, wantTail) {
 		t.Errorf("joined header ends %v, want %v", got, wantTail)
 	}
