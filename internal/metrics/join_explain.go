@@ -7,6 +7,7 @@ func joinExplainOnlyColumns() []string {
 	var columns []string // Join files add: columns = append(columns, <list>...)
 	columns = append(columns, gateExplainOnly...)
 	columns = append(columns, reviewExplainOnly...)
+	columns = append(columns, ciFailExplainOnly...)
 	return columns
 }
 
