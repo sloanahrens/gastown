@@ -21,46 +21,52 @@ type ReviewRound struct {
 	Counts   map[string]int
 }
 
-// reviewRecord decodes the fields a round keeps, never the log's finding text.
+// reviewRecord decodes the fields a round keeps; Text is finding_text, parsed apart so a bad value keeps its round.
 type reviewRecord struct {
-	Bead        string          `json:"bead"`
-	Attempt     int             `json:"attempt"`
-	Verdict     string          `json:"verdict"`
-	Score       json.RawMessage `json:"score"`
-	Findings    int             `json:"findings"`
-	FindingText []reviewFinding `json:"finding_text"`
+	Bead     string          `json:"bead"`
+	Attempt  int             `json:"attempt"`
+	Verdict  string          `json:"verdict"`
+	Score    json.RawMessage `json:"score"`
+	Findings int             `json:"findings"`
+	Text     json.RawMessage `json:"finding_text"`
 }
 
-// reviewFinding decodes only the two fields Counts keeps, never finding text.
-type reviewFinding struct {
-	Severity string `json:"severity"`
-	Class    string `json:"class"`
-}
-
-// reviewCountSuffixes are the severity and class count columns JoinReviews emits.
-var reviewCountSuffixes = []string{"sev_info", "sev_minor", "sev_major", "sev_critical", "class_process", "class_missing_test", "class_comment", "class_" + land.FindingClassBehaviour, "class_test_style", "class_design"}
-
-// reviewCounts counts each finding's severity and class by key; an unknown
-// value counts as other.
-func reviewCounts(findings []reviewFinding) map[string]int {
+// reviewCounts counts severity and class of each finding; ok is false and every count zero when raw is not a JSON array of objects or a severity or class is not a string.
+func reviewCounts(raw json.RawMessage) (map[string]int, bool) {
+	if raw = bytes.TrimSpace(raw); len(raw) == 0 {
+		return map[string]int{}, true
+	}
+	var findings []map[string]json.RawMessage
+	if json.Unmarshal(raw, &findings) != nil || findings == nil {
+		return map[string]int{}, false
+	}
 	counts := map[string]int{}
 	for _, f := range findings {
-		sev, class := "sev_"+f.Severity, "class_"+f.Class
-		if !slices.Contains(reviewCountSuffixes, sev) {
-			sev = "sev_other"
+		if f == nil {
+			return map[string]int{}, false
 		}
-		if !slices.Contains(reviewCountSuffixes, class) {
-			class = "class_other"
+		for _, k := range []struct{ field, prefix string }{{"severity", "sev_"}, {"class", "class_"}} {
+			key := k.prefix
+			if rawValue := f[k.field]; len(rawValue) > 0 {
+				var value *string
+				if json.Unmarshal(rawValue, &value) != nil || value == nil {
+					return map[string]int{}, false
+				}
+				key += *value
+			}
+			if !slices.Contains(reviewCountSuffixes, key) {
+				key = k.prefix + "other"
+			}
+			counts[key]++
 		}
-		counts[sev]++
-		counts[class]++
 	}
-	return counts
+	return counts, true
 }
 
 // ReadReviews reads the town's review log as per-bead rounds sorted by attempt.
 // A missing log is no reviews. Queue lines, non-object lines, bead-less lines,
-// non-number scores and non-verdict verdicts are skipped and reported once.
+// non-number scores and non-verdict verdicts are skipped and reported once; a
+// malformed finding_text keeps its round with zero counts and adds one skip.
 func ReadReviews(env Env, reportf func(string, ...any)) (map[string][]ReviewRound, error) {
 	path := filepath.Join(env.Town, ".runtime", "landings", land.ReviewsFileName)
 	data, err := env.ReadFile(path)
@@ -84,7 +90,11 @@ func ReadReviews(env Env, reportf func(string, ...any)) (map[string][]ReviewRoun
 			skipped++
 			continue
 		}
-		out[rec.Bead] = append(out[rec.Bead], ReviewRound{Attempt: rec.Attempt, Verdict: rec.Verdict, Score: score, Findings: rec.Findings, Counts: reviewCounts(rec.FindingText)})
+		counts, countsOK := reviewCounts(rec.Text)
+		if !countsOK {
+			skipped++
+		}
+		out[rec.Bead] = append(out[rec.Bead], ReviewRound{Attempt: rec.Attempt, Verdict: rec.Verdict, Score: score, Findings: rec.Findings, Counts: counts})
 	}
 	for _, rounds := range out {
 		slices.SortStableFunc(rounds, func(a, b ReviewRound) int { return a.Attempt - b.Attempt })
