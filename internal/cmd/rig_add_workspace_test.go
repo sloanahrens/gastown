@@ -133,6 +133,35 @@ func TestRigAddWorkspacePushFails(t *testing.T) {
 	}
 }
 
+func TestRigAddWorkspacePushWorkspace(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("gateway answered 503")
+	t.Run("no gateway URL returns nil and never calls the push", func(t *testing.T) {
+		t.Parallel()
+		w, events, _ := fakeRigAddWorkspace(t, "")
+		if err := w.pushWorkspace(context.Background(), "/town", "gastown"); err != nil || len(*events) != 0 {
+			t.Errorf("pushWorkspace() = %v with events %q, want nil and no push", err, *events)
+		}
+	})
+	t.Run("failing push names the rig and wraps the cause", func(t *testing.T) {
+		t.Parallel()
+		w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+		w.push = func(context.Context, string) (string, error) { return "", cause }
+		err := w.pushWorkspace(context.Background(), "/town", "gastown")
+		if !errors.Is(err, cause) || !strings.Contains(err.Error(), "rig gastown") || !strings.Contains(err.Error(), "`gt bd workspace push`") {
+			t.Errorf("pushWorkspace() error = %v, want the rig named, the retry given and the cause wrapped", err)
+		}
+	})
+	t.Run("nil pusher is refused, naming the pusher", func(t *testing.T) {
+		t.Parallel()
+		w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+		w.push = nil
+		if err := w.pushWorkspace(context.Background(), "/town", "gastown"); err == nil || !strings.Contains(err.Error(), "pusher") {
+			t.Errorf("pushWorkspace() error = %v, want an error naming the pusher", err)
+		}
+	})
+}
+
 func TestRigAddWorkspaceInitFailureGivesRetry(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("cause")
