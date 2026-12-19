@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -174,10 +175,10 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 }
 
 // snapshotCommandEnv is the command a test runs: outside a pod, on root's
-// fixture town, writing into out.
+// fixture town, writing into out, with a pod copy equal to the Mac's file.
 func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
 	return townDeployerSnapshotEnv{out: out, getenv: func(string) string { return "" },
-		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, w: w}
+		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }, w: w}
 }
 
 func TestTownDeployerSnapshotWrites(t *testing.T) {
@@ -267,6 +268,10 @@ func TestTownDeployerSnapshotRefuses(t *testing.T) {
 			e.chmod = func(string, fs.FileMode) error { return errors.New("chmod refused") }
 			return "setting the mode of the snapshot directory"
 		}, 0},
+		{"the pod read fails", func(e *townDeployerSnapshotEnv, root string) string {
+			e.podReadFile = func(context.Context, string) ([]byte, error) { return nil, errors.New("exec refused") }
+			return filepath.Join(root, imagevalues.PathIn("gastown"))
+		}, 0},
 		{"a file cannot be written", func(e *townDeployerSnapshotEnv, _ string) string {
 			e.write = func(string, []byte) error { return errors.New("disk full") }
 			return filepath.Join(e.out, "gastown", secretsManifestRelPath)
@@ -316,6 +321,45 @@ func TestTownDeployerSnapshotRefusesImageValuesWithoutCommit(t *testing.T) {
 	}
 	if len(entries) != 0 {
 		t.Errorf("the refusal left %d entries in --out, want none", len(entries))
+	}
+}
+
+// TestTownDeployerSnapshotRefusesDifferentImageValues: a pod copy that differs from the Mac's refuses, naming both commits if it parses.
+func TestTownDeployerSnapshotRefusesDifferentImageValues(t *testing.T) {
+	t.Parallel()
+	digest := "@sha256:" + strings.Repeat("2", 64)
+	podParses := "daemon: registry.test:5000/town/" + imagevalues.DaemonImage + digest +
+		"\npolecat: registry.test:5000/town/" + imagevalues.PolecatImage + digest + "\ncommit: 89abcdef0123456789abcdef0123456789abcdef\n"
+	tests := []struct {
+		name string
+		pod  string
+		want []string // the text the refusal must name
+	}{
+		{"the pod's copy parses", podParses, []string{"commit 0123456789abcdef0123456789abcdef01234567", "commit 89abcdef0123456789abcdef0123456789abcdef"}},
+		{"the pod's copy does not parse", "daemon: [unclosed\n", []string{"does not parse"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			root, out := snapshotFixture(t), t.TempDir()
+			imagesPath := filepath.Join(root, imagevalues.PathIn("gastown"))
+			calls := 0
+			env := snapshotCommandEnv(root, out, io.Discard)
+			env.podReadFile = func(context.Context, string) ([]byte, error) { return []byte(tc.pod), nil }
+			env.write = func(string, []byte) error { calls++; return nil }
+			err := runTownDeployerSnapshotIn(env)
+			if err == nil || !strings.Contains(err.Error(), imagesPath) || !strings.Contains(err.Error(), "copy the pod's file") {
+				t.Fatalf("runTownDeployerSnapshotIn = %v, want a refusal naming %s and the copy", err, imagesPath)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal does not name %q: %v", want, err)
+				}
+			}
+			if entries, _ := os.ReadDir(out); calls != 0 || len(entries) != 0 {
+				t.Errorf("the refusal attempted %d writes and left %d entries in --out, want none", calls, len(entries))
+			}
+		})
 	}
 }
 
