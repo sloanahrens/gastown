@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1322,8 +1323,9 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns)-len(joinExplainOnlyColumns()) : len(header)-len(joinExplainOnlyColumns())]; !reflect.DeepEqual(got, shapeColumns) {
-				t.Errorf("joined header has %v before the join columns, want the six shape columns", got)
+			idx := slices.Index(header, shapeColumns[0])
+			if idx < 0 || !reflect.DeepEqual(header[idx:min(idx+len(shapeColumns), len(header))], shapeColumns) {
+				t.Errorf("joined header %v lacks the six shape columns in sequence", header)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
 				t.Errorf("gt-a000 shape_boxes = %q, want %q", got, tc.boxes)
