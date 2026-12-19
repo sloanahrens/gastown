@@ -701,3 +701,27 @@ func TestApplyDeployWaitingCarriesTheIds(t *testing.T) {
 		t.Fatalf("DeployWaitingBeads = %v; want gt-1 and gt-3", s.DeployWaitingBeads)
 	}
 }
+
+// TestApplyMainPicture drives dashboardSummary's copy of the main picture
+// read without the readers that reach real processes (gt-zztwqn).
+func TestApplyMainPicture(t *testing.T) {
+	t.Parallel()
+
+	t.Run("good read fills the fields", func(t *testing.T) {
+		t.Parallel()
+		var s dashboard.Summary
+		applyMainPicture(&s, "1111aaaa", "abc1234", 3, nil)
+		if s.MainTip != "1111aaaa" || s.InstalledGT != "abc1234" || s.Behind == nil || *s.Behind != 3 || s.MainError {
+			t.Fatalf("summary = %+v; want MainTip 1111aaaa, InstalledGT abc1234, Behind 3 and no MainError", s)
+		}
+	})
+
+	t.Run("failed read flags the failure and leaves the fields empty", func(t *testing.T) {
+		t.Parallel()
+		var s dashboard.Summary
+		applyMainPicture(&s, "1111aaaa", "abc1234", 3, errors.New("the check gave no answer\nsecond line"))
+		if !s.MainError || s.MainWhy != "the check gave no answer" || s.MainTip != "" || s.InstalledGT != "" || s.Behind != nil {
+			t.Fatalf("summary = %+v; want MainError, MainWhy %q and no picture fields", s, "the check gave no answer")
+		}
+	})
+}

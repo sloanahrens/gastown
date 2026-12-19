@@ -785,8 +785,9 @@ func dashboardHealthCauses(rep *townhealth.Report) []dashboard.HealthCause {
 
 // dashboardSummary is the summary line's state as fields, the polecat table,
 // and the age of the oldest bead waiting to land. A reader that fails leaves
-// its fields out, flags the failure and names its reason, so the hub keeps the
-// previous reading rather than showing the empty one (gt-q6h8e, gt-6qc3nw.2).
+// its fields out, flags the failure and names its reason. The hub keeps the
+// previous seats, ready-to-land reading and main picture; the escalation count
+// and the deploy figures are left out on failure and not kept (gt-q6h8e, gt-6qc3nw.2).
 func dashboardSummary(townRoot string, deploys *tailDeploys, recs *dashLandings, seatCache *dashSeatCache, dispatches *events.DispatchReader, why *dashWhyLog) dashboard.Summary {
 	var s dashboard.Summary
 	ready := dashboardReadyPart(&s, func() (int, *time.Time, map[string]bool, error) {
@@ -799,9 +800,8 @@ func dashboardSummary(townRoot string, deploys *tailDeploys, recs *dashLandings,
 	}
 	dashboardPolecats(&s, townRoot, names, sessions, sessionsKnown, ready, recs, seatCache, dispatches, newPoolSessionLister())
 	why.summary(&s)
-	if tip, installed, behind, err := tailMainPicture(townRoot, why); err == nil {
-		s.MainTip, s.InstalledGT, s.Behind = tip, installed, &behind
-	}
+	tip, installed, behind, err := tailMainPicture(townRoot, why)
+	applyMainPicture(&s, tip, installed, behind, err)
 	if n, err := tailOpenEscalations(townRoot); err == nil {
 		s.Escalations = &n
 	}
@@ -826,6 +826,21 @@ func applyDeployWaiting(s *dashboard.Summary, d tailDeploySummary) {
 	w := d.Waiting
 	s.DeployWaiting = &w
 	s.DeployWaitingBeads = d.WaitingBeads
+}
+
+// applyMainPicture copies the main picture read into the summary: a good read
+// fills the three fields and a failed one flags the failure with its reason,
+// leaving them empty so the hub keeps the previous reading. It is separate
+// from dashboardSummary so a test drives it without that function's readers.
+func applyMainPicture(s *dashboard.Summary, tip, installed string, behind int, err error) {
+	if err != nil {
+		s.MainError = true
+		s.MainWhy = dashWhy(err)
+		return
+	}
+	s.MainTip = tip
+	s.InstalledGT = installed
+	s.Behind = &behind
 }
 
 // dashboardPolecats fills the summary's polecat table from the seats. The seats
