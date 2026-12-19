@@ -89,7 +89,7 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 		loginVars = append(loginVars, "BEADS_DOLT_PASSWORD="+password)
 	}
 	if err := w.bdReal(ctx, dir, argv, loginVars); err != nil {
-		return fmt.Errorf("rig %s: bd.real init in the temporary workspace: %w; the rig's database is not in the gateway yet, so run `bd.real %s` from an empty directory with BEADS_DIR set to that directory's .beads and BD_ALLOW_NEW_DATABASE=1, then `gt bd workspace push`", rig, err, strings.Join(argv, " "))
+		return fmt.Errorf("rig %s: bd.real init in the temporary workspace as Dolt user %s: %w; the rig's database is not in the gateway yet, so run `bd.real %s` from an empty directory with BEADS_DIR set to that directory's .beads and BD_ALLOW_NEW_DATABASE=1, then `gt bd workspace push`", rig, user, err, strings.Join(argv, " "))
 	}
 	if _, err := w.push(ctx, townRoot); err != nil {
 		return fmt.Errorf("rig %s: pushing the workspace to the bd gateway: %w; retry it with `gt bd workspace push` once the gateway answers", rig, err)

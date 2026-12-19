@@ -157,6 +157,30 @@ func TestRigAddWorkspaceInitFailureGivesRetry(t *testing.T) {
 	}
 }
 
+func TestRigAddWorkspaceInitFailureNamesDoltUser(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("cause")
+	for _, user := range []string{"daemon", "gt_rig_admin"} {
+		t.Run(user, func(t *testing.T) {
+			t.Parallel()
+			w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+			w.doltLogin = func(string) (string, string) { return user, rigAddLoginPassword }
+			w.bdReal = func(context.Context, string, []string, []string) error { return cause }
+
+			err := w.run(context.Background(), "/town", "gastown", "gt")
+			if !errors.Is(err, cause) {
+				t.Fatalf("run() error = %v, want it to wrap the bd.real failure", err)
+			}
+			if !strings.Contains(err.Error(), "as Dolt user "+user+":") {
+				t.Errorf("run() error = %q, want it to name the Dolt user %q", err, user)
+			}
+			if strings.Contains(err.Error(), rigAddLoginPassword) {
+				t.Error("run() error carries the Dolt login password")
+			}
+		})
+	}
+}
+
 func TestRigAddWorkspaceDoltLogin(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, password string }{
