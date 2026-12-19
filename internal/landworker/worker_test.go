@@ -198,6 +198,18 @@ func (l *fakeLander) Land(_ context.Context, w land.Work) (land.Result, error) {
 	return l.fn(len(l.calls), w)
 }
 
+// fakeCancel is the gate cancel the harness hands the worker: it records each
+// run id it is asked to cancel and answers err.
+type fakeCancel struct {
+	runs []int64
+	err  error
+}
+
+func (c *fakeCancel) Cancel(_ context.Context, runID int64) error {
+	c.runs = append(c.runs, runID)
+	return c.err
+}
+
 type fakeLandings struct {
 	recs []land.LandingRecord
 	err  error
@@ -297,6 +309,7 @@ type harness struct {
 	t         testing.TB
 	remote    *fakeRemote
 	lander    *fakeLander
+	cancel    *fakeCancel
 	files     *fakeLandings
 	cleared   []string
 	afterLand []string
@@ -320,6 +333,7 @@ func newHarness(t testing.TB) *harness {
 		t:      t,
 		remote: &fakeRemote{tips: map[string]string{branch: tipHead}, contains: map[string]bool{}},
 		lander: &fakeLander{},
+		cancel: &fakeCancel{},
 		files:  &fakeLandings{},
 		now:    time.Date(2026, 9, 30, 12, 0, 0, 0, time.UTC),
 	}
@@ -1623,6 +1637,115 @@ func TestWorkerCarriesAStillRunningGateToTheNextAttempt(t *testing.T) {
 				t.Fatalf("still-running gate counted %d CI silences and %d escalations; want none", s, e)
 			}
 		})
+	}
+}
+
+// TestWorkerCancelsAHeldGateRunPastTheHoldBound: a parked bead's still-running
+// gate is kept until it is GateHold old, then its run is canceled once with its
+// id, and a later pass does not cancel it again (gt-0q3o7x).
+func TestWorkerCancelsAHeldGateRunPastTheHoldBound(t *testing.T) {
+	t.Parallel()
+	const hold = 20 * time.Minute
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.lander.fn = func(int, land.Work) (land.Result, error) {
+		return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: 7}
+	}
+	h.w.CancelGate, h.w.GateHold = h.cancel.Cancel, hold
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(hold - time.Second)
+	h.w.Pass(context.Background())
+	if len(h.cancel.runs) != 0 {
+		t.Fatalf("canceled runs %v under the hold bound; want none", h.cancel.runs)
+	}
+	h.now = h.now.Add(time.Second)
+	h.w.Pass(context.Background())
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.cancel.runs, []int64{7}) {
+		t.Fatalf("canceled runs %v at the hold bound; want [7] once", h.cancel.runs)
+	}
+	if n := len(h.lander.calls); n != 1 {
+		t.Fatalf("parked bead landed %d times; want 1", n)
+	}
+}
+
+// TestWorkerCancelHoldSurvivesARetryOfTheSameRun: a retry that lands the same
+// still-running run keeps the age the run was first held at, so the pass that
+// retries it is past the bound and cancels it (gt-0q3o7x).
+func TestWorkerCancelHoldSurvivesARetryOfTheSameRun(t *testing.T) {
+	t.Parallel()
+	const hold = 20 * time.Minute
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.lander.fn = func(int, land.Work) (land.Result, error) {
+		return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: 7}
+	}
+	h.w.CancelGate, h.w.GateHold = h.cancel.Cancel, hold
+	h.w.Pass(context.Background())
+	// The park ends, so this pass retries run 7; a reset age would not reach the bound.
+	h.now = h.now.Add(infraParkWait)
+	h.w.Pass(context.Background())
+	if len(h.lander.calls) != 2 || !slices.Equal(h.cancel.runs, []int64{7}) {
+		t.Fatalf("retry of run 7: Land called %d times, canceled %v; want 2 calls and [7]", len(h.lander.calls), h.cancel.runs)
+	}
+}
+
+// TestWorkerCancelFailureKeepsThePark: a gate cancel that fails leaves the bead
+// parked as the landing left it, logs one line and posts one comment holding
+// the run id and the error. A later run on the bead that fails to cancel is
+// announced too, and neither run is tried again on a later pass (gt-0q3o7x).
+func TestWorkerCancelFailureKeepsThePark(t *testing.T) {
+	t.Parallel()
+	const hold = 20 * time.Minute
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	runs := []int64{7, 8}
+	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+		return land.Result{}, &land.StillRunningError{SHA: "abc", RunID: runs[n-1]}
+	}
+	h.cancel.err = errors.New("forgejo: 500")
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	h.w.CancelGate, h.w.GateHold = h.cancel.Cancel, hold
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(hold)
+	h.w.Pass(context.Background())
+	h.now = h.now.Add(time.Minute)
+	h.w.Pass(context.Background())
+	// The park ends and the retry holds run 8, whose age starts there.
+	h.now = h.now.Add(infraParkWait)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.cancel.runs, []int64{7}) {
+		t.Fatalf("canceled runs %v before run 8 was past the bound; want [7] once", h.cancel.runs)
+	}
+	h.now = h.now.Add(hold)
+	h.w.Pass(context.Background())
+	if !slices.Equal(h.cancel.runs, []int64{7, 8}) {
+		t.Fatalf("canceled runs %v; want [7 8], each once", h.cancel.runs)
+	}
+	if !h.w.parked("gt-abc") || len(h.lander.calls) != 2 {
+		t.Fatalf("a failed cancel changed the landing: parked %t, Land called %d times; want parked, 2 calls", h.w.parked("gt-abc"), len(h.lander.calls))
+	}
+	var cancelLogs int
+	for _, l := range logs {
+		if strings.Contains(l, "cancel of gate run") {
+			cancelLogs++
+		}
+	}
+	if cancelLogs != 2 {
+		t.Fatalf("failed cancels wrote %d log lines; want one per run, of %q", cancelLogs, logs)
+	}
+	comments := h.comments(t, "gt-abc")
+	for _, run := range runs {
+		var notes []string
+		for _, c := range comments {
+			if strings.Contains(c, fmt.Sprintf("/actions/runs/%d/cancel", run)) {
+				notes = append(notes, c)
+			}
+		}
+		if len(notes) != 1 || !strings.Contains(notes[0], "forgejo: 500") {
+			t.Fatalf("cancel comments for run %d %q; want one holding the error", run, notes)
+		}
 	}
 }
 
