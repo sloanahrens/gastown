@@ -523,11 +523,12 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 
 	// With a bd gateway configured, initialize the rig's database through bd.real
 	// in a temporary workspace and push the town copy, so the rig is usable through
-	// the gateway at once. A gateway failure is a warning; the identity bead error
-	// finishes the command after the remaining steps (gt-40865m).
+	// the gateway at once. A gateway or identity bead failure undoes the
+	// registration (rigAddAfterWorkspace), so no half-made rig stays registered and
+	// the steps below run only when both succeed (gt-40865m, gt-pfuhg4).
 	gatewayErr, identityErr := processRigAddWorkspace(os.Getenv).runWithIdentity(cmd.Context(), townRoot, name, newRig.Config.Prefix, createIdentity)
-	if gatewayErr != nil {
-		fmt.Printf("  %s Bd gateway: %v\n", style.Warning.Render("!"), gatewayErr)
+	if err := rigAddAfterWorkspace(processRigAddUndo(), townRoot, name, newRig.Config.Prefix, filepath.Join(townRoot, name), gatewayErr, identityErr); err != nil {
+		return err
 	}
 
 	// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
@@ -577,7 +578,7 @@ func runRigAdd(cmd *cobra.Command, args []string) error {
 	fmt.Printf("  gt crew add <name> --rig %s   # Create your personal workspace\n", name)
 	fmt.Printf("  cd %s/crew/<name>              # Start working\n", filepath.Join(townRoot, name))
 
-	return rigAddFinish(name, beads.RigBeadIDWithPrefix(newRig.Config.Prefix, name), identityErr)
+	return nil
 }
 
 // GetRigLED returns the LED indicator for a rig based on session and operational state.

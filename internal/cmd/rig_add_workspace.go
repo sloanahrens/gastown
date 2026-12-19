@@ -64,8 +64,8 @@ func processRigAddWorkspace(getenv func(string) string) rigAddWorkspace {
 // then pushes the town copy. The init runs first, so the database exists before the
 // gateway is sent the metadata that names it; the workspace bd writes stays in the
 // temporary directory, and the database itself lives in Dolt. A failure is returned,
-// naming the rig and the step, and the caller reports it; the rig add itself is not
-// undone, and a failed push is retried with gt bd workspace push.
+// naming the rig and the step. For gt rig add a failure undoes the registration
+// (rigAddAfterWorkspace), so no half-made rig stays registered.
 func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) (err error) {
 	if w.gatewayURL == "" {
 		return nil
