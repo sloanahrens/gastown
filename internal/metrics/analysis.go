@@ -50,6 +50,7 @@ const (
 	panelName       = "panel.json"
 	joinedName      = "landings.joined.csv"
 	beadChangesName = "bead-changes.csv"
+	beadTableName   = "bead-table.csv"
 	stampName       = "stamp"
 	docsName        = "docs"
 	mangoShaName    = "mango.sha"
@@ -404,6 +405,8 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		workUsage = map[string]WorkUsage{}
 	}
 	inputs := joinInputs{peaks: peaks, changes: changes, reviews: reviews, ciFails: ciFails, respawns: respawns, helps: helps, workUsage: workUsage}
+	// buildBeadTable applies these joins to its stub rows itself, so it takes the header from before them.
+	preJoinHeader := joinHeader
 	joinHeader, joined = inputs.apply(joinHeader, joined)
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
@@ -468,6 +471,9 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	} else if len(dropped) > 0 {
 		o.Reportf("analyse: %s: %d archive row(s) refused or already counted", beadChangesName, len(dropped))
 	}
+	if err := publishBeadTable(dir, preJoinHeader, inputs, joined); err != nil {
+		o.Reportf("analyse: %s not published, the other outputs are: %v", beadTableName, err)
+	}
 	// The stamp goes last: everything the run publishes is in place by the time
 	// it says the analysis is current.
 	if err := PublishAtomic(dir, stampName, []byte(now.Format(time.RFC3339)+"\n")); err != nil {
@@ -520,6 +526,25 @@ func publishBeadChanges(dir string, rows []BeadChangeRow, dropped *Dropped, load
 		return dropped.Items, fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
 	}
 	return dropped.Items, err
+}
+
+// publishBeadTable publishes the per-bead table into dir; a failure is reported by the caller, not fatal.
+// When the table cannot be written or published, the file a previous run left is removed, so a reader
+// finds no table rather than last run's, and the error says why.
+func publishBeadTable(dir string, header []string, inputs joinInputs, landed []Row) error {
+	beadHeader, beadRows := buildBeadTable(inputs, header, landed, inputs.changes)
+	var table bytes.Buffer
+	err := WriteLandings(&table, beadHeader, beadRows)
+	if err == nil {
+		err = PublishAtomic(dir, beadTableName, table.Bytes())
+	}
+	if err == nil {
+		return nil
+	}
+	if rmErr := os.Remove(filepath.Join(dir, beadTableName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
+	}
+	return err
 }
 
 // readStamp reads when the last analysis published. A missing or unparseable
