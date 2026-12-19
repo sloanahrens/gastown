@@ -56,6 +56,9 @@ var ruleOwners = map[string]Owner{
 	// The Docker Desktop cleanup is the town's own maintenance to restart or
 	// repair before a person is woken (gt-xweapi).
 	RuleHostDesktopPrune: OwnerOverseer,
+	// A failed or stale bead-table publish is the town's own publisher to repair
+	// before a person is woken (gt-9twyk1).
+	RuleHostBeadTablePublish: OwnerOverseer,
 	// A failed or stale dump is the town's own backup to rerun and verify
 	// before a person is woken (gt-q8nbzp).
 	RuleHostForgejoBackup: OwnerOverseer,

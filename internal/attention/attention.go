@@ -91,6 +91,10 @@ const (
 	// completed for over 72 hours, so Docker Desktop is not being cleaned
 	// (gt-xweapi).
 	KindHostDesktopPrune Kind = "host-desktop-prune"
+	// KindHostBeadTablePublish: the bead-table publisher has failed or has not
+	// published for over 48 hours, so the bead table is not being published to
+	// mango (gt-9twyk1).
+	KindHostBeadTablePublish Kind = "host-bead-table-publish"
 	// KindHostForgejo: the town's Forgejo has not answered its health endpoint
 	// for several heartbeats in a row (gt-gg9hv.36).
 	KindHostForgejo Kind = "host-forgejo"
@@ -362,7 +366,7 @@ func Kinds() []Kind {
 		KindSlotHeld, KindSlotDeadHolder, KindBDSlow, KindTierSweepRed,
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
-		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune,
+		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
 		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindHostProbe,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,

@@ -80,6 +80,9 @@ const (
 	// run failed or the last good one is over 72 hours old, so Docker Desktop
 	// is not being cleaned (gt-xweapi).
 	RuleHostDesktopPrune = "host.desktop_prune_stale"
+	// RuleHostBeadTablePublish is the bead-table publisher's rule: a publish
+	// failed or the last good one is over 48 hours old (gt-9twyk1).
+	RuleHostBeadTablePublish = "host.bead_table_publish_stale"
 	// RuleTierSweepStuck is the tier sweep's own key: the guard's cycle, not a
 	// tier's verdict (gt-gg9hv.37).
 	RuleTierSweepStuck = "tier_sweep.stuck"
@@ -414,6 +417,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A Docker Desktop cleanup that failed or went stale costs disk, not the
 	// town: the queue records it for the overseer's next look (gt-xweapi).
 	RuleHostDesktopPrune: flagsAsk,
+	// A failed or stale bead-table publish leaves mango's table out of date: the
+	// queue records it for the overseer's next look (gt-9twyk1).
+	RuleHostBeadTablePublish: flagsAsk,
 	// A Forgejo that does not answer its health endpoint is every landing
 	// stopped: the candidate gate waits on a CI verdict that cannot come.
 	RuleHostForgejoDown: flagsWake,
@@ -747,6 +753,7 @@ var kindRules = map[Kind]string{
 	KindHostMem:                       RuleHostMemLow,
 	KindHostGoCacheTrim:               RuleHostGoCacheTrim,
 	KindHostDesktopPrune:              RuleHostDesktopPrune,
+	KindHostBeadTablePublish:          RuleHostBeadTablePublish,
 	KindHostForgejo:                   RuleHostForgejoDown,
 	KindHostForgejoBackup:             RuleHostForgejoBackup,
 	KindHostBackupUpload:              RuleHostBackupUpload,
