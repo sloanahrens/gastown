@@ -958,6 +958,8 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		LandTimeout:       landingRigLandTimeout(pc),
 		Logf:              d.logger.Printf,
 		EscalationOpen:    landingEscalationOpen(bd, town, d.logger.Printf),
+		CancelGate:        candidate.CancelRun,
+		GateHold:          candidateWait(candidate),
 		Escalate: func(beadID, lane, message string) {
 			d.escalateAlert(landingLaneKey(bd, beadID, lane), "landing_worker", message)
 		},
@@ -1132,6 +1134,14 @@ func (d *Daemon) newForgejoLanding(rigName, remote string, fj *config.ForgejoCon
 	d.verifyForgejoGate(rigName, gate, repo, fj.GateWorkflowName(), landings)
 	merger := &land.ForgejoMerger{Client: client, Owner: owner, RepoName: repoName, BotLogin: botLogin, Out: out}
 	return gate, merger, nil
+}
+
+// candidateWait is the gate's CI wait, the default when unset: the worker's GateHold.
+func candidateWait(g *land.CandidateGate) time.Duration {
+	if g.WaitTimeout <= 0 {
+		return land.DefaultCandidateWaitTimeout
+	}
+	return g.WaitTimeout
 }
 
 // controlClusterExec is the kubectl seam the gate run recorder reads the forgejo

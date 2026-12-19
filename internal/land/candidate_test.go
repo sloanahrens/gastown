@@ -481,6 +481,35 @@ func TestCandidateGateDiscardLogsAFailedDelete(t *testing.T) {
 	}
 }
 
+type cancelingForgejo struct {
+	*fakeForgejo
+	owner, repo string
+	runID       int64
+	err         error
+}
+
+func (c *cancelingForgejo) CancelRun(_ context.Context, owner, repo string, runID int64) error {
+	c.owner, c.repo, c.runID = owner, repo, runID
+	return c.err
+}
+
+// TestCandidateGateCancelRunPassesTheRunToACancelingClient: the gate's repo and run reach the client, and its error comes back unchanged.
+func TestCandidateGateCancelRunPassesTheRunToACancelingClient(t *testing.T) {
+	t.Parallel()
+	client := &cancelingForgejo{fakeForgejo: &fakeForgejo{}, err: errors.New("forgejo: POST returned 409")}
+	err := (&CandidateGate{Client: client, Owner: "alice", RepoName: "gastown"}).CancelRun(context.Background(), 4217)
+	if err != client.err || client.owner != "alice" || client.repo != "gastown" || client.runID != 4217 {
+		t.Fatalf("err = %v, client got (%q, %q, %d); want its error and (alice, gastown, 4217)", err, client.owner, client.repo, client.runID)
+	}
+}
+
+func TestCandidateGateCancelRunNamesTheRunWhenTheClientCannotCancel(t *testing.T) {
+	t.Parallel()
+	if err := (&CandidateGate{Client: &fakeForgejo{}}).CancelRun(context.Background(), 4217); err == nil || !strings.Contains(err.Error(), "run 4217") {
+		t.Fatalf("err = %v, want an error naming run 4217", err)
+	}
+}
+
 // TestCandidateGateNoteNamesAFailurePastTheTailCap: the failure goes in the
 // note even when it sits far enough from the end that the excerpt's tail cap
 // cuts it out. go test prints its packages in order, so a 16 KiB tail is
