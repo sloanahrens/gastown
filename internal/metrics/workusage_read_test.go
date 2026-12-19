@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -55,5 +56,35 @@ func TestReadWorkUsageReadError(t *testing.T) {
 	got, err := ReadWorkUsage(env, []string{"gt-a"})
 	if !errors.Is(err, boom) || !strings.Contains(err.Error(), "gt-a") || got != nil {
 		t.Fatalf("ReadWorkUsage = %+v, %v; want nil and error naming gt-a", got, err)
+	}
+}
+
+func TestReadWorkUsageSkipsIdsThatAreNotPlainIds(t *testing.T) {
+	t.Parallel()
+	const dir = "/town/.runtime/usage/beads/"
+	const plain = dir + "gt-ok.work.json"
+	tests := []struct{ name, bad, file string }{
+		{"parent path", "../x", "/town/.runtime/usage/x.work.json"},
+		{"slash", "a/b", dir + "a/b.work.json"},
+		{"empty id", "", dir + ".work.json"},
+		{"leading dot", ".hidden", dir + ".hidden.work.json"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var read []string
+			env := Env{Town: "/town", ReadFile: func(path string) ([]byte, error) {
+				read = append(read, path)
+				if path == tc.file || path == plain {
+					return []byte(`{"est_cost_usd":null,"wall_s":4,"activity":{},"sessions":[]}`), nil
+				}
+				return nil, fs.ErrNotExist
+			}}
+			got, err := ReadWorkUsage(env, []string{tc.bad, "gt-ok"})
+			want := map[string]WorkUsage{"gt-ok": {WallS: 4}}
+			if err != nil || !maps.Equal(got, want) || !slices.Equal(read, []string{plain}) {
+				t.Fatalf("ReadWorkUsage = %+v, %v, read %q; want %+v and only %q read", got, err, read, want, plain)
+			}
+		})
 	}
 }
