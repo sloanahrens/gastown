@@ -685,6 +685,13 @@ func (m *Manager) AddRig(opts AddRigOptions) (*Rig, error) {
 		}
 	}
 
+	// Refuse before the route is registered (gt-p0qdlp).
+	if m.gatewayGrant != nil || !opts.SkipDoltCheck {
+		if err := m.checkGatewayGrant(opts.Name); err != nil {
+			return nil, err
+		}
+	}
+
 	// Initialize beads at rig level BEFORE creating worktrees.
 	// This ensures rig/.beads exists so worktree redirects can point to it.
 	// For a tracked source repo InitBeads finds the adopted files in <rig>/.beads
