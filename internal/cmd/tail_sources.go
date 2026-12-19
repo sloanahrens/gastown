@@ -1157,12 +1157,30 @@ func tailMainPictureIn(townRoot, binary string, why *dashWhyLog, stat func(strin
 	why.deployRepo(fellBack)
 	info := check(repo, binary)
 	if info == nil || info.Error != nil || info.Skipped {
-		return "", "", 0, fmt.Errorf("staleness of the installed gt is unknown")
+		err = fmt.Errorf("staleness of the installed gt is unknown: %s", staleReason(info))
+		why.note(dashMainPictureSource, dashWhy(err))
+		return "", "", 0, err
 	}
 	if info.BinaryCommit == "" || info.RepoCommit == "" {
-		return "", "", 0, fmt.Errorf("commit of the installed gt or of %s is unknown", info.CompareRef)
+		err = fmt.Errorf("commit of the installed gt or of %s is unknown", info.CompareRef)
+		why.note(dashMainPictureSource, dashWhy(err))
+		return "", "", 0, err
 	}
+	why.note(dashMainPictureSource, dashWhy(nil))
 	return version.ShortCommit(info.RepoCommit), version.ShortCommit(info.BinaryCommit), info.CommitsBehind, nil
+}
+
+// staleReason names why the staleness check gave no answer.
+func staleReason(info *version.StaleBinaryInfo) string {
+	switch {
+	case info == nil:
+		return "the check gave no answer"
+	case info.Error != nil:
+		return info.Error.Error()
+	case info.SkipReason != "":
+		return info.SkipReason
+	}
+	return "the check was skipped"
 }
 
 // tailOpenEscalations counts the town's open escalations, both bead planes,

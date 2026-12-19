@@ -1068,6 +1068,9 @@ const dashDeployRepoSource = "deploy repo answer"
 // dashDeployRepoSource, so the answer and the failure dedupe on their own.
 const dashDeployReadSource = "deploy repo"
 
+// dashMainPictureSource names a failed main picture read in its why-log line.
+const dashMainPictureSource = "main picture"
+
 // deployRepo logs which repository the deploy tracker and the main picture
 // read, once per change: fellBack is "" while the rig's bare repo answers, else
 // the reason it did not and the checkout that did. A nil log records nothing.

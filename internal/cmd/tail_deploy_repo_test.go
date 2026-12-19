@@ -375,6 +375,71 @@ func TestTailMainPicture_FallsBackToTheCheckoutAndSaysSo(t *testing.T) {
 	}
 }
 
+// TestTailMainPicture_NamesWhyTheCheckGaveNoAnswer: a check with no answer names
+// its reason in the error and the why-log; a nil why-log gives the same error.
+func TestTailMainPicture_NamesWhyTheCheckGaveNoAnswer(t *testing.T) {
+	t.Parallel()
+	binary := strings.Repeat("a", 40)
+	cases := []struct {
+		name   string
+		info   *version.StaleBinaryInfo
+		reason string
+	}{
+		{"nil answer", nil, "the check gave no answer"},
+		{"error", &version.StaleBinaryInfo{Error: errors.New("binary commit not in repo")}, "binary commit not in repo"},
+		{"skipped", &version.StaleBinaryInfo{Skipped: true, SkipReason: "no tip in a bare repo"}, "no tip in a bare repo"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot, _ := tailDeployTown(t)
+			check := func(string, string) *version.StaleBinaryInfo { return tc.info }
+			var lines []string
+			why := newDashWhyLog(func(format string, args ...any) {
+				lines = append(lines, fmt.Sprintf(format, args...))
+			})
+			want := "staleness of the installed gt is unknown: " + tc.reason
+
+			_, _, _, err := tailMainPictureIn(townRoot, binary, why, tailStatBare(townRoot), check)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %v, want it to hold %q", err, want)
+			}
+			if got := "main picture read failed: " + want; len(lines) != 1 || lines[0] != got {
+				t.Errorf("why-log = %q, want exactly %q", lines, got)
+			}
+			if _, _, _, err := tailMainPictureIn(townRoot, binary, nil, tailStatBare(townRoot), check); err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("nil why-log: error = %v, want it to hold %q", err, want)
+			}
+		})
+	}
+}
+
+// TestTailMainPicture_LogsAFailureOnceAndItsReturn: a repeated failure logs
+// nothing new, and the success after it logs its return once.
+func TestTailMainPicture_LogsAFailureOnceAndItsReturn(t *testing.T) {
+	t.Parallel()
+	townRoot, _ := tailDeployTown(t)
+	binary := strings.Repeat("a", 40)
+	answers := []*version.StaleBinaryInfo{nil, nil, {BinaryCommit: binary, RepoCommit: binary}}
+	i := -1
+	check := func(string, string) *version.StaleBinaryInfo {
+		i++
+		return answers[i]
+	}
+	var lines []string
+	why := newDashWhyLog(func(format string, args ...any) {
+		lines = append(lines, fmt.Sprintf(format, args...))
+	})
+
+	for range answers {
+		_, _, _, _ = tailMainPictureIn(townRoot, binary, why, tailStatBare(townRoot), check)
+	}
+	wantFail := "main picture read failed: staleness of the installed gt is unknown: the check gave no answer"
+	if len(lines) != 2 || lines[0] != wantFail || lines[1] != "main picture read is back" {
+		t.Errorf("why-log = %q, want the failure once, then its return", lines)
+	}
+}
+
 // TestTailMainPicture_RefusesAnUnreadableDeployRepo: a bare repo that cannot be
 // read is an error, and the staleness check never runs against a guess.
 func TestTailMainPicture_RefusesAnUnreadableDeployRepo(t *testing.T) {
