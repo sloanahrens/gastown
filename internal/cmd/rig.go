@@ -1149,7 +1149,8 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 	}
 
 	// Create rig identity bead if prefix is set. An existing bead is left alone;
-	// a failed create finishes the command after the remaining steps (gt-40865m).
+	// a failed create undoes the registration and skips the rest of the command,
+	// so no registered rig lacks the bead its status reads (gt-40865m, gt-pfuhg4).
 	rigBeadID := beads.RigBeadIDWithPrefix(result.BeadsPrefix, name)
 	var identityErr error
 	if result.BeadsPrefix != "" {
@@ -1170,27 +1171,31 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 		}
 	}
 
-	// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
-	autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
+	// The rest of the command runs only when the registration is kept: a failed
+	// identity bead undoes it and returns its error (gt-pfuhg4).
+	tail := func() error {
+		// Auto-assign a namepool theme that doesn't collide with other rigs (gas-21k).
+		autoAssignNamepoolTheme(os.Stdout, townRoot, name, mgr)
 
-	// Ensure hooks-base.json exists and sync hooks for the adopted rig.
-	ensureHooksBase()
-	if err := syncRigHooks(townRoot, name); err != nil {
-		fmt.Fprintf(os.Stderr, "Warning: failed to sync hooks for adopted rig: %v\n", err)
-	}
+		// Ensure hooks-base.json exists and sync hooks for the adopted rig.
+		ensureHooksBase()
+		if err := syncRigHooks(townRoot, name); err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: failed to sync hooks for adopted rig: %v\n", err)
+		}
 
-	// Print results
-	fmt.Printf("\n%s Rig %s adopted\n", style.Success.Render("✓"), name)
-	if result.FromConfig {
-		fmt.Printf("  %s Read configuration from existing config.json\n", style.Dim.Render("ℹ"))
+		// Print results
+		fmt.Printf("\n%s Rig %s adopted\n", style.Success.Render("✓"), name)
+		if result.FromConfig {
+			fmt.Printf("  %s Read configuration from existing config.json\n", style.Dim.Render("ℹ"))
+		}
+		fmt.Printf("  Repository: %s\n", result.GitURL)
+		fmt.Printf("  Prefix: %s\n", result.BeadsPrefix)
+		if result.DefaultBranch != "" {
+			fmt.Printf("  Default branch: %s\n", result.DefaultBranch)
+		}
+		return nil
 	}
-	fmt.Printf("  Repository: %s\n", result.GitURL)
-	fmt.Printf("  Prefix: %s\n", result.BeadsPrefix)
-	if result.DefaultBranch != "" {
-		fmt.Printf("  Default branch: %s\n", result.DefaultBranch)
-	}
-
-	return rigAddFinish(name, rigBeadID, identityErr)
+	return rigAddContinue(processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, nil, identityErr, tail)
 }
 
 // resetMailRole returns the role whose mail a reset clears: the --role value
