@@ -6,11 +6,11 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
-// checkGatewayGrant returns nil for an absent gateway account or a grant on
-// name's database; a lookup error, an unreadable state or a missing grant is
+// CheckGatewayGrant returns nil for an absent gateway account or a grant on
+// name's database; a lookup error, an unreadable answer or a missing grant is
 // refused. A missing grant carries the GRANT statement and `gt rig add` hint; a
 // name GatewayGrantStatement refuses is refused with no statement.
-func (m *Manager) checkGatewayGrant(name string) error {
+func (m *Manager) CheckGatewayGrant(name string) error {
 	grant := m.gatewayGrant
 	if grant == nil {
 		grant = func(name string) (doltserver.GatewayGrantState, error) {
