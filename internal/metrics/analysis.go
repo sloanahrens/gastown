@@ -391,6 +391,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	changes, changeDropped, changeErr := loadBeadChanges(o)
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
 	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
+	joinHeader, joined = JoinSpec(joinHeader, joined, changes)
 	joinHeader, joined = JoinShape(joinHeader, joined, changes)
 	if len(changes) == 0 {
 		// JoinShape leaves the header alone with no rows, but the six shape
