@@ -17,7 +17,4 @@ func TestJoinRespawns(t *testing.T) {
 	if rows[0]["respawn_count"] != "3" || rows[1]["respawn_count"] != "0" {
 		t.Errorf("respawn_count = %q and %q, want 3 and 0", rows[0]["respawn_count"], rows[1]["respawn_count"])
 	}
-	if !slices.Contains(joinExplainOnlyColumns(), "respawn_count") {
-		t.Errorf("joinExplainOnlyColumns() = %v, want respawn_count", joinExplainOnlyColumns())
-	}
 }

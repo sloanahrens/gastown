@@ -8,7 +8,6 @@ func joinExplainOnlyColumns() []string {
 	columns = append(columns, gateExplainOnly...)
 	columns = append(columns, reviewExplainOnly...)
 	columns = append(columns, ciFailExplainOnly...)
-	columns = append(columns, respawnExplainOnly...)
 	return columns
 }
 

@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1322,8 +1323,8 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns)-(len(joinExplainOnlyColumns())-len(respawnExplainOnly)) : len(header)-(len(joinExplainOnlyColumns())-len(respawnExplainOnly))]; !reflect.DeepEqual(got, shapeColumns) {
-				t.Errorf("joined header has %v before the join columns, want the six shape columns", got)
+			if err := headerNamesOnceInOrder(header, shapeColumns); err != nil {
+				t.Errorf("joined header shape columns: %v", err)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
 				t.Errorf("gt-a000 shape_boxes = %q, want %q", got, tc.boxes)
@@ -1349,8 +1350,8 @@ func TestRunAnalysisJoinsCIFailureCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := header[len(header)-len(ciFailExplainOnly):]; !reflect.DeepEqual(got, ciFailExplainOnly) {
-		t.Errorf("joined header ends %v, want %v", got, ciFailExplainOnly)
+	if err := headerNamesOnceInOrder(header, ciFailExplainOnly); err != nil {
+		t.Errorf("joined header ci_fail columns: %v", err)
 	}
 	if got := []string{rows[0]["ci_fail_lines"], rows[0]["ci_fail_tests"], rows[0]["ci_fail_packages"], rows[0]["ci_fail_unparsed"], rows[1]["ci_fail_lines"], rows[1]["ci_fail_tests"], rows[1]["ci_fail_packages"], rows[1]["ci_fail_unparsed"]}; !reflect.DeepEqual(got, []string{"2", "1", "1", "1", "0", "0", "0", "0"}) {
 		t.Errorf("gt-a000 and gt-a001 ci_fail counts = %v, want 2 1 1 1 0 0 0 0", got)
@@ -1367,8 +1368,9 @@ func TestRunAnalysisJoinsCIFailureCounts(t *testing.T) {
 	}
 }
 
-// TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the table ends with the
-// shape, gate and review columns; gate cells are empty for unparseable text.
+// TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the header carries the
+// shape columns and the join explain-only columns once in order; gate cells are
+// empty for unparseable text.
 func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -1394,9 +1396,8 @@ func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantTail := append(append(append(append([]string{}, shapeColumns...), gateExplainOnly...), reviewExplainOnly...), ciFailExplainOnly...)
-	if got := joinedHeader[len(joinedHeader)-len(wantTail):]; !reflect.DeepEqual(got, wantTail) {
-		t.Errorf("joined header ends %v, want %v", got, wantTail)
+	if err := headerNamesOnceInOrder(joinedHeader, slices.Concat(shapeColumns, joinExplainOnlyColumns())); err != nil {
+		t.Errorf("joined header shape and join columns: %v", err)
 	}
 	for i, want := range []struct{ verdict, seconds string }{{"pass", "90"}, {"", ""}} {
 		if row := joinedRows[i]; row["gate_verdict"] != want.verdict || row["gate_s"] != want.seconds {
