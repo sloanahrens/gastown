@@ -1322,7 +1322,7 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns):]; !reflect.DeepEqual(got, shapeColumns) {
+			if got := header[len(header)-len(shapeColumns)-2 : len(header)-2]; !reflect.DeepEqual(got, shapeColumns) {
 				t.Errorf("joined header ends %v, want the six shape columns", got)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
@@ -1332,6 +1332,44 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 				t.Errorf("archive reads = %d listings and %d opens, want 1 and %d", reads.list, reads.open, len(tc.files))
 			}
 		})
+	}
+}
+
+// TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the table ends with the
+// shape columns then gate_verdict and gate_s, empty for unparseable text.
+func TestRunAnalysisJoinsTheGateVerdictAndSeconds(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	header, rows := analysisLandings()
+	rows[0]["gate_result"] = "pass (ci exit 0 1m30s)"
+	rows[1]["gate_result"] = "gate did not run: boom"
+	var csv bytes.Buffer
+	if err := WriteLandings(&csv, header, rows); err != nil {
+		t.Fatal(err)
+	}
+	writeTownFile(t, filepath.Join(dayDir, landingsName), csv.String())
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	f, err := os.Open(filepath.Join(res.Dir, joinedName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	joinedHeader, joinedRows, err := ReadLandings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantTail := append(append([]string{}, shapeColumns...), "gate_verdict", "gate_s")
+	if got := joinedHeader[len(joinedHeader)-len(wantTail):]; !reflect.DeepEqual(got, wantTail) {
+		t.Errorf("joined header ends %v, want %v", got, wantTail)
+	}
+	for i, want := range []struct{ verdict, seconds string }{{"pass", "90"}, {"", ""}} {
+		if row := joinedRows[i]; row["gate_verdict"] != want.verdict || row["gate_s"] != want.seconds {
+			t.Errorf("row %d gate = (%q, %q), want (%q, %q)", i, row["gate_verdict"], row["gate_s"], want.verdict, want.seconds)
+		}
 	}
 }
 

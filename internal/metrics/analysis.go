@@ -377,6 +377,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		// columns belong to the schema whether or not the archive answered.
 		joinHeader = append(joinHeader, shapeColumns...)
 	}
+	joinHeader, joined = JoinGate(joinHeader, joined)
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
 	// The options narrow only what the split, and so the search, reads; the
