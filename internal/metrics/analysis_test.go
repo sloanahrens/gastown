@@ -1434,6 +1434,50 @@ func TestRunAnalysisJoinsHelpCounts(t *testing.T) {
 	}
 }
 
+// TestRunAnalysisJoinsWorkUsage checks a usage record fills its landing's seven work cells, a landing without one keeps them empty, and an unreadable record is reported while the run publishes.
+func TestRunAnalysisJoinsWorkUsage(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	usageFile := filepath.Join(town, ".runtime", "usage", "beads", "gt-a000.work.json")
+	writeTownFile(t, usageFile, `{"est_cost_usd":1.23,"wall_s":90.4,"activity":{"tool_calls":7,"edits":3,"test_runs":2,"failed_test_runs":1},"sessions":[{},{}]}`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	opts := analysisOptions(town)
+	var reported []string
+	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	_, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := headerNamesOnceInOrder(joinExplainOnlyColumns(), workUsageExplainOnly); err != nil {
+		t.Errorf("join explain-only columns work_: %v", err)
+	}
+	want := []string{"1.2300", "90", "7", "3", "2", "1", "2"}
+	for i, column := range workUsageExplainOnly {
+		if rows[0][column] != want[i] || rows[1][column] != "" {
+			t.Errorf("%s = (%q, %q) for gt-a000 and gt-a001, want (%q, \"\")", column, rows[0][column], rows[1][column], want[i])
+		}
+	}
+	env.Now = func() time.Time { return analyseNow.Add(2 * DailyDueAfter) }
+	env.ReadFile = func(path string) ([]byte, error) {
+		if path == usageFile {
+			return nil, fs.ErrPermission
+		}
+		return os.ReadFile(path)
+	}
+	reported = nil
+	res, err = RunAnalysis(context.Background(), env, opts)
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis with an unreadable usage record = %+v, %v; want the run to publish", res, err)
+	}
+	if !slices.ContainsFunc(reported, func(line string) bool { return strings.Contains(line, "work usage not joined") }) {
+		t.Errorf("reported = %q, want a note that the work usage was not joined", reported)
+	}
+}
+
 // TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the header carries the
 // shape columns and the join explain-only columns once in order; gate cells are
 // empty for unparseable text.

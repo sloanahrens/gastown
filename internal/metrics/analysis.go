@@ -402,6 +402,16 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	joinHeader, joined = JoinCIFailures(joinHeader, joined, ciFails)
 	joinHeader, joined = JoinRespawns(joinHeader, joined, respawns)
 	joinHeader, joined = JoinHelps(joinHeader, joined, helps)
+	beads := make([]string, len(joined))
+	for i, row := range joined {
+		beads[i] = row["bead"]
+	}
+	workUsage, err := ReadWorkUsage(env, beads)
+	if err != nil {
+		o.Reportf("analyse: work usage not joined, the work_ columns stay empty: %v", err)
+		workUsage = map[string]WorkUsage{}
+	}
+	joinHeader, joined = JoinWorkUsage(joinHeader, joined, workUsage)
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
 	// The options narrow only what the split, and so the search, reads; the
