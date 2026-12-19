@@ -1448,17 +1448,20 @@ func TestRunAnalysisJoinsWorkUsage(t *testing.T) {
 	if err != nil || !res.Ran {
 		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
 	}
-	_, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	header, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := headerNamesOnceInOrder(joinExplainOnlyColumns(), workUsageExplainOnly); err != nil {
-		t.Errorf("join explain-only columns work_: %v", err)
+	if err := headerNamesOnceInOrder(header, workUsageExplainOnly); err != nil {
+		t.Errorf("published header work_ columns: %v", err)
 	}
-	want := []string{"1.2300", "90", "7", "3", "2", "1", "2"}
-	for i, column := range workUsageExplainOnly {
-		if rows[0][column] != want[i] || rows[1][column] != "" {
-			t.Errorf("%s = (%q, %q) for gt-a000 and gt-a001, want (%q, \"\")", column, rows[0][column], rows[1][column], want[i])
+	want := map[string]string{"work_cost_usd": "1.2300", "work_wall_s": "90", "work_tool_calls": "7", "work_edits": "3", "work_test_runs": "2", "work_failed_test_runs": "1", "work_sessions": "2"}
+	for column, value := range want {
+		if slices.Index(header, column) < 0 {
+			t.Errorf("published header has no %s column", column)
+		}
+		if rows[0][column] != value || rows[1][column] != "" {
+			t.Errorf("%s = (%q, %q) for gt-a000 and gt-a001, want (%q, \"\")", column, rows[0][column], rows[1][column], value)
 		}
 	}
 	env.Now = func() time.Time { return analyseNow.Add(2 * DailyDueAfter) }
