@@ -415,6 +415,29 @@ func TestTailMainPicture_NamesWhyTheCheckGaveNoAnswer(t *testing.T) {
 	}
 }
 
+// TestTailMainPicture_NamesAnUnknownCommit: a check that answers with no binary
+// commit names the unknown commit in the error and the why-log.
+func TestTailMainPicture_NamesAnUnknownCommit(t *testing.T) {
+	t.Parallel()
+	townRoot, _ := tailDeployTown(t)
+	check := func(string, string) *version.StaleBinaryInfo {
+		return &version.StaleBinaryInfo{CompareRef: "origin/main", RepoCommit: strings.Repeat("b", 40)}
+	}
+	var lines []string
+	why := newDashWhyLog(func(format string, args ...any) {
+		lines = append(lines, fmt.Sprintf(format, args...))
+	})
+	want := "commit of the installed gt or of origin/main is unknown"
+
+	_, _, _, err := tailMainPictureIn(townRoot, strings.Repeat("a", 40), why, tailStatBare(townRoot), check)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("error = %v, want it to hold %q", err, want)
+	}
+	if got := "main picture read failed: " + want; len(lines) != 1 || lines[0] != got {
+		t.Errorf("why-log = %q, want exactly %q", lines, got)
+	}
+}
+
 // TestTailMainPicture_LogsAFailureOnceAndItsReturn: a repeated failure logs
 // nothing new, and the success after it logs its return once.
 func TestTailMainPicture_LogsAFailureOnceAndItsReturn(t *testing.T) {
