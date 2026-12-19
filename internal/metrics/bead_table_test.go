@@ -35,6 +35,12 @@ func TestBuildBeadTable(t *testing.T) {
 	inputs := joinInputs{changes: changes, respawns: map[string]int{"gt-a": 2}, helps: map[string]int{"gt-b": 1}}
 	base := []string{"bead", "landed_at", "gate_result"}
 	header, landed := inputs.apply(base, []Row{{"bead": "gt-c", "landed_at": "2026-12-19T10:00:00Z", "gate_result": "pass (test exit 0 12s)"}})
+	landedBefore := make([]Row, len(landed))
+	for i, row := range landed {
+		landedBefore[i] = maps.Clone(row)
+	}
+	changesBefore := slices.Clone(changes)
+	respawnsBefore, helpsBefore := maps.Clone(inputs.respawns), maps.Clone(inputs.helps)
 	header, rows := buildBeadTable(inputs, header, landed, changes)
 	if slices.Contains(header, "gate_result") || slices.Index(header, "landed") != slices.Index(header, "bead")+1 {
 		t.Errorf("header = %v, want no gate_result and landed right after bead", header)
@@ -66,10 +72,10 @@ func TestBuildBeadTable(t *testing.T) {
 	if !slices.Equal(base, []string{"bead", "landed_at", "gate_result"}) {
 		t.Errorf("input header changed: %v", base)
 	}
-	if !maps.Equal(landed[0], Row{"bead": "gt-c", "landed_at": "2026-12-19T10:00:00Z", "gate_result": "pass (test exit 0 12s)"}) {
-		t.Errorf("input landed row changed: %v", landed[0])
+	if !slices.EqualFunc(landed, landedBefore, maps.Equal) {
+		t.Errorf("input landed rows changed: %v, was %v", landed, landedBefore)
 	}
-	if !maps.Equal(inputs.respawns, map[string]int{"gt-a": 2}) || !maps.Equal(inputs.helps, map[string]int{"gt-b": 1}) || len(changes) != 1 || changes[0].UpdateCount != 2 {
+	if !slices.Equal(changes, changesBefore) || !maps.Equal(inputs.respawns, respawnsBefore) || !maps.Equal(inputs.helps, helpsBefore) {
 		t.Errorf("inputs changed: respawns %v, helps %v, changes %v", inputs.respawns, inputs.helps, changes)
 	}
 }

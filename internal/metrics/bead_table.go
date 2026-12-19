@@ -52,6 +52,7 @@ func StubRows(keys []string, landed []Row) []Row {
 func buildBeadTable(inputs joinInputs, header []string, landed []Row, changes []BeadChangeRow) ([]string, []Row) {
 	keys := BeadKeys(landed, inputs.ciFails, inputs.respawns, inputs.helps)
 	joinedHeader, stubs := inputs.apply(header, StubRows(keys, landed))
+	// changes feeds the chg_ columns here; apply reads inputs.changes for JoinSpec and JoinShape.
 	header, rows := JoinBeadChanges(joinedHeader, slices.Concat(landed, stubs), changes)
 	header = slices.Insert(header, slices.Index(header, "bead")+1, "landed")
 	for i, row := range rows {
