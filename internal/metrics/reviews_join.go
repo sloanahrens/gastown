@@ -10,11 +10,11 @@ import (
 
 var reviewPrefixes = []string{"rev1_", "revn_"}
 
-var reviewCountSuffixes = []string{"sev_info", "sev_minor", "sev_major", "sev_critical", "class_process", "class_missing_test", "class_comment", "class_" + land.FindingClassBehaviour, "class_test_style", "class_design"}
-
+// reviewCountSuffixes are the severity and class count suffixes, in join order.
+var reviewCountSuffixes = []string{"sev_info", "sev_minor", "sev_major", "sev_critical", "class_" + land.FindingClassProcess, "class_" + land.FindingClassMissingTest, "class_" + land.FindingClassComment, "class_" + land.FindingClassBehaviour, "class_" + land.FindingClassTestStyle, "class_" + land.FindingClassDesign}
 var reviewBaseColumns = []string{"rev1_verdict", "rev1_score", "rev1_findings", "revn_verdict", "revn_score", "revn_findings", "rev_rounds"}
 
-// reviewExplainOnly is the read-only list JoinReviews declares, built from reviewBaseColumns and each reviewPrefixes by reviewCountSuffixes pair.
+// reviewExplainOnly is the read-only list JoinReviews declares: reviewBaseColumns, then each reviewPrefixes entry crossed with reviewCountSuffixes.
 var reviewExplainOnly = func() []string {
 	cols := slices.Clone(reviewBaseColumns)
 	for _, prefix := range reviewPrefixes {
@@ -25,7 +25,7 @@ var reviewExplainOnly = func() []string {
 	return cols
 }()
 
-// JoinReviews appends the first and last attempt's verdict, score, finding and round counts and its severity and class counts; no rounds leaves every review cell empty; a round with no Counts map gets no count cells; rows are copies.
+// JoinReviews appends the first and last attempt's verdict, score, finding and round counts, and each round's severity and class counts when it carries Counts; rows are copies. A row with no rounds leaves every base review cell empty and carries no count cell; WriteLandings writes an absent column as an empty cell.
 func JoinReviews(header []string, rows []Row, reviews map[string][]ReviewRound) ([]string, []Row) {
 	header = slices.Clone(header)
 	for _, column := range reviewExplainOnly {

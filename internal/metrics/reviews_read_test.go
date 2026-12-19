@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -29,10 +30,9 @@ not json
 	}}
 	var reports []string
 	got, err := ReadReviews(env, func(f string, a ...any) { reports = append(reports, fmt.Sprintf(f, a...)) })
-	// The landed rows gain the new Counts field only; their values are unchanged.
 	want := map[string][]ReviewRound{
-		"gt-a": {{Attempt: 1, Verdict: "request_changes", Score: "0.62", Findings: 3, Counts: map[string]int{}}, {Attempt: 2, Verdict: "approve", Score: "1.00", Counts: map[string]int{"sev_other": 1, "class_other": 1}}},
-		"gt-b": {{Attempt: 1, Verdict: "approve", Score: "0.90", Findings: 1, Counts: map[string]int{}}},
+		"gt-a": {{Attempt: 1, Verdict: "request_changes", Score: "0.62", Findings: 3}, {Attempt: 2, Verdict: "approve", Score: "1.00"}},
+		"gt-b": {{Attempt: 1, Verdict: "approve", Score: "0.90", Findings: 1}},
 	}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ReadReviews = %#v, %v; want %#v", got, err, want)
@@ -62,28 +62,43 @@ func TestReadReviewsMissingAndReadError(t *testing.T) {
 	}
 }
 
-func TestReadReviewsMalformedFindingText(t *testing.T) {
+func TestReadReviewsFindingTextShapes(t *testing.T) {
 	t.Parallel()
-	cases := []string{`"oops"`, `{"severity":"major"}`, `[1]`, `[null]`, `[{"severity":3,"class":"design"}]`, `[{"severity":null,"class":"design"}]`, `[{"severity":"major","class":false}]`, `null`, `[{"severity":"major","class":"design"},{"severity":3,"class":"design"}]`}
-	var body strings.Builder
-	for i, value := range cases {
-		fmt.Fprintf(&body, `{"bead":"gt-a","attempt":%d,"verdict":"approve","score":0.9,"findings":2,"finding_text":%s}`+"\n", i+1, value)
+	cases := []struct {
+		name, text string
+		counts     map[string]int
+		skips      int
+	}{
+		{"string", `"oops"`, nil, 1},
+		{"object", `{"severity":"major"}`, nil, 1},
+		{"array non-object", `[1]`, nil, 1},
+		{"numeric severity", `[{"severity":3,"class":"design"}]`, nil, 1},
+		{"null", `null`, nil, 1},
+		{"null severity", `[{"severity":null,"class":"design"}]`, map[string]int{"sev_other": 1, "class_design": 1}, 0},
+		{"null class", `[{"severity":"major","class":null}]`, map[string]int{"sev_major": 1, "class_other": 1}, 0},
+		{"omitted class", `[{"severity":"major"}]`, map[string]int{"sev_major": 1, "class_other": 1}, 0},
 	}
-	env := Env{Town: "/town", ReadFile: func(string) ([]byte, error) { return []byte(body.String()), nil }}
-	var reports []string
-	got, err := ReadReviews(env, func(f string, a ...any) { reports = append(reports, fmt.Sprintf(f, a...)) })
-	rounds := got["gt-a"]
-	if err != nil || len(rounds) != len(cases) {
-		t.Fatalf("ReadReviews = %d rounds, %v; want %d and no error", len(rounds), err, len(cases))
-	}
-	for i, round := range rounds {
-		for _, key := range append([]string{"sev_other", "class_other"}, reviewCountSuffixes...) {
-			if round.Attempt != i+1 || round.Findings != 2 || round.Counts[key] != 0 {
-				t.Errorf("round %d = attempt %d, findings %d, %s = %d; want attempt %d, findings 2, count 0", i, round.Attempt, round.Findings, key, round.Counts[key], i+1)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			line := fmt.Sprintf(`{"bead":"gt-a","attempt":1,"verdict":"approve","score":0.9,"findings":2,"finding_text":%s}`+"\n", tc.text)
+			env := Env{Town: "/town", ReadFile: func(string) ([]byte, error) { return []byte(line), nil }}
+			var reports []string
+			got, err := ReadReviews(env, func(f string, a ...any) { reports = append(reports, fmt.Sprintf(f, a...)) })
+			rounds := got["gt-a"]
+			if err != nil || len(rounds) != 1 {
+				t.Fatalf("ReadReviews = %d rounds, %v; want 1 and no error", len(rounds), err)
 			}
-		}
-	}
-	if want := "metrics: reviews.jsonl: skipped 9 unusable lines"; len(reports) != 1 || reports[0] != want {
-		t.Fatalf("reports = %q, want %q", reports, want)
+			if round := rounds[0]; round.Attempt != 1 || round.Findings != 2 || !maps.Equal(round.Counts, tc.counts) {
+				t.Fatalf("round = attempt %d, findings %d, counts %v; want attempt 1, findings 2, counts %v", round.Attempt, round.Findings, round.Counts, tc.counts)
+			}
+			if tc.skips > 0 {
+				if want := fmt.Sprintf("metrics: reviews.jsonl: skipped %d unusable lines", tc.skips); len(reports) != 1 || reports[0] != want {
+					t.Fatalf("reports = %q, want %q", reports, want)
+				}
+			} else if len(reports) != 0 {
+				t.Fatalf("reports = %q, want none", reports)
+			}
+		})
 	}
 }

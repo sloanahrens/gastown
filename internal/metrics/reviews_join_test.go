@@ -79,13 +79,15 @@ func TestJoinReviewsCountColumns(t *testing.T) {
 	}
 	reviews := map[string][]ReviewRound{"a": {{Attempt: 1, Counts: first}, {Attempt: 2, Counts: last}}, "b": {{Attempt: 1, Counts: first}}}
 	_, rows := JoinReviews([]string{"bead"}, []Row{{"bead": "a"}, {"bead": "b"}, {"bead": "c"}}, reviews)
+	cols := joinExplainOnlyColumns()
 	for _, suffix := range reviewCountSuffixes {
-		if cols := joinExplainOnlyColumns(); !slices.Contains(cols, reviewPrefixes[0]+suffix) || !slices.Contains(cols, reviewPrefixes[1]+suffix) {
-			t.Errorf("joinExplainOnlyColumns() lacks %s under both prefixes", suffix)
+		for _, prefix := range reviewPrefixes {
+			if !slices.Contains(cols, prefix+suffix) {
+				t.Errorf("joinExplainOnlyColumns() lacks %s", prefix+suffix)
+			}
 		}
 		got := []string{rows[0]["rev1_"+suffix], rows[0]["revn_"+suffix], rows[1]["rev1_"+suffix], rows[1]["revn_"+suffix], rows[2]["rev1_"+suffix], rows[2]["revn_"+suffix]}
-		want := []string{strconv.Itoa(first[suffix]), strconv.Itoa(last[suffix]), strconv.Itoa(first[suffix]), strconv.Itoa(first[suffix]), "", ""}
-		if !slices.Equal(got, want) {
+		if want := []string{strconv.Itoa(first[suffix]), strconv.Itoa(last[suffix]), strconv.Itoa(first[suffix]), strconv.Itoa(first[suffix]), "", ""}; !slices.Equal(got, want) {
 			t.Errorf("%s cells = %v, want %v", suffix, got, want)
 		}
 	}
