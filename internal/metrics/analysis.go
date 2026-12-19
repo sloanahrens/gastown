@@ -354,6 +354,7 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		phases.end("join")
 		return res, err
 	}
+	explainOnly = withJoinExplainOnly(explainOnly, joinExplainOnlyColumns())
 	snaps, err := readSnapshots(env)
 	if err != nil {
 		phases.end("join")
