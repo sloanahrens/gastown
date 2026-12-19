@@ -1,6 +1,8 @@
 package doltserver
 
 import (
+	"database/sql/driver"
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -25,5 +27,45 @@ func TestUngrantedDatabases(t *testing.T) {
 				t.Errorf("UngrantedDatabases(%v, %v) = %v, want %v", tc.databases, tc.grants, got, tc.want)
 			}
 		})
+	}
+}
+
+// TestGatewayGrant drives gatewayGrant through the remote fake, row by grant shape.
+func TestGatewayGrant(t *testing.T) {
+	t.Parallel()
+	denied := errors.New("Access denied for user 'gt'@'%'")
+	tests := []struct {
+		name   string
+		server *remoteFakeServer
+		want   GatewayGrantState
+		cause  error
+	}{
+		{"no account", &remoteFakeServer{}, GatewayAbsent, nil},
+		{"a grant naming the database", &remoteFakeServer{accounts: 1, grants: [][]driver.Value{{"GRANT SELECT, INSERT ON `openexec`.* TO `bdgw`@`%`"}}}, GatewayGranted, nil},
+		{"a *.* grant", &remoteFakeServer{accounts: 1, grants: [][]driver.Value{{"GRANT ALL PRIVILEGES ON *.* TO `bdgw`@`%`"}}}, GatewayGranted, nil},
+		{"a grant on another database", &remoteFakeServer{accounts: 1, grants: [][]driver.Value{{"GRANT ALL PRIVILEGES ON `hq`.* TO `bdgw`@`%`"}}}, GatewayNotGranted, nil},
+		{"USAGE alone", &remoteFakeServer{accounts: 1, grants: [][]driver.Value{{"GRANT USAGE ON *.* TO `bdgw`@`%`"}}}, GatewayNotGranted, nil},
+		{"a failed read", &remoteFakeServer{failQuery: "mysql.user", failErr: denied}, GatewayGrantUnknown, denied},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			_, h, townRoot := remoteRigHost(t, tt.server)
+			state, err := h.gatewayGrant(h.DefaultConfig(townRoot), "openexec")
+			if state != tt.want {
+				t.Errorf("gatewayGrant(openexec) = %d, want %d (error %v)", state, tt.want, err)
+			}
+			if (err != nil) != (tt.cause != nil) || (tt.cause != nil && !errors.Is(err, tt.cause)) {
+				t.Errorf("gatewayGrant(openexec) error = %v, want %v", err, tt.cause)
+			}
+		})
+	}
+}
+
+// TestGatewayGrantStatement checks the operator's GRANT line for one database.
+func TestGatewayGrantStatement(t *testing.T) {
+	t.Parallel()
+	if got := GatewayGrantStatement("openexec"); got != "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `openexec`.* TO 'bdgw'@'%';" {
+		t.Errorf("GatewayGrantStatement(openexec) = %q, want the statement as docs/guides/dolt-container.md has it", got)
 	}
 }

@@ -99,3 +99,41 @@ func (h *host) gatewayGrantLines(config *Config) (present bool, grants []string,
 	}
 	return true, grants, nil
 }
+
+// GatewayGrantState is what the bd gateway's Dolt account may do with one
+// database; the zero value, GatewayGrantUnknown, comes back only with an error.
+type GatewayGrantState int
+
+const (
+	GatewayGrantUnknown GatewayGrantState = iota // the account could not be read
+	GatewayAbsent                                // the server has no gateway account
+	GatewayGranted                               // the account may open the database
+	GatewayNotGranted                            // the account exists and may not open the database
+)
+
+// gatewayGrant answers whether the gateway account may open database on
+// config's server. database is compared in Go and never written into SQL.
+func (h *host) gatewayGrant(config *Config, database string) (GatewayGrantState, error) {
+	present, grants, err := h.gatewayGrantLines(config)
+	if err != nil {
+		return GatewayGrantUnknown, fmt.Errorf("gateway grant on %q: %w", database, err)
+	}
+	if !present {
+		return GatewayAbsent, nil
+	}
+	if len(UngrantedDatabases([]string{database}, grants)) == 0 {
+		return GatewayGranted, nil
+	}
+	return GatewayNotGranted, nil
+}
+
+// GatewayGrant is (*host).gatewayGrant on the real machine.
+func GatewayGrant(townRoot, database string) (GatewayGrantState, error) {
+	return std.gatewayGrant(std.DefaultConfig(townRoot), database)
+}
+
+// GatewayGrantStatement is the GRANT an operator runs when the gateway account
+// may not open database. The caller passes a name that went through databaseIdentifier.
+func GatewayGrantStatement(database string) string {
+	return "GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON `" + database + "`.* TO 'bdgw'@'%';"
+}
