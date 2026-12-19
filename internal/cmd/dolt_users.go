@@ -21,12 +21,6 @@ import (
 // output or its logs.
 const doltUsersQuery = "SELECT user, host, authentication_string = '' FROM mysql.user ORDER BY user, host"
 
-const (
-	doltGatewayUser        = "bdgw"
-	doltGatewayAccountHost = "%"
-	doltGatewayGrantsQuery = "SHOW GRANTS FOR '" + doltGatewayUser + "'@'" + doltGatewayAccountHost + "'"
-)
-
 // emptyPasswordFlag is the answer to the empty-password predicate. The server
 // types the comparison TINY and go-sql-driver/mysql (textRows.readRow, packets.go
 // lines 854 to 862) hands an integer column to database/sql as int64, or uint64
@@ -126,7 +120,7 @@ func (r *mysqlUsersReader) ReadAccounts(ctx context.Context) ([]doltUserAccount,
 // unknown, never as no grant missing.
 func (r *mysqlUsersReader) ReadGatewayGrants(ctx context.Context) ([]string, []string, error) {
 	databases, databasesErr := r.readNames(ctx, "SHOW DATABASES")
-	grants, grantsErr := r.readNames(ctx, doltGatewayGrantsQuery)
+	grants, grantsErr := r.readNames(ctx, doltserver.GatewayGrantsQuery)
 	return databases, grants, errors.Join(databasesErr, grantsErr)
 }
 
@@ -229,21 +223,23 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	if len(weak) > 0 {
 		return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
 	}
-	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool { return a.User == doltGatewayUser && a.Host == doltGatewayAccountHost }) {
+	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool {
+		return a.User == doltserver.GatewayUser && a.Host == doltserver.GatewayAccountHost
+	}) {
 		return nil
 	}
 	databases, grants, err := reader.ReadGatewayGrants(ctx)
 	if err != nil {
 		return fmt.Errorf("reading what the gateway's account may reach: %w", err)
 	}
-	ungranted := doltUngrantedDatabases(databases, grants)
+	ungranted := doltserver.UngrantedDatabases(databases, grants)
 	if len(ungranted) == 0 {
 		return nil
 	}
 	for i := range ungranted {
 		ungranted[i] = sanitizeDoltTopCell(ungranted[i])
 	}
-	return fmt.Errorf("databases with no grant for %s@%s: %s", doltGatewayUser, doltGatewayAccountHost, strings.Join(ungranted, ", "))
+	return fmt.Errorf("databases with no grant for %s@%s: %s", doltserver.GatewayUser, doltserver.GatewayAccountHost, strings.Join(ungranted, ", "))
 }
 
 // townFileStatusLine is the town file line: the user the file names, or absent.

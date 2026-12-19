@@ -431,7 +431,7 @@ func (c *usersFakeConn) Begin() (driver.Tx, error) {
 }
 
 func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
-	if query != doltUsersQuery && query != "SHOW DATABASES" && query != doltGatewayGrantsQuery {
+	if query != doltUsersQuery && query != "SHOW DATABASES" && query != doltserver.GatewayGrantsQuery {
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
 	if c.server.queryErr != nil {
