@@ -45,6 +45,30 @@ func StubRows(keys []string, landed []Row) []Row {
 	return stubs
 }
 
+// buildBeadTable builds the per-bead table: the already-joined landed rows
+// then a stub for each bead that never landed, under the joined header, with
+// a landed flag after bead and the chg_ columns, and no gate_result text
+// column. Input slices are not modified.
+func buildBeadTable(inputs joinInputs, header []string, landed []Row, changes []BeadChangeRow) ([]string, []Row) {
+	keys := BeadKeys(landed, inputs.ciFails, inputs.respawns, inputs.helps)
+	joinedHeader, stubs := inputs.apply(header, StubRows(keys, landed))
+	header, rows := JoinBeadChanges(joinedHeader, slices.Concat(landed, stubs), changes)
+	header = slices.Insert(header, slices.Index(header, "bead")+1, "landed")
+	for i, row := range rows {
+		row["landed"] = "0"
+		if i < len(landed) {
+			row["landed"] = "1"
+		}
+	}
+	if at := slices.Index(header, "gate_result"); at >= 0 {
+		header = slices.Delete(header, at, at+1)
+		for _, row := range rows {
+			delete(row, "gate_result")
+		}
+	}
+	return header, rows
+}
+
 // JoinBeadChanges always appends the chg_ columns, matched on bead id against
 // IssueID. A bead with no change row keeps empty cells, as does
 // chg_secs_to_first_text with no first text update. FirstFiledDescription is

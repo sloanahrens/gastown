@@ -28,6 +28,52 @@ func TestStubRows(t *testing.T) {
 	}
 }
 
+func TestBuildBeadTable(t *testing.T) {
+	t.Parallel()
+	secs := 30
+	changes := []BeadChangeRow{{Database: "gt", IssueID: "gt-c", CreatedAt: "2026-12-01", UpdateCount: 2, SecondsFromCreatedToFirstTextUpdate: &secs}}
+	inputs := joinInputs{changes: changes, respawns: map[string]int{"gt-a": 2}, helps: map[string]int{"gt-b": 1}}
+	base := []string{"bead", "landed_at", "gate_result"}
+	header, landed := inputs.apply(base, []Row{{"bead": "gt-c", "landed_at": "2026-12-19T10:00:00Z", "gate_result": "pass (test exit 0 12s)"}})
+	header, rows := buildBeadTable(inputs, header, landed, changes)
+	if slices.Contains(header, "gate_result") || slices.Index(header, "landed") != slices.Index(header, "bead")+1 {
+		t.Errorf("header = %v, want no gate_result and landed right after bead", header)
+	}
+	if len(rows) != 3 {
+		t.Fatalf("got %d rows, want 3", len(rows))
+	}
+	for i, want := range []struct{ bead, landed string }{{"gt-c", "1"}, {"gt-a", "0"}, {"gt-b", "0"}} {
+		got := rows[i]
+		if got["bead"] != want.bead || got["landed"] != want.landed {
+			t.Fatalf("row %d bead/landed = %q/%q, want %q/%q", i, got["bead"], got["landed"], want.bead, want.landed)
+		}
+	}
+	if rows[0]["gate_verdict"] != "pass" || rows[0]["gate_s"] != "12" || rows[0]["chg_update_count"] != "2" || rows[0]["chg_secs_to_first_text"] != "30" {
+		t.Errorf("landed row lost join columns: %v", rows[0])
+	}
+	stubCounts := map[string][2]string{"gt-a": {"2", "0"}, "gt-b": {"0", "1"}}
+	for _, stub := range rows[1:] {
+		want := stubCounts[stub["bead"]]
+		if stub["respawn_count"] != want[0] || stub["help_count"] != want[1] || stub["ci_fail_lines"] != "0" {
+			t.Errorf("stub %s count columns = respawn %q help %q ci %q, want %q %q 0", stub["bead"], stub["respawn_count"], stub["help_count"], stub["ci_fail_lines"], want[0], want[1])
+		}
+		for _, column := range []string{"landed_at", "gate_verdict", "gate_s", "chg_update_count"} {
+			if stub[column] != "" {
+				t.Errorf("stub %s %s = %q, want empty", stub["bead"], column, stub[column])
+			}
+		}
+	}
+	if !slices.Equal(base, []string{"bead", "landed_at", "gate_result"}) {
+		t.Errorf("input header changed: %v", base)
+	}
+	if !maps.Equal(landed[0], Row{"bead": "gt-c", "landed_at": "2026-12-19T10:00:00Z", "gate_result": "pass (test exit 0 12s)"}) {
+		t.Errorf("input landed row changed: %v", landed[0])
+	}
+	if !maps.Equal(inputs.respawns, map[string]int{"gt-a": 2}) || !maps.Equal(inputs.helps, map[string]int{"gt-b": 1}) || len(changes) != 1 || changes[0].UpdateCount != 2 {
+		t.Errorf("inputs changed: respawns %v, helps %v, changes %v", inputs.respawns, inputs.helps, changes)
+	}
+}
+
 func TestJoinBeadChanges(t *testing.T) {
 	t.Parallel()
 	secs := 90
