@@ -550,7 +550,7 @@ func readPlanApproval(dir string, f planFlags) (clusterapproval.Plan, string, er
 	if err != nil {
 		return clusterapproval.Plan{}, "", fmt.Errorf("gt town deployer steps: %w", err)
 	}
-	plan := clusterapproval.Plan{Cluster: record.Cluster, SHA256: record.ID, Versions: map[string]string{}}
+	plan := clusterapproval.Plan{Cluster: record.Cluster, SHA256: record.ID, Versions: map[string]string{}, DaemonHold: record.DaemonHold}
 	for _, d := range held {
 		plan.Versions[d.key] = d.version
 	}

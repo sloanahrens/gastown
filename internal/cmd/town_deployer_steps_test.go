@@ -259,8 +259,12 @@ func TestTownDeployerStepsDaemonHold(t *testing.T) {
 			if tc.setHold {
 				s.SetDaemonHold(tc.statement)
 			}
-			if _, err := s.Plan(context.Background(), "2026-12-18-plan"); err != nil {
+			plan, err := s.Plan(context.Background(), "2026-12-18-plan")
+			if err != nil {
 				t.Fatalf("Plan = %v", err)
+			}
+			if plan.DaemonHold != tc.recordHold {
+				t.Errorf("Plan.DaemonHold = %q, want the record's %q", plan.DaemonHold, tc.recordHold)
 			}
 			if got.daemonHold != tc.wantFlags {
 				t.Errorf("the render got daemonHold %q, want %q", got.daemonHold, tc.wantFlags)
@@ -312,6 +316,43 @@ func TestTownDeployerStepsDaemonHoldAcrossPlans(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestTownDeployerStepsProposalCarriesDaemonHold: a plan under a hold makes the
+// proposal without it plus the daemon_hold key, under another id (gt-6afvx5).
+func TestTownDeployerStepsProposalCarriesDaemonHold(t *testing.T) {
+	t.Parallel()
+	const hold = "held by the overseer"
+	proposalUnder := func(t *testing.T, recordHold string) ([]byte, string) {
+		path := filepath.Join(stepsTempDir(t), "gt-deployer-apply.kubeconfig")
+		stepsWriteKubeconfig(t, path, stepsClock.Add(365*24*time.Hour))
+		s := &realSteps{state: t.TempDir(), kubeconfigs: planFlags{policyKubeconfig: "/d/policy.kubeconfig", applyKubeconfig: path}, now: stepsNow}
+		s.render = func(_ context.Context, _ update.RunFunc, _ io.Writer, dir string, _ planFlags) error {
+			record := `{"cluster":"control","id":"` + strings.Repeat("a1", 32) + `"`
+			if recordHold != "" {
+				record += `,"daemon_hold":"` + recordHold + `"`
+			}
+			record += `,"files":[{"name":"01-priorityclass-x.yaml","phase":"P","sha256":"aa","dry_run":"ok"}]}`
+			return os.WriteFile(filepath.Join(dir, planFileName), []byte(record), 0o644)
+		}
+		plan, err := s.Plan(context.Background(), "2026-12-18-plan")
+		if err != nil {
+			t.Fatalf("Plan = %v", err)
+		}
+		body, id, err := clusterapproval.NewProposal(plan)
+		if err != nil {
+			t.Fatalf("NewProposal = %v", err)
+		}
+		return body, id
+	}
+	without, withoutID := proposalUnder(t, "")
+	with, withID := proposalUnder(t, hold)
+	if want := strings.TrimSuffix(string(without), "}") + `,"daemon_hold":"` + hold + `"}`; string(with) != want {
+		t.Errorf("the proposal under a hold = %s, want %s", with, want)
+	}
+	if withID == withoutID {
+		t.Errorf("the proposal under a hold has the id %s, the same as without a hold", withID)
 	}
 }
 
