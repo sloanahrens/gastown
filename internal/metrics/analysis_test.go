@@ -1590,7 +1590,8 @@ func TestRunAnalysisPublishesTheBeadTable(t *testing.T) {
 	}
 }
 
-// A bead table that cannot be published is one report line, and the stamp still publishes.
+// A bead table that cannot be published is one report line, the stamp still
+// publishes, and the table a previous run left is removed.
 func TestRunAnalysisReportsABeadTableThatCannotBePublished(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
@@ -1598,7 +1599,10 @@ func TestRunAnalysisReportsABeadTableThatCannotBePublished(t *testing.T) {
 	opts := analysisOptions(town)
 	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
 	dir := filepath.Join(town, ".runtime", "metrics", analysisDirName)
-	writeTownFile(t, filepath.Join(dir, beadTableName, "blocker"), "x\n") // a non-empty directory: the rename cannot replace it
+	// An empty directory in the table's place: the rename cannot replace it, and the removal takes it away as it would a stale table.
+	if err := os.MkdirAll(filepath.Join(dir, beadTableName), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	env, _ := analysisEnv(t, town, dayDir, nil)
 	res, err := RunAnalysis(context.Background(), env, opts)
 	if err != nil || !res.Ran {
@@ -1607,8 +1611,29 @@ func TestRunAnalysisReportsABeadTableThatCannotBePublished(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, stampName)); err != nil {
 		t.Errorf("stamp: %v; a bead-table failure must not cost it", err)
 	}
+	if _, err := os.Lstat(filepath.Join(dir, beadTableName)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("bead-table.csv: %v; want the stale entry removed so a reader finds no table", err)
+	}
 	if report := strings.Join(reported, "\n"); !strings.Contains(report, "bead-table.csv not published") {
 		t.Errorf("report = %q, want one line naming the bead-table failure", report)
+	}
+}
+
+// A bead table that cannot be published and cannot be removed reports both causes.
+func TestRunAnalysisReportsABeadTableThatCannotBeRemoved(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	var reported []string
+	opts := analysisOptions(town)
+	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
+	dir := filepath.Join(town, ".runtime", "metrics", analysisDirName)
+	writeTownFile(t, filepath.Join(dir, beadTableName, "held"), "x\n") // a non-empty directory: neither the rename nor the removal can take it
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	if _, err := RunAnalysis(context.Background(), env, opts); err != nil {
+		t.Fatalf("RunAnalysis: %v; want the run to publish", err)
+	}
+	if report := strings.Join(reported, "\n"); !strings.Contains(report, "bead-table.csv not published") || !strings.Contains(report, "could not be removed") {
+		t.Errorf("report = %q, want the publish failure and the removal failure", report)
 	}
 }
 

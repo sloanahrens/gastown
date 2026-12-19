@@ -529,13 +529,22 @@ func publishBeadChanges(dir string, rows []BeadChangeRow, dropped *Dropped, load
 }
 
 // publishBeadTable publishes the per-bead table into dir; a failure is reported by the caller, not fatal.
+// When the table cannot be written or published, the file a previous run left is removed, so a reader
+// finds no table rather than last run's, and the error says why.
 func publishBeadTable(dir string, header []string, inputs joinInputs, landed []Row) error {
 	beadHeader, beadRows := buildBeadTable(inputs, header, landed, inputs.changes)
 	var table bytes.Buffer
-	if err := WriteLandings(&table, beadHeader, beadRows); err != nil {
-		return err
+	err := WriteLandings(&table, beadHeader, beadRows)
+	if err == nil {
+		err = PublishAtomic(dir, beadTableName, table.Bytes())
 	}
-	return PublishAtomic(dir, beadTableName, table.Bytes())
+	if err == nil {
+		return nil
+	}
+	if rmErr := os.Remove(filepath.Join(dir, beadTableName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
+	}
+	return err
 }
 
 // readStamp reads when the last analysis published. A missing or unparseable
