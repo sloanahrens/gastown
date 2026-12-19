@@ -1322,7 +1322,7 @@ func TestRunAnalysisJoinsTheShapeColumnsFromOneArchiveRead(t *testing.T) {
 			if err != nil {
 				t.Fatalf("joined landings: %v", err)
 			}
-			if got := header[len(header)-len(shapeColumns)-len(joinExplainOnlyColumns()) : len(header)-len(joinExplainOnlyColumns())]; !reflect.DeepEqual(got, shapeColumns) {
+			if got := header[len(header)-len(shapeColumns)-(len(joinExplainOnlyColumns())-len(respawnExplainOnly)) : len(header)-(len(joinExplainOnlyColumns())-len(respawnExplainOnly))]; !reflect.DeepEqual(got, shapeColumns) {
 				t.Errorf("joined header has %v before the join columns, want the six shape columns", got)
 			}
 			if got := rows[0]["shape_boxes"]; got != tc.boxes {
