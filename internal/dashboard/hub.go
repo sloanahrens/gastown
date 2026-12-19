@@ -1640,6 +1640,14 @@ func (h *Hub) pollSummary() {
 	} else {
 		h.readOKLocked(SourceReady, h.cfg.SummaryEvery)
 	}
+	if s.MainError {
+		h.readFailedLocked(SourceMain, h.cfg.SummaryEvery)
+		if prev != nil {
+			s.MainTip, s.InstalledGT, s.Behind = prev.MainTip, prev.InstalledGT, prev.Behind
+		}
+	} else {
+		h.readOKLocked(SourceMain, h.cfg.SummaryEvery)
+	}
 	h.state.Summary = &s
 	// The seats are half of the Rigs panel: a fresh seat reading re-joins it.
 	h.state.Rigs = RigRows(h.state.Queue, h.polecats)

@@ -196,6 +196,7 @@ func IsReadOnlyErr(err error) bool {
 const (
 	SourceSeats    = "seats"
 	SourceReady    = "ready"
+	SourceMain     = "main"
 	SourceMachine  = "machine"
 	SourceSpend    = "spend"
 	SourceJevSpend = "jev_spend"
@@ -284,12 +285,17 @@ type Summary struct {
 	// dropped read is never read as a drained queue (gt-q6h8e).
 	SeatsError bool `json:"-"`
 	ReadyError bool `json:"-"`
+	// MainError says the main picture reader failed on this poll: MainTip,
+	// InstalledGT and Behind hold no reading, so the hub keeps the previous one.
+	MainError bool `json:"-"`
 
 	// SeatsWhy and ReadyWhy name why that read failed: the first line of its
 	// error, with paths cut to the file name. A read that succeeds on a poll
 	// carries none, so the reason clears on that read (gt-6qc3nw.2).
 	SeatsWhy string `json:"seats_why,omitempty"`
 	ReadyWhy string `json:"ready_why,omitempty"`
+	// MainWhy names why the main picture read failed: the first line of its error.
+	MainWhy string `json:"main_why,omitempty"`
 
 	// KeptError names the failed read of the seats the daemon keeps for the
 	// jev_rules battery. The seats still read; they read as they did without
