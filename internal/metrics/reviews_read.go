@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"bytes"
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,8 +21,8 @@ type ReviewRound struct {
 	Counts   map[string]int
 }
 
-// reviewLine reads only the fields a round keeps, never the log's finding text.
-type reviewLine struct {
+// reviewRecord decodes the fields a round keeps, never the log's finding text.
+type reviewRecord struct {
 	Bead     string          `json:"bead"`
 	Attempt  int             `json:"attempt"`
 	Verdict  string          `json:"verdict"`
@@ -31,7 +30,9 @@ type reviewLine struct {
 	Findings int             `json:"findings"`
 }
 
-// ReadReviews reads the town's review log as per-bead rounds sorted by attempt; a missing log is no reviews, and queue, bad and bead-less lines are skipped and reported once.
+// ReadReviews reads the town's review log as per-bead rounds sorted by attempt.
+// A missing log is no reviews. Queue lines, non-object lines, bead-less lines,
+// non-number scores and non-verdict verdicts are skipped and reported once.
 func ReadReviews(env Env, reportf func(string, ...any)) (map[string][]ReviewRound, error) {
 	path := filepath.Join(env.Town, ".runtime", "landings", land.ReviewsFileName)
 	data, err := env.ReadFile(path)
@@ -47,15 +48,18 @@ func ReadReviews(env Env, reportf func(string, ...any)) (map[string][]ReviewRoun
 		if len(raw) == 0 {
 			continue
 		}
-		var line reviewLine
-		if land.IsQueueLine(raw) || json.Unmarshal(raw, &line) != nil || line.Bead == "" {
+		var rec reviewRecord
+		bad := land.IsQueueLine(raw) || json.Unmarshal(raw, &rec) != nil || rec.Bead == ""
+		score := string(rec.Score)
+		if bad || (rec.Verdict != "" && rec.Verdict != land.VerdictApprove && rec.Verdict != land.VerdictRequestChanges) ||
+			score == "" || (score[0] != '-' && (score[0] < '0' || score[0] > '9')) {
 			skipped++
 			continue
 		}
-		out[line.Bead] = append(out[line.Bead], ReviewRound{Attempt: line.Attempt, Verdict: line.Verdict, Score: string(line.Score), Findings: line.Findings})
+		out[rec.Bead] = append(out[rec.Bead], ReviewRound{Attempt: rec.Attempt, Verdict: rec.Verdict, Score: score, Findings: rec.Findings})
 	}
 	for _, rounds := range out {
-		slices.SortStableFunc(rounds, func(a, b ReviewRound) int { return cmp.Compare(a.Attempt, b.Attempt) })
+		slices.SortStableFunc(rounds, func(a, b ReviewRound) int { return a.Attempt - b.Attempt })
 	}
 	if skipped > 0 {
 		reportf("metrics: %s: skipped %d unusable lines", land.ReviewsFileName, skipped)

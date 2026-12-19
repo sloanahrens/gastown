@@ -11,13 +11,18 @@ import (
 
 func TestReadReviews(t *testing.T) {
 	t.Parallel()
-	const path = "/town/.runtime/landings/reviews.jsonl"
-	body := `{"bead":"gt-a","attempt":2,"verdict":"approve","score":1.00,"findings":0,"finding_text":[{"claim":"secret"}]}` + "\n" +
-		`{"bead":"gt-a","attempt":1,"verdict":"request_changes","score":0.62,"findings":3,"head":"deadbeef"}` + "\n" +
-		`{"bead":"gt-b","attempt":1,"verdict":"approve","score":0.90,"findings":1}` + "\n" +
-		`{"followup_queue":{"bead":"gt-a"}}` + "\n" + `not json` + "\n" + `{"attempt":1,"verdict":"approve","score":0.5}`
+	body := `{"bead":"gt-a","attempt":2,"verdict":"approve","score":1.00,"findings":0,"finding_text":[{"claim":"secret"}]}
+{"bead":"gt-a","attempt":1,"verdict":"request_changes","score":0.62,"findings":3,"head":"deadbeef"}
+{"bead":"gt-b","attempt":1,"verdict":"approve","score":0.90,"findings":1}
+{"followup_queue":{"bead":"gt-a"}}
+not json
+[1]
+{"attempt":1,"verdict":"approve","score":0.5}
+{"bead":"gt-c","attempt":1,"verdict":"approve","score":"0.5"}
+{"bead":"gt-c","attempt":1,"verdict":"approve","score":{"x":1}}
+{"bead":"gt-c","attempt":1,"verdict":"looks good","score":0.5}`
 	env := Env{Town: "/town", ReadFile: func(p string) ([]byte, error) {
-		if p == path {
+		if p == "/town/.runtime/landings/reviews.jsonl" {
 			return []byte(body), nil
 		}
 		return nil, &fs.PathError{Op: "open", Path: p, Err: fs.ErrNotExist}
@@ -31,8 +36,13 @@ func TestReadReviews(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("ReadReviews = %#v, %v; want %#v", got, err, want)
 	}
-	if len(reports) != 1 || !strings.Contains(reports[0], "3") {
-		t.Fatalf("reports = %q, want one naming 3 skipped lines", reports)
+	if len(reports) != 1 || reports[0] != "metrics: reviews.jsonl: skipped 7 unusable lines" {
+		t.Fatalf("reports = %q, want one exact skip-count report", reports)
+	}
+	for _, text := range []string{"secret", "finding_text", "deadbeef", "looks good"} {
+		if strings.Contains(fmt.Sprintf("%#v", got), text) {
+			t.Fatalf("result keeps text %q: %#v", text, got)
+		}
 	}
 }
 
