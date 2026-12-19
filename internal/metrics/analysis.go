@@ -390,19 +390,8 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	// bead-change table.
 	changes, changeDropped, changeErr := loadBeadChanges(o)
 	joinHeader, joined, cov := Join(columns, rows, snaps, o.MaxAge)
-	joinHeader, joined = JoinPeaks(joinHeader, joined, peaks)
-	joinHeader, joined = JoinSpec(joinHeader, joined, changes)
-	joinHeader, joined = JoinShape(joinHeader, joined, changes)
-	if len(changes) == 0 {
-		// JoinShape leaves the header alone with no rows, but the six shape
-		// columns belong to the schema whether or not the archive answered.
-		joinHeader = append(joinHeader, shapeColumns...)
-	}
-	joinHeader, joined = JoinGate(joinHeader, joined)
-	joinHeader, joined = JoinReviews(joinHeader, joined, reviews)
-	joinHeader, joined = JoinCIFailures(joinHeader, joined, ciFails)
-	joinHeader, joined = JoinRespawns(joinHeader, joined, respawns)
-	joinHeader, joined = JoinHelps(joinHeader, joined, helps)
+	// Every join after Join keeps each row's bead, so the ids read here are the
+	// ones the joins see.
 	beads := make([]string, len(joined))
 	for i, row := range joined {
 		beads[i] = row["bead"]
@@ -414,7 +403,8 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 		o.Reportf("analyse: work usage not joined, the work_ columns stay empty: %v", usageErr)
 		workUsage = map[string]WorkUsage{}
 	}
-	joinHeader, joined = JoinWorkUsage(joinHeader, joined, workUsage)
+	inputs := joinInputs{peaks: peaks, changes: changes, reviews: reviews, ciFails: ciFails, respawns: respawns, helps: helps, workUsage: workUsage}
+	joinHeader, joined = inputs.apply(joinHeader, joined)
 	weekly := panelWeekly(joined, now, o.Reportf)
 	cuts := o.EraCuts(env)
 	// The options narrow only what the split, and so the search, reads; the
