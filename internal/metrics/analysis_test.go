@@ -1401,6 +1401,39 @@ func TestRunAnalysisJoinsRespawnCounts(t *testing.T) {
 	}
 }
 
+// TestRunAnalysisJoinsHelpCounts checks a named landing's HELP count joins, an unlisted landing gets zero, and an attention log that cannot be read fails the run.
+func TestRunAnalysisJoinsHelpCounts(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	attentionLog := filepath.Join(town, ".runtime", "attention", "events.jsonl")
+	writeTownFile(t, attentionLog, `{"class":"escalation","state":"new","text":"HELP: gt-a000: stuck"}`+"\n")
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	_, rows, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := headerNamesOnceInOrder(joinExplainOnlyColumns(), helpExplainOnly); err != nil {
+		t.Errorf("join explain-only columns help_count: %v", err)
+	}
+	if got := []string{rows[0]["help_count"], rows[1]["help_count"]}; !reflect.DeepEqual(got, []string{"1", "0"}) {
+		t.Errorf("gt-a000 and gt-a001 help_count = %v, want [1 0]", got)
+	}
+	env.Now = func() time.Time { return analyseNow.Add(2 * DailyDueAfter) }
+	env.ReadFile = func(path string) ([]byte, error) {
+		if path == attentionLog {
+			return nil, fs.ErrPermission
+		}
+		return os.ReadFile(path)
+	}
+	if _, err := RunAnalysis(context.Background(), env, analysisOptions(town)); !errors.Is(err, fs.ErrPermission) {
+		t.Errorf("RunAnalysis attention read error = %v, want permission denied", err)
+	}
+}
+
 // TestRunAnalysisJoinsTheGateVerdictAndSeconds checks the header carries the
 // shape columns and the join explain-only columns once in order; gate cells are
 // empty for unparseable text.
