@@ -15,6 +15,8 @@ import (
 
 const rigAddInitArgs = "init --prefix gt --database gastown --server --force --skip-agents"
 
+const rigAddLoginPassword = "login-fixture-secret"
+
 // fakeRigAddWorkspace returns a rigAddWorkspace whose seams record each call in
 // order, so a test asserts what ran and in what order without a bd.real or a
 // gateway. The temp directory is the test's own, so nothing touches the host.
@@ -28,11 +30,12 @@ func fakeRigAddWorkspace(t *testing.T, gatewayURL string) (rigAddWorkspace, *[]s
 			events = append(events, "push "+townRoot)
 			return "manifest-sha", nil
 		},
-		bdReal: func(_ context.Context, workDir string, argv []string) error {
+		bdReal: func(_ context.Context, workDir string, argv, _ []string) error {
 			events = append(events, "init in "+workDir+": "+strings.Join(argv, " "))
 			return nil
 		},
 		serverPort: func(string) int { return 0 },
+		doltLogin:  func(string) (string, string) { return "daemon", rigAddLoginPassword },
 		tempDir: func() (string, error) {
 			events = append(events, "tempdir")
 			return dir, nil
@@ -134,7 +137,7 @@ func TestRigAddWorkspaceInitFailureGivesRetry(t *testing.T) {
 	t.Parallel()
 	cause := errors.New("cause")
 	w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
-	w.bdReal = func(context.Context, string, []string) error { return cause }
+	w.bdReal = func(context.Context, string, []string, []string) error { return cause }
 
 	err := w.run(context.Background(), "/town", "gastown", "gt")
 	if !errors.Is(err, cause) {
@@ -154,6 +157,39 @@ func TestRigAddWorkspaceInitFailureGivesRetry(t *testing.T) {
 	}
 }
 
+func TestRigAddWorkspaceDoltLogin(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, password string }{
+		{"password set: runner gets the user and the password", rigAddLoginPassword},
+		{"empty password: runner gets the user and no password", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+			w.doltLogin = func(string) (string, string) { return "daemon", tt.password }
+			var loginVars []string
+			w.bdReal = func(_ context.Context, _ string, _, vars []string) error { loginVars = vars; return nil }
+			if err := w.run(context.Background(), "/town", "gastown", "gt"); err != nil {
+				t.Fatalf("run() error = %v, want nil", err)
+			}
+			// Checked by key: a failure message never prints the password.
+			want := []string{"BEADS_DOLT_SERVER_USER=daemon"}
+			if tt.password != "" {
+				want = append(want, "BEADS_DOLT_PASSWORD="+tt.password)
+			}
+			for _, kv := range want {
+				if !slices.Contains(loginVars, kv) {
+					t.Errorf("runner lacks %s", strings.SplitN(kv, "=", 2)[0])
+				}
+			}
+			if len(loginVars) != len(want) {
+				t.Errorf("runner got %d login variables, want %d", len(loginVars), len(want))
+			}
+		})
+	}
+}
+
 func TestRigAddWorkspaceFromEnv(t *testing.T) {
 	t.Parallel()
 	const url = "http://gateway.test:7440"
@@ -166,7 +202,7 @@ func TestRigAddWorkspaceFromEnv(t *testing.T) {
 	if w.gatewayURL != url {
 		t.Errorf("gatewayURL = %q, want the BD_GATEWAY_URL value %q", w.gatewayURL, url)
 	}
-	if w.push == nil || w.bdReal == nil || w.serverPort == nil || w.tempDir == nil || w.removeDir == nil {
+	if w.push == nil || w.bdReal == nil || w.serverPort == nil || w.doltLogin == nil || w.tempDir == nil || w.removeDir == nil {
 		t.Errorf("processRigAddWorkspace left the %s unwired", unwiredRigAddStep(w))
 	}
 
@@ -241,6 +277,12 @@ func TestRigAddWorkspaceRefusals(t *testing.T) {
 			wantEvents: func(string) []string { return nil },
 		},
 		{
+			name:       "no Dolt login wired while a gateway is set",
+			breakSeam:  func(w *rigAddWorkspace) { w.doltLogin = nil },
+			wantErr:    "Dolt login",
+			wantEvents: func(string) []string { return nil },
+		},
+		{
 			name: "no temp directory maker wired while a gateway is set",
 			breakSeam: func(w *rigAddWorkspace) {
 				w.tempDir = nil
@@ -281,6 +323,7 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 	cause := errors.New("cause")
 	gtExe := func() (string, error) { return "/opt/gt/bin/gt", nil }
 	argv := []string{"init", "--database", "gastown"}
+	loginVars := []string{"BEADS_DOLT_SERVER_USER=daemon", "BEADS_DOLT_PASSWORD=" + rigAddLoginPassword}
 	tests := []struct {
 		name     string
 		canceled bool
@@ -329,8 +372,11 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			err := bdRealInit(ctx, tt.locate, func(cmd *exec.Cmd) error {
 				started = cmd
 				return tt.run(cmd)
-			}, dir, argv)
+			}, dir, argv, loginVars)
 
+			if err != nil && strings.Contains(err.Error(), rigAddLoginPassword) {
+				t.Fatal("bdRealInit() error carries the Dolt login password")
+			}
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("bdRealInit() error = %v, want nil", err)
 			}
@@ -358,9 +404,9 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			if started.Dir != dir {
 				t.Errorf("bd.real dir = %q, want the temp workspace %q", started.Dir, dir)
 			}
-			for _, want := range []string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1"} {
+			for _, want := range append([]string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1"}, loginVars...) {
 				if !slices.Contains(started.Env, want) {
-					t.Errorf("bd.real env lacks %q", want)
+					t.Errorf("bd.real child lacks the variable %s", strings.SplitN(want, "=", 2)[0])
 				}
 			}
 		})
