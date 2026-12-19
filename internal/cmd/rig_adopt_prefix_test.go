@@ -9,6 +9,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/rig"
 )
 
 // adoptPrefixTown writes a town holding one unregistered rig directory whose
@@ -80,6 +81,53 @@ func TestAdoptDetectedPrefixRegistered(t *testing.T) {
 	routes := readIfPresent(t, filepath.Join(town, ".beads", "routes.jsonl"))
 	if !strings.Contains(routes, `"prefix":"xx-"`) || strings.Contains(routes, `"prefix":"mp-"`) {
 		t.Errorf("routes.jsonl = %q, want an xx- route and no mp- route", routes)
+	}
+}
+
+// A failing grant check refuses before registering, leaving rigs.json,
+// routes.jsonl and config.json as they were; a passing retry registers. The
+// check receives metadata.json's database, or the rig name when it names none
+// (gt-eqncrl).
+func TestAdoptGrantCheck(t *testing.T) {
+	t.Parallel()
+	denied := errors.New("gateway account has no grant")
+	tests := []struct {
+		metadata, prefix, want string
+		checkErr               error
+	}{
+		{`{"backend":"dolt","dolt_database":"beads_xx"}`, "", "beads_xx", denied},
+		{`{"backend":"dolt","dolt_database":"beads_xx"}`, "", "beads_xx", nil},
+		{`{"backend":"dolt"}`, "xx", "my_project", nil},
+	}
+	for _, tt := range tests {
+		town := adoptPrefixTown(t, "my_project", "xx")
+		paths := []string{filepath.Join(town, "mayor", "rigs.json"), filepath.Join(town, ".beads", "routes.jsonl"), filepath.Join(town, "my_project", "config.json")}
+		writeFile(t, paths[2], `{"name":"my_project","push_url":"file:///old"}`)
+		writeFile(t, filepath.Join(town, "my_project", ".beads", "metadata.json"), tt.metadata)
+		var got string
+		req := rigAdoptRequest{name: "my_project", gitURL: "file:///nonexistent", pushURL: "file:///new", prefix: tt.prefix,
+			grantCheck: func(_ *rig.Manager, db string) error { got = db; return tt.checkErr }}
+		_, _, err := adoptRegisterIn(town, req, noBdPrefix)
+		if tt.checkErr != nil {
+			if !errors.Is(err, tt.checkErr) || !strings.Contains(err.Error(), "my_project") {
+				t.Fatalf("adoptRegisterIn error = %v, want %v wrapped with the rig name", err, tt.checkErr)
+			}
+			rigsAfter, routesAfter, cfgAfter := readIfPresent(t, paths[0]), readIfPresent(t, paths[1]), readIfPresent(t, paths[2])
+			if rigsAfter != "" || routesAfter != "" || cfgAfter != `{"name":"my_project","push_url":"file:///old"}` {
+				t.Errorf("after refusal rigs.json=%q routes.jsonl=%q config.json=%q", rigsAfter, routesAfter, cfgAfter)
+			}
+			tt.checkErr = nil
+			_, _, err = adoptRegisterIn(town, req, noBdPrefix)
+		}
+		if err != nil {
+			t.Fatalf("adoptRegisterIn: %v", err)
+		}
+		if got != tt.want {
+			t.Errorf("grantCheck database = %q, want %q", got, tt.want)
+		}
+		if rigs, lerr := config.LoadRigsConfig(paths[0]); lerr != nil || rigs.Rigs["my_project"].BeadsConfig == nil {
+			t.Errorf("rigs.json = %+v, %v; want my_project registered", rigs, lerr)
+		}
 	}
 }
 
