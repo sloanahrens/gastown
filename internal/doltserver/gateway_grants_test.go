@@ -1,13 +1,13 @@
-package cmd
+package doltserver
 
 import (
 	"reflect"
 	"testing"
 )
 
-// TestDoltUngrantedDatabases covers the grant shapes SHOW GRANTS returns: a
+// TestUngrantedDatabases covers the grant shapes SHOW GRANTS returns: a
 // named database, USAGE alone, every database, and the server's own schemas.
-func TestDoltUngrantedDatabases(t *testing.T) {
+func TestUngrantedDatabases(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name                    string
@@ -21,8 +21,8 @@ func TestDoltUngrantedDatabases(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := doltUngrantedDatabases(tc.databases, tc.grants); !reflect.DeepEqual(got, tc.want) {
-				t.Errorf("doltUngrantedDatabases(%v, %v) = %v, want %v", tc.databases, tc.grants, got, tc.want)
+			if got := UngrantedDatabases(tc.databases, tc.grants); !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("UngrantedDatabases(%v, %v) = %v, want %v", tc.databases, tc.grants, got, tc.want)
 			}
 		})
 	}
