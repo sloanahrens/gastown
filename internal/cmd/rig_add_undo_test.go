@@ -90,3 +90,54 @@ func TestRigAddAfterWorkspace(t *testing.T) {
 		})
 	}
 }
+
+func TestRigAddContinue(t *testing.T) {
+	t.Parallel()
+	gatewayErr, identityErr := errors.New("gateway refused"), errors.New("identity refused")
+	routeErr, tailErr := errors.New("route refused"), errors.New("theme refused")
+	for _, tt := range []struct {
+		name                    string
+		gatewayErr, identityErr error
+		remErr                  error
+		wantErr, wantJoined     error
+		wantTail                bool
+	}{
+		{"gateway failure undoes and skips the tail", gatewayErr, nil, nil, gatewayErr, nil, false},
+		{"identity failure undoes and skips the tail", nil, identityErr, nil, identityErr, nil, false},
+		{"failing undo is joined and skips the tail", gatewayErr, nil, routeErr, gatewayErr, routeErr, false},
+		{"both nil runs the tail once and returns its error", nil, nil, nil, tailErr, nil, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			calls, routes := []string{}, []string{"gt-", "hq-"}
+			u := rigAddUndo{
+				removeRoute: func(townRoot, prefix string) error {
+					calls = append(calls, "remove "+townRoot+" "+prefix)
+					routes = slices.DeleteFunc(routes, func(p string) bool { return p == prefix })
+					return tt.remErr
+				},
+				deleteEntry: func(path, name string) error {
+					calls = append(calls, "delete "+path+" "+name)
+					return nil
+				},
+			}
+			tails := 0
+			err := rigAddContinue(u, "/town", "gastown", "gt", "/town/rigs/gastown", tt.gatewayErr, tt.identityErr, func() error {
+				tails++
+				return tailErr
+			})
+			if tt.wantTail {
+				if !errors.Is(err, tailErr) || tails != 1 || len(calls) != 0 || len(routes) != 2 {
+					t.Errorf("rigAddContinue() = %v, tail calls = %d, undo calls = %v, routes = %v; want the tail's error, one tail call, and no undo", err, tails, calls, routes)
+				}
+				return
+			}
+			if tails != 0 || !slices.Equal(routes, []string{"hq-"}) || !slices.Contains(calls, "delete /town/mayor/rigs.json gastown") {
+				t.Errorf("tail calls = %d, undo left routes %v, calls %v; want no tail, route removed, and registry entry deleted", tails, routes, calls)
+			}
+			if !errors.Is(err, tt.wantErr) || (tt.wantJoined != nil && !errors.Is(err, tt.wantJoined)) {
+				t.Errorf("rigAddContinue() = %v, want wrap of %v and %v", err, tt.wantErr, tt.wantJoined)
+			}
+		})
+	}
+}

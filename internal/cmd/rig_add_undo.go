@@ -45,3 +45,13 @@ func rigAddAfterWorkspace(undo rigAddUndo, townRoot, name, prefix, dir string, g
 	}
 	return errors.Join(fmt.Errorf("rig add: %w; rig directory %s and its Dolt database were left in place", stepErr, dir), undo.run(townRoot, name, prefix))
 }
+
+// rigAddContinue undoes the registration when the gateway or identity step failed
+// (rigAddAfterWorkspace) and returns that error without running tail, the rest of
+// gt rig add. Otherwise it runs tail and returns its error.
+func rigAddContinue(undo rigAddUndo, townRoot, name, prefix, dir string, gatewayErr, identityErr error, tail func() error) error {
+	if err := rigAddAfterWorkspace(undo, townRoot, name, prefix, dir, gatewayErr, identityErr); err != nil {
+		return err
+	}
+	return tail()
+}
