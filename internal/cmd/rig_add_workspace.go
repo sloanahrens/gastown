@@ -26,7 +26,7 @@ type rigAddWorkspace struct {
 	gatewayURL string
 	// push sends the town copy to the gateway and returns the manifest hash it stored.
 	push func(ctx context.Context, townRoot string) (string, error)
-	// bdReal runs bd.real init with argv in dir, and stops it when ctx is done.
+	// bdReal runs bd.real init with argv and loginEnv (the Dolt login variables) in dir, and stops it when ctx is done.
 	bdReal func(ctx context.Context, dir string, argv, loginEnv []string) error
 	// serverPort is the town's Dolt port, 0 when the town has no endpoint. The
 	// init passes it as --server-port so bd.real reaches the town's server, as the
@@ -164,13 +164,14 @@ const rigInitBdRealTimeout = 5 * time.Minute
 // (gt-89d3p). bd's output goes to the terminal; the error names the command and
 // never carries that output.
 func runBdRealInit(ctx context.Context, dir string, argv, loginEnv []string) error {
-	return bdRealInit(ctx, os.Executable, func(cmd *exec.Cmd) error { return cmd.Run() }, dir, argv, loginEnv)
+	return bdRealInit(ctx, os.Executable, func(cmd *exec.Cmd) error { return cmd.Run() }, os.Environ(), dir, argv, loginEnv)
 }
 
 // bdRealInit is runBdRealInit with the locator of the running gt and the runner
 // injected, so its failure paths are tested without starting bd.real. A ctx that
 // is already done stops it before anything starts.
-func bdRealInit(ctx context.Context, locate func() (string, error), run func(*exec.Cmd) error, dir string, argv, loginEnv []string) error {
+// The parent environment is injected too, so tests can supply an inherited login.
+func bdRealInit(ctx context.Context, locate func() (string, error), run func(*exec.Cmd) error, environ []string, dir string, argv, loginEnv []string) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("bd.real %s not started: %w", argv[0], err)
 	}
@@ -178,8 +179,10 @@ func bdRealInit(ctx context.Context, locate func() (string, error), run func(*ex
 	if err != nil {
 		return fmt.Errorf("finding gt to locate bd.real: %w", err)
 	}
-	env := beads.StripEnvKey(os.Environ(), "BEADS_DIR")
+	env := beads.StripEnvKey(environ, "BEADS_DIR")
 	env = beads.StripEnvKey(env, "BD_ALLOW_NEW_DATABASE")
+	// bd.real's login comes only from loginEnv, never an inherited password.
+	env = beads.StripEnvKey(env, "BEADS_DOLT_PASSWORD")
 	env = append(env, "BEADS_DIR="+filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1")
 	env = append(env, loginEnv...)
 	ctx, cancel := context.WithTimeout(ctx, rigInitBdRealTimeout)

@@ -159,32 +159,25 @@ func TestRigAddWorkspaceInitFailureGivesRetry(t *testing.T) {
 
 func TestRigAddWorkspaceDoltLogin(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ name, password string }{
+	for _, tc := range []struct{ name, password string }{
 		{"password set: runner gets the user and the password", rigAddLoginPassword},
 		{"empty password: runner gets the user and no password", ""},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
-			w.doltLogin = func(string) (string, string) { return "daemon", tt.password }
-			var loginVars []string
-			w.bdReal = func(_ context.Context, _ string, _, vars []string) error { loginVars = vars; return nil }
+			w.doltLogin = func(string) (string, string) { return "daemon", tc.password }
+			var got []string
+			w.bdReal = func(_ context.Context, _ string, _, vars []string) error { got = vars; return nil }
 			if err := w.run(context.Background(), "/town", "gastown", "gt"); err != nil {
 				t.Fatalf("run() error = %v, want nil", err)
 			}
-			// Checked by key: a failure message never prints the password.
 			want := []string{"BEADS_DOLT_SERVER_USER=daemon"}
-			if tt.password != "" {
-				want = append(want, "BEADS_DOLT_PASSWORD="+tt.password)
+			if tc.password != "" {
+				want = append(want, "BEADS_DOLT_PASSWORD="+tc.password)
 			}
-			for _, kv := range want {
-				if !slices.Contains(loginVars, kv) {
-					t.Errorf("runner lacks %s", strings.SplitN(kv, "=", 2)[0])
-				}
-			}
-			if len(loginVars) != len(want) {
-				t.Errorf("runner got %d login variables, want %d", len(loginVars), len(want))
+			if !slices.Equal(got, want) {
+				t.Error("runner login variables do not match the seam's user and password")
 			}
 		})
 	}
@@ -235,7 +228,7 @@ func TestRigAddWorkspaceRefusals(t *testing.T) {
 		{
 			name: "bd.real init fails, so nothing is pushed",
 			breakSeam: func(w *rigAddWorkspace) {
-				w.bdReal = func(context.Context, string, []string) error { return cause }
+				w.bdReal = func(context.Context, string, []string, []string) error { return cause }
 			},
 			wantErr: "bd.real init",
 			wantEvents: func(dir string) []string {
@@ -327,6 +320,7 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 	tests := []struct {
 		name     string
 		canceled bool
+		login    []string
 		locate   func() (string, error)
 		run      func(*exec.Cmd) error
 		wantErr  string
@@ -358,6 +352,13 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			run:     func(*exec.Cmd) error { return nil },
 			wantRun: true,
 		},
+		{
+			name:    "empty password: inherited Dolt password stripped",
+			login:   []string{"BEADS_DOLT_SERVER_USER=daemon"},
+			locate:  gtExe,
+			run:     func(*exec.Cmd) error { return nil },
+			wantRun: true,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -368,11 +369,15 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			if tt.canceled {
 				cancel()
 			}
+			login := loginVars
+			if tt.login != nil {
+				login = tt.login
+			}
 			var started *exec.Cmd
 			err := bdRealInit(ctx, tt.locate, func(cmd *exec.Cmd) error {
 				started = cmd
 				return tt.run(cmd)
-			}, dir, argv, loginVars)
+			}, []string{"PATH=/usr/bin", "BEADS_DOLT_PASSWORD=inherited-" + rigAddLoginPassword}, dir, argv, login)
 
 			if err != nil && strings.Contains(err.Error(), rigAddLoginPassword) {
 				t.Fatal("bdRealInit() error carries the Dolt login password")
@@ -404,9 +409,14 @@ func TestRigAddWorkspaceBdRealInit(t *testing.T) {
 			if started.Dir != dir {
 				t.Errorf("bd.real dir = %q, want the temp workspace %q", started.Dir, dir)
 			}
-			for _, want := range append([]string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1"}, loginVars...) {
+			for _, want := range append([]string{"BEADS_DIR=" + filepath.Join(dir, ".beads"), "BD_ALLOW_NEW_DATABASE=1"}, login...) {
 				if !slices.Contains(started.Env, want) {
 					t.Errorf("bd.real child lacks the variable %s", strings.SplitN(want, "=", 2)[0])
+				}
+			}
+			for _, entry := range started.Env {
+				if strings.HasPrefix(entry, "BEADS_DOLT_PASSWORD=") && !slices.Contains(login, entry) {
+					t.Error("bd.real child kept an inherited BEADS_DOLT_PASSWORD")
 				}
 			}
 		})
