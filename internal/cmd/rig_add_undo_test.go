@@ -141,3 +141,51 @@ func TestRigAddContinue(t *testing.T) {
 		})
 	}
 }
+
+func TestRigAdoptAfterIdentity(t *testing.T) {
+	t.Parallel()
+	pushErr, tailErr := errors.New("gateway answered 503"), errors.New("theme refused")
+	for _, tt := range []struct {
+		name, prefix string
+		pushErr      error
+		wantPushes   int
+		wantTails    int
+		wantUndo     bool
+		wantErr      error
+	}{
+		{"failing push undoes and skips the tail", "gt", pushErr, 1, 0, true, pushErr},
+		{"passing push runs the tail and keeps the registration", "gt", nil, 1, 1, false, tailErr},
+		{"empty prefix pushes nothing and runs the tail", "", nil, 0, 1, false, tailErr},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			w, events, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+			if tt.pushErr != nil {
+				w.push = failingRigAddPush(events, tt.pushErr)
+			}
+			calls, routes := []string{}, []string{"gt-", "hq-"}
+			u := rigAddUndo{
+				removeRoute: func(townRoot, prefix string) error {
+					calls = append(calls, "remove "+townRoot+" "+prefix)
+					routes = slices.DeleteFunc(routes, func(p string) bool { return p == prefix })
+					return nil
+				},
+				deleteEntry: func(path, name string) error {
+					calls = append(calls, "delete "+path+" "+name)
+					return nil
+				},
+			}
+			tails := 0
+			err := rigAdoptAfterIdentity(t.Context(), w, u, "/town", "gastown", tt.prefix, "/town/gastown", nil, func() error {
+				tails++
+				return tailErr
+			})
+			if pushes := len(*events); pushes != tt.wantPushes || tails != tt.wantTails || (len(calls) > 0) != tt.wantUndo || !errors.Is(err, tt.wantErr) {
+				t.Errorf("rigAdoptAfterIdentity() = %v with %d pushes, %d tail calls, undo calls %v; want %d pushes, %d tail calls, undo %t, error wrapping %v", err, pushes, tails, calls, tt.wantPushes, tt.wantTails, tt.wantUndo, tt.wantErr)
+			}
+			if tt.wantUndo && (!slices.Equal(routes, []string{"hq-"}) || !slices.Contains(calls, "delete /town/mayor/rigs.json gastown")) {
+				t.Errorf("undo left routes %v, calls %v; want route removed and registry entry deleted", routes, calls)
+			}
+		})
+	}
+}

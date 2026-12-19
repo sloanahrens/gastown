@@ -1028,7 +1028,7 @@ func refreshCycleBindingsOnExistingSessions() {
 	_ = t.SetCycleBindings(sessions[0])
 }
 
-func runRigAdopt(_ *cobra.Command, args []string) error {
+func runRigAdopt(cmd *cobra.Command, args []string) error {
 	name := args[0]
 
 	// Find workspace
@@ -1195,7 +1195,9 @@ func runRigAdopt(_ *cobra.Command, args []string) error {
 		}
 		return nil
 	}
-	return rigAddContinue(processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, nil, identityErr, tail)
+	// The gateway push runs after the identity bead, and a failed push undoes the
+	// registration as in gt rig add (gt-w47f4a).
+	return rigAdoptAfterIdentity(cmd.Context(), processRigAddWorkspace(os.Getenv), processRigAddUndo(), townRoot, name, result.BeadsPrefix, rigPath, identityErr, tail)
 }
 
 // resetMailRole returns the role whose mail a reset clears: the --role value
