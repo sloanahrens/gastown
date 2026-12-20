@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 // bdTrackerJSON is the bd answer for every read; its issue is open, so GetAssignedIssue keeps it.
@@ -27,7 +29,10 @@ func trackerList() ([]*Issue, error) { return []*Issue{trackerIssue()}, nil }
 
 // fakeTrackerStore answers the reads in this file; its nil embedded store
 // panics on any other call. List refuses a notes filter.
-type fakeTrackerStore struct{ TrackerStore }
+type fakeTrackerStore struct {
+	TrackerStore
+	readyCalls *[]ReadyOptions
+}
 
 func (fakeTrackerStore) Show(string) (*Issue, error) { return trackerIssue(), nil }
 
@@ -56,7 +61,12 @@ func (fakeTrackerStore) Ready() ([]*Issue, error) { return trackerList() }
 
 func (fakeTrackerStore) ReadyAll() ([]*Issue, error) { return trackerList() }
 
-func (fakeTrackerStore) ReadyFiltered(ReadyOptions) ([]*Issue, error) { return trackerList() }
+func (s fakeTrackerStore) ReadyFiltered(o ReadyOptions) ([]*Issue, error) {
+	if s.readyCalls != nil {
+		*s.readyCalls = append(*s.readyCalls, o)
+	}
+	return trackerList()
+}
 
 func (fakeTrackerStore) Blocked() ([]*Issue, error) { return trackerList() }
 
@@ -248,6 +258,42 @@ func TestTrackerStoreReadyReturnsStoreErrors(t *testing.T) {
 			}
 			if calls := r.argvs(); len(calls) != 0 {
 				t.Fatalf("%s() ran bd %d time(s), want none:\n%s", name, len(calls), strings.Join(calls, "\n"))
+			}
+		})
+	}
+}
+
+// TestReadyDispatchableOnATrackerRig: a tracker rig answers from ReadyFiltered with the exclusions, an opener error is returned, a Dolt rig runs bd.
+func TestReadyDispatchableOnATrackerRig(t *testing.T) {
+	t.Parallel()
+	want := ReadyOptions{ExcludeLabels: constants.NonDispatchableBeadLabels, ExcludeTypes: append([]string{constants.EpicBeadType}, constants.NonDispatchableBeadTypes...)}
+	cases := []struct {
+		name, backend, wantTitle string
+		openErr, wantErr         error
+		wantStore, wantBD        bool
+	}{
+		{name: "tracker rig answers from the store", backend: BackendTracker, wantStore: true, wantTitle: "from the tracker"},
+		{name: "opener error is returned", backend: BackendTracker, openErr: errTrackerOpen, wantErr: errTrackerOpen},
+		{name: "Dolt rig runs bd", wantBD: true, wantTitle: "from bd"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecorder(func([]string) reply { return reply{stdout: bdTrackerJSON} })
+			var calls []ReadyOptions
+			open := func(string, string) (TrackerStore, error) {
+				if tc.openErr != nil {
+					return nil, tc.openErr
+				}
+				return fakeTrackerStore{readyCalls: &calls}, nil
+			}
+			b := New(trackerRouteTown(t, tc.backend), WithTrackerOpener(open))
+			b.exec = r.exec
+			if issues, err := ReadyDispatchable(b); !errors.Is(err, tc.wantErr) || (tc.wantErr == nil && (len(issues) != 1 || issues[0].Title != tc.wantTitle)) || (len(calls) != 0) != tc.wantStore || (tc.wantStore && (len(calls) != 1 || !slices.Equal(calls[0].ExcludeLabels, want.ExcludeLabels) || !slices.Equal(calls[0].ExcludeTypes, want.ExcludeTypes) || calls[0].Unassigned || calls[0].Limit != 0)) {
+				t.Fatalf("ReadyDispatchable() issues=%v err=%v store calls=%+v; want issues titled %q, err %v, store=%t with %+v", issues, err, calls, tc.wantTitle, tc.wantErr, tc.wantStore, want)
+			}
+			if bdCalls := r.argvs(); (len(bdCalls) != 0) != tc.wantBD || (tc.wantBD && len(bdCalls) != 1) {
+				t.Fatalf("ReadyDispatchable() ran bd %d time(s), want bd %t:\n%s", len(bdCalls), tc.wantBD, strings.Join(bdCalls, "\n"))
 			}
 		})
 	}
