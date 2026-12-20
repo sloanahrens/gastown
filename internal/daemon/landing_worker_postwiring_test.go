@@ -13,6 +13,7 @@ import (
 	"github.com/jonboulle/clockwork"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/forgejo"
@@ -58,6 +59,8 @@ type postLandWiringFixture struct {
 	store  *switchMainState
 	runner *landworker.PostLandRunner
 	wiring postLandWiring
+	beads  *beadsfake.Fake
+	status []string
 	older  string
 	newer  string
 }
@@ -71,16 +74,18 @@ func newPostLandWiringFixture(t *testing.T, timeout time.Duration) *postLandWiri
 		client: &statusClientByRef{byRef: map[string]*forgejo.CombinedStatus{}, missing: &forgejo.CombinedStatus{}},
 		runs:   &runListerBySHA{bySHA: map[string]*forgejo.RunList{}},
 		store:  &switchMainState{},
+		beads:  beadsfake.New(beadsfake.WithPrefix("gt")),
 		older:  "1111111111111111111111111111111111111111",
 		newer:  "2222222222222222222222222222222222222222",
 	}
 	w.f.d.clock = w.clk
 	redMain := &landworker.RedMain{
 		Rig:   attentionRig,
-		Beads: beadsfake.New(beadsfake.WithPrefix("gt")),
+		Beads: w.beads,
 		State: w.store,
 		Logf:  func(string, ...any) {},
 	}
+	redMain.Status = func(line string) { w.status = append(w.status, line) }
 	isAncestor := func(ancestor, descendant string) (bool, error) {
 		return ancestor == w.older && descendant == w.newer, nil
 	}
@@ -130,6 +135,39 @@ func TestPostLandWiringDecidesInLandingOrder(t *testing.T) {
 	st, _ = w.store.Load()
 	if st.LastGreen != w.newer || st.LastRun != w.newer {
 		t.Fatalf("LastGreen %q LastRun %q, want both at the newer commit: the ancestry reader must be wired", st.LastGreen, st.LastRun)
+	}
+}
+
+// TestPostLandWiringInfraRed: a red status whose run died on the runner (the
+// runner lost its docker daemon) records an UNKNOWN verdict, files no red-main
+// bead and says so on the status line, so no seat is slung after a runner
+// death (gt-in3mgx).
+func TestPostLandWiringInfraRed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newPostLandWiringFixture(t, time.Hour)
+	const infraLog = "2026-12-20T01:05:04.7947958Z unable to fetch container logs: Cannot connect to the Docker daemon at tcp://127.0.0.1:2376. Is the docker daemon running?\n"
+	w.runner.FailureLog = func(context.Context, landworker.PostLand) (string, error) { return infraLog, nil }
+	w.client.byRef[w.older] = statusOf(wiringContext, forgejo.StateFailure)
+	w.runner.Trigger(ctx, landworker.PostLand{BeadID: "gt-old", Commit: w.older, Target: "main"})
+	w.runner.PollPending(ctx)
+
+	open, err := w.beads.List(beads.ListOptions{Status: "open", Label: landworker.LabelRedMain})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(open) != 0 {
+		t.Fatalf("%d open red-main beads, want none: a runner death must not file one", len(open))
+	}
+	st, err := w.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.UnknownRuns != 1 || st.UnknownCommit != w.older {
+		t.Fatalf("UnknownRuns %d UnknownCommit %q, want 1 at the landed commit %s", st.UnknownRuns, st.UnknownCommit, w.older)
+	}
+	if len(w.status) != 1 || !strings.Contains(w.status[0], "main UNKNOWN") || !strings.Contains(w.status[0], "the post-land run died") {
+		t.Fatalf("status %q, want one line saying main UNKNOWN and the post-land run died", w.status)
 	}
 }
 

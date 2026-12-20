@@ -2,6 +2,7 @@ package landworker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -217,6 +218,15 @@ func (r *RedMain) Red(ctx context.Context, cmd string, pl PostLand, res PostLand
 		}
 	}
 	r.status(line)
+}
+
+// Infra handles a red status whose run died on the runner, not on a test: the
+// runner lost its docker daemon, so no package ran. The commit gets an UNKNOWN
+// verdict, which files no red-main bead and reverts nothing, so no seat is
+// slung after a runner death; the next post-land run decides main (gt-in3mgx).
+func (r *RedMain) Infra(_ context.Context, _ string, pl PostLand, reason string) {
+	r.recordUnknown(pl, unknownCause(errors.New(reason)))
+	r.status(fmt.Sprintf("main UNKNOWN at %s (%s): the post-land run died, not a test (%s); no red-main bead, no revert, the next post-land run decides", short(pl.Commit), pl.by(), reason))
 }
 
 // superseded records a red run whose reruns the daemon's stop cut short

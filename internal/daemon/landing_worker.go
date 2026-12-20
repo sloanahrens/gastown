@@ -1497,6 +1497,7 @@ type postLandWiring struct {
 		AddComment(id, text string) error
 	}
 	OnRed   func(ctx context.Context, cmd string, pl landworker.PostLand, res landworker.PostLandResult)
+	OnInfra func(ctx context.Context, name string, pl landworker.PostLand, reason string)
 	OnGreen func(ctx context.Context, cmd string, pl landworker.PostLand, res landworker.PostLandResult)
 }
 
@@ -1596,6 +1597,7 @@ func newPostLandWiring(client postLandStatusClient, runs postLandRunLister, owne
 		Run:        run,
 		Beads:      beads,
 		OnRed:      redMain.Red,
+		OnInfra:    redMain.Infra,
 		OnGreen:    redMain.Green,
 	}
 }
@@ -1631,6 +1633,7 @@ func (d *Daemon) newPostLandRunner(rigName, rigPath string, w postLandWiring) *l
 		Beads:      w.Beads,
 		Logf:       d.logger.Printf,
 		OnRed:      w.OnRed,
+		OnInfra:    w.OnInfra,
 		OnGreen:    w.OnGreen,
 		Busy: func(busy bool) {
 			if busy {
