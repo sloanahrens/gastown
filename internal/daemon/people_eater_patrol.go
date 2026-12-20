@@ -8,7 +8,9 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
@@ -41,6 +43,29 @@ func peopleEaterAlertKey(line string) (string, bool) {
 		return alertKeyPeopleEaterUnreachable, true
 	}
 	return "", false
+}
+
+// peopleEaterConfig returns the patrol's block, or nil when the config names none.
+func peopleEaterConfig(cfg *DaemonPatrolConfig) *agentconfig.PeopleEaterConfig {
+	if cfg == nil || cfg.Patrols == nil {
+		return nil
+	}
+	return cfg.Patrols.PeopleEater
+}
+
+// peopleEaterInterval returns the tick period from the config the loader judged (gt-an93l6).
+func peopleEaterInterval(cfg *DaemonPatrolConfig) (time.Duration, error) {
+	return peopleEaterConfig(cfg).IntervalDuration()
+}
+
+// peopleEaterTokenFile returns the token file path, refusing a relative one built in code (gt-an93l6).
+func peopleEaterTokenFile(cfg *DaemonPatrolConfig) (string, error) {
+	return peopleEaterConfig(cfg).ParseTokenFile()
+}
+
+// peopleEaterURL returns the service URL with its trailing slash trimmed (gt-an93l6).
+func peopleEaterURL(cfg *DaemonPatrolConfig) (string, error) {
+	return peopleEaterConfig(cfg).ParseURL()
 }
 
 // raisePeopleEaterAlerts files each line under its stable key and returns the

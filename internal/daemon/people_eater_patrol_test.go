@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -416,6 +417,60 @@ func TestPeopleEaterToken(t *testing.T) {
 			}
 			if err != nil && (!strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "tok-test-0000")) {
 				t.Errorf("error %q must name %q and never the token", err, path)
+			}
+		})
+	}
+}
+
+// TestPeopleEaterSettings: the patrol's interval, token file and service URL read
+// from the daemon config, defaulting when absent and refusing a bad code-built block (gt-an93l6).
+func TestPeopleEaterSettings(t *testing.T) {
+	t.Parallel()
+	block := func(c *agentconfig.PeopleEaterConfig) *DaemonPatrolConfig {
+		return &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: c}}
+	}
+	cases := []struct {
+		name       string
+		cfg        *DaemonPatrolConfig
+		wantEvery  time.Duration
+		wantToken  string
+		wantURL    string
+		wantIntErr string
+		wantTokErr string
+		wantURLErr string
+	}{
+		{"a nil config", nil, 10 * time.Minute, agentconfig.PeopleEaterDefaultTokenFile, "", "", "", "patrols.people_eater.url"},
+		{"a config with no patrols", &DaemonPatrolConfig{}, 10 * time.Minute, agentconfig.PeopleEaterDefaultTokenFile, "", "", "", "patrols.people_eater.url"},
+		{"a config with no block", &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}, 10 * time.Minute, agentconfig.PeopleEaterDefaultTokenFile, "", "", "", "patrols.people_eater.url"},
+		{"a configured block", block(&agentconfig.PeopleEaterConfig{Interval: "2h", TokenFile: "/run/k/token", URL: "http://people-eater.gt.svc:8080/"}), 2 * time.Hour, "/run/k/token", "http://people-eater.gt.svc:8080", "", "", ""},
+		{"a block built in code the loader never judged", block(&agentconfig.PeopleEaterConfig{Interval: "30s", TokenFile: "token", URL: "http://people-eater.gt.svc:8080"}), 0, "", "http://people-eater.gt.svc:8080", "patrols.people_eater.interval", "patrols.people_eater.token_file", ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			every, err := peopleEaterInterval(tt.cfg)
+			if tt.wantIntErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantIntErr) {
+					t.Errorf("peopleEaterInterval error = %v, want one naming %q", err, tt.wantIntErr)
+				}
+			} else if err != nil || every != tt.wantEvery {
+				t.Errorf("peopleEaterInterval = %v, %v; want %v, nil", every, err, tt.wantEvery)
+			}
+			token, err := peopleEaterTokenFile(tt.cfg)
+			if tt.wantTokErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantTokErr) {
+					t.Errorf("peopleEaterTokenFile error = %v, want one naming %q", err, tt.wantTokErr)
+				}
+			} else if err != nil || token != tt.wantToken {
+				t.Errorf("peopleEaterTokenFile = %q, %v; want %q, nil", token, err, tt.wantToken)
+			}
+			url, err := peopleEaterURL(tt.cfg)
+			if tt.wantURLErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantURLErr) {
+					t.Errorf("peopleEaterURL error = %v, want one naming %q", err, tt.wantURLErr)
+				}
+			} else if err != nil || url != tt.wantURL {
+				t.Errorf("peopleEaterURL = %q, %v; want %q, nil", url, err, tt.wantURL)
 			}
 		})
 	}
