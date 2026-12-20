@@ -496,6 +496,7 @@ a.dhrow:hover{background:#19212b}
     <section id="newssec" data-fold="news" hidden><h2>Hacker News <span class="r" id="newsnote"></span></h2><div class="body" id="news"></div></section>
     <section data-fold="machine"><h2>Machine <span class="r" id="machnote"></span></h2><div class="body" id="machine"></div><h3 class="sub">Disk <span class="r" id="disknote"></span></h3><div class="body" id="disk"></div></section>
     <section data-fold="cloud"><h2>Cloud <span class="r" id="cloudnote"></span></h2><div class="body" id="cloud"></div><h3 class="sub">Deploys <span class="r" id="deploysnote"></span></h3><div class="body" id="deploys"></div></section>
+    <section data-fold="executive"><h2>Executive <span class="r" id="execnote"></span></h2><div class="body" id="exec"></div></section>
     <section data-fold="forgejo"><h2>Forgejo <span class="r" id="forgejonote"></span></h2><div class="body"><div id="forgejoacts"></div><button id="forgejofeedhead" type="button" class="feedhead" aria-controls="forgejo"></button><div id="forgejo"></div></div></section>
     <section data-fold="om"><h2>om review <span class="r" id="omnote"></span></h2><div class="body" id="om"></div></section>
     <section id="jevsec" data-fold="jev" data-default-collapsed hidden><h2>JEV · <span class="r" id="jevnote"></span></h2><div class="body" id="jev"></div></section>
@@ -2683,6 +2684,36 @@ function renderCloud(s) {
     if (open) box.append(el("div", "cfull", f.detail || ""));
   }
   if (c.more) box.append(el("div", "empty", "and " + c.more + " more"));
+}
+
+// The Executive section draws the weekly people-eater report: the month's spend
+// against its cap, the week's drafts and scored ideas, and the held cards. The
+// report is model output, so every cell is written as text.
+function renderExecutive(s) {
+  if (pushSkip("executive", s)) return;
+  const box = $("exec"), note = $("execnote");
+  box.replaceChildren();
+  const e = s.executive;
+  note.textContent = e && !e.note ? e.month || "" : "";
+  if (!e) { box.append(el("div", "empty", "reading…")); return; }
+  // An unreadable report says why on one line and draws nothing else, so an
+  // earlier week's figures are never shown under a failed read.
+  if (e.note) { box.append(el("div", "badc", "executive: " + e.note)); return; }
+  // Spend takes the amber from half the cap and the red from nine tenths of it.
+  const pct = e.percent || 0;
+  box.append(el("div", pct >= 90 ? "badc" : pct >= 50 ? "warnc" : "", e.month + ": $" + (e.committed_micros / 1e6).toFixed(2) + " of $" + (e.cap_micros / 1e6).toFixed(2) + " (" + pct + "%)"));
+  // Each list is headed by its week or count; an empty list says so in one line.
+  const rows = (items, line) => {
+    if (!items.length) box.append(el("div", "empty", "none yet"));
+    items.forEach(it => box.append(el("div", null, line(it))));
+  };
+  box.append(el("div", null, "drafts " + e.draft_week));
+  rows(e.drafts || [], d => "[" + d.platform + "] " + d.text + " · " + d.source);
+  box.append(el("div", null, "ideas " + e.score_week));
+  rows(e.ideas || [], i => [i.title, i.err ? "scoring failed: " + i.err : i.lean].filter(Boolean).join(" · "));
+  const held = e.held || [];
+  box.append(el("div", null, "held cards: " + held.length + " · approved " + e.approved + " · rejected " + e.rejected));
+  rows(held, c => c.id + ": " + c.text);
 }
 
 // The Deploys block draws the deploy workflows' runs — a release and a
@@ -6351,6 +6382,7 @@ const PANES = {
   news: {sec: "news", body: ["news"], read: s => s.news, draw: s => renderNews(s)},
   machine: {sec: "machine", body: ["machine"], read: s => [s.machine, s.loads, readInput(s, "machine")], draw: s => renderMachine(s)},
   cloud: {sec: "cloud", body: ["cloud"], read: s => s.cloud, draw: s => renderCloud(s)},
+  executive: {sec: "executive", body: ["exec"], read: s => s.executive, draw: s => renderExecutive(s)},
   deploys: {sec: "cloud", body: ["deploys"], read: s => [s.deploys, readInput(s, "deploys")], draw: s => renderDeploys(s)},
   // The Disk block sits under the Machine body, so its pane is the Machine
   // section's: opening that section draws it, and a closed one leaves it be.
@@ -6426,7 +6458,7 @@ function openSection(key) {
 function renderAll() {
   if (!state) return;
   pushBegin(state);
-  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderOM(state); renderEvents(state); pushCommit(); }
+  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderExecutive(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderOM(state); renderEvents(state); pushCommit(); }
   finally { pushEnd(); }
   paintFolds(state);
 }
@@ -6794,7 +6826,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) last
 // pane's reading, so the tick redraws the panes whose drawing carries one from
 // the reading the page already holds — forced past the push's skip, and still
 // leaving a closed section's body alone (gt-quuq5).
-setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderAttention(state); renderCloud(state); renderDeploys(state); renderTrend(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
+setInterval(() => { if (state) { pushBegin(state, true); try { renderStrip(state); renderPolecats(state); renderBeads(state); renderForgejo(state); renderNews(state); renderHold(state); renderUpdate(state); renderRigs(state); renderMachine(state); renderDisk(state); renderCost(state); renderOM(state); renderJev(state); renderDolt(state); renderAttention(state); renderCloud(state); renderExecutive(state); renderDeploys(state); renderTrend(state); renderSystemUpdates(state); renderJobs(state); renderEvents(state); paintActivityNote(); pushCommit(); } finally { pushEnd(); } paintFolds(state); } }, 15000);
 </script>
 </body>
 </html>

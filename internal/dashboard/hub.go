@@ -194,6 +194,9 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.cfg.Mango != nil {
 		start(h.cfg.MangoEvery, h.pollMango)
 	}
+	if h.cfg.Executive != nil {
+		start(h.cfg.ExecutiveEvery, h.pollExecutive)
+	}
 	if h.cfg.Disk != nil {
 		start(h.cfg.DiskEvery, h.pollDisk)
 	}

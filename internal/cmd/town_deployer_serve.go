@@ -17,6 +17,13 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 )
 
+// reportApplyRenewal keeps a failed renewal on one line and discards the write error so the run continues (gt-kl7e3q).
+func reportApplyRenewal(out io.Writer, err error) {
+	if err != nil {
+		_, _ = fmt.Fprintln(out, "deployer: apply certificate renewal failed: "+oneLine(err.Error()))
+	}
+}
+
 // serveSteps is the deployer's plan, apply, rollback and record steps. It is
 // nil in production, where the run builds the real steps from its flags; a
 // test sets it to drive the command's run with its own steps.
@@ -115,7 +122,24 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 		steps:   deployerSteps(serveSteps, values["state"], values["inbox"], values["town"], cluster, values["sbx-inputs"]),
 		now:     time.Now,
 		out:     cmd.OutOrStdout(),
+		renew:   serveRenew(cluster, runTownDeployerRenewIn),
 	})
+}
+
+// serveRenew is the cluster's renewal seam: nil for gt-sbx, gt-deployer-apply
+// when due within 480 hours for the control cluster, and a refusal otherwise.
+func serveRenew(cluster string, run func(context.Context, townDeployerRenewEnv) error) func(context.Context, io.Writer) error {
+	switch cluster {
+	case clusterSbx:
+		return nil
+	case clusterControl:
+		return func(ctx context.Context, out io.Writer) error {
+			return run(ctx, productionRenewEnv("apply", true, 480*time.Hour, out))
+		}
+	}
+	return func(context.Context, io.Writer) error {
+		return fmt.Errorf("gt town deployer serve: --cluster %q has no renewal", cluster)
+	}
 }
 
 // servePlanCluster checks the run's --cluster and --sbx-inputs pair and returns
@@ -166,6 +190,9 @@ type townDeployerServeEnv struct {
 	// since a permission or I/O error there is not a state a unit test may make.
 	recordStat  func(string) (fs.FileInfo, error)
 	writeRecord func(string, []byte) error
+	// renew renews the apply certificate once, before the inbox is read; nil means no renewal. Its
+	// result is reported by reportApplyRenewal and never changes what the run answers (gt-kvr0ao).
+	renew func(ctx context.Context, out io.Writer) error
 }
 
 // runTownDeployerServeIn is what `gt town deployer serve` runs. Every refusal
@@ -190,6 +217,10 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("gt town deployer serve needs %s to be a directory to record a handled request in", done)
+	}
+	// The renewal runs after every refusal above and before the inbox is read, so a refused run never renews.
+	if env.renew != nil {
+		reportApplyRenewal(env.out, env.renew(ctx, env.out))
 	}
 
 	recordStat := env.recordStat

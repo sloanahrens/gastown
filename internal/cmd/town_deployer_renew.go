@@ -35,10 +35,16 @@ var renewState townDeployerRenewEnv
 
 var townDeployerRenewCmd = &cobra.Command{Use: "renew", Short: "Renew gt-deployer-ops without the break-glass credential", Args: cobra.NoArgs, RunE: runTownDeployerRenew}
 
+// productionRenewEnv is a renewal's production setup: process, clock, files, login and renewal.
+func productionRenewEnv(identity string, ifDue bool, window time.Duration, out io.Writer) townDeployerRenewEnv {
+	e := townDeployerRenewEnv{identity: identity, window: window, ifDue: ifDue, getenv: os.Getenv, home: os.UserHomeDir, now: time.Now, readFile: os.ReadFile, out: out}
+	e.allowed = townDeployerRenewAllowed(user.Current)
+	e.renew = townDeployerRenewClosure(e.identity, e.home, e.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
+	return e
+}
+
 func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
-	renewState.getenv, renewState.home, renewState.now, renewState.readFile, renewState.out = os.Getenv, os.UserHomeDir, time.Now, os.ReadFile, cmd.OutOrStdout()
-	renewState.allowed = townDeployerRenewAllowed(user.Current)
-	renewState.renew = townDeployerRenewClosure(renewState.identity, renewState.home, renewState.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
+	renewState = productionRenewEnv(renewState.identity, renewState.ifDue, renewState.window, cmd.OutOrStdout())
 	return runTownDeployerRenewIn(cmd.Context(), renewState)
 }
 
