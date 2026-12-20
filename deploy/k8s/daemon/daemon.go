@@ -3720,10 +3720,17 @@ type ContainerPort struct {
 	Protocol      string `yaml:"protocol"`
 }
 
-// ContainerSecurityContext is the container's privilege setting. The field is a
+// ContainerSecurityContext is the container's privilege setting. Each field is a
 // pointer, so an explicit false is written rather than dropped as the zero value.
 type ContainerSecurityContext struct {
-	AllowPrivilegeEscalation *bool `yaml:"allowPrivilegeEscalation,omitempty"`
+	AllowPrivilegeEscalation *bool         `yaml:"allowPrivilegeEscalation,omitempty"`
+	ReadOnlyRootFilesystem   *bool         `yaml:"readOnlyRootFilesystem,omitempty"`
+	Capabilities             *Capabilities `yaml:"capabilities,omitempty"`
+}
+
+// Capabilities is the Linux capabilities a container drops.
+type Capabilities struct {
+	Drop []string `yaml:"drop,omitempty"`
 }
 
 // EnvVar is one environment entry: a literal value, or the key of a Secret. A
