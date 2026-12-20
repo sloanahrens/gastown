@@ -1,14 +1,20 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
+	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 
 	"github.com/steveyegge/gastown/internal/csrapprove"
+	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
 // approveEnv is the environment of a pod when inPod, and of the host otherwise.
@@ -34,7 +40,7 @@ func TestTownDeployerApproveRefusesOutsidePod(t *testing.T) {
 		},
 	}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-	if err := runTownDeployerApproveIn(context.Background(), host, flags); err == nil || err.Error() != refusal {
+	if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); err == nil || err.Error() != refusal {
 		t.Fatalf("outside a pod: err = %v, want %q", err, refusal)
 	}
 }
@@ -46,7 +52,7 @@ func TestTownDeployerApproveCanceledBeforeRead(t *testing.T) {
 	cancel()
 	host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s after cancel", p); return nil, nil }}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-	if err := runTownDeployerApproveIn(ctx, host, flags); !errors.Is(err, context.Canceled) {
+	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled context: err = %v, want context.Canceled", err)
 	}
 }
@@ -60,7 +66,7 @@ func TestTownDeployerApproveAPIScheme(t *testing.T) {
 			t.Parallel()
 			host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s for --api %q", p, api); return nil, nil }}
 			flags := townDeployerApproveFlags{api: api, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-			if err := runTownDeployerApproveIn(context.Background(), host, flags); err == nil || !strings.Contains(err.Error(), "is not an https address") {
+			if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "is not an https address") {
 				t.Fatalf("--api %q: err = %v, want the not-https refusal", api, err)
 			}
 		})
@@ -85,7 +91,7 @@ func TestTownDeployerApproveCAReadError(t *testing.T) {
 	missing := errors.New("no such file")
 	host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(string) ([]byte, error) { return nil, missing }}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: "/etc/gt/ca.crt"}
-	if err := runTownDeployerApproveIn(context.Background(), host, flags); !errors.Is(err, missing) || !strings.Contains(err.Error(), "/etc/gt/ca.crt") {
+	if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); !errors.Is(err, missing) || !strings.Contains(err.Error(), "/etc/gt/ca.crt") {
 		t.Fatalf("CA read error: err = %v, want the error naming /etc/gt/ca.crt", err)
 	}
 }
@@ -116,7 +122,7 @@ func TestTownDeployerApproveDefaults(t *testing.T) {
 		base, ca, token = b, c, tok
 		return nil, seamErr
 	}
-	if err := runTownDeployerApproveIn(ctx, host, flags); !errors.Is(err, seamErr) {
+	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); !errors.Is(err, seamErr) {
 		t.Fatalf("err = %v, want the seam's error", err)
 	}
 	if got, err := token(); base != defaultApproveAPI || string(ca) != "CA-PEM" || err != nil || got != "tok" {
@@ -127,11 +133,84 @@ func TestTownDeployerApproveDefaults(t *testing.T) {
 		t.Fatal("token() with no token file = nil error, want the read error")
 	}
 	host.newAPI = nil
-	if err := runTownDeployerApproveIn(ctx, host, flags); err == nil || !strings.Contains(err.Error(), "no cluster client is wired") {
+	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "no cluster client is wired") {
 		t.Fatalf("unwired seam: err = %v, want the not-wired error", err)
 	}
 	host.newAPI = func(string, []byte, func() (string, error)) (csrapprove.API, error) { return nil, nil }
-	if err := runTownDeployerApproveIn(ctx, host, flags); err == nil || !strings.Contains(err.Error(), "not wired yet") {
+	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "not wired yet") {
 		t.Fatalf("seam with no pass: err = %v, want the not-wired-pass error", err)
+	}
+}
+
+// approveFake is the cluster seam the pass drives: it lists reqs and fails approve with approveErr.
+type approveFake struct {
+	reqs       []csrapprove.Request
+	approveErr error
+}
+
+func (f *approveFake) List(context.Context) ([]csrapprove.Request, error) { return f.reqs, nil }
+func (f *approveFake) Approve(context.Context, string, string) error      { return f.approveErr }
+func (f *approveFake) Deny(context.Context, string, string) error         { return nil }
+
+// approvableRequest returns the request the apply identity makes, as the API returns it, which the approver approves.
+func approvableRequest(t *testing.T) csrapprove.Request {
+	t.Helper()
+	_, raw, err := deployercred.NewRequest(deployercred.IdentityApply, 24*time.Hour, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Spec struct {
+			Request           string   `yaml:"request"`
+			SignerName        string   `yaml:"signerName"`
+			Usages            []string `yaml:"usages"`
+			ExpirationSeconds int64    `yaml:"expirationSeconds"`
+		} `yaml:"spec"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	id := string(deployercred.IdentityApply)
+	return csrapprove.Request{Name: id, Username: id, SignerName: doc.Spec.SignerName, Usages: doc.Spec.Usages, ExpirationSeconds: doc.Spec.ExpirationSeconds, Request: doc.Spec.Request}
+}
+
+// TestTownDeployerApprovePrintsEachAction: the pass prints one line per approve, deny or failed call, prints
+// nothing when it makes no call, and returns the failed call's error so the Job fails.
+func TestTownDeployerApprovePrintsEachAction(t *testing.T) {
+	t.Parallel()
+	apply, ops := string(deployercred.IdentityApply), string(deployercred.IdentityOps)
+	approvable := approvableRequest(t)
+	failure := errors.New("boom")
+	rows := []struct {
+		name       string
+		reqs       []csrapprove.Request
+		approveErr error
+		want       string
+		wantErr    error
+	}{
+		{"approve", []csrapprove.Request{approvable}, nil, "approved " + apply + "\n", nil},
+		{"deny", []csrapprove.Request{{Name: ops, Username: "someone-else"}}, nil, "denied " + ops + ": the requester is not the identity\n", nil},
+		{"nothing to do", []csrapprove.Request{{Name: apply, Username: apply, Approved: true}}, nil, "", nil},
+		{"failed approve", []csrapprove.Request{approvable}, failure, "failed " + apply + ": boom\n", failure},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			api := &approveFake{reqs: row.reqs, approveErr: row.approveErr}
+			host := townDeployerApproveHost{
+				getenv:   approveEnv(true),
+				readFile: func(string) ([]byte, error) { return []byte("CA-PEM"), nil },
+				newAPI:   func(string, []byte, func() (string, error)) (csrapprove.API, error) { return api, nil },
+			}
+			flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
+			err := runTownDeployerApproveIn(context.Background(), host, flags, &out)
+			if out.String() != row.want {
+				t.Fatalf("output = %q, want %q", out.String(), row.want)
+			}
+			if !errors.Is(err, row.wantErr) {
+				t.Fatalf("err = %v, want %v", err, row.wantErr)
+			}
+		})
 	}
 }
