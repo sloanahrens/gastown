@@ -83,12 +83,15 @@ func (h *patrolScanHost) orphanSubmittedSeat(rig, name string, rec keptSandboxSe
 		return false, nil
 	}
 	exists, err := h.PolecatDirExists(rig, name)
-	if err != nil || exists {
-		return false, err
+	if err != nil {
+		return false, fmt.Errorf("cannot check the seat's worktree: %w", err)
+	}
+	if exists {
+		return false, nil
 	}
 	record, err := intent.Read(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("cannot read the seat's intent record: %w", err)
 	}
 	if (record.WorkBead != "" && record.WorkBead != rec.Bead) || (record.SlungBead != "" && record.SlungBead != rec.Bead) {
 		return false, nil

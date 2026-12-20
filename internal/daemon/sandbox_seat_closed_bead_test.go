@@ -40,24 +40,20 @@ func TestClosedBeadKeep(t *testing.T) {
 		wantEv, wantErr                string
 		// wantLog is the tail of the keep line, logged once; "" logs nothing.
 		wantLog string
+
+		// intent, when set, seeds the seat's intent record with its work and slung beads.
+		intent *[2]string
 	}{
 		{name: "closed bead, seat moved on", status: "closed", hook: movedOnOtherBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat holds " + movedOnOtherBead},
 		{name: "closed bead, seat gone", status: "closed", reason: keep, noSeat: true, wantDrop: true, wantEv: ev + ", the seat is gone"},
 		{name: "open bead, seat moved on", status: "open", hook: movedOnOtherBead, reason: keep},
 		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep, seatDir: true, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
 		{name: "closed bead, seat names no bead", status: "closed", reason: keep, seatDir: true, wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, orphan seat names the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat has no worktree and its record names no other bead"},
-		{name: "closed bead, orphan seat names no bead", status: "closed", reason: keep, wantDrop: true, wantEv: ev + ", the seat has no worktree and its record names no other bead",
-			setup: func(t *testing.T, p *keptSeatPatrol) {
-				writeSeatRecordFacts(t, p.town, endRig, endPolecat, beads.AgentFields{}, "")
-			}},
+		{name: "closed bead, orphan seat names the kept bead", status: "closed", reason: keep, wantDrop: true, wantEv: ev + ", the seat has no worktree and its record names no other bead", intent: &[2]string{"", movedOnLandedBead}},
+		{name: "closed bead, orphan seat names no bead", status: "closed", reason: keep, wantDrop: true, wantEv: ev + ", the seat has no worktree and its record names no other bead", intent: &[2]string{}},
 		{name: "closed bead, landing not landed", status: "closed", hook: movedOnLandedBead, reason: keep, unlanded: true, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, intent names another bead", status: "closed", reason: keep,
-			setup: func(t *testing.T, p *keptSeatPatrol) {
-				seedIntentRecord(t, p.town, endRecordSeat, func(r *intent.Record) { r.WorkBead, r.SlungBead = movedOnLandedBead, movedOnOtherBead })
-			},
-			wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, worktree stat fails", status: "closed", reason: keep, wantErr: "not a directory",
+		{name: "closed bead, intent names another bead", status: "closed", reason: keep, intent: &[2]string{movedOnLandedBead, movedOnOtherBead}, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, worktree stat fails", status: "closed", reason: keep, wantErr: "cannot check the seat's worktree",
 			setup: func(t *testing.T, p *keptSeatPatrol) {
 				p.seatFields.AgentState, p.seatFields.HookBead, p.seatFields.LastSourceIssue = string(beads.AgentStateWorking), movedOnLandedBead, ""
 				p.seedAgent()
@@ -87,7 +83,9 @@ func TestClosedBeadKeep(t *testing.T) {
 				r.fail = map[string]error{movedOnLandedBead: errors.New("bd show: store unavailable")}
 			}
 			p.host.d.openWorkBeads = r.open
-			if tt.setup != nil {
+			if tt.intent != nil {
+				seedIntentRecord(t, p.town, endRecordSeat, func(r *intent.Record) { r.WorkBead, r.SlungBead = tt.intent[0], tt.intent[1] })
+			} else if tt.setup != nil {
 				tt.setup(t, p)
 			} else if !tt.noSeat {
 				p.seatFields.AgentState, p.seatFields.HookBead, p.seatFields.LastSourceIssue = string(beads.AgentStateWorking), tt.hook, ""
@@ -115,14 +113,12 @@ func TestClosedBeadKeep(t *testing.T) {
 	}
 }
 
-// TestClosedBeadKeepOrphanSubmittedSeat: closedBeadKeep reads the intent record
-// first, so the intent read error is driven here.
+// TestClosedBeadKeepOrphanSubmittedSeat drives orphanSubmittedSeat's intent read error, which closedBeadKeep's earlier reads shadow.
 func TestClosedBeadKeepOrphanSubmittedSeat(t *testing.T) {
 	t.Parallel()
 	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 	p.brokenRecord()
-	rec := keptSandboxSeatRecord{Bead: movedOnLandedBead, Landing: &sandboxSeatLanding{Landed: true}}
-	if got, err := p.host.orphanSubmittedSeat(endRig, endPolecat, rec); got || err == nil || !strings.Contains(err.Error(), "unexpected end of JSON input") {
-		t.Errorf("orphanSubmittedSeat = %v, %v; want false and the intent read error", got, err)
+	if got, err := p.host.orphanSubmittedSeat(endRig, endPolecat, keptSandboxSeatRecord{Bead: movedOnLandedBead, Landing: &sandboxSeatLanding{Landed: true}}); got || err == nil || !strings.Contains(err.Error(), "cannot read the seat's intent record") {
+		t.Errorf("orphanSubmittedSeat = %v, %v; want false and an error reading the intent record", got, err)
 	}
 }
