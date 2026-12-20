@@ -106,23 +106,30 @@ func runWorkspacePush(ctx context.Context, deps workspacePushDeps, townRoot, gat
 		}
 		townRoot = found
 	}
-	url, push, token := gatewayURL, pushURL, tokenFile
-	if deps.getenv != nil {
-		if url == "" {
-			url = deps.getenv(bdgateway.WorkspaceURLEnv)
-		}
-		if push == "" {
-			push = deps.getenv(bdgateway.WorkspacePushURLEnv)
-		}
-		if token == "" {
-			token = deps.getenv(bdgateway.WorkspaceTokenEnv)
-		}
-	}
-	pusher := bdgateway.GatewayPusher{URL: url, PushURL: push, TokenFile: token, HTTP: deps.doer}
+	pusher := gatewayPusherFromEnv(deps.getenv, deps.doer, gatewayURL, pushURL, tokenFile)
 	manifest, err := pusher.Push(ctx, townRoot)
 	if err != nil {
 		return fmt.Errorf("gt bd workspace push: %w", err)
 	}
 	fmt.Fprintf(deps.out, "workspace %s\n", manifest)
 	return nil
+}
+
+// gatewayPusherFromEnv builds the pusher a workspace push sends through. Each
+// setting is its flag value when one is given, else the environment variable
+// gt-wrap's bdgateway target reads, looked up through getenv.
+func gatewayPusherFromEnv(getenv func(string) string, doer bdgateway.HTTPDoer, gatewayURL, pushURL, tokenFile string) bdgateway.GatewayPusher {
+	url, push, token := gatewayURL, pushURL, tokenFile
+	if getenv != nil {
+		if url == "" {
+			url = getenv(bdgateway.WorkspaceURLEnv)
+		}
+		if push == "" {
+			push = getenv(bdgateway.WorkspacePushURLEnv)
+		}
+		if token == "" {
+			token = getenv(bdgateway.WorkspaceTokenEnv)
+		}
+	}
+	return bdgateway.GatewayPusher{URL: url, PushURL: push, TokenFile: token, HTTP: doer}
 }
