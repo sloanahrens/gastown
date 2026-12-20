@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
@@ -86,6 +87,35 @@ type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
+}
+
+// peopleEaterState is the patrol's state across ticks: whether the unconfigured
+// line was said for the current absence (gt-wyq1ud).
+type peopleEaterState struct {
+	mu               sync.Mutex
+	failures         int
+	unconfiguredSaid bool
+}
+
+// runPeopleEaterTick runs one tick. A town with no token file is unconfigured:
+// the tick says so once per absence and returns nil. A token that is read clears
+// the flag, so a later absence is said again; a read error is returned.
+func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
+	_, configured, err := s.readToken(tokenFile)
+	if err != nil {
+		return fmt.Errorf("reading the token file: %w", err)
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if !configured {
+		if !st.unconfiguredSaid {
+			d.logger.Printf("people_eater: unconfigured: no token at %s; not checking the spend", tokenFile)
+		}
+		st.unconfiguredSaid = true
+		return nil
+	}
+	st.unconfiguredSaid = false
+	return nil
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.

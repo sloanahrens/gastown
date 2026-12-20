@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"log"
@@ -179,6 +180,64 @@ func TestPeopleEaterClear(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPeopleEaterTick: an absent token file is the unconfigured town, said once
+// per absence and filing nothing; a tick that reads a token re-arms the line, so
+// the next absence is said again; a read error is returned, never read as
+// unconfigured (gt-wyq1ud).
+func TestPeopleEaterTick(t *testing.T) {
+	t.Parallel()
+	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
+	var logged bytes.Buffer
+	rec := notifyfake.New()
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
+	st := &peopleEaterState{}
+	s := peopleEaterTickSeams{readToken: peopleEaterReadToken}
+	tick := func() {
+		t.Helper()
+		if err := d.runPeopleEaterTick(t.Context(), st, s, tokenFile); err != nil {
+			t.Fatalf("the tick over %s returned %v, want nil", tokenFile, err)
+		}
+	}
+	unconfiguredLines := func() int {
+		return strings.Count(logged.String(), "people_eater: unconfigured:")
+	}
+	tick()
+	tick()
+	tick()
+	if got := unconfiguredLines(); got != 1 {
+		t.Fatalf("three ticks over no token file logged %d unconfigured lines, want one (log: %q)", got, logged.String())
+	}
+	if n := len(rec.Escalations()) + len(rec.Clears()); n != 0 {
+		t.Errorf("an unconfigured town filed or cleared %d alerts, want none", n)
+	}
+	if err := os.WriteFile(tokenFile, []byte("tok-test-0000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tick()
+	if err := os.Remove(tokenFile); err != nil {
+		t.Fatal(err)
+	}
+	tick()
+	if got := unconfiguredLines(); got != 2 {
+		t.Errorf("the token came and went over %d unconfigured lines, want one per absence (2): %q", got, logged.String())
+	}
+	t.Run("an unreadable token file is an error", func(t *testing.T) {
+		t.Parallel()
+		var out bytes.Buffer
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&out, "", 0), notifier: notifyfake.New()}
+		unreadable := peopleEaterTickSeams{readToken: func(string) (string, bool, error) {
+			return "", false, errors.New("the token file is unreadable")
+		}}
+		err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, unreadable, tokenFile)
+		if err == nil || !strings.Contains(err.Error(), "the token file is unreadable") {
+			t.Fatalf("an unreadable token file returned %v, want the read error", err)
+		}
+		if strings.Contains(out.String(), "people_eater: unconfigured:") {
+			t.Errorf("an unreadable token file logged the unconfigured line: %q", out.String())
+		}
+	})
 }
 
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
