@@ -11,11 +11,22 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/bdgateway"
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 const rigAddInitArgs = "init --prefix gt --database gastown --server --server-user daemon --force --skip-agents"
 
 const rigAddLoginPassword = "login-fixture-secret"
+
+const rigAddLoginArgs = " login BEADS_DOLT_SERVER_USER=daemon BEADS_DOLT_PASSWORD=" + rigAddLoginPassword
+
+// rigAddTypeEvents is the runner events for the two bead type config sets.
+func rigAddTypeEvents(dir string) []string {
+	return []string{
+		"bd.real in " + dir + ": config set types.custom " + constants.BeadsCustomTypes + rigAddLoginArgs,
+		"bd.real in " + dir + ": config set types.infra " + constants.BeadsInfraTypes + rigAddLoginArgs,
+	}
+}
 
 // fakeRigAddWorkspace returns a rigAddWorkspace whose seams record each call in
 // order, so a test asserts what ran and in what order without a bd.real or a
@@ -30,8 +41,8 @@ func fakeRigAddWorkspace(t *testing.T, gatewayURL string) (rigAddWorkspace, *[]s
 			events = append(events, "push "+townRoot)
 			return "manifest-sha", nil
 		},
-		bdReal: func(_ context.Context, workDir string, argv, _ []string) error {
-			events = append(events, "init in "+workDir+": "+strings.Join(argv, " "))
+		bdReal: func(_ context.Context, workDir string, argv, login []string) error {
+			events = append(events, "bd.real in "+workDir+": "+strings.Join(argv, " ")+" login "+strings.Join(login, " "))
 			return nil
 		},
 		serverPort: func(string) int { return 0 },
@@ -55,14 +66,32 @@ func TestRigAddWorkspaceInitThenPush(t *testing.T) {
 		t.Fatalf("run() error = %v, want nil", err)
 	}
 
-	want := []string{
-		"tempdir",
-		"init in " + dir + ": " + rigAddInitArgs,
-		"push /town",
-		"remove " + dir,
-	}
+	want := []string{"tempdir", "bd.real in " + dir + ": " + rigAddInitArgs + rigAddLoginArgs}
+	want = append(want, rigAddTypeEvents(dir)...)
+	want = append(want, "push /town", "remove "+dir)
 	if !reflect.DeepEqual(*events, want) {
 		t.Errorf("events = %q\nwant %q", *events, want)
+	}
+}
+
+func TestRigAddWorkspaceBeadTypesFailure(t *testing.T) {
+	t.Parallel()
+	cause := errors.New("cause")
+	custom := []string{"config", "set", "types.custom", constants.BeadsCustomTypes}
+	w, events, dir := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+	w.bdReal = func(_ context.Context, _ string, argv, _ []string) error {
+		if slices.Equal(argv, custom) {
+			return cause
+		}
+		*events = append(*events, "bd.real "+strings.Join(argv, " "))
+		return nil
+	}
+	err := w.run(context.Background(), "/town", "gastown", "gt")
+	if err == nil || !errors.Is(err, cause) || !strings.Contains(err.Error(), "rig gastown") || !strings.Contains(err.Error(), "types.custom") || strings.Contains(err.Error(), rigAddLoginPassword) || strings.Contains(err.Error(), "BEADS_DOLT_") {
+		t.Fatalf("run() error = %v, want rig gastown and types.custom wrapping the failure, no login variable or password", err)
+	}
+	if want := []string{"tempdir", "bd.real " + rigAddInitArgs, "remove " + dir}; !reflect.DeepEqual(*events, want) {
+		t.Errorf("events = %q\nwant %q: no types.infra call and no push", *events, want)
 	}
 }
 
@@ -88,12 +117,9 @@ func TestRigAddWorkspaceInitPassesTownPort(t *testing.T) {
 		t.Fatalf("run() error = %v, want nil", err)
 	}
 
-	want := []string{
-		"tempdir",
-		"init in " + dir + ": init --prefix gt --database gastown --server --server-port 3307 --server-user daemon --force --skip-agents",
-		"push /town",
-		"remove " + dir,
-	}
+	want := []string{"tempdir", "bd.real in " + dir + ": init --prefix gt --database gastown --server --server-port 3307 --server-user daemon --force --skip-agents" + rigAddLoginArgs}
+	want = append(want, rigAddTypeEvents(dir)...)
+	want = append(want, "push /town", "remove "+dir)
 	if !reflect.DeepEqual(*events, want) {
 		t.Errorf("events = %q\nwant %q", *events, want)
 	}
@@ -112,12 +138,12 @@ func TestRigAddWorkspaceInitServerUser(t *testing.T) {
 		w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
 		w.serverPort = func(string) int { return tc.port }
 		w.doltLogin = func(string) (string, string) { return tc.user, "" }
-		var got []string
-		w.bdReal = func(_ context.Context, _ string, argv, _ []string) error { got = argv; return nil }
+		var got [][]string
+		w.bdReal = func(_ context.Context, _ string, argv, _ []string) error { got = append(got, argv); return nil }
 		if err := w.run(context.Background(), "/town", "gastown", "gt"); err != nil {
 			t.Fatalf("port %d user %q: run() error = %v, want nil", tc.port, tc.user, err)
 		}
-		if g := strings.Join(got, " "); g != tc.want {
+		if g := strings.Join(got[0], " "); g != tc.want {
 			t.Errorf("port %d user %q: bd.real argv = %q\nwant %q", tc.port, tc.user, g, tc.want)
 		}
 	}
@@ -159,7 +185,9 @@ func TestRigAddWorkspacePushFails(t *testing.T) {
 	if strings.Contains(err.Error(), "daemon") {
 		t.Errorf("run() error = %q, want no daemon retry claimed: this change does not start one", err)
 	}
-	want := []string{"tempdir", "init in " + dir + ": " + rigAddInitArgs, "push", "remove " + dir}
+	want := []string{"tempdir", "bd.real in " + dir + ": " + rigAddInitArgs + rigAddLoginArgs}
+	want = append(want, rigAddTypeEvents(dir)...)
+	want = append(want, "push", "remove "+dir)
 	if !reflect.DeepEqual(*events, want) {
 		t.Errorf("events = %q\nwant %q: the temp workspace is removed even after a failed push", *events, want)
 	}
@@ -327,7 +355,7 @@ func TestRigAddWorkspaceRefusals(t *testing.T) {
 			},
 			wantErr: "removing the temporary workspace",
 			wantEvents: func(dir string) []string {
-				return []string{"tempdir", "init in " + dir + ": " + rigAddInitArgs, "push /town"}
+				return append(append([]string{"tempdir", "bd.real in " + dir + ": " + rigAddInitArgs + rigAddLoginArgs}, rigAddTypeEvents(dir)...), "push /town")
 			},
 		},
 		{
