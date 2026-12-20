@@ -213,7 +213,7 @@ func readyHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("ready without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("ready", d.Route.Prefix))
 	}
 	if len(fl.operands) > 0 {
 		return shimError(env, fmt.Errorf("ready takes no operands; %q is not implemented for tracker rig %s", fl.operands[0], d.Route.Prefix))
@@ -288,7 +288,7 @@ func blockedHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("blocked without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("blocked", d.Route.Prefix))
 	}
 	if len(fl.operands) > 0 {
 		return shimError(env, fmt.Errorf("blocked takes no operands; %q is not implemented for tracker rig %s", fl.operands[0], d.Route.Prefix))
@@ -386,7 +386,7 @@ func queryHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("query without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("query", d.Route.Prefix))
 	}
 	if len(fl.operands) != 1 {
 		return shimError(env, errors.New("query needs one expression"))
@@ -432,7 +432,7 @@ func searchHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("search without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("search", d.Route.Prefix))
 	}
 	if len(fl.operands) == 0 {
 		return shimError(env, errors.New("search needs a word to look for"))

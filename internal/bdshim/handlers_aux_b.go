@@ -417,7 +417,7 @@ func statsHandler(env Env, d Decision) int {
 	// recorded, so a command without --json is refused rather than printed in
 	// a shape the shim cannot compare with bd.
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("stats without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("stats", d.Route.Prefix))
 	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {

@@ -152,7 +152,7 @@ func depListCommand(env Env, d Decision) int {
 	// depends on, so a command without either is refused rather than printed in
 	// a shape bd did not record.
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("dep list without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("dep list", d.Route.Prefix))
 	}
 	switch direction := fl.last("--direction"); direction {
 	case "down":
