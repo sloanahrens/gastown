@@ -1,0 +1,57 @@
+package daemon
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/beads"
+)
+
+// TestClosedBeadKeep judges a cleanup status keep on a closed bead: a seat
+// moved on or gone drops it, and every other record keeps (gt-ba6cy2).
+func TestClosedBeadKeep(t *testing.T) {
+	t.Parallel()
+	const ev = "bead " + movedOnLandedBead + " is closed, kept since 2026-11-12T15:57:28Z"
+	const keep = cleanupStatusKeepPrefix + "has_unpushed: unpushed or unrecorded work keeps the seat"
+	tests := []struct {
+		name, status, hook, reason     string
+		noSeat, badSeat, noBead, fails bool
+		wantDrop                       bool
+		wantEv, wantErr                string
+	}{
+		{name: "closed bead, seat moved on", status: "closed", hook: movedOnOtherBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat holds " + movedOnOtherBead},
+		{name: "closed bead, seat gone", status: "closed", reason: keep, noSeat: true, wantDrop: true, wantEv: ev + ", the seat is gone"},
+		{name: "open bead, seat moved on", status: "open", hook: movedOnOtherBead, reason: keep},
+		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep},
+		{name: "closed bead, seat names no bead", status: "closed", reason: keep},
+		{name: "closed bead, unreadable seat record", status: "closed", reason: keep, badSeat: true, wantErr: "cannot read its record"},
+		{name: "bead lookup fails", status: "closed", hook: movedOnOtherBead, reason: keep, fails: true, wantErr: "store unavailable"},
+		{name: "bead reads as no bead", status: "closed", hook: movedOnOtherBead, reason: keep, noBead: true, wantErr: "reads as no bead"},
+		{name: "reason not a cleanup_status keep", status: "closed", hook: movedOnOtherBead, reason: seatWorksKeepPrefix + "gt-other", fails: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
+			seedMovedOnRecord(t, p, tt.reason, true)
+			r := keptSeatHookReader{issues: map[string]*beads.Issue{movedOnLandedBead: {ID: movedOnLandedBead, Status: tt.status}}, noBead: map[string]bool{movedOnLandedBead: tt.noBead}}
+			if tt.fails {
+				r.fail = map[string]error{movedOnLandedBead: errors.New("bd show: store unavailable")}
+			}
+			p.host.d.openWorkBeads = r.open
+			if !tt.noSeat {
+				p.seatFields.AgentState, p.seatFields.HookBead, p.seatFields.LastSourceIssue = string(beads.AgentStateWorking), tt.hook, ""
+				p.seedAgent()
+				if tt.badSeat {
+					p.brokenRecord()
+				}
+			}
+			drop, evidence, err := p.host.closedBeadKeep(endRig, endPolecat, p.keptSeatOf(t))
+			if drop != tt.wantDrop || evidence != tt.wantEv || (tt.wantErr == "") != (err == nil) || tt.wantErr != "" && !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("closedBeadKeep = %v, %q, %v; want %v, %q, %q", drop, evidence, err, tt.wantDrop, tt.wantEv, tt.wantErr)
+			}
+		})
+	}
+}
