@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
@@ -26,15 +27,15 @@ type rigAddWorkspace struct {
 	gatewayURL string
 	// push sends the town copy to the gateway and returns the manifest hash it stored.
 	push func(ctx context.Context, townRoot string) (string, error)
-	// bdReal runs bd.real init with argv and loginEnv (the Dolt login variables) in dir, and stops it when ctx is done.
+	// bdReal runs a bd.real command with argv and loginEnv (the Dolt login variables) in dir, and stops it when ctx is done.
 	bdReal func(ctx context.Context, dir string, argv, loginEnv []string) error
 	// serverPort is the town's Dolt port, 0 when the town has no endpoint. The
 	// init passes it as --server-port so bd.real reaches the town's server, as the
 	// rig's own init does.
 	serverPort func(townRoot string) int
-	// doltLogin is the Dolt user and password the init logs in with; bd.real takes root without one.
+	// doltLogin is the Dolt user and password bd.real logs in with; bd.real takes root without one.
 	doltLogin func(townRoot string) (user, password string)
-	// tempDir makes the workspace bd.real initializes in; removeDir takes it back.
+	// tempDir makes the workspace bd.real runs in; removeDir takes it back.
 	tempDir   func() (string, error)
 	removeDir func(path string) error
 }
@@ -90,6 +91,12 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 	}
 	if err := w.bdReal(ctx, dir, argv, loginVars); err != nil {
 		return fmt.Errorf("rig %s: bd.real init in the temporary workspace as Dolt user %s: %w; the rig's database is not in the gateway yet, so run `bd.real %s` from an empty directory with BEADS_DIR set to that directory's .beads and BD_ALLOW_NEW_DATABASE=1, then `gt bd workspace push`", rig, user, err, strings.Join(argv, " "))
+	}
+	for _, key := range [][2]string{{"types.custom", constants.BeadsCustomTypes}, {"types.infra", constants.BeadsInfraTypes}} {
+		cfgArgv := []string{"config", "set", key[0], key[1]}
+		if err := w.bdReal(ctx, dir, cfgArgv, loginVars); err != nil {
+			return fmt.Errorf("rig %s: bd.real config set %s in the temporary workspace: %w", rig, key[0], err)
+		}
 	}
 	return w.pushWorkspace(ctx, townRoot, rig)
 }
@@ -163,10 +170,10 @@ func rigInitArgv(rig, prefix string, port int, user string) []string {
 	return append(argv, "--force", "--skip-agents")
 }
 
-// rigInitBdRealTimeout bounds one bd.real init, so a hung init cannot hold up gt rig add.
+// rigInitBdRealTimeout bounds one bd.real command, so a hung bd.real cannot hold up gt rig add.
 const rigInitBdRealTimeout = 5 * time.Minute
 
-// runBdRealInit runs bd.real beside the running gt binary, in dir, with BEADS_DIR
+// runBdRealInit runs a bd.real command beside the running gt binary, in dir, with BEADS_DIR
 // pinned to dir/.beads. It is stopped when ctx is done. It opts in to creating the
 // database, which bd refuses otherwise on a server that already carries databases
 // (gt-89d3p). bd's output goes to the terminal; the error names the command and
@@ -175,7 +182,7 @@ func runBdRealInit(ctx context.Context, dir string, argv, loginEnv []string) err
 	return bdRealInit(ctx, os.Executable, func(cmd *exec.Cmd) error { return cmd.Run() }, os.Environ(), dir, argv, loginEnv)
 }
 
-// bdRealInit is runBdRealInit with the locator of the running gt and the runner
+// bdRealInit is runBdRealInit for any bd.real verb, with the locator of the running gt and the runner
 // injected, so its failure paths are tested without starting bd.real. A ctx that
 // is already done stops it before anything starts.
 // The parent environment is injected too, so tests can supply an inherited login.
