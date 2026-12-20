@@ -1,6 +1,12 @@
 package daemon
 
-import "github.com/steveyegge/gastown/internal/peopleeater"
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/steveyegge/gastown/internal/peopleeater"
+)
 
 // The people_eater patrol (gt-cm5igf): its stable alert keys and Evaluate line mapping.
 
@@ -31,4 +37,23 @@ func peopleEaterAlertKey(line string) (string, bool) {
 		return alertKeyPeopleEaterUnreachable, true
 	}
 	return "", false
+}
+
+// raisePeopleEaterAlerts files each line under its stable key; a line no key
+// names is reported, never filed under a key derived from the line.
+func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (map[string]bool, error) {
+	filed := make(map[string]bool, len(lines))
+	var err error
+	for _, line := range lines {
+		key, ok := peopleEaterAlertKey(line)
+		if !ok {
+			err = errors.Join(err, fmt.Errorf("no alert key names the people-eater alert %q, so it was not filed", line))
+			continue
+		}
+		filed[key] = true
+		if e := d.escalateAlertCtx(ctx, key, peopleEaterPatrol, line); e != nil {
+			err = errors.Join(err, fmt.Errorf("filing the %s alert: %w", key, e))
+		}
+	}
+	return filed, err
 }
