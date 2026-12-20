@@ -13,7 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/bdgateway"
 )
 
-const rigAddInitArgs = "init --prefix gt --database gastown --server --force --skip-agents"
+const rigAddInitArgs = "init --prefix gt --database gastown --server --server-user daemon --force --skip-agents"
 
 const rigAddLoginPassword = "login-fixture-secret"
 
@@ -90,12 +90,36 @@ func TestRigAddWorkspaceInitPassesTownPort(t *testing.T) {
 
 	want := []string{
 		"tempdir",
-		"init in " + dir + ": init --prefix gt --database gastown --server --server-port 3307 --force --skip-agents",
+		"init in " + dir + ": init --prefix gt --database gastown --server --server-port 3307 --server-user daemon --force --skip-agents",
 		"push /town",
 		"remove " + dir,
 	}
 	if !reflect.DeepEqual(*events, want) {
 		t.Errorf("events = %q\nwant %q", *events, want)
+	}
+}
+
+func TestRigAddWorkspaceInitServerUser(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		port       int
+		user, want string
+	}{
+		{3307, "daemon", "init --prefix gt --database gastown --server --server-port 3307 --server-user daemon --force --skip-agents"},
+		{0, "daemon", "init --prefix gt --database gastown --server --server-user daemon --force --skip-agents"},
+		{0, "", "init --prefix gt --database gastown --server --force --skip-agents"},
+	} {
+		w, _, _ := fakeRigAddWorkspace(t, "http://gateway.test:7440")
+		w.serverPort = func(string) int { return tc.port }
+		w.doltLogin = func(string) (string, string) { return tc.user, "" }
+		var got []string
+		w.bdReal = func(_ context.Context, _ string, argv, _ []string) error { got = argv; return nil }
+		if err := w.run(context.Background(), "/town", "gastown", "gt"); err != nil {
+			t.Fatalf("port %d user %q: run() error = %v, want nil", tc.port, tc.user, err)
+		}
+		if g := strings.Join(got, " "); g != tc.want {
+			t.Errorf("port %d user %q: bd.real argv = %q\nwant %q", tc.port, tc.user, g, tc.want)
+		}
 	}
 }
 
