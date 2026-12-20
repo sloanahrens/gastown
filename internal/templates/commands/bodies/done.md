@@ -21,7 +21,7 @@ git commit -m "<type>: <description>"
 
 Before `gt done`, tick the acceptance criteria your work satisfies. The
 landing worker rejects a bead with any `- [ ]` left, so `gt done` refuses
-first and lists each unchecked line. `bd show <issue-id>` prints the current
+first and lists each unchecked line. `bd show <issue-id> --json` prints the current
 criteria; resend the whole block with `- [x]` on each satisfied line:
 
 ```bash
