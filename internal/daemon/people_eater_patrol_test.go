@@ -86,6 +86,44 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterTicker: the patrol ticks at the interval its block names, and
+// starts no ticker for a town with no block or one that disables it.
+func TestPeopleEaterTicker(t *testing.T) {
+	t.Parallel()
+	var intervals []time.Duration
+	ticks := make(chan time.Time)
+	d := &Daemon{
+		config: &Config{TownRoot: t.TempDir()},
+		logger: log.New(io.Discard, "", 0),
+		newPeopleEaterTicker: func(interval time.Duration) (<-chan time.Time, func()) {
+			intervals = append(intervals, interval)
+			return ticks, func() {}
+		},
+	}
+	for _, patrols := range []*PatrolsConfig{
+		{},
+		{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: false}},
+	} {
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: patrols}
+		if channel, stop := d.startPeopleEaterTicker(); channel != nil || stop != nil {
+			t.Error("a town that does not enable people_eater started a ticker")
+		}
+	}
+	if len(intervals) != 0 {
+		t.Fatalf("a town that does not enable people_eater asked for tickers at %v, want none", intervals)
+	}
+
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+		PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, Interval: "45m"},
+	}}
+	if channel, stop := d.startPeopleEaterTicker(); channel == nil || stop == nil {
+		t.Fatal("an enabled people_eater started no ticker")
+	}
+	if len(intervals) != 1 || intervals[0] != 45*time.Minute {
+		t.Errorf("the ticker asks for an interval of %v, want the configured 45m", intervals)
+	}
+}
+
 // TestPeopleEaterRaise: a soft line files one escalation under its stable key; an unknown line is reported and files nothing; a refused filing stays out of the raised set until a later call succeeds (gt-og6wag).
 func TestPeopleEaterRaise(t *testing.T) {
 	t.Parallel()

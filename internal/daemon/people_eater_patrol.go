@@ -130,6 +130,30 @@ func peopleEaterSeamsOf(client *http.Client, baseURL string) peopleEaterTickSeam
 	}
 }
 
+// startPeopleEaterTicker starts the patrol's own ticker when the patrol is
+// active. A town that names no people_eater block, or disables it, gets a nil
+// channel and stop func, as does an interval the config refuses, which is logged.
+func (d *Daemon) startPeopleEaterTicker() (<-chan time.Time, func()) {
+	if !d.isPatrolActive(peopleEaterPatrol) {
+		return nil, nil
+	}
+	every, err := peopleEaterInterval(d.patrol())
+	if err != nil {
+		d.logger.Printf("people_eater patrol not started: %v", err)
+		return nil, nil
+	}
+	newTicker := d.newPeopleEaterTicker
+	if newTicker == nil {
+		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
+			ticker := time.NewTicker(interval)
+			return ticker.C, ticker.Stop
+		}
+	}
+	ticks, stop := newTicker(every)
+	d.logger.Printf("people_eater ticker started (interval %v)", every)
+	return ticks, stop
+}
+
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
 // of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
 type peopleEaterState struct {

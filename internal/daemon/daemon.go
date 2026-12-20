@@ -1810,6 +1810,13 @@ type Daemon struct {
 	// deepSeekBalanceHTTP is the client the balance is read through: nil is the
 	// default client, and a test hands it a transport that answers in process.
 	deepSeekBalanceHTTP *http.Client
+	// newPeopleEaterTicker is where the people_eater patrol's ticker comes from:
+	// nil is time.NewTicker, and a test sets it to record the cadence.
+	newPeopleEaterTicker func(interval time.Duration) (ticks <-chan time.Time, stop func())
+	// peopleEater is the patrol's state across ticks.
+	peopleEater peopleEaterState
+	// peopleEaterHTTP is the client the patrol reads through: nil is the default.
+	peopleEaterHTTP *http.Client
 	// openCostSampleBeads opens the store the balance row is written to: nil is
 	// the town database, and a test hands it a beadsfake (costSampleBeads).
 	openCostSampleBeads func() beads.Client
