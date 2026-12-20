@@ -324,6 +324,14 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 		}
 		return config.Patrols.OverrunGuard.Enabled
 	}
+	// people_eater is opt-in: it sends one request per tick with the town's
+	// token, so it must be off until configured (gt-2ne6ai).
+	if patrol == "people_eater" {
+		if config == nil || config.Patrols == nil || config.Patrols.PeopleEater == nil {
+			return false
+		}
+		return config.Patrols.PeopleEater.Enabled
+	}
 	if patrol == "scheduled_maintenance" {
 		if config == nil || config.Patrols == nil || config.Patrols.ScheduledMaintenance == nil {
 			return false

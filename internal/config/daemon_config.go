@@ -420,6 +420,11 @@ type PatrolsConfig struct {
 	// account's key, so a town turns it on rather than an upgrade.
 	DeepSeekBalance *DeepSeekBalanceConfig `json:"deepseek_balance,omitempty"`
 
+	// PeopleEater reads the people-eater service status every interval with
+	// the token its token file names (gt-2ne6ai). Off when absent: each tick
+	// sends one request, so a town turns it on.
+	PeopleEater *PeopleEaterConfig `json:"people_eater,omitempty"`
+
 	// OmLessons runs the om-lessons pass: the rework program's lever 3, which
 	// turns a week of om review records into draft directive-edit beads
 	// (internal/daemon/om_lessons_patrol.go, gt-vdy9do). Read OmLessonsConfig
@@ -2638,6 +2643,54 @@ func (c *DeepSeekBalanceConfig) UnmarshalJSON(data []byte) error {
 	}
 	*c = decoded
 	return nil
+}
+
+// PeopleEaterConfig configures the people_eater patrol: whether it runs, its
+// interval, the service URL it reads and the file holding its token (gt-2ne6ai).
+// The patrol is opt-in: each tick sends one request with the town's token, so a
+// town that has not asked for it must not get it from a default.
+type PeopleEaterConfig struct {
+	Enabled   bool   `json:"enabled"`
+	Interval  string `json:"interval"`
+	URL       string `json:"url"`
+	TokenFile string `json:"token_file"`
+}
+
+// PeopleEaterConfig's defaults and interval floor, read through the methods
+// below so a block that omits a key cannot fall back to another value.
+const (
+	PeopleEaterDefaultInterval  = "10m"
+	PeopleEaterMinInterval      = time.Minute
+	PeopleEaterDefaultTokenFile = "/var/run/secrets/gt-people-eater/token" //nolint:gosec // G101: a file path, not a credential (gt-2ne6ai)
+)
+
+// IntervalDuration returns the period between readings: the default when unset,
+// refusing a value that does not parse or is under PeopleEaterMinInterval.
+func (c *PeopleEaterConfig) IntervalDuration() (time.Duration, error) {
+	var raw string
+	if c != nil {
+		raw = c.Interval
+	}
+	every, err := patrolInterval("patrols.people_eater.interval", raw, PeopleEaterDefaultInterval)
+	if err != nil {
+		return 0, err
+	}
+	if every < PeopleEaterMinInterval {
+		return 0, fmt.Errorf("patrols.people_eater.interval = %q: want at least %s", raw, PeopleEaterMinInterval)
+	}
+	return every, nil
+}
+
+// ParseTokenFile returns the token file: the default when unset, refusing a
+// relative path rather than resolving it against the daemon's working directory.
+func (c *PeopleEaterConfig) ParseTokenFile() (string, error) {
+	if c == nil || c.TokenFile == "" {
+		return PeopleEaterDefaultTokenFile, nil
+	}
+	if !filepath.IsAbs(c.TokenFile) {
+		return "", fmt.Errorf("patrols.people_eater.token_file = %q: want an absolute path", c.TokenFile)
+	}
+	return filepath.Clean(c.TokenFile), nil
 }
 
 // ReworkNumbersConfig configures the rework numbers patrol: whether the town

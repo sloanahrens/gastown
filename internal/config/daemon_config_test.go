@@ -1004,6 +1004,49 @@ func TestDeepSeekPatrolIntervalAndKeyFile(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterConfig: absent and empty blocks read the defaults and a set
+// block reads its own values, refusing bad values with their key named.
+func TestPeopleEaterConfig(t *testing.T) {
+	t.Parallel()
+	def := 10 * time.Minute
+	for _, tt := range []struct {
+		name            string
+		block           *PeopleEaterConfig
+		wantEvery       time.Duration
+		wantIntervalErr string
+		wantToken       string
+		wantTokenErr    string
+	}{
+		{"no block", nil, def, "", PeopleEaterDefaultTokenFile, ""},
+		{"an empty block", &PeopleEaterConfig{}, def, "", PeopleEaterDefaultTokenFile, ""},
+		{"a set block", &PeopleEaterConfig{Interval: "2h", TokenFile: "/run/k/token"}, 2 * time.Hour, "", "/run/k/token", ""},
+		{"an interval of 30s", &PeopleEaterConfig{Interval: "30s"}, 0, "patrols.people_eater.interval", PeopleEaterDefaultTokenFile, ""},
+		{"a non-numeric interval", &PeopleEaterConfig{Interval: "every so often"}, 0, "patrols.people_eater.interval", PeopleEaterDefaultTokenFile, ""},
+		{"a relative token_file", &PeopleEaterConfig{TokenFile: "token"}, def, "", "", "patrols.people_eater.token_file"},
+		{"a path with a dot-dot", &PeopleEaterConfig{TokenFile: "/run/k/../k/token"}, def, "", "/run/k/token", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			every, err := tt.block.IntervalDuration()
+			if tt.wantIntervalErr != "" {
+				if err == nil || every != 0 || !strings.Contains(err.Error(), tt.wantIntervalErr) {
+					t.Errorf("IntervalDuration = %v, %v; want a refusal naming %s", every, err, tt.wantIntervalErr)
+				}
+			} else if err != nil || every != tt.wantEvery {
+				t.Errorf("IntervalDuration = %v, %v; want %v and no error", every, err, tt.wantEvery)
+			}
+			token, err := tt.block.ParseTokenFile()
+			if tt.wantTokenErr != "" {
+				if err == nil || token != "" || !strings.Contains(err.Error(), tt.wantTokenErr) {
+					t.Errorf("ParseTokenFile = %q, %v; want a refusal naming %s", token, err, tt.wantTokenErr)
+				}
+			} else if err != nil || token != tt.wantToken {
+				t.Errorf("ParseTokenFile = %q, %v; want %q and no error", token, err, tt.wantToken)
+			}
+		})
+	}
+}
+
 // TestDiskMaintenanceConfigRefusesWhatThePatrolCannotActOn: the design's block
 // decodes as written, and a value the patrol cannot act on is an error when the
 // document is decoded rather than a default later. A mistyped mode must not

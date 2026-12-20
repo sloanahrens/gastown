@@ -49,6 +49,33 @@ func TestIsPatrolEnabledSpecDispatchExplicitFalse(t *testing.T) {
 	}
 }
 
+// people_eater is opt-in: absent, empty and enabled:false read off, and only
+// an explicit enabled:true turns it on (gt-2ne6ai).
+func TestIsPatrolEnabledPeopleEaterOptIn(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		cfg  *DaemonPatrolConfig
+		want bool
+	}{
+		{"a nil config", nil, false},
+		{"no patrols", &DaemonPatrolConfig{}, false},
+		{"an empty patrols block", &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}, false},
+		{"an empty people_eater block", decodePatrols(t, `{"patrols":{"people_eater":{}}}`), false},
+		{"enabled false", decodePatrols(t, `{"patrols":{"people_eater":{"enabled":false}}}`), false},
+		{"enabled true", decodePatrols(t, `{"patrols":{"people_eater":{"enabled":true}}}`), true},
+		{"another patrol enabled", decodePatrols(t, `{"patrols":{"overrun_guard":{"enabled":true}}}`), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := IsPatrolEnabled(tt.cfg, "people_eater"); got != tt.want {
+				t.Errorf("IsPatrolEnabled(people_eater) = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // theDaemonJSON is a mayor/daemon.json a leftover file on a migrated town
 // would hold, distinguishable from a config read out of its host section.
 const theDaemonJSON = `{"type":"daemon-patrol-config","version":1,"container_name":"live-daemon-9","compose_project":"live-9"}`
