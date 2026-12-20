@@ -59,11 +59,19 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		}
 		run, ciVerdict, err := l.candidateGate(gateCtx, wt, dir, w, merged)
 		candRes, gateRes, gateErr = &run, ciVerdict, err
-		if err == nil && run.SHA != "" && run.SHA != c.merged {
-			rebuilt := c.merged
-			c.merged = run.SHA
-			c.w.CandidateHead = run.SHA
-			l.logf("%s: merging the adopted candidate %s (rebuilt %s)", c.w.BeadID, shortSHA(run.SHA), shortSHA(rebuilt))
+		// A passed run at another sha adopted the remote candidate it judged
+		// the same merge (gt-ki68xf): merge the sha CI passed, not the rebuilt
+		// one. That sha becomes a merge head and a git argument, so only a full
+		// lowercase hex object name is taken; any other shape is refused.
+		if err == nil && run.State == CandidatePassed && run.SHA != "" && run.SHA != c.merged {
+			if (len(run.SHA) != 40 && len(run.SHA) != 64) || !isHexSHA(run.SHA) {
+				gateErr = &InfraError{Stage: "gate", Err: fmt.Errorf("the candidate gate passed %q, which is not a full hex commit sha", run.SHA)}
+			} else {
+				rebuilt := c.merged
+				c.merged = run.SHA
+				c.w.CandidateHead = run.SHA
+				l.logf("%s: merging the adopted candidate %s (rebuilt %s)", c.w.BeadID, shortSHA(run.SHA), shortSHA(rebuilt))
+			}
 		}
 	}
 	ciContext = ciGateContext(gateRes)
