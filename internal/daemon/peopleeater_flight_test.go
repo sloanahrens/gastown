@@ -55,6 +55,14 @@ func TestPeopleEaterFlight(t *testing.T) {
 				t.Fatal("Drained did not return after the tick ended")
 			}
 		}},
+		{"Drained returns true when the tick ends partway through the bound", func(t *testing.T, f *peopleEaterFlight) {
+			check(t, "Begin", f.Begin(), true)
+			go func() {
+				time.Sleep(bound / 2)
+				f.End()
+			}()
+			check(t, "Drained when the tick ends before the bound", f.Drained(bound), true)
+		}},
 		{"Drained returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight) {
 			hold := holdTick(t, f)
 			check(t, "Drained past the bound", f.Drained(bound), false)

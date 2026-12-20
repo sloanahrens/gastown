@@ -17,19 +17,21 @@ type peopleEaterFlight struct {
 // Begin starts a tick unless one runs and reports whether it won. End must be
 // called exactly once for each Begin that returned true.
 func (f *peopleEaterFlight) Begin() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if !f.running.CompareAndSwap(false, true) {
 		return false
 	}
-	f.mu.Lock()
 	f.done = make(chan struct{})
-	f.mu.Unlock()
 	return true
 }
 
-// End closes the running tick's done channel, then clears running.
+// End closes the running tick's done channel, returns the guard to idle, then
+// clears running.
 func (f *peopleEaterFlight) End() {
 	f.mu.Lock()
 	close(f.done)
+	f.done = nil
 	f.mu.Unlock()
 	f.running.Store(false)
 }
