@@ -1637,7 +1637,7 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 			err = fmt.Errorf("reading bead for hook fields: %w", readErr)
 		} else {
 			if issue.Status == "closed" || issue.Status == "tombstone" {
-				return fmt.Errorf("hooking bead refused: %s is %s, closed while its seat was being built: %w", beadID, issue.Status, errSlingBeadMoved)
+				return fail(fmt.Errorf("hooking bead refused: %s is %s, closed while its seat was being built: %w", beadID, issue.Status, errSlingBeadMoved))
 			}
 			opts.IfStatus = issue.Status
 			if fields != nil {
@@ -1652,7 +1652,7 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 			lastErr = err
 			// The status moved since the read; a retry would find the same thing.
 			if errors.Is(err, beads.ErrGuardNotHeld) {
-				return fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved)
+				return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
 			}
 			// Fail fast on config/init errors — retrying won't help (gt-2ra)
 			if isSlingConfigError(err) {
