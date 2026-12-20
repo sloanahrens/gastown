@@ -63,7 +63,7 @@ func TestIsPatrolEnabledPeopleEaterOptIn(t *testing.T) {
 		{"an empty patrols block", &DaemonPatrolConfig{Patrols: &PatrolsConfig{}}, false},
 		{"an empty people_eater block", decodePatrols(t, `{"patrols":{"people_eater":{}}}`), false},
 		{"enabled false", decodePatrols(t, `{"patrols":{"people_eater":{"enabled":false}}}`), false},
-		{"enabled true", decodePatrols(t, `{"patrols":{"people_eater":{"enabled":true}}}`), true},
+		{"enabled true", decodePatrols(t, `{"patrols":{"people_eater":{"enabled":true,"url":"http://people-eater.gt.svc:8080"}}}`), true},
 		{"another patrol enabled", decodePatrols(t, `{"patrols":{"overrun_guard":{"enabled":true}}}`), false},
 	}
 	for _, tt := range tests {

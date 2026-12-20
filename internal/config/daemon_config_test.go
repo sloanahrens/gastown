@@ -1047,6 +1047,45 @@ func TestPeopleEaterConfig(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterURL: strict decode and ParseURL take the service URL without its trailing slash and refuse a bad one, naming the key without echoing a credential.
+func TestPeopleEaterURL(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		block   string
+		wantURL string
+		wantErr string
+	}{
+		{"an enabled block with a trailing slash", `{"enabled":true,"url":"http://people-eater.gt.svc:8080/"}`, "http://people-eater.gt.svc:8080", ""},
+		{"an enabled block with no url", `{"enabled":true}`, "", "patrols.people_eater.url"},
+		{"a url that is not http or https", `{"enabled":true,"url":"ftp://x"}`, "", "patrols.people_eater.url"},
+		{"a url with a user name and password", `{"enabled":true,"url":"http://user:pw@h"}`, "", "patrols.people_eater.url"},
+		{"a url with a space", `{"enabled":true,"url":"http://h/a b"}`, "", "patrols.people_eater.url"},
+		{"a relative token_file", `{"enabled":false,"token_file":"token"}`, "", "patrols.people_eater.token_file"},
+		{"an unknown key", `{"enabled":false,"extra":true}`, "", "patrols.people_eater"},
+		{"an interval of 30s", `{"enabled":false,"interval":"30s"}`, "", "patrols.people_eater.interval"},
+		{"a disabled block with no url", `{"enabled":false}`, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var p PatrolsConfig
+			err := json.Unmarshal([]byte(`{"people_eater":`+tt.block+`}`), &p)
+			switch {
+			case tt.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || strings.Contains(err.Error(), "pw") {
+					t.Fatalf("decode = %v, want a refusal naming %s and no password", err, tt.wantErr)
+				}
+			case err != nil:
+				t.Fatalf("decode = %v", err)
+			case tt.wantURL != "":
+				if got, err := p.PeopleEater.ParseURL(); err != nil || got != tt.wantURL {
+					t.Errorf("ParseURL = %q, %v; want %q and no error", got, err, tt.wantURL)
+				}
+			}
+		})
+	}
+}
+
 // TestDiskMaintenanceConfigRefusesWhatThePatrolCannotActOn: the design's block
 // decodes as written, and a value the patrol cannot act on is an error when the
 // document is decoded rather than a default later. A mistyped mode must not
