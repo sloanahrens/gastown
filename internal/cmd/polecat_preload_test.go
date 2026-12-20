@@ -212,15 +212,16 @@ func TestBuildRigSeatsDoltRigPreloadsOnce(t *testing.T) {
 	}
 }
 
-// TestBuildRigSeatsPreloadFollowsTheStoreNotTheRigName is gt-mmgum's second
-// finding: the seat build must not hold a tracker verdict of its own beside
-// PreloadBeads', because the two rules can disagree. The rig here is named by
-// a tracker route, but its own .beads is gone, so no route names the beads
-// directory the wrapper resolves. That is the answer backend.Open and the bd
-// shim give for this layout — Dolt, since the route lookup is by directory —
-// so the preload runs. A build that skipped on the rig name alone would send
-// no read and warm nothing.
-func TestBuildRigSeatsPreloadFollowsTheStoreNotTheRigName(t *testing.T) {
+// TestBuildRigSeatsPreloadFollowsTheRouteMatchWhenTheRigStoreIsGone: the seat
+// build holds no tracker verdict of its own; it follows the beads package's.
+// The rig here is named by a tracker route, and its own .beads is gone, so the
+// wrapper resolves to the rig root's .beads. The route's rig-name rule — a
+// route's first path element names its rig — matches that store, and the three
+// matchers agree on the answer: bdshim.Decide (gt-5faby6), backend.Open
+// (gt-fne7se) and onTrackerRoute (gt-w2qwf6) all call this layout a tracker
+// rig. The preload is skipped and nothing is warned, as in
+// TestBuildRigSeatsTrackerRigSkipsPreload.
+func TestBuildRigSeatsPreloadFollowsTheRouteMatchWhenTheRigStoreIsGone(t *testing.T) {
 	t.Parallel()
 	rigPath := routeRigTown(t, beads.BackendTracker)
 	seatBuildWorktree(t, rigPath)
@@ -235,8 +236,39 @@ func TestBuildRigSeatsPreloadFollowsTheStoreNotTheRigName(t *testing.T) {
 	var warn bytes.Buffer
 	buildRigSeatsOn(&warn, bd, &rig.Rig{Name: "gastown", Path: rigPath}, nil, time.Minute, time.Now(), "")
 
+	if n := log.preloadCalls(preload); n != 0 {
+		t.Fatalf("the seat build sent the preload read %d time(s), want 0: a tracker route names the rig, so the layout is a tracker rig", n)
+	}
+	if got := warn.String(); got != "" {
+		t.Errorf("the seat build warned:\n%s", got)
+	}
+}
+
+// TestBuildRigSeatsPreloadStillRunsForARigNoRouteNames: the seat build holds
+// no verdict of its own and follows the beads package's. The town's route table
+// names a tracker route for another rig (other/mayor/rig), and no route names
+// gastown, so the wrapper on gastown is not on the tracker and the preload runs
+// exactly once, warning nothing. It fails if the rule matched every rig under
+// the town.
+func TestBuildRigSeatsPreloadStillRunsForARigNoRouteNames(t *testing.T) {
+	t.Parallel()
+	rigPath := routeRigTown(t, beads.BackendTracker)
+	routeTable := filepath.Join(filepath.Dir(rigPath), ".beads", beads.RoutesFileName)
+	route := `{"prefix":"ot-","path":"other/mayor/rig","backend":"` + beads.BackendTracker + `"}` + "\n"
+	if err := os.WriteFile(routeTable, []byte(route), 0o644); err != nil {
+		t.Fatalf("write the route table: %v", err)
+	}
+	seatBuildWorktree(t, rigPath)
+
+	preload := preloadSeatArgs(t)
+	log := &seatCallLog{}
+	bd := beads.New(rigPath, beads.WithDirRunner(log.run))
+
+	var warn bytes.Buffer
+	buildRigSeatsOn(&warn, bd, &rig.Rig{Name: "gastown", Path: rigPath}, nil, time.Minute, time.Now(), "")
+
 	if n := log.preloadCalls(preload); n != 1 {
-		t.Fatalf("the seat build sent the preload read %d time(s), want exactly 1: the wrapper's beads directory names no tracker route, so it is Dolt", n)
+		t.Fatalf("the seat build sent the preload read %d time(s), want exactly 1: no tracker route names gastown", n)
 	}
 	if got := warn.String(); got != "" {
 		t.Errorf("the seat build warned:\n%s", got)

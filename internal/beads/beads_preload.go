@@ -3,6 +3,7 @@ package beads
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/beadsql"
 )
@@ -92,8 +93,11 @@ func (b *Beads) PreloadBeads(labels []string, statuses []IssueStatus) error {
 
 // onTrackerRoute reports whether this wrapper's beads are a rig the town's
 // route table puts on the tracker backend — the rigs internal/beads/backend
-// opens without bd. It matches the way that package does: by the beads
-// directory the route names, resolved through the rig's redirect.
+// opens without bd. It matches in two passes: the literal <path>/.beads a
+// route names, resolved to its symlinks; then a rig root's .beads, matched by
+// its first path element below the resolved town root against a route's first
+// path element. The town's own beads directory, a store outside town and any
+// other store match no route in the second pass.
 //
 // The decision is RigOnTracker's, asked for the rig this route names. A
 // wrapper outside a town, and one whose beads directory no route names, is
@@ -115,6 +119,17 @@ func (b *Beads) onTrackerRoute() (bool, error) {
 		dir := filepath.Clean(resolveSymlinksBestEffort(filepath.Join(townRoot, route.Path, ".beads")))
 		if dir == store {
 			return RigOnTracker(townRoot, routeRigName(route))
+		}
+	}
+	town := filepath.Clean(resolveSymlinksBestEffort(townRoot))
+	rel, relErr := filepath.Rel(town, store)
+	rel = filepath.ToSlash(rel)
+	rig, rest, ok := strings.Cut(rel, "/")
+	if relErr == nil && !filepath.IsAbs(rel) && ok && rig != "" && rig != ".." && rest == ".beads" {
+		for _, route := range routes {
+			if route.Path != "." && routeRigName(route) == rig {
+				return RigOnTracker(townRoot, routeRigName(route))
+			}
 		}
 	}
 	return false, nil
