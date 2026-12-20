@@ -14,6 +14,12 @@ import (
 // keep's since stamp. os.Link refuses an archive that is already there, so nothing is
 // overwritten, and the record is removed only once the archive holds its bytes.
 func archiveKeptSandboxSeat(townRoot, rig, name string, since time.Time) (string, error) {
+	return archiveKeptSandboxSeatWith(os.Remove, townRoot, rig, name, since)
+}
+
+// archiveKeptSandboxSeatWith holds the body with its removal step injected, so a failed
+// removal is tested without changing permissions.
+func archiveKeptSandboxSeatWith(remove func(string) error, townRoot, rig, name string, since time.Time) (string, error) {
 	src, err := keptSandboxSeatPath(townRoot, rig, name)
 	if err != nil {
 		return "", fmt.Errorf("naming the kept record of %s/%s: %w", rig, name, err)
@@ -26,7 +32,7 @@ func archiveKeptSandboxSeat(townRoot, rig, name string, since time.Time) (string
 	if err := os.Link(src, dst); err != nil {
 		return "", fmt.Errorf("archiving the kept record %s to %s: %w", src, dst, err)
 	}
-	if err := os.Remove(src); err != nil {
+	if err := remove(src); err != nil {
 		return "", fmt.Errorf("removing the kept record %s, now archived at %s: %w", src, dst, err)
 	}
 	return dst, nil

@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,44 +33,41 @@ func TestArchiveKeptSandboxSeatMovesRecord(t *testing.T) {
 		t.Errorf("the original record is still at %s", src)
 	}
 	if info, err := os.Stat(filepath.Dir(got)); err != nil || info.Mode().Perm() != 0o700 {
-		t.Errorf("archive directory = %v (%v), want mode 0700", info, err)
+		t.Errorf("archive rig directory = %v (%v), want mode 0700", info, err)
 	}
 }
 
 func TestArchiveKeptSandboxSeatRefuses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name     string
-		seat     string
-		record   string // the kept record's bytes, when there is one
-		archived string // an archive file of the same name, when there is one
-		prep     func(t *testing.T, town string)
+		name      string
+		seat      string
+		record    string
+		archived  string
+		remove    func(string) error
+		prep      func(t *testing.T, town string)
+		wantErr   string
+		wantDst   string
+		wantExist bool
 	}{
-		{name: "archive already there", seat: "slit", record: "kept", archived: "older"},
-		{name: "record not there", seat: "slit"},
-		{name: "refused seat name", seat: "../slit"},
-		{name: "archive directory cannot be made", seat: "slit", record: "kept", prep: func(t *testing.T, town string) {
-			put(t, filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive"), "not a directory")
-		}},
-		{name: "record is a directory", seat: "slit", prep: func(t *testing.T, town string) {
-			if err := os.MkdirAll(filepath.Join(keptSandboxSeatsDir(town), "gastown", "slit.json"), 0o700); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		{name: "record cannot be removed", seat: "slit", record: "kept", prep: func(t *testing.T, town string) {
-			if os.Geteuid() == 0 {
-				t.Skip("root removes a file from a read-only directory, so the removal is not refused")
-			}
-			dir := filepath.Join(keptSandboxSeatsDir(town), "gastown")
-			if err := os.Chmod(dir, 0o500); err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := os.Chmod(dir, 0o700); err != nil {
-					t.Error(err)
-				}
-			})
-		}},
+		{
+			name: "archive already there", seat: "slit", record: "kept", archived: "older",
+			wantErr: "archiving the kept record", wantDst: "older", wantExist: true,
+		},
+		{name: "record not there", seat: "slit", wantErr: "archiving the kept record"},
+		{name: "refused seat name", seat: "../slit", wantErr: "naming the kept record"},
+		{
+			name: "archive rig directory is a regular file", seat: "slit", record: "kept",
+			prep: func(t *testing.T, town string) {
+				put(t, filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive", "gastown"), "not a directory")
+			},
+			wantErr: "creating the archive directory",
+		},
+		{
+			name: "removal fails after the link", seat: "slit", record: "kept",
+			remove:  func(string) error { return errors.New("removal refused") },
+			wantErr: "removing the kept record", wantDst: "kept",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,14 +86,30 @@ func TestArchiveKeptSandboxSeatRefuses(t *testing.T) {
 				tt.prep(t, town)
 			}
 
-			if _, err := archiveKeptSandboxSeat(town, "gastown", tt.seat, since); err == nil {
-				t.Fatal("archiveKeptSandboxSeat returned no error")
+			var err error
+			if tt.remove != nil {
+				_, err = archiveKeptSandboxSeatWith(tt.remove, town, "gastown", tt.seat, since)
+			} else {
+				_, err = archiveKeptSandboxSeat(town, "gastown", tt.seat, since)
+			}
+			if err == nil {
+				t.Fatal("archive returned no error")
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error = %v, want it to name %q", err, tt.wantErr)
+			}
+			if tt.wantExist && !errors.Is(err, os.ErrExist) {
+				t.Errorf("error = %v, want os.ErrExist", err)
 			}
 			if data, err := os.ReadFile(src); tt.record != "" && (err != nil || string(data) != tt.record) {
 				t.Errorf("the kept record moved or changed: %q (%v), want %q", data, err, tt.record)
 			}
-			if data, err := os.ReadFile(dst); tt.archived != "" && (err != nil || string(data) != tt.archived) {
-				t.Errorf("the archive was replaced: %q (%v), want %q", data, err, tt.archived)
+			if data, err := os.ReadFile(dst); tt.wantDst == "" {
+				if err == nil {
+					t.Errorf("the archive exists with %q, want none", data)
+				}
+			} else if err != nil || string(data) != tt.wantDst {
+				t.Errorf("the archive = %q (%v), want %q", data, err, tt.wantDst)
 			}
 		})
 	}
