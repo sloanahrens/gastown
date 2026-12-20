@@ -1981,6 +1981,35 @@ func TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder(t *testing.T) 
 	}
 }
 
+// TestClusterRenderPeopleEaterRoleNamesSecret holds the deployer-secret-names Role naming the people-eater Secret only when --people-eater-image is set.
+func TestClusterRenderPeopleEaterRoleNamesSecret(t *testing.T) {
+	t.Parallel()
+	roleNames := func(t *testing.T, image string) []string {
+		f := clusterRenderFixture(t)
+		f.peopleEaterImage = image
+		if err := runClusterRender(clusterRenderTestDeps(t, new(bytes.Buffer)), f); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		var role k8sdaemon.Role
+		for _, file := range writtenFiles(t, f.out) {
+			if file.key == "Role/"+k8sdaemon.DefaultNamespace+"/"+k8sdaemon.SecretNamesRole {
+				if err := yaml.Unmarshal([]byte(file.body), &role); err != nil {
+					t.Fatalf("the %s Role does not parse back: %v", k8sdaemon.SecretNamesRole, err)
+				}
+			}
+		}
+		if len(role.Rules) != 1 {
+			t.Fatalf("the render wrote no single-rule %s Role", k8sdaemon.SecretNamesRole)
+		}
+		return role.Rules[0].ResourceNames
+	}
+	for image, want := range map[string]bool{clusterRenderPeopleEaterDigest: true, "": false} {
+		if got := slices.Contains(roleNames(t, image), peopleEaterSecretName); got != want {
+			t.Errorf("--people-eater-image %q: the %s Role names %s = %v, want %v", image, k8sdaemon.SecretNamesRole, peopleEaterSecretName, got, want)
+		}
+	}
+}
+
 // TestClusterRenderPeopleEaterRefusesWhatItCannotRender holds each refusal of
 // --people-eater-image to its cause and to a render that writes no file.
 func TestClusterRenderPeopleEaterRefusesWhatItCannotRender(t *testing.T) {
