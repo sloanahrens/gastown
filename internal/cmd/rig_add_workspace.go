@@ -82,8 +82,8 @@ func (w rigAddWorkspace) run(ctx context.Context, townRoot, rig, prefix string) 
 			err = fmt.Errorf("rig %s: removing the temporary workspace %s: %w", rig, dir, rmErr)
 		}
 	}()
-	argv := rigInitArgv(rig, prefix, w.serverPort(townRoot))
 	user, password := w.doltLogin(townRoot)
+	argv := rigInitArgv(rig, prefix, w.serverPort(townRoot), user)
 	loginVars := []string{"BEADS_DOLT_SERVER_USER=" + user}
 	if password != "" {
 		loginVars = append(loginVars, "BEADS_DOLT_PASSWORD="+password)
@@ -145,8 +145,10 @@ func unwiredRigAddStep(w rigAddWorkspace) string {
 
 // rigInitArgv is bd init for one rig's database, with the flags the rig's own init
 // in AddRig uses. port is the town's Dolt port, 0 for none: bd then takes its
-// endpoint from the environment.
-func rigInitArgv(rig, prefix string, port int) []string {
+// endpoint from the environment. user is the Dolt user, passed as --server-user:
+// bd init reads its user only from that flag, not from BEADS_DOLT_SERVER_USER, and
+// takes root when it is empty, so an empty user adds no flag.
+func rigInitArgv(rig, prefix string, port int, user string) []string {
 	argv := []string{"init"}
 	if prefix != "" {
 		argv = append(argv, "--prefix", prefix)
@@ -154,6 +156,9 @@ func rigInitArgv(rig, prefix string, port int) []string {
 	argv = append(argv, "--database", rig, "--server")
 	if port > 0 {
 		argv = append(argv, "--server-port", strconv.Itoa(port))
+	}
+	if user != "" {
+		argv = append(argv, "--server-user", user)
 	}
 	return append(argv, "--force", "--skip-agents")
 }
