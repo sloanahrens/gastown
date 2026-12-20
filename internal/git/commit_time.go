@@ -6,10 +6,10 @@ import (
 	"time"
 )
 
-// CommitTime returns the committer time of rev (git show -s --format=%cI),
+// CommitTime returns the committer time of rev (git log -1 --format=%cI),
 // in the zone git recorded.
 func (g *Git) CommitTime(rev string) (time.Time, error) {
-	out, err := g.run("show", "-s", "--format=%cI", rev)
+	out, err := g.run("log", "-1", "--format=%cI", rev)
 	if err != nil {
 		return time.Time{}, err
 	}
