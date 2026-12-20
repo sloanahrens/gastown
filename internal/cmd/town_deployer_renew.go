@@ -175,6 +175,9 @@ func opsRenewAllowed(current func() (*user.User, error)) error {
 	if err != nil {
 		return fmt.Errorf("reading the running login: %w", err)
 	}
+	if u == nil {
+		return fmt.Errorf("reading the running login: the login is not known")
+	}
 	if u.Username == reissueDeployerUser {
 		return fmt.Errorf("gt-deployer-ops does not renew as the deployer account %q: that account renews gt-deployer-apply only", u.Username)
 	}
@@ -187,6 +190,9 @@ func applyLoginAllowed(current func() (*user.User, error)) error {
 	u, err := current()
 	if err != nil {
 		return fmt.Errorf("reading the running login: %w", err)
+	}
+	if u == nil {
+		return fmt.Errorf("reading the running login: the login is not known")
 	}
 	if u.Username != reissueDeployerUser {
 		return fmt.Errorf("gt-deployer-apply renews only as the deployer account: the running login is %q", u.Username)

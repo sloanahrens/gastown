@@ -71,10 +71,9 @@ func TestTownDeployerRenewApply(t *testing.T) {
 			run := func(cmd *exec.Cmd) error {
 				clusterCalls++
 				args := strings.Join(cmd.Args, " ")
-				switch {
-				case tc.denied && strings.Contains(args, ".status.conditions"):
+				if tc.denied && strings.Contains(args, ".status.conditions") {
 					_, _ = cmd.Stdout.Write([]byte("Denied"))
-				case strings.Contains(args, "jsonpath={.status.certificate}"):
+				} else if !tc.denied && strings.Contains(args, "jsonpath={.status.certificate}") {
 					_, _ = cmd.Stdout.Write(clusterCert)
 				}
 				return nil
@@ -89,6 +88,8 @@ func TestTownDeployerRenewApply(t *testing.T) {
 				}
 				l := env.Maker.(renewApplyLocal)
 				l.base.fs, l.base.getenv = fsys, func(string) string { return "" }
+				l.base.readFile = func(string) ([]byte, error) { return nil, errors.New("unexpected read") }
+				l.base.write = func(string, []byte, os.FileMode) error { return errors.New("unexpected write") }
 				env.Maker, env.Writer, env.Probe, env.Switcher = l, l, f.Probe, f
 				return env, nil
 			}
@@ -141,6 +142,12 @@ func TestTownDeployerRenewOpsRefusesDeployer(t *testing.T) {
 	}
 	if err := applyLoginAllowed(func() (*user.User, error) { return nil, errors.New("no login") }); err == nil || !strings.Contains(err.Error(), "no login") {
 		t.Errorf("an apply login error: err = %v; want it returned", err)
+	}
+	if err := opsRenewAllowed(func() (*user.User, error) { return nil, nil }); err == nil {
+		t.Error("ops with a nil login: want a refusal")
+	}
+	if err := applyLoginAllowed(func() (*user.User, error) { return nil, nil }); err == nil {
+		t.Error("apply with a nil login: want a refusal")
 	}
 	if _, err := applyRenewIn(t.Context(), func() (string, error) { return "", errors.New("no home") }, time.Now, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "no home") {
 		t.Errorf("a home error: err = %v; want it returned", err)
