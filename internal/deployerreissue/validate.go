@@ -47,14 +47,8 @@ func Validate(csrYAML []byte, name deployercred.Identity) (Request, error) {
 // validate is Validate with the lifetime limit passed in, so a test can drive
 // the limit lookup's failure.
 func validate(csrYAML []byte, name deployercred.Identity, maxLifetime func(deployercred.Identity) (time.Duration, error)) (Request, error) {
-	var org string
-	switch name {
-	case deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityPolicy:
-		org = "gt-deployers"
-	case deployercred.IdentityBirdRead:
-		org = "gt-birds"
-	default:
-		return Request{}, fmt.Errorf("%s is not a reissue identity", name)
+	if _, err := reissueOrganization(name); err != nil {
+		return Request{}, err
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(csrYAML))
 	var obj csrObject
@@ -83,20 +77,36 @@ func validate(csrYAML []byte, name deployercred.Identity, maxLifetime func(deplo
 	if obj.Metadata.Name != string(name) {
 		return Request{}, fmt.Errorf("name is not %s", name)
 	}
-	if obj.Spec.SignerName != "kubernetes.io/kube-apiserver-client" {
+	return validateSpec(name, obj.Spec.SignerName, obj.Spec.Usages, obj.Spec.ExpirationSeconds, obj.Spec.Request, maxLifetime)
+}
+
+// ValidateSpec runs Validate's request checks over fields read from a signing
+// request object, so an approver holding the object refuses what Validate does.
+func ValidateSpec(name deployercred.Identity, signer string, usages []string, expirationSeconds int64, requestB64 string) (Request, error) {
+	return validateSpec(name, signer, usages, expirationSeconds, requestB64, deployercred.MaxLifetime)
+}
+
+// validateSpec is ValidateSpec with the lifetime limit passed in, so validate
+// can pass the limit its test drives.
+func validateSpec(name deployercred.Identity, signer string, usages []string, expirationSeconds int64, requestB64 string, maxLifetime func(deployercred.Identity) (time.Duration, error)) (Request, error) {
+	org, err := reissueOrganization(name)
+	if err != nil {
+		return Request{}, err
+	}
+	if signer != "kubernetes.io/kube-apiserver-client" {
 		return Request{}, errors.New("signer is not kubernetes.io/kube-apiserver-client")
 	}
-	if len(obj.Spec.Usages) != 1 || obj.Spec.Usages[0] != "client auth" {
+	if len(usages) != 1 || usages[0] != "client auth" {
 		return Request{}, errors.New("usages are not exactly client auth")
 	}
 	limit, err := maxLifetime(name)
 	if err != nil {
 		return Request{}, fmt.Errorf("look up the lifetime limit: %w", err)
 	}
-	if obj.Spec.ExpirationSeconds < int64(time.Hour/time.Second) || obj.Spec.ExpirationSeconds > int64(limit/time.Second) {
+	if expirationSeconds < int64(time.Hour/time.Second) || expirationSeconds > int64(limit/time.Second) {
 		return Request{}, fmt.Errorf("lifetime is not between one hour and %s", limit)
 	}
-	pemBytes, err := base64.StdEncoding.DecodeString(obj.Spec.Request)
+	pemBytes, err := base64.StdEncoding.DecodeString(requestB64)
 	block, _ := pem.Decode(pemBytes)
 	if err != nil || block == nil || block.Type != "CERTIFICATE REQUEST" {
 		return Request{}, errors.New("the embedded request is not a base64 PEM certificate request")
@@ -119,6 +129,19 @@ func validate(csrYAML []byte, name deployercred.Identity, maxLifetime func(deplo
 		return Request{}, errors.New("the request carries an extension")
 	}
 	// Rounded up, so the confirmation never understates the lifetime.
-	days := (obj.Spec.ExpirationSeconds + 86399) / 86400
+	days := (expirationSeconds + 86399) / 86400
 	return Request{Name: name, Organization: org, Days: int(days)}, nil
+}
+
+// reissueOrganization returns the subject organization of a reissue identity,
+// or a refusal for any other identity.
+func reissueOrganization(name deployercred.Identity) (string, error) {
+	switch name {
+	case deployercred.IdentityApply, deployercred.IdentityOps, deployercred.IdentityPolicy:
+		return "gt-deployers", nil
+	case deployercred.IdentityBirdRead:
+		return "gt-birds", nil
+	default:
+		return "", fmt.Errorf("%s is not a reissue identity", name)
+	}
 }
