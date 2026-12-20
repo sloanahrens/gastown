@@ -2,12 +2,12 @@ package dashboard
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// Executive is the dashboard's copy of the weekly people-eater report. Its text
-// is model output, so every string is flattened and cut to its rune cap here.
+// Executive is the dashboard's copy of the weekly report, flattened and capped.
 type Executive struct {
 	Month           string      `json:"month"`
 	CommittedMicros int64       `json:"committed_micros"`
@@ -23,40 +23,43 @@ type Executive struct {
 	Rejected        int         `json:"rejected"`
 }
 
+// ExecDraft is one flattened, capped draft.
 type ExecDraft struct {
 	Platform string `json:"platform"`
 	Text     string `json:"text"`
 	Source   string `json:"source"`
 }
 
+// ExecIdea is one flattened, capped scored idea.
 type ExecIdea struct {
 	Title string `json:"title"`
 	Lean  string `json:"lean"`
 	Err   string `json:"err"`
 }
 
+// ExecCard is one flattened, capped held card.
 type ExecCard struct {
 	ID   string `json:"id"`
 	Text string `json:"text"`
 }
 
-// NewExecutive copies w, keeping its first 10 drafts, 10 ideas and 20 held cards.
-// A report with no positive cap has no percent, so it is the unknown view.
+// NewExecutive copies w, keeping 10 drafts, 10 ideas and 20 held cards; no cap is unknown.
 func NewExecutive(w peopleeater.Weekly) *Executive {
 	if w.CapMicros <= 0 {
 		return UnknownExecutive("no positive cap in the weekly report")
 	}
 	e := &Executive{Month: execText(w.Month, 16), CommittedMicros: w.CommittedMicros, CapMicros: w.CapMicros,
-		Percent: execPercent(w.CommittedMicros, w.CapMicros), DraftWeek: execText(w.Drafts.Week, 16),
-		ScoreWeek: execText(w.Scores.Week, 16), Approved: w.Cards.Approved, Rejected: w.Cards.Rejected,
-		Drafts: []ExecDraft{}, Ideas: []ExecIdea{}, Held: []ExecCard{}}
+		Percent: int(min(max(w.CommittedMicros, 0), w.CapMicros) * 100 / w.CapMicros), DraftWeek: execText(w.Drafts.Week, 16),
+		ScoreWeek: execText(w.Scores.Week, 16), Approved: w.Cards.Approved, Rejected: w.Cards.Rejected, Drafts: []ExecDraft{}, Ideas: []ExecIdea{}, Held: []ExecCard{}}
 	for _, d := range w.Drafts.Drafts[:min(len(w.Drafts.Drafts), 10)] {
 		e.Drafts = append(e.Drafts, ExecDraft{execText(d.Platform, 16), execText(d.Text, 600), execText(d.Source, 40)})
 	}
 	for _, it := range w.Scores.Ideas[:min(len(w.Scores.Ideas), 10)] {
 		idea := ExecIdea{Title: execText(it.Idea.Title, 120), Err: execText(it.Err, 80)}
 		if it.Sheet != nil {
-			idea.Lean = execLean(it.Sheet.Lean)
+			if lean := execText(it.Sheet.Lean, 8); lean == "try" || lean == "park" || lean == "kill" {
+				idea.Lean = lean
+			}
 		}
 		e.Ideas = append(e.Ideas, idea)
 	}
@@ -66,17 +69,15 @@ func NewExecutive(w peopleeater.Weekly) *Executive {
 	return e
 }
 
-// UnknownExecutive is the view of a report that could not be read: only its note,
-// cut to 120 runes, so the page never draws a zero spend.
+// UnknownExecutive is the view of an unreadable report: its note cut to 120 runes.
 func UnknownExecutive(note string) *Executive {
-	return &Executive{Note: execText(note, 120)}
+	return &Executive{Note: execText(note, 120), Drafts: []ExecDraft{}, Ideas: []ExecIdea{}, Held: []ExecCard{}}
 }
 
-// execText replaces each control character with a space, trims the ends and cuts
-// the result to n runes, so a cut never splits a character.
+// execText replaces each control or format character with a space and cuts to n runes.
 func execText(s string, n int) string {
 	s = strings.TrimSpace(strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
 			return ' '
 		}
 		return r
@@ -85,17 +86,4 @@ func execText(s string, n int) string {
 		return string(runes[:n])
 	}
 	return s
-}
-
-// execLean is the lean when it is try, park or kill, and empty otherwise.
-func execLean(s string) string {
-	if lean := execText(s, 8); lean == "try" || lean == "park" || lean == "kill" {
-		return lean
-	}
-	return ""
-}
-
-// execPercent is committed over cap, rounded down, and kept within 0 to 100.
-func execPercent(committed, capMicros int64) int {
-	return int(min(max(committed, 0), capMicros) * 100 / capMicros)
 }
