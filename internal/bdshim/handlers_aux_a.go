@@ -74,7 +74,7 @@ func commentsHandler(env Env, d Decision) int {
 	// recorded, so a command without --json is refused rather than printed in
 	// a shape the shim cannot compare with bd.
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("comments without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("comments", d.Route.Prefix))
 	}
 	switch len(fl.operands) {
 	case 0:
@@ -133,7 +133,7 @@ func labelList(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("label list without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("label list", d.Route.Prefix))
 	}
 	switch len(fl.operands) {
 	case 0:

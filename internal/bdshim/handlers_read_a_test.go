@@ -368,6 +368,47 @@ func TestHandlersRefuseAnAnswerTheyDoNotPrint(t *testing.T) {
 	}
 }
 
+// TestJSONRefusalsNameTheFix: each plain-text refusal on a tracker rig names
+// --json as the way to an answer, so a seat that meets it knows the next step.
+func TestJSONRefusalsNameTheFix(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		verb string
+	}{
+		{name: "show", argv: []string{"show", "fx-1"}, verb: "show"},
+		{name: "list", argv: []string{"list"}, verb: "list"},
+		{name: "children", argv: []string{"children", "fx-parent"}, verb: "children"},
+		{name: "ready", argv: []string{"ready"}, verb: "ready"},
+		{name: "blocked", argv: []string{"blocked"}, verb: "blocked"},
+		{name: "query", argv: []string{"query", "status=open"}, verb: "query"},
+		{name: "search", argv: []string{"search", "word"}, verb: "search"},
+		{name: "create", argv: []string{"create"}, verb: "create"},
+		{name: "stats", argv: []string{"stats"}, verb: "stats"},
+		{name: "comments", argv: []string{"comments", "fx-1"}, verb: "comments"},
+		{name: "label list", argv: []string{"label", "list", "fx-1"}, verb: "label list"},
+		{name: "dep list", argv: []string{"dep", "list", "--direction", "down", "fx-1"}, verb: "dep list"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, _, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			if code := Main(env); code != 1 {
+				t.Errorf("%v: exit code is %d, want 1", tc.argv, code)
+			}
+			if !strings.Contains(stderr.String(), "add --json") {
+				t.Errorf("%v: stderr = %q, want it to name %q", tc.argv, stderr.String(), "add --json")
+			}
+			if !strings.Contains(stderr.String(), tc.verb+" without --json") {
+				t.Errorf("%v: stderr = %q, want it to name the verb %q", tc.argv, stderr.String(), tc.verb)
+			}
+		})
+	}
+}
+
 // TestHandlersRefuseOperandsTheyDoNotRead: each verb's usage names its
 // operands, and one the handler cannot answer is refused rather than ignored.
 func TestHandlersRefuseOperandsTheyDoNotRead(t *testing.T) {

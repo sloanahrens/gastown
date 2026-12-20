@@ -111,7 +111,7 @@ func createHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("create without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("create", d.Route.Prefix))
 	}
 	if len(fl.operands) > 0 {
 		return shimError(env, fmt.Errorf("create takes no operands; %q is not implemented for tracker rig %s", fl.operands[0], d.Route.Prefix))

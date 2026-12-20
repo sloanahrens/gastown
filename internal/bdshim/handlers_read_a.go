@@ -175,6 +175,12 @@ func shimError(env Env, err error) int {
 	return code
 }
 
+// needsJSON is the refusal for a plain-text verb on a tracker rig. The tracker
+// answers in JSON only, so the sentence names --json as the way to an answer.
+func needsJSON(verb, prefix string) error {
+	return fmt.Errorf("%s without --json is not implemented for tracker rig %s; the tracker answers in JSON only, so add --json", verb, prefix)
+}
+
 // showHandler answers bd show --json for a tracker rig.
 func showHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("show", env.Args)
@@ -185,7 +191,7 @@ func showHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("show without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("show", d.Route.Prefix))
 	}
 	if len(fl.operands) == 0 {
 		return shimError(env, errors.New("show needs an issue id"))
@@ -262,7 +268,7 @@ func listHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("list without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("list", d.Route.Prefix))
 	}
 	if len(fl.operands) > 0 {
 		return shimError(env, fmt.Errorf("list takes no operands; %q is not implemented for tracker rig %s", fl.operands[0], d.Route.Prefix))
@@ -299,7 +305,7 @@ func childrenHandler(env Env, d Decision) int {
 		return shimError(env, err)
 	}
 	if !fl.has("--json") {
-		return shimError(env, fmt.Errorf("children without --json is not implemented for tracker rig %s", d.Route.Prefix))
+		return shimError(env, needsJSON("children", d.Route.Prefix))
 	}
 	if len(fl.operands) != 1 {
 		return shimError(env, errors.New("children needs one parent id"))
