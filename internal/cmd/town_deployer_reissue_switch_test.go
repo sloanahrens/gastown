@@ -336,3 +336,44 @@ func TestTownDeployerReissueSwitchStaleNewLink(t *testing.T) {
 	}
 	reissueSwitchTestWantLink(t, filepath.Join(e.overseer, "deployer-ops-current"), e.newDir)
 }
+func TestTownDeployerReissueSwitchLinkedApplyPublishesShared(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		failAt int
+		want   func(*reissueSwitchTestEnv) string
+	}{
+		{"publish through the deployer account keeps the link", -1, nil},
+		{"failed publish names the kubeconfig way back and keeps the link", 2, func(*reissueSwitchTestEnv) string {
+			return fmt.Sprintf("gt-deployer-apply: switch failed: %v; the way back is %s", os.ErrClosed, reissueSwitchTestBackupPath())
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newReissueSwitchTestEnv(t)
+			target := filepath.Join(t.TempDir(), "gt-deployer-apply.crt")
+			writeFile(t, target, "old apply")
+			cert := e.certPath(deployercred.IdentityApply)
+			if err := os.Remove(cert); err != nil {
+				t.Fatal(err)
+			}
+			mustSymlink(t, target, cert)
+			e.failAt = tc.failAt
+			err := e.sw.Switch(t.Context(), deployercred.IdentityApply, e.newDir)
+			if tc.want == nil && err != nil {
+				t.Fatalf("Switch(apply) over a symlink = %v", err)
+			}
+			if tc.want != nil && (err == nil || err.Error() != tc.want(e)) {
+				t.Fatalf("Switch(apply) over a symlink = %v; want error %q", err, tc.want(e))
+			}
+			reissueSwitchTestWantLink(t, cert, target)
+			for _, r := range e.renames {
+				if r[0] == cert || r[1] == cert {
+					t.Fatalf("rename %v names the certificate path %s", r, cert)
+				}
+			}
+			publish := []string{reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(e.newDir, deployerNamedCert(deployercred.IdentityApply)), deployerSharedApplyCert}
+			reissueSwitchTestWantCalls(t, e.calls, append(reissueSwitchTestApplyArgv(e), publish))
+		})
+	}
+}
