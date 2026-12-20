@@ -90,6 +90,7 @@ type renderFlagsRecord struct {
 	GatewayProxyCPU               string `json:"gateway_proxy_cpu,omitempty"`
 	RegistryProxyCPU              string `json:"registry_proxy_cpu,omitempty"`
 	PolecatImage                  string `json:"polecat_image"`
+	PeopleEaterImage              string `json:"people_eater_image,omitempty"`
 	ConfigDir                     string `json:"config_dir"`
 	OpenShellConfigDir            string `json:"openshell_config_dir"`
 	ForgeHost                     string `json:"forge_host"`
@@ -177,6 +178,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		GatewayProxyCPU:               f.gatewayProxyCPU,
 		RegistryProxyCPU:              f.registryProxyCPU,
 		PolecatImage:                  f.polecatImage,
+		PeopleEaterImage:              f.peopleEaterImage,
 		ConfigDir:                     f.configDir,
 		OpenShellConfigDir:            f.openShellConfigDir,
 		ForgeHost:                     f.forgeHost,
@@ -235,6 +237,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		gatewayProxyCPU:               r.GatewayProxyCPU,
 		registryProxyCPU:              r.RegistryProxyCPU,
 		polecatImage:                  r.PolecatImage,
+		peopleEaterImage:              r.PeopleEaterImage,
 		configDir:                     r.ConfigDir,
 		openShellConfigDir:            r.OpenShellConfigDir,
 		forgeHost:                     r.ForgeHost,

@@ -1942,6 +1942,84 @@ func TestTownClusterRenderWithHelperAppliesTheSeedBeforeTheDeployment(t *testing
 	}
 }
 
+// clusterRenderPeopleEaterDigest is the people-eater image by digest the people-eater rows pass as --people-eater-image.
+const clusterRenderPeopleEaterDigest = "registry.example.test/gastown/people-eater@sha256:" +
+	"0000000000000000000000000000000000000000000000000000000000000003"
+
+// TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder holds a digest
+// --people-eater-image to four more numbered files, the claim, Service,
+// NetworkPolicy and Deployment in that order, and a render without the flag to none.
+func TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder(t *testing.T) {
+	t.Parallel()
+	base := clusterRenderFixture(t)
+	withPE := clusterRenderFixture(t)
+	withPE.peopleEaterImage = clusterRenderPeopleEaterDigest
+	var out bytes.Buffer
+	if err := runClusterRender(clusterRenderTestDeps(t, &out), base); err != nil {
+		t.Fatalf("render without the flag: %v", err)
+	}
+	if err := runClusterRender(clusterRenderTestDeps(t, &out), withPE); err != nil {
+		t.Fatalf("render with --people-eater-image: %v", err)
+	}
+	baseNames, names := dirNames(t, base.out), dirNames(t, withPE.out)
+	for _, name := range baseNames {
+		if strings.Contains(name, "people-eater") {
+			t.Fatalf("a render without --people-eater-image wrote %s", name)
+		}
+	}
+	if len(names) != len(baseNames)+4 {
+		t.Fatalf("with --people-eater-image the render wrote %d files, want the %d of a render without it and four more", len(names), len(baseNames))
+	}
+	var kinds []string
+	for _, name := range names {
+		if strings.Contains(name, "people-eater") {
+			kinds = append(kinds, renderedKind(t, filepath.Join(withPE.out, name)))
+		}
+	}
+	if want := []string{"PersistentVolumeClaim", "Service", "NetworkPolicy", "Deployment"}; !slices.Equal(kinds, want) {
+		t.Fatalf("the people-eater files are %v, want %v in apply order", kinds, want)
+	}
+}
+
+// TestClusterRenderPeopleEaterRefusesWhatItCannotRender holds each refusal of
+// --people-eater-image to its cause and to a render that writes no file.
+func TestClusterRenderPeopleEaterRefusesWhatItCannotRender(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		image     string
+		sbx       bool
+		encodeErr error
+		cause     string
+	}{
+		{name: "image given by tag", image: "registry.example.test/gastown/people-eater:latest", cause: "cannot render the people-eater service"},
+		{name: "gt-sbx with the flag", image: clusterRenderPeopleEaterDigest, sbx: true, cause: "--people-eater-image is for the control cluster only"},
+		{name: "encode fails", image: clusterRenderPeopleEaterDigest, encodeErr: errors.New("encode"), cause: "cannot encode the people-eater service"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRenderFixture(t)
+			f.peopleEaterImage = tt.image
+			if tt.sbx {
+				f.cluster = clusterSbx
+			}
+			var out bytes.Buffer
+			d := clusterRenderTestDeps(t, &out)
+			if tt.encodeErr != nil {
+				d.encode = func(io.Writer, any) error { return tt.encodeErr }
+			}
+			err := runClusterRender(d, f)
+			if err == nil || !strings.Contains(err.Error(), tt.cause) {
+				t.Fatalf("refusal = %v, want it to name %q", err, tt.cause)
+			}
+			if _, statErr := os.Stat(f.out); statErr == nil {
+				t.Fatalf("a refused render created --out %s", f.out)
+			}
+		})
+	}
+}
+
 // TestApplyObjectsRefusesWhatItCannotOrder holds the stream reader to a refusal
 // for each document it cannot read, name, rank or re-encode.
 func TestApplyObjectsRefusesWhatItCannotOrder(t *testing.T) {

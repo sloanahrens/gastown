@@ -20,6 +20,7 @@ import (
 	daemonfiles "github.com/steveyegge/gastown/deploy/daemon"
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 	"github.com/steveyegge/gastown/deploy/k8s/sbx"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
@@ -118,6 +119,7 @@ type clusterRenderFlags struct {
 	gatewayProxyCPU    string // the gateway relay's CPU share, requests equal limits; empty renders the deploy default (gt-qebpjj)
 	registryProxyCPU   string // the registry relay's CPU share, requests equal limits; empty renders the deploy default (gt-qebpjj)
 	polecatImage       string
+	peopleEaterImage   string
 	configDir          string
 	openShellConfigDir string
 	forgeHost          string
@@ -363,6 +365,8 @@ func init() {
 		"the registry-proxy relay's CPU share, requests equal limits; empty renders the deploy package's default of 100m, and a value that is not whole cores or millicores is refused")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.polecatImage, "polecat-image", "",
 		"the polecat image by digest (repo@sha256:<64 hex>); set, the pod template carries it as the gastown.dev/polecat-image annotation and a read-only file")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.peopleEaterImage, "people-eater-image", "",
+		"the people-eater service image by digest (repo@sha256:<64 hex>); set, the render writes its claim, Service, NetworkPolicy and Deployment; empty renders none, and the control cluster only")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.configDir, "config-dir", "",
 		"the town's config directory the operator's secret files are in, an absolute path (default $XDG_CONFIG_HOME/gt or ~/.config/gt)")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.openShellConfigDir, "openshell-config-dir", "",
@@ -592,6 +596,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"gateway-proxy-cpu", &f.gatewayProxyCPU, r.gatewayProxyCPU},
 		{"registry-proxy-cpu", &f.registryProxyCPU, r.registryProxyCPU},
 		{"polecat-image", &f.polecatImage, r.polecatImage},
+		{"people-eater-image", &f.peopleEaterImage, r.peopleEaterImage},
 		{"config-dir", &f.configDir, r.configDir},
 		{"openshell-config-dir", &f.openShellConfigDir, r.openShellConfigDir},
 		{"forge-host", &f.forgeHost, r.forgeHost},
@@ -703,6 +708,9 @@ func validateCluster(f clusterRenderFlags) error {
 		}
 		return nil
 	case clusterSbx:
+		if f.peopleEaterImage != "" {
+			return fmt.Errorf("--people-eater-image is for the control cluster only, and this run is --cluster %s: drop it, or name no --cluster; no file was written", clusterSbx)
+		}
 		var missing []string
 		if f.out == "" {
 			missing = append(missing, "--out")
@@ -892,6 +900,19 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 			return fmt.Errorf("cannot encode the seed helper, and no file was written: %w", err)
 		}
 		objects = append(objects, applyObject{rank: applyRank["Pod"], kind: "Pod", name: k8sdaemon.HelperName, body: body.Bytes()})
+	}
+	if f.peopleEaterImage != "" {
+		pe := k8speopleeater.Config{Namespace: namespace, Image: f.peopleEaterImage, SecretName: "people-eater", ClaimName: "people-eater-data"}
+		if err := pe.Validate(); err != nil {
+			return fmt.Errorf("cannot render the people-eater service, and no file was written: %w", err)
+		}
+		for _, obj := range k8speopleeater.Documents(pe, "1Gi", k8sdaemon.DefaultStorageClass) {
+			var body bytes.Buffer
+			if err := d.encode(&body, obj.Value); err != nil {
+				return fmt.Errorf("cannot encode the people-eater service, and no file was written: %w", err)
+			}
+			objects = append(objects, applyObject{rank: applyRank[obj.Kind], kind: obj.Kind, name: obj.Name, body: body.Bytes()})
+		}
 	}
 	// The reader ranks past the CronJob, so it is the last file written. It is
 	// not applied with the rest: trackerBackupReaderLine says so.
@@ -1206,6 +1227,7 @@ var applyRank = map[string]int{
 	"PersistentVolumeClaim": 2,
 	"ServiceAccount":        3,
 	"Service":               4,
+	"NetworkPolicy":         4,
 	"Role":                  5,
 	"RoleBinding":           5,
 	"ClusterRoleBinding":    5,
