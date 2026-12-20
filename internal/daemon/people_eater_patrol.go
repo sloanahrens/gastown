@@ -44,12 +44,13 @@ func peopleEaterAlertKey(line string) (string, bool) {
 }
 
 // raisePeopleEaterAlerts files each line under its stable key and returns the
-// keys it filed; a line no key names is reported, never filed under a key
-// derived from the line, and a refused filing leaves its key out of the map.
-// It does not share raiseDeepSeekBalanceAlerts's loop: that one records the key
-// before the call, so a refused filing would still read as raised (gt-og6wag).
-func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (map[string]bool, error) {
-	filed := make(map[string]bool, len(lines))
+// errors of the lines it did not file; a line no key names is reported, never
+// filed under a key derived from the line, and a refused filing is returned.
+// The caller's clear pass reads the lines, not this result, so a refused key
+// stays wanted. It does not share raiseDeepSeekBalanceAlerts's loop: that one
+// records the key before the call, so a refused filing would still read as
+// raised (gt-og6wag).
+func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) error {
 	var err error
 	for _, line := range lines {
 		key, ok := peopleEaterAlertKey(line)
@@ -59,11 +60,9 @@ func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (ma
 		}
 		if e := d.escalateAlertCtx(ctx, key, peopleEaterPatrol, line); e != nil {
 			err = errors.Join(err, fmt.Errorf("filing the %s alert: %w", key, e))
-			continue
 		}
-		filed[key] = true
 	}
-	return filed, err
+	return err
 }
 
 // clearPeopleEaterAlerts closes the keys a good reading re-checked and did not
@@ -125,7 +124,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	status, err := s.fetch(ctx, token)
 	if err != nil {
 		st.failures++
-		_, raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
+		raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
 		return errors.Join(err, raiseErr)
 	}
 	st.failures = 0
@@ -136,7 +135,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			wanted[key] = true
 		}
 	}
-	_, raiseErr := d.raisePeopleEaterAlerts(ctx, lines)
+	raiseErr := d.raisePeopleEaterAlerts(ctx, lines)
 	clearErr := d.clearPeopleEaterAlerts(ctx, wanted)
 	return errors.Join(raiseErr, clearErr)
 }

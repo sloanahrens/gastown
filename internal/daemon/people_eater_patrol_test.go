@@ -88,6 +88,7 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 func TestPeopleEaterRaise(t *testing.T) {
 	t.Parallel()
 	soft := peopleeater.Evaluate(peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}, 0)[0]
+	filedOK := func(c notifyfake.Call) bool { return c.Err == nil }
 	cases := []struct {
 		name       string
 		line       string
@@ -108,12 +109,9 @@ func TestPeopleEaterRaise(t *testing.T) {
 				rec.Fail(notifyfake.KindEscalate, tt.fail)
 			}
 			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
-			filed, err := d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			err := d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
 			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
 				t.Fatalf("raisePeopleEaterAlerts error = %v, want one naming %q", err, tt.wantErr)
-			}
-			if tt.wantRaised != (len(filed) == 1 && filed[alertKeyPeopleEaterSoft]) {
-				t.Errorf("raised keys = %v, want raised=%v under %q", filed, tt.wantRaised, alertKeyPeopleEaterSoft)
 			}
 			calls := rec.Escalations()
 			if len(calls) != tt.wantCalls {
@@ -124,13 +122,16 @@ func TestPeopleEaterRaise(t *testing.T) {
 					t.Errorf("escalation = %+v, want fingerprint %q and reason %q", c.Escalation, alertKeyPeopleEaterSoft, tt.line)
 				}
 			}
+			if filed := slices.ContainsFunc(calls, filedOK); filed != tt.wantRaised {
+				t.Errorf("escalation filed = %v, want %v under %q", filed, tt.wantRaised, alertKeyPeopleEaterSoft)
+			}
 			if tt.fail == nil {
 				return
 			}
 			rec.Fail(notifyfake.KindEscalate, nil)
-			filed, err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
-			if err != nil || len(filed) != 1 || !filed[alertKeyPeopleEaterSoft] {
-				t.Fatalf("re-raising after the refusal = %v, %v; want only %q raised", filed, err, alertKeyPeopleEaterSoft)
+			err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			if err != nil || !slices.ContainsFunc(rec.Escalations(), filedOK) {
+				t.Fatalf("re-raising after the refusal = %v; want %q filed", err, alertKeyPeopleEaterSoft)
 			}
 		})
 	}
@@ -211,8 +212,8 @@ func TestPeopleEaterTick(t *testing.T) {
 				cancel()
 			}
 			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }, evaluate: peopleeater.Evaluate}
-			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || (out.Len() != 0 && !strings.Contains(out.String(), "clearAlerts(")) {
-				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, no log except clearAlerts", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches)
+			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.Len() != 0 {
+				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches)
 			}
 		})
 	}
