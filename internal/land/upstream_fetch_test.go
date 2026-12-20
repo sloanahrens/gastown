@@ -7,65 +7,100 @@ import (
 	"time"
 )
 
+const upstreamTestURL = "https://upstream.example/repo.git"
+
+// upstreamFetchRepo records each fetch in fetches, a map every handle shares.
+// A fetch from upstreamTestURL fails when failUpstream is set; the fixture
+// has no such remote, so it succeeds otherwise. Other remotes go to the fixture.
 type upstreamFetchRepo struct {
 	Repo
-	failURL string
-	fetches map[string][]string
+	failUpstream bool
+	fetches      map[string][]string
 }
 
 func (r *upstreamFetchRepo) FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error {
 	r.fetches[remote] = append(r.fetches[remote], refspec)
-	if remote == r.failURL {
+	if remote != upstreamTestURL {
+		return r.Repo.FetchRefspecWithTimeout(remote, refspec, timeout)
+	}
+	if r.failUpstream {
 		return errors.New("upstream fetch failed")
 	}
-	return r.Repo.FetchRefspecWithTimeout(remote, refspec, timeout)
+	return nil
 }
-func newUpstreamFixture(t *testing.T, up *Upstream, failURL string) (*landFixture, *Lander, *upstreamFetchRepo) {
+
+// newUpstreamFixture returns a fixture whose Lander has up set, and a recorder
+// handle for calls made outside Land.
+func newUpstreamFixture(t *testing.T, up *Upstream, failUpstream bool) (*landFixture, *Lander, *upstreamFetchRepo) {
+	t.Helper()
 	f := newLandFixture(t)
 	l := f.lander()
-	rec := &upstreamFetchRepo{Repo: f.git.Open(f.repo), failURL: failURL, fetches: map[string][]string{}}
+	fetches := map[string][]string{}
 	l.openRepo = func(dir string) Repo {
-		return &upstreamFetchRepo{Repo: f.git.Open(dir), failURL: failURL, fetches: rec.fetches}
+		return &upstreamFetchRepo{Repo: f.git.Open(dir), failUpstream: failUpstream, fetches: fetches}
 	}
 	l.Upstream = up
-	return f, l, rec
+	return f, l, &upstreamFetchRepo{Repo: f.git.Open(f.repo), failUpstream: failUpstream, fetches: fetches}
 }
-func rangeCheck(fn func()) RangeCheck {
-	return func(CommitReader, string, string) (*Rejection, error) { fn(); return nil, nil }
+
+// countingRange returns a passing RangeCheck that calls note on each run.
+func countingRange(note func()) RangeCheck {
+	return func(CommitReader, string, string) (*Rejection, error) { note(); return nil, nil }
 }
+
 func TestUpstreamFetch(t *testing.T) {
 	t.Parallel()
-	const url, branch = "https://upstream.example/repo.git", "release"
-	t.Run("fetch once before range checks", func(t *testing.T) {
+	const branch = "release"
+	upstream := &Upstream{URL: upstreamTestURL, Branch: branch}
+
+	t.Run("fetches once before the first range check", func(t *testing.T) {
 		t.Parallel()
-		f, l, rec := newUpstreamFixture(t, &Upstream{URL: url, Branch: branch}, "")
-		var runs, seen int
-		l.RangeChecks = []RangeCheck{rangeCheck(func() { runs++; seen = len(rec.fetches[url]) })}
+		f, l, rec := newUpstreamFixture(t, upstream, false)
+		var runs, fetchedAtCheck int
+		l.RangeChecks = []RangeCheck{countingRange(func() {
+			runs++
+			fetchedAtCheck = len(rec.fetches[upstreamTestURL])
+		})}
 		_, err := l.Land(t.Context(), f.work)
-		if err != nil || runs != 1 || seen != 1 || len(rec.fetches[url]) != 1 || !strings.Contains(rec.fetches[url][0], "+refs/heads/"+branch+":"+UpstreamRef) {
-			t.Fatalf("Land = %v, runs = %d, seen = %d, upstream fetches = %q; want one before the check", err, runs, seen, rec.fetches[url])
+		got := rec.fetches[upstreamTestURL]
+		if err != nil || runs != 1 || fetchedAtCheck != 1 || len(got) != 1 || !strings.Contains(got[0], "+refs/heads/"+branch+":"+UpstreamRef) {
+			t.Fatalf("Land = %v, runs = %d, fetches before the check = %d, upstream fetches = %q", err, runs, fetchedAtCheck, got)
 		}
 	})
-	t.Run("failed fetch is InfraError before any check", func(t *testing.T) {
+
+	t.Run("failed upstream fetch is an InfraError before any check", func(t *testing.T) {
 		t.Parallel()
-		f, l, _ := newUpstreamFixture(t, &Upstream{URL: url, Branch: branch}, url)
+		f, l, _ := newUpstreamFixture(t, upstream, true)
 		var runs int
-		l.RangeChecks = []RangeCheck{rangeCheck(func() { runs++ })}
+		l.RangeChecks = []RangeCheck{countingRange(func() { runs++ })}
 		before := aheadBeadWrites(t, f.bd)
 		_, err := l.Land(t.Context(), f.work)
 		wantStage(t, err, "fetch upstream")
 		if runs != 0 || aheadBeadWrites(t, f.bd) != before {
-			t.Errorf("runs = %d, bead writes = %d; want 0, 0", runs, aheadBeadWrites(t, f.bd)-before)
+			t.Errorf("range check runs = %d, bead writes = %d; want 0, 0", runs, aheadBeadWrites(t, f.bd)-before)
 		}
 	})
-	t.Run("nil upstream only landing remote; gateAhead fails", func(t *testing.T) {
+
+	t.Run("nil upstream fetches only the landing remote", func(t *testing.T) {
 		t.Parallel()
-		f, l, rec := newUpstreamFixture(t, &Upstream{URL: url, Branch: branch}, url)
+		f, l, rec := newUpstreamFixture(t, nil, true)
+		_, err := l.Land(t.Context(), f.work)
+		must(t, err)
+		for remote := range rec.fetches {
+			if remote != l.remote() {
+				t.Errorf("fetch from %q, want only the landing remote %q", remote, l.remote())
+			}
+		}
+	})
+
+	t.Run("gateAheadCheck returns the InfraError for a failed upstream fetch", func(t *testing.T) {
+		t.Parallel()
+		f, l, rec := newUpstreamFixture(t, upstream, true)
+		var runs int
+		l.RangeChecks = []RangeCheck{countingRange(func() { runs++ })}
 		wantStage(t, l.gateAheadCheck(rec, f.work, f.base), "fetch upstream")
-		l.Upstream, rec.fetches = nil, map[string][]string{}
-		must(t, l.Land(t.Context(), f.work))
-		if _, ok := rec.fetches[l.remote()]; len(rec.fetches) != 1 || !ok {
-			t.Fatalf("nil Upstream fetched from %q, want only the landing remote %q", rec.fetches, l.remote())
+		if runs != 0 {
+			t.Errorf("range check runs = %d, want 0", runs)
 		}
 	})
 }
