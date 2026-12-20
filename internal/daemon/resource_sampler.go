@@ -85,9 +85,11 @@ func (d *Daemon) triggerResourceSampler() {
 	}
 	ctx, cancel := context.WithTimeout(ctx, resourceSamplerTimeout)
 	defer cancel()
-	if _, err := d.resourceSampler().tick(ctx, d.clk().Now()); err != nil {
+	p := d.resourceSampler()
+	if _, err := p.tick(ctx, d.clk().Now()); err != nil {
 		d.logger.Printf("resource_sampler: %v", err)
 	}
+	d.triggerRunnerSampler(p, d.clk().Now())
 }
 
 // resourceSampler returns the patrol, building the sampler on first use.

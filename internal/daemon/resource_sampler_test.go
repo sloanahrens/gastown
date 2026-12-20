@@ -107,6 +107,28 @@ func TestTriggerResourceSamplerTicksOncePerInterval(t *testing.T) {
 	}
 }
 
+// A due trigger starts one runner tick; a switched-off patrol starts none.
+func TestTriggerResourceSamplerStartsTheRunnerTick(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		want    int
+	}{
+		{"patrol on dispatches one runner tick", true, 1},
+		{"patrol off dispatches none", false, 0},
+	} {
+		config := &DaemonPatrolConfig{Patrols: &PatrolsConfig{ResourceSampler: &PatrolConfig{Enabled: tc.enabled}}}
+		d, _, _ := newSamplerDaemon(t, t.TempDir(), clockwork.NewFakeClockAt(time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)), config)
+		var dispatched int
+		d.diskMaint.dispatch = func(func()) { dispatched++ }
+		d.triggerResourceSampler()
+		if dispatched != tc.want {
+			t.Errorf("%s: runner ticks dispatched = %d, want %d", tc.name, dispatched, tc.want)
+		}
+	}
+}
+
 // A switched-off patrol neither builds a sampler nor ticks one.
 func TestTriggerResourceSamplerOffTicksNothing(t *testing.T) {
 	t.Parallel()
