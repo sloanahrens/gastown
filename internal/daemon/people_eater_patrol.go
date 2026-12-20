@@ -99,11 +99,13 @@ type peopleEaterState struct {
 
 // runPeopleEaterTick runs one tick. A canceled context returns before reading the
 // token or logging; an absent token says unconfigured once per absence, a token read re-arms it, and a read error is returned.
+// A failed fetch counts one failure, raises the alerts that count owes, and returns
+// the fetch error joined with any raise error; a good reading raises and clears nothing.
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	_, configured, err := s.readToken(tokenFile)
+	token, configured, err := s.readToken(tokenFile)
 	if err != nil {
 		return fmt.Errorf("reading the token file: %w", err)
 	}
@@ -117,6 +119,11 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 		return nil
 	}
 	st.unconfiguredSaid = false
+	if _, err := s.fetch(ctx, token); err != nil {
+		st.failures++
+		_, raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
+		return errors.Join(err, raiseErr)
+	}
 	return nil
 }
 
