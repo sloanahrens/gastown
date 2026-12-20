@@ -138,7 +138,7 @@ type PostLandRunner struct {
 	Logf    func(format string, args ...any)
 	OnRed   func(ctx context.Context, cmd string, pl PostLand, res PostLandResult)
 	OnGreen func(ctx context.Context, cmd string, pl PostLand, res PostLandResult)
-	// OnInfra receives a red status whose failed job log shows the runner lost its docker daemon (land.PostLandInfraSignature) instead of OnRed; nil keeps OnRed's behavior (gt-768r3z).
+	// OnInfra receives a red status whose failed job log shows the runner lost its docker daemon (land.PostLandInfraSignature) and names no test failure, instead of OnRed; nil keeps OnRed's behavior (gt-768r3z).
 	OnInfra func(ctx context.Context, name string, pl PostLand, reason string)
 	// Busy, when set, is called with true when a run starts with none in
 	// flight and with false when the last queued run has finished, so the

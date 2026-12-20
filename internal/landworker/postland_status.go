@@ -3,6 +3,7 @@ package landworker
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -927,7 +928,9 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 				result.Tail += "\n" + err.Error()
 				p.logf("reading the failed job's log for %s (%s): %v", short(pl.Commit), pl.by(), err)
 			} else {
-				if p.OnInfra != nil {
+				packages := land.PackagesFromLog(log)
+				failedTest := strings.Contains(log, "FAIL: ") || slices.ContainsFunc(packages, func(pkg land.PackageResult) bool { return !pkg.Passed })
+				if p.OnInfra != nil && !failedTest {
 					if reason, ok := land.PostLandInfraSignature(log); ok {
 						p.logf("INFRA RED at %s (%s): status %q is %s, but %s; no red-main bead is filed", short(pl.Commit), pl.by(), name, res.State, reason)
 						if p.Beads != nil && pl.BeadID != "" {
@@ -939,7 +942,7 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 						return
 					}
 				}
-				result.Packages = land.PackagesFromLog(log)
+				result.Packages = packages
 				if excerpt := land.FailureExcerptFromLog(log, 40); excerpt != "" {
 					result.Tail = excerpt
 				}
