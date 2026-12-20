@@ -44,6 +44,7 @@ type townDeployerReissueEnv struct {
 	out             io.Writer
 	build           func(dir string) (reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), error)
 	makeDir         func() (string, error)
+	password        func() (release func(), err error)
 	run             func(context.Context, reissueEnv, deployerreissue.Fetcher, func(string) ([]byte, error), string, []deployercred.Identity, string) ([]identityResult, error)
 }
 
@@ -63,6 +64,7 @@ func runTownDeployerReissue(cmd *cobra.Command, _ []string) error {
 		out:      cmd.OutOrStdout(),
 		build:    productionReissueEnv,
 		makeDir:  func() (string, error) { return os.MkdirTemp("", "gt-reissue-") },
+		password: realFreshPassword,
 		run:      runReissue,
 	})
 }
@@ -81,6 +83,13 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 	if _, err := time.Parse("0102", env.stamp); err != nil {
 		return fmt.Errorf("--stamp %q is not MMDD: %w", env.stamp, err)
 	}
+	if env.password != nil {
+		var release func()
+		if release, err = env.password(); err != nil {
+			return err
+		}
+		defer release()
+	}
 	dir, err := env.makeDir()
 	if err != nil {
 		return fmt.Errorf("making the break-glass directory: %w", err)
@@ -89,6 +98,9 @@ func runTownDeployerReissueIn(ctx context.Context, env townDeployerReissueEnv) (
 	reissue, fetch, clusterCA, err := env.build(dir)
 	if err != nil {
 		return fmt.Errorf("gt town deployer reissue: %w", err)
+	}
+	if env.password != nil {
+		reissue.Confirm = acceptedByPassword(env.out)
 	}
 	results, err := env.run(ctx, reissue, fetch, clusterCA, dir, ids, env.stamp)
 	return errors.Join(err, printReissueResults(env.out, results))

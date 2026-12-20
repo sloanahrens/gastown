@@ -18,6 +18,20 @@ type ttyFake struct {
 func (f *ttyFake) Write(p []byte) (int, error) { return f.out.Write(p) }
 func (f *ttyFake) Close() error                { f.closed = true; return nil }
 
+// TestAcceptedByPassword: the approval prints the summary and the sentence and returns true; a failed print refuses.
+func TestAcceptedByPassword(t *testing.T) {
+	t.Parallel()
+	const summary = "reissue alice: CN=alice"
+	var out strings.Builder
+	got, err := acceptedByPassword(&out)(summary)
+	if want := summary + "\nApproved by the sudo password entered at the start of this run.\n"; err != nil || !got || out.String() != want {
+		t.Errorf("acceptedByPassword = %v, %v, output %q; want true, nil, output %q", got, err, out.String(), want)
+	}
+	if got, err := acceptedByPassword(failWriter{})(summary); err == nil || got {
+		t.Errorf("acceptedByPassword over a failed write = %v, %v; want false and the print error", got, err)
+	}
+}
+
 func TestTownDeployerReissueConfirm(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("terminal failed")
