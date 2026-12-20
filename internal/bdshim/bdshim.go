@@ -206,7 +206,37 @@ func Decide(getenv func(string) string, getwd func() (string, error), args []str
 			return d, nil
 		}
 	}
+	// A rig whose real store sits at its rig root, not under the route's
+	// mayor/rig path, is matched by the rig the store lies in: the route's rig
+	// is the first element of its path, as routeRigName reads it.
+	if rig := storeRig(samePath(town), store); rig != "" {
+		for _, r := range routes {
+			first, _, _ := strings.Cut(r.Path, "/")
+			if r.BackendName() == beads.BackendTracker && r.Path != "." && first == rig {
+				d.Tracker, d.Route, d.TownRoot = true, r, town
+				return d, nil
+			}
+		}
+	}
 	return d, nil
+}
+
+// storeRig returns the first element of store's path under root, the rig a
+// store belongs to. It is "" for a store outside root and for root's own
+// store, which belongs to no rig.
+func storeRig(root, store string) string {
+	if store == "" {
+		return ""
+	}
+	rel, err := filepath.Rel(root, store)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return ""
+	}
+	if rel == ".beads" {
+		return ""
+	}
+	first, _, _ := strings.Cut(rel, string(filepath.Separator))
+	return first
 }
 
 // passThroughVerbs are the commands a tracker rig hands to bd.real instead of

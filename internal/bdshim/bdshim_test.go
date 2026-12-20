@@ -15,10 +15,12 @@ import (
 // The route table every routing test starts from: a town-level store, a Dolt
 // rig, a tracker rig and a rig whose backend is written out.
 const (
-	routeTown  = `{"path":".","prefix":"hq-"}`
-	routeAlpha = `{"path":"alpha/mayor/rig","prefix":"al-"}`
-	routeBeta  = `{"path":"beta/mayor/rig","prefix":"bt-","backend":"tracker"}`
-	routeGamma = `{"path":"gamma/mayor/rig","prefix":"gm-","backend":"dolt"}`
+	routeTown    = `{"path":".","prefix":"hq-"}`
+	routeAlpha   = `{"path":"alpha/mayor/rig","prefix":"al-"}`
+	routeBeta    = `{"path":"beta/mayor/rig","prefix":"bt-","backend":"tracker"}`
+	routeGamma   = `{"path":"gamma/mayor/rig","prefix":"gm-","backend":"dolt"}`
+	routeDelta   = `{"path":"delta/mayor/rig","prefix":"dl-","backend":"tracker"}`
+	routeEpsilon = `{"path":"epsilon/mayor/rig","prefix":"ep-","backend":"dolt"}`
 )
 
 // newTown writes a town whose route table is routes and creates each store the
@@ -114,6 +116,57 @@ func TestDecideRoutesByStore(t *testing.T) {
 		{"a title that opens with a tracker prefix is not an id", []string{"create", "bt-fix-thing"}, alpha, "", false, ""},
 		{"two ids of one tracker rig name it", []string{"dep", "add", "bt-abc", "bt-def"}, town, "", true, "bt-"},
 		{"an explicit dolt backend is dolt", []string{"show", "gm-abc"}, beta, "", false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := decide(t, tc.cwd, tc.beadsDir, tc.args...)
+			if err != nil {
+				t.Fatalf("Decide(%v) = %v, want no error", tc.args, err)
+			}
+			if got.Tracker != tc.wantTracker {
+				t.Errorf("Decide(%v).Tracker = %v, want %v", tc.args, got.Tracker, tc.wantTracker)
+			}
+			if got.Route.Prefix != tc.wantPrefix {
+				t.Errorf("Decide(%v).Route.Prefix = %q, want %q", tc.args, got.Route.Prefix, tc.wantPrefix)
+			}
+		})
+	}
+}
+
+// rigRootTown is a town whose delta and epsilon rigs keep their real store at
+// the rig root, as a pushed workspace does: the route's own directory holds
+// only a database file and no redirect. delta is a tracker rig, epsilon a Dolt
+// rig.
+func rigRootTown(t *testing.T) string {
+	t.Helper()
+	town := newTown(t, routeTown, routeAlpha, routeDelta, routeEpsilon)
+	for _, rig := range []string{"delta", "epsilon"} {
+		writeFile(t, filepath.Join(town, rig, ".beads", "beads.db"), "")
+		writeFile(t, filepath.Join(town, rig, "mayor", "rig", ".beads", "beads.db"), "")
+	}
+	return town
+}
+
+func TestDecideRoutesARigRootStore(t *testing.T) {
+	t.Parallel()
+	town := rigRootTown(t)
+	delta := filepath.Join(town, "delta")
+	epsilon := filepath.Join(town, "epsilon")
+	alpha := filepath.Join(town, "alpha", "mayor", "rig")
+
+	cases := []struct {
+		name        string
+		args        []string
+		cwd         string
+		beadsDir    string
+		wantTracker bool
+		wantPrefix  string
+	}{
+		{"a list from a tracker rig root is tracker", []string{"list"}, delta, "", true, "dl-"},
+		{"BEADS_DIR at a tracker rig root is tracker", []string{"create", "--title", "x"}, town, filepath.Join(delta, ".beads"), true, "dl-"},
+		{"a list from a dolt rig root is dolt", []string{"list"}, epsilon, "", false, ""},
+		{"a list from an alpha route directory is dolt", []string{"list"}, alpha, "", false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1269,6 +1322,25 @@ func TestMainAnswersWithARegisteredHandler(t *testing.T) {
 	}
 	if proc.ran != nil {
 		t.Errorf("Main ran %v, want the handler to answer instead of bd.real", proc.ran)
+	}
+}
+
+func TestMainCreateFromARigRootAnswersFromTheTrackerHandler(t *testing.T) {
+	t.Parallel()
+	town := rigRootTown(t)
+	proc := &fakeProcess{}
+	answered := 0
+	handlers := map[string]Handler{
+		"create": func(Env, Decision) int { answered++; return 0 },
+	}
+	e, _, _ := shimEnv(t, filepath.Join(town, "delta"), "", proc, handlers, "create", "--title", "x", "--json")
+
+	Main(e)
+	if answered != 1 {
+		t.Errorf("the create handler answered %d times, want once", answered)
+	}
+	if proc.ran != nil {
+		t.Errorf("Main ran %v, want the tracker handler to answer instead of bd.real", proc.ran)
 	}
 }
 
