@@ -71,6 +71,7 @@ var StaticExcluded = []struct{ File, Owner, Reason string }{
 	{"deploy/k8s/registry-prune-rbac.yaml", "overseer", "the read-only ServiceAccount the prune Job runs as, applied by hand with that CronJob, not an object in either apply set"},
 	{"deploy/k8s/csr-approver-rbac.yaml", "overseer", "the approver's RBAC applied once in the setup sitting, not an object in either apply set"},
 	{"deploy/k8s/csr-approver.yaml", "overseer", "a suspended CronJob applied by hand in the setup sitting, not an object in either apply set"},
+	{"deploy/k8s/csr-renewer-rbac.yaml", "overseer", "applied once in the setup sitting with the admin credential, not an object in either apply set"},
 }
 
 // staticKinds maps every kind the static sets may hold to whether it is

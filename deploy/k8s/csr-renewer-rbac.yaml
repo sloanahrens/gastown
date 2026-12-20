@@ -1,0 +1,46 @@
+# The signing-request grants for the renewable identities gt-deployer-apply and
+# gt-deployer-ops (gt-vf16wo): each creates its own CertificateSigningRequest and
+# gets and deletes only the one named like itself.
+#
+# create cannot be bounded by name, so the admission policy of bead gt-3yw3tm bounds
+# it: a request named like an identity is admitted only from that identity. Neither
+# identity holds an approve verb, a signers rule or an approval or status subresource (gt-49nyjb).
+#
+# Applied once in the setup sitting with the admin credential, not in either apply set.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: gt-csr-renewer-apply}
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    verbs: ["create"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    resourceNames: ["gt-deployer-apply"]
+    verbs: ["get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: gt-csr-renewer-apply}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: gt-csr-renewer-apply}
+subjects:
+  - {kind: User, name: gt-deployer-apply, apiGroup: rbac.authorization.k8s.io}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: gt-csr-renewer-ops}
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    verbs: ["create"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    resourceNames: ["gt-deployer-ops"]
+    verbs: ["get", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: gt-csr-renewer-ops}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: gt-csr-renewer-ops}
+subjects:
+  - {kind: User, name: gt-deployer-ops, apiGroup: rbac.authorization.k8s.io}
