@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -41,13 +42,15 @@ func TestTownDeployerRenewApply(t *testing.T) {
 		name, kube, login, wantOut, wantErr string
 		cert                                []byte
 		dirExists, denied, wantCluster      bool
+		wantSwitch                          bool
 	}
 	for _, tc := range []row{
-		{name: "a due renewal as the deployer account renews and prints the new notAfter", kube: applyRenewKube, login: reissueDeployerUser, cert: dueCert, wantOut: "renewed gt-deployer-apply until 2027-03-01\n", wantCluster: true},
+		{name: "a due renewal as the deployer account renews and prints the new notAfter", kube: applyRenewKube, login: reissueDeployerUser, cert: dueCert, wantOut: "renewed gt-deployer-apply until 2027-03-01\n", wantCluster: true, wantSwitch: true},
 		{name: "a certificate not due prints the date and makes no call", kube: applyRenewKube, login: reissueDeployerUser, cert: notDueCert, wantOut: "gt-deployer-apply not due until 2027-03-01\n"},
-		{name: "another login is refused with no cluster call", kube: applyRenewKube, login: "someone", cert: dueCert, wantErr: `runs as "someone"`},
+		{name: "another login is refused with no cluster call", kube: applyRenewKube, login: "someone", cert: dueCert, wantErr: "renews only as the deployer account"},
 		{name: "an existing directory is refused with no cluster call", kube: applyRenewKube, login: reissueDeployerUser, cert: dueCert, dirExists: true, wantErr: "must not exist"},
 		{name: "a kubeconfig with no client-certificate is an error naming the file", kube: "users:\n- name: x\n  user: {}\n", login: reissueDeployerUser, cert: dueCert, wantErr: reissueApplyKubeconfig},
+		{name: "a client-certificate that is not an absolute path is an error naming the file", kube: "users:\n- name: x\n  user:\n    client-certificate: gt-deployer-apply.crt\n", login: reissueDeployerUser, cert: dueCert, wantErr: reissueApplyKubeconfig},
 		{name: "a kubeconfig that is not YAML is an error naming the file", kube: "users: [", login: reissueDeployerUser, cert: dueCert, wantErr: "parsing the gt-deployer-apply kubeconfig"},
 		{name: "a missing kubeconfig is an error naming the file", login: reissueDeployerUser, cert: dueCert, wantErr: "reading the gt-deployer-apply kubeconfig"},
 		{name: "a denied request leaves the switcher uncalled", kube: applyRenewKube, login: reissueDeployerUser, cert: dueCert, denied: true, wantErr: "the signing request was denied", wantCluster: true},
@@ -76,14 +79,23 @@ func TestTownDeployerRenewApply(t *testing.T) {
 				}
 				return nil
 			}
-			// The real Maker and Writer run over the fake file layer; the probe and switch are the fake.
+			// The production applyRenewEnv builds the env; the fake file layer and the
+			// fake probe and switch replace only what must not touch the real disk or cluster.
 			build := func(h string, r func(*exec.Cmd) error, c func() (*user.User, error)) (reissueEnv, error) {
-				l := renewApplyLocal{home: h, server: forwardedServer, ca: deployerTestCertificate(t, "ca"), base: deployerEnv{asUser: reissueDeployerUser, getenv: func(string) string { return "" }, current: c, fs: fsys}}
-				return reissueEnv{Maker: l, Writer: l, Kube: breakGlassKube(reissueApplyKubeconfig, r), Probe: f.Probe, Switcher: f, Confirm: func(string) (bool, error) { return true, nil }, MaxLifetime: deployercred.MaxLifetime, Issue: deployerreissue.Renew}, nil
+				ca := deployerTestCertificate(t, "ca")
+				env, err := applyRenewEnv(h, r, c, func() ([]byte, error) { return ca, nil })
+				if err != nil {
+					return reissueEnv{}, err
+				}
+				l := env.Maker.(renewApplyLocal)
+				l.base.fs, l.base.getenv = fsys, func(string) string { return "" }
+				env.Maker, env.Writer, env.Probe, env.Switcher = l, l, f.Probe, f
+				return env, nil
 			}
 			homeFn, nowFn := func() (string, error) { return home, nil }, func() time.Time { return now }
 			var out strings.Builder
 			env := townDeployerRenewEnv{identity: "apply", window: 480 * time.Hour, ifDue: true, getenv: func(string) string { return "" }, home: homeFn, now: nowFn, out: &out,
+				allowed: townDeployerRenewAllowed(deployerUser(tc.login, "1000")),
 				readFile: func(p string) ([]byte, error) {
 					if b, ok := files[p]; ok {
 						return b, nil
@@ -95,9 +107,8 @@ func TestTownDeployerRenewApply(t *testing.T) {
 				}}
 			err := runTownDeployerRenewIn(t.Context(), env)
 			switched := slices.Contains(f.calls, "switch")
-			wantSwitch := tc.wantOut == "renewed gt-deployer-apply until 2027-03-01\n"
-			if (err != nil) != (tc.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) || out.String() != tc.wantOut || (clusterCalls > 0) != tc.wantCluster || switched != wantSwitch {
-				t.Fatalf("err=%v out=%q cluster=%d switched=%v; want err containing %q, out %q, cluster %v, switched %v", err, out.String(), clusterCalls, switched, tc.wantErr, tc.wantOut, tc.wantCluster, wantSwitch)
+			if (err != nil) != (tc.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) || out.String() != tc.wantOut || (clusterCalls > 0) != tc.wantCluster || switched != tc.wantSwitch {
+				t.Fatalf("err=%v out=%q cluster=%d switched=%v; want err containing %q, out %q, cluster %v, switched %v", err, out.String(), clusterCalls, switched, tc.wantErr, tc.wantOut, tc.wantCluster, tc.wantSwitch)
 			}
 		})
 	}
@@ -113,6 +124,9 @@ func TestTownDeployerRenewOpsRefusesDeployer(t *testing.T) {
 	}
 	if err := opsRenewAllowed(func() (*user.User, error) { return nil, errors.New("no login") }); err == nil || !strings.Contains(err.Error(), "no login") {
 		t.Errorf("a login error: err = %v; want it returned", err)
+	}
+	if err := applyLoginAllowed(func() (*user.User, error) { return nil, errors.New("no login") }); err == nil || !strings.Contains(err.Error(), "no login") {
+		t.Errorf("an apply login error: err = %v; want it returned", err)
 	}
 	if _, err := applyRenewIn(t.Context(), func() (string, error) { return "", errors.New("no home") }, time.Now, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "no home") {
 		t.Errorf("a home error: err = %v; want it returned", err)
@@ -135,6 +149,18 @@ func TestTownDeployerRenewApplyEnv(t *testing.T) {
 	maker, isMaker := env.Maker.(renewApplyLocal)
 	if !isSelf || sw.kubeconfig != reissueApplyKubeconfig || !isMaker || maker.base.asUser != reissueDeployerUser || !slices.Contains(kubeArgs, reissueApplyKubeconfig) {
 		t.Errorf("switcher %T, maker %T, kube args %v; want the self switcher, the deployer-account maker and the apply kubeconfig", env.Switcher, env.Maker, kubeArgs)
+	}
+	if _, isWriter := env.Writer.(renewApplyLocal); !isWriter {
+		t.Errorf("writer %T; want the deployer-account renewApplyLocal", env.Writer)
+	}
+	if reflect.ValueOf(env.Issue).Pointer() != reflect.ValueOf(deployerreissue.Renew).Pointer() {
+		t.Error("Issue is not deployerreissue.Renew")
+	}
+	if ok, err := env.Confirm("gt-deployer-apply"); !ok || err != nil {
+		t.Errorf("Confirm = %v, %v; want true and no error", ok, err)
+	}
+	if reflect.ValueOf(env.MaxLifetime).Pointer() != reflect.ValueOf(deployercred.MaxLifetime).Pointer() {
+		t.Error("MaxLifetime is not deployercred.MaxLifetime")
 	}
 	if _, err := applyRenewEnv(t.TempDir(), run, deployerUser(reissueDeployerUser, "1000"), func() ([]byte, error) { return nil, errors.New("no CA") }); err == nil || !strings.Contains(err.Error(), "no CA") {
 		t.Errorf("a CA error: err = %v; want it returned", err)

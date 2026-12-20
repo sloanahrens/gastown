@@ -13,8 +13,9 @@ import (
 
 // applyRenewEnv is the seams of gt-deployer-apply's renewal run as the deployer
 // account (gt-xxpur6): the new key and kubeconfig are made in that account's home,
-// the cluster is asked through the apply kubeconfig, and the switch is the self
-// switcher, so no break-glass fetch is made. readCA is the cluster CA the Writer embeds.
+// the switch is the self switcher, and Kube reads the identity's own kubeconfig
+// through breakGlassKube, never the break-glass credential. readCA is the cluster
+// CA the Writer embeds.
 func applyRenewEnv(home string, run func(*exec.Cmd) error, current func() (*user.User, error), readCA func() ([]byte, error)) (reissueEnv, error) {
 	ca, err := readCA()
 	if err != nil {

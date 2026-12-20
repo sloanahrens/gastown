@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"os/user"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -25,6 +26,7 @@ type townDeployerRenewEnv struct {
 	home     func() (string, error)
 	now      func() time.Time
 	readFile func(string) ([]byte, error)
+	allowed  func(identity string) error
 	renew    func(context.Context) (time.Time, error)
 	out      io.Writer
 }
@@ -35,12 +37,10 @@ var townDeployerRenewCmd = &cobra.Command{Use: "renew", Short: "Renew gt-deploye
 
 func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
 	renewState.getenv, renewState.home, renewState.now, renewState.readFile, renewState.out = os.Getenv, os.UserHomeDir, time.Now, os.ReadFile, cmd.OutOrStdout()
+	renewState.allowed = townDeployerRenewAllowed(user.Current)
 	renewState.renew = func(ctx context.Context) (time.Time, error) {
 		if renewState.identity == "apply" {
 			return applyRenewIn(ctx, renewState.home, renewState.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
-		}
-		if err := opsRenewAllowed(user.Current); err != nil {
-			return time.Time{}, err
 		}
 		return opsRenewIn(ctx, renewState.home, renewState.now, deployercred.Disk{}, (*exec.Cmd).Run, user.Current, opsRenewEnv, os.RemoveAll)
 	}
@@ -65,6 +65,12 @@ func runTownDeployerRenewIn(ctx context.Context, env townDeployerRenewEnv) error
 	limit := deployercred.OpsMaxLifetime
 	if env.window < 24*time.Hour || env.window > limit {
 		return fmt.Errorf("--window %s is not between 24h and %s", env.window, limit)
+	}
+	if env.allowed == nil {
+		return fmt.Errorf("the login check is not wired")
+	}
+	if err := env.allowed(env.identity); err != nil {
+		return err
 	}
 	home, err := env.home()
 	if err != nil {
@@ -120,7 +126,11 @@ func applyCertPath(readFile func(string) ([]byte, error)) (string, error) {
 	if len(kc.Users) == 0 || kc.Users[0].User.Cert == "" {
 		return "", fmt.Errorf("the gt-deployer-apply kubeconfig %s names no client-certificate", reissueApplyKubeconfig)
 	}
-	return kc.Users[0].User.Cert, nil
+	cert := kc.Users[0].User.Cert
+	if !filepath.IsAbs(cert) {
+		return "", fmt.Errorf("the gt-deployer-apply kubeconfig %s names a client-certificate that is not an absolute path", reissueApplyKubeconfig)
+	}
+	return filepath.Clean(cert), nil
 }
 
 // applyRenewIn renews gt-deployer-apply as the deployer account (gt-xxpur6). The
@@ -138,6 +148,21 @@ func applyRenewIn(ctx context.Context, home func() (string, error), now func() t
 	return reissueIdentity(ctx, env, deployercred.IdentityApply, now().UTC().Format("0102-1504"))
 }
 
+// townDeployerRenewAllowed is the login check for each identity, run before any
+// file is read or the due check: ops refuses the deployer account, and apply
+// accepts only the deployer account.
+func townDeployerRenewAllowed(current func() (*user.User, error)) func(string) error {
+	return func(identity string) error {
+		switch identity {
+		case "ops":
+			return opsRenewAllowed(current)
+		case "apply":
+			return applyLoginAllowed(current)
+		}
+		return fmt.Errorf("--identity %q has no login check", identity)
+	}
+}
+
 // opsRenewAllowed refuses ops in the deployer account, which renews gt-deployer-apply only.
 func opsRenewAllowed(current func() (*user.User, error)) error {
 	u, err := current()
@@ -146,6 +171,19 @@ func opsRenewAllowed(current func() (*user.User, error)) error {
 	}
 	if u.Username == reissueDeployerUser {
 		return fmt.Errorf("gt-deployer-ops does not renew as the deployer account %q: that account renews gt-deployer-apply only", u.Username)
+	}
+	return nil
+}
+
+// applyLoginAllowed refuses any running login but the deployer account: apply
+// renews only as that account, in its own home (gt-xxpur6).
+func applyLoginAllowed(current func() (*user.User, error)) error {
+	u, err := current()
+	if err != nil {
+		return fmt.Errorf("reading the running login: %w", err)
+	}
+	if u.Username != reissueDeployerUser {
+		return fmt.Errorf("gt-deployer-apply renews only as the deployer account: the running login is %q", u.Username)
 	}
 	return nil
 }
