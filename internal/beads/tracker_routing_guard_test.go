@@ -27,12 +27,15 @@ var bdRunners = map[string]bool{
 	"runBdOnce": true, "runWithRouting": true,
 }
 
-// unroutedMethods returns the sorted exported *Beads methods in files (path to
-// source) that reach bd without naming a tracker router. A method reaches bd
-// when it is a runner or calls one that does. It is routed when its body names
-// a router, or when every callee that reaches bd is routed; a runner is routed
-// only by its own body.
-func unroutedMethods(files map[string]string) ([]string, error) {
+// unroutedMethods checks the exported *Beads methods in files (path to source)
+// that reach bd without naming a tracker router. A method reaches bd when it is
+// a runner or calls one that does. It is routed when its body names a router,
+// or when every callee that reaches bd is routed; a runner is routed only by its
+// own body. allow holds the reviewed exceptions, keyed by method name. Each
+// problem is an unrouted method that is not in allow, or an allow key that is
+// not an unrouted method (it names a routed method, a method that does not reach
+// bd, or no method at all).
+func unroutedMethods(files map[string]string, allow map[string]string) (problems []string, err error) {
 	fset := token.NewFileSet()
 	callees := map[string]map[string]bool{} // method to receiver selectors used
 	routed := map[string]bool{}
@@ -110,7 +113,19 @@ func unroutedMethods(files map[string]string) ([]string, error) {
 		}
 	}
 	slices.Sort(out)
-	return out, nil
+	for _, name := range out {
+		if _, ok := allow[name]; !ok {
+			problems = append(problems, fmt.Sprintf("%s reaches bd without a tracker router and is not allowlisted", name))
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(allow)) {
+		if _, ok := callees[name]; !ok {
+			problems = append(problems, fmt.Sprintf("allowlist entry %s names no *Beads method", name))
+		} else if !slices.Contains(out, name) {
+			problems = append(problems, fmt.Sprintf("allowlist entry %s names a method that is routed or does not reach bd unrouted", name))
+		}
+	}
+	return problems, nil
 }
 
 func TestUnroutedMethodsChecker(t *testing.T) {
@@ -125,7 +140,7 @@ func TestUnroutedMethodsChecker(t *testing.T) {
 		{
 			name: "exported method reaching run without a router is returned",
 			src:  header + `func (b *Beads) List() ([]byte, error) { return b.run("list") }`,
-			want: []string{"List"},
+			want: []string{"List reaches bd without a tracker router and is not allowlisted"},
 		},
 		{
 			name: "exported method naming trackerStore is not returned",
@@ -138,7 +153,7 @@ func TestUnroutedMethodsChecker(t *testing.T) {
 			name: "exported method reaching run through an unrouted helper is returned",
 			src: header + `func (b *Beads) List() ([]byte, error) { return b.readAll() }
 func (b *Beads) readAll() ([]byte, error) { return b.run("list") }`,
-			want: []string{"List"},
+			want: []string{"List reaches bd without a tracker router and is not allowlisted"},
 		},
 		{
 			name: "exported method whose bd callee is routed is not returned",
@@ -157,13 +172,64 @@ func (b *Beads) readAll() ([]byte, error) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := unroutedMethods(map[string]string{"methods.go": tc.src})
+			got, err := unroutedMethods(map[string]string{"methods.go": tc.src}, map[string]string{})
 			if tc.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("unroutedMethods error = %v, want one naming %q", err, tc.wantErr)
 				}
 				return
 			}
+			if err != nil {
+				t.Fatalf("unroutedMethods error = %v, want nil", err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("unroutedMethods = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestUnroutedMethodsAllowlist(t *testing.T) {
+	t.Parallel()
+	const header = "package beads\n\ntype Beads struct{}\n"
+	const unrouted = `func (b *Beads) List() ([]byte, error) { return b.run("list") }`
+	const routed = `func (b *Beads) List() ([]byte, error) {
+	if _, err := b.trackerStore(); err != nil { return nil, err }
+	return b.run("list")
+}`
+	tests := []struct {
+		name  string
+		src   string
+		allow map[string]string
+		want  []string
+	}{
+		{
+			name:  "allowlisted unrouted method is not returned",
+			src:   header + unrouted,
+			allow: map[string]string{"List": "reviewed: reads only"},
+		},
+		{
+			name: "unrouted method missing from the allowlist is returned",
+			src:  header + unrouted,
+			want: []string{"List reaches bd without a tracker router and is not allowlisted"},
+		},
+		{
+			name:  "allowlist key naming a routed method is returned as stale",
+			src:   header + routed,
+			allow: map[string]string{"List": "reviewed: reads only"},
+			want:  []string{"allowlist entry List names a method that is routed or does not reach bd unrouted"},
+		},
+		{
+			name:  "allowlist key naming a missing method is returned as stale",
+			src:   header + unrouted,
+			allow: map[string]string{"List": "reviewed", "Gone": "removed"},
+			want:  []string{"allowlist entry Gone names no *Beads method"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := unroutedMethods(map[string]string{"methods.go": tc.src}, tc.allow)
 			if err != nil {
 				t.Fatalf("unroutedMethods error = %v, want nil", err)
 			}
