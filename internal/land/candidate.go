@@ -242,6 +242,9 @@ type CandidateResult struct {
 	// whose run was still going, "running". It is "unknown" when no run could
 	// be read, so a red verdict never claims a run it did not see (gt-fn9e6.16).
 	RunStatus string
+	// contextStatus is the status the required context carried on SHA when
+	// state read it, "" when the context had not reported (gt-ki68xf).
+	contextStatus forgejo.CommitState
 	// Err is why no verdict was reached — the workflow file, the push, the API
 	// — or that the wait ended with nothing reported. A result carrying Err is
 	// infrastructure whatever State says.
@@ -334,7 +337,9 @@ const (
 
 // Run pushes head as w's candidate branch and waits for the gate workflow's
 // verdict on it. With w.PendingGate set it first returns that earlier attempt's
-// red or still-running error without a push; otherwise it pushes and waits.
+// red or still-running error without a push. Otherwise a remote candidate that
+// is the same merge, and whose gate passed or is still running, is adopted and
+// waited on; any other candidate is pushed over.
 func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult {
 	res := CandidateResult{Branch: w.Candidate(), SHA: head}
 	wf, err := LoadGateWorkflow(dir, g.workflow())
@@ -354,7 +359,10 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 			return prior
 		}
 	}
-	if err := g.push(wt, res.Branch, head); err != nil {
+	// A rebuilt-merge candidate already on the remote is adopted, not pushed over (gt-ki68xf).
+	if sha, ok := g.adopt(ctx, wf, w, wt, res.Branch, head); ok {
+		res.SHA = sha
+	} else if err := g.push(wt, res.Branch, head); err != nil {
 		res.Err = err
 		return res
 	}
@@ -457,10 +465,54 @@ func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
 	return c.CancelRun(ctx, g.Owner, g.RepoName, runID)
 }
 
+// adopt returns the remote candidate under branch when it is the rebuilt merge
+// and its gate passed or is still running (gt-ki68xf); otherwise it logs why
+// (unless the remote has no branch at all) and returns false to push head.
+func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt Repo, branch, head string) (string, bool) {
+	sha, why := adoptableCandidate(wt, g.remote(), branch, head)
+	if sha == "" {
+		if why != "no candidate branch on the remote" {
+			g.logf("%s: not adopted: %s", w.BeadID, why)
+		}
+		return "", false
+	}
+	if why = g.gateReason(ctx, wf, sha); why != "" {
+		g.logf("%s: not adopted: %s", w.BeadID, why)
+		return "", false
+	}
+	g.logf("%s: adopted %s: same parents and tree as the rebuilt merge", w.BeadID, shortSHA(sha))
+	return sha, true
+}
+
+// gateReason is why the candidate at sha must not be adopted, or "" when its
+// gate passed or a queued or running run is live (gt-ki68xf). It reads the
+// status once, through state, on a scratch result.
+func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha string) string {
+	res := &CandidateResult{SHA: sha}
+	state, err := g.state(ctx, wf, res)
+	switch {
+	case errors.Is(err, ErrCISilence):
+		return "its gate ended on infrastructure (no verdict)"
+	case err != nil:
+		return fmt.Sprintf("its gate could not be read: %v", err)
+	case state == CandidateFailed:
+		return "its gate is red"
+	case state == CandidatePassed:
+		return ""
+	}
+	if run, err := g.runFor(ctx, sha); err == nil && (run.Status == forgejo.RunStatusRunning || run.Status == forgejo.RunStatusWaiting) {
+		return ""
+	}
+	if res.contextStatus == "" {
+		return "its gate never ran"
+	}
+	return "its gate has no live run"
+}
+
 // push force-updates the candidate branch to head and reads it back. The
 // branch belongs to the landing bot (land/** is push-whitelisted to it), and
 // every retry rebuilds it, so the new tip replaces the old rather than racing
-// it.
+// it. Run skips push when it adopts a remote candidate (gt-ki68xf).
 func (g *CandidateGate) push(wt Repo, branch, head string) error {
 	remote := g.remote()
 	if err := wt.Push(remote, head+":refs/heads/"+branch, true); err != nil {
@@ -611,7 +663,11 @@ func (g *CandidateGate) state(parent context.Context, wf GateWorkflow, res *Cand
 		return CandidateSilent, fmt.Errorf("reading %s on %s: %w", wf.Context(), shortSHA(res.SHA), err)
 	}
 	status := combined.StatusFor(wf.Context())
-	if status == nil || status.Status == forgejo.StatePending {
+	if status == nil {
+		return CandidateSilent, nil
+	}
+	res.contextStatus = status.Status
+	if status.Status == forgejo.StatePending {
 		return CandidateSilent, nil
 	}
 	if status.Status == forgejo.StateSuccess {
