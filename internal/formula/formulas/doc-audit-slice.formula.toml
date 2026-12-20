@@ -29,7 +29,7 @@ it defines in front of you. They are the checklist.
   (R9); history collapses to one bead citation (R11). Never touch code.
 - A historical doc (first line `> Status:`): check the header only. If a
   commit or bead it names is on main or closed, write a deletion proposal for
-  step 5 with the evidence (`git log --oneline -1 <sha>`, `bd show <id>`).
+  step 5 with the evidence (`git log --oneline -1 <sha>`, `bd show <id> --json`).
   Do not delete it.
 - A claim you cannot verify against the code or the environment: leave it
   and record it as a proposal.
