@@ -77,6 +77,51 @@ func TestSeatSubmissionOrigin(t *testing.T) {
 	}
 }
 
+// TestSeatSubmissionOriginClosedBead (gt-brruj8): a closed bead refuses its seat's submission without the fetch, while an open bead, a failed origin read and a deferred result keep the answer submissionOrigin found.
+func TestSeatSubmissionOriginClosedBead(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/slit/gt-brruj8+x1"
+	history, _, head := seatOriginFixture(t)
+	originErr := errors.New("could not resolve host: origin")
+	held := []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: head}}
+	sub := &outbox.Submission{Branch: branch, Head: head, Target: "main"}
+	done := outbox.Result{Status: outbox.StatusDone, Submission: sub}
+	closed := &beads.Issue{ID: "gt-closed", Status: "closed"}
+	cases := []struct {
+		name, wantRefusal string
+		issue             *beads.Issue
+		result            outbox.Result
+		originErr         error
+		wantHead          string
+		wantHeld          bool
+		wantErr           error
+		fetches           int
+	}{
+		{"closed bead with submission", "bead gt-closed is closed, so its submission is not accepted", closed, done, nil, head, true, nil, 0},
+		{"open bead with submission", "", &beads.Issue{ID: "gt-open", Status: "open"}, done, nil, head, true, nil, 2},
+		{"closed bead with origin read error", "", closed, done, originErr, "", false, originErr, 0},
+		{"closed bead with no submission", "", closed, outbox.Result{Status: outbox.StatusDeferred}, nil, "", false, nil, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: held, originErr: tc.originErr}}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, tc.result)
+			if got.Head != tc.wantHead || got.Held != tc.wantHeld || !errors.Is(got.Err, tc.wantErr) {
+				t.Errorf("tip = %+v, want head %q held %v with err %v", got, tc.wantHead, tc.wantHeld, tc.wantErr)
+			}
+			if got.Refusal != tc.wantRefusal {
+				t.Errorf("Refusal = %q, want %q", got.Refusal, tc.wantRefusal)
+			}
+			if len(w.fetches) != tc.fetches {
+				t.Errorf("fetches = %v, want %d", w.fetches, tc.fetches)
+			}
+		})
+	}
+}
+
 // TestUnderRigGitLock (gt-h6epz6): a rig with a lock stored runs fn inside it, a rig with none runs fn directly, and fn's error comes back unchanged.
 func TestUnderRigGitLock(t *testing.T) {
 	t.Parallel()

@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -11,10 +12,16 @@ import (
 
 // seatSubmissionOrigin is origin's answer for a seat's submitted branch, with
 // the host's revert recheck applied once seatTipIsSubmitted shows the tip is
-// the submission (gt-kgj101). A failed fetch goes in Err, which keeps the seat
-// for a later pass, so no detection runs.
+// the submission (gt-kgj101). A submission for a closed bead is refused before
+// the fetch, so no ready block or label reaches the closed bead (gt-brruj8). A
+// failed fetch goes in Err, which keeps the seat for a later pass, so no
+// detection runs.
 func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r outbox.Result) outbox.OriginTip {
 	tip := h.submissionOrigin(rig, r)
+	if r.Submission != nil && issue != nil && issue.Status == string(beads.StatusClosed) && tip.Err == nil {
+		tip.Refusal = fmt.Sprintf("bead %s is closed, so its submission is not accepted", issue.ID)
+		return tip
+	}
 	if !seatTipIsSubmitted(r, tip) {
 		return tip
 	}
