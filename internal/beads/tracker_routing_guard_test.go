@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,49 @@ func unroutedMethods(files map[string]string, allow map[string]string) (problems
 		}
 	}
 	return problems, nil
+}
+
+const maxGapMethods = 12
+
+func TestEveryBdCallRoutesToTheTracker(t *testing.T) {
+	t.Parallel()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package directory: %v", err)
+	}
+	files := map[string]string{}
+	for _, e := range entries {
+		if n := e.Name(); strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			src, err := os.ReadFile(n)
+			if err != nil {
+				t.Fatalf("read %s: %v", n, err)
+			}
+			files[n] = string(src)
+		}
+	}
+	raw, err := os.ReadFile("testdata/bd-unrouted.txt")
+	if err != nil {
+		t.Fatalf("read allowlist: %v", err)
+	}
+	allow, gaps := map[string]string{}, strings.Count(string(raw), " gap")
+	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || !map[string]bool{"town-store": true, "dolt-admin": true, "formula": true, "gap": true}[f[1]] {
+			t.Errorf("testdata/bd-unrouted.txt: %q is not <Method> <reason>", line)
+			continue
+		}
+		allow[f[0]] = f[1]
+	}
+	problems, err := unroutedMethods(files, allow)
+	if err != nil {
+		t.Fatalf("unroutedMethods: %v", err)
+	}
+	if gaps > maxGapMethods {
+		problems = append(problems, fmt.Sprintf("%d gap lines, above maxGapMethods %d", gaps, maxGapMethods))
+	}
+	for _, p := range problems {
+		t.Error(p)
+	}
 }
 
 func TestUnroutedMethodsChecker(t *testing.T) {
