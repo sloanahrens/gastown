@@ -7,43 +7,43 @@ import (
 )
 
 // peopleEaterFlight keeps the people_eater patrol to one tick at a time and
-// lets the daemon's stop wait for a running tick, bounded (gt-1s9tey).
+// lets the daemon's stop wait for a running tick, bounded (gt-1s9tey). It
+// starts no goroutine: Wait selects on the tick's done channel and a timer.
 type peopleEaterFlight struct {
 	running atomic.Bool
-	cycles  sync.WaitGroup
-	// waitMu stays read-locked until a Wait's cycles.Wait goroutine returns,
-	// so a winning Begin cannot Add while that Wait is still inside Wait.
-	waitMu sync.RWMutex
+	mu      sync.Mutex
+	done    chan struct{}
 }
 
-// Begin starts a tick unless one runs and reports whether it won; a winning
-// Begin owes one End.
+// Begin starts a tick unless one runs and reports whether it won. End must be
+// called exactly once for each Begin that returned true.
 func (f *peopleEaterFlight) Begin() bool {
 	if !f.running.CompareAndSwap(false, true) {
 		return false
 	}
-	f.waitMu.Lock()
-	f.cycles.Add(1)
-	f.waitMu.Unlock()
+	f.mu.Lock()
+	f.done = make(chan struct{})
+	f.mu.Unlock()
 	return true
 }
 
-// End finishes the tick a winning Begin started; call it once per winning
-// Begin.
+// End closes the running tick's done channel, then clears running.
 func (f *peopleEaterFlight) End() {
-	f.cycles.Done()
+	f.mu.Lock()
+	close(f.done)
+	f.mu.Unlock()
 	f.running.Store(false)
 }
 
-// Wait reports whether the running ticks finish before bound passes.
+// Wait reports whether the running tick ends before bound passes; with no tick
+// it returns true at once.
 func (f *peopleEaterFlight) Wait(bound time.Duration) bool {
-	f.waitMu.RLock()
-	done := make(chan struct{})
-	go func() {
-		f.cycles.Wait()
-		f.waitMu.RUnlock()
-		close(done)
-	}()
+	f.mu.Lock()
+	done := f.done
+	f.mu.Unlock()
+	if done == nil {
+		return true
+	}
 	select {
 	case <-done:
 		return true

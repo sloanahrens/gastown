@@ -2,19 +2,26 @@ package daemon
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
 // TestPeopleEaterFlight checks Begin admits one tick at a time and Wait reports
-// whether the running cycles end before its bound.
+// whether the running tick ends within its bound (gt-1s9tey). Each row runs in a
+// synctest bubble, so the bound is fake time.
 func TestPeopleEaterFlight(t *testing.T) {
 	t.Parallel()
-	const bound = 10 * time.Millisecond // a few ms: the held tick outlasts it
-	// holdTick starts a tick held open until the test closes hold, which calls End.
-	holdTick := func(t *testing.T, f *peopleEaterFlight) chan struct{} {
-		if !f.Begin() {
-			t.Fatal("Begin = false, want true")
+	const bound = time.Second
+	check := func(t *testing.T, what string, got, want bool) {
+		t.Helper()
+		if got != want {
+			t.Fatalf("%s = %v, want %v", what, got, want)
 		}
+	}
+	// holdTick starts a tick that ends when the test closes hold: a goroutine
+	// waits on hold and calls End.
+	holdTick := func(t *testing.T, f *peopleEaterFlight) chan struct{} {
+		check(t, "Begin", f.Begin(), true)
 		hold := make(chan struct{})
 		go func() {
 			select {
@@ -27,40 +34,49 @@ func TestPeopleEaterFlight(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		run  func(t *testing.T, f *peopleEaterFlight, wait func(time.Duration) bool)
+		run  func(t *testing.T, f *peopleEaterFlight)
 	}{
-		{"Begin refuses a second tick until End", func(t *testing.T, f *peopleEaterFlight, _ func(time.Duration) bool) {
-			first, second := f.Begin(), f.Begin()
+		{"Begin refuses a second tick until End", func(t *testing.T, f *peopleEaterFlight) {
+			check(t, "first Begin", f.Begin(), true)
+			check(t, "second Begin while the first runs", f.Begin(), false)
 			f.End()
-			again := f.Begin()
+			check(t, "Begin after End", f.Begin(), true)
 			f.End()
-			if !first || second || !again {
-				t.Fatalf("Begin calls = %v, %v, %v; want true, false, true around End", first, second, again)
-			}
 		}},
-		{"Wait returns true idle and after End", func(t *testing.T, f *peopleEaterFlight, wait func(time.Duration) bool) {
-			idle := wait(signalWait)
+		{"Wait returns true when idle and when the tick ends within the bound", func(t *testing.T, f *peopleEaterFlight) {
+			check(t, "Wait with no tick", f.Wait(bound), true)
 			hold := holdTick(t, f)
 			waited := make(chan bool, 1)
-			go func() { waited <- wait(signalWait) }()
+			go func() { waited <- f.Wait(bound) }()
 			close(hold)
-			if after := within(t, signalWait, "Wait after End", waited); !idle || !after {
-				t.Fatalf("Wait idle = %v, after End = %v; want true, true", idle, after)
+			synctest.Wait()
+			select {
+			case got := <-waited:
+				check(t, "Wait after the tick ended", got, true)
+			default:
+				t.Fatal("Wait did not return after the tick ended")
 			}
 		}},
-		{"Wait returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight, wait func(time.Duration) bool) {
+		{"Wait returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight) {
 			hold := holdTick(t, f)
-			expired := wait(bound)
+			check(t, "Wait past the bound", f.Wait(bound), false)
 			close(hold)
-			if !expired {
-				t.Fatal("Wait with the tick still running past the bound = true, want false")
-			}
+		}},
+		{"Begin after a timed-out Wait, then End, then Wait returns true", func(t *testing.T, f *peopleEaterFlight) {
+			hold := holdTick(t, f)
+			check(t, "Wait past the bound", f.Wait(bound), false)
+			close(hold)
+			synctest.Wait()
+			check(t, "Begin after the timed-out Wait and End", f.Begin(), true)
+			f.End()
+			check(t, "Wait after the second tick", f.Wait(bound), true)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := &peopleEaterFlight{}
-			tc.run(t, f, f.Wait)
+			synctest.Test(t, func(t *testing.T) {
+				tc.run(t, &peopleEaterFlight{})
+			})
 		})
 	}
 }
