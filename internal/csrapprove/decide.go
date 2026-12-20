@@ -2,7 +2,10 @@
 // CertificateSigningRequest.
 package csrapprove
 
-import "github.com/steveyegge/gastown/internal/deployercred"
+import (
+	"github.com/steveyegge/gastown/internal/deployercred"
+	"github.com/steveyegge/gastown/internal/deployerreissue"
+)
 
 // Request is a CertificateSigningRequest as the Kubernetes API returns it.
 type Request struct {
@@ -46,6 +49,11 @@ func Decide(r Request) Decision {
 	if r.Username != r.Name {
 		return Decision{ActionDeny, "the requester is not the identity"}
 	}
-	// The subject, signer, usage and lifetime checks are the next bead's.
+	// The approver's RBAC cannot bound the subject, so the reissue verb's
+	// request checks are the whole defense against another subject, signer,
+	// usage or lifetime.
+	if _, err := deployerreissue.ValidateSpec(deployercred.Identity(r.Name), r.SignerName, r.Usages, r.ExpirationSeconds, r.Request); err != nil {
+		return Decision{ActionDeny, "request refused: " + err.Error()}
+	}
 	return Decision{ActionApprove, "the requester is the identity"}
 }
