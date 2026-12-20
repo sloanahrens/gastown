@@ -89,18 +89,20 @@ type peopleEaterTickSeams struct {
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
 }
 
-// peopleEaterState is the patrol's state across ticks: whether the unconfigured
-// line was said for the current absence (gt-wyq1ud).
+// peopleEaterState is the patrol's state across ticks: mu guards failures (the count
+// of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
 type peopleEaterState struct {
 	mu               sync.Mutex
 	failures         int
 	unconfiguredSaid bool
 }
 
-// runPeopleEaterTick runs one tick. A town with no token file is unconfigured:
-// the tick says so once per absence and returns nil. A token that is read clears
-// the flag, so a later absence is said again; a read error is returned.
+// runPeopleEaterTick runs one tick. A canceled context returns before reading the
+// token or logging; an absent token says unconfigured once per absence, a token read re-arms it, and a read error is returned.
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	_, configured, err := s.readToken(tokenFile)
 	if err != nil {
 		return fmt.Errorf("reading the token file: %w", err)
