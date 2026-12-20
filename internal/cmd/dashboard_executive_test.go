@@ -6,10 +6,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
 // weeklyStub is a RoundTripper that answers /v1/weekly and counts requests; it opens no socket.
@@ -97,6 +100,41 @@ func TestExecutiveFetch(t *testing.T) {
 		_, err := executiveFetch(root, &http.Client{Transport: stub}, reads(new(string), "s3cr3t\n", errors.New("permission denied")))(context.Background())
 		if err == nil || strings.Contains(err.Error(), "s3cr3t") || stub.hits != 0 {
 			t.Errorf("err = %v, requests = %d; want an error holding no token text and no request", err, stub.hits)
+		}
+	})
+}
+
+// TestWithExecutive: withExecutive sets Executive to a read through the reader and changes no other field of the config.
+func TestWithExecutive(t *testing.T) {
+	t.Parallel()
+	// fetch answers with a 2026-12 report and counts the reads it serves.
+	fetch := func(calls *int) func(context.Context) (peopleeater.Weekly, error) {
+		return func(context.Context) (peopleeater.Weekly, error) {
+			*calls++
+			return peopleeater.Weekly{Month: "2026-12", CapMicros: 100}, nil
+		}
+	}
+
+	t.Run("Executive returns the reader's view", func(t *testing.T) {
+		t.Parallel()
+		var calls int
+		cfg := withExecutive(dashboard.Config{}, dashboard.NewExecutiveReader(fetch(&calls)))
+		if cfg.Executive == nil {
+			t.Fatal("Executive is nil; the hub would not poll the executive reader")
+		}
+		view := cfg.Executive(context.Background())
+		if view == nil || view.Month != "2026-12" || view.CapMicros != 100 || calls != 1 {
+			t.Errorf("Executive(ctx) = %+v after %d reads; want the 2026-12 view from one read", view, calls)
+		}
+	})
+
+	t.Run("other fields are unchanged", func(t *testing.T) {
+		t.Parallel()
+		want := dashboard.Config{SpendReason: "not in cluster", BirdsDir: "/run/birds"}
+		got := withExecutive(want, dashboard.NewExecutiveReader(fetch(new(int))))
+		got.Executive = nil
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("config = %+v; want %+v with only Executive set", got, want)
 		}
 	})
 }

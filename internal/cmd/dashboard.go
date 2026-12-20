@@ -599,7 +599,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	if seam.observeTrend != nil {
 		seam.observeTrend(trend)
 	}
-	return dashboard.NewHub(dashboard.Config{
+	cfg := dashboard.Config{
 		Feed: feed,
 		Summary: func() dashboard.Summary {
 			return dashboardSummary(townRoot, deploys, recs, seatCache, dispatches, whyLog)
@@ -652,7 +652,9 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		DoltEvery:  30 * time.Second,
 		Trend:      trend,
 		LoadSample: loads.append,
-	}), func() { closeTailSources(sources); closeCloudLedger(cloudSource) }, nil
+	}
+	cfg = withExecutive(cfg, dashboard.NewExecutiveReader(executiveFetch(townRoot, &http.Client{}, os.ReadFile)))
+	return dashboard.NewHub(cfg), func() { closeTailSources(sources); closeCloudLedger(cloudSource) }, nil
 }
 
 // dashboardDeploys builds the deploy tracker the Landings pane reads: the
