@@ -2119,6 +2119,47 @@ func TestStop_FinishedBranchAlreadyOnOriginIsHandedBackAsRework(t *testing.T) {
 	}
 }
 
+// A seat that resumed a rejected head and added no commit to it goes back with
+// that head as UnchangedSHA; a seam that finds no head keeps needs-split.
+func TestStop_ResumedHeadWithNoCommitIsHandedBackAsNeedsOverseer(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		sha       string
+		wantLabel string
+	}{
+		{name: "a sha the seam answers is handed back as unchanged", sha: "abc1234", wantLabel: polecat.NeedsOverseerLabel},
+		{name: "no sha keeps needs-split", sha: "", wantLabel: polecat.NeedsSplitLabel},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := newOverrunDaemon(t, false)
+			f := newOverrunFake(20*time.Minute, stopSeat)
+			store := newMolStore(t)
+			seams := f.seams()
+			seams.unchangedOnOrigin = func(overrunSeat) string { return tc.sha }
+			handBack := seams.handBack
+			seams.handBack = func(seat overrunSeat, elapsed time.Duration, note string) error {
+				if seat.UnchangedSHA != tc.sha {
+					t.Errorf("UnchangedSHA = %q, want %q", seat.UnchangedSHA, tc.sha)
+				}
+				if err := handBack(seat, elapsed, note); err != nil {
+					return err
+				}
+				return handBackEndingMolecule(context.Background(), store, func(string, ...any) {}, seat, elapsed, note)
+			}
+
+			d.runOverrunGuard(seams)
+
+			work, _ := handedBackBead(t, store)
+			if !beads.HasLabel(work, tc.wantLabel) {
+				t.Errorf("bead labels %v, want %s", work.Labels, tc.wantLabel)
+			}
+		})
+	}
+}
+
 // A seat slung a rework bead resumes the branch the landing worker rejected, so
 // its worktree head is already origin's head. A seat that committed nothing
 // since it was slung has produced no work: the stop is an overrun, and the bead

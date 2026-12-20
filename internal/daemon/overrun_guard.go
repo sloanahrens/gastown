@@ -143,6 +143,10 @@ type overrunSeat struct {
 	// seat's finished work was already on origin: the commit both hold for the
 	// kept branch. It turns the hand-back into rework (overrunStop, step 5).
 	ReworkSHA string
+	// UnchangedSHA is set only on the seat handed to handBack, when the kept
+	// head was resumed and the seat added no commit. It turns the hand-back
+	// into needs-overseer (overrunStop, step 5).
+	UnchangedSHA string
 	// NoWork is set only on the seat handed to handBack, when the kept branch
 	// carried no commit of its own: after the stop's push, the commit origin
 	// holds for it is one the rig's target already contains. A checkpoint that
@@ -409,6 +413,11 @@ type overrunSeams struct {
 	// answer also says the checkpoint had nothing to commit. nil means ""
 	// every time.
 	finishedOnOrigin func(seat overrunSeat) string
+
+	// unchangedOnOrigin is read in step 5 of the stop: the commit origin holds
+	// for the kept branch when the seat resumed that head and added no commit,
+	// "" otherwise (overrunUnchangedOnOrigin). nil means "" every time.
+	unchangedOnOrigin func(seat overrunSeat) string
 
 	// recordCleanup records the released seat's cleanup status on its intent
 	// record, and retire ends the seat's hold and stops its record, both before
