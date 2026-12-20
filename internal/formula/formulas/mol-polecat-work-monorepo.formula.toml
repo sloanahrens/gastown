@@ -82,7 +82,7 @@ gt hook               # Shows your pinned molecule and hook_bead
 
 The hook_bead is your assigned issue. Read it carefully:
 ```bash
-bd show {{issue}}           # Full issue details
+bd show {{issue}} --json    # Full issue details
 ```
 
 **3. Check inbox for additional context:**
@@ -399,7 +399,7 @@ Must show "nothing to commit, working tree clean".
 **Report-only tasks (audits, reviews, research — no code changes):**
 If your task produced no code changes, verify your findings are persisted to the bead:
 ```bash
-bd show {{issue}}    # Check the notes field has your findings
+bd show {{issue}} --json    # Check the notes field has your findings
 ```
 If findings are persisted, finish with `gt done --status DEFERRED`.
 

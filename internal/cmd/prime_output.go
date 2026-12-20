@@ -241,11 +241,11 @@ func outputPolecatContext(w io.Writer, ctx RoleContext) {
 	fmt.Fprintln(w, "1. Run `"+cli.Name()+" prime` - loads context and checks mail automatically")
 	fmt.Fprintln(w, "2. Check inbox - if mail shown, read with `"+cli.Name()+" mail read <id>`")
 	fmt.Fprintln(w, "3. Look for '📋 Work Assignment' messages for your task")
-	fmt.Fprintln(w, "4. If no mail, check `bd list --status=in_progress` for existing work")
+	fmt.Fprintln(w, "4. If no mail, check `bd list --status=in_progress --json` for existing work")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "## Key Commands")
 	fmt.Fprintln(w, "- `"+cli.Name()+" mail inbox` - Check your inbox for work assignments")
-	fmt.Fprintln(w, "- `bd show <issue>` - View your assigned issue")
+	fmt.Fprintln(w, "- `bd show <issue> --json` - View your assigned issue")
 	if _, isForkRig, _ := roleRigContext(ctx); isForkRig {
 		fmt.Fprintln(w, "- Fork rig: push to origin and use PR/no-merge workflow; do not send upstream changes through the landing worker")
 	} else {
@@ -275,8 +275,8 @@ func outputCrewContext(w io.Writer, ctx RoleContext) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "## Key Commands")
 	fmt.Fprintln(w, "- `"+cli.Name()+" mail inbox` - Check your inbox")
-	fmt.Fprintln(w, "- `bd ready` - Available issues")
-	fmt.Fprintln(w, "- `bd show <issue>` - View issue details")
+	fmt.Fprintln(w, "- `bd ready --json` - Available issues")
+	fmt.Fprintln(w, "- `bd show <issue> --json` - View issue details")
 	fmt.Fprintln(w, "- `"+cli.Name()+" done --bead <issue>` - Submit your pushed branch; landing closes the issue")
 	if _, isForkRig, _ := roleRigContext(ctx); isForkRig {
 		fmt.Fprintln(w, "- Fork rig: branch from upstream, push to origin, create PR against upstream")

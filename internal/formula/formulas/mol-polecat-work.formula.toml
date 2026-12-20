@@ -87,7 +87,7 @@ gt hook               # Shows your hooked work
 The hook_bead is your assigned issue. Read your assignment carefully.
 
 **Your seat's source.** A seat either holds bead access or it does not. With
-bead access the bead is the source, and `bd show {{issue}}` reads it. Without
+bead access the bead is the source, and `bd show {{issue}} --json` reads it. Without
 it, a file-mode seat reads TASK.md, which `gt prime` printed at spawn: its
 `Description`, `Acceptance`, `Notes`, `Comments`, `Earlier rejections` and
 `Rejection unchanged` sections carry the same facts as the bead. In file mode
