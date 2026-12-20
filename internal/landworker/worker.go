@@ -2487,7 +2487,7 @@ func (w *Worker) landingAt(commit string) (land.LandingRecord, bool) {
 // refreshAuthorSeats asks for the author seat worktrees of a landing to be
 // refreshed, one call per distinct polecat: every author the bead's origin
 // branches name (a rework is pushed to a new branch by a new seat), plus the
-// landing request's worker, the author left when no branch names one. Best
+// landing request's worker when it names a polecat seat. Best
 // effort — one seat's failure is logged and the next is still asked, and none
 // of it touches the landing.
 func (w *Worker) refreshAuthorSeats(work land.Work, branches []string) {
@@ -2503,12 +2503,13 @@ func (w *Worker) refreshAuthorSeats(work land.Work, branches []string) {
 
 // authorSeats names the polecats a landing's seat refresh covers: the
 // distinct authors of the bead's origin branches, then the landing request's
-// worker, in that order.
+// worker, in that order. A name with a slash is a crew address, which names
+// no polecat seat, and is skipped.
 func authorSeats(branches []string, landingWorker string) []string {
 	seen := map[string]bool{}
 	var out []string
 	add := func(polecat string) {
-		if polecat == "" || seen[polecat] {
+		if polecat == "" || seen[polecat] || strings.Contains(polecat, "/") {
 			return
 		}
 		seen[polecat] = true
