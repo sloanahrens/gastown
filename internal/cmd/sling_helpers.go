@@ -1630,13 +1630,19 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		store := s.pinnedAt(hookDir)
 		opts := beads.UpdateOptions{Status: &hooked, Assignee: &targetAgent}
 		var err error
-		if fields != nil {
-			var issue *beads.Issue
-			if issue, err = store.Show(beadID); err == nil {
+		// Each attempt reads the bead before its write, so a close is refused
+		// and the write is guarded by the status read (gt-cyu2d7).
+		issue, readErr := store.Show(beadID)
+		if readErr != nil {
+			err = fmt.Errorf("reading bead for hook fields: %w", readErr)
+		} else {
+			if issue.Status == "closed" || issue.Status == "tombstone" {
+				return fail(fmt.Errorf("hooking bead refused: %s is %s, closed while its seat was being built: %w", beadID, issue.Status, errSlingBeadMoved))
+			}
+			opts.IfStatus = issue.Status
+			if fields != nil {
 				desc := applyBeadFieldUpdates(issue, *fields)
 				opts.Description = &desc
-			} else {
-				err = fmt.Errorf("reading bead for hook fields: %w", err)
 			}
 		}
 		if err == nil {
@@ -1644,6 +1650,10 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		}
 		if err != nil {
 			lastErr = err
+			// The status moved since the read; a retry would find the same thing.
+			if errors.Is(err, beads.ErrGuardNotHeld) {
+				return fail(fmt.Errorf("hooking bead refused: %s changed status from %s while its seat was being built: %w", beadID, opts.IfStatus, errSlingBeadMoved))
+			}
 			// Fail fast on config/init errors — retrying won't help (gt-2ra)
 			if isSlingConfigError(err) {
 				return fail(fmt.Errorf("hooking bead failed (non-retryable Dolt/beads failure — not retrying): %w\nSafe next action: run `gt dolt status` and `bd show %s` to verify whether a durable hook exists before re-slinging", err, beadID))
@@ -1749,6 +1759,10 @@ func isSlingConfigError(err error) bool {
 
 // ErrBeadHeld is the sentinel a hook write wraps when another actor holds the bead.
 var ErrBeadHeld = errors.New("bead is held by another actor")
+
+// errSlingBeadMoved marks a hook refused because its bead closed or moved while
+// the seat was built. It is not a landed write, so the sling unwinds the seat (gt-cyu2d7).
+var errSlingBeadMoved = errors.New("bead moved while its seat was being built")
 
 // isHeldRefusal reports whether err is bd's refusal to reassign a bead another
 // actor holds: `cannot reassign <id>: held by "<holder>" (in_progress)`.

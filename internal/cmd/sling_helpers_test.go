@@ -525,7 +525,9 @@ func (s updateFailsStore) Update(string, beads.UpdateOptions) error {
 func TestHookBeadWithRetryFailsFastOnBdStderr(t *testing.T) {
 	t.Parallel()
 	calls := 0
-	store := updateFailsStore{slingFake{beadsfake.New()}, fmt.Errorf("bd update gt-work: Dolt circuit breaker is open: server appears down"), &calls}
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-work", Title: "t", Status: "open"})
+	store := updateFailsStore{slingFake{db}, fmt.Errorf("bd update gt-work: Dolt circuit breaker is open: server appears down"), &calls}
 	stores := slingStores{pinned: func(string) slingStore { return store }}
 
 	err := stores.hookWithRetry(nil, "gt-work", "gastown/polecats/rust", t.TempDir(), nil)
@@ -595,11 +597,58 @@ var heldByOverseer = fmt.Errorf(`cannot reassign gt-x: held by "town/crew/overse
 func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
 	t.Parallel()
 	calls, sleeps := 0, 0
-	store := updateFailsStore{slingFake{beadsfake.New()}, heldByOverseer, &calls}
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	store := updateFailsStore{slingFake{db}, heldByOverseer, &calls}
 	stores := slingStores{pinned: func(string) slingStore { return store }}
 	err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
 	if !errors.Is(err, ErrBeadHeld) || !strings.Contains(err.Error(), "coordinate with the holder") || calls != 1 || sleeps != 0 {
 		t.Fatalf("error %v after %d calls and %d backoffs, want ErrBeadHeld with bd's text after one call and no backoff", err, calls, sleeps)
+	}
+}
+
+// TestHookWithRetryRefusesABeadClosedBeforeItsWrite: a closed bead gets no write (gt-cyu2d7).
+func TestHookWithRetryRefusesABeadClosedBeforeItsWrite(t *testing.T) {
+	t.Parallel()
+	for _, status := range []string{"closed", "tombstone"} {
+		db := beadsfake.New()
+		db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: status})
+		var updates []beads.UpdateOptions
+		stores := slingStores{pinned: func(string) slingStore { return countingUpdates{slingFake{db}, &updates} }}
+		err := stores.hookWithRetryOn(func(time.Duration) {}, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+		if !errors.Is(err, errSlingBeadMoved) || hookWriteLanded(err) || len(updates) != 0 {
+			t.Errorf("%s: error %v after %d writes, want errSlingBeadMoved, not a landed write, after no write", status, err, len(updates))
+		}
+	}
+}
+
+// TestHookWithRetryGuardNotHeldIsOneWriteWithNoBackoff: a guard that no longer
+// holds is one refused write, no backoff, not a landed write (gt-cyu2d7).
+func TestHookWithRetryGuardNotHeldIsOneWriteWithNoBackoff(t *testing.T) {
+	t.Parallel()
+	calls, sleeps := 0, 0
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	guard := fmt.Errorf("bd update gt-x: status is closed, not open: %w", beads.ErrGuardNotHeld)
+	stores := slingStores{pinned: func(string) slingStore { return updateFailsStore{slingFake{db}, guard, &calls} }}
+	err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !errors.Is(err, errSlingBeadMoved) || hookWriteLanded(err) || calls != 1 || sleeps != 0 {
+		t.Fatalf("error %v after %d writes and %d backoffs, want errSlingBeadMoved after one write and no backoff", err, calls, sleeps)
+	}
+}
+
+// TestHookWithRetryWriteCarriesTheStatusItRead: a write is guarded by its read (gt-cyu2d7).
+func TestHookWithRetryWriteCarriesTheStatusItRead(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	var updates []beads.UpdateOptions
+	stores := slingStores{pinned: func(string) slingStore { return countingUpdates{slingFake{db}, &updates} }}
+	if err := stores.hookWithRetry(nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil); err != nil {
+		t.Fatalf("hookWithRetry: %v", err)
+	}
+	if len(updates) != 1 || updates[0].IfStatus != "open" {
+		t.Fatalf("updates = %+v, want one write guarded by the status read, open", updates)
 	}
 }
 
@@ -616,6 +665,44 @@ func TestHookWithRetryHeldRefusalAfterALandedWriteKeepsTheLandedWrapper(t *testi
 	err := stores.hookWithRetryOn(func(time.Duration) {}, verify, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
 	if !hookWriteLanded(err) || !errors.Is(err, ErrBeadHeld) {
 		t.Fatalf("error %v, want a landed write that wraps ErrBeadHeld", err)
+	}
+}
+
+// TestHookWithRetryClosedAfterALandedWriteKeepsTheLandedWrapper: a close seen
+// on a retry after bd accepted the hook write reports that write as landed, so
+// the rollback hands the bead back guarded (gt-cyu2d7, gt-moxlb).
+func TestHookWithRetryClosedAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	stores := slingStores{pinned: func(string) slingStore { return slingFake{db} }}
+	verify := func(id string) (*beadInfo, error) {
+		closed := "closed"
+		if err := db.Update(id, beads.UpdateOptions{Status: &closed}); err != nil {
+			return nil, fmt.Errorf("closing %s: %w", id, err)
+		}
+		return nil, fmt.Errorf("read back failed")
+	}
+	err := stores.hookWithRetryOn(func(time.Duration) {}, verify, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !hookWriteLanded(err) || !errors.Is(err, errSlingBeadMoved) {
+		t.Fatalf("error %v, want a landed write that wraps errSlingBeadMoved", err)
+	}
+}
+
+// TestHookWithRetryGuardNotHeldAfterALandedWriteKeepsTheLandedWrapper: a guard
+// refusal on a retry after bd accepted the hook write reports that write as
+// landed (gt-cyu2d7, gt-moxlb).
+func TestHookWithRetryGuardNotHeldAfterALandedWriteKeepsTheLandedWrapper(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	db.Seed(beads.Issue{ID: "gt-x", Title: "t", Status: "open"})
+	guard := fmt.Errorf("bd update gt-x: status is closed, not open: %w", beads.ErrGuardNotHeld)
+	store := &hookThenFailStore{slingFake: slingFake{db}, err: guard}
+	stores := slingStores{pinned: func(string) slingStore { return store }}
+	verify := func(string) (*beadInfo, error) { return nil, fmt.Errorf("read back failed") }
+	err := stores.hookWithRetryOn(func(time.Duration) {}, verify, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !hookWriteLanded(err) || !errors.Is(err, errSlingBeadMoved) {
+		t.Fatalf("error %v, want a landed write that wraps errSlingBeadMoved", err)
 	}
 }
 
