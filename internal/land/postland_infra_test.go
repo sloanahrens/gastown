@@ -29,3 +29,28 @@ func TestPostLandInfraSignature(t *testing.T) {
 		})
 	}
 }
+
+func TestLogNamesFailedTest(t *testing.T) {
+	t.Parallel()
+	const ts = "2026-12-20T01:05:04.7947958Z "
+	tests := []struct {
+		name string
+		log  string
+		want bool
+	}{
+		{"a Go FAIL line", ts + "--- FAIL: TestHarnessErrorLetsInFlightFinish (0.01s)", true},
+		{"a pytest FAILED short-summary line", ts + "FAILED tests/x.py::test_y - AssertionError", true},
+		{"pytest's final line with equals", ts + "=== 1 failed, 429 passed in 118.20s (0:01:58) ===", true},
+		{"pytest's final line with -q", ts + "1 failed, 429 passed in 118.20s (0:01:58)", true},
+		{"only the word failed in test output", ts + "AssertionError: expected 3 failed checks, got 2", false},
+		{"an empty log", "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := LogNamesFailedTest(tt.log); got != tt.want {
+				t.Fatalf("LogNamesFailedTest(%q) = %v, want %v", tt.log, got, tt.want)
+			}
+		})
+	}
+}

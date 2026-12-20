@@ -929,7 +929,7 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 				p.logf("reading the failed job's log for %s (%s): %v", short(pl.Commit), pl.by(), err)
 			} else {
 				packages := land.PackagesFromLog(log)
-				failedTest := strings.Contains(log, "FAIL: ") || slices.ContainsFunc(packages, func(pkg land.PackageResult) bool { return !pkg.Passed })
+				failedTest := land.LogNamesFailedTest(log) || slices.ContainsFunc(packages, func(pkg land.PackageResult) bool { return !pkg.Passed })
 				if p.OnInfra != nil && !failedTest {
 					if reason, ok := land.PostLandInfraSignature(log); ok {
 						p.logf("INFRA RED at %s (%s): status %q is %s, but %s; no red-main bead is filed", short(pl.Commit), pl.by(), name, res.State, reason)

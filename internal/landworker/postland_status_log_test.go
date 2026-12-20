@@ -109,7 +109,13 @@ const redStatusInfraLog = `2026-12-20T01:05:04.7947958Z unable to fetch containe
 `
 const redStatusInfraReason = "the runner lost its docker daemon (the job log's runner lines say it cannot connect)"
 
-// TestPostLandStatusInfraRed: a runner lost-daemon log goes to OnInfra and comments once; nil OnInfra, test failures and a log holding both go to OnRed (gt-768r3z).
+// redStatusPytestLog is a pytest run's failure summary lines followed by the
+// runner's lost-daemon lines.
+const redStatusPytestLog = `2026-12-20T01:05:00.0000000Z FAILED tests/unit/test_x.py::test_y - AssertionError
+2026-12-20T01:05:01.0000000Z 1 failed, 429 passed in 118.20s
+`
+
+// TestPostLandStatusInfraRed: a runner lost-daemon log goes to OnInfra and comments once; nil OnInfra, test failures (Go or pytest) and a log holding both go to OnRed (gt-768r3z, gt-xquntg).
 func TestPostLandStatusInfraRed(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -122,6 +128,7 @@ func TestPostLandStatusInfraRed(t *testing.T) {
 		{"test failures", redStatusLog, RedMainTitle("gastown", redStatusPackage), "", true},
 		{"runner died and test failures", redStatusInfraLog + redStatusLog, RedMainTitle("gastown", redStatusPackage), "", true},
 		{"runner died and a failing test", redStatusInfraLog + redStatusLogNoPackage, RedMainTitle("gastown", redMainNoPackage), "", true},
+		{"pytest failures then runner died", redStatusPytestLog + redStatusInfraLog, RedMainTitle("gastown", redMainNoPackage), "", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
