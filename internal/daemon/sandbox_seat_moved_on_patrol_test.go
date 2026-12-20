@@ -357,7 +357,8 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 				p.seatFields.HookBead = movedOnLandedBead
 				p.setAgent()
 				return fn()
-			}},
+			},
+			wantLog: keptLine + ev + ", but the seat still counts as there (hook \"" + movedOnLandedBead + "\", last source issue \"" + endBead + "\", sandbox record absent)"},
 		{name: "record unreadable under the lock", status: "closed",
 			lock: func(t *testing.T, _ *keptSeatPatrol, path string, fn func() error) error {
 				if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {

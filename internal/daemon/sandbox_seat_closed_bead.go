@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // cleanupStatusKeepPrefix starts the reason sandbox_seat_end.go writes for a
@@ -49,7 +50,30 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 		}
 	}
 	if held == "" || held == rec.Bead {
+		hook, lastIssue := "", ""
+		if fields != nil {
+			hook, lastIssue = fields.HookBead, fields.LastSourceIssue
+		}
+		head := fmt.Sprintf("patrol_scan: kept record of %s/%s kept: bead %s is closed, kept since %s, but the seat still counts as there (hook %q, last source issue %q", rig, name, rec.Bead, since, hook, lastIssue)
+		if fields == nil {
+			head += ", no seat record read"
+		}
+		key := movedOnLogPrefix + rig + "/" + name
+		// Dedupe on the facts before reading the sandbox record; another message under the shared key still logs (gt-uvppo3).
+		if prev, ok := h.d.keptDropLogged[key]; !ok || !strings.HasPrefix(prev, head) {
+			h.keptDropLogOnce(key, head+", sandbox record "+h.sandboxRecordState(rig, name)+")")
+		}
 		return false, "", nil
 	}
 	return true, fmt.Sprintf("bead %s is closed, kept since %s, the seat holds %s", rec.Bead, since, held), nil
+}
+
+// sandboxRecordState names the seat's sandbox record; a failed read is named in the line and never changes the keep (gt-uvppo3).
+func (h *patrolScanHost) sandboxRecordState(rig, name string) string {
+	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil {
+		return "unreadable: " + err.Error()
+	} else if ok {
+		return "present"
+	}
+	return "absent"
 }
