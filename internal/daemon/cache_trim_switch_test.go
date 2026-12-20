@@ -496,8 +496,12 @@ func TestCacheTrimNothingRemovable(t *testing.T) {
 				cacheTrimStatTrimmedFiles: 0, cacheTrimStatAbsentFiles: 0, cacheTrimStatKeptFiles: 0}) {
 				t.Errorf("the ok run's stats = %v, want zero trimmed, absent and kept", runs[0].Stats)
 			}
-			if !strings.Contains(f.log.String(), "nothing may be removed") || !strings.Contains(f.log.String(), tc.plan) {
-				t.Errorf("the log lacks the verdict line with the Job's message; log: %s", f.log.String())
+			reason := strings.TrimPrefix(tc.plan, "trim-list-write: ")
+			if want := "nothing may be removed: " + reason; !strings.Contains(f.log.String(), want) {
+				t.Errorf("the log lacks %q; log: %s", want, f.log.String())
+			}
+			if strings.Contains(f.log.String(), "applying the trim Job") || strings.Contains(f.log.String(), "failed") {
+				t.Errorf("the verdict line holds the failed Job's error chain; log: %s", f.log.String())
 			}
 			// A disk under the early percent clears the item: only the verdict's
 			// item decision reaches cacheTrimDiskItem.
