@@ -34,9 +34,9 @@ func (f *peopleEaterFlight) End() {
 	f.running.Store(false)
 }
 
-// Wait reports whether the running tick ends before bound passes; with no tick
-// it returns true at once.
-func (f *peopleEaterFlight) Wait(bound time.Duration) bool {
+// Drained reports whether the running tick ends before bound passes; with no
+// tick it returns true at once.
+func (f *peopleEaterFlight) Drained(bound time.Duration) bool {
 	f.mu.Lock()
 	done := f.done
 	f.mu.Unlock()

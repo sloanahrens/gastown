@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// TestPeopleEaterFlight checks Begin admits one tick at a time and Wait reports
-// whether the running tick ends within its bound (gt-1s9tey), in fake time.
+// TestPeopleEaterFlight checks Begin admits one tick at a time and Drained
+// bounds the running tick's end (gt-1s9tey), in fake time.
 func TestPeopleEaterFlight(t *testing.T) {
 	t.Parallel()
 	const bound = time.Second
@@ -41,33 +41,33 @@ func TestPeopleEaterFlight(t *testing.T) {
 			check(t, "Begin after End", f.Begin(), true)
 			f.End()
 		}},
-		{"Wait returns true when idle and when the tick ends within the bound", func(t *testing.T, f *peopleEaterFlight) {
-			check(t, "Wait with no tick", f.Wait(bound), true)
+		{"Drained returns true when idle and when the tick ends within the bound", func(t *testing.T, f *peopleEaterFlight) {
+			check(t, "Drained with no tick", f.Drained(bound), true)
 			hold := holdTick(t, f)
 			waited := make(chan bool, 1)
-			go func() { waited <- f.Wait(bound) }()
+			go func() { waited <- f.Drained(bound) }()
 			close(hold)
 			synctest.Wait()
 			select {
 			case got := <-waited:
-				check(t, "Wait after the tick ended", got, true)
+				check(t, "Drained after the tick ended", got, true)
 			default:
-				t.Fatal("Wait did not return after the tick ended")
+				t.Fatal("Drained did not return after the tick ended")
 			}
 		}},
-		{"Wait returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight) {
+		{"Drained returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight) {
 			hold := holdTick(t, f)
-			check(t, "Wait past the bound", f.Wait(bound), false)
+			check(t, "Drained past the bound", f.Drained(bound), false)
 			close(hold)
 		}},
-		{"Begin after a timed-out Wait, then End, then Wait returns true", func(t *testing.T, f *peopleEaterFlight) {
+		{"Begin after a timed-out Drained, then End, then Drained returns true", func(t *testing.T, f *peopleEaterFlight) {
 			hold := holdTick(t, f)
-			check(t, "Wait past the bound", f.Wait(bound), false)
+			check(t, "Drained past the bound", f.Drained(bound), false)
 			close(hold)
 			synctest.Wait()
-			check(t, "Begin after the timed-out Wait and End", f.Begin(), true)
+			check(t, "Begin after the timed-out Drained and End", f.Begin(), true)
 			f.End()
-			check(t, "Wait after the second tick", f.Wait(bound), true)
+			check(t, "Drained after the second tick", f.Drained(bound), true)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
