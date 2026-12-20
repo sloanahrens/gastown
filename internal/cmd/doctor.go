@@ -460,6 +460,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	// Patrol system checks
 	d.Register(doctor.NewPatrolHooksWiredCheck())
 	d.Register(doctor.NewRigConfigCoverageCheck()) // Unparked rigs missing from the daemon's rig lists or settings (gt-mrdxio)
+	d.Register(doctor.NewRigNamepoolCheck())       // Rig name list and limit must be set for the rig (gt-rbgtoh)
 	d.Register(doctor.NewPatrolNotStuckCheck())
 	d.Register(doctor.NewPatrolPluginsAccessibleCheck())
 	d.Register(doctor.NewPatrolPluginDriftCheck())
