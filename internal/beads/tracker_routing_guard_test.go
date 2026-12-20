@@ -132,7 +132,7 @@ func unroutedMethods(files map[string]string, allow map[string]string) (problems
 // maxGapMethods caps allowlist entries with reason gap: an exported *Beads method that reaches bd
 // with no tracker check and that a tracker rig can call, so a flipped rig's call reaches the shim.
 // It may only go down: a fix removes the line from testdata/bd-unrouted.txt and lowers this constant in the same change.
-const maxGapMethods = 12
+const maxGapMethods = 9
 
 func parseUnrouted(raw string) (allow map[string]string, gaps int, problems []string) {
 	allow = map[string]string{}

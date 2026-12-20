@@ -2,6 +2,7 @@ WriteCostSample town-store
 ReadCostSamples town-store
 WriteUsageRecord town-store
 ReadUsageRecords town-store
+CheckUsageRecordRow town-store
 SetIssuePrefix dolt-admin
 SQLCSV dolt-admin
 InitDatabase dolt-admin
@@ -20,9 +21,6 @@ PurgeClosedEphemeral gap
 ListMergeRequests gap
 PreloadMergeRequests gap
 FindMRForBranchAny gap
-Close gap
-CloseWithReason gap
-ForceCloseWithReason gap
 ListWispIDs gap
 UpdateOffersFlag gap
 DemoteToWisp gap
