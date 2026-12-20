@@ -1,11 +1,15 @@
 package csrapprove
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+
+	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
 const listPath = "/apis/certificates.k8s.io/v1/certificatesigningrequests"
@@ -79,6 +83,82 @@ func (c Client) List(ctx context.Context) ([]Request, error) {
 			r.Failed = r.Failed || cond.Type == "Failed"
 		}
 		out = append(out, r)
+	}
+	return out, nil
+}
+
+// Approve appends an Approved condition, with reason as its message, to a renewable request.
+func (c Client) Approve(ctx context.Context, name, reason string) error {
+	return c.settle(ctx, name, "Approved", reason)
+}
+
+// Deny appends a Denied condition, with reason as its message, to a renewable request.
+func (c Client) Deny(ctx context.Context, name, reason string) error {
+	return c.settle(ctx, name, "Denied", reason)
+}
+
+// settle reads a renewable request, appends one condition and PUTs the whole
+// object to its approval subresource. The resourceVersion in the body makes
+// the PUT fail with 409 when the request changed since the read.
+func (c Client) settle(ctx context.Context, name, condType, reason string) error {
+	// The name is checked before it reaches the path, so no other request is made.
+	if name != string(deployercred.IdentityApply) && name != string(deployercred.IdentityOps) {
+		return errors.New("not a renewable identity name")
+	}
+	path := listPath + "/" + name
+	raw, err := c.send(ctx, "get signing request", http.MethodGet, path, nil)
+	if err != nil {
+		return err
+	}
+	// Decoding into a map keeps the fields this client does not name.
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
+		return errors.New("get signing request: decode body")
+	}
+	status, ok := obj["status"].(map[string]any)
+	conds, condsOK := status["conditions"].([]any)
+	if !ok || (status["conditions"] != nil && !condsOK) {
+		return errors.New("get signing request: no status conditions list")
+	}
+	status["conditions"] = append(conds, map[string]any{"type": condType, "status": "True", "reason": "GtAutomaticRenewal", "message": reason})
+	body, err := json.Marshal(obj)
+	if err != nil {
+		return errors.New("put approval: encode request")
+	}
+	_, err = c.send(ctx, "put approval", http.MethodPut, path+"/approval", body)
+	return err
+}
+
+// send makes one authenticated request and returns the body of its 200
+// response. call names the request in every error; no error carries the
+// token, the URL or a response body.
+func (c Client) send(ctx context.Context, call, method, path string, body []byte) ([]byte, error) {
+	token, err := c.Token()
+	if err != nil {
+		return nil, fmt.Errorf("%s: read token: %w", call, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.Base+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("%s: build request", call)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.HTTP.Do(req)
+	// The transport error can quote the URL, which holds Base.
+	if err != nil {
+		return nil, fmt.Errorf("%s: send request", call)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusConflict {
+		return nil, fmt.Errorf("%s: signing request changed since it was read (status 409)", call)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: status %d", call, resp.StatusCode)
+	}
+	out, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("%s: read body", call)
 	}
 	return out, nil
 }
