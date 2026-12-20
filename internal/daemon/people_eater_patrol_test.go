@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"io"
 	"log"
@@ -179,6 +181,72 @@ func TestPeopleEaterClear(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPeopleEaterTick: an absent token file is the unconfigured town, said once per
+// absence and re-armed by a token read; a canceled context stops the tick; a configured town does not fetch; a read error is returned (gt-wyq1ud).
+func TestPeopleEaterTick(t *testing.T) {
+	t.Parallel()
+	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
+	cases := []struct {
+		name    string
+		cancel  bool
+		read    func() (string, bool, error)
+		wantErr string
+	}{
+		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled"},
+		{"a configured town returns nil without fetching", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, ""},
+		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			reads, fetches := 0, 0
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&out, "", 0), notifier: notifyfake.New()}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			if tt.cancel {
+				cancel()
+			}
+			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }}
+			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != 0 || out.Len() != 0 {
+				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches 0, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel)
+			}
+		})
+	}
+	t.Run("an absent token file is unconfigured once per absence", func(t *testing.T) {
+		t.Parallel()
+		var logged bytes.Buffer
+		rec := notifyfake.New()
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
+		st, s := &peopleEaterState{}, peopleEaterTickSeams{readToken: peopleEaterReadToken}
+		tick := func() {
+			if err := d.runPeopleEaterTick(t.Context(), st, s, tokenFile); err != nil {
+				t.Fatalf("tick over %s returned %v, want nil", tokenFile, err)
+			}
+		}
+		tick()
+		tick()
+		tick()
+		if got := strings.Count(logged.String(), "people_eater: unconfigured:"); got != 1 {
+			t.Fatalf("three ticks over no token file logged %d unconfigured lines, want one (log: %q)", got, logged.String())
+		}
+		if n := len(rec.Escalations()) + len(rec.Clears()); n != 0 {
+			t.Errorf("an unconfigured town filed or cleared %d alerts, want none", n)
+		}
+		if err := os.WriteFile(tokenFile, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		tick()
+		if err := os.Remove(tokenFile); err != nil {
+			t.Fatal(err)
+		}
+		tick()
+		if got := strings.Count(logged.String(), "people_eater: unconfigured:"); got != 2 {
+			t.Errorf("the token came and went over %d unconfigured lines, want one per absence (2): %q", got, logged.String())
+		}
+	})
 }
 
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
