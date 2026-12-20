@@ -354,7 +354,10 @@ func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, he
 			return prior
 		}
 	}
-	if err := g.push(wt, res.Branch, head); err != nil {
+	// A rebuilt-merge candidate already on the remote is adopted, not pushed over (gt-ki68xf).
+	if sha, ok := g.adopt(ctx, wf, w, wt, res.Branch, head); ok {
+		res.SHA = sha
+	} else if err := g.push(wt, res.Branch, head); err != nil {
 		res.Err = err
 		return res
 	}
@@ -455,6 +458,23 @@ func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
 		return fmt.Errorf("the gate's Forgejo client cannot cancel run %d", runID)
 	}
 	return c.CancelRun(ctx, g.Owner, g.RepoName, runID)
+}
+
+// adopt returns the remote candidate under branch in place of pushing head when
+// it is the rebuilt merge and its gate is not red (gt-ki68xf). A refusal logs why and returns false.
+func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt Repo, branch, head string) (string, bool) {
+	sha, why := adoptableCandidate(wt, g.remote(), branch, head)
+	if sha == "" {
+		g.logf("%s: not adopted: %s", w.BeadID, why)
+		return "", false
+	}
+	state, err := g.state(ctx, wf, &CandidateResult{Branch: branch, SHA: sha})
+	if state == CandidateFailed || err != nil {
+		g.logf("%s: not adopted: its gate is red or reported nothing", w.BeadID)
+		return "", false
+	}
+	g.logf("%s: adopted %s: same parents and tree as the rebuilt merge", w.BeadID, shortSHA(sha))
+	return sha, true
 }
 
 // push force-updates the candidate branch to head and reads it back. The

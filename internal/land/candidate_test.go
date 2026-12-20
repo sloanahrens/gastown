@@ -386,6 +386,59 @@ func TestCandidateGatePushesTheCandidateAndTakesTheVerdict(t *testing.T) {
 	}
 }
 
+// adoptionTip makes origin's land/gt-abc a first attempt's candidate: the
+// rebuilt merge's tree on parent, "main" or "work".
+func adoptionTip(f *landFixture, parent string) string {
+	onto := f.base
+	if parent == "work" {
+		onto = f.work.Head
+	}
+	f.git.SetRef(f.t, f.origin, "refs/heads/land/gt-abc", onto)
+	return f.git.CommitRemoving(f.t, f.origin, "land/gt-abc", "candidate: the first attempt", map[string]string{"c.txt": "x\n"}, "b.txt")
+}
+
+// TestCandidateGateAdoptionRows: a remote candidate that is the rebuilt merge
+// with no red gate is adopted; any other is pushed over by the rebuilt sha.
+func TestCandidateGateAdoptionRows(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		parent  string
+		state   forgejo.CommitState
+		adopted bool
+		line    string
+	}{
+		{name: "the same merge with a success status is adopted", parent: "main", state: forgejo.StateSuccess, adopted: true},
+		{name: "a candidate on another base is not adopted", parent: "work", state: forgejo.StateSuccess, line: "gt-abc: not adopted: the parents differ"},
+		{name: "a red candidate is not adopted", parent: "main", state: forgejo.StateFailure, line: "gt-abc: not adopted: its gate is red or reported nothing"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
+			remote := adoptionTip(f, tt.parent)
+			var out strings.Builder
+			gate := fastGate(&fakeForgejo{statuses: []forgejo.CommitStatus{status(tt.state, "ci / gate (push)")}})
+			gate.Out = &out
+			res := gate.Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
+			want, line := sha, tt.line
+			if tt.adopted {
+				want, line = remote, "gt-abc: adopted "+shortSHA(remote)+": same parents and tree as the rebuilt merge"
+			}
+			if res.Err != nil || res.SHA != want || (tt.adopted && res.State != CandidatePassed) {
+				t.Fatalf("Run = %+v; want the verdict on %s", res, want)
+			}
+			if got := f.git.Ref(f.origin, "refs/heads/land/gt-abc"); got != want {
+				t.Fatalf("origin land/gt-abc = %s, want %s: an adopted candidate stays, a refused one is pushed over", got, want)
+			}
+			if !strings.Contains(out.String(), line) {
+				t.Fatalf("log %q, want the line %q", out.String(), line)
+			}
+		})
+	}
+}
+
 // TestCandidateGateRedCarriesTheJobLogTail: a failure verdict is the work's,
 // and the rework note carries the failing job's log. The log carries the step
 // marker a started job prints, so no infrastructure signature claims it.
