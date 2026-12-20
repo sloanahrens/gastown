@@ -4,9 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -92,7 +94,10 @@ func movedOnAfter(seat KeptSandboxSeat, cursor string) bool {
 // never be satisfied and would keep raising an attention item for a seat that is
 // gone (gt-29kb5p). A record this pass does not drop keeps it: one for another
 // reason, one whose landing is unlanded, a seat still on the landed bead (a
-// takeover), a record that cannot be read, and a removal that fails.
+// takeover), a record that cannot be read, and a removal that fails. A
+// cleanup_status keep on a closed bead whose seat moved on or is gone is
+// archived instead, and one whose bead is open or whose lookup or archive fails
+// keeps its record (gt-gc08u3).
 //
 // Every record is judged twice: here, and again inside the seat lock the sling
 // and the seat's end take, where the record and the intent record are re-read. A
@@ -125,7 +130,7 @@ func (h *patrolScanHost) dropMovedOnKeptSeats() {
 	read := 0
 	for i := 0; i < n; i++ {
 		seat := seats[(start+i)%n]
-		if !movedOnKeepReason(seat.Reason) {
+		if !movedOnKeepReason(seat.Reason) && !closedBeadKeepReason(seat.Reason) {
 			continue
 		}
 		if read == budget {
@@ -134,16 +139,21 @@ func (h *patrolScanHost) dropMovedOnKeptSeats() {
 		}
 		read++
 		h.d.movedOnCursor = seat.Rig + "/" + seat.Name
-		h.dropMovedOnKeptSeat(seat.Rig, seat.Name)
+		h.dropMovedOnKeptSeat(seat.Rig, seat.Name, seat.Reason)
 	}
 }
 
 // dropMovedOnKeptSeat judges one seat's kept record and, when the seat works
 // another bead than the one that landed, drops it under the seat lock and
 // clears the seat's silent-gateway tally, so a released seat raises no item on
-// its own. A keep it cannot settle logs once, so a seat whose intent record
+// its own. A cleanup_status keep goes to dropClosedBeadKeptSeat for its own
+// judgment. A keep it cannot settle logs once, so a seat whose intent record
 // stays unreadable is not re-reported on every tick.
-func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name string) {
+func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name, reason string) {
+	if closedBeadKeepReason(reason) {
+		h.dropClosedBeadKeptSeat(rig, name)
+		return
+	}
 	key := movedOnLogPrefix + rig + "/" + name
 	path, err := keptSandboxSeatPath(h.town(), rig, name)
 	if err != nil {
@@ -175,6 +185,73 @@ func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name string) {
 		h.d.logger.Printf("patrol_scan: kept record of %s/%s dropped: the seat works another bead than the landed %s", rig, name, landed)
 		return nil
 	})
+	if err != nil {
+		h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s/%s kept: %v", rig, name, err))
+	}
+}
+
+// judgeClosedBeadKept reads the kept record at path and judges it as a closed
+// bead keep; a record that is gone is no keep (gt-gc08u3).
+func (h *patrolScanHost) judgeClosedBeadKept(rig, name, path string) (keptSandboxSeatRecord, bool, string, error) {
+	rec, err := readKeptSandboxSeatRecord(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return rec, false, "", nil
+	}
+	if err != nil {
+		return rec, false, "", err
+	}
+	drop, evidence, err := h.closedBeadKeep(rig, name, rec)
+	return rec, drop, evidence, err
+}
+
+// archiveClosedBeadKeep archives the kept record of rig/name kept since
+// rec.Since. A partial archive an earlier pass left — the link made and the
+// record not removed — already holds the record, so finishing it removes the
+// record rather than failing on the archive that is there (gt-gc08u3). Any
+// other failure is returned as archiveKeptSandboxSeat gave it.
+func (h *patrolScanHost) archiveClosedBeadKeep(rig, name, src string, rec keptSandboxSeatRecord) (string, error) {
+	archived, err := archiveKeptSandboxSeat(h.town(), rig, name, rec.Since)
+	if err == nil || !errors.Is(err, os.ErrExist) {
+		return archived, err
+	}
+	dst := filepath.Join(constants.TownRuntimePath(h.town()), "sandbox-seat-kept-archive", rig,
+		name+"."+rec.Since.UTC().Format("20060102T150405Z")+".json")
+	si, serr := os.Stat(src)
+	di, derr := os.Stat(dst)
+	if serr == nil && derr == nil && os.SameFile(si, di) && os.Remove(src) == nil {
+		return dst, nil
+	}
+	return "", err
+}
+
+// dropClosedBeadKeptSeat archives the kept record of a cleanup_status keep whose
+// bead is closed and whose seat moved on or is gone, so the kept-seat item clears
+// (gt-gc08u3). The seat lock judges it again, so a seat taken over in between
+// keeps its record.
+func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
+	key := movedOnLogPrefix + rig + "/" + name
+	path, err := keptSandboxSeatPath(h.town(), rig, name)
+	if err != nil {
+		return // KeptSandboxSeats refused this name, so it has no record to read
+	}
+	_, drop, _, err := h.judgeClosedBeadKept(rig, name, path)
+	if err == nil && drop {
+		err = h.withSeatLock(rig, name, func() error {
+			rec, judged, evidence, err := h.judgeClosedBeadKept(rig, name, path)
+			if err != nil || !judged {
+				return err
+			}
+			archived, err := h.archiveClosedBeadKeep(rig, name, path, rec)
+			if err != nil {
+				return fmt.Errorf("its record cannot be archived: %w", err)
+			}
+			// The seat is released, so its silent-gateway count ends with the record.
+			h.d.clearGatewayTally(rig, name)
+			delete(h.d.keptDropLogged, key)
+			h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s", rig, name, evidence, archived)
+			return nil
+		})
+	}
 	if err != nil {
 		h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s/%s kept: %v", rig, name, err))
 	}
