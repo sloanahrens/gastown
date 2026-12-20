@@ -2661,7 +2661,7 @@ type PeopleEaterConfig struct {
 const (
 	PeopleEaterDefaultInterval  = "10m"
 	PeopleEaterMinInterval      = time.Minute
-	PeopleEaterDefaultTokenFile = "/var/run/secrets/gt-people-eater/token"
+	PeopleEaterDefaultTokenFile = "/var/run/secrets/gt-people-eater/token" //nolint:gosec // G101: a file path, not a credential (gt-2ne6ai)
 )
 
 // IntervalDuration returns the period between readings: the default when unset,
