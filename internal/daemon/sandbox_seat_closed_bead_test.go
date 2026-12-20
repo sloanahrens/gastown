@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"log"
 	"strings"
 	"testing"
 	"time"
@@ -10,22 +11,29 @@ import (
 )
 
 // TestClosedBeadKeep judges a cleanup status keep on a closed bead: a seat
-// moved on or gone drops it, and every other record keeps (gt-ba6cy2).
+// moved on or gone drops it, and every other record keeps (gt-ba6cy2). A keep
+// the seat still counts as there logs its reason once across two judgments
+// (gt-uvppo3).
 func TestClosedBeadKeep(t *testing.T) {
 	t.Parallel()
 	const ev = "bead " + movedOnLandedBead + " is closed, kept since 2026-11-12T15:57:28Z"
+	const still = ev + ", but the seat still counts as there"
 	const keep = cleanupStatusKeepPrefix + "has_unpushed: unpushed or unrecorded work keeps the seat"
 	tests := []struct {
 		name, status, hook, reason     string
 		noSeat, badSeat, noBead, fails bool
 		wantDrop                       bool
 		wantEv, wantErr                string
+		// wantLog is the tail of the keep line, logged once; "" logs nothing.
+		wantLog string
 	}{
 		{name: "closed bead, seat moved on", status: "closed", hook: movedOnOtherBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat holds " + movedOnOtherBead},
 		{name: "closed bead, seat gone", status: "closed", reason: keep, noSeat: true, wantDrop: true, wantEv: ev + ", the seat is gone"},
 		{name: "open bead, seat moved on", status: "open", hook: movedOnOtherBead, reason: keep},
-		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep},
-		{name: "closed bead, seat names no bead", status: "closed", reason: keep},
+		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep,
+			wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, seat names no bead", status: "closed", reason: keep,
+			wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
 		{name: "closed bead, unreadable seat record", status: "closed", reason: keep, badSeat: true, wantErr: "cannot read its record"},
 		{name: "bead lookup fails", status: "closed", hook: movedOnOtherBead, reason: keep, fails: true, wantErr: "store unavailable"},
 		{name: "bead reads as no bead", status: "closed", hook: movedOnOtherBead, reason: keep, noBead: true, wantErr: "reads as no bead"},
@@ -48,9 +56,20 @@ func TestClosedBeadKeep(t *testing.T) {
 					p.brokenRecord()
 				}
 			}
-			drop, evidence, err := p.host.closedBeadKeep(endRig, endPolecat, p.keptSeatOf(t))
-			if drop != tt.wantDrop || evidence != tt.wantEv || (tt.wantErr == "") != (err == nil) || tt.wantErr != "" && !strings.Contains(err.Error(), tt.wantErr) {
-				t.Errorf("closedBeadKeep = %v, %q, %v; want %v, %q, %q", drop, evidence, err, tt.wantDrop, tt.wantEv, tt.wantErr)
+			var logs strings.Builder
+			p.host.d.logger = log.New(&logs, "", 0)
+			for i := 0; i < 2; i++ {
+				drop, evidence, err := p.host.closedBeadKeep(endRig, endPolecat, p.keptSeatOf(t))
+				if drop != tt.wantDrop || evidence != tt.wantEv || (tt.wantErr == "") != (err == nil) || tt.wantErr != "" && !strings.Contains(err.Error(), tt.wantErr) {
+					t.Errorf("closedBeadKeep #%d = %v, %q, %v; want %v, %q, %q", i+1, drop, evidence, err, tt.wantDrop, tt.wantEv, tt.wantErr)
+				}
+			}
+			line := ""
+			if tt.wantLog != "" {
+				line = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: " + tt.wantLog + "\n"
+			}
+			if got := logs.String(); got != line {
+				t.Errorf("the log over two judgments = %q, want %q", got, line)
 			}
 		})
 	}

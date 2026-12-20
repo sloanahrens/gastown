@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // cleanupStatusKeepPrefix starts the reason sandbox_seat_end.go writes for a
@@ -49,7 +50,30 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 		}
 	}
 	if held == "" || held == rec.Bead {
+		h.keptDropLogOnce(movedOnLogPrefix+rig+"/"+name, h.closedBeadStillThereLine(rig, name, rec.Bead, since, fields))
 		return false, "", nil
 	}
 	return true, fmt.Sprintf("bead %s is closed, kept since %s, the seat holds %s", rec.Bead, since, held), nil
+}
+
+// closedBeadStillThereLine names why a closed bead's keep stays: the seat counts
+// as there, with the facts its record holds and whether its sandbox record is
+// there. A sandbox record that cannot be read is named in the line, and the
+// keep does not change (gt-uvppo3).
+func (h *patrolScanHost) closedBeadStillThereLine(rig, name, bead, since string, fields *beads.AgentFields) string {
+	hook, lastIssue := "", ""
+	if fields != nil {
+		hook, lastIssue = strings.TrimSpace(fields.HookBead), strings.TrimSpace(fields.LastSourceIssue)
+	}
+	seat := fmt.Sprintf("hook %q, last source issue %q", hook, lastIssue)
+	if fields == nil {
+		seat += ", no seat record read"
+	}
+	sandbox := "absent"
+	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil {
+		sandbox = "unreadable: " + err.Error()
+	} else if ok {
+		sandbox = "present"
+	}
+	return fmt.Sprintf("patrol_scan: kept record of %s/%s kept: bead %s is closed, kept since %s, but the seat still counts as there (%s, sandbox record %s)", rig, name, bead, since, seat, sandbox)
 }
