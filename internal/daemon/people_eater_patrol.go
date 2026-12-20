@@ -61,3 +61,19 @@ func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (ma
 	}
 	return filed, err
 }
+
+// clearPeopleEaterAlerts closes the keys a good reading re-checked and did not
+// raise, so an alert ends when its condition does. Only a good reading calls
+// it: a failed fetch re-checks no condition but reachability.
+func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]bool) error {
+	var toClear []string
+	for _, key := range peopleEaterAlertKeys {
+		if !raised[key] {
+			toClear = append(toClear, key)
+		}
+	}
+	if len(toClear) == 0 {
+		return nil
+	}
+	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,6 +127,53 @@ func TestPeopleEaterRaise(t *testing.T) {
 			filed, err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
 			if err != nil || len(filed) != 1 || !filed[alertKeyPeopleEaterSoft] {
 				t.Fatalf("re-raising after the refusal = %v, %v; want only %q raised", filed, err, alertKeyPeopleEaterSoft)
+			}
+		})
+	}
+}
+
+// TestPeopleEaterClear: a good reading that raised only the soft key clears the
+// unreachable key and leaves the soft key open; both keys raised clears nothing;
+// a refused clear is returned (gt-dk37mt).
+func TestPeopleEaterClear(t *testing.T) {
+	t.Parallel()
+	soft := map[string]bool{alertKeyPeopleEaterSoft: true}
+	both := map[string]bool{alertKeyPeopleEaterSoft: true, alertKeyPeopleEaterUnreachable: true}
+	cases := []struct {
+		name      string
+		raised    map[string]bool
+		fail      error
+		wantClear []string
+		wantErr   string
+	}{
+		{"only the soft key raised", soft, nil, []string{alertKeyPeopleEaterUnreachable}, ""},
+		{"both keys raised", both, nil, nil, ""},
+		{"a refused clear", soft, errors.New("the notifier refused it"), []string{alertKeyPeopleEaterUnreachable}, "the notifier refused it"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			if tt.fail != nil {
+				rec.Fail(notifyfake.KindClear, tt.fail)
+			}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			err := d.clearPeopleEaterAlerts(t.Context(), tt.raised)
+			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("clearPeopleEaterAlerts error = %v, want one naming %q", err, tt.wantErr)
+			}
+			calls := rec.Clears()
+			wantCalls := 0
+			if tt.wantClear != nil {
+				wantCalls = 1
+			}
+			if len(calls) != wantCalls {
+				t.Fatalf("clearing attempted %d clears, want %d: %+v", len(calls), wantCalls, calls)
+			}
+			for _, c := range calls {
+				if !slices.Equal(c.Fingerprints, tt.wantClear) {
+					t.Errorf("cleared %v, want %v", c.Fingerprints, tt.wantClear)
+				}
 			}
 		})
 	}
