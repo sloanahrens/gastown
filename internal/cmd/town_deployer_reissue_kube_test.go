@@ -5,9 +5,13 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"os/user"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/deployercred"
 )
 
 // TestTownDeployerReissueKubeRunsClientThroughKubeconfigFirst: --kubeconfig comes first; args, stdin and stdout pass through.
@@ -81,6 +85,61 @@ func TestTownDeployerReissueKubeProbeAnswers(t *testing.T) {
 			want := []string{runnerKubeClient, "--kubeconfig", "/home/ops/.kube/new", "auth", "can-i", "get", "secrets"}
 			if (err != nil) != (tc.want == "") || got != tc.want || !slices.Equal(argv, want) {
 				t.Errorf("got (%q, %v), argv %q; want %q, error %t", got, err, argv, tc.want, tc.want == "")
+			}
+		})
+	}
+}
+
+// TestTownDeployerReissueKubeProbeSudo: the probe runs kubectl through sudo for the apply and
+// policy kubeconfigs under the deployer home, directly for ops and bird-read, and exit 1 with
+// stdout "no" through sudo is the answer "no".
+func TestTownDeployerReissueKubeProbeSudo(t *testing.T) {
+	t.Parallel()
+	const stamp, home = "1220", "/home/ops"
+	apply := reissueDeployerHome + "/.gt/deployer-" + stamp + "/" + deployerNamedKubeconfig(deployercred.IdentityApply)
+	policy := reissueDeployerHome + "/.gt/deployer-policy-" + stamp + "/" + deployerNamedKubeconfig(deployercred.IdentityPolicy)
+	ops := filepath.Join(home, "gt/.runtime/overseer/deployer-ops-"+stamp, deployerNamedKubeconfig(deployercred.IdentityOps))
+	bird := filepath.Join(home, "gt/.runtime/overseer/bird-read-"+stamp, deployerNamedKubeconfig(deployercred.IdentityBirdRead))
+	checks := []string{"auth", "can-i", "get", "secrets"}
+	sudo := func(kubeconfig string) []string {
+		return append([]string{"sudo", "-u", "gt-deployer", runnerKubeClient, "--kubeconfig", kubeconfig}, checks...)
+	}
+	direct := func(kubeconfig string) []string {
+		return append([]string{runnerKubeClient, "--kubeconfig", kubeconfig}, checks...)
+	}
+	for _, tc := range []struct {
+		name, kubeconfig, stdout string
+		exit                     int
+		want                     []string
+	}{
+		{"apply runs through sudo", apply, "", 0, sudo(apply)},
+		{"policy runs through sudo", policy, "", 0, sudo(policy)},
+		{"ops runs without sudo", ops, "", 0, direct(ops)},
+		{"bird-read runs without sudo", bird, "", 0, direct(bird)},
+		{"sudo exit 1 with no is the answer", policy, "no", 1, sudo(policy)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var argv []string
+			var stdin []byte
+			run := func(cmd *exec.Cmd) error {
+				argv = cmd.Args
+				stdin, _ = io.ReadAll(cmd.Stdin)
+				_, _ = io.WriteString(cmd.Stdout, tc.stdout)
+				if tc.exit != 0 {
+					return exitStatusErr{code: tc.exit}
+				}
+				return nil
+			}
+			env, _, _, err := productionReissueEnvWith(t.TempDir(), run, func() (*user.User, error) {
+				return &user.User{Username: "ops", HomeDir: home}, nil
+			})
+			if err != nil {
+				t.Fatalf("env: %v", err)
+			}
+			got, err := env.Probe(t.Context(), tc.kubeconfig, checks...)
+			if err != nil || got != tc.stdout || !slices.Equal(argv, tc.want) || len(stdin) != 0 {
+				t.Errorf("got (%q, %v), argv %q, stdin %q; want %q, nil, %q, empty", got, err, argv, stdin, tc.stdout, tc.want)
 			}
 		})
 	}
