@@ -11,9 +11,29 @@ import (
 type adoptRepo struct {
 	Repo
 	failTip, failObject, failFetch, failAfterFetch bool
+	failTrees                                      bool
+	failParentsOf                                  string
 	err                                            error
 	beforeFetch                                    func()
 	fetches                                        []string
+	parents                                        map[string][]string
+}
+
+func (r *adoptRepo) Parents(commit string) ([]string, error) {
+	if commit == r.failParentsOf {
+		return nil, r.err
+	}
+	if p, ok := r.parents[commit]; ok {
+		return p, nil
+	}
+	return r.Repo.Parents(commit)
+}
+
+func (r *adoptRepo) TreesIdentical(a, b string) (bool, error) {
+	if r.failTrees {
+		return false, r.err
+	}
+	return r.Repo.TreesIdentical(a, b)
 }
 
 func (r *adoptRepo) PushRemoteBranchTip(remote, branch string) (string, error) {
@@ -99,6 +119,52 @@ func TestRemoteCandidateTip(t *testing.T) {
 			}
 			if !slices.Equal(r.fetches, tt.fetches) {
 				t.Fatalf("fetches = %v; want %v", r.fetches, tt.fetches)
+			}
+		})
+	}
+}
+
+func TestAdoptableCandidate(t *testing.T) {
+	t.Parallel()
+	const branch = "land/gt-abc"
+	tests := []struct {
+		name                      string
+		tipBody, mergedBody       string
+		identical                 bool
+		tipParents, mergedParents []string
+		bad                       string // "tip", "merged" or "trees": the read that fails
+		err                       error
+		wantWhy                   string
+	}{
+		{name: "a remote commit with the same parents and tree under another sha is adoptable"},
+		{name: "the identical sha is adoptable", identical: true},
+		{name: "a different first parent is refused", tipParents: []string{"p1", "s"}, mergedParents: []string{"p2", "s"}, wantWhy: "the parents differ: p1 s against p2 s"},
+		{name: "a different second parent is refused", tipParents: []string{"p", "s1"}, mergedParents: []string{"p", "s2"}, wantWhy: "the parents differ: p s1 against p s2"},
+		{name: "a different tree is refused", tipBody: "x\n", mergedBody: "y\n", wantWhy: "the trees differ"},
+		{name: "a failed parents read of the tip adopts nothing", bad: "tip", err: errors.New("rev-list: broken")},
+		{name: "a failed parents read of the rebuilt merge adopts nothing", bad: "merged", err: errors.New("rev-list: broken")},
+		{name: "a failed tree comparison adopts nothing", bad: "trees", err: errors.New("rev-parse: broken"), wantWhy: "the trees could not be compared: rev-parse: broken"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := newLandFixture(t)
+			tip := f.git.Commit(t, f.origin, branch, "land: candidate", map[string]string{"c.txt": tt.tipBody})
+			merged := f.git.Commit(t, f.repo, "rebuilt", "land: rebuilt", map[string]string{"c.txt": tt.mergedBody})
+			if tt.identical {
+				merged = tip
+			}
+			r := &adoptRepo{Repo: f.git.Open(f.repo), failTrees: tt.bad == "trees", err: tt.err, failParentsOf: map[string]string{"tip": tip, "merged": merged}[tt.bad]}
+			if tt.tipParents != nil {
+				r.parents = map[string][]string{tip: tt.tipParents, merged: tt.mergedParents}
+			}
+			wantWhy := tt.wantWhy
+			if r.failParentsOf != "" {
+				wantWhy = "the parents of " + shortSHA(r.failParentsOf) + " could not be read: " + tt.err.Error()
+			}
+			wantSHA := map[bool]string{true: "", false: tip}[wantWhy != ""]
+			if sha, why := adoptableCandidate(r, "origin", branch, merged); sha != wantSHA || why != wantWhy {
+				t.Fatalf("adoptableCandidate = (%q, %q); want (%q, %q)", sha, why, wantSHA, wantWhy)
 			}
 		})
 	}
