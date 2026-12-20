@@ -3,6 +3,7 @@ package formula
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,22 +15,51 @@ var jsonReadsPending = map[string]bool{
 	"mol-doc-audit": true, "mol-deep-review": true, "doc-audit-slice": true, "deep-review-run": true,
 }
 
-// plainBdReadLines reports each line holding bd show, bd list or bd ready
-// without --json, naming the source and line; ~~bd ready~~ is exempt (gt-a6t3eb).
+// bdRead matches the bd reads a seat is taught. The word bounds keep it off
+// text such as "mybd show".
+var bdRead = regexp.MustCompile(`\bbd (show|list|ready)\b`)
+
+// requiredScanSources are the sources TestAgentFormulasTeachJSONForBeadReads
+// must read, by the names its scan records: the four polecat formulas and the
+// prime output.
+var requiredScanSources = []string{
+	"formulas/mol-polecat-work.formula.toml",
+	"formulas/mol-polecat-work-monorepo.formula.toml",
+	"formulas/mol-polecat-code-review.formula.toml",
+	"formulas/mol-polecat-review-pr.formula.toml",
+	"../cmd/prime_output.go",
+}
+
+// plainBdReadLines reports each line whose code holds bd show, bd list or bd
+// ready with no --json after it, naming the source and line (gt-a6t3eb). The
+// code is the line before its first " #", so a trailing comment does not
+// count, and the struck-through ~~bd ready~~ is not a read.
 func plainBdReadLines(name, text string) []string {
 	var out []string
 	for i, line := range strings.Split(text, "\n") {
-		if strings.Contains(line, "~~bd ready~~") {
-			continue
-		}
-		for _, cmd := range []string{"bd show", "bd list", "bd ready"} {
-			if strings.Contains(line, cmd) && !strings.Contains(line, "--json") {
-				out = append(out, fmt.Sprintf("%s:%d: line holds %q without --json: %s", name, i+1, cmd, line))
+		code, _, _ := strings.Cut(line, " #")
+		code = strings.ReplaceAll(code, "~~bd ready~~", "")
+		for _, m := range bdRead.FindAllStringIndex(code, -1) {
+			if !strings.Contains(code[m[0]:], "--json") {
+				out = append(out, fmt.Sprintf("%s:%d: %s without --json: %s", name, i+1, code[m[0]:m[1]], line))
 				break
 			}
 		}
 	}
 	return out
+}
+
+// missingScanSources returns the required sources scanned does not name, in
+// the order requiredScanSources lists them, so an empty or shrunken scan
+// cannot pass.
+func missingScanSources(scanned []string) []string {
+	var missing []string
+	for _, src := range requiredScanSources {
+		if !slices.Contains(scanned, src) {
+			missing = append(missing, src)
+		}
+	}
+	return missing
 }
 
 // TestPlainBdReadLines drives plainBdReadLines' refusal and its exceptions.
@@ -40,6 +70,10 @@ func TestPlainBdReadLines(t *testing.T) {
 		{"bd show with --json", "bd show X --json\n", ""},
 		{"struck-through bd ready", "~~bd ready~~ (excludes molecule steps)\n", ""},
 		{"plain bd list on line 3", "one\ntwo\nbd list\n", ":3:"},
+		{"--json only in a comment", "bd show X   # use --json\n", "src.go:1:"},
+		{"comment after --json", "bd show X --json   # note\n", ""},
+		{"plain read beside struck-through bd ready", "~~bd ready~~ then bd show X\n", "src.go:1:"},
+		{"bd inside another word", "mybd show X\n", ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -50,6 +84,37 @@ func TestPlainBdReadLines(t *testing.T) {
 			}
 			if tc.want != "" && (len(got) != 1 || !strings.Contains(got[0], tc.want)) {
 				t.Errorf("plainBdReadLines(%q) = %v, want one message holding %q", tc.text, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestMissingScanSources drives missingScanSources' refusal: a scan that
+// missed a required source is named, in the fixed order.
+func TestMissingScanSources(t *testing.T) {
+	t.Parallel()
+	const (
+		work       = "formulas/mol-polecat-work.formula.toml"
+		monorepo   = "formulas/mol-polecat-work-monorepo.formula.toml"
+		codeReview = "formulas/mol-polecat-code-review.formula.toml"
+		reviewPR   = "formulas/mol-polecat-review-pr.formula.toml"
+		primeOut   = "../cmd/prime_output.go"
+	)
+	tests := []struct {
+		name    string
+		scanned []string
+		want    []string
+	}{
+		{"all five sources", []string{work, monorepo, codeReview, reviewPR, primeOut}, nil},
+		{"review-pr formula missing", []string{work, monorepo, codeReview, primeOut}, []string{reviewPR}},
+		{"prime output missing", []string{work, monorepo, codeReview, reviewPR}, []string{primeOut}},
+		{"empty set", nil, []string{work, monorepo, codeReview, reviewPR, primeOut}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := missingScanSources(tc.scanned); !slices.Equal(got, tc.want) {
+				t.Errorf("missingScanSources(%v) = %v, want %v", tc.scanned, got, tc.want)
 			}
 		})
 	}
@@ -87,13 +152,7 @@ func TestAgentFormulasTeachJSONForBeadReads(t *testing.T) {
 	for _, msg := range plainBdReadLines("../cmd/prime_output.go", string(primeOutput)) {
 		t.Error(msg)
 	}
-	for _, required := range []string{
-		"formulas/mol-polecat-work.formula.toml", "formulas/mol-polecat-work-monorepo.formula.toml",
-		"formulas/mol-polecat-code-review.formula.toml", "formulas/mol-polecat-review-pr.formula.toml",
-		"../cmd/prime_output.go",
-	} {
-		if !slices.Contains(scanned, required) {
-			t.Errorf("scan did not read required source %s", required)
-		}
+	for _, src := range missingScanSources(scanned) {
+		t.Errorf("scan did not read required source %s", src)
 	}
 }

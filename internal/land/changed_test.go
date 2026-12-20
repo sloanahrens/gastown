@@ -202,6 +202,7 @@ var guardTriggers = []struct {
 }{
 	{"internal/testpolicy", "M\x00internal/land/gate_test.go\x00"},
 	{"internal/cmdtree", "M\x00internal/templates/roles/polecat.md.tmpl\x00"},
+	{"internal/formula", "M\x00internal/cmd/prime_output.go\x00"},
 	{"internal/cmd", "M\x00Makefile\x00"},
 	// The cluster-render and runner-drift tests render deploy/k8s from the
 	// values internal/imagevalues writes, so a manifest change is their input
