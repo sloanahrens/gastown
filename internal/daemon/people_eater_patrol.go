@@ -39,8 +39,11 @@ func peopleEaterAlertKey(line string) (string, bool) {
 	return "", false
 }
 
-// raisePeopleEaterAlerts files each line under its stable key; a line no key
-// names is reported, never filed under a key derived from the line.
+// raisePeopleEaterAlerts files each line under its stable key and returns the
+// keys it filed; a line no key names is reported, never filed under a key
+// derived from the line, and a refused filing leaves its key out of the map.
+// It does not share raiseDeepSeekBalanceAlerts's loop: that one records the key
+// before the call, so a refused filing would still read as raised (gt-og6wag).
 func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (map[string]bool, error) {
 	filed := make(map[string]bool, len(lines))
 	var err error
@@ -50,10 +53,11 @@ func (d *Daemon) raisePeopleEaterAlerts(ctx context.Context, lines []string) (ma
 			err = errors.Join(err, fmt.Errorf("no alert key names the people-eater alert %q, so it was not filed", line))
 			continue
 		}
-		filed[key] = true
 		if e := d.escalateAlertCtx(ctx, key, peopleEaterPatrol, line); e != nil {
 			err = errors.Join(err, fmt.Errorf("filing the %s alert: %w", key, e))
+			continue
 		}
+		filed[key] = true
 	}
 	return filed, err
 }
