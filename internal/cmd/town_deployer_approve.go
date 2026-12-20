@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 
@@ -15,7 +16,7 @@ import (
 
 const (
 	defaultApproveAPI    = "https://kubernetes.default.svc"
-	defaultApproveToken  = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+	defaultApproveToken  = "/var/run/secrets/kubernetes.io/serviceaccount/token" //nolint:gosec // G101: a file path, not a credential
 	defaultApproveCAFile = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
 )
 
@@ -34,9 +35,14 @@ Examples:
 
 func init() {
 	townDeployerCmd.AddCommand(townDeployerApproveCmd)
-	townDeployerApproveCmd.Flags().String("api", defaultApproveAPI, "the cluster API address, as https")
-	townDeployerApproveCmd.Flags().String("token-file", defaultApproveToken, "the ServiceAccount token file, read on each call")
-	townDeployerApproveCmd.Flags().String("ca-file", defaultApproveCAFile, "the cluster CA certificate file")
+	addTownDeployerApproveFlags(townDeployerApproveCmd)
+}
+
+// addTownDeployerApproveFlags registers the approve command's flags with their defaults.
+func addTownDeployerApproveFlags(cmd *cobra.Command) {
+	cmd.Flags().String("api", defaultApproveAPI, "the cluster API address, as https")
+	cmd.Flags().String("token-file", defaultApproveToken, "the ServiceAccount token file, read on each call")
+	cmd.Flags().String("ca-file", defaultApproveCAFile, "the cluster CA certificate file")
 }
 
 // townDeployerApproveFlags holds the approve command's flag values.
@@ -63,22 +69,33 @@ func runTownDeployerApprove(cmd *cobra.Command, _ []string) error {
 // townDeployerApproveFlagsOf reads the approve command's flag values.
 func townDeployerApproveFlagsOf(cmd *cobra.Command) (townDeployerApproveFlags, error) {
 	var f townDeployerApproveFlags
-	for name, dst := range map[string]*string{"api": &f.api, "token-file": &f.tokenFile, "ca-file": &f.caFile} {
-		v, err := cmd.Flags().GetString(name)
+	for _, fl := range []struct {
+		name string
+		dst  *string
+	}{{"api", &f.api}, {"token-file", &f.tokenFile}, {"ca-file", &f.caFile}} {
+		v, err := cmd.Flags().GetString(fl.name)
 		if err != nil {
-			return f, fmt.Errorf("reading --%s: %w", name, err)
+			return f, fmt.Errorf("reading --%s: %w", fl.name, err)
 		}
-		*dst = v
+		*fl.dst = v
 	}
 	return f, nil
 }
 
 // runTownDeployerApproveIn refuses outside a pod before any read. Inside a pod it
-// reads the CA file and hands the base, the CA and a token reader to newAPI. The
-// token is read on each call, and a seam that returns no approve pass is an error.
+// refuses a canceled context and an --api that is not https, since the token is
+// sent to that address, then reads the CA file and hands the base, the CA and a
+// token reader to newAPI. The token is read on each call, and a seam that returns
+// no approve pass is an error.
 func runTownDeployerApproveIn(ctx context.Context, host townDeployerApproveHost, flags townDeployerApproveFlags, out io.Writer) error {
 	if host.getenv(podEnv) == "" {
 		return errors.New("gt town deployer approve runs only inside a pod, where the ServiceAccount token is mounted")
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if u, err := url.Parse(flags.api); err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("--api %q is not an https address, and the ServiceAccount token is sent to it", flags.api)
 	}
 	ca, err := host.readFile(flags.caFile)
 	if err != nil {

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/steveyegge/gastown/internal/csrapprove"
 )
 
@@ -38,6 +40,42 @@ func TestTownDeployerApproveRefusesOutsidePod(t *testing.T) {
 	}
 }
 
+// TestTownDeployerApproveCanceledBeforeRead: a canceled context is returned before the CA is read.
+func TestTownDeployerApproveCanceledBeforeRead(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s after cancel", p); return nil, nil }}
+	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
+	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled context: err = %v, want context.Canceled", err)
+	}
+}
+
+// TestTownDeployerApproveAPIScheme: an --api that is not an https address is refused before any read,
+// since the ServiceAccount token would be sent to it.
+func TestTownDeployerApproveAPIScheme(t *testing.T) {
+	t.Parallel()
+	for _, api := range []string{"http://10.0.0.1:6443", "https://", "10.0.0.1:6443"} {
+		t.Run(api, func(t *testing.T) {
+			t.Parallel()
+			host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s for --api %q", p, api); return nil, nil }}
+			flags := townDeployerApproveFlags{api: api, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
+			if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "is not an https address") {
+				t.Fatalf("--api %q: err = %v, want the not-https refusal", api, err)
+			}
+		})
+	}
+}
+
+// TestTownDeployerApproveFlagsMissing: a command without the approve flags returns the read error naming --api.
+func TestTownDeployerApproveFlagsMissing(t *testing.T) {
+	t.Parallel()
+	if _, err := townDeployerApproveFlagsOf(&cobra.Command{}); err == nil || !strings.Contains(err.Error(), "--api") {
+		t.Fatalf("err = %v, want the flag read error naming --api", err)
+	}
+}
+
 // TestTownDeployerApproveCAReadError: an unreadable CA file is returned naming the file.
 func TestTownDeployerApproveCAReadError(t *testing.T) {
 	t.Parallel()
@@ -61,7 +99,9 @@ func TestTownDeployerApproveDefaults(t *testing.T) {
 		}
 		return nil, errors.New("no file " + p)
 	}}
-	flags, err := townDeployerApproveFlagsOf(townDeployerApproveCmd)
+	fresh := &cobra.Command{}
+	addTownDeployerApproveFlags(fresh)
+	flags, err := townDeployerApproveFlagsOf(fresh)
 	if err != nil {
 		t.Fatal(err)
 	}
