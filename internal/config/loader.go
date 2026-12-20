@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/steveyegge/gastown/internal/constants"
 )
@@ -269,7 +271,24 @@ func validateMergeQueueConfig(c *MergeQueueConfig) error {
 			return err
 		}
 	}
+	if c.Upstream != nil {
+		if err := validateUpstreamConfig(c.Upstream); err != nil {
+			return err
+		}
+	}
 
+	return nil
+}
+
+func validateUpstreamConfig(u *UpstreamConfig) error {
+	if !strings.HasPrefix(u.URL, "https://") && !strings.HasPrefix(u.URL, "http://") ||
+		strings.ContainsFunc(u.URL, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("%w: merge_queue.upstream.url = %q must begin with https:// or http:// and hold no whitespace or control character", ErrMissingField, u.URL)
+	}
+	if !regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`).MatchString(u.Branch) || strings.Contains(u.Branch, "..") ||
+		strings.HasSuffix(u.Branch, "/") || strings.HasSuffix(u.Branch, ".lock") {
+		return fmt.Errorf("%w: merge_queue.upstream.branch = %q must match ^[A-Za-z0-9][A-Za-z0-9._/-]*$, hold no \"..\", and not end in \"/\" or \".lock\"", ErrMissingField, u.Branch)
+	}
 	return nil
 }
 

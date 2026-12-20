@@ -413,6 +413,47 @@ func TestRigSettingsFollowupBackpressure(t *testing.T) {
 	}
 }
 
+// TestRigSettingsUpstream refuses a merge_queue.upstream url or branch that could read as a git option (gt-5flp7v).
+func TestRigSettingsUpstream(t *testing.T) {
+	t.Parallel()
+	const head = `{"type":"rig-settings","version":1,"merge_queue":`
+	for _, tc := range []struct {
+		name, body, key string // key is the key a refused file names
+		want            *UpstreamConfig
+	}{
+		{"https loads", head + `{"upstream":{"url":"https://github.com/o/r.git","branch":"main"}}}`, "", &UpstreamConfig{URL: "https://github.com/o/r.git", Branch: "main"}},
+		{"no key loads", head + `{}}`, "", nil},
+		{"url flag", head + `{"upstream":{"url":"--upload-pack=x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url ext", head + `{"upstream":{"url":"ext::sh -c x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url file", head + `{"upstream":{"url":"file:///x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"branch dash", head + `{"upstream":{"url":"https://h/r","branch":"-x"}}}`, "merge_queue.upstream.branch", nil},
+		{"branch dots", head + `{"upstream":{"url":"https://h/r","branch":"a..b"}}}`, "merge_queue.upstream.branch", nil},
+		{"branch empty", head + `{"upstream":{"url":"https://h/r","branch":""}}}`, "merge_queue.upstream.branch", nil},
+		{"branch slash", head + `{"upstream":{"url":"https://h/r","branch":"x/"}}}`, "merge_queue.upstream.branch", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := LoadRigSettings(path)
+			if tc.key != "" {
+				if !errors.Is(err, ErrMissingField) || !strings.Contains(err.Error(), tc.key) {
+					t.Fatalf("LoadRigSettings = %v, want ErrMissingField naming %s", err, tc.key)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadRigSettings: %v", err)
+			}
+			if got := loaded.MergeQueue.Upstream; (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+				t.Errorf("merge_queue.upstream = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRigConfigValidation(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

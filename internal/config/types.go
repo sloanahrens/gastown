@@ -1408,6 +1408,16 @@ type MergeQueueConfig struct {
 	// and the rig-local settings/config.json override and ignores a
 	// repo-committed block (gt-fn9e6.14).
 	Forgejo *ForgejoConfig `json:"forgejo,omitempty"`
+
+	// Upstream is the upstream the attribution check skips. Operator-only: read
+	// it from the rig's own settings/config.json, never the repo tier or a merge.
+	Upstream *UpstreamConfig `json:"upstream,omitempty"`
+}
+
+// UpstreamConfig is the merge_queue.upstream block: a repository URL and branch.
+type UpstreamConfig struct {
+	URL    string `json:"url"`
+	Branch string `json:"branch"`
 }
 
 // EditorialConfig is the merge_queue.editorial block. Only Required is
