@@ -66,7 +66,7 @@ func productionReissueEnvWith(dir string, run func(*exec.Cmd) error, current fun
 	env := reissueEnv{
 		Maker:       disp,
 		Writer:      disp,
-		Probe:       newKubeconfigProbe(run),
+		Probe:       newReissueProbe(run),
 		Kube:        breakGlassKube(filepath.Join(dir, deployerreissue.BreakGlassFileName), run),
 		Confirm:     ttyConfirm(func() (io.ReadWriteCloser, error) { return openTTYAt("/dev/tty") }),
 		MaxLifetime: deployercred.MaxLifetime,

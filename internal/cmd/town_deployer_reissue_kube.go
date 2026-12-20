@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/deployerreissue"
@@ -22,24 +23,45 @@ func breakGlassKube(path string, run func(*exec.Cmd) error) deployerreissue.Kube
 }
 
 // newKubeconfigProbe is the reissue's Probe, through the kubeconfig it is given. auth
-// can-i exits 1 for no, so exit 1 with stdout "no" (trimmed) is the answer. A
-// kubeconfig under the deployer home is read as the deployer user through sudo,
-// since the calling user cannot read it.
+// can-i exits 1 for no, so exit 1 with stdout "no" (trimmed) is the answer.
 func newKubeconfigProbe(run func(*exec.Cmd) error) deployerreissue.Probe {
 	return func(ctx context.Context, kubeconfig string, args ...string) (string, error) {
+		out, status, err := runKubeClient(ctx, kubeconfig, nil, args, run)
+		if err == nil || (status == 1 && strings.TrimSpace(string(out)) == "no") {
+			return string(out), nil
+		}
+		return "", err
+	}
+}
+
+// newReissueProbe is the reissue's Probe, which can read a kubeconfig under the deployer
+// home as the deployer user through sudo, since the calling user cannot traverse that
+// home. Every other path keeps newKubeconfigProbe's form. auth can-i exits 1 for no, so
+// exit 1 with stdout "no" (trimmed) is the answer.
+func newReissueProbe(run func(*exec.Cmd) error) deployerreissue.Probe {
+	direct := newKubeconfigProbe(run)
+	return func(ctx context.Context, kubeconfig string, args ...string) (string, error) {
+		if !underDeployerHome(kubeconfig) {
+			return direct(ctx, kubeconfig, args...)
+		}
 		if err := refuseKubeconfigExec(kubeconfig, append([]string{runnerKubeClient}, args...)); err != nil {
 			return "", err
 		}
-		argv := append([]string{runnerKubeClient, "--kubeconfig", kubeconfig}, args...)
-		if strings.HasPrefix(kubeconfig, reissueDeployerHome+"/") {
-			argv = append([]string{reissueSudo, "-u", reissueDeployerUser}, argv...)
-		}
+		argv := append([]string{reissueSudo, "-u", reissueDeployerUser, runnerKubeClient, "--kubeconfig", kubeconfig}, args...)
 		out, status, err := runKubeArgv(ctx, argv, nil, run)
 		if err == nil || (status == 1 && strings.TrimSpace(string(out)) == "no") {
 			return string(out), nil
 		}
 		return "", err
 	}
+}
+
+// underDeployerHome reports whether the cleaned kubeconfig path sits under the cleaned
+// deployer home, comparing with a trailing separator so a sibling sharing the string
+// prefix does not match.
+func underDeployerHome(kubeconfig string) bool {
+	home := filepath.Clean(reissueDeployerHome)
+	return strings.HasPrefix(filepath.Clean(kubeconfig), home+string(filepath.Separator))
 }
 
 // runKubeClient runs the cluster client with --kubeconfig first, then args. A failing

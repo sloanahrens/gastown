@@ -45,8 +45,9 @@ func TestTownDeployerReissueKubeRefusesPinnedFlags(t *testing.T) {
 			run := func(*exec.Cmd) error { ran = true; return nil }
 			_, kerr := breakGlassKube("/home/ops/.kube/break-glass", run)(t.Context(), nil, argv...)
 			_, perr := newKubeconfigProbe(run)(t.Context(), "/home/ops/.kube/new", argv...)
-			if kerr == nil || perr == nil || ran {
-				t.Errorf("kube error %v, probe error %v, run %v; want both refused with no run", kerr, perr, ran)
+			_, rerr := newReissueProbe(run)(t.Context(), reissueApplyKubeconfig, argv...)
+			if kerr == nil || perr == nil || rerr == nil || ran {
+				t.Errorf("kube error %v, probe error %v, reissue probe error %v, run %v; want all refused with no run", kerr, perr, rerr, ran)
 			}
 		})
 	}
@@ -90,16 +91,19 @@ func TestTownDeployerReissueKubeProbeAnswers(t *testing.T) {
 	}
 }
 
-// TestTownDeployerReissueKubeProbeSudo: the probe runs kubectl through sudo for the apply and
-// policy kubeconfigs under the deployer home, directly for ops and bird-read, and exit 1 with
-// stdout "no" through sudo is the answer "no".
-func TestTownDeployerReissueKubeProbeSudo(t *testing.T) {
+// TestTownDeployerReissueKubeReissueProbeRows: the reissue env's probe runs kubectl
+// through sudo for the apply and policy kubeconfigs under the deployer home, directly
+// for ops and bird-read, keeps exit 1 with stdout "no" as "no" through sudo, and takes
+// the direct form for a sibling sharing the home string prefix or a path leaving it.
+func TestTownDeployerReissueKubeReissueProbeRows(t *testing.T) {
 	t.Parallel()
 	const stamp, home = "1220", "/home/ops"
 	apply := reissueDeployerHome + "/.gt/deployer-" + stamp + "/" + deployerNamedKubeconfig(deployercred.IdentityApply)
 	policy := reissueDeployerHome + "/.gt/deployer-policy-" + stamp + "/" + deployerNamedKubeconfig(deployercred.IdentityPolicy)
 	ops := filepath.Join(home, "gt/.runtime/overseer/deployer-ops-"+stamp, deployerNamedKubeconfig(deployercred.IdentityOps))
 	bird := filepath.Join(home, "gt/.runtime/overseer/bird-read-"+stamp, deployerNamedKubeconfig(deployercred.IdentityBirdRead))
+	sibling := reissueDeployerHome + "-other/x"
+	leaving := reissueDeployerHome + "/../x"
 	checks := []string{"auth", "can-i", "get", "secrets"}
 	sudo := func(kubeconfig string) []string {
 		return append([]string{"sudo", "-u", "gt-deployer", runnerKubeClient, "--kubeconfig", kubeconfig}, checks...)
@@ -112,11 +116,13 @@ func TestTownDeployerReissueKubeProbeSudo(t *testing.T) {
 		exit                     int
 		want                     []string
 	}{
-		{"apply runs through sudo", apply, "", 0, sudo(apply)},
-		{"policy runs through sudo", policy, "", 0, sudo(policy)},
-		{"ops runs without sudo", ops, "", 0, direct(ops)},
-		{"bird-read runs without sudo", bird, "", 0, direct(bird)},
-		{"sudo exit 1 with no is the answer", policy, "no", 1, sudo(policy)},
+		{"apply identity runs through sudo", apply, "", 0, sudo(apply)},
+		{"policy identity runs through sudo", policy, "", 0, sudo(policy)},
+		{"ops identity has no sudo", ops, "", 0, direct(ops)},
+		{"bird-read identity has no sudo", bird, "", 0, direct(bird)},
+		{"sudo exit 1 with stdout no is the answer no", policy, "no", 1, sudo(policy)},
+		{"sibling sharing the home string prefix has no sudo", sibling, "", 0, direct(sibling)},
+		{"uncleaned path leaving the home has no sudo", leaving, "", 0, direct(leaving)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -142,6 +148,24 @@ func TestTownDeployerReissueKubeProbeSudo(t *testing.T) {
 				t.Errorf("got (%q, %v), argv %q, stdin %q; want %q, nil, %q, empty", got, err, argv, stdin, tc.stdout, tc.want)
 			}
 		})
+	}
+}
+
+// TestTownDeployerReissueKubeSharedProbePathUnderDeployerHomeHasNoSudo: newKubeconfigProbe,
+// which the renew envs share, keeps its direct argv under the deployer home.
+func TestTownDeployerReissueKubeSharedProbePathUnderDeployerHomeHasNoSudo(t *testing.T) {
+	t.Parallel()
+	kubeconfig := reissueApplyKubeconfig
+	checks := []string{"auth", "can-i", "get", "secrets"}
+	var argv []string
+	got, err := newKubeconfigProbe(func(cmd *exec.Cmd) error {
+		argv = cmd.Args
+		_, _ = io.WriteString(cmd.Stdout, "yes")
+		return nil
+	})(t.Context(), kubeconfig, checks...)
+	want := append([]string{runnerKubeClient, "--kubeconfig", kubeconfig}, checks...)
+	if err != nil || got != "yes" || !slices.Equal(argv, want) {
+		t.Errorf("got (%q, %v), argv %q; want yes, nil, %q", got, err, argv, want)
 	}
 }
 
@@ -175,6 +199,10 @@ func TestTownDeployerReissueKubeRefusesRelativeKubeconfig(t *testing.T) {
 		}},
 		{"probe", func(ctx context.Context, run func(*exec.Cmd) error) error {
 			_, err := newKubeconfigProbe(run)(ctx, "relative/new", "auth", "can-i", "get", "secrets")
+			return err
+		}},
+		{"reissue probe", func(ctx context.Context, run func(*exec.Cmd) error) error {
+			_, err := newReissueProbe(run)(ctx, "relative/new", "auth", "can-i", "get", "secrets")
 			return err
 		}},
 	} {
