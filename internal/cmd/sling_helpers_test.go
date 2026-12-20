@@ -607,6 +607,36 @@ func TestHookWithRetryHeldRefusalMakesOneCallWithNoBackoff(t *testing.T) {
 	}
 }
 
+// readFailsStore is a sling store whose every read fails and counts reads and writes.
+type readFailsStore struct {
+	slingFake
+	err            error
+	shows, updates *int
+}
+
+func (s readFailsStore) Show(string) (*beads.Issue, error)        { *s.shows++; return nil, s.err }
+func (s readFailsStore) Update(string, beads.UpdateOptions) error { *s.updates++; return nil }
+
+// TestHookWithRetryReadFailureWithNoFields: a failed read with no fields asked
+// is retried every attempt, writes nothing, and names the read before the hook write (gt-4ssplj).
+func TestHookWithRetryReadFailureWithNoFields(t *testing.T) {
+	t.Parallel()
+	const maxRetries = 10
+	readErr := fmt.Errorf("bd show gt-x: database is locked")
+	shows, updates, sleeps := 0, 0, 0
+	stores := slingStores{pinned: func(string) slingStore {
+		return readFailsStore{slingFake: slingFake{beadsfake.New()}, err: readErr, shows: &shows, updates: &updates}
+	}}
+	err := stores.hookWithRetryOn(func(time.Duration) { sleeps++ }, nil, "gt-x", "gastown/polecats/rust", t.TempDir(), nil)
+	if !errors.Is(err, readErr) || !strings.Contains(err.Error(), "reading bead before its hook write") {
+		t.Fatalf("error %v, want the read error wrapped as reading bead before its hook write", err)
+	}
+	// One read per attempt plus the final lost-write read-back; no write; one backoff between attempts.
+	if shows != maxRetries+1 || updates != 0 || sleeps != maxRetries-1 {
+		t.Fatalf("Show %d, Update %d, backoffs %d; want %d, 0, %d", shows, updates, sleeps, maxRetries+1, maxRetries-1)
+	}
+}
+
 // TestHookWithRetryRefusesABeadClosedBeforeItsWrite: a closed bead gets no write (gt-cyu2d7).
 func TestHookWithRetryRefusesABeadClosedBeforeItsWrite(t *testing.T) {
 	t.Parallel()
