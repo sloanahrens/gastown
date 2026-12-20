@@ -54,8 +54,10 @@ func writeGateWorkflow(t *testing.T, body string) string {
 // status, so a test says whether the run behind a red context ran, was
 // cancelled, or was never there.
 type fakeForgejo struct {
-	mu         sync.Mutex
-	statuses   []forgejo.CommitStatus
+	mu       sync.Mutex
+	statuses []forgejo.CommitStatus
+	// byRef, when set, answers one status per ref instead of the poll sequence.
+	byRef      map[string]forgejo.CommitStatus
 	polls      int
 	runs       []forgejo.ActionRun
 	runsErr    error
@@ -77,7 +79,7 @@ type fakeForgejo struct {
 	statusErrs []error
 }
 
-func (f *fakeForgejo) CombinedStatus(context.Context, string, string, string) (*forgejo.CombinedStatus, error) {
+func (f *fakeForgejo) CombinedStatus(_ context.Context, _, _, ref string) (*forgejo.CombinedStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.polls++
@@ -90,6 +92,12 @@ func (f *fakeForgejo) CombinedStatus(context.Context, string, string, string) (*
 		return nil, f.err
 	}
 	combined := &forgejo.CombinedStatus{}
+	if f.byRef != nil {
+		if st, ok := f.byRef[ref]; ok {
+			combined.Statuses = []forgejo.CommitStatus{st}
+		}
+		return combined, nil
+	}
 	if len(f.statuses) > 0 {
 		i := min(f.polls, len(f.statuses)) - 1
 		combined.Statuses = []forgejo.CommitStatus{f.statuses[i]}
@@ -369,7 +377,9 @@ func TestCandidateGatePushesTheCandidateAndTakesTheVerdict(t *testing.T) {
 	f := newLandFixture(t)
 	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
 	client := &fakeForgejo{statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, "ci / gate (push)")}}
+	var out strings.Builder
 	gate := fastGate(client)
+	gate.Out = &out
 
 	res := gate.Run(context.Background(), f.git.Open(f.repo), writeGateWorkflow(t, gateWorkflowYAML), f.work, sha)
 	if res.Err != nil {
@@ -384,10 +394,12 @@ func TestCandidateGatePushesTheCandidateAndTakesTheVerdict(t *testing.T) {
 	if got := f.git.Ref(f.origin, "refs/heads/land/gt-abc"); got != sha {
 		t.Fatalf("origin land/gt-abc = %s, want the merged %s", got, sha)
 	}
+	if strings.Contains(out.String(), "not adopted") {
+		t.Fatalf("log %q on a fresh landing; want no refusal line", out.String())
+	}
 }
 
-// adoptionTip makes origin's land/gt-abc a first attempt's candidate: the
-// rebuilt merge's tree on parent, "main" or "work".
+// adoptionTip makes origin's land/gt-abc the rebuilt merge's tree on parent.
 func adoptionTip(f *landFixture, parent string) string {
 	onto := f.base
 	if parent == "work" {
@@ -398,32 +410,36 @@ func adoptionTip(f *landFixture, parent string) string {
 }
 
 // TestCandidateGateAdoptionRows: a remote candidate that is the rebuilt merge
-// and whose gate passed or is running is adopted; any other is pushed over by
-// the rebuilt sha, and the refusal is logged.
+// with a passing or live gate is adopted; any other is pushed over and logged.
 func TestCandidateGateAdoptionRows(t *testing.T) {
 	t.Parallel()
 	const required = "ci / gate (push)"
-	ok := []forgejo.CommitStatus{status(forgejo.StateSuccess, required)}
+	pending := []forgejo.CommitStatus{status(forgejo.StatePending, required), status(forgejo.StateSuccess, required)}
 	tests := []struct {
-		name       string
-		parent     string
-		statuses   []forgejo.CommitStatus
-		statusErrs []error
-		run        string
-		adopted    bool
-		line       string
+		name           string
+		parent         string
+		statuses       []forgejo.CommitStatus
+		candidateState forgejo.CommitState
+		statusErrs     []error
+		run            string
+		adopted        bool
+		line           string
 	}{
-		{name: "the same merge with a success status is adopted", parent: "main", statuses: ok, adopted: true},
-		{name: "a gate still running on the same merge is adopted", parent: "main", run: forgejo.RunStatusRunning, adopted: true,
-			statuses: []forgejo.CommitStatus{status(forgejo.StatePending, required), status(forgejo.StateSuccess, required)}},
-		{name: "a candidate on another base is not adopted", parent: "work", statuses: ok, line: "gt-abc: not adopted: the parents differ"},
-		{name: "a red candidate is not adopted", parent: "main", statuses: []forgejo.CommitStatus{status(forgejo.StateFailure, required)}, line: "gt-abc: not adopted: its gate is red"},
-		{name: "an infrastructure red is not adopted", parent: "main", run: candidateRunCancelled,
-			statuses: []forgejo.CommitStatus{status(forgejo.StateFailure, required)}, line: "gt-abc: not adopted: its gate could not be read"},
-		{name: "a status read error is not adopted", parent: "main", statuses: ok, statusErrs: []error{errors.New("connection refused")},
-			line: "gt-abc: not adopted: its gate could not be read: connection refused"},
-		{name: "a gate that never ran is not adopted", parent: "main", line: "gt-abc: not adopted: its gate never ran",
-			statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, "ci / lint (push)"), status(forgejo.StateSuccess, required)}},
+		{name: "the same merge with a success status is adopted", parent: "main", statuses: []forgejo.CommitStatus{status(forgejo.StateSuccess, required)}, adopted: true},
+		{name: "a gate still running on the same merge is adopted", parent: "main", run: forgejo.RunStatusRunning, adopted: true, statuses: pending},
+		{name: "a queued gate on the same merge is adopted", parent: "main", run: forgejo.RunStatusWaiting, adopted: true, statuses: pending},
+		{name: "a candidate on another base is not adopted", parent: "work", line: "gt-abc: not adopted: the parents differ"},
+		{name: "a red candidate is not adopted", parent: "main", candidateState: forgejo.StateFailure, line: "gt-abc: not adopted: its gate is red"},
+		{name: "an infrastructure red is not adopted", parent: "main", candidateState: forgejo.StateFailure, run: candidateRunCancelled,
+			line: "gt-abc: not adopted: its gate could not be read"},
+		{name: "a status read error is not adopted", parent: "main", candidateState: forgejo.StateSuccess, statusErrs: []error{errors.New("connection refused")},
+			line: "gt-abc: not adopted: its gate could not be read: reading ci / gate (push)"},
+		{name: "a pending candidate with no run is not adopted", parent: "main", candidateState: forgejo.StatePending,
+			line: "gt-abc: not adopted: its gate reported nothing and no run is live"},
+		{name: "a pending candidate whose run ended is not adopted", parent: "main", candidateState: forgejo.StatePending, run: candidateRunFailure,
+			line: "gt-abc: not adopted: its gate reported nothing and no run is live"},
+		{name: "an absent context with no run is not adopted", parent: "main",
+			line: "gt-abc: not adopted: its gate reported nothing and no run is live"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -432,6 +448,12 @@ func TestCandidateGateAdoptionRows(t *testing.T) {
 			sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
 			remote := adoptionTip(f, tt.parent)
 			client := &fakeForgejo{statuses: tt.statuses, statusErrs: tt.statusErrs}
+			if !tt.adopted {
+				client.byRef = map[string]forgejo.CommitStatus{sha: status(forgejo.StateSuccess, required)}
+				if tt.candidateState != "" {
+					client.byRef[remote] = status(tt.candidateState, required)
+				}
+			}
 			if tt.run != "" {
 				client.runs = []forgejo.ActionRun{{ID: 7, CommitSHA: remote, Status: tt.run}}
 			}
@@ -443,8 +465,8 @@ func TestCandidateGateAdoptionRows(t *testing.T) {
 			if tt.adopted {
 				want, line = remote, "gt-abc: adopted "+shortSHA(remote)+": same parents and tree as the rebuilt merge"
 			}
-			if res.Err != nil || res.SHA != want || (tt.adopted && res.State != CandidatePassed) {
-				t.Fatalf("Run = %+v; want the verdict on %s", res, want)
+			if res.Err != nil || res.SHA != want || res.State != CandidatePassed {
+				t.Fatalf("Run = %+v; want passed on %s", res, want)
 			}
 			if got := f.git.Ref(f.origin, "refs/heads/land/gt-abc"); got != want {
 				t.Fatalf("origin land/gt-abc = %s, want %s: an adopted candidate stays, a refused one is pushed over", got, want)

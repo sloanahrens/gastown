@@ -462,13 +462,15 @@ func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
 	return c.CancelRun(ctx, g.Owner, g.RepoName, runID)
 }
 
-// adopt returns the remote candidate under branch in place of pushing head when
-// it is the rebuilt merge and its gate has passed or is still running
-// (gt-ki68xf). A refusal logs why and returns false, so the caller pushes head.
+// adopt returns the remote candidate under branch when it is the rebuilt merge
+// and its gate passed or is still running (gt-ki68xf); otherwise it logs why
+// (unless the remote has no branch at all) and returns false to push head.
 func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt Repo, branch, head string) (string, bool) {
 	sha, why := adoptableCandidate(wt, g.remote(), branch, head)
 	if sha == "" {
-		g.logf("%s: not adopted: %s", w.BeadID, why)
+		if why != "no candidate branch on the remote" {
+			g.logf("%s: not adopted: %s", w.BeadID, why)
+		}
 		return "", false
 	}
 	if why = g.gateReason(ctx, wf, sha); why != "" {
@@ -480,9 +482,7 @@ func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt R
 }
 
 // gateReason is why the candidate at sha must not be adopted, or "" when its
-// gate passed or a run for sha is still going. A status that has not reported
-// is adopted only while a run is waiting, blocked or running, so a gate that
-// never ran is pushed fresh.
+// gate passed or a still-queued or running run has yet to report.
 func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha string) string {
 	state, err := g.state(ctx, wf, &CandidateResult{SHA: sha})
 	switch {
@@ -494,11 +494,8 @@ func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha str
 		return ""
 	}
 	run, err := g.runFor(ctx, sha)
-	if err != nil {
-		return fmt.Sprintf("its gate never ran: %v", err)
-	}
-	if run.Status != forgejo.RunStatusWaiting && run.Status != forgejo.RunStatusBlocked && run.Status != forgejo.RunStatusRunning {
-		return fmt.Sprintf("its gate ended on %s with no verdict", run.Status)
+	if err != nil || (run.Status != forgejo.RunStatusRunning && run.Status != forgejo.RunStatusWaiting) {
+		return "its gate reported nothing and no run is live"
 	}
 	return ""
 }
@@ -506,7 +503,7 @@ func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha str
 // push force-updates the candidate branch to head and reads it back. The
 // branch belongs to the landing bot (land/** is push-whitelisted to it), and
 // every retry rebuilds it, so the new tip replaces the old rather than racing
-// it.
+// it; Run pushes only when no remote candidate was adopted (gt-ki68xf).
 func (g *CandidateGate) push(wt Repo, branch, head string) error {
 	remote := g.remote()
 	if err := wt.Push(remote, head+":refs/heads/"+branch, true); err != nil {
