@@ -3,6 +3,7 @@ package landworker
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -920,7 +921,6 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 		}
 	case PostLandStatusRed:
 		p.logf("RED at %s (%s): status %q is %s: %s", short(pl.Commit), pl.by(), name, res.State, res.Description)
-		p.commentRed(pl, name, res)
 		result := statusRedResult(res, "no post_land_command is configured to rerun the check, and a red status names no failing unit")
 		if p.FailureLog != nil {
 			log, err := p.FailureLog(ctx, pl)
@@ -928,12 +928,27 @@ func (p *PostLandRunner) fire(ctx context.Context, pl PostLand, name string, res
 				result.Tail += "\n" + err.Error()
 				p.logf("reading the failed job's log for %s (%s): %v", short(pl.Commit), pl.by(), err)
 			} else {
-				result.Packages = land.PackagesFromLog(log)
+				packages := land.PackagesFromLog(log)
+				failedTest := strings.Contains(log, "FAIL: ") || slices.ContainsFunc(packages, func(pkg land.PackageResult) bool { return !pkg.Passed })
+				if p.OnInfra != nil && !failedTest {
+					if reason, ok := land.PostLandInfraSignature(log); ok {
+						p.logf("INFRA RED at %s (%s): status %q is %s, but %s; no red-main bead is filed", short(pl.Commit), pl.by(), name, res.State, reason)
+						if p.Beads != nil && pl.BeadID != "" {
+							if err := p.Beads.AddComment(pl.BeadID, fmt.Sprintf("post-landing status at %s is red but the run died, not a test: %s", pl.Commit, reason)); err != nil {
+								p.logf("commenting on %s: %v", pl.BeadID, err)
+							}
+						}
+						p.OnInfra(ctx, name, pl, reason)
+						return
+					}
+				}
+				result.Packages = packages
 				if excerpt := land.FailureExcerptFromLog(log, 40); excerpt != "" {
 					result.Tail = excerpt
 				}
 			}
 		}
+		p.commentRed(pl, name, res)
 		if p.OnRed != nil {
 			p.OnRed(ctx, name, pl, result)
 		}
