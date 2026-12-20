@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/dashboard"
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
@@ -35,4 +36,10 @@ func executiveFetch(townRoot string, client *http.Client, readFile func(string) 
 		}
 		return peopleeater.FetchWeekly(ctx, client, block.URL, strings.TrimSpace(string(data)))
 	}
+}
+
+// withExecutive returns cfg with Executive reading through r, so the hub polls the weekly report.
+func withExecutive(cfg dashboard.Config, r *dashboard.ExecutiveReader) dashboard.Config {
+	cfg.Executive = func(ctx context.Context) *dashboard.Executive { return r.Read(ctx) }
+	return cfg
 }

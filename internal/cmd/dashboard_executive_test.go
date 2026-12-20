@@ -6,10 +6,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
 // weeklyStub is a RoundTripper that answers /v1/weekly and counts requests; it opens no socket.
@@ -101,19 +104,37 @@ func TestExecutiveFetch(t *testing.T) {
 	})
 }
 
-// TestDashboardConfigHasExecutive: the dashboard hub is built with the executive reader, so the hub polls it; a dropped line fails here.
-func TestDashboardConfigHasExecutive(t *testing.T) {
+// TestWithExecutive: withExecutive sets Executive to a read through the reader and changes no other field of the config.
+func TestWithExecutive(t *testing.T) {
 	t.Parallel()
-	src, err := os.ReadFile("dashboard.go")
-	if err != nil {
-		t.Fatalf("read dashboard.go: %v", err)
-	}
-	for _, want := range []string{
-		"NewExecutiveReader(executiveFetch(",
-		"Executive: func(ctx context.Context)",
-	} {
-		if !strings.Contains(string(src), want) {
-			t.Errorf("dashboard.go has no %q; the hub would not poll the executive reader", want)
+	// fetch answers with a 2026-12 report and counts the reads it serves.
+	fetch := func(calls *int) func(context.Context) (peopleeater.Weekly, error) {
+		return func(context.Context) (peopleeater.Weekly, error) {
+			*calls++
+			return peopleeater.Weekly{Month: "2026-12", CapMicros: 100}, nil
 		}
 	}
+
+	t.Run("Executive returns the reader's view", func(t *testing.T) {
+		t.Parallel()
+		var calls int
+		cfg := withExecutive(dashboard.Config{}, dashboard.NewExecutiveReader(fetch(&calls)))
+		if cfg.Executive == nil {
+			t.Fatal("Executive is nil; the hub would not poll the executive reader")
+		}
+		view := cfg.Executive(context.Background())
+		if view == nil || view.Month != "2026-12" || view.CapMicros != 100 || calls != 1 {
+			t.Errorf("Executive(ctx) = %+v after %d reads; want the 2026-12 view from one read", view, calls)
+		}
+	})
+
+	t.Run("other fields are unchanged", func(t *testing.T) {
+		t.Parallel()
+		want := dashboard.Config{SpendReason: "not in cluster", BirdsDir: "/run/birds"}
+		got := withExecutive(want, dashboard.NewExecutiveReader(fetch(new(int))))
+		got.Executive = nil
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("config = %+v; want %+v with only Executive set", got, want)
+		}
+	})
 }
