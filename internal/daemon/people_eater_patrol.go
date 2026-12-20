@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// The people_eater patrol (gt-cm5igf): its stable alert keys and Evaluate line mapping.
+// The people_eater patrol (gt-cm5igf): its stable alert keys, Evaluate line mapping and token reader (gt-87dtm9).
 
 // peopleEaterPatrol is the patrol's name in daemon.patrols and in
 // daemon.container_off.
@@ -76,4 +79,27 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 		return nil
 	}
 	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
+}
+
+// peopleEaterTickSeams are the tick's seams; the token reaches only fetch.
+type peopleEaterTickSeams struct {
+	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
+	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
+	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
+}
+
+// peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
+func peopleEaterReadToken(path string) (string, bool, error) {
+	data, err := os.ReadFile(path) //nolint:gosec // G304: the path is the operator's token file
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("%s: %w", path, err)
+	}
+	token := strings.TrimSpace(string(data))
+	if token == "" {
+		return "", false, fmt.Errorf("%s holds no token after trimming whitespace", path)
+	}
+	return token, true, nil
 }
