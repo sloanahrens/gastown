@@ -10,6 +10,7 @@
 package dashboard
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -1024,6 +1025,9 @@ type State struct {
 	// Cloud is the cloud patrol's latest report, read from the directory it
 	// writes. It is nil until the reader first reports.
 	Cloud *Cloud `json:"cloud,omitempty"`
+	// Executive is the weekly report view the hub last read. It is nil until
+	// the reader first reports.
+	Executive *Executive `json:"executive,omitempty"`
 	// Disk is each kept disk's last reading and the growth its ring fits, from
 	// the ring the disk maintenance patrol appends to. It is nil until the
 	// reader first reports.
@@ -1172,6 +1176,8 @@ type Config struct {
 	Cloud func() *Cloud
 	// Mango reads the town-metrics panel from its directory.
 	Mango func() *Mango
+	// Executive reads the weekly report view for the Executive panel.
+	Executive func(ctx context.Context) *Executive
 	// Disk reads each kept disk's last ring sample and the growth fitted from
 	// its ring, for the Disk panel.
 	Disk func() *Disk
@@ -1292,6 +1298,7 @@ type Config struct {
 	MachineEvery      time.Duration
 	CloudEvery        time.Duration
 	MangoEvery        time.Duration
+	ExecutiveEvery    time.Duration
 	DiskEvery         time.Duration
 	SpendEvery        time.Duration
 	JevSpendEvery     time.Duration
@@ -1341,6 +1348,7 @@ func (c *Config) defaults() {
 	// The panel is rebuilt daily, so a read every five minutes picks up a new
 	// one within minutes of the writer finishing it.
 	def(&c.MangoEvery, 5*time.Minute)
+	def(&c.ExecutiveEvery, 5*time.Minute)
 	// The patrol appends at most one sample per disk every five minutes, so a
 	// faster read would reread the same sample.
 	def(&c.DiskEvery, 5*time.Minute)
