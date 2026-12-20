@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,53 +9,29 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 )
 
-// archivedKeptRecord is where the record of gastown/slit lands when the keep began
-// at 10:30:15 at UTC+1, which is 09:30:15 UTC.
-func archivedKeptRecord(town string) string {
-	return filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive", "gastown", "slit.20261220T093015Z.json")
-}
-
-func readTestFile(t *testing.T, path string) []byte {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("reading %s: %v", path, err)
-	}
-	return data
-}
-
-func writeTestFile(t *testing.T, path, data string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		t.Fatalf("making %s: %v", filepath.Dir(path), err)
-	}
-	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
-		t.Fatalf("writing %s: %v", path, err)
-	}
-}
-
 func TestArchiveKeptSandboxSeatMovesRecord(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	since := time.Date(2026, 12, 20, 10, 30, 15, 0, time.FixedZone("UTC+1", 3600))
-	if err := writeKeptSandboxSeat(town, "gastown", "slit", keptSandboxSeatRecord{Bead: "gt-5fxvdu", Reason: "keep", Since: since}); err != nil {
-		t.Fatalf("writing the kept record: %v", err)
-	}
 	src := filepath.Join(keptSandboxSeatsDir(town), "gastown", "slit.json")
-	before := readTestFile(t, src)
+	put(t, src, "kept bytes")
 
 	got, err := archiveKeptSandboxSeat(town, "gastown", "slit", since)
 	if err != nil {
 		t.Fatalf("archiveKeptSandboxSeat: %v", err)
 	}
-	if want := archivedKeptRecord(town); got != want {
+	want := filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive", "gastown", "slit.20261220T093015Z.json")
+	if got != want {
 		t.Errorf("archive path = %s, want %s", got, want)
 	}
-	if _, err := os.Lstat(src); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the original record is still at %s: %v", src, err)
+	if data, err := os.ReadFile(got); string(data) != "kept bytes" {
+		t.Errorf("archived bytes = %q (%v), want %q", data, err, "kept bytes")
 	}
-	if after := readTestFile(t, got); !bytes.Equal(after, before) {
-		t.Errorf("archived bytes = %q, want the record's bytes %q", after, before)
+	if _, err := os.Lstat(src); err == nil {
+		t.Errorf("the original record is still at %s", src)
+	}
+	if info, err := os.Stat(filepath.Dir(got)); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("archive directory = %v (%v), want mode 0700", info, err)
 	}
 }
 
@@ -65,64 +39,73 @@ func TestArchiveKeptSandboxSeatRefuses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name     string
-		rig      string
 		seat     string
-		record   bool                            // a kept record is there before the call
-		archived string                          // an archive file of the same name is there, with this content
-		prep     func(t *testing.T, town string) // whatever else the row needs before the call
+		record   string // the kept record's bytes, when there is one
+		archived string // an archive file of the same name, when there is one
+		prep     func(t *testing.T, town string)
 	}{
-		{name: "archive already there", rig: "gastown", seat: "slit", record: true, archived: "older archive"},
-		{name: "record not there", rig: "gastown", seat: "slit"},
-		{name: "refused seat name", rig: "gastown", seat: "../slit"},
-		{name: "archive directory cannot be made", rig: "gastown", seat: "slit", record: true,
-			prep: func(t *testing.T, town string) {
-				writeTestFile(t, filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive"), "not a directory")
-			}},
-		{name: "rename refused", rig: "gastown", seat: "slit", record: true,
-			prep: func(t *testing.T, town string) {
-				if os.Geteuid() == 0 {
-					t.Skip("root writes into a read-only directory, so the rename is not refused")
+		{name: "archive already there", seat: "slit", record: "kept", archived: "older"},
+		{name: "record not there", seat: "slit"},
+		{name: "refused seat name", seat: "../slit"},
+		{name: "archive directory cannot be made", seat: "slit", record: "kept", prep: func(t *testing.T, town string) {
+			put(t, filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive"), "not a directory")
+		}},
+		{name: "record is a directory", seat: "slit", prep: func(t *testing.T, town string) {
+			if err := os.MkdirAll(filepath.Join(keptSandboxSeatsDir(town), "gastown", "slit.json"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "record cannot be removed", seat: "slit", record: "kept", prep: func(t *testing.T, town string) {
+			if os.Geteuid() == 0 {
+				t.Skip("root removes a file from a read-only directory, so the removal is not refused")
+			}
+			dir := filepath.Join(keptSandboxSeatsDir(town), "gastown")
+			if err := os.Chmod(dir, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := os.Chmod(dir, 0o700); err != nil {
+					t.Error(err)
 				}
-				dir := filepath.Dir(archivedKeptRecord(town))
-				if err := os.MkdirAll(dir, 0o500); err != nil {
-					t.Fatalf("making %s: %v", dir, err)
-				}
-				t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-			}},
+			})
+		}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
 			since := time.Date(2026, 12, 20, 10, 30, 15, 0, time.FixedZone("UTC+1", 3600))
-			src := filepath.Join(keptSandboxSeatsDir(town), tt.rig, tt.seat+".json")
-			var before []byte
-			if tt.record {
-				if err := writeKeptSandboxSeat(town, tt.rig, tt.seat, keptSandboxSeatRecord{Bead: "gt-5fxvdu", Reason: "keep", Since: since}); err != nil {
-					t.Fatalf("writing the kept record: %v", err)
-				}
-				before = readTestFile(t, src)
+			src := filepath.Join(keptSandboxSeatsDir(town), "gastown", "slit.json")
+			dst := filepath.Join(constants.TownRuntimePath(town), "sandbox-seat-kept-archive", "gastown", "slit.20261220T093015Z.json")
+			if tt.record != "" {
+				put(t, src, tt.record)
 			}
 			if tt.archived != "" {
-				writeTestFile(t, archivedKeptRecord(town), tt.archived)
+				put(t, dst, tt.archived)
 			}
 			if tt.prep != nil {
 				tt.prep(t, town)
 			}
 
-			if _, err := archiveKeptSandboxSeat(town, tt.rig, tt.seat, since); err == nil {
+			if _, err := archiveKeptSandboxSeat(town, "gastown", tt.seat, since); err == nil {
 				t.Fatal("archiveKeptSandboxSeat returned no error")
 			}
-			if tt.record {
-				if after := readTestFile(t, src); !bytes.Equal(after, before) {
-					t.Errorf("the kept record moved or changed: %q, want %q", after, before)
-				}
+			if data, err := os.ReadFile(src); tt.record != "" && (err != nil || string(data) != tt.record) {
+				t.Errorf("the kept record moved or changed: %q (%v), want %q", data, err, tt.record)
 			}
-			if tt.archived != "" {
-				if after := readTestFile(t, archivedKeptRecord(town)); string(after) != tt.archived {
-					t.Errorf("the archive was replaced: %q, want %q", after, tt.archived)
-				}
+			if data, err := os.ReadFile(dst); tt.archived != "" && (err != nil || string(data) != tt.archived) {
+				t.Errorf("the archive was replaced: %q (%v), want %q", data, err, tt.archived)
 			}
 		})
+	}
+}
+
+func put(t *testing.T, path, data string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }
