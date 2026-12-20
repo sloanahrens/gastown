@@ -6,6 +6,8 @@
 package bdshim
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -22,6 +24,8 @@ import (
 // realName is the Dolt binary a command for a Dolt rig passes through to. It
 // sits beside the shim, so a PATH holding the shim still reaches bd.
 const realName = "bd.real"
+
+const bdContractVersion = 1 // contract_version bd writes on machine-mode answers
 
 // beadsDirEnv is bd's own override for the store a command works on.
 const beadsDirEnv = "BEADS_DIR"
@@ -85,7 +89,22 @@ func Main(env Env) int {
 	}
 	if d.Tracker {
 		if h, ok := env.Handlers[d.Verb]; ok {
-			return h(env, d)
+			if env.Getenv("BD_MACHINE") != "1" {
+				return h(env, d)
+			}
+			var answer bytes.Buffer
+			out := env.Stdout
+			env.Stdout = &answer
+			code := h(env, d)
+			b := answer.Bytes()
+			if code == 0 {
+				b = machineEnvelope(b)
+			}
+			if _, err := out.Write(b); err != nil {
+				fmt.Fprintf(env.Stderr, "bdshim: writing the answer: %v\n", err)
+				return 1
+			}
+			return code
 		}
 		fmt.Fprintln(env.Stderr, Refusal(d.Verb, d.Route.Prefix))
 		return 1
@@ -103,6 +122,18 @@ func Main(env Env) int {
 		return 1
 	}
 	return 0
+}
+
+// machineEnvelope wraps out in bd's machine envelope when its keys are
+// exactly data and schema_version; any other answer is returned unchanged.
+func machineEnvelope(out []byte) []byte {
+	dec := json.NewDecoder(bytes.NewReader(out))
+	var fields map[string]json.RawMessage
+	ok := dec.Decode(&fields) == nil && len(fields) == 2 && fields["data"] != nil && fields["schema_version"] != nil && dec.Decode(&fields) == io.EOF
+	if !ok {
+		return out
+	}
+	return fmt.Appendf(nil, "{\n  \"schema_version\": %s,\n  \"contract_version\": %d,\n  \"data\": %s,\n  \"pagination\": null,\n  \"error\": null\n}\n", fields["schema_version"], bdContractVersion, fields["data"])
 }
 
 // Decide returns the store a command belongs to, or an error when the args
