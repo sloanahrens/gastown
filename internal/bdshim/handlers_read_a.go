@@ -139,10 +139,40 @@ func openTrackerStore(env Env, d Decision) (backend.Store, error) {
 	return bdView{st}, nil
 }
 
+// bdNotFoundStatus is bd's exit status for a not_found failure in machine mode.
+const bdNotFoundStatus = 20
+
+// bdErrorAnswer is bd's machine-mode failure envelope: a caller reads the kind.
+type bdErrorAnswer struct {
+	SchemaVersion   int `json:"schema_version"`
+	ContractVersion int `json:"contract_version"`
+	Data            any `json:"data"`
+	Pagination      any `json:"pagination"`
+	Error           struct {
+		Kind    string `json:"kind"`
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
 // shimError prints one of the shim's own messages and returns its exit code.
+// Under BD_MACHINE=1 it also writes bd's typed failure to stdout: not_found at
+// exit 20 for a missing bead, internal at exit 1 for anything else.
 func shimError(env Env, err error) int {
 	fmt.Fprintf(env.Stderr, "bdshim: %v\n", err)
-	return 1
+	if env.Getenv == nil || env.Getenv("BD_MACHINE") != "1" {
+		return 1
+	}
+	answer := bdErrorAnswer{SchemaVersion: bdSchemaVersion, ContractVersion: bdContractVersion}
+	answer.Error.Kind, answer.Error.Message = "internal", err.Error()
+	code := 1
+	if errors.Is(err, beads.ErrNotFound) {
+		answer.Error.Kind, code = "not_found", bdNotFoundStatus
+	}
+	if werr := printBDAnswer(env.Stdout, answer); werr != nil {
+		fmt.Fprintf(env.Stderr, "bdshim: writing the failure: %v\n", werr)
+		return 1
+	}
+	return code
 }
 
 // showHandler answers bd show --json for a tracker rig.
