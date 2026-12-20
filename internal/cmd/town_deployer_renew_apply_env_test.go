@@ -19,7 +19,7 @@ import (
 )
 
 // applyRenewCert is the certificate the apply kubeconfig names, and applyRenewKube is that kubeconfig.
-const applyRenewCert = "/home/gt-deployer/.gt/gt-deployer-apply.crt"
+const applyRenewCert = "/srv/gt-deployer/gt-deployer-apply.crt"
 const applyRenewKube = "users:\n- name: gt-deployer-apply\n  user:\n    client-certificate: " + applyRenewCert + "\n"
 
 // applyRenewPEM is the PEM certificate the due check reads from the apply certificate file.
