@@ -59,14 +59,33 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		}
 		run, ciVerdict, err := l.candidateGate(gateCtx, wt, dir, w, merged)
 		candRes, gateRes, gateErr = &run, ciVerdict, err
+		// A passed run at another sha adopted a remote candidate:
+		// CandidateGate.Run adopts only when adoptableCandidate proved it has
+		// the same parents and tree as the rebuilt merge (gt-ki68xf), so
+		// merging that sha is the same change on the same base and needs no
+		// new git call to prove it descends from base. c.merged and
+		// CandidateHead move only for a passed run, so a red run's refusal
+		// still names the sha handed to the gate. The sha becomes a merge head
+		// and a git argument, so only a full lowercase hex object name is
+		// taken; any other shape is refused.
+		if err == nil && run.State == CandidatePassed && run.SHA != "" && run.SHA != c.merged {
+			if (len(run.SHA) != 40 && len(run.SHA) != 64) || !isHexSHA(run.SHA) {
+				gateErr = &InfraError{Stage: "gate", Err: fmt.Errorf("the candidate gate passed %q, which is not a full hex commit sha", run.SHA)}
+			} else {
+				rebuilt := c.merged
+				c.merged = run.SHA
+				c.w.CandidateHead = run.SHA
+				l.logf("%s: merging the adopted candidate %s (rebuilt %s)", c.w.BeadID, shortSHA(run.SHA), shortSHA(rebuilt))
+			}
+		}
 	}
 	ciContext = ciGateContext(gateRes)
 	gateDone()
 	if gateErr != nil {
 		// om ran and its time is logged even though the gate never reached a
 		// verdict, as the red path logs it.
-		l.logf("%s: %s", w.BeadID, stageTimes(gateRes, r.omTime, r.omRetried)+r.reusedSuffix)
-		l.discardCandidate(ctx, w, candRes)
+		l.logf("%s: %s", c.w.BeadID, stageTimes(gateRes, r.omTime, r.omRetried)+r.reusedSuffix)
+		l.discardCandidate(ctx, c.w, candRes)
 		return gated{}, gateErr
 	}
 	if gateRes.Err != nil {
@@ -77,7 +96,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		stageLine += ", om skipped (overseer-reviewed)"
 	}
 	stageLine += r.reusedSuffix
-	l.logf("%s: %s", w.BeadID, stageLine)
+	l.logf("%s: %s", c.w.BeadID, stageLine)
 	if !gateRes.Passed {
 		commit, refusal := l.tryPinCopy(c, *candRes)
 		pinLine := ""
@@ -86,14 +105,14 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 			// it, and that one run alone decides the landing (dv-2t4cs, option
 			// A2). w2 clears PendingGate so the second run reads its own status,
 			// not a previous attempt's.
-			l.stage(w, StageCI)
-			w2 := w
+			l.stage(c.w, StageCI)
+			w2 := c.w
 			w2.PendingGate = ""
 			gctx, gdone := l.Slow.watch(ctx, l, w2, dir, StageCI)
 			run, second, err := l.candidateGate(gctx, c.wt, c.dir, w2, commit)
 			gdone()
 			if err != nil {
-				l.discardCandidate(ctx, w, &run)
+				l.discardCandidate(ctx, c.w, &run)
 				return gated{}, err
 			}
 			if !second.Passed {
@@ -106,14 +125,14 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 				// first gate judged.
 				patchID, err := c.wt.PatchID(c.base, commit)
 				if err != nil {
-					l.discardCandidate(ctx, w, &run)
+					l.discardCandidate(ctx, c.w, &run)
 					return gated{}, &InfraError{Stage: "patch-id", Err: err}
 				}
 				c.merged = commit
 				c.patchID = patchID
-				l.logf("%s: %s", w.BeadID, stageTimes(second, r.omTime, r.omRetried)+r.reusedSuffix)
-				if err := l.Beads.AppendNotes(w.BeadID, "pin copy: the gate's pin-check digests were copied into the pin by commit "+shortSHA(commit)); err != nil {
-					l.logf("%s: could not append the pin copy note (%v)", w.BeadID, err)
+				l.logf("%s: %s", c.w.BeadID, stageTimes(second, r.omTime, r.omRetried)+r.reusedSuffix)
+				if err := l.Beads.AppendNotes(c.w.BeadID, "pin copy: the gate's pin-check digests were copied into the pin by commit "+shortSHA(commit)); err != nil {
+					l.logf("%s: could not append the pin copy note (%v)", c.w.BeadID, err)
 				}
 				return gated{res: second, ciContext: ciGateContext(second), cand: &run}, nil
 			}
@@ -131,7 +150,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 			}
 			tail += refusal
 		}
-		l.discardCandidate(ctx, w, candRes)
+		l.discardCandidate(ctx, c.w, candRes)
 		// The refusal carries the verdict it followed, though that verdict
 		// approved: no block records an approval, so the next review reads the
 		// findings here or runs cold on the unchanged diff (gt-g8otg). The
@@ -142,7 +161,7 @@ func (l *Lander) gateCar(ctx context.Context, c *car, r reviewed) (gated, error)
 		// that tree, so a later target tip is what lifts a resubmission.
 		rej := &Rejection{Kind: RejectGate, Rework: true, Reason: reason, GateTail: tail, GateLog: candRes.GateLog,
 			Findings: r.verdict.Findings, Approved: r.verdict.Verdict == VerdictApprove, TargetTip: base}
-		return gated{}, l.reject(ctx, issue, w, rej, nil)
+		return gated{}, l.reject(ctx, issue, c.w, rej, nil)
 	}
 	return gated{res: gateRes, ciContext: ciContext, cand: candRes}, nil
 }
