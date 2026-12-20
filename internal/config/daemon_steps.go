@@ -82,7 +82,7 @@ var daemonSteps = []DaemonStep{
 	{"image_pins", DaemonStepPatrol, DaemonStepRuns, []string{"git"}, "in process: it reads the pins file from the gt build checkout, one git ls-remote per pin from the container, and files through bd; git is in the image, as the other git rows say (gt-01lcq2)"},
 	{"image_pin_layers", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the tick calls the patrol's run seam and writes one record under .runtime, so it execs no program (gt-rhrbyd)"},
 	{"deepseek_balance", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the tick reads the mounted key file and the account request is its own HTTP call, so it execs no program (gt-whaxw7)"},
-	{"people_eater", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the tick reads the mounted token file and the status request is its own HTTP call, so it execs no program"},
+	{"people_eater", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the tick reads the mounted token file and the status request is its own HTTP call, so it execs no program (gt-2ne6ai)"},
 	{"om_lessons", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the tick calls the patrol's run seam and execs no program (gt-vdy9do)"},
 	{"rework_numbers", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the step reads the town's landing ledgers and review log and writes the document and its last-run record under .runtime, so it execs no program (gt-2232t4)"},
 	{"outbox_poll", DaemonStepPatrol, DaemonStepRuns, nil, "in process: the ticker starts and each tick calls one seam, which is a no-op until the outbox read lands (gt-dq4ce6); no program is exec'd yet, and the row gains openshell when that bead's read arrives (gt-0hkj0c)"},
