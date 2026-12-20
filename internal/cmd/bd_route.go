@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"context"
 	"os"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/workspace"
 )
@@ -16,8 +18,14 @@ func init() {
 		FindTown: workspace.FindFromCwdOrError,
 		Now:      time.Now,
 		Set:      beads.SetRouteBackend,
+		Push:     routeBackendPush(os.Getenv, nil),
 		Out:      os.Stdout,
 	}))
+}
+
+// routeBackendPush pushes the town workspace with the settings gt bd workspace push reads.
+func routeBackendPush(getenv func(string) string, doer bdgateway.HTTPDoer) func(context.Context, string) (string, error) {
+	return gatewayPusherFromEnv(getenv, doer, "", "", "").Push
 }
 
 var bdRouteCmd = &cobra.Command{
