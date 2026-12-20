@@ -896,7 +896,7 @@ func TestAuthorPolecat(t *testing.T) {
 
 // TestAuthorSeats covers the set a landing's seat refresh covers: every
 // distinct author the bead's branches name, then the landing request's
-// worker, which is the author left when no branch names one.
+// worker when it is a bare polecat name (a crew address names no seat).
 func TestAuthorSeats(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -910,6 +910,8 @@ func TestAuthorSeats(t *testing.T) {
 		{"no branches listed still refreshes the request's worker", nil, "opal", []string{"opal"}},
 		{"branches that name nobody leave only the worker", []string{"main", "polecat//gt-abc+x1"}, "opal", []string{"opal"}},
 		{"nothing to refresh", nil, "", nil},
+		{"a crew actor's takeover landing refreshes no seat", nil, "town/crew/overseer", nil},
+		{"a crew actor's takeover landing refreshes the branch's author", []string{"polecat/opal/gt-abc+x1"}, "town/crew/overseer", []string{"opal"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
