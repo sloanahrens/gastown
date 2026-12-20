@@ -82,7 +82,14 @@ func (s *reissueSwitcher) Switch(ctx context.Context, id deployercred.Identity, 
 		// one day, and the expiry patrol raises an item at the date of every
 		// certificate in deployer-certs, so a copy there would alert all day.
 		if err == nil && id == deployercred.IdentityApply {
-			backedUp, err = s.installCert(id, newDir, stamp)
+			// A symlinked certificate publishes to the shared copy the deployer
+			// account's renewal writes; a rename would replace the link with a file.
+			cur := filepath.Join(s.home, ".config/gt/deployer-certs", deployerNamedCert(id))
+			if fi, lerr := os.Lstat(cur); lerr == nil && fi.Mode()&os.ModeSymlink != 0 {
+				err = s.run(ctx, reissueSudo, "-u", "gt-deployer", reissueCp, "-p", filepath.Join(newDir, deployerNamedCert(id)), deployerSharedApplyCert)
+			} else {
+				backedUp, err = s.installCert(id, newDir, stamp)
+			}
 		}
 		if err != nil {
 			if backedUp {
