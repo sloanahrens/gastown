@@ -17,6 +17,13 @@ import (
 	"github.com/steveyegge/gastown/internal/deployerinbox"
 )
 
+// reportApplyRenewal keeps a failed renewal on one line and discards the write error so the run continues (gt-kl7e3q).
+func reportApplyRenewal(out io.Writer, err error) {
+	if err != nil {
+		_, _ = fmt.Fprintln(out, "deployer: apply certificate renewal failed: "+oneLine(err.Error()))
+	}
+}
+
 // serveSteps is the deployer's plan, apply, rollback and record steps. It is
 // nil in production, where the run builds the real steps from its flags; a
 // test sets it to drive the command's run with its own steps.
