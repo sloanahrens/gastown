@@ -58,7 +58,7 @@ func TestPeopleEaterFlight(t *testing.T) {
 		{"Drained returns true when the tick ends partway through the bound", func(t *testing.T, f *peopleEaterFlight) {
 			check(t, "Begin", f.Begin(), true)
 			go func() {
-				time.Sleep(bound / 2)
+				time.Sleep(bound / 2) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock only; there is no wall-clock wait
 				f.End()
 			}()
 			check(t, "Drained when the tick ends before the bound", f.Drained(bound), true)
