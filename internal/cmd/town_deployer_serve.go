@@ -173,6 +173,9 @@ type townDeployerServeEnv struct {
 	// since a permission or I/O error there is not a state a unit test may make.
 	recordStat  func(string) (fs.FileInfo, error)
 	writeRecord func(string, []byte) error
+	// renew renews the apply certificate once, before the inbox is read; nil means no renewal. Its
+	// result is reported by reportApplyRenewal and never changes what the run answers (gt-kvr0ao).
+	renew func(ctx context.Context, out io.Writer) error
 }
 
 // runTownDeployerServeIn is what `gt town deployer serve` runs. Every refusal
@@ -197,6 +200,10 @@ func runTownDeployerServeIn(ctx context.Context, env townDeployerServeEnv) error
 	}
 	if !info.IsDir() {
 		return fmt.Errorf("gt town deployer serve needs %s to be a directory to record a handled request in", done)
+	}
+	// The renewal runs after every refusal above and before the inbox is read, so a refused run never renews.
+	if env.renew != nil {
+		reportApplyRenewal(env.out, env.renew(ctx, env.out))
 	}
 
 	recordStat := env.recordStat
