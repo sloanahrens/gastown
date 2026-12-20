@@ -168,7 +168,7 @@ func TestIntegrationPRFeedbackPatrolGuardsFailClosed(t *testing.T) {
 					if err == nil {
 						t.Error("a bd list failure exited 0; the valve read it as zero open beads")
 					}
-					if !strings.Contains(stderr, "bd list failed") {
+					if !strings.Contains(stderr, "bd list --json failed") {
 						t.Errorf("a bd list failure did not say so on stderr: %q", stderr)
 					}
 				} else if err != nil {
@@ -214,7 +214,7 @@ func TestIntegrationPRFeedbackPatrolGuardsFailClosed(t *testing.T) {
 				if got := strings.Contains(h.read(t, h.gtLog), "bead create"); got != tc.wantCreate {
 					t.Errorf("created a bead = %v, want %v (gt calls %q, stdout %q)", got, tc.wantCreate, h.read(t, h.gtLog), stdout)
 				}
-				skipped := strings.Contains(stdout, "open bead already exists") || strings.Contains(stderr, "bd list failed")
+				skipped := strings.Contains(stdout, "open bead already exists") || strings.Contains(stderr, "bd list --json failed")
 				if skipped != tc.wantSkip {
 					t.Errorf("skipped the PR = %v, want %v (stdout %q, stderr %q)", skipped, tc.wantSkip, stdout, stderr)
 				}
