@@ -60,6 +60,9 @@ func TestGateCarAdopt(t *testing.T) {
 				l.Merger = merger
 				landed, err := l.Land(context.Background(), f.work)
 				must(t, err)
+				if len(cand.calls) != 1 {
+					t.Fatalf("candidate gate calls = %d, want 1", len(cand.calls))
+				}
 				rebuilt := cand.calls[0].CandidateHead
 				want := rebuilt
 				if tc.adopt {
