@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -537,6 +538,43 @@ type peopleEaterTransport func(*http.Request) (*http.Response, error)
 
 // RoundTrip implements http.RoundTripper.
 func (f peopleEaterTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestPeopleEaterTickStart: a second start while the first runs is skipped with the skip line and starts no second tick (gt-f3269y).
+func TestPeopleEaterTickStart(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var logged bytes.Buffer
+		entered, release := make(chan struct{}, 1), make(chan struct{})
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
+		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			entered <- struct{}{}
+			select {
+			case <-release:
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			}
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12"}`)), Request: r}, nil
+		})}
+		f := &peopleEaterFlight{}
+		d.startPeopleEaterTick(f)
+		awaitOrFail(t, entered, "the first tick never reached the service")
+		d.startPeopleEaterTick(f)
+		skipped := strings.Contains(logged.String(), "people_eater: previous tick still running, skipping")
+		close(release)
+		synctest.Wait()
+		if !skipped || len(entered) != 0 {
+			t.Errorf("second start: skip line logged = %v, %d service calls queued; want true and 0", skipped, len(entered))
+		}
+		if !f.Begin() {
+			t.Fatal("the guard stayed held after the first tick ended")
+		}
+	})
+}
 
 // TestPeopleEaterFetchSeam: the production fetch seam sends the bearer token to
 // /v1/status and reads a soft-reached status; a 500 is an error that never
