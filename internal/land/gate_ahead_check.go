@@ -46,6 +46,9 @@ func (l *Lander) gateAheadCheck(g Repo, w Work, base string) error {
 	if err := l.gateAheadHeadCheck(g, w); err != nil {
 		return err
 	}
+	if err := l.fetchUpstream(g); err != nil {
+		return &InfraError{Stage: "fetch upstream", Err: err}
+	}
 	for i, check := range l.RangeChecks {
 		rej, err := check(g, base, w.Head)
 		if err != nil {

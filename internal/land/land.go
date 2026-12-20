@@ -131,6 +131,12 @@ type Repo interface {
 
 var _ Repo = (*git.Git)(nil)
 
+// Upstream is the rig's upstream repository and branch fetched before the range checks.
+type Upstream struct{ URL, Branch string }
+
+// UpstreamRef is the local ref the upstream branch is fetched into.
+const UpstreamRef = "refs/gt/upstream"
+
 // Lander lands work for one rig. It holds no state between calls; the caller
 // (the daemon's landing worker, gt-v4ssj.2) runs one Land at a time per rig.
 type Lander struct {
@@ -278,6 +284,8 @@ type Lander struct {
 	// passes AttributionCheck). A returned Rejection is written to the bead
 	// like any other.
 	RangeChecks []RangeCheck
+	// Upstream, when set, is fetched into UpstreamRef before RangeChecks run; nil makes no fetch.
+	Upstream *Upstream
 	// ReviewErrorLands lands a green merged tree whose om review could not
 	// run (binary missing, malformed verdict, timeout), recording the verdict
 	// as "error:<reason>", so om infrastructure never blocks the queue. When
@@ -1635,6 +1643,16 @@ func (l *Lander) GitLockHeld() bool {
 func (l *Lander) fetchTarget(g Repo, target string) error {
 	remote := l.remote()
 	return g.FetchRefspecWithTimeout(remote, fmt.Sprintf("+refs/heads/%s:refs/remotes/%s/%s", target, remote, target), fetchTimeout)
+}
+
+// fetchUpstream fetches the upstream branch into UpstreamRef under the git lock.
+func (l *Lander) fetchUpstream(g Repo) error {
+	if l.Upstream == nil {
+		return nil
+	}
+	return l.withGitMu(func() error {
+		return g.FetchRefspecWithTimeout(l.Upstream.URL, "+refs/heads/"+l.Upstream.Branch+":"+UpstreamRef, fetchTimeout)
+	})
 }
 
 // repairRecord finishes the record of a landing the landings file holds for
