@@ -157,6 +157,20 @@ func TestDoctorRegistersRigBDBinaryCheck(t *testing.T) {
 	t.Fatal("expected the rig-bd-binary check in the default doctor set")
 }
 
+// TestDoctorRegistersRigNamepoolCheck holds the rig-namepool check in the
+// default doctor set, so a plain gt doctor run reports whether a rig's name
+// list and limit are set (gt-rbgtoh).
+func TestDoctorRegistersRigNamepoolCheck(t *testing.T) {
+	t.Parallel()
+	d := newDoctorForCommand("")
+	for _, check := range d.Checks() {
+		if check.Name() == "rig-namepool" {
+			return
+		}
+	}
+	t.Fatal("expected the rig-namepool check in the default doctor set")
+}
+
 func TestDoctorRegistersBdShimFlagsCheck(t *testing.T) {
 	t.Parallel()
 	d := newDoctorForCommand("")
