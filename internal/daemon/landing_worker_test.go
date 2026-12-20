@@ -495,6 +495,50 @@ func TestRigPostLandStatusContextReadsRigSettingsOnly(t *testing.T) {
 	}
 }
 
+func TestApplyUpstreamSetsTheUpstreamAndTheSkippingCheck(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeRigSettingsFile(t, town, "rig", `{"type":"rig-settings","version":1,"merge_queue":{"upstream":{"url":"https://git.example.com/org/repo.git","branch":"main"}}}`)
+	lander := newRigLander(filepath.Join(town, "rig"), town)
+	applyUpstream(lander, filepath.Join(town, "rig"), func(string, ...any) { t.Error("logged a valid upstream") })
+	if lander.Upstream == nil || *lander.Upstream != (land.Upstream{URL: "https://git.example.com/org/repo.git", Branch: "main"}) || len(lander.RangeChecks) != 2 {
+		t.Fatalf("Upstream = %+v, %d range checks; want the rig's url and branch and 2", lander.Upstream, len(lander.RangeChecks))
+	}
+}
+
+func TestApplyUpstreamKeepsTheLanderWithNoUpstream(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, body string }{
+		{"no settings file", ""},
+		{"no upstream key", `{"type":"rig-settings","version":1,"merge_queue":{"post_land_command":"make test"}}`},
+	} {
+		town := t.TempDir()
+		if tc.body != "" {
+			writeRigSettingsFile(t, town, "rig", tc.body)
+		}
+		lander := newRigLander(filepath.Join(town, "rig"), town)
+		applyUpstream(lander, filepath.Join(town, "rig"), func(string, ...any) { t.Errorf("%s: logged with no upstream", tc.name) })
+		if lander.Upstream != nil || len(lander.RangeChecks) != 2 {
+			t.Fatalf("%s: Upstream = %+v, %d range checks; want nil and 2", tc.name, lander.Upstream, len(lander.RangeChecks))
+		}
+	}
+}
+
+func TestRigUpstreamInvalidSettingsFileIsLoggedOnce(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeRigSettingsFile(t, town, "rig", `{not json`)
+	lander := newRigLander(filepath.Join(town, "rig"), town)
+	var logs []string
+	applyUpstream(lander, filepath.Join(town, "rig"), func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) })
+	if lander.Upstream != nil || len(lander.RangeChecks) != 2 {
+		t.Fatalf("Upstream = %+v, %d range checks; want nil and 2", lander.Upstream, len(lander.RangeChecks))
+	}
+	if n := strings.Count(strings.Join(logs, "\n"), "merge_queue.upstream ignored"); n != 1 {
+		t.Fatalf("merge_queue.upstream ignored logged %d times; want once: %q", n, logs)
+	}
+}
+
 // TestRigFollowupsEnabledReadsRigSettingsOnly: the follow-up feed files beads,
 // so it is off unless the rig's own settings/config.json turns it on (gt-s01pn).
 func TestRigFollowupsEnabledReadsRigSettingsOnly(t *testing.T) {
