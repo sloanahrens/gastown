@@ -1304,6 +1304,54 @@ func TestMainRefusesATrackerRigItCannotOpen(t *testing.T) {
 	}
 }
 
+// Under BD_MACHINE=1 a tracker handler's plain wrapper prints in bd's contract envelope; any other answer prints unchanged (gt-90uqtl).
+func TestMainAnswersInTheMachineEnvelope(t *testing.T) {
+	t.Parallel()
+	town := newTown(t, routeTown, routeBeta)
+	beta := filepath.Join(town, "beta", "mayor", "rig")
+	const wrapper = "{\n  \"data\": [\n    {\"id\": \"bt-abc\"}\n  ],\n  \"schema_version\": 1\n}\n"
+	const envelope = "{\n  \"schema_version\": 1,\n  \"contract_version\": 1,\n  \"data\": [\n    {\"id\": \"bt-abc\"}\n  ],\n  \"pagination\": null,\n  \"error\": null\n}\n"
+	run := func(t *testing.T, machine, failOut bool, output string, code, wantCode int, wantOut string) {
+		var stdout bytes.Buffer
+		e, stderr, _ := shimEnv(t, beta, "", &fakeProcess{}, map[string]Handler{
+			"show": func(env Env, _ Decision) int { _, _ = env.Stdout.Write([]byte(output)); return code },
+		}, "show", "bt-abc")
+		e.Stdout = &stdout
+		if failOut {
+			e.Stdout = failingWriter{}
+		}
+		e.Getenv = func(name string) string {
+			if machine && name == "BD_MACHINE" {
+				return "1"
+			}
+			return ""
+		}
+		if got := Main(e); got != wantCode || stdout.String() != wantOut || (failOut && stderr.Len() == 0) {
+			t.Errorf("Main = %d, stdout = %q, stderr = %q; want %d, %q", got, stdout.String(), stderr.String(), wantCode, wantOut)
+		}
+	}
+	cases := []struct {
+		name, output, wantOut string
+		code, wantCode        int
+		machine, badStdout    bool
+	}{
+		{"machine wraps the wrapper", wrapper, envelope, 0, 0, true, false},
+		{"without BD_MACHINE unchanged", wrapper, wrapper, 0, 0, false, false},
+		{"a failing handler unchanged", wrapper, wrapper, 1, 1, true, false},
+		{"non-JSON unchanged", "bt-abc\n", "bt-abc\n", 0, 0, true, false},
+		{"an extra key unchanged", "{\"data\":[],\"schema_version\":1,\"x\":0}\n", "{\"data\":[],\"schema_version\":1,\"x\":0}\n", 0, 0, true, false},
+		{"a renamed key unchanged", "{\"data\":[],\"schema\":1}\n", "{\"data\":[],\"schema\":1}\n", 0, 0, true, false},
+		{"two objects unchanged", "{\"data\":[],\"schema_version\":1} {\"data\":[]}\n", "{\"data\":[],\"schema_version\":1} {\"data\":[]}\n", 0, 0, true, false},
+		{"a failing stdout fails", wrapper, "", 0, 1, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run(t, tc.machine, tc.badStdout, tc.output, tc.code, tc.wantCode, tc.wantOut)
+		})
+	}
+}
+
 func TestMainAnswersWithARegisteredHandler(t *testing.T) {
 	t.Parallel()
 	town := newTown(t, routeTown, routeBeta)
