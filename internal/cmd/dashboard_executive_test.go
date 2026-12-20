@@ -100,3 +100,20 @@ func TestExecutiveFetch(t *testing.T) {
 		}
 	})
 }
+
+// TestDashboardConfigHasExecutive: the dashboard hub is built with the executive reader, so the hub polls it; a dropped line fails here.
+func TestDashboardConfigHasExecutive(t *testing.T) {
+	t.Parallel()
+	src, err := os.ReadFile("dashboard.go")
+	if err != nil {
+		t.Fatalf("read dashboard.go: %v", err)
+	}
+	for _, want := range []string{
+		"NewExecutiveReader(executiveFetch(",
+		"Executive: func(ctx context.Context)",
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("dashboard.go has no %q; the hub would not poll the executive reader", want)
+		}
+	}
+}

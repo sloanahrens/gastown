@@ -599,6 +599,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	if seam.observeTrend != nil {
 		seam.observeTrend(trend)
 	}
+	execReader := dashboard.NewExecutiveReader(executiveFetch(townRoot, &http.Client{}, os.ReadFile))
 	return dashboard.NewHub(dashboard.Config{
 		Feed: feed,
 		Summary: func() dashboard.Summary {
@@ -607,6 +608,7 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Health:         func() dashboard.Health { return dashboardHealth(townRoot) },
 		Machine:        dashboard.SampleMachine,
 		Cloud:          func() *dashboard.Cloud { return cloud.Read(time.Now()) },
+		Executive:      func(ctx context.Context) *dashboard.Executive { return execReader.Read(ctx) },
 		Mango:          func() *dashboard.Mango { return dashboard.ReadMango(mango, time.Now()) },
 		Disk:           func() *dashboard.Disk { return dashboard.ReadDisk(dashboardRuntimeDir(townRoot), time.Now()) },
 		Spend:          spend,
