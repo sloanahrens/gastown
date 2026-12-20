@@ -2,7 +2,13 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -35,4 +41,110 @@ func TestTownDeployerServeReportApplyRenewalFailedWriter(t *testing.T) {
 	if out.writes != 1 {
 		t.Errorf("writes = %d, want 1", out.writes)
 	}
+}
+
+// renewSeamLog records, in call order, the renewal seam and the request read a run makes; renewErr is
+// what the seam returns. read is the run's readFile seam, so the request read is the inbox read.
+type renewSeamLog struct {
+	order    []string
+	renewErr error
+}
+
+func (l *renewSeamLog) renew(context.Context, io.Writer) error {
+	l.order = append(l.order, "renew")
+	return l.renewErr
+}
+
+func (l *renewSeamLog) read(path string) ([]byte, error) {
+	l.order = append(l.order, "read")
+	return os.ReadFile(path)
+}
+
+func TestTownDeployerServeRenewBeforeInbox(t *testing.T) {
+	t.Parallel()
+
+	t.Run("renews once, before the inbox is read, then answers the request", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		seam := &renewSeamLog{}
+		var out bytes.Buffer
+		env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: &out, readFile: seam.read, renew: seam.renew}
+
+		if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+			t.Fatalf("runTownDeployerServeIn = %v", err)
+		}
+		if !slices.Equal(seam.order, []string{"renew", "read"}) {
+			t.Errorf("the run called %v, want the renewal once, then the inbox read", seam.order)
+		}
+	})
+
+	t.Run("a refused run without --once makes no renewal call", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		seam := &renewSeamLog{}
+		var out bytes.Buffer
+		env := townDeployerServeEnv{inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: &out, readFile: seam.read, renew: seam.renew}
+
+		if err := runTownDeployerServeIn(context.Background(), env); err == nil {
+			t.Fatal("runTownDeployerServeIn = nil, want the refusal without --once")
+		}
+		if len(seam.order) != 0 {
+			t.Errorf("the refused run called %v, want no call", seam.order)
+		}
+	})
+
+	t.Run("a nil renew prints only the request's own lines", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		var out bytes.Buffer
+		env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: &out}
+
+		if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+			t.Fatalf("runTownDeployerServeIn = %v", err)
+		}
+		wantOut := "id: " + serveOlderID + "\nstatus: proposed\nanswer: " + filepath.Join(answers, serveOlderID+".json") + "\n"
+		if out.String() != wantOut {
+			t.Errorf("the command printed %q, want %q", out.String(), wantOut)
+		}
+	})
+
+	t.Run("a renewal error prints its line and the request is still answered", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		seam := &renewSeamLog{renewErr: errors.New("renew failed:\n  token expired")}
+		var out bytes.Buffer
+		env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: &out, readFile: seam.read, renew: seam.renew}
+
+		if err := runTownDeployerServeIn(context.Background(), env); err != nil {
+			t.Fatalf("runTownDeployerServeIn = %v", err)
+		}
+		wantOut := "deployer: apply certificate renewal failed: renew failed: token expired\n" + "id: " + serveOlderID + "\nstatus: proposed\nanswer: " + filepath.Join(answers, serveOlderID+".json") + "\n"
+		if out.String() != wantOut {
+			t.Errorf("the command printed %q, want %q", out.String(), wantOut)
+		}
+	})
+
+	t.Run("a renewal error whose line cannot be written still answers the request", func(t *testing.T) {
+		t.Parallel()
+		inbox, answers, state := newServeTestDirs(t)
+		writeServeRequest(t, inbox, serveOlderID)
+		seam := &renewSeamLog{renewErr: errors.New("renew failed")}
+		env := townDeployerServeEnv{once: true, inbox: inbox, answers: answers, state: state, steps: &serveFakeSteps{}, now: serveClock, out: serveFailingWriter{}, readFile: seam.read, renew: seam.renew}
+
+		// The run's own status line cannot be written either, so that write error is the run's error.
+		err := runTownDeployerServeIn(context.Background(), env)
+		if err == nil || !strings.Contains(err.Error(), "printing its status failed") {
+			t.Errorf("runTownDeployerServeIn = %v, want the status line's write error", err)
+		}
+		if _, statErr := os.Stat(filepath.Join(answers, serveOlderID+".json")); statErr != nil {
+			t.Errorf("the answer was not written: %v", statErr)
+		}
+		if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json"}) {
+			t.Errorf("done holds %v, want the request's record", got)
+		}
+	})
 }
