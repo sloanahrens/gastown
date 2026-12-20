@@ -661,6 +661,7 @@ var renderFlagRecordNames = map[string]string{
 	"gatewayProxyCPU":               "GatewayProxyCPU",
 	"registryProxyCPU":              "RegistryProxyCPU",
 	"polecatImage":                  "PolecatImage",
+	"peopleEaterImage":              "PeopleEaterImage",
 	"configDir":                     "ConfigDir",
 	"openShellConfigDir":            "OpenShellConfigDir",
 	"forgeHost":                     "ForgeHost",
