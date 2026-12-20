@@ -65,3 +65,33 @@ func AttributionCheck(g CommitReader, base, head string) (*Rejection, error) {
 	}
 	return nil, nil
 }
+
+// AttributionCheckSkipping is AttributionCheck that skips the ancestors of
+// upstreamRef: a commit of base..head that upstreamRef..head does not list.
+// An empty upstreamRef is AttributionCheck.
+func AttributionCheckSkipping(upstreamRef string) RangeCheck {
+	if upstreamRef == "" {
+		return AttributionCheck
+	}
+	return func(g CommitReader, base, head string) (*Rejection, error) {
+		msgs, err := g.CommitMessages(base, head)
+		if err != nil {
+			return nil, fmt.Errorf("reading commit messages %s..%s: %w", shortSHA(base), shortSHA(head), err)
+		}
+		upstream, err := g.CommitMessages(upstreamRef, head)
+		if err != nil {
+			return nil, fmt.Errorf("reading commit messages %s..%s: %w", upstreamRef, shortSHA(head), err)
+		}
+		inUpstream := make(map[string]bool, len(upstream))
+		for _, m := range upstream {
+			inUpstream[m.SHA] = true
+		}
+		for _, m := range msgs {
+			if line := AttributionLine(m.Message); inUpstream[m.SHA] && line != "" {
+				return &Rejection{Kind: RejectPolicy, Rework: true,
+					Reason: fmt.Sprintf("commit %s carries AI attribution (%q); reword it without the attribution, rebase onto the target and re-gate", shortSHA(m.SHA), NoteField(line))}, nil
+			}
+		}
+		return nil, nil
+	}
+}
