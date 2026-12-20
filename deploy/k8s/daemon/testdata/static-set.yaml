@@ -1017,7 +1017,10 @@ subjects:
 # whose pod spec mounts any Secret in gt or runs as any ServiceAccount there,
 # including gt-update. This file holds neither fact down. What bounds the apply
 # credential is its use: it applies only the plan the operator approved by hash
-# (gt-igz5vn), and its certificate is the one that lasts 30 days.
+# (gt-igz5vn), and its certificate is the one that lasts 30 days. A 30-day
+# certificate now renews itself while a renewal is possible, and then what bounds
+# the credential is its use, its RoleBinding (deleting it revokes the identity)
+# and the approver's checks.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
