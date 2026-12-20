@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -74,6 +75,35 @@ func TestRenderRefusesWithoutWriting(t *testing.T) {
 	}
 	check(Config{Namespace: "gt", Image: "registry.example.com/gt/people-eater:latest", SecretName: "people-eater-secrets", ClaimName: "people-eater-data"}, "10Gi", "Config.Image")
 	check(testConfig(), "", "size is empty")
+}
+
+func TestDocuments(t *testing.T) {
+	t.Parallel()
+	c := testConfig()
+	docs := Documents(c, "10Gi", "fast")
+	t.Run("kinds and names", func(t *testing.T) {
+		t.Parallel()
+		var got []string
+		for _, d := range docs {
+			got = append(got, d.Kind+"/"+d.Name)
+		}
+		want := []string{"PersistentVolumeClaim/" + c.ClaimName, "Service/" + Name, "Deployment/" + Name, "NetworkPolicy/" + Name}
+		if !slices.Equal(got, want) {
+			t.Errorf("Documents kinds/names = %v, want %v", got, want)
+		}
+	})
+	t.Run("values are builder output", func(t *testing.T) {
+		t.Parallel()
+		want := []any{Claim(c, "10Gi", "fast"), Service(c.Namespace), Deployment(c), Policy(c.Namespace)}
+		if len(docs) != len(want) {
+			t.Fatalf("Documents returned %d objects, want %d", len(docs), len(want))
+		}
+		for i, w := range want {
+			if !reflect.DeepEqual(docs[i].Value, w) {
+				t.Errorf("Documents[%d].Value = %#v, want %#v", i, docs[i].Value, w)
+			}
+		}
+	})
 }
 
 type failWriter struct {
