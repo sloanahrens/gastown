@@ -1726,6 +1726,25 @@ func originHeadSince(g daemonGit, branch, target string, slingAt time.Time) stri
 	return origin
 }
 
+// originHeadResumed is the resumedHead read: origin's head for branch when the
+// seat only resumed it at slingAt. A head the seat produced answers "" here
+// and a head it only resumed answers its sha; an unknown sling time answers
+// "". originHeadSince's checks apply, with the committer time required not
+// after slingAt.
+func originHeadResumed(g daemonGit, branch, target string, slingAt time.Time) string {
+	if slingAt.IsZero() {
+		return ""
+	}
+	sha := originHeadSince(g, branch, target, time.Unix(1, 0))
+	if sha == "" {
+		return ""
+	}
+	if at, err := g.CommitTime(sha); err != nil || at.After(slingAt) {
+		return ""
+	}
+	return sha
+}
+
 // overrunPushDivergedError is a push origin rejected because it holds history
 // for the branch that the local branch does not contain. No retry changes
 // that, and the push is never forced, so the stop gives up on it at once.

@@ -2780,6 +2780,39 @@ func TestOriginHeadSince_TargetAlreadyContainsTheHeadIsNotWork(t *testing.T) {
 	}
 }
 
+// TestOverrunHeadResumed: a resumed head and a produced head answer opposite shas; a head the target holds is neither (gt-c4jtq9).
+func TestOverrunHeadResumed(t *testing.T) {
+	t.Parallel()
+	slung := time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC)
+	seated := stopSeat
+	const head, mainTip = "head111", "main222"
+	for _, tc := range []struct {
+		name           string
+		at             time.Time
+		anc            map[string]bool
+		slingAt        time.Time
+		resumed, since string
+	}{
+		{"before the sling", slung.Add(-time.Hour), nil, slung, head, ""},
+		{"after the sling", slung.Add(time.Minute), nil, slung, "", head},
+		{"target already contains it", slung.Add(-time.Hour), map[string]bool{head + " " + mainTip: true}, slung, "", ""},
+		{"unknown sling time", slung.Add(-time.Hour), nil, time.Time{}, "", ""},
+		{"unreadable committer time", time.Time{}, nil, slung, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := &pushStubGit{branch: seated.Branch, sha: head, commitTime: tc.at, ancestors: tc.anc,
+				originRefs: []git.RemoteRef{{Hash: head, Name: "refs/heads/" + seated.Branch}, {Hash: mainTip, Name: "refs/heads/main"}}}
+			if got := originHeadResumed(g, seated.Branch, "main", tc.slingAt); got != tc.resumed {
+				t.Errorf("originHeadResumed = %q, want %q", got, tc.resumed)
+			}
+			if got := originHeadSince(g, seated.Branch, "main", tc.slingAt); got != tc.since {
+				t.Errorf("originHeadSince = %q, want %q", got, tc.since)
+			}
+		})
+	}
+}
+
 // A rig whose config.json does not decode names no target branch, so the
 // finished-work read cannot tell a produced head from one the target already
 // holds: it answers "" and the stop takes the needs-split path.
