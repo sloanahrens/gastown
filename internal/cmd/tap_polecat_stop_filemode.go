@@ -126,6 +126,23 @@ func (e sandboxSessionEnd) fileSeatSubmitted() (head string, submitted bool) {
 	return head, true
 }
 
+// fileSeatDeferred reports whether a file-mode seat holds the working directory
+// and its outbox result is deferred with no submission head.
+func (e sandboxSessionEnd) fileSeatDeferred() (deferred bool) {
+	fileSeat := e.fileSeat
+	if fileSeat == nil {
+		fileSeat = func() (string, string, error) {
+			return fileSeatFrom(callercwd.Require, func(dir string) (string, error) { return git.NewGit(dir).Rev("HEAD") })
+		}
+	}
+	root, _, err := fileSeat()
+	if err != nil || root == "" {
+		return false
+	}
+	status, head, reason := readFileSeatResult(root)
+	return reason == "" && status == "deferred" && head == ""
+}
+
 // readCapped reads at most one byte past the cap from path. A file over the cap
 // is then seen as over it, even one that grew after it was stat'd, and the read
 // takes at most that much memory.
