@@ -129,20 +129,20 @@ func TestRunRouteBackendPushes(t *testing.T) {
 				}
 			}
 			err := RunRouteBackend(deps, "al-", BackendTracker, "migrate")
-			if setCalled != !tc.noPush || (len(calls) == 1) != !tc.noPush || (len(calls) > 0 && calls[0] != town) {
-				t.Errorf("set %v, Push calls %v; want set %v and one call with %s", setCalled, calls, !tc.noPush, town)
+			if setCalled != !tc.noPush {
+				t.Errorf("Set called = %v, want %v", setCalled, !tc.noPush)
+			}
+			if (len(calls) == 1) != !tc.noPush {
+				t.Errorf("Push calls = %v, want one call when a pusher is wired", calls)
+			}
+			if len(calls) > 0 && calls[0] != town {
+				t.Errorf("Push town root = %q, want %q", calls[0], town)
 			}
 			if out.String() != tc.wantOut {
 				t.Errorf("output = %q, want %q", out.String(), tc.wantOut)
 			}
-			if tc.wantErr == nil {
-				if err != nil {
-					t.Fatalf("err = %v, want nil", err)
-				}
-				return
-			}
-			if err == nil {
-				t.Fatalf("err = nil, want one naming %v", tc.wantErr)
+			if (err != nil) != (tc.wantErr != nil) {
+				t.Fatalf("err = %v, want an error naming %v", err, tc.wantErr)
 			}
 			for _, want := range tc.wantErr {
 				if !strings.Contains(err.Error(), want) {
