@@ -90,3 +90,45 @@ func TestFetch(t *testing.T) {
 		})
 	}
 }
+
+func TestEvaluate(t *testing.T) {
+	t.Parallel()
+	soft := Status{Month: "2026-12", CommittedMicros: 26000000, SoftMicros: 25000000, HardMicros: 50000000, SoftReached: true}
+	cases := []struct {
+		name        string
+		cur         Status
+		failures    int
+		wantLine    string
+		wantSoft    bool
+		wantUnreach bool
+	}{
+		{name: "soft reached", cur: soft, wantSoft: true,
+			wantLine: "people-eater spend $26.00 for 2026-12 has reached the soft threshold $25.00; the hard cap is $50.00"},
+		{name: "soft not reached", cur: Status{Month: "2026-12", CommittedMicros: 26000000, SoftMicros: 25000000, HardMicros: 50000000}},
+		{name: "cents are truncated", cur: Status{Month: "2026-12", CommittedMicros: 26999999, SoftMicros: 25000000, HardMicros: 50000000, SoftReached: true}, wantSoft: true,
+			wantLine: "people-eater spend $26.99 for 2026-12 has reached the soft threshold $25.00; the hard cap is $50.00"},
+		{name: "two failures", cur: soft, failures: 2},
+		{name: "three failures", cur: soft, failures: 3, wantUnreach: true,
+			wantLine: "people-eater status endpoint unreachable for 3 consecutive checks"},
+		{name: "four failures", cur: soft, failures: 4},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := Evaluate(tc.cur, tc.failures)
+			if tc.wantLine == "" {
+				if len(got) != 0 {
+					t.Fatalf("Evaluate = %q; want none", got)
+				}
+				return
+			}
+			if len(got) != 1 || got[0] != tc.wantLine {
+				t.Fatalf("Evaluate = %q; want [%q]", got, tc.wantLine)
+			}
+			if IsSoft(got[0]) != tc.wantSoft || IsUnreachable(got[0]) != tc.wantUnreach {
+				t.Errorf("IsSoft = %v, IsUnreachable = %v on %q; want %v, %v",
+					IsSoft(got[0]), IsUnreachable(got[0]), got[0], tc.wantSoft, tc.wantUnreach)
+			}
+		})
+	}
+}

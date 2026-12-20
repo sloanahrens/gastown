@@ -15,6 +15,9 @@ import (
 // maxBodyBytes caps how much of a status response Fetch reads: 64 KiB.
 const maxBodyBytes = 64 << 10
 
+// unreachableAt is the consecutive-failure count that raises the unreachable alert.
+const unreachableAt = 3
+
 // Status is the people-eater soft-cap state for one month; the micros fields
 // are in micro-dollars (one millionth of a dollar).
 type Status struct {
@@ -70,4 +73,38 @@ func Fetch(ctx context.Context, client *http.Client, baseURL, token string) (Sta
 		return Status{}, errors.New("peopleeater: parse status response: empty month")
 	}
 	return Status{body.Month, body.CommittedMicros, body.SoftMicros, body.HardMicros, body.SoftReached}, nil
+}
+
+// Evaluate returns the alert lines for cur at consecutiveFailures; it is pure,
+// and the unreachable alert fires on failure unreachableAt only.
+func Evaluate(cur Status, consecutiveFailures int) []string {
+	var alerts []string
+	if consecutiveFailures == 0 && cur.SoftReached {
+		alerts = append(alerts, fmt.Sprintf(
+			"people-eater spend %s for %s has reached the soft threshold %s; the hard cap is %s",
+			microDollars(cur.CommittedMicros), cur.Month, microDollars(cur.SoftMicros), microDollars(cur.HardMicros)))
+	}
+	if consecutiveFailures == unreachableAt {
+		alerts = append(alerts, fmt.Sprintf(
+			"people-eater status endpoint unreachable for %d consecutive checks", unreachableAt))
+	}
+	return alerts
+}
+
+// IsSoft reports whether line is the soft-threshold alert.
+func IsSoft(line string) bool { return strings.Contains(line, "has reached the soft threshold") }
+
+// IsUnreachable reports whether line is the status-endpoint unreachable alert.
+func IsUnreachable(line string) bool { return strings.Contains(line, "status endpoint unreachable") }
+
+// microDollars formats micro-dollars as dollars with cents truncated.
+func microDollars(micros int64) string {
+	sign := ""
+	u := uint64(micros)
+	if micros < 0 {
+		sign = "-"
+		u = uint64(-(micros + 1)) + 1
+	}
+	cents := u / 10000
+	return fmt.Sprintf("%s$%d.%02d", sign, cents/100, cents%100)
 }
