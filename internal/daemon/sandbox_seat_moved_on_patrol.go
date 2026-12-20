@@ -7,7 +7,9 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // movedOnLogPrefix namespaces this pass's keep-log keys: the gateway-silent
@@ -227,7 +229,8 @@ func (h *patrolScanHost) archiveClosedBeadKeep(remove func(string) error, rig, n
 // dropClosedBeadKeptSeat archives the kept record of a cleanup_status keep whose
 // bead is closed and whose seat moved on or is gone, so the kept-seat item clears
 // (gt-gc08u3). The seat lock judges it again, so a seat taken over in between
-// keeps its record.
+// keeps its record. An orphan seat's stale intent record is removed under the
+// same lock before the archive (gt-m4h07i).
 func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 	key := movedOnLogPrefix + rig + "/" + name
 	path, err := keptSandboxSeatPath(h.town(), rig, name)
@@ -241,6 +244,23 @@ func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 			if err != nil || !judged {
 				return err
 			}
+			orphan, err := h.orphanSubmittedSeat(rig, name, rec)
+			if err != nil {
+				return err
+			}
+			// The intent record goes first, so a failed archive leaves a seat keptSeatNuked
+			// reads as gone and the next pass archives it without the orphan rule (gt-m4h07i).
+			removed := ""
+			if orphan {
+				remove := h.removeSeatIntent
+				if remove == nil {
+					remove = intent.Remove
+				}
+				if err := remove(h.town(), supervisor.IntentSeat(h.seat(rig, name))); err != nil {
+					return fmt.Errorf("removing its intent record: %w", err)
+				}
+				removed = "; removed its stale intent record"
+			}
 			archived, resumed, err := h.archiveClosedBeadKeep(os.Remove, rig, name, path, rec)
 			if err != nil {
 				return fmt.Errorf("its record cannot be archived: %w", err)
@@ -249,9 +269,9 @@ func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 			h.d.clearGatewayTally(rig, name)
 			delete(h.d.keptDropLogged, key)
 			if resumed {
-				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; completed an interrupted archive at %s", rig, name, evidence, archived)
+				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; completed an interrupted archive at %s%s", rig, name, evidence, archived, removed)
 			} else {
-				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s", rig, name, evidence, archived)
+				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s%s", rig, name, evidence, archived, removed)
 			}
 			return nil
 		})
