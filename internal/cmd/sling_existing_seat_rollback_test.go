@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -341,6 +342,50 @@ func TestSlingOntoExistingSeatHandBackLeavesSpawnRollbackAlone(t *testing.T) {
 			h.wantCalls("rollback", "rollback Toast bead="+beadID)
 			h.wantCalls("restore bead")
 		})
+	}
+}
+
+// closedSeatStore answers reads from the harness bead and counts writes without applying them.
+type closedSeatStore struct {
+	*lostReplyStore
+	updates int
+}
+
+func (s *closedSeatStore) Update(string, beads.UpdateOptions) error { s.updates++; return nil }
+
+// A bead closed after its sling began is refused by the hook step: the sling
+// returns errSlingBeadMoved, rolls back the spawned seat, tries no hand-back,
+// writes nothing, and leaves the bead closed (gt-4ssplj).
+func TestSlingRollsBackASeatWhoseBeadClosedMidSling(t *testing.T) {
+	t.Parallel()
+	const beadID = "gt-abc"
+	h := newSlingHarness(t)
+	h.addBead(beadID, beadInfo{Status: "open"})
+	store := &closedSeatStore{lostReplyStore: &lostReplyStore{slingFake: slingFake{beadsfake.New()}, h: h}}
+	stores := slingStores{pinned: func(string) slingStore { return store }}
+	h.run.hook = func(id, agent, hookDir, _ string, fields *beadFieldUpdates) error {
+		h.mu.Lock()
+		if b := h.beads[id]; b != nil {
+			b.Status = "closed"
+		}
+		h.mu.Unlock()
+		return stores.hookWithRetry(nil, id, agent, hookDir, fields)
+	}
+	h.run.resolveTarget = func(string, ResolveTargetOptions) (*ResolvedTarget, error) {
+		spawn := h.newSpawn("gastown")
+		return &ResolvedTarget{Agent: spawn.AgentID(), WorkDir: spawn.ClonePath, NewPolecatInfo: spawn}, nil
+	}
+
+	if err := h.sling(beadID, "gastown/polecats/Toast"); !errors.Is(err, errSlingBeadMoved) {
+		t.Fatalf("sling error = %v, want one wrapping errSlingBeadMoved", err)
+	}
+	h.wantCalls("rollback", "rollback Toast bead="+beadID)
+	h.wantNo("restore bead")
+	if store.updates != 0 {
+		t.Fatalf("hook store Update called %d times, want none", store.updates)
+	}
+	if got := h.bead(beadID).Status; got != "closed" {
+		t.Fatalf("bead status = %s, want it still closed", got)
 	}
 }
 

@@ -1634,7 +1634,11 @@ func (s slingStores) hookWithRetryOn(sleep func(time.Duration), verify func(bead
 		// and the write is guarded by the status read (gt-cyu2d7).
 		issue, readErr := store.Show(beadID)
 		if readErr != nil {
-			err = fmt.Errorf("reading bead for hook fields: %w", readErr)
+			if fields == nil {
+				err = fmt.Errorf("reading bead before its hook write: %w", readErr)
+			} else {
+				err = fmt.Errorf("reading bead for hook fields: %w", readErr)
+			}
 		} else {
 			if issue.Status == "closed" || issue.Status == "tombstone" {
 				return fail(fmt.Errorf("hooking bead refused: %s is %s, closed while its seat was being built: %w", beadID, issue.Status, errSlingBeadMoved))
