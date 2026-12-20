@@ -48,6 +48,8 @@ func TestNamepoolProblems(t *testing.T) {
 	}
 }
 
+func unparkedPark(string, string) (*config.RigParked, error) { return nil, nil }
+
 func TestNamepoolFindings(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -57,11 +59,12 @@ func TestNamepoolFindings(t *testing.T) {
 	cases := []struct {
 		name         string
 		rigs         func(string) ([]string, error)
+		park         func(string, string) (*config.RigParked, error)
 		settings     func(string) (*config.RigSettings, error)
 		wantP, wantW []string
 	}{
-		{"both set", twoRigs, func(string) (*config.RigSettings, error) { return bothSet, nil }, nil, nil},
-		{"one missing limit", twoRigs, func(p string) (*config.RigSettings, error) {
+		{"both set", twoRigs, unparkedPark, func(string) (*config.RigSettings, error) { return bothSet, nil }, nil, nil},
+		{"one missing limit", twoRigs, unparkedPark, func(p string) (*config.RigSettings, error) {
 			if p == filepath.Join(townRoot, "beta") {
 				return missing, nil
 			}
@@ -70,13 +73,30 @@ func TestNamepoolFindings(t *testing.T) {
 			}
 			return nil, fmt.Errorf("unexpected settings path %q", p)
 		}, []string{"rig beta: settings lack namepool.max_before_numbering"}, nil},
-		{"registry fails", func(string) ([]string, error) { return nil, errors.New("bad rigs.json") }, nil, nil, []string{"cannot read the rig registry: bad rigs.json"}},
-		{"refused rig name", func(string) ([]string, error) { return []string{"../evil"}, nil }, nil, nil, []string{`registry names "../evil", which is not a rig directory name; not checked`}},
+		{"registry fails", func(string) ([]string, error) { return nil, errors.New("bad rigs.json") }, unparkedPark, nil, nil, []string{"cannot read the rig registry: bad rigs.json"}},
+		{"refused rig name", func(string) ([]string, error) { return []string{"../evil"}, nil }, unparkedPark, nil, nil, []string{`registry names "../evil", which is not a rig directory name; not checked`}},
+		{"parked rig missing both keys", func(string) ([]string, error) { return []string{"alpha"}, nil },
+			func(string, string) (*config.RigParked, error) { return &config.RigParked{By: "op"}, nil },
+			func(string) (*config.RigSettings, error) { return &config.RigSettings{}, nil }, nil, nil},
+		{"park read error warns", twoRigs,
+			func(_, rig string) (*config.RigParked, error) {
+				if rig == "alpha" {
+					return nil, errors.New("park boom")
+				}
+				return nil, nil
+			},
+			func(p string) (*config.RigSettings, error) {
+				if p == filepath.Join(townRoot, "alpha") {
+					return nil, errors.New("settings read for rig with unreadable park state")
+				}
+				return bothSet, nil
+			},
+			nil, []string{"rig alpha: park state unreadable, not checked"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p, w := namepoolFindings(townRoot, rigConfigReader{rigs: tc.rigs, settings: tc.settings})
+			p, w := namepoolFindings(townRoot, rigConfigReader{rigs: tc.rigs, park: tc.park, settings: tc.settings})
 			if !slices.Equal(p, tc.wantP) || !slices.Equal(w, tc.wantW) {
 				t.Fatalf("problems = %q, warnings = %q; want %q, %q", p, w, tc.wantP, tc.wantW)
 			}
