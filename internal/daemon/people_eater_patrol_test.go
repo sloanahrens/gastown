@@ -189,16 +189,18 @@ func TestPeopleEaterClear(t *testing.T) {
 func TestPeopleEaterTick(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
+	goodLog := "clearAlerts(" + alertKeyPeopleEaterSoft + "," + alertKeyPeopleEaterUnreachable + "): the people-eater reading did not raise this alert\n"
 	cases := []struct {
 		name        string
 		cancel      bool
 		read        func() (string, bool, error)
 		wantErr     string
 		wantFetches int
+		wantLog     string
 	}{
-		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled", 0},
-		{"a configured town fetches once and returns nil on a good reading", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, "", 1},
-		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable", 0},
+		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled", 0, ""},
+		{"a configured town fetches once and returns nil on a good reading", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, "", 1, goodLog},
+		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable", 0, ""},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -212,8 +214,8 @@ func TestPeopleEaterTick(t *testing.T) {
 				cancel()
 			}
 			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }, evaluate: peopleeater.Evaluate}
-			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.Len() != 0 {
-				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches)
+			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.String() != tt.wantLog {
+				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, log %q", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches, tt.wantLog)
 			}
 		})
 	}
