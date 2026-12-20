@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 type renewFailingWriter struct{ writes int }
@@ -145,6 +146,42 @@ func TestTownDeployerServeRenewBeforeInbox(t *testing.T) {
 		}
 		if got := serveNames(t, filepath.Join(state, "done")); !slices.Equal(got, []string{serveOlderID + ".json"}) {
 			t.Errorf("done holds %v, want the request's record", got)
+		}
+	})
+}
+
+func TestTownDeployerServeRenew(t *testing.T) {
+	t.Parallel()
+	t.Run("the gt-sbx cluster gets no renewal", func(t *testing.T) {
+		t.Parallel()
+		if f := serveRenew(clusterSbx, func(context.Context, townDeployerRenewEnv) error { return nil }); f != nil {
+			t.Error("serveRenew(gt-sbx) = non-nil, want no renewal")
+		}
+	})
+	t.Run("the control cluster renews apply when due in a 480-hour window and returns the run's error", func(t *testing.T) {
+		t.Parallel()
+		wantErr := errors.New("renew failed")
+		calls := 0
+		var got townDeployerRenewEnv
+		var out bytes.Buffer
+		renew := serveRenew(clusterControl, func(_ context.Context, s townDeployerRenewEnv) error { calls++; got = s; return wantErr })
+		if renew == nil {
+			t.Fatal("serveRenew(gt-control) = nil, want the apply renewal")
+		}
+		err := renew(t.Context(), &out)
+		if calls != 1 || got.identity != "apply" || !got.ifDue || got.window != 480*time.Hour || got.out != &out || !errors.Is(err, wantErr) {
+			t.Errorf("calls=%d identity=%q ifDue=%v window=%s outGiven=%v err=%v; want one apply renewal, --if-due, 480h, the given output, and the run's error", calls, got.identity, got.ifDue, got.window, got.out == &out, err)
+		}
+	})
+	t.Run("an unknown cluster refuses to renew", func(t *testing.T) {
+		t.Parallel()
+		calls := 0
+		renew := serveRenew("gt-prod", func(context.Context, townDeployerRenewEnv) error { calls++; return nil })
+		if renew == nil {
+			t.Fatal("serveRenew(gt-prod) = nil, want a refusal")
+		}
+		if err := renew(t.Context(), &bytes.Buffer{}); err == nil || calls != 0 {
+			t.Errorf("serveRenew(gt-prod) = %v after %d calls, want a refusal and no renewal", err, calls)
 		}
 	})
 }
