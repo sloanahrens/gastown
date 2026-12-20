@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"os/user"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -32,6 +34,9 @@ var townDeployerRenewCmd = &cobra.Command{Use: "renew", Short: "Renew gt-deploye
 
 func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
 	renewState.getenv, renewState.home, renewState.now, renewState.readFile, renewState.out = os.Getenv, os.UserHomeDir, time.Now, os.ReadFile, cmd.OutOrStdout()
+	renewState.renew = func(ctx context.Context) (time.Time, error) {
+		return opsRenewIn(ctx, renewState.home, renewState.now, deployercred.Disk{}, (*exec.Cmd).Run, user.Current, opsRenewEnv)
+	}
 	return runTownDeployerRenewIn(cmd.Context(), renewState)
 }
 
