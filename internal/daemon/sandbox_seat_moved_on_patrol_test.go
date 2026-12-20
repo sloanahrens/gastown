@@ -211,8 +211,7 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 		{name: "moved on to another bead", wantRecord: false, wantLog: dropLine},
 		{name: "taken over onto the landed bead", branch: movedOnLanded, wantRecord: true},
 		{name: "a keep that is not the branch guard's", wantRecord: true,
-			setup:   func(t *testing.T, p *keptSeatPatrol) { seedMovedOnRecord(t, p, keptSeatReason, true) },
-			wantLog: "kept record of " + endRig + "/" + endPolecat + " kept:"},
+			setup: func(t *testing.T, p *keptSeatPatrol) { seedMovedOnRecord(t, p, retiredRecordKeepReason, true) }},
 		{name: "an unlanded landing", unlanded: true, wantRecord: true},
 		{name: "an intent record that cannot be read", passes: 2, wantRecord: true,
 			setup: func(t *testing.T, p *keptSeatPatrol) {
@@ -316,24 +315,57 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 }
 
 // The pass archives a cleanup_status keep whose bead is closed and whose seat
-// holds another bead, and clears the seat's tally. An open bead keeps and logs
-// nothing; a failed lookup and an archive already there keep and log once over
-// two passes (gt-gc08u3).
+// moved on or is gone, clearing the tally; a partial archive is finished. An
+// open bead, a failed lookup or archive, and a takeover keep the record, with a
+// log line once where it fails (gt-gc08u3).
 func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 	t.Parallel()
 	const keptLine = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: "
+	const archivedLine = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " archived: "
+	const ev = "bead " + movedOnLandedBead + " is closed, kept since 2026-11-12T15:57:28Z"
 	tests := []struct {
-		name, status             string
-		lookupErr                error
-		archiveBlocked, archived bool
-		wantLog                  string
+		name      string
+		status    string
+		noSeat    bool
+		lookupErr error
+		setup     func(t *testing.T, p *keptSeatPatrol, path, archive string)
+		lock      func(t *testing.T, p *keptSeatPatrol, path string, fn func() error) error
+		archived  bool
+		wantLog   string
 	}{
 		{name: "closed bead, seat on another bead", status: "closed", archived: true,
-			wantLog: "patrol_scan: kept record of " + endRig + "/" + endPolecat + " archived: bead " + movedOnLandedBead +
-				" is closed, kept since 2026-11-12T15:57:28Z, the seat holds " + movedOnOtherBead + "; archived to "},
+			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; archived to "},
+		{name: "closed bead, seat gone", status: "closed", noSeat: true, archived: true,
+			wantLog: archivedLine + ev + ", the seat is gone; archived to "},
 		{name: "open bead", status: "open"},
+		{name: "partial archive finished", status: "closed", archived: true,
+			setup: func(t *testing.T, _ *keptSeatPatrol, path, archive string) {
+				if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Link(path, archive); err != nil {
+					t.Fatal(err)
+				}
+			},
+			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; archived to "},
 		{name: "bead lookup fails", status: "closed", lookupErr: errors.New("bd show: store unavailable"), wantLog: keptLine},
-		{name: "archive already there", status: "closed", archiveBlocked: true, wantLog: keptLine + "its record cannot be archived: "},
+		{name: "archive already there", status: "closed",
+			setup:   func(t *testing.T, _ *keptSeatPatrol, _, archive string) { put(t, archive, "{}") },
+			wantLog: keptLine + "its record cannot be archived: "},
+		{name: "taken over under the lock", status: "closed",
+			lock: func(t *testing.T, p *keptSeatPatrol, _ string, fn func() error) error {
+				p.seatFields.HookBead = movedOnLandedBead
+				p.setAgent()
+				return fn()
+			}},
+		{name: "record unreadable under the lock", status: "closed",
+			lock: func(t *testing.T, _ *keptSeatPatrol, path string, fn func() error) error {
+				if err := os.WriteFile(path, []byte("{not json"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				return fn()
+			},
+			wantLog: keptLine + "decoding "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -343,11 +375,20 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			issues := map[string]*beads.Issue{movedOnLandedBead: {ID: movedOnLandedBead, Status: tt.status}}
 			p.host.d.openWorkBeads = keptSeatHookReader{issues: issues, fail: map[string]error{movedOnLandedBead: tt.lookupErr}}.open
 			p.seatFields.AgentState, p.seatFields.HookBead = string(beads.AgentStateWorking), movedOnOtherBead
-			p.seedAgent()
+			if !tt.noSeat {
+				p.seedAgent()
+			}
 			// The record was kept since 15:57:28, so its archive is named for that stamp.
 			archive := filepath.Join(constants.TownRuntimePath(p.town), "sandbox-seat-kept-archive", endRig, endPolecat+".20261112T155728Z.json")
-			if tt.archiveBlocked {
-				put(t, archive, "{}")
+			path, err := keptSandboxSeatPath(p.town, endRig, endPolecat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.setup != nil {
+				tt.setup(t, p, path, archive)
+			}
+			if tt.lock != nil {
+				p.host.sandboxSeatLock = func(_, _ string, fn func() error) error { return tt.lock(t, p, path, fn) }
 			}
 			tally := gatewayTallyKey(endRig, endPolecat)
 			p.host.d.gatewayTallies = map[string]gatewayTally{tally: {tries: 3}}
@@ -359,8 +400,10 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			if got, want := keptRecordPresent(t, p.town, endRig, endPolecat), !tt.archived; got != want {
 				t.Errorf("kept record present = %v, want %v", got, want)
 			}
-			if _, err := os.Stat(archive); tt.archived && err != nil {
-				t.Errorf("the archive does not hold the record: %v", err)
+			if tt.archived {
+				if rec, err := readKeptSandboxSeatRecord(archive); err != nil || rec.Bead != movedOnLandedBead {
+					t.Errorf("the archive = %+v (%v), want the kept record of bead %s", rec, err, movedOnLandedBead)
+				}
 			}
 			if _, tallied := p.host.d.gatewayTallySnapshot()[tally]; tallied == tt.archived {
 				t.Errorf("silent-gateway tally present = %v, want %v", tallied, !tt.archived)
@@ -371,7 +414,7 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			}
 			switch {
 			case tt.wantLog == "" && strings.Contains(out, "patrol_scan: kept record of"):
-				t.Errorf("the pass logged a kept-record line for an open bead:\n%s", out)
+				t.Errorf("the pass logged a kept-record line the row does not expect:\n%s", out)
 			case tt.wantLog != "" && strings.Count(out, want) != 1:
 				t.Errorf("log carries %q %d times, want once:\n%s", want, strings.Count(out, want), out)
 			}
