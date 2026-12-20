@@ -188,6 +188,7 @@ var contractCases = []contractCase{
 	{"update append notes", contractUpdateAppendNotes},
 	{"update metadata", contractUpdateMetadata},
 	{"update acceptance guard", contractUpdateAcceptanceGuard},
+	{"update status guard", contractUpdateStatusGuard},
 	{"guarded transfer", contractGuardedTransfer},
 	{"guard and note edges", contractGuardEdges},
 	{"merge request blockers", contractMergeRequestBlockers},
@@ -1425,6 +1426,23 @@ func contractUpdateAcceptanceGuard(t *testing.T, s *scope) {
 		t.Errorf("stale IfAcceptance = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, criteria %q)", err, got.Title, got.AcceptanceCriteria)
 	}
 	refused(t, "IfAcceptance with no Acceptance", s.Update(is.ID, beads.UpdateOptions{Title: ptr("x"), IfAcceptance: acceptanceDigest(amended)}))
+}
+
+// contractUpdateStatusGuard pins IfStatus: a status write succeeds while the
+// issue still has the status the caller read, and a stale guard refuses the
+// whole write with ErrGuardNotHeld.
+func contractUpdateStatusGuard(t *testing.T, s *scope) {
+	is := s.mustCreate(t, beads.CreateOptions{Title: "status guard", Priority: -1})
+	mustDo(t, "guarded status write", s.Update(is.ID, beads.UpdateOptions{Status: ptr("hooked"), Assignee: ptr(s.who("alice")), IfStatus: "open"}))
+	if got := s.mustShow(t, is.ID); got.Status != beads.StatusHooked {
+		t.Errorf("status after a guarded write = %q, want hooked", got.Status)
+	}
+	// The status is hooked now, so a guard on open is stale: the whole write is
+	// refused, the title change included.
+	err := s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), Status: ptr("open"), IfStatus: "open"})
+	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "status guard" || got.Status != beads.StatusHooked {
+		t.Errorf("stale IfStatus = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, status %q)", err, got.Title, got.Status)
+	}
 }
 
 func contractGuardedTransfer(t *testing.T, s *scope) {

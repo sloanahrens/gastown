@@ -25,6 +25,13 @@ type exitError struct{ code int }
 func (e exitError) Error() string { return fmt.Sprintf("exit status %d", e.code) }
 func (e exitError) ExitCode() int { return e.code }
 
+// exitStatusErr is an error that carries a bd exit status, as *exec.ExitError
+// does, so the runner can answer with any exit code.
+type exitStatusErr int
+
+func (e exitStatusErr) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitStatusErr) ExitCode() int { return int(e) }
+
 // reply is a recorder's answer to one call.
 type reply struct {
 	stdout string

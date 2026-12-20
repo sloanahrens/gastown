@@ -985,6 +985,10 @@ type UpdateOptions struct {
 	// exits 13 (ErrGuardNotHeld) when the field no longer hashes to it. Empty
 	// sends no guard, and a guard needs Acceptance set (gt-xmogc2).
 	IfAcceptance string
+	// IfStatus guards the Status write (bd update --if-status): bd exits 13
+	// (ErrGuardNotHeld) and writes nothing when the status no longer matches.
+	// Empty sends no guard; it needs no other field, as bd refuses that itself.
+	IfStatus string
 
 	// AppendNotes is appended to the existing notes, bd's own --append-notes
 	// semantics (a newline separates it from what is there). It rides in the
@@ -4614,6 +4618,9 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 	}
 	if opts.Status != nil {
 		args = append(args, "--status="+*opts.Status)
+	}
+	if opts.IfStatus != "" {
+		args = append(args, "--if-status="+opts.IfStatus)
 	}
 	if opts.Priority != nil {
 		args = append(args, fmt.Sprintf("--priority=%d", *opts.Priority))

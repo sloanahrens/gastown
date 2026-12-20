@@ -3,17 +3,9 @@ package beads
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 )
-
-// exitStatusErr is an error that carries a bd exit status, as *exec.ExitError
-// does, so the runner can answer with any exit code.
-type exitStatusErr int
-
-func (e exitStatusErr) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
-func (e exitStatusErr) ExitCode() int { return int(e) }
 
 // TestUpdateIfAcceptanceSendsTheGuardWithTheBlock: the guard reaches bd as
 // --if-acceptance next to the criteria it guards, and bd's exit 13 is read as
