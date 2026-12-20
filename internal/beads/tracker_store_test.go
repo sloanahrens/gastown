@@ -1573,8 +1573,12 @@ func rigRootRouteTown(t *testing.T, backend string, redirect bool) string {
 
 // TestOnTrackerRouteMatchesARigRootStore: onTrackerRoute finds the tracker
 // route of a rig whose store is the rig root's .beads. Row (a) fails without
-// the rig-root pass; the others pin the Dolt refusal, another rig, the town's
-// own store, the literal first pass and the redirect to the rig root.
+// the rig-root pass; rows (b)-(d) pin the Dolt refusal, another rig, and the
+// town's own store; row (e) fails if the literal first pass is removed, since
+// the route's own directory is not the rig root's .beads; row (f) follows the
+// route's redirect to the rig root; row (g) pins the RigOnTracker error for a
+// route with an unknown backend; row (h) refuses a store under the rig that is
+// not its root's .beads.
 func TestOnTrackerRouteMatchesARigRootStore(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -1583,13 +1587,16 @@ func TestOnTrackerRouteMatchesARigRootStore(t *testing.T) {
 		redirect bool
 		dir      string // the wrapper's beads directory under the town
 		want     bool
+		wantErr  bool
 	}{
-		{"(a) rig-root store of a tracker rig", BackendTracker, true, "agentlab/.beads", true},
-		{"(b) rig-root store of a dolt rig", BackendDolt, true, "agentlab/.beads", false},
-		{"(c) another rig's directory", BackendTracker, true, "otherrig/.beads", false},
-		{"(d) the town's own beads directory", BackendTracker, true, ".beads", false},
-		{"(e) the route's own beads directory keeps the literal first pass", BackendTracker, false, "agentlab/mayor/rig/.beads", true},
-		{"(f) the route's own beads directory through its redirect", BackendTracker, true, "agentlab/mayor/rig/.beads", true},
+		{"(a) rig-root store of a tracker rig", BackendTracker, true, "agentlab/.beads", true, false},
+		{"(b) rig-root store of a dolt rig", BackendDolt, true, "agentlab/.beads", false, false},
+		{"(c) another rig's directory", BackendTracker, true, "otherrig/.beads", false, false},
+		{"(d) the town's own beads directory", BackendTracker, true, ".beads", false, false},
+		{"(e) the route's own beads directory keeps the literal first pass", BackendTracker, false, "agentlab/mayor/rig/.beads", true, false},
+		{"(f) the route's own beads directory through its redirect", BackendTracker, true, "agentlab/mayor/rig/.beads", true, false},
+		{"(g) rig-root store of a route with an unknown backend", "sqlite", true, "agentlab/.beads", false, true},
+		{"(h) a store under the rig but not its root", BackendTracker, true, "agentlab/elsewhere/.beads", false, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1597,8 +1604,8 @@ func TestOnTrackerRouteMatchesARigRootStore(t *testing.T) {
 			townRoot := rigRootRouteTown(t, tc.backend, tc.redirect)
 			b := newBeads(beadsFields{workDir: townRoot, beadsDir: filepath.Join(townRoot, tc.dir), isolated: true})
 			got, err := b.onTrackerRoute()
-			if err != nil {
-				t.Fatalf("onTrackerRoute() error = %v", err)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("onTrackerRoute() error = %v, want error %t", err, tc.wantErr)
 			}
 			if got != tc.want {
 				t.Fatalf("onTrackerRoute() = %v, want %v", got, tc.want)
