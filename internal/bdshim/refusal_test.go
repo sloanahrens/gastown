@@ -219,41 +219,39 @@ func coverageError(commands, rows []string, classify func(string) classification
 func TestShimErrorSpeaksBDsTypedFailures(t *testing.T) {
 	t.Parallel()
 	notFound := fmt.Errorf("show gt-x: %w", beads.ErrNotFound)
+	machine := func(string) string { return "1" }
+	unset := func(string) string { return "" }
 	cases := []struct {
 		name     string
 		err      error
-		machine  bool
+		getenv   func(string) string
 		failOut  bool
 		wantCode int
 		wantKind string
 	}{
-		{"a missing bead under BD_MACHINE", notFound, true, false, 20, "not_found"},
-		{"another failure under BD_MACHINE", errors.New("store down"), true, false, 1, "internal"},
-		{"a missing bead without BD_MACHINE", notFound, false, false, 1, ""},
-		{"a failing stdout fails the envelope", notFound, true, true, 1, ""},
+		{"a missing bead under BD_MACHINE", notFound, machine, false, 20, "not_found"},
+		{"another failure under BD_MACHINE", errors.New("store down"), machine, false, 1, "internal"},
+		{"a missing bead without BD_MACHINE", notFound, unset, false, 1, ""},
+		{"a missing bead with no environment reader", notFound, nil, false, 1, ""},
+		{"a failing stdout fails the envelope", notFound, machine, true, 1, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
-			env := Env{
-				Getenv: func(name string) string {
-					if tc.machine && name == "BD_MACHINE" {
-						return "1"
-					}
-					return ""
-				},
-				Stdout: &stdout,
-				Stderr: &stderr,
-			}
+			env := Env{Getenv: tc.getenv, Stdout: &stdout, Stderr: &stderr}
 			if tc.failOut {
 				env.Stdout = failingWriter{}
 			}
 			if got := shimError(env, tc.err); got != tc.wantCode {
 				t.Errorf("shimError = %d, want %d", got, tc.wantCode)
 			}
-			if want := "bdshim: " + tc.err.Error() + "\n"; !strings.HasPrefix(stderr.String(), want) {
-				t.Errorf("stderr = %q, want it to start with %q", stderr.String(), want)
+			wantErr := "bdshim: " + tc.err.Error() + "\n"
+			if tc.failOut {
+				wantErr += "bdshim: writing the failure: writing bd's answer: write refused\n"
+			}
+			if stderr.String() != wantErr {
+				t.Errorf("stderr = %q, want %q", stderr.String(), wantErr)
 			}
 			if tc.wantKind == "" {
 				if stdout.Len() != 0 {
@@ -262,8 +260,11 @@ func TestShimErrorSpeaksBDsTypedFailures(t *testing.T) {
 				return
 			}
 			var answer bdErrorAnswer
-			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.Error.Kind != tc.wantKind {
-				t.Errorf("stdout = %q, want an envelope of kind %s", stdout.String(), tc.wantKind)
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("stdout = %q, want a bd error envelope: %v", stdout.String(), err)
+			}
+			if answer.Error.Kind != tc.wantKind || answer.Error.Message != tc.err.Error() || answer.ContractVersion != bdContractVersion {
+				t.Errorf("envelope = %+v, want kind %s, message %q, contract_version %d", answer, tc.wantKind, tc.err.Error(), bdContractVersion)
 			}
 		})
 	}

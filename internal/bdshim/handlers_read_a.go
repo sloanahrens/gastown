@@ -159,7 +159,7 @@ type bdErrorAnswer struct {
 // exit 20 for a missing bead, internal at exit 1 for anything else.
 func shimError(env Env, err error) int {
 	fmt.Fprintf(env.Stderr, "bdshim: %v\n", err)
-	if env.Getenv("BD_MACHINE") != "1" {
+	if env.Getenv == nil || env.Getenv("BD_MACHINE") != "1" {
 		return 1
 	}
 	answer := bdErrorAnswer{SchemaVersion: bdSchemaVersion, ContractVersion: bdContractVersion}
