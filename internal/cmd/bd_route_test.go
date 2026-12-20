@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"testing"
 	"time"
 
@@ -23,7 +24,8 @@ func TestBdRouteSetBackendWiring(t *testing.T) {
 			gotDir, gotPrefix, gotBackend, gotStamp = beadsDir, prefix, backend, stamp
 			return beads.RouteBackendChange{Prefix: prefix, Was: beads.BackendDolt, Now: backend, Backup: backup}, nil
 		},
-		Out: &out,
+		Push: func(context.Context, string) (string, error) { return "abc123", nil },
+		Out:  &out,
 	}
 	root := &cobra.Command{Use: "gt", SilenceUsage: true, SilenceErrors: true}
 	root.AddCommand(newRouteSetBackendCmd(deps))
@@ -34,7 +36,7 @@ func TestBdRouteSetBackendWiring(t *testing.T) {
 	if gotDir != "/town/.beads" || gotPrefix != "al-" || gotBackend != beads.BackendTracker || gotStamp != "20261220T150405.123456789Z-flip" {
 		t.Errorf("Set args = %q %q %q %q, want /town/.beads, al-, tracker and the stamped label", gotDir, gotPrefix, gotBackend, gotStamp)
 	}
-	if got := out.String(); got != "route al-: backend dolt -> tracker; backup "+backup+"\n" {
-		t.Errorf("output = %q, want the route line", got)
+	if got := out.String(); got != "route al-: backend dolt -> tracker; backup "+backup+"\nworkspace abc123\n" {
+		t.Errorf("output = %q, want the route line and the workspace line", got)
 	}
 }
