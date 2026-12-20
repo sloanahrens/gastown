@@ -347,7 +347,7 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 					t.Fatal(err)
 				}
 			},
-			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; archived to "},
+			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; completed an interrupted archive at "},
 		{name: "bead lookup fails", status: "closed", lookupErr: errors.New("bd show: store unavailable"), wantLog: keptLine},
 		{name: "archive already there", status: "closed",
 			setup:   func(t *testing.T, _ *keptSeatPatrol, _, archive string) { put(t, archive, "{}") },
@@ -419,6 +419,33 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 				t.Errorf("log carries %q %d times, want once:\n%s", want, strings.Count(out, want), out)
 			}
 		})
+	}
+}
+
+// A removal that fails after the seeded link names the removal and the archive,
+// not the link's "file exists", and leaves both files (gt-7ibeyl).
+func TestArchiveClosedBeadKeep(t *testing.T) {
+	t.Parallel()
+	p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
+	since := time.Date(2026, 11, 12, 15, 57, 28, 0, time.UTC)
+	src, err := keptSandboxSeatPath(p.town, endRig, endPolecat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst := keptSandboxSeatArchivePath(p.town, endRig, endPolecat, since)
+	put(t, src, "kept bytes")
+	refused := func(string) error { return errors.New("removal refused") }
+	if _, err := archiveKeptSandboxSeatWith(refused, p.town, endRig, endPolecat, since); err == nil {
+		t.Fatal("the seeding archive returned no error")
+	}
+	_, _, err = p.host.archiveClosedBeadKeep(refused, endRig, endPolecat, src, keptSandboxSeatRecord{Since: since})
+	if err == nil || !strings.Contains(err.Error(), "removing the kept record") || !strings.Contains(err.Error(), dst) || errors.Is(err, os.ErrExist) {
+		t.Fatalf("error = %v, want one naming the removal and the archive %s, not the link's %v", err, dst, os.ErrExist)
+	}
+	for _, file := range []string{src, dst} {
+		if data, err := os.ReadFile(file); err != nil || string(data) != "kept bytes" {
+			t.Errorf("%s = %q (%v), want the kept bytes still there", file, data, err)
+		}
 	}
 }
 

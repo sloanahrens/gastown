@@ -37,6 +37,22 @@ func TestArchiveKeptSandboxSeatMovesRecord(t *testing.T) {
 	}
 }
 
+// The path helper names the file the archive writes (gt-7ibeyl).
+func TestArchiveKeptSandboxSeatPath(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	since := time.Date(2026, 12, 20, 10, 30, 15, 0, time.FixedZone("UTC+1", 3600))
+	put(t, filepath.Join(keptSandboxSeatsDir(town), "gastown", "slit.json"), "kept bytes")
+
+	got, err := archiveKeptSandboxSeat(town, "gastown", "slit", since)
+	if err != nil {
+		t.Fatalf("archiveKeptSandboxSeat: %v", err)
+	}
+	if want := keptSandboxSeatArchivePath(town, "gastown", "slit", since); got != want {
+		t.Errorf("archive path = %s, want keptSandboxSeatArchivePath %s", got, want)
+	}
+}
+
 func TestArchiveKeptSandboxSeatRefuses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
