@@ -6,9 +6,8 @@ import (
 	"time"
 )
 
-// peopleEaterFlight keeps the people_eater patrol to one tick at a time and
-// lets the daemon's stop wait for a running tick, bounded (gt-1s9tey). It
-// starts no goroutine: Wait selects on the tick's done channel and a timer.
+// peopleEaterFlight admits one people_eater tick at a time; the daemon's stop
+// waits on it, bounded (gt-1s9tey). It starts no goroutine.
 type peopleEaterFlight struct {
 	running atomic.Bool
 	mu      sync.Mutex

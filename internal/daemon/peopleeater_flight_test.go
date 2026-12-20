@@ -7,8 +7,7 @@ import (
 )
 
 // TestPeopleEaterFlight checks Begin admits one tick at a time and Wait reports
-// whether the running tick ends within its bound (gt-1s9tey). Each row runs in a
-// synctest bubble, so the bound is fake time.
+// whether the running tick ends within its bound (gt-1s9tey), in fake time.
 func TestPeopleEaterFlight(t *testing.T) {
 	t.Parallel()
 	const bound = time.Second
@@ -18,8 +17,7 @@ func TestPeopleEaterFlight(t *testing.T) {
 			t.Fatalf("%s = %v, want %v", what, got, want)
 		}
 	}
-	// holdTick starts a tick that ends when the test closes hold: a goroutine
-	// waits on hold and calls End.
+	// holdTick starts a tick that ends when the test closes hold.
 	holdTick := func(t *testing.T, f *peopleEaterFlight) chan struct{} {
 		check(t, "Begin", f.Begin(), true)
 		hold := make(chan struct{})
