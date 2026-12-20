@@ -1,0 +1,44 @@
+# The ValidatingAdmissionPolicy that says who may create a signing request named for a
+# renewable deployer identity (gt-3yw3tm). The approver approves only the two renewable
+# names (deploy/k8s/csr-approver-rbac.yaml), and RBAC cannot bound it by subject, so the
+# name check means something only if nothing else can put those names on a request. A
+# request named gt-deployer-apply or gt-deployer-ops is admitted only when the requester
+# is that identity or holds system:masters, which the break-glass reissue's admin
+# credential is meant to hold. The policy covers CREATE only, so the signer's status updates and the
+# approver's approval update pass as they do now. The subject is not checked here; the
+# approver checks it (gt-h2nvvr).
+#
+# UNPROVEN: that this cluster's admin user carries system:masters. The setup sitting
+# proves it before the policy is relied on. Applied once with the admin credential in the
+# setup sitting, not by the daemon: kubectl apply -f deploy/k8s/csr-names-admission.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: gt-csr-renewal-names
+spec:
+  failurePolicy: Fail
+  matchConditions:
+    - name: protected-names
+      expression: >-
+        object.metadata.name in ['gt-deployer-apply', 'gt-deployer-ops']
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["certificates.k8s.io"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["certificatesigningrequests"]
+  validations:
+    - expression: >-
+        request.userInfo.username == object.metadata.name || 'system:masters' in request.userInfo.groups
+      message: >-
+        gt-csr-renewal-names: a signing request named gt-deployer-apply or
+        gt-deployer-ops may be created only by the identity of that name or by
+        a requester in system:masters
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: gt-csr-renewal-names
+spec:
+  policyName: gt-csr-renewal-names
+  validationActions: [Deny]
