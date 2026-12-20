@@ -17,9 +17,9 @@ func TestRigNamepoolCheck(t *testing.T) {
 		rd   rigConfigReader
 		want CheckStatus
 	}{
-		{"all set", rigConfigReader{rigs: func(string) ([]string, error) { return []string{"gastown"}, nil }, settings: func(string) (*config.RigSettings, error) { return allSet, nil }}, StatusOK},
-		{"one missing limit", rigConfigReader{rigs: func(string) ([]string, error) { return []string{"gastown"}, nil }, settings: func(string) (*config.RigSettings, error) { return missing, nil }}, StatusError},
-		{"registry read fails", rigConfigReader{rigs: func(string) ([]string, error) { return nil, errors.New("bad rigs.json") }}, StatusWarning},
+		{"all set", rigConfigReader{rigs: func(string) ([]string, error) { return []string{"gastown"}, nil }, park: unparkedPark, settings: func(string) (*config.RigSettings, error) { return allSet, nil }}, StatusOK},
+		{"one missing limit", rigConfigReader{rigs: func(string) ([]string, error) { return []string{"gastown"}, nil }, park: unparkedPark, settings: func(string) (*config.RigSettings, error) { return missing, nil }}, StatusError},
+		{"registry read fails", rigConfigReader{rigs: func(string) ([]string, error) { return nil, errors.New("bad rigs.json") }, park: unparkedPark}, StatusWarning},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
