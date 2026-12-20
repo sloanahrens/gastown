@@ -1819,6 +1819,8 @@ type Daemon struct {
 	peopleEaterHTTP *http.Client
 	// peopleEaterFlight admits one people_eater tick at a time (gt-1s9tey).
 	peopleEaterFlight peopleEaterFlight
+	// peopleEaterJoinWait overrides peopleEaterJoinWait in tests.
+	peopleEaterJoinWait time.Duration
 	// openCostSampleBeads opens the store the balance row is written to: nil is
 	// the town database, and a test hands it a beadsfake (costSampleBeads).
 	openCostSampleBeads func() beads.Client
@@ -2995,6 +2997,13 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopDeepSeekBalancePatrol(stopDeepSeekBalance)
 	}
 
+	// Start the people_eater ticker when the patrol is active; the defer stops
+	// the ticker and joins a tick it left running (gt-45tsu1, gt-2ru1jn).
+	peopleEaterChan, stopPeopleEater := d.startPeopleEaterTicker()
+	if stopPeopleEater != nil {
+		defer d.stopPeopleEaterPatrol(stopPeopleEater, &d.peopleEaterFlight, d.peopleEaterJoinWait)
+	}
+
 	// Start the om_lessons ticker if enabled (default off, gt-vdy9do; its
 	// config block says why). The defer stops the ticker and joins a pass it
 	// left running.
@@ -3241,6 +3250,11 @@ func (d *Daemon) Run() (err error) {
 			if !d.isShutdownInProgress() {
 				d.startDeepSeekBalanceTick()
 			}
+
+		case <-peopleEaterChan:
+			// people_eater — starts one soft-cap check on its own goroutine
+			// unless a shutdown is in progress (gt-pu8ep5).
+			d.onPeopleEaterBeat()
 
 		case <-omLessonsChan:
 			// om_lessons — the lessons pass runs on its own goroutine: a run
