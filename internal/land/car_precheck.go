@@ -127,6 +127,9 @@ func (l *Lander) precheckCar(ctx context.Context, w Work) (p *prechecked, res Re
 		return nil, Result{}, l.reject(ctx, issue, w, &Rejection{Kind: RejectEmpty, Rework: false,
 			Reason: fmt.Sprintf("empty merge: head %s is already reachable from %s/%s (%s) with no landing record; nothing to land", shortSHA(w.Head), remote, w.Target, shortSHA(base))}, nil)
 	}
+	if err := l.fetchUpstream(g); err != nil {
+		return nil, Result{}, &InfraError{Stage: "fetch upstream", Err: err}
+	}
 	for _, check := range l.RangeChecks {
 		rej, err := check(g, base, w.Head)
 		if err != nil {
