@@ -169,6 +169,24 @@ func TestSecretNamesWithoutGatewayAddsNone(t *testing.T) {
 	}
 }
 
+// TestSecretNamesPeopleEater holds the deployer-secret-names Role naming the people-eater Secret only when Values.PeopleEaterSecret is set.
+func TestSecretNamesPeopleEater(t *testing.T) {
+	t.Parallel()
+	base := mustBuild(t, goldenValues(t)).SecretNamesRole
+	want := append(slices.Clone(base.Rules[0].ResourceNames), "people-eater")
+	slices.Sort(want)
+	for secret, wantNames := range map[string][]string{"people-eater": want, "": base.Rules[0].ResourceNames} {
+		t.Run("PeopleEaterSecret="+secret, func(t *testing.T) {
+			t.Parallel()
+			v := goldenValues(t)
+			v.PeopleEaterSecret = secret
+			if got := mustBuild(t, v).SecretNamesRole; !slices.Equal(got.Rules[0].ResourceNames, wantNames) || secret == "" && !bytes.Equal(document(t, got), document(t, base)) {
+				t.Errorf("PeopleEaterSecret %q: role = %+v, want resourceNames %q", secret, got, wantNames)
+			}
+		})
+	}
+}
+
 // TestSecretNamesBdGatewayNames holds that a value names its Secret only when rendered.
 func TestSecretNamesBdGatewayNames(t *testing.T) {
 	t.Parallel()

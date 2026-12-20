@@ -226,6 +226,9 @@ const (
 	clusterSbx     = "gt-sbx"
 )
 
+// peopleEaterSecretName is the Secret the people-eater Deployment mounts and the deployer-secret-names Role names.
+const peopleEaterSecretName = "people-eater" //nolint:gosec // a Secret name, not a credential
+
 var clusterRender clusterRenderFlags
 
 // defaultBdGatewayTokenSecret is the Secret the bd gateway reads its tokens from
@@ -902,7 +905,7 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 		objects = append(objects, applyObject{rank: applyRank["Pod"], kind: "Pod", name: k8sdaemon.HelperName, body: body.Bytes()})
 	}
 	if f.peopleEaterImage != "" {
-		pe := k8speopleeater.Config{Namespace: namespace, Image: f.peopleEaterImage, SecretName: "people-eater", ClaimName: "people-eater-data"}
+		pe := k8speopleeater.Config{Namespace: namespace, Image: f.peopleEaterImage, SecretName: peopleEaterSecretName, ClaimName: "people-eater-data"}
 		if err := pe.Validate(); err != nil {
 			return fmt.Errorf("cannot render the people-eater service, and no file was written: %w", err)
 		}
@@ -1146,6 +1149,9 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		DashboardCPURequest:     strings.TrimSpace(f.dashboardCPURequest),
 	}
 	v.BdGatewayChildMemoryLimit = strings.TrimSpace(f.bdGatewayChildMemoryLimit)
+	if f.peopleEaterImage != "" {
+		v.PeopleEaterSecret = peopleEaterSecretName
+	}
 	if !f.rehearsal {
 		// The live pod's arguments equal the live compose command's: the om token
 		// file and the forge host with the landing bot's token (gt-22wubb).

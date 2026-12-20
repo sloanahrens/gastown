@@ -746,6 +746,9 @@ type Values struct {
 	// placeholder key. A rehearsal renders only the entries rehearsalSecrets names.
 	// The renderer never receives a secret's bytes.
 	Secrets []manifestdata.SecretFile
+	// PeopleEaterSecret is the name of the people-eater service's Secret; set,
+	// the deployer-secret-names Role names it too.
+	PeopleEaterSecret string
 	// Image is the daemon reference read from deploy/values/images.yaml
 	// (gt-gg9hv.63): repo@sha256:<64 lowercase hex>. A tag is refused.
 	Image string
@@ -1170,6 +1173,9 @@ func Build(v Values) (Manifests, error) {
 	}
 	// The deployer reads the render's Secrets and the bd-gateway Secrets by name.
 	names := append(secretNames(m.Secrets), bdGatewaySecretNames(v)...)
+	if v.PeopleEaterSecret != "" {
+		names = append(names, v.PeopleEaterSecret)
+	}
 	slices.Sort(names)
 	names = slices.Compact(names)
 	if len(names) > 0 {
