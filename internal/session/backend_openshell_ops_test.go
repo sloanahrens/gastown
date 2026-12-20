@@ -927,6 +927,26 @@ func TestSandboxGitRefusalAcceptsTheCheckpointRevertGuardVerbs(t *testing.T) {
 	}
 }
 
+// The overrun guard reads the pushed head's committer time with `log -1`, a
+// verb the sandbox admits; `show -s` stays refused (gt-912rx7).
+func TestSandboxGitRefusalAcceptsTheCommitTimeRead(t *testing.T) {
+	t.Parallel()
+	const head = "3b3697fe0c1d2e3f405162738495a6b7c8d9e0f1"
+	fake := &sandbox.Fake{Reply: map[string]string{"exec": "ok"}}
+	b, _ := opsBackend(t, fake, newSandboxProbe(t, false))
+	rec := pushRec("polecat/cheedo/gt-hwpfq+abc")
+	send := b.sandboxGitExec(rec)
+	if _, err := send(rec.WorkDir, "log", "-1", "--format=%cI", head); err != nil {
+		t.Fatalf("log -1 read = %v, want it sent to the sandbox", err)
+	}
+	if _, err := send(rec.WorkDir, "show", "-s", "--format=%cI", head); err == nil || !strings.Contains(err.Error(), `"show"`) {
+		t.Fatalf("show -s read = %v, want a refusal naming show", err)
+	}
+	if n := len(fake.Calls()); n != 1 {
+		t.Fatalf("openshell calls = %d, want 1: the refused show sends nothing", n)
+	}
+}
+
 // Only the overrun count's untracked listing reaches a sandbox clone (gt-grwpd0).
 func TestSandboxGitRefusalLsFilesOnlyTheUntrackedListing(t *testing.T) {
 	t.Parallel()
