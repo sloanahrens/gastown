@@ -1,9 +1,16 @@
 package peopleeater
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestParseWeekly(t *testing.T) {
@@ -36,6 +43,76 @@ func TestParseWeekly(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("parseWeekly = %+v; want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+// weeklyAPI answers every request with status and body after asserting the
+// method, path and bearer token FetchWeekly must send.
+func weeklyAPI(t *testing.T, status int, body string) *http.Client {
+	return &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.Method != http.MethodGet || r.URL.Path != "/v1/weekly" || r.Header.Get("Authorization") != "Bearer "+testToken {
+			t.Errorf("request = %s %s with %q; want GET /v1/weekly with the test bearer", r.Method, r.URL.Path, r.Header.Get("Authorization"))
+		}
+		rec := httptest.NewRecorder()
+		rec.WriteHeader(status)
+		fmt.Fprint(rec, body)
+		return rec.Result(), nil
+	})}
+}
+
+func TestFetchWeekly(t *testing.T) {
+	t.Parallel()
+	const weeklyOKBody = `{"month":"2026-12","committed_micros":26000000,"cap_micros":50000000,"cards":{"approved":3,"rejected":1}}`
+	const overCapPrefix = `{"month":"2026-12","pad":"`
+	const overCapSuffix = `"}`
+	overCap := overCapPrefix + strings.Repeat("x", maxWeeklyBodyBytes+1-len(overCapPrefix)-len(overCapSuffix)) + overCapSuffix
+	cases := []struct {
+		name, base, body, wantErr string
+		status                    int
+		want                      Weekly
+		client                    func() *http.Client
+	}{
+		{name: "reads the weekly report and sends the bearer token", base: testBase + "/", status: http.StatusOK, body: weeklyOKBody,
+			want: Weekly{Month: "2026-12", CommittedMicros: 26000000, CapMicros: 50000000, Cards: WeeklyCards{Approved: 3, Rejected: 1}}},
+		{name: "an HTTP 503 names the status", status: http.StatusServiceUnavailable, body: "denied-body", wantErr: "HTTP 503"},
+		{name: "a body over 256 KiB is refused", status: http.StatusOK, body: overCap, wantErr: "exceeds"},
+		{name: "a non-JSON body names the parse", status: http.StatusOK, body: "not-json-body", wantErr: "parse weekly response"},
+		{name: "a body read error is named", wantErr: "read weekly response", client: func() *http.Client {
+			return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+				partial := io.MultiReader(strings.NewReader(`{"month":"2026-12",`), iotest.ErrReader(errors.New("read failed")))
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(partial), Header: http.Header{}}, nil
+			})}
+		}},
+		{name: "a transport error is named", wantErr: "connection refused", client: func() *http.Client {
+			return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("connection refused") })}
+		}},
+		{name: "a nil client is refused", wantErr: "nil http client", client: func() *http.Client { return nil }},
+		{name: "an unparseable base URL is named", base: "http://[::1", status: http.StatusOK, wantErr: "build weekly request"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			base := tc.base
+			if base == "" {
+				base = testBase
+			}
+			client := weeklyAPI(t, tc.status, tc.body)
+			if tc.client != nil {
+				client = tc.client()
+			}
+			got, err := FetchWeekly(context.Background(), client, base, testToken)
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Errorf("FetchWeekly = %+v; want %+v", got, tc.want)
+			}
+			if tc.wantErr == "" && err != nil {
+				t.Fatalf("FetchWeekly error = %v; want nil", err)
+			} else if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("FetchWeekly error = %v; want one naming %q", err, tc.wantErr)
+			}
+			if err != nil && (strings.Contains(err.Error(), testToken) || (tc.body != "" && strings.Contains(err.Error(), tc.body))) {
+				t.Errorf("FetchWeekly error = %q; want none carrying the token or response body", err)
 			}
 		})
 	}
