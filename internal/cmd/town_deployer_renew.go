@@ -50,9 +50,8 @@ func runTownDeployerRenewIn(ctx context.Context, env townDeployerRenewEnv) error
 	if env.identity != "ops" {
 		return fmt.Errorf("--identity %q is not ops: apply renews in the deployer runner and the other identities never renew themselves", env.identity)
 	}
-	if limit, err := deployercred.MaxLifetime(deployercred.IdentityOps); err != nil {
-		return fmt.Errorf("the gt-deployer-ops lifetime: %w", err)
-	} else if env.window < 24*time.Hour || env.window > limit {
+	limit := deployercred.OpsMaxLifetime
+	if env.window < 24*time.Hour || env.window > limit {
 		return fmt.Errorf("--window %s is not between 24h and %s", env.window, limit)
 	}
 	home, err := env.home()
