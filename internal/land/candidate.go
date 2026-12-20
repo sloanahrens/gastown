@@ -334,7 +334,9 @@ const (
 
 // Run pushes head as w's candidate branch and waits for the gate workflow's
 // verdict on it. With w.PendingGate set it first returns that earlier attempt's
-// red or still-running error without a push; otherwise it pushes and waits.
+// red or still-running error without a push. Otherwise a remote candidate that
+// is the same merge, and whose gate passed or is still running, is adopted and
+// waited on; any other candidate is pushed over.
 func (g *CandidateGate) Run(ctx context.Context, wt Repo, dir string, w Work, head string) CandidateResult {
 	res := CandidateResult{Branch: w.Candidate(), SHA: head}
 	wf, err := LoadGateWorkflow(dir, g.workflow())
@@ -461,20 +463,44 @@ func (g *CandidateGate) CancelRun(ctx context.Context, runID int64) error {
 }
 
 // adopt returns the remote candidate under branch in place of pushing head when
-// it is the rebuilt merge and its gate is not red (gt-ki68xf). A refusal logs why and returns false.
+// it is the rebuilt merge and its gate has passed or is still running
+// (gt-ki68xf). A refusal logs why and returns false, so the caller pushes head.
 func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt Repo, branch, head string) (string, bool) {
 	sha, why := adoptableCandidate(wt, g.remote(), branch, head)
 	if sha == "" {
 		g.logf("%s: not adopted: %s", w.BeadID, why)
 		return "", false
 	}
-	state, err := g.state(ctx, wf, &CandidateResult{Branch: branch, SHA: sha})
-	if state == CandidateFailed || err != nil {
-		g.logf("%s: not adopted: its gate is red or reported nothing", w.BeadID)
+	if why = g.gateReason(ctx, wf, sha); why != "" {
+		g.logf("%s: not adopted: %s", w.BeadID, why)
 		return "", false
 	}
 	g.logf("%s: adopted %s: same parents and tree as the rebuilt merge", w.BeadID, shortSHA(sha))
 	return sha, true
+}
+
+// gateReason is why the candidate at sha must not be adopted, or "" when its
+// gate passed or a run for sha is still going. A status that has not reported
+// is adopted only while a run is waiting, blocked or running, so a gate that
+// never ran is pushed fresh.
+func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha string) string {
+	state, err := g.state(ctx, wf, &CandidateResult{SHA: sha})
+	switch {
+	case err != nil:
+		return fmt.Sprintf("its gate could not be read: %v", err)
+	case state == CandidateFailed:
+		return "its gate is red"
+	case state == CandidatePassed:
+		return ""
+	}
+	run, err := g.runFor(ctx, sha)
+	if err != nil {
+		return fmt.Sprintf("its gate never ran: %v", err)
+	}
+	if run.Status != forgejo.RunStatusWaiting && run.Status != forgejo.RunStatusBlocked && run.Status != forgejo.RunStatusRunning {
+		return fmt.Sprintf("its gate ended on %s with no verdict", run.Status)
+	}
+	return ""
 }
 
 // push force-updates the candidate branch to head and reads it back. The
