@@ -178,6 +178,18 @@ func (d *Daemon) triggerPeopleEater() {
 	}
 }
 
+// startPeopleEaterTick runs one tick on its own goroutine under f; a tick that arrives while one still runs is skipped and logged.
+func (d *Daemon) startPeopleEaterTick(f *peopleEaterFlight) {
+	if !f.Begin() {
+		d.logger.Printf("people_eater: previous tick still running, skipping")
+		return
+	}
+	go func() {
+		defer f.End()
+		d.triggerPeopleEater()
+	}()
+}
+
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
 // of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
 type peopleEaterState struct {
