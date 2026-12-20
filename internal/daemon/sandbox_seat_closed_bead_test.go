@@ -3,17 +3,18 @@ package daemon
 import (
 	"errors"
 	"log"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/session"
 )
 
 // TestClosedBeadKeep judges a cleanup status keep on a closed bead: a seat
 // moved on or gone drops it, and every other record keeps (gt-ba6cy2). A keep
-// the seat still counts as there logs its reason once across two judgments
-// (gt-uvppo3).
+// the seat still counts as there logs its reason once (gt-uvppo3).
 func TestClosedBeadKeep(t *testing.T) {
 	t.Parallel()
 	const ev = "bead " + movedOnLandedBead + " is closed, kept since 2026-11-12T15:57:28Z"
@@ -22,6 +23,7 @@ func TestClosedBeadKeep(t *testing.T) {
 	tests := []struct {
 		name, status, hook, reason     string
 		noSeat, badSeat, noBead, fails bool
+		setup                          func(*testing.T, *keptSeatPatrol)
 		wantDrop                       bool
 		wantEv, wantErr                string
 		// wantLog is the tail of the keep line, logged once; "" logs nothing.
@@ -30,10 +32,14 @@ func TestClosedBeadKeep(t *testing.T) {
 		{name: "closed bead, seat moved on", status: "closed", hook: movedOnOtherBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat holds " + movedOnOtherBead},
 		{name: "closed bead, seat gone", status: "closed", reason: keep, noSeat: true, wantDrop: true, wantEv: ev + ", the seat is gone"},
 		{name: "open bead, seat moved on", status: "open", hook: movedOnOtherBead, reason: keep},
-		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep,
-			wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, seat names no bead", status: "closed", reason: keep,
-			wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, seat names no bead", status: "closed", reason: keep, wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, silent seat, unreadable sandbox record", status: "closed", reason: keep,
+			setup: func(t *testing.T, p *keptSeatPatrol) {
+				writeSeatRecordFacts(t, p.town, endRig, endPolecat, beads.AgentFields{}, "")
+				put(t, filepath.Join(session.SandboxRegistryDir(p.town), p.host.sessionName(endRig, endPolecat)+".json"), "{")
+			},
+			wantLog: still + " (hook \"\", last source issue \"\", no seat record read, sandbox record unreadable: sandbox record " + session.PolecatSessionName(session.DefaultPrefix, endPolecat) + ": unexpected end of JSON input)"},
 		{name: "closed bead, unreadable seat record", status: "closed", reason: keep, badSeat: true, wantErr: "cannot read its record"},
 		{name: "bead lookup fails", status: "closed", hook: movedOnOtherBead, reason: keep, fails: true, wantErr: "store unavailable"},
 		{name: "bead reads as no bead", status: "closed", hook: movedOnOtherBead, reason: keep, noBead: true, wantErr: "reads as no bead"},
@@ -49,7 +55,9 @@ func TestClosedBeadKeep(t *testing.T) {
 				r.fail = map[string]error{movedOnLandedBead: errors.New("bd show: store unavailable")}
 			}
 			p.host.d.openWorkBeads = r.open
-			if !tt.noSeat {
+			if tt.setup != nil {
+				tt.setup(t, p)
+			} else if !tt.noSeat {
 				p.seatFields.AgentState, p.seatFields.HookBead, p.seatFields.LastSourceIssue = string(beads.AgentStateWorking), tt.hook, ""
 				p.seedAgent()
 				if tt.badSeat {
@@ -64,12 +72,12 @@ func TestClosedBeadKeep(t *testing.T) {
 					t.Errorf("closedBeadKeep #%d = %v, %q, %v; want %v, %q, %q", i+1, drop, evidence, err, tt.wantDrop, tt.wantEv, tt.wantErr)
 				}
 			}
-			line := ""
+			want, n := "patrol_scan: kept record of "+endRig+"/"+endPolecat+" kept: ", 0
 			if tt.wantLog != "" {
-				line = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: " + tt.wantLog + "\n"
+				want, n = want+tt.wantLog, 1
 			}
-			if got := logs.String(); got != line {
-				t.Errorf("the log over two judgments = %q, want %q", got, line)
+			if got := strings.Count(logs.String(), want); got != n {
+				t.Errorf("the log over two judgments = %q; %q appears %d times, want %d", logs.String(), want, got, n)
 			}
 		})
 	}

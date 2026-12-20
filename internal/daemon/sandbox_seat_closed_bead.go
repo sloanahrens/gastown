@@ -50,30 +50,30 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 		}
 	}
 	if held == "" || held == rec.Bead {
-		h.keptDropLogOnce(movedOnLogPrefix+rig+"/"+name, h.closedBeadStillThereLine(rig, name, rec.Bead, since, fields))
+		hook, lastIssue := "", ""
+		if fields != nil {
+			hook, lastIssue = fields.HookBead, fields.LastSourceIssue
+		}
+		head := fmt.Sprintf("patrol_scan: kept record of %s/%s kept: bead %s is closed, kept since %s, but the seat still counts as there (hook %q, last source issue %q", rig, name, rec.Bead, since, hook, lastIssue)
+		if fields == nil {
+			head += ", no seat record read"
+		}
+		key := movedOnLogPrefix + rig + "/" + name
+		// Dedupe on the facts before reading the sandbox record; another message under the shared key still logs (gt-uvppo3).
+		if prev, ok := h.d.keptDropLogged[key]; !ok || !strings.HasPrefix(prev, head) {
+			h.keptDropLogOnce(key, head+", sandbox record "+h.sandboxRecordState(rig, name)+")")
+		}
 		return false, "", nil
 	}
 	return true, fmt.Sprintf("bead %s is closed, kept since %s, the seat holds %s", rec.Bead, since, held), nil
 }
 
-// closedBeadStillThereLine names why a closed bead's keep stays: the seat counts
-// as there, with the facts its record holds and whether its sandbox record is
-// there. A sandbox record that cannot be read is named in the line, and the
-// keep does not change (gt-uvppo3).
-func (h *patrolScanHost) closedBeadStillThereLine(rig, name, bead, since string, fields *beads.AgentFields) string {
-	hook, lastIssue := "", ""
-	if fields != nil {
-		hook, lastIssue = strings.TrimSpace(fields.HookBead), strings.TrimSpace(fields.LastSourceIssue)
-	}
-	seat := fmt.Sprintf("hook %q, last source issue %q", hook, lastIssue)
-	if fields == nil {
-		seat += ", no seat record read"
-	}
-	sandbox := "absent"
+// sandboxRecordState names the seat's sandbox record; a failed read is named in the line and never changes the keep (gt-uvppo3).
+func (h *patrolScanHost) sandboxRecordState(rig, name string) string {
 	if _, ok, err := session.ReadSandboxRecord(h.town(), h.sessionName(rig, name)); err != nil {
-		sandbox = "unreadable: " + err.Error()
+		return "unreadable: " + err.Error()
 	} else if ok {
-		sandbox = "present"
+		return "present"
 	}
-	return fmt.Sprintf("patrol_scan: kept record of %s/%s kept: bead %s is closed, kept since %s, but the seat still counts as there (%s, sandbox record %s)", rig, name, bead, since, seat, sandbox)
+	return "absent"
 }
