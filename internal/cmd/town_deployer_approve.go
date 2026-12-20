@@ -126,19 +126,19 @@ func runTownDeployerApproveIn(ctx context.Context, host townDeployerApproveHost,
 	return runErr
 }
 
-// printApproveOutcomes writes one line per outcome: "failed" with the error on one
-// line, "denied" with the reason, or "approved". Run yields only the outcomes that
-// made a call, so an empty list prints nothing.
+// printApproveOutcomes writes one line per outcome: "failed" with the error, "denied"
+// with the reason, or "approved", folding each field's whitespace onto one line. Run
+// yields only the outcomes that made a call, so an empty list prints nothing.
 func printApproveOutcomes(out io.Writer, outcomes []csrapprove.Outcome) error {
 	for _, o := range outcomes {
 		var err error
 		switch {
 		case o.Err != nil:
-			_, err = fmt.Fprintf(out, "failed %s: %s\n", o.Name, strings.Join(strings.Fields(o.Err.Error()), " "))
+			_, err = fmt.Fprintf(out, "failed %s: %s\n", oneLine(o.Name), oneLine(o.Err.Error()))
 		case o.Action == csrapprove.ActionDeny:
-			_, err = fmt.Fprintf(out, "denied %s: %s\n", o.Name, o.Reason)
+			_, err = fmt.Fprintf(out, "denied %s: %s\n", oneLine(o.Name), oneLine(o.Reason))
 		default:
-			_, err = fmt.Fprintf(out, "approved %s\n", o.Name)
+			_, err = fmt.Fprintf(out, "approved %s\n", oneLine(o.Name))
 		}
 		if err != nil {
 			return err
@@ -146,3 +146,6 @@ func printApproveOutcomes(out io.Writer, outcomes []csrapprove.Outcome) error {
 	}
 	return nil
 }
+
+// oneLine folds runs of whitespace so a printed field stays on one line.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

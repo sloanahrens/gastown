@@ -174,6 +174,38 @@ func approvableRequest(t *testing.T) csrapprove.Request {
 	return csrapprove.Request{Name: id, Username: id, SignerName: doc.Spec.SignerName, Usages: doc.Spec.Usages, ExpirationSeconds: doc.Spec.ExpirationSeconds, Request: doc.Spec.Request}
 }
 
+// approveFailWriter fails every write with err, so the print paths' error comes back.
+type approveFailWriter struct{ err error }
+
+func (w approveFailWriter) Write([]byte) (int, error) { return 0, w.err }
+
+// TestTownDeployerApprovePrintWriteError: a write failure while printing an outcome is returned.
+func TestTownDeployerApprovePrintWriteError(t *testing.T) {
+	t.Parallel()
+	writeErr := errors.New("write failed")
+	outcomes := []csrapprove.Outcome{{Name: "deployer", Action: csrapprove.ActionApprove}}
+	if err := printApproveOutcomes(approveFailWriter{err: writeErr}, outcomes); !errors.Is(err, writeErr) {
+		t.Fatalf("printApproveOutcomes err = %v, want the write error", err)
+	}
+}
+
+// TestTownDeployerApproveRunWriteError: a write failure during the pass is returned by the command.
+func TestTownDeployerApproveRunWriteError(t *testing.T) {
+	t.Parallel()
+	writeErr := errors.New("write failed")
+	ops := string(deployercred.IdentityOps)
+	api := &approveFake{reqs: []csrapprove.Request{{Name: ops, Username: "someone-else"}}}
+	host := townDeployerApproveHost{
+		getenv:   approveEnv(true),
+		readFile: func(string) ([]byte, error) { return []byte("CA-PEM"), nil },
+		newAPI:   func(string, []byte, func() (string, error)) (csrapprove.API, error) { return api, nil },
+	}
+	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
+	if err := runTownDeployerApproveIn(context.Background(), host, flags, approveFailWriter{err: writeErr}); !errors.Is(err, writeErr) {
+		t.Fatalf("runTownDeployerApproveIn err = %v, want the write error", err)
+	}
+}
+
 // TestTownDeployerApprovePrintsEachAction: the pass prints one line per approve, deny or failed call, prints
 // nothing when it makes no call, and returns the failed call's error so the Job fails.
 func TestTownDeployerApprovePrintsEachAction(t *testing.T) {
