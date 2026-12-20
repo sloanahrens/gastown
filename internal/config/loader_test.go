@@ -413,6 +413,48 @@ func TestRigSettingsFollowupBackpressure(t *testing.T) {
 	}
 }
 
+// TestRigSettingsUpstream refuses a merge_queue.upstream url or branch that could read as a git option (gt-5flp7v).
+func TestRigSettingsUpstream(t *testing.T) {
+	t.Parallel()
+	const head = `{"type":"rig-settings","version":1,"merge_queue":`
+	for _, tc := range []struct {
+		name, body, key string // key is the key a refused file names
+		want            *UpstreamConfig
+	}{
+		{"https loads", head + `{"upstream":{"url":"https://github.com/o/r.git","branch":"main"}}}`, "", &UpstreamConfig{URL: "https://github.com/o/r.git", Branch: "main"}},
+		{"no key loads", head + `{}}`, "", nil},
+		{"url flag", head + `{"upstream":{"url":"--upload-pack=x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url ext", head + `{"upstream":{"url":"ext::sh -c x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url file", head + `{"upstream":{"url":"file:///x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url no host", head + `{"upstream":{"url":"https://","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"branch dash", head + `{"upstream":{"url":"https://h/r","branch":"-x"}}}`, "merge_queue.upstream.branch", nil},
+		{"branch dots", head + `{"upstream":{"url":"https://h/r","branch":"a..b"}}}`, "merge_queue.upstream.branch", nil},
+		{"branch empty", head + `{"upstream":{"url":"https://h/r","branch":""}}}`, "merge_queue.upstream.branch", nil},
+		{"branch slash", head + `{"upstream":{"url":"https://h/r","branch":"x/"}}}`, "merge_queue.upstream.branch", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(tc.body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := LoadRigSettings(path)
+			if tc.key != "" {
+				if !errors.Is(err, ErrMissingField) || !strings.Contains(err.Error(), tc.key) {
+					t.Fatalf("LoadRigSettings = %v, want ErrMissingField naming %s", err, tc.key)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("LoadRigSettings: %v", err)
+			}
+			if got := loaded.MergeQueue.Upstream; (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+				t.Errorf("merge_queue.upstream = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestRigConfigValidation(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -850,9 +892,10 @@ func TestMergeSettingsCommand_Forgejo(t *testing.T) {
 }
 
 // TestStripRepoForgejo guards the mechanism behind the operator-only rule
-// (gt-fn9e6.14): the repo tier's forgejo block is removed before the merge,
-// every other field is carried through untouched, the input is not mutated,
-// and the caller is told the block was present so it can warn once.
+// (gt-fn9e6.14, gt-5flp7v): the repo tier's forgejo and upstream blocks are
+// removed before the merge, every other field is carried through untouched,
+// the input is not mutated, and the caller is told the forgejo block was
+// present so it can warn once.
 func TestStripRepoForgejo(t *testing.T) {
 	t.Parallel()
 
@@ -872,6 +915,7 @@ func TestStripRepoForgejo(t *testing.T) {
 			Bots:         map[string]string{ForgejoRoleLanding: "repo-landing"},
 			MirrorTarget: "git@example.com:example/gastown.git",
 		},
+		Upstream: &UpstreamConfig{URL: "https://github.com/o/r.git", Branch: "main"},
 	}
 	got, ok := StripRepoForgejo(repo)
 	if !ok {
@@ -879,6 +923,9 @@ func TestStripRepoForgejo(t *testing.T) {
 	}
 	if got.Forgejo != nil {
 		t.Errorf("Forgejo = %+v, want nil after strip", got.Forgejo)
+	}
+	if got.Upstream != nil {
+		t.Errorf("Upstream = %+v, want nil after strip", got.Upstream)
 	}
 	if got.TestCommand != "make test-repo" {
 		t.Errorf("TestCommand = %q, want the repo value carried through", got.TestCommand)

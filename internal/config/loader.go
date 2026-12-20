@@ -5,13 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/steveyegge/gastown/internal/constants"
 )
@@ -269,7 +272,33 @@ func validateMergeQueueConfig(c *MergeQueueConfig) error {
 			return err
 		}
 	}
+	if c.Upstream != nil {
+		if err := validateUpstreamConfig(c.Upstream); err != nil {
+			return err
+		}
+	}
 
+	return nil
+}
+
+// upstreamBranchPattern is the shape of merge_queue.upstream.branch: it cannot
+// begin with a dash, so the branch never reads as a git option.
+var upstreamBranchPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+
+// validateUpstreamConfig refuses a url or branch that could read as a git
+// option. The url is not echoed in its error: it may carry userinfo
+// credentials, and an error reaches logs and doctor output.
+func validateUpstreamConfig(u *UpstreamConfig) error {
+	parsed, err := url.Parse(u.URL)
+	if err != nil || parsed.Host == "" ||
+		(!strings.HasPrefix(u.URL, "https://") && !strings.HasPrefix(u.URL, "http://")) ||
+		strings.ContainsFunc(u.URL, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("%w: merge_queue.upstream.url must begin with https:// or http://, name a host, and hold no whitespace or control character", ErrMissingField)
+	}
+	if !upstreamBranchPattern.MatchString(u.Branch) || strings.Contains(u.Branch, "..") ||
+		strings.HasSuffix(u.Branch, "/") || strings.HasSuffix(u.Branch, ".lock") {
+		return fmt.Errorf("%w: merge_queue.upstream.branch = %q must match ^[A-Za-z0-9][A-Za-z0-9._/-]*$, hold no \"..\", and not end in \"/\" or \".lock\"", ErrMissingField, u.Branch)
+	}
 	return nil
 }
 
@@ -487,24 +516,30 @@ func mergeForgejoConfig(base, override *ForgejoConfig) *ForgejoConfig {
 	return out
 }
 
-// StripRepoForgejo removes merge_queue.forgejo from the repo-committed tier
-// before it is merged, reporting whether the block was present.
+// StripRepoForgejo removes the operator-only blocks from the repo-committed
+// tier before it is merged: merge_queue.forgejo and merge_queue.upstream. It
+// reports whether the forgejo block was present.
 //
 // Forgejo landing settings are operator-only (gt-fn9e6.14): forgejo.remote_url
 // is where the Forgejo client sends a bot token, and forgejo.bots feeds the
 // landing creator check, so a landed commit must never choose either.
-// ResolveMergeQueueConfig strips the block here rather than forking its
+// upstream is operator-only for the same reason as post_land_command: a landed
+// commit must not choose the tip that exempts commits from the attribution
+// check. Both are cleared here, so no repo-tier value reaches a reader.
+// ResolveMergeQueueConfig strips the blocks here rather than forking its
 // resolver, so ResolveForgejoConfig stays a delegated reader and the two
 // resolvers keep agreeing on every other merge_queue field.
 //
-// Returns mq unchanged (and false) when it carries no Forgejo block.
+// Returns mq unchanged (and false) when it carries neither block.
 func StripRepoForgejo(mq *MergeQueueConfig) (*MergeQueueConfig, bool) {
-	if mq == nil || mq.Forgejo == nil {
+	if mq == nil || (mq.Forgejo == nil && mq.Upstream == nil) {
 		return mq, false
 	}
 	out := *mq
+	forgejo := out.Forgejo != nil
 	out.Forgejo = nil
-	return &out, true
+	out.Upstream = nil
+	return &out, forgejo
 }
 
 // LoadRigSettings loads and validates a rig settings file.
