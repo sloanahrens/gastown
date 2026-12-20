@@ -23,8 +23,8 @@ func TestDecide(t *testing.T) {
 		action csrapprove.Action
 		reason string
 	}{
-		{"approve apply", req(apply, apply), csrapprove.ActionApprove, own},
-		{"approve ops", req(ops, ops), csrapprove.ActionApprove, own},
+		{"approve apply", signedRequest(t, apply, nil, nil), csrapprove.ActionApprove, own},
+		{"approve ops", signedRequest(t, ops, nil, nil), csrapprove.ActionApprove, own},
 		{"skip policy", req("gt-deployer-policy", "gt-deployer-policy"), csrapprove.ActionSkip, notOwned},
 		{"skip hook", req("gt-deployer-hook", "gt-deployer-hook"), csrapprove.ActionSkip, notOwned},
 		{"skip bird-read", req("gt-bird-read", "gt-bird-read"), csrapprove.ActionSkip, notOwned},
