@@ -57,7 +57,7 @@ gt hook               # Shows your pinned molecule and hook_bead
 
 The hook_bead describes your review scope. Read the tracking issue:
 ```bash
-bd show {{issue}}           # Full issue details
+bd show {{issue}} --json    # Full issue details
 ```
 
 **3. Understand the scope:**

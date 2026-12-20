@@ -430,6 +430,16 @@ var treeWideGuards = []treeWideGuard{
 		removal: true,
 	},
 	{
+		// TestAgentFormulasTeachJSONForBeadReads lives in internal/formula but
+		// reads the polecat prime output in internal/cmd, so a change to that
+		// file must run it. The test opens the file, so deleting it fails the
+		// test too (gt-a6t3eb).
+		pkg:     "internal/formula",
+		tests:   []string{"TestAgentFormulasTeachJSONForBeadReads"},
+		judges:  func(rel string) bool { return rel == "internal/cmd/prime_output.go" },
+		removal: true,
+	},
+	{
 		// TestCommandTokensResolve scans the same tree through ScanRepo and
 		// TestMakefileHandsTheContainerOptInToTheSuite reads the Makefile.
 		// Non-cmd Go under internal/ or cmd/ (contentPaths) is left to its
