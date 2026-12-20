@@ -1,9 +1,14 @@
 package daemon
 
 import (
+	"errors"
+	"io"
+	"log"
+	"strings"
 	"testing"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
@@ -69,6 +74,58 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 			d := &Daemon{patrolConfig: tt.cfg}
 			if got := d.isPatrolActive(peopleEaterPatrol); got != tt.want {
 				t.Errorf("isPatrolActive(%q) = %v, want %v", peopleEaterPatrol, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestPeopleEaterRaise: a soft line files one escalation under its stable key; an unknown line is reported and files nothing; a refused filing stays out of the raised set until a later call succeeds (gt-og6wag).
+func TestPeopleEaterRaise(t *testing.T) {
+	t.Parallel()
+	soft := peopleeater.Evaluate(peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}, 0)[0]
+	cases := []struct {
+		name       string
+		line       string
+		fail       error
+		wantRaised bool
+		wantCalls  int
+		wantErr    string
+	}{
+		{"a soft line", soft, nil, true, 1, ""},
+		{"a line no key names", "people-eater check: nothing to report", nil, false, 0, "no alert key names the people-eater alert"},
+		{"a refused filing", soft, errors.New("the notifier refused it"), false, 1, "filing the " + alertKeyPeopleEaterSoft + " alert: the notifier refused it"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			if tt.fail != nil {
+				rec.Fail(notifyfake.KindEscalate, tt.fail)
+			}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			filed, err := d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Fatalf("raisePeopleEaterAlerts error = %v, want one naming %q", err, tt.wantErr)
+			}
+			if tt.wantRaised != (len(filed) == 1 && filed[alertKeyPeopleEaterSoft]) {
+				t.Errorf("raised keys = %v, want raised=%v under %q", filed, tt.wantRaised, alertKeyPeopleEaterSoft)
+			}
+			calls := rec.Escalations()
+			if len(calls) != tt.wantCalls {
+				t.Fatalf("raising attempted %d escalations, want %d: %+v", len(calls), tt.wantCalls, calls)
+			}
+			for _, c := range calls {
+				if c.Escalation.Fingerprint != alertKeyPeopleEaterSoft || c.Escalation.Reason != tt.line {
+					t.Errorf("escalation = %+v, want fingerprint %q and reason %q", c.Escalation, alertKeyPeopleEaterSoft, tt.line)
+				}
+			}
+			if tt.fail == nil {
+				return
+			}
+			rec.Fail(notifyfake.KindEscalate, nil)
+			filed, err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			if err != nil || len(filed) != 1 || !filed[alertKeyPeopleEaterSoft] {
+				t.Fatalf("re-raising after the refusal = %v, %v; want only %q raised", filed, err, alertKeyPeopleEaterSoft)
 			}
 		})
 	}
