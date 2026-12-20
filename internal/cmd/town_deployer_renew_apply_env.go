@@ -17,6 +17,9 @@ import (
 // through breakGlassKube, never the break-glass credential. readCA is the cluster
 // CA the Writer embeds.
 func applyRenewEnv(home string, run func(*exec.Cmd) error, current func() (*user.User, error), readCA func() ([]byte, error)) (reissueEnv, error) {
+	if _, err := current(); err != nil {
+		return reissueEnv{}, fmt.Errorf("reading the running login: %w", err)
+	}
 	ca, err := readCA()
 	if err != nil {
 		return reissueEnv{}, fmt.Errorf("reading the cluster CA: %w", err)

@@ -38,13 +38,19 @@ var townDeployerRenewCmd = &cobra.Command{Use: "renew", Short: "Renew gt-deploye
 func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
 	renewState.getenv, renewState.home, renewState.now, renewState.readFile, renewState.out = os.Getenv, os.UserHomeDir, time.Now, os.ReadFile, cmd.OutOrStdout()
 	renewState.allowed = townDeployerRenewAllowed(user.Current)
-	renewState.renew = func(ctx context.Context) (time.Time, error) {
-		if renewState.identity == "apply" {
-			return applyRenewIn(ctx, renewState.home, renewState.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
-		}
-		return opsRenewIn(ctx, renewState.home, renewState.now, deployercred.Disk{}, (*exec.Cmd).Run, user.Current, opsRenewEnv, os.RemoveAll)
-	}
+	renewState.renew = townDeployerRenewClosure(renewState.identity, renewState.home, renewState.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
 	return runTownDeployerRenewIn(cmd.Context(), renewState)
+}
+
+// townDeployerRenewClosure is the renew seam that runTownDeployerRenew sets:
+// apply renews through applyRenewIn with applyBuild, ops through opsRenewIn.
+func townDeployerRenewClosure(identity string, home func() (string, error), now func() time.Time, run func(*exec.Cmd) error, current func() (*user.User, error), applyBuild func(string, func(*exec.Cmd) error, func() (*user.User, error)) (reissueEnv, error)) func(context.Context) (time.Time, error) {
+	return func(ctx context.Context) (time.Time, error) {
+		if identity == "apply" {
+			return applyRenewIn(ctx, home, now, run, current, applyBuild)
+		}
+		return opsRenewIn(ctx, home, now, deployercred.Disk{}, run, current, opsRenewEnv, os.RemoveAll)
+	}
 }
 
 func init() {

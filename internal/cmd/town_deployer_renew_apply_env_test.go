@@ -112,6 +112,20 @@ func TestTownDeployerRenewApply(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a failing login returns the apply build error through the renew closure with no cluster call", func(t *testing.T) {
+		t.Parallel()
+		calls := 0
+		renew := townDeployerRenewClosure("apply",
+			func() (string, error) { return t.TempDir(), nil },
+			func() time.Time { return now },
+			func(*exec.Cmd) error { calls++; return nil },
+			func() (*user.User, error) { return nil, errors.New("no login") },
+			applyKubeconfigEnv)
+		_, err := renew(t.Context())
+		if err == nil || !strings.Contains(err.Error(), "no login") || calls != 0 {
+			t.Fatalf("renew closure error = %v, cluster calls = %d; want a login error with no cluster call", err, calls)
+		}
+	})
 }
 
 func TestTownDeployerRenewOpsRefusesDeployer(t *testing.T) {
