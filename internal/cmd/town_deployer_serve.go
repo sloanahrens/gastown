@@ -122,7 +122,24 @@ func runTownDeployerServeWithHost(cmd *cobra.Command, host townDeployerServeHost
 		steps:   deployerSteps(serveSteps, values["state"], values["inbox"], values["town"], cluster, values["sbx-inputs"]),
 		now:     time.Now,
 		out:     cmd.OutOrStdout(),
+		renew:   serveRenew(cluster, runTownDeployerRenewIn),
 	})
+}
+
+// serveRenew is the cluster's renewal seam: nil for gt-sbx, gt-deployer-apply
+// when due within 480 hours for the control cluster, and a refusal otherwise.
+func serveRenew(cluster string, run func(context.Context, townDeployerRenewEnv) error) func(context.Context, io.Writer) error {
+	switch cluster {
+	case clusterSbx:
+		return nil
+	case clusterControl:
+		return func(ctx context.Context, out io.Writer) error {
+			return run(ctx, productionRenewEnv("apply", true, 480*time.Hour, out))
+		}
+	}
+	return func(context.Context, io.Writer) error {
+		return fmt.Errorf("gt town deployer serve: --cluster %q has no renewal", cluster)
+	}
 }
 
 // servePlanCluster checks the run's --cluster and --sbx-inputs pair and returns
