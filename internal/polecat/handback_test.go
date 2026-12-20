@@ -124,6 +124,44 @@ func TestHandBackRework_LabelsReworkAndTellsTheNextPolecatToReuseTheBranch(t *te
 	}
 }
 
+func TestHandBackUnchanged_LabelsNeedsOverseerAndSaysTakeOverOrRule(t *testing.T) {
+	t.Parallel()
+	const base = "polecat stopped after 20m0s; head unchanged since the rejection at abc1234; take over or rule. Work is kept on branch polecat/nux/gt-abc+x1; do not split the bead."
+	for _, tc := range []struct{ name, note, want string }{
+		{name: "without note", want: base},
+		{name: "with note", note: "A note.", want: base + " A note."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := &fakeBeadWriter{}
+			if err := HandBackUnchanged(context.Background(), w, "gt-abc", stoppedSeat, "polecat/nux/gt-abc+x1", "abc1234", 20*time.Minute, tc.note); err != nil {
+				t.Fatalf("HandBackUnchanged: %v", err)
+			}
+			want := []string{"status gt-abc open", "assignee gt-abc", "label gt-abc needs-overseer", "comment gt-abc " + tc.want}
+			if !reflect.DeepEqual(w.calls, want) {
+				t.Errorf("calls = %q, want %q", w.calls, want)
+			}
+		})
+	}
+}
+
+func TestHandBackUnchanged_SkipsClosedBeadAndAnotherSeat(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, status, assignee string }{
+		{name: "closed", status: "closed"},
+		{name: "another seat", status: "hooked", assignee: "gastown/polecats/capable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w := &fakeBeadWriter{status: tc.status, assignee: tc.assignee}
+			err := HandBackUnchanged(context.Background(), w, "gt-abc", stoppedSeat, "b", "abc1234", time.Minute, "")
+			if !errors.Is(err, ErrHandBackSkipped) || len(w.calls) != 0 {
+				t.Errorf("err %v, writes %q, want ErrHandBackSkipped and no writes", err, w.calls)
+			}
+		})
+	}
+}
+
 // A repeated hand-back reads the bead first: one that was closed, or slung to
 // another polecat after a partial first hand-back, is left alone, while the
 // half-released bead (open, unassigned) is finished.
