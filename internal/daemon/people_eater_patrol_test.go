@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -615,6 +616,49 @@ func TestPeopleEaterTrigger(t *testing.T) {
 			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && (strings.Contains(logged.String(), "people_eater: ") || !tt.wantFetch && logged.Len() != 0) {
 				t.Errorf("the trigger logged %q, want %q", logged.String(), tt.wantLog)
 			}
+		})
+	}
+}
+
+// TestPeopleEaterStop: stop calls stop and logs nothing when idle, tolerates a nil stop, and logs a tick past the bound (10s at bound <= 0) (gt-2ru1jn).
+func TestPeopleEaterStop(t *testing.T) {
+	t.Parallel()
+	const bound = 20 * time.Millisecond
+	for _, tc := range []struct {
+		name      string
+		stop      func(*int) func()
+		bound     time.Duration
+		wantWait  time.Duration
+		wantCalls int
+		wantLog   string
+	}{
+		{"no tick calls stop and logs nothing", func(c *int) func() { return func() { *c++ } }, bound, 0, 1, ""},
+		{"a nil stop func does not panic", func(*int) func() { return nil }, 0, 0, 0, ""},
+		{"a tick past the bound logs it", func(*int) func() { return nil }, bound, bound, 0, "people_eater: a tick is still running " + bound.String() + " after the ticker stopped; Run leaves without it"},
+		{"a zero bound uses the 10s default", func(*int) func() { return nil }, 0, peopleEaterJoinWait, 0, "people_eater: a tick is still running " + peopleEaterJoinWait.String() + " after the ticker stopped; Run leaves without it"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var logged bytes.Buffer
+				d := &Daemon{logger: log.New(&logged, "", 0)}
+				f := &peopleEaterFlight{}
+				if tc.wantWait > 0 {
+					f.Begin()
+				}
+				calls := 0
+				start := time.Now()
+				d.stopPeopleEaterPatrol(tc.stop(&calls), f, tc.bound)
+				if tc.wantWait > 0 && time.Since(start) < tc.wantWait {
+					t.Errorf("returned after %v, want at least %v", time.Since(start), tc.wantWait)
+				}
+				if calls != tc.wantCalls {
+					t.Errorf("stop called %d times, want %d", calls, tc.wantCalls)
+				}
+				if got := logged.String(); (tc.wantLog == "") != (got == "") || !strings.Contains(got, tc.wantLog) {
+					t.Errorf("logged %q, want %q", got, tc.wantLog)
+				}
+			})
 		})
 	}
 }

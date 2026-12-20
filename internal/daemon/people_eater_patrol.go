@@ -245,3 +245,19 @@ func peopleEaterReadToken(path string) (string, bool, error) {
 	}
 	return token, true, nil
 }
+
+const peopleEaterJoinWait = 10 * time.Second
+
+// stopPeopleEaterPatrol stops the patrol's ticker and joins a running tick,
+// bounded, so Run leaves no tick reading the service after the daemon is gone.
+func (d *Daemon) stopPeopleEaterPatrol(stop func(), f *peopleEaterFlight, bound time.Duration) {
+	if stop != nil {
+		stop()
+	}
+	if bound <= 0 {
+		bound = peopleEaterJoinWait
+	}
+	if !f.Drained(bound) {
+		d.logger.Printf("people_eater: a tick is still running %s after the ticker stopped; Run leaves without it", bound)
+	}
+}
