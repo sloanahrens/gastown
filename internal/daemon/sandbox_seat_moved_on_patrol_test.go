@@ -211,7 +211,8 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 		{name: "moved on to another bead", wantRecord: false, wantLog: dropLine},
 		{name: "taken over onto the landed bead", branch: movedOnLanded, wantRecord: true},
 		{name: "a keep that is not the branch guard's", wantRecord: true,
-			setup: func(t *testing.T, p *keptSeatPatrol) { seedMovedOnRecord(t, p, keptSeatReason, true) }},
+			setup:   func(t *testing.T, p *keptSeatPatrol) { seedMovedOnRecord(t, p, keptSeatReason, true) },
+			wantLog: "kept record of " + endRig + "/" + endPolecat + " kept:"},
 		{name: "an unlanded landing", unlanded: true, wantRecord: true},
 		{name: "an intent record that cannot be read", passes: 2, wantRecord: true,
 			setup: func(t *testing.T, p *keptSeatPatrol) {
@@ -309,6 +310,70 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 				if got := strings.Count(logs.String(), tt.wantLog); got != 1 {
 					t.Errorf("log carries %q %d times, want once:\n%s", tt.wantLog, got, logs.String())
 				}
+			}
+		})
+	}
+}
+
+// The pass archives a cleanup_status keep whose bead is closed and whose seat
+// holds another bead, and clears the seat's tally. An open bead keeps and logs
+// nothing; a failed lookup and an archive already there keep and log once over
+// two passes (gt-gc08u3).
+func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
+	t.Parallel()
+	const keptLine = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: "
+	tests := []struct {
+		name, status             string
+		lookupErr                error
+		archiveBlocked, archived bool
+		wantLog                  string
+	}{
+		{name: "closed bead, seat on another bead", status: "closed", archived: true,
+			wantLog: "patrol_scan: kept record of " + endRig + "/" + endPolecat + " archived: bead " + movedOnLandedBead +
+				" is closed, kept since 2026-11-12T15:57:28Z, the seat holds " + movedOnOtherBead + "; archived to "},
+		{name: "open bead", status: "open"},
+		{name: "bead lookup fails", status: "closed", lookupErr: errors.New("bd show: store unavailable"), wantLog: keptLine},
+		{name: "archive already there", status: "closed", archiveBlocked: true, wantLog: keptLine + "its record cannot be archived: "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
+			seedMovedOnRecord(t, p, keptSeatReason, true)
+			issues := map[string]*beads.Issue{movedOnLandedBead: {ID: movedOnLandedBead, Status: tt.status}}
+			p.host.d.openWorkBeads = keptSeatHookReader{issues: issues, fail: map[string]error{movedOnLandedBead: tt.lookupErr}}.open
+			p.seatFields.AgentState, p.seatFields.HookBead = string(beads.AgentStateWorking), movedOnOtherBead
+			p.seedAgent()
+			// The record was kept since 15:57:28, so its archive is named for that stamp.
+			archive := filepath.Join(constants.TownRuntimePath(p.town), "sandbox-seat-kept-archive", endRig, endPolecat+".20261112T155728Z.json")
+			if tt.archiveBlocked {
+				put(t, archive, "{}")
+			}
+			tally := gatewayTallyKey(endRig, endPolecat)
+			p.host.d.gatewayTallies = map[string]gatewayTally{tally: {tries: 3}}
+			var logs strings.Builder
+			p.host.d.logger = log.New(&logs, "", 0)
+			p.host.dropMovedOnKeptSeats()
+			p.host.dropMovedOnKeptSeats()
+
+			if got, want := keptRecordPresent(t, p.town, endRig, endPolecat), !tt.archived; got != want {
+				t.Errorf("kept record present = %v, want %v", got, want)
+			}
+			if _, err := os.Stat(archive); tt.archived && err != nil {
+				t.Errorf("the archive does not hold the record: %v", err)
+			}
+			if _, tallied := p.host.d.gatewayTallySnapshot()[tally]; tallied == tt.archived {
+				t.Errorf("silent-gateway tally present = %v, want %v", tallied, !tt.archived)
+			}
+			out, want := logs.String(), tt.wantLog
+			if tt.archived {
+				want += archive
+			}
+			switch {
+			case tt.wantLog == "" && strings.Contains(out, "patrol_scan: kept record of"):
+				t.Errorf("the pass logged a kept-record line for an open bead:\n%s", out)
+			case tt.wantLog != "" && strings.Count(out, want) != 1:
+				t.Errorf("log carries %q %d times, want once:\n%s", want, strings.Count(out, want), out)
 			}
 		})
 	}

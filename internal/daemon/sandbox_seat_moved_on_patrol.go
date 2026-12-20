@@ -125,7 +125,7 @@ func (h *patrolScanHost) dropMovedOnKeptSeats() {
 	read := 0
 	for i := 0; i < n; i++ {
 		seat := seats[(start+i)%n]
-		if !movedOnKeepReason(seat.Reason) {
+		if !movedOnKeepReason(seat.Reason) && !closedBeadKeepReason(seat.Reason) {
 			continue
 		}
 		if read == budget {
@@ -148,6 +148,10 @@ func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name string) {
 	path, err := keptSandboxSeatPath(h.town(), rig, name)
 	if err != nil {
 		return // KeptSandboxSeats refused this name, so it has no record to read
+	}
+	if rec, err := readKeptSandboxSeatRecord(path); err == nil && closedBeadKeepReason(rec.Reason) {
+		h.dropClosedBeadKeptSeat(rig, name)
+		return
 	}
 	movedOn, _, err := h.movedOnSeat(rig, name, path)
 	if err != nil {
@@ -175,6 +179,53 @@ func (h *patrolScanHost) dropMovedOnKeptSeat(rig, name string) {
 		h.d.logger.Printf("patrol_scan: kept record of %s/%s dropped: the seat works another bead than the landed %s", rig, name, landed)
 		return nil
 	})
+	if err != nil {
+		h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s/%s kept: %v", rig, name, err))
+	}
+}
+
+// judgeClosedBeadKept reads the kept record at path and judges it as a closed
+// bead keep; a record that is gone is no keep (gt-gc08u3).
+func (h *patrolScanHost) judgeClosedBeadKept(rig, name, path string) (keptSandboxSeatRecord, bool, string, error) {
+	rec, err := readKeptSandboxSeatRecord(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return rec, false, "", nil
+	}
+	if err != nil {
+		return rec, false, "", err
+	}
+	drop, evidence, err := h.closedBeadKeep(rig, name, rec)
+	return rec, drop, evidence, err
+}
+
+// dropClosedBeadKeptSeat archives the kept record of a cleanup_status keep whose
+// bead is closed and whose seat moved on or is gone, so the kept-seat item clears
+// (gt-gc08u3). The seat lock judges it again, so a seat taken over in between
+// keeps its record.
+func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
+	key := movedOnLogPrefix + rig + "/" + name
+	path, err := keptSandboxSeatPath(h.town(), rig, name)
+	if err != nil {
+		return
+	}
+	_, drop, _, err := h.judgeClosedBeadKept(rig, name, path)
+	if err == nil && drop {
+		err = h.withSeatLock(rig, name, func() error {
+			rec, judged, evidence, err := h.judgeClosedBeadKept(rig, name, path)
+			if err != nil || !judged {
+				return err
+			}
+			archived, err := archiveKeptSandboxSeat(h.town(), rig, name, rec.Since)
+			if err != nil {
+				return fmt.Errorf("its record cannot be archived: %w", err)
+			}
+			// The seat is released, so its silent-gateway count ends with the record.
+			h.d.clearGatewayTally(rig, name)
+			delete(h.d.keptDropLogged, key)
+			h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s", rig, name, evidence, archived)
+			return nil
+		})
+	}
 	if err != nil {
 		h.keptDropLogOnce(key, fmt.Sprintf("patrol_scan: kept record of %s/%s kept: %v", rig, name, err))
 	}
