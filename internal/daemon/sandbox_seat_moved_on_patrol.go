@@ -4,11 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
-	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/session"
 )
 
@@ -207,21 +205,23 @@ func (h *patrolScanHost) judgeClosedBeadKept(rig, name, path string) (keptSandbo
 // archiveClosedBeadKeep archives the kept record of rig/name kept since
 // rec.Since. A partial archive an earlier pass left — the link made and the
 // record not removed — already holds the record, so finishing it removes the
-// record rather than failing on the archive that is there (gt-gc08u3). Any
-// other failure is returned as archiveKeptSandboxSeat gave it.
-func (h *patrolScanHost) archiveClosedBeadKeep(rig, name, src string, rec keptSandboxSeatRecord) (string, error) {
-	archived, err := archiveKeptSandboxSeat(h.town(), rig, name, rec.Since)
+// record rather than failing on the archive that is there (gt-gc08u3). resumed
+// reports that finish; a failed removal is named with the archive it left.
+func (h *patrolScanHost) archiveClosedBeadKeep(remove func(string) error, rig, name, src string, rec keptSandboxSeatRecord) (path string, resumed bool, err error) {
+	archived, err := archiveKeptSandboxSeatWith(remove, h.town(), rig, name, rec.Since)
 	if err == nil || !errors.Is(err, os.ErrExist) {
-		return archived, err
+		return archived, false, err
 	}
-	dst := filepath.Join(constants.TownRuntimePath(h.town()), "sandbox-seat-kept-archive", rig,
-		name+"."+rec.Since.UTC().Format("20060102T150405Z")+".json")
+	dst := keptSandboxSeatArchivePath(h.town(), rig, name, rec.Since)
 	si, serr := os.Stat(src)
 	di, derr := os.Stat(dst)
-	if serr == nil && derr == nil && os.SameFile(si, di) && os.Remove(src) == nil {
-		return dst, nil
+	if serr != nil || derr != nil || !os.SameFile(si, di) {
+		return "", false, err
 	}
-	return "", err
+	if rerr := remove(src); rerr != nil {
+		return "", false, fmt.Errorf("removing the kept record %s, already archived at %s: %w", src, dst, rerr)
+	}
+	return dst, true, nil
 }
 
 // dropClosedBeadKeptSeat archives the kept record of a cleanup_status keep whose
@@ -241,14 +241,18 @@ func (h *patrolScanHost) dropClosedBeadKeptSeat(rig, name string) {
 			if err != nil || !judged {
 				return err
 			}
-			archived, err := h.archiveClosedBeadKeep(rig, name, path, rec)
+			archived, resumed, err := h.archiveClosedBeadKeep(os.Remove, rig, name, path, rec)
 			if err != nil {
 				return fmt.Errorf("its record cannot be archived: %w", err)
 			}
 			// The seat is released, so its silent-gateway count ends with the record.
 			h.d.clearGatewayTally(rig, name)
 			delete(h.d.keptDropLogged, key)
-			h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s", rig, name, evidence, archived)
+			if resumed {
+				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; completed an interrupted archive at %s", rig, name, evidence, archived)
+			} else {
+				h.d.logger.Printf("patrol_scan: kept record of %s/%s archived: %s; archived to %s", rig, name, evidence, archived)
+			}
 			return nil
 		})
 	}

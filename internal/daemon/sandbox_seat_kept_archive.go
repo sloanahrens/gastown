@@ -24,11 +24,11 @@ func archiveKeptSandboxSeatWith(remove func(string) error, townRoot, rig, name s
 	if err != nil {
 		return "", fmt.Errorf("naming the kept record of %s/%s: %w", rig, name, err)
 	}
-	dir := filepath.Join(constants.TownRuntimePath(townRoot), "sandbox-seat-kept-archive", rig)
+	dst := keptSandboxSeatArchivePath(townRoot, rig, name, since)
+	dir := filepath.Dir(dst)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("creating the archive directory %s: %w", dir, err)
 	}
-	dst := filepath.Join(dir, name+"."+since.UTC().Format("20060102T150405Z")+".json")
 	if err := os.Link(src, dst); err != nil {
 		return "", fmt.Errorf("archiving the kept record %s to %s: %w", src, dst, err)
 	}
@@ -36,4 +36,10 @@ func archiveKeptSandboxSeatWith(remove func(string) error, townRoot, rig, name s
 		return "", fmt.Errorf("removing the kept record %s, now archived at %s: %w", src, dst, err)
 	}
 	return dst, nil
+}
+
+// keptSandboxSeatArchivePath names the archive of a kept record since the given time.
+func keptSandboxSeatArchivePath(townRoot, rig, name string, since time.Time) string {
+	return filepath.Join(constants.TownRuntimePath(townRoot), "sandbox-seat-kept-archive", rig,
+		name+"."+since.UTC().Format("20060102T150405Z")+".json")
 }
