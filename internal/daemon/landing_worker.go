@@ -727,6 +727,9 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	// no-transcript note is logged once for it.
 	usage := d.omUsageSinkFor(townRoot)
 	lander := newRigLander(rigPath, townRoot)
+	applyUpstream(lander, rigPath, func(format string, args ...any) {
+		d.logger.Printf("landing_worker: %s: %s", rigName, fmt.Sprintf(format, args...))
+	})
 	// A restarted worker stores its new lander's lock over the old key (gt-h6epz6).
 	d.rigGitLocks.Store(rigName, lander.WithGitLock)
 	// Each refusal the lander records is kept as an alert in the town's events
@@ -1474,6 +1477,31 @@ func rigPostLandStatusContextErr(rigPath string) (string, error) {
 		return "", nil
 	}
 	return strings.TrimSpace(settings.MergeQueue.PostLandStatusContext), nil
+}
+
+// rigUpstream is merge_queue.upstream from the rig's own settings file only.
+func rigUpstream(rigPath string) (*land.Upstream, error) {
+	settings, err := config.LoadRigSettings(config.RigSettingsPath(rigPath))
+	if err != nil && !errors.Is(err, config.ErrNotFound) {
+		return nil, err
+	}
+	if settings == nil || settings.MergeQueue == nil || settings.MergeQueue.Upstream == nil {
+		return nil, nil
+	}
+	return &land.Upstream{URL: settings.MergeQueue.Upstream.URL, Branch: settings.MergeQueue.Upstream.Branch}, nil
+}
+
+// applyUpstream gives lander the rig's upstream and its skipping check.
+func applyUpstream(lander *land.Lander, rigPath string, logf func(format string, args ...any)) {
+	upstream, err := rigUpstream(rigPath)
+	if err != nil {
+		logf("merge_queue.upstream ignored: %v; attribution is checked on every commit", err)
+		return
+	}
+	if upstream != nil {
+		lander.Upstream = upstream
+		lander.RangeChecks = []land.RangeCheck{land.AttributionCheckSkipping(land.UpstreamRef), land.BinaryCheck}
+	}
 }
 
 // postLandWiring is the landing worker's half of a rig's post-land runner: the
