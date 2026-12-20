@@ -353,6 +353,7 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			setup:   func(t *testing.T, _ *keptSeatPatrol, _, archive string) { put(t, archive, "{}") },
 			wantLog: keptLine + "its record cannot be archived: "},
 		{name: "taken over under the lock", status: "closed",
+			setup: func(t *testing.T, p *keptSeatPatrol, _, _ string) { seedPolecatDir(t, p.town, endRig, endPolecat) },
 			lock: func(t *testing.T, p *keptSeatPatrol, _ string, fn func() error) error {
 				p.seatFields.HookBead = movedOnLandedBead
 				p.setAgent()
