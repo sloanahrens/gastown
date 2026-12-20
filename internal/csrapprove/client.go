@@ -19,11 +19,13 @@ type Doer interface {
 	Do(*http.Request) (*http.Response, error)
 }
 
-// Client lists CertificateSigningRequests from a cluster API.
+// Client lists and settles CertificateSigningRequests on a cluster API.
 type Client struct {
 	Base  string
 	Token func() (string, error)
 	HTTP  Doer
+	// marshal encodes the PUT body; nil means json.Marshal. Tests set it to reach the encode failure.
+	marshal func(any) ([]byte, error)
 }
 
 // List returns the cluster's CertificateSigningRequests, refusing a paged list.
@@ -121,7 +123,11 @@ func (c Client) settle(ctx context.Context, name, condType, reason string) error
 		return errors.New("get signing request: no status conditions list")
 	}
 	status["conditions"] = append(conds, map[string]any{"type": condType, "status": "True", "reason": "GtAutomaticRenewal", "message": reason})
-	body, err := json.Marshal(obj)
+	encode := c.marshal
+	if encode == nil {
+		encode = json.Marshal
+	}
+	body, err := encode(obj)
 	if err != nil {
 		return errors.New("put approval: encode request")
 	}
@@ -150,7 +156,8 @@ func (c Client) send(ctx context.Context, call, method, path string, body []byte
 		return nil, fmt.Errorf("%s: send request", call)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode == http.StatusConflict {
+	// A 409 means the PUT's resourceVersion is stale; a GET never reports one.
+	if resp.StatusCode == http.StatusConflict && method == http.MethodPut {
 		return nil, fmt.Errorf("%s: signing request changed since it was read (status 409)", call)
 	}
 	if resp.StatusCode != http.StatusOK {

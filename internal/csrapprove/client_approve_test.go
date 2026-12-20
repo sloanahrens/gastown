@@ -1,4 +1,4 @@
-package csrapprove_test
+package csrapprove
 
 import (
 	"context"
@@ -9,20 +9,21 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/steveyegge/gastown/internal/csrapprove"
+	"testing/iotest"
 )
 
 const (
-	settlePath = "/apis/certificates.k8s.io/v1/certificatesigningrequests/gt-deployer-apply"
-	settleGet  = `{"metadata":{"name":"gt-deployer-apply","resourceVersion":"41"},"spec":{"username":"gt-deployer-apply","extra":"kept"},"status":{"conditions":[{"type":"Failed","status":"True"}]}}`
+	settleToken = "settle-fake-token"
+	settleApply = "gt-deployer-apply"
+	settlePath  = "/apis/certificates.k8s.io/v1/certificatesigningrequests/gt-deployer-apply"
+	settleGet   = `{"metadata":{"name":"gt-deployer-apply","resourceVersion":"41"},"spec":{"username":"gt-deployer-apply","extra":"kept"},"status":{"conditions":[{"type":"Failed","status":"True"}]}}`
 )
 
 // settleFake serves the GET and records each request; the PUT body is kept.
 type settleFake struct {
 	getStatus, putStatus int
 	getBody              string
-	putErr               error
+	getReadErr, putErr   error
 	calls                []string
 	putType              string
 	putBody              []byte
@@ -31,7 +32,11 @@ type settleFake struct {
 func (f *settleFake) Do(r *http.Request) (*http.Response, error) {
 	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
 	if r.Method == http.MethodGet {
-		return &http.Response{StatusCode: f.getStatus, Body: io.NopCloser(strings.NewReader(f.getBody))}, nil
+		var body io.Reader = strings.NewReader(f.getBody)
+		if f.getReadErr != nil {
+			body = iotest.ErrReader(f.getReadErr)
+		}
+		return &http.Response{StatusCode: f.getStatus, Body: io.NopCloser(body)}, nil
 	}
 	f.putType = r.Header.Get("Content-Type")
 	body, err := io.ReadAll(r.Body)
@@ -45,41 +50,48 @@ func (f *settleFake) Do(r *http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: f.putStatus, Body: io.NopCloser(strings.NewReader("put-response-body"))}, nil
 }
 
+func failEncode(any) ([]byte, error) { return nil, errors.New("encode failed") }
+
 func TestSettle(t *testing.T) {
 	t.Parallel()
 	const approved = `{"metadata":{"name":"gt-deployer-apply","resourceVersion":"41"},"spec":{"username":"gt-deployer-apply","extra":"kept"},"status":{"conditions":[{"type":"Failed","status":"True"},{"type":"Approved","status":"True","reason":"GtAutomaticRenewal","message":"renew 2027"}]}}`
 	const denied = `{"metadata":{"name":"gt-deployer-apply","resourceVersion":"41"},"spec":{"username":"gt-deployer-apply","extra":"kept"},"status":{"conditions":[{"type":"Failed","status":"True"},{"type":"Denied","status":"True","reason":"GtAutomaticRenewal","message":"renew 2027"}]}}`
 	for _, tc := range []struct {
 		name                 string
-		call                 func(csrapprove.Client, context.Context, string, string) error
+		call                 func(Client, context.Context, string, string) error
 		req                  string
 		getStatus, putStatus int
 		getBody              string
-		putErr, tokErr       error
+		getReadErr, putErr   error
+		tokErr               error
 		base                 string
+		marshal              func(any) ([]byte, error)
 		calls                int
 		want, wantErr        string
 	}{
-		{"approve appends Approved and keeps fields", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, settleGet, nil, nil, "", 2, approved, ""},
-		{"deny appends Denied", csrapprove.Client.Deny, "gt-deployer-apply", 200, 200, settleGet, nil, nil, "", 2, denied, ""},
-		{"name outside the two is refused", csrapprove.Client.Approve, "gt-bird-read", 200, 200, settleGet, nil, nil, "", 0, "", "not a renewable identity name"},
-		{"GET status 404", csrapprove.Client.Approve, "gt-deployer-apply", 404, 200, settleGet, nil, nil, "", 1, "", "get signing request: status 404"},
-		{"PUT status 403", csrapprove.Client.Approve, "gt-deployer-apply", 200, 403, settleGet, nil, nil, "", 2, "", "put approval: status 403"},
-		{"PUT status 409", csrapprove.Client.Approve, "gt-deployer-apply", 200, 409, settleGet, nil, nil, "", 2, "", "changed since it was read"},
-		{"GET body not JSON", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, "not json", nil, nil, "", 1, "", "get signing request: decode body"},
-		{"GET body without status", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, `{"metadata":{"name":"gt-deployer-apply"}}`, nil, nil, "", 1, "", "no status conditions list"},
-		{"PUT transport error", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, settleGet, errors.New("dial failed"), nil, "", 2, "", "put approval: send request"},
-		{"token error", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, settleGet, nil, errors.New("token unavailable"), "", 0, "", "read token"},
-		{"bad base URL", csrapprove.Client.Approve, "gt-deployer-apply", 200, 200, settleGet, nil, nil, "://bad", 0, "", "build request"},
+		{name: "approve appends Approved and keeps fields", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, calls: 2, want: approved},
+		{name: "deny appends Denied", call: Client.Deny, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, calls: 2, want: denied},
+		{name: "name outside the two is refused", call: Client.Approve, req: "gt-bird-read", getStatus: 200, putStatus: 200, getBody: settleGet, wantErr: "not a renewable identity name"},
+		{name: "GET status 404", call: Client.Approve, req: settleApply, getStatus: 404, putStatus: 200, getBody: settleGet, calls: 1, wantErr: "get signing request: status 404"},
+		{name: "GET status 409 is not a conflict", call: Client.Approve, req: settleApply, getStatus: 409, putStatus: 200, getBody: settleGet, calls: 1, wantErr: "get signing request: status 409"},
+		{name: "PUT status 403", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 403, getBody: settleGet, calls: 2, wantErr: "put approval: status 403"},
+		{name: "PUT status 409", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 409, getBody: settleGet, calls: 2, wantErr: "put approval: signing request changed since it was read"},
+		{name: "GET body not JSON", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: "not json", calls: 1, wantErr: "get signing request: decode body"},
+		{name: "GET body without status", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: `{"metadata":{"name":"gt-deployer-apply"}}`, calls: 1, wantErr: "get signing request: no status conditions list"},
+		{name: "GET body read fails", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getReadErr: errors.New("read failed"), calls: 1, wantErr: "get signing request: read body"},
+		{name: "PUT body fails to encode", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, marshal: failEncode, calls: 1, wantErr: "put approval: encode request"},
+		{name: "PUT transport error", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, putErr: errors.New("dial failed"), calls: 2, wantErr: "put approval: send request"},
+		{name: "token error", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, tokErr: errors.New("token unavailable"), wantErr: "read token"},
+		{name: "bad base URL", call: Client.Approve, req: settleApply, getStatus: 200, putStatus: 200, getBody: settleGet, base: "://bad", wantErr: "build request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := &settleFake{getStatus: tc.getStatus, putStatus: tc.putStatus, getBody: tc.getBody, putErr: tc.putErr}
+			f := &settleFake{getStatus: tc.getStatus, putStatus: tc.putStatus, getBody: tc.getBody, getReadErr: tc.getReadErr, putErr: tc.putErr}
 			base := tc.base
 			if base == "" {
 				base = "https://cluster.test"
 			}
-			c := csrapprove.Client{Base: base, Token: func() (string, error) { return fakeToken, tc.tokErr }, HTTP: f}
+			c := Client{Base: base, Token: func() (string, error) { return settleToken, tc.tokErr }, HTTP: f, marshal: tc.marshal}
 			err := tc.call(c, context.Background(), tc.req, "renew 2027")
 			if len(f.calls) != tc.calls {
 				t.Fatalf("requests = %q, want %d", f.calls, tc.calls)
@@ -88,7 +100,7 @@ func TestSettle(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 					t.Fatalf("settle() error = %v, want error holding %q", err, tc.wantErr)
 				}
-				for _, leak := range []string{fakeToken, base, tc.getBody} {
+				for _, leak := range []string{settleToken, base, tc.getBody} {
 					if leak != "" && strings.Contains(err.Error(), leak) {
 						t.Errorf("settle() error = %q contains %q", err, leak)
 					}
