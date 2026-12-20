@@ -6,6 +6,10 @@ A *Forgejo runner* executes workflows. It runs beside a docker-in-docker contain
 
 Each runner pod has its own container engine, a docker-in-docker sidecar, so a workflow can build images without the daemon's engine. `gt town runner roll` rolls the gate runner (`--runner aux` names the other), and a real roll refuses, since no credential for the `forgejo` namespace reaches the Mac or the daemon pod; `--dry-run` previews the change without taking the landing hold, and the change itself goes through [Rolling a runner](#rolling-a-runner). The rendered pod template carries a digest of `config.yml` as an annotation, so a config.yml change alone recreates the pod. The daemon pod has no container engine, and [the pod engine design](../design/pod-engine.md) lists every Docker call the daemon reaches and the answer the pod gives to each.
 
+## Recording the runners' CPU and memory
+
+The daemon's resource sampler patrol runs a runner sampler about once a minute. It execs into each runner pod's `dind` and `runner` containers, through the Role `gt-ci-cache-trim` (no new grant), and reads their cgroup files `memory.current`, `memory.peak`, `memory.max` and `cpu.stat`. The rows go to `<town>/.runtime/metrics/resources/<UTC date>.jsonl` in the daemon pod, with `source` `"k8s"` and `class` `"ci"`. Each container writes a current row and a peak row: the gate runner's components are `forgejo-runner-dind`, `forgejo-runner-dind-peak`, `forgejo-runner-runner` and `forgejo-runner-runner-peak`, and the aux runner's are the same four (`forgejo-runner-aux-dind`, `forgejo-runner-aux-dind-peak`, `forgejo-runner-aux-runner`, `forgejo-runner-aux-runner-peak`). `cpu_pct` is the change in `cpu.stat` `usage_usec` over the row's `interval_s`, and the first row after a daemon start or a pod restart has none. A read that fails writes no row, and the daemon log names the runner and container once per gap. Read the file in the pod, because the copy under `~/gt/.runtime/metrics` on the Mac is a stale leftover since the daemon moved into the pod.
+
 ## The four workflows
 
 | Workflow | Runs on | What it does |
