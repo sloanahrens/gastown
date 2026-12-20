@@ -122,6 +122,23 @@ func TestPeopleEaterTicker(t *testing.T) {
 	if len(intervals) != 1 || intervals[0] != 45*time.Minute {
 		t.Errorf("the ticker asks for an interval of %v, want the configured 45m", intervals)
 	}
+
+	// An interval the config refuses starts nothing, and the refusal is logged.
+	var said bytes.Buffer
+	d.logger = log.New(&said, "", 0)
+	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+		PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, Interval: "30s"},
+	}}
+	before := len(intervals)
+	if channel, stop := d.startPeopleEaterTicker(); channel != nil || stop != nil {
+		t.Error("an interval the config refuses started a ticker")
+	}
+	if len(intervals) != before {
+		t.Errorf("an interval the config refuses asked for a ticker at %v, want none", intervals[before:])
+	}
+	if !strings.Contains(said.String(), "patrols.people_eater.interval") {
+		t.Errorf("the refused interval logged %q, want a line naming patrols.people_eater.interval", said.String())
+	}
 }
 
 // TestPeopleEaterRaise: a soft line files one escalation under its stable key; an unknown line is reported and files nothing; a refused filing stays out of the raised set until a later call succeeds (gt-og6wag).
