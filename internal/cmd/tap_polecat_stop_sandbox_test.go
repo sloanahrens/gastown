@@ -394,11 +394,37 @@ func TestEndSandboxSessionIfDoneFileSeatNotSubmitted(t *testing.T) {
 		fields: &beads.AgentFields{AgentState: "working"},
 		result: `{"status":"working","submission":{"head":"abc123"}}`,
 	})
-	if r.ended || len(r.scheduled) != 0 || r.seatCalls != 1 {
-		t.Fatalf("ended=%v scheduled=%v seatCalls=%d, want left alone after one seam call", r.ended, r.scheduled, r.seatCalls)
+	if r.ended || len(r.scheduled) != 0 || r.seatCalls != 2 {
+		t.Fatalf("ended=%v scheduled=%v seatCalls=%d, want left alone after two seam calls", r.ended, r.scheduled, r.seatCalls)
 	}
 	want := "polecat-stop-check: leaving session gt-capable: agent_state is \"working\", not done\n"
 	if r.logged != want {
 		t.Errorf("log = %q, want %q", r.logged, want)
+	}
+}
+
+// A file-mode seat that deferred has its session ended so its outbox result can
+// be applied; a deferred result holding a submission head leaves it open.
+func TestEndSandboxSessionIfDoneFileSeatDeferred(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, result string
+		ended        bool
+		log          string
+	}{
+		{"deferred", `{"status":"deferred"}`, true, "polecat-stop-check: file-mode seat deferred; ending session gt-capable in 10s so its outbox result can be applied\n"},
+		{"deferred_with_submission_head", `{"status":"deferred","submission":{"head":"abc123"}}`, false, "polecat-stop-check: leaving session gt-capable: agent_state is \"working\", not done\n"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := runFileSeatStop(t, fileSeatStop{fields: &beads.AgentFields{AgentState: "working"}, result: tc.result})
+			if r.ended != tc.ended || r.seatCalls != 2 || (len(r.scheduled) == 1) != tc.ended || (tc.ended && r.scheduled[0] != "gt-capable") {
+				t.Fatalf("ended=%v seatCalls=%d scheduled=%v, want ended=%v for gt-capable", r.ended, r.seatCalls, r.scheduled, tc.ended)
+			}
+			if r.logged != tc.log {
+				t.Errorf("log = %q, want %q", r.logged, tc.log)
+			}
+		})
 	}
 }

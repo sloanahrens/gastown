@@ -52,9 +52,10 @@ func (e sandboxSessionEnd) logf(format string, args ...any) {
 // end. A host session, a polecat that has not finished, or one that still holds
 // unpushed work, is left alone: the sandbox clone holds the only copy of that
 // work. A file-mode seat has no agent fields to say it finished, so when they do
-// not say so, its own outbox showing its work submitted at its HEAD ends it
-// instead. A sandbox session it leaves is logged with the reason, so a sandbox
-// that stays up can be explained.
+// not say so, its own outbox showing its work submitted at its HEAD, or its
+// outbox result deferred with no submission head, ends it instead. A sandbox
+// session it leaves is logged with the reason, so a sandbox that stays up can be
+// explained.
 func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, townRoot, rig, polecatName, sessionName string) bool {
 	if getenv("GT_SESSION_BACKEND") != session.BackendOpenShell {
 		return false
@@ -89,6 +90,9 @@ func endSandboxSessionIfDone(e sandboxSessionEnd, getenv func(string) string, to
 	}
 	if head, submitted := e.fileSeatSubmitted(); submitted {
 		return endSession("file-mode seat submitted at %s; ending session %s in %s so the sandbox can be deleted", head, sessionName, sandboxEndDelay)
+	}
+	if e.fileSeatDeferred() {
+		return endSession("file-mode seat deferred; ending session %s in %s so its outbox result can be applied", sessionName, sandboxEndDelay)
 	}
 	e.logf("leaving session %s: %s", sessionName, left)
 	return false
