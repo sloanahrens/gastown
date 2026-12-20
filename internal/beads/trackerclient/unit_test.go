@@ -125,6 +125,57 @@ func TestUpdateAStaleIfAcceptanceIsErrGuardNotHeld(t *testing.T) {
 	}
 }
 
+// TestUpdateIfStatusGuardsTheStatusWrite: the guard crosses the wire and a
+// held guard lets the status write land; a stale guard is ErrGuardNotHeld with
+// the issue unchanged; another failure stays itself.
+func TestUpdateIfStatusGuardsTheStatusWrite(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, current string
+		fail          int
+		body          string
+		want          error
+		held          bool
+	}{
+		{name: "guard held", current: "open"},
+		{name: "stale guard", current: "hooked", want: beads.ErrGuardNotHeld, held: true},
+		{name: "other failure", current: "open", fail: 503, body: `{"kind":"unavailable","message":"database does not answer"}`, want: api.ErrUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			current := tc.current
+			var got api.UpdateRequest
+			c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(b, &got)
+				if tc.fail != 0 {
+					w.WriteHeader(tc.fail)
+					_, _ = w.Write([]byte(tc.body))
+					return
+				}
+				if got.Guard.IfStatus == nil || *got.Guard.IfStatus != current {
+					w.WriteHeader(409)
+					_, _ = w.Write([]byte(`{"kind":"guard_failed","message":"status changed"}`))
+					return
+				}
+				current = *got.Patch.Status
+				w.WriteHeader(204)
+			})
+			hooked := "hooked"
+			err := c.Update("gt-s", beads.UpdateOptions{Status: &hooked, IfStatus: "open"})
+			if tc.want == nil {
+				if err != nil || got.Guard.IfStatus == nil || *got.Guard.IfStatus != "open" || got.Patch.Status == nil || *got.Patch.Status != hooked || current != hooked {
+					t.Errorf("held guard: err = %v, if_status = %v, patch status = %v, issue status = %q; want open guard and hooked write", err, got.Guard.IfStatus, got.Patch.Status, current)
+				}
+				return
+			}
+			if !errors.Is(err, tc.want) || errors.Is(err, beads.ErrGuardNotHeld) != tc.held || current != tc.current || (tc.held && !errors.Is(err, api.ErrGuardFailed)) {
+				t.Errorf("%s: err = %v, issue status = %q; want %v (guards held %v)", tc.name, err, current, tc.want, tc.held)
+			}
+		})
+	}
+}
+
 func TestUpdateRefusesABadPairOrAGuardWithNoCriteriaBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32

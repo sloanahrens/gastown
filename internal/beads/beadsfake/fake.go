@@ -770,7 +770,8 @@ func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, e
 // in_progress issue another assignee holds, and to close an issue that has
 // open children or an open blocker. (Close's assignee refusal does not apply
 // to an update.) SetLabels replaces the labels; otherwise AddLabels and
-// RemoveLabels apply. Persistent promotes a wisp to a regular issue.
+// RemoveLabels apply. Persistent promotes a wisp to a regular issue. A stale
+// IfAcceptance or IfStatus guard wraps beads.ErrGuardNotHeld and writes nothing.
 func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -787,6 +788,9 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	}
 	if opts.IfAcceptance != "" && acceptanceDigest(r.issue.AcceptanceCriteria) != opts.IfAcceptance {
 		return fmt.Errorf("update %s: acceptance criteria changed since they were read: %w", id, beads.ErrGuardNotHeld)
+	}
+	if opts.IfStatus != "" && r.issue.Status != opts.IfStatus {
+		return fmt.Errorf("update %s: status is %s, not %s: %w", id, r.issue.Status, opts.IfStatus, beads.ErrGuardNotHeld)
 	}
 	f.tick()
 	if !opts.Force {

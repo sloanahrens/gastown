@@ -60,6 +60,28 @@ func TestFakeUpdateKeepsANumberMetadataValue(t *testing.T) {
 	}
 }
 
+// TestUpdateIfStatusFakeGuard: a guarded status write lands while the issue
+// still has the status the caller read; a stale guard wraps ErrGuardNotHeld
+// and leaves title and status unchanged.
+func TestUpdateIfStatusFakeGuard(t *testing.T) {
+	t.Parallel()
+	f := New()
+	f.Seed(beads.Issue{ID: "gt-s", Title: "before", Status: "open"})
+	hooked := "hooked"
+	if err := f.Update("gt-s", beads.UpdateOptions{Status: &hooked, IfStatus: "open"}); err != nil {
+		t.Fatalf("guarded update with the status held = %v, want nil", err)
+	}
+	after, open := "after", "open"
+	err := f.Update("gt-s", beads.UpdateOptions{Title: &after, Status: &open, IfStatus: "open"})
+	got, showErr := f.Show("gt-s")
+	if showErr != nil {
+		t.Fatalf("Show: %v", showErr)
+	}
+	if !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "before" || got.Status != "hooked" {
+		t.Errorf("stale IfStatus = %v, want ErrGuardNotHeld with the issue unchanged (title %q, status %q)", err, got.Title, got.Status)
+	}
+}
+
 // TestFakeClientDepListUpExternal runs the external-target DepListUp case on
 // its own: go test ./internal/beads/beadsfake -run DepListUpExternal.
 func TestFakeClientDepListUpExternal(t *testing.T) {

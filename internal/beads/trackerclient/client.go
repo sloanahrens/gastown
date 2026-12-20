@@ -125,7 +125,7 @@ func (c *Client) Create(opts beads.CreateOptions) (*beads.Issue, error) {
 	return issue(a), nil
 }
 
-// Update changes the fields opts sets. A stale IfAcceptance is
+// Update changes the fields opts sets. A stale IfAcceptance or IfStatus is
 // beads.ErrGuardNotHeld, as bd's exit 13 is.
 func (c *Client) Update(id string, opts beads.UpdateOptions) error {
 	if err := beads.CheckAcceptanceGuard(opts); err != nil {
@@ -139,8 +139,11 @@ func (c *Client) Update(id string, opts beads.UpdateOptions) error {
 	if opts.IfAcceptance != "" {
 		g.IfAcceptance = &opts.IfAcceptance
 	}
+	if opts.IfStatus != "" {
+		g.IfStatus = &opts.IfStatus
+	}
 	err = c.tc.Update(ctx(), id, p, g)
-	if opts.IfAcceptance != "" && errors.Is(err, api.ErrGuardFailed) {
+	if (opts.IfAcceptance != "" || opts.IfStatus != "") && errors.Is(err, api.ErrGuardFailed) {
 		return mapped{sentinel: beads.ErrGuardNotHeld, cause: err}
 	}
 	return mapErr(err)
