@@ -103,3 +103,58 @@ func TestPostLandStatusRedNamesFailingPackage(t *testing.T) {
 		})
 	}
 }
+
+const redStatusInfraLog = `2026-12-20T01:05:04.7947958Z unable to fetch container logs: Cannot connect to the Docker daemon at tcp://127.0.0.1:2376. Is the docker daemon running?
+2026-12-20T01:05:15.5821917Z Error occurred running finally: Error occurred running finally: failed to create exec: Cannot connect to the Docker daemon at tcp://127.0.0.1:2376. Is the docker daemon running?
+`
+const redStatusInfraReason = "the runner lost its docker daemon (the job log's runner lines say it cannot connect)"
+
+// TestPostLandStatusInfraRed: a runner lost-daemon log goes to OnInfra and comments once; nil OnInfra and test failures go to OnRed (gt-768r3z).
+func TestPostLandStatusInfraRed(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, log, wantTitle, wantInfra string
+		onInfra                         bool
+	}{
+		{"runner died", redStatusInfraLog, "", redStatusInfraReason, true},
+		{"runner died, no OnInfra", redStatusInfraLog, RedMainTitle("gastown", redMainNoPackage), "", false},
+		{"test failures", redStatusLog, RedMainTitle("gastown", redStatusPackage), "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			o := newOrderedStatus(t, "", redSHA)
+			o.run.FailureLog = func(context.Context, PostLand) (string, error) { return tc.log, nil }
+			var infras []string
+			if tc.onInfra {
+				o.run.OnInfra = func(_ context.Context, _ string, pl PostLand, reason string) {
+					infras = append(infras, pl.Commit+" "+reason)
+				}
+			}
+			o.status(redSHA, red())
+			o.run.Trigger(ctx, landOf("gt-cul", redSHA))
+			o.poll(ctx)
+			_, reds := o.counts()
+			open := o.open(t)
+			if tc.wantInfra != "" {
+				cs, err := o.bd.Comments("gt-cul")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if len(infras) != 1 || infras[0] != redSHA+" "+tc.wantInfra {
+					t.Errorf("OnInfra calls %q, want once with %q", infras, tc.wantInfra)
+				}
+				if reds != 0 || len(open) != 0 {
+					t.Errorf("OnRed %d times, open beads %v; want neither", reds, open)
+				}
+				if want := "post-landing status at " + redSHA + " is red but the run died, not a test: " + tc.wantInfra; len(cs) != 1 || cs[0].Text != want {
+					t.Errorf("comments %+v, want one %q", cs, want)
+				}
+				continue
+			}
+			if len(infras) != 0 || reds != 1 || len(open) != 1 || open[tc.wantTitle] == nil {
+				t.Errorf("OnInfra calls %q, OnRed %d times, open beads %v; want one red-main bead %q", infras, reds, open, tc.wantTitle)
+			}
+		})
+	}
+}
