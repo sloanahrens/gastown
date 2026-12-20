@@ -154,6 +154,30 @@ func (d *Daemon) startPeopleEaterTicker() (<-chan time.Time, func()) {
 	return ticks, stop
 }
 
+// triggerPeopleEater runs one tick when the patrol is active, logging any setting or tick error with the people_eater: prefix.
+func (d *Daemon) triggerPeopleEater() {
+	if d.config == nil || !d.isPatrolActive(peopleEaterPatrol) {
+		return
+	}
+	ctx := d.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	cfg := d.patrol()
+	file, err := peopleEaterTokenFile(cfg)
+	if err == nil {
+		var url string
+		if url, err = peopleEaterURL(cfg); err == nil {
+			err = d.runPeopleEaterTick(ctx, &d.peopleEater, peopleEaterSeamsOf(d.peopleEaterHTTP, url), file)
+		}
+	}
+	if err != nil {
+		d.logger.Printf("people_eater: %v", err)
+	}
+}
+
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
 // of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
 type peopleEaterState struct {

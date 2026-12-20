@@ -572,3 +572,49 @@ func TestPeopleEaterFetchSeam(t *testing.T) {
 		})
 	}
 }
+
+// TestPeopleEaterTrigger: a nil config or an inactive patrol does nothing; setting errors and a tick error are logged under people_eater:; an active configured patrol fetches once.
+func TestPeopleEaterTrigger(t *testing.T) {
+	t.Parallel()
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	block := func(enabled bool, token, url string) *DaemonPatrolConfig {
+		return &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: enabled, TokenFile: token, URL: url}}}
+	}
+	const serviceURL = "http://people-eater.test"
+	cases := []struct {
+		name      string
+		cfg       *Config
+		patrols   *DaemonPatrolConfig
+		wantFetch bool
+		wantLog   string
+	}{
+		{"a nil config does nothing", nil, block(true, token, serviceURL), false, ""},
+		{"an inactive patrol does nothing", &Config{TownRoot: t.TempDir()}, block(false, token, serviceURL), false, ""},
+		{"a relative token_file is logged and fetches nothing", &Config{TownRoot: t.TempDir()}, block(true, "token", serviceURL), false, "people_eater: patrols.people_eater.token_file"},
+		{"a missing url is logged and fetches nothing", &Config{TownRoot: t.TempDir()}, block(true, token, ""), false, "people_eater: patrols.people_eater.url"},
+		{"a token read error is logged", &Config{TownRoot: t.TempDir()}, block(true, t.TempDir(), serviceURL), false, "people_eater: reading the token file"},
+		{"an active configured patrol fetches once", &Config{TownRoot: t.TempDir()}, block(true, token, serviceURL), true, ""},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logged bytes.Buffer
+			fetches := 0
+			d := &Daemon{config: tt.cfg, patrolConfig: tt.patrols, logger: log.New(&logged, "", 0), notifier: notifyfake.New()}
+			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				fetches++
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
+			})}
+			d.triggerPeopleEater()
+			if (fetches == 1) != tt.wantFetch {
+				t.Errorf("the trigger fetched %d times, want %v", fetches, tt.wantFetch)
+			}
+			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && (strings.Contains(logged.String(), "people_eater: ") || !tt.wantFetch && logged.Len() != 0) {
+				t.Errorf("the trigger logged %q, want %q", logged.String(), tt.wantLog)
+			}
+		})
+	}
+}
