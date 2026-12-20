@@ -29,7 +29,9 @@ func TestCSRApproverMounts(t *testing.T) {
 		{"an env entry with a secretKeyRef", "an env entry has valueFrom", func(d map[string]any) {
 			ctr(d)["env"] = []any{map[string]any{"name": "TOKEN", "valueFrom": map[string]any{"secretKeyRef": map[string]any{"name": "approver-token", "key": "token"}}}}
 		}},
-		{"hostNetwork true", "hostNetwork, hostPID or hostIPC is not false", func(d map[string]any) { mountPod(d)["hostNetwork"] = true }},
+		{"hostNetwork true", "hostNetwork is not false", func(d map[string]any) { mountPod(d)["hostNetwork"] = true }},
+		{"hostPID true", "hostPID is not false", func(d map[string]any) { mountPod(d)["hostPID"] = true }},
+		{"hostIPC true", "hostIPC is not false", func(d map[string]any) { mountPod(d)["hostIPC"] = true }},
 		{"a hostPath volume", "a volume is a hostPath", func(d map[string]any) {
 			mountPod(d)["volumes"] = []any{map[string]any{"name": "host", "hostPath": map[string]any{"path": "/"}}}
 		}},

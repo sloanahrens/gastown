@@ -102,22 +102,26 @@ func csrApproverProblem(doc map[string]any) string {
 		return "image is not from forgejo:3000/bot-registry/gastown-daemon"
 	case !csrApproverImage.MatchString(image):
 		return "image is not pinned by a sha256 digest or the placeholder"
-	case !envNamesOK(c["env"]):
-		return "env name is not HOME or XDG_CONFIG_HOME"
-	case m(c["securityContext"])["allowPrivilegeEscalation"] != false || len(drop) != 1 || drop[0] != "ALL":
-		return "securityContext does not set allowPrivilegeEscalation false and drop ALL"
 	case c["envFrom"] != nil:
 		return "container has envFrom"
 	case anyHas(c["env"], "valueFrom"):
 		return "an env entry has valueFrom"
+	case !envNamesOK(c["env"]):
+		return "env name is not HOME or XDG_CONFIG_HOME"
+	case m(c["securityContext"])["allowPrivilegeEscalation"] != false || len(drop) != 1 || drop[0] != "ALL":
+		return "securityContext does not set allowPrivilegeEscalation false and drop ALL"
 	case c["volumeMounts"] != nil:
 		return "container has a volumeMount"
 	case anyHas(pod["volumes"], "hostPath"):
 		return "a volume is a hostPath"
 	case pod["volumes"] != nil:
 		return "pod has a volume"
-	case hostFlag(pod["hostNetwork"]) || hostFlag(pod["hostPID"]) || hostFlag(pod["hostIPC"]):
-		return "hostNetwork, hostPID or hostIPC is not false"
+	case hostFlag(pod["hostNetwork"]):
+		return "hostNetwork is not false"
+	case hostFlag(pod["hostPID"]):
+		return "hostPID is not false"
+	case hostFlag(pod["hostIPC"]):
+		return "hostIPC is not false"
 	case pod["imagePullSecrets"] != nil:
 		return "imagePullSecrets is set"
 	case secretRef(doc): // backstop: a secret reference outside envFrom and valueFrom
