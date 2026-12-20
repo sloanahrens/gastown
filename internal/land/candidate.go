@@ -242,6 +242,9 @@ type CandidateResult struct {
 	// whose run was still going, "running". It is "unknown" when no run could
 	// be read, so a red verdict never claims a run it did not see (gt-fn9e6.16).
 	RunStatus string
+	// contextStatus is the status the required context carried on SHA when
+	// state read it, "" when the context had not reported (gt-ki68xf).
+	contextStatus forgejo.CommitState
 	// Err is why no verdict was reached — the workflow file, the push, the API
 	// — or that the wait ended with nothing reported. A result carrying Err is
 	// infrastructure whatever State says.
@@ -482,10 +485,14 @@ func (g *CandidateGate) adopt(ctx context.Context, wf GateWorkflow, w Work, wt R
 }
 
 // gateReason is why the candidate at sha must not be adopted, or "" when its
-// gate passed or a still-queued or running run has yet to report.
+// gate passed or a queued or running run is live (gt-ki68xf). It reads the
+// status once, through state, on a scratch result.
 func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha string) string {
-	state, err := g.state(ctx, wf, &CandidateResult{SHA: sha})
+	res := &CandidateResult{SHA: sha}
+	state, err := g.state(ctx, wf, res)
 	switch {
+	case errors.Is(err, ErrCISilence):
+		return "its gate ended on infrastructure (no verdict)"
 	case err != nil:
 		return fmt.Sprintf("its gate could not be read: %v", err)
 	case state == CandidateFailed:
@@ -493,17 +500,19 @@ func (g *CandidateGate) gateReason(ctx context.Context, wf GateWorkflow, sha str
 	case state == CandidatePassed:
 		return ""
 	}
-	run, err := g.runFor(ctx, sha)
-	if err != nil || (run.Status != forgejo.RunStatusRunning && run.Status != forgejo.RunStatusWaiting) {
-		return "its gate reported nothing and no run is live"
+	if run, err := g.runFor(ctx, sha); err == nil && (run.Status == forgejo.RunStatusRunning || run.Status == forgejo.RunStatusWaiting) {
+		return ""
 	}
-	return ""
+	if res.contextStatus == "" {
+		return "its gate never ran"
+	}
+	return "its gate has no live run"
 }
 
 // push force-updates the candidate branch to head and reads it back. The
 // branch belongs to the landing bot (land/** is push-whitelisted to it), and
 // every retry rebuilds it, so the new tip replaces the old rather than racing
-// it; Run pushes only when no remote candidate was adopted (gt-ki68xf).
+// it. Run skips push when it adopts a remote candidate (gt-ki68xf).
 func (g *CandidateGate) push(wt Repo, branch, head string) error {
 	remote := g.remote()
 	if err := wt.Push(remote, head+":refs/heads/"+branch, true); err != nil {
@@ -654,7 +663,11 @@ func (g *CandidateGate) state(parent context.Context, wf GateWorkflow, res *Cand
 		return CandidateSilent, fmt.Errorf("reading %s on %s: %w", wf.Context(), shortSHA(res.SHA), err)
 	}
 	status := combined.StatusFor(wf.Context())
-	if status == nil || status.Status == forgejo.StatePending {
+	if status == nil {
+		return CandidateSilent, nil
+	}
+	res.contextStatus = status.Status
+	if status.Status == forgejo.StatePending {
 		return CandidateSilent, nil
 	}
 	if status.Status == forgejo.StateSuccess {
