@@ -1586,6 +1586,9 @@ func (d *Daemon) overrunResetWorktree(seat overrunSeat) error {
 		return nil
 	}
 	base := g.CleanDefaultBranchBaseRef("origin", g.RemoteDefaultBranch())
+	if rev, err := g.Rev(base); err != nil || rev == "" {
+		base = "origin/" + strings.TrimPrefix(base, "upstream/") // a fork clone may never have fetched upstream/<default>
+	}
 	if err := g.CheckoutDetach(base); err != nil {
 		return fmt.Errorf("detach at %s: %w", base, err)
 	}
