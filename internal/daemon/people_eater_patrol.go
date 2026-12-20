@@ -190,6 +190,14 @@ func (d *Daemon) startPeopleEaterTick(f *peopleEaterFlight) {
 	}()
 }
 
+// onPeopleEaterBeat is the run loop's call on each tick of the patrol's ticker: it starts one tick unless a shutdown is in progress (gt-pu8ep5).
+func (d *Daemon) onPeopleEaterBeat() {
+	if d.isShutdownInProgress() {
+		return
+	}
+	d.startPeopleEaterTick(&d.peopleEaterFlight)
+}
+
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
 // of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
 type peopleEaterState struct {

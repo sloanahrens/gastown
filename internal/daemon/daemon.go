@@ -1817,6 +1817,8 @@ type Daemon struct {
 	peopleEater peopleEaterState
 	// peopleEaterHTTP is the client the patrol reads through: nil is the default.
 	peopleEaterHTTP *http.Client
+	// peopleEaterFlight admits one people_eater tick at a time (gt-1s9tey).
+	peopleEaterFlight peopleEaterFlight
 	// openCostSampleBeads opens the store the balance row is written to: nil is
 	// the town database, and a test hands it a beadsfake (costSampleBeads).
 	openCostSampleBeads func() beads.Client

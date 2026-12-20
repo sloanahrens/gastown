@@ -15,6 +15,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/gofrs/flock"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/peopleeater"
@@ -694,6 +695,47 @@ func TestPeopleEaterStop(t *testing.T) {
 				}
 				if got := logged.String(); (tc.wantLog == "") != (got == "") || !strings.Contains(got, tc.wantLog) {
 					t.Errorf("logged %q, want %q", got, tc.wantLog)
+				}
+			})
+		})
+	}
+}
+
+// TestPeopleEaterBeat: the beat starts one tick against the fake service unless a shutdown holds the lock (gt-pu8ep5).
+func TestPeopleEaterBeat(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name     string
+		shutdown bool
+		want     int
+	}{{"a daemon not shutting down runs one tick", false, 1}, {"a daemon shutting down runs no tick", true, 0}} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				town, token := t.TempDir(), filepath.Join(t.TempDir(), "token")
+				if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if tt.shutdown {
+					if err := os.Mkdir(filepath.Join(town, "daemon"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					lock := flock.New(filepath.Join(town, "daemon", "shutdown.lock"))
+					if locked, err := lock.TryLock(); err != nil || !locked {
+						t.Fatalf("holding the shutdown lock: locked %v, err %v", locked, err)
+					}
+					defer func() { _ = lock.Unlock() }()
+				}
+				served := make(chan struct{}, 4)
+				d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}}
+				d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+					served <- struct{}{}
+					return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
+				})}
+				d.onPeopleEaterBeat()
+				synctest.Wait()
+				if got := len(served); got != tt.want {
+					t.Errorf("the beat reached the fake service %d times, want %d", got, tt.want)
 				}
 			})
 		})
