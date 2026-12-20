@@ -126,7 +126,7 @@ func (d *Daemon) cacheTrimClaimViaJob(ctx context.Context, kubeconfig string, cl
 			d.cacheTrimRecordRun(cacheTrimRun{claim: claim.ClaimName, namespace: namespace, started: started, outcome: cacheTrimRunOK,
 				trimmed: &removed, absent: &absent, kept: &kept})
 			d.cacheTrimConclude(namespace, claim.ClaimName)
-			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: nothing may be removed: %v", claim.ClaimName, namespace, err)
+			d.cacheTrimLogf("disk_maintenance: cache trim %s in %s: nothing may be removed: %s", claim.ClaimName, namespace, cachevol.TrimNothingRemovableReason(err.Error()))
 			d.cacheTrimDiskItem(claim.ClaimName, namespace)
 			return true
 		}

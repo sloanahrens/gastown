@@ -273,6 +273,21 @@ func TrimNothingRemovable(msg string) bool {
 	return strings.Contains(reason, TrimNothingRemovableOverCap) || strings.Contains(reason, TrimNothingRemovableUnderCap)
 }
 
+// TrimNothingRemovableReason returns the plan step's reason from a failed trim Job's message when
+// TrimNothingRemovable reports the plan step's verdict that the rules allow no removal: the text
+// after the plan step's name up to the first newline, trimmed. Any other failure returns "".
+func TrimNothingRemovableReason(msg string) string {
+	if !TrimNothingRemovable(msg) {
+		return ""
+	}
+	i := strings.Index(msg, trimListWritePrefix)
+	reason := msg[i+len(trimListWritePrefix):]
+	if nl := strings.IndexByte(reason, '\n'); nl >= 0 {
+		reason = reason[:nl]
+	}
+	return strings.TrimSpace(reason)
+}
+
 // sortedLRU is the entries of one cache, least recently used first, ties broken by path.
 func sortedLRU(listing []Entry, c Cache) []Entry {
 	var out []Entry

@@ -760,3 +760,30 @@ func TestCacheTrimNothingRemovable(t *testing.T) {
 		})
 	}
 }
+
+// TestTrimNothingRemovableReason pins the reason text the daemon logs for a trim that removed
+// nothing: the plan step's reason after its name up to the first newline, trimmed, and the empty
+// string for any other failure.
+func TestTrimNothingRemovableReason(t *testing.T) {
+	t.Parallel()
+	const plan = "trim-list-write: the claim at /cache "
+	tests := []struct {
+		name string
+		msg  string
+		want string
+	}{
+		{"under the cap", "the trim Job gt-cache-trim failed: " + plan + "is under its 10737418240-byte cap: nothing to trim", "the claim at /cache is under its 10737418240-byte cap: nothing to trim"},
+		{"over the cap", "the trim Job gt-cache-trim failed: " + plan + "is 19091966761 bytes over its 10737418240-byte cap and no removal the rules allow closes it", "the claim at /cache is 19091966761 bytes over its 10737418240-byte cap and no removal the rules allow closes it"},
+		{"a line after the reason", "the trim Job gt-cache-trim failed: " + plan + "is under its 10737418240-byte cap: nothing to trim \nafter the reason", "the claim at /cache is under its 10737418240-byte cap: nothing to trim"},
+		{"another plan-step error", "the trim Job gt-cache-trim failed: " + plan + "is not a directory", ""},
+		{"another failure", "the trim Job gt-cache-trim failed: exit status 1", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := TrimNothingRemovableReason(tc.msg); got != tc.want {
+				t.Errorf("TrimNothingRemovableReason(%q) = %q, want %q", tc.msg, got, tc.want)
+			}
+		})
+	}
+}
