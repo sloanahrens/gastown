@@ -4,6 +4,8 @@ import (
 	"errors"
 	"io"
 	"log"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -174,6 +176,47 @@ func TestPeopleEaterClear(t *testing.T) {
 				if !slices.Equal(c.Fingerprints, tt.wantClear) {
 					t.Errorf("cleared %v, want %v", c.Fingerprints, tt.wantClear)
 				}
+			}
+		})
+	}
+}
+
+// TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
+func TestPeopleEaterToken(t *testing.T) {
+	t.Parallel()
+	write := func(content string) func(*testing.T, string) {
+		return func(t *testing.T, path string) {
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cases := []struct {
+		name      string
+		setup     func(*testing.T, string)
+		wantToken string
+		wantErr   bool
+	}{
+		{"a token and a newline", write("tok-test-0000\n"), "tok-test-0000", false},
+		{"an absent file", func(*testing.T, string) {}, "", false},
+		{"a whitespace-only file", write(" \n\t\n"), "", true},
+		{"a directory at the path", func(t *testing.T, path string) {
+			if err := os.Mkdir(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, "", true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "people-eater.token")
+			tt.setup(t, path)
+			got, set, err := peopleEaterReadToken(path)
+			if got != tt.wantToken || set != (tt.wantToken != "") || (err != nil) != tt.wantErr {
+				t.Fatalf("peopleEaterReadToken() = %q, %v, %v; want %q, configured %v, error %v", got, set, err, tt.wantToken, tt.wantToken != "", tt.wantErr)
+			}
+			if err != nil && (!strings.Contains(err.Error(), path) || strings.Contains(err.Error(), "tok-test-0000")) {
+				t.Errorf("error %q must name %q and never the token", err, path)
 			}
 		})
 	}
