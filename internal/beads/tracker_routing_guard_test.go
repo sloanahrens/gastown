@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -126,6 +127,125 @@ func unroutedMethods(files map[string]string, allow map[string]string) (problems
 		}
 	}
 	return problems, nil
+}
+
+// maxGapMethods caps allowlist entries with reason gap: an exported *Beads method that reaches bd
+// with no tracker check and that a tracker rig can call, so a flipped rig's call reaches the shim.
+// It may only go down: a fix removes the line from testdata/bd-unrouted.txt and lowers this constant in the same change.
+const maxGapMethods = 9
+
+func parseUnrouted(raw string) (allow map[string]string, gaps int, problems []string) {
+	allow = map[string]string{}
+	for _, line := range strings.Split(raw, "\n") {
+		f := strings.Fields(line)
+		if len(f) == 0 {
+			continue
+		}
+		if len(f) != 2 || (f[1] != "town-store" && f[1] != "dolt-admin" && f[1] != "formula" && f[1] != "gap") {
+			problems = append(problems, fmt.Sprintf("allowlist line %q is not <Method> <reason>", line))
+			continue
+		}
+		allow[f[0]] = f[1]
+		if f[1] == "gap" {
+			gaps++
+		}
+	}
+	return allow, gaps, problems
+}
+
+func gapRatchet(gaps, limit int) []string {
+	if gaps > limit {
+		return []string{fmt.Sprintf("%d gap methods, above the limit of %d", gaps, limit)}
+	}
+	return nil
+}
+
+func checkRoutingGuard(files map[string]string, raw string, limit int) ([]string, error) {
+	allow, gaps, problems := parseUnrouted(raw)
+	routed, err := unroutedMethods(files, allow)
+	return append(append(problems, routed...), gapRatchet(gaps, limit)...), err
+}
+
+func TestEveryBdCallRoutesToTheTracker(t *testing.T) {
+	t.Parallel()
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatalf("read package directory: %v", err)
+	}
+	files := map[string]string{}
+	for _, e := range entries {
+		if n := e.Name(); strings.HasSuffix(n, ".go") && !strings.HasSuffix(n, "_test.go") {
+			src, err := os.ReadFile(n)
+			if err != nil {
+				t.Fatalf("read %s: %v", n, err)
+			}
+			files[n] = string(src)
+		}
+	}
+	raw, err := os.ReadFile("testdata/bd-unrouted.txt")
+	if err != nil {
+		t.Fatalf("read allowlist: %v", err)
+	}
+	problems, err := checkRoutingGuard(files, string(raw), maxGapMethods)
+	for _, p := range problems {
+		t.Error(p)
+	}
+	if err != nil {
+		t.Fatalf("checkRoutingGuard: %v", err)
+	}
+}
+
+func TestParseUnrouted(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name, raw, want string
+	}{
+		{"valid entries", "List gap\nClose town-store\n", "map[Close:town-store List:gap] 1 []"},
+		{"one field is refused", "List\n", `map[] 0 [allowlist line "List" is not <Method> <reason>]`},
+		{"three fields refused and not counted as a gap", "List gap extra\n", `map[] 0 [allowlist line "List gap extra" is not <Method> <reason>]`},
+		{"unknown reason is refused", "List maybe\n", `map[] 0 [allowlist line "List maybe" is not <Method> <reason>]`},
+		{"blank lines are skipped", "\n\nList gap\n\nClose town-store\n\n", "map[Close:town-store List:gap] 1 []"},
+	}
+	for _, tc := range rows {
+		if got := fmt.Sprint(parseUnrouted(tc.raw)); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestGapRatchet(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		gaps, limit int
+		want        []string
+	}{{12, 12, nil}, {13, 12, []string{"13 gap methods, above the limit of 12"}}} {
+		if got := gapRatchet(tc.gaps, tc.limit); !slices.Equal(got, tc.want) {
+			t.Errorf("gapRatchet(%d, %d) = %q, want %q", tc.gaps, tc.limit, got, tc.want)
+		}
+	}
+}
+
+func TestCheckRoutingGuard(t *testing.T) {
+	t.Parallel()
+	const src = "package beads\n\ntype Beads struct{}\n" +
+		"func (b *Beads) List() ([]byte, error) { return b.run(\"list\") }\n" +
+		"func (b *Beads) Close() error { return b.run(\"close\") }"
+	rows := []struct {
+		name, raw string
+		want      []string
+	}{
+		{"allowlisted unrouted methods pass", "List gap\nClose town-store\n", nil},
+		{"malformed line is reported", "List gap\nClose town-store\nBroken\n", []string{`allowlist line "Broken" is not <Method> <reason>`}},
+		{"two gap entries above limit", "List gap\nClose gap\n", []string{"2 gap methods, above the limit of 1"}},
+	}
+	for _, tc := range rows {
+		if got, err := checkRoutingGuard(map[string]string{"methods.go": src}, tc.raw, 1); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %q, err %v; want %q, nil error", tc.name, got, err, tc.want)
+		}
+	}
+	if _, err := checkRoutingGuard(map[string]string{"methods.go": src + "func ("}, "List gap\n", 1); err == nil || !strings.Contains(err.Error(), "methods.go") {
+		t.Error("unparseable source: want an error naming methods.go")
+	}
 }
 
 func TestUnroutedMethodsChecker(t *testing.T) {
