@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,4 +50,63 @@ func TestRunnerSamplerRecord(t *testing.T) {
 			t.Fatalf("rows after failed append = %+v, want two rows without cpu_pct", rows)
 		}
 	})
+}
+
+func TestRunnerSamplerSampleRunner(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 12, 0, 56, 7, 0, time.UTC)
+	dep := ciCacheGateRunner.deployment
+	podList := `{"items":[{"metadata":{"name":"` + ciCacheTestPod + `"},"status":{"containerStatuses":[{"name":"dind","state":{"running":{}}},{"name":"runner","state":{"running":{}}}]}}]}`
+	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
+	for _, tt := range []struct {
+		name      string
+		pods      cliReply
+		failExec  string
+		wantExecs []string
+		wantRows  []string
+		wantErr   string
+	}{
+		{"both containers", cliReply{stdout: podList}, "", []string{"dind", "runner"}, []string{dep + "-dind", dep + "-dind-peak", dep + "-runner", dep + "-runner-peak"}, ""},
+		{"dind exec fails", cliReply{stdout: podList}, "dind", []string{"dind", "runner"}, []string{dep + "-runner", dep + "-runner-peak"}, "dind container"},
+		{"pod listing fails", cliReply{stderr: "boom\n", code: 1}, "", nil, nil, "the runner's pods could not be read"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cli := newFakeCLIFor(func(c cliCall) cliReply {
+				if slices.Contains(c.args, "get") {
+					return tt.pods
+				}
+				if c.args[slices.Index(c.args, "-c")+1] == tt.failExec {
+					return cliReply{stderr: "container not running\n", code: 1}
+				}
+				return cliReply{stdout: cgroup}
+			})
+			d := nodeDiskDaemon(t, cli, nodeDiskPatrol("ctx"))
+			err := newRunnerSampler(d).sampleRunner(context.Background(), ciCacheGateRunner, "kubeconfig", ciCacheTestContext, now)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tt.wantErr)
+			}
+			var gets int
+			var execs []string
+			for _, c := range cli.recorded() {
+				if slices.Contains(c.args, "get") {
+					gets++
+				} else {
+					execs = append(execs, c.args[slices.Index(c.args, "-c")+1])
+				}
+			}
+			if gets != 1 || !slices.Equal(execs, tt.wantExecs) {
+				t.Fatalf("kubectl: %d pod listings and execs into %v; want one listing and execs into %v", gets, execs, tt.wantExecs)
+			}
+			var components []string
+			for _, row := range sandboxSamplerDayRows(t, filepath.Join(d.config.TownRoot, ".runtime", "metrics"), now) {
+				components = append(components, row.Component)
+			}
+			if !slices.Equal(components, tt.wantRows) {
+				t.Fatalf("rows = %v, want %v", components, tt.wantRows)
+			}
+		})
+	}
 }
