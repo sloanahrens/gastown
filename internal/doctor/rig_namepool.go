@@ -3,6 +3,7 @@ package doctor
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/steveyegge/gastown/internal/config"
 )
@@ -28,4 +29,24 @@ func namepoolProblems(rig string, s *config.RigSettings, err error) []string {
 		problems = append(problems, fmt.Sprintf("rig %s: settings lack namepool.max_before_numbering", rig))
 	}
 	return problems
+}
+
+// namepoolFindings walks the registered rigs and judges each one's namepool
+// settings. A registry that cannot be read and a name rigDirName refuses are
+// warnings, since those rigs are not checked. The caller fills rd with
+// withDefaults.
+func namepoolFindings(townRoot string, rd rigConfigReader) (problems, warnings []string) {
+	rigs, err := rd.rigs(townRoot)
+	if err != nil {
+		return nil, []string{fmt.Sprintf("cannot read the rig registry: %v", err)}
+	}
+	for _, rig := range rigs {
+		if !rigDirName(rig) {
+			warnings = append(warnings, fmt.Sprintf("registry names %q, which is not a rig directory name; not checked", rig))
+			continue
+		}
+		s, err := rd.settings(filepath.Join(townRoot, rig))
+		problems = append(problems, namepoolProblems(rig, s, err)...)
+	}
+	return problems, warnings
 }
