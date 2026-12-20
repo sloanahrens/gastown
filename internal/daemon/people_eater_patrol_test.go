@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -471,6 +472,47 @@ func TestPeopleEaterSettings(t *testing.T) {
 				}
 			} else if err != nil || url != tt.wantURL {
 				t.Errorf("peopleEaterURL = %q, %v; want %q, nil", url, err, tt.wantURL)
+			}
+		})
+	}
+}
+
+// peopleEaterTransport answers one http.Client's requests in process.
+type peopleEaterTransport func(*http.Request) (*http.Response, error)
+
+// RoundTrip implements http.RoundTripper.
+func (f peopleEaterTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// TestPeopleEaterFetchSeam: the production fetch seam sends the bearer token to
+// /v1/status and reads a soft-reached status; a 500 is an error that never
+// carries the token (gt-hh1q51).
+func TestPeopleEaterFetchSeam(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	cases := []struct {
+		name    string
+		status  int
+		body    string
+		want    peopleeater.Status
+		wantErr bool
+	}{
+		{"a soft-reached status with the bearer token", http.StatusOK, `{"month":"2026-12","committed_micros":5000000,"soft_micros":4000000,"hard_micros":8000000,"soft_reached":true}`,
+			peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}, false},
+		{"a 500 is an error without the token", http.StatusInternalServerError, "upstream down", peopleeater.Status{}, true},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			client := &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				status, body := http.StatusUnauthorized, "unexpected request"
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/status" && r.Header.Get("Authorization") == "Bearer "+token {
+					status, body = tt.status, tt.body
+				}
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			got, err := peopleEaterSeamsOf(client, "http://people-eater.test").fetch(t.Context(), token)
+			if (err != nil) != tt.wantErr || (!tt.wantErr && got != tt.want) || (err != nil && strings.Contains(err.Error(), token)) {
+				t.Fatalf("fetch = %+v, %v; want %+v, error %v, and no token in the error", got, err, tt.want, tt.wantErr)
 			}
 		})
 	}

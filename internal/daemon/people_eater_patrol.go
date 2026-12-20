@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"strings"
 	"sync"
@@ -111,6 +112,22 @@ type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
+}
+
+// peopleEaterSeamsOf returns the tick's production seams: the token reader, the
+// evaluator and a fetch through peopleeater.Fetch. A nil client means
+// http.DefaultClient, and the token travels only into Fetch.
+func peopleEaterSeamsOf(client *http.Client, baseURL string) peopleEaterTickSeams {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	return peopleEaterTickSeams{
+		readToken: peopleEaterReadToken,
+		fetch: func(ctx context.Context, token string) (peopleeater.Status, error) {
+			return peopleeater.Fetch(ctx, client, baseURL, token)
+		},
+		evaluate: peopleeater.Evaluate,
+	}
 }
 
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
