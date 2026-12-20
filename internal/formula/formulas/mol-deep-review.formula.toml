@@ -86,7 +86,7 @@ apply. Before running `gt done`, read what it does and how to handle a failure
 with `gt prime --step 8 --formula mol-polecat-work`.
 
 **Pre-flight:** the digest comment and the `cursor:` ledger line (none in mode
-`slice`) are on {{issue}} (`bd show {{issue}}`); a quiet run needs only its
+`slice`) are on {{issue}} (`bd show {{issue}} --json`); a quiet run needs only its
 `quiet:` note.
 
 **Close the run bead, then run gt done once.** This holds on a quiet day and

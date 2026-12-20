@@ -9,12 +9,6 @@ import (
 	"testing"
 )
 
-// jsonReadsPending names formulas whose bd read lines the next bead updates.
-var jsonReadsPending = map[string]bool{
-	"mol-dep-propagate": true, "mol-orphan-scan": true, "mol-pr-feedback-patrol": true,
-	"mol-doc-audit": true, "mol-deep-review": true, "doc-audit-slice": true, "deep-review-run": true,
-}
-
 // bdRead matches the bd reads a seat is taught. The word bounds keep it off
 // text such as "mybd show".
 var bdRead = regexp.MustCompile(`\bbd (show|list|ready)\b`)
@@ -131,7 +125,7 @@ func TestAgentFormulasTeachJSONForBeadReads(t *testing.T) {
 	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".formula.toml") || jsonReadsPending[strings.TrimSuffix(name, ".formula.toml")] {
+		if entry.IsDir() || !strings.HasSuffix(name, ".formula.toml") {
 			continue
 		}
 		data, err := formulasFS.ReadFile("formulas/" + name)

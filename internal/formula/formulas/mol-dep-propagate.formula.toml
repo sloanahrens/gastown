@@ -38,18 +38,18 @@ Load the closed issue and identify cross-rig dependents.
 **1. Check your assignment:**
 ```bash
 gt hook               # Shows hook_bead = resolved issue ID
-bd show {{resolved_issue}}  # Full issue details
+bd show {{resolved_issue}} --json  # Full issue details
 ```
 
 **2. Verify issue is closed:**
 ```bash
-bd show {{resolved_issue}}
+bd show {{resolved_issue}} --json
 # Status should be 'closed' or similar terminal state
 ```
 
 **3. Find dependents (issues blocked by this one):**
 ```bash
-bd show {{resolved_issue}}
+bd show {{resolved_issue}} --json
 # Look at 'blocks' field - these are issues waiting on this one
 ```
 
@@ -76,13 +76,13 @@ Update the blocked status for cross-rig dependents.
 # Navigate to the rig containing the dependent issue
 # (the runner needs access to each affected rig)
 
-bd show <dependent-id>
+bd show <dependent-id> --json
 # Check if this was the only blocker
 ```
 
 **2. Check if now unblocked:**
 ```bash
-bd show <dependent-id>
+bd show <dependent-id> --json
 # If its dependencies list no open blocker, the issue is now unblocked
 ```
 
@@ -105,11 +105,11 @@ Trigger work dispatch for newly-unblocked issues if appropriate.
 
 **1. For each unblocked issue, check if ready for work:**
 ```bash
-bd show <issue-id>
+bd show <issue-id> --json
 # Check:
 # - Status: should be 'open' (not already in_progress)
 # - Priority: high priority may warrant immediate dispatch
-# - No other blockers: it should be listed by bd ready
+# - No other blockers: it should be listed by bd ready --json
 ```
 
 **2. Decision: trigger dispatch?**
@@ -117,7 +117,7 @@ bd show <issue-id>
 | Condition | Action |
 |-----------|--------|
 | High priority (P0-P1) + open + unblocked | Recommend immediate dispatch |
-| Lower priority + open + unblocked | Nothing: it shows in `bd ready` |
+| Lower priority + open + unblocked | Nothing: it shows in `bd ready --json` |
 
 **3. If triggering dispatch:**
 ```bash

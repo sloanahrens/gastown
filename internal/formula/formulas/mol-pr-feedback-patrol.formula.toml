@@ -195,7 +195,7 @@ For each finding in /tmp/patrol-findings.txt, create a work bead and sling a pol
 **Safety valve — check open bead count first:**
 ```bash
 OPEN_COUNT=$(bd list --label {{patrol_label}} --status open --json --limit 0 2>/dev/null | jq -e 'length')
-[ "${OPEN_COUNT:-x}" -ge 0 ] 2>/dev/null || { echo "bd list failed; skipping dispatch" >&2; exit 1; }
+[ "${OPEN_COUNT:-x}" -ge 0 ] 2>/dev/null || { echo "bd list --json failed; skipping dispatch" >&2; exit 1; }
 if [ "$OPEN_COUNT" -ge {{max_open_beads}} ]; then
   echo "Safety valve: ${OPEN_COUNT} open patrol beads (max {{max_open_beads}}). Skipping dispatch."
   exit 0
@@ -207,7 +207,7 @@ fi
 while IFS=: read -r TYPE PR_NUM PR_URL PR_TITLE EXTRA; do
   # Dedup guard: check for existing open bead for this PR + type
   EXISTING=$(bd list --label "pr-num-${PR_NUM}" --label "{{patrol_label}}" --status open --json --limit 0 2>/dev/null | jq -e 'length')
-  [ "${EXISTING:-x}" -ge 0 ] 2>/dev/null || { echo "bd list failed; skipping PR #${PR_NUM} (${TYPE})" >&2; continue; }
+  [ "${EXISTING:-x}" -ge 0 ] 2>/dev/null || { echo "bd list --json failed; skipping PR #${PR_NUM} (${TYPE})" >&2; continue; }
   if [ "$EXISTING" -gt 0 ]; then
     echo "Skipping PR #${PR_NUM} (${TYPE}): open bead already exists"
     continue

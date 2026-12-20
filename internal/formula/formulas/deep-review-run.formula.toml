@@ -179,6 +179,6 @@ gt bead note {{issue}} "cursor: <reviewed_until_new from the plan> <rotation_cur
 
 **Done when:** the plan exited 0, the digest comment, every `finding:`,
 `queued:`, `reviewed:` and `p3:` line and then the `cursor:` line (none in mode
-`slice`) are on {{issue}} (`bd show {{issue}}`), and (live runs) every filed bead
+`slice`) are on {{issue}} (`bd show {{issue}} --json`), and (live runs) every filed bead
 passed `gt spec lint`.
 """

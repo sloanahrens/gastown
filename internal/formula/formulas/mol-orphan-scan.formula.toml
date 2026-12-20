@@ -68,12 +68,12 @@ Find issues marked in_progress with no active worker.
 
 **1. For each rig in scope, find in_progress issues:**
 ```bash
-bd list --status=in_progress
+bd list --status=in_progress --json
 ```
 
 **2. For each in_progress issue, check assignee:**
 ```bash
-bd show <issue-id>
+bd show <issue-id> --json
 # Get assignee field
 ```
 
@@ -113,7 +113,7 @@ Find molecules attached to dead sessions.
 
 **1. List active molecules:**
 ```bash
-# --include-infra: molecules are often wisps, which bd list hides by default.
+# --include-infra: molecules are often wisps, which bd list --json hides by default.
 # --limit=0: the default page is 50 rows, and a full page looks complete.
 bd list --status=in_progress --include-infra --json --limit=0
 bd list --status=hooked --include-infra --json --limit=0
@@ -121,7 +121,7 @@ bd list --status=hooked --include-infra --json --limit=0
 
 **2. For each molecule, check owner session:**
 ```bash
-bd show <mol-id>
+bd show <mol-id> --json
 # Get agent/session info
 ```
 
