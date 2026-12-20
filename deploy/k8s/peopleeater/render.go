@@ -1,8 +1,8 @@
 package peopleeater
 
 import (
-	"bytes"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/steveyegge/gastown/deploy/k8s/daemon"
@@ -18,23 +18,27 @@ func Service(namespace string) daemon.Service {
 	return daemon.Service{TypeMeta: daemon.TypeMeta{APIVersion: "v1", Kind: "Service"}, Metadata: daemon.ObjectMeta{Name: Name, Namespace: namespace, Labels: labels()}, Spec: daemon.ServiceSpec{Type: "ClusterIP", Selector: map[string]string{"app.kubernetes.io/name": Name}, Ports: []daemon.ServicePort{{Name: "http", Port: Port, Protocol: "TCP"}}}}
 }
 
-// Render writes the claim, Service, Deployment and NetworkPolicy to w as one YAML stream, or nothing on error.
+// Render writes the claim, Service, Deployment and NetworkPolicy to w as consecutive YAML documents.
+// A validation error or empty size writes nothing. A write failure is returned wrapped with the kind of
+// the document being written and stops, possibly leaving earlier documents written; the caller discards a partial stream.
 func Render(w io.Writer, c Config, size, class string) error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
 	if size == "" {
-		return errors.New("size is empty: the claim needs a storage request")
+		return errors.New("size is empty")
 	}
-	var buf bytes.Buffer
-	for i, doc := range []any{Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace)} {
+	docs := []any{Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace)}
+	kinds := []string{"PersistentVolumeClaim", "Service", "Deployment", "NetworkPolicy"}
+	for i, doc := range docs {
 		if i > 0 {
-			buf.WriteString("---\n")
+			if _, err := io.WriteString(w, "---\n"); err != nil {
+				return fmt.Errorf("writing %s separator: %w", kinds[i], err)
+			}
 		}
-		if err := daemon.YAML(&buf, doc); err != nil {
-			return err
+		if err := daemon.YAML(w, doc); err != nil {
+			return fmt.Errorf("writing %s: %w", kinds[i], err)
 		}
 	}
-	_, err := w.Write(buf.Bytes())
-	return err
+	return nil
 }
