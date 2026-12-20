@@ -11,9 +11,9 @@ import (
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// executiveFetch reads the weekly people-eater report with the people_eater
-// block the patrol uses, so the executive page and the patrol share one URL and
-// token file. Each call reloads the town's patrol config. No error holds the token.
+// executiveFetch reads the weekly report with the people_eater block the patrol
+// uses, so the executive page and the patrol share one URL and token file.
+// No error holds the token.
 func executiveFetch(townRoot string, client *http.Client, readFile func(string) ([]byte, error)) func(ctx context.Context) (peopleeater.Weekly, error) {
 	return func(ctx context.Context) (peopleeater.Weekly, error) {
 		cfg, err := config.LoadDaemonPatrolConfig(config.DaemonPatrolConfigPath(townRoot))
@@ -27,13 +27,11 @@ func executiveFetch(townRoot string, client *http.Client, readFile func(string) 
 		if block == nil || block.URL == "" || !block.Enabled {
 			return peopleeater.Weekly{}, errors.New("people_eater patrol is not configured")
 		}
-		tokenFile := block.TokenFile
-		if tokenFile == "" {
-			tokenFile = config.PeopleEaterDefaultTokenFile
-		}
-		data, err := readFile(tokenFile)
-		if err != nil {
-			return peopleeater.Weekly{}, fmt.Errorf("reading people_eater token file %s: %w", tokenFile, err)
+		// The loader refuses a relative token_file, so a path error is joined, never dropped.
+		tokenFile, pathErr := block.ParseTokenFile()
+		data, readErr := readFile(tokenFile)
+		if err := errors.Join(pathErr, readErr); err != nil {
+			return peopleeater.Weekly{}, fmt.Errorf("reading people_eater token: %w", err)
 		}
 		return peopleeater.FetchWeekly(ctx, client, block.URL, strings.TrimSpace(string(data)))
 	}
