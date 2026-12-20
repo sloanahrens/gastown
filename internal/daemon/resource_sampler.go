@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/resourcesampler"
@@ -53,6 +54,10 @@ type resourceSamplerPatrol struct {
 	sampler  resourceTicker
 	interval time.Duration
 	last     time.Time
+
+	runners     *runnerSampler
+	runnersBusy atomic.Bool
+	runnersLast time.Time
 }
 
 // tick samples the host once when the last sample is due, and reports whether
@@ -101,7 +106,30 @@ func (d *Daemon) resourceSampler() *resourceSamplerPatrol {
 		d.samplerPatrol = &resourceSamplerPatrol{
 			sampler:  build(filepath.Join(d.config.TownRoot, ".runtime", "metrics"), d.clk(), interval),
 			interval: interval,
+			runners:  newRunnerSampler(d),
 		}
 	}
 	return d.samplerPatrol
+}
+
+// runnerSamplerTimeout bounds one runner tick, so a stuck kubectl cannot hold it.
+const runnerSamplerTimeout = 50 * time.Second
+
+// triggerRunnerSampler starts one runner tick, at least 54 seconds apart, never two at once.
+func (d *Daemon) triggerRunnerSampler(p *resourceSamplerPatrol, now time.Time) {
+	if !p.runnersLast.IsZero() && now.Sub(p.runnersLast) < 54*time.Second {
+		return
+	}
+	if !p.runnersBusy.CompareAndSwap(false, true) {
+		return
+	}
+	p.runnersLast = now
+	d.diskMaintenanceSeams().dispatch(func() {
+		defer p.runnersBusy.Store(false)
+		ctx, cancel := context.WithTimeout(context.Background(), runnerSamplerTimeout)
+		defer cancel()
+		if err := p.runners.tick(ctx); err != nil {
+			d.ciCacheTrimLogf("runner sampler tick", "runner sampler: %v", err)
+		}
+	})
 }

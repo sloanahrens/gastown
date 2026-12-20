@@ -188,3 +188,38 @@ func TestResourceSamplerIntervalHasAFloor(t *testing.T) {
 		t.Errorf("interval 1s = %v, want the %v floor", got, minResourceSamplerInterval)
 	}
 }
+
+// A runner tick starts at most once a minute, and never while the last one runs.
+func TestTriggerRunnerSampler(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)
+	newDaemon := func(t *testing.T) (*Daemon, *resourceSamplerPatrol, *[]func()) {
+		d, _, _ := newSamplerDaemon(t, t.TempDir(), clockwork.NewFakeClockAt(first), &DaemonPatrolConfig{Patrols: &PatrolsConfig{ResourceSampler: &PatrolConfig{Enabled: true}}})
+		var dispatched []func()
+		d.diskMaint.dispatch = func(fn func()) { dispatched = append(dispatched, fn) }
+		return d, d.resourceSampler(), &dispatched
+	}
+	t.Run("spaced by 54 seconds", func(t *testing.T) {
+		t.Parallel()
+		d, p, dispatched := newDaemon(t)
+		d.triggerRunnerSampler(p, first)
+		d.triggerRunnerSampler(p, first.Add(10*time.Second))
+		if len(*dispatched) != 1 {
+			t.Fatalf("ticks at 0s and 10s = %d, want 1", len(*dispatched))
+		}
+		(*dispatched)[0]()
+		d.triggerRunnerSampler(p, first.Add(54*time.Second))
+		if len(*dispatched) != 2 {
+			t.Errorf("ticks by 54s = %d, want 2", len(*dispatched))
+		}
+	})
+	t.Run("never two at once", func(t *testing.T) {
+		t.Parallel()
+		d, p, dispatched := newDaemon(t)
+		d.triggerRunnerSampler(p, first)
+		d.triggerRunnerSampler(p, first.Add(54*time.Second))
+		if len(*dispatched) != 1 {
+			t.Errorf("ticks while the first runs = %d, want 1", len(*dispatched))
+		}
+	})
+}
