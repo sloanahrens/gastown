@@ -441,9 +441,8 @@ type patrolScanHost struct {
 	// kept record's removal fail without relying on file permissions (a root
 	// process ignores them).
 	removeKeptSeat func(townRoot, rig, name string) error
-	// removeSeatIntent is intent.Remove when nil: a test sets it to make an
-	// orphan seat's intent record removal fail, and to check that a seat which
-	// is not an orphan never has its record removed (gt-m4h07i).
+	// removeSeatIntent is intent.Remove when nil: a test sets it to fail an orphan's
+	// record removal and counts its calls over two passes (gt-m4h07i).
 	removeSeatIntent func(townRoot string, s intent.Seat) error
 	// removeSandboxSeatDirs is polecat.RemoveSandboxSeatHostDirs when nil: the
 	// step that ends a finished sandbox seat, a seam for the unit tier, which

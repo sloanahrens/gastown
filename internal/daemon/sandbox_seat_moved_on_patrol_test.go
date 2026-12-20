@@ -329,6 +329,7 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 		status    string
 		noSeat    bool
 		noRemove  bool
+		removes   int // removeSeatIntent calls over the two passes
 		lookupErr error
 		removeErr error
 		intent    *[2]string
@@ -373,10 +374,10 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			},
 			wantLog: keptLine + "decoding "},
 		{name: "orphan seat, intent record removed", status: "closed", noSeat: true,
-			intent: &[2]string{movedOnLandedBead, ""}, archived: true,
+			intent: &[2]string{movedOnLandedBead, ""}, archived: true, removes: 1,
 			wantLog: archivedLine + ev + ", the seat has no worktree and its record names no other bead; archived to "},
 		{name: "intent removal fails", status: "closed", noSeat: true,
-			intent: &[2]string{movedOnLandedBead, ""}, removeErr: errors.New("intent store is read-only"),
+			intent: &[2]string{movedOnLandedBead, ""}, removeErr: errors.New("intent store is read-only"), removes: 2,
 			wantLog: keptLine + "removing its intent record: intent store is read-only"},
 		{name: "seat on another bead, intent record kept", status: "closed", noRemove: true,
 			intent: &[2]string{movedOnOtherBead, ""}, archived: true,
@@ -415,10 +416,9 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			if tt.lock != nil {
 				p.host.sandboxSeatLock = func(_, _ string, fn func() error) error { return tt.lock(t, p, path, fn) }
 			}
+			calls := 0
 			p.host.removeSeatIntent = func(town string, s intent.Seat) error {
-				if tt.noRemove {
-					t.Errorf("removeSeatIntent called for %s, which is not an orphan", s)
-				}
+				calls++
 				if tt.removeErr != nil {
 					return tt.removeErr
 				}
@@ -430,6 +430,9 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			p.host.d.logger = log.New(&logs, "", 0)
 			p.host.dropMovedOnKeptSeats()
 			p.host.dropMovedOnKeptSeats()
+			if calls != tt.removes {
+				t.Errorf("removeSeatIntent called %d times over two passes, want %d", calls, tt.removes)
+			}
 
 			if got, want := keptRecordPresent(t, p.town, endRig, endPolecat), !tt.archived; got != want {
 				t.Errorf("kept record present = %v, want %v", got, want)
