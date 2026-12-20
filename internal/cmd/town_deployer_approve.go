@@ -146,6 +146,3 @@ func printApproveOutcomes(out io.Writer, outcomes []csrapprove.Outcome) error {
 	}
 	return nil
 }
-
-// oneLine folds runs of whitespace so a printed field stays on one line.
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
