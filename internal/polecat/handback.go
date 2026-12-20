@@ -12,6 +12,10 @@ import (
 // pool until a person cuts it smaller and removes the label.
 const NeedsSplitLabel = "needs-split"
 
+// NeedsOverseerLabel is the label HandBackUnchanged puts on a bead whose kept
+// head is unchanged since the rejection; dispatch holds it until the overseer rules.
+const NeedsOverseerLabel = "needs-overseer"
+
 // ReworkLabel is the label HandBackRework puts on a bead. It is the label the
 // landing path puts on a rejected branch (land.LabelRework), which dispatch
 // already hands to a polecat without a hold.
@@ -74,6 +78,18 @@ func HandBackRework(ctx context.Context, w BeadWriter, beadID, assignee, branch,
 		text += " " + note
 	}
 	return handBackLabelled(ctx, w, beadID, assignee, ReworkLabel, text)
+}
+
+// HandBackUnchanged is HandBackNoted for a stopped polecat resumed on a rejected
+// branch whose kept head is unchanged since the rejection: only the overseer can
+// tell a flake from a real failure, so the bead goes to the overseer, not needs-split.
+func HandBackUnchanged(ctx context.Context, w BeadWriter, beadID, assignee, branch, sha string, elapsed time.Duration, note string) error {
+	text := fmt.Sprintf("polecat stopped after %s; head unchanged since the rejection at %s; take over or rule. Work is kept on branch %s; do not split the bead.",
+		elapsed.Round(time.Second), sha, branch)
+	if note != "" {
+		text += " " + note
+	}
+	return handBackLabelled(ctx, w, beadID, assignee, NeedsOverseerLabel, text)
 }
 
 // HandBackNoWork is HandBackNoted for a stopped polecat that made no commit of its own: the bead
