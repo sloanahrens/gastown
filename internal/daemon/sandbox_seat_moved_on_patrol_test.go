@@ -11,6 +11,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -316,8 +317,8 @@ func TestPatrolScanDropsMovedOnKeptSeat(t *testing.T) {
 
 // The pass archives a cleanup_status keep whose bead is closed and whose seat
 // moved on or is gone, clearing the tally; a partial archive is finished. An
-// open bead, a failed lookup or archive, and a takeover keep the record, with a
-// log line once where it fails (gt-gc08u3).
+// orphan's intent record goes first. An open bead, a failed lookup or archive,
+// and a takeover keep the record, logging a failure once (gt-gc08u3, gt-m4h07i).
 func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 	t.Parallel()
 	const keptLine = "patrol_scan: kept record of " + endRig + "/" + endPolecat + " kept: "
@@ -327,7 +328,10 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 		name      string
 		status    string
 		noSeat    bool
+		noRemove  bool
 		lookupErr error
+		removeErr error
+		intent    *[2]string
 		setup     func(t *testing.T, p *keptSeatPatrol, path, archive string)
 		lock      func(t *testing.T, p *keptSeatPatrol, path string, fn func() error) error
 		archived  bool
@@ -368,6 +372,22 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 				return fn()
 			},
 			wantLog: keptLine + "decoding "},
+		{name: "orphan seat, intent record removed", status: "closed", noSeat: true,
+			intent: &[2]string{movedOnLandedBead, ""}, archived: true,
+			wantLog: archivedLine + ev + ", the seat has no worktree and its record names no other bead; archived to "},
+		{name: "intent removal fails", status: "closed", noSeat: true,
+			intent: &[2]string{movedOnLandedBead, ""}, removeErr: errors.New("intent store is read-only"),
+			wantLog: keptLine + "removing its intent record: intent store is read-only"},
+		{name: "seat on another bead, intent record kept", status: "closed", noRemove: true,
+			intent: &[2]string{movedOnOtherBead, ""}, archived: true,
+			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; archived to "},
+		{name: "seat with a worktree, intent record kept", status: "closed", noRemove: true,
+			intent: &[2]string{movedOnLandedBead, ""}, archived: true,
+			setup:   func(t *testing.T, p *keptSeatPatrol, _, _ string) { seedPolecatDir(t, p.town, endRig, endPolecat) },
+			wantLog: archivedLine + ev + ", the seat holds " + movedOnOtherBead + "; archived to "},
+		{name: "intent record unreadable, seat on another bead", status: "closed", noRemove: true,
+			setup:   func(t *testing.T, p *keptSeatPatrol, _, _ string) { put(t, endRecordSeat.Path(p.town), "{not json") },
+			wantLog: keptLine + "cannot read the seat's intent record"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -379,6 +399,9 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			p.seatFields.AgentState, p.seatFields.HookBead = string(beads.AgentStateWorking), movedOnOtherBead
 			if !tt.noSeat {
 				p.seedAgent()
+			}
+			if tt.intent != nil {
+				seedIntentRecord(t, p.town, endRecordSeat, func(r *intent.Record) { r.WorkBead, r.SlungBead = tt.intent[0], tt.intent[1] })
 			}
 			// The record was kept since 15:57:28, so its archive is named for that stamp.
 			archive := filepath.Join(constants.TownRuntimePath(p.town), "sandbox-seat-kept-archive", endRig, endPolecat+".20261112T155728Z.json")
@@ -392,6 +415,15 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			if tt.lock != nil {
 				p.host.sandboxSeatLock = func(_, _ string, fn func() error) error { return tt.lock(t, p, path, fn) }
 			}
+			p.host.removeSeatIntent = func(town string, s intent.Seat) error {
+				if tt.noRemove {
+					t.Errorf("removeSeatIntent called for %s, which is not an orphan", s)
+				}
+				if tt.removeErr != nil {
+					return tt.removeErr
+				}
+				return intent.Remove(town, s)
+			}
 			tally := gatewayTallyKey(endRig, endPolecat)
 			p.host.d.gatewayTallies = map[string]gatewayTally{tally: {tries: 3}}
 			var logs strings.Builder
@@ -401,6 +433,10 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 
 			if got, want := keptRecordPresent(t, p.town, endRig, endPolecat), !tt.archived; got != want {
 				t.Errorf("kept record present = %v, want %v", got, want)
+			}
+			_, serr := os.Stat(endRecordSeat.Path(p.town))
+			if got, want := serr == nil, tt.noRemove || tt.removeErr != nil; got != want || serr != nil && !errors.Is(serr, os.ErrNotExist) {
+				t.Errorf("intent record present = %v, want %v (stat: %v)", got, want, serr)
 			}
 			if tt.archived {
 				if rec, err := readKeptSandboxSeatRecord(archive); err != nil || rec.Bead != movedOnLandedBead {
@@ -413,6 +449,9 @@ func TestPatrolScanClosedBeadKeptSeat(t *testing.T) {
 			out, want := logs.String(), tt.wantLog
 			if tt.archived {
 				want += archive
+				if !tt.noRemove {
+					want += "; removed its stale intent record"
+				}
 			}
 			switch {
 			case tt.wantLog == "" && strings.Contains(out, "patrol_scan: kept record of"):
