@@ -128,6 +128,42 @@ func TestReleaseHolderPreserveFailureStaysBlocked(t *testing.T) {
 	}
 }
 
+type refspecRecorder struct {
+	gitRepo
+	refspecs *[]string
+}
+
+func (r refspecRecorder) Push(remote, refspec string, force bool) error {
+	*r.refspecs = append(*r.refspecs, refspec)
+	return r.gitRepo.Push(remote, refspec, force)
+}
+
+// TestReleaseHolderPreserveNamesFullRef: a commit source needs refs/heads/ as its destination.
+func TestReleaseHolderPreserveNamesFullRef(t *testing.T) {
+	t.Parallel()
+	t.Run("the preserve push names a full ref", func(t *testing.T) {
+		t.Parallel()
+		mgr, w, beta, branch, _, bead, _ := preserveHolderFixture(t, rejectionNote)
+		var refspecs []string
+		orig := mgr.gits.open
+		mgr.gits.open = func(dir string) gitRepo {
+			if sameWorktreePath(dir, beta.ClonePath) {
+				return refspecRecorder{gitRepo: orig(dir), refspecs: &refspecs}
+			}
+			return orig(dir)
+		}
+		if err := mgr.claimBranch(w.repo(beta.ClonePath), branch, bead); err != nil {
+			t.Fatalf("claimBranch refused a superseded head: %v", err)
+		}
+		if len(refspecs) != 1 {
+			t.Fatalf("pushes = %q, want one preserve push", refspecs)
+		}
+		if _, dst, _ := strings.Cut(refspecs[0], ":"); !strings.HasPrefix(dst, "refs/heads/") {
+			t.Errorf("preserve push refspec %q does not name a full ref", refspecs[0])
+		}
+	})
+}
+
 // TestReleaseHolderPreservesNothingOnAReadFailure covers each read the preserve
 // needs: a failed read refuses the holder and pushes nothing.
 func TestReleaseHolderPreservesNothingOnAReadFailure(t *testing.T) {
