@@ -88,6 +88,7 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 func TestPeopleEaterRaise(t *testing.T) {
 	t.Parallel()
 	soft := peopleeater.Evaluate(peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}, 0)[0]
+	filedOK := func(c notifyfake.Call) bool { return c.Err == nil }
 	cases := []struct {
 		name       string
 		line       string
@@ -108,12 +109,9 @@ func TestPeopleEaterRaise(t *testing.T) {
 				rec.Fail(notifyfake.KindEscalate, tt.fail)
 			}
 			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
-			filed, err := d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			err := d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
 			if (err == nil) != (tt.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tt.wantErr)) {
 				t.Fatalf("raisePeopleEaterAlerts error = %v, want one naming %q", err, tt.wantErr)
-			}
-			if tt.wantRaised != (len(filed) == 1 && filed[alertKeyPeopleEaterSoft]) {
-				t.Errorf("raised keys = %v, want raised=%v under %q", filed, tt.wantRaised, alertKeyPeopleEaterSoft)
 			}
 			calls := rec.Escalations()
 			if len(calls) != tt.wantCalls {
@@ -124,13 +122,16 @@ func TestPeopleEaterRaise(t *testing.T) {
 					t.Errorf("escalation = %+v, want fingerprint %q and reason %q", c.Escalation, alertKeyPeopleEaterSoft, tt.line)
 				}
 			}
+			if filed := slices.ContainsFunc(calls, filedOK); filed != tt.wantRaised {
+				t.Errorf("escalation filed = %v, want %v under %q", filed, tt.wantRaised, alertKeyPeopleEaterSoft)
+			}
 			if tt.fail == nil {
 				return
 			}
 			rec.Fail(notifyfake.KindEscalate, nil)
-			filed, err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
-			if err != nil || len(filed) != 1 || !filed[alertKeyPeopleEaterSoft] {
-				t.Fatalf("re-raising after the refusal = %v, %v; want only %q raised", filed, err, alertKeyPeopleEaterSoft)
+			err = d.raisePeopleEaterAlerts(t.Context(), []string{tt.line})
+			if err != nil || !slices.ContainsFunc(rec.Escalations(), filedOK) {
+				t.Fatalf("re-raising after the refusal = %v; want %q filed", err, alertKeyPeopleEaterSoft)
 			}
 		})
 	}
@@ -188,16 +189,18 @@ func TestPeopleEaterClear(t *testing.T) {
 func TestPeopleEaterTick(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
+	goodLog := "clearAlerts(" + alertKeyPeopleEaterSoft + "," + alertKeyPeopleEaterUnreachable + "): the people-eater reading did not raise this alert\n"
 	cases := []struct {
 		name        string
 		cancel      bool
 		read        func() (string, bool, error)
 		wantErr     string
 		wantFetches int
+		wantLog     string
 	}{
-		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled", 0},
-		{"a configured town fetches once and returns nil on a good reading", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, "", 1},
-		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable", 0},
+		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled", 0, ""},
+		{"a configured town fetches once and returns nil on a good reading", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, "", 1, goodLog},
+		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable", 0, ""},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -210,9 +213,9 @@ func TestPeopleEaterTick(t *testing.T) {
 			if tt.cancel {
 				cancel()
 			}
-			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }}
-			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.Len() != 0 {
-				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches)
+			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }, evaluate: peopleeater.Evaluate}
+			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.String() != tt.wantLog {
+				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, log %q", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches, tt.wantLog)
 			}
 		})
 	}
@@ -221,7 +224,7 @@ func TestPeopleEaterTick(t *testing.T) {
 		var logged bytes.Buffer
 		rec := notifyfake.New()
 		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
-		st, s := &peopleEaterState{}, peopleEaterTickSeams{readToken: peopleEaterReadToken, fetch: func(context.Context, string) (peopleeater.Status, error) { return peopleeater.Status{}, nil }}
+		st, s := &peopleEaterState{}, peopleEaterTickSeams{readToken: peopleEaterReadToken, fetch: func(context.Context, string) (peopleeater.Status, error) { return peopleeater.Status{}, nil }, evaluate: peopleeater.Evaluate}
 		tick := func() {
 			if err := d.runPeopleEaterTick(t.Context(), st, s, tokenFile); err != nil {
 				t.Fatalf("tick over %s returned %v, want nil", tokenFile, err)
@@ -303,6 +306,75 @@ func TestPeopleEaterFailure(t *testing.T) {
 			}
 			if strings.Contains(logged.String(), token) {
 				t.Error("the log carries the token")
+			}
+		})
+	}
+}
+
+// TestPeopleEaterTickReading: a good reading resets the failure count, raises the
+// alerts it owes and clears the keys it did not ask for; a failed filing keeps its
+// key wanted, so only the other key clears; raise and clear errors are joined
+// (gt-lyccp3).
+func TestPeopleEaterTickReading(t *testing.T) {
+	t.Parallel()
+	soft := peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}
+	below := peopleeater.Status{Month: "2026-12", CommittedMicros: 1_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000}
+	refuseRaise := errors.New("the notifier refused the raise")
+	refuseClear := errors.New("the notifier refused the clear")
+	cases := []struct {
+		name                 string
+		status               peopleeater.Status
+		failRaise, failClear error
+		wantErr              []string
+		wantClear            []string
+	}{
+		{"a soft-reached reading raises soft and clears unreachable", soft, nil, nil, nil, []string{alertKeyPeopleEaterUnreachable}},
+		{"a reading below the soft threshold raises nothing and clears both keys", below, nil, nil, nil, []string{alertKeyPeopleEaterSoft, alertKeyPeopleEaterUnreachable}},
+		{"a failed raise and a failed clear both come back in the error", soft, refuseRaise, refuseClear, []string{refuseRaise.Error(), refuseClear.Error()}, []string{alertKeyPeopleEaterUnreachable}},
+		{"a failed soft filing leaves soft wanted and clears unreachable", soft, refuseRaise, nil, []string{refuseRaise.Error()}, []string{alertKeyPeopleEaterUnreachable}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			rec.Fail(notifyfake.KindEscalate, tt.failRaise)
+			rec.Fail(notifyfake.KindClear, tt.failClear)
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return "tok-test-0000", true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return tt.status, nil },
+				evaluate:  peopleeater.Evaluate,
+			}
+			st := &peopleEaterState{failures: 3}
+			err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token")
+			if (err == nil) != (len(tt.wantErr) == 0) {
+				t.Fatalf("tick = %v, want error naming %v", err, tt.wantErr)
+			}
+			for _, want := range tt.wantErr {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("tick = %q, want it to name %q", err, want)
+				}
+			}
+			if st.failures != 0 {
+				t.Errorf("a good reading left failures at %d, want 0", st.failures)
+			}
+			var raised []string
+			for _, c := range rec.Escalations() {
+				raised = append(raised, c.Escalation.Fingerprint)
+			}
+			wantRaised := []string(nil)
+			if tt.status.SoftReached {
+				wantRaised = []string{alertKeyPeopleEaterSoft}
+			}
+			if !slices.Equal(raised, wantRaised) {
+				t.Errorf("raised %v, want %v", raised, wantRaised)
+			}
+			var cleared []string
+			for _, c := range rec.Clears() {
+				cleared = append(cleared, c.Fingerprints...)
+			}
+			if !slices.Equal(cleared, tt.wantClear) {
+				t.Errorf("cleared %v, want %v", cleared, tt.wantClear)
 			}
 		})
 	}
