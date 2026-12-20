@@ -67,11 +67,15 @@ func TestTownDeployerApproveAPIScheme(t *testing.T) {
 	}
 }
 
-// TestTownDeployerApproveFlagsMissing: a command without the approve flags returns the read error naming --api.
+// TestTownDeployerApproveFlagsMissing: a command without the approve flags returns the read error naming --api,
+// from the flag reader and from the command handler, which stops there before reading the host.
 func TestTownDeployerApproveFlagsMissing(t *testing.T) {
 	t.Parallel()
 	if _, err := townDeployerApproveFlagsOf(&cobra.Command{}); err == nil || !strings.Contains(err.Error(), "--api") {
-		t.Fatalf("err = %v, want the flag read error naming --api", err)
+		t.Fatalf("flags: err = %v, want the flag read error naming --api", err)
+	}
+	if err := runTownDeployerApprove(&cobra.Command{}, nil); err == nil || !strings.Contains(err.Error(), "--api") {
+		t.Fatalf("handler: err = %v, want the flag read error naming --api", err)
 	}
 }
 
