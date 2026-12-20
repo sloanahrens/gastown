@@ -38,7 +38,6 @@ func TestTownDeployerRenew(t *testing.T) {
 		{"without --if-due a not-due certificate still calls renew", notDue, false, func(*townDeployerRenewEnv) {}, "renewed gt-deployer-ops until 2038-01-25\n", "", true},
 		{"a file that is not a certificate is an error naming the file", notDue, false, func(e *townDeployerRenewEnv) { e.readFile = renewTestReadNotCert }, "", "gt-deployer-ops.crt", false},
 		{"a certificate block that does not parse is an error naming the file", notDue, false, func(e *townDeployerRenewEnv) { e.readFile = renewTestReadBadBlock }, "", "gt-deployer-ops.crt", false},
-		{"--identity apply is refused", notDue, false, func(e *townDeployerRenewEnv) { e.identity = "apply" }, "", "apply renews in the deployer runner", false},
 		{"--identity policy is refused", notDue, false, func(e *townDeployerRenewEnv) { e.identity = "policy" }, "", "apply renews in the deployer runner", false},
 		{"--window 1h is refused", notDue, false, func(e *townDeployerRenewEnv) { e.window = time.Hour }, "", "--window", false},
 		{"a window over 30 days is refused", notDue, false, func(e *townDeployerRenewEnv) { e.window = 31 * 24 * time.Hour }, "", "--window", false},

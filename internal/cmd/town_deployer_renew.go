@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
 )
@@ -35,6 +36,12 @@ var townDeployerRenewCmd = &cobra.Command{Use: "renew", Short: "Renew gt-deploye
 func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
 	renewState.getenv, renewState.home, renewState.now, renewState.readFile, renewState.out = os.Getenv, os.UserHomeDir, time.Now, os.ReadFile, cmd.OutOrStdout()
 	renewState.renew = func(ctx context.Context) (time.Time, error) {
+		if renewState.identity == "apply" {
+			return applyRenewIn(ctx, renewState.home, renewState.now, (*exec.Cmd).Run, user.Current, applyKubeconfigEnv)
+		}
+		if err := opsRenewAllowed(user.Current); err != nil {
+			return time.Time{}, err
+		}
 		return opsRenewIn(ctx, renewState.home, renewState.now, deployercred.Disk{}, (*exec.Cmd).Run, user.Current, opsRenewEnv, os.RemoveAll)
 	}
 	return runTownDeployerRenewIn(cmd.Context(), renewState)
@@ -42,7 +49,7 @@ func runTownDeployerRenew(cmd *cobra.Command, _ []string) error {
 
 func init() {
 	townDeployerCmd.AddCommand(townDeployerRenewCmd)
-	townDeployerRenewCmd.Flags().StringVar(&renewState.identity, "identity", "", "ops (required)")
+	townDeployerRenewCmd.Flags().StringVar(&renewState.identity, "identity", "", "ops or apply (required)")
 	townDeployerRenewCmd.Flags().BoolVar(&renewState.ifDue, "if-due", false, "renew only when the certificate is due")
 	townDeployerRenewCmd.Flags().DurationVar(&renewState.window, "window", 480*time.Hour, "how close to expiry counts as due")
 	_ = townDeployerRenewCmd.MarkFlagRequired("identity")
@@ -52,8 +59,8 @@ func runTownDeployerRenewIn(ctx context.Context, env townDeployerRenewEnv) error
 	if env.getenv(podEnv) != "" {
 		return fmt.Errorf("gt town deployer renew refuses inside a pod, where %s is set", podEnv)
 	}
-	if env.identity != "ops" {
-		return fmt.Errorf("--identity %q is not ops: apply renews in the deployer runner and the other identities never renew themselves", env.identity)
+	if env.identity != "ops" && env.identity != "apply" {
+		return fmt.Errorf("--identity %q is not ops or apply: apply renews in the deployer runner and the other identities never renew themselves", env.identity)
 	}
 	limit := deployercred.OpsMaxLifetime
 	if env.window < 24*time.Hour || env.window > limit {
@@ -63,17 +70,23 @@ func runTownDeployerRenewIn(ctx context.Context, env townDeployerRenewEnv) error
 	if err != nil {
 		return fmt.Errorf("finding the home directory: %w", err)
 	}
-	path := home + "/.config/gt/deployer-certs/gt-deployer-ops.crt"
+	name, path := "gt-deployer-ops", home+"/.config/gt/deployer-certs/gt-deployer-ops.crt"
+	if env.identity == "apply" {
+		name = "gt-deployer-apply"
+		if path, err = applyCertPath(env.readFile); err != nil {
+			return err
+		}
+	}
 	certPEM, err := env.readFile(path)
 	if err != nil {
-		return fmt.Errorf("reading the gt-deployer-ops certificate %s: %w", path, err)
+		return fmt.Errorf("reading the %s certificate %s: %w", name, path, err)
 	}
 	notAfter, due, err := certDue(certPEM, env.now(), env.window)
 	if err != nil {
-		return fmt.Errorf("reading the gt-deployer-ops certificate %s: %w", path, err)
+		return fmt.Errorf("reading the %s certificate %s: %w", name, path, err)
 	}
 	if env.ifDue && !due {
-		_, err = fmt.Fprintf(env.out, "gt-deployer-ops not due until %s\n", notAfter.UTC().Format("2006-01-02"))
+		_, err = fmt.Fprintf(env.out, "%s not due until %s\n", name, notAfter.UTC().Format("2006-01-02"))
 		return err
 	}
 	if env.renew == nil {
@@ -83,8 +96,58 @@ func runTownDeployerRenewIn(ctx context.Context, env townDeployerRenewEnv) error
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(env.out, "renewed gt-deployer-ops until %s\n", renewed.UTC().Format("2006-01-02"))
+	_, err = fmt.Fprintf(env.out, "renewed %s until %s\n", name, renewed.UTC().Format("2006-01-02"))
 	return err
+}
+
+// applyCertPath returns the client certificate that the apply kubeconfig names as
+// users[0].user.client-certificate. Errors name the file, never its content.
+func applyCertPath(readFile func(string) ([]byte, error)) (string, error) {
+	body, err := readFile(reissueApplyKubeconfig)
+	if err != nil {
+		return "", fmt.Errorf("reading the gt-deployer-apply kubeconfig %s: %w", reissueApplyKubeconfig, err)
+	}
+	var kc struct {
+		Users []struct {
+			User struct {
+				Cert string `yaml:"client-certificate"`
+			} `yaml:"user"`
+		} `yaml:"users"`
+	}
+	if err := yaml.Unmarshal(body, &kc); err != nil {
+		return "", fmt.Errorf("parsing the gt-deployer-apply kubeconfig %s", reissueApplyKubeconfig)
+	}
+	if len(kc.Users) == 0 || kc.Users[0].User.Cert == "" {
+		return "", fmt.Errorf("the gt-deployer-apply kubeconfig %s names no client-certificate", reissueApplyKubeconfig)
+	}
+	return kc.Users[0].User.Cert, nil
+}
+
+// applyRenewIn renews gt-deployer-apply as the deployer account (gt-xxpur6). The
+// stamp is to the minute, so a retry after a failed attempt gets a new directory.
+// A failed attempt leaves its directory: it holds an unsigned key and request.
+func applyRenewIn(ctx context.Context, home func() (string, error), now func() time.Time, run func(*exec.Cmd) error, current func() (*user.User, error), build func(string, func(*exec.Cmd) error, func() (*user.User, error)) (reissueEnv, error)) (time.Time, error) {
+	h, err := home()
+	if err != nil {
+		return time.Time{}, fmt.Errorf("finding the home directory: %w", err)
+	}
+	env, err := build(h, run, current)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return reissueIdentity(ctx, env, deployercred.IdentityApply, now().UTC().Format("0102-1504"))
+}
+
+// opsRenewAllowed refuses ops in the deployer account, which renews gt-deployer-apply only.
+func opsRenewAllowed(current func() (*user.User, error)) error {
+	u, err := current()
+	if err != nil {
+		return fmt.Errorf("reading the running login: %w", err)
+	}
+	if u.Username == reissueDeployerUser {
+		return fmt.Errorf("gt-deployer-ops does not renew as the deployer account %q: that account renews gt-deployer-apply only", u.Username)
+	}
+	return nil
 }
 
 func certDue(certPEM []byte, now time.Time, window time.Duration) (notAfter time.Time, due bool, err error) {
