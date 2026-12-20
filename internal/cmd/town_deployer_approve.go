@@ -50,8 +50,8 @@ type townDeployerApproveFlags struct {
 	api, tokenFile, caFile string
 }
 
-// townDeployerApproveHost is what the command reads about the host. newAPI is nil
-// in production until the cluster client is wired.
+// townDeployerApproveHost is what the command reads about the host. newAPI is the
+// cluster client; tests set it to a fake.
 type townDeployerApproveHost struct {
 	getenv   func(string) string
 	readFile func(string) ([]byte, error)
@@ -63,7 +63,7 @@ func runTownDeployerApprove(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	return runTownDeployerApproveIn(cmd.Context(), townDeployerApproveHost{getenv: os.Getenv, readFile: os.ReadFile}, flags, cmd.OutOrStdout())
+	return runTownDeployerApproveIn(cmd.Context(), townDeployerApproveHost{getenv: os.Getenv, readFile: os.ReadFile, newAPI: newApproveAPI}, flags, cmd.OutOrStdout())
 }
 
 // townDeployerApproveFlagsOf reads the approve command's flag values.
