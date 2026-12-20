@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"math/big"
 	"strings"
 	"unicode"
 
@@ -46,10 +47,10 @@ type ExecCard struct {
 // NewExecutive copies w, keeping 10 drafts, 10 ideas and 20 held cards; no cap is unknown.
 func NewExecutive(w peopleeater.Weekly) *Executive {
 	if w.CapMicros <= 0 {
-		return UnknownExecutive("no positive cap in the weekly report")
+		return UnknownExecutive("no spend cap")
 	}
 	e := &Executive{Month: execText(w.Month, 16), CommittedMicros: w.CommittedMicros, CapMicros: w.CapMicros,
-		Percent: int(min(max(w.CommittedMicros, 0), w.CapMicros) * 100 / w.CapMicros), DraftWeek: execText(w.Drafts.Week, 16),
+		Percent: execPercent(w.CommittedMicros, w.CapMicros), DraftWeek: execText(w.Drafts.Week, 16),
 		ScoreWeek: execText(w.Scores.Week, 16), Approved: w.Cards.Approved, Rejected: w.Cards.Rejected, Drafts: []ExecDraft{}, Ideas: []ExecIdea{}, Held: []ExecCard{}}
 	for _, d := range w.Drafts.Drafts[:min(len(w.Drafts.Drafts), 10)] {
 		e.Drafts = append(e.Drafts, ExecDraft{execText(d.Platform, 16), execText(d.Text, 600), execText(d.Source, 40)})
@@ -72,6 +73,17 @@ func NewExecutive(w peopleeater.Weekly) *Executive {
 // UnknownExecutive is the view of an unreadable report: its note cut to 120 runes.
 func UnknownExecutive(note string) *Executive {
 	return &Executive{Note: execText(note, 120), Drafts: []ExecDraft{}, Ideas: []ExecIdea{}, Held: []ExecCard{}}
+}
+
+// execPercent is committed as a percent of capMicros, rounded down and clamped to 0 to 100; big.Int keeps committed*100 from overflowing.
+func execPercent(committed, capMicros int64) int {
+	switch {
+	case committed <= 0:
+		return 0
+	case committed >= capMicros:
+		return 100
+	}
+	return int(new(big.Int).Div(new(big.Int).Mul(big.NewInt(committed), big.NewInt(100)), big.NewInt(capMicros)).Int64())
 }
 
 // execText replaces each control or format character with a space and cuts to n runes.
