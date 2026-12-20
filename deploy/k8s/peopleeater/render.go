@@ -18,6 +18,23 @@ func Service(namespace string) daemon.Service {
 	return daemon.Service{TypeMeta: daemon.TypeMeta{APIVersion: "v1", Kind: "Service"}, Metadata: daemon.ObjectMeta{Name: Name, Namespace: namespace, Labels: labels()}, Spec: daemon.ServiceSpec{Type: "ClusterIP", Selector: map[string]string{"app.kubernetes.io/name": Name}, Ports: []daemon.ServicePort{{Name: "http", Port: Port, Protocol: "TCP"}}}}
 }
 
+// Object is one people-eater Kubernetes object by kind, metadata name and value.
+type Object struct {
+	Kind, Name string
+	Value      any
+}
+
+// Documents returns the claim, Service, Deployment and NetworkPolicy in apply order without validating or encoding.
+func Documents(c Config, size, class string) []Object {
+	pvc, svc, dep, pol := Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace)
+	return []Object{
+		{Kind: "PersistentVolumeClaim", Name: pvc.Metadata.Name, Value: pvc},
+		{Kind: "Service", Name: svc.Metadata.Name, Value: svc},
+		{Kind: "Deployment", Name: dep.Metadata.Name, Value: dep},
+		{Kind: "NetworkPolicy", Name: pol.Metadata.Name, Value: pol},
+	}
+}
+
 // Render writes the claim, Service, Deployment and NetworkPolicy to w as consecutive YAML documents.
 // A validation error or empty size writes nothing. A write failure is returned wrapped with the kind of
 // the document being written and stops, possibly leaving earlier documents written; the caller discards a partial stream.
