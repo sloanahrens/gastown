@@ -2693,6 +2693,46 @@ func (c *PeopleEaterConfig) ParseTokenFile() (string, error) {
 	return filepath.Clean(c.TokenFile), nil
 }
 
+// ParseURL returns the service URL with its trailing slash trimmed, refusing one the patrol cannot call.
+func (c *PeopleEaterConfig) ParseURL() (string, error) {
+	if c == nil || c.URL == "" || strings.IndexFunc(c.URL, unicode.IsSpace) >= 0 {
+		return "", fmt.Errorf("patrols.people_eater.url: want a non-empty URL with no whitespace")
+	}
+	raw := c.URL
+	if !strings.HasPrefix(raw, "http://") && !strings.HasPrefix(raw, "https://") {
+		return "", fmt.Errorf("patrols.people_eater.url: want an http:// or https:// URL")
+	}
+	if parsed, err := url.Parse(raw); err != nil || parsed.User != nil {
+		return "", fmt.Errorf("patrols.people_eater.url: want a valid URL with no user name or password")
+	}
+	return strings.TrimSuffix(raw, "/"), nil
+}
+
+// UnmarshalJSON decodes the patrol's block strictly, refusing an interval, a token_file or an enabled block's url the patrol cannot act on.
+func (c *PeopleEaterConfig) UnmarshalJSON(data []byte) error {
+	type plain PeopleEaterConfig
+	var p plain
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return fmt.Errorf("patrols.people_eater: %w", err)
+	}
+	decoded := PeopleEaterConfig(p)
+	if _, err := decoded.IntervalDuration(); err != nil {
+		return err
+	}
+	if _, err := decoded.ParseTokenFile(); err != nil {
+		return err
+	}
+	if decoded.Enabled {
+		if _, err := decoded.ParseURL(); err != nil {
+			return err
+		}
+	}
+	*c = decoded
+	return nil
+}
+
 // ReworkNumbersConfig configures the rework numbers patrol: whether the town
 // runs the rework program's weekly numbers step
 // (internal/daemon/rework_numbers.go, docs/design/rework-program.md lever 6).
