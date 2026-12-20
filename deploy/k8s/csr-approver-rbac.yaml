@@ -1,0 +1,40 @@
+# The ServiceAccount the certificate renewal approver runs as, and the RBAC
+# that lets it approve the two renewable identities' signing requests and
+# nothing else (gt-49nyjb).
+#
+# The two names in the approval rule are the two renewable identities,
+# gt-deployer-apply and gt-deployer-ops; gt-deployer-policy and
+# gt-deployer-hook are never listed (gt-xxpur6). The approver can approve only
+# a signing request that carries one of those two names, and the admission
+# policy of bead gt-3yw3tm makes the requester equal the request's name.
+# RBAC cannot bound an approver by subject; the approver's code checks the
+# subject instead (gt-h2nvvr).
+#
+# Applied once by hand with the admin credential in the setup sitting, not an
+# object in either apply set.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: csr-approver, namespace: gt}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: gt-csr-approver}
+rules:
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["certificatesigningrequests/approval"]
+    resourceNames: ["gt-deployer-apply", "gt-deployer-ops"]
+    verbs: ["update"]
+  - apiGroups: ["certificates.k8s.io"]
+    resources: ["signers"]
+    resourceNames: ["kubernetes.io/kube-apiserver-client"]
+    verbs: ["approve"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: gt-csr-approver}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: gt-csr-approver}
+subjects:
+  - {kind: ServiceAccount, name: csr-approver, namespace: gt}
