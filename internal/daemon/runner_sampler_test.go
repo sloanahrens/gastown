@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/resourcesampler"
 )
 
@@ -109,4 +110,34 @@ func TestRunnerSamplerSampleRunner(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunnerSamplerTick(t *testing.T) {
+	t.Parallel()
+	const cgroup = "@@ memory.current @@\n10\n@@ memory.peak @@\n20\n@@ memory.max @@\nmax\n@@ cpu.stat @@\nusage_usec 30\n@@ end @@\n"
+	t.Run("no kubernetes runner", func(t *testing.T) {
+		t.Parallel()
+		cli := newFakeCLIFor(func(cliCall) cliReply { return cliReply{} })
+		require.NoError(t, newRunnerSampler(nodeDiskDaemon(t, cli, &DaemonPatrolConfig{})).tick(context.Background()))
+		require.Empty(t, cli.recorded())
+	})
+	t.Run("kubernetes runner without context", func(t *testing.T) {
+		t.Parallel()
+		cli := newFakeCLIFor(func(cliCall) cliReply { return cliReply{} })
+		require.ErrorIs(t, newRunnerSampler(nodeDiskDaemon(t, cli, nodeDiskPatrol(""))).tick(context.Background()), errCICacheTrimNoContext)
+		require.Empty(t, cli.recorded())
+	})
+	t.Run("gate listing fails, aux still sampled", func(t *testing.T) {
+		t.Parallel()
+		f := newCICacheFixture(t, agentconfig.DiskMaintenanceModeApply)
+		f.pods, f.exec = cliReply{stderr: "boom\n", code: 1}, cliReply{stdout: cgroup}
+		require.ErrorContains(t, newRunnerSampler(f.d).tick(context.Background()), "runner sampler: "+ciCacheGateRunner.deployment+": ")
+		rows := sandboxSamplerDayRows(t, filepath.Join(f.d.config.TownRoot, ".runtime", "metrics"), f.now)
+		if len(rows) != 4 || !slices.EqualFunc(rows, []string{"dind", "dind-peak", "runner", "runner-peak"}, func(r resourcesampler.Row, c string) bool { return r.Component == ciCacheAuxDeployment+"-"+c }) {
+			t.Fatalf("rows = %+v, want the aux runner's dind and runner rows", rows)
+		}
+		if got := f.callsWith("get pods "); len(got) != 2 || !slices.Contains(got[0].args, ciCacheGateRunner.podLabel()) || !slices.Contains(got[1].args, ciCacheAuxRunner.podLabel()) {
+			t.Fatalf("pod listings = %+v, want gate then aux", got)
+		}
+	})
 }

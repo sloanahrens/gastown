@@ -58,3 +58,22 @@ func (s *runnerSampler) sampleRunner(ctx context.Context, r ciCacheRunner, kubec
 	}
 	return errors.Join(errs...)
 }
+
+// tick samples each runner's containers once, running nothing when the town
+// has no kubernetes runner; one runner's failure does not stop the other.
+func (s *runnerSampler) tick(ctx context.Context) error {
+	kubeContext, configured, err := ciCacheTrimContext(s.d.patrol())
+	if err != nil || !configured {
+		return err
+	}
+	seams := s.d.diskMaintenanceSeams()
+	kubeconfig, now := diskMaintKubeconfig(s.d.config.TownRoot, seams.getenv), seams.now()
+	var errs []error
+	for _, r := range ciCacheRunners {
+		if err := s.sampleRunner(ctx, r, kubeconfig, kubeContext, now); err != nil {
+			s.d.ciCacheTrimLogf("runner sampler"+r.trimTag(), "runner sampler: %s: %v", r.deployment, err)
+			errs = append(errs, fmt.Errorf("runner sampler: %s: %w", r.deployment, err))
+		}
+	}
+	return errors.Join(errs...)
+}
