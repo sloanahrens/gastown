@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"io"
 	"strings"
 	"testing"
 
@@ -35,7 +34,7 @@ func TestTownDeployerApproveRefusesOutsidePod(t *testing.T) {
 		},
 	}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-	if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); err == nil || err.Error() != refusal {
+	if err := runTownDeployerApproveIn(context.Background(), host, flags); err == nil || err.Error() != refusal {
 		t.Fatalf("outside a pod: err = %v, want %q", err, refusal)
 	}
 }
@@ -47,7 +46,7 @@ func TestTownDeployerApproveCanceledBeforeRead(t *testing.T) {
 	cancel()
 	host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s after cancel", p); return nil, nil }}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); !errors.Is(err, context.Canceled) {
+	if err := runTownDeployerApproveIn(ctx, host, flags); !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled context: err = %v, want context.Canceled", err)
 	}
 }
@@ -61,7 +60,7 @@ func TestTownDeployerApproveAPIScheme(t *testing.T) {
 			t.Parallel()
 			host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(p string) ([]byte, error) { t.Errorf("read %s for --api %q", p, api); return nil, nil }}
 			flags := townDeployerApproveFlags{api: api, tokenFile: defaultApproveToken, caFile: defaultApproveCAFile}
-			if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "is not an https address") {
+			if err := runTownDeployerApproveIn(context.Background(), host, flags); err == nil || !strings.Contains(err.Error(), "is not an https address") {
 				t.Fatalf("--api %q: err = %v, want the not-https refusal", api, err)
 			}
 		})
@@ -82,7 +81,7 @@ func TestTownDeployerApproveCAReadError(t *testing.T) {
 	missing := errors.New("no such file")
 	host := townDeployerApproveHost{getenv: approveEnv(true), readFile: func(string) ([]byte, error) { return nil, missing }}
 	flags := townDeployerApproveFlags{api: defaultApproveAPI, tokenFile: defaultApproveToken, caFile: "/etc/gt/ca.crt"}
-	if err := runTownDeployerApproveIn(context.Background(), host, flags, io.Discard); !errors.Is(err, missing) || !strings.Contains(err.Error(), "/etc/gt/ca.crt") {
+	if err := runTownDeployerApproveIn(context.Background(), host, flags); !errors.Is(err, missing) || !strings.Contains(err.Error(), "/etc/gt/ca.crt") {
 		t.Fatalf("CA read error: err = %v, want the error naming /etc/gt/ca.crt", err)
 	}
 }
@@ -113,7 +112,7 @@ func TestTownDeployerApproveDefaults(t *testing.T) {
 		base, ca, token = b, c, tok
 		return nil, seamErr
 	}
-	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); !errors.Is(err, seamErr) {
+	if err := runTownDeployerApproveIn(ctx, host, flags); !errors.Is(err, seamErr) {
 		t.Fatalf("err = %v, want the seam's error", err)
 	}
 	if got, err := token(); base != defaultApproveAPI || string(ca) != "CA-PEM" || err != nil || got != "tok" {
@@ -124,11 +123,11 @@ func TestTownDeployerApproveDefaults(t *testing.T) {
 		t.Fatal("token() with no token file = nil error, want the read error")
 	}
 	host.newAPI = nil
-	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "no cluster client is wired") {
+	if err := runTownDeployerApproveIn(ctx, host, flags); err == nil || !strings.Contains(err.Error(), "no cluster client is wired") {
 		t.Fatalf("unwired seam: err = %v, want the not-wired error", err)
 	}
 	host.newAPI = func(string, []byte, func() (string, error)) (csrapprove.API, error) { return nil, nil }
-	if err := runTownDeployerApproveIn(ctx, host, flags, io.Discard); err == nil || !strings.Contains(err.Error(), "not wired yet") {
+	if err := runTownDeployerApproveIn(ctx, host, flags); err == nil || !strings.Contains(err.Error(), "not wired yet") {
 		t.Fatalf("seam with no pass: err = %v, want the not-wired-pass error", err)
 	}
 }

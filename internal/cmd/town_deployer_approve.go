@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -63,7 +62,7 @@ func runTownDeployerApprove(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return err
 	}
-	return runTownDeployerApproveIn(cmd.Context(), townDeployerApproveHost{getenv: os.Getenv, readFile: os.ReadFile}, flags, cmd.OutOrStdout())
+	return runTownDeployerApproveIn(cmd.Context(), townDeployerApproveHost{getenv: os.Getenv, readFile: os.ReadFile}, flags)
 }
 
 // townDeployerApproveFlagsOf reads the approve command's flag values.
@@ -87,7 +86,7 @@ func townDeployerApproveFlagsOf(cmd *cobra.Command) (townDeployerApproveFlags, e
 // sent to that address, then reads the CA file and hands the base, the CA and a
 // token reader to newAPI. The token is read on each call, and a seam that returns
 // no approve pass is an error.
-func runTownDeployerApproveIn(ctx context.Context, host townDeployerApproveHost, flags townDeployerApproveFlags, out io.Writer) error {
+func runTownDeployerApproveIn(ctx context.Context, host townDeployerApproveHost, flags townDeployerApproveFlags) error {
 	if host.getenv(podEnv) == "" {
 		return errors.New("gt town deployer approve runs only inside a pod, where the ServiceAccount token is mounted")
 	}
