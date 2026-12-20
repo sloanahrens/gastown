@@ -184,19 +184,20 @@ func TestPeopleEaterClear(t *testing.T) {
 }
 
 // TestPeopleEaterTick: an absent token file is the unconfigured town, said once per
-// absence and re-armed by a token read; a canceled context stops the tick; a configured town does not fetch; a read error is returned (gt-wyq1ud).
+// absence and re-armed by a token read; a canceled context stops the tick; a configured town fetches once and returns nil on a good reading; a read error is returned (gt-wyq1ud, gt-gop0xi).
 func TestPeopleEaterTick(t *testing.T) {
 	t.Parallel()
 	tokenFile := filepath.Join(t.TempDir(), "people-eater.token")
 	cases := []struct {
-		name    string
-		cancel  bool
-		read    func() (string, bool, error)
-		wantErr string
+		name        string
+		cancel      bool
+		read        func() (string, bool, error)
+		wantErr     string
+		wantFetches int
 	}{
-		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled"},
-		{"a configured town returns nil without fetching", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, ""},
-		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable"},
+		{"a canceled context returns context.Canceled before reading or logging", true, func() (string, bool, error) { return "tok-test-0000", true, nil }, "context canceled", 0},
+		{"a configured town fetches once and returns nil on a good reading", false, func() (string, bool, error) { return "tok-test-0000", true, nil }, "", 1},
+		{"an unreadable token file is an error", false, func() (string, bool, error) { return "", false, errors.New("the token file is unreadable") }, "the token file is unreadable", 0},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -210,8 +211,8 @@ func TestPeopleEaterTick(t *testing.T) {
 				cancel()
 			}
 			s := peopleEaterTickSeams{readToken: func(string) (string, bool, error) { reads++; return tt.read() }, fetch: func(context.Context, string) (peopleeater.Status, error) { fetches++; return peopleeater.Status{}, nil }}
-			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != 0 || out.Len() != 0 {
-				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches 0, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel)
+			if err := d.runPeopleEaterTick(ctx, &peopleEaterState{}, s, tokenFile); (err == nil) != (tt.wantErr == "") || (err != nil && (!strings.Contains(err.Error(), tt.wantErr) || (tt.cancel && !errors.Is(err, context.Canceled)))) || (reads == 0) != tt.cancel || fetches != tt.wantFetches || out.Len() != 0 {
+				t.Errorf("tick = %v, reads %d, fetches %d, log %q; want error %q, reads 0 when canceled (%v), fetches %d, empty log", err, reads, fetches, out.String(), tt.wantErr, tt.cancel, tt.wantFetches)
 			}
 		})
 	}
@@ -220,7 +221,7 @@ func TestPeopleEaterTick(t *testing.T) {
 		var logged bytes.Buffer
 		rec := notifyfake.New()
 		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
-		st, s := &peopleEaterState{}, peopleEaterTickSeams{readToken: peopleEaterReadToken}
+		st, s := &peopleEaterState{}, peopleEaterTickSeams{readToken: peopleEaterReadToken, fetch: func(context.Context, string) (peopleeater.Status, error) { return peopleeater.Status{}, nil }}
 		tick := func() {
 			if err := d.runPeopleEaterTick(t.Context(), st, s, tokenFile); err != nil {
 				t.Fatalf("tick over %s returned %v, want nil", tokenFile, err)
@@ -247,6 +248,64 @@ func TestPeopleEaterTick(t *testing.T) {
 			t.Errorf("the token came and went over %d unconfigured lines, want one per absence (2): %q", got, logged.String())
 		}
 	})
+}
+
+// TestPeopleEaterFailure: a failed fetch counts one failure and returns its error; the third raises the unreachable alert and the first two raise nothing; a refused raise is returned with the fetch error; no logged line, escalation or error carries the token (gt-gop0xi).
+func TestPeopleEaterFailure(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	fetchErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	unreachable := peopleeater.Evaluate(peopleeater.Status{}, 3)[0]
+	cases := []struct {
+		name    string
+		fail    error
+		wantErr string
+	}{
+		{"three failed fetches raise the unreachable alert on the third only", nil, ""},
+		{"a refused raise is returned with the fetch error", errors.New("the notifier refused it"), "the notifier refused it"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logged bytes.Buffer
+			rec := notifyfake.New()
+			if tt.fail != nil {
+				rec.Fail(notifyfake.KindEscalate, tt.fail)
+			}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: rec}
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return token, true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return peopleeater.Status{}, fetchErr },
+				evaluate:  peopleeater.Evaluate,
+			}
+			st := &peopleEaterState{}
+			for tick := 1; tick <= 3; tick++ {
+				err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token")
+				if !errors.Is(err, fetchErr) || strings.Contains(err.Error(), token) {
+					t.Fatalf("tick %d: the error is not the fetch error, or carries the token", tick)
+				}
+				if tick == 3 && tt.wantErr != "" {
+					if !strings.Contains(err.Error(), tt.wantErr) {
+						t.Fatalf("tick 3 returned %q, want the refused raise %q joined in", err, tt.wantErr)
+					}
+				} else if err.Error() != fetchErr.Error() {
+					t.Fatalf("tick %d returned %q, want only the fetch error", tick, err)
+				}
+				// the notifier is asked once, on the third tick
+				if n, want := len(rec.Escalations()), tick/3; n != want {
+					t.Fatalf("after tick %d the notifier was asked to raise %d alerts, want %d", tick, n, want)
+				}
+			}
+			for _, c := range rec.Escalations() {
+				if c.Escalation.Fingerprint != alertKeyPeopleEaterUnreachable || c.Escalation.Reason != unreachable {
+					t.Errorf("escalation = %+v, want fingerprint %q and reason %q", c.Escalation, alertKeyPeopleEaterUnreachable, unreachable)
+				}
+			}
+			if strings.Contains(logged.String(), token) {
+				t.Error("the log carries the token")
+			}
+		})
+	}
 }
 
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
