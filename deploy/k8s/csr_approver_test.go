@@ -1,18 +1,49 @@
 package k8s
 
-import "testing"
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
 
 const csrApproverFile = "csr-approver.yaml"
+
+// csrApproverImage matches the daemon image pinned by a sha256 digest, or by the placeholder the shipped file holds.
+var csrApproverImage = regexp.MustCompile(`^forgejo:3000/bot-registry/gastown-daemon@sha256:([0-9a-f]{64}|REPLACE-WITH-DAEMON-DIGEST)$`)
 
 // csrApproverProblem returns the first fault in doc, or "" when doc is valid.
 func csrApproverProblem(doc map[string]any) string {
 	m := func(v any) map[string]any { x, _ := v.(map[string]any); return x }
+	exact := func(v any, want ...string) bool {
+		l, _ := v.([]any)
+		if len(l) != len(want) {
+			return false
+		}
+		for i := range want {
+			if l[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+	envNamesOK := func(v any) bool {
+		l, _ := v.([]any)
+		for _, e := range l {
+			if n := m(e)["name"]; n != "HOME" && n != "XDG_CONFIG_HOME" {
+				return false
+			}
+		}
+		return true
+	}
 	spec := m(doc["spec"])
 	js := m(m(spec["jobTemplate"])["spec"])
+	pod := m(m(js["template"])["spec"])
+	cs, _ := pod["containers"].([]any)
 	var c map[string]any
-	if cs, _ := m(m(js["template"])["spec"])["containers"].([]any); len(cs) == 1 {
+	if len(cs) == 1 {
 		c = m(cs[0])
 	}
+	image, _ := c["image"].(string)
 	drop, _ := m(m(c["securityContext"])["capabilities"])["drop"].([]any)
 	switch {
 	case doc["kind"] != "CronJob" || m(doc["metadata"])["name"] != "gt-csr-approver" || m(doc["metadata"])["namespace"] != "gt":
@@ -23,6 +54,28 @@ func csrApproverProblem(doc map[string]any) string {
 		return "schedule, startingDeadlineSeconds, activeDeadlineSeconds or backoffLimit is wrong"
 	case spec["concurrencyPolicy"] != "Forbid":
 		return "concurrencyPolicy is not Forbid"
+	case pod["serviceAccountName"] != "csr-approver":
+		return "serviceAccountName is not csr-approver"
+	case pod["automountServiceAccountToken"] != true:
+		return "automountServiceAccountToken is not true"
+	case len(cs) > 1:
+		return "more than one container"
+	case len(cs) == 0:
+		return "no container"
+	case pod["initContainers"] != nil:
+		return "initContainers is set"
+	case c["name"] != "approve":
+		return "container is not named approve"
+	case !exact(c["command"], "gt"):
+		return "command is not exactly [gt]"
+	case !exact(c["args"], "town", "deployer", "approve"):
+		return "args are not exactly [town deployer approve]"
+	case !strings.HasPrefix(image, "forgejo:3000/bot-registry/gastown-daemon"):
+		return "image is not from forgejo:3000/bot-registry/gastown-daemon"
+	case !csrApproverImage.MatchString(image):
+		return "image is not pinned by a sha256 digest or the placeholder"
+	case !envNamesOK(c["env"]):
+		return "env name is not HOME or XDG_CONFIG_HOME"
 	case m(c["securityContext"])["allowPrivilegeEscalation"] != false || len(drop) != 1 || drop[0] != "ALL":
 		return "securityContext does not set allowPrivilegeEscalation false and drop ALL"
 	}
