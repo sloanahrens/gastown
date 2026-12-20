@@ -2,8 +2,41 @@ package land
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
+
+// adoptableCandidate says whether the remote candidate under branch is the
+// merge the landing rebuilt: the same parents and tree, under any sha
+// (gt-ot88mz). An empty why means it may be adopted; otherwise sha is empty.
+func adoptableCandidate(wt Repo, remote, branch, merged string) (sha, why string) {
+	tip, why := remoteCandidateTip(wt, remote, branch)
+	if tip == "" {
+		return "", why
+	}
+	if tip == merged {
+		return tip, ""
+	}
+	tipParents, err := wt.Parents(tip)
+	if err != nil {
+		return "", fmt.Sprintf("the parents of %s could not be read: %v", shortSHA(tip), err)
+	}
+	mergedParents, err := wt.Parents(merged)
+	if err != nil {
+		return "", fmt.Sprintf("the parents of %s could not be read: %v", shortSHA(merged), err)
+	}
+	if !slices.Equal(tipParents, mergedParents) {
+		return "", fmt.Sprintf("the parents differ: %s against %s", strings.Join(tipParents, " "), strings.Join(mergedParents, " "))
+	}
+	same, err := wt.TreesIdentical(tip, merged)
+	if err != nil {
+		return "", fmt.Sprintf("the trees could not be compared: %v", err)
+	}
+	if !same {
+		return "", "the trees differ"
+	}
+	return tip, ""
+}
 
 // remoteCandidateTip returns the commit refs/heads/<branch> holds on remote,
 // fetching and verifying it when the worktree lacks it; a refusal returns an
