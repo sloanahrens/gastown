@@ -2573,7 +2573,6 @@ func (r *pushCountingRepo) Push(remote, refspec string, force bool) error {
 // returned with no push, and every form earlier() cannot hold pushes afresh.
 func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 	t.Parallel()
-	f := newLandFixture(t)
 	const prior = "0123456789abcdef0123456789abcdef01234567"
 	now, wf := time.Date(2026, 12, 5, 18, 0, 0, 0, time.UTC), GateWorkflow{Name: "ci", Job: "gate"}
 	at := func(state forgejo.CommitState) forgejo.CommitStatus { return status(state, wf.Context()) }
@@ -2586,7 +2585,6 @@ func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 	running := &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StatePending)},
 		runs: []forgejo.ActionRun{{ID: 8, CommitSHA: prior, Status: forgejo.RunStatusRunning, Started: now.Format(time.RFC3339)}}}
 	canceled := &fakeForgejo{statuses: []forgejo.CommitStatus{at(forgejo.StateFailure), at(forgejo.StateSuccess)}, runs: []forgejo.ActionRun{{ID: 7, CommitSHA: prior, Status: candidateRunCancelled}}}
-	sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
 	for _, tt := range []struct {
 		name, pending string
 		client        *fakeForgejo
@@ -2605,6 +2603,8 @@ func TestCandidateRunReadsAnEarlierRun(t *testing.T) {
 		{name: "an empty PendingGate reads no earlier status: a plain run's one push and read", client: pass(), state: CandidatePassed, pushes: 1, polls: 1},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			f := newLandFixture(t)
+			sha := f.git.Commit(t, f.repo, "main", "candidate", map[string]string{"c.txt": "x\n"})
 			w := f.work
 			w.PendingGate = tt.pending
 			gate := silenceGate(tt.client)
