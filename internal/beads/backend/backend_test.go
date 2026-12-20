@@ -297,3 +297,54 @@ func TestFromEnvReadsTheTrackerSettings(t *testing.T) {
 		t.Errorf("FromEnv = %+v", cfg)
 	}
 }
+
+// TestARigWhoseStoreIsItsRootOpensItsRoute opens a rig whose store is its rig root.
+func TestARigWhoseStoreIsItsRootOpensItsRoute(t *testing.T) {
+	t.Parallel()
+	root := town(t, beads.Route{Prefix: "al-", Path: "agentlab/mayor/rig", Backend: beads.BackendTracker}, beads.Route{Prefix: "dl-", Path: "doltlab/mayor/rig", Backend: beads.BackendDolt})
+	rigBeads := filepath.Join(root, "agentlab/.beads")
+	doltBeads := filepath.Join(root, "doltlab/.beads")
+	otherBeads := filepath.Join(root, "otherrig/.beads")
+	routeBeads := filepath.Join(root, "agentlab/mayor/rig/.beads")
+	for _, d := range []string{rigBeads, doltBeads, otherBeads, routeBeads} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		dir, prefix string
+	}{
+		"(a) the rig root store of a tracker rig": {rigBeads, "al"},
+		"(b) the rig root store of a dolt rig":    {doltBeads, ""},
+		"(c) another rig's directory":             {otherBeads, ""},
+		"(d) the route's own beads directory":     {routeBeads, "al"},
+		"the town's own beads directory":          {filepath.Join(root, ".beads"), ""},
+		"a store outside the town":                {filepath.Join(t.TempDir(), "agentlab/.beads"), ""},
+	} {
+		st, err := Open(root, tc.dir, good)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if tc.prefix == "" {
+			if _, ok := st.(*beads.Beads); !ok {
+				t.Errorf("%s: opened %T, want *beads.Beads", name, st)
+			}
+			continue
+		}
+		tcl, ok := st.(*trackerclient.Client)
+		if !ok {
+			t.Errorf("%s: opened %T, want *trackerclient.Client", name, st)
+			continue
+		}
+		if v, err := tcl.ConfigGet("issue_prefix"); err != nil || v != tc.prefix {
+			t.Errorf("%s: issue_prefix = %q, %v; want %q", name, v, err, tc.prefix)
+		}
+	}
+	looped := t.TempDir()
+	selfLoop(t, looped, "town")
+	loopRoot := filepath.Join(looped, "town")
+	if st, err := Open(loopRoot, filepath.Join(loopRoot, "elsewhere/.beads"), good); err == nil || st != nil || !strings.Contains(err.Error(), "resolving") || !strings.Contains(err.Error(), loopRoot) {
+		t.Errorf("a looping town root: Open = %v, %v; want a resolving error naming %s", st, err, loopRoot)
+	}
+}

@@ -128,6 +128,10 @@ func BrokenRoutes(townRoot string) ([]BrokenRoute, error) {
 // that fails to resolve is set aside; it is an error only when no route matched,
 // since it might have been the match.
 func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
+	town, err := resolvePath(townRoot)
+	if err != nil {
+		return beads.Route{}, false, err
+	}
 	routes, err := beads.LoadRoutes(filepath.Join(townRoot, ".beads"))
 	if err != nil {
 		return beads.Route{}, false, fmt.Errorf("backend: reading the route table: %w", err)
@@ -147,10 +151,35 @@ func routeFor(townRoot, beadsDir string) (beads.Route, bool, error) {
 			return r, true, nil
 		}
 	}
+	if r, ok := routeByRigRoot(town, want, routes); ok {
+		return r, true, nil
+	}
 	if len(broken) > 0 {
 		return beads.Route{}, false, brokenRoutesError(beadsDir, broken)
 	}
 	return beads.Route{}, false, nil
+}
+
+// routeByRigRoot matches a rig whose resolved store sits at its rig root: the
+// route shares want's first path element below town, and the town's own beads
+// directory or a want outside town matches nothing.
+func routeByRigRoot(town, want string, routes []beads.Route) (beads.Route, bool) {
+	rel, under := strings.CutPrefix(want, strings.TrimSuffix(town, string(filepath.Separator))+string(filepath.Separator))
+	if !under || want == filepath.Join(town, ".beads") {
+		return beads.Route{}, false
+	}
+	rig := firstPathElement(rel)
+	for _, r := range routes {
+		if r.Path != "." && firstPathElement(r.Path) == rig {
+			return r, true
+		}
+	}
+	return beads.Route{}, false
+}
+
+func firstPathElement(p string) string {
+	first, _, _ := strings.Cut(filepath.ToSlash(filepath.Clean(p)), "/")
+	return first
 }
 
 // resolveRoute resolves the .beads directory of r, the one resolution both
