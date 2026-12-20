@@ -177,3 +177,72 @@ func TestLedgerReaderEntryIsGuarded(t *testing.T) {
 		t.Errorf("ValidateSecretsManifest on an uncited ledger-reader.dsn = %v, want a refusal naming it", err)
 	}
 }
+
+// TestPeopleEaterTokenEntry holds the people-eater patrol's token entry in
+// deploy/daemon/secrets.yaml: listed once, optional, mode 0600, with a consumer
+// that names people_eater, and every other entry unchanged (gt-35h54w).
+func TestPeopleEaterTokenEntry(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", "deploy", "daemon", "secrets.yaml"))
+	if err != nil {
+		t.Fatalf("reading the secrets manifest: %v", err)
+	}
+	m, err := ParseSecretsManifest(data)
+	if err != nil {
+		t.Fatalf("ParseSecretsManifest: %v", err)
+	}
+
+	t.Run("one optional 0600 entry whose consumer names people_eater", func(t *testing.T) {
+		t.Parallel()
+		var found []SecretFile
+		for _, f := range m.Files {
+			if f.Name == "people-eater-token" {
+				found = append(found, f)
+			}
+		}
+		if len(found) != 1 {
+			t.Fatalf("the manifest lists people-eater-token %d times, want once", len(found))
+		}
+		entry := found[0]
+		if entry.Required {
+			t.Error("people-eater-token is required, want optional: the daemon starts without the token")
+		}
+		if entry.Mode != "0600" {
+			t.Errorf("people-eater-token mode = %q, want \"0600\"", entry.Mode)
+		}
+		if !strings.Contains(entry.Consumer, "people_eater") {
+			t.Errorf("people-eater-token consumer = %q, want it to name people_eater", entry.Consumer)
+		}
+	})
+
+	t.Run("the other entries are unchanged", func(t *testing.T) {
+		t.Parallel()
+		var got []string
+		for _, f := range m.Files {
+			got = append(got, f.Name)
+		}
+		want := []string{
+			"forgejo-landing.env",
+			"forgejo-viewer.env",
+			"people-eater-token",
+			"promote-gastown.key",
+			"promote-om.key",
+			"promote-hm.key",
+			"promote-beads.key",
+			"promote-mango.key",
+			"promote-fractals.key",
+			"promote-toolbox.key",
+			"promote-agentlab.key",
+			"promote-beaver.key",
+			"promote-devops.key",
+			"om-daemon-token",
+			"om-daemon-token.meta",
+			"jev.env",
+			"ledger-reader.dsn",
+			"dolt-archive.key",
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("files = %q, want the previous entries plus people-eater-token %q", got, want)
+		}
+	})
+}
