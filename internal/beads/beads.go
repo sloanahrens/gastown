@@ -3839,10 +3839,18 @@ func ReadyArgs(o ReadyOptions) []string {
 // time and whether they were hydrated into the response — a filterless fetch
 // followed by a client-side IsNonDispatchableBead pass did not hold (gt-b9wq).
 //
+// On a tracker-backed rig the tracker store answers and bd does not run.
 // On a bd build old enough to reject the exclude flags, this falls back to
 // the unfiltered ready query; the caller's own IsNonDispatchableBead pass
 // remains the backstop in that case.
 func (b *Beads) readyDispatchable() ([]*Issue, error) {
+	store, err := b.trackerStore()
+	if err != nil {
+		return nil, err
+	}
+	if store != nil {
+		return store.ReadyFiltered(ReadyOptions{ExcludeLabels: constants.NonDispatchableBeadLabels, ExcludeTypes: readyDispatchableTypes})
+	}
 	out, err := b.runReadyCLI(readyCliArgs()...)
 	if err != nil {
 		if strings.Contains(err.Error(), "unknown flag") {
@@ -3860,13 +3868,15 @@ func (b *Beads) readyDispatchable() ([]*Issue, error) {
 // "ready --json" plus the exclude flags. The epic is excluded server-side too,
 // as IsNonDispatchableBead excludes it client-side, so the two cannot disagree.
 func readyCliArgs() []string {
-	types := append([]string{constants.EpicBeadType}, constants.NonDispatchableBeadTypes...)
 	return []string{
 		"ready", "--json",
 		"--exclude-label", strings.Join(constants.NonDispatchableBeadLabels, ","),
-		"--exclude-type", strings.Join(types, ","),
+		"--exclude-type", strings.Join(readyDispatchableTypes, ","),
 	}
 }
+
+// readyDispatchableTypes is the excluded-type list shared by the tracker and bd ready queries.
+var readyDispatchableTypes = append([]string{constants.EpicBeadType}, constants.NonDispatchableBeadTypes...)
 
 // readyBaseArgs is the unfiltered "ready --json" invocation, the fallback for
 // a bd build old enough to reject the exclude flags.
