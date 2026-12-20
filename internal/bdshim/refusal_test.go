@@ -1,12 +1,16 @@
 package bdshim
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // refusedVerbs are the verbs a tracker rig refuses by name: Main looks the
@@ -207,6 +211,62 @@ func coverageError(commands, rows []string, classify func(string) classification
 		return errors.New(strings.Join(problems, "\n"))
 	}
 	return nil
+}
+
+// TestShimErrorSpeaksBDsTypedFailures: under BD_MACHINE=1 a missing bead answers
+// not_found at exit 20 and any other failure internal at exit 1; without it, or
+// when stdout refuses the envelope, no envelope is written.
+func TestShimErrorSpeaksBDsTypedFailures(t *testing.T) {
+	t.Parallel()
+	notFound := fmt.Errorf("show gt-x: %w", beads.ErrNotFound)
+	cases := []struct {
+		name     string
+		err      error
+		machine  bool
+		failOut  bool
+		wantCode int
+		wantKind string
+	}{
+		{"a missing bead under BD_MACHINE", notFound, true, false, 20, "not_found"},
+		{"another failure under BD_MACHINE", errors.New("store down"), true, false, 1, "internal"},
+		{"a missing bead without BD_MACHINE", notFound, false, false, 1, ""},
+		{"a failing stdout fails the envelope", notFound, true, true, 1, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var stdout, stderr bytes.Buffer
+			env := Env{
+				Getenv: func(name string) string {
+					if tc.machine && name == "BD_MACHINE" {
+						return "1"
+					}
+					return ""
+				},
+				Stdout: &stdout,
+				Stderr: &stderr,
+			}
+			if tc.failOut {
+				env.Stdout = failingWriter{}
+			}
+			if got := shimError(env, tc.err); got != tc.wantCode {
+				t.Errorf("shimError = %d, want %d", got, tc.wantCode)
+			}
+			if want := "bdshim: " + tc.err.Error() + "\n"; !strings.HasPrefix(stderr.String(), want) {
+				t.Errorf("stderr = %q, want it to start with %q", stderr.String(), want)
+			}
+			if tc.wantKind == "" {
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want it empty", stdout.String())
+				}
+				return
+			}
+			var answer bdErrorAnswer
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil || answer.Error.Kind != tc.wantKind {
+				t.Errorf("stdout = %q, want an envelope of kind %s", stdout.String(), tc.wantKind)
+			}
+		})
+	}
 }
 
 // TestRefusesEveryUnimplementedVerb drives the production entry point from a
