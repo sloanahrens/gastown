@@ -9,7 +9,7 @@ import (
 // whether the running cycles end before its bound.
 func TestPeopleEaterFlight(t *testing.T) {
 	t.Parallel()
-	const bound = 10 * time.Millisecond // a few ms: an idle Wait returns, a held tick outlasts it
+	const bound = 10 * time.Millisecond // a few ms: the held tick outlasts it
 	// holdTick starts a tick held open until the test closes hold, which calls End.
 	holdTick := func(t *testing.T, f *peopleEaterFlight) chan struct{} {
 		if !f.Begin() {
@@ -39,18 +39,22 @@ func TestPeopleEaterFlight(t *testing.T) {
 			}
 		}},
 		{"Wait returns true idle and after End", func(t *testing.T, f *peopleEaterFlight, wait func(time.Duration) bool) {
-			idle, hold := wait(bound), holdTick(t, f)
-			go func() { close(hold) }()
-			if after := wait(signalWait); !idle || !after {
+			idle := wait(signalWait)
+			hold := holdTick(t, f)
+			waited := make(chan bool, 1)
+			go func() { waited <- wait(signalWait) }()
+			close(hold)
+			if after := within(t, signalWait, "Wait after End", waited); !idle || !after {
 				t.Fatalf("Wait idle = %v, after End = %v; want true, true", idle, after)
 			}
 		}},
 		{"Wait returns false when the tick outlives the bound", func(t *testing.T, f *peopleEaterFlight, wait func(time.Duration) bool) {
 			hold := holdTick(t, f)
-			if wait(bound) {
+			expired := wait(bound)
+			close(hold)
+			if !expired {
 				t.Fatal("Wait with the tick still running past the bound = true, want false")
 			}
-			close(hold)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
