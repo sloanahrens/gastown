@@ -2900,7 +2900,7 @@ func (m *Manager) preserveSupersededHead(holderPath, branch, bead string) error 
 		return nil
 	}
 	ref := git.PreserveRefName(branch, head)
-	if err := g.Push("origin", head+":"+ref, false); err != nil {
+	if err := g.Push("origin", head+":refs/heads/"+ref, false); err != nil {
 		return fmt.Errorf("pushing %s to %s: %w", head, ref, err)
 	}
 	got, err := remoteRefHash(g, "origin", "refs/heads/"+ref)
