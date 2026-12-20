@@ -642,6 +642,11 @@ func (d *Daemon) overrunStop(s overrunSeams, seat overrunSeat, st overrunState, 
 		// A rescue or an unanswered origin read keeps needs-split.
 		if st.ReworkSHA == "" && st.SaveRescue == "" && originReadGaveUp == "" {
 			handed.EmptyBranchTarget = d.overrunEmptyBranchTarget(handed)
+			// A seat resumed on a rejected head it added no commit to is
+			// needs-overseer, not needs-split; an empty branch takes no-work below.
+			if handed.EmptyBranchTarget == "" && s.unchangedOnOrigin != nil {
+				handed.UnchangedSHA = s.unchangedOnOrigin(handed)
+			}
 			// The empty-branch answer is also the no-work one: the commit
 			// origin holds for the branch, which the push above made its tip,
 			// is one the target already contains, so the seat committed nothing
@@ -929,6 +934,7 @@ func (d *Daemon) overrunStopSeams(s overrunSeams) overrunSeams {
 	s.stopLapsed = d.overrunStopLapsed
 	s.push = d.overrunPushBranch
 	s.finishedOnOrigin = d.overrunFinishedOnOrigin
+	s.unchangedOnOrigin = d.overrunUnchangedOnOrigin
 	s.resetAgentBead = d.overrunResetAgentBead
 	s.recordCleanup = d.overrunRecordCleanupStatus
 	s.resetWorktree = d.overrunResetWorktree
@@ -1618,22 +1624,44 @@ func (d *Daemon) overrunResetWorktree(seat overrunSeat) error {
 //
 // A seat with no worktree or branch answers "": there is no branch to judge.
 func (d *Daemon) overrunFinishedOnOrigin(seat overrunSeat) string {
+	g, branch, target, ok := d.overrunKeptBranch(seat)
+	if !ok {
+		return ""
+	}
+	return originHeadSince(g, branch, target, seat.SlingAt)
+}
+
+// overrunUnchangedOnOrigin is the unchangedOnOrigin seam: the commit origin
+// holds for the seat's kept branch when the seat resumed that head at its
+// sling, "" otherwise. originHeadResumed decides it.
+func (d *Daemon) overrunUnchangedOnOrigin(seat overrunSeat) string {
+	g, branch, target, ok := d.overrunKeptBranch(seat)
+	if !ok {
+		return ""
+	}
+	return originHeadResumed(g, branch, target, seat.SlingAt)
+}
+
+// overrunKeptBranch is the worktree reader, branch and target the origin reads
+// judge a seat's kept branch by. ok is false when the seat has no worktree or
+// branch to judge, or the rig names no target: each of those answers "".
+func (d *Daemon) overrunKeptBranch(seat overrunSeat) (daemonGit, string, string, bool) {
 	polecatsDir := filepath.Join(d.config.TownRoot, seat.Rig, "polecats")
 	workDir := resolvePolecatWorktree(polecatsDir, seat.Polecat, seat.Rig)
 	if workDir == "" {
-		return ""
+		return nil, "", "", false
 	}
 	g := d.gitAt(workDir)
 	branch := seat.Branch
 	if branch == "" {
 		current, err := g.CurrentBranch()
 		if err != nil {
-			return ""
+			return nil, "", "", false
 		}
 		branch = current
 	}
 	if branch == "" || branch == "HEAD" {
-		return ""
+		return nil, "", "", false
 	}
 	// The target the landing worker watches for the rig: the rig's configured
 	// default branch, else main. A rig whose config.json does not decode names
@@ -1641,9 +1669,9 @@ func (d *Daemon) overrunFinishedOnOrigin(seat overrunSeat) string {
 	// target already holds and answers "": needs-split is the safe path.
 	target, err := rigDefaultBranch(filepath.Join(d.config.TownRoot, seat.Rig))
 	if err != nil {
-		return ""
+		return nil, "", "", false
 	}
-	return originHeadSince(g, branch, target, seat.SlingAt)
+	return g, branch, target, true
 }
 
 // originHeadSince is the finishedOnOrigin read: the commit origin holds for

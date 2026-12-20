@@ -30,8 +30,9 @@ type overrunHandBackStore interface {
 
 // handBackEndingMolecule hands the stopped seat's bead back (polecat.HandBackNoted,
 // polecat.HandBackRework when seat.ReworkSHA names finished work already on
-// origin, polecat.HandBackEmptyBranch when seat.EmptyBranchTarget names a
-// target the branch holds nothing beyond, or polecat.HandBackNoWork when seat.NoWork
+// origin, polecat.HandBackUnchanged when seat.UnchangedSHA names a resumed head
+// the seat added no commit to, polecat.HandBackEmptyBranch when seat.EmptyBranchTarget
+// names a target the branch holds nothing beyond, or polecat.HandBackNoWork when seat.NoWork
 // is set) and then ends the molecule the bead carried, so a stopped run
 // leaves no open molecule beside the one a re-dispatch pours. The bead is
 // closed by neither step, which is why the closeMoleculeOfClosedBead path
@@ -39,8 +40,8 @@ type overrunHandBackStore interface {
 //
 // The molecule is named from the bead before the hand-back: once the bead is
 // open and unassigned the dispatcher can re-sling it and replace the
-// attachment, and the new run's molecule is not this one to end. A rework
-// hand-back records the seat's kept branch in the bead's notes from that same
+// attachment, and the new run's molecule is not this one to end. A rework or
+// unchanged hand-back records the seat's kept branch in the bead's notes from that same
 // read, before the bead is opened; when the read or the append fails it
 // returns the error instead, so the stop repeats and the bead is never
 // released without its branch (gt-123cpj). The molecule itself fails closed:
@@ -79,6 +80,15 @@ func handBackEndingMolecule(ctx context.Context, store overrunHandBackStore, log
 			return err
 		}
 		err = polecat.HandBackRework(ctx, w, seat.Bead, assignee, seat.Branch, seat.ReworkSHA, elapsed, note)
+	case seat.UnchangedSHA != "":
+		// Recorded as the rework case records it, before the bead is opened.
+		if showErr != nil {
+			return fmt.Errorf("record resume branch on %s: read bead: %w", seat.Bead, showErr)
+		}
+		if err := recordOverrunResumeBranch(store, seat, is); err != nil {
+			return err
+		}
+		err = polecat.HandBackUnchanged(ctx, w, seat.Bead, assignee, seat.Branch, seat.UnchangedSHA, elapsed, note)
 	case seat.EmptyBranchTarget != "":
 		err = polecat.HandBackEmptyBranch(ctx, w, seat.Bead, assignee, seat.Branch, seat.EmptyBranchTarget, elapsed, note)
 	default:

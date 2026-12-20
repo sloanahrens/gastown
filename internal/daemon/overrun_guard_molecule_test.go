@@ -494,6 +494,53 @@ func TestHandBackEndingMoleculeNoWork(t *testing.T) {
 	})
 }
 
+// A seat resumed on a rejected head it added no commit to goes back through
+// HandBackUnchanged: needs-overseer, not needs-split, with its resume branch noted.
+func TestHandBackEndingMoleculeUnchanged(t *testing.T) {
+	t.Parallel()
+	unchanged := stopSeat
+	unchanged.UnchangedSHA = "7c9c188f"
+
+	tests := []struct {
+		name    string
+		setup   func(s *molStore)
+		wantErr string
+	}{
+		{"released as needs-overseer with its branch noted", nil, ""},
+		{"a failed append returns before the hand-back", func(s *molStore) { s.appendErr = errors.New("notes write refused") }, "notes write refused"},
+		{"an unreadable bead returns before the hand-back", func(s *molStore) { s.showFails = 1 }, "read bead"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := newMolStore(t)
+			if tc.setup != nil {
+				tc.setup(s)
+			}
+			_, err := s.handBackAs(t, unchanged)
+			if (err == nil) != (tc.wantErr == "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("hand-back error = %v, want one naming %q", err, tc.wantErr)
+			}
+			work := s.work(t)
+			if tc.wantErr != "" {
+				if work.Status != "hooked" {
+					t.Errorf("bead status = %q, want hooked: a refused record releases nothing", work.Status)
+				}
+				return
+			}
+			if work.Status != "open" || work.Assignee != "" {
+				t.Errorf("bead = status %q assignee %q, want open and unassigned", work.Status, work.Assignee)
+			}
+			if !beads.HasLabel(work, polecat.NeedsOverseerLabel) || beads.HasLabel(work, polecat.NeedsSplitLabel) {
+				t.Errorf("bead labels %v, want %s and not %s", work.Labels, polecat.NeedsOverseerLabel, polecat.NeedsSplitLabel)
+			}
+			if got := patrolscan.ResumeBranchFromNotes(work.Notes); got != stopSeat.Branch {
+				t.Errorf("resume branch = %q, want %q", got, stopSeat.Branch)
+			}
+		})
+	}
+}
+
 // work reads the work bead, failing the test on a read error.
 func (s *molStore) work(t *testing.T) *beads.Issue {
 	t.Helper()
