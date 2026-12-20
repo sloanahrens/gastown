@@ -3,6 +3,7 @@ package daemon
 import (
 	"errors"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,15 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/session"
 )
+
+// seedPolecatDir creates the seat's worktree directory that
+// patrolScanHost.PolecatDirExists stats.
+func seedPolecatDir(t *testing.T, town, rig, name string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(town, rig, "polecats", name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // TestClosedBeadKeep judges a cleanup status keep on a closed bead: a seat
 // moved on or gone drops it, and every other record keeps (gt-ba6cy2). A keep
@@ -23,6 +33,7 @@ func TestClosedBeadKeep(t *testing.T) {
 	tests := []struct {
 		name, status, hook, reason     string
 		noSeat, badSeat, noBead, fails bool
+		seatDir                        bool
 		setup                          func(*testing.T, *keptSeatPatrol)
 		wantDrop                       bool
 		wantEv, wantErr                string
@@ -32,9 +43,9 @@ func TestClosedBeadKeep(t *testing.T) {
 		{name: "closed bead, seat moved on", status: "closed", hook: movedOnOtherBead, reason: keep, wantDrop: true, wantEv: ev + ", the seat holds " + movedOnOtherBead},
 		{name: "closed bead, seat gone", status: "closed", reason: keep, noSeat: true, wantDrop: true, wantEv: ev + ", the seat is gone"},
 		{name: "open bead, seat moved on", status: "open", hook: movedOnOtherBead, reason: keep},
-		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, seat names no bead", status: "closed", reason: keep, wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
-		{name: "closed bead, silent seat, unreadable sandbox record", status: "closed", reason: keep,
+		{name: "closed bead, seat on the kept bead", status: "closed", hook: movedOnLandedBead, reason: keep, seatDir: true, wantLog: still + " (hook \"" + movedOnLandedBead + "\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, seat names no bead", status: "closed", reason: keep, seatDir: true, wantLog: still + " (hook \"\", last source issue \"\", sandbox record absent)"},
+		{name: "closed bead, silent seat, unreadable sandbox record", status: "closed", reason: keep, seatDir: true,
 			setup: func(t *testing.T, p *keptSeatPatrol) {
 				writeSeatRecordFacts(t, p.town, endRig, endPolecat, beads.AgentFields{}, "")
 				put(t, filepath.Join(session.SandboxRegistryDir(p.town), p.host.sessionName(endRig, endPolecat)+".json"), "{")
@@ -50,6 +61,9 @@ func TestClosedBeadKeep(t *testing.T) {
 			t.Parallel()
 			p := newKeptSeatPatrol(t, time.Date(2026, 11, 12, 16, 57, 28, 0, time.UTC))
 			seedMovedOnRecord(t, p, tt.reason, true)
+			if tt.seatDir {
+				seedPolecatDir(t, p.town, endRig, endPolecat)
+			}
 			r := keptSeatHookReader{issues: map[string]*beads.Issue{movedOnLandedBead: {ID: movedOnLandedBead, Status: tt.status}}, noBead: map[string]bool{movedOnLandedBead: tt.noBead}}
 			if tt.fails {
 				r.fail = map[string]error{movedOnLandedBead: errors.New("bd show: store unavailable")}
