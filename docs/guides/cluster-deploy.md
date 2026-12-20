@@ -50,7 +50,7 @@ The deployer's client certificates have a 30-day lifetime for gt-deployer-apply 
 
 For the apply identity the run also places the cluster CA, a certificate with no key, at `/Users/Shared/gt-reissue-ca-deployer-<stamp>/ca.crt`, where gt-deployer can read it, and removes it on every exit.
 
-The operator types the sudo password when sudo asks for the apply or policy identity's steps, and types `yes` at each identity's `Type yes to approve:` prompt, once per identity, so `all` asks three times. That prompt reads the controlling terminal, so a piped answer does not count. Any other answer refuses that identity and the run stops there. Nothing else is typed.
+The operator types the sudo password once, at the command's own prompt, at the start of the run, and again when sudo asks for the apply or policy identity's steps if sudo asks; a password cached minutes earlier does not start the run, since the run clears it first. No `yes` is typed: the run prints each request's summary before the cluster approves it, so `all` asks for the password once. A password sudo does not accept stops the run before anything is made. Nothing else is typed.
 
 Before a new certificate replaces the old one, the run proves it with its own kubeconfig. `auth whoami` must name the identity, and `auth can-i get secrets -n gt` must answer no. Then gt-deployer-ops must answer yes to `create pods --subresource=exec -n gt` and no to `patch deployments -n gt`; gt-deployer-apply the reverse; gt-bird-read no to both. A failed proof switches nothing and leaves the old certificate in place.
 
