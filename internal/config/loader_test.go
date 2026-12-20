@@ -426,6 +426,7 @@ func TestRigSettingsUpstream(t *testing.T) {
 		{"url flag", head + `{"upstream":{"url":"--upload-pack=x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
 		{"url ext", head + `{"upstream":{"url":"ext::sh -c x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
 		{"url file", head + `{"upstream":{"url":"file:///x","branch":"main"}}}`, "merge_queue.upstream.url", nil},
+		{"url no host", head + `{"upstream":{"url":"https://","branch":"main"}}}`, "merge_queue.upstream.url", nil},
 		{"branch dash", head + `{"upstream":{"url":"https://h/r","branch":"-x"}}}`, "merge_queue.upstream.branch", nil},
 		{"branch dots", head + `{"upstream":{"url":"https://h/r","branch":"a..b"}}}`, "merge_queue.upstream.branch", nil},
 		{"branch empty", head + `{"upstream":{"url":"https://h/r","branch":""}}}`, "merge_queue.upstream.branch", nil},
@@ -891,9 +892,10 @@ func TestMergeSettingsCommand_Forgejo(t *testing.T) {
 }
 
 // TestStripRepoForgejo guards the mechanism behind the operator-only rule
-// (gt-fn9e6.14): the repo tier's forgejo block is removed before the merge,
-// every other field is carried through untouched, the input is not mutated,
-// and the caller is told the block was present so it can warn once.
+// (gt-fn9e6.14, gt-5flp7v): the repo tier's forgejo and upstream blocks are
+// removed before the merge, every other field is carried through untouched,
+// the input is not mutated, and the caller is told the forgejo block was
+// present so it can warn once.
 func TestStripRepoForgejo(t *testing.T) {
 	t.Parallel()
 
@@ -913,6 +915,7 @@ func TestStripRepoForgejo(t *testing.T) {
 			Bots:         map[string]string{ForgejoRoleLanding: "repo-landing"},
 			MirrorTarget: "git@example.com:example/gastown.git",
 		},
+		Upstream: &UpstreamConfig{URL: "https://github.com/o/r.git", Branch: "main"},
 	}
 	got, ok := StripRepoForgejo(repo)
 	if !ok {
@@ -920,6 +923,9 @@ func TestStripRepoForgejo(t *testing.T) {
 	}
 	if got.Forgejo != nil {
 		t.Errorf("Forgejo = %+v, want nil after strip", got.Forgejo)
+	}
+	if got.Upstream != nil {
+		t.Errorf("Upstream = %+v, want nil after strip", got.Upstream)
 	}
 	if got.TestCommand != "make test-repo" {
 		t.Errorf("TestCommand = %q, want the repo value carried through", got.TestCommand)

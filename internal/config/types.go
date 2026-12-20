@@ -1410,7 +1410,10 @@ type MergeQueueConfig struct {
 	Forgejo *ForgejoConfig `json:"forgejo,omitempty"`
 
 	// Upstream is the upstream the attribution check skips. Operator-only: read
-	// it from the rig's own settings/config.json, never the repo tier or a merge.
+	// it from the rig's own settings/config.json, never the repo tier or a merge,
+	// because a landed commit must not choose a tip that exempts commits from the
+	// attribution check (the reason post_land_command is read the same way).
+	// StripRepoForgejo clears it from the repo tier.
 	Upstream *UpstreamConfig `json:"upstream,omitempty"`
 }
 
