@@ -113,6 +113,20 @@ func (g *resetUpstreamBaseGit) CleanDefaultBranchBaseRef(remote, defaultBranch s
 	return "upstream/main"
 }
 
+// upstreamBaseGit puts a resetUpstreamBaseGit in place of the seat's git, as
+// recordGit does for its wrapper.
+func (w *resetWorld) upstreamBaseGit() *resetUpstreamBaseGit {
+	open := w.d.openGitFn
+	up := &resetUpstreamBaseGit{daemonGit: open(w.work)}
+	w.d.openGitFn = func(dir string) daemonGit {
+		if dir == w.work {
+			return up
+		}
+		return open(dir)
+	}
+	return up
+}
+
 // A fork clone resets at origin's main when upstream/main does not resolve, and at upstream/main when it does.
 func TestOverrunResetUpstreamBase(t *testing.T) {
 	t.Parallel()
@@ -132,19 +146,15 @@ func TestOverrunResetUpstreamBase(t *testing.T) {
 				want = w.f.Commit(t, w.origin, "main", "upstream's main", map[string]string{"up.txt": "up\n"})
 				w.f.SetRef(t, w.work, "refs/remotes/upstream/main", want)
 			}
-			open := w.d.openGitFn
-			up := &resetUpstreamBaseGit{daemonGit: open(w.work)}
-			w.d.openGitFn = func(dir string) daemonGit {
-				if dir == w.work {
-					return up
-				}
-				return open(dir)
-			}
+			w.upstreamBaseGit()
 			if err := w.d.overrunResetWorktree(stopSeat); err != nil {
 				t.Fatalf("reset: %v, want nil", err)
 			}
-			if head, err := open(w.work).Rev("HEAD"); err != nil || head != want {
+			if head, err := w.git().Rev("HEAD"); err != nil || head != want {
 				t.Errorf("HEAD = %q (%v), want %s", head, err, want)
+			}
+			if logged := strings.Contains(w.log.String(), "upstream/main does not resolve"); logged == tc.upRef {
+				t.Errorf("log says upstream/main does not resolve = %v, want %v:\n%s", logged, !tc.upRef, w.log.String())
 			}
 			if got := w.branches(t); slices.Contains(got, stopSeat.Branch) {
 				t.Errorf("branches %v still hold %s", got, stopSeat.Branch)

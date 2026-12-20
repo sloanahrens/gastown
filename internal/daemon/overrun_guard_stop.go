@@ -1586,8 +1586,17 @@ func (d *Daemon) overrunResetWorktree(seat overrunSeat) error {
 		return nil
 	}
 	base := g.CleanDefaultBranchBaseRef("origin", g.RemoteDefaultBranch())
-	if rev, err := g.Rev(base); err != nil || rev == "" {
-		base = "origin/" + strings.TrimPrefix(base, "upstream/") // a fork clone may never have fetched upstream/<default>
+	if strings.HasPrefix(base, "upstream/") {
+		// A fork clone may never have fetched upstream/<default>: detach at
+		// origin's copy of the default branch instead, and log that it did.
+		if rev, err := g.Rev(base); err != nil || rev == "" {
+			fallback := "origin/" + strings.TrimPrefix(base, "upstream/")
+			if err == nil {
+				err = fmt.Errorf("empty answer")
+			}
+			d.logger.Printf("overrun_guard: %s: %s does not resolve (%v); worktree reset to %s instead (in the %s)", who, base, err, fallback, overrunWorktreeLabel(g))
+			base = fallback
+		}
 	}
 	if err := g.CheckoutDetach(base); err != nil {
 		return fmt.Errorf("detach at %s: %w", base, err)
