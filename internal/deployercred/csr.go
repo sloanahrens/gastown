@@ -51,6 +51,9 @@ const (
 	// minLifetime is the shortest certificate issued: a request for less is a
 	// caller mistake, not a credential.
 	minLifetime = time.Hour
+
+	// OpsMaxLifetime is the longest lifetime of an apply or ops certificate, gt-660bl8.
+	OpsMaxLifetime = 30 * 24 * time.Hour
 )
 
 // csrObject is the CertificateSigningRequest as it is submitted to the API
@@ -82,7 +85,7 @@ func MaxLifetime(id Identity) (time.Duration, error) {
 	case IdentityBirdRead:
 		return 90 * 24 * time.Hour, nil
 	case IdentityApply, IdentityOps:
-		return 30 * 24 * time.Hour, nil
+		return OpsMaxLifetime, nil
 	case IdentityPolicy, IdentityHook:
 		return 24 * time.Hour, nil
 	}
