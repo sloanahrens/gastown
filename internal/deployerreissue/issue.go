@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/deployercred"
@@ -67,8 +68,26 @@ func IssueWith(ctx context.Context, kube Kube, confirm Confirm, wait Wait, name 
 	if _, err := run("approve", nil, "certificate", "approve", string(name)); err != nil {
 		return nil, err
 	}
+	return awaitCertificate(ctx, run, wait, name, req, awaitPlan{attempts: 20, interval: time.Second, checkDenied: false})
+}
+
+// awaitPlan bounds awaitCertificate: up to attempts certificate reads,
+// interval between them, and a CSR conditions read after an empty read when
+// checkDenied is set.
+type awaitPlan struct {
+	attempts    int
+	interval    time.Duration
+	checkDenied bool
+}
+
+// awaitCertificate reads name's signed certificate, waiting p.interval between
+// up to p.attempts reads, and returns the PEM after checking it against req.
+// With p.checkDenied, an empty read also checks the CSR's conditions and stops
+// at once on Denied or Failed.
+func awaitCertificate(ctx context.Context, run func(step string, stdin []byte, args ...string) ([]byte, error), wait Wait, name deployercred.Identity, req Request, p awaitPlan) ([]byte, error) {
 	var out []byte
-	for attempt := 1; attempt <= 20; attempt++ {
+	var err error
+	for attempt := 1; attempt <= p.attempts; attempt++ {
 		out, err = run("get", nil, "get", "csr", string(name), "-o", "jsonpath={.status.certificate}")
 		if err != nil {
 			return nil, err
@@ -76,10 +95,21 @@ func IssueWith(ctx context.Context, kube Kube, confirm Confirm, wait Wait, name 
 		if len(out) > 0 {
 			break
 		}
-		if attempt == 20 {
-			return nil, fmt.Errorf("get csr %s: the certificate was not issued within 20 attempts", name)
+		if p.checkDenied {
+			conds, err := run("get", nil, "get", "csr", string(name), "-o", "jsonpath={.status.conditions[*].type}")
+			if err != nil {
+				return nil, err
+			}
+			for _, word := range []string{"Denied", "Failed"} {
+				if strings.Contains(string(conds), word) {
+					return nil, fmt.Errorf("the signing request was denied or failed: %s", word)
+				}
+			}
 		}
-		if err := wait(ctx, time.Second); err != nil {
+		if attempt == p.attempts {
+			return nil, fmt.Errorf("get csr %s: the certificate was not issued within %d attempts", name, p.attempts)
+		}
+		if err := wait(ctx, p.interval); err != nil {
 			return nil, fmt.Errorf("get csr %s: wait for the certificate: %w", name, err)
 		}
 	}
