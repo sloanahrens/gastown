@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 )
 
 // cleanupStatusKeepPrefix starts the reason sandbox_seat_end.go writes for a
@@ -50,6 +52,13 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 		}
 	}
 	if held == "" || held == rec.Bead {
+		orphan, err := h.orphanSubmittedSeat(rig, name, rec)
+		if err != nil {
+			return false, "", err
+		}
+		if orphan {
+			return true, fmt.Sprintf("bead %s is closed, kept since %s, the seat has no worktree and its record names no other bead", rec.Bead, since), nil
+		}
 		hook, lastIssue := "", ""
 		if fields != nil {
 			hook, lastIssue = fields.HookBead, fields.LastSourceIssue
@@ -66,6 +75,25 @@ func (h *patrolScanHost) closedBeadKeep(rig, name string, rec keptSandboxSeatRec
 		return false, "", nil
 	}
 	return true, fmt.Sprintf("bead %s is closed, kept since %s, the seat holds %s", rec.Bead, since, held), nil
+}
+
+// orphanSubmittedSeat reports whether the landed keep's seat has no worktree and its intent record names no other bead; a failed worktree check or record read returns the error.
+func (h *patrolScanHost) orphanSubmittedSeat(rig, name string, rec keptSandboxSeatRecord) (bool, error) {
+	if rec.Landing == nil || !rec.Landing.Landed {
+		return false, nil
+	}
+	exists, err := h.PolecatDirExists(rig, name)
+	if err != nil || exists {
+		return false, err
+	}
+	record, err := intent.Read(h.town(), supervisor.IntentSeat(h.seat(rig, name)))
+	if err != nil {
+		return false, err
+	}
+	if (record.WorkBead != "" && record.WorkBead != rec.Bead) || (record.SlungBead != "" && record.SlungBead != rec.Bead) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // sandboxRecordState names the seat's sandbox record; a failed read is named in the line and never changes the keep (gt-uvppo3).
