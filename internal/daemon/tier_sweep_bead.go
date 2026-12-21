@@ -409,6 +409,50 @@ func tierSweepLogFailures(log string) []tierSweepFailure {
 	return out
 }
 
+// tierSweepReportLines caps each report tierSweepLogReports returns. A cut report
+// keeps tierSweepReportLines-1 lines, then a line that says it was cut.
+const tierSweepReportLines = 40
+
+// tierSweepRuleRE is the rule line that closes a race report. tierSweepStopRE is
+// the test header or result line that ends a panic block.
+var (
+	tierSweepRuleRE = regexp.MustCompile(`^\s*=+\s*$`)
+	tierSweepStopRE = regexp.MustCompile(`^(=== |--- |FAIL|ok )`)
+)
+
+// tierSweepLogReports returns the first WARNING: DATA RACE report, through its
+// closing rule line, then the first panic block, up to its stop line. Each is
+// capped at tierSweepReportLines lines.
+func tierSweepLogReports(log string) []string {
+	lines := strings.Split(strings.TrimSuffix(log, "\n"), "\n")
+	var out []string
+	if i := slices.IndexFunc(lines, func(l string) bool {
+		return strings.HasPrefix(strings.TrimSpace(l), "WARNING: DATA RACE")
+	}); i >= 0 {
+		end := i + 1
+		for end < len(lines) && !tierSweepRuleRE.MatchString(lines[end]) {
+			end++
+		}
+		out = append(out, tierSweepCapReport(lines[i:min(end+1, len(lines))]))
+	}
+	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "panic:") }); i >= 0 {
+		end := i + 1
+		for end < len(lines) && !tierSweepStopRE.MatchString(lines[end]) {
+			end++
+		}
+		out = append(out, tierSweepCapReport(lines[i:end]))
+	}
+	return out
+}
+
+// tierSweepCapReport joins a report's lines, cut to tierSweepReportLines lines.
+func tierSweepCapReport(block []string) string {
+	if len(block) > tierSweepReportLines {
+		block = append(slices.Clone(block[:tierSweepReportLines-1]), fmt.Sprintf("  ... block cut at %d lines", tierSweepReportLines))
+	}
+	return strings.Join(block, "\n")
+}
+
 // tierSweepMergeFailures keeps the first entry for each test name, then adds each
 // name the stage log names that no unit log did, with no assertion line.
 func tierSweepMergeFailures(failures []tierSweepFailure, names []string) []tierSweepFailure {
