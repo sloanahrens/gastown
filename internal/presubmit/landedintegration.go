@@ -10,16 +10,24 @@ import (
 	"strings"
 )
 
+// sweepOnlyIntegrationDirs names the package directories whose integration
+// tests post-land cannot run, mapped to the reason, so the check leaves them
+// to the tier sweep (gt-jxiaot).
+var sweepOnlyIntegrationDirs = map[string]string{
+	"internal/beads/trackerclient": "its integration tests need PostgreSQL 17, which the ci-base image does not carry and the tier sweep's polecat image does (gt-jxiaot)",
+}
+
 // ChangedIntegrationTests names, per package directory, the top-level Test
 // functions base...HEAD adds or whose body it changes in integration-tagged
 // test files, with each declaration's line at HEAD, so post-land can run the
 // tests a landing changed (gt-10zcdg). notRun names, sorted, the changed tagged
-// files the check cannot run: a nested module's file, read through read, and a
-// file the integration build excludes, such as one named for another GOOS.
-// Neither adds a package; an added file counts every test, and a file with no
-// changed test adds none. Packages sort by directory, tests by name. A failed
-// file list, merge-base read, merge-base file read, head read, build check or
-// parse is an error naming the file or step.
+// files the check cannot run: a nested module's file, read through read, a
+// file the integration build excludes, such as one named for another GOOS, and
+// a file in a sweepOnlyIntegrationDirs directory. Neither adds a package; an
+// added file counts every test, and a file with no changed test adds none.
+// Packages sort by directory, tests by name. A failed file list, merge-base
+// read, merge-base file read, head read, build check or parse is an error
+// naming the file or step.
 func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages []RedBasePackage, notRun []string, err error) {
 	files, notJudged, err := RedBaseFiles(run, base)
 	if err != nil {
@@ -58,6 +66,10 @@ func ChangedIntegrationTests(run Runner, read FileReader, base string) (packages
 				return nil, nil, err
 			}
 			if !builds {
+				notRun = append(notRun, f.Path)
+				continue
+			}
+			if _, ok := sweepOnlyIntegrationDirs[path.Dir(f.Path)]; ok {
 				notRun = append(notRun, f.Path)
 				continue
 			}
