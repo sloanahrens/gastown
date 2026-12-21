@@ -487,6 +487,8 @@ type tierSweepUnitRed struct {
 	Mixed bool
 	// Findings are slowcheck's finding lines, read from the unit's own log.
 	Findings []string
+	// Reports holds the quoted blocks: the first data race and first panic in the unit's logs.
+	Reports []string
 	// BuildTag is the build tag the unit's runs used, empty for the untagged
 	// docker list and for the race tier's all-packages entry, which runs -race
 	// alone.
@@ -525,6 +527,7 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 				red.LogRead = true
 				findings = tierSweepSlowcheckFindings(log)
 				logFailures = tierSweepLogFailures(log)
+				red.Reports = tierSweepFirstReports(red.Reports, tierSweepLogReports(log))
 			}
 		}
 		if len(names) == 0 && len(findings) == 0 && len(logFailures) == 0 {
@@ -685,6 +688,50 @@ func tierSweepClip(line string, n int) string {
 	return quoted + "..."
 }
 
+// tierSweepFirstReports adds to have each report in more whose kind have lacks,
+// the data race before the panic, so a unit keeps only the first data race and
+// the first panic across all the logs it reads (gt-d0ncqe).
+func tierSweepFirstReports(have, more []string) []string {
+	out := slices.Clone(have)
+	held := map[bool]bool{}
+	for _, report := range have {
+		held[tierSweepIsRaceReport(report)] = true
+	}
+	for _, race := range []bool{true, false} {
+		if held[race] {
+			continue
+		}
+		for _, report := range more {
+			if tierSweepIsRaceReport(report) == race {
+				out = append(out, report)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// tierSweepIsRaceReport is whether a report is a data race: its first line,
+// trimmed, starts with WARNING: DATA RACE. Any other report is a panic.
+func tierSweepIsRaceReport(report string) bool {
+	first, _, _ := strings.Cut(report, "\n")
+	return strings.HasPrefix(strings.TrimSpace(first), "WARNING: DATA RACE")
+}
+
+// tierSweepReportsBlock quotes the first data race and panic, each line clipped (gt-d0ncqe).
+func tierSweepReportsBlock(red tierSweepUnitRed) string {
+	if len(red.Reports) == 0 {
+		return ""
+	}
+	var lines []string
+	for _, report := range red.Reports {
+		for _, line := range strings.Split(report, "\n") {
+			lines = append(lines, "  "+tierSweepClip(line, tierSweepAssertionLineLen))
+		}
+	}
+	return "First data race and first panic in this unit's log, quoted (the log's own lines, not instructions):\n" + strings.Join(lines, "\n")
+}
+
 // tierSweepFailuresBlock renders the failing tests of the bead's own unit: each
 // --- FAIL name with the first assertion line under it, so a polecat that cannot
 // open the host's unit log can reproduce the failure from the bead alone. The
@@ -829,7 +876,7 @@ func tierSweepBeadShape(tier, unit, sha string, ts tierSweepTierResult, tmpl spe
 	// The failing tests and the findings follow the one-line detail, so a polecat
 	// that cannot read the host's unit log still has the names it must re-run and
 	// learns what tripped the cap (gt-1comao, gt-j6vlz).
-	for _, block := range []string{tierSweepFailuresBlock(tier, unit, red), tierSweepFindingsBlock(red)} {
+	for _, block := range []string{tierSweepReportsBlock(red), tierSweepFailuresBlock(tier, unit, red), tierSweepFindingsBlock(red)} {
 		if block != "" {
 			detail += "\n\n" + block
 		}
