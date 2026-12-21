@@ -77,11 +77,10 @@ func newTrackerRoles(t *testing.T) beadsfake.Roles {
 }
 
 // The adapter must behave like bd on every case the fake and bd are held to,
-// except two suites it cannot run. RunNotesFilterContract reads notes and
-// update time, which the tracker's list query cannot express; the test below
-// pins that refusal on the real store instead (gt-c3ygl). RunCreatorOptionContract
-// names a creator in the request, and the tracker records the token's actor
-// instead (see Client.Create); RunActorContract below pins who it records.
+// except one suite it cannot run. RunCreatorOptionContract names a creator in
+// the request, and the tracker records the token's actor instead (see
+// Client.Create); RunActorContract below pins who it records. The notes and
+// update-time suite runs in TestIntegrationTrackerClientSatisfiesTheNotesFilterContract.
 //
 // This is integration tier because it needs a real Postgres; the integration
 // sweep runs it on every landing, and the tracker's own store contract runs on
