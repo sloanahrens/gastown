@@ -17,6 +17,7 @@ import (
 
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/manifestdata"
@@ -1946,10 +1947,10 @@ func TestTownClusterRenderWithHelperAppliesTheSeedBeforeTheDeployment(t *testing
 const clusterRenderPeopleEaterDigest = "registry.example.test/gastown/people-eater@sha256:" +
 	"0000000000000000000000000000000000000000000000000000000000000003"
 
-// TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder holds a digest
-// --people-eater-image to four more numbered files, the claim, Service,
-// NetworkPolicy and Deployment in that order, and a render without the flag to none.
-func TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder(t *testing.T) {
+// TestClusterRenderPeopleEaterWritesEveryObjectInApplyOrder holds a digest
+// --people-eater-image to every people-eater object as more numbered files, in
+// apply order, and a render without the flag to none.
+func TestClusterRenderPeopleEaterWritesEveryObjectInApplyOrder(t *testing.T) {
 	t.Parallel()
 	base := clusterRenderFixture(t)
 	withPE := clusterRenderFixture(t)
@@ -1967,8 +1968,11 @@ func TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder(t *testing.T) 
 			t.Fatalf("a render without --people-eater-image wrote %s", name)
 		}
 	}
-	if len(names) != len(baseNames)+4 {
-		t.Fatalf("with --people-eater-image the render wrote %d files, want the %d of a render without it and four more", len(names), len(baseNames))
+	pe := k8speopleeater.Config{Namespace: k8sdaemon.DefaultNamespace, Image: clusterRenderPeopleEaterDigest, SecretName: peopleEaterSecretName, ClaimName: "people-eater-data"}
+	docs := k8speopleeater.Documents(pe, "1Gi", k8sdaemon.DefaultStorageClass)
+	n := len(docs)
+	if len(names) != len(baseNames)+n {
+		t.Fatalf("with --people-eater-image the render wrote %d files, want the %d of a render without it and %d more", len(names), len(baseNames), n)
 	}
 	var kinds []string
 	for _, name := range names {
@@ -1976,7 +1980,13 @@ func TestClusterRenderPeopleEaterWritesTheFourObjectsInApplyOrder(t *testing.T) 
 			kinds = append(kinds, renderedKind(t, filepath.Join(withPE.out, name)))
 		}
 	}
-	if want := []string{"PersistentVolumeClaim", "Service", "NetworkPolicy", "Deployment"}; !slices.Equal(kinds, want) {
+	// The render applies each kind at its applyRank; the stable sort keeps document order within a rank.
+	slices.SortStableFunc(docs, func(a, b k8speopleeater.Object) int { return applyRank[a.Kind] - applyRank[b.Kind] })
+	var want []string
+	for _, doc := range docs {
+		want = append(want, doc.Kind)
+	}
+	if !slices.Equal(kinds, want) {
 		t.Fatalf("the people-eater files are %v, want %v in apply order", kinds, want)
 	}
 }

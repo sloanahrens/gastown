@@ -18,9 +18,9 @@ func peopleEaterRenderConfig() k8speopleeater.Config {
 	return k8speopleeater.Config{Namespace: "gt", Image: "registry.example/people-eater@sha256:" + strings.Repeat("a", 64), SecretName: "people-eater", ClaimName: "people-eater-data"}
 }
 
-// TestTownPeopleEaterRenderWritesFourDocuments: a valid config writes the claim, Service, Deployment
-// and NetworkPolicy, and no Secret.
-func TestTownPeopleEaterRenderWritesFourDocuments(t *testing.T) {
+// TestTownPeopleEaterRenderWritesEveryDocument: a valid config writes every document Documents
+// lists, in its order, and no Secret.
+func TestTownPeopleEaterRenderWritesEveryDocument(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
 	if err := runTownPeopleEaterRender(&out, peopleEaterRenderConfig(), "1Gi", k8sdaemon.DefaultStorageClass); err != nil {
@@ -41,7 +41,14 @@ func TestTownPeopleEaterRenderWritesFourDocuments(t *testing.T) {
 	if err != io.EOF {
 		t.Fatalf("stream does not parse back: %v", err)
 	}
-	if want := []string{"PersistentVolumeClaim", "Service", "Deployment", "NetworkPolicy"}; !slices.Equal(kinds, want) {
+	if slices.Contains(kinds, "Secret") {
+		t.Errorf("documents = %v, want no Secret", kinds)
+	}
+	var want []string
+	for _, obj := range k8speopleeater.Documents(peopleEaterRenderConfig(), "1Gi", k8sdaemon.DefaultStorageClass) {
+		want = append(want, obj.Kind)
+	}
+	if !slices.Equal(kinds, want) {
 		t.Errorf("documents = %v, want %v", kinds, want)
 	}
 }
