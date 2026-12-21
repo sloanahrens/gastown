@@ -3,7 +3,9 @@ package trackerclient
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -55,6 +57,31 @@ func refusedListFilter(o beads.ListOptions) error {
 		return fmt.Errorf("List{LabelsAny}: %w", ErrListFilter)
 	}
 	return nil
+}
+
+// keepsListed reports whether is passes the filters of o that the tracker's
+// list query cannot express, by the rules of the fake store and bd. LabelsAny
+// keeps an issue carrying one of the named labels, and an empty name never
+// matches. NotesContains keeps an issue whose notes hold the text, compared
+// case-insensitively. UpdatedAfter keeps an issue updated at or after the bound
+// truncated to the second; an UpdatedAt that does not parse is dropped. A filter
+// that is not set keeps every issue, and the filters combine as a conjunction.
+func keepsListed(o beads.ListOptions, is *beads.Issue) bool {
+	if len(o.LabelsAny) > 0 && !slices.ContainsFunc(o.LabelsAny, func(l string) bool {
+		return l != "" && slices.Contains(is.Labels, l)
+	}) {
+		return false
+	}
+	if o.NotesContains != "" && !strings.Contains(strings.ToLower(is.Notes), strings.ToLower(o.NotesContains)) {
+		return false
+	}
+	if !o.UpdatedAfter.IsZero() {
+		at, err := time.Parse(time.RFC3339, is.UpdatedAt)
+		if err != nil || at.Before(o.UpdatedAfter.Truncate(time.Second)) {
+			return false
+		}
+	}
+	return true
 }
 
 // List returns the issues matching opts in the client's rig. A client with no

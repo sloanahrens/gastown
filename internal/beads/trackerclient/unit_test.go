@@ -284,6 +284,38 @@ func TestListRefusesFiltersTheTrackerCannotExpress(t *testing.T) {
 	}
 }
 
+// TestKeepsListed: the filters the tracker's list query cannot express keep or
+// drop each listed issue by the fake store's and bd's rules.
+func TestKeepsListed(t *testing.T) {
+	t.Parallel()
+	bound := time.Date(2026, 12, 20, 10, 0, 0, 900_000_000, time.UTC)
+	for _, tc := range []struct {
+		name string
+		opts beads.ListOptions
+		is   beads.Issue
+		keep bool
+	}{
+		{"LabelsAny keeps an issue with a named label", beads.ListOptions{LabelsAny: []string{"a", "b"}}, beads.Issue{Labels: []string{"b"}}, true},
+		{"LabelsAny drops an issue with another label", beads.ListOptions{LabelsAny: []string{"a", "b"}}, beads.Issue{Labels: []string{"c"}}, false},
+		{"LabelsAny drops an issue with no labels", beads.ListOptions{LabelsAny: []string{"a", "b"}}, beads.Issue{}, false},
+		{"LabelsAny of only an empty name keeps nothing", beads.ListOptions{LabelsAny: []string{""}}, beads.Issue{Labels: []string{""}}, false},
+		{"NotesContains keeps notes holding the text", beads.ListOptions{NotesContains: "merge rejection"}, beads.Issue{Notes: "MERGE REJECTION (build): red"}, true},
+		{"NotesContains drops notes without the text", beads.ListOptions{NotesContains: "merge rejection"}, beads.Issue{Notes: "other"}, false},
+		{"UpdatedAfter keeps an issue updated at the bound's second", beads.ListOptions{UpdatedAfter: bound}, beads.Issue{UpdatedAt: "2026-12-20T10:00:00Z"}, true},
+		{"UpdatedAfter drops an issue updated before the bound's second", beads.ListOptions{UpdatedAfter: bound}, beads.Issue{UpdatedAt: "2026-12-20T09:59:59Z"}, false},
+		{"UpdatedAfter drops an UpdatedAt that does not parse", beads.ListOptions{UpdatedAfter: bound}, beads.Issue{UpdatedAt: "garbage"}, false},
+		{"no filter keeps an issue with empty fields", beads.ListOptions{}, beads.Issue{}, true},
+		{"LabelsAny and NotesContains drop notes lacking the text", beads.ListOptions{LabelsAny: []string{"a"}, NotesContains: "x"}, beads.Issue{Labels: []string{"a"}, Notes: "y"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := keepsListed(tc.opts, &tc.is); got != tc.keep {
+				t.Errorf("keepsListed(%s) = %v, want %v", tc.name, got, tc.keep)
+			}
+		})
+	}
+}
+
 // roundTrip serves requests from handler in process: no listener, no network.
 type roundTrip http.HandlerFunc
 
