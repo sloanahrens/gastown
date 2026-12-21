@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -178,7 +179,7 @@ func TestDeployerSnapshotFilesRefusals(t *testing.T) {
 // fixture town, writing into out, with a pod copy equal to the Mac's file.
 func snapshotCommandEnv(root, out string, w io.Writer) townDeployerSnapshotEnv {
 	return townDeployerSnapshotEnv{out: out, getenv: func(string) string { return "" },
-		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, path string) ([]byte, error) { return os.ReadFile(path) }, w: w}
+		findTown: func() (string, error) { return root, nil }, chmod: os.Chmod, write: snapshotWrite, podReadFile: func(_ context.Context, _, path string) ([]byte, error) { return os.ReadFile(path) }, w: w}
 }
 
 func TestTownDeployerSnapshotWrites(t *testing.T) {
@@ -269,8 +270,8 @@ func TestTownDeployerSnapshotRefuses(t *testing.T) {
 			return "setting the mode of the snapshot directory"
 		}, 0},
 		{"the pod read fails", func(e *townDeployerSnapshotEnv, root string) string {
-			e.podReadFile = func(context.Context, string) ([]byte, error) { return nil, errors.New("exec refused") }
-			return filepath.Join(root, imagevalues.PathIn("gastown"))
+			e.podReadFile = func(context.Context, string, string) ([]byte, error) { return nil, errors.New("exec refused") }
+			return "reading the image values file"
 		}, 0},
 		{"a file cannot be written", func(e *townDeployerSnapshotEnv, _ string) string {
 			e.write = func(string, []byte) error { return errors.New("disk full") }
@@ -345,7 +346,7 @@ func TestTownDeployerSnapshotRefusesDifferentImageValues(t *testing.T) {
 			imagesPath := filepath.Join(root, imagevalues.PathIn("gastown"))
 			calls := 0
 			env := snapshotCommandEnv(root, out, io.Discard)
-			env.podReadFile = func(context.Context, string) ([]byte, error) { return []byte(tc.pod), nil }
+			env.podReadFile = func(context.Context, string, string) ([]byte, error) { return []byte(tc.pod), nil }
 			env.write = func(string, []byte) error { calls++; return nil }
 			err := runTownDeployerSnapshotIn(env)
 			if err == nil || !strings.Contains(err.Error(), imagesPath) || !strings.Contains(err.Error(), "copy the pod's file") {
@@ -369,6 +370,11 @@ func TestTownDeployerSnapshotFlagReadsRefuseAnUndefinedFlag(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "reading --out") {
 		t.Fatalf("runTownDeployerSnapshot = %v, want a refusal naming --out", err)
 	}
+	withOut := &cobra.Command{}
+	withOut.Flags().String("out", "", "")
+	if err := runTownDeployerSnapshot(withOut, nil); err == nil || !strings.Contains(err.Error(), "reading --kubeconfig") {
+		t.Fatalf("runTownDeployerSnapshot = %v, want a refusal naming --kubeconfig", err)
+	}
 	if townDeployerSnapshotCmd.Flags().Lookup("out") == nil {
 		t.Error("gt town deployer snapshot has no --out flag")
 	}
@@ -381,5 +387,43 @@ func TestTownDeployerSnapshotHelpStatesTheDirectoryMode(t *testing.T) {
 	t.Parallel()
 	if long := townDeployerSnapshotCmd.Long; !strings.Contains(long, "0755 on the directories it writes into under --out, ones already there included") {
 		t.Errorf("the snapshot help does not state the 0755 directory mode, existing ones included:\n%s", long)
+	}
+}
+
+// TestTownDeployerSnapshotPodRead: the pod read runs through --kubeconfig, or the default.
+func TestTownDeployerSnapshotPodRead(t *testing.T) {
+	t.Parallel()
+	root := snapshotFixture(t)
+	defaultKubeconfig := filepath.Join(root, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
+	for flag, want := range map[string]string{"": defaultKubeconfig, "/abs/k": "/abs/k"} {
+		env := snapshotCommandEnv(root, t.TempDir(), io.Discard)
+		env.kubeconfig = flag
+		var got string
+		env.podReadFile = func(_ context.Context, kubeconfig, path string) ([]byte, error) {
+			got = kubeconfig
+			return os.ReadFile(path)
+		}
+		if err := runTownDeployerSnapshotIn(env); err != nil {
+			t.Fatalf("runTownDeployerSnapshotIn with --kubeconfig %q: %v", flag, err)
+		}
+		if got != want {
+			t.Errorf("--kubeconfig %q: the pod read ran through %s, want %s", flag, got, want)
+		}
+	}
+}
+
+// TestSnapshotPodReadRunsKubeconfigWithoutContext: kubectl runs with no --context pin.
+func TestSnapshotPodReadRunsKubeconfigWithoutContext(t *testing.T) {
+	t.Parallel()
+	var argv []string
+	read := snapshotPodRead(func(cmd *exec.Cmd) error {
+		argv = cmd.Args
+		return nil
+	})
+	// A refused read runs nothing, so argv stays nil and the comparison fails.
+	_, _ = read(context.Background(), "/abs/k", "/town/gastown/deploy/values/images.yaml")
+	want := []string{runnerKubeClient, "--kubeconfig", "/abs/k", "-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "cat", "--", "/town/gastown/deploy/values/images.yaml"}
+	if !slices.Equal(argv, want) {
+		t.Errorf("the pod read ran %q, want %q", argv, want)
 	}
 }

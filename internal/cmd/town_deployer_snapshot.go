@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -94,6 +95,7 @@ func init() {
 	townDeployerCmd.AddCommand(townDeployerSnapshotCmd)
 	townDeployerSnapshotCmd.Flags().String("out", "", "the existing, absolute directory the files are written under (required)")
 	_ = townDeployerSnapshotCmd.MarkFlagRequired("out")
+	townDeployerSnapshotCmd.Flags().String("kubeconfig", "", "the kubeconfig the daemon pod's image values are read through (default: the town's deployer-ops-current gt-deployer-ops.kubeconfig)")
 }
 
 // imageValuesReadWait bounds the pod read of the image values file before the
@@ -104,11 +106,12 @@ const imageValuesReadWait = 30 * time.Second
 // the host seams and the output, so a test drives every refusal.
 type townDeployerSnapshotEnv struct {
 	out         string
+	kubeconfig  string // empty for the town's deployer-ops-current kubeconfig
 	getenv      func(string) string
 	findTown    func() (string, error)
 	chmod       func(string, fs.FileMode) error
 	write       func(path string, data []byte) error
-	podReadFile func(ctx context.Context, path string) ([]byte, error)
+	podReadFile func(ctx context.Context, kubeconfig, path string) ([]byte, error)
 	w           io.Writer
 }
 
@@ -117,14 +120,22 @@ func runTownDeployerSnapshot(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return fmt.Errorf("reading --out: %w", err)
 	}
-	run := newPodRunner(productionPodExec)
-	podReadFile := func(ctx context.Context, path string) ([]byte, error) {
+	kubeconfig, err := cmd.Flags().GetString("kubeconfig")
+	if err != nil {
+		return fmt.Errorf("reading --kubeconfig: %w", err)
+	}
+	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, kubeconfig: kubeconfig, getenv: os.Getenv,
+		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: snapshotPodRead((*exec.Cmd).Run), w: cmd.OutOrStdout()})
+}
+
+// snapshotPodRead reads a file in the daemon pod through the kubeconfig; run starts kubectl.
+func snapshotPodRead(run func(*exec.Cmd) error) func(ctx context.Context, kubeconfig, path string) ([]byte, error) {
+	return func(ctx context.Context, kubeconfig, path string) ([]byte, error) {
 		ctx, cancel := context.WithTimeout(ctx, imageValuesReadWait)
 		defer cancel()
-		return run(ctx, []string{"cat", "--", path}, nil)
+		out, _, err := runKubeClient(ctx, kubeconfig, nil, []string{"-n", "gt", "exec", "-i", "deploy/daemon", "-c", "daemon", "--", "cat", "--", path}, run)
+		return out, err
 	}
-	return runTownDeployerSnapshotIn(townDeployerSnapshotEnv{out: out, getenv: os.Getenv,
-		findTown: workspace.FindFromCwdOrError, chmod: os.Chmod, write: snapshotWrite, podReadFile: podReadFile, w: cmd.OutOrStdout()})
 }
 
 // snapshotContainerEnv is the snapshot's environment read: containerEnvFor
@@ -171,7 +182,11 @@ func runTownDeployerSnapshotIn(env townDeployerSnapshotEnv) error {
 	// The Mac's copy must match the daemon pod's, the live one: a plan from a
 	// stale copy would roll the town back to older images (gt-t6sb8j).
 	imagesPath := filepath.Join(townRoot, imagevalues.PathIn("gastown"))
-	podFile, err := env.podReadFile(context.Background(), imagesPath)
+	kubeconfig := env.kubeconfig
+	if kubeconfig == "" {
+		kubeconfig = filepath.Join(townRoot, ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig")
+	}
+	podFile, err := env.podReadFile(context.Background(), kubeconfig, imagesPath)
 	if err != nil {
 		return fmt.Errorf("gt town deployer snapshot: reading the image values file %s in the daemon pod: %w", imagesPath, err)
 	}
