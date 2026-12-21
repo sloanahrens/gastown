@@ -36,7 +36,7 @@ func init() {
 	townCmd.AddCommand(townPeopleEaterRenderCmd)
 }
 
-// runTownPeopleEaterRender writes the four documents to w; Render validates first, so a refusal writes nothing.
+// runTownPeopleEaterRender writes the six documents to w; Render validates first, so a refusal writes nothing.
 func runTownPeopleEaterRender(w io.Writer, c k8speopleeater.Config, size, class string) error {
 	if err := k8speopleeater.Render(w, c, size, class); err != nil {
 		return fmt.Errorf("gt town people-eater-render: %w", err)
