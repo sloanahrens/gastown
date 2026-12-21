@@ -115,14 +115,16 @@ func TestTownDeployerReissueKubeReissueProbeRows(t *testing.T) {
 		name, kubeconfig, stdout string
 		exit                     int
 		want                     []string
+		wantErr                  bool
 	}{
-		{"apply identity runs through sudo", apply, "", 0, sudo(apply)},
-		{"policy identity runs through sudo", policy, "", 0, sudo(policy)},
-		{"ops identity has no sudo", ops, "", 0, direct(ops)},
-		{"bird-read identity has no sudo", bird, "", 0, direct(bird)},
-		{"sudo exit 1 with stdout no is the answer no", policy, "no", 1, sudo(policy)},
-		{"sibling sharing the home string prefix has no sudo", sibling, "", 0, direct(sibling)},
-		{"uncleaned path leaving the home has no sudo", leaving, "", 0, direct(leaving)},
+		{"apply identity runs through sudo", apply, "", 0, sudo(apply), false},
+		{"policy identity runs through sudo", policy, "", 0, sudo(policy), false},
+		{"ops identity has no sudo", ops, "", 0, direct(ops), false},
+		{"bird-read identity has no sudo", bird, "", 0, direct(bird), false},
+		{"sudo exit 1 with stdout no is the answer no", policy, "no", 1, sudo(policy), false},
+		{"sudo non-no exit is an error", policy, "", 2, sudo(policy), true},
+		{"sibling sharing the home string prefix has no sudo", sibling, "", 0, direct(sibling), false},
+		{"uncleaned path leaving the home has no sudo", leaving, "", 0, direct(leaving), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -144,8 +146,8 @@ func TestTownDeployerReissueKubeReissueProbeRows(t *testing.T) {
 				t.Fatalf("env: %v", err)
 			}
 			got, err := env.Probe(t.Context(), tc.kubeconfig, checks...)
-			if err != nil || got != tc.stdout || !slices.Equal(argv, tc.want) || len(stdin) != 0 {
-				t.Errorf("got (%q, %v), argv %q, stdin %q; want %q, nil, %q, empty", got, err, argv, stdin, tc.stdout, tc.want)
+			if (err != nil) != tc.wantErr || got != tc.stdout || !slices.Equal(argv, tc.want) || len(stdin) != 0 {
+				t.Errorf("got (%q, %v), argv %q, stdin %q; want %q, error %t, %q, empty", got, err, argv, stdin, tc.stdout, tc.wantErr, tc.want)
 			}
 		})
 	}

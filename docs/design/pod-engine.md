@@ -181,6 +181,7 @@ These unresolved programs are in packages the daemon does not reach, so the daem
 - `internal/cmd/town_deployer_reissue_switch.go` `newReissueSwitcher`
 - `internal/cmd/town_runner_podexec.go` `productionPodExec`
 - `internal/cmd/town_deployer_reissue_apply.go` `reissueApply.runAsDeployer`
+- `internal/cmd/town_deployer_reissue_kube.go` `runKubeArgv`
 - `internal/cmd/town_state_check.go` `runDayOneCommand`
 - `internal/cmd/town_vms_start.go` `execRunner`
 - `internal/cmd/update_effects.go` `buildCommand`

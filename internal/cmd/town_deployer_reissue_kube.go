@@ -47,7 +47,7 @@ func newReissueProbe(run func(*exec.Cmd) error) deployerreissue.Probe {
 		if err := refuseKubeconfigExec(kubeconfig, append([]string{runnerKubeClient}, args...)); err != nil {
 			return "", err
 		}
-		argv := append([]string{reissueSudo, "-u", reissueDeployerUser, runnerKubeClient, "--kubeconfig", kubeconfig}, args...)
+		argv := append([]string{reissueSudo, "-u", reissueDeployerUser, runnerKubeClient, "--kubeconfig", filepath.Clean(kubeconfig)}, args...)
 		out, status, err := runKubeArgv(ctx, argv, nil, run)
 		if err == nil || (status == 1 && strings.TrimSpace(string(out)) == "no") {
 			return string(out), nil
