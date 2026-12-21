@@ -87,6 +87,7 @@ var deployerApplyAllowed = map[string]deployerGrant{
 	"persistentvolumeclaims": {"", deployerApplyVerbs},
 	"deployments":            {"apps", deployerApplyVerbs},
 	"cronjobs":               {"batch", deployerApplyVerbs},
+	"networkpolicies":        {"networking.k8s.io", deployerApplyVerbs},
 }
 
 // deployerPolicyAllowed is the exact set the ClusterRole deployer-policy may
