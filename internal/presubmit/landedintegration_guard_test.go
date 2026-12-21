@@ -63,11 +63,12 @@ func TestPgtestDirsMissing(t *testing.T) {
 }
 
 // sweepOnlyProblems reads the root module's test files under internal, cmd and
-// deploy from fsys, and returns the lines TestEverySweepOnlyIntegrationDirIsListed
-// reports and how many files it read. A nested module (a directory with a
-// go.mod) and testdata are not in the root build, so the walk skips them. A
-// go.mod that cannot be stat'ed does not skip its directory.
-func sweepOnlyProblems(fsys fs.FS, listed map[string]string) (problems []string, read int) {
+// deploy from fsys and returns the lines TestEverySweepOnlyIntegrationDirIsListed
+// reports. A nested module (a directory below a walked root with a go.mod) and
+// testdata are not in the root build, so the walk skips them; a go.mod at a
+// walked root does not skip it, and one that cannot be stat'ed does not skip its
+// directory. A walk that reads no test file is a problem, not a pass.
+func sweepOnlyProblems(fsys fs.FS, listed map[string]string) []string {
 	files := map[string]string{}
 	for _, top := range []string{"internal", "cmd", "deploy"} {
 		err := fs.WalkDir(fsys, top, func(p string, d fs.DirEntry, err error) error {
@@ -91,17 +92,29 @@ func sweepOnlyProblems(fsys fs.FS, listed map[string]string) (problems []string,
 			return nil
 		})
 		if err != nil {
-			return []string{"walking " + top + ": " + err.Error()}, len(files)
+			return []string{"walking " + top + ": " + err.Error()}
 		}
+	}
+	if len(files) == 0 {
+		return []string{"read no test file under internal, cmd or deploy"}
 	}
 	missing, err := pgtestDirsMissing(files, listed)
 	if err != nil {
-		return []string{"pgtestDirsMissing: " + err.Error()}, len(files)
+		return []string{"pgtestDirsMissing: " + err.Error()}
 	}
+	var problems []string
 	for _, dir := range missing {
 		problems = append(problems, dir+" has an integration-tagged test file that imports pgtest but is not in sweepOnlyIntegrationDirs")
 	}
-	return problems, len(files)
+	return problems
+}
+
+// withRoots gives a case the cmd and deploy roots that the walk also reads, so
+// the case's own files are its only input.
+func withRoots(fsys fstest.MapFS) fstest.MapFS {
+	fsys["cmd/.keep"] = &fstest.MapFile{}
+	fsys["deploy/.keep"] = &fstest.MapFile{}
+	return fsys
 }
 
 func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
@@ -118,10 +131,12 @@ func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
 		{name: "nested module", fsys: fstest.MapFS{"internal/a/go.mod": {Data: []byte("module a\n")}, "internal/a/x_test.go": {Data: []byte(tagged)}}},
 		{name: "testdata", fsys: fstest.MapFS{"internal/a/testdata/x_test.go": {Data: []byte(tagged)}}},
 		{name: "unparsable file", fsys: fstest.MapFS{"internal/a/x_test.go": {Data: []byte("//go:build integration\n\npackage e2e\n\nimport (\n")}}, want: []string{"pgtestDirsMissing: internal/a/x_test.go"}},
+		{name: "go.mod at a walked root", fsys: fstest.MapFS{"internal/go.mod": {Data: []byte("module a\n")}, "internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, want: []string{"internal/a/e2e has"}},
+		{name: "no test file", fsys: fstest.MapFS{"internal/a/x.go": {}}, want: []string{"read no test file"}},
 		{name: "missing root", fsys: fstest.MapFS{}, want: []string{"walking internal"}},
 	}
 	for _, tt := range tests {
-		problems, _ := sweepOnlyProblems(tt.fsys, tt.listed)
+		problems := sweepOnlyProblems(withRoots(tt.fsys), tt.listed)
 		if len(problems) != len(tt.want) {
 			t.Errorf("%s: got %q; want %d lines", tt.name, problems, len(tt.want))
 			continue
@@ -141,11 +156,7 @@ func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
 // not read here.
 func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
 	t.Parallel()
-	problems, read := sweepOnlyProblems(os.DirFS("../.."), sweepOnlyIntegrationDirs)
-	for _, p := range problems {
+	for _, p := range sweepOnlyProblems(os.DirFS("../.."), sweepOnlyIntegrationDirs) {
 		t.Error(p)
-	}
-	if read == 0 {
-		t.Error("read no test file under internal, cmd or deploy")
 	}
 }
