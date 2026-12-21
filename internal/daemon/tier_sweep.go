@@ -803,6 +803,8 @@ type tierSweepSeams struct {
 	// finished result is replaced. Nil is tierSweepResetRunDir over os.RemoveAll
 	// and os.MkdirAll.
 	resetRunDir func(dir string) error
+	// keepRunDir moves a RED run aside before its reset; nil is os.Rename (gt-frv9qc).
+	keepRunDir func(from, to string) error
 }
 
 // tierSweepImagesAnswer is what the sweep knows about the images run for a
@@ -3007,6 +3009,7 @@ func (d *Daemon) tierSweepRunRunner(ctx context.Context, st tierSweepStage, spec
 			return d.tierSweepRunnerStageResult(st, spec, res, started, stageStart)
 		}
 		stop()
+		d.tierSweepKeepRedRun(spec, res, d.tierSweepKeepMove())
 		if err := d.tierSweepResetRun(spec.OutDir); err != nil {
 			return tierSweepRunnerNoResultStage(started, err, false)
 		}
@@ -4323,6 +4326,14 @@ func (d *Daemon) tierSweepResetRun(dir string) error {
 		return reset(dir)
 	}
 	return tierSweepResetRunDir(dir, os.RemoveAll, os.MkdirAll)
+}
+
+// tierSweepKeepMove returns the keepRunDir seam, or os.Rename when it is nil.
+func (d *Daemon) tierSweepKeepMove() func(from, to string) error {
+	if move := d.tierSweepSeams.keepRunDir; move != nil {
+		return move
+	}
+	return os.Rename
 }
 
 // tierSweepRigStateDir is the directory a rig's timings and resume files live
