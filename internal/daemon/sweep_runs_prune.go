@@ -114,9 +114,13 @@ var sweepRunTiers = map[string]bool{
 // one or more non-empty hyphen-separated segments, the hash is the 8 lowercase
 // hex characters shortSHA keeps of a commit sha, and the tier list is one or
 // more distinct tier tokens joined by "-". The tiers are read from the right,
-// so a rig name holding hyphens still parses. Any other shape is a directory
-// the sweep did not make.
+// so a rig name holding hyphens still parses. A kept RED run, named
+// <run id>-red<unix seconds>, has its trailing "-red<digits>" stripped first.
+// Any other shape is a directory the sweep did not make.
 func isSweepRunName(name string) bool {
+	if cut := strings.LastIndex(name, "-"); cut >= 0 && isKeptRedSuffix(name[cut+1:]) {
+		name = name[:cut]
+	}
 	parts := strings.Split(name, "-")
 	tiers := 0
 	seen := make(map[string]bool, len(sweepRunTiers))
@@ -138,6 +142,12 @@ func isSweepRunName(name string) bool {
 		}
 	}
 	return true
+}
+
+// isKeptRedSuffix reports whether s is "red" followed by one or more digits.
+func isKeptRedSuffix(s string) bool {
+	digits, ok := strings.CutPrefix(s, "red")
+	return ok && digits != "" && strings.Trim(digits, "0123456789") == ""
 }
 
 // isShortSHA reports whether s is the 8 lowercase hex characters shortSHA
