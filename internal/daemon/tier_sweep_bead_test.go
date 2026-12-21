@@ -1092,6 +1092,50 @@ func TestTierSweepBead_ReadsTheLabelledRaceLog(t *testing.T) {
 	}
 }
 
+// A unit's race report or panic is quoted before its failing tests (gt-d0ncqe).
+func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
+	t.Parallel()
+	const unit = "./internal/cmd~integration-walk"
+	const failing = "--- FAIL: TestRaceOnly (0.01s)\n    walk_test.go:9: nope\n"
+	const race = "WARNING: DATA RACE\nWrite at 0x00c0 by goroutine 7:\n==================\n"
+	const panicked = "panic: runtime error: index out of range [3] with length 2\n\ngoroutine 5 [running]:\n--- FAIL: TestRaceOnly (0.00s)\n"
+	shape := func(logDir string) string {
+		d, _ := tierSweepBeadShape("race", unit, "abc1234", tierSweepTierResult{Verdict: tierSweepRed, Failed: 1, FailedNames: []string{unit}, LogDir: logDir}, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
+		return d
+	}
+	for _, tt := range []struct {
+		name, logBody string
+		quoted        []string
+	}{
+		{"race report", race + failing, []string{"  WARNING: DATA RACE", "  Write at 0x00c0 by goroutine 7:"}},
+		{"panic without a race", panicked, []string{"  panic: runtime error: index out of range [3] with length 2"}},
+		{"no report", failing, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName("race", unit)), []byte(tt.logBody), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			got := shape(dir)
+			for _, line := range tt.quoted {
+				if idx := strings.Index(got, line); idx < 0 || idx > strings.Index(got, "Failing tests in this unit's log") {
+					t.Errorf("description does not quote %q before the failing tests:\n%s", line, got)
+				}
+			}
+			if len(tt.quoted) == 0 && strings.Contains(got, "First data race and first panic") {
+				t.Errorf("description quotes a report the log does not hold:\n%s", got)
+			}
+		})
+	}
+	t.Run("unreadable log", func(t *testing.T) {
+		t.Parallel()
+		if got, want := shape(t.TempDir()), shape(""); got != want {
+			t.Errorf("unreadable log changed the bead text:\ngot:\n%s\nwant:\n%s", got, want)
+		}
+	})
+}
+
 // A race unit's name carries its entry's label, and the proof item names the
 // unit as the sweep reported it, so a seat reading the bead knows which entry
 // is red (gt-od1bx9, gt-1u0qww).
