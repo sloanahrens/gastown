@@ -61,15 +61,21 @@ func refusedListFilter(o beads.ListOptions) error {
 
 // keepsListed reports whether is passes the filters of o that the tracker's
 // list query cannot express, by the rules of the fake store and bd. LabelsAny
-// keeps an issue carrying one of the named labels, and an empty name never
-// matches. NotesContains keeps an issue whose notes hold the text, compared
+// skips empty names and keeps an issue carrying one of the rest; when no name
+// is left it keeps every issue, as the fake store's hasAnyLabel does.
+// NotesContains keeps an issue whose notes hold the text, compared
 // case-insensitively. UpdatedAfter keeps an issue updated at or after the bound
 // truncated to the second; an UpdatedAt that does not parse is dropped. A filter
 // that is not set keeps every issue, and the filters combine as a conjunction.
 func keepsListed(o beads.ListOptions, is *beads.Issue) bool {
-	if len(o.LabelsAny) > 0 && !slices.ContainsFunc(o.LabelsAny, func(l string) bool {
-		return l != "" && slices.Contains(is.Labels, l)
-	}) {
+	var named, carried bool
+	for _, l := range o.LabelsAny {
+		if l != "" {
+			named = true
+			carried = carried || slices.Contains(is.Labels, l)
+		}
+	}
+	if named && !carried {
 		return false
 	}
 	if o.NotesContains != "" && !strings.Contains(strings.ToLower(is.Notes), strings.ToLower(o.NotesContains)) {
@@ -77,9 +83,7 @@ func keepsListed(o beads.ListOptions, is *beads.Issue) bool {
 	}
 	if !o.UpdatedAfter.IsZero() {
 		at, err := time.Parse(time.RFC3339, is.UpdatedAt)
-		if err != nil || at.Before(o.UpdatedAfter.Truncate(time.Second)) {
-			return false
-		}
+		return err == nil && !at.Before(o.UpdatedAfter.Truncate(time.Second))
 	}
 	return true
 }
