@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 // pgtestDirsMissing returns, sorted, the unlisted directories of tagged files
@@ -61,19 +62,26 @@ func TestPgtestDirsMissing(t *testing.T) {
 	}
 }
 
-// TestEverySweepOnlyIntegrationDirIsListed: a root-module directory whose
-// integration-tagged test file imports pgtest must be in
-// sweepOnlyIntegrationDirs, or post-land runs its tests without PostgreSQL and
-// goes red (gt-d78lda). The nested tracker module is run by the sweep and is
-// not read here.
-func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
-	t.Parallel()
-	fsys := os.DirFS("../..")
+// sweepOnlyProblems reads the root module's test files under internal, cmd and
+// deploy from fsys, and returns the lines TestEverySweepOnlyIntegrationDirIsListed
+// reports and how many files it read. A nested module (a directory with a
+// go.mod) and testdata are not in the root build, so the walk skips them. A
+// go.mod that cannot be stat'ed does not skip its directory.
+func sweepOnlyProblems(fsys fs.FS, listed map[string]string) (problems []string, read int) {
 	files := map[string]string{}
 	for _, top := range []string{"internal", "cmd", "deploy"} {
 		err := fs.WalkDir(fsys, top, func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+			if err != nil {
 				return err
+			}
+			if d.IsDir() {
+				if _, statErr := fs.Stat(fsys, path.Join(p, "go.mod")); (statErr == nil && p != top) || d.Name() == "testdata" {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(p, "_test.go") {
+				return nil
 			}
 			src, err := fs.ReadFile(fsys, p)
 			if err != nil {
@@ -83,14 +91,61 @@ func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
 			return nil
 		})
 		if err != nil {
-			t.Fatalf("walking %s: %v", top, err)
+			return []string{"walking " + top + ": " + err.Error()}, len(files)
 		}
 	}
-	missing, err := pgtestDirsMissing(files, sweepOnlyIntegrationDirs)
+	missing, err := pgtestDirsMissing(files, listed)
 	if err != nil {
-		t.Errorf("pgtestDirsMissing: %v", err)
+		return []string{"pgtestDirsMissing: " + err.Error()}, len(files)
 	}
 	for _, dir := range missing {
-		t.Errorf("%s has an integration-tagged test file that imports pgtest but is not in sweepOnlyIntegrationDirs", dir)
+		problems = append(problems, dir+" has an integration-tagged test file that imports pgtest but is not in sweepOnlyIntegrationDirs")
+	}
+	return problems, len(files)
+}
+
+func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
+	t.Parallel()
+	const tagged = "//go:build integration\n\npackage e2e\n\nimport \"github.com/steveyegge/gastown/tracker/store/pgtest\"\n"
+	tests := []struct {
+		name   string
+		fsys   fstest.MapFS
+		listed map[string]string
+		want   []string // a substring each problem line holds, in order
+	}{
+		{name: "unlisted directory", fsys: fstest.MapFS{"internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, want: []string{"internal/a/e2e has"}},
+		{name: "listed directory", fsys: fstest.MapFS{"internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, listed: map[string]string{"internal/a/e2e": "sweep"}},
+		{name: "nested module", fsys: fstest.MapFS{"internal/a/go.mod": {Data: []byte("module a\n")}, "internal/a/x_test.go": {Data: []byte(tagged)}}},
+		{name: "testdata", fsys: fstest.MapFS{"internal/a/testdata/x_test.go": {Data: []byte(tagged)}}},
+		{name: "unparsable file", fsys: fstest.MapFS{"internal/a/x_test.go": {Data: []byte("//go:build integration\n\npackage e2e\n\nimport (\n")}}, want: []string{"pgtestDirsMissing: internal/a/x_test.go"}},
+		{name: "missing root", fsys: fstest.MapFS{}, want: []string{"walking internal"}},
+	}
+	for _, tt := range tests {
+		problems, _ := sweepOnlyProblems(tt.fsys, tt.listed)
+		if len(problems) != len(tt.want) {
+			t.Errorf("%s: got %q; want %d lines", tt.name, problems, len(tt.want))
+			continue
+		}
+		for i, w := range tt.want {
+			if !strings.Contains(problems[i], w) {
+				t.Errorf("%s: %q does not hold %q", tt.name, problems[i], w)
+			}
+		}
+	}
+}
+
+// TestEverySweepOnlyIntegrationDirIsListed: a root-module directory whose
+// integration-tagged test file imports pgtest must be in
+// sweepOnlyIntegrationDirs, or post-land runs its tests without PostgreSQL and
+// goes red (gt-d78lda). The nested tracker module is run by the sweep and is
+// not read here.
+func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
+	t.Parallel()
+	problems, read := sweepOnlyProblems(os.DirFS("../.."), sweepOnlyIntegrationDirs)
+	for _, p := range problems {
+		t.Error(p)
+	}
+	if read == 0 {
+		t.Error("read no test file under internal, cmd or deploy")
 	}
 }
