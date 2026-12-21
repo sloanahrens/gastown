@@ -51,6 +51,35 @@ func TestChangedIntegrationTests(t *testing.T) {
 		{"a tagged file the integration build excludes is in notRun and gives no package", planGit{fakeGit: fakeGit{
 			diff: "A\tpkg/a_plan9_test.go\n", mergeBase: "abc",
 		}}, map[string]string{"pkg/a_plan9_test.go": taggedSrc("func TestA(t *testing.T) {}")}, nil, nil, []string{"pkg/a_plan9_test.go"}, ""},
+		{"a modified tagged file in a sweep-only directory is in notRun and gives no package", planGit{fakeGit: fakeGit{
+			diff:      "M\tinternal/beads/trackerclient/contract_integration_test.go\n",
+			mergeBase: "abc",
+			atBase:    map[string]string{"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) {}")},
+		}}, map[string]string{
+			"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) { t.Log(1) }"),
+		}, nil, nil, []string{"internal/beads/trackerclient/contract_integration_test.go"}, ""},
+		{"an added tagged file in a sweep-only directory is in notRun and gives no package", planGit{fakeGit: fakeGit{
+			diff: "A\tinternal/beads/trackerclient/contract_integration_test.go\n", mergeBase: "abc",
+		}}, map[string]string{
+			"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) {}"),
+		}, nil, nil, []string{"internal/beads/trackerclient/contract_integration_test.go"}, ""},
+		{"an untagged file in a sweep-only directory gives no package and is not in notRun", planGit{fakeGit: fakeGit{
+			diff:      "M\tinternal/beads/trackerclient/unit_test.go\n",
+			mergeBase: "abc",
+			atBase:    map[string]string{"internal/beads/trackerclient/unit_test.go": testSrc("func TestUnit(t *testing.T) {}")},
+		}}, map[string]string{
+			"internal/beads/trackerclient/unit_test.go": testSrc("func TestUnit(t *testing.T) { t.Log(1) }"),
+		}, nil, nil, nil, ""},
+		{"a sweep-only tagged file does not hide a tagged test in another package", planGit{fakeGit: fakeGit{
+			diff:      "M\tinternal/beads/trackerclient/contract_integration_test.go\nA\tpkg/a_test.go\n",
+			mergeBase: "abc",
+			atBase:    map[string]string{"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) {}")},
+		}}, map[string]string{
+			"internal/beads/trackerclient/contract_integration_test.go": taggedSrc("func TestContract(t *testing.T) { t.Log(1) }"),
+			"pkg/a_test.go": taggedSrc("func TestA(t *testing.T) {}"),
+		}, nil, []RedBasePackage{
+			{"pkg", []string{"pkg/a_test.go"}, []RedBaseTest{{"TestA", "pkg/a_test.go", 5}}},
+		}, []string{"internal/beads/trackerclient/contract_integration_test.go"}, ""},
 		{"a nested module's tagged file and an excluded file are in notRun, sorted", planGit{
 			fakeGit: fakeGit{diff: "A\tplugins/x_test.go\nA\tpkg/a_plan9_test.go\n", mergeBase: "abc"},
 			modules: []string{"plugins/go.mod"},
