@@ -1892,7 +1892,8 @@ type planFailer interface {
 
 // planKubectlReading is the plan's cluster read with static as the answer to each
 // static object's get, keyed as planStaticLive keys it. A server-side dry run
-// succeeds; any other call fails the test.
+// succeeds; a client dry run and an auth can-i answer as a cluster that allows the
+// apply; any other call fails the test.
 func planKubectlReading(t planFailer, static map[string]string, answer func(resource string) (string, int, error)) update.RunFunc {
 	t.Helper()
 	return func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
@@ -1901,6 +1902,12 @@ func planKubectlReading(t planFailer, static map[string]string, answer func(reso
 		}
 		if _, _, ok := planDiffOf(name, args); ok {
 			return "", 0, nil
+		}
+		if planClientDryRunOf(name, args) {
+			return "", 0, nil
+		}
+		if planCanIOf(name, args) {
+			return "yes", 0, nil
 		}
 		if _, _, secret, ok := planSecretGetOf(name, args); ok {
 			return planSecretTable(secret), 0, nil
@@ -1980,6 +1987,20 @@ func planDiffOf(name string, args []string) (file, kubeconfig string, ok bool) {
 		return "", "", false
 	}
 	return args[4], args[1], true
+}
+
+// planClientDryRunOf reads a call as the plan's client dry run of a file; false for
+// any other call.
+func planClientDryRunOf(name string, args []string) bool {
+	return name == "kubectl" && len(args) == 6 && args[0] == "--kubeconfig" && args[2] == "apply" &&
+		args[3] == "--dry-run=client" && args[4] == "-f"
+}
+
+// planCanIOf reads a call as the plan's auth can-i create check on a resource in a
+// namespace; false for any other call.
+func planCanIOf(name string, args []string) bool {
+	return name == "kubectl" && len(args) == 8 && args[0] == "--kubeconfig" && args[2] == "auth" &&
+		args[3] == "can-i" && args[4] == "create" && args[6] == "-n"
 }
 
 // planDiffAnnotation is a diff that changes only a Deployment's last-applied
@@ -2091,6 +2112,25 @@ func TestClusterShapePlanStaticDiffersKeepsPhasePFakeRefusesNonGet(t *testing.T)
 	}
 	if out != "" || code != 0 || err != nil {
 		t.Fatalf("a refused call answered %q, exit %d, err %v; want no answer", out, code, err)
+	}
+}
+
+// TestPlanKubectlReadingAnswersTheDeferralProbes: the fake answers a client dry run and an auth can-i create as a cluster that allows the apply, and records a --dry-run=none apply as a refused call.
+func TestPlanKubectlReadingAnswersTheDeferralProbes(t *testing.T) {
+	t.Parallel()
+	kube := planKubectl(t)
+	ctx := context.Background()
+	if out, code, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", "/kube/apply.yaml", "apply", "--dry-run=client", "-f", "x"); out != "" || code != 0 || err != nil {
+		t.Fatalf("a client dry run answered %q, exit %d, err %v; want no output, exit 0, no error", out, code, err)
+	}
+	if out, code, err := kube(ctx, "", nil, "kubectl", "--kubeconfig", "/kube/apply.yaml", "auth", "can-i", "create", "deployments", "-n", "forgejo"); out != "yes" || code != 0 || err != nil {
+		t.Fatalf("an auth can-i create answered %q, exit %d, err %v; want yes, exit 0, no error", out, code, err)
+	}
+	rec := &planFatalRecorder{}
+	refused := planKubectlReading(rec, planStaticLive(t), planRevisionAnswer(t))
+	refused(ctx, "", nil, "kubectl", "--kubeconfig", "/kube/apply.yaml", "apply", "--dry-run=none", "-f", "x")
+	if want := `the plan ran kubectl ["--kubeconfig" "/kube/apply.yaml" "apply" "--dry-run=none" "-f" "x"], want only a get or a server-side dry run`; rec.msg != want {
+		t.Fatalf("the fake refused %q, want %q", rec.msg, want)
 	}
 }
 
