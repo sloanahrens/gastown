@@ -107,11 +107,12 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
 }
 
-// peopleEaterTickSeams are the tick's seams; the token reaches only fetch.
+// peopleEaterTickSeams are the tick's seams; the token reaches only fetch and ideas.weekly.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
+	ideas     ideaSeams                                           // unset: no ideas are filed
 }
 
 // peopleEaterSeamsOf returns the tick's production seams: the token reader, the
@@ -199,11 +200,12 @@ func (d *Daemon) onPeopleEaterBeat() {
 }
 
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
-// of failed fetches since the daemon started, not a run of consecutive failures) and unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud).
+// of failed fetches since the daemon started, not a run of consecutive failures), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud) and ideas (the week last filed).
 type peopleEaterState struct {
 	mu               sync.Mutex
 	failures         int
 	unconfiguredSaid bool
+	ideas            ideaState
 }
 
 // runPeopleEaterTick runs one tick. A canceled context returns before reading the
@@ -212,7 +214,8 @@ type peopleEaterState struct {
 // the fetch error joined with any raise error. A good reading resets the failure
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
 // the raise and clear errors joined; a key whose filing failed is still wanted, so
-// it stays open.
+// it stays open. When both idea seams are set, a good reading also files the week's
+// ideas, and that error is joined in without raising an alert.
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -247,7 +250,11 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	}
 	raiseErr := d.raisePeopleEaterAlerts(ctx, lines)
 	clearErr := d.clearPeopleEaterAlerts(ctx, wanted)
-	return errors.Join(raiseErr, clearErr)
+	var ideaErr error
+	if s.ideas.weekly != nil && s.ideas.file != nil {
+		ideaErr = fileWeeklyIdeas(ctx, &st.ideas, s.ideas, token)
+	}
+	return errors.Join(raiseErr, clearErr, ideaErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
