@@ -2648,12 +2648,14 @@ func (c *DeepSeekBalanceConfig) UnmarshalJSON(data []byte) error {
 // PeopleEaterConfig configures the people_eater patrol: whether it runs, its
 // interval, the service URL it reads and the file holding its token (gt-2ne6ai).
 // The patrol is opt-in: each tick sends one request with the town's token, so a
-// town that has not asked for it must not get it from a default.
+// town that has not asked for it must not get it from a default. FileIdeas turns
+// on filing the week's try-rated ideas as beads (the funnel); it is off unless set.
 type PeopleEaterConfig struct {
 	Enabled   bool   `json:"enabled"`
 	Interval  string `json:"interval"`
 	URL       string `json:"url"`
 	TokenFile string `json:"token_file"`
+	FileIdeas bool   `json:"file_ideas"`
 }
 
 // PeopleEaterConfig's defaults and interval floor, read through the methods

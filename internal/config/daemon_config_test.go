@@ -1047,6 +1047,31 @@ func TestPeopleEaterConfig(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterFileIdeas: the file_ideas key decodes to FileIdeas, and a block
+// that omits it leaves the filing step off.
+func TestPeopleEaterFileIdeas(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name  string
+		block string
+		want  bool
+	}{
+		{"a block with file_ideas true", `{"enabled":true,"url":"http://x","token_file":"/t","file_ideas":true}`, true},
+		{"a block without file_ideas", `{"enabled":true}`, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var p PeopleEaterConfig
+			if err := json.Unmarshal([]byte(tt.block), &p); err != nil {
+				t.Fatalf("decode = %v", err)
+			}
+			if p.FileIdeas != tt.want {
+				t.Errorf("FileIdeas = %v; want %v", p.FileIdeas, tt.want)
+			}
+		})
+	}
+}
+
 // TestPeopleEaterURL: strict decode and ParseURL take the service URL without its trailing slash and refuse a bad one, naming the key without echoing a credential.
 func TestPeopleEaterURL(t *testing.T) {
 	t.Parallel()
