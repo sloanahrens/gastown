@@ -1057,7 +1057,7 @@ func TestPeopleEaterFileIdeas(t *testing.T) {
 		want  bool
 	}{
 		{"a block with file_ideas true", `{"enabled":true,"url":"http://x","token_file":"/t","file_ideas":true}`, true},
-		{"a block without file_ideas", `{"enabled":true}`, false},
+		{"a block without file_ideas", `{"enabled":true,"url":"http://x"}`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
