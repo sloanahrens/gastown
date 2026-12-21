@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -170,27 +169,10 @@ func TestIntegrationTrackerClientShowText(t *testing.T) {
 	beadsfake.RunShowTextContract(t, func(t *testing.T) beads.Client { return newTracker(t, "town/crew/dipper", api.ScopeSeat) })
 }
 
-// The tracker's list query cannot express the notes and update-time filters, so
-// List refuses them rather than answer with a wider set, even when an issue
-// carrying the text exists. This is the tracker's side of the contract that
-// RunNotesFilterContract holds the fake and bd to (gt-c3ygl).
-func TestIntegrationTrackerClientRefusesTheNotesFilters(t *testing.T) {
-	c := newTracker(t, "town/crew/dipper", api.ScopeSeat)
-	is, err := c.Create(beads.CreateOptions{Title: "noted", Priority: -1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := c.AppendNotes(is.ID, "MERGE REJECTION (build): red"); err != nil {
-		t.Fatal(err)
-	}
-	for name, opts := range map[string]beads.ListOptions{
-		"NotesContains": {NotesContains: "merge rejection", Priority: -1},
-		"UpdatedAfter":  {UpdatedAfter: time.Now().Add(-time.Hour), Priority: -1},
-	} {
-		if got, err := c.List(opts); !errors.Is(err, trackerclient.ErrListFilter) {
-			t.Errorf("List{%s} = %d issues, %v; want an ErrListFilter refusal", name, len(got), err)
-		}
-	}
+// The notes and update-time filters are applied to the reply and held to the
+// same contract as bd and the fake.
+func TestIntegrationTrackerClientSatisfiesTheNotesFilterContract(t *testing.T) {
+	beadsfake.RunNotesFilterContract(t, func(t *testing.T) beads.Client { return newTracker(t, "town/crew/dipper", api.ScopeSeat) })
 }
 
 func TestIntegrationTrackerClientSatisfiesTheActorContract(t *testing.T) {
