@@ -1681,7 +1681,8 @@ func TestTierSweepFailedWords(t *testing.T) {
 }
 
 // TestTierSweepLogReports keeps the first race report and the first panic block,
-// race first, each cut at tierSweepReportLines lines (gt-b80cdw).
+// race first. A race report is capped by tierSweepCapRace (gt-2ycdo5) and a panic
+// block at tierSweepReportLines lines (gt-b80cdw).
 func TestTierSweepLogReports(t *testing.T) {
 	t.Parallel()
 	race := "WARNING: DATA RACE\nRead at 0x01\n  a.go:3\n=================="
@@ -1695,7 +1696,12 @@ func TestTierSweepLogReports(t *testing.T) {
 		{"a race then a panic", race + "\n" + panicBlock + "\n--- FAIL: TestB (0.00s)\nFAIL\n", []string{race, panicBlock}},
 		{"a panic stops at --- FAIL", "panic: boom\nframe\n--- FAIL: TestB (0.00s)\nFAIL", []string{"panic: boom\nframe"}},
 		{"a race with no closing line runs to the end", "WARNING: DATA RACE\nRead at 0x01\n  a.go:3\n", []string{"WARNING: DATA RACE\nRead at 0x01\n  a.go:3"}},
-		{"a block over 40 lines is cut", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 50) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 38) + "  ... block cut at 40 lines"}},
+		{"a race block over 80 lines with no Previous line is cut at 80", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 90) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 78) + "  ... block cut at 80 lines"}},
+		{"a race block of 80 lines or fewer is whole", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 30) + "Previous write at 0x01\n" + strings.Repeat("line\n", 20) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 30) + "Previous write at 0x01\n" + strings.Repeat("line\n", 20) + "=================="}},
+		{"a race block with a long first side keeps its cut first side and the Previous side", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 60) + "Previous write at 0x01\n" + strings.Repeat("line\n", 30) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 38) + "  ... first side cut at 40 lines\nPrevious write at 0x01\n" + strings.Repeat("line\n", 30) + "=================="}},
+		{"a race block with a long Previous side keeps its cut Previous side", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 20) + "Previous write at 0x01\n" + strings.Repeat("line\n", 70) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 20) + "Previous write at 0x01\n" + strings.Repeat("line\n", 38) + "  ... previous side cut at 40 lines"}},
+		{"a race block with both sides long keeps both cut sides", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 60) + "Previous write at 0x01\n" + strings.Repeat("line\n", 70) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 38) + "  ... first side cut at 40 lines\nPrevious write at 0x01\n" + strings.Repeat("line\n", 38) + "  ... previous side cut at 40 lines"}},
+		{"a panic block over 40 lines is still cut at 40", "panic: boom\n" + strings.Repeat("line\n", 50), []string{"panic: boom\n" + strings.Repeat("line\n", 38) + "  ... block cut at 40 lines"}},
 		{"neither gives nil", "=== RUN   TestA\nok  \tgt\t0.1s\n", nil},
 		{"an empty log gives nil", "", nil},
 	} {

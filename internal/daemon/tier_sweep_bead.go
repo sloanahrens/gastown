@@ -409,9 +409,16 @@ func tierSweepLogFailures(log string) []tierSweepFailure {
 	return out
 }
 
-// tierSweepReportLines caps each report tierSweepLogReports returns. A cut report
-// keeps tierSweepReportLines-1 lines, then a line that says it was cut.
+// tierSweepReportLines caps the panic block tierSweepLogReports returns. A cut
+// block keeps tierSweepReportLines-1 lines, then a line that says it was cut.
 const tierSweepReportLines = 40
+
+// tierSweepRaceLines caps a race report. A longer one keeps its first access and
+// its Previous side, each cut to tierSweepRaceSideLines lines (gt-2ycdo5).
+const (
+	tierSweepRaceSideLines = 40
+	tierSweepRaceLines     = 80
+)
 
 // tierSweepRuleRE is the rule line that closes a race report. tierSweepStopRE is
 // the test header or result line that ends a panic block.
@@ -421,8 +428,8 @@ var (
 )
 
 // tierSweepLogReports returns the first WARNING: DATA RACE report, through its
-// closing rule line, then the first panic block, up to its stop line. Each is
-// capped at tierSweepReportLines lines.
+// closing rule line, capped by tierSweepCapRace, then the first panic block, up
+// to its stop line, capped at tierSweepReportLines lines.
 func tierSweepLogReports(log string) []string {
 	lines := strings.Split(strings.TrimSuffix(log, "\n"), "\n")
 	var out []string
@@ -433,7 +440,7 @@ func tierSweepLogReports(log string) []string {
 		for end < len(lines) && !tierSweepRuleRE.MatchString(lines[end]) {
 			end++
 		}
-		out = append(out, tierSweepCapReport(lines[i:min(end+1, len(lines))]))
+		out = append(out, tierSweepCapRace(lines[i:min(end+1, len(lines))]))
 	}
 	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, "panic:") }); i >= 0 {
 		end := i + 1
@@ -451,6 +458,31 @@ func tierSweepCapReport(block []string) string {
 		block = append(slices.Clone(block[:tierSweepReportLines-1]), fmt.Sprintf("  ... block cut at %d lines", tierSweepReportLines))
 	}
 	return strings.Join(block, "\n")
+}
+
+// tierSweepCapRace joins a race report's lines. A report over tierSweepRaceLines
+// keeps its first access and the side from its first Previous line, each cut to
+// tierSweepRaceSideLines lines. With no Previous line it is cut at tierSweepRaceLines.
+func tierSweepCapRace(block []string) string {
+	if len(block) <= tierSweepRaceLines {
+		return strings.Join(block, "\n")
+	}
+	p := slices.IndexFunc(block, func(l string) bool {
+		return strings.HasPrefix(strings.TrimSpace(l), "Previous ")
+	})
+	if p < 0 {
+		return strings.Join(append(slices.Clone(block[:tierSweepRaceLines-1]), fmt.Sprintf("  ... block cut at %d lines", tierSweepRaceLines)), "\n")
+	}
+	return tierSweepCapSide(block[:p], "first side") + "\n" + tierSweepCapSide(block[p:], "previous side")
+}
+
+// tierSweepCapSide joins one side of a race report, cut to tierSweepRaceSideLines
+// lines, and the cut line names the side.
+func tierSweepCapSide(side []string, name string) string {
+	if len(side) > tierSweepRaceSideLines {
+		side = append(slices.Clone(side[:tierSweepRaceSideLines-1]), fmt.Sprintf("  ... %s cut at %d lines", name, tierSweepRaceSideLines))
+	}
+	return strings.Join(side, "\n")
 }
 
 // tierSweepMergeFailures keeps the first entry for each test name, then adds each
