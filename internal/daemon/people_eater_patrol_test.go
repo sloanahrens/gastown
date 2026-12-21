@@ -490,7 +490,7 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
-// TestWithIdeaFiling: the weekly seam GETs /v1/weekly with the token and decodes the report, a non-200 is an error without the token; the file seam returns the filer's ids or error (gt-sbt4g3).
+// TestWithIdeaFiling binds the ideas seams to the token-bearing weekly fetch and to the idea filer (gt-sbt4g3).
 func TestWithIdeaFiling(t *testing.T) {
 	t.Parallel()
 	const token, baseURL = "tok-test-0000", "http://people-eater.test"
@@ -505,16 +505,18 @@ func TestWithIdeaFiling(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
+			sent := false
 			client := &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
 				status, body := http.StatusUnauthorized, "unexpected request"
 				if r.Method == http.MethodGet && r.URL.Path == "/v1/weekly" && r.Header.Get("Authorization") == "Bearer "+token {
+					sent = true
 					status, body = tt.status, tt.body
 				}
 				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
 			})}
 			got, err := withIdeaFiling(peopleEaterTickSeams{}, client, baseURL, nil).ideas.weekly(t.Context(), token)
-			if (err != nil) != tt.wantErr || (!tt.wantErr && got.Scores.Week != "W51") || (err != nil && strings.Contains(err.Error(), token)) {
-				t.Fatalf("weekly = week %q, %v; want week W51 with no error, or an error when %v, and no token in it", got.Scores.Week, err, tt.wantErr)
+			if !sent || (err != nil) != tt.wantErr || (!tt.wantErr && got.Scores.Week != "W51") || (err != nil && strings.Contains(err.Error(), token)) {
+				t.Fatalf("weekly = week %q, %v, token sent %v; want the token sent, week W51 with no error, or an error when %v, and no token in it", got.Scores.Week, err, sent, tt.wantErr)
 			}
 		})
 	}
@@ -524,10 +526,45 @@ func TestWithIdeaFiling(t *testing.T) {
 	}{{"a filed idea returns its bead id", nil}, {"a filer error comes back", errFileDown}} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			f := &fakeIdeaFiler{failTitle: "idea", fileErr: tt.fileErr}
-			ids, err := withIdeaFiling(peopleEaterTickSeams{}, nil, baseURL, f).ideas.file(t.Context(), "W51", []peopleeater.WeeklyIdeaText{{Title: "idea", Link: "https://example.test/1"}})
+			idea := peopleeater.WeeklyIdeaText{Title: "idea", Link: "https://example.test/1"}
+			title, _ := peopleeater.IdeaBeadText("W51", idea)
+			f := &fakeIdeaFiler{failTitle: title, fileErr: tt.fileErr}
+			ids, err := withIdeaFiling(peopleEaterTickSeams{}, nil, baseURL, f).ideas.file(t.Context(), "W51", []peopleeater.WeeklyIdeaText{idea})
 			if !errors.Is(err, tt.fileErr) || tt.fileErr == nil && !slices.Equal(ids, []string{"hq-new-1"}) {
 				t.Fatalf("file = %v, %v; want ids [hq-new-1] with no error, or the filer's error %v", ids, err, tt.fileErr)
+			}
+		})
+	}
+}
+
+// TestTriggerPeopleEaterIdeaGate: a tick reads the weekly report only when file_ideas is set (gt-sbt4g3).
+func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name       string
+		fileIdeas  bool
+		wantWeekly int
+	}{{"file_ideas set reads the weekly report", true, 1}, {"file_ideas unset reads no weekly report", false, 0}} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			token := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			weekly := 0
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), ctx: context.Background()}
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileIdeas: tt.fileIdeas}}}
+			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				body := `{"month":"2026-12"}`
+				if r.URL.Path == "/v1/weekly" {
+					weekly++
+					body = `{"scores":{"week":""}}`
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			d.triggerPeopleEater()
+			if weekly != tt.wantWeekly {
+				t.Fatalf("weekly reads = %d; want %d", weekly, tt.wantWeekly)
 			}
 		})
 	}
