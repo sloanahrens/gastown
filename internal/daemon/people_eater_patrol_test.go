@@ -439,6 +439,57 @@ func TestPeopleEaterTickReading(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterTickFilesIdeas: a good reading files the week once and a repeat tick for it only asks; a filing error comes back with its cause and raises no alert; a failed fetch never asks for the week; unset idea seams are never called (gt-y89euw).
+func TestPeopleEaterTickFilesIdeas(t *testing.T) {
+	t.Parallel()
+	fetchErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	cases := []struct {
+		name                 string
+		ticks                int
+		fetchErr, fileErr    error
+		noSeams              bool
+		wantErr              error
+		wantWeekly, wantFile int
+	}{
+		{"a good reading files the week once and a repeat tick for it only asks", 2, nil, nil, false, nil, 2, 1},
+		{"a filing error comes back with its cause and raises no alert", 1, nil, errFileDown, false, errFileDown, 1, 1},
+		{"a failed status fetch returns before asking for the week", 1, fetchErr, nil, false, fetchErr, 0, 0},
+		{"unset idea seams are never called and the tick returns nil", 1, nil, nil, true, nil, 0, 0},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			status, week := peopleeater.Status{Month: "2026-12"}, tryReport("W51")
+			weekly, files := 0, 0
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return "tok-test-0000", true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return status, tt.fetchErr },
+				evaluate:  peopleeater.Evaluate,
+			}
+			if !tt.noSeams {
+				s.ideas = ideaSeams{
+					weekly: func(context.Context, string) (peopleeater.Weekly, error) { weekly++; return week, nil },
+					file: func(context.Context, string, []peopleeater.WeeklyIdeaText) ([]string, error) {
+						files++
+						return nil, tt.fileErr
+					},
+				}
+			}
+			st := &peopleEaterState{}
+			for tick := 1; tick <= tt.ticks; tick++ {
+				if err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token"); !errors.Is(err, tt.wantErr) {
+					t.Errorf("tick %d = %v, want an error that is %v", tick, err, tt.wantErr)
+				}
+			}
+			if weekly != tt.wantWeekly || files != tt.wantFile || len(rec.Escalations()) != 0 {
+				t.Errorf("weekly called %d times, file %d, alerts raised %d; want %d, %d and none", weekly, files, len(rec.Escalations()), tt.wantWeekly, tt.wantFile)
+			}
+		})
+	}
+}
+
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
 func TestPeopleEaterToken(t *testing.T) {
 	t.Parallel()
