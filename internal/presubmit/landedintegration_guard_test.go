@@ -3,7 +3,9 @@ package presubmit
 import (
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"slices"
 	"strconv"
@@ -56,5 +58,39 @@ func TestPgtestDirsMissing(t *testing.T) {
 		if tt.wantErr != (err != nil) || !slices.Equal(got, tt.want) || (err != nil && !strings.Contains(err.Error(), file)) {
 			t.Errorf("%s: got %q, %v; want %q, error %t naming %s", tt.name, got, err, tt.want, tt.wantErr, file)
 		}
+	}
+}
+
+// TestEverySweepOnlyIntegrationDirIsListed: a root-module directory whose
+// integration-tagged test file imports pgtest must be in
+// sweepOnlyIntegrationDirs, or post-land runs its tests without PostgreSQL and
+// goes red (gt-d78lda). The nested tracker module is run by the sweep and is
+// not read here.
+func TestEverySweepOnlyIntegrationDirIsListed(t *testing.T) {
+	t.Parallel()
+	fsys := os.DirFS("../..")
+	files := map[string]string{}
+	for _, top := range []string{"internal", "cmd", "deploy"} {
+		err := fs.WalkDir(fsys, top, func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(p, "_test.go") {
+				return err
+			}
+			src, err := fs.ReadFile(fsys, p)
+			if err != nil {
+				return err
+			}
+			files[p] = string(src)
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("walking %s: %v", top, err)
+		}
+	}
+	missing, err := pgtestDirsMissing(files, sweepOnlyIntegrationDirs)
+	if err != nil {
+		t.Errorf("pgtestDirsMissing: %v", err)
+	}
+	for _, dir := range missing {
+		t.Errorf("%s has an integration-tagged test file that imports pgtest but is not in sweepOnlyIntegrationDirs", dir)
 	}
 }

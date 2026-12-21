@@ -258,6 +258,7 @@ var guardTriggers = []struct {
 	{"internal/mayorrig", unguarded},
 	{"internal/podengine", unguarded},
 	{"internal/gtwrap", "M\x00docs/design/gt-in-container-cutover.md\x00"},
+	{"internal/presubmit", "A\x00internal/beads/newpkg/x_integration_test.go\x00"},
 	{"internal/repoguard", "A\x00scripts/new.sh\x00"},
 	{"internal/repoguard", "D\x00scripts/gone.sh\x00"},
 	{"internal/repoguard", "R100\x00scripts/old.sh\x00scripts/new.sh\x00"},
