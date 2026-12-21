@@ -490,6 +490,49 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
+// TestWithIdeaFiling: the weekly seam GETs /v1/weekly with the token and decodes the report, a non-200 is an error without the token; the file seam returns the filer's ids or error (gt-sbt4g3).
+func TestWithIdeaFiling(t *testing.T) {
+	t.Parallel()
+	const token, baseURL = "tok-test-0000", "http://people-eater.test"
+	for _, tt := range []struct {
+		name    string
+		status  int
+		body    string
+		wantErr bool
+	}{
+		{"a 200 decodes the weekly report", http.StatusOK, `{"month":"2026-12","committed_micros":1,"cap_micros":10,"scores":{"week":"W51"}}`, false},
+		{"a 500 is an error without the token", http.StatusInternalServerError, "upstream down", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			client := &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				status, body := http.StatusUnauthorized, "unexpected request"
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/weekly" && r.Header.Get("Authorization") == "Bearer "+token {
+					status, body = tt.status, tt.body
+				}
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			got, err := withIdeaFiling(peopleEaterTickSeams{}, client, baseURL, nil).ideas.weekly(t.Context(), token)
+			if (err != nil) != tt.wantErr || (!tt.wantErr && got.Scores.Week != "W51") || (err != nil && strings.Contains(err.Error(), token)) {
+				t.Fatalf("weekly = week %q, %v; want week W51 with no error, or an error when %v, and no token in it", got.Scores.Week, err, tt.wantErr)
+			}
+		})
+	}
+	for _, tt := range []struct {
+		name    string
+		fileErr error
+	}{{"a filed idea returns its bead id", nil}, {"a filer error comes back", errFileDown}} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeIdeaFiler{failTitle: "idea", fileErr: tt.fileErr}
+			ids, err := withIdeaFiling(peopleEaterTickSeams{}, nil, baseURL, f).ideas.file(t.Context(), "W51", []peopleeater.WeeklyIdeaText{{Title: "idea", Link: "https://example.test/1"}})
+			if !errors.Is(err, tt.fileErr) || tt.fileErr == nil && !slices.Equal(ids, []string{"hq-new-1"}) {
+				t.Fatalf("file = %v, %v; want ids [hq-new-1] with no error, or the filer's error %v", ids, err, tt.fileErr)
+			}
+		})
+	}
+}
+
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
 func TestPeopleEaterToken(t *testing.T) {
 	t.Parallel()
