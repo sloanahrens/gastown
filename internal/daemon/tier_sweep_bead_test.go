@@ -1571,6 +1571,31 @@ func TestTierSweepFailedWords(t *testing.T) {
 	}
 }
 
+// TestTierSweepLogReports keeps the first race report and the first panic block,
+// race first, each cut at tierSweepReportLines lines (gt-b80cdw).
+func TestTierSweepLogReports(t *testing.T) {
+	t.Parallel()
+	race := "WARNING: DATA RACE\nRead at 0x01\n  a.go:3\n=================="
+	panicBlock := "panic: boom\n\ngoroutine 7 [running]:\n  b.go:9"
+	for _, tc := range []struct {
+		name, log string
+		want      []string
+	}{
+		{"one race report", "=== RUN   TestA\n" + race + "\n--- FAIL: TestA (0.00s)\nFAIL", []string{race}},
+		{"two race reports keep the first", race + "\nWARNING: DATA RACE\nRead at 0x02\n==================", []string{race}},
+		{"a race then a panic", race + "\n" + panicBlock + "\n--- FAIL: TestB (0.00s)\nFAIL\n", []string{race, panicBlock}},
+		{"a panic stops at --- FAIL", "panic: boom\nframe\n--- FAIL: TestB (0.00s)\nFAIL", []string{"panic: boom\nframe"}},
+		{"a race with no closing line runs to the end", "WARNING: DATA RACE\nRead at 0x01\n  a.go:3\n", []string{"WARNING: DATA RACE\nRead at 0x01\n  a.go:3"}},
+		{"a block over 40 lines is cut", "WARNING: DATA RACE\n" + strings.Repeat("line\n", 50) + "==================", []string{"WARNING: DATA RACE\n" + strings.Repeat("line\n", 38) + "  ... block cut at 40 lines"}},
+		{"neither gives nil", "=== RUN   TestA\nok  \tgt\t0.1s\n", nil},
+		{"an empty log gives nil", "", nil},
+	} {
+		if got := tierSweepLogReports(tc.log); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: tierSweepLogReports = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // The failing-name list obeys the byte cap and its sentence, and one name over
 // the cap leaves the proof item with no name list (gt-r1vex4).
 func TestTierSweepBead_BoundsTheNamesAndALongName(t *testing.T) {
