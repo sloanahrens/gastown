@@ -343,10 +343,6 @@ type tierSweepTierResult struct {
 	Cause string `json:"cause,omitempty"`
 	// Empty marks a GREEN verdict that passed, failed and skipped nothing (gt-i61h4b).
 	Empty bool `json:"empty,omitempty"`
-	// Flaked is set for one cycle's recording and never stored in the sweep
-	// record: the tier was RED at this commit in the last record and is GREEN at
-	// it now (tierSweepMarkFlakes, gt-i7ye8m).
-	Flaked bool `json:"-"`
 }
 
 func tierSweepStatePath(townRoot, rig string) string {
@@ -2015,34 +2011,31 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	cycle.closeStep(rig)
 	d.logger.Print(tierSweepSweptLine(rig, sha, results, stages, d.clk().Now().Sub(now)))
 
-	for _, tier := range tierSweepMarkFlakes(prior, sha, results) {
-		d.logger.Printf("tier_sweep: %s: %s flaked at %s: RED then GREEN on the same commit", rig, tier, sha12(sha))
-	}
+	d.tierSweepNoteFlakes(rig, sha, prior, results)
 	d.tierSweepRecordBeads(rig, sha, results)
 	return !deferred
 }
 
-// tierSweepMarkFlakes sets Flaked on each GREEN tier that was RED at sha in the
-// record this cycle replaces, and returns their names sorted. A RED carried from
-// an earlier commit by a partial cycle says nothing about sha (gt-i7ye8m).
+// tierSweepMarkFlakes returns, sorted, the tiers GREEN in results that were RED
+// at sha in the record being replaced (gt-i7ye8m). results is not changed.
 func tierSweepMarkFlakes(prior tierSweepState, sha string, results map[string]tierSweepTierResult) []string {
-	if prior.LastSHA != sha {
-		return nil
-	}
 	var flaked []string
 	for tier, res := range results {
-		if res.Verdict != tierSweepGreen {
-			continue
+		was := prior.Tiers[tier]
+		if prior.LastSHA == sha && res.Verdict == tierSweepGreen && was.Verdict == tierSweepRed && (was.SHA == "" || was.SHA == sha) {
+			flaked = append(flaked, tier)
 		}
-		was, ok := prior.Tiers[tier]
-		if !ok || was.Verdict != tierSweepRed || (was.SHA != "" && was.SHA != sha) {
-			continue
-		}
-		res.Flaked = true
-		results[tier] = res
-		flaked = append(flaked, tier)
 	}
 	slices.Sort(flaked)
+	return flaked
+}
+
+// tierSweepNoteFlakes logs one line per tier that flaked at sha and returns their names.
+func (d *Daemon) tierSweepNoteFlakes(rig, sha string, prior tierSweepState, results map[string]tierSweepTierResult) []string {
+	flaked := tierSweepMarkFlakes(prior, sha, results)
+	for _, tier := range flaked {
+		d.logger.Printf("tier_sweep: %s: %s flaked at %s: RED then GREEN on the same commit", rig, tier, sha12(sha))
+	}
 	return flaked
 }
 
