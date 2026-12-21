@@ -527,7 +527,7 @@ func tierSweepReadUnitRed(ts tierSweepTierResult, tier, unit string) tierSweepUn
 				red.LogRead = true
 				findings = tierSweepSlowcheckFindings(log)
 				logFailures = tierSweepLogFailures(log)
-				red.Reports = tierSweepUnique(append(red.Reports, tierSweepLogReports(log)...))
+				red.Reports = tierSweepFirstReports(red.Reports, tierSweepLogReports(log))
 			}
 		}
 		if len(names) == 0 && len(findings) == 0 && len(logFailures) == 0 {
@@ -686,6 +686,36 @@ func tierSweepClip(line string, n int) string {
 		return quoted
 	}
 	return quoted + "..."
+}
+
+// tierSweepFirstReports adds to have each report in more whose kind have lacks,
+// the data race before the panic, so a unit keeps only the first data race and
+// the first panic across all the logs it reads (gt-d0ncqe).
+func tierSweepFirstReports(have, more []string) []string {
+	out := slices.Clone(have)
+	held := map[bool]bool{}
+	for _, report := range have {
+		held[tierSweepIsRaceReport(report)] = true
+	}
+	for _, race := range []bool{true, false} {
+		if held[race] {
+			continue
+		}
+		for _, report := range more {
+			if tierSweepIsRaceReport(report) == race {
+				out = append(out, report)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// tierSweepIsRaceReport is whether a report is a data race: its first line,
+// trimmed, starts with WARNING: DATA RACE. Any other report is a panic.
+func tierSweepIsRaceReport(report string) bool {
+	first, _, _ := strings.Cut(report, "\n")
+	return strings.HasPrefix(strings.TrimSpace(first), "WARNING: DATA RACE")
 }
 
 // tierSweepReportsBlock quotes the first data race and panic, each line clipped (gt-d0ncqe).

@@ -1096,6 +1096,8 @@ func TestTierSweepBead_ReadsTheLabelledRaceLog(t *testing.T) {
 func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
 	t.Parallel()
 	const unit = "./internal/cmd~integration-walk"
+	const header = "First data race and first panic"
+	const failingHeader = "Failing tests in this unit's log"
 	const failing = "--- FAIL: TestRaceOnly (0.01s)\n    walk_test.go:9: nope\n"
 	const race = "WARNING: DATA RACE\nWrite at 0x00c0 by goroutine 7:\n==================\n"
 	const panicked = "panic: runtime error: index out of range [3] with length 2\n\ngoroutine 5 [running]:\n--- FAIL: TestRaceOnly (0.00s)\n"
@@ -1118,22 +1120,60 @@ func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := shape(dir)
-			for _, line := range tt.quoted {
-				if idx := strings.Index(got, line); idx < 0 || idx > strings.Index(got, "Failing tests in this unit's log") {
-					t.Errorf("description does not quote %q before the failing tests:\n%s", line, got)
+			if len(tt.quoted) == 0 {
+				if strings.Contains(got, header) {
+					t.Errorf("description quotes a report the log does not hold:\n%s", got)
 				}
+				return
 			}
-			if len(tt.quoted) == 0 && strings.Contains(got, "First data race and first panic") {
-				t.Errorf("description quotes a report the log does not hold:\n%s", got)
+			// A line the failing excerpt also holds sits after the failing header,
+			// so each quoted line must occur between the two headers.
+			h, f := strings.Index(got, header), strings.Index(got, failingHeader)
+			if h < 0 || f <= h {
+				t.Fatalf("description lacks the report header before the failing tests:\n%s", got)
+			}
+			for _, line := range tt.quoted {
+				if !strings.Contains(got[h:f], line) {
+					t.Errorf("description does not quote %q between the report header and the failing tests:\n%s", line, got)
+				}
 			}
 		})
 	}
 	t.Run("unreadable log", func(t *testing.T) {
 		t.Parallel()
-		if got, want := shape(t.TempDir()), shape(""); got != want {
+		// A directory at the log's path opens but fails to read, unlike a missing log.
+		dir := t.TempDir()
+		if err := os.Mkdir(filepath.Join(dir, tiersweep.LogName("race", unit)), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := shape(dir), shape(t.TempDir()); got != want {
 			t.Errorf("unreadable log changed the bead text:\ngot:\n%s\nwant:\n%s", got, want)
 		}
 	})
+}
+
+// TestTierSweepFirstReports keeps one data race and one panic across a unit's logs (gt-d0ncqe).
+func TestTierSweepFirstReports(t *testing.T) {
+	t.Parallel()
+	const race1, race2 = "WARNING: DATA RACE\nfirst race", "WARNING: DATA RACE\nsecond race"
+	const panic1, panic2 = "panic: first", "panic: second"
+	for _, tt := range []struct {
+		name       string
+		have, more []string
+		want       []string
+	}{
+		{"nothing held, race and panic offered", nil, []string{panic1, race1}, []string{race1, panic1}},
+		{"race held, race and panic offered", []string{race1}, []string{race2, panic1}, []string{race1, panic1}},
+		{"race and panic held", []string{race1, panic1}, []string{race2, panic2}, []string{race1, panic1}},
+		{"nothing offered", nil, nil, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := tierSweepFirstReports(tt.have, tt.more); !slices.Equal(got, tt.want) {
+				t.Errorf("tierSweepFirstReports(%q, %q) = %q, want %q", tt.have, tt.more, got, tt.want)
+			}
+		})
+	}
 }
 
 // A race unit's name carries its entry's label, and the proof item names the
