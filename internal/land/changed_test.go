@@ -258,6 +258,7 @@ var guardTriggers = []struct {
 	{"internal/mayorrig", unguarded},
 	{"internal/podengine", unguarded},
 	{"internal/gtwrap", "M\x00docs/design/gt-in-container-cutover.md\x00"},
+	{"internal/presubmit", "A\x00internal/beads/newpkg/x_integration_test.go\x00"},
 	{"internal/repoguard", "A\x00scripts/new.sh\x00"},
 	{"internal/repoguard", "D\x00scripts/gone.sh\x00"},
 	{"internal/repoguard", "R100\x00scripts/old.sh\x00scripts/new.sh\x00"},
@@ -401,6 +402,34 @@ func TestGuardSelects(t *testing.T) {
 			}
 			t.Errorf("GuardSelects(%q) = %v, want %s among them", tc.trigger, got, tc.pkg)
 		})
+	}
+}
+
+// TestGuardSelectsTheSweepOnlyPgtestGuard: an added or changed test file under
+// internal, cmd or deploy is input to TestEverySweepOnlyIntegrationDirIsListed,
+// which walks every test file there, so presubmit selects it; a non-test file,
+// a deleted test file and a docs-only diff are not its input (gt-d78lda).
+func TestGuardSelectsTheSweepOnlyPgtestGuard(t *testing.T) {
+	t.Parallel()
+	const guard = "TestEverySweepOnlyIntegrationDirIsListed"
+	for _, tc := range []struct {
+		diff string
+		want bool
+	}{
+		{"A\x00internal/beads/newpkg/x_integration_test.go\x00", true},
+		{"M\x00cmd/gt/x_test.go\x00", true},
+		{"M\x00deploy/polecat/x_test.go\x00", true},
+		{"M\x00internal/beads/newpkg/x.go\x00", false},
+		{"D\x00internal/beads/newpkg/x_integration_test.go\x00", false},
+		{unguarded, false},
+	} {
+		sel, err := GuardSelects(tc.diff, func(string) bool { return true })
+		if err != nil {
+			t.Fatalf("GuardSelects(%q): %v", tc.diff, err)
+		}
+		if got := slices.Contains(selection(sel, "internal/presubmit"), guard); got != tc.want {
+			t.Errorf("GuardSelects(%q) selects internal/presubmit %s = %v, want %v", tc.diff, guard, got, tc.want)
+		}
 	}
 }
 

@@ -372,6 +372,19 @@ var treeWideGuards = []treeWideGuard{
 		judges:  func(rel string) bool { return rel == "internal/daemon/tier_sweep.go" },
 		removal: true,
 	},
+	{
+		// TestEverySweepOnlyIntegrationDirIsListed reads every test file under
+		// internal, cmd and deploy, so an integration test that imports pgtest
+		// in any of them is its input: a directory missing from
+		// sweepOnlyIntegrationDirs fails it before post-land runs the tests
+		// without PostgreSQL (gt-d78lda). A deleted file cannot fail it.
+		pkg:   "internal/presubmit",
+		tests: []string{"TestEverySweepOnlyIntegrationDirIsListed"},
+		judges: func(rel string) bool {
+			return strings.HasSuffix(rel, "_test.go") &&
+				(strings.HasPrefix(rel, "internal/") || strings.HasPrefix(rel, "cmd/") || strings.HasPrefix(rel, "deploy/"))
+		},
+	},
 	// The always entries: guards that scan the whole tree, so no path
 	// predicate can name their input, and a new file is exactly the change
 	// that breaks them. Every non-empty diff runs them.
