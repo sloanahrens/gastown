@@ -148,83 +148,127 @@ func planDeferrableFile(t *testing.T) string {
 	return ""
 }
 
-// TestPlanDeferredDryRunIsTheFilesResult: a phase W file whose server-side dry run fails
-// is deferred to phase P when its deferral passes, and a nil grants map keeps the failure.
-func TestPlanDeferredDryRunIsTheFilesResult(t *testing.T) {
+// planDeferNetworkPolicy is the phase W file the rows fail and defer: a NetworkPolicy.
+const planDeferNetworkPolicy = "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: people-eater, namespace: gt}\n"
+
+// planDeferApplyRole is the plan's deployer-apply Role in namespace gt, granting create,
+// get and patch on networkpolicies.
+const planDeferApplyRole = "apiVersion: rbac.authorization.k8s.io/v1\nkind: Role\nmetadata: {name: deployer-apply, namespace: gt}\nrules:\n- apiGroups: [networking.k8s.io]\n  resources: [networkpolicies]\n  verbs: [create, get, patch]\n"
+
+// planDeferredResult runs planDryRuns over people-eater.yaml, a phase W file whose
+// server-side dry run fails, with its client dry run answered by clientErr (nil passes).
+func planDeferredResult(t *testing.T, kubeconfigs planFlags, clientErr error) planDryRunResult {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "people-eater.yaml"), []byte(planDeferNetworkPolicy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	kube := planDeferringKube(planKubectl(t), "people-eater.yaml", clientErr)
+	results, err := planDryRuns(t.Context(), kube, dir, []planRecordFile{{Name: "people-eater.yaml", Phase: planPhaseWorkloads}}, kubeconfigs)
+	if err != nil || len(results) != 1 {
+		t.Fatalf("planDryRuns = %d results, %v, want the file's result", len(results), err)
+	}
+	return results[0]
+}
+
+// TestPlanDeferredDryRun: a failed phase W dry run is that file's result, deferred to
+// phase P when the plan's deployer-apply Role grants it, and the plan names each deferred
+// file. planDeferrableFile plans the fixture once, and the rows share its file.
+func TestPlanDeferredDryRun(t *testing.T) {
 	t.Parallel()
-	const networkPolicy = "apiVersion: networking.k8s.io/v1\nkind: NetworkPolicy\nmetadata: {name: people-eater, namespace: gt}\n"
+	file := planDeferrableFile(t)
 	const deferred = "server-side dry run deferred: the plan's deployer-apply Role grants networking.k8s.io/networkpolicies, applied at phase P"
-	tests := []struct {
-		name     string
-		grants   map[string]bool
-		wantText string // "" when the file fails
-		wantErr  string
-	}{
-		{name: "grants cover the file", grants: map[string]bool{"networking.k8s.io/networkpolicies": true}, wantText: deferred},
-		{name: "nil grants", wantErr: "the server-side dry run of people-eater.yaml failed: kubectl exited 1"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "people-eater.yaml"), []byte(networkPolicy), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			kubeconfigs := planTestKubeconfigs
-			kubeconfigs.applyGrants = tt.grants
-			kube := planDeferringKube(planKubectl(t), "people-eater.yaml", nil)
-			results, err := planDryRuns(t.Context(), kube, dir, []planRecordFile{{Name: "people-eater.yaml", Phase: planPhaseWorkloads}}, kubeconfigs)
-			if err != nil || len(results) != 1 {
-				t.Fatalf("planDryRuns = %d results, %v, want the file's result", len(results), err)
-			}
-			r := results[0]
-			if tt.wantErr != "" {
-				if r.Err == nil || !strings.Contains(r.Err.Error(), tt.wantErr) || r.Deferred {
-					t.Fatalf("result = %+v, want the failure %q", r, tt.wantErr)
-				}
-				return
-			}
-			if r.Err != nil || !r.Deferred || r.Output != tt.wantText || r.Change != planChangeSpec || !r.Created {
-				t.Fatalf("result = %+v, want the file deferred to phase P with %q", r, tt.wantText)
-			}
-		})
-	}
-}
+	grants := &planGrantSet{bodies: [][]byte{[]byte(planDeferApplyRole)}, namespace: "gt"}
+	unreadable := &planGrantSet{bodies: [][]byte{[]byte("kind: [\n")}, namespace: "gt"}
 
-// TestPlanDeferredDryRunErrorEndsThePlan: a deferral that errors is that file's failed
-// result, so the plan refuses and writes no plan.json.
-func TestPlanDeferredDryRunErrorEndsThePlan(t *testing.T) {
-	t.Parallel()
-	file := planDeferrableFile(t)
-	dir := planOut(t)
-	kube := planDeferringKube(planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil), file, errors.New("no kubectl"))
-	err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, new(bytes.Buffer), dir, planTestKubeconfigs, atomicfile.WriteJSON)
-	if err == nil || !strings.Contains(err.Error(), "the client dry run of "+file+" could not run") || !strings.Contains(err.Error(), "so no plan.json was written") {
-		t.Fatalf("runTownClusterPlan = %v, want the deferral's error for %s and no plan.json", err, file)
-	}
-	if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, os.ErrNotExist) {
-		t.Fatalf("plan.json: stat = %v, want none", statErr)
-	}
-}
-
-// TestPlanDeferredDryRunPrintsEachDeferredFile: the plan names each deferred file after
-// the phases line, and marks only that file's record.
-func TestPlanDeferredDryRunPrintsEachDeferredFile(t *testing.T) {
-	t.Parallel()
-	file := planDeferrableFile(t)
-	dir, out := planOut(t), new(bytes.Buffer)
-	kube := planDeferringKube(planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil), file, nil)
-	if err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
-		t.Fatalf("running the plan: %v", err)
-	}
-	line := "\nFile " + file + ": server-side dry run deferred until phase " + planPhaseStatic + " is applied (this plan's " + planApplyRole + " Role grants its kind)\n"
-	if got := out.String(); strings.Count(got, "server-side dry run deferred") != 1 || !strings.Contains(got, line) {
-		t.Fatalf("the plan printed %q, want one line for %s after the phases line", got, file)
-	}
-	rec, _ := readPlanRecord(t, dir)
-	for _, f := range rec.Files {
-		if f.DryRunDeferred != (f.Name == file) {
-			t.Errorf("%s: dry_run_deferred = %v, want only %s marked", f.Name, f.DryRunDeferred, file)
+	t.Run("a granted failed dry run is deferred to phase P", func(t *testing.T) {
+		t.Parallel()
+		kubeconfigs := planTestKubeconfigs
+		kubeconfigs.applyGrants = grants
+		r := planDeferredResult(t, kubeconfigs, nil)
+		if r.Err != nil || !r.Deferred || r.Output != deferred || r.Change != planChangeSpec || !r.Created {
+			t.Fatalf("result = %+v, want the file deferred to phase P with %q", r, deferred)
 		}
-	}
+	})
+	t.Run("a nil applyGrants keeps the failure", func(t *testing.T) {
+		t.Parallel()
+		r := planDeferredResult(t, planTestKubeconfigs, nil)
+		if r.Deferred || r.Err == nil || !strings.Contains(r.Err.Error(), "the server-side dry run of people-eater.yaml failed: kubectl exited 1") {
+			t.Fatalf("result = %+v, want the failure", r)
+		}
+	})
+	t.Run("a deferral error is the file's Err", func(t *testing.T) {
+		t.Parallel()
+		kubeconfigs := planTestKubeconfigs
+		kubeconfigs.applyGrants = grants
+		r := planDeferredResult(t, kubeconfigs, errors.New("no kubectl"))
+		if r.Deferred || r.Err == nil || !strings.Contains(r.Err.Error(), "the client dry run of people-eater.yaml could not run") {
+			t.Fatalf("result = %+v, want the deferral's error", r)
+		}
+	})
+	t.Run("a grants read that fails is the file's Err", func(t *testing.T) {
+		t.Parallel()
+		kubeconfigs := planTestKubeconfigs
+		kubeconfigs.applyGrants = unreadable
+		r := planDeferredResult(t, kubeconfigs, nil)
+		if r.Deferred || r.Err == nil || !strings.Contains(r.Err.Error(), "cannot read a rendered file to find the resources") {
+			t.Fatalf("result = %+v, want the grants read's error", r)
+		}
+	})
+	t.Run("a passing dry run makes no grants read", func(t *testing.T) {
+		t.Parallel()
+		kubeconfigs := planTestKubeconfigs
+		kubeconfigs.applyGrants = unreadable
+		kube := func(_ context.Context, _ string, _ []string, name string, args ...string) (string, int, error) {
+			if _, _, ok := planDryRunOf(name, args); !ok {
+				t.Fatalf("the plan ran %s %q, want only a server-side dry run", name, args)
+			}
+			return "deployment.apps/gt created (server dry run)", 0, nil
+		}
+		results, err := planDryRuns(t.Context(), kube, t.TempDir(), []planRecordFile{{Name: "people-eater.yaml", Phase: planPhaseWorkloads}}, kubeconfigs)
+		if err != nil || len(results) != 1 || results[0].Err != nil || results[0].Deferred {
+			t.Fatalf("planDryRuns = %v, %+v, want the passing file with no grants read", err, results)
+		}
+	})
+	t.Run("a deferral error ends the plan with no plan.json", func(t *testing.T) {
+		t.Parallel()
+		dir := planOut(t)
+		kube := planDeferringKube(planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil), file, errors.New("no kubectl"))
+		err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, new(bytes.Buffer), dir, planTestKubeconfigs, atomicfile.WriteJSON)
+		if err == nil || !strings.Contains(err.Error(), "the client dry run of "+file+" could not run") || !strings.Contains(err.Error(), "so no plan.json was written") {
+			t.Fatalf("runTownClusterPlan = %v, want the deferral's error for %s and no plan.json", err, file)
+		}
+		if _, statErr := os.Stat(filepath.Join(dir, planFileName)); !errors.Is(statErr, os.ErrNotExist) {
+			t.Fatalf("plan.json: stat = %v, want none", statErr)
+		}
+	})
+	t.Run("the plan names each deferred file after the phases line", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), new(bytes.Buffer)
+		kube := planDeferringKube(planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil), file, nil)
+		if err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+			t.Fatalf("running the plan: %v", err)
+		}
+		line := "\nFile " + file + ": server-side dry run deferred until phase " + planPhaseStatic + " is applied (this plan's " + planApplyRole + " Role grants its kind)\n"
+		if got := out.String(); strings.Count(got, "server-side dry run deferred") != 1 || !strings.Contains(got, line) {
+			t.Fatalf("the plan printed %q, want one line for %s after the phases line", got, file)
+		}
+		rec, _ := readPlanRecord(t, dir)
+		for _, f := range rec.Files {
+			if f.DryRunDeferred != (f.Name == file) {
+				t.Errorf("%s: dry_run_deferred = %v, want only %s marked", f.Name, f.DryRunDeferred, file)
+			}
+		}
+	})
+	t.Run("a plan with no deferred file names none", func(t *testing.T) {
+		t.Parallel()
+		dir, out := planOut(t), new(bytes.Buffer)
+		kube := planKubectlRendered(t, dir, planStaticLiveOneDrifted(t), nil)
+		if err := runTownClusterPlan(t.Context(), clusterRenderDepsAt(t, planTown(t), io.Discard), kube, out, dir, planTestKubeconfigs, atomicfile.WriteJSON); err != nil {
+			t.Fatalf("running the plan: %v", err)
+		}
+		if got := out.String(); strings.Contains(got, "server-side dry run deferred") {
+			t.Fatalf("the plan printed %q, want no deferred line", got)
+		}
+	})
 }

@@ -86,13 +86,27 @@ type planRecordFile struct {
 // landing is in flight, naming who took it; with it a changed daemon pod
 // template is planned, without it the plan refuses. applyGrants is the set
 // planApplyGrants reads from the plan's deployer-apply Role; nil defers no dry run.
+// It is a pointer so planFlags stays comparable (gt-havumo).
 type planFlags struct {
 	policyKubeconfig string
 	applyKubeconfig  string
 	cluster          string
 	daemonHold       string
 	sbx              planSbxInputs
-	applyGrants      map[string]bool
+	applyGrants      *planGrantSet
+}
+
+// planGrantSet holds the rendered bodies and namespace planApplyGrants reads. The plan
+// reads them only when a failed dry run may defer to phase P, so a plan whose dry runs
+// all pass makes no read (gt-havumo).
+type planGrantSet struct {
+	bodies    [][]byte
+	namespace string
+}
+
+// read returns the grants planApplyGrants finds in the bodies.
+func (p *planGrantSet) read() (map[string]bool, error) {
+	return planApplyGrants(p.bodies, p.namespace)
 }
 
 // planSbxInputs are the gt-sbx render's inputs, which stand in for the recorded
@@ -168,7 +182,15 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 		case err != nil:
 			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s could not run: %w", file.Name, err)
 		case exit != 0:
-			text, deferred, deferErr := planDeferDryRun(ctx, kube, byPhase[file.Phase], dir, file, kubeconfigs.applyGrants)
+			var grants map[string]bool
+			if kubeconfigs.applyGrants != nil {
+				var grantsErr error
+				if grants, grantsErr = kubeconfigs.applyGrants.read(); grantsErr != nil {
+					result.Err = fmt.Errorf("gt town cluster plan: %w", grantsErr)
+					break
+				}
+			}
+			text, deferred, deferErr := planDeferDryRun(ctx, kube, byPhase[file.Phase], dir, file, grants)
 			switch {
 			case deferErr != nil:
 				result.Err = deferErr
@@ -1049,11 +1071,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// presence means every file it names passed its dry run (gt-f1p2fw). A phase W
 	// file whose dry run fails may wait for phase P when the plan's own deployer-apply
 	// Role grants its kind (gt-havumo).
-	grants, err := planApplyGrants(bodies, renderNamespace)
-	if err != nil {
-		return fmt.Errorf("gt town cluster plan: %w, so no plan.json was written", err)
-	}
-	kubeconfigs.applyGrants = grants
+	kubeconfigs.applyGrants = &planGrantSet{bodies: bodies, namespace: renderNamespace}
 	results, err := planDryRuns(ctx, kube, outDir, record.Files, kubeconfigs)
 	if err != nil {
 		return err
