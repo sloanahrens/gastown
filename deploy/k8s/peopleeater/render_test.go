@@ -48,7 +48,7 @@ func TestRenderStreamOrder(t *testing.T) {
 	for _, h := range decode(t, render(t, c, "10Gi", "fast")) {
 		got = append(got, h.Kind+"/"+h.Metadata.Namespace)
 	}
-	if want := []string{"PersistentVolumeClaim/ledger", "Service/ledger", "Deployment/ledger", "NetworkPolicy/ledger"}; !slices.Equal(got, want) {
+	if want := []string{"PersistentVolumeClaim/ledger", "Service/ledger", "Deployment/ledger", "NetworkPolicy/ledger", "NetworkPolicy/ledger", "CronJob/ledger"}; !slices.Equal(got, want) {
 		t.Errorf("Render documents = %v, want %v (none a Secret)", got, want)
 	}
 }
@@ -87,14 +87,14 @@ func TestDocuments(t *testing.T) {
 		for _, d := range docs {
 			got = append(got, d.Kind+"/"+d.Name)
 		}
-		want := []string{"PersistentVolumeClaim/" + c.ClaimName, "Service/" + Name, "Deployment/" + Name, "NetworkPolicy/" + Name}
+		want := []string{"PersistentVolumeClaim/" + c.ClaimName, "Service/" + Name, "Deployment/" + Name, "NetworkPolicy/" + Name, "NetworkPolicy/" + FunnelName, "CronJob/" + FunnelName}
 		if !slices.Equal(got, want) {
 			t.Errorf("Documents kinds/names = %v, want %v", got, want)
 		}
 	})
 	t.Run("values are builder output", func(t *testing.T) {
 		t.Parallel()
-		want := []any{Claim(c, "10Gi", "fast"), Service(c.Namespace), Deployment(c), Policy(c.Namespace)}
+		want := []any{Claim(c, "10Gi", "fast"), Service(c.Namespace), Deployment(c), Policy(c.Namespace), FunnelPolicy(c.Namespace), FunnelCronJob(c)}
 		if len(docs) != len(want) {
 			t.Fatalf("Documents returned %d objects, want %d", len(docs), len(want))
 		}
@@ -132,5 +132,5 @@ func TestRenderWriterFailure(t *testing.T) {
 	}
 	check("first write", "PersistentVolumeClaim", 1, 0)
 	check("between documents", "Service", 2, 1)
-	check("last document", "NetworkPolicy", 7, 3)
+	check("last document", "CronJob", 11, 5)
 }

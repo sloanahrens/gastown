@@ -24,18 +24,20 @@ type Object struct {
 	Value      any
 }
 
-// Documents returns the claim, Service, Deployment and NetworkPolicy in apply order without validating or encoding.
+// Documents returns the claim, Service, Deployment, both NetworkPolicies and the weekly funnel CronJob in apply order without validating or encoding.
 func Documents(c Config, size, class string) []Object {
-	pvc, svc, dep, pol := Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace)
+	pvc, svc, dep, pol, funnelPol, funnel := Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace), FunnelPolicy(c.Namespace), FunnelCronJob(c)
 	return []Object{
 		{Kind: "PersistentVolumeClaim", Name: pvc.Metadata.Name, Value: pvc},
 		{Kind: "Service", Name: svc.Metadata.Name, Value: svc},
 		{Kind: "Deployment", Name: dep.Metadata.Name, Value: dep},
 		{Kind: "NetworkPolicy", Name: pol.Metadata.Name, Value: pol},
+		{Kind: "NetworkPolicy", Name: funnelPol.Metadata.Name, Value: funnelPol},
+		{Kind: "CronJob", Name: funnel.Metadata.Name, Value: funnel},
 	}
 }
 
-// Render writes the claim, Service, Deployment and NetworkPolicy to w as consecutive YAML documents.
+// Render writes the claim, Service, Deployment, both NetworkPolicies and the weekly funnel CronJob to w as six consecutive YAML documents.
 // A validation error or empty size writes nothing. A write failure is returned wrapped with the kind of
 // the document being written and stops, possibly leaving earlier documents written; the caller discards a partial stream.
 func Render(w io.Writer, c Config, size, class string) error {
@@ -45,8 +47,8 @@ func Render(w io.Writer, c Config, size, class string) error {
 	if size == "" {
 		return errors.New("size is empty")
 	}
-	docs := []any{Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace)}
-	kinds := []string{"PersistentVolumeClaim", "Service", "Deployment", "NetworkPolicy"}
+	docs := []any{Claim(c, size, class), Service(c.Namespace), Deployment(c), Policy(c.Namespace), FunnelPolicy(c.Namespace), FunnelCronJob(c)}
+	kinds := []string{"PersistentVolumeClaim", "Service", "Deployment", "NetworkPolicy", "NetworkPolicy", "CronJob"}
 	for i, doc := range docs {
 		if i > 0 {
 			if _, err := io.WriteString(w, "---\n"); err != nil {
