@@ -1152,6 +1152,31 @@ func TestTierSweepBead_QuotesTheFirstDataRace(t *testing.T) {
 	})
 }
 
+// A unit with two logs quotes the first data race and the first panic, once each (gt-d0ncqe).
+func TestTierSweepBead_QuotesOneReportOfEachKind(t *testing.T) {
+	t.Parallel()
+	const unit = "./internal/cmd~integration-walk"
+	dir := t.TempDir()
+	logs := map[string]string{
+		"integration":        "--- FAIL: TestRaceOnly (0.01s)\n    walk_test.go:9: nope\nWARNING: DATA RACE\nRace one by goroutine 7:\n==================\n",
+		"integration-docker": "WARNING: DATA RACE\nRace two by goroutine 9:\n==================\npanic: second panic\n\ngoroutine 5 [running]:\n",
+	}
+	for mtier, body := range logs {
+		if err := os.WriteFile(filepath.Join(dir, tiersweep.LogName(mtier, unit)), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d, _ := tierSweepBeadShape("integration", unit, "abc1234", tierSweepTierResult{Verdict: tierSweepRed, Failed: 1, FailedNames: []string{unit}, LogDir: dir}, specdispatch.Template{Sections: specdispatch.DefaultSections, Source: "built-in"})
+	for _, want := range []string{"  Race one by goroutine 7:", "  panic: second panic"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("description does not quote %q:\n%s", want, d)
+		}
+	}
+	if strings.Contains(d, "Race two") {
+		t.Errorf("description quotes the second data race:\n%s", d)
+	}
+}
+
 // TestTierSweepFirstReports keeps one data race and one panic across a unit's logs (gt-d0ncqe).
 func TestTierSweepFirstReports(t *testing.T) {
 	t.Parallel()
