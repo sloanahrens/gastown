@@ -7,10 +7,12 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
@@ -131,6 +133,30 @@ func peopleEaterSeamsOf(client *http.Client, baseURL string) peopleEaterTickSeam
 	}
 }
 
+// withIdeaFiling returns s with the ideas seams bound to the weekly fetch, which
+// reads through FetchWeekly with the token, and to fileIdeas through f. A nil
+// client is http.DefaultClient, as in peopleEaterSeamsOf (gt-sbt4g3).
+func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f ideaFiler) peopleEaterTickSeams {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	s.ideas = ideaSeams{
+		weekly: func(ctx context.Context, token string) (peopleeater.Weekly, error) {
+			return peopleeater.FetchWeekly(ctx, client, baseURL, token)
+		},
+		file: func(ctx context.Context, week string, ideas []peopleeater.WeeklyIdeaText) ([]string, error) {
+			return fileIdeas(ctx, f, week, ideas)
+		},
+	}
+	return s
+}
+
+// newBeadsIdeaFiler returns the production filer: idea beads go through the
+// town's .beads store, with bd at bdPath (gt-sbt4g3).
+func newBeadsIdeaFiler(townRoot, bdPath string) *beadsIdeaFiler {
+	return &beadsIdeaFiler{client: beads.NewPinned(filepath.Join(townRoot, ".beads"), beads.WithBin(bdPath))}
+}
+
 // startPeopleEaterTicker starts the patrol's own ticker when the patrol is
 // active. A town that names no people_eater block, or disables it, gets a nil
 // channel and stop func, as does an interval the config refuses, which is logged.
@@ -171,7 +197,11 @@ func (d *Daemon) triggerPeopleEater() {
 	if err == nil {
 		var url string
 		if url, err = peopleEaterURL(cfg); err == nil {
-			err = d.runPeopleEaterTick(ctx, &d.peopleEater, peopleEaterSeamsOf(d.peopleEaterHTTP, url), file)
+			s := peopleEaterSeamsOf(d.peopleEaterHTTP, url)
+			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
+				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
+			}
+			err = d.runPeopleEaterTick(ctx, &d.peopleEater, s, file)
 		}
 	}
 	if err != nil {
