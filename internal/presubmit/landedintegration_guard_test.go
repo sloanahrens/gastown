@@ -110,7 +110,8 @@ func sweepOnlyProblems(fsys fs.FS, listed map[string]string) []string {
 }
 
 // withRoots gives a case the cmd and deploy roots that the walk also reads, so
-// the case's own files are its only input.
+// the case's own files are its only input. Its files are not tests, so a case
+// whose own test files are all skipped supplies an untagged test file itself.
 func withRoots(fsys fstest.MapFS) fstest.MapFS {
 	fsys["cmd/.keep"] = &fstest.MapFile{}
 	fsys["deploy/.keep"] = &fstest.MapFile{}
@@ -120,6 +121,7 @@ func withRoots(fsys fstest.MapFS) fstest.MapFS {
 func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
 	t.Parallel()
 	const tagged = "//go:build integration\n\npackage e2e\n\nimport \"github.com/steveyegge/gastown/tracker/store/pgtest\"\n"
+	const untagged = "package base\n"
 	tests := []struct {
 		name   string
 		fsys   fstest.MapFS
@@ -128,8 +130,8 @@ func TestPgtestDirsMissingReportsEachDirectory(t *testing.T) {
 	}{
 		{name: "unlisted directory", fsys: fstest.MapFS{"internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, want: []string{"internal/a/e2e has"}},
 		{name: "listed directory", fsys: fstest.MapFS{"internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, listed: map[string]string{"internal/a/e2e": "sweep"}},
-		{name: "nested module", fsys: fstest.MapFS{"internal/a/go.mod": {Data: []byte("module a\n")}, "internal/a/x_test.go": {Data: []byte(tagged)}}},
-		{name: "testdata", fsys: fstest.MapFS{"internal/a/testdata/x_test.go": {Data: []byte(tagged)}}},
+		{name: "nested module", fsys: fstest.MapFS{"internal/a/go.mod": {Data: []byte("module a\n")}, "internal/a/x_test.go": {Data: []byte(tagged)}, "internal/base_test.go": {Data: []byte(untagged)}}},
+		{name: "testdata", fsys: fstest.MapFS{"internal/a/testdata/x_test.go": {Data: []byte(tagged)}, "internal/base_test.go": {Data: []byte(untagged)}}},
 		{name: "unparsable file", fsys: fstest.MapFS{"internal/a/x_test.go": {Data: []byte("//go:build integration\n\npackage e2e\n\nimport (\n")}}, want: []string{"pgtestDirsMissing: internal/a/x_test.go"}},
 		{name: "go.mod at a walked root", fsys: fstest.MapFS{"internal/go.mod": {Data: []byte("module a\n")}, "internal/a/e2e/x_test.go": {Data: []byte(tagged)}}, want: []string{"internal/a/e2e has"}},
 		{name: "no test file", fsys: fstest.MapFS{"internal/a/x.go": {}}, want: []string{"read no test file"}},
