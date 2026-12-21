@@ -63,8 +63,8 @@ const (
 // reads, and the object's resourceVersion, beside that hash. A rendered StatefulSet
 // records the revision its ControllerRevision names, and no resourceVersion. One
 // the cluster does not hold is marked absent with neither. The dry-run output is
-// recorded only for a run that passed: a failed dry run ends the plan before
-// plan.json is written (gt-f1p2fw).
+// recorded only for a run that passed or was deferred to phase P (DryRunDeferred,
+// gt-havumo): a failed dry run ends the plan before plan.json is written (gt-f1p2fw).
 type planRecordFile struct {
 	Name            string `json:"name"`
 	Phase           string `json:"phase"`
@@ -75,6 +75,7 @@ type planRecordFile struct {
 	ServerSide      bool   `json:"server_side,omitempty"`
 	DryRun          string `json:"dry_run"`
 	Change          string `json:"change"`
+	DryRunDeferred  bool   `json:"dry_run_deferred,omitempty"`
 }
 
 // planFlags holds the plan's own flags: policyKubeconfig is phase P's (the
@@ -83,13 +84,29 @@ type planRecordFile struct {
 // cluster, gt-sbx for the sandbox), whose sbx inputs a control plan refuses.
 // daemonHold is the operator's statement that the landing hold is on and no
 // landing is in flight, naming who took it; with it a changed daemon pod
-// template is planned, without it the plan refuses.
+// template is planned, without it the plan refuses. applyGrants is the set
+// planApplyGrants reads from the plan's deployer-apply Role; nil defers no dry run.
+// It is a pointer so planFlags stays comparable (gt-havumo).
 type planFlags struct {
 	policyKubeconfig string
 	applyKubeconfig  string
 	cluster          string
 	daemonHold       string
 	sbx              planSbxInputs
+	applyGrants      *planGrantSet
+}
+
+// planGrantSet holds the rendered bodies and namespace planApplyGrants reads. The plan
+// reads them only when a failed dry run may defer to phase P, so a plan whose dry runs
+// all pass makes no read (gt-havumo).
+type planGrantSet struct {
+	bodies    [][]byte
+	namespace string
+}
+
+// read returns the grants planApplyGrants finds in the bodies.
+func (p *planGrantSet) read() (map[string]bool, error) {
+	return planApplyGrants(p.bodies, p.namespace)
 }
 
 // planSbxInputs are the gt-sbx render's inputs, which stand in for the recorded
@@ -120,6 +137,8 @@ func phaseKubeconfig(phase string, f planFlags) (string, error) {
 
 // planDryRunResult is one file's server-side dry run and why it failed, if it did.
 // Created reports whether the dry run printed the created verb for any object.
+// Deferred reports that the dry run failed and planDeferDryRun let it wait for phase
+// P, so Output is the deferral's text and Change is spec.
 // Kubeconfig is the file's phase kubeconfig the dry run ran under.
 type planDryRunResult struct {
 	Name       string
@@ -127,13 +146,15 @@ type planDryRunResult struct {
 	Kubeconfig string
 	Change     planChange
 	Created    bool
+	Deferred   bool
 	Err        error
 }
 
 // planDryRuns sends every file to the cluster as `kubectl apply --dry-run=server`
 // under the kubeconfig phaseKubeconfig gives its phase, returning one result per
 // file. Kubeconfigs that are not paths, and phases without one, refuse before any
-// file is sent; a failed dry run is that file's result, not an error (gt-f1p2fw).
+// file is sent; a failed dry run is that file's result, not an error (gt-f1p2fw),
+// unless planDeferDryRun defers it to phase P (gt-havumo).
 // A server_side file adds --server-side after --dry-run=server (gt-e5395y).
 func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []planRecordFile, kubeconfigs planFlags) ([]planDryRunResult, error) {
 	byPhase := map[string]string{}
@@ -161,7 +182,23 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 		case err != nil:
 			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s could not run: %w", file.Name, err)
 		case exit != 0:
-			result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d", file.Name, exit)
+			var grants map[string]bool
+			if kubeconfigs.applyGrants != nil {
+				var grantsErr error
+				if grants, grantsErr = kubeconfigs.applyGrants.read(); grantsErr != nil {
+					result.Err = fmt.Errorf("gt town cluster plan: %w", grantsErr)
+					break
+				}
+			}
+			text, deferred, deferErr := planDeferDryRun(ctx, kube, byPhase[file.Phase], dir, file, grants)
+			switch {
+			case deferErr != nil:
+				result.Err = deferErr
+			case deferred:
+				result.Output, result.Change, result.Created, result.Deferred = text, planChangeSpec, true, true
+			default:
+				result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d", file.Name, exit)
+			}
 		default:
 			result.Change, result.Created, result.Err = planDryRunChange(ctx, kube, byPhase[file.Phase], dir, file.Name, out)
 		}
@@ -1031,7 +1068,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	record.DeferredSecrets = deferred
 	// Each file's server-side dry run runs before plan.json is written, and a run
 	// that fails for any file ends the plan here: plan.json is written last, so its
-	// presence means every file it names passed its dry run (gt-f1p2fw).
+	// presence means every file it names passed its dry run (gt-f1p2fw). A phase W
+	// file whose dry run fails may wait for phase P when the plan's own deployer-apply
+	// Role grants its kind (gt-havumo).
+	kubeconfigs.applyGrants = &planGrantSet{bodies: bodies, namespace: renderNamespace}
 	results, err := planDryRuns(ctx, kube, outDir, record.Files, kubeconfigs)
 	if err != nil {
 		return err
@@ -1044,6 +1084,7 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		// dry run of record.Files[i].
 		record.Files[i].DryRun = results[i].Output
 		record.Files[i].Change = string(results[i].Change)
+		record.Files[i].DryRunDeferred = results[i].Deferred
 	}
 	// A changed daemon pod template restarts the daemon with no landing hold (gt-bahdhu).
 	// Only a spec-class file can change its template, so an unchanged or annotation-only one makes no read.
@@ -1078,6 +1119,12 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		held = append(held, fmt.Sprintf("%s (workloads, %d files)", planPhaseWorkloads, counts[planPhaseWorkloads]))
 	}
 	fmt.Fprintf(out, "Phases in apply order: %s\n", strings.Join(held, ", then "))
+	// A deferred file's dry run waits for phase P, which the plan's own Role grants.
+	for _, rf := range record.Files {
+		if rf.DryRunDeferred {
+			fmt.Fprintf(out, "File %s: server-side dry run deferred until phase %s is applied (this plan's %s Role grants its kind)\n", rf.Name, planPhaseStatic, planApplyRole)
+		}
+	}
 	for _, secret := range record.DeferredSecrets {
 		fmt.Fprintf(out, "Secret %s in namespace %s: not verified until phase %s is applied (this plan's %s Role grants its read)\n", secret.Name, secret.Namespace, planPhaseStatic, k8sdaemon.SecretNamesRole)
 	}
