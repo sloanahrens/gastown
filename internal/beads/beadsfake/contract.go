@@ -759,9 +759,9 @@ func contractEvents(t *testing.T, s *scope) {
 }
 
 // RunNotesFilterContract checks the NotesContains and UpdatedAfter list
-// filters. The tracker's list query cannot express them and refuses them, so
-// RunClientContract leaves them out and the tracker's own test pins the refusal
-// (gt-c3ygl).
+// filters. The suite is run against the fake, bd and the tracker client, which
+// applies the two filters to the reply. It is kept out of RunClientContract so
+// a store that cannot offer them can leave it out.
 func RunNotesFilterContract(t *testing.T, newClient func(t *testing.T) beads.Client) {
 	t.Helper()
 	t.Run("notes filter", func(t *testing.T) {
