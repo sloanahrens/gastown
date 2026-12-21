@@ -46,7 +46,7 @@ func listFilter(o beads.ListOptions) api.ListFilter {
 
 // refusedListFilter names the ListOptions filter the tracker's list query
 // cannot express, or nil. Dropping one would answer the caller's narrower
-// question with a wider set, so List refuses it instead.
+// question with a wider set, so ListAcross refuses it instead.
 func refusedListFilter(o beads.ListOptions) error {
 	switch {
 	case o.NotesContains != "":
@@ -57,6 +57,30 @@ func refusedListFilter(o beads.ListOptions) error {
 		return fmt.Errorf("List{LabelsAny}: %w", ErrListFilter)
 	}
 	return nil
+}
+
+// refusedWithLimit refuses a client-side filter paired with a Limit: the tracker would cut the reply before the filter ran.
+func refusedWithLimit(o beads.ListOptions) error {
+	if o.Limit <= 0 {
+		return nil
+	}
+	var name string
+	switch {
+	case o.NotesContains != "":
+		name = "NotesContains"
+	case !o.UpdatedAfter.IsZero():
+		name = "UpdatedAfter"
+	case len(o.LabelsAny) > 0:
+		name = "LabelsAny"
+	default:
+		return nil
+	}
+	return fmt.Errorf("List{%s} with a Limit: %w", name, ErrListFilter)
+}
+
+// filterListed keeps the issues keepsListed accepts, in order.
+func filterListed(o beads.ListOptions, in []*beads.Issue) []*beads.Issue {
+	return slices.DeleteFunc(in, func(is *beads.Issue) bool { return !keepsListed(o, is) })
 }
 
 // keepsListed reports whether is passes the filters of o that the tracker's
@@ -88,10 +112,10 @@ func keepsListed(o beads.ListOptions, is *beads.Issue) bool {
 	return true
 }
 
-// List returns the issues matching opts in the client's rig. A client with no
-// rig lists every rig.
+// List returns the issues matching opts in the client's rig, applying the
+// filters the tracker cannot express. A client with no rig lists every rig.
 func (c *Client) List(opts beads.ListOptions) ([]*beads.Issue, error) {
-	if err := refusedListFilter(opts); err != nil {
+	if err := refusedWithLimit(opts); err != nil {
 		return nil, err
 	}
 	f := listFilter(opts)
@@ -101,13 +125,13 @@ func (c *Client) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
-		return issues(page.Issues), nil
+		return filterListed(opts, issues(page.Issues)), nil
 	}
 	all, err := c.tc.ListAll(ctx(), f)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return issues(all), nil
+	return filterListed(opts, issues(all)), nil
 }
 
 // ListAcross returns the issues matching opts for each rig of rigs, from one

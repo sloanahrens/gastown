@@ -255,10 +255,10 @@ func TestListFilterMapsStatusLabelsPriorityAndLeavesRigAlone(t *testing.T) {
 	}
 }
 
-// TestListRefusesFiltersTheTrackerCannotExpress: a filter the tracker's list
-// query has no field for is an error, not a silently wider answer, and List
-// sends no request for it.
-func TestListRefusesFiltersTheTrackerCannotExpress(t *testing.T) {
+// TestListRefusesAClientSideFilterWithALimit: a Limit would let the tracker cut
+// the reply before the client-side filter ran, so List refuses the pair and
+// sends no request.
+func TestListRefusesAClientSideFilterWithALimit(t *testing.T) {
 	t.Parallel()
 	tc, err := client.New(client.Config{
 		BaseURL: "http://127.0.0.1:1", Token: "t", SchemaLevel: api.SchemaLevel, MaxRetries: -1,
@@ -271,16 +271,45 @@ func TestListRefusesFiltersTheTrackerCannotExpress(t *testing.T) {
 	}
 	c := New(tc, "gt")
 	for name, opts := range map[string]beads.ListOptions{
-		"NotesContains": {NotesContains: "MERGE REJECTION"},
-		"UpdatedAfter":  {UpdatedAfter: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)},
-		"LabelsAny":     {LabelsAny: []string{"gt:needs-human", "gt:needs-operator"}},
+		"NotesContains": {NotesContains: "MERGE REJECTION", Limit: 5},
+		"UpdatedAfter":  {UpdatedAfter: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC), Limit: 5},
+		"LabelsAny":     {LabelsAny: []string{"gt:needs-human", "gt:needs-operator"}, Limit: 5},
 	} {
-		if _, err := c.List(opts); !errors.Is(err, ErrListFilter) || !strings.Contains(err.Error(), name) {
-			t.Errorf("List(%s) = %v, want an ErrListFilter naming the filter", name, err)
+		if _, err := c.List(opts); !errors.Is(err, ErrListFilter) || !strings.Contains(err.Error(), name) || !strings.Contains(err.Error(), "Limit") {
+			t.Errorf("List(%s) = %v, want an ErrListFilter naming the filter and Limit", name, err)
 		}
 	}
-	if err := refusedListFilter(beads.ListOptions{Status: "all"}); err != nil {
-		t.Errorf("a filter the tracker expresses was refused: %v", err)
+	if err := refusedWithLimit(beads.ListOptions{Status: "all", Limit: 5}); err != nil {
+		t.Errorf("a Limit with no client-side filter was refused: %v", err)
+	}
+}
+
+// TestListAppliesTheClientSideFilters: List asks the tracker without the
+// client-side filter and keeps the matching reply issues in server order.
+func TestListAppliesTheClientSideFilters(t *testing.T) {
+	t.Parallel()
+	c, asked := acrossServer(t,
+		api.Issue{ID: "gt-a", Labels: []string{"gt:needs-human"}},
+		api.Issue{ID: "gt-b", Labels: []string{"other"}},
+		api.Issue{ID: "gt-c", Labels: []string{"gt:needs-overseer"}},
+	)
+	got, err := c.List(beads.ListOptions{LabelsAny: []string{"gt:needs-human", "gt:needs-overseer"}, Priority: -1})
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var ids []string
+	for _, is := range got {
+		ids = append(ids, is.ID)
+	}
+	if strings.Join(ids, ",") != "gt-a,gt-c" {
+		t.Errorf("List ids = %v, want gt-a then gt-c", ids)
+	}
+	calls := asked()
+	if len(calls) != 1 {
+		t.Fatalf("requests = %d, want 1", len(calls))
+	}
+	if len(calls[0].Labels) != 0 {
+		t.Errorf("server filter labels = %v, want none", calls[0].Labels)
 	}
 }
 
