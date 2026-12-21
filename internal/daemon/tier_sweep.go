@@ -137,6 +137,9 @@ const (
 	// close-on-green would close a sweep bead on an unrelated landing.
 	tierSweepRedLabel = "tier-sweep-red"
 
+	// tierSweepFlakeLabel marks a sweep bead whose tier flaked (gt-72kqkn).
+	tierSweepFlakeLabel = "tier-sweep-flake"
+
 	// tierSweepLedgerJob is the job name a cycle's run carries in the town's job
 	// ledger, which the job list and the overdue rule read.
 	tierSweepLedgerJob = "tier_sweep"
@@ -2011,7 +2014,8 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 	cycle.closeStep(rig)
 	d.logger.Print(tierSweepSweptLine(rig, sha, results, stages, d.clk().Now().Sub(now)))
 
-	d.tierSweepNoteFlakes(rig, sha, prior, results)
+	flaked := d.tierSweepNoteFlakes(rig, sha, prior, results)
+	d.tierSweepRecordFlakes(rig, sha, flaked)
 	d.tierSweepRecordBeads(rig, sha, results)
 	return !deferred
 }
