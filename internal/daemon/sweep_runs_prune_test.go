@@ -220,6 +220,34 @@ func TestSweepRunsPrunePlanMatchesProducerNames(t *testing.T) {
 	}
 }
 
+// TestIsSweepRunNameAcceptsAKeptRedRun holds the <run id>-red<unix seconds>
+// name a kept RED run takes: the accepted rows are red without the strip, and
+// each refused row is a shape the strip must not accept.
+func TestIsSweepRunNameAcceptsAKeptRedRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		want bool
+	}{
+		{"gastown-94371a13-integration-race-red1766300000", true},
+		{"gastown-94371a13-race-red0", true},
+		{"my-rig-94371a13-shell-red1", true},
+		{"gastown-94371a13-red1766300000", false},
+		{"gastown-94371a13-race-red", false},
+		{"gastown-94371a13-race-red12x", false},
+		{"gastown-94371a13-race-red1-red2", false},
+		{"red1766300000", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := isSweepRunName(tc.name); got != tc.want {
+				t.Errorf("isSweepRunName(%q) = %v, want %v", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
 // removalsOf lists the names a plan removes, so a failure message states what
 // the planner chose.
 func removalsOf(plan sweepRunsPlan) []string {
