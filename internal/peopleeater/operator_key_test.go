@@ -177,11 +177,13 @@ func TestOperatorKeyOSKeyFSReadsRealFiles(t *testing.T) {
 		name    string
 		mode    fs.FileMode
 		symlink bool
+		missing bool
 		wantErr bool
 	}{
-		{"a real 0600 file the process owns is read", 0o600, false, false},
-		{"a real 0640 file is refused", 0o640, false, true},
-		{"a symlink to a real 0600 file is refused", 0o600, true, true},
+		{"a real 0600 file the process owns is read", 0o600, false, false, false},
+		{"a real 0640 file is refused", 0o640, false, false, true},
+		{"a symlink to a real 0600 file is refused", 0o600, true, false, true},
+		{"a path that does not exist fails at the open", 0o600, false, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -201,7 +203,13 @@ func TestOperatorKeyOSKeyFSReadsRealFiles(t *testing.T) {
 					t.Fatalf("symlink %s: %v", path, err)
 				}
 			}
+			if tc.missing {
+				path = filepath.Join(dir, "absent.key")
+			}
 			got, err := OSKeyFS().ReadOperatorKey(path)
+			if tc.missing && !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("ReadOperatorKey(%s) error %v, want one wrapping fs.ErrNotExist", path, err)
+			}
 			switch {
 			case tc.wantErr && err == nil:
 				t.Fatalf("ReadOperatorKey(%s) returned a key, want an error", path)
