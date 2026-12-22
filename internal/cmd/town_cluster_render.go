@@ -153,6 +153,9 @@ type clusterRenderFlags struct {
 	// bdGatewayDoltCredentialSecret names the Secret that holds the gateway's Dolt
 	// credential; empty mounts none. The render names it and never reads it.
 	bdGatewayDoltCredentialSecret string
+	// bdGatewayReservedActorsSecret names the Secret whose reserved-actors.json the
+	// gateway reads; empty names none. The render names it and never reads it.
+	bdGatewayReservedActorsSecret string
 	// bdGatewayTrackerTokenSecret names the Secret that holds the gateway's tracker
 	// token; empty renders the gateway with no tracker token. The render names it
 	// and never reads it.
@@ -415,6 +418,8 @@ func init() {
 		"the Secret the bd gateway reads its tokens from, mounted whole in the gateway (default "+defaultBdGatewayTokenSecret+"); the render names it and never creates it; it is read only when the values file names a bd image")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayDoltCredentialSecret, "bd-gateway-dolt-credential-secret", "",
 		"the Secret that holds the bd gateway's Dolt credential, mounted in the gateway; the render names it and never creates or reads it; a rehearsal and a values file with no bd image refuse it")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayReservedActorsSecret, "bd-gateway-reserved-actors-secret", "",
+		"the Secret whose reserved-actors.json the bd gateway reads, the actors reserved to the operator; the render names it and never creates or reads it; empty names none")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayTrackerTokenSecret, "bd-gateway-tracker-token-secret", "",
 		"the Secret that holds the bd gateway's tracker token, copied into the gateway at 0600 for its shim to present to trackerd; the render names it and never creates or reads it; it needs --tracker, and a values file with no bd image refuses it")
 	townClusterRenderCmd.Flags().IntVar(&clusterRender.bdGatewayMaxConcurrent, "bd-gateway-max-concurrent", defaultBdGatewayMaxConcurrent,
@@ -610,6 +615,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-url", &f.bdGatewayURL, r.bdGatewayURL},
 		{"bd-gateway-token-secret", &f.bdGatewayTokenSecret, r.bdGatewayTokenSecret},
 		{"bd-gateway-dolt-credential-secret", &f.bdGatewayDoltCredentialSecret, r.bdGatewayDoltCredentialSecret},
+		{"bd-gateway-reserved-actors-secret", &f.bdGatewayReservedActorsSecret, r.bdGatewayReservedActorsSecret},
 		{"bd-gateway-tracker-token-secret", &f.bdGatewayTrackerTokenSecret, r.bdGatewayTrackerTokenSecret},
 		{"daemon-tracker-token-secret", &f.daemonTrackerTokenSecret, r.daemonTrackerTokenSecret},
 		{"tracker-dsn-secret", &f.trackerDSNSecret, r.trackerDSNSecret},
@@ -1182,6 +1188,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		v.BdGatewayImage = pair.Bd
 		v.BdGatewayTokenSecret = strings.TrimSpace(f.bdGatewayTokenSecret)
 		v.BdGatewayDoltCredentialSecret = strings.TrimSpace(f.bdGatewayDoltCredentialSecret)
+		v.BdGatewayReservedActorsSecret = strings.TrimSpace(f.bdGatewayReservedActorsSecret)
 		v.BdGatewayTrackerTokenSecret = strings.TrimSpace(f.bdGatewayTrackerTokenSecret)
 		v.BdGatewayMaxConcurrent = f.bdGatewayMaxConcurrent
 		v.BdGatewayHeapProfileBytes = f.bdGatewayHeapProfileBytes
