@@ -225,6 +225,32 @@ func TestBdgwExecWriteMark(t *testing.T) {
 	}
 }
 
+// TestBdgwExecActorFlag: bdgw exec's call line names the actor the call's
+// --actor flag gives, ahead of the caller's BD_ACTOR, as the HTTP handler's line
+// does.
+func TestBdgwExecActorFlag(t *testing.T) {
+	t.Parallel()
+	policy, log, ec := newExecFixture(t)
+	runner := &frameRunner{frames: []bdgateway.Frame{{Kind: bdgateway.FrameExit, Payload: []byte("0")}}}
+	var stdout, stderr bytes.Buffer
+	status := execCall(context.Background(), policy, log, runner, ec, []string{"show", "--actor", "forged", "gt-abc"},
+		map[string]string{"BD_ACTOR": "town/crew/dipper"}, strings.NewReader(""), &stdout, &stderr)
+	if status != 0 {
+		t.Fatalf("status = %d, want bd's 0; stderr %s", status, stderr.String())
+	}
+	if err := log.Close(); err != nil {
+		t.Fatalf("log.Close: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(ec.logDir, bdgateway.DefaultCallLogName))
+	if err != nil {
+		t.Fatalf("read call log: %v", err)
+	}
+	line := strings.TrimSpace(string(data))
+	if !strings.Contains(line, `"actor":"forged"`) {
+		t.Errorf("call log line = %s, want actor forged", line)
+	}
+}
+
 // TestBdgwExecRefusals: a verb the policy refuses, and a call the executor
 // refuses before bd starts, both exit 125 with the reason on stderr; a gateway
 // error frame is shown and the exit frame's status still passes through.
