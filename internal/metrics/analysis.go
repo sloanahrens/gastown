@@ -476,6 +476,9 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	if err := publishBeadTable(dir, preJoinHeader, inputs, joined); err != nil {
 		o.Reportf("analyse: %s not published, the other outputs are: %v", beadTableName, err)
 	}
+	if err := publishLandingsScrubbed(dir, joinHeader, joined); err != nil {
+		o.Reportf("analyse: %s not published, the other outputs are: %v", landingsScrubbedName, err)
+	}
 	// The stamp goes last: everything the run publishes is in place by the time
 	// it says the analysis is current.
 	if err := PublishAtomic(dir, stampName, []byte(now.Format(time.RFC3339)+"\n")); err != nil {
