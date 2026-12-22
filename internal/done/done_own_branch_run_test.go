@@ -112,4 +112,7 @@ func TestOwnBranchRunStopsOnAFailedCheckout(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("stdout = %q, want no line on a failed move", out.String())
 	}
+	if len(h.repo.pushes) != 0 {
+		t.Errorf("pushes = %v, want none after a failed move", h.repo.pushes)
+	}
 }
