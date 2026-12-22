@@ -312,7 +312,8 @@ func TestClusterShapePlanDryRunRefusesAPhaseItCannotRead(t *testing.T) {
 
 // TestClusterShapePlanDryRunFailureIsTheFilesResult: a server-side dry run that
 // cannot run, or that exits non-zero, is that file's result, and every file is
-// still sent.
+// still sent. A non-zero exit carries kubectl's output after the exit code, on one
+// line and cut to planDryRunOutputMax bytes; empty output adds nothing.
 func TestClusterShapePlanDryRunFailureIsTheFilesResult(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -321,9 +322,15 @@ func TestClusterShapePlanDryRunFailureIsTheFilesResult(t *testing.T) {
 		exit    int
 		runErr  error
 		wantErr string
+		// wantEnd is the text the error must end with, so the output is exact.
+		wantEnd string
 	}{
 		{name: "passes", output: "deployment.apps/daemon configured (server dry run)"},
 		{name: "exits non-zero", output: "error: forbidden", exit: 1, wantErr: "kubectl exited 1"},
+		{name: "exits non-zero with multi-line output", output: "\n  error: forbidden\nuser cannot patch\n", exit: 1, wantErr: "kubectl exited 1", wantEnd: "kubectl exited 1: error: forbidden; user cannot patch"},
+		{name: "exits non-zero with empty output", exit: 1, wantErr: "kubectl exited 1", wantEnd: "failed: kubectl exited 1"},
+		// 399 bytes, then a two-byte rune that the 400-byte cut would split: the cut backs up to 399.
+		{name: "exits non-zero with output over 400 bytes", output: strings.Repeat("a", 399) + "é" + strings.Repeat("b", 100), exit: 1, wantErr: "kubectl exited 1", wantEnd: ": " + strings.Repeat("a", 399)},
 		{name: "cannot run", runErr: errors.New("exec: kubectl: not found"), wantErr: "could not run"},
 	}
 	for _, tc := range cases {
@@ -361,6 +368,8 @@ func TestClusterShapePlanDryRunFailureIsTheFilesResult(t *testing.T) {
 				}
 				if r.Err == nil || !strings.Contains(r.Err.Error(), tc.wantErr) || !strings.Contains(r.Err.Error(), r.Name) {
 					t.Errorf("%s: Err = %v, want an error naming the file and %q", r.Name, r.Err, tc.wantErr)
+				} else if !strings.HasSuffix(r.Err.Error(), tc.wantEnd) {
+					t.Errorf("%s: Err = %q, want an error ending %q", r.Name, r.Err, tc.wantEnd)
 				}
 			}
 		})

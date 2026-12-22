@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -197,7 +198,7 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 			case deferred:
 				result.Output, result.Change, result.Created, result.Deferred = text, planChangeSpec, true, true
 			default:
-				result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d", file.Name, exit)
+				result.Err = fmt.Errorf("gt town cluster plan: the server-side dry run of %s failed: kubectl exited %d%s", file.Name, exit, planDryRunOutputSuffix(out))
 			}
 		default:
 			result.Change, result.Created, result.Err = planDryRunChange(ctx, kube, byPhase[file.Phase], dir, file.Name, out)
@@ -205,6 +206,29 @@ func planDryRuns(ctx context.Context, kube update.RunFunc, dir string, files []p
 		results = append(results, result)
 	}
 	return results, nil
+}
+
+// planDryRunOutputMax bounds the kubectl output a failed dry run puts in its error.
+const planDryRunOutputMax = 400
+
+// planDryRunOutputSuffix is the error text a failed dry run appends to its exit
+// code: ": " and kubectl's output, trimmed, on one line and cut to planDryRunOutputMax
+// bytes on a rune boundary, cut as trimJSONForError cuts but with no "...". Empty
+// output appends nothing.
+func planDryRunOutputSuffix(out string) string {
+	s := strings.ReplaceAll(strings.TrimSpace(out), "\n", "; ")
+	if s == "" {
+		return ""
+	}
+	if len(s) > planDryRunOutputMax {
+		// A byte slice through a multibyte rune leaves invalid UTF-8 in the error.
+		cut := planDryRunOutputMax
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return ": " + s
 }
 
 // planDryRunChange names a passing dry run's class and whether any line was
