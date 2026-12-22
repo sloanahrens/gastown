@@ -537,6 +537,10 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--bd-gateway-dolt-credential-secret is for a live render: a rehearsal renders no gateway and mounts no Dolt credential, so drop --rehearsal or the flag")
 	case f.bdGatewayDoltCredentialSecret != "" && strings.TrimSpace(f.bdGatewayDoltCredentialSecret) == "":
 		return errors.New("--bd-gateway-dolt-credential-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && f.bdGatewayReservedActorsSecret != "":
+		return errors.New("--bd-gateway-reserved-actors-secret is for a live render: a rehearsal renders no gateway and mounts no reserved-actors list, so drop --rehearsal or the flag")
+	case f.bdGatewayReservedActorsSecret != "" && strings.TrimSpace(f.bdGatewayReservedActorsSecret) == "":
+		return errors.New("--bd-gateway-reserved-actors-secret is empty: name the Secret, or drop the flag")
 	case f.rehearsal && f.bdGatewayTrackerTokenSecret != "":
 		return errors.New("--bd-gateway-tracker-token-secret is for a live render: a rehearsal renders no gateway and carries no tracker token, so drop --rehearsal or the flag")
 	case f.bdGatewayTrackerTokenSecret != "" && !f.tracker:
@@ -1044,6 +1048,10 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	// A values file with no bd image renders no gateway to mount the credential.
 	if f.bdGatewayDoltCredentialSecret != "" && pair.Bd == "" {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-dolt-credential-secret needs a bd image in the values file under --dir: no gateway renders to mount the credential, so run gt update images --bd, or drop the flag")
+	}
+	// A values file with no bd image renders no gateway to mount the reserved actors.
+	if f.bdGatewayReservedActorsSecret != "" && pair.Bd == "" {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-reserved-actors-secret needs a bd image in the values file under --dir: no gateway renders to mount the list, so run gt update images --bd, or drop the flag")
 	}
 	// A values file with no bd image renders no gateway to carry the tracker token.
 	if f.bdGatewayTrackerTokenSecret != "" && pair.Bd == "" {
