@@ -1811,3 +1811,31 @@ func TestCallLogRefusalCodes(t *testing.T) {
 		t.Errorf("Refusals = %v, want %v", got, wantCounts)
 	}
 }
+
+// TestCallLogProvenKey: proven is written when the record names an identity and
+// left out when it names none. The longest identity reaches the line whole, so
+// its bound is the identity's size, not the plain field's.
+func TestCallLogProvenKey(t *testing.T) {
+	t.Parallel()
+	longest := "operator." + strings.Repeat("c", maxCallerBytes)
+	cases := []struct{ name, proven, want string }{
+		{"token identity", "daemon.dipper", "daemon.dipper"},
+		{"longest identity kept whole", longest, longest},
+		{"no token names none", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log, lines := newRawCallLog(t)
+			log.Log(CallRecord{Class: "daemon", Caller: "daemon.spec-tick", Proven: tc.proven, Argv: []string{"show", "gt-abc"}})
+			got := lines()
+			if len(got) != 1 {
+				t.Fatalf("call log lines = %d, want 1: %q", len(got), got)
+			}
+			proven, ok := decodeLine(t, got[0])["proven"]
+			if tc.want == "" && ok || tc.want != "" && proven != tc.want {
+				t.Errorf("proven = %v (present %v), want %q (line %q)", proven, ok, tc.want, got[0])
+			}
+		})
+	}
+}

@@ -47,6 +47,10 @@ const (
 	// maxFieldBytes bounds the class and caller strings: the caller writes
 	// X-Gt-Caller, so a long one must not grow a line without bound.
 	maxFieldBytes = 64
+	// maxProvenBytes bounds the proven identity: the longest token class,
+	// operator (8 bytes), a dot, and the caller, which validCaller holds to
+	// maxCallerBytes. A bound of maxFieldBytes would cut the caller short.
+	maxProvenBytes = 8 + 1 + maxCallerBytes
 	// maxErrorBytes bounds the error a refused call logs. It is longer than a
 	// field because the cause is what the operator reads, and it stays bounded so
 	// a long error cannot grow a line without limit.
@@ -138,6 +142,11 @@ type CallRecord struct {
 	Class string
 	// Caller is the X-Gt-Caller name.
 	Caller string
+	// Proven is the <class>.<caller> the caller's token proves, as the token
+	// file name names it: the identity the gateway authenticated, not the
+	// X-Gt-Caller header the caller wrote. Empty on the local bdgw exec path,
+	// which has no token, and the line omits it then.
+	Proven string
 	// Actor is the acting agent the caller named, BEADS_ACTOR or BD_ACTOR, or
 	// empty when it named none.
 	Actor string
@@ -407,6 +416,7 @@ func (l *CallLog) log(rec CallRecord, counted, write bool) {
 		TS:          l.now().UTC().Format(time.RFC3339Nano),
 		Class:       boundText(rec.Class),
 		Caller:      boundText(rec.Caller),
+		Proven:      boundTextTo(rec.Proven, maxProvenBytes),
 		Actor:       boundText(rec.Actor),
 		Verb:        parsed.verb,
 		Subcommand:  parsed.subcommand,

@@ -24,6 +24,10 @@ type CallEntry struct {
 	TS     string `json:"ts"`
 	Class  string `json:"class"`
 	Caller string `json:"caller"`
+	// Proven is the <class>.<caller> the caller's token proves, beside the header
+	// caller and the actor it named. The local bdgw exec path has no token and
+	// the line omits it.
+	Proven string `json:"proven,omitempty"`
 	// Actor is the acting agent the caller named in BEADS_ACTOR, or BD_ACTOR
 	// when that is empty. A call naming neither logs no actor.
 	Actor string `json:"actor,omitempty"`
