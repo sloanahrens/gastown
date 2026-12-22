@@ -603,6 +603,88 @@ func TestWithIdeaFiling(t *testing.T) {
 	}
 }
 
+// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token and the file to fileProposals through the filer, and keeps decide (gt-fk6mh8).
+func TestWithProposalFiling(t *testing.T) {
+	t.Parallel()
+	const token, baseURL = "tok-test-0000", "http://people-eater.test"
+	pe1 := peopleeater.Proposal{ID: "pe-1", Kind: "email", Text: "Hello."}
+	pe2 := peopleeater.Proposal{ID: "pe-2", Kind: "refund", Text: "Refund."}
+	for _, tt := range []struct {
+		name    string
+		status  int
+		body    string
+		wantIDs []string
+		wantErr string // the exact error text; empty when the fetch succeeds
+	}{
+		{"a 200 returns the held proposals", http.StatusOK, `{"proposals":[{"id":"pe-1","kind":"email","text":"Hello."},{"id":"pe-2","kind":"refund","text":"Refund."}]}`, []string{"pe-1", "pe-2"}, ""},
+		{"a 500 returns FetchProposals' error unchanged, without the token", http.StatusInternalServerError, "upstream down", nil, "peopleeater: proposals endpoint answered HTTP 500"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			sent := false
+			client := &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				status, body := http.StatusUnauthorized, "unexpected request"
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/proposals" && r.Header.Get("Authorization") == "Bearer "+token {
+					sent = true
+					status, body = tt.status, tt.body
+				}
+				return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			got, err := withProposalFiling(peopleEaterTickSeams{}, client, baseURL, nil).proposals.fetch(t.Context(), token)
+			var ids []string
+			for _, p := range got {
+				ids = append(ids, p.ID)
+			}
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if !sent || gotErr != tt.wantErr || !slices.Equal(ids, tt.wantIDs) {
+				t.Fatalf("fetch = ids %q, error %q, token sent %v; want ids %q, error %q, and the token sent", ids, gotErr, sent, tt.wantIDs, tt.wantErr)
+			}
+		})
+	}
+	// text is the call fileProposals makes for p: the text ProposalBeadText returns.
+	text := func(p peopleeater.Proposal) [2]string {
+		title, description := peopleeater.ProposalBeadText(p)
+		return [2]string{title, description}
+	}
+	boom := errors.New("bd create failed")
+	for _, tt := range []struct {
+		name      string
+		filer     *fakeProposalFiler
+		wantCalls [][2]string
+		wantErr   string // the exact error text; empty when the file succeeds
+	}{
+		{"files only the proposals not yet filed", &fakeProposalFiler{filed: map[string]bool{"pe-1": true}}, [][2]string{text(pe2)}, ""},
+		{"a failed file returns the filer's error unchanged", &fakeProposalFiler{failTitle: text(pe2)[0], fileErr: boom}, [][2]string{text(pe2)}, "proposal_filer: file pe-2: bd create failed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := withProposalFiling(peopleEaterTickSeams{}, nil, baseURL, tt.filer).proposals.file(t.Context(), []peopleeater.Proposal{pe1, pe2})
+			gotErr := ""
+			if err != nil {
+				gotErr = err.Error()
+			}
+			if !slices.Equal(tt.filer.created, tt.wantCalls) || gotErr != tt.wantErr {
+				t.Fatalf("file created %q, error %q; want %q and error %q", tt.filer.created, gotErr, tt.wantCalls, tt.wantErr)
+			}
+		})
+	}
+	t.Run("decide is left as it was", func(t *testing.T) {
+		t.Parallel()
+		decided := false
+		s := peopleEaterTickSeams{proposals: proposalSeams{decide: func(context.Context, string, map[string]bool) error {
+			decided = true
+			return nil
+		}}}
+		got := withProposalFiling(s, nil, baseURL, &fakeProposalFiler{})
+		if err := got.proposals.decide(t.Context(), token, nil); err != nil || !decided {
+			t.Fatalf("decide ran %t with error %v; want the decide seam kept and run", decided, err)
+		}
+	})
+}
+
 // TestTriggerPeopleEaterIdeaGate: a tick reads the weekly report only when file_ideas is set (gt-sbt4g3).
 func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	t.Parallel()

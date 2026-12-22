@@ -152,6 +152,23 @@ func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string,
 	return s
 }
 
+// withProposalFiling returns s with the proposals fetch bound to FetchProposals, which
+// reads with the token, and the proposals file bound to fileProposals through f. decide
+// is left as it was. A nil client is http.DefaultClient, as in withIdeaFiling (gt-fk6mh8).
+func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f proposalFiler) peopleEaterTickSeams {
+	if client == nil {
+		client = http.DefaultClient
+	}
+	s.proposals.fetch = func(ctx context.Context, token string) ([]peopleeater.Proposal, error) {
+		return peopleeater.FetchProposals(ctx, client, baseURL, token)
+	}
+	s.proposals.file = func(ctx context.Context, ps []peopleeater.Proposal) error {
+		_, err := fileProposals(ctx, f, ps)
+		return err
+	}
+	return s
+}
+
 // newBeadsIdeaFiler returns the production filer: idea beads go through the
 // town's .beads store, with bd at bdPath (gt-sbt4g3).
 func newBeadsIdeaFiler(townRoot, bdPath string) *beadsIdeaFiler {
