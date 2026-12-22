@@ -249,6 +249,7 @@ type attentionSources struct {
 	redMain     func(ctx context.Context, rig string) ([]*beads.Issue, error)
 	escalations func(ctx context.Context) ([]*beads.Issue, error)
 	rework      func(ctx context.Context, rig string) ([]*beads.Issue, error)
+	submitted   func(ctx context.Context, rig string) ([]*beads.Issue, error)
 	reworkNote  func(ctx context.Context, rig, id string) (string, error)
 	// holdRigs is the rigs the hold-stale collector reads; holdBeads lists one
 	// hold label's beads in a rig; holdBead shows one bead, for its dependencies.
@@ -1452,6 +1453,14 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 		}
 		return out, nil
 	}
+	s.submitted = func(ctx context.Context, rig string) ([]*beads.Issue, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return d.rigWorkBeads(rig).List(beads.ListOptions{
+			Label: land.LabelReadyToLand, Priority: -1, Limit: 0,
+		})
+	}
 	s.reworkNote = func(ctx context.Context, rig, id string) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -2034,11 +2043,12 @@ func (s *attentionSources) collectRejectedTwice(ctx context.Context) ([]attentio
 	return out, nil
 }
 
-// collectReviewRejected raises one item per actionable rework bead whose notes
-// record an om review rejection: the bead's owner bird has findings to act on,
-// and the overseer relays them the same hour instead of reading the pod log
-// (gt-r3vmgc). The key is per bead and rejection, so a rejection is one item
-// and the next rejection is a new one. It clears when the bead lands or closes.
+// collectReviewRejected raises one item per actionable bead the rework or the
+// submitted list names, whose notes record an om review rejection: the bead's
+// owner bird has findings to act on, and the overseer relays them the same hour
+// instead of reading the pod log (gt-r3vmgc). The key is per bead and rejection,
+// so a rejection is one item and the next rejection is a new one. It clears when
+// the bead lands or closes.
 func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	for _, rig := range s.landingRigs() {
@@ -2046,10 +2056,21 @@ func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attenti
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", rig, err)
 		}
+		// gt done moves a resubmitted bead to gt:ready-to-land, so the submitted
+		// list keeps its item raised until the bead lands (gt-hobj1z).
+		if s.submitted != nil {
+			more, err := s.submitted(ctx, rig)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", rig, err)
+			}
+			issues = append(issues, more...)
+		}
+		seen := map[string]bool{}
 		for _, is := range issues {
-			if is == nil || !beads.IssueStatus(strings.TrimSpace(is.Status)).IsActionable() {
+			if is == nil || seen[is.ID] || !beads.IssueStatus(strings.TrimSpace(is.Status)).IsActionable() {
 				continue
 			}
+			seen[is.ID] = true
 			d, err := s.rejectionDigest(ctx, rig, is)
 			if err != nil {
 				return nil, err

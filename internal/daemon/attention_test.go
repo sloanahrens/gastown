@@ -640,6 +640,77 @@ func TestAttentionCollector_ReviewRejectedKeyPerRejection(t *testing.T) {
 	}
 }
 
+// TestAttentionCollector_ReviewRejectedSubmitted: a bead only submitted is
+// raised, a bead both sources list is raised once, a clean one is not, and a
+// nil submitted source is empty.
+func TestAttentionCollector_ReviewRejectedSubmitted(t *testing.T) {
+	t.Parallel()
+	rejected := func(id string) []*beads.Issue {
+		return []*beads.Issue{{ID: id, Status: "open", UpdatedAt: "t1", CreatedBy: "town/crew/dipper", Notes: reviewRejection(1)}}
+	}
+	cases := []struct {
+		name         string
+		rework       []*beads.Issue
+		submitted    []*beads.Issue
+		nilSubmitted bool
+		want         string
+	}{
+		{name: "a bead only submitted", submitted: rejected("gt-s"), want: "review-rejected:gt-s:1"},
+		{name: "a bead both sources list", rework: rejected("gt-b"), submitted: rejected("gt-b"), want: "review-rejected:gt-b:1"},
+		{name: "a ready-to-land bead without a rejection", submitted: []*beads.Issue{{ID: "gt-ok", Status: "open", UpdatedAt: "t1"}}},
+		{name: "a nil submitted source", rework: rejected("gt-r"), nilSubmitted: true, want: "review-rejected:gt-r:1"},
+	}
+	for _, c := range cases {
+		f := newAttentionFixture(t, time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC))
+		f.src.rework = func(context.Context, string) ([]*beads.Issue, error) { return c.rework, nil }
+		if !c.nilSubmitted {
+			f.src.submitted = func(context.Context, string) ([]*beads.Issue, error) { return c.submitted, nil }
+		}
+		var keys []string
+		for _, it := range f.collect(t, f.src.collectReviewRejected) {
+			keys = append(keys, it.Key)
+		}
+		if got := strings.Join(keys, ","); got != c.want {
+			t.Errorf("%s: keys %q, want exactly %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestAttentionCollector_ReviewRejectedSubmittedReadFailure: a failed submitted
+// read returns its error wrapped with the rig.
+func TestAttentionCollector_ReviewRejectedSubmittedReadFailure(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC))
+	readErr := errors.New("bd list failed")
+	f.src.submitted = func(context.Context, string) ([]*beads.Issue, error) { return nil, readErr }
+	if _, err := f.src.collectReviewRejected(context.Background()); !errors.Is(err, readErr) || !strings.Contains(err.Error(), attentionRig) {
+		t.Errorf("err %v, want the submitted read error wrapped with rig %s", err, attentionRig)
+	}
+}
+
+// The production submitted closure reads the ready-to-land label once (gt-hobj1z).
+func TestAttentionSources_SubmittedReadsReadyToLand(t *testing.T) {
+	t.Parallel()
+	bd := &labelBeads{issuesByLabel: map[string][]*beads.Issue{land.LabelReadyToLand: {{ID: "gt-ready", Status: "open"}}}}
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), openWorkBeads: bd.open, forgejoBaseURL: noForgejo}
+	issues, err := d.attentionSources(time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)).submitted(context.Background(), attentionRig)
+	if err != nil || len(issues) != 1 || len(bd.reads) != 1 || bd.reads[0].label != land.LabelReadyToLand {
+		t.Fatalf("submitted = %v, %v after reads %+v; want the ready-to-land bead from one read", issues, err, bd.reads)
+	}
+}
+
+// A canceled context refuses the production submitted closure before any read.
+func TestAttentionSources_SubmittedRefusesCanceledContext(t *testing.T) {
+	t.Parallel()
+	bd := &labelBeads{}
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), openWorkBeads: bd.open, forgejoBaseURL: noForgejo}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := d.attentionSources(time.Date(2026, 10, 29, 12, 0, 0, 0, time.UTC)).submitted(ctx, attentionRig); !errors.Is(err, context.Canceled) || len(bd.reads) != 0 {
+		t.Errorf("submitted = %v after %d reads; want context.Canceled and no read", err, len(bd.reads))
+	}
+}
+
 func TestAttentionCollector_ReviewRejectedTitle(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 11, 12, 0, 0, 0, time.UTC)
