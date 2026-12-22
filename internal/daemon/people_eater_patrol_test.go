@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -490,7 +491,7 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
-// TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a proposals error is joined into the tick's error and raises no alert (gt-r39oic).
+// TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a non-auth proposals error is joined into the tick's error and raises no alert (gt-r39oic).
 func TestPeopleEaterTickProposals(t *testing.T) {
 	t.Parallel()
 	const token = "tok-test-0000"
@@ -510,7 +511,7 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 		{"a good reading with the seams unset runs no proposal step", nil, "unset", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
 		{"a good reading with one seam unset runs no proposal step", nil, "fetch", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
 		{"a failed status fetch runs no proposal step", statusErr, "all", nil, statusErr, 0, nil},
-		{"a proposals error is joined into the tick's error and raises no alert", nil, "all", proposalErr, proposalErr, 1, []string{alertKeyPeopleEaterSoft}},
+		{"a non-auth proposals error is joined into the tick's error and raises no alert", nil, "all", proposalErr, proposalErr, 1, []string{alertKeyPeopleEaterSoft}},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -551,6 +552,71 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 			}
 			if !slices.Equal(raised, tt.wantRaised) {
 				t.Errorf("raised %v, want %v", raised, tt.wantRaised)
+			}
+		})
+	}
+}
+
+// TestPeopleEaterTickProposalsAuth: a proposals step refused with ErrUnauthorized raises the proposals-auth alert once with its message and returns the step's error; a failed raise is joined in; a non-auth error, unset seams and a failed status fetch raise nothing (gt-hle648).
+func TestPeopleEaterTickProposalsAuth(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	authErr := fmt.Errorf("%w: proposals endpoint answered HTTP 401", peopleeater.ErrUnauthorized)
+	otherErr := errors.New("peopleeater: proposals endpoint answered HTTP 503")
+	statusErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	refuseRaise := errors.New("the notifier refused the raise")
+	below := peopleeater.Status{Month: "2026-12", CommittedMicros: 1_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000}
+	cases := []struct {
+		name        string
+		statusErr   error
+		seams       bool // all three proposal seams set
+		proposalErr error
+		failRaise   error
+		wantErr     error  // the step's error, which the tick must still return
+		wantRaiseIn string // a failed raise's text, which the tick must join in
+		wantRaises  int
+	}{
+		{"an auth refusal raises the alert once and returns the step's error", nil, true, authErr, nil, authErr, "", 1},
+		{"a failed raise is joined into the returned error", nil, true, authErr, refuseRaise, authErr, refuseRaise.Error(), 1},
+		{"a non-auth proposals error raises nothing", nil, true, otherErr, nil, otherErr, "", 0},
+		{"unset proposal seams run no step and raise nothing", nil, false, authErr, nil, nil, "", 0},
+		{"a failed status fetch runs no step and raises nothing", statusErr, true, authErr, nil, statusErr, "", 0},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			if tt.failRaise != nil {
+				rec.Fail(notifyfake.KindEscalate, tt.failRaise)
+			}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return token, true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return below, tt.statusErr },
+				evaluate:  peopleeater.Evaluate,
+			}
+			if tt.seams {
+				s.proposals = proposalSeams{
+					fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, tt.proposalErr },
+					file:   func(context.Context, []peopleeater.Proposal) error { return nil },
+					decide: func(context.Context, string, map[string]bool) error { return nil },
+				}
+			}
+			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
+			if tt.wantErr == nil && err != nil || tt.wantErr != nil && !errors.Is(err, tt.wantErr) {
+				t.Errorf("tick = %v, want an error that is %v", err, tt.wantErr)
+			}
+			if tt.wantRaiseIn != "" && (err == nil || !strings.Contains(err.Error(), tt.wantRaiseIn)) {
+				t.Errorf("tick = %v, want it to join the failed raise %q", err, tt.wantRaiseIn)
+			}
+			calls := rec.Escalations()
+			if len(calls) != tt.wantRaises {
+				t.Fatalf("raising attempted %d escalations, want %d: %+v", len(calls), tt.wantRaises, calls)
+			}
+			for _, c := range calls {
+				if c.Escalation.Fingerprint != alertKeyPeopleEaterProposalsAuth || c.Escalation.Reason != peopleEaterProposalsAuthLine {
+					t.Errorf("escalation = %+v, want fingerprint %q and reason %q", c.Escalation, alertKeyPeopleEaterProposalsAuth, peopleEaterProposalsAuthLine)
+				}
 			}
 		})
 	}

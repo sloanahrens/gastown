@@ -23,11 +23,17 @@ import (
 // daemon.container_off.
 const peopleEaterPatrol = "people_eater"
 
-// Alert keys for the patrol's two conditions, so a repeat records on the open escalation.
+// Alert keys for the patrol's conditions, so a repeat records on the open escalation.
+// The proposals-auth key is outside peopleEaterAlertKeys: a good reading clears
+// every key it did not raise, and that would close this one on every tick (gt-hle648).
 const (
-	alertKeyPeopleEaterSoft        = "people_eater:soft"
-	alertKeyPeopleEaterUnreachable = "people_eater:unreachable"
+	alertKeyPeopleEaterSoft          = "people_eater:soft"
+	alertKeyPeopleEaterUnreachable   = "people_eater:unreachable"
+	alertKeyPeopleEaterProposalsAuth = "people_eater:proposals_auth"
 )
+
+// peopleEaterProposalsAuthLine is the attention item for a token the service refused on the proposals endpoint (gt-hle648).
+const peopleEaterProposalsAuthLine = "people-eater refused the daemon token on the proposals endpoint (HTTP 401 or 403): file_proposals is on but the proposals step cannot run; check the callers purposes proposals and decide"
 
 // peopleEaterAlertKeys is every key the patrol files a condition under, so a
 // clear pass can close the ones a reading did not raise.
@@ -248,7 +254,8 @@ type peopleEaterState struct {
 // it stays open. When both idea seams are set, a good reading also files the week's
 // ideas, and that error is joined in without raising an alert. When all three
 // proposal seams are set, a good reading then runs the proposals step with the
-// token (gt-r39oic), and its error is joined in without raising an alert.
+// token (gt-r39oic) and joins its error in. A refusal wrapping ErrUnauthorized also
+// raises the proposals-auth alert, and a failed raise of it is joined in (gt-hle648).
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -291,7 +298,13 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	if s.proposals.fetch != nil && s.proposals.file != nil && s.proposals.decide != nil {
 		proposalErr = runProposals(ctx, s.proposals, token)
 	}
-	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr)
+	var proposalAlertErr error
+	if errors.Is(proposalErr, peopleeater.ErrUnauthorized) {
+		if e := d.escalateAlertCtx(ctx, alertKeyPeopleEaterProposalsAuth, peopleEaterPatrol, peopleEaterProposalsAuthLine); e != nil {
+			proposalAlertErr = fmt.Errorf("filing the %s alert: %w", alertKeyPeopleEaterProposalsAuth, e)
+		}
+	}
+	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
