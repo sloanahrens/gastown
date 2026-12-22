@@ -638,25 +638,26 @@ func TestDeployerInboxHandleRefuses(t *testing.T) {
 	}
 }
 
-// refusedByVerify returns the reason Verify gives for rec, and fails the test
-// unless Verify refuses it, so each row's reason is one Verify really gives.
-func refusedByVerify(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan, live map[string]string) string {
+// refusedBy returns the reason err gives, and fails the test when err is nil, so
+// each row's reason is one a check really gives.
+func refusedBy(t *testing.T, err error) string {
 	t.Helper()
-	err := clusterapproval.Verify(rec, plan, live, handleNow)
 	if err == nil {
-		t.Fatalf("Verify(%+v) = nil, want the record refused", rec)
+		t.Fatal("the check = nil, want the record or plan refused")
 	}
 	return err.Error()
+}
+
+// refusedByVerify returns the reason Verify gives for rec, which must refuse it.
+func refusedByVerify(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan, live map[string]string) string {
+	t.Helper()
+	return refusedBy(t, clusterapproval.Verify(rec, plan, live, handleNow))
 }
 
 // refusedByVerifyRollback returns the reason VerifyRollback gives for rec, which must refuse it.
 func refusedByVerifyRollback(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan) string {
 	t.Helper()
-	if err := clusterapproval.VerifyRollback(rec, plan, handleNow); err != nil {
-		return err.Error()
-	}
-	t.Fatalf("VerifyRollback(%+v) = nil, want the record refused", rec)
-	return ""
+	return refusedBy(t, clusterapproval.VerifyRollback(rec, plan, handleNow))
 }
 
 func TestDeployerInboxHandleFails(t *testing.T) {
@@ -909,12 +910,21 @@ func TestDeployerInboxRollbackRefuses(t *testing.T) {
 	expired.ExpiresAt = handleNow.Add(-time.Second)
 	otherCluster := handleRecord(plan)
 	otherCluster.Cluster = clusterapproval.ClusterGTSbx
+	badPlan := handlePlan()
+	badPlan.Cluster = "nowhere"
+	_, _, badErr := clusterapproval.NewProposal(badPlan)
 	cases := []struct {
 		name   string
 		steps  *fakeSteps
 		calls  []string
 		reason string
 	}{
+		{
+			name:   "the plan is not one a proposal can name",
+			steps:  &fakeSteps{plan: badPlan},
+			calls:  []string{"ReadPlan p"},
+			reason: refusedBy(t, badErr),
+		},
 		{
 			name:   "the record is missing",
 			steps:  &fakeSteps{plan: plan, recordErr: deployerinbox.ErrNoApproval},
