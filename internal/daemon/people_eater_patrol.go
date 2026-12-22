@@ -159,9 +159,13 @@ func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string,
 }
 
 // withProposalFiling returns s with the proposals fetch bound to FetchProposals, which
-// reads with the token, and the proposals file bound to fileProposals through f. settle
-// is left as it was. A nil client is http.DefaultClient, as in withIdeaFiling (gt-fk6mh8).
-func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f proposalFiler) peopleEaterTickSeams {
+// reads with the token, the proposals file bound to fileProposals through f, and the
+// settle bound to settleGoneProposals through f. settle takes no token and posts
+// nothing. A nil client is http.DefaultClient, as in withIdeaFiling (gt-fk6mh8, gt-vg0j9u).
+func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f interface {
+	proposalFiler
+	proposalBeads
+}) peopleEaterTickSeams {
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -171,6 +175,9 @@ func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL str
 	s.proposals.file = func(ctx context.Context, ps []peopleeater.Proposal) error {
 		_, err := fileProposals(ctx, f, ps)
 		return err
+	}
+	s.proposals.settle = func(ctx context.Context, held map[string]bool) error {
+		return settleGoneProposals(ctx, f, held)
 	}
 	return s
 }

@@ -795,7 +795,14 @@ func TestWithIdeaFiling(t *testing.T) {
 	}
 }
 
-// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token and the file to fileProposals through the filer, and keeps settle (gt-fk6mh8).
+// fakeProposalStore is the one beads surface withProposalFiling binds: the filer's
+// calls and the settle's calls on the same store.
+type fakeProposalStore struct {
+	*fakeProposalFiler
+	*fakeProposalBeads
+}
+
+// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token, the file to fileProposals through the filer, and the settle to settleGoneProposals through the store (gt-fk6mh8, gt-vg0j9u).
 func TestWithProposalFiling(t *testing.T) {
 	t.Parallel()
 	const token, baseURL = "tok-test-0000", "http://people-eater.test"
@@ -844,12 +851,12 @@ func TestWithProposalFiling(t *testing.T) {
 	boom := errors.New("bd create failed")
 	for _, tt := range []struct {
 		name      string
-		filer     *fakeProposalFiler
+		filer     *fakeProposalStore
 		wantCalls [][2]string
 		wantErr   string // the exact error text; empty when the file succeeds
 	}{
-		{"files only the proposals not yet filed", &fakeProposalFiler{filed: map[string]bool{"pe-1": true}}, [][2]string{text(pe2)}, ""},
-		{"a failed file returns fileProposals' error for the proposal that failed", &fakeProposalFiler{failTitle: text(pe2)[0], fileErr: boom}, [][2]string{text(pe1), text(pe2)}, "proposal_filer: file pe-2: bd create failed"},
+		{"files only the proposals not yet filed", &fakeProposalStore{fakeProposalFiler: &fakeProposalFiler{filed: map[string]bool{"pe-1": true}}}, [][2]string{text(pe2)}, ""},
+		{"a failed file returns fileProposals' error for the proposal that failed", &fakeProposalStore{fakeProposalFiler: &fakeProposalFiler{failTitle: text(pe2)[0], fileErr: boom}}, [][2]string{text(pe1), text(pe2)}, "proposal_filer: file pe-2: bd create failed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -867,21 +874,39 @@ func TestWithProposalFiling(t *testing.T) {
 		t.Parallel()
 		// An unsupported scheme fails inside the client, before any dial, so the row
 		// stays in-process; a nil client would fail with "nil http client" instead.
-		_, err := withProposalFiling(peopleEaterTickSeams{}, nil, "bogus://people-eater.test", &fakeProposalFiler{}).proposals.fetch(t.Context(), token)
+		_, err := withProposalFiling(peopleEaterTickSeams{}, nil, "bogus://people-eater.test", &fakeProposalStore{fakeProposalFiler: &fakeProposalFiler{}}).proposals.fetch(t.Context(), token)
 		if err == nil || !strings.Contains(err.Error(), "unsupported protocol scheme") {
 			t.Fatalf("fetch error = %v; want the default client's unsupported protocol scheme error", err)
 		}
 	})
-	t.Run("settle is left as it was", func(t *testing.T) {
+	t.Run("settle closes the bead of a proposal no longer held and leaves a held one alone", func(t *testing.T) {
 		t.Parallel()
-		settled := false
-		s := peopleEaterTickSeams{proposals: proposalSeams{settle: func(context.Context, map[string]bool) error {
-			settled = true
-			return nil
-		}}}
-		got := withProposalFiling(s, nil, baseURL, &fakeProposalFiler{})
-		if err := got.proposals.settle(t.Context(), nil); err != nil || !settled {
-			t.Fatalf("settle ran %t with error %v; want the settle seam kept and run", settled, err)
+		const gone = "no longer held: decided or expired, nothing posted"
+		var paths []string
+		client := &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			paths = append(paths, r.URL.Path)
+			return &http.Response{StatusCode: http.StatusInternalServerError, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("unexpected request")), Request: r}, nil
+		})}
+		store := &fakeProposalStore{fakeProposalFiler: &fakeProposalFiler{}, fakeProposalBeads: &fakeProposalBeads{beads: []proposalBead{{ID: "hq-b1", ProposalID: "pe-1"}, {ID: "hq-b2", ProposalID: "pe-2"}}}}
+		err := withProposalFiling(peopleEaterTickSeams{}, client, baseURL, store).proposals.settle(t.Context(), map[string]bool{"pe-2": true})
+		wantSettled := [][2]string{{"hq-b1", gone}}
+		decision := slices.ContainsFunc(paths, func(p string) bool { return strings.HasSuffix(p, "/decision") })
+		if err != nil || !slices.Equal(store.settled, wantSettled) || decision {
+			t.Fatalf("settle = %v; settled %q, decision request %v, requests %q; want nil, settled %q, and no decision request", err, store.settled, decision, paths, wantSettled)
+		}
+	})
+	t.Run("a failed list is returned unchanged from settle", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("bd list failed")
+		store := &fakeProposalStore{fakeProposalFiler: &fakeProposalFiler{}, fakeProposalBeads: &fakeProposalBeads{listErr: boom}}
+		err := withProposalFiling(peopleEaterTickSeams{}, nil, baseURL, store).proposals.settle(t.Context(), nil)
+		const want = "proposal_decider: list proposal beads: bd list failed"
+		gotErr := ""
+		if err != nil {
+			gotErr = err.Error()
+		}
+		if gotErr != want || len(store.settled) != 0 {
+			t.Fatalf("settle error = %q, settled %q; want error %q and nothing settled", gotErr, store.settled, want)
 		}
 	})
 }
