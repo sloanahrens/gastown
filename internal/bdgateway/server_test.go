@@ -2238,7 +2238,7 @@ func TestServerReservedActorAllowed(t *testing.T) {
 				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
 			}
 			if !runner.ran {
-				t.Errorf("the executor did not run for actor %s", tc.actor)
+				t.Errorf("the executor did not run for %s", tc.name)
 			}
 		})
 	}
