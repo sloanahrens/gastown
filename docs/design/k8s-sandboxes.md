@@ -32,6 +32,9 @@ DeepSeek polecats run in OpenShell sandboxes on Kubernetes, first on a local kin
 4. Copy the seat image into the new registry before the first sling. The registry starts empty, so skipped, the first sling finds no seat image.
 5. Apply `deploy/k8s/gt-cache/claim.yaml`. Skipped, every sling fails with `PersistentVolumeClaim does not exist`.
 6. Add the new cluster's entry to the daemon's own container kubeconfig: server `host.docker.internal:28444`, `tls-server-name localhost`. Skipped, `disk_maintenance` cannot see the cluster.
+7. Apply `deploy/k8s/sbx-deployer-rbac.yaml` with the admin kubeconfig, once per rebuild; see [The deployer's rights](#the-deployers-rights). Skipped, every deployer certificate is refused for read, policy and apply.
+8. Reissue the read, policy and apply deployer certificates from the new cluster's CA with `gt town cluster credentials --cluster gt-sbx --role <role> --out <kubeconfig>`, run on a native gt on the Mac, and install them for the gt-deployer account. The rebuild changes the CA, so the old certificates stop verifying. Skipped, drift, plan and apply against gt-sbx fail to authenticate.
+9. Refill the control cluster's `gt/daemon-openshell` Secret from `~/.config/openshell` on the Mac (gateway metadata and mTLS for the new gateway), an operator break-glass step. Skipped, the daemon pod cannot reach the new gateway, so every sling and every polecat nuke fails.
 
 ## Node pools (town cluster)
 
