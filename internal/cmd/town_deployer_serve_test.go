@@ -41,6 +41,10 @@ func (f *serveFakeSteps) Plan(_ context.Context, _ string) (clusterapproval.Plan
 	return clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"policy"}}, nil
 }
 
+func (f *serveFakeSteps) ReadPlan(context.Context, string) (clusterapproval.Plan, error) {
+	return clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"policy"}}, nil
+}
+
 func (f *serveFakeSteps) WriteProposal(context.Context, string, []byte, string) error {
 	return nil
 }

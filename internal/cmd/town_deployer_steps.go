@@ -226,6 +226,17 @@ func (s *realSteps) Plan(ctx context.Context, name string) (clusterapproval.Plan
 	return plan, nil
 }
 
+// ReadPlan reads the plan named name as it is on disk, rendering and deleting nothing (gt-7ucfl2).
+func (s *realSteps) ReadPlan(_ context.Context, name string) (clusterapproval.Plan, error) {
+	s.daemonWarning = ""
+	dir, err := s.planDir(name)
+	if err != nil {
+		return clusterapproval.Plan{}, err
+	}
+	plan, _, err := readPlanApproval(dir, s.kubeconfigs)
+	return plan, err
+}
+
 // WriteProposal writes proposal into the proposals directory, named for the
 // proposal id Handle derived from the plan. The id is part of a file path, so
 // one of another form is refused before anything is written.
