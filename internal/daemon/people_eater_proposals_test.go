@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -44,6 +45,38 @@ func TestRunProposalsOrder(t *testing.T) {
 	}
 	if want := []string{"fetch", "file", "decide"}; !reflect.DeepEqual(calls, want) {
 		t.Fatalf("calls = %v; want %v", calls, want)
+	}
+}
+
+func TestRunProposalsKeepsUnauthorized(t *testing.T) {
+	t.Parallel()
+	unauth := fmt.Errorf("%w: proposals endpoint answered HTTP 401", peopleeater.ErrUnauthorized)
+	rows := []struct {
+		name                      string
+		fetchErr, fileErr, decErr error
+	}{
+		{name: "a fetch refusal keeps the typed refusal", fetchErr: unauth},
+		{name: "a file refusal keeps the typed refusal", fileErr: unauth},
+		{name: "a decide refusal keeps the typed refusal", decErr: unauth},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s := proposalSeams{
+				fetch: func(context.Context, string) ([]peopleeater.Proposal, error) {
+					return []peopleeater.Proposal{{ID: "p1", Kind: "spend"}}, tc.fetchErr
+				},
+				file: func(context.Context, []peopleeater.Proposal) error {
+					return tc.fileErr
+				},
+				decide: func(context.Context, string, map[string]bool) error {
+					return tc.decErr
+				},
+			}
+			if err := runProposals(context.Background(), s, "token"); !errors.Is(err, peopleeater.ErrUnauthorized) {
+				t.Fatalf("runProposals() = %v; want it to wrap peopleeater.ErrUnauthorized", err)
+			}
+		})
 	}
 }
 

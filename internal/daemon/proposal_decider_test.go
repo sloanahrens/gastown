@@ -162,6 +162,41 @@ func TestDecideProposals(t *testing.T) {
 	}
 }
 
+func TestDecideProposalsKeepsUnauthorized(t *testing.T) {
+	t.Parallel()
+	unauth := fmt.Errorf("%w: decision endpoint answered HTTP 403", peopleeater.ErrUnauthorized)
+	rows := []struct {
+		name      string
+		postErr   error
+		settleErr error
+		wantErr   string
+	}{
+		{name: "a post refusal keeps the typed refusal and its text", postErr: unauth,
+			wantErr: "proposal_decider: post approved for p1: peopleeater: token refused: decision endpoint answered HTTP 403"},
+		{name: "a settle refusal keeps the typed refusal and its text", settleErr: unauth,
+			wantErr: "proposal_decider: settle hq-b1: peopleeater: token refused: decision endpoint answered HTTP 403"},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeProposalBeads{
+				beads:        []proposalBead{{ID: "hq-b1", ProposalID: "p1", Approved: true}},
+				failPostID:   "p1",
+				postErr:      tc.postErr,
+				failSettleID: "hq-b1",
+				settleErr:    tc.settleErr,
+			}
+			err := decideProposals(context.Background(), f, f.post)
+			if !errors.Is(err, peopleeater.ErrUnauthorized) {
+				t.Fatalf("decideProposals() = %v; want it to wrap peopleeater.ErrUnauthorized", err)
+			}
+			if got := err.Error(); got != tc.wantErr {
+				t.Fatalf("decideProposals() = %q; want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestExpireProposals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("bd failed")
