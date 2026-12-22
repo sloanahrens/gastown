@@ -6,39 +6,39 @@ import (
 	"fmt"
 )
 
-// proposalBead is a proposal bead the operator has answered or not yet. Approved
-// wins over Closed: a bead that is both closed and approved is an approval.
+// proposalBead is a proposal bead not yet settled, and the proposal it carries.
 type proposalBead struct {
 	ID         string
 	ProposalID string
-	Closed     bool
-	Approved   bool
 }
 
-// proposalBeads is the beads surface expireProposals needs: the proposal beads
-// not yet settled, and one settle per bead. settle records the note, marks the
-// bead settled and closes it if it is open.
+// proposalBeads is the beads surface settleGoneProposals needs: the proposal
+// beads not yet settled, open or closed, and one settle per bead.
 type proposalBeads interface {
 	unsettled(ctx context.Context) ([]proposalBead, error)
+	// settle records the note, marks the bead settled and closes it if it is
+	// open. settleGoneProposals calls it once for each bead whose proposal is no
+	// longer held.
 	settle(ctx context.Context, beadID, note string) error
 }
 
-// expireProposals settles each unsettled proposal bead whose proposal is no
-// longer held, and posts nothing for it, so an expired proposal is recorded and
-// never retried. held holds the proposal ids still waiting for an answer. A
-// closed bead or an approved one is left alone. A failed settle is kept and the
-// loop goes on past it; the kept errors are joined.
-func expireProposals(ctx context.Context, b proposalBeads, held map[string]bool) error {
+// settleGoneProposals settles each unsettled proposal bead whose proposal is no
+// longer held, whatever became of the bead: open, closed or labeled. It posts
+// nothing for it, so a gone proposal is recorded and never retried. held holds
+// the proposal ids still waiting for an answer, and a bead whose proposal is
+// held is left alone. A failed settle is kept and the loop goes on past it; the
+// kept errors are joined.
+func settleGoneProposals(ctx context.Context, b proposalBeads, held map[string]bool) error {
 	beads, err := b.unsettled(ctx)
 	if err != nil {
 		return fmt.Errorf("proposal_decider: list proposal beads: %w", err)
 	}
 	var errs []error
 	for _, p := range beads {
-		if p.Closed || p.Approved || held[p.ProposalID] {
+		if held[p.ProposalID] {
 			continue
 		}
-		if err := b.settle(ctx, p.ID, "expired: no longer held, nothing posted"); err != nil {
+		if err := b.settle(ctx, p.ID, "no longer held: decided or expired, nothing posted"); err != nil {
 			errs = append(errs, fmt.Errorf("proposal_decider: settle %s: %w", p.ID, err))
 		}
 	}
