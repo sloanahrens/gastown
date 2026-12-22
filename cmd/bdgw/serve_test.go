@@ -1722,3 +1722,139 @@ func TestServeHeapWatch(t *testing.T) {
 		t.Errorf("no heap-*.pprof in the call log directory %s", logDir)
 	}
 }
+
+// noListen is a listen seam that fails the test if serve reaches it: a refused
+// start must bind nothing.
+func noListen(t *testing.T) func(string) (net.Listener, error) {
+	t.Helper()
+	return func(addr string) (net.Listener, error) {
+		t.Errorf("serve listened on %q, want no listener after a refused start", addr)
+		return nil, errors.New("listen reached")
+	}
+}
+
+// TestServeReservedActors: a good --reserved-actors-file reaches the gateway
+// serve builds, so Reserved names the listed actor for every class but an
+// operator; with no flag Reserved stays nil. The listener stops serve once the
+// gateway is built, so the test reads that gateway without binding a socket.
+func TestServeReservedActors(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "reserved.json")
+	writeFile(t, path, `["reserved-one"]`, 0o644)
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		reserved bool
+	}{
+		{name: "good file", args: []string{"--reserved-actors-file=" + path}, reserved: true},
+		{name: "no flag", args: nil, reserved: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sc := newServeTestConfig(t)
+			parseServeFlags(t, sc, tc.args...)
+			inner := sc.newGateway
+			var built *bdgateway.Gateway
+			sc.newGateway = func(opts bdgateway.GatewayOptions) (*bdgateway.Gateway, error) {
+				gw, err := inner(opts)
+				built = gw
+				return gw, err
+			}
+			stop := errors.New("listen reached")
+			sc.listen = func(string) (net.Listener, error) { return nil, stop }
+			if err := serve(context.Background(), sc); !errors.Is(err, stop) {
+				t.Fatalf("serve = %v, want it to reach the listener", err)
+			}
+			if built == nil {
+				t.Fatal("serve built no gateway")
+			}
+			if !tc.reserved {
+				if built.Reserved != nil {
+					t.Errorf("Reserved is set with no flag, want nil")
+				}
+				return
+			}
+			if built.Reserved == nil {
+				t.Fatal("Reserved is nil with a good file, want the listed actors")
+			}
+			if err := built.Reserved.Check(bdgateway.TokenDaemon, "reserved-one"); err == nil {
+				t.Error("a daemon token speaking as the listed actor was allowed")
+			}
+			if err := built.Reserved.Check(bdgateway.TokenOperator, "reserved-one"); err != nil {
+				t.Errorf("an operator token speaking as the listed actor = %v, want nil", err)
+			}
+		})
+	}
+}
+
+// TestServeReservedActorsRefuses: an unreadable or invalid --reserved-actors-file
+// stops serve before it listens, and the error begins "reserved actors: " around
+// the loader's error.
+func TestServeReservedActorsRefuses(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	notArray := filepath.Join(dir, "object.json")
+	writeFile(t, notArray, `{"reserved-one": true}`, 0o644)
+	emptyName := filepath.Join(dir, "empty-name.json")
+	writeFile(t, emptyName, `["reserved-one", ""]`, 0o644)
+	cases := []struct {
+		name string
+		path string
+	}{
+		{name: "unreadable", path: filepath.Join(dir, "missing.json")},
+		{name: "not a JSON array", path: notArray},
+		{name: "empty actor name", path: emptyName},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sc := newServeTestConfig(t)
+			parseServeFlags(t, sc, "--reserved-actors-file="+tc.path)
+			sc.listen = noListen(t)
+			err := serve(context.Background(), sc)
+			if err == nil || !strings.HasPrefix(err.Error(), "reserved actors: ") {
+				t.Fatalf("serve = %v, want a refusal beginning %q", err, "reserved actors: ")
+			}
+		})
+	}
+}
+
+// TestServeReservedActorsThroughRunServe: a refused file reaches the operator
+// through runServe's body as "bdgw serve: reserved actors: <err>" on stderr with
+// the exitFailed code, and nothing listens.
+func TestServeReservedActorsThroughRunServe(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "object.json")
+	writeFile(t, path, `{"reserved-one": true}`, 0o644)
+	newConfig := func() *serveConfig {
+		sc := newServeTestConfig(t)
+		sc.home = t.TempDir()
+		sc.listen = noListen(t)
+		return sc
+	}
+	var stderr bytes.Buffer
+	if got := runServeWith([]string{"--reserved-actors-file", path}, &stderr, newConfig); got != exitFailed {
+		t.Errorf("runServeWith = %d, want exitFailed (%d); stderr %q", got, exitFailed, stderr.String())
+	}
+	if want := "bdgw serve: reserved actors: "; !strings.HasPrefix(stderr.String(), want) {
+		t.Errorf("stderr %q does not begin %q", stderr.String(), want)
+	}
+}
+
+// TestServeReservedActorsFlag: an empty --reserved-actors-file is a usage error
+// that names the flag, not an unset list, and serve never runs.
+func TestServeReservedActorsFlag(t *testing.T) {
+	t.Parallel()
+	newConfig := func() *serveConfig {
+		sc := newServeTestConfig(t)
+		sc.listen = noListen(t)
+		return sc
+	}
+	var stderr bytes.Buffer
+	if got := runServeWith([]string{"--reserved-actors-file="}, &stderr, newConfig); got != exitUsage {
+		t.Errorf("runServeWith = %d, want exitUsage (%d); stderr %q", got, exitUsage, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "reserved-actors-file") {
+		t.Errorf("stderr %q does not name --reserved-actors-file", stderr.String())
+	}
+}

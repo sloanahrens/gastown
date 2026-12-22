@@ -27,6 +27,9 @@ type serveConfig struct {
 	// off, so a deployment without the push Service serves one port only.
 	pushAddr      string
 	shutdownGrace time.Duration
+	// reservedActorsFile names the reserved-actor list serve loads before it
+	// listens. Empty is unset, and then no actor is reserved.
+	reservedActorsFile string
 	// newGateway builds the gateway from the pieces serve loads. A test
 	// replaces it to drive the refusal of an unwired gateway, which serve's own
 	// pieces cannot produce.
@@ -68,6 +71,15 @@ func bindServe(fs *flag.FlagSet, sc *serveConfig) {
 	fs.StringVar(&sc.pushAddr, "push-addr", sc.pushAddr, "the push-only listener's address; empty turns it off")
 	fs.DurationVar(&sc.shutdownGrace, "shutdown-grace", sc.shutdownGrace, "how long a graceful shutdown waits for calls in flight")
 	fs.BoolVar(&sc.logPerPod, "log-per-pod", sc.logPerPod, "write the call log under <log-dir>/<hostname>, so each pod has its own")
+	// An empty path is refused rather than read as unset: an operator who
+	// names a file that is blank must not start with no actor reserved.
+	fs.Func("reserved-actors-file", "the JSON array of actor names only an operator token may speak as; unset reserves none", func(s string) error {
+		if s == "" {
+			return errors.New("empty path; leave the flag unset to reserve no actors")
+		}
+		sc.reservedActorsFile = s
+		return nil
+	})
 }
 
 func runServe(args []string, stderr io.Writer) int {
@@ -111,6 +123,15 @@ func serve(ctx context.Context, sc *serveConfig) error {
 	policy, err := bdgateway.LoadPolicyFile(sc.verbsPath)
 	if err != nil {
 		return err
+	}
+	// The list is read before the workspace store or the call log touches disk,
+	// so a refused file leaves nothing behind. Unset, it is nil and reserves nothing.
+	var reserved *bdgateway.ReservedActors
+	if sc.reservedActorsFile != "" {
+		reserved, err = bdgateway.LoadReservedActors(sc.reservedActorsFile)
+		if err != nil {
+			return fmt.Errorf("reserved actors: %w", err)
+		}
 	}
 	workspaces, err := bdgateway.OpenWorkspaceStore(sc.workspaceRoot)
 	if err != nil {
@@ -177,6 +198,7 @@ func serve(ctx context.Context, sc *serveConfig) error {
 		Runner:    runner,
 		Caps:      runner,
 		DoltProbe: newDoltProbe(sc.doltHost, sc.doltPort, doltProbeTimeout, sc.dial),
+		Reserved:  reserved,
 	})
 	if err != nil {
 		return err
