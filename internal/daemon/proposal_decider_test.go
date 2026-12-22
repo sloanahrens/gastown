@@ -1,0 +1,125 @@
+package daemon
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"testing"
+)
+
+// fakeProposalBeads records the posts decideProposals makes as [proposalID,
+// decision] and the settles as [beadID, note]. listErr fails unsettled; postErr
+// fails post for failPostID; settleErr fails settle for failSettleID.
+type fakeProposalBeads struct {
+	beads        []proposalBead
+	listErr      error
+	failPostID   string
+	postErr      error
+	failSettleID string
+	settleErr    error
+	posted       [][2]string
+	settled      [][2]string
+}
+
+func (f *fakeProposalBeads) unsettled(context.Context) ([]proposalBead, error) {
+	return f.beads, f.listErr
+}
+
+func (f *fakeProposalBeads) settle(_ context.Context, beadID, note string) error {
+	f.settled = append(f.settled, [2]string{beadID, note})
+	if f.settleErr != nil && beadID == f.failSettleID {
+		return f.settleErr
+	}
+	return nil
+}
+
+func (f *fakeProposalBeads) post(_ context.Context, id, decision string) error {
+	f.posted = append(f.posted, [2]string{id, decision})
+	if f.postErr != nil && id == f.failPostID {
+		return f.postErr
+	}
+	return nil
+}
+
+func TestDecideProposals(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("bd failed")
+	approved := proposalBead{ID: "hq-b1", ProposalID: "p1", Approved: true}
+	closed := proposalBead{ID: "hq-b2", ProposalID: "p2", Closed: true}
+	tests := []struct {
+		name        string
+		beads       []proposalBead
+		listErr     error
+		failPost    string
+		postErr     error
+		failSettle  string
+		settleErr   error
+		wantPosts   [][2]string
+		wantSettled [][2]string
+		wantErr     string
+	}{
+		{name: "an approved bead posts approved once and settles with approved recorded",
+			beads:       []proposalBead{approved},
+			wantPosts:   [][2]string{{"p1", "approved"}},
+			wantSettled: [][2]string{{"hq-b1", "approved recorded"}}},
+		{name: "a closed bead without the label posts rejected and settles",
+			beads:       []proposalBead{closed},
+			wantPosts:   [][2]string{{"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b2", "rejected recorded"}}},
+		{name: "a bead both closed and approved posts approved",
+			beads:       []proposalBead{{ID: "hq-b3", ProposalID: "p3", Closed: true, Approved: true}},
+			wantPosts:   [][2]string{{"p3", "approved"}},
+			wantSettled: [][2]string{{"hq-b3", "approved recorded"}}},
+		{name: "an open bead without the label posts and settles nothing",
+			beads: []proposalBead{{ID: "hq-b4", ProposalID: "p4"}}},
+		{name: "decides each answered bead in order and leaves the open one alone",
+			beads:       []proposalBead{approved, {ID: "hq-b4", ProposalID: "p4"}, closed},
+			wantPosts:   [][2]string{{"p1", "approved"}, {"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b1", "approved recorded"}, {"hq-b2", "rejected recorded"}}},
+		{name: "a failed list posts nothing",
+			beads:   []proposalBead{approved},
+			listErr: boom,
+			wantErr: "proposal_decider: list proposal beads: bd failed"},
+		{name: "a failed post leaves its bead unsettled and the next bead is still decided",
+			beads:       []proposalBead{approved, closed},
+			failPost:    "p1",
+			postErr:     boom,
+			wantPosts:   [][2]string{{"p1", "approved"}, {"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b2", "rejected recorded"}},
+			wantErr:     "proposal_decider: post approved for p1: bd failed"},
+		{name: "a failed settle is returned and the next bead is still handled",
+			beads:       []proposalBead{approved, closed},
+			failSettle:  "hq-b1",
+			settleErr:   boom,
+			wantPosts:   [][2]string{{"p1", "approved"}, {"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b1", "approved recorded"}, {"hq-b2", "rejected recorded"}},
+			wantErr:     "proposal_decider: settle hq-b1: bd failed"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeProposalBeads{
+				beads:        tc.beads,
+				listErr:      tc.listErr,
+				failPostID:   tc.failPost,
+				postErr:      tc.postErr,
+				failSettleID: tc.failSettle,
+				settleErr:    tc.settleErr,
+			}
+			err := decideProposals(context.Background(), f, f.post)
+			if !reflect.DeepEqual(f.posted, tc.wantPosts) {
+				t.Errorf("post calls = %q; want %q", f.posted, tc.wantPosts)
+			}
+			if !reflect.DeepEqual(f.settled, tc.wantSettled) {
+				t.Errorf("settle calls = %q; want %q", f.settled, tc.wantSettled)
+			}
+			got := ""
+			if err != nil {
+				got = err.Error()
+			}
+			if got != tc.wantErr {
+				t.Errorf("decideProposals error = %q; want %q", got, tc.wantErr)
+			}
+		})
+	}
+}
