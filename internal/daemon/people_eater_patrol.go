@@ -232,6 +232,9 @@ func (d *Daemon) triggerPeopleEater() {
 			if block := peopleEaterConfig(cfg); block != nil && block.FileIdeas {
 				s = withIdeaFiling(s, d.peopleEaterHTTP, url, newBeadsIdeaFiler(d.config.TownRoot, d.bdPathOrDefault()))
 			}
+			if block := peopleEaterConfig(cfg); block != nil && block.FileProposals {
+				s = withProposalFiling(s, d.peopleEaterHTTP, url, newBeadsProposalFiler(d.config.TownRoot, d.bdPathOrDefault()))
+			}
 			err = d.runPeopleEaterTick(ctx, &d.peopleEater, s, file)
 		}
 	}

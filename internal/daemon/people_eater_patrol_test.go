@@ -944,6 +944,49 @@ func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 	}
 }
 
+// TestTriggerPeopleEaterProposalGate: a tick reads the proposals and files them through the bead store only when file_proposals is set (gt-r70inl).
+func TestTriggerPeopleEaterProposalGate(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name          string
+		fileProposals bool
+		wantProposals int
+		wantLog       string // the prefix the file step logs when the bead store is reached; empty when nothing is logged
+	}{
+		{"file_proposals set runs the proposals step against the endpoint and the bead store", true, 1, "people_eater: file proposals:"},
+		{"file_proposals unset sends no request to the proposals endpoint", false, 0, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			token := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			var logged bytes.Buffer
+			proposals := 0
+			// A bd path that does not exist makes every bead-store call fail in-process, so the
+			// file step's log line shows the step reached the bead store without running bd.
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background(), bdPath: filepath.Join(t.TempDir(), "no-such-bd")}
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileProposals: tt.fileProposals}}}
+			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				body := `{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`
+				if r.URL.Path == "/v1/proposals" {
+					proposals++
+					body = `{"proposals":[{"id":"pe-1","kind":"email","text":"Hello."}]}`
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+			})}
+			d.triggerPeopleEater()
+			if proposals != tt.wantProposals {
+				t.Fatalf("proposals requests = %d; want %d", proposals, tt.wantProposals)
+			}
+			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && logged.Len() != 0 {
+				t.Fatalf("the trigger logged %q; want a line containing %q, or nothing when unset", logged.String(), tt.wantLog)
+			}
+		})
+	}
+}
+
 // TestPeopleEaterToken: a token file reads back trimmed and configured; an absent file is the unconfigured town; a whitespace-only file and an unreadable path are errors naming the path and never the token (gt-87dtm9).
 func TestPeopleEaterToken(t *testing.T) {
 	t.Parallel()
