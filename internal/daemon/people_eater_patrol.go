@@ -109,12 +109,13 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
 }
 
-// peopleEaterTickSeams are the tick's seams; the token reaches only fetch and ideas.weekly.
+// peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch and decide.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
 	ideas     ideaSeams                                           // unset: no ideas are filed
+	proposals proposalSeams                                       // unset: no proposals are filed or decided
 }
 
 // peopleEaterSeamsOf returns the tick's production seams: the token reader, the
@@ -245,7 +246,9 @@ type peopleEaterState struct {
 // count, raises the alerts it owes, clears the keys it did not ask for, and returns
 // the raise and clear errors joined; a key whose filing failed is still wanted, so
 // it stays open. When both idea seams are set, a good reading also files the week's
-// ideas, and that error is joined in without raising an alert.
+// ideas, and that error is joined in without raising an alert. When all three
+// proposal seams are set, a good reading then runs the proposals step with the
+// token (gt-r39oic), and its error is joined in without raising an alert.
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -284,7 +287,11 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	if s.ideas.weekly != nil && s.ideas.file != nil {
 		ideaErr = fileWeeklyIdeas(ctx, &st.ideas, s.ideas, token)
 	}
-	return errors.Join(raiseErr, clearErr, ideaErr)
+	var proposalErr error
+	if s.proposals.fetch != nil && s.proposals.file != nil && s.proposals.decide != nil {
+		proposalErr = runProposals(ctx, s.proposals, token)
+	}
+	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.
