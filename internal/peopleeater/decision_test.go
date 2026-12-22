@@ -98,6 +98,9 @@ func TestPostDecisionSettled(t *testing.T) {
 			if !strings.Contains(err.Error(), tc.wantCode) {
 				t.Errorf("PostDecision error = %q; want one naming %q", err, tc.wantCode)
 			}
+			if errors.Is(err, ErrUnauthorized) {
+				t.Errorf("PostDecision error = %v; want one not wrapping ErrUnauthorized", err)
+			}
 			if strings.Contains(err.Error(), body) {
 				t.Errorf("PostDecision error = %q; want none carrying the response body", err)
 			}
@@ -115,9 +118,11 @@ func TestPostDecisionFailures(t *testing.T) {
 		fail                          error
 		nilClient                     bool
 		wantCalls                     int
+		wantUnauth                    bool
 	}{
 		{name: "a 400 names the code and is not settled", status: http.StatusBadRequest, respBody: body, wantErr: "HTTP 400", wantCalls: 1},
-		{name: "a 401 names the code and is not settled", status: http.StatusUnauthorized, respBody: body, wantErr: "HTTP 401", wantCalls: 1},
+		{name: "a 401 names the code and wraps ErrUnauthorized", status: http.StatusUnauthorized, respBody: body, wantErr: "HTTP 401", wantCalls: 1, wantUnauth: true},
+		{name: "a 403 names the code and wraps ErrUnauthorized", status: http.StatusForbidden, respBody: body, wantErr: "HTTP 403", wantCalls: 1, wantUnauth: true},
 		{name: "a 502 names the code and is not settled", status: http.StatusBadGateway, respBody: body, wantErr: "HTTP 502", wantCalls: 1},
 		{name: "any other status names the code and is not settled", status: http.StatusServiceUnavailable, respBody: body, wantErr: "HTTP 503", wantCalls: 1},
 		{name: "a transport error is named and is not settled", fail: transportErr, wantErr: "connection refused", wantCalls: 1},
@@ -146,6 +151,9 @@ func TestPostDecisionFailures(t *testing.T) {
 			}
 			if errors.Is(err, ErrSettled) {
 				t.Errorf("PostDecision error = %v; want one not wrapping ErrSettled", err)
+			}
+			if errors.Is(err, ErrUnauthorized) != tc.wantUnauth {
+				t.Errorf("PostDecision error = %v; errors.Is(err, ErrUnauthorized) = %t; want %t", err, !tc.wantUnauth, tc.wantUnauth)
 			}
 			if strings.Contains(err.Error(), testToken) || (tc.respBody != "" && strings.Contains(err.Error(), tc.respBody)) {
 				t.Errorf("PostDecision error = %q; want none carrying the token or response body", err)
@@ -179,6 +187,9 @@ func TestPostDecisionRefusesBeforeRequest(t *testing.T) {
 			}
 			if errors.Is(err, ErrSettled) {
 				t.Errorf("PostDecision error = %v; want one not wrapping ErrSettled", err)
+			}
+			if errors.Is(err, ErrUnauthorized) {
+				t.Errorf("PostDecision error = %v; want one not wrapping ErrUnauthorized", err)
 			}
 			if len(calls) != 0 {
 				t.Errorf("PostDecision sent %d requests; want none", len(calls))
