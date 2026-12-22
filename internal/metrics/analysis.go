@@ -56,6 +56,8 @@ const (
 	mangoShaName    = "mango.sha"
 	landingsName    = "landings.csv"
 	sidecarName     = "landings.sidecar.json"
+
+	landingsScrubbedName = "landings.scrubbed.csv"
 )
 
 // Due reports whether the analysis is due: a zero stamp, a stamp at least every
@@ -542,6 +544,25 @@ func publishBeadTable(dir string, header []string, inputs joinInputs, landed []R
 		return nil
 	}
 	if rmErr := os.Remove(filepath.Join(dir, beadTableName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+		return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
+	}
+	return err
+}
+
+// publishLandingsScrubbed publishes the landings table without the ScrubbedColumn
+// names, the copy the local mango loads; landings.joined.csv stays whole. A failure
+// removes the file a previous run left, as publishBeadTable does.
+func publishLandingsScrubbed(dir string, header []string, rows []Row) error {
+	kept, clean := ScrubColumns(header, rows)
+	var table bytes.Buffer
+	err := WriteLandings(&table, kept, clean)
+	if err == nil {
+		err = PublishAtomic(dir, landingsScrubbedName, table.Bytes())
+	}
+	if err == nil {
+		return nil
+	}
+	if rmErr := os.Remove(filepath.Join(dir, landingsScrubbedName)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
 		return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
 	}
 	return err
