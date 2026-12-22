@@ -8,6 +8,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 )
 
 func planKeepDoc(polecat, initImage, containerImage, ephemeralImage string) map[string]any {
@@ -81,6 +82,30 @@ func TestPlanKeepLiveImagesUnreadable(t *testing.T) {
 	} {
 		if _, lines, err := planKeepLiveImages(tc.body, tc.live, false); err == nil || len(lines) > 0 {
 			t.Fatalf("planKeepLiveImages() = %v, %v, want an error", lines, err)
+		}
+	}
+}
+
+// TestPlanKeepsLiveImages keeps the live image of a Deployment or CronJob gt-update rolls, and no other object.
+func TestPlanKeepsLiveImages(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		read   planLiveDeployment
+		runner bool
+		want   bool
+	}{
+		{"gt Deployment", planLiveDeployment{Kind: "Deployment", Name: "gt"}, false, true},
+		{"tracker-backup CronJob", planLiveDeployment{Kind: "CronJob", Name: "tracker-backup"}, false, true},
+		{"people-eater Deployment", planLiveDeployment{Kind: "Deployment", Name: k8speopleeater.Name}, false, false},
+		{"people-eater-funnel CronJob", planLiveDeployment{Kind: "CronJob", Name: k8speopleeater.FunnelName}, false, false},
+		{"people-eater CronJob", planLiveDeployment{Kind: "CronJob", Name: k8speopleeater.Name}, false, true},
+		{"people-eater-funnel Deployment", planLiveDeployment{Kind: "Deployment", Name: k8speopleeater.FunnelName}, false, true},
+		{"runner Deployment", planLiveDeployment{Kind: "Deployment", Name: "gt"}, true, false},
+		{"Service", planLiveDeployment{Kind: "Service", Name: "gt"}, false, false},
+	} {
+		if got := planKeepsLiveImages(tc.read, tc.runner); got != tc.want {
+			t.Errorf("planKeepsLiveImages(%s) = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

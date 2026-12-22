@@ -8,10 +8,28 @@ import (
 	"gopkg.in/yaml.v3"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 )
+
+// planKeepsLiveImages reports whether the plan keeps the live image of a rendered object.
+// gt-update rolls the other Deployments and CronJobs, but nothing rolls the people-eater
+// Deployment or its funnel CronJob, so the plan applies their rendered image.
+func planKeepsLiveImages(read planLiveDeployment, runner bool) bool {
+	if runner {
+		return false
+	}
+	switch read.Kind {
+	case "Deployment":
+		return read.Name != k8speopleeater.Name
+	case "CronJob":
+		return read.Name != k8speopleeater.FunnelName
+	}
+	return false
+}
 
 // planKeepLiveImages replaces in body every container image and the gastown.dev/polecat-image
 // annotation the live Deployment or CronJob runs, returning one line per value kept; rolls belong to gt-update.
+// It is called only for objects planKeepsLiveImages accepts.
 // An absent or identical live object returns body with no line, and an unreadable one is an error.
 func planKeepLiveImages(body []byte, live map[string]any, absent bool) ([]byte, []string, error) {
 	if absent {
