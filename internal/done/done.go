@@ -1108,6 +1108,23 @@ type doneSubmission struct {
 	sourceBD    beads.Client
 }
 
+// takeOwnBranch moves a seat that wakes on another seat's branch onto a branch
+// of its own (gt-tnnle6). The branch the worktree reads becomes r.branch, so
+// the cleanup status, the push and the landing record all name the seat's
+// branch. The move is announced on stdout; a failed checkout stops the run
+// with the helper's error.
+func (r *doneRun) takeOwnBranch(g ownBranchGit, issue string) error {
+	own, err := ownBranchFor(g, r.polecatName, r.branch, issue, time.Now)
+	if err != nil {
+		return err
+	}
+	if own != r.branch {
+		fmt.Fprintf(r.stdout(), "  Branch %s belongs to another seat; continuing on %s\n", r.branch, own)
+		r.branch = own
+	}
+	return nil
+}
+
 func Run(opts Options) error {
 	getenv := opts.env()
 
@@ -1182,6 +1199,11 @@ func Run(opts Options) error {
 	// missing (hq-vx224).
 	failRun := func(err error) error {
 		return r.failWithCleanupStatus(err, r.g, cleanupStatus)
+	}
+	// The move runs after failRun exists so a failed checkout still records
+	// cleanup_status, as every fallible step after identity resolution does.
+	if err := r.takeOwnBranch(r.g, issue); err != nil {
+		return failRun(err)
 	}
 	if cleanupStatus == "" {
 		cleanupStatus = observeCleanupStatus(r.g, r.branch)
