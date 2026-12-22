@@ -617,7 +617,7 @@ func TestWithProposalFiling(t *testing.T) {
 		wantErr string // the exact error text; empty when the fetch succeeds
 	}{
 		{"a 200 returns the held proposals", http.StatusOK, `{"proposals":[{"id":"pe-1","kind":"email","text":"Hello."},{"id":"pe-2","kind":"refund","text":"Refund."}]}`, []string{"pe-1", "pe-2"}, ""},
-		{"a 500 returns FetchProposals' error unchanged, without the token", http.StatusInternalServerError, "upstream down", nil, "peopleeater: proposals endpoint answered HTTP 500"},
+		{"a 500 returns FetchProposals' error unchanged, with the token sent", http.StatusInternalServerError, "upstream down", nil, "peopleeater: proposals endpoint answered HTTP 500"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -657,7 +657,7 @@ func TestWithProposalFiling(t *testing.T) {
 		wantErr   string // the exact error text; empty when the file succeeds
 	}{
 		{"files only the proposals not yet filed", &fakeProposalFiler{filed: map[string]bool{"pe-1": true}}, [][2]string{text(pe2)}, ""},
-		{"a failed file returns the filer's error unchanged", &fakeProposalFiler{failTitle: text(pe2)[0], fileErr: boom}, [][2]string{text(pe2)}, "proposal_filer: file pe-2: bd create failed"},
+		{"a failed file returns fileProposals' error for the proposal that failed", &fakeProposalFiler{failTitle: text(pe2)[0], fileErr: boom}, [][2]string{text(pe1), text(pe2)}, "proposal_filer: file pe-2: bd create failed"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -671,6 +671,15 @@ func TestWithProposalFiling(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a nil client falls back to http.DefaultClient", func(t *testing.T) {
+		t.Parallel()
+		// An unsupported scheme fails inside the client, before any dial, so the row
+		// stays in-process; a nil client would fail with "nil http client" instead.
+		_, err := withProposalFiling(peopleEaterTickSeams{}, nil, "bogus://people-eater.test", &fakeProposalFiler{}).proposals.fetch(t.Context(), token)
+		if err == nil || !strings.Contains(err.Error(), "unsupported protocol scheme") {
+			t.Fatalf("fetch error = %v; want the default client's unsupported protocol scheme error", err)
+		}
+	})
 	t.Run("decide is left as it was", func(t *testing.T) {
 		t.Parallel()
 		decided := false
