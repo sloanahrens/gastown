@@ -1638,6 +1638,61 @@ func TestRunAnalysisReportsABeadTableThatCannotBeRemoved(t *testing.T) {
 	}
 }
 
+// A run publishes the scrubbed landings without the snapshot config and host-name
+// columns, while landings.joined.csv in the same run keeps them.
+func TestRunAnalysisPublishesTheScrubbedLandings(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	writeTownFile(t, filepath.Join(town, ".runtime", "metrics", "snapshots.jsonl"),
+		`{"v":1,"ts":"2026-10-24T10:00:00Z","placement":null,"errors":[],"config":{"seat_models":"opus"},"host":{"cpu_other_1_name":"node","cpu_idle_pct":41.5}}
+`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	scrubbed, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, landingsScrubbedName))))
+	if err != nil {
+		t.Fatalf("%s: %v", landingsScrubbedName, err)
+	}
+	joined, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatalf("%s: %v", joinedName, err)
+	}
+	if slices.Contains(scrubbed, "snap_config_seat_models") || slices.Contains(scrubbed, "snap_host_cpu_other_1_name") {
+		t.Errorf("%s header = %v, want no snap_config_ or snap_host_*_name column", landingsScrubbedName, scrubbed)
+	}
+	if !slices.Contains(joined, "snap_config_seat_models") || !slices.Contains(joined, "snap_host_cpu_other_1_name") {
+		t.Errorf("%s header = %v, want the snapshot config and host-name columns kept", joinedName, joined)
+	}
+}
+
+// A scrubbed landings table that cannot be published is one report line naming
+// it, and the stamp still publishes.
+func TestRunAnalysisReportsALandingsScrubbedThatCannotBePublished(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	var reported []string
+	opts := analysisOptions(town)
+	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
+	dir := filepath.Join(town, ".runtime", "metrics", analysisDirName)
+	// An empty directory in the scrubbed table's place: the rename cannot replace it, and the removal takes it away as it would a stale table.
+	if err := os.MkdirAll(filepath.Join(dir, landingsScrubbedName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want the run to publish", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, stampName)); err != nil {
+		t.Errorf("stamp: %v; a scrubbed landings failure must not cost it", err)
+	}
+	if report := strings.Join(reported, "\n"); !strings.Contains(report, landingsScrubbedName+" not published") {
+		t.Errorf("report = %q, want one line naming the scrubbed landings failure", report)
+	}
+}
+
 // The scrubbed table keeps the columns ScrubbedColumn does not name, in order.
 func TestPublishLandingsScrubbedKeepsTheUnscrubbedColumns(t *testing.T) {
 	t.Parallel()
