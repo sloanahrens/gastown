@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
 )
@@ -32,6 +35,40 @@ func (b beadsProposalFiler) fileProposal(_ context.Context, title, description s
 		return "", err
 	}
 	return is.ID, nil
+}
+
+// unsettled lists the proposal beads not yet settled, open or closed. A bead
+// carrying proposalSettledLabel is left out, and so is one whose first
+// description line is not "Proposal: <id>". ProposalID is that id; Closed is the
+// bead's status, and Approved is whether it carries proposalApprovedLabel. A
+// bead whose Proposal: line names no id is an error, so the caller sees it.
+func (b beadsProposalFiler) unsettled(context.Context) ([]proposalBead, error) {
+	issues, err := b.client.List(beads.ListOptions{Labels: []string{proposalLabel}, Status: "all"})
+	if err != nil {
+		return nil, err
+	}
+	var out []proposalBead
+	for _, is := range issues {
+		if slices.Contains(is.Labels, proposalSettledLabel) {
+			continue
+		}
+		first, _, _ := strings.Cut(is.Description, "\n")
+		pid, ok := strings.CutPrefix(first, "Proposal: ")
+		if !ok {
+			continue
+		}
+		pid = strings.TrimSpace(pid)
+		if pid == "" {
+			return nil, fmt.Errorf("proposal_beads: bead %s has no proposal id on its Proposal: line", is.ID)
+		}
+		out = append(out, proposalBead{
+			ID:         is.ID,
+			ProposalID: pid,
+			Closed:     is.Status == string(beads.StatusClosed),
+			Approved:   slices.Contains(is.Labels, proposalApprovedLabel),
+		})
+	}
+	return out, nil
 }
 
 // newBeadsProposalFiler returns a proposal filer on the town's beads at townRoot, run through bdPath.
