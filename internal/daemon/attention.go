@@ -2043,11 +2043,12 @@ func (s *attentionSources) collectRejectedTwice(ctx context.Context) ([]attentio
 	return out, nil
 }
 
-// collectReviewRejected raises one item per actionable rework bead whose notes
-// record an om review rejection: the bead's owner bird has findings to act on,
-// and the overseer relays them the same hour instead of reading the pod log
-// (gt-r3vmgc). The key is per bead and rejection, so a rejection is one item
-// and the next rejection is a new one. It clears when the bead lands or closes.
+// collectReviewRejected raises one item per actionable bead the rework or the
+// submitted list names, whose notes record an om review rejection: the bead's
+// owner bird has findings to act on, and the overseer relays them the same hour
+// instead of reading the pod log (gt-r3vmgc). The key is per bead and rejection,
+// so a rejection is one item and the next rejection is a new one. It clears when
+// the bead lands or closes.
 func (s *attentionSources) collectReviewRejected(ctx context.Context) ([]attention.Item, error) {
 	var out []attention.Item
 	for _, rig := range s.landingRigs() {
