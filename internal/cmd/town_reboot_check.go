@@ -94,12 +94,14 @@ func hostTownRebootCheckEnv(out io.Writer) townRebootCheckEnv {
 	}
 }
 
-// hostRebootChecks is the doc's four lists in order, over one runner.
+// hostRebootChecks is the doc's five lists in order, over one runner: the sandbox gateway check
+// runs last, so a dead gt-sbx cluster fails the reboot check (gt-mgukqm).
 func hostRebootChecks(run townreboot.Runner, registryBase string) []townreboot.Check {
 	checks := townreboot.HostChecks(run)
 	checks = append(checks, townreboot.NetworkChecks(run)...)
 	checks = append(checks, townreboot.ClusterChecks(run)...)
-	return append(checks, townreboot.ImageGatewayChecks(run, registryBase)...)
+	checks = append(checks, townreboot.ImageGatewayChecks(run, registryBase)...)
+	return append(checks, townreboot.SandboxGatewayCheck(run))
 }
 
 // rebootExecRunner runs one command with the check bound and returns its standard output; the

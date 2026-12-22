@@ -124,9 +124,9 @@ func TestTownRebootCheckErrors(t *testing.T) {
 	}
 }
 
-// TestTownRebootCheckListOrder: the host's list is the doc's four lists in order: the host's VM
-// checks, the network's, the cluster's and the image gateway's, built over one runner and the
-// registry base (gt-9lciim).
+// TestTownRebootCheckListOrder: the host's list is the doc's five lists in order: the host's VM
+// checks, the network's, the cluster's, the image gateway's and the sandbox gateway's last, built
+// over one runner and the registry base (gt-9lciim, gt-mgukqm).
 func TestTownRebootCheckListOrder(t *testing.T) {
 	t.Parallel()
 	var run townreboot.Runner = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
@@ -139,6 +139,7 @@ func TestTownRebootCheckListOrder(t *testing.T) {
 		rebootCheckNames(townreboot.NetworkChecks(run)),
 		rebootCheckNames(townreboot.ClusterChecks(run)),
 		rebootCheckNames(townreboot.ImageGatewayChecks(run, base)),
+		[]string{townreboot.SandboxGatewayCheck(run).Name},
 	)
 	if !slices.Equal(got, want) || len(got) == 0 {
 		t.Errorf("checks = %v, want %v", got, want)
