@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -1634,6 +1635,69 @@ func TestRunAnalysisReportsABeadTableThatCannotBeRemoved(t *testing.T) {
 	}
 	if report := strings.Join(reported, "\n"); !strings.Contains(report, "bead-table.csv not published") || !strings.Contains(report, "could not be removed") {
 		t.Errorf("report = %q, want the publish failure and the removal failure", report)
+	}
+}
+
+// The scrubbed table keeps the columns ScrubbedColumn does not name, in order.
+func TestPublishLandingsScrubbedKeepsTheUnscrubbedColumns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	header := []string{"snap_config_x", "bead", "snap_host_cpu_other_1_name", "snap_host_cpu_idle_pct"}
+	rows := []Row{{"snap_config_x": "c", "bead": "gt-1", "snap_host_cpu_other_1_name": "p", "snap_host_cpu_idle_pct": "0.5"}, {"bead": "gt-2"}}
+	if err := publishLandingsScrubbed(dir, header, rows); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, landingsScrubbedName))
+	if want := "bead,snap_host_cpu_idle_pct\r\ngt-1,0.5\r\ngt-2,\r\n"; err != nil || string(got) != want {
+		t.Errorf("%s = %q, %v; want %q", landingsScrubbedName, got, err, want)
+	}
+}
+
+// A publish that cannot land returns its error: a file in the directory's place fails
+// with ENOTDIR, and a missing directory has no stale entry, so no removal error is joined.
+func TestPublishLandingsScrubbedReturnsThePublishError(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "missing")
+	header, rows := []string{"bead"}, []Row{{"bead": "gt-1"}}
+	if err := publishLandingsScrubbed(file, header, rows); !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("publish into a file = %v, want ENOTDIR", err)
+	}
+	if err := publishLandingsScrubbed(missing, header, rows); err == nil || strings.Contains(err.Error(), "could not be removed") {
+		t.Errorf("publish into a missing directory = %v, want the publish error alone", err)
+	}
+}
+
+// A failed publish removes the stale entry a previous run left. A regular file would be
+// replaced by the rename, so the stale entry is an empty directory: rename refuses it, removal takes it.
+func TestPublishLandingsScrubbedRemovesAPreviousRunsEntry(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, landingsScrubbedName)
+	if err := os.Mkdir(stale, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishLandingsScrubbed(dir, []string{"bead"}, []Row{{"bead": "gt-1"}}); err == nil {
+		t.Fatal("publishLandingsScrubbed = nil, want the publish error")
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v; want the stale entry removed", landingsScrubbedName, err)
+	}
+}
+
+// A failed publish whose removal also fails returns both causes: a non-empty directory
+// at the target can be neither replaced nor removed.
+func TestPublishLandingsScrubbedJoinsARemovalError(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, landingsScrubbedName, "held"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishLandingsScrubbed(dir, []string{"bead"}, []Row{{"bead": "gt-1"}}); err == nil || !strings.Contains(err.Error(), "could not be removed") {
+		t.Errorf("publishLandingsScrubbed = %v, want the publish error and the removal error", err)
 	}
 }
 
