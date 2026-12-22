@@ -7,8 +7,9 @@ import (
 // proposalTitleRunes caps the title of a proposal bead, in runes.
 const proposalTitleRunes = 100
 
-// proposalApprovalLine is the last line of a proposal bead: how the operator answers it.
-const proposalApprovalLine = "To approve, add the label operator-approved. Closing this bead without that label refuses the proposal."
+// proposalDecisionLines are the last two lines of a proposal bead: how the operator decides it.
+const proposalDecisionLines = "To decide, run gt-pe-decide approve <id> or gt-pe-decide refuse <id>, with <id> the proposal id on the first line.\n" +
+	"Adding a label or closing this bead records no decision."
 
 // ProposalBeadText returns the title and description of the bead that puts proposal p
 // before the operator. The title is "proposal: " then the kind, a space and the id, cut
@@ -30,5 +31,5 @@ func ProposalBeadText(p Proposal) (title, description string) {
 		"Amount: " + amount + "\n" +
 		"Expires: " + p.ExpiresAt.UTC().Format(time.RFC3339) + "\n\n" +
 		"Text:\n" + p.Text + "\n\n" +
-		proposalApprovalLine
+		proposalDecisionLines
 }
