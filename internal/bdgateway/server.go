@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -278,18 +279,48 @@ func doltProbeWithin(ctx context.Context, probe func(context.Context) error) err
 	}
 }
 
-// CallActor is the acting agent a call log line names: BEADS_ACTOR, or BD_ACTOR
-// when that is empty, or nothing when the caller named neither.
+// CallActor is the acting agent a call log line names: the last non-empty
+// --actor in argv, else BEADS_ACTOR, else BD_ACTOR, else nothing.
 //
-// Both are the head's env, which gt-wrap fills from the caller's own
-// environment, so the log records what the caller says it is; the line bounds
-// the value. Both call log sites — the HTTP handler and bdgw exec — read it
-// here, so they cannot disagree about which name wins.
-func CallActor(env map[string]string) string {
+// bd ranks the flag above the environment, so the log does too: a call that
+// names its actor with the flag is logged under that name (gt-ax3lvh). The flag
+// and the env both come from the caller, so the line bounds the value. Both call
+// log sites — the HTTP handler and bdgw exec — read it here, so they cannot
+// disagree about which name wins.
+func CallActor(env map[string]string, argv []string) string {
+	if actor := flagActor(argv); actor != "" {
+		return actor
+	}
 	if actor := env["BEADS_ACTOR"]; actor != "" {
 		return actor
 	}
 	return env["BD_ACTOR"]
+}
+
+// flagActor is the last non-empty --actor value in argv before a bare "--", in
+// either spelling. A --actor with no word after it, or an empty value, names
+// nothing.
+func flagActor(argv []string) string {
+	actor := ""
+	for i := 0; i < len(argv); i++ {
+		arg := argv[i]
+		if arg == "--" {
+			break
+		}
+		if value, ok := strings.CutPrefix(arg, "--actor="); ok {
+			if value != "" {
+				actor = value
+			}
+			continue
+		}
+		if arg == "--actor" && i+1 < len(argv) {
+			i++
+			if argv[i] != "" {
+				actor = argv[i]
+			}
+		}
+	}
+	return actor
 }
 
 // CallWrite reports whether a call of verb may change beads: every class but a
@@ -330,12 +361,12 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	}
 	verb, err := g.policy.Authorize(ident.Class, req.Argv)
 	if err != nil {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Actor: CallActor(req.Env), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
 
-	actor := CallActor(req.Env)
+	actor := CallActor(req.Env, req.Argv)
 	write := CallWrite(verb)
 
 	frames := &httpFrames{w: w}

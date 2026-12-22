@@ -1963,6 +1963,80 @@ func TestCallActorLineWrite(t *testing.T) {
 	}
 }
 
+// TestCallActorArgv: a --actor in argv names the acting agent ahead of
+// BEADS_ACTOR and BD_ACTOR, as bd ranks it. The value comes in either spelling,
+// the last non-empty one wins, and an empty value, a trailing --actor and one
+// after a bare -- are skipped, so the environment names the actor.
+func TestCallActorArgv(t *testing.T) {
+	t.Parallel()
+	both := map[string]string{"BEADS_ACTOR": "gastown/polecats/nux", "BD_ACTOR": "town/crew/dipper"}
+	cases := []struct {
+		name string
+		env  map[string]string
+		argv []string
+		want string
+	}{
+		{name: "--actor value wins over BEADS_ACTOR and BD_ACTOR", env: both, argv: []string{"--actor", "forged", "show", "gt-abc"}, want: "forged"},
+		{name: "--actor=value wins over BEADS_ACTOR and BD_ACTOR", env: both, argv: []string{"--actor=forged", "show", "gt-abc"}, want: "forged"},
+		{name: "last of two --actor flags wins", env: both, argv: []string{"--actor", "first", "--actor=second", "show"}, want: "second"},
+		{name: "an empty value does not win", env: both, argv: []string{"--actor", "first", "--actor", "", "show"}, want: "first"},
+		{name: "an empty --actor= is ignored", env: both, argv: []string{"--actor=", "show"}, want: "gastown/polecats/nux"},
+		{name: "an empty separate value is ignored", env: both, argv: []string{"--actor", "", "show"}, want: "gastown/polecats/nux"},
+		{name: "a trailing --actor is ignored", env: both, argv: []string{"show", "gt-abc", "--actor"}, want: "gastown/polecats/nux"},
+		{name: "--actor after a bare -- is ignored", env: both, argv: []string{"show", "--", "--actor", "forged"}, want: "gastown/polecats/nux"},
+		{name: "--actor= after a bare -- is ignored", env: both, argv: []string{"show", "--", "--actor=forged"}, want: "gastown/polecats/nux"},
+		{name: "no flag falls back to BEADS_ACTOR", env: both, argv: []string{"show", "gt-abc"}, want: "gastown/polecats/nux"},
+		{name: "a flag names the actor with no environment", argv: []string{"--actor", "forged", "show"}, want: "forged"},
+		{name: "no flag and no environment names no actor", env: map[string]string{"BD_MACHINE": "mini"}, argv: []string{"show"}, want: ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := CallActor(tc.env, tc.argv); got != tc.want {
+				t.Errorf("CallActor(argv %q) = %q, want %q", tc.argv, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestCallActorLineFlag: a call that names its actor with --actor logs that
+// actor on the line of a call that ran, one the executor refused before bd
+// started, and one the policy refused before anything ran.
+func TestCallActorLineFlag(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		argv   []string
+		runner error
+		status int
+	}{
+		{name: "call that ran", argv: []string{"show", "--actor", "forged", "gt-abc"}, status: http.StatusOK},
+		{name: "call the executor refused", argv: []string{"show", "--actor=forged", "gt-abc"}, runner: errors.New("bd did not start"), status: http.StatusInternalServerError},
+		{name: "call the policy refused", argv: []string{"create", "--actor", "forged", "--title=x"}, status: http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log, lines := newRawCallLog(t)
+			g := newTestGateway(t, mustStore(t), log, &stubRunner{err: tc.runner})
+			rec := httptest.NewRecorder()
+			head := Request{Argv: tc.argv, Env: map[string]string{"BEADS_ACTOR": "gastown/polecats/nux"}}
+			g.ServeHTTP(rec, execRequest(t, testReadToken, head, ""))
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body.String())
+			}
+			got := lines()
+			if len(got) != 1 {
+				t.Fatalf("call log lines = %d, want 1: %q", len(got), got)
+			}
+			entry := decodeLine(t, got[0])
+			if actor, ok := entry["actor"]; !ok || actor != "forged" {
+				t.Errorf("actor = %v (present %v), want forged (line %q)", actor, ok, got[0])
+			}
+		})
+	}
+}
+
 // TestCallWrite: a read verb's call is not a write, and every other class is,
 // including one the policy does not name.
 func TestCallWrite(t *testing.T) {

@@ -127,7 +127,7 @@ func execCall(ctx context.Context, policy *bdgateway.Policy, log *bdgateway.Call
 	rec := bdgateway.CallRecord{
 		Class:    string(bdgateway.TokenOperator),
 		Caller:   ec.caller,
-		Actor:    bdgateway.CallActor(filtered),
+		Actor:    bdgateway.CallActor(filtered, argv),
 		Argv:     argv,
 		Write:    bdgateway.CallWrite(verb),
 		ExitCode: status,
