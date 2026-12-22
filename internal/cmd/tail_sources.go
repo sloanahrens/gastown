@@ -1460,7 +1460,8 @@ var (
 	// restart's "covers marker" line, or the daemon's start line. Every start
 	// writes the start line, so a pod image roll, which writes no restart line,
 	// still ships the landings its build carries (gt-6qc3nw.17).
-	tailDeployRestartRe = regexp.MustCompile(`(?:upgrade-restart: running (\S+) covers marker|daemon-start: running (\S+))`)
+	tailDeployRestartRe   = regexp.MustCompile(`(?:upgrade-restart: running (\S+) covers marker|daemon-start: running (\S+))`)
+	tailDeployBuildFreeRe = regexp.MustCompile(`deploy pair check: (\S+): green/([0-9a-f]{12}) changes no build path`)
 )
 
 // tailAncestry answers whether commit is an ancestor of of. ok is false when
@@ -1477,6 +1478,7 @@ type tailDeployRecord struct {
 	landed     time.Time
 	sha        string
 	deployed   time.Time
+	buildFree  time.Time // a build-free green contains it: no roll is coming
 }
 
 // dispatchTime is the dispatch the tracker counts: the first line, and only
@@ -1686,7 +1688,10 @@ func (t *tailDeploys) observe(lines []tailLine) []tailLine {
 	}
 	var out []tailLine
 	for _, ln := range lines {
-		at, installed, restart := t.feed(ln)
+		at, installed, green, restart := t.feed(ln)
+		if green != "" {
+			t.markBuildFree(ln.At, green)
+		}
 		if !restart {
 			continue
 		}
@@ -1699,12 +1704,12 @@ func (t *tailDeploys) observe(lines []tailLine) []tailLine {
 	return out
 }
 
-// feed records one daemon line and reports the restart it announced, if any.
-func (t *tailDeploys) feed(ln tailLine) (time.Time, string, bool) {
+// feed records one daemon line and reports the restart or build-free green it announced.
+func (t *tailDeploys) feed(ln tailLine) (time.Time, string, string, bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if ln.Kind != tailKindDaemon {
-		return time.Time{}, "", false
+		return time.Time{}, "", "", false
 	}
 	// One line carries one fact, so the first shape that matches wins and
 	// the rest are not tried.
@@ -1720,15 +1725,42 @@ func (t *tailDeploys) feed(ln tailLine) (time.Time, string, bool) {
 		if r := t.record(m[1]); r.merged.IsZero() {
 			r.merged = ln.At
 		}
+	} else if m := tailDeployBuildFreeRe.FindStringSubmatch(ln.Text); m != nil && t.restartRig != "" && m[1] == t.restartRig {
+		return time.Time{}, "", m[2], false
 	} else if m := tailDeployRestartRe.FindStringSubmatch(ln.Text); m != nil {
 		// Only one of the two groups matched: the wording names the commit.
 		installed := m[1]
 		if installed == "" {
 			installed = m[2]
 		}
-		return ln.At, installed, true
+		return ln.At, installed, "", true
 	}
-	return time.Time{}, "", false
+	return time.Time{}, "", "", false
+}
+
+// markBuildFree sets buildFree on each waiting restart-rig bead the green contains.
+func (t *tailDeploys) markBuildFree(at time.Time, green string) {
+	t.mu.Lock()
+	var beads, shas []string
+	for _, bead := range t.order {
+		if r := t.records[bead]; t.inRestartRig(bead) && !r.landed.IsZero() && r.deployed.IsZero() && r.sha != "" {
+			beads, shas = append(beads, bead), append(shas, r.sha)
+		}
+	}
+	t.mu.Unlock()
+	var free []string
+	for i, bead := range beads {
+		if ancestor, ok := t.ancestor(shas[i], green); ok && ancestor {
+			free = append(free, bead)
+		}
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for _, bead := range free {
+		if r := t.records[bead]; r.deployed.IsZero() {
+			r.buildFree = at
+		}
+	}
 }
 
 // deployAt marks every waiting landed bead whose commit the installed commit
@@ -1929,7 +1961,7 @@ func (t *tailDeploys) snapshot() tailDeploySummary {
 			continue
 		}
 		s.Landed++
-		if r.deployed.IsZero() {
+		if r.deployed.IsZero() && r.buildFree.IsZero() {
 			s.Waiting++
 			if len(s.WaitingBeads) < dashboard.DeployWaitingBeadsMax {
 				s.WaitingBeads = append(s.WaitingBeads, bead)
@@ -1942,7 +1974,7 @@ func (t *tailDeploys) snapshot() tailDeploySummary {
 		// Only a bead with a dispatch, that landed in the window, has a
 		// dispatched-to-deployed time to add; a hand-slung bead has none.
 		dispatched := r.dispatchTime()
-		if dispatched.IsZero() || r.landed.Before(since) {
+		if dispatched.IsZero() || r.landed.Before(since) || !r.buildFree.IsZero() {
 			continue
 		}
 		mins = append(mins, r.deployed.Sub(dispatched).Minutes())
