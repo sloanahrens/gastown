@@ -159,6 +159,41 @@ func TestBeadsProposalFiler(t *testing.T) {
 		}
 	})
 
+	t.Run("filedProposalIDs returns the open, closed and settled proposal ids and skips the unmarked and unlabeled beads", func(t *testing.T) {
+		t.Parallel()
+		f := beadsfake.New()
+		create := func(desc string, labels ...string) string {
+			t.Helper()
+			is, err := f.Create(beads.CreateOptions{Title: "proposal: Alpha", Description: desc, Labels: labels})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return is.ID
+		}
+		create("Proposal: p-open\n\nAsk.", proposalLabel, proposalNeedsLabel)
+		closed := create("Proposal: p-closed\n\nAsk.", proposalLabel)
+		create("Proposal: p-settled\n\nAsk.", proposalLabel, proposalSettledLabel)
+		create("Notes first.\nProposal: p-late\n\nAsk.", proposalLabel)
+		create("Proposal: p-unlabeled\n\nAsk.")
+		if err := f.Close(closed); err != nil {
+			t.Fatal(err)
+		}
+
+		got, err := beadsProposalFiler{client: f}.filedProposalIDs(ctx)
+		if want := map[string]bool{"p-open": true, "p-closed": true, "p-settled": true}; err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("filedProposalIDs = %v, %v; want %v, nil (the late and unlabeled beads left out)", got, err, want)
+		}
+	})
+
+	t.Run("a failed list returns its error and a nil map from filedProposalIDs", func(t *testing.T) {
+		t.Parallel()
+		boom := errors.New("bd failed")
+		got, err := beadsProposalFiler{client: failingClient{err: boom}}.filedProposalIDs(ctx)
+		if got != nil || !errors.Is(err, boom) {
+			t.Errorf("filedProposalIDs = %v, %v; want a nil map and %v", got, err, boom)
+		}
+	})
+
 	t.Run("a failed create returns its error, and fileProposal returns an empty id", func(t *testing.T) {
 		t.Parallel()
 		boom := errors.New("bd failed")

@@ -25,6 +25,25 @@ type beadsProposalFiler struct {
 	client beads.Client
 }
 
+// filedProposalIDs returns the proposal ids of the proposal beads, open or closed
+// and settled ones included, so the filer never files one twice. A bead whose
+// first description line is not "Proposal: <id>" is left out, and so is a bead
+// without proposalLabel. A failed list returns its error and a nil map.
+func (b beadsProposalFiler) filedProposalIDs(context.Context) (map[string]bool, error) {
+	issues, err := b.client.List(beads.ListOptions{Labels: []string{proposalLabel}, Status: "all"})
+	if err != nil {
+		return nil, err
+	}
+	filed := map[string]bool{}
+	for _, is := range issues {
+		first, _, _ := strings.Cut(is.Description, "\n")
+		if pid, ok := strings.CutPrefix(first, "Proposal: "); ok {
+			filed[strings.TrimSpace(pid)] = true
+		}
+	}
+	return filed, nil
+}
+
 // fileProposal creates one proposal bead awaiting the operator's ruling and returns its id.
 func (b beadsProposalFiler) fileProposal(_ context.Context, title, description string) (string, error) {
 	is, err := b.client.Create(beads.CreateOptions{
