@@ -21,9 +21,10 @@ const maxDecisionBodyBytes = 4 << 10
 
 // PostDecision records decision, which must be approved or rejected, on the held proposal id
 // at baseURL/v1/proposals/<id>/decision with token as the bearer token. A 404 or 409 answer
-// wraps ErrSettled. Any other non-200 answer, a nil client, an unparseable base URL, a transport
-// error, an empty id or any other decision is an error. PostDecision sets no deadline of its
-// own: the caller's context bounds the call.
+// wraps ErrSettled; a 401 or 403 answer wraps ErrUnauthorized. Any other non-200 answer, a nil
+// client, an unparseable base URL, a transport error, an empty id or any other decision is an
+// error that wraps neither. PostDecision sets no deadline of its own: the caller's context
+// bounds the call.
 func PostDecision(ctx context.Context, client *http.Client, baseURL, token, id, decision string) error {
 	if decision != "approved" && decision != "rejected" {
 		return fmt.Errorf("peopleeater: decision %q is not approved or rejected", decision)
@@ -54,6 +55,8 @@ func PostDecision(ctx context.Context, client *http.Client, baseURL, token, id, 
 		return nil
 	case http.StatusNotFound, http.StatusConflict:
 		return fmt.Errorf("%w: HTTP %d", ErrSettled, resp.StatusCode)
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return fmt.Errorf("%w: decision endpoint answered HTTP %d", ErrUnauthorized, resp.StatusCode)
 	default:
 		return fmt.Errorf("peopleeater: decision endpoint answered HTTP %d", resp.StatusCode)
 	}

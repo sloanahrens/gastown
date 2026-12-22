@@ -11,6 +11,11 @@ import (
 	"time"
 )
 
+// ErrUnauthorized reports that people-eater refused the bearer token with HTTP 401 or 403.
+// FetchProposals and PostDecision wrap it so the caller can tell a refused token from any
+// other failure.
+var ErrUnauthorized = errors.New("peopleeater: token refused")
+
 // maxProposalsBodyBytes caps how much of a proposals response FetchProposals reads: 256 KiB.
 const maxProposalsBodyBytes = 256 << 10
 
@@ -28,8 +33,8 @@ type Proposal struct {
 // FetchProposals reads the proposals at baseURL/v1/proposals with token as the bearer
 // token. A nil client, an unparseable base URL, a transport or body read error, a
 // non-200 status, a body over 256 KiB or a body parseProposals refuses is an error and
-// returns a nil list. FetchProposals sets no deadline of its own: the caller's context
-// bounds the call.
+// returns a nil list. A 401 or 403 status wraps ErrUnauthorized. FetchProposals sets no
+// deadline of its own: the caller's context bounds the call.
 func FetchProposals(ctx context.Context, client *http.Client, baseURL, token string) ([]Proposal, error) {
 	if client == nil {
 		return nil, errors.New("peopleeater: nil http client")
@@ -44,6 +49,9 @@ func FetchProposals(ctx context.Context, client *http.Client, baseURL, token str
 		return nil, fmt.Errorf("peopleeater: fetch proposals: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, fmt.Errorf("%w: proposals endpoint answered HTTP %d", ErrUnauthorized, resp.StatusCode)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("peopleeater: proposals endpoint answered HTTP %d", resp.StatusCode)
 	}

@@ -43,11 +43,15 @@ func TestFetchProposals(t *testing.T) {
 	cases := []struct {
 		name, base, body, wantErr string
 		status                    int
+		wantUnauth                bool
 		want                      []Proposal
 		client                    func() *http.Client
 	}{
 		{name: "reads each proposal and sends the bearer token", base: testBase + "/", status: http.StatusOK, body: proposalsOKBody, want: proposalsOKWant},
 		{name: "an empty list is a good answer", status: http.StatusOK, body: `{"proposals":[]}`, want: []Proposal{}},
+		{name: "an HTTP 401 wraps ErrUnauthorized and names the status", status: http.StatusUnauthorized, body: "denied-body", wantErr: "proposals endpoint answered HTTP 401", wantUnauth: true},
+		{name: "an HTTP 403 wraps ErrUnauthorized and names the status", status: http.StatusForbidden, body: "denied-body", wantErr: "proposals endpoint answered HTTP 403", wantUnauth: true},
+		{name: "an HTTP 400 is not an unauthorized refusal", status: http.StatusBadRequest, body: "denied-body", wantErr: "proposals endpoint answered HTTP 400"},
 		{name: "an HTTP 502 names the status", status: http.StatusBadGateway, body: "denied-body", wantErr: "proposals endpoint answered HTTP 502"},
 		{name: "a body over 256 KiB is refused", status: http.StatusOK, body: overCap, wantErr: "exceeds"},
 		{name: "a non-JSON body names the parse", status: http.StatusOK, body: "not-json-body", wantErr: "parse proposals response: invalid JSON"},
@@ -86,6 +90,9 @@ func TestFetchProposals(t *testing.T) {
 				t.Fatalf("FetchProposals error = %v; want nil", err)
 			} else if tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)) {
 				t.Fatalf("FetchProposals error = %v; want one naming %q", err, tc.wantErr)
+			}
+			if errors.Is(err, ErrUnauthorized) != tc.wantUnauth {
+				t.Errorf("FetchProposals error = %v; errors.Is(err, ErrUnauthorized) = %t; want %t", err, !tc.wantUnauth, tc.wantUnauth)
 			}
 			if err != nil && (strings.Contains(err.Error(), testToken) || (tc.body != "" && strings.Contains(err.Error(), tc.body))) {
 				t.Errorf("FetchProposals error = %q; want none carrying the token or response body", err)
