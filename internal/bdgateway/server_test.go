@@ -2061,6 +2061,127 @@ func TestCallWrite(t *testing.T) {
 	}
 }
 
+// actorPlacements are the three ways a call names its actor. CallActor reads each
+// one, so each gets its own row.
+var actorPlacements = []string{"BEADS_ACTOR", "BD_ACTOR", "--actor"}
+
+// headAsActor is a show call that names actor where: under that env key, or with
+// --actor in argv.
+func headAsActor(where, actor string) Request {
+	if where == "--actor" {
+		return Request{Argv: []string{"show", "gt-abc", "--actor", actor}}
+	}
+	return Request{Argv: []string{"show", "gt-abc"}, Env: map[string]string{where: actor}}
+}
+
+// loadReservedOne loads a reserved-actor list that names reservedOne.
+func loadReservedOne(t *testing.T) *ReservedActors {
+	t.Helper()
+	reserved, err := LoadReservedActors(writeReservedFile(t, `["`+reservedOne+`"]`))
+	if err != nil {
+		t.Fatalf("LoadReservedActors: %v", err)
+	}
+	return reserved
+}
+
+// newReservedTestGateway builds a Gateway as newTestGateway does, with reserved
+// set through GatewayOptions. A nil reserved list reserves nothing.
+func newReservedTestGateway(t *testing.T, reserved *ReservedActors, log *CallLog, runner CallRunner) *Gateway {
+	t.Helper()
+	g, err := NewGateway(GatewayOptions{
+		Auth:       testAuthenticator(t),
+		Policy:     mustPolicy(t),
+		Workspaces: mustStore(t),
+		Log:        log,
+		Runner:     runner,
+		Caps:       fixedCaps{},
+		Reserved:   reserved,
+	})
+	if err != nil {
+		t.Fatalf("NewGateway: %v", err)
+	}
+	return g
+}
+
+// TestServerReservedActorRefused: a daemon token that names a reserved actor in
+// BEADS_ACTOR, BD_ACTOR or --actor is answered 403 with the reserved-actor
+// message, its line names the actor and the refusal, and the executor does not run.
+func TestServerReservedActorRefused(t *testing.T) {
+	t.Parallel()
+	for _, where := range actorPlacements {
+		t.Run(where, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			log := newTestCallLogWithDir(t, dir)
+			runner := &stubRunner{}
+			g := newReservedTestGateway(t, loadReservedOne(t), log, runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, testDaemonToken, headAsActor(where, reservedOne), ""))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
+			}
+			var payload ErrorPayload
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("body %q: %v", rec.Body.String(), err)
+			}
+			if payload.Code != codeForbidden || payload.Message != "actor is reserved to the operator" {
+				t.Errorf("body = %+v, want code %q and the reserved-actor message", payload, codeForbidden)
+			}
+			if runner.ran {
+				t.Errorf("the executor ran for reserved actor %s named in %s", reservedOne, where)
+			}
+			lines := closedCallLines(t, log, dir)
+			if len(lines) != 1 {
+				t.Fatalf("call log = %q, want one line for the refusal", lines)
+			}
+			e := decodeEntry(t, lines[0])
+			if e.Refusal != codeForbidden || e.Class != "daemon" || e.Actor != reservedOne || e.Caller != "daemon.spec-tick" {
+				t.Errorf("call log line = %+v, want refusal forbidden, class daemon, actor %q, and the caller", e, reservedOne)
+			}
+			if e.ExitCode != ExitRefused {
+				t.Errorf("ExitCode = %d, want ExitRefused", e.ExitCode)
+			}
+		})
+	}
+}
+
+// TestServerReservedActorAllowed: the executor runs for an operator token naming
+// a reserved actor in any placement, for a daemon token naming an unlisted
+// actor, and for a daemon token when the reserved list is nil.
+func TestServerReservedActorAllowed(t *testing.T) {
+	t.Parallel()
+	type allowedCase struct {
+		name     string
+		token    string
+		reserved *ReservedActors
+		where    string
+		actor    string
+	}
+	var cases []allowedCase
+	for _, where := range actorPlacements {
+		cases = append(cases, allowedCase{"operator in " + where, testOperatorToken, loadReservedOne(t), where, reservedOne})
+	}
+	cases = append(cases,
+		allowedCase{"daemon with an unlisted actor", testDaemonToken, loadReservedOne(t), "BEADS_ACTOR", unlistedOne},
+		allowedCase{"daemon with a nil list", testDaemonToken, nil, "BEADS_ACTOR", reservedOne},
+	)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newReservedTestGateway(t, tc.reserved, newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tc.token, headAsActor(tc.where, tc.actor), ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
+			}
+			if !runner.ran {
+				t.Errorf("the executor did not run for actor %s", tc.actor)
+			}
+		})
+	}
+}
+
 // TestServerProvenIsTokenIdentity: a call's line names the identity its token
 // proves, whatever header and BEADS_ACTOR the caller wrote; those keep their own
 // keys, so a forged value reads as a mismatch against proven.

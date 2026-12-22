@@ -107,6 +107,9 @@ type GatewayOptions struct {
 	// still starting after a reboot, and then each call fails. serveReady calls
 	// it; Ready and the push routes never do. Nil means no check.
 	DoltProbe func(context.Context) error
+	// Reserved is the set of actor names only an operator token may speak as.
+	// Nil reserves nothing.
+	Reserved *ReservedActors
 }
 
 // Gateway is the HTTP handler: it authenticates a request, applies the policy,
@@ -122,6 +125,7 @@ type Gateway struct {
 	runner     CallRunner
 	caps       CapCounters
 	doltProbe  func(context.Context) error
+	Reserved   *ReservedActors
 	closing    atomic.Bool
 	// preAuth bounds the refusal lines a request that has not authenticated writes.
 	preAuth refusalWindow
@@ -159,6 +163,7 @@ func NewGateway(opts GatewayOptions) (*Gateway, error) {
 		runner:     opts.Runner,
 		caps:       opts.Caps,
 		doltProbe:  opts.DoltProbe,
+		Reserved:   opts.Reserved,
 	}, nil
 }
 
@@ -370,9 +375,15 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
+	actor := CallActor(req.Env, req.Argv)
+	// The check's error names the actor, and the list is the operator's, so the
+	// answer and the line carry the fixed text and only the refusal is used.
+	if g.Reserved.Check(ident.Class, actor) != nil {
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		return
+	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
 
-	actor := CallActor(req.Env, req.Argv)
 	write := CallWrite(verb)
 
 	frames := &httpFrames{w: w}
