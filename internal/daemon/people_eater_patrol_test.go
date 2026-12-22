@@ -947,13 +947,15 @@ func TestTriggerPeopleEaterIdeaGate(t *testing.T) {
 // TestTriggerPeopleEaterProposalGate: a tick reads the proposals and files them through the bead store only when file_proposals is set (gt-r70inl).
 func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 	t.Parallel()
+	// The file step's log prefix. A tick that runs the step logs it only when the filer fails.
+	const fileProposalsLogPrefix = "people_eater: file proposals"
 	for _, tt := range []struct {
 		name          string
 		fileProposals bool
 		wantProposals int
-		wantLog       string // the prefix the file step logs when the bead store is reached; empty when nothing is logged
+		wantFileLog   string // the line the file step logs when the bead store's list call fails; empty when no file-proposals line may be logged
 	}{
-		{"file_proposals set runs the proposals step against the endpoint and the bead store", true, 1, "people_eater: file proposals:"},
+		{"file_proposals set runs the proposals step against the endpoint and the bead store", true, 1, "people_eater: file proposals: proposal_filer: list filed proposals:"},
 		{"file_proposals unset sends no request to the proposals endpoint", false, 0, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -964,8 +966,9 @@ func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 			}
 			var logged bytes.Buffer
 			proposals := 0
-			// A bd path that does not exist makes every bead-store call fail in-process, so the
-			// file step's log line shows the step reached the bead store without running bd.
+			// A bd path that does not exist makes every bead-store call fail in-process. The first
+			// such call is the filer's list, so its wrapped error in the file step's log line shows
+			// the step reached the bead store without running bd.
 			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logged, "", 0), notifier: notifyfake.New(), ctx: context.Background(), bdPath: filepath.Join(t.TempDir(), "no-such-bd")}
 			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test", FileProposals: tt.fileProposals}}}
 			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
@@ -980,8 +983,12 @@ func TestTriggerPeopleEaterProposalGate(t *testing.T) {
 			if proposals != tt.wantProposals {
 				t.Fatalf("proposals requests = %d; want %d", proposals, tt.wantProposals)
 			}
-			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && logged.Len() != 0 {
-				t.Fatalf("the trigger logged %q; want a line containing %q, or nothing when unset", logged.String(), tt.wantLog)
+			if tt.wantFileLog == "" {
+				if strings.Contains(logged.String(), fileProposalsLogPrefix) {
+					t.Fatalf("the trigger logged %q; want no file proposals line when unset", logged.String())
+				}
+			} else if !strings.Contains(logged.String(), tt.wantFileLog) {
+				t.Fatalf("the trigger logged %q; want a line containing %q", logged.String(), tt.wantFileLog)
 			}
 		})
 	}
