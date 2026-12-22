@@ -4,11 +4,140 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 )
+
+// proposalSettleSpy passes each settle call through to Client and records its
+// step in steps, in the order the calls run. The call of step fail returns err.
+type proposalSettleSpy struct {
+	beads.Client
+	fail  string
+	err   error
+	steps []string
+}
+
+func (s *proposalSettleSpy) step(name string) error {
+	s.steps = append(s.steps, name)
+	if name == s.fail {
+		return s.err
+	}
+	return nil
+}
+
+func (s *proposalSettleSpy) Show(id string) (*beads.Issue, error) {
+	if err := s.step("show"); err != nil {
+		return nil, err
+	}
+	return s.Client.Show(id)
+}
+
+func (s *proposalSettleSpy) AddCommentAs(id, author, text string) error {
+	if err := s.step("comment"); err != nil {
+		return err
+	}
+	return s.Client.AddCommentAs(id, author, text)
+}
+
+func (s *proposalSettleSpy) Update(id string, opts beads.UpdateOptions) error {
+	if err := s.step("label"); err != nil {
+		return err
+	}
+	return s.Client.Update(id, opts)
+}
+
+func (s *proposalSettleSpy) CloseWithReason(reason string, ids ...string) error {
+	if err := s.step("close"); err != nil {
+		return err
+	}
+	return s.Client.CloseWithReason(reason, ids...)
+}
+
+func TestBeadsProposalFilerSettle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const note = "Approved: ship the alpha change."
+
+	// filePending files one proposal bead awaiting the ruling and returns its id.
+	filePending := func(t *testing.T, f *beadsfake.Fake) string {
+		t.Helper()
+		is, err := f.Create(beads.CreateOptions{Title: "proposal: Alpha", Description: "Proposal: p-1\n\nAsk.", Labels: []string{proposalLabel, proposalNeedsLabel}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return is.ID
+	}
+
+	t.Run("settle comments, labels and closes an open bead in that order", func(t *testing.T) {
+		t.Parallel()
+		f := beadsfake.New()
+		id := filePending(t, f)
+		spy := &proposalSettleSpy{Client: f}
+		if err := (beadsProposalFiler{client: spy}).settle(ctx, id, note); err != nil {
+			t.Fatalf("settle error = %v; want nil", err)
+		}
+		if want := []string{"show", "comment", "label", "close"}; !reflect.DeepEqual(spy.steps, want) {
+			t.Errorf("steps = %v; want %v", spy.steps, want)
+		}
+		cs, err := f.Comments(id)
+		if err != nil || len(cs) != 1 || cs[0].Author != "daemon/proposals" || cs[0].Text != note {
+			t.Errorf("comments = %+v, %v; want one comment by daemon/proposals with the note", cs, err)
+		}
+		got, err := f.Show(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !beads.HasLabel(got, proposalSettledLabel) || got.Status != string(beads.StatusClosed) || got.CloseReason != note {
+			t.Errorf("bead = %+v; want labeled %s, closed with reason %q", *got, proposalSettledLabel, note)
+		}
+	})
+
+	t.Run("settle does not close a closed bead again", func(t *testing.T) {
+		t.Parallel()
+		f := beadsfake.New()
+		id := filePending(t, f)
+		if err := f.Close(id); err != nil {
+			t.Fatal(err)
+		}
+		spy := &proposalSettleSpy{Client: f}
+		if err := (beadsProposalFiler{client: spy}).settle(ctx, id, note); err != nil {
+			t.Fatalf("settle error = %v; want nil", err)
+		}
+		if want := []string{"show", "comment", "label"}; !reflect.DeepEqual(spy.steps, want) {
+			t.Errorf("steps = %v; want %v with no close", spy.steps, want)
+		}
+	})
+
+	// Each row fails one call; the steps are the calls that run, the failing one last.
+	rows := []struct {
+		fail  string
+		steps []string
+	}{
+		{"show", []string{"show"}},
+		{"comment", []string{"show", "comment"}},
+		{"label", []string{"show", "comment", "label"}},
+		{"close", []string{"show", "comment", "label", "close"}},
+	}
+	for _, tc := range rows {
+		t.Run(tc.fail+" failing returns its wrapped error and runs no later step", func(t *testing.T) {
+			t.Parallel()
+			f := beadsfake.New()
+			id := filePending(t, f)
+			boom := errors.New("bd failed")
+			spy := &proposalSettleSpy{Client: f, fail: tc.fail, err: boom}
+			err := (beadsProposalFiler{client: spy}).settle(ctx, id, note)
+			if !errors.Is(err, boom) || !strings.Contains(err.Error(), ": "+tc.fail+": ") {
+				t.Errorf("settle error = %v; want %v wrapped with the step name %q", err, boom, tc.fail)
+			}
+			if !reflect.DeepEqual(spy.steps, tc.steps) {
+				t.Errorf("steps = %v; want %v", spy.steps, tc.steps)
+			}
+		})
+	}
+}
 
 func TestBeadsProposalFiler(t *testing.T) {
 	t.Parallel()
