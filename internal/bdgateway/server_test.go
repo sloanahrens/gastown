@@ -2065,10 +2065,10 @@ func TestCallWrite(t *testing.T) {
 // one, so each gets its own row.
 var actorPlacements = []string{"BEADS_ACTOR", "BD_ACTOR", "--actor"}
 
-// The read verb and a daemon write verb, each on one bead.
+// The read verb and the write verb the gateway policy allows, create.
 var (
 	showCall   = []string{"show", "gt-abc"}
-	updateCall = []string{"update", "gt-abc"}
+	createCall = []string{"create", "--title=x"}
 )
 
 // headAsActor is a call of verb that names actor where: under that env key, or
@@ -2124,7 +2124,7 @@ func TestServerReservedActorRefused(t *testing.T) {
 	}
 	cases := []refusedCase{
 		{"daemon read", testDaemonToken, "daemon", showCall, false},
-		{"daemon write", testDaemonToken, "daemon", updateCall, true},
+		{"daemon write", testDaemonToken, "daemon", createCall, true},
 		{"read token read", testReadToken, "read", showCall, false},
 	}
 	for _, tc := range cases {
@@ -2225,7 +2225,7 @@ func TestServerReservedActorAllowed(t *testing.T) {
 		cases = append(cases, allowedCase{"operator in " + where, testOperatorToken, loadReservedOne(t), headAsActor(showCall, where, reservedOne)})
 	}
 	cases = append(cases,
-		allowedCase{"operator writes as a reserved actor", testOperatorToken, loadReservedOne(t), headAsActor(updateCall, "--actor", reservedOne)},
+		allowedCase{"operator writes as a reserved actor", testOperatorToken, loadReservedOne(t), headAsActor(createCall, "--actor", reservedOne)},
 		allowedCase{"daemon with an unlisted actor", testDaemonToken, loadReservedOne(t), headAsActor(showCall, "BEADS_ACTOR", unlistedOne)},
 		allowedCase{"daemon with unlisted names in every source", testDaemonToken, loadReservedOne(t), Request{Argv: []string{"show", "gt-abc", "--actor", unlistedOne}, Env: map[string]string{"BEADS_ACTOR": unlistedOne, "BD_ACTOR": "unlisted-two"}}},
 		allowedCase{"daemon with a nil list", testDaemonToken, nil, headAsActor(showCall, "BEADS_ACTOR", reservedOne)},
