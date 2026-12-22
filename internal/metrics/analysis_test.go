@@ -1667,6 +1667,43 @@ func TestRunAnalysisPublishesTheScrubbedLandings(t *testing.T) {
 	}
 }
 
+// One run publishes the bead table and the scrubbed landings with no ScrubbedColumn
+// name, both keep snap_host_cpu_idle_pct, and landings.joined.csv in the same run keeps the scrubbed names too.
+func TestRunAnalysisScrubbedTablesHaveNoScrubbedColumns(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	writeTownFile(t, filepath.Join(town, ".runtime", "metrics", "snapshots.jsonl"),
+		`{"v":1,"ts":"2026-10-24T10:00:00Z","placement":null,"errors":[],"config":{"seat_models":"opus"},"host":{"cpu_other_1_name":"node","cpu_idle_pct":41.5}}
+`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	for _, name := range []string{beadTableName, landingsScrubbedName} {
+		header, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, name))))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		scrubbed := 0
+		for _, column := range header {
+			if ScrubbedColumn(column) {
+				scrubbed++
+			}
+		}
+		if scrubbed != 0 || !slices.Contains(header, "snap_host_cpu_idle_pct") {
+			t.Errorf("%s: %d scrubbed column(s) in header %v, want 0 and snap_host_cpu_idle_pct kept", name, scrubbed, header)
+		}
+	}
+	joined, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(res.Dir, joinedName))))
+	if err != nil {
+		t.Fatalf("%s: %v", joinedName, err)
+	}
+	if !slices.Contains(joined, "snap_config_seat_models") || !slices.Contains(joined, "snap_host_cpu_other_1_name") || !slices.Contains(joined, "snap_host_cpu_idle_pct") {
+		t.Errorf("%s header = %v, want the scrubbed and kept snapshot columns all present", joinedName, joined)
+	}
+}
+
 // A scrubbed landings table that cannot be published is one report line naming
 // it, and the stamp still publishes.
 func TestRunAnalysisReportsALandingsScrubbedThatCannotBePublished(t *testing.T) {

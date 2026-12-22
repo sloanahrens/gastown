@@ -533,13 +533,14 @@ func publishBeadChanges(dir string, rows []BeadChangeRow, dropped *Dropped, load
 	return dropped.Items, err
 }
 
-// publishBeadTable publishes the per-bead table into dir; a failure is reported by the caller, not fatal.
+// publishBeadTable publishes the per-bead table into dir without the ScrubbedColumn names; a failure is reported by the caller, not fatal.
 // When the table cannot be written or published, the file a previous run left is removed, so a reader
 // finds no table rather than last run's, and the error says why.
 func publishBeadTable(dir string, header []string, inputs joinInputs, landed []Row) error {
 	beadHeader, beadRows := buildBeadTable(inputs, header, landed, inputs.changes)
+	kept, clean := ScrubColumns(beadHeader, beadRows)
 	var table bytes.Buffer
-	err := WriteLandings(&table, beadHeader, beadRows)
+	err := WriteLandings(&table, kept, clean)
 	if err == nil {
 		err = PublishAtomic(dir, beadTableName, table.Bytes())
 	}
