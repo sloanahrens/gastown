@@ -115,13 +115,13 @@ func (d *Daemon) clearPeopleEaterAlerts(ctx context.Context, raised map[string]b
 	return d.clearAlertsCtx(ctx, "the people-eater reading did not raise this alert", toClear...)
 }
 
-// peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch and decide.
+// peopleEaterTickSeams are the tick's seams; the token reaches only fetch, ideas.weekly and the proposal fetch.
 type peopleEaterTickSeams struct {
 	readToken func(path string) (token string, configured bool, err error) // an absent file is unconfigured
 	fetch     func(ctx context.Context, token string) (peopleeater.Status, error)
 	evaluate  func(cur peopleeater.Status, failures int) []string // peopleeater.Evaluate
 	ideas     ideaSeams                                           // unset: no ideas are filed
-	proposals proposalSeams                                       // unset: no proposals are filed or decided
+	proposals proposalSeams                                       // unset: no proposals are filed or settled
 }
 
 // peopleEaterSeamsOf returns the tick's production seams: the token reader, the
@@ -159,7 +159,7 @@ func withIdeaFiling(s peopleEaterTickSeams, client *http.Client, baseURL string,
 }
 
 // withProposalFiling returns s with the proposals fetch bound to FetchProposals, which
-// reads with the token, and the proposals file bound to fileProposals through f. decide
+// reads with the token, and the proposals file bound to fileProposals through f. settle
 // is left as it was. A nil client is http.DefaultClient, as in withIdeaFiling (gt-fk6mh8).
 func withProposalFiling(s peopleEaterTickSeams, client *http.Client, baseURL string, f proposalFiler) peopleEaterTickSeams {
 	if client == nil {
@@ -315,7 +315,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	}
 	var proposalErr error
 	proposalsRan := false
-	if s.proposals.fetch != nil && s.proposals.file != nil && s.proposals.decide != nil {
+	if s.proposals.fetch != nil && s.proposals.file != nil && s.proposals.settle != nil {
 		proposalsRan = true
 		proposalErr = runProposals(ctx, s.proposals, token)
 	}

@@ -8,16 +8,16 @@ import (
 	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
-// proposalSeams are the held-proposal fetch, the filer and the decider; fields, so a test can fake them.
+// proposalSeams are the held-proposal fetch, the filer and the settler; fields, so a test can fake them.
 type proposalSeams struct {
 	fetch  func(ctx context.Context, token string) ([]peopleeater.Proposal, error)
 	file   func(ctx context.Context, ps []peopleeater.Proposal) error
-	decide func(ctx context.Context, token string, held map[string]bool) error
+	settle func(ctx context.Context, held map[string]bool) error
 }
 
-// runProposals files a tick's held proposals, then decides the answered ones. The held
-// set is the ids of the fetched list. A failed fetch stops the step; a failed file does
-// not stop decide, and both errors are returned joined.
+// runProposals files a tick's held proposals, then settles the ones no longer held. The
+// held set is the ids of the fetched list. A failed fetch stops the step; a failed file
+// does not stop settle, and both errors are returned joined.
 func runProposals(ctx context.Context, s proposalSeams, token string) error {
 	ps, err := s.fetch(ctx, token)
 	if err != nil {
@@ -31,8 +31,8 @@ func runProposals(ctx context.Context, s proposalSeams, token string) error {
 	for _, p := range ps {
 		held[p.ID] = true
 	}
-	if err := s.decide(ctx, token, held); err != nil {
-		errs = append(errs, fmt.Errorf("people_eater: decide proposals: %w", err))
+	if err := s.settle(ctx, held); err != nil {
+		errs = append(errs, fmt.Errorf("people_eater: settle proposals: %w", err))
 	}
 	return errors.Join(errs...)
 }

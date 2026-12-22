@@ -510,6 +510,8 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 		{"a good reading with the seams set runs the proposals with the token", nil, "all", nil, nil, 1, []string{alertKeyPeopleEaterSoft}},
 		{"a good reading with the seams unset runs no proposal step", nil, "unset", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
 		{"a good reading with one seam unset runs no proposal step", nil, "fetch", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
+		{"a good reading with file unset runs no proposal step", nil, "no-file", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
+		{"a good reading with settle unset runs no proposal step", nil, "no-settle", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
 		{"a failed status fetch runs no proposal step", statusErr, "all", nil, statusErr, 0, nil},
 		{"a non-auth proposals error is joined into the tick's error and raises no alert", nil, "all", proposalErr, proposalErr, 1, []string{alertKeyPeopleEaterSoft}},
 	}
@@ -526,7 +528,7 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 					return nil, tt.fetchErr
 				},
 				file:   func(context.Context, []peopleeater.Proposal) error { return nil },
-				decide: func(context.Context, string, map[string]bool) error { return nil },
+				settle: func(context.Context, map[string]bool) error { return nil },
 			}
 			s := peopleEaterTickSeams{
 				readToken: func(string) (string, bool, error) { return token, true, nil },
@@ -538,6 +540,10 @@ func TestPeopleEaterTickProposals(t *testing.T) {
 				s.proposals = ps
 			case "fetch":
 				s.proposals = proposalSeams{fetch: ps.fetch}
+			case "no-file":
+				s.proposals = proposalSeams{fetch: ps.fetch, settle: ps.settle}
+			case "no-settle":
+				s.proposals = proposalSeams{fetch: ps.fetch, file: ps.file}
 			}
 			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
 			if !errors.Is(err, tt.wantErr) {
@@ -599,7 +605,7 @@ func TestPeopleEaterTickProposalsAuth(t *testing.T) {
 				s.proposals = proposalSeams{
 					fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, tt.proposalErr },
 					file:   func(context.Context, []peopleeater.Proposal) error { return nil },
-					decide: func(context.Context, string, map[string]bool) error { return nil },
+					settle: func(context.Context, map[string]bool) error { return nil },
 				}
 			}
 			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
@@ -687,7 +693,7 @@ func TestPeopleEaterTickProposalsClear(t *testing.T) {
 				s.proposals = proposalSeams{
 					fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, tt.proposalErr },
 					file:   func(context.Context, []peopleeater.Proposal) error { return nil },
-					decide: func(context.Context, string, map[string]bool) error { return nil },
+					settle: func(context.Context, map[string]bool) error { return nil },
 				}
 			}
 			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
@@ -719,7 +725,7 @@ func TestPeopleEaterTickProposalsClear(t *testing.T) {
 			proposals: proposalSeams{
 				fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, proposalErr },
 				file:   func(context.Context, []peopleeater.Proposal) error { return nil },
-				decide: func(context.Context, string, map[string]bool) error { return nil },
+				settle: func(context.Context, map[string]bool) error { return nil },
 			},
 		}
 		st := &peopleEaterState{}
@@ -789,7 +795,7 @@ func TestWithIdeaFiling(t *testing.T) {
 	}
 }
 
-// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token and the file to fileProposals through the filer, and keeps decide (gt-fk6mh8).
+// TestWithProposalFiling binds the proposals fetch to FetchProposals with the token and the file to fileProposals through the filer, and keeps settle (gt-fk6mh8).
 func TestWithProposalFiling(t *testing.T) {
 	t.Parallel()
 	const token, baseURL = "tok-test-0000", "http://people-eater.test"
@@ -866,16 +872,16 @@ func TestWithProposalFiling(t *testing.T) {
 			t.Fatalf("fetch error = %v; want the default client's unsupported protocol scheme error", err)
 		}
 	})
-	t.Run("decide is left as it was", func(t *testing.T) {
+	t.Run("settle is left as it was", func(t *testing.T) {
 		t.Parallel()
-		decided := false
-		s := peopleEaterTickSeams{proposals: proposalSeams{decide: func(context.Context, string, map[string]bool) error {
-			decided = true
+		settled := false
+		s := peopleEaterTickSeams{proposals: proposalSeams{settle: func(context.Context, map[string]bool) error {
+			settled = true
 			return nil
 		}}}
 		got := withProposalFiling(s, nil, baseURL, &fakeProposalFiler{})
-		if err := got.proposals.decide(t.Context(), token, nil); err != nil || !decided {
-			t.Fatalf("decide ran %t with error %v; want the decide seam kept and run", decided, err)
+		if err := got.proposals.settle(t.Context(), nil); err != nil || !settled {
+			t.Fatalf("settle ran %t with error %v; want the settle seam kept and run", settled, err)
 		}
 	})
 }
