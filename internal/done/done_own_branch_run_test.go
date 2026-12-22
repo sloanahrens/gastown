@@ -61,12 +61,14 @@ func TestOwnBranchRunMovesOffAnotherSeatsBranch(t *testing.T) {
 }
 
 // TestOwnBranchRunKeepsASeatsOwnBranch: a worktree already on the seat's own
-// branch runs as before, with no checkout and no line.
+// branch runs the submit as before: no checkout, no line, one push of that
+// branch over its origin tip, and the READY TO LAND note names it.
 func TestOwnBranchRunKeepsASeatsOwnBranch(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
 	const own = "polecat/refuge/gt-x+abc"
 	h.r.branch = own
+	h.repo.origin[own] = "old-tip"
 	out := new(bytes.Buffer)
 	h.r.out = out
 	g := &fakeOwnBranchGit{}
@@ -83,16 +85,33 @@ func TestOwnBranchRunKeepsASeatsOwnBranch(t *testing.T) {
 	if out.Len() != 0 {
 		t.Errorf("stdout = %q, want no line for the seat's own branch", out.String())
 	}
+
+	if err := h.submit(); err != nil {
+		t.Fatalf("submit: %v", err)
+	}
+	if len(h.repo.pushes) != 1 || !strings.HasPrefix(h.repo.pushes[0], own+" ") {
+		t.Errorf("pushes = %v, want one push of %s", h.repo.pushes, own)
+	}
+	if got := h.repo.origin[own]; got != h.repo.head {
+		t.Errorf("origin/%s = %q, want the pushed head %q", own, got, h.repo.head)
+	}
+	w, ok := land.ParseReadyNote(h.source(t).Notes)
+	if !ok || w.Branch != own {
+		t.Errorf("READY TO LAND note = %+v (parsed %v), want branch %q", w, ok, own)
+	}
 }
 
 // TestOwnBranchRunStopsOnAFailedCheckout: when the move onto the seat's own
-// branch fails, takeOwnBranch returns the helper's error. The branch stays
-// where it was and no line prints. Run returns that error at the same call
-// before any push; the Run-level push row is part of the gt-tnnle6 escalation.
+// branch fails, takeOwnBranch returns the helper's error, and Run returns that
+// error through failRun before its submit. Nothing reaches origin: no branch of
+// the seat's name is published and the kept ref keeps its tip. Run itself is
+// not driven here (gt-tnnle6 escalation), so the no-push claim rests on the
+// call site returning before submit.
 func TestOwnBranchRunStopsOnAFailedCheckout(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
 	h.r.branch = ownBranchKept
+	h.repo.origin[ownBranchKept] = "kept-tip"
 	out := new(bytes.Buffer)
 	h.r.out = out
 	cause := errors.New("fatal: a branch named already exists")
@@ -106,13 +125,21 @@ func TestOwnBranchRunStopsOnAFailedCheckout(t *testing.T) {
 	if !errors.Is(err, cause) {
 		t.Errorf("error %q does not wrap the checkout cause", err)
 	}
+	if len(g.checkouts) != 1 {
+		t.Errorf("CheckoutNewBranch calls = %+v, want exactly one attempt", g.checkouts)
+	}
 	if h.r.branch != ownBranchKept {
 		t.Errorf("branch = %q, want %q kept on a failed move", h.r.branch, ownBranchKept)
 	}
 	if out.Len() != 0 {
 		t.Errorf("stdout = %q, want no line on a failed move", out.String())
 	}
-	if len(h.repo.pushes) != 0 {
-		t.Errorf("pushes = %v, want none after a failed move", h.repo.pushes)
+	if got := h.repo.origin[ownBranchKept]; got != "kept-tip" {
+		t.Errorf("origin/%s = %q, want the kept ref left at kept-tip", ownBranchKept, got)
+	}
+	for name := range h.repo.origin {
+		if strings.HasPrefix(name, "polecat/refuge/gt-x+") {
+			t.Errorf("origin gained %q on a failed move", name)
+		}
 	}
 }
