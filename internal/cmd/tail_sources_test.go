@@ -1062,6 +1062,55 @@ func TestTailDeploys_SnapshotMedianAndWaiting(t *testing.T) {
 	}
 }
 
+// TestTailDeploys_BuildFreeGreenIsNotWaiting: a build-free green takes the
+// landings it contains out of the waiting count, and a later restart still
+// deploys them without adding them to the median.
+func TestTailDeploys_BuildFreeGreenIsNotWaiting(t *testing.T) {
+	t.Parallel()
+	const greenLine = "deploy pair check: gastown: green/be49181792ef changes no build path since the running commit, so no pair-ready item is raised"
+	landed := []tailLine{
+		daemonAt("2026-09-30T13:00:00Z", "spec_dispatch: dispatched: gt-1: slung to gastown/opal on x (seat 1/3)"),
+		daemonAt("2026-09-30T13:10:00Z", "landing_worker: [land] gt-1: landed 1111aaaa on origin/main (patch-id 9e9e)"),
+	}
+	for _, tc := range []struct {
+		name, text string
+		ancestry   tailAncestry
+		waiting    int
+	}{
+		{"a green that contains the landing takes it out", greenLine, fakeTailAncestry("1111aaaa be49181792ef"), 0},
+		{"a green that does not contain the landing leaves it waiting", greenLine, fakeTailAncestry("1111aaaa 0000dead"), 1},
+		{"an unanswered ancestry leaves it waiting", greenLine, func(string, string) (bool, bool) { return false, false }, 1},
+		{"another rig's green does not count", strings.Replace(greenLine, "gastown:", "fractals:", 1), fakeTailAncestry("1111aaaa be49181792ef"), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			track := newTailDeploys(fixedNow, tc.ancestry, at("2026-09-30T12:00:00Z"))
+			track.setShipDefinitions("gastown", shipRigOf(map[string]string{"gt-1": "gastown"}), nil)
+			track.observe(landed)
+			track.observe([]tailLine{daemonAt("2026-09-30T13:20:00Z", tc.text)})
+			oldest := time.Duration(tc.waiting) * 50 * time.Minute // 13:10 to 14:00Z
+			if s := track.snapshot(); s.Waiting != tc.waiting || len(s.WaitingBeads) != tc.waiting || s.OldestWaiting != oldest {
+				t.Fatalf("snapshot = %+v; want %d waiting, oldest %v", s, tc.waiting, oldest)
+			}
+		})
+	}
+	track := newTailDeploys(fixedNow,
+		fakeTailAncestry("1111aaaa be49181792ef", "1111aaaa 2222bbbb", "3333cccc 2222bbbb"), at("2026-09-30T12:00:00Z"))
+	track.setShipDefinitions("gastown", shipRigOf(map[string]string{"gt-1": "gastown", "gt-2": "gastown"}), nil)
+	track.observe(append(landed,
+		daemonAt("2026-09-30T13:20:00Z", greenLine),
+		daemonAt("2026-09-30T13:30:00Z", "spec_dispatch: dispatched: gt-2: slung to gastown/opal on x (seat 1/3)"),
+		daemonAt("2026-09-30T13:35:00Z", "landing_worker: [land] gt-2: landed 3333cccc on origin/main (patch-id 2)"),
+	))
+	got := track.observe([]tailLine{daemonAt("2026-09-30T13:50:00Z", "upgrade-restart: running 2222bbbb covers marker 2222bbbb; cleared")})
+	if len(got) != 2 {
+		t.Fatalf("deployed = %q; want gt-1 and gt-2 both deployed", texts(got))
+	}
+	if s := track.snapshot(); s.Waiting != 0 || s.MedianBeads != 1 || s.MedianMin != 20 {
+		t.Fatalf("snapshot = %+v; want nothing waiting and gt-2's 20m alone in the median", s)
+	}
+}
+
 // TestTailDeploySource_WindowBoundsTheStreamNotTheTracker: a covering restart
 // older than the run's window still deploys the bead for the summary, but
 // neither its raw line nor its deploy line prints.
