@@ -2650,12 +2650,14 @@ func (c *DeepSeekBalanceConfig) UnmarshalJSON(data []byte) error {
 // The patrol is opt-in: each tick sends one request with the town's token, so a
 // town that has not asked for it must not get it from a default. FileIdeas turns
 // on filing the week's try-rated ideas as beads (the funnel); it is off unless set.
+// FileProposals turns on the proposals step of the patrol; it is off unless set.
 type PeopleEaterConfig struct {
-	Enabled   bool   `json:"enabled"`
-	Interval  string `json:"interval"`
-	URL       string `json:"url"`
-	TokenFile string `json:"token_file"`
-	FileIdeas bool   `json:"file_ideas"`
+	Enabled       bool   `json:"enabled"`
+	Interval      string `json:"interval"`
+	URL           string `json:"url"`
+	TokenFile     string `json:"token_file"`
+	FileIdeas     bool   `json:"file_ideas"`
+	FileProposals bool   `json:"file_proposals"`
 }
 
 // PeopleEaterConfig's defaults and interval floor, read through the methods
