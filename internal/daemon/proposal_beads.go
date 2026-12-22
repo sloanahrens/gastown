@@ -10,13 +10,11 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 )
 
-// Labels on a proposal bead. The operator rules on a proposal by adding
-// proposalApprovedLabel to approve it, or by closing it without that label to refuse it.
+// Labels on a proposal bead.
 const (
-	proposalLabel         = "pe-proposal"
-	proposalNeedsLabel    = "needs-operator"
-	proposalApprovedLabel = "operator-approved"
-	proposalSettledLabel  = "decision-posted"
+	proposalLabel        = "pe-proposal"
+	proposalNeedsLabel   = "needs-operator"
+	proposalSettledLabel = "decision-posted"
 )
 
 // beadsProposalFiler is the production proposal filer: it files proposal beads
@@ -58,9 +56,8 @@ func (b beadsProposalFiler) fileProposal(_ context.Context, title, description s
 
 // unsettled lists the proposal beads not yet settled, open or closed. A bead
 // carrying proposalSettledLabel is left out, and so is one whose first
-// description line is not "Proposal: <id>". ProposalID is that id; Closed is the
-// bead's status, and Approved is whether it carries proposalApprovedLabel. A
-// bead whose Proposal: line names no id is an error, so the caller sees it.
+// description line is not "Proposal: <id>". ProposalID is that id. A bead whose
+// Proposal: line names no id is an error, so the caller sees it.
 func (b beadsProposalFiler) unsettled(context.Context) ([]proposalBead, error) {
 	issues, err := b.client.List(beads.ListOptions{Labels: []string{proposalLabel}, Status: "all"})
 	if err != nil {
@@ -80,12 +77,7 @@ func (b beadsProposalFiler) unsettled(context.Context) ([]proposalBead, error) {
 		if pid == "" {
 			return nil, fmt.Errorf("proposal_beads: bead %s has no proposal id on its Proposal: line", is.ID)
 		}
-		out = append(out, proposalBead{
-			ID:         is.ID,
-			ProposalID: pid,
-			Closed:     is.Status == string(beads.StatusClosed),
-			Approved:   slices.Contains(is.Labels, proposalApprovedLabel),
-		})
+		out = append(out, proposalBead{ID: is.ID, ProposalID: pid})
 	}
 	return out, nil
 }

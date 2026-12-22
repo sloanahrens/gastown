@@ -226,7 +226,9 @@ func TestBeadsProposalFiler(t *testing.T) {
 		if err := f.Close(closed); err != nil {
 			t.Fatal(err)
 		}
-		approved := create("Proposal: p-approved\n\nAsk.", proposalLabel, proposalApprovedLabel)
+		// A bead still carrying the retired approve label is unsettled like any other.
+		const retiredApproveLabel = "operator-approved"
+		approved := create("Proposal: p-approved\n\nAsk.", proposalLabel, retiredApproveLabel)
 		create("Proposal: p-settled\n\nAsk.", proposalLabel, proposalSettledLabel)
 		create("Notes first.\nProposal: p-late\n\nAsk.", proposalLabel)
 
@@ -236,8 +238,8 @@ func TestBeadsProposalFiler(t *testing.T) {
 		}
 		want := map[string]proposalBead{
 			"p-open":     {ID: open, ProposalID: "p-open"},
-			"p-closed":   {ID: closed, ProposalID: "p-closed", Closed: true},
-			"p-approved": {ID: approved, ProposalID: "p-approved", Approved: true},
+			"p-closed":   {ID: closed, ProposalID: "p-closed"},
+			"p-approved": {ID: approved, ProposalID: "p-approved"},
 		}
 		byProposal := map[string]proposalBead{}
 		for _, p := range got {

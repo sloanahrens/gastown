@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// fakeProposalBeads records the settles expireProposals makes as [beadID, note].
+// fakeProposalBeads records the settles settleGoneProposals makes as [beadID, note].
 // listErr fails unsettled; settleErr fails settle for failSettleID.
 type fakeProposalBeads struct {
 	beads        []proposalBead
@@ -29,14 +29,17 @@ func (f *fakeProposalBeads) settle(_ context.Context, beadID, note string) error
 	return nil
 }
 
-func TestExpireProposals(t *testing.T) {
+func TestSettleGoneProposals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("bd failed")
-	const expired = "expired: no longer held, nothing posted"
+	const gone = "no longer held: decided or expired, nothing posted"
+	// The decider reads only the bead id and its proposal id, so an open, a
+	// closed and a bead that carried the retired approve label are told apart
+	// only by the beads adapter. Each is fed here as the same shape of bead.
 	open := proposalBead{ID: "hq-b1", ProposalID: "p1"}
+	closed := proposalBead{ID: "hq-b2", ProposalID: "p2"}
+	labeled := proposalBead{ID: "hq-b3", ProposalID: "p3"}
 	openTwo := proposalBead{ID: "hq-b4", ProposalID: "p4"}
-	closed := proposalBead{ID: "hq-b2", ProposalID: "p2", Closed: true}
-	approved := proposalBead{ID: "hq-b3", ProposalID: "p3", Approved: true}
 	tests := []struct {
 		name        string
 		beads       []proposalBead
@@ -47,16 +50,24 @@ func TestExpireProposals(t *testing.T) {
 		wantSettled [][2]string
 		wantErr     string
 	}{
-		{name: "an open unapproved bead whose proposal is not held is settled as expired",
+		{name: "an open bead whose proposal is not held is settled as gone",
 			beads:       []proposalBead{open},
-			wantSettled: [][2]string{{"hq-b1", expired}}},
-		{name: "an open unapproved bead whose proposal is still held is left alone",
+			wantSettled: [][2]string{{"hq-b1", gone}}},
+		{name: "an open bead whose proposal is still held is left alone",
 			beads: []proposalBead{open},
 			held:  map[string]bool{"p1": true}},
-		{name: "a closed bead whose proposal is not held is left alone",
-			beads: []proposalBead{closed}},
-		{name: "an approved bead whose proposal is not held is left alone",
-			beads: []proposalBead{approved}},
+		{name: "a closed bead whose proposal is not held is settled as gone",
+			beads:       []proposalBead{closed},
+			wantSettled: [][2]string{{"hq-b2", gone}}},
+		{name: "a closed bead whose proposal is still held is left alone",
+			beads: []proposalBead{closed},
+			held:  map[string]bool{"p2": true}},
+		{name: "a labeled bead whose proposal is not held is settled as gone",
+			beads:       []proposalBead{labeled},
+			wantSettled: [][2]string{{"hq-b3", gone}}},
+		{name: "a labeled bead whose proposal is still held is left alone",
+			beads: []proposalBead{labeled},
+			held:  map[string]bool{"p3": true}},
 		{name: "a failed list settles nothing",
 			beads:   []proposalBead{open},
 			listErr: boom,
@@ -65,7 +76,7 @@ func TestExpireProposals(t *testing.T) {
 			beads:       []proposalBead{open, openTwo},
 			failSettle:  "hq-b1",
 			settleErr:   boom,
-			wantSettled: [][2]string{{"hq-b1", expired}, {"hq-b4", expired}},
+			wantSettled: [][2]string{{"hq-b1", gone}, {"hq-b4", gone}},
 			wantErr:     "proposal_decider: settle hq-b1: bd failed"},
 	}
 	for _, tc := range tests {
@@ -77,7 +88,7 @@ func TestExpireProposals(t *testing.T) {
 				failSettleID: tc.failSettle,
 				settleErr:    tc.settleErr,
 			}
-			err := expireProposals(context.Background(), f, tc.held)
+			err := settleGoneProposals(context.Background(), f, tc.held)
 			if !reflect.DeepEqual(f.settled, tc.wantSettled) {
 				t.Errorf("settle calls = %q; want %q", f.settled, tc.wantSettled)
 			}
@@ -86,7 +97,7 @@ func TestExpireProposals(t *testing.T) {
 				got = err.Error()
 			}
 			if got != tc.wantErr {
-				t.Errorf("expireProposals error = %q; want %q", got, tc.wantErr)
+				t.Errorf("settleGoneProposals error = %q; want %q", got, tc.wantErr)
 			}
 		})
 	}
