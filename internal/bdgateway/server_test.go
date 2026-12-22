@@ -2060,3 +2060,68 @@ func TestCallWrite(t *testing.T) {
 		})
 	}
 }
+
+// TestServerProvenIsTokenIdentity: a call's line names the identity its token
+// proves, whatever header and BEADS_ACTOR the caller wrote; those keep their own
+// keys, so a forged value reads as a mismatch against proven.
+func TestServerProvenIsTokenIdentity(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ token, want string }{
+		{testReadToken, "read.dash"}, {testDaemonToken, "daemon.dipper"}, {testOperatorToken, "operator.mac"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.want, func(t *testing.T) {
+			t.Parallel()
+			log, lines := newRawCallLog(t)
+			g := newTestGateway(t, mustStore(t), log, &stubRunner{})
+			head := Request{Argv: []string{"show", "gt-abc"}, Env: map[string]string{"BEADS_ACTOR": "forged"}}
+			// execRequest sends the header daemon.spec-tick, which no token proves.
+			g.ServeHTTP(httptest.NewRecorder(), execRequest(t, tc.token, head, ""))
+			got := lines()
+			if len(got) != 1 {
+				t.Fatalf("call log lines = %d, want 1: %q", len(got), got)
+			}
+			fields := decodeLine(t, got[0])
+			if fields["proven"] != tc.want || fields["caller"] != "daemon.spec-tick" || fields["actor"] != "forged" {
+				t.Errorf("line = %q, want proven %q beside the header caller and the forged actor", got[0], tc.want)
+			}
+		})
+	}
+}
+
+// TestServerProvenRefusal: a refusal after a failed Authorize names the identity
+// its token proves; a 401 authenticated no token, so its line omits the key.
+func TestServerProvenRefusal(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, token string
+		argv        []string
+		status      int
+		want        string // empty: the line omits proven
+	}{
+		{"refused flag", testReadToken, []string{"show", "--db", "/x"}, http.StatusForbidden, "read.dash"},
+		{"write verb on a read token", testReadToken, []string{"create"}, http.StatusForbidden, "read.dash"},
+		{"no token", "", []string{"show"}, http.StatusUnauthorized, ""},
+		{"bad token", "wrong", []string{"show"}, http.StatusUnauthorized, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log, lines := newRawCallLog(t)
+			g := newTestGateway(t, mustStore(t), log, &stubRunner{})
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tc.status, rec.Body.String())
+			}
+			got := lines()
+			if len(got) != 1 {
+				t.Fatalf("call log lines = %d, want 1: %q", len(got), got)
+			}
+			proven, ok := decodeLine(t, got[0])["proven"]
+			if tc.want == "" && ok || tc.want != "" && proven != tc.want {
+				t.Errorf("proven = %v (present %v), want %q (line %q)", proven, ok, tc.want, got[0])
+			}
+		})
+	}
+}

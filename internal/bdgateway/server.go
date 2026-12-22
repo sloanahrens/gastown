@@ -323,6 +323,12 @@ func flagActor(argv []string) string {
 	return actor
 }
 
+// provenName is the identity a token proves, as the call log names it: the class
+// and the caller its token file name carries, joined by a dot.
+func provenName(ident Identity) string {
+	return string(ident.Class) + "." + ident.Caller
+}
+
 // CallWrite reports whether a call of verb may change beads: every class but a
 // read does.
 func CallWrite(verb Verb) bool {
@@ -361,7 +367,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	}
 	verb, err := g.policy.Authorize(ident.Class, req.Argv)
 	if err != nil {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
@@ -375,6 +381,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		rec := CallRecord{
 			Class:    string(ident.Class),
 			Caller:   r.Header.Get("X-Gt-Caller"),
+			Proven:   provenName(ident),
 			Actor:    actor,
 			Argv:     req.Argv,
 			Write:    write,
@@ -416,6 +423,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	rec := CallRecord{
 		Class:    string(ident.Class),
 		Caller:   r.Header.Get("X-Gt-Caller"),
+		Proven:   provenName(ident),
 		Actor:    actor,
 		Argv:     req.Argv,
 		Write:    write,
