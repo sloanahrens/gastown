@@ -947,8 +947,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 			}
 		}
 		data := bodies[i]
-		// A runner Deployment keeps no live image: its new image is what the plan applies.
-		if !runner && (read.Kind == "Deployment" || read.Kind == "CronJob") {
+		// A runner object and the two people-eater objects keep no live image: their rendered image is what the plan applies.
+		if planKeepsLiveImages(read, runner) {
 			kept, keptLines, err := planKeepLiveImages(data, read.Live, read.Absent)
 			if err != nil {
 				return fmt.Errorf("gt town cluster plan: cannot compare the images %s names with the cluster's, so no plan.json was written: %w", name, err)
