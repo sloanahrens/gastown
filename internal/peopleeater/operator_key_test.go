@@ -3,7 +3,9 @@
 package peopleeater
 
 import (
+	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -19,7 +21,7 @@ const (
 	keyTestSecret = "operator-key-do-not-leak"
 )
 
-// keyTestInfo is the fs.FileInfo the fake Lstat returns: its mode, and what Sys() returns.
+// keyTestInfo is the fs.FileInfo the fake open handle's Stat returns: its mode, and what Sys() returns.
 type keyTestInfo struct {
 	mode fs.FileMode
 	sys  any
@@ -37,21 +39,49 @@ func keyTestRegular(mode fs.FileMode, uid uint32) keyTestInfo {
 	return keyTestInfo{mode: mode, sys: &syscall.Stat_t{Uid: uid}}
 }
 
-// keyTestFile is the file the fake filesystem holds at keyTestPath: what Lstat reports
-// and what ReadFile returns.
+// keyTestFile is the file the fake filesystem holds at keyTestPath: what Open returns, and what
+// the open handle stats and reads. noHandle makes Open return a nil handle with no error.
 type keyTestFile struct {
 	info     fs.FileInfo
-	lstatErr error
+	openErr  error
+	noHandle bool
+	statErr  error
 	data     []byte
 	readErr  error
 }
 
+// keyTestHandle is the open file the fake Open returns.
+type keyTestHandle struct {
+	info    fs.FileInfo
+	statErr error
+	io.Reader
+}
+
+func (h keyTestHandle) Stat() (fs.FileInfo, error) { return h.info, h.statErr }
+func (keyTestHandle) Close() error                 { return nil }
+
+// keyTestReadErr is a reader whose every read fails.
+type keyTestReadErr struct{ err error }
+
+func (r keyTestReadErr) Read([]byte) (int, error) { return 0, r.err }
+
 // keyFS is a KeyFS over the fake file, whose running user is keyTestUID.
 func (f keyTestFile) keyFS() KeyFS {
 	return KeyFS{
-		Lstat:    func(string) (fs.FileInfo, error) { return f.info, f.lstatErr },
-		ReadFile: func(string) ([]byte, error) { return f.data, f.readErr },
-		Euid:     func() int { return keyTestUID },
+		Open: func(string) (KeyFile, error) {
+			switch {
+			case f.openErr != nil:
+				return nil, f.openErr
+			case f.noHandle:
+				return nil, nil
+			}
+			var r io.Reader = bytes.NewReader(f.data)
+			if f.readErr != nil {
+				r = keyTestReadErr{f.readErr}
+			}
+			return keyTestHandle{info: f.info, statErr: f.statErr, Reader: r}, nil
+		},
+		Euid: func() int { return keyTestUID },
 	}
 }
 
@@ -65,9 +95,11 @@ type keyTestCase struct {
 func unsafeKeyTestCases() []keyTestCase {
 	secret := []byte(keyTestSecret + "\n")
 	return []keyTestCase{
-		{"a failed Lstat", keyTestFile{lstatErr: errors.New("permission denied"), data: secret}},
-		{"Lstat with no file info", keyTestFile{data: secret}},
-		{"a symlink", keyTestFile{info: keyTestRegular(fs.ModeSymlink|0o600, keyTestUID), data: secret}},
+		{"a failed open", keyTestFile{openErr: errors.New("permission denied"), data: secret}},
+		{"a symlink", keyTestFile{openErr: errOperatorKeySymlink, data: secret}},
+		{"a nil file handle", keyTestFile{noHandle: true, data: secret}},
+		{"a failed Stat", keyTestFile{info: keyTestRegular(0o600, keyTestUID), statErr: errors.New("i/o error"), data: secret}},
+		{"Stat with no file info", keyTestFile{data: secret}},
 		{"a directory", keyTestFile{info: keyTestRegular(fs.ModeDir|0o600, keyTestUID)}},
 		{"mode 0640", keyTestFile{info: keyTestRegular(0o640, keyTestUID), data: secret}},
 		{"mode 0400", keyTestFile{info: keyTestRegular(0o400, keyTestUID), data: secret}},
@@ -75,7 +107,7 @@ func unsafeKeyTestCases() []keyTestCase {
 		{"a file owned by another uid", keyTestFile{info: keyTestRegular(0o600, keyTestUID+1), data: secret}},
 		{"Sys() of another type", keyTestFile{info: keyTestInfo{mode: 0o600, sys: "not a stat"}, data: secret}},
 		{"a nil Sys()", keyTestFile{info: keyTestInfo{mode: 0o600}, data: secret}},
-		{"a failed ReadFile", keyTestFile{info: keyTestRegular(0o600, keyTestUID), readErr: errors.New("i/o error"), data: secret}},
+		{"a failed read", keyTestFile{info: keyTestRegular(0o600, keyTestUID), readErr: errors.New("i/o error"), data: secret}},
 		{"a file over 512 bytes", keyTestFile{info: keyTestRegular(0o600, keyTestUID), data: []byte(keyTestSecret + strings.Repeat(" ", 512))}},
 		{"an empty file", keyTestFile{info: keyTestRegular(0o600, keyTestUID)}},
 		{"a file of only whitespace", keyTestFile{info: keyTestRegular(0o600, keyTestUID), data: []byte(" \t\r\n")}},
