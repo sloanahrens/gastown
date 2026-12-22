@@ -36,9 +36,9 @@ func verifyLive() map[string]string {
 	}
 }
 
-// verifyRecord is a record Verify accepts for verifyPlan at verifyNow; each
-// refusal row changes or drops one thing.
-func verifyRecord() Record {
+// verifyMatchingRecord is a record Verify accepts for verifyPlan at verifyNow;
+// each refusal row changes or drops one thing.
+func verifyMatchingRecord() Record {
 	return Record{
 		Act:        ActApplyPlan,
 		Cluster:    ClusterControl,
@@ -61,7 +61,7 @@ func TestClusterApprovalVerify(t *testing.T) {
 		wantKey string
 		hidden  []string
 	}{
-		{name: "matching", rec: verifyRecord(), plan: verifyPlan(), live: verifyLive()},
+		{name: "matching", rec: verifyMatchingRecord(), plan: verifyPlan(), live: verifyLive()},
 		{
 			name: "approved exactly now",
 			rec:  withVerifyRecord(func(r *Record) { r.ApprovedAt = verifyNow }),
@@ -126,7 +126,7 @@ func TestClusterApprovalVerify(t *testing.T) {
 		},
 		{
 			name:    "moved live version",
-			rec:     verifyRecord(),
+			rec:     verifyMatchingRecord(),
 			plan:    verifyPlan(),
 			live:    withLive(map[string]string{"apps/gt/deployer": movedLiveVersion}),
 			wantErr: "not the version the plan names",
@@ -205,7 +205,7 @@ func TestClusterApprovalVerifyKeys(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := Verify(verifyRecord(), verifyPlan(), tt.live, verifyNow)
+			err := Verify(verifyMatchingRecord(), verifyPlan(), tt.live, verifyNow)
 			if !tt.wantErr {
 				if err != nil {
 					t.Fatalf("Verify refused a record it must accept: %v", err)
@@ -225,6 +225,44 @@ func TestClusterApprovalVerifyKeys(t *testing.T) {
 				if strings.Contains(err.Error(), secret) {
 					t.Errorf("error = %q, must not carry the value %q", err, secret)
 				}
+			}
+		})
+	}
+}
+
+// TestClusterApprovalVerifyRollback: VerifyRollback has no live versions to
+// compare, so its record checks are the whole check. The plan is built once.
+func TestClusterApprovalVerifyRollback(t *testing.T) {
+	t.Parallel()
+	plan := verifyPlan()
+	tests := []struct {
+		name    string
+		rec     Record
+		wantErr string
+	}{
+		{name: "matching", rec: verifyMatchingRecord()},
+		{name: "live versions moved by the apply", rec: verifyMatchingRecord()},
+		{name: "other digest", rec: withVerifyRecord(func(r *Record) { r.PlanSHA256 = strings.Repeat("b2", 32) }), wantErr: "clusterapproval: the record approves the plan"},
+		{name: "expired", rec: withVerifyRecord(func(r *Record) { r.ExpiresAt = verifyNow }), wantErr: "expired"},
+		{name: "not yet valid", rec: withVerifyRecord(func(r *Record) { r.ApprovedAt = verifyNow.Add(time.Second) }), wantErr: "not valid until"},
+		{name: "other cluster", rec: withVerifyRecord(func(r *Record) { r.Cluster = ClusterGTSbx }), wantErr: `approves an apply of the "gt-sbx" cluster`},
+		{name: "other act", rec: withVerifyRecord(func(r *Record) { r.Act = "rollback-plan" }), wantErr: "the record's act"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := VerifyRollback(tt.rec, plan, verifyNow)
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("VerifyRollback refused a record it must accept: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("VerifyRollback accepted a record it must refuse")
+			}
+			if !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("error = %q, want it to name %q", err, tt.wantErr)
 			}
 		})
 	}
@@ -273,7 +311,7 @@ func TestClusterApprovalLongWindow(t *testing.T) {
 }
 
 func withVerifyRecord(change func(*Record)) Record {
-	rec := verifyRecord()
+	rec := verifyMatchingRecord()
 	change(&rec)
 	return rec
 }
