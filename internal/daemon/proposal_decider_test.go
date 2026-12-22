@@ -3,8 +3,11 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/peopleeater"
 )
 
 // fakeProposalBeads records the posts decideProposals makes as [proposalID,
@@ -44,6 +47,8 @@ func (f *fakeProposalBeads) post(_ context.Context, id, decision string) error {
 func TestDecideProposals(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("bd failed")
+	notHeld := fmt.Errorf("%w: HTTP 404", peopleeater.ErrSettled)
+	const notRecorded = "not recorded: the proposal was no longer held (expired or already decided)"
 	approved := proposalBead{ID: "hq-b1", ProposalID: "p1", Approved: true}
 	closed := proposalBead{ID: "hq-b2", ProposalID: "p2", Closed: true}
 	tests := []struct {
@@ -94,6 +99,39 @@ func TestDecideProposals(t *testing.T) {
 			wantPosts:   [][2]string{{"p1", "approved"}, {"p2", "rejected"}},
 			wantSettled: [][2]string{{"hq-b1", "approved recorded"}, {"hq-b2", "rejected recorded"}},
 			wantErr:     "proposal_decider: settle hq-b1: bd failed"},
+		{name: "a post answered as no longer held settles an approved bead as not recorded and returns no error",
+			beads:       []proposalBead{approved},
+			failPost:    "p1",
+			postErr:     notHeld,
+			wantPosts:   [][2]string{{"p1", "approved"}},
+			wantSettled: [][2]string{{"hq-b1", notRecorded}}},
+		{name: "a post answered as no longer held settles a closed bead as not recorded and returns no error",
+			beads:       []proposalBead{closed},
+			failPost:    "p2",
+			postErr:     notHeld,
+			wantPosts:   [][2]string{{"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b2", notRecorded}}},
+		{name: "a post answered as no longer held does not stop the next bead being decided",
+			beads:       []proposalBead{approved, closed},
+			failPost:    "p1",
+			postErr:     notHeld,
+			wantPosts:   [][2]string{{"p1", "approved"}, {"p2", "rejected"}},
+			wantSettled: [][2]string{{"hq-b1", notRecorded}, {"hq-b2", "rejected recorded"}}},
+		{name: "a failed settle after a post answered as no longer held is returned with the settle text",
+			beads:       []proposalBead{approved},
+			failPost:    "p1",
+			postErr:     notHeld,
+			failSettle:  "hq-b1",
+			settleErr:   boom,
+			wantPosts:   [][2]string{{"p1", "approved"}},
+			wantSettled: [][2]string{{"hq-b1", notRecorded}},
+			wantErr:     "proposal_decider: settle hq-b1: bd failed"},
+		{name: "a post error with the text of the not-held answer but not wrapping it leaves its bead unsettled",
+			beads:     []proposalBead{approved},
+			failPost:  "p1",
+			postErr:   errors.New(peopleeater.ErrSettled.Error()),
+			wantPosts: [][2]string{{"p1", "approved"}},
+			wantErr:   "proposal_decider: post approved for p1: peopleeater: proposal is not held"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
