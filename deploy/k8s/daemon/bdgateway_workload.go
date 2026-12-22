@@ -372,6 +372,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	if perPod, render := bdGatewayMaxConcurrentPerPod(v.BdGatewayMaxConcurrent, v.bdGatewayReplicas()); render {
 		command = append(command, "--max-concurrent", strconv.Itoa(perPod))
 	}
+	if v.BdGatewayReservedActorsSecret != "" {
+		command = append(command, "--reserved-actors-file", bdGatewayReservedActorsPath)
+	}
 	mounts := []VolumeMount{
 		{Name: bdGatewayTokensVolume, MountPath: bdGatewayTokensDir, ReadOnly: true},
 		{Name: bdGatewayLogVolume, MountPath: bdGatewayLogDir},
@@ -379,6 +382,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	}
 	if v.BdGatewayDoltCredentialSecret != "" {
 		mounts = append(mounts, VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialDir, ReadOnly: true})
+	}
+	if v.BdGatewayReservedActorsSecret != "" {
+		mounts = append(mounts, VolumeMount{Name: BdGatewayReservedActorsSecretVolume, MountPath: bdGatewayReservedDir, ReadOnly: true})
 	}
 	var env []EnvVar
 	if v.BdGatewayTrackerTokenSecret != "" {
@@ -424,7 +430,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 // and the workspace claim. The token Secret is mounted whole, since the init
 // container copies a directory of tokens. A named Dolt credential Secret adds its
 // own volume, at the same mode and carrying only the credential key, and the
-// emptyDir its 0600 copy lands in. The tracker token Secret adds the same pair.
+// emptyDir its 0600 copy lands in. The tracker token Secret adds the same pair. A named
+// reserved-actors Secret adds one read-only volume at the same mode, carrying only its
+// list key; the gateway reads it through fsGroup, with no init copy.
 func bdGatewayVolumes(v Values) []Volume {
 	mode := bdGatewayTokenSecretMode
 	volumes := []Volume{
@@ -446,6 +454,13 @@ func bdGatewayVolumes(v Values) []Volume {
 	if v.BdGatewayTrackerTokenSecret != "" {
 		token := SecretVolumeSource{SecretName: v.BdGatewayTrackerTokenSecret, DefaultMode: &mode, Items: []KeyToPath{{Key: BdGatewayTokenKey, Path: BdGatewayTokenKey}}}
 		volumes = append(volumes, Volume{Name: bdGatewayTrackerTokenSecretVolume, Secret: &token}, Volume{Name: bdGatewayTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{}})
+	}
+	if v.BdGatewayReservedActorsSecret != "" {
+		volumes = append(volumes, Volume{Name: BdGatewayReservedActorsSecretVolume, Secret: &SecretVolumeSource{
+			SecretName:  v.BdGatewayReservedActorsSecret,
+			DefaultMode: &mode,
+			Items:       []KeyToPath{{Key: BdGatewayReservedActorsKey, Path: BdGatewayReservedActorsKey}},
+		}})
 	}
 	return volumes
 }
