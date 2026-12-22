@@ -93,6 +93,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		bdGatewayTokenSecret:          parts.gateway.bdGatewayTokenSecret,
 		bdGatewayDoltCredentialSecret: parts.gateway.bdGatewayDoltCredentialSecret,
 		bdGatewayTrackerTokenSecret:   parts.gateway.bdGatewayTrackerTokenSecret,
+		bdGatewayReservedActorsSecret: parts.gateway.bdGatewayReservedActorsSecret,
 		daemonBdGatewayURL:            parts.gateway.daemonBdGatewayURL,
 		daemonBdGatewayURLSet:         parts.gateway.daemonBdGatewayURL != "",
 	}

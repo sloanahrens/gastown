@@ -13,8 +13,9 @@ import (
 // --child-memory-limit (each empty when the container sets none), its
 // max-concurrent total and heap-profile bytes (0 when the flag is absent), its
 // token Secret (empty for the default), its Dolt credential Secret (empty when it
-// mounts none), its tracker token Secret (empty when it mounts none), and the
-// daemon's gateway URL, which the daemon half of liveGateway fills.
+// mounts none), its tracker token Secret (empty when it mounts none), its
+// reserved-actors Secret (empty when it mounts none), and the daemon's gateway
+// URL, which the daemon half of liveGateway fills.
 type liveGatewayFlags struct {
 	bdGatewayReplicas             int
 	bdGatewayCPURequest           string
@@ -27,6 +28,7 @@ type liveGatewayFlags struct {
 	bdGatewayTokenSecret          string
 	bdGatewayDoltCredentialSecret string
 	bdGatewayTrackerTokenSecret   string
+	bdGatewayReservedActorsSecret string
 	daemonBdGatewayURL            string
 }
 
@@ -73,6 +75,10 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
+	reservedActorsSecret, err := liveGatewayReservedActorsSecret(obj)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
 	// An absent request or limit reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
 	memoryRequest, _ := liveResource(container, "requests", "memory")
@@ -94,6 +100,7 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		bdGatewayTokenSecret:          tokenSecret,
 		bdGatewayDoltCredentialSecret: doltCredentialSecret,
 		bdGatewayTrackerTokenSecret:   trackerTokenSecret,
+		bdGatewayReservedActorsSecret: reservedActorsSecret,
 		daemonBdGatewayURL:            daemonURL,
 	}, nil
 }
@@ -146,6 +153,26 @@ func liveGatewayTrackerTokenSecret(obj map[string]any) (string, error) {
 	name := liveSecretName(volume)
 	if name == "" {
 		return "", fmt.Errorf("the %q volume has no secretName, so the gateway tracker token Secret is not read", k8sdaemon.BdGatewayTrackerTokenSecretVolume)
+	}
+	return name, nil
+}
+
+// liveGatewayReservedActorsSecret is the reserved-actors Secret the live gateway
+// mounts, read from the name of its bd-gateway-reserved-actors-secret volume and
+// never from a value. An absent volume answers "". A volume of that name with no
+// secretName is an error, since the render would drop the reserved-actors list
+// it cannot name.
+func liveGatewayReservedActorsSecret(obj map[string]any) (string, error) {
+	volume, present, err := liveVolume(obj, k8sdaemon.BdGatewayReservedActorsSecretVolume)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return "", nil
+	}
+	name := liveSecretName(volume)
+	if name == "" {
+		return "", fmt.Errorf("the %q volume has no secretName, so the gateway reserved-actors Secret is not read", k8sdaemon.BdGatewayReservedActorsSecretVolume)
 	}
 	return name, nil
 }
