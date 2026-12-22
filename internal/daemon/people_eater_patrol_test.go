@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/gofrs/flock"
+	"github.com/jonboulle/clockwork"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/peopleeater"
@@ -1208,6 +1210,56 @@ func TestPeopleEaterTrigger(t *testing.T) {
 			}
 			if tt.wantLog != "" && !strings.Contains(logged.String(), tt.wantLog) || tt.wantLog == "" && (strings.Contains(logged.String(), "people_eater: ") || !tt.wantFetch && logged.Len() != 0) {
 				t.Errorf("the trigger logged %q, want %q", logged.String(), tt.wantLog)
+			}
+		})
+	}
+}
+
+// TestTriggerPeopleEaterRecordsTheLastRun: only a tick that returns no error
+// records people_eater as the patrol's last run, at the daemon clock's time
+// (gt-70hjvv's model for image_pins).
+func TestTriggerPeopleEaterRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const serviceURL = "http://people-eater.test"
+	tests := []struct {
+		name       string
+		enabled    bool
+		tokenFile  string
+		status     int
+		wantRecord bool
+	}{
+		{name: "a good fetch records the last run", enabled: true, tokenFile: token, status: http.StatusOK, wantRecord: true},
+		{name: "a fetch that returns HTTP 500 records nothing", enabled: true, tokenFile: token, status: http.StatusInternalServerError},
+		{name: "an inactive patrol records nothing", enabled: false, tokenFile: token, status: http.StatusOK},
+		{name: "a token read error records nothing", enabled: true, tokenFile: t.TempDir(), status: http.StatusOK},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 22, 18, 0, 0, 0, time.UTC))
+			patrols := &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: tt.enabled, TokenFile: tt.tokenFile, URL: serviceURL}}}
+			d := &Daemon{config: &Config{TownRoot: townRoot}, patrolConfig: patrols, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), clock: clock}
+			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: tt.status, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
+			})}
+
+			d.triggerPeopleEater()
+
+			runs, err := ReadPatrolLastRuns(townRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs[peopleEaterPatrol]
+			if ok != tt.wantRecord {
+				t.Fatalf("people_eater recorded = %t (at %v), want %t", ok, at, tt.wantRecord)
+			}
+			if tt.wantRecord && !at.Equal(clock.Now()) {
+				t.Errorf("last run = %v, want the daemon clock's %v", at, clock.Now())
 			}
 		})
 	}

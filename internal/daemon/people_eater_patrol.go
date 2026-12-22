@@ -240,7 +240,11 @@ func (d *Daemon) triggerPeopleEater() {
 	}
 	if err != nil {
 		d.logger.Printf("people_eater: %v", err)
+		return
 	}
+	// Only a tick that returned no error is a completed pass: gt jobs shows
+	// this record as the patrol's last run.
+	d.recordPatrolRun(&d.peopleEaterRun, peopleEaterPatrol, d.clk().Now())
 }
 
 // startPeopleEaterTick runs one tick on its own goroutine under f; a tick that arrives while one still runs is skipped and logged.
