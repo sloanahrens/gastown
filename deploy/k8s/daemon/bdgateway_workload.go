@@ -79,8 +79,19 @@ const (
 	bdGatewayTrackerTokenVolume       = "bd-gateway-tracker-token"        //nolint:gosec // a volume name, not a credential
 	// bdGatewayTrackerTokenSecretVolume is the same name, which the render and its tests use.
 	bdGatewayTrackerTokenSecretVolume = BdGatewayTrackerTokenSecretVolume
-	TrackerAllowHTTPHostEnv           = "TRACKER_ALLOW_HTTP_HOST"
-	TrackerTokenFileEnv               = "TRACKER_TOKEN_FILE" //nolint:gosec // an environment name, not a credential
+	// bdGatewayReservedDir holds the gateway's reserved-actors file, read-only.
+	bdGatewayReservedDir = "/run/bdgw/reserved" //nolint:gosec // a directory path, not a credential
+	// BdGatewayReservedActorsKey is the reserved-actors Secret's one key, the list
+	// bdgw serve reads with --reserved-actors-file.
+	BdGatewayReservedActorsKey = "reserved-actors.json" //nolint:gosec // a Secret key name, not a credential
+	// bdGatewayReservedActorsPath is the file the serve command names.
+	bdGatewayReservedActorsPath = bdGatewayReservedDir + "/" + BdGatewayReservedActorsKey //nolint:gosec // a file path, not a credential
+	// BdGatewayReservedActorsSecretVolume names the gateway pod's volume that carries
+	// the reserved-actors Secret. record-live reads the Secret's name from the volume of
+	// this name, so renaming it breaks that read.
+	BdGatewayReservedActorsSecretVolume = "bd-gateway-reserved-actors-secret" //nolint:gosec // a volume name, not a credential
+	TrackerAllowHTTPHostEnv             = "TRACKER_ALLOW_HTTP_HOST"
+	TrackerTokenFileEnv                 = "TRACKER_TOKEN_FILE" //nolint:gosec // an environment name, not a credential
 	// bdGatewayTokenSecretMode is owner and group read, so fsGroup lets the init
 	// container read the Secret.
 	bdGatewayTokenSecretMode = int32(0o440)
@@ -125,6 +136,21 @@ func (v Values) validateBdGatewayTrackerToken() error {
 	}
 	if v.BdGatewayImage == "" {
 		return errors.New("Values.BdGatewayTrackerTokenSecret is set but Values.BdGatewayImage is empty: the token is carried by the gateway's pod, which renders only with the gateway image, so set the image or drop the name")
+	}
+	return nil
+}
+
+// validateBdGatewayReservedActors refuses a reserved-actors Secret the gateway pod cannot
+// carry: a bad name, or no gateway image. It runs with or without the image.
+func (v Values) validateBdGatewayReservedActors() error {
+	if v.BdGatewayReservedActorsSecret == "" {
+		return nil
+	}
+	if !validDNS1123Subdomain(v.BdGatewayReservedActorsSecret) {
+		return fmt.Errorf("Values.BdGatewayReservedActorsSecret %q: want a Secret name, a DNS-1123 subdomain", v.BdGatewayReservedActorsSecret)
+	}
+	if v.BdGatewayImage == "" {
+		return errors.New("Values.BdGatewayReservedActorsSecret is set but Values.BdGatewayImage is empty: the list is carried by the gateway's pod, which renders only with the gateway image, so set the image or drop the name")
 	}
 	return nil
 }
