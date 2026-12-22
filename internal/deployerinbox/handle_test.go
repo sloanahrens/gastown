@@ -57,6 +57,7 @@ func handleRecord(plan clusterapproval.Plan) clusterapproval.Record {
 type fakeSteps struct {
 	plan        clusterapproval.Plan
 	planErr     error
+	readPlanErr error
 	writeErr    error
 	live        map[string]string
 	liveErr     error
@@ -82,6 +83,11 @@ type fakeSteps struct {
 func (f *fakeSteps) Plan(_ context.Context, name string) (clusterapproval.Plan, error) {
 	f.calls = append(f.calls, "Plan "+name)
 	return f.plan, f.planErr
+}
+
+func (f *fakeSteps) ReadPlan(_ context.Context, name string) (clusterapproval.Plan, error) {
+	f.calls = append(f.calls, "ReadPlan "+name)
+	return f.plan, f.readPlanErr
 }
 
 func (f *fakeSteps) WriteProposal(_ context.Context, name string, proposal []byte, id string) error {
@@ -222,8 +228,12 @@ func TestHandlePassesTheDaemonHoldToTheSteps(t *testing.T) {
 			if !slices.Equal(tc.steps.holds, []string{tc.hold}) {
 				t.Errorf("SetDaemonHold saw %q, want once with %q", tc.steps.holds, tc.hold)
 			}
-			if len(tc.steps.calls) < 2 || tc.steps.calls[0] != "SetDaemonHold" || tc.steps.calls[1] != "Plan p" {
-				t.Errorf("calls = %v, want SetDaemonHold before Plan", tc.steps.calls)
+			readStep := "Plan p"
+			if tc.kind == deployerinbox.KindRollback {
+				readStep = "ReadPlan p"
+			}
+			if len(tc.steps.calls) < 2 || tc.steps.calls[0] != "SetDaemonHold" || tc.steps.calls[1] != readStep {
+				t.Errorf("calls = %v, want SetDaemonHold before %s", tc.steps.calls, readStep)
 			}
 		})
 	}
@@ -628,15 +638,26 @@ func TestDeployerInboxHandleRefuses(t *testing.T) {
 	}
 }
 
-// refusedByVerify returns the reason Verify gives for rec, and fails the test
-// unless Verify refuses it, so each row's reason is one Verify really gives.
-func refusedByVerify(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan, live map[string]string) string {
+// refusedBy returns the reason err gives, and fails the test when err is nil, so
+// each row's reason is one a check really gives.
+func refusedBy(t *testing.T, err error) string {
 	t.Helper()
-	err := clusterapproval.Verify(rec, plan, live, handleNow)
 	if err == nil {
-		t.Fatalf("Verify(%+v) = nil, want the record refused", rec)
+		t.Fatal("the check = nil, want the record or plan refused")
 	}
 	return err.Error()
+}
+
+// refusedByVerify returns the reason Verify gives for rec, which must refuse it.
+func refusedByVerify(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan, live map[string]string) string {
+	t.Helper()
+	return refusedBy(t, clusterapproval.Verify(rec, plan, live, handleNow))
+}
+
+// refusedByVerifyRollback returns the reason VerifyRollback gives for rec, which must refuse it.
+func refusedByVerifyRollback(t *testing.T, rec clusterapproval.Record, plan clusterapproval.Plan) string {
+	t.Helper()
+	return refusedBy(t, clusterapproval.VerifyRollback(rec, plan, handleNow))
 }
 
 func TestDeployerInboxHandleFails(t *testing.T) {
@@ -719,7 +740,7 @@ func TestHandleRefusesACredentialError(t *testing.T) {
 		{"the apply fails", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: credential}, applyCalls(id), deployerinbox.StatusRefused, credentialDetail},
 		{"the apply fails with a wrapped credential error", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: wrapped}, applyCalls(id), deployerinbox.StatusRefused, credentialDetail},
 		{"the apply fails with an ordinary error", deployerinbox.KindApply, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), applyErr: errors.New("kubectl: " + handleToken)}, applyCalls(id), deployerinbox.StatusFailed, "the apply failed"},
-		{"the rollback fails", deployerinbox.KindRollback, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), rollbackErr: credential}, []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Rollback p"}, deployerinbox.StatusRefused, credentialDetail},
+		{"the rollback fails", deployerinbox.KindRollback, &fakeSteps{plan: plan, live: live, record: handleRecord(plan), rollbackErr: credential}, []string{"ReadPlan p", "ReadRecord " + id, "Rollback p"}, deployerinbox.StatusRefused, credentialDetail},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -834,16 +855,47 @@ func TestDeployerInboxRollbackRuns(t *testing.T) {
 	if answer.PlanSHA256 != plan.SHA256 {
 		t.Errorf("plan_sha256 = %q, want the plan's full hash %q", answer.PlanSHA256, plan.SHA256)
 	}
-	wantCalls := []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Rollback p"}
+	wantCalls := []string{"ReadPlan p", "ReadRecord " + id, "Rollback p"}
 	if !slices.Equal(steps.calls, wantCalls) {
-		t.Errorf("calls = %v, want %v: the rollback checks the same record as apply, then undoes once and applies nothing", steps.calls, wantCalls)
+		t.Errorf("calls = %v, want %v: the rollback reads the plan on disk, checks its record, then undoes once and applies nothing", steps.calls, wantCalls)
 	}
 	if !reflect.DeepEqual(steps.rolledBackPlan, plan) {
 		t.Errorf("Rollback was handed the plan %+v, want the verified plan %+v: what is approved is what is undone", steps.rolledBackPlan, plan)
 	}
 }
 
-// TestDeployerInboxRollbackRefuses: a missing, mismatched or expired record, or a live version that moved, leaves Rollback uncalled and answers refused with the reason.
+// TestDeployerInboxRollbackAfterFailedApply: after a failed apply moved the live versions, a rollback undoes the plan on disk with the apply's plan (gt-7ucfl2).
+func TestDeployerInboxRollbackAfterFailedApply(t *testing.T) {
+	t.Parallel()
+
+	plan := handlePlan()
+	_, id, err := clusterapproval.NewProposal(plan)
+	if err != nil {
+		t.Fatalf("NewProposal(%+v) = %v, want a valid plan to have a proposal", plan, err)
+	}
+	steps := &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), applyErr: errors.New("kubectl apply")}
+	if a := deployerinbox.Handle(context.Background(), steps, deployerinbox.Request{ID: handleRequestID, Kind: deployerinbox.KindApply, Plan: "p"}, handleNow); a.Status != deployerinbox.StatusFailed || a.Detail != "the apply failed" {
+		t.Fatalf("apply = %q %q, want failed with the apply's fixed detail", a.Status, a.Detail)
+	}
+	// The failed apply moved the live version, and a render of the plan now is refused as an image roll.
+	steps.live["Deployment/control/gt"] = "9"
+	steps.planErr = errors.New("the rendered plan is an image roll and is refused")
+	applied := len(steps.calls)
+
+	answer := deployerinbox.Handle(context.Background(), steps, deployerinbox.Request{ID: handleRequestID, Kind: deployerinbox.KindRollback, Plan: "p"}, handleNow)
+
+	if answer.Status != deployerinbox.StatusRolledBack {
+		t.Errorf("status = %q, want %q; detail %q", answer.Status, deployerinbox.StatusRolledBack, answer.Detail)
+	}
+	if got, want := steps.calls[applied:], []string{"ReadPlan p", "ReadRecord " + id, "Rollback p"}; !slices.Equal(got, want) {
+		t.Errorf("rollback calls = %v, want %v: the rollback never renders the plan again", got, want)
+	}
+	if !reflect.DeepEqual(steps.rolledBackPlan, plan) {
+		t.Errorf("Rollback was handed %+v, want the apply's plan %+v", steps.rolledBackPlan, plan)
+	}
+}
+
+// TestDeployerInboxRollbackRefuses: a missing, mismatched, expired or other-cluster record leaves Rollback uncalled and answers refused with the reason.
 func TestDeployerInboxRollbackRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -856,8 +908,11 @@ func TestDeployerInboxRollbackRefuses(t *testing.T) {
 	mismatched.PlanSHA256 = strings.Repeat("0", len(plan.SHA256))
 	expired := handleRecord(plan)
 	expired.ExpiresAt = handleNow.Add(-time.Second)
-	movedLive := maps.Clone(plan.Versions)
-	movedLive["Deployment/control/gt"] = "8"
+	otherCluster := handleRecord(plan)
+	otherCluster.Cluster = clusterapproval.ClusterGTSbx
+	badPlan := handlePlan()
+	badPlan.Cluster = "nowhere"
+	_, _, badErr := clusterapproval.NewProposal(badPlan)
 	cases := []struct {
 		name   string
 		steps  *fakeSteps
@@ -865,28 +920,34 @@ func TestDeployerInboxRollbackRefuses(t *testing.T) {
 		reason string
 	}{
 		{
+			name:   "the plan is not one a proposal can name",
+			steps:  &fakeSteps{plan: badPlan},
+			calls:  []string{"ReadPlan p"},
+			reason: refusedBy(t, badErr),
+		},
+		{
 			name:   "the record is missing",
 			steps:  &fakeSteps{plan: plan, recordErr: deployerinbox.ErrNoApproval},
-			calls:  []string{"Plan p", "ReadRecord " + id},
+			calls:  []string{"ReadPlan p", "ReadRecord " + id},
 			reason: fmt.Sprintf("the plan %q is not approved yet: %s", "p", deployerinbox.ErrNoApproval),
 		},
 		{
 			name:   "the record approves another digest",
 			steps:  &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: mismatched},
-			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions"},
-			reason: refusedByVerify(t, mismatched, plan, plan.Versions),
+			calls:  []string{"ReadPlan p", "ReadRecord " + id},
+			reason: refusedByVerifyRollback(t, mismatched, plan),
 		},
 		{
 			name:   "the record expired",
 			steps:  &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: expired},
-			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions"},
-			reason: refusedByVerify(t, expired, plan, plan.Versions),
+			calls:  []string{"ReadPlan p", "ReadRecord " + id},
+			reason: refusedByVerifyRollback(t, expired, plan),
 		},
 		{
-			name:   "a live version moved before the verify",
-			steps:  &fakeSteps{plan: plan, live: movedLive, record: handleRecord(plan)},
-			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions"},
-			reason: refusedByVerify(t, handleRecord(plan), plan, movedLive),
+			name:   "the record is for another cluster",
+			steps:  &fakeSteps{plan: plan, record: otherCluster},
+			calls:  []string{"ReadPlan p", "ReadRecord " + id},
+			reason: refusedByVerifyRollback(t, otherCluster, plan),
 		},
 	}
 	for _, tc := range cases {
@@ -1105,30 +1166,23 @@ func TestDeployerInboxRollbackFails(t *testing.T) {
 		cause  string
 	}{
 		{
-			name:   "the plan step errors",
-			steps:  &fakeSteps{planErr: errors.New("read the plan directory")},
-			calls:  []string{"Plan p"},
-			detail: "the plan step failed",
+			name:   "the plan on disk cannot be read",
+			steps:  &fakeSteps{readPlanErr: errors.New("read the plan directory")},
+			calls:  []string{"ReadPlan p"},
+			detail: "reading the plan on disk failed",
 			cause:  "read the plan directory",
 		},
 		{
 			name:   "the record cannot be read",
 			steps:  &fakeSteps{plan: plan, recordErr: errors.New("open the record")},
-			calls:  []string{"Plan p", "ReadRecord " + id},
+			calls:  []string{"ReadPlan p", "ReadRecord " + id},
 			detail: "reading the approval record failed",
 			cause:  "open the record",
 		},
 		{
-			name:   "the live versions cannot be read",
-			steps:  &fakeSteps{plan: plan, record: handleRecord(plan), liveErr: errors.New("list the objects")},
-			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions"},
-			detail: "reading the live versions failed",
-			cause:  "list the objects",
-		},
-		{
 			name:   "the rollback fails",
 			steps:  &fakeSteps{plan: plan, live: maps.Clone(plan.Versions), record: handleRecord(plan), rollbackErr: errors.New("kubectl: " + handleToken)},
-			calls:  []string{"Plan p", "ReadRecord " + id, "LiveVersions", "Rollback p"},
+			calls:  []string{"ReadPlan p", "ReadRecord " + id, "Rollback p"},
 			detail: "the rollback failed",
 			cause:  "kubectl: " + handleToken,
 		},

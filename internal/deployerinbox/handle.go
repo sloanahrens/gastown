@@ -72,6 +72,10 @@ type DaemonHoldSetter interface {
 type Steps interface {
 	// Plan renders and hashes the plan named name, reading no approval record.
 	Plan(ctx context.Context, name string) (clusterapproval.Plan, error)
+	// ReadPlan reads the plan named name as it is on disk: it renders nothing,
+	// deletes nothing and reads no broker approval record, which ReadRecord
+	// reads (gt-7ucfl2).
+	ReadPlan(ctx context.Context, name string) (clusterapproval.Plan, error)
 	// WriteProposal writes proposal as the proposal of the plan named name.
 	WriteProposal(ctx context.Context, name string, proposal []byte, id string) error
 	// LiveVersions returns the live resourceVersion of every object p names.
@@ -179,14 +183,21 @@ func handleApply(ctx context.Context, steps Steps, req Request, answer Answer, n
 	return answer
 }
 
-// handleRollback runs the same approval check as handleApply and undoes the
-// plan only when that check passes. Handle reaches it for a rollback request
-// alone, so a failed apply never leads to a rollback; the rollback is never
-// automatic (gt-iiccy3).
+// handleRollback undoes the plan on disk once its approval record verifies. It
+// never renders the plan or compares live versions: an apply has moved the live
+// versions, and a render would delete the plan (gt-7ucfl2). Handle reaches it
+// for a rollback request alone, so a failed apply never leads to one (gt-iiccy3).
 func handleRollback(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) Answer {
-	plan, _, answer, ok := verifyApproval(ctx, steps, req, answer, now)
+	plan, err := steps.ReadPlan(ctx, req.Plan)
+	if err != nil {
+		return stepAnswer(answer, detailReadPlanFailed, err)
+	}
+	record, answer, ok := readRecordFor(ctx, steps, req, plan, answer)
 	if !ok {
 		return answer
+	}
+	if err := clusterapproval.VerifyRollback(record, plan, now); err != nil {
+		return answerRefused(answer, err)
 	}
 	if err := steps.Rollback(ctx, req.Plan, plan); err != nil {
 		return stepAnswer(answer, detailRollbackFailed, err)
@@ -254,24 +265,16 @@ func cutToFit(s string, n int) string {
 // verifyApproval plans once, reads the approval record for that plan, and
 // verifies it against the plan and the live versions. It returns the plan and
 // the live versions Verify checked, and true; or, when a step or check refuses
-// or fails, the answer to send and false. Apply and Rollback both gate on it, so
-// the two kinds cannot drift apart (gt-sj8wdq, gt-iiccy3).
+// or fails, the answer to send and false. Only handleApply calls it, so Apply
+// is never handed a plan Verify did not check (gt-sj8wdq).
 func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer, now time.Time) (clusterapproval.Plan, map[string]string, Answer, bool) {
 	plan, err := steps.Plan(ctx, req.Plan)
 	if err != nil {
 		return clusterapproval.Plan{}, nil, stepAnswer(answer, detailPlanFailed, err), false
 	}
-	_, id, err := clusterapproval.NewProposal(plan)
-	if err != nil {
-		return clusterapproval.Plan{}, nil, answerRefused(answer, err), false
-	}
-	record, err := steps.ReadRecord(ctx, id)
-	if err != nil {
-		if errors.Is(err, ErrNoApproval) {
-			// ErrNoApproval's own text, never the callee's wrapping of it.
-			return clusterapproval.Plan{}, nil, answerRefused(answer, fmt.Errorf("the plan %q is not approved yet: %w", req.Plan, ErrNoApproval)), false
-		}
-		return clusterapproval.Plan{}, nil, stepAnswer(answer, detailRecordFailed, err), false
+	record, answer, ok := readRecordFor(ctx, steps, req, plan, answer)
+	if !ok {
+		return clusterapproval.Plan{}, nil, answer, false
 	}
 	live, err := steps.LiveVersions(ctx, plan)
 	if err != nil {
@@ -281,6 +284,26 @@ func verifyApproval(ctx context.Context, steps Steps, req Request, answer Answer
 		return clusterapproval.Plan{}, nil, answerRefused(answer, err), false
 	}
 	return plan, live, answer, true
+}
+
+// readRecordFor derives plan's proposal id and reads the broker's approval
+// record for it. When the id or the read refuses or fails, it returns the answer
+// to send and false. verifyApproval and handleRollback both read the record
+// this way (gt-7ucfl2).
+func readRecordFor(ctx context.Context, steps Steps, req Request, plan clusterapproval.Plan, answer Answer) (clusterapproval.Record, Answer, bool) {
+	_, id, err := clusterapproval.NewProposal(plan)
+	if err != nil {
+		return clusterapproval.Record{}, answerRefused(answer, err), false
+	}
+	record, err := steps.ReadRecord(ctx, id)
+	if err != nil {
+		if errors.Is(err, ErrNoApproval) {
+			// ErrNoApproval's own text, never the callee's wrapping of it.
+			return clusterapproval.Record{}, answerRefused(answer, fmt.Errorf("the plan %q is not approved yet: %w", req.Plan, ErrNoApproval)), false
+		}
+		return clusterapproval.Record{}, stepAnswer(answer, detailRecordFailed, err), false
+	}
+	return record, answer, true
 }
 
 // The detail of a failed step is fixed text naming the step, never the step's
@@ -293,6 +316,7 @@ const (
 	detailLiveFailed     = "reading the live versions failed"
 	detailApplyFailed    = "the apply failed"
 	detailRollbackFailed = "the rollback failed"
+	detailReadPlanFailed = "reading the plan on disk failed"
 
 	// detailNotUndoneFailed answers a reporter that failed after the rollback
 	// ran, so the requester looks; the cause stays out of the answer file.

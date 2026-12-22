@@ -41,6 +41,10 @@ func (f *serveFakeSteps) Plan(_ context.Context, _ string) (clusterapproval.Plan
 	return clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"policy"}}, nil
 }
 
+func (f *serveFakeSteps) ReadPlan(context.Context, string) (clusterapproval.Plan, error) {
+	return clusterapproval.Plan{Cluster: clusterapproval.ClusterControl, SHA256: strings.Repeat("a1", 32), Phases: []string{"policy"}}, nil
+}
+
 func (f *serveFakeSteps) WriteProposal(context.Context, string, []byte, string) error {
 	return nil
 }
@@ -561,4 +565,31 @@ func TestTownDeployerServeRefusesAFailedStepReasonThatCannotBePrinted(t *testing
 
 func serveClock() time.Time {
 	return time.Date(2026, 11, 19, 18, 15, 0, 0, time.UTC)
+}
+
+// TestRealStepsReadPlanRefuses: ReadPlan returns an error for a plan it cannot name or read, so a rollback never undoes a plan it did not read (gt-7ucfl2).
+func TestRealStepsReadPlanRefuses(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	cases := []struct {
+		name  string
+		state string
+		plan  string
+	}{
+		{name: "no state directory", state: "", plan: "pe-1"},
+		{name: "a plan name that is a path", state: state, plan: "../pe-1"},
+		{name: "a plan with no record on disk", state: state, plan: "pe-1"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			s := newRealSteps(tc.state, filepath.Join(state, "inbox"), "", "", "")
+
+			if _, err := s.ReadPlan(context.Background(), tc.plan); err == nil {
+				t.Errorf("ReadPlan(%q) = nil error, want the plan refused", tc.plan)
+			}
+		})
+	}
 }
