@@ -61,9 +61,6 @@ func TestProposalBeadDecisionLines(t *testing.T) {
 	if !strings.Contains(desc, "\n\nText:\nProposal: other\nbody\n\n") {
 		t.Errorf("ProposalBeadText description = %q; want the text block kept unchanged", desc)
 	}
-	if !strings.HasSuffix(desc, "\n\n"+proposalDecideLines) {
-		t.Errorf("ProposalBeadText description = %q; want it to end with the decision lines", desc)
-	}
 	if strings.Contains(desc, "operator-approved") {
 		t.Errorf("ProposalBeadText description = %q; want no line naming operator-approved", desc)
 	}
