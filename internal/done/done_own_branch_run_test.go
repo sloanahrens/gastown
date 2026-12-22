@@ -12,10 +12,12 @@ import (
 // ownBranchKept is another seat's branch a seat wakes on in its worktree.
 const ownBranchKept = "polecat/dementus/gt-x+abc"
 
-// TestOwnBranchRunMovesOffAnotherSeatsBranch: a worktree on another seat's
-// branch submits under the seat's own branch. The push and the READY TO LAND
-// note name it, the kept branch's origin ref is left alone, and the one line
-// prints.
+// TestOwnBranchRunMovesOffAnotherSeatsBranch: the move takeOwnBranch makes for
+// a worktree on another seat's branch, then the submit of the moved branch.
+// The push and the READY TO LAND note name the seat's own branch, the kept
+// branch's origin ref is left alone, and the one line prints. This drives
+// takeOwnBranch and submitForLanding, not Run: Run's worktree resolution and
+// git reads are not injectable in-process (gt-tnnle6 escalation).
 func TestOwnBranchRunMovesOffAnotherSeatsBranch(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -84,8 +86,9 @@ func TestOwnBranchRunKeepsASeatsOwnBranch(t *testing.T) {
 }
 
 // TestOwnBranchRunStopsOnAFailedCheckout: when the move onto the seat's own
-// branch fails, the run stops with the helper's error. The branch stays where
-// it was, no line prints, and the run goes no further, so nothing is pushed.
+// branch fails, takeOwnBranch returns the helper's error. The branch stays
+// where it was and no line prints. Run returns that error at the same call
+// before any push; the Run-level push row is part of the gt-tnnle6 escalation.
 func TestOwnBranchRunStopsOnAFailedCheckout(t *testing.T) {
 	t.Parallel()
 	h := newSubmitHarness(t)
@@ -108,8 +111,5 @@ func TestOwnBranchRunStopsOnAFailedCheckout(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Errorf("stdout = %q, want no line on a failed move", out.String())
-	}
-	if len(h.repo.pushes) != 0 {
-		t.Errorf("pushes = %v, want none after a failed move", h.repo.pushes)
 	}
 }

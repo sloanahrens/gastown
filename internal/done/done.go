@@ -1181,9 +1181,6 @@ func Run(opts Options) error {
 	if err := requireRealCurrentBranch(r.branch, "gt done"); err != nil {
 		return err
 	}
-	if err := r.takeOwnBranch(r.g, issue); err != nil {
-		return err
-	}
 
 	// Get agent bead ID for cross-referencing. Resolved before the first
 	// fallible step so every early return can still record cleanup_status.
@@ -1202,6 +1199,11 @@ func Run(opts Options) error {
 	// missing (hq-vx224).
 	failRun := func(err error) error {
 		return r.failWithCleanupStatus(err, r.g, cleanupStatus)
+	}
+	// The move runs after failRun exists so a failed checkout still records
+	// cleanup_status, as every fallible step after identity resolution does.
+	if err := r.takeOwnBranch(r.g, issue); err != nil {
+		return failRun(err)
 	}
 	if cleanupStatus == "" {
 		cleanupStatus = observeCleanupStatus(r.g, r.branch)
