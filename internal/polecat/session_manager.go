@@ -523,6 +523,10 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 		if !errors.Is(err, errNoKeptBranch) {
 			return currentBranch, m.baseBranchRepairError(townRoot, polecat, currentBranch, "resume the kept branch for "+opts.Issue, err)
 		}
+	} else if otherSeatSameIssueBranch(currentBranch, polecat, opts.Issue) {
+		// The keep rule below would return another seat's branch, and the
+		// sandbox clones whatever branch this returns (gt-2mkkj0).
+		return m.cutOwnBranchAtTip(g, polecat, opts, currentBranch, startPoint)
 	} else if !shouldCreateFreshSessionBranch(currentBranch, opts.Issue, canonicalBranch) {
 		return currentBranch, nil
 	}
@@ -557,6 +561,27 @@ func (m *SessionManager) cutFreshBranch(g gitRepo, polecat string, opts SessionS
 	}
 	pinBranchUpstream(g, newBranch, startPoint)
 	return newBranch, nil
+}
+
+// otherSeatSameIssueBranch reports whether currentBranch is another seat's
+// polecat branch for the bead the session is bound to. Such a branch is not
+// the seat's to keep, though shouldCreateFreshSessionBranch answers false for it.
+func otherSeatSameIssueBranch(currentBranch, polecat, issue string) bool {
+	meta := parseFreshBranchName(currentBranch)
+	return meta.ok && meta.polecat != "" && meta.polecat != polecat && issue != "" && meta.issue == issue
+}
+
+// cutOwnBranchAtTip cuts the seat's own branch for the bead at HEAD, so the
+// session carries the other seat's commits without moving that seat's branch.
+// The start is HEAD rather than the base, so the work comes along.
+func (m *SessionManager) cutOwnBranchAtTip(g gitRepo, polecat string, opts SessionStartOptions, currentBranch, startPoint string) (string, error) {
+	townRoot := filepath.Dir(m.rig.Path)
+	own := m.freshBranchName(polecat, opts.Issue)
+	if err := g.CheckoutNewBranch(own, "HEAD"); err != nil {
+		return currentBranch, m.baseBranchRepairError(townRoot, polecat, currentBranch, "check out "+own+" at the tip of "+currentBranch, err)
+	}
+	pinBranchUpstream(g, own, startPoint)
+	return own, nil
 }
 
 var errNoKeptBranch = errors.New("no kept branch")

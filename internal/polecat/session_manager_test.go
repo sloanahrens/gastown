@@ -1296,6 +1296,119 @@ func TestEnsureCanonicalSessionBranch_RecordsRepairFailure(t *testing.T) {
 	}
 }
 
+// TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsOwnBranchAtItsTip covers
+// a worktree left on another seat's branch for the bead: the seat cuts its own
+// branch at that tip, so the other seat's commits come along and its branch
+// stays where it was (gt-2mkkj0).
+func TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsOwnBranchAtItsTip(t *testing.T) {
+	t.Parallel()
+	workDir, repoGit, w := setupSessionBranchTestRepo(t)
+	base := w.rev(t, workDir, "origin/main")
+	const other = "polecat/dementus/gt-9qb+seed"
+	otherTip := w.branchAtNewCommit(t, workDir, other, base, "dementus work on gt-9qb")
+	w.switchTo(t, workDir, other)
+
+	sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
+	branch, err := sm.ensureCanonicalSessionBranch(repoGit, "furiosa", SessionStartOptions{Issue: "gt-9qb"})
+	if err != nil {
+		t.Fatalf("ensureCanonicalSessionBranch: %v", err)
+	}
+	if meta := parseFreshBranchName(branch); !meta.ok || meta.polecat != "furiosa" || meta.issue != "gt-9qb" {
+		t.Fatalf("branch = %q, want furiosa's gt-9qb branch", branch)
+	}
+	if got := w.branch(t, workDir); got != branch {
+		t.Fatalf("worktree on %q, want the cut branch %q", got, branch)
+	}
+	if got := w.rev(t, workDir, "HEAD"); got != otherTip {
+		t.Fatalf("HEAD at %s, want the other seat's tip %s", got, otherTip)
+	}
+	if got := w.rev(t, workDir, "refs/heads/"+other); got != otherTip {
+		t.Fatalf("%s moved to %s, want it still at %s", other, got, otherTip)
+	}
+}
+
+// TestEnsureCanonicalSessionBranch_OtherSeatBranchesKeepTheirAnswers covers the
+// branches the cut must not catch: another seat's branch for another issue or
+// with no issue still gets a fresh branch cut from origin's main, and the
+// seat's own same-issue branch is kept.
+func TestEnsureCanonicalSessionBranch_OtherSeatBranchesKeepTheirAnswers(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		current  string
+		wantKept bool // the branch is returned unchanged
+	}{
+		{name: "another seat's branch for another issue gets a fresh branch", current: "polecat/dementus/gt-other+seed"},
+		{name: "another seat's issue-less branch gets a fresh branch", current: "polecat/dementus-seed"},
+		{name: "the seat's own same-issue branch is kept", current: "polecat/furiosa/gt-9qb+seed", wantKept: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			workDir, repoGit, w := setupSessionBranchTestRepo(t)
+			base := w.rev(t, workDir, "origin/main")
+			tip := w.branchAtNewCommit(t, workDir, tt.current, base, "work on "+tt.current)
+			w.switchTo(t, workDir, tt.current)
+
+			sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
+			branch, err := sm.ensureCanonicalSessionBranch(repoGit, "furiosa", SessionStartOptions{Issue: "gt-9qb"})
+			if err != nil {
+				t.Fatalf("ensureCanonicalSessionBranch: %v", err)
+			}
+			if tt.wantKept {
+				if branch != tt.current {
+					t.Fatalf("branch = %q, want the kept own branch %q", branch, tt.current)
+				}
+			} else {
+				if meta := parseFreshBranchName(branch); !meta.ok || meta.polecat != "furiosa" || meta.issue != "gt-9qb" {
+					t.Fatalf("branch = %q, want a fresh furiosa/gt-9qb branch", branch)
+				}
+				// A fresh branch starts at the base, not at the other seat's tip.
+				if got := w.rev(t, workDir, "HEAD"); got != base {
+					t.Fatalf("fresh branch at %s, want origin/main %s", got, base)
+				}
+			}
+			if got := w.rev(t, workDir, "refs/heads/"+tt.current); got != tip {
+				t.Fatalf("%s moved to %s, want it still at %s", tt.current, got, tip)
+			}
+		})
+	}
+}
+
+// refusingCutGit is the production git seam with every new-branch checkout
+// refused, as git refuses a checkout that would overwrite local work.
+type refusingCutGit struct {
+	gitRepo
+}
+
+func (r refusingCutGit) CheckoutNewBranch(branch, startPoint string) error {
+	return fmt.Errorf("checkout of %s refused: local changes would be overwritten", branch)
+}
+
+// TestEnsureCanonicalSessionBranch_OtherSeatRefusedCutFailsOnOtherBranch covers
+// a refused cut of the seat's own branch: the error names both branches, and the
+// worktree stays on the other seat's branch (gt-2mkkj0).
+func TestEnsureCanonicalSessionBranch_OtherSeatRefusedCutFailsOnOtherBranch(t *testing.T) {
+	t.Parallel()
+	workDir, repoGit, w := setupSessionBranchTestRepo(t)
+	base := w.rev(t, workDir, "origin/main")
+	const other = "polecat/dementus/gt-9qb+seed"
+	w.branchAtNewCommit(t, workDir, other, base, "dementus work on gt-9qb")
+	w.switchTo(t, workDir, other)
+
+	sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
+	branch, err := sm.ensureCanonicalSessionBranch(refusingCutGit{repoGit}, "furiosa", SessionStartOptions{Issue: "gt-9qb"})
+	if !errors.Is(err, ErrBaseBranchRepair) || !strings.Contains(err.Error(), other) || !strings.Contains(err.Error(), "check out polecat/furiosa/gt-9qb+") {
+		t.Fatalf("err = %v, want ErrBaseBranchRepair naming %q and the furiosa branch", err, other)
+	}
+	if branch != other {
+		t.Fatalf("branch = %q, want the other seat's branch %q", branch, other)
+	}
+	if got := w.branch(t, workDir); got != other {
+		t.Fatalf("worktree on %q after the refusal, want it left on %q", got, other)
+	}
+}
+
 // TestSessionManager_resolveHookWorkDir verifies that SessionManager correctly
 // resolves the workspace directory for cross-rig issues via routes.jsonl.
 // This is a regression test for GitHub issue #1056.
