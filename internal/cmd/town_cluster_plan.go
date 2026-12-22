@@ -980,8 +980,8 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 		if read.Kind == "Deployment" && read.Name == k8sdaemon.Name {
 			daemonFile = name
 		}
-		// A runner Deployment's image is the plan's to apply, not the update Job's, so it is not counted.
-		if phase != planPhaseWorkloads || read.Kind != "Deployment" || runner {
+		// A runner or the people-eater Deployment's image is the plan's to apply, not the update Job's, so it is not counted.
+		if !planCountsAsRoll(read, phase, runner) {
 			continue
 		}
 		deployments++
