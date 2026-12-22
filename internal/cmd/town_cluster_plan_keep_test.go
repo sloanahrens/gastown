@@ -86,6 +86,28 @@ func TestPlanKeepLiveImagesUnreadable(t *testing.T) {
 	}
 }
 
+// TestPlanCountsAsRoll counts only a phase-W Deployment the plan keeps the live image of as a roll.
+func TestPlanCountsAsRoll(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		read   planLiveDeployment
+		phase  string
+		runner bool
+		want   bool
+	}{
+		{"daemon Deployment", planLiveDeployment{Kind: "Deployment", Name: k8sdaemon.Name}, planPhaseWorkloads, false, true},
+		{"people-eater Deployment", planLiveDeployment{Kind: "Deployment", Name: k8speopleeater.Name}, planPhaseWorkloads, false, false},
+		{"runner Deployment", planLiveDeployment{Kind: "Deployment", Name: "gt"}, planPhaseWorkloads, true, false},
+		{"CronJob", planLiveDeployment{Kind: "CronJob", Name: "tracker-backup"}, planPhaseWorkloads, false, false},
+		{"phase P Deployment", planLiveDeployment{Kind: "Deployment", Name: k8sdaemon.Name}, planPhaseStatic, false, false},
+	} {
+		if got := planCountsAsRoll(tc.read, tc.phase, tc.runner); got != tc.want {
+			t.Errorf("planCountsAsRoll(%s) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestPlanKeepsLiveImages keeps the live image of a Deployment or CronJob gt-update rolls, and no other object.
 func TestPlanKeepsLiveImages(t *testing.T) {
 	t.Parallel()

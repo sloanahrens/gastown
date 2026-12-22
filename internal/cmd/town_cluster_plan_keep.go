@@ -27,6 +27,13 @@ func planKeepsLiveImages(read planLiveDeployment, runner bool) bool {
 	return false
 }
 
+// planCountsAsRoll reports whether a plan object is an image roll the gt-update Job owns:
+// a phase-W Deployment whose live image the plan keeps. The runner and the people-eater
+// Deployment keep their rendered image, so the plan applies it and no roll is counted.
+func planCountsAsRoll(read planLiveDeployment, phase string, runner bool) bool {
+	return phase == planPhaseWorkloads && read.Kind == "Deployment" && planKeepsLiveImages(read, runner)
+}
+
 // planKeepLiveImages replaces in body every container image and the gastown.dev/polecat-image
 // annotation the live Deployment or CronJob runs, returning one line per value kept; rolls belong to gt-update.
 // It is called only for objects planKeepsLiveImages accepts.
