@@ -2155,7 +2155,10 @@ func TestServerReservedActorRefused(t *testing.T) {
 					t.Fatalf("call log = %q, want one line for the refusal", lines)
 				}
 				e := decodeEntry(t, lines[0])
-				if e.Refusal != codeForbidden || e.Class != tc.class || e.Actor != reservedOne || e.Caller != "daemon.spec-tick" || e.Write != tc.write {
+				if e.Write == nil {
+					t.Fatalf("call log line %q has no write field", lines[0])
+				}
+				if e.Refusal != codeForbidden || e.Class != tc.class || e.Actor != reservedOne || e.Caller != "daemon.spec-tick" || *e.Write != tc.write {
 					t.Errorf("call log line = %+v, want refusal forbidden, class %q, actor %q, write %t, and the caller", e, tc.class, reservedOne, tc.write)
 				}
 				if e.ExitCode != ExitRefused {

@@ -305,9 +305,9 @@ func CallActor(env map[string]string, argv []string) string {
 }
 
 // reservedNames is every actor name a call could resolve in bd: each non-empty
-// --actor value in argv, then BEADS_ACTOR and BD_ACTOR. bd ranks those sources
-// itself, so the reserved check reads all of them rather than CallActor's one
-// pick: a name it skipped is one bd could write as.
+// --actor value in argv, then BEADS_ACTOR and BD_ACTOR. The reserved check reads
+// all of them rather than CallActor's one pick, since the actor bd writes as may
+// come from any of them.
 func reservedNames(env map[string]string, argv []string) []string {
 	return append(flagActors(argv), env["BEADS_ACTOR"], env["BD_ACTOR"])
 }
