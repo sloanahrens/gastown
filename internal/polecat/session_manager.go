@@ -506,6 +506,12 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	}
 
 	startPoint := m.canonicalSessionStartPoint(g)
+	if otherSeatSameIssueBranch(currentBranch, polecat, opts.Issue) {
+		// The keep rule below would return another seat's branch, and the
+		// sandbox clones whatever branch this returns. The cut is at HEAD, so it
+		// needs no start point and runs before the start point check (gt-2mkkj0).
+		return m.cutOwnBranchAtTip(g, polecat, opts, currentBranch, startPoint)
+	}
 	if startPoint == "" {
 		reportBranchRepairFailure(townRoot, m.rig.Name, polecat,
 			"resolve the canonical session start point",
@@ -523,10 +529,6 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 		if !errors.Is(err, errNoKeptBranch) {
 			return currentBranch, m.baseBranchRepairError(townRoot, polecat, currentBranch, "resume the kept branch for "+opts.Issue, err)
 		}
-	} else if otherSeatSameIssueBranch(currentBranch, polecat, opts.Issue) {
-		// The keep rule below would return another seat's branch, and the
-		// sandbox clones whatever branch this returns (gt-2mkkj0).
-		return m.cutOwnBranchAtTip(g, polecat, opts, currentBranch, startPoint)
 	} else if !shouldCreateFreshSessionBranch(currentBranch, opts.Issue, canonicalBranch) {
 		return currentBranch, nil
 	}

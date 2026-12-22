@@ -1327,6 +1327,45 @@ func TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsOwnBranchAtItsTip(t 
 	}
 }
 
+// noDefaultBranchGit is the production git seam with no default branch
+// resolvable, so canonicalSessionStartPoint returns "".
+type noDefaultBranchGit struct {
+	gitRepo
+}
+
+func (noDefaultBranchGit) RemoteDefaultBranch() string { return "" }
+
+// TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsWithoutStartPoint covers
+// the same shape when no start point resolves: the cut is at HEAD and needs no
+// base, so the seat still gets its own branch and another seat's branch stays put
+// (gt-2mkkj0).
+func TestEnsureCanonicalSessionBranch_OtherSeatSameIssueCutsWithoutStartPoint(t *testing.T) {
+	t.Parallel()
+	workDir, repoGit, w := setupSessionBranchTestRepo(t)
+	base := w.rev(t, workDir, "origin/main")
+	const other = "polecat/dementus/gt-9qb+seed"
+	otherTip := w.branchAtNewCommit(t, workDir, other, base, "dementus work on gt-9qb")
+	w.switchTo(t, workDir, other)
+
+	sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
+	branch, err := sm.ensureCanonicalSessionBranch(noDefaultBranchGit{repoGit}, "furiosa", SessionStartOptions{Issue: "gt-9qb"})
+	if err != nil {
+		t.Fatalf("ensureCanonicalSessionBranch: %v", err)
+	}
+	if meta := parseFreshBranchName(branch); !meta.ok || meta.polecat != "furiosa" || meta.issue != "gt-9qb" {
+		t.Fatalf("branch = %q, want furiosa's gt-9qb branch", branch)
+	}
+	if got := w.branch(t, workDir); got != branch {
+		t.Fatalf("worktree on %q, want the cut branch %q", got, branch)
+	}
+	if got := w.rev(t, workDir, "HEAD"); got != otherTip {
+		t.Fatalf("HEAD at %s, want the other seat's tip %s", got, otherTip)
+	}
+	if got := w.rev(t, workDir, "refs/heads/"+other); got != otherTip {
+		t.Fatalf("%s moved to %s, want it still at %s", other, got, otherTip)
+	}
+}
+
 // TestEnsureCanonicalSessionBranch_OtherSeatBranchesKeepTheirAnswers covers the
 // branches the cut must not catch: another seat's branch for another issue or
 // with no issue still gets a fresh branch cut from origin's main, and the
