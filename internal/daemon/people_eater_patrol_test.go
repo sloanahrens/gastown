@@ -490,6 +490,72 @@ func TestPeopleEaterTickFilesIdeas(t *testing.T) {
 	}
 }
 
+// TestPeopleEaterTickProposals: a good reading runs the proposals step with the token when all three seams are set; unset or partly set seams run nothing; a failed status fetch runs nothing; a proposals error is joined into the tick's error and raises no alert (gt-r39oic).
+func TestPeopleEaterTickProposals(t *testing.T) {
+	t.Parallel()
+	const token = "tok-test-0000"
+	statusErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	proposalErr := errors.New("peopleeater: proposals endpoint answered HTTP 503")
+	soft := peopleeater.Status{Month: "2026-12", CommittedMicros: 5_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000, SoftReached: true}
+	cases := []struct {
+		name        string
+		statusErr   error
+		seams       string // "all" sets the three proposal seams, "fetch" sets only the first, "unset" sets none
+		fetchErr    error
+		wantErr     error
+		wantFetches int
+		wantRaised  []string
+	}{
+		{"a good reading with the seams set runs the proposals with the token", nil, "all", nil, nil, 1, []string{alertKeyPeopleEaterSoft}},
+		{"a good reading with the seams unset runs no proposal step", nil, "unset", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
+		{"a good reading with one seam unset runs no proposal step", nil, "fetch", nil, nil, 0, []string{alertKeyPeopleEaterSoft}},
+		{"a failed status fetch runs no proposal step", statusErr, "all", nil, statusErr, 0, nil},
+		{"a proposals error is joined into the tick's error and raises no alert", nil, "all", proposalErr, proposalErr, 1, []string{alertKeyPeopleEaterSoft}},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+			fetches, gotToken := 0, ""
+			ps := proposalSeams{
+				fetch: func(_ context.Context, tok string) ([]peopleeater.Proposal, error) {
+					fetches++
+					gotToken = tok
+					return nil, tt.fetchErr
+				},
+				file:   func(context.Context, []peopleeater.Proposal) error { return nil },
+				decide: func(context.Context, string, map[string]bool) error { return nil },
+			}
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return token, true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return soft, tt.statusErr },
+				evaluate:  peopleeater.Evaluate,
+			}
+			switch tt.seams {
+			case "all":
+				s.proposals = ps
+			case "fetch":
+				s.proposals = proposalSeams{fetch: ps.fetch}
+			}
+			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("tick = %v, want an error that is %v", err, tt.wantErr)
+			}
+			if fetches != tt.wantFetches || (fetches > 0 && gotToken != token) {
+				t.Errorf("proposal fetch ran %d times with token %q, want %d with the token", fetches, gotToken, tt.wantFetches)
+			}
+			var raised []string
+			for _, c := range rec.Escalations() {
+				raised = append(raised, c.Escalation.Fingerprint)
+			}
+			if !slices.Equal(raised, tt.wantRaised) {
+				t.Errorf("raised %v, want %v", raised, tt.wantRaised)
+			}
+		})
+	}
+}
+
 // TestWithIdeaFiling binds the ideas seams to the token-bearing weekly fetch and to the idea filer (gt-sbt4g3).
 func TestWithIdeaFiling(t *testing.T) {
 	t.Parallel()
