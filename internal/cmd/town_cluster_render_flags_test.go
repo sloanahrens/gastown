@@ -676,6 +676,7 @@ var renderFlagRecordNames = map[string]string{
 	"bdGatewayURL":                  "BdGatewayURL",
 	"bdGatewayTokenSecret":          "BdGatewayTokenSecret",
 	"bdGatewayDoltCredentialSecret": "BdGatewayDoltCredentialSecret",
+	"bdGatewayReservedActorsSecret": "BdGatewayReservedActorsSecret",
 	"bdGatewayTrackerTokenSecret":   "BdGatewayTrackerTokenSecret",
 	"bdGatewayMaxConcurrent":        "BdGatewayMaxConcurrent",
 	"bdGatewayHeapProfileBytes":     "BdGatewayHeapProfileBytes",
