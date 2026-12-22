@@ -2061,6 +2061,192 @@ func TestCallWrite(t *testing.T) {
 	}
 }
 
+// actorPlacements are the three ways a call names its actor. CallActor reads each
+// one, so each gets its own row.
+var actorPlacements = []string{"BEADS_ACTOR", "BD_ACTOR", "--actor"}
+
+// The read verb and the write verb the gateway policy allows, create.
+var (
+	showCall   = []string{"show", "gt-abc"}
+	createCall = []string{"create", "--title=x"}
+)
+
+// headAsActor is a call of verb that names actor where: under that env key, or
+// with --actor in argv after the verb's words.
+func headAsActor(verb []string, where, actor string) Request {
+	if where == "--actor" {
+		return Request{Argv: append(append([]string{}, verb...), "--actor", actor)}
+	}
+	return Request{Argv: append([]string{}, verb...), Env: map[string]string{where: actor}}
+}
+
+// loadReservedOne loads a reserved-actor list that names reservedOne.
+func loadReservedOne(t *testing.T) *ReservedActors {
+	t.Helper()
+	reserved, err := LoadReservedActors(writeReservedFile(t, `["`+reservedOne+`"]`))
+	if err != nil {
+		t.Fatalf("LoadReservedActors: %v", err)
+	}
+	return reserved
+}
+
+// newReservedTestGateway builds a Gateway as newTestGateway does, with reserved
+// set through GatewayOptions. A nil reserved list reserves nothing.
+func newReservedTestGateway(t *testing.T, reserved *ReservedActors, log *CallLog, runner CallRunner) *Gateway {
+	t.Helper()
+	g, err := NewGateway(GatewayOptions{
+		Auth:       testAuthenticator(t),
+		Policy:     mustPolicy(t),
+		Workspaces: mustStore(t),
+		Log:        log,
+		Runner:     runner,
+		Caps:       fixedCaps{},
+		Reserved:   reserved,
+	})
+	if err != nil {
+		t.Fatalf("NewGateway: %v", err)
+	}
+	return g
+}
+
+// TestServerReservedActorRefused: a token below operator class that names a
+// reserved actor in BEADS_ACTOR, BD_ACTOR or --actor is answered 403 with the
+// reserved-actor message for a read and for a write verb, its line names the
+// actor, the class and the refusal, and the executor does not run.
+func TestServerReservedActorRefused(t *testing.T) {
+	t.Parallel()
+	type refusedCase struct {
+		name  string
+		token string
+		class string
+		verb  []string
+		write bool
+	}
+	cases := []refusedCase{
+		{"daemon read", testDaemonToken, "daemon", showCall, false},
+		{"daemon write", testDaemonToken, "daemon", createCall, true},
+		{"read token read", testReadToken, "read", showCall, false},
+	}
+	for _, tc := range cases {
+		for _, where := range actorPlacements {
+			t.Run(tc.name+" in "+where, func(t *testing.T) {
+				t.Parallel()
+				dir := t.TempDir()
+				log := newTestCallLogWithDir(t, dir)
+				runner := &stubRunner{}
+				g := newReservedTestGateway(t, loadReservedOne(t), log, runner)
+				rec := httptest.NewRecorder()
+				g.ServeHTTP(rec, execRequest(t, tc.token, headAsActor(tc.verb, where, reservedOne), ""))
+				if rec.Code != http.StatusForbidden {
+					t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
+				}
+				var payload ErrorPayload
+				if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+					t.Fatalf("body %q: %v", rec.Body.String(), err)
+				}
+				if payload.Code != codeForbidden || payload.Message != "actor is reserved to the operator" {
+					t.Errorf("body = %+v, want code %q and the reserved-actor message", payload, codeForbidden)
+				}
+				if runner.ran {
+					t.Errorf("the executor ran for reserved actor %s named in %s", reservedOne, where)
+				}
+				lines := closedCallLines(t, log, dir)
+				if len(lines) != 1 {
+					t.Fatalf("call log = %q, want one line for the refusal", lines)
+				}
+				e := decodeEntry(t, lines[0])
+				if e.Write == nil {
+					t.Fatalf("call log line %q has no write field", lines[0])
+				}
+				if e.Refusal != codeForbidden || e.Class != tc.class || e.Actor != reservedOne || e.Caller != "daemon.spec-tick" || *e.Write != tc.write {
+					t.Errorf("call log line = %+v, want refusal forbidden, class %q, actor %q, write %t, and the caller", e, tc.class, reservedOne, tc.write)
+				}
+				if e.ExitCode != ExitRefused {
+					t.Errorf("ExitCode = %d, want ExitRefused", e.ExitCode)
+				}
+			})
+		}
+	}
+}
+
+// TestServerReservedActorEverySourceRefused: bd resolves its actor from --actor
+// and from both env names, so a reserved name in a source CallActor does not pick
+// still refuses the call. Each row names an unlisted actor in the source
+// CallActor picks and the reserved one in another source.
+func TestServerReservedActorEverySourceRefused(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		head Request
+	}{
+		{"reserved BEADS_ACTOR beside unlisted --actor", Request{Argv: []string{"show", "gt-abc", "--actor", unlistedOne}, Env: map[string]string{"BEADS_ACTOR": reservedOne}}},
+		{"reserved BD_ACTOR beside unlisted --actor", Request{Argv: []string{"show", "gt-abc", "--actor", unlistedOne}, Env: map[string]string{"BD_ACTOR": reservedOne}}},
+		{"reserved --actor beside unlisted --actor", Request{Argv: []string{"show", "gt-abc", "--actor", reservedOne, "--actor=" + unlistedOne}}},
+		{"reserved BD_ACTOR beside unlisted BEADS_ACTOR", Request{Argv: []string{"show", "gt-abc"}, Env: map[string]string{"BEADS_ACTOR": unlistedOne, "BD_ACTOR": reservedOne}}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newReservedTestGateway(t, loadReservedOne(t), newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, testDaemonToken, tc.head, ""))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
+			}
+			var payload ErrorPayload
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("body %q: %v", rec.Body.String(), err)
+			}
+			if payload.Code != codeForbidden || payload.Message != "actor is reserved to the operator" {
+				t.Errorf("body = %+v, want the reserved-actor refusal, not the policy's", payload)
+			}
+			if runner.ran {
+				t.Errorf("the executor ran for a call that names reserved actor %s", reservedOne)
+			}
+		})
+	}
+}
+
+// TestServerReservedActorAllowed: the executor runs for an operator token naming
+// a reserved actor in any placement and for a write, for a daemon token naming
+// only unlisted actors in every source, for a daemon token naming an unlisted
+// actor, and for a daemon token when the reserved list is nil.
+func TestServerReservedActorAllowed(t *testing.T) {
+	t.Parallel()
+	type allowedCase struct {
+		name     string
+		token    string
+		reserved *ReservedActors
+		head     Request
+	}
+	var cases []allowedCase
+	for _, where := range actorPlacements {
+		cases = append(cases, allowedCase{"operator in " + where, testOperatorToken, loadReservedOne(t), headAsActor(showCall, where, reservedOne)})
+	}
+	cases = append(cases,
+		allowedCase{"operator writes as a reserved actor", testOperatorToken, loadReservedOne(t), headAsActor(createCall, "--actor", reservedOne)},
+		allowedCase{"daemon with an unlisted actor", testDaemonToken, loadReservedOne(t), headAsActor(showCall, "BEADS_ACTOR", unlistedOne)},
+		allowedCase{"daemon with unlisted names in every source", testDaemonToken, loadReservedOne(t), Request{Argv: []string{"show", "gt-abc", "--actor", unlistedOne}, Env: map[string]string{"BEADS_ACTOR": unlistedOne, "BD_ACTOR": "unlisted-two"}}},
+		allowedCase{"daemon with a nil list", testDaemonToken, nil, headAsActor(showCall, "BEADS_ACTOR", reservedOne)},
+	)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newReservedTestGateway(t, tc.reserved, newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tc.token, tc.head, ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
+			}
+			if !runner.ran {
+				t.Errorf("the executor did not run for %s", tc.name)
+			}
+		})
+	}
+}
+
 // TestServerProvenIsTokenIdentity: a call's line names the identity its token
 // proves, whatever header and BEADS_ACTOR the caller wrote; those keep their own
 // keys, so a forged value reads as a mismatch against proven.

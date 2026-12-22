@@ -107,6 +107,9 @@ type GatewayOptions struct {
 	// still starting after a reboot, and then each call fails. serveReady calls
 	// it; Ready and the push routes never do. Nil means no check.
 	DoltProbe func(context.Context) error
+	// Reserved is the set of actor names only an operator token may speak as.
+	// Nil reserves nothing.
+	Reserved *ReservedActors
 }
 
 // Gateway is the HTTP handler: it authenticates a request, applies the policy,
@@ -122,7 +125,10 @@ type Gateway struct {
 	runner     CallRunner
 	caps       CapCounters
 	doltProbe  func(context.Context) error
-	closing    atomic.Bool
+	// Reserved is set once, by NewGateway from GatewayOptions.Reserved; nothing
+	// assigns it after construction. Nil reserves nothing.
+	Reserved *ReservedActors
+	closing  atomic.Bool
 	// preAuth bounds the refusal lines a request that has not authenticated writes.
 	preAuth refusalWindow
 }
@@ -159,6 +165,7 @@ func NewGateway(opts GatewayOptions) (*Gateway, error) {
 		runner:     opts.Runner,
 		caps:       opts.Caps,
 		doltProbe:  opts.DoltProbe,
+		Reserved:   opts.Reserved,
 	}, nil
 }
 
@@ -297,11 +304,30 @@ func CallActor(env map[string]string, argv []string) string {
 	return env["BD_ACTOR"]
 }
 
+// reservedNames is every actor name a call could resolve in bd: each non-empty
+// --actor value in argv, then BEADS_ACTOR and BD_ACTOR. The reserved check reads
+// all of them rather than CallActor's one pick, since the actor bd writes as may
+// come from any of them.
+func reservedNames(env map[string]string, argv []string) []string {
+	return append(flagActors(argv), env["BEADS_ACTOR"], env["BD_ACTOR"])
+}
+
 // flagActor is the last non-empty --actor value in argv before a bare "--", in
 // either spelling. A --actor with no word after it, or an empty value, names
 // nothing.
 func flagActor(argv []string) string {
-	actor := ""
+	actors := flagActors(argv)
+	if len(actors) == 0 {
+		return ""
+	}
+	return actors[len(actors)-1]
+}
+
+// flagActors is every non-empty --actor value in argv before a bare "--", in
+// either spelling and in order. A --actor with no word after it, or an empty
+// value, names nothing.
+func flagActors(argv []string) []string {
+	var actors []string
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]
 		if arg == "--" {
@@ -309,18 +335,29 @@ func flagActor(argv []string) string {
 		}
 		if value, ok := strings.CutPrefix(arg, "--actor="); ok {
 			if value != "" {
-				actor = value
+				actors = append(actors, value)
 			}
 			continue
 		}
 		if arg == "--actor" && i+1 < len(argv) {
 			i++
 			if argv[i] != "" {
-				actor = argv[i]
+				actors = append(actors, argv[i])
 			}
 		}
 	}
-	return actor
+	return actors
+}
+
+// reservedRefused reports whether a token of class may not run this call: it
+// names a reserved actor in any source reservedNames reads.
+func (g *Gateway) reservedRefused(class TokenClass, env map[string]string, argv []string) bool {
+	for _, name := range reservedNames(env, argv) {
+		if g.Reserved.Check(class, name) != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // provenName is the identity a token proves, as the call log names it: the class
@@ -370,9 +407,15 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
 		return
 	}
+	actor := CallActor(req.Env, req.Argv)
+	// The check's error names the actor, and the list is the operator's, so the
+	// answer and the line carry the fixed text and only the refusal is used.
+	if g.reservedRefused(ident.Class, req.Env, req.Argv) {
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		return
+	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
 
-	actor := CallActor(req.Env, req.Argv)
 	write := CallWrite(verb)
 
 	frames := &httpFrames{w: w}
