@@ -4,7 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"github.com/steveyegge/gastown/internal/peopleeater"
 )
+
+// proposalNotRecorded is the note a bead carries when its post found the proposal
+// no longer held: the ruling is not recorded, and the bead is never retried.
+const proposalNotRecorded = "not recorded: the proposal was no longer held (expired or already decided)"
 
 // proposalBead is a proposal bead the operator has answered or not yet. Approved
 // wins over Closed: a bead that is both closed and approved is an approval.
@@ -36,9 +42,11 @@ func proposalDecision(p proposalBead) string {
 }
 
 // decideProposals posts the operator's ruling on each unsettled proposal bead
-// and settles the bead once the post succeeds. A bead with no ruling is left
-// alone. A failed post leaves its bead unsettled, a failed settle is kept, and
-// the loop goes on past either; the kept errors are joined.
+// and settles the bead once the post answers. A post that wraps
+// peopleeater.ErrSettled settles the bead as not recorded and is not kept. A bead
+// with no ruling is left alone. Any other failed post leaves its bead unsettled,
+// a failed settle is kept, and the loop goes on past either; the kept errors are
+// joined.
 func decideProposals(ctx context.Context, b proposalBeads, post func(ctx context.Context, id, decision string) error) error {
 	beads, err := b.unsettled(ctx)
 	if err != nil {
@@ -50,11 +58,15 @@ func decideProposals(ctx context.Context, b proposalBeads, post func(ctx context
 		if decision == "" {
 			continue
 		}
+		note := decision + " recorded"
 		if err := post(ctx, p.ProposalID, decision); err != nil {
-			errs = append(errs, fmt.Errorf("proposal_decider: post %s for %s: %w", decision, p.ProposalID, err))
-			continue
+			if !errors.Is(err, peopleeater.ErrSettled) {
+				errs = append(errs, fmt.Errorf("proposal_decider: post %s for %s: %w", decision, p.ProposalID, err))
+				continue
+			}
+			note = proposalNotRecorded
 		}
-		if err := b.settle(ctx, p.ID, decision+" recorded"); err != nil {
+		if err := b.settle(ctx, p.ID, note); err != nil {
 			errs = append(errs, fmt.Errorf("proposal_decider: settle %s: %w", p.ID, err))
 		}
 	}
