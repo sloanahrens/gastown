@@ -36,6 +36,9 @@ func TestLiveGatewayFlags(t *testing.T) {
 	trackerVolume := func(name string) string {
 		return `{"name":"` + k8sdaemon.BdGatewayTrackerTokenSecretVolume + `","secret":{"secretName":"` + name + `"}}`
 	}
+	reservedVolume := func(name string) string {
+		return `{"name":"` + k8sdaemon.BdGatewayReservedActorsSecretVolume + `","secret":{"secretName":"` + name + `"}}`
+	}
 	cases := []struct {
 		name, live, wantErr string
 		want                liveGatewayFlags
@@ -50,6 +53,10 @@ func TestLiveGatewayFlags(t *testing.T) {
 		{name: "a gateway without the tracker token volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
 		{name: "a tracker token volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayTrackerTokenSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-tracker-token-secret" volume has no secretName`},
 		{name: "a tracker token volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+trackerVolume("tracker-tokens")+","+trackerVolume("tracker-tokens")), wantErr: `volumes names "bd-gateway-tracker-token-secret" twice`},
+		{name: "a gateway that mounts the reserved-actors Secret records its name", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+reservedVolume("reserved-actors")), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32, bdGatewayReservedActorsSecret: "reserved-actors"}},
+		{name: "a gateway without the reserved-actors volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
+		{name: "a reserved-actors volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayReservedActorsSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-reserved-actors-secret" volume has no secretName`},
+		{name: "a reserved-actors volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+reservedVolume("reserved-actors")+","+reservedVolume("reserved-actors")), wantErr: `volumes names "bd-gateway-reserved-actors-secret" twice`},
 		{name: "no cpu request answers empty", live: deployment("1", gateway(serve, `{}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMaxConcurrent: 32}},
 		{name: "the memory request, limit and GOMEMLIMIT are read", live: deployment("1", gatewayWithEnv(serve, `{"requests":{"cpu":"750m","memory":"2Gi"},"limits":{"memory":"8Gi"}}`, `[{"name":"GOMEMLIMIT","value":"7GiB"}]`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 32}},
 		{name: "a gateway with no memory settings records all three empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
