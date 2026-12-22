@@ -97,7 +97,9 @@ func TestBdGatewayReservedActorsPath(t *testing.T) {
 func TestBdGatewayReservedActorsOff(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(packageDir(t), "testdata")
-	m := mustBuild(t, bdGatewayWorkloadValues(t))
+	v := bdGatewayWorkloadValues(t)
+	v.BdGatewayReservedActorsSecret = ""
+	m := mustBuild(t, v)
 	compareGolden(t, dir, "deployment-bd-gateway.yaml", document(t, m.BdGatewayDeployment))
 	compareGolden(t, dir, "service-bd-gateway.yaml", document(t, m.BdGatewayService))
 	compareGolden(t, dir, "bd-gateway-workspace-claim.yaml", document(t, m.BdGatewayClaim))
@@ -156,7 +158,13 @@ func TestBdGatewayReservedActorsServeArg(t *testing.T) {
 			v.BdGatewayMaxConcurrent = tc.maxConcurrent
 			gateway := mustBuild(t, v).BdGatewayDeployment.Spec.Template.Spec.Containers[0]
 			cmd := gateway.Command
-			if n := slices.Count(cmd, flag); n != 1 {
+			n := 0
+			for _, a := range cmd {
+				if a == flag {
+					n++
+				}
+			}
+			if n != 1 {
 				t.Fatalf("the serve command carries %s %d times, want once: %v", flag, n, cmd)
 			}
 			i := slices.Index(cmd, flag)
