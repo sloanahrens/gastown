@@ -273,6 +273,8 @@ type peopleEaterState struct {
 // proposal seams are set, a good reading then runs the proposals step with the
 // token (gt-r39oic) and joins its error in. A refusal wrapping ErrUnauthorized also
 // raises the proposals-auth alert, and a failed raise of it is joined in (gt-hle648).
+// A proposals step that returns nil clears that alert, and a failed clear is joined
+// in; a step that errs, or a tick that does not run it, clears nothing (gt-gihbah).
 func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s peopleEaterTickSeams, tokenFile string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -312,7 +314,9 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 		ideaErr = fileWeeklyIdeas(ctx, &st.ideas, s.ideas, token)
 	}
 	var proposalErr error
+	proposalsRan := false
 	if s.proposals.fetch != nil && s.proposals.file != nil && s.proposals.decide != nil {
+		proposalsRan = true
 		proposalErr = runProposals(ctx, s.proposals, token)
 	}
 	var proposalAlertErr error
@@ -321,7 +325,13 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 			proposalAlertErr = fmt.Errorf("filing the %s alert: %w", alertKeyPeopleEaterProposalsAuth, e)
 		}
 	}
-	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr)
+	var proposalClearErr error
+	if proposalsRan && proposalErr == nil {
+		if e := d.clearAlertsCtx(ctx, "the proposals step ran without an auth refusal", alertKeyPeopleEaterProposalsAuth); e != nil {
+			proposalClearErr = fmt.Errorf("clearing the %s alert: %w", alertKeyPeopleEaterProposalsAuth, e)
+		}
+	}
+	return errors.Join(raiseErr, clearErr, ideaErr, proposalErr, proposalAlertErr, proposalClearErr)
 }
 
 // peopleEaterReadToken returns the trimmed token at path; an error names the path, never the token.

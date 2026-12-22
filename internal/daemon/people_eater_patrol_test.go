@@ -622,6 +622,126 @@ func TestPeopleEaterTickProposalsAuth(t *testing.T) {
 	}
 }
 
+// keyClearFailer refuses each clear that names key when err is set, and passes every
+// other send to the embedded recorder. attempts counts the clears that named key.
+type keyClearFailer struct {
+	*notifyfake.Recorder
+	key      string
+	err      error
+	attempts int
+}
+
+// ClearEscalations counts and refuses a clear that names key, and passes the rest through.
+func (f *keyClearFailer) ClearEscalations(ctx context.Context, reason string, fingerprints ...string) error {
+	if !slices.Contains(fingerprints, f.key) {
+		return f.Recorder.ClearEscalations(ctx, reason, fingerprints...)
+	}
+	f.attempts++
+	if f.err != nil {
+		return f.err
+	}
+	return f.Recorder.ClearEscalations(ctx, reason, fingerprints...)
+}
+
+// TestPeopleEaterTickProposalsClear: a proposals step that returns nil clears the
+// proposals-auth alert once with its reason, and a later auth refusal does not clear
+// it again; a proposals error of any kind, unset seams and a failed status fetch clear
+// nothing; a failed clear is joined into the tick's error (gt-gihbah).
+func TestPeopleEaterTickProposalsClear(t *testing.T) {
+	t.Parallel()
+	const token, reason = "tok-test-0000", "the proposals step ran without an auth refusal"
+	authErr := fmt.Errorf("%w: proposals endpoint answered HTTP 401", peopleeater.ErrUnauthorized)
+	otherErr := errors.New("peopleeater: proposals endpoint answered HTTP 503")
+	statusErr := errors.New("peopleeater: status endpoint answered HTTP 503")
+	refuseClear := errors.New("the notifier refused the clear")
+	below := peopleeater.Status{Month: "2026-12", CommittedMicros: 1_000_000, SoftMicros: 4_000_000, HardMicros: 8_000_000}
+	cases := []struct {
+		name        string
+		statusErr   error
+		seams       bool // all three proposal seams set
+		proposalErr error
+		failClear   error
+		wantClears  int    // clears of the auth key attempted
+		wantErr     error  // the tick must return an error that is this
+		wantErrIn   string // the tick's error must name this
+	}{
+		{"a nil proposals step clears the auth alert once", nil, true, nil, nil, 1, nil, ""},
+		{"an auth refusal clears nothing", nil, true, authErr, nil, 0, authErr, ""},
+		{"a non-auth proposals error clears nothing", nil, true, otherErr, nil, 0, otherErr, ""},
+		{"unset proposal seams clear nothing", nil, false, nil, nil, 0, nil, ""},
+		{"a failed status fetch clears nothing", statusErr, true, nil, nil, 0, statusErr, ""},
+		{"a failed clear is joined into the tick's error", nil, true, nil, refuseClear, 1, nil, refuseClear.Error()},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			rec := notifyfake.New()
+			notifier := &keyClearFailer{Recorder: rec, key: alertKeyPeopleEaterProposalsAuth, err: tt.failClear}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifier}
+			s := peopleEaterTickSeams{
+				readToken: func(string) (string, bool, error) { return token, true, nil },
+				fetch:     func(context.Context, string) (peopleeater.Status, error) { return below, tt.statusErr },
+				evaluate:  peopleeater.Evaluate,
+			}
+			if tt.seams {
+				s.proposals = proposalSeams{
+					fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, tt.proposalErr },
+					file:   func(context.Context, []peopleeater.Proposal) error { return nil },
+					decide: func(context.Context, string, map[string]bool) error { return nil },
+				}
+			}
+			err := d.runPeopleEaterTick(t.Context(), &peopleEaterState{}, s, "people-eater.token")
+			if tt.wantErr != nil && !errors.Is(err, tt.wantErr) || tt.wantErr == nil && tt.wantErrIn == "" && err != nil {
+				t.Errorf("tick = %v, want an error that is %v", err, tt.wantErr)
+			}
+			if tt.wantErrIn != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErrIn)) {
+				t.Errorf("tick = %v, want it to join the failed clear %q", err, tt.wantErrIn)
+			}
+			if notifier.attempts != tt.wantClears {
+				t.Fatalf("the auth key was cleared %d times, want %d", notifier.attempts, tt.wantClears)
+			}
+			for _, c := range rec.Clears() {
+				if slices.Contains(c.Fingerprints, alertKeyPeopleEaterProposalsAuth) && (!slices.Equal(c.Fingerprints, []string{alertKeyPeopleEaterProposalsAuth}) || c.Reason != reason) {
+					t.Errorf("cleared %v for %q, want the auth key alone for %q", c.Fingerprints, c.Reason, reason)
+				}
+			}
+		})
+	}
+	t.Run("a later auth refusal does not clear the alert again", func(t *testing.T) {
+		t.Parallel()
+		rec := notifyfake.New()
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: rec}
+		var proposalErr error
+		s := peopleEaterTickSeams{
+			readToken: func(string) (string, bool, error) { return token, true, nil },
+			fetch:     func(context.Context, string) (peopleeater.Status, error) { return below, nil },
+			evaluate:  peopleeater.Evaluate,
+			proposals: proposalSeams{
+				fetch:  func(context.Context, string) ([]peopleeater.Proposal, error) { return nil, proposalErr },
+				file:   func(context.Context, []peopleeater.Proposal) error { return nil },
+				decide: func(context.Context, string, map[string]bool) error { return nil },
+			},
+		}
+		st := &peopleEaterState{}
+		if err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token"); err != nil {
+			t.Fatalf("tick 1 = %v, want nil", err)
+		}
+		proposalErr = authErr
+		if err := d.runPeopleEaterTick(t.Context(), st, s, "people-eater.token"); !errors.Is(err, authErr) {
+			t.Fatalf("tick 2 = %v, want the auth refusal", err)
+		}
+		cleared := 0
+		for _, c := range rec.Clears() {
+			if slices.Contains(c.Fingerprints, alertKeyPeopleEaterProposalsAuth) {
+				cleared++
+			}
+		}
+		if cleared != 1 {
+			t.Errorf("the auth key was cleared %d times across a nil step and a refusal, want 1", cleared)
+		}
+	})
+}
+
 // TestWithIdeaFiling binds the ideas seams to the token-bearing weekly fetch and to the idea filer (gt-sbt4g3).
 func TestWithIdeaFiling(t *testing.T) {
 	t.Parallel()
