@@ -71,6 +71,31 @@ func (b beadsProposalFiler) unsettled(context.Context) ([]proposalBead, error) {
 	return out, nil
 }
 
+// settle records note on the proposal bead beadID as a comment by daemon/proposals,
+// adds proposalSettledLabel, then closes the bead with note as its reason. Show
+// runs first, so a bead already closed is not closed again, and a failed read
+// writes nothing. Each failed step returns its error wrapped with the step's
+// name and stops there, so the label is never added when the comment failed.
+func (b beadsProposalFiler) settle(_ context.Context, beadID, note string) error {
+	is, err := b.client.Show(beadID)
+	if err != nil {
+		return fmt.Errorf("proposal_beads: settle %s: show: %w", beadID, err)
+	}
+	if err := b.client.AddCommentAs(beadID, "daemon/proposals", note); err != nil {
+		return fmt.Errorf("proposal_beads: settle %s: comment: %w", beadID, err)
+	}
+	if err := b.client.Update(beadID, beads.UpdateOptions{AddLabels: []string{proposalSettledLabel}}); err != nil {
+		return fmt.Errorf("proposal_beads: settle %s: label: %w", beadID, err)
+	}
+	if is.Status == string(beads.StatusClosed) {
+		return nil
+	}
+	if err := b.client.CloseWithReason(note, beadID); err != nil {
+		return fmt.Errorf("proposal_beads: settle %s: close: %w", beadID, err)
+	}
+	return nil
+}
+
 // newBeadsProposalFiler returns a proposal filer on the town's beads at townRoot, run through bdPath.
 func newBeadsProposalFiler(townRoot, bdPath string) *beadsProposalFiler {
 	return &beadsProposalFiler{client: beads.NewPinned(filepath.Join(townRoot, ".beads"), beads.WithBin(bdPath))}
