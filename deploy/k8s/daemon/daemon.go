@@ -944,6 +944,10 @@ type Values struct {
 	// BdGatewayTrackerTokenSecret names the Secret of the token the gateway's shim presents
 	// to trackerd. Set, the gateway carries the three TRACKER_ settings; empty renders as before.
 	BdGatewayTrackerTokenSecret string
+	// BdGatewayReservedActorsSecret names the Secret whose key reserved-actors.json lists
+	// the actors reserved to the operator. The render names it and never creates or reads
+	// it; empty renders as before.
+	BdGatewayReservedActorsSecret string
 	// DaemonTrackerTokenSecret names the Secret whose token key every container that
 	// carries TRACKER_URL presents to trackerd. It needs Tracker and refuses NoTrackerURL.
 	DaemonTrackerTokenSecret string

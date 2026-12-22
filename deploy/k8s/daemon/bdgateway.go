@@ -154,10 +154,15 @@ const (
 // address's hostAliases entry. The token-copy init container runs Values.ProxyImage,
 // so the gateway needs that too. A negative concurrency cap or heap profile
 // threshold is refused even with no image, as is a Dolt credential Secret that
-// is not a DNS-1123 subdomain or that a rehearsal names. With no image the
-// workload is not rendered, and the gateway's token Secret name is not read.
+// is not a DNS-1123 subdomain or that a rehearsal names. A reserved-actors Secret
+// name is refused when it is not a DNS-1123 subdomain or when the image is empty,
+// since the list rides on the gateway pod. With no image the workload is not
+// rendered, and the gateway's token Secret name is not read.
 func (v Values) validateBdGatewayWorkload() error {
 	if err := v.validateBdGatewayDoltCredential(); err != nil {
+		return err
+	}
+	if err := v.validateBdGatewayReservedActors(); err != nil {
 		return err
 	}
 	if v.BdGatewayMaxConcurrent < 0 {
@@ -231,13 +236,13 @@ func BdGatewayPushEnv(url string) []EnvVar {
 }
 
 // bdGatewaySecretNames are the operator-created bd-gateway Secrets the render's
-// Deployments mount: the gateway's token, Dolt and tracker tokens by their values, and the
-// dashboard's and the daemon's tokens by fixed name, each only when the Deployment
-// that mounts it is rendered. An empty value adds no name.
+// Deployments mount: the gateway's token, Dolt, tracker and reserved-actors Secrets by
+// their values, and the dashboard's and the daemon's tokens by fixed name, each only
+// when the Deployment that mounts it is rendered. An empty value adds no name.
 func bdGatewaySecretNames(v Values) []string {
 	var names []string
 	if v.BdGatewayImage != "" {
-		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret, v.BdGatewayTrackerTokenSecret)
+		names = append(names, v.BdGatewayTokenSecret, v.BdGatewayDoltCredentialSecret, v.BdGatewayTrackerTokenSecret, v.BdGatewayReservedActorsSecret)
 	}
 	names = append(names, v.DaemonTrackerTokenSecret)
 	if v.Dashboard && v.BdGatewayURL != "" {
