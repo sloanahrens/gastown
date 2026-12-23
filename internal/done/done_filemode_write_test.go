@@ -154,3 +154,24 @@ func TestNoBeadAccessWriteSubmittedResultTicksFromTask(t *testing.T) {
 		t.Errorf("TaskTicks(\"\") = %v, want nil", ticks)
 	}
 }
+
+// TestNoBeadAccessWriteSubmittedResultUnionsTicks: a tick the result already
+// holds and a box TASK.md shows ticked by hand are written once each, as one
+// sorted union.
+func TestNoBeadAccessWriteSubmittedResultUnionsTicks(t *testing.T) {
+	t.Parallel()
+	bead := "gt-write4"
+	sub := outbox.Submission{Branch: "polecat/furiosa/gt-write4", Head: "0123abcd", Target: "main", SubmittedAt: time.Date(2026, time.December, 23, 15, 0, 0, 0, time.UTC)}
+	task := "## Acceptance\n- [x] one\n- [x] two\n- [x] three\n- [ ] four\n"
+	file := &resultFileIO{raw: outbox.Encode(bead, outbox.Result{Status: outbox.StatusDeferred, Ticked: []int{2}})}
+	if err := WriteSubmittedResultWithTicks(file.read, file.write, bead, sub, nil, task, io.Discard); err != nil {
+		t.Fatalf("WriteSubmittedResultWithTicks = %v, want nil", err)
+	}
+	got, err := outbox.Validate(file.written, nil, bead)
+	if err != nil {
+		t.Fatalf("the written result does not validate: %v", err)
+	}
+	if want := []int{0, 1, 2}; !reflect.DeepEqual(got.Ticked, want) {
+		t.Errorf("the written ticked boxes = %v, want %v", got.Ticked, want)
+	}
+}
