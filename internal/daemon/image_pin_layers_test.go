@@ -103,11 +103,11 @@ func TestImagePinLayersStartCheckSkipsShutdown(t *testing.T) {
 	}
 }
 
-// TestImagePinDurabilityImagePinLayersPatrolStartsOnlyWhenEnabled is the bead's
-// first acceptance: the patrol's own ticker exists only when
-// daemon.patrols.image_pin_layers.enabled is true, and a town that names no key
-// starts nothing.
-func TestImagePinDurabilityImagePinLayersPatrolStartsOnlyWhenEnabled(t *testing.T) {
+// TestImagePinDurabilityImagePinLayersTickerExistsWhenOff is the bead's first
+// acceptance: the patrol's own ticker exists whether or not
+// daemon.patrols.image_pin_layers.enabled is true, so a reload that switches it
+// on runs from the next tick, and the ticker asks for the check cadence.
+func TestImagePinDurabilityImagePinLayersTickerExistsWhenOff(t *testing.T) {
 	t.Parallel()
 	var intervals []time.Duration
 	ticks := make(chan time.Time)
@@ -125,31 +125,21 @@ func TestImagePinDurabilityImagePinLayersPatrolStartsOnlyWhenEnabled(t *testing.
 	d.imagePinLayersRun = func(context.Context, time.Time) error { return nil }
 
 	for _, tt := range []struct {
-		name       string
-		config     *DaemonPatrolConfig
-		wantTicker bool
+		name   string
+		config *DaemonPatrolConfig
 	}{
-		{"no block", nil, false},
+		{"no block", nil},
 		{"a disabled block", &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 			ImagePinLayers: &agentconfig.ImagePinLayersConfig{Enabled: false},
-		}}, false},
+		}}},
 		{"an enabled block", &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 			ImagePinLayers: &agentconfig.ImagePinLayersConfig{Enabled: true},
-		}}, true},
+		}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			before := len(intervals)
+			before, stopsBefore := len(intervals), stops
 			d.patrolConfig = tt.config
 			channel, stop := d.startImagePinLayersTicker()
-			if !tt.wantTicker {
-				if channel != nil || stop != nil {
-					t.Errorf("%s started a ticker, want none", tt.name)
-				}
-				if len(intervals) != before {
-					t.Errorf("%s asked for a ticker at %v, want none", tt.name, intervals[before:])
-				}
-				return
-			}
 			if channel == nil || stop == nil {
 				t.Fatalf("%s started no ticker", tt.name)
 			}
@@ -157,8 +147,8 @@ func TestImagePinDurabilityImagePinLayersPatrolStartsOnlyWhenEnabled(t *testing.
 				t.Errorf("%s asked for tickers at %v, want one at the %v check cadence", tt.name, intervals[before:], imagePinLayersCheckTick)
 			}
 			d.stopImagePinLayersPatrol(stop)
-			if stops != 1 {
-				t.Errorf("%s ran the stop func %d times, want the ticker stopped once", tt.name, stops)
+			if stops != stopsBefore+1 {
+				t.Errorf("%s ran the stop func %d times, want the ticker stopped once", tt.name, stops-stopsBefore)
 			}
 		})
 	}
@@ -886,8 +876,9 @@ func TestImagePinDurabilityAnUnreachableRegistryRaisesNothingAndIsLogged(t *test
 	}
 }
 
-// TestImagePinDurabilityTheStartedTickerInstallsTheProductionRun: a started
-// ticker gives a town with no seam the production check; a patrol off installs none.
+// TestImagePinDurabilityTheStartedTickerInstallsTheProductionRun: a made ticker
+// gives a town with no seam the production check, whether or not the patrol is
+// on, so a tick after a reload that switches it on has a check to run.
 func TestImagePinDurabilityTheStartedTickerInstallsTheProductionRun(t *testing.T) {
 	t.Parallel()
 	newTicker := func(time.Duration) (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
@@ -911,8 +902,8 @@ func TestImagePinDurabilityTheStartedTickerInstallsTheProductionRun(t *testing.T
 	}
 	off := imagePinDurabilityTestDaemon(t, t.TempDir(), io.Discard)
 	off.newImagePinLayersTicker, off.patrolConfig = newTicker, &DaemonPatrolConfig{}
-	if _, stop := off.startImagePinLayersTicker(); stop != nil || off.imagePinLayersRun != nil {
-		t.Error("a patrol the town turned off started a ticker or installed a run")
+	if _, stop := off.startImagePinLayersTicker(); stop == nil || off.imagePinLayersRun == nil {
+		t.Error("a patrol the town turned off made no ticker or installed no run, so a reload to on would run nothing")
 	}
 }
 
@@ -1091,12 +1082,12 @@ func TestImagePinLayersStartFailureRetriesNextStart(t *testing.T) {
 	}
 }
 
-// TestImagePinLayersStartFailureOffInstallsNothing: with the image_pin_layers
-// patrol not enabled, starting the ticker asks for no ticker, installs no run
-// seam, calls no run seam, logs nothing and writes no last-run record. Each
-// config is run with no seam, and with a counting seam set by the caller, so a
-// start path that reached a run without the patrol's guard shows as a call.
-func TestImagePinLayersStartFailureOffInstallsNothing(t *testing.T) {
+// TestImagePinLayersStartFailureOffRunsNothing: with the image_pin_layers patrol
+// not enabled, starting the ticker still asks for its ticker and installs the
+// run seam, but calls no run seam, logs nothing and writes no last-run record.
+// Each config is run with no seam, and with a counting seam set by the caller,
+// so a start path that reached a run without the patrol's guard shows as a call.
+func TestImagePinLayersStartFailureOffRunsNothing(t *testing.T) {
 	t.Parallel()
 	configs := []struct {
 		name   string
@@ -1138,14 +1129,14 @@ func TestImagePinLayersStartFailureOffInstallsNothing(t *testing.T) {
 				channel, stop := d.startImagePinLayersTicker()
 				d.stopImagePinLayersPatrol(stop)
 
-				if channel != nil || stop != nil {
-					t.Error("the off patrol started a ticker, want none")
+				if channel == nil || stop == nil {
+					t.Error("the off patrol made no ticker, so a reload to on would not run it")
 				}
-				if got := tickerRequests.Load(); got != 0 {
-					t.Errorf("the off patrol asked for %d tickers, want none", got)
+				if got := tickerRequests.Load(); got != 1 {
+					t.Errorf("the off patrol asked for %d tickers, want one", got)
 				}
-				if !preset && d.imagePinLayersRun != nil {
-					t.Error("the off patrol installed a run seam, want none")
+				if !preset && d.imagePinLayersRun == nil {
+					t.Error("the off patrol installed no run seam, so a tick after a reload to on would run nothing")
 				}
 				if got := calls.Load(); got != 0 {
 					t.Errorf("the off patrol called the run seam %d times, want none", got)

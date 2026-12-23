@@ -1311,6 +1311,36 @@ func TestTriggerScheduledSlingsWhileOff(t *testing.T) {
 	}
 }
 
+// The same off and on pair, switched through the patrol config that a reload
+// and the operator's config write, not the container-off seam (gt-znvgx6).
+func TestTriggerScheduledSlingsWhileOffConfig(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		want    int32 // Dolt starts, and sling calls, one each when the patrol is on
+	}{{"patrol off", false, 0}, {"patrol on", true, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				var starts atomic.Int32
+				f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
+				d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
+				d.patrolConfig.Patrols.ScheduledSlings.Enabled = tc.enabled
+				d.doltServer = shuttingDownTestManager(t, d, &starts)
+				d.triggerScheduledSlings()
+				synctest.Wait()
+				if d.scheduledSlingsRunning.Load() {
+					t.Error("scheduledSlingsRunning is still set after the cycle's goroutine returned")
+				}
+				if got, slings := starts.Load(), len(f.slungIDs); got != tc.want || slings != int(tc.want) {
+					t.Errorf("Dolt starts = %d, sling calls = %d, want %d each", got, slings, tc.want)
+				}
+			})
+		})
+	}
+}
+
 func TestTriggerScheduledSlings_StartupCatchUpSkipsRecentRun(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, testTriggerScheduledSlingsStartupCatchUpSkipsRecentRun)

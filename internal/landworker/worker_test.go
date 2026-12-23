@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -701,35 +702,37 @@ func TestPassHumanRejectionCommentsTheVerdict(t *testing.T) {
 // the store is logged, and the escalation happens anyway (gt-7nidu).
 func TestPassHumanRejectionCommentFailureIsLogged(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	h.w.Beads = failingCommentStore{Fake: h.bd, err: errors.New("bd down")}
-	var mu sync.Mutex
-	var logs []string
-	h.w.Logf = func(format string, args ...any) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		h.w.Beads = failingCommentStore{Fake: h.bd, err: errors.New("bd down")}
+		var mu sync.Mutex
+		var logs []string
+		h.w.Logf = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			logs = append(logs, fmt.Sprintf(format, args...))
+		}
+		var escalations atomic.Int32
+		h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectPolicy, Reason: "no_merge work never lands", Rework: false}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if n := escalations.Load(); n != 1 {
+			t.Fatalf("escalated %d times; want 1", n)
+		}
 		mu.Lock()
-		defer mu.Unlock()
-		logs = append(logs, fmt.Sprintf(format, args...))
-	}
-	var escalations atomic.Int32
-	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectPolicy, Reason: "no_merge work never lands", Rework: false}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if n := escalations.Load(); n != 1 {
-		t.Fatalf("escalated %d times; want 1", n)
-	}
-	mu.Lock()
-	joined := strings.Join(logs, "\n")
-	mu.Unlock()
-	if !strings.Contains(joined, "adding the human-rejection comment (key human-rejection:") || !strings.Contains(joined, "bd down") {
-		t.Fatalf("logs %q; want the comment failure logged", joined)
-	}
-	if cs := h.comments(t, "gt-abc"); len(cs) != 0 {
-		t.Fatalf("comments %q; the fake store refused the write", cs)
-	}
+		joined := strings.Join(logs, "\n")
+		mu.Unlock()
+		if !strings.Contains(joined, "adding the human-rejection comment (key human-rejection:") || !strings.Contains(joined, "bd down") {
+			t.Fatalf("logs %q; want the comment failure logged", joined)
+		}
+		if cs := h.comments(t, "gt-abc"); len(cs) != 0 {
+			t.Fatalf("comments %q; the fake store refused the write", cs)
+		}
+	})
 }
 
 // TestPassHumanRejectionEscalates: a rejection left for a human is raised to
@@ -805,38 +808,42 @@ func TestEscalationText(t *testing.T) {
 // escalated (NoEscalate) raises no escalation (gt-dtx3ht).
 func TestPassHumanRejectionEscalatesOncePerLane(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var escalations atomic.Int32
-	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", NoEscalate: true}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if n := escalations.Load(); n != 0 {
-		t.Fatalf("escalated %d times; want 0", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var escalations atomic.Int32
+		h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", NoEscalate: true}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if n := escalations.Load(); n != 0 {
+			t.Fatalf("escalated %d times; want 0", n)
+		}
+	})
 }
 
 // TestPassReworkRejectionDoesNotEscalate: rework goes back to the polecat,
 // so the operator is not alerted (gt-j8ade).
 func TestPassReworkRejectionDoesNotEscalate(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var escalations atomic.Int32
-	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectGate, Reason: "gate failed", Rework: true}
-	}
-	if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
-		t.Fatalf("report %v; want one rejection", rep)
-	}
-	h.w.escWG.Wait()
-	if n := escalations.Load(); n != 0 {
-		t.Fatalf("escalated %d times for a rework rejection", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var escalations atomic.Int32
+		h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectGate, Reason: "gate failed", Rework: true}
+		}
+		if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
+			t.Fatalf("report %v; want one rejection", rep)
+		}
+		synctest.Wait()
+		if n := escalations.Load(); n != 0 {
+			t.Fatalf("escalated %d times for a rework rejection", n)
+		}
+	})
 }
 
 // TestPassSupersededRejection: a refusal whose bead was closed or taken while
@@ -864,26 +871,28 @@ func TestPassSupersededRejection(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h := newHarness(t)
-			h.seedReady(t, "gt-abc")
-			var escalations atomic.Int32
-			h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-			hooks := &fakeRevertHooks{isRevert: true}
-			h.w.Reverts = hooks
-			h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, tc.rej }
-			if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
-				t.Fatalf("report %v; want one rejection", rep)
-			}
-			h.w.escWG.Wait()
-			if n, cs := escalations.Load(), h.comments(t, "gt-abc"); n != tc.wantEscalations || (len(cs) > 0) != tc.wantComment {
-				t.Errorf("escalations %d, comments %q; want escalations %d, comment=%v", n, cs, tc.wantEscalations, tc.wantComment)
-			}
-			if len(h.cleared) != 1 || len(hooks.rejected) != 0 {
-				t.Errorf("intent cleared %v, revert hook calls %v; want once and none", h.cleared, hooks.rejected)
-			}
-			if got, want := h.w.bead("gt-abc").until, h.now.Add(humanWaitBackoff); !got.Equal(want) {
-				t.Errorf("next pass at %v; want the human wait %v", got, want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				h := newHarness(t)
+				h.seedReady(t, "gt-abc")
+				var escalations atomic.Int32
+				h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+				hooks := &fakeRevertHooks{isRevert: true}
+				h.w.Reverts = hooks
+				h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, tc.rej }
+				if rep := h.w.Pass(context.Background()); rep.Rejected != 1 {
+					t.Fatalf("report %v; want one rejection", rep)
+				}
+				synctest.Wait()
+				if n, cs := escalations.Load(), h.comments(t, "gt-abc"); n != tc.wantEscalations || (len(cs) > 0) != tc.wantComment {
+					t.Errorf("escalations %d, comments %q; want escalations %d, comment=%v", n, cs, tc.wantEscalations, tc.wantComment)
+				}
+				if len(h.cleared) != 1 || len(hooks.rejected) != 0 {
+					t.Errorf("intent cleared %v, revert hook calls %v; want once and none", h.cleared, hooks.rejected)
+				}
+				if got, want := h.w.bead("gt-abc").until, h.now.Add(humanWaitBackoff); !got.Equal(want) {
+					t.Errorf("next pass at %v; want the human wait %v", got, want)
+				}
+			})
 		})
 	}
 }
@@ -894,47 +903,51 @@ func TestPassSupersededRejection(t *testing.T) {
 // the daemon's per-bead alert key (gt-j8ade).
 func TestPassHumanRejectionWithRecordErrorEscalates(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var escalations atomic.Int32
-	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", Rework: false, RecordErr: errors.New("bd down")}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if n := escalations.Load(); n != 1 {
-		t.Fatalf("escalated %d times; want 1", n)
-	}
-	if len(h.cleared) != 0 {
-		t.Fatalf("intent cleared %v while the rejection is unrecorded", h.cleared)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var escalations atomic.Int32
+		h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectReview, Reason: "no verdict", Rework: false, RecordErr: errors.New("bd down")}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if n := escalations.Load(); n != 1 {
+			t.Fatalf("escalated %d times; want 1", n)
+		}
+		if len(h.cleared) != 0 {
+			t.Fatalf("intent cleared %v while the rejection is unrecorded", h.cleared)
+		}
+	})
 }
 
 // TestPassEscalatePanicIsRecoveredAndLogged: a broken alert path must not
 // take the daemon down (gt-j8ade).
 func TestPassEscalatePanicIsRecoveredAndLogged(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var mu sync.Mutex
-	var logs []string
-	h.w.Logf = func(format string, args ...any) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var mu sync.Mutex
+		var logs []string
+		h.w.Logf = func(format string, args ...any) {
+			mu.Lock()
+			defer mu.Unlock()
+			logs = append(logs, fmt.Sprintf(format, args...))
+		}
+		h.w.Escalate = func(string, string, string) { panic("alert path broke") }
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectPolicy, Reason: "no_merge work never lands", Rework: false}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
 		mu.Lock()
 		defer mu.Unlock()
-		logs = append(logs, fmt.Sprintf(format, args...))
-	}
-	h.w.Escalate = func(string, string, string) { panic("alert path broke") }
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectPolicy, Reason: "no_merge work never lands", Rework: false}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.ContainsFunc(logs, func(l string) bool { return strings.Contains(l, "panicked") && strings.Contains(l, "alert path broke") }) {
-		t.Fatalf("logs %q; want the recovered panic", logs)
-	}
+		if !slices.ContainsFunc(logs, func(l string) bool { return strings.Contains(l, "panicked") && strings.Contains(l, "alert path broke") }) {
+			t.Fatalf("logs %q; want the recovered panic", logs)
+		}
+	})
 }
 
 func TestPassRejectionWithRecordErrorBacksOff(t *testing.T) {
@@ -1107,70 +1120,69 @@ func TestPanicFailureLabelsTheBeadNeedsOverseer(t *testing.T) {
 	}
 }
 
-// takeEscalation receives one escalation the test's escalator sent. The second
-// case is the test's context, cancelled only when the test ends, so a missing
-// escalation hangs here until the test binary's timeout, as the other rows do.
-func takeEscalation(t *testing.T, got <-chan string) string {
-	t.Helper()
-	select {
-	case msg := <-got:
-		return msg
-	case <-t.Context().Done():
-		t.Fatal("no escalation before the test ended")
-		return ""
-	}
-}
-
 // TestPanicFailureAnnouncesThePanicOnce: one comment, unchecked target, no infra text, and each panic escalates (gt-c8y6us).
 func TestPanicFailureAnnouncesThePanicOnce(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	got := make(chan string, 2)
-	h.w.Escalate = func(_, _, message string) { got <- message }
-	work := panicBead(h)
-	h.w.panicFailure(work, "index out of range", &Report{})
-	h.w.panicFailure(work, "index out of range", &Report{})
-	takeEscalation(t, got)
-	takeEscalation(t, got)
-	if n := len(got); n != 0 {
-		t.Fatalf("%d escalations beyond the two panics; want one per panic", n)
-	}
-	if cs := h.comments(t, "gt-abc"); len(cs) != 1 || !strings.Contains(cs[0], "panicked at an unknown stage") || !strings.Contains(cs[0], "unchecked") || strings.Contains(cs[0], "no rework needed") {
-		t.Fatalf("comments %q; want one panic announcement with the target unchecked, not the infrastructure text", cs)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		got := make(chan string, 2)
+		h.w.Escalate = func(_, _, message string) { got <- message }
+		work := panicBead(h)
+		h.w.panicFailure(work, "index out of range", &Report{})
+		h.w.panicFailure(work, "index out of range", &Report{})
+		synctest.Wait()
+		if n := len(got); n != 2 {
+			t.Fatalf("%d escalations for two panics; want one per panic", n)
+		}
+		if cs := h.comments(t, "gt-abc"); len(cs) != 1 || !strings.Contains(cs[0], "panicked at an unknown stage") || !strings.Contains(cs[0], "unchecked") || strings.Contains(cs[0], "no rework needed") {
+			t.Fatalf("comments %q; want one panic announcement with the target unchecked, not the infrastructure text", cs)
+		}
+	})
 }
 
 // TestPanicFailureEscalatesWithTheAnnouncement: one escalation, same text (gt-c8y6us).
 func TestPanicFailureEscalatesWithTheAnnouncement(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	got := make(chan string, 2)
-	h.w.Escalate = func(id, lane, message string) { got <- id + "|" + lane + "|" + message }
-	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
-	msg := takeEscalation(t, got)
-	cs := h.comments(t, "gt-abc")
-	if len(got) != 0 || len(cs) != 1 || msg != "gt-abc|"+land.LaneOf(branch)+"|"+cs[0] {
-		t.Fatalf("escalation %q, comments %q, %d more escalations; want one escalation for the bead's lane with the comment's text", msg, cs, len(got))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		got := make(chan string, 2)
+		h.w.Escalate = func(id, lane, message string) { got <- id + "|" + lane + "|" + message }
+		h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+		synctest.Wait()
+		if n := len(got); n != 1 {
+			t.Fatalf("%d escalations for one panic; want one", n)
+		}
+		var msg string
+		select {
+		case msg = <-got:
+		default:
+		}
+		cs := h.comments(t, "gt-abc")
+		if len(cs) != 1 || msg != "gt-abc|"+land.LaneOf(branch)+"|"+cs[0] {
+			t.Fatalf("escalation %q, comments %q; want one escalation for the bead's lane with the comment's text", msg, cs)
+		}
+	})
 }
 
 // TestPanicFailureLabelFailureIsLoggedAndStillAnnounces: a failed label write is logged, not fatal (gt-c8y6us).
 func TestPanicFailureLabelFailureIsLoggedAndStillAnnounces(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
-	var logs []string
-	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
-	got := make(chan string, 2)
-	h.w.Escalate = func(_, _, message string) { got <- message }
-	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
-	takeEscalation(t, got)
-	if !strings.Contains(strings.Join(logs, "\n"), "bd: write refused") {
-		t.Errorf("logs %q; want the failed label write logged", logs)
-	}
-	if n := len(h.comments(t, "gt-abc")); n != 1 || len(got) != 0 {
-		t.Fatalf("comments %d, escalations beyond the first %d; want the announcement and one escalation still made", n, len(got))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
+		var logs []string
+		h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+		got := make(chan string, 2)
+		h.w.Escalate = func(_, _, message string) { got <- message }
+		h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+		synctest.Wait()
+		if !strings.Contains(strings.Join(logs, "\n"), "bd: write refused") {
+			t.Errorf("logs %q; want the failed label write logged", logs)
+		}
+		if n := len(h.comments(t, "gt-abc")); n != 1 || len(got) != 1 {
+			t.Fatalf("comments %d, escalations %d; want the announcement and one escalation still made", n, len(got))
+		}
+	})
 }
 
 func TestPassRaceRetriesNextPassWithoutBackoff(t *testing.T) {
@@ -1981,62 +1993,66 @@ func TestWorkerCancelsTheGateOfADroppedHead(t *testing.T) {
 // further silences stay quiet (gt-fn9e6.5).
 func TestPassRepeatedCISilencesEscalateEachAttempt(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var mu sync.Mutex
-	var got []string
-	h.w.Escalate = func(beadID, _, message string) {
-		mu.Lock()
-		defer mu.Unlock()
-		got = append(got, beadID+": "+message)
-	}
-	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, ciSilenceErr() }
-	attempts := DefaultCISilenceEscalateAfter + 3
-	for i := 0; i < attempts; i++ {
-		h.w.Pass(context.Background())
-		h.w.escWG.Wait()
-		mu.Lock()
-		n := len(got)
-		mu.Unlock()
-		// Every silence after a park ran out is a new run and as loud as the
-		// first: one escalation per attempt.
-		if want := i + 1; n != want {
-			t.Fatalf("after %d silences: %d escalations, want %d", i+1, n, want)
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var mu sync.Mutex
+		var got []string
+		h.w.Escalate = func(beadID, _, message string) {
+			mu.Lock()
+			defer mu.Unlock()
+			got = append(got, beadID+": "+message)
 		}
-		h.now = h.now.Add(infraParkWait)
-	}
-	if len(h.lander.calls) != attempts {
-		t.Fatalf("landed %d times; want %d", len(h.lander.calls), attempts)
-	}
-	if !strings.HasPrefix(got[0], "gt-abc: ") || !strings.Contains(got[0], "candidate gate") {
-		t.Fatalf("escalation %q; want the bead and the candidate gate", got[0])
-	}
+		h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, ciSilenceErr() }
+		attempts := DefaultCISilenceEscalateAfter + 3
+		for i := 0; i < attempts; i++ {
+			h.w.Pass(context.Background())
+			synctest.Wait()
+			mu.Lock()
+			n := len(got)
+			mu.Unlock()
+			// Every silence after a park ran out is a new run and as loud as the
+			// first: one escalation per attempt.
+			if want := i + 1; n != want {
+				t.Fatalf("after %d silences: %d escalations, want %d", i+1, n, want)
+			}
+			h.now = h.now.Add(infraParkWait)
+		}
+		if len(h.lander.calls) != attempts {
+			t.Fatalf("landed %d times; want %d", len(h.lander.calls), attempts)
+		}
+		if !strings.HasPrefix(got[0], "gt-abc: ") || !strings.Contains(got[0], "candidate gate") {
+			t.Fatalf("escalation %q; want the bead and the candidate gate", got[0])
+		}
+	})
 }
 
 // TestPassCISilenceRunIsBrokenByAnotherOutcome: the count is of consecutive
 // silences, so a pass that fails another way restarts it.
 func TestPassCISilenceRunIsBrokenByAnotherOutcome(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	var escalations atomic.Int32
-	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
-	h.w.CISilenceEscalateAfter = 2
-	h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
-		if n == 2 {
-			return land.Result{}, &land.InfraError{Stage: "ci", Err: errors.New("connection refused")}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		var escalations atomic.Int32
+		h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+		h.w.CISilenceEscalateAfter = 2
+		h.lander.fn = func(n int, _ land.Work) (land.Result, error) {
+			if n == 2 {
+				return land.Result{}, &land.InfraError{Stage: "ci", Err: errors.New("connection refused")}
+			}
+			return land.Result{}, ciSilenceErr()
 		}
-		return land.Result{}, ciSilenceErr()
-	}
-	// silence, other failure, silence: never two in a row.
-	for i := 0; i < 3; i++ {
-		h.w.Pass(context.Background())
-		h.now = h.now.Add(infraParkWait)
-	}
-	h.w.escWG.Wait()
-	if n := escalations.Load(); n != 0 {
-		t.Fatalf("escalated %d times without %d silences in a row", n, h.w.CISilenceEscalateAfter)
-	}
+		// silence, other failure, silence: never two in a row.
+		for i := 0; i < 3; i++ {
+			h.w.Pass(context.Background())
+			h.now = h.now.Add(infraParkWait)
+		}
+		synctest.Wait()
+		if n := escalations.Load(); n != 0 {
+			t.Fatalf("escalated %d times without %d silences in a row", n, h.w.CISilenceEscalateAfter)
+		}
+	})
 }
 
 // TestPassAsksForTheAgentOnlyWhenItLands: a record repair carries the agent
@@ -2166,34 +2182,36 @@ func TestPassLandingRetryLabelUnparksOneBead(t *testing.T) {
 // same failure count as the first (gt-46bh2y).
 func TestPassLandingRetryLabelFailureAnnouncesAgain(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	rec := &escalateRecorder{}
-	h.w.FailingEscalate = rec.failingRaise
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if got := rec.specs(); len(got) != 1 {
-		t.Fatalf("after the first failure: escalations %v; want one", got)
-	}
-	if cs := h.comments(t, "gt-abc"); len(cs) != 1 {
-		t.Fatalf("after the first failure: comments %q; want one notice", cs)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		rec := &escalateRecorder{}
+		h.w.FailingEscalate = rec.failingRaise
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if got := rec.specs(); len(got) != 1 {
+			t.Fatalf("after the first failure: escalations %v; want one", got)
+		}
+		if cs := h.comments(t, "gt-abc"); len(cs) != 1 {
+			t.Fatalf("after the first failure: comments %q; want one notice", cs)
+		}
 
-	if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
-		t.Fatal(err)
-	}
-	h.now = h.now.Add(time.Hour)
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if got := rec.specs(); len(got) != 2 {
-		t.Fatalf("after the label: escalations %v; want the new run to raise a second one", got)
-	}
-	if cs := h.comments(t, "gt-abc"); len(cs) != 2 || !strings.Contains(cs[1], "parked") {
-		t.Fatalf("after the label: comments %q; want a second notice saying the bead is parked", cs)
-	}
+		if err := h.bd.Update("gt-abc", beads.UpdateOptions{AddLabels: []string{LabelLandingRetry}}); err != nil {
+			t.Fatal(err)
+		}
+		h.now = h.now.Add(time.Hour)
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if got := rec.specs(); len(got) != 2 {
+			t.Fatalf("after the label: escalations %v; want the new run to raise a second one", got)
+		}
+		if cs := h.comments(t, "gt-abc"); len(cs) != 2 || !strings.Contains(cs[1], "parked") {
+			t.Fatalf("after the label: comments %q; want a second notice saying the bead is parked", cs)
+		}
+	})
 }
 
 // TestPassLandingRetryLabelWriteFailureKeepsThePark: when the label cannot be

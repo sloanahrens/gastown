@@ -15,7 +15,8 @@ import (
 type FileReader func(path string) ([]byte, error)
 
 // TestWaitFinding is an added test line that waits with no bound. TestContextDone is set when the wait sits in a select
-// that holds a receive from the test's context Done: that arm ends only when the test does, so it is not a bound.
+// that holds a receive from the test's context Done, or from a context derived from it: that arm ends only when the
+// test does, so it is not a bound.
 type TestWaitFinding struct {
 	Path            string
 	Line            int

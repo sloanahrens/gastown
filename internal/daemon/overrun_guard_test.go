@@ -1994,6 +1994,32 @@ func TestTickWhileOffT2(t *testing.T) {
 	}
 }
 
+// TestTickWhileOffConfigT2Maintenance: scheduled_maintenance switched off through
+// patrols.scheduled_maintenance.enabled, the path a reload and the operator's
+// config take, raises no stale-gc alert and runs no gc; switched on, the same
+// tick raises the alert and still runs no gc. TestTickWhileOffT2 covers the
+// container-off seam, not this path.
+func TestTickWhileOffConfigT2Maintenance(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		state := map[bool]string{false: "off", true: "on"}[enabled]
+		t.Run("scheduled_maintenance "+state, func(t *testing.T) {
+			t.Parallel()
+			d, rec := staleGCTestDaemon(t, t.TempDir())
+			f := withGCFakes(t, d)
+			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 300 * mib}}
+			recordRun(t, d, "gt", 12, 300*mib)
+			cfg := gcModeConfig()
+			cfg.Patrols.ScheduledMaintenance.Enabled = enabled
+			d.patrolConfig = cfg
+			d.runScheduledMaintenance()
+			if alerted := len(rec.Escalations()) > 0; alerted != enabled || len(f.gcCalls) != 0 {
+				t.Errorf("scheduled_maintenance enabled=%v through the config: stale-gc alert raised = %v, gc calls = %v", enabled, alerted, f.gcCalls)
+			}
+		})
+	}
+}
+
 // TestTickWhileOffConfigT2: a patrol switched off through its patrol config
 // (patrols.<name>.enabled), the path a reload and the operator's config take,
 // has a tick that does nothing; switched on, the same tick does its work.

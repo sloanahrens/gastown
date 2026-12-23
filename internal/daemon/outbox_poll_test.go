@@ -76,10 +76,10 @@ func TestNoBeadAccessOutboxPollDefaultsOff(t *testing.T) {
 	}
 }
 
-// TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled: the patrol gets its
-// own ticker when the town names outbox_poll, and none when it does not; the
-// cadence it asks for is ten minutes (gt-0hkj0c).
-func TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled(t *testing.T) {
+// TestNoBeadAccessOutboxPollTickerExistsWhenOff: the patrol gets its own ticker
+// whether or not the town names outbox_poll, so a reload that switches it on
+// runs from the next tick; the cadence it asks for is ten minutes (gt-0hkj0c).
+func TestNoBeadAccessOutboxPollTickerExistsWhenOff(t *testing.T) {
 	t.Parallel()
 	ticks := make(chan time.Time)
 	var intervals []time.Duration
@@ -90,11 +90,11 @@ func TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled(t *testing.T) {
 		return ticks, func() { stops++ }
 	}
 
-	if channel, stop := d.startOutboxPollTicker(); channel != nil || stop != nil {
-		t.Error("a town that does not name outbox_poll started its ticker")
+	if channel, stop := d.startOutboxPollTicker(); channel == nil || stop == nil {
+		t.Error("a town that does not name outbox_poll started no ticker")
 	}
-	if len(intervals) != 0 {
-		t.Errorf("a town that does not name outbox_poll asked for tickers at %v, want none", intervals)
+	if len(intervals) != 1 || intervals[0] != 10*time.Minute {
+		t.Errorf("a town that does not name outbox_poll asked for tickers at %v, want one at the ten-minute default", intervals)
 	}
 
 	on := outboxPollTestDaemon(t, true, io.Discard)
@@ -103,7 +103,7 @@ func TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled(t *testing.T) {
 	if channel == nil || stop == nil {
 		t.Fatal("a town that names outbox_poll started no ticker")
 	}
-	if len(intervals) != 1 || intervals[0] != 10*time.Minute {
+	if len(intervals) != 2 || intervals[1] != 10*time.Minute {
 		t.Errorf("the ticker asks for an interval of %v, want the ten-minute default", intervals)
 	}
 	stop()

@@ -1,12 +1,15 @@
 package daemon
 
 import (
+	"cmp"
 	"log"
 	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 )
 
 // With each of overrun_guard, landing_infra and scheduled_maintenance off at
@@ -52,9 +55,33 @@ func group3Reload(t *testing.T, d *Daemon) func(*DaemonPatrolConfig) string {
 	settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
 	return func(cfg *DaemonPatrolConfig) string {
 		next = cfg
-		writeJSONFile(t, settings, cfg)
+		// The strict town settings loader needs the patrol config under "daemon" (gt-fhucey).
+		doc := *cfg
+		doc.Type = cmp.Or(doc.Type, "daemon-patrol-config")
+		doc.Version = cmp.Or(doc.Version, 1)
+		writeJSONFile(t, settings, map[string]any{"type": "town-settings", "version": 1, "daemon": doc})
 		patrolConfigStep(t)(d)
 		return logs.String()
+	}
+}
+
+// group3Reload's file is one the town's settings readers accept (gt-fhucey).
+func TestGroup3ReloadWritesATownSettingsDocument(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	d := &Daemon{config: &Config{TownRoot: townRoot}}
+	reload := group3Reload(t, d)
+	reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{OverrunGuard: &OverrunGuardConfig{Enabled: true}}})
+
+	if _, err := agentconfig.LoadOrCreateTownSettings(agentconfig.TownSettingsPath(townRoot)); err != nil {
+		t.Fatalf("LoadOrCreateTownSettings refused the file: %v", err)
+	}
+	cfg, err := ReadPatrolConfig(townRoot)
+	if err != nil {
+		t.Fatalf("ReadPatrolConfig refused the file: %v", err)
+	}
+	if cfg == nil || !IsPatrolEnabled(cfg, "overrun_guard") {
+		t.Errorf("ReadPatrolConfig = %+v, want overrun_guard enabled", cfg)
 	}
 }
 

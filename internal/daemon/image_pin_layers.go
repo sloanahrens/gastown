@@ -324,31 +324,31 @@ func imagePinLayersDue(recordPath string, now time.Time) imagePinLayersDueDecisi
 // single-flight guard.
 type imagePinLayersRunFunc func(ctx context.Context, at time.Time) error
 
-// startImagePinLayersTicker starts the patrol's own ticker when the patrol is
-// active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing.
+// startImagePinLayersTicker makes the patrol's own ticker whether or not the
+// patrol is on, so a reload that switches it on runs from the next tick; a tick
+// while it is off does nothing, since the tick checks isPatrolActive. The run
+// seam is installed either way, so that tick has a check to run.
 func (d *Daemon) startImagePinLayersTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(imagePinLayersPatrol) {
-		return nil, nil
+	var ticks <-chan time.Time
+	var stop func()
+	if newTicker := d.newImagePinLayersTicker; newTicker != nil {
+		ticks, stop = newTicker(imagePinLayersCheckTick)
+	} else {
+		ticks, stop = d.patrolTicker(imagePinLayersPatrol, imagePinLayersCheckTick)
 	}
-	newTicker := d.newImagePinLayersTicker
-	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
-	}
-	ticks, stop := newTicker(imagePinLayersCheckTick)
 	// A town that installed no run seam gets the production check.
 	if d.imagePinLayersRun == nil {
 		d.imagePinLayersRun = newImagePinLayersProductionRun(d.config.TownRoot, d, runImagePinLayers)
 	}
+	if !d.isPatrolActive(imagePinLayersPatrol) {
+		return ticks, stop
+	}
 	d.logger.Printf("Image pin layers ticker started (check interval %v)", imagePinLayersCheckTick)
 	// The start check: a one-hour ticker never reaches its first tick in a town
-	// that restarts oftener, so the day's check is asked once here. The record
-	// decides, so a start inside a day that already ran logs it and runs nothing.
-	// A start while gt down holds shutdown.lock runs nothing either, as the
-	// ticker case does on every tick.
+	// that restarts oftener, so the day's check is asked once here, and only when
+	// the patrol is on at start. The record decides, so a start inside a day that
+	// already ran logs it and runs nothing. A start while gt down holds
+	// shutdown.lock runs nothing either, as the ticker case does on every tick.
 	if !d.isShutdownInProgress() {
 		d.startImagePinLayersTick()
 	}

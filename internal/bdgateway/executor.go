@@ -1138,6 +1138,9 @@ type frameWriter struct {
 	pumpsClosed atomic.Bool
 	// holds counts how many times a write took the lock; an ending is one hold.
 	holds atomic.Int32
+	// onWrite is a test seam, nil in production: sendAll calls it once a write is
+	// counted, before the lock, and it must not block.
+	onWrite func()
 }
 
 // writesInProgress is how many writes to the client have begun and not ended.
@@ -1171,6 +1174,9 @@ func (f *frameWriter) sendAll(frames ...Frame) error {
 	}
 	f.writing.Add(1)
 	defer f.writing.Add(-1)
+	if f.onWrite != nil {
+		f.onWrite()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.holds.Add(1)
