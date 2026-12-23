@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -313,16 +314,24 @@ func TestOMClassRunLogsTheStartAndTheCap(t *testing.T) {
 // A panic in the pass's goroutine is recorded as patrol:jev_omclass by the guard.
 func TestPatrolGuard6JevOMClassPassPanic(t *testing.T) {
 	t.Parallel()
-	done := make(chan struct{})
 	d := &Daemon{
 		config:       &Config{TownRoot: t.TempDir()},
 		logger:       log.New(io.Discard, "", 0),
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevOMClass: &JevOMClassConfig{Enabled: true, USDPerBillionTokens: 4}}},
 		jevOMClassOpen: func(string, omclass.Settings, io.Writer) (*omclass.Pass, error) {
-			defer close(done)
 			panic("jev_omclass boom")
 		},
 	}
-	d.triggerJevOMClass()
-	waitPatrolPanic(t, d, done, &d.jevOMClassRunning, "patrol:jev_omclass", "jev_omclass boom")
+	synctest.Test(t, func(t *testing.T) {
+		d.triggerJevOMClass()
+		synctest.Wait()
+
+		if d.jevOMClassRunning.Load() {
+			t.Error("jevOMClassRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:jev_omclass" || recs[0].value != "jev_omclass boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_omclass record for the open panic", recs)
+		}
+	})
 }
