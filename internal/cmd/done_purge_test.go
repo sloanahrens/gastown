@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -69,7 +70,7 @@ func TestPurgeClosedEphemeralBeadsPassesOlderThan(t *testing.T) {
 	}
 
 	var bd recordingPurger
-	purgeClosedEphemeralBeads(&bd, townRoot)
+	purgeClosedEphemeralBeads(&bd, townRoot, townRoot)
 
 	if len(bd.olderThan) != 1 || bd.olderThan[0] != "48h" {
 		t.Errorf("purge grace periods = %q, want exactly 48h", bd.olderThan)
@@ -90,4 +91,77 @@ type failingPurger struct{}
 
 func (failingPurger) PurgeClosedEphemeral(string) (string, error) {
 	return "", errors.New("serialization failure: concurrent commit")
+}
+
+// TestPurgeClosedEphemeralBeadsTrackerRig: trackerd reaps a tracker rig's
+// wisps, and the bdshim has no purge, so that rig's purge is skipped with one
+// line on stderr. A dolt rig, the town root and a town whose route table cannot
+// be read still purge. The rows capture the process stderr the skip line goes
+// to, so the test is not parallel.
+//
+//testpolicy:allow parallel — captures the process stderr the skip line goes to
+func TestPurgeClosedEphemeralBeadsTrackerRig(t *testing.T) {
+	const skipLine = "Skipping wisp purge: trackerd reaps this rig's wisps hourly"
+	town := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(town, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	routes := `{"prefix":"al-","path":"agentlab/mayor/rig","backend":"tracker"}` + "\n" +
+		`{"prefix":"gt-","path":"gastown/mayor/rig"}` + "\n"
+	if err := os.WriteFile(filepath.Join(town, ".beads", "routes.jsonl"), []byte(routes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	broken := t.TempDir()
+	// A directory where the route file belongs fails the read, not the parse.
+	if err := os.MkdirAll(filepath.Join(broken, ".beads", "routes.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name      string
+		townRoot  string
+		dir       string
+		wantCalls int
+		wantSkip  bool
+	}{
+		{"tracker rig is skipped", town, filepath.Join(town, "agentlab"), 0, true},
+		{"dolt rig still purges", town, filepath.Join(town, "gastown"), 1, false},
+		{"town root still purges", town, town, 1, false},
+		{"unreadable route table still purges", broken, filepath.Join(broken, "agentlab"), 1, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var bd recordingPurger
+			stderr := captureProcessStderr(t, func() {
+				purgeClosedEphemeralBeads(&bd, tt.townRoot, tt.dir)
+			})
+			if len(bd.olderThan) != tt.wantCalls {
+				t.Errorf("purge calls = %d, want %d", len(bd.olderThan), tt.wantCalls)
+			}
+			if got := strings.Contains(stderr, skipLine); got != tt.wantSkip {
+				t.Errorf("skip line printed = %v, want %v; stderr = %q", got, tt.wantSkip, stderr)
+			}
+		})
+	}
+}
+
+// captureProcessStderr returns what fn writes to the process stderr.
+func captureProcessStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatalf("temp stderr: %v", err)
+	}
+	old := os.Stderr
+	os.Stderr = f //testpolicy:allow no-global-swap — the skip line goes to process stderr
+	fn()
+	os.Stderr = old //testpolicy:allow no-global-swap — restores stderr for later tests
+	if err := f.Close(); err != nil {
+		t.Fatalf("closing captured stderr: %v", err)
+	}
+	got, err := os.ReadFile(f.Name())
+	if err != nil {
+		t.Fatalf("reading captured stderr: %v", err)
+	}
+	return string(got)
 }

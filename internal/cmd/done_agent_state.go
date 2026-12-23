@@ -14,6 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/polecat/spans"
+	"github.com/steveyegge/gastown/internal/reaper"
 	"github.com/steveyegge/gastown/internal/role"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/supervisor"
@@ -139,7 +140,7 @@ func (e doneStateEnv) sourceOpener() done.SourceStoreOpener {
 
 func (e doneStateEnv) purgeClosedWisps(dir, townRoot string) {
 	if e.purge == nil {
-		purgeClosedEphemeralBeads(beads.NewWithBeadsDir(dir, ""), townRoot)
+		purgeClosedEphemeralBeads(beads.NewWithBeadsDir(dir, ""), townRoot, dir)
 		return
 	}
 	e.purge(dir, townRoot)
@@ -701,6 +702,32 @@ func wispPurgeDirs(beadsPath, townRoot string) []string {
 	return []string{beadsPath, townRoot}
 }
 
+// isTrackerRigDir reports whether dir is the directory of a rig the route table
+// puts on the tracker. The town root (the hq database) is not a rig, and neither
+// is a directory outside the town. A route table that cannot be read is not a
+// tracker rig either, so the purge runs as it always has.
+func isTrackerRigDir(townRoot, dir string) bool {
+	rel, err := filepath.Rel(townRoot, dir)
+	if err != nil {
+		return false
+	}
+	slash := filepath.ToSlash(rel)
+	if slash == "." || slash == ".." || strings.HasPrefix(slash, "../") {
+		return false
+	}
+	rigs, err := reaper.TrackerRigs(townRoot)
+	if err != nil {
+		return false
+	}
+	name, _, _ := strings.Cut(slash, "/")
+	for _, rig := range rigs {
+		if rig.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 // purgeClosedEphemeralBeads removes closed ephemeral beads (wisps) that accumulated
 // during this and prior sessions. Polecat sessions create mol-polecat-work
 // steps etc. as wisps. These get closed during normal
@@ -714,8 +741,15 @@ func wispPurgeDirs(beadsPath, townRoot string) []string {
 // bead outright — destroying its close reason/verdict — instead of leaving
 // a "superseded by X" or rejection-verdict record for the next attempt.
 //
+// dir is the directory bd was opened on. A tracker rig's wisps are reaped by
+// trackerd, and the bdshim does not implement purge, so that rig is skipped.
+//
 // Best-effort: errors are logged but don't block gt done completion.
-func purgeClosedEphemeralBeads(bd ephemeralPurger, townRoot string) {
+func purgeClosedEphemeralBeads(bd ephemeralPurger, townRoot, dir string) {
+	if isTrackerRigDir(townRoot, dir) {
+		fmt.Fprintln(os.Stderr, "Skipping wisp purge: trackerd reaps this rig's wisps hourly")
+		return
+	}
 	olderThan := closedWispDeleteAge(townRoot)
 	out, err := bd.PurgeClosedEphemeral(olderThan)
 	if err != nil {
