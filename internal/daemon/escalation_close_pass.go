@@ -46,6 +46,7 @@ func (d *Daemon) triggerEscalationClosePass() {
 	d.patrolScanCycles.Add(1)
 	go func() {
 		defer d.patrolScanCycles.Done()
+		defer d.recoverPatrolPanic("escalation_close_pass")
 		if runEscalationClosePass(&d.patrolScanRunning,
 			func() bool { return d.escalationCloseWanted(time.Now()) },
 			d.escalationCloseRun(),

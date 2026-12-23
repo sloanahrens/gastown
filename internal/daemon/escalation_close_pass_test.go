@@ -5,6 +5,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -88,6 +89,35 @@ func TestRunEscalationClosePass(t *testing.T) {
 		}
 		if !flag.Load() {
 			t.Fatalf("flag released by a caller that never took it, want still held")
+		}
+	})
+}
+
+// A panic in the close pass ends the pass, not the daemon: it is recorded as
+// patrol:escalation_close_pass and the running flag is free (gt-5s29no). The
+// trigger binds the live daemon, so it has no injectable seam. A daemon with no
+// config panics in the active gate (patrolScanDue reads d.config.TownRoot)
+// before the flag is taken or any I/O runs.
+func TestPatrolGuardEscalationClosePass(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			logger: discardLogger,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				PatrolScan: &PatrolScanConfig{Enabled: true},
+			}},
+		}
+		before := d.clk().Now()
+
+		d.triggerEscalationClosePass()
+		synctest.Wait()
+
+		if d.patrolScanRunning.Load() {
+			t.Error("patrolScanRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(before)
+		if len(recs) != 1 || recs[0].step != "patrol:escalation_close_pass" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:escalation_close_pass record", recs)
 		}
 	})
 }
