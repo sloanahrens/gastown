@@ -74,10 +74,12 @@ func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 		var next *DaemonPatrolConfig
 		d.seams.readPatrolConfig = func(string) (*DaemonPatrolConfig, error) { return next, nil }
 		settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
-		reload := func(cfg *DaemonPatrolConfig) { // the stamp reads the bytes, so the file follows cfg
+		reload := func(cfg *DaemonPatrolConfig) string { // the stamp reads the bytes, so the file follows cfg; returns the log this reload wrote
+			before := len(logs.String())
 			next = cfg
 			writeJSONFile(t, settings, cfg)
 			patrolConfigStep(t)(d)
+			return logs.String()[before:]
 		}
 		tick := func() { // one pass, joined through the running flag
 			d.triggerFindingsFiler()
@@ -87,24 +89,27 @@ func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 			}
 		}
 
-		reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{Enabled: true}}})
+		const onLine = "patrol findings_filer is switched on by this reload: its ticker exists, so it runs from the next tick"
+		const restartLine = "patrol rebuild_gt is switched on by this reload: a patrol's ticker is made when the daemon starts, so if it was off then it starts at the next daemon restart"
+
+		if out := reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{Enabled: true}}}); !strings.Contains(out, onLine) {
+			t.Errorf("reload to on logged %q, want the findings_filer next-tick line", out)
+		}
 		tick()
 		if want := []string{"gastown", "otherrig"}; !slices.Equal(opened, want) {
 			t.Fatalf("a tick after the reload to on opened %q, want %q", opened, want)
 		}
 
-		reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{}}})
+		// rebuild_gt defaults on, so the old config must say it is off for the reload below to switch it on.
+		reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{}, RebuildGT: &PatrolConfig{Enabled: false}}})
 		opened = nil
 		tick()
 		if len(opened) != 0 {
 			t.Fatalf("a tick after the reload to off opened %q, want no rig", opened)
 		}
 
-		reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{RebuildGT: &PatrolConfig{Enabled: true}}})
-		out := logs.String()
-		if !strings.Contains(out, "patrol findings_filer is switched on by this reload: its ticker exists, so it runs from the next tick") ||
-			!strings.Contains(out, "patrol rebuild_gt is switched on by this reload: a patrol's ticker is made when the daemon starts") {
-			t.Errorf("reload log %q lacks the wording for findings_filer or rebuild_gt", out)
+		if out := reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{RebuildGT: &PatrolConfig{Enabled: true}}}); !strings.Contains(out, restartLine) || strings.Contains(out, "patrol findings_filer is switched on") {
+			t.Errorf("reload to rebuild_gt on logged %q, want only the rebuild_gt restart line", out)
 		}
 	})
 }
