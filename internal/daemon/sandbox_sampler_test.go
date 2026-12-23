@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -501,6 +502,38 @@ type countingSeatSource struct {
 func (c *countingSeatSource) Tick(context.Context) (resourcesampler.SeatTick, error) {
 	c.ticks++
 	return c.tick, c.err
+}
+
+// panickingSeatSource is a seat source whose read panics before any I/O, the
+// seam a sandbox_sampler panic comes through (gt-u78x2k).
+type panickingSeatSource struct{}
+
+func (panickingSeatSource) Tick(context.Context) (resourcesampler.SeatTick, error) {
+	panic("sandbox_sampler probe boom")
+}
+
+// A panic in the tick goroutine ends the pass, not the daemon: the guard records
+// it as patrol:sandbox_sampler and the running flag resets (gt-5s29no).
+// synctest.Wait lets the goroutine's defers finish; the fake seam does no I/O.
+func TestPatrolGuardSandboxSamplerSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		town := t.TempDir()
+		clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
+		config := &DaemonPatrolConfig{Patrols: &PatrolsConfig{SandboxSampler: &PatrolConfig{Enabled: true}}}
+		d, _, _ := newSandboxPatrolDaemon(t, town, clock, config)
+		d.newSandboxSeatSource = func(string, resourcesampler.Clock, time.Duration) sandboxSeatSource {
+			return panickingSeatSource{}
+		}
+
+		d.startSandboxSamplerTick()
+		synctest.Wait()
+
+		if d.sandboxSamplerRunning.Load() {
+			t.Error("sandboxSamplerRunning is still true after the pass ended")
+		}
+		assertPatrolPanicRecorded(t, d, "sandbox_sampler")
+	})
 }
 
 // seatSourceSpec is what the daemon handed the seat-source seam when it built
