@@ -357,9 +357,9 @@ func TestCreateAnswersTheSpecMembersInBdsOrder(t *testing.T) {
 }
 
 // TestCreateReachesTheStoreWithLabels: --labels and -l set the new bead's labels
-// through CreateOptions.Labels. Repeated and comma-listed values become one
-// slice in argv order, each label is trimmed, an empty entry is dropped and a
-// label already seen keeps the place of its first occurrence, as bd reads them.
+// through CreateOptions.Labels, and the store reads them back sorted, as bd
+// prints them. The argv order that createLabels hands the store is tested by
+// TestCreateLabelsKeepArgvOrder, since a read back cannot show it.
 func TestCreateReachesTheStoreWithLabels(t *testing.T) {
 	t.Parallel()
 	fixture, _ := readFixture(t)
@@ -371,9 +371,9 @@ func TestCreateReachesTheStoreWithLabels(t *testing.T) {
 	}{
 		{name: "--labels sets the label", argv: []string{"--labels", "a"}, want: []string{"a"}},
 		{name: "-l is the long form", argv: []string{"-l", "a"}, want: []string{"a"}},
-		{name: "repeated --labels keep argv order", argv: []string{"--labels", "b", "--labels", "a"}, want: []string{"b", "a"}},
-		{name: "a comma list keeps its order", argv: []string{"--labels", "b,a"}, want: []string{"b", "a"}},
-		{name: "repeated and comma-listed values become one ordered slice", argv: []string{"--labels", "a,b", "--labels", "c, b ,d"}, want: []string{"a", "b", "c", "d"}},
+		{name: "the store returns the labels sorted", argv: []string{"--labels", "b", "--labels", "a"}, want: []string{"a", "b"}},
+		{name: "the store returns the labels sorted", argv: []string{"--labels", "b,a"}, want: []string{"a", "b"}},
+		{name: "repeated and comma-listed values become one slice", argv: []string{"--labels", "a,b", "--labels", "c, b ,d"}, want: []string{"a", "b", "c", "d"}},
 		{name: "an empty entry in a comma list is dropped", argv: []string{"--labels", "a,,b"}, want: []string{"a", "b"}},
 		{name: "a spaced empty entry in a comma list is dropped", argv: []string{"--labels", "a, ,b"}, want: []string{"a", "b"}},
 	}
@@ -408,21 +408,56 @@ func TestCreateReachesTheStoreWithLabels(t *testing.T) {
 	}
 }
 
+// TestCreateLabelsKeepArgvOrder: createLabels, run on parsed args, keeps the
+// labels in argv order across repeated and comma-listed values, each label
+// trimmed and an empty entry dropped. The store and bd both read the labels back
+// sorted, so only this test shows the order the shim files them in.
+func TestCreateLabelsKeepArgvOrder(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{name: "repeated --labels keep argv order", argv: []string{"--labels", "b", "--labels", "a"}, want: []string{"b", "a"}},
+		{name: "a comma list keeps its order", argv: []string{"--labels", "b,a"}, want: []string{"b", "a"}},
+		{name: "repeated and comma-listed values keep argv order", argv: []string{"--labels", "a,b", "--labels", "c, b ,d"}, want: []string{"a", "b", "c", "d"}},
+		{name: "an empty entry in a comma list is dropped", argv: []string{"--labels", "a,,b"}, want: []string{"a", "b"}},
+		{name: "repeated -l keeps argv order", argv: []string{"-l", "b", "-l", "a"}, want: []string{"b", "a"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("create", tc.argv)
+			if err != nil {
+				t.Fatalf("%v: parseReadArgs: %v", tc.argv, err)
+			}
+			got, err := createLabels(fl)
+			if err != nil {
+				t.Fatalf("%v: createLabels: %v", tc.argv, err)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%v: createLabels = %q, want %q", tc.argv, got, tc.want)
+			}
+		})
+	}
+}
+
 // TestCreateAnswersTheLabelsAfterUpdatedAt: bd prints a created bead's labels as
-// a list after updated_at, in the order they were filed, and omits the member
+// a list after updated_at, in the store's sorted order, and omits the member
 // when the create named no label.
 func TestCreateAnswersTheLabelsAfterUpdatedAt(t *testing.T) {
 	t.Parallel()
 	fixture, _ := readFixture(t)
 	town := newTown(t, routeFixture)
-	t.Run("the labels are printed after updated_at in filed order", func(t *testing.T) {
+	t.Run("the labels are printed after updated_at in the store's sorted order", func(t *testing.T) {
 		t.Parallel()
 		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--labels", "b,a"})
 		if code := Main(env); code != 0 {
 			t.Fatalf("create with labels: exit code is %d, want 0 (stderr %q)", code, stderr.String())
 		}
 		out := stdout.String()
-		want := "\"labels\": [\n      \"b\",\n      \"a\"\n    ]\n  },"
+		want := "\"labels\": [\n      \"a\",\n      \"b\"\n    ]\n  },"
 		if !strings.Contains(out, want) {
 			t.Errorf("create with labels: answer = %q, want it to hold %q", out, want)
 		}
