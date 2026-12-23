@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -116,8 +117,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 	}
 
-	t.Run("a completed cycle records one run from the cycle's start to the patrol record's time", func(t *testing.T) {
-		t.Parallel()
+	t.Run("a completed cycle records one run from the cycle's start to the patrol record's time", bubbledSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, clk, _ := sweepDaemon(t, now)
 		rec.green()
@@ -130,7 +130,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 
 		runs := tierSweepJobRuns(t, d.config.TownRoot)
 		if len(runs) != 1 {
@@ -150,16 +150,15 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		if !lastRun.Equal(ended) {
 			t.Errorf("patrol last run = %v, want the same completion as the run, %v", lastRun, ended)
 		}
-	})
+	}))
 
-	t.Run("a red sweep records outcome ok", func(t *testing.T) {
-		t.Parallel()
+	t.Run("a red sweep records outcome ok", bubbledSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, _, _, _ := sweepDaemon(t, now)
 		// The default recorder answers a stage with no output, which the cycle
 		// judges RED.
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 
 		if got := tierSweepTestState(t, d, "gastown").Tiers["shell"].Verdict; got != tierSweepRed {
 			t.Fatalf("the cycle's shell verdict = %q, want %q: the row needs a RED sweep", got, tierSweepRed)
@@ -171,10 +170,9 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		if got := runs[0].Outcome; got != "ok" {
 			t.Errorf("run outcome = %q, want %q: a red sweep is a result, not a failed job", got, "ok")
 		}
-	})
+	}))
 
-	t.Run("a cycle that did not complete records no run and no patrol record", func(t *testing.T) {
-		t.Parallel()
+	t.Run("a cycle that did not complete records no run and no patrol record", bubbledSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, _, _ := sweepDaemon(t, now)
 		rec.green()
@@ -184,7 +182,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 
 		if runs := tierSweepJobRuns(t, d.config.TownRoot); len(runs) != 0 {
 			t.Errorf("the ledger holds %d run(s) for a cycle that did not complete, want none: %+v", len(runs), runs)
@@ -192,17 +190,16 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		if _, found, err := loadPatrolLastRun(d.config.TownRoot, "tier_sweep"); err != nil || found {
 			t.Errorf("patrol last run: found=%v err=%v, want none recorded", found, err)
 		}
-	})
+	}))
 
-	t.Run("a failed append is logged and does not cost the patrol record", func(t *testing.T) {
-		t.Parallel()
+	t.Run("a failed append is logged and does not cost the patrol record", bubbledSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, _, logs := sweepDaemon(t, now)
 		rec.green()
 		unwritableJobLedger(t, d.config.TownRoot)
 
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 
 		if !strings.Contains(logs.String(), "the job run was not recorded") {
 			t.Fatalf("the failed append logged nothing:\n%s", logs.String())
@@ -214,7 +211,17 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		if !lastRun.Equal(now) {
 			t.Errorf("patrol last run = %v, want the cycle's completion %v", lastRun, now)
 		}
-	})
+	}))
+}
+
+// bubbledSubtest runs body as a parallel subtest inside a synctest bubble. A
+// bubble forbids t.Run and t.Parallel, so both run out here and body joins its
+// goroutines with synctest.Wait.
+func bubbledSubtest(body func(*testing.T)) func(*testing.T) {
+	return func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, body)
+	}
 }
 
 // tierSweepJobRuns reads the tier_sweep runs the town's job ledger holds.
