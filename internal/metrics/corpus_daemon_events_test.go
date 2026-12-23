@@ -2,6 +2,8 @@ package metrics
 
 import (
 	"maps"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -44,5 +46,51 @@ func TestCorpusDaemonEventRowRefusesUnrecognized(t *testing.T) {
 		if got, ok := daemonEventRow(line, loc); ok {
 			t.Fatalf("daemonEventRow(%q) = %v, true; want no row", line, got)
 		}
+	}
+}
+
+// TestCorpusDaemonEventRowMoreHeaderAndKeys asserts the header is ts,kind,rig,bead,detail and every form's row has exactly those keys.
+func TestCorpusDaemonEventRowMoreHeaderAndKeys(t *testing.T) {
+	t.Parallel()
+	header := daemonEventsHeader()
+	if got := strings.Join(header, ","); got != "ts,kind,rig,bead,detail" {
+		t.Fatalf("daemonEventsHeader() = %q; want ts,kind,rig,bead,detail", got)
+	}
+	want := slices.Sorted(slices.Values(header))
+	for line := range moreDaemonEventForms() {
+		got, ok := daemonEventRow(line, time.UTC)
+		if !ok || !slices.Equal(slices.Sorted(maps.Keys(got)), want) {
+			t.Fatalf("daemonEventRow(%q) = %v, %v; want exactly the header keys %v", line, got, ok, header)
+		}
+	}
+}
+
+// TestCorpusDaemonEventRowMoreFreeTextStaysOut asserts no cell of a form's row holds a word of that line's own free text, the part of the message the parser drops.
+func TestCorpusDaemonEventRowMoreFreeTextStaysOut(t *testing.T) {
+	t.Parallel()
+	for line, words := range moreDaemonEventForms() {
+		got, ok := daemonEventRow(line, time.UTC)
+		if !ok {
+			t.Fatalf("daemonEventRow(%q) = %v, false; want a row", line, got)
+		}
+		for _, word := range words {
+			for key, cell := range got {
+				if strings.Contains(cell, word) {
+					t.Fatalf("daemonEventRow(%q)[%q] = %q holds free-text word %q", line, key, cell, word)
+				}
+			}
+		}
+	}
+}
+
+// moreDaemonEventForms is one line per form the parser recognises, each with the words of its free text: the message tail no cell may keep.
+func moreDaemonEventForms() map[string][]string {
+	return map[string][]string{
+		"2026/12/23 07:12:00 spec_dispatch: dispatched: gt-abc123: slung to gastown/furiosa on seat-3 (sonnet)":                 {"furiosa", "sonnet"},
+		"2026/12/23 07:12:00 spec_dispatch: refused: gt-abc123: spec lint refused: constraints: no size line":                   {"size", "line"},
+		"2026/12/23 07:12:00 landing_worker: gastown: gt-abc123: landed 5e6f7a8b on main (bf78fba6)":                            {"5e6f7a8b", "bf78fba6"},
+		"2026/12/23 07:12:00 landing_worker: gastown: red-main: status: main RED at 5e6f7a8b (2 failing)":                       {"5e6f7a8b", "failing"},
+		"2026/12/23 07:12:00 landing_worker: gastown: post-land: green at 5e6f7a8b (landed by gt-abc123): make gate passed":     {"make", "gate", "passed"},
+		"2026/12/23 07:12:00 sandbox seat end gastown/toast: deleted its sandbox at submission, its bead gt-hook waits to land": {"toast", "deleted", "sandbox", "submission"},
 	}
 }
