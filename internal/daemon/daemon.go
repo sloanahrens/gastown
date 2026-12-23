@@ -2496,6 +2496,46 @@ func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Cha
 	}
 }
 
+// startTickerGroup2Chans are the channels startTickerGroup2 makes.
+type startTickerGroup2Chans struct {
+	doctorDog     <-chan time.Time
+	compactorDog  <-chan time.Time
+	checkpointDog <-chan time.Time
+}
+
+// startTickerGroup2 makes the tickers of doctor_dog, compactor_dog and
+// checkpoint_dog whether or not each is on (gt-19bwy3). A tick while the patrol
+// is off does nothing: each trigger checks isPatrolActive. The catch-up pass
+// stays gated on the patrol being on. The returned stop func stops all three.
+func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Chans, func()) {
+	var chans startTickerGroup2Chans
+	var stopDoctor, stopCompactor, stopCheckpoint func()
+
+	chans.doctorDog, stopDoctor = d.patrolTicker("doctor_dog", doctorDogInterval(pc))
+
+	compactorInterval := compactorDogInterval(pc)
+	chans.compactorDog, stopCompactor = d.patrolTicker("compactor_dog", compactorDogTickInterval)
+	if d.isPatrolActive("compactor_dog") {
+		d.logger.Printf("Compactor dog check every %v, run interval %v", compactorDogTickInterval, compactorInterval)
+		// The trigger brings Dolt up itself: this catch-up runs before the first heartbeat (gt-ox6c).
+		d.triggerCompactorDog()
+	}
+
+	checkpointInterval := checkpointDogInterval(pc)
+	checkpointTick := shortPatrolCheckTick(checkpointInterval)
+	chans.checkpointDog, stopCheckpoint = d.patrolTicker("checkpoint_dog", checkpointTick)
+	if d.isPatrolActive("checkpoint_dog") {
+		d.logger.Printf("Checkpoint dog check every %v, run interval %v", checkpointTick, checkpointInterval)
+		d.triggerCheckpointDog()
+	}
+
+	return chans, func() {
+		stopDoctor()
+		stopCompactor()
+		stopCheckpoint()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2720,57 +2760,10 @@ func (d *Daemon) Run() (err error) {
 	tickerGroup1, stopTickerGroup1 := d.startTickerGroup1(pc)
 	defer stopTickerGroup1()
 
-	// Start doctor dog ticker if configured.
-	// Health monitor: TCP check, latency, DB count, gc, zombie detection, backup/disk checks.
-	var doctorDogTicker *time.Ticker
-	var doctorDogChan <-chan time.Time
-	if d.isPatrolActive("doctor_dog") {
-		interval := doctorDogInterval(pc)
-		doctorDogTicker = time.NewTicker(interval)
-		doctorDogChan = doctorDogTicker.C
-		defer doctorDogTicker.Stop()
-		d.logger.Printf("Doctor dog ticker started (interval %v)", interval)
-	}
-
-	// Start compactor dog ticker if configured.
-	// Monitors Dolt commit counts and escalates over threshold; compaction
-	// itself is operator-only. The ticker is a check cadence — due-ness comes
-	// from a persisted last-run time, because a run interval enforced by an
-	// in-process ticker resets on every restart (gt-ima2).
-	var compactorDogTicker *time.Ticker
-	var compactorDogChan <-chan time.Time
-	if d.isPatrolActive("compactor_dog") {
-		interval := compactorDogInterval(pc)
-		compactorDogTicker = time.NewTicker(compactorDogTickInterval)
-		compactorDogChan = compactorDogTicker.C
-		defer compactorDogTicker.Stop()
-		d.logger.Printf("Compactor dog ticker started (check every %v, run interval %v)",
-			compactorDogTickInterval, interval)
-		// Catch up at startup rather than waiting for the first tick: due-ness
-		// is a wall-clock question and a restart must not postpone the answer
-		// (gt-ima2). This cycle is a SQL connection to Dolt and this catch-up
-		// dispatches before the first heartbeat has started the server, so the
-		// trigger brings it up itself (gt-ox6c).
-		d.triggerCompactorDog()
-	}
-
-	// Start checkpoint dog ticker if configured.
-	// Auto-commits WIP changes in active polecat worktrees to prevent data loss.
-	// The ticker is a check cadence — due-ness comes from a persisted
-	// last-run time, because a run interval enforced by an in-process ticker
-	// resets on every restart (gt-ima2, gt-gxpwc).
-	var checkpointDogTicker *time.Ticker
-	var checkpointDogChan <-chan time.Time
-	if d.isPatrolActive("checkpoint_dog") {
-		interval := checkpointDogInterval(pc)
-		checkpointDogTicker = time.NewTicker(shortPatrolCheckTick(interval))
-		checkpointDogChan = checkpointDogTicker.C
-		defer checkpointDogTicker.Stop()
-		d.logger.Printf("Checkpoint dog ticker started (check every %v, run interval %v)",
-			shortPatrolCheckTick(interval), interval)
-		// Catch up at startup (gt-ima2, gt-gxpwc).
-		d.triggerCheckpointDog()
-	}
+	// The tickers of doctor_dog, compactor_dog and checkpoint_dog are made
+	// whether or not each is on (startTickerGroup2).
+	tickerGroup2, stopTickerGroup2 := d.startTickerGroup2(pc)
+	defer stopTickerGroup2()
 
 	// Start the overrun guard ticker if configured. It nudges a polecat whose
 	// bead runs long and, once stopping is built, stops one that runs over.
@@ -3129,14 +3122,14 @@ func (d *Daemon) Run() (err error) {
 				d.triggerWispReaper()
 			}
 
-		case <-doctorDogChan:
+		case <-tickerGroup2.doctorDog:
 			// Doctor dog — comprehensive Dolt health monitor: connectivity, latency,
 			// gc, zombie detection, backup staleness, and disk usage checks.
 			if !d.isShutdownInProgress() {
 				d.onDoctorDogTick()
 			}
 
-		case <-compactorDogChan:
+		case <-tickerGroup2.compactorDog:
 			// Compactor dog — monitors Dolt commit counts across production
 			// databases and escalates over threshold. Fires only when the
 			// persisted last run is a full interval old (gt-ima2).
@@ -3144,7 +3137,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerCompactorDog()
 			}
 
-		case <-checkpointDogChan:
+		case <-tickerGroup2.checkpointDog:
 			// Checkpoint dog check — auto-commits WIP changes in active
 			// polecat worktrees to prevent data loss from session crashes.
 			// Fires only when the persisted last run is a full interval old

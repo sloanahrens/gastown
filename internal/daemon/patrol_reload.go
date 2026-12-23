@@ -142,7 +142,8 @@ func (d *Daemon) reloadPatrolConfig() {
 // patrolTickerAlways lists the patrols whose ticker is made at start whether or
 // not the patrol is on, so a reload that switches one on runs it from the next tick.
 func patrolTickerAlways() []string {
-	return []string{"findings_filer", "jsonl_git_backup", "town_state_backup", "wisp_reaper"}
+	return []string{"findings_filer", "jsonl_git_backup", "town_state_backup", "wisp_reaper",
+		"doctor_dog", "compactor_dog", "checkpoint_dog"}
 }
 
 // patrolFailureSource names the file a reload failure is about. A parse error
