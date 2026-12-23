@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -1916,6 +1917,28 @@ func TestTriggerOutboxPollRecordsTheLastRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A panic in the tick ends the pass, not the daemon: it is recorded under
+// patrol:outbox_poll and the running flag resets (gt-5s29no). synctest.Wait
+// lets the goroutine's defers finish.
+func TestPatrolGuardOutboxPoll(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := outboxPollTestDaemon(t, true, io.Discard)
+		d.outboxPollTick = func(context.Context) error { panic("tick boom") }
+
+		d.startOutboxPollTick()
+		synctest.Wait()
+
+		if d.outboxPollRunning.Load() {
+			t.Error("outboxPollRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:outbox_poll" || recs[0].value != "tick boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:outbox_poll record for the tick panic", recs)
+		}
+	})
 }
 
 // ptrText returns a pointer to text, for a read's file contents.
