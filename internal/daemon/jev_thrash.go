@@ -39,6 +39,9 @@ func (d *Daemon) triggerJevThrash() {
 	}
 	go func() {
 		defer d.jevThrashRunning.Store(false)
+		// Registered after the flag reset, so it runs first: the panic record
+		// exists before the flag clears (gt-5s29no).
+		defer d.recoverPatrolPanic("jev_thrash")
 		d.runJevThrash()
 		d.recordPatrolRun(&d.jevThrashRun, "jev_thrash", d.clk().Now())
 	}()

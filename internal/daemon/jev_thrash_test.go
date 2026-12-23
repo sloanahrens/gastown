@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -154,6 +155,31 @@ func TestJevThrashTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	if *opened != 1 {
 		t.Errorf("a trigger 14 minutes on opened a pass (%d opens)", *opened)
 	}
+}
+
+// A panic at the open seam ends the pass, not the daemon: it is recorded under
+// patrol:jev_thrash and the running flag resets (gt-5s29no). synctest.Wait lets
+// the pass goroutine's defers finish. The seam panics before any bead read or
+// Jev call, so the pass makes no I/O the bubble cannot see.
+func TestPatrolGuardJevThrashSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _, _, _ := newThrashDaemon(t, true)
+		d.jevThrashOpen = func(string, jevthrash.Settings, io.Writer) (*jevthrash.Pass, error) {
+			panic("open boom")
+		}
+
+		d.triggerJevThrash()
+		synctest.Wait()
+
+		if d.jevThrashRunning.Load() {
+			t.Error("jevThrashRunning is still true after the pass panicked")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:jev_thrash" || recs[0].value != "open boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_thrash record holding the panic", recs)
+		}
+	})
 }
 
 func TestJevThrashIsALifecycleHeartbeatStep(t *testing.T) {
