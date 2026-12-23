@@ -135,6 +135,14 @@ type rigOperationalCache struct {
 	// stampErrLogged holds, per rig, when its unreadable dock stamp was last
 	// logged. See noteStampError.
 	stampErrLogged map[string]time.Time
+	// onPanic records a panic from escalation work; New sets it.
+	onPanic func(r any)
+}
+
+// wireRigEscalationPanic records a panic from the escalation cache as the
+// patrol:rig_escalations heartbeat step's panic (gt-ck92xj).
+func (d *Daemon) wireRigEscalationPanic() {
+	d.rigOperational.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:rig_escalations", r) }
 }
 
 // get returns the memoized read for rigName when it is still fresh: inside the

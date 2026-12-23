@@ -2327,6 +2327,7 @@ func New(config *Config) (*Daemon, error) {
 	}
 
 	d.wireClusterDriftCompare()
+	d.wireRigEscalationPanic()
 	return d, nil
 }
 

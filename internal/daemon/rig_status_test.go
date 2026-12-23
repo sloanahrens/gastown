@@ -1030,3 +1030,17 @@ func TestIsRigOperational_OneRetryBeforeAFailureCounts(t *testing.T) {
 		})
 	}
 }
+
+// TestRigStatusOnPanicRecordsUnderRigEscalations: the wiring New runs sets the
+// escalation cache's hook, so its panic is recorded as patrol:rig_escalations.
+func TestRigStatusOnPanicRecordsUnderRigEscalations(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{logger: log.New(io.Discard, "", 0)}
+	d.wireRigEscalationPanic()
+	d.rigOperational.onPanic("escalation boom")
+
+	recs := d.heartbeatPanics.since(time.Time{})
+	if len(recs) != 1 || recs[0].step != "patrol:rig_escalations" || recs[0].value != "escalation boom" {
+		t.Fatalf("%s: records = %+v, want one patrol:rig_escalations record holding the panic", t.Name(), recs)
+	}
+}
