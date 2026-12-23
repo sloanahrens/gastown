@@ -32,7 +32,7 @@ func RedBaseRunCheck(a RedBaseAdapters, base, dir string, out io.Writer) (bool, 
 	)
 }
 
-// logHangs wraps goTest so that a run whose output says the test binary timed out writes one "hung on base" line to w, naming the package from the last go test argument. The output and error come back unchanged: a hang on base is red, and the judge reads it as red from the failed package. A failed write is returned as the run's error, so a log that cannot be written is not read as a clean run (gt-8clymx).
+// logHangs wraps goTest to write the hung-on-base line for a run that timed out, and returns a failed write as the error.
 func logHangs(goTest func(dir string, args []string) ([]byte, error), w io.Writer) func(dir string, args []string) ([]byte, error) {
 	return func(dir string, args []string) ([]byte, error) {
 		out, err := goTest(dir, args)

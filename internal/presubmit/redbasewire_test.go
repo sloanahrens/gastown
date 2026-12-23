@@ -185,6 +185,26 @@ func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 	}
 }
 
+// TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten: a hung-on-base line that cannot be written is the check's error, not a clean run (gt-8clymx).
+func TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
+	a := RedBaseAdapters{
+		Git:   g.run,
+		Read:  func(string) ([]byte, error) { return []byte(wireHeadSrc), nil },
+		Mkdir: func(string) error { return nil },
+		Write: func(string, []byte) error { return nil },
+		GoTest: func(string, []string) ([]byte, error) {
+			return []byte(`{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}` + "\n"), nil
+		},
+	}
+	broken := errors.New("disk full")
+	ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &failNth{n: 1, err: broken})
+	if ok || !errors.Is(err, broken) {
+		t.Errorf("ok = %v, error = %v; want not ok and an error wrapping %v", ok, err, broken)
+	}
+}
+
 // TestRedBaseRunCheckRefusesNilAdapter: each nil adapter field returns an error naming it before any adapter or the report runs (gt-o9cxm4).
 func TestRedBaseRunCheckRefusesNilAdapter(t *testing.T) {
 	t.Parallel()
