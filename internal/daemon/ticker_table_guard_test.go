@@ -66,10 +66,12 @@ var tickerGuardUnclassified = []string{
 
 // TestEveryTickerPatrolIsInTheTableOrPersisted fails, naming the patrol, when a patrol
 // that starts a ticker is not in jobOverdueTickerJobs, does not persist its due time
-// through evaluatePatrolDue, and is not exempt. The walk sees a patrol only through a
-// literal patrolTicker call or a name in patrolTickerAlways(). A patrol whose ticker
-// is an inline time.NewTicker in Run is outside what it can see, so a new patrol
-// should go through patrolTicker or be added to patrolTickerAlways().
+// through evaluatePatrolDue, and is not exempt. The walk sees a patrol through a
+// literal patrolTicker call, through a package-level string constant passed as that
+// call's first argument (tickerPatrolNames resolves it), or through a name in
+// patrolTickerAlways(). A patrol whose ticker is an inline time.NewTicker in Run is
+// outside what it can see, so a new patrol should go through patrolTicker or be added
+// to patrolTickerAlways().
 func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
 	t.Parallel()
 	names := append(tickerPatrolNames(t, "."), patrolTickerAlways()...)
@@ -82,7 +84,7 @@ func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
 	for _, name := range tickerGuardUnclassified {
 		exempt[name] = true
 	}
-	for _, name := range missingTickerPatrols(names, jobOverdueTickerJobs, persistedDueNames(t, "."), exempt) {
-		t.Errorf("patrol %q starts a ticker but is not in jobOverdueTickerJobs and does not use evaluatePatrolDue", name)
+	for _, msg := range tickerGuardFailures(missingTickerPatrols(names, jobOverdueTickerJobs, persistedDueNames(t, "."), exempt)) {
+		t.Error(msg)
 	}
 }
