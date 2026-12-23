@@ -189,6 +189,7 @@ var contractCases = []contractCase{
 	{"update metadata", contractUpdateMetadata},
 	{"update acceptance guard", contractUpdateAcceptanceGuard},
 	{"update status guard", contractUpdateStatusGuard},
+	{"update assignee guard", contractUpdateAssigneeGuard},
 	{"guarded transfer", contractGuardedTransfer},
 	{"guard and note edges", contractGuardEdges},
 	{"merge request blockers", contractMergeRequestBlockers},
@@ -1442,6 +1443,30 @@ func contractUpdateStatusGuard(t *testing.T, s *scope) {
 	err := s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), Status: ptr("open"), IfStatus: "open"})
 	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "status guard" || got.Status != beads.StatusHooked {
 		t.Errorf("stale IfStatus = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, status %q)", err, got.Title, got.Status)
+	}
+}
+
+// contractUpdateAssigneeGuard pins IfAssignee: a guard of "" writes only while
+// the issue is unassigned, and a guard on a name writes only while that name
+// holds it. A stale guard refuses the whole write with ErrGuardNotHeld.
+func contractUpdateAssigneeGuard(t *testing.T, s *scope) {
+	is := s.mustCreate(t, beads.CreateOptions{Title: "assignee guard", Priority: -1})
+	alice, bob := s.who("alice"), s.who("bob")
+	mustDo(t, "guarded claim while unassigned", s.Update(is.ID, beads.UpdateOptions{Title: ptr("claimed"), Status: ptr("in_progress"), Assignee: ptr(alice), IfAssignee: ptr("")}))
+	if got := s.mustShow(t, is.ID); got.Assignee != alice || got.Title != "claimed" {
+		t.Errorf("assignee after a guarded claim = %q, title %q, want %s and claimed", got.Assignee, got.Title, alice)
+	}
+	// alice holds it now, so a guard of "" is stale: the whole write is refused,
+	// the title change included.
+	err := s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), Assignee: ptr(bob), IfAssignee: ptr("")})
+	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "claimed" || got.Assignee != alice {
+		t.Errorf("stale IfAssignee \"\" = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, assignee %q)", err, got.Title, got.Assignee)
+	}
+	// A guard on a name writes for that holder and refuses everyone else.
+	mustDo(t, "guard on the holder", s.Update(is.ID, beads.UpdateOptions{Title: ptr("held"), IfAssignee: ptr(alice)}))
+	err = s.Update(is.ID, beads.UpdateOptions{Title: ptr("stale"), IfAssignee: ptr(bob)})
+	if got := s.mustShow(t, is.ID); !errors.Is(err, beads.ErrGuardNotHeld) || got.Title != "held" || got.Assignee != alice {
+		t.Errorf("stale IfAssignee %s = %v, want beads.ErrGuardNotHeld and the issue unchanged (title %q, assignee %q)", bob, err, got.Title, got.Assignee)
 	}
 }
 

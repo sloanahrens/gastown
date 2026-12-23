@@ -989,6 +989,11 @@ type UpdateOptions struct {
 	// (ErrGuardNotHeld) and writes nothing when the status no longer matches.
 	// Empty sends no guard; it needs no other field, as bd refuses that itself.
 	IfStatus string
+	// IfAssignee guards the write on the assignee (bd update --if-assignee): a
+	// pointer to "" requires the bead unassigned, a pointer to a name requires
+	// that assignee. A mismatch writes nothing and is ErrGuardNotHeld. Nil sends
+	// no guard. bd refuses the guard with --claim, so this never sends both.
+	IfAssignee *string
 
 	// AppendNotes is appended to the existing notes, bd's own --append-notes
 	// semantics (a newline separates it from what is there). It rides in the
@@ -4631,6 +4636,9 @@ func (b *Beads) Update(id string, opts UpdateOptions) error {
 	}
 	if opts.IfStatus != "" {
 		args = append(args, "--if-status="+opts.IfStatus)
+	}
+	if opts.IfAssignee != nil {
+		args = append(args, "--if-assignee="+*opts.IfAssignee)
 	}
 	if opts.Priority != nil {
 		args = append(args, fmt.Sprintf("--priority=%d", *opts.Priority))

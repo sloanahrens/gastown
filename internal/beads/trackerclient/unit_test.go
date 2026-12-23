@@ -176,6 +176,50 @@ func TestUpdateIfStatusGuardsTheStatusWrite(t *testing.T) {
 	}
 }
 
+// TestUpdateIfAssigneeGuardsTheAssigneeWrite: the guard crosses the wire as a
+// pointer, an empty one included; a held guard lets the claim land, and a stale
+// one is ErrGuardNotHeld with the issue unchanged.
+func TestUpdateIfAssigneeGuardsTheAssigneeWrite(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, current, guard string
+		held                 bool
+	}{
+		{name: "empty guard held", current: "", guard: "", held: true},
+		{name: "empty guard stale", current: "alice", guard: ""},
+		{name: "name guard held", current: "bob", guard: "bob", held: true},
+		{name: "name guard stale", current: "bob", guard: "alice"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			current := tc.current
+			var got api.UpdateRequest
+			c := patchServer(t, func(w http.ResponseWriter, r *http.Request) {
+				b, _ := io.ReadAll(r.Body)
+				_ = json.Unmarshal(b, &got)
+				if got.Guard.IfAssignee == nil || *got.Guard.IfAssignee != current {
+					w.WriteHeader(409)
+					_, _ = w.Write([]byte(`{"kind":"guard_failed","message":"assignee changed"}`))
+					return
+				}
+				current = *got.Patch.Assignee
+				w.WriteHeader(204)
+			})
+			guard, claimant := tc.guard, "alice"
+			err := c.Update("gt-a", beads.UpdateOptions{Assignee: &claimant, IfAssignee: &guard})
+			if tc.held {
+				if err != nil || got.Guard.IfAssignee == nil || *got.Guard.IfAssignee != tc.guard || got.Patch.Assignee == nil || current != "alice" {
+					t.Errorf("held guard: err = %v, if_assignee = %v, issue assignee = %q; want the guard %q sent and alice claimed", err, got.Guard.IfAssignee, current, tc.guard)
+				}
+				return
+			}
+			if !errors.Is(err, beads.ErrGuardNotHeld) || !errors.Is(err, api.ErrGuardFailed) || current != tc.current {
+				t.Errorf("stale guard: err = %v, issue assignee = %q; want beads.ErrGuardNotHeld with the API guard error reachable and assignee %q", err, current, tc.current)
+			}
+		})
+	}
+}
+
 func TestUpdateRefusesABadPairOrAGuardWithNoCriteriaBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 	var requests atomic.Int32

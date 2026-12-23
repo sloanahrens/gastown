@@ -771,7 +771,8 @@ func applyMetadata(raw json.RawMessage, set, unset []string) (json.RawMessage, e
 // open children or an open blocker. (Close's assignee refusal does not apply
 // to an update.) SetLabels replaces the labels; otherwise AddLabels and
 // RemoveLabels apply. Persistent promotes a wisp to a regular issue. A stale
-// IfAcceptance or IfStatus guard wraps beads.ErrGuardNotHeld and writes nothing.
+// IfAcceptance, IfStatus or IfAssignee guard wraps beads.ErrGuardNotHeld and
+// writes nothing.
 func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -791,6 +792,9 @@ func (f *Fake) Update(id string, opts beads.UpdateOptions) error {
 	}
 	if opts.IfStatus != "" && r.issue.Status != opts.IfStatus {
 		return fmt.Errorf("update %s: status is %s, not %s: %w", id, r.issue.Status, opts.IfStatus, beads.ErrGuardNotHeld)
+	}
+	if opts.IfAssignee != nil && r.issue.Assignee != *opts.IfAssignee {
+		return fmt.Errorf("update %s: assignee is %q, not %q: %w", id, r.issue.Assignee, *opts.IfAssignee, beads.ErrGuardNotHeld)
 	}
 	f.tick()
 	if !opts.Force {
