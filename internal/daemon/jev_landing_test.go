@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -216,27 +215,19 @@ func (r *jevLandingRig) seedCursor(t *testing.T, at time.Time) {
 	}
 }
 
-func waitJevLandingIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevLandingRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_landing pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings, records the run, and then is not due
 // again until the 15-minute interval passes.
 func TestJevLandingTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLandingTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevLandingTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevLandingRig(t)
 
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -256,14 +247,14 @@ func TestJevLandingTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 	r.clock.Advance(jevLandingInterval - 2*time.Minute)
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a trigger inside the interval opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(2 * time.Minute)
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -360,6 +351,10 @@ func TestJevLandingRunStopsForTheDayWhenTheCapSaysSo(t *testing.T) {
 // line, not an error, and the run still advances the last-run time.
 func TestJevLandingRunStepsAsideForAManualPass(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLandingRunStepsAsideForAManualPass)
+}
+
+func testJevLandingRunStepsAsideForAManualPass(t *testing.T) {
 	r := newJevLandingRig(t)
 	if err := os.MkdirAll(filepath.Dir(r.pass.CursorPath), 0o700); err != nil {
 		t.Fatal(err)
@@ -371,7 +366,7 @@ func TestJevLandingRunStepsAsideForAManualPass(t *testing.T) {
 	defer release()
 
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 
 	if !strings.Contains(r.logs.String(), "jev_landing: skipped:") || strings.Contains(r.logs.String(), "error") {
 		t.Errorf("log = %q, want a skipped line and no error", r.logs)
@@ -385,6 +380,10 @@ func TestJevLandingRunStepsAsideForAManualPass(t *testing.T) {
 // interval, not once per heartbeat.
 func TestJevLandingTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLandingTriggerLogsAFailedOpenOncePerInterval)
+}
+
+func testJevLandingTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	r := newJevLandingRig(t)
 	r.d.jevLandingOpen = func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
 		r.opened++
@@ -392,9 +391,9 @@ func TestJevLandingTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	}
 
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevLanding()
-	waitJevLandingIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times in one interval, want 1", r.opened)
