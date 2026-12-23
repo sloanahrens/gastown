@@ -100,3 +100,44 @@ func TestSpecTrackerBoardsReturnsTheOpenErrorWithNoFallback(t *testing.T) {
 		t.Errorf("Ready error = %v, fallback calls = %d; want %v and 0", err, fallbacks, boom)
 	}
 }
+
+func TestSpecTrackerBoardsChildrenShareTheReadyBoard(t *testing.T) {
+	t.Parallel()
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Ready: []*beads.Issue{{ID: "gt-a"}}, Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}}
+	boards, rig := trackerBoardsOpening(store, nil), t.TempDir()
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called for a tracker rig")
+		return nil, nil
+	}
+	got, err := boards.Children(rig, []string{"gt-a", "gt-b"}, fallback)
+	if want := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Children = %v, %v; want %v (gt-b is not on the board)", got, err, want)
+	}
+	if ready, err := boards.Ready(rig, nil); err != nil || len(ready) != 1 || store.calls != 1 {
+		t.Errorf("Ready = %v, %v after %d board calls; want the board's one ready bead after 1 call", ready, err, store.calls)
+	}
+}
+
+func TestSpecTrackerBoardsChildrenOfADoltRigUseTheFallback(t *testing.T) {
+	t.Parallel()
+	// A store without DispatchBoard is a Dolt rig: it has no board to read.
+	boards, rig := trackerBoardsOpening(struct{ beads.Client }{}, nil), t.TempDir()
+	got, err := boards.Children(rig, []string{"gt-a"}, func(dir string, ids []string) (map[string][]*beads.Issue, error) {
+		return map[string][]*beads.Issue{dir: {{ID: ids[0]}}}, nil
+	})
+	if want := map[string][]*beads.Issue{rig: {{ID: "gt-a"}}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Children = %v, %v; want the fallback's answer %v", got, err, want)
+	}
+}
+
+func TestSpecTrackerBoardsReturnsTheChildrenBoardErrorWithNoFallback(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("tracker unavailable")
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called after a board error")
+		return nil, nil
+	}
+	if _, err := trackerBoardsOpening(&fakeTrackerBoardStore{err: boom}, nil).Children(t.TempDir(), []string{"gt-a"}, fallback); !errors.Is(err, boom) {
+		t.Errorf("Children error = %v; want %v with no fallback", err, boom)
+	}
+}
