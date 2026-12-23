@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -746,20 +747,26 @@ func isTrackerRigDir(townRoot, dir string) bool {
 //
 // Best-effort: errors are logged but don't block gt done completion.
 func purgeClosedEphemeralBeads(bd ephemeralPurger, townRoot, dir string) {
+	purgeClosedEphemeralBeadsTo(os.Stderr, bd, townRoot, dir)
+}
+
+// purgeClosedEphemeralBeadsTo is purgeClosedEphemeralBeads with the writer its
+// lines go to, so a test reads them from a buffer rather than the process stderr.
+func purgeClosedEphemeralBeadsTo(w io.Writer, bd ephemeralPurger, townRoot, dir string) {
 	if isTrackerRigDir(townRoot, dir) {
-		fmt.Fprintln(os.Stderr, "Skipping wisp purge: trackerd reaps this rig's wisps hourly")
+		fmt.Fprintln(w, "Skipping wisp purge: trackerd reaps this rig's wisps hourly")
 		return
 	}
 	olderThan := closedWispDeleteAge(townRoot)
 	out, err := bd.PurgeClosedEphemeral(olderThan)
 	if err != nil {
 		// Non-fatal: purge failure shouldn't block session completion
-		fmt.Fprintf(os.Stderr, "Warning: wisp purge failed: %v\n", err)
+		fmt.Fprintf(w, "Warning: wisp purge failed: %v\n", err)
 		return
 	}
 	// bd purge --force --quiet outputs the count of purged beads
 	outStr := out
 	if outStr != "" && outStr != "0" {
-		fmt.Fprintf(os.Stderr, "Purged closed ephemeral beads: %s\n", outStr)
+		fmt.Fprintf(w, "Purged closed ephemeral beads: %s\n", outStr)
 	}
 }

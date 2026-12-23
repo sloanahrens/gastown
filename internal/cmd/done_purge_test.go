@@ -1,10 +1,10 @@
 package cmd
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -93,24 +93,27 @@ func (failingPurger) PurgeClosedEphemeral(string) (string, error) {
 	return "", errors.New("serialization failure: concurrent commit")
 }
 
+// writeRouteTable writes the route table of the town at townRoot.
+func writeRouteTable(t *testing.T, townRoot, routes string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(townRoot, ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(townRoot, ".beads", "routes.jsonl"), []byte(routes), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestPurgeClosedEphemeralBeadsTrackerRig: trackerd reaps a tracker rig's
 // wisps, and the bdshim has no purge, so that rig's purge is skipped with one
-// line on stderr. A dolt rig, the town root and a town whose route table cannot
-// be read still purge. The rows capture the process stderr the skip line goes
-// to, so the test is not parallel.
-//
-//testpolicy:allow parallel — captures the process stderr the skip line goes to
+// line. A dolt rig, the town root and a town whose route table cannot be read
+// still purge. Each row reads its own buffer through the writer seam.
 func TestPurgeClosedEphemeralBeadsTrackerRig(t *testing.T) {
-	const skipLine = "Skipping wisp purge: trackerd reaps this rig's wisps hourly"
+	t.Parallel()
+	const skipLine = "Skipping wisp purge: trackerd reaps this rig's wisps hourly\n"
 	town := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(town, ".beads"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	routes := `{"prefix":"al-","path":"agentlab/mayor/rig","backend":"tracker"}` + "\n" +
-		`{"prefix":"gt-","path":"gastown/mayor/rig"}` + "\n"
-	if err := os.WriteFile(filepath.Join(town, ".beads", "routes.jsonl"), []byte(routes), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeRouteTable(t, town, `{"path":"agentlab/mayor/rig","prefix":"al-","backend":"tracker"}`+"\n"+
+		`{"path":"gastown/mayor/rig","prefix":"gt-"}`+"\n")
 	broken := t.TempDir()
 	// A directory where the route file belongs fails the read, not the parse.
 	if err := os.MkdirAll(filepath.Join(broken, ".beads", "routes.jsonl"), 0o755); err != nil {
@@ -122,46 +125,66 @@ func TestPurgeClosedEphemeralBeadsTrackerRig(t *testing.T) {
 		townRoot  string
 		dir       string
 		wantCalls int
-		wantSkip  bool
+		wantOut   string
 	}{
-		{"tracker rig is skipped", town, filepath.Join(town, "agentlab"), 0, true},
-		{"dolt rig still purges", town, filepath.Join(town, "gastown"), 1, false},
-		{"town root still purges", town, town, 1, false},
-		{"unreadable route table still purges", broken, filepath.Join(broken, "agentlab"), 1, false},
+		{"tracker rig is skipped", town, filepath.Join(town, "agentlab"), 0, skipLine},
+		{"dolt rig still purges", town, filepath.Join(town, "gastown"), 1, ""},
+		{"town root still purges", town, town, 1, ""},
+		{"unreadable route table still purges", broken, filepath.Join(broken, "agentlab"), 1, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
 			var bd recordingPurger
-			stderr := captureProcessStderr(t, func() {
-				purgeClosedEphemeralBeads(&bd, tt.townRoot, tt.dir)
-			})
+			var buf bytes.Buffer
+			purgeClosedEphemeralBeadsTo(&buf, &bd, tt.townRoot, tt.dir)
 			if len(bd.olderThan) != tt.wantCalls {
 				t.Errorf("purge calls = %d, want %d", len(bd.olderThan), tt.wantCalls)
 			}
-			if got := strings.Contains(stderr, skipLine); got != tt.wantSkip {
-				t.Errorf("skip line printed = %v, want %v; stderr = %q", got, tt.wantSkip, stderr)
+			if got := buf.String(); got != tt.wantOut {
+				t.Errorf("output = %q, want %q", got, tt.wantOut)
 			}
 		})
 	}
 }
 
-// captureProcessStderr returns what fn writes to the process stderr.
-func captureProcessStderr(t *testing.T, fn func()) string {
-	t.Helper()
-	f, err := os.CreateTemp(t.TempDir(), "stderr")
-	if err != nil {
-		t.Fatalf("temp stderr: %v", err)
+// TestIsTrackerRigDir has one row per branch of isTrackerRigDir. The rows cover
+// the relative path from the town root (a directory is a rig only when it lies
+// inside the town and names a tracker route) and the route table, which a
+// broken table leaves unreadable.
+func TestIsTrackerRigDir(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeRouteTable(t, town, `{"path":"agentlab/mayor/rig","prefix":"al-","backend":"tracker"}`+"\n"+
+		`{"path":"gastown/mayor/rig","prefix":"gt-"}`+"\n")
+	broken := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(broken, ".beads", "routes.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
 	}
-	old := os.Stderr
-	os.Stderr = f //testpolicy:allow no-global-swap — the skip line goes to process stderr
-	fn()
-	os.Stderr = old //testpolicy:allow no-global-swap — restores stderr for later tests
-	if err := f.Close(); err != nil {
-		t.Fatalf("closing captured stderr: %v", err)
+	outside := t.TempDir()
+
+	tests := []struct {
+		name     string
+		townRoot string
+		dir      string
+		want     bool
+	}{
+		{"tracker rig dir", town, filepath.Join(town, "agentlab"), true},
+		{"dir nested under a tracker rig", town, filepath.Join(town, "agentlab", "mayor", "rig"), true},
+		{"dolt rig dir", town, filepath.Join(town, "gastown"), false},
+		{"town root", town, town, false},
+		{"parent of the town root", town, filepath.Dir(town), false},
+		{"dir outside the town", town, filepath.Join(outside, "agentlab"), false},
+		{"sibling sharing a name prefix", town, filepath.Join(town, "agentlab2"), false},
+		{"relative town root with absolute dir", "town", filepath.Join(town, "agentlab"), false},
+		{"unreadable route table", broken, filepath.Join(broken, "agentlab"), false},
 	}
-	got, err := os.ReadFile(f.Name())
-	if err != nil {
-		t.Fatalf("reading captured stderr: %v", err)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := isTrackerRigDir(tt.townRoot, tt.dir); got != tt.want {
+				t.Errorf("isTrackerRigDir(%q, %q) = %v, want %v", tt.townRoot, tt.dir, got, tt.want)
+			}
+		})
 	}
-	return string(got)
 }
