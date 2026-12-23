@@ -19,6 +19,18 @@ func TestCorpusRespawnsTableSortsOneRowPerBeadWithItsCount(t *testing.T) {
 	}
 }
 
+func TestCorpusRespawnsTableKeysDropsABeadKeyThatIsNotAPlainID(t *testing.T) {
+	t.Parallel()
+	// The key with a space is not a plain id, so its row is left out; gt-ok stays.
+	data := []byte(`{"beads":{"gt bad key":{"count":5},"gt-ok":{"count":2}}}`)
+	_, rows, err := buildRespawnsTable(Env{Town: "/town", ReadFile: func(string) ([]byte, error) { return data, nil }})
+	want := []Row{{"bead": "gt-ok", "respawn_count": "2"}}
+	sameRow := func(a, b Row) bool { return maps.Equal(a, b) }
+	if err != nil || !slices.EqualFunc(rows, want, sameRow) {
+		t.Errorf("rows, err = %v, %v; want only the gt-ok row %v and no error", rows, err, want)
+	}
+}
+
 func TestCorpusRespawnsTableRefusesJSONThatDoesNotParse(t *testing.T) {
 	t.Parallel()
 	header, rows, err := buildRespawnsTable(Env{Town: "/town", ReadFile: func(string) ([]byte, error) { return []byte(`{"beads":`), nil }})
