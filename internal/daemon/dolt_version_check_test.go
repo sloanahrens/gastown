@@ -56,12 +56,16 @@ func (f *doltFakeServer) read(context.Context) (string, error) {
 	return f.version, nil
 }
 
-// doltFakeConnector serves the image check's version query. It answers version,
-// or fails with queryErr, and records every statement.
+// doltFakeConnector serves the image check's version query and the grants read's
+// statements. It answers version, or fails with queryErr, and records every
+// statement. A statement named in rows answers those values, one column each;
+// a statement named in fails answers that error.
 type doltFakeConnector struct {
 	version  string
 	queryErr error
 	queries  []string
+	rows     map[string][]string
+	fails    map[string]error
 }
 
 func (c *doltFakeConnector) Connect(context.Context) (driver.Conn, error) {
@@ -92,23 +96,29 @@ func (c *doltFakeConn) QueryContext(_ context.Context, query string, _ []driver.
 	if c.c.queryErr != nil {
 		return nil, c.c.queryErr
 	}
-	return &doltFakeRows{value: c.c.version}, nil
+	if err := c.c.fails[query]; err != nil {
+		return nil, err
+	}
+	if values, ok := c.c.rows[query]; ok {
+		return &doltFakeRows{values: values}, nil
+	}
+	return &doltFakeRows{values: []string{c.c.version}}, nil
 }
 
-// doltFakeRows is one row of one string value.
+// doltFakeRows is one column of string values, one row each.
 type doltFakeRows struct {
-	value string
-	read  bool
+	values []string
+	next   int
 }
 
-func (r *doltFakeRows) Columns() []string { return []string{"dolt_version()"} }
+func (r *doltFakeRows) Columns() []string { return []string{"value"} }
 func (r *doltFakeRows) Close() error      { return nil }
 func (r *doltFakeRows) Next(dest []driver.Value) error {
-	if r.read {
+	if r.next == len(r.values) {
 		return io.EOF
 	}
-	r.read = true
-	dest[0] = r.value
+	dest[0] = r.values[r.next]
+	r.next++
 	return nil
 }
 

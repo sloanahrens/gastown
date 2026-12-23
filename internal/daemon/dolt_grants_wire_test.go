@@ -1,0 +1,115 @@
+package daemon
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/steveyegge/gastown/internal/doltserver"
+)
+
+// doltGrantsServerRows answers the grants read for a server that serves hq and
+// pe, with both gateway accounts present and each granted both databases.
+func doltGrantsServerRows() map[string][]string {
+	return map[string][]string{
+		"SHOW DATABASES":                 {"hq", "pe"},
+		doltGrantsUsersQuery:             {"bdgw", "bdgwsql"},
+		doltserver.GatewayGrantsQuery:    {"GRANT USAGE ON *.* TO `bdgw`@`%`", "GRANT SELECT ON `hq`.* TO `bdgw`@`%`", "GRANT SELECT ON `pe`.* TO `bdgw`@`%`"},
+		doltserver.GatewaySQLGrantsQuery: {"GRANT USAGE ON *.* TO `bdgwsql`@`%`", "GRANT SELECT ON `hq`.* TO `bdgwsql`@`%`", "GRANT SELECT ON `pe`.* TO `bdgwsql`@`%`"},
+	}
+}
+
+func TestDoltGrantsWireReadsServedDatabasesAndGrants(t *testing.T) {
+	t.Parallel()
+	rows := doltGrantsServerRows()
+	conn := &doltFakeConnector{rows: rows}
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, doltImageDB: doltFakeOpenDB(conn)}
+
+	got, err := d.readDoltGrants(context.Background())
+
+	if err != nil {
+		t.Fatalf("readDoltGrants() = %v, want the read", err)
+	}
+	if !slices.Equal(got.Databases, []string{"hq", "pe"}) {
+		t.Errorf("Databases = %v, want [hq pe]", got.Databases)
+	}
+	wantGrants := map[string][]string{
+		doltserver.GatewayUser:    rows[doltserver.GatewayGrantsQuery],
+		doltserver.GatewaySQLUser: rows[doltserver.GatewaySQLGrantsQuery],
+	}
+	for user, want := range wantGrants {
+		if !slices.Equal(got.Grants[user], want) {
+			t.Errorf("Grants[%q] = %v, want %v", user, got.Grants[user], want)
+		}
+	}
+	wantQueries := []string{"SHOW DATABASES", doltGrantsUsersQuery, doltserver.GatewayGrantsQuery, doltserver.GatewaySQLGrantsQuery}
+	if !slices.Equal(conn.queries, wantQueries) {
+		t.Errorf("queries = %v, want %v", conn.queries, wantQueries)
+	}
+}
+
+func TestDoltGrantsWireOmitsAbsentGatewayAccount(t *testing.T) {
+	t.Parallel()
+	rows := doltGrantsServerRows()
+	rows[doltGrantsUsersQuery] = []string{"bdgw"}
+	conn := &doltFakeConnector{rows: rows}
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, doltImageDB: doltFakeOpenDB(conn)}
+
+	got, err := d.readDoltGrants(context.Background())
+
+	if err != nil {
+		t.Fatalf("readDoltGrants() = %v, want the read", err)
+	}
+	if _, ok := got.Grants[doltserver.GatewaySQLUser]; ok {
+		t.Errorf("Grants has a %q entry, want none: the account has no row", doltserver.GatewaySQLUser)
+	}
+	if slices.Contains(conn.queries, doltserver.GatewaySQLGrantsQuery) {
+		t.Errorf("queries = %v, want no grants read for the absent account", conn.queries)
+	}
+}
+
+func TestDoltGrantsWireFailedQueryIsAnError(t *testing.T) {
+	t.Parallel()
+	queryErr := errors.New("connection reset")
+	tests := []struct {
+		name    string
+		query   string
+		openErr error
+	}{
+		{name: "the databases list fails", query: "SHOW DATABASES"},
+		{name: "the account list fails", query: doltGrantsUsersQuery},
+		{name: "the gateway grants fail", query: doltserver.GatewayGrantsQuery},
+		{name: "the sql grants fail", query: doltserver.GatewaySQLGrantsQuery},
+		{name: "the pool does not open", openErr: errors.New("invalid DSN")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			conn := &doltFakeConnector{rows: doltGrantsServerRows(), fails: map[string]error{}}
+			open := doltFakeOpenDB(conn)
+			want := queryErr
+			if tc.openErr != nil {
+				open = func(string, string) (*sql.DB, error) { return nil, tc.openErr }
+				want = tc.openErr
+			} else {
+				conn.fails[tc.query] = queryErr
+			}
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, doltImageDB: open}
+
+			got, err := d.readDoltGrants(context.Background())
+
+			if !errors.Is(err, want) {
+				t.Fatalf("readDoltGrants() error = %v, want %v", err, want)
+			}
+			if tc.query != "" && !strings.Contains(err.Error(), tc.query) {
+				t.Errorf("error %q does not name the query %q", err, tc.query)
+			}
+			if got.Databases != nil || got.Grants != nil {
+				t.Errorf("readDoltGrants() = %+v with an error, want no partial read", got)
+			}
+		})
+	}
+}
