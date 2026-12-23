@@ -302,6 +302,10 @@ func testCheckpointDogFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestGitHygieneFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testGitHygieneFailedSaveSuppressesTheRerun)
+}
+
+func testGitHygieneFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	unwritableLastRun(t, town)
 	clk := clockwork.NewFakeClockAt(time.Date(2026, 10, 21, 12, 0, 0, 0, time.UTC))
@@ -315,9 +319,9 @@ func TestGitHygieneFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	d.triggerGitHygiene()
-	waitFlagClear(t, &d.gitHygieneRunning)
+	synctest.Wait()
 	d.triggerGitHygiene()
-	waitFlagClear(t, &d.gitHygieneRunning)
+	synctest.Wait()
 
 	if n := strings.Count(logs.String(), "dog_cycle: git_hygiene outcome="); n != 1 {
 		t.Errorf("git_hygiene ran %d cycles inside one interval after a failed save, want 1:\n%s", n, logs)
@@ -328,7 +332,7 @@ func TestGitHygieneFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	clk.Advance(defaultGitHygieneInterval)
 	d.triggerGitHygiene()
-	waitFlagClear(t, &d.gitHygieneRunning)
+	synctest.Wait()
 	if n := strings.Count(logs.String(), "dog_cycle: git_hygiene outcome="); n != 2 {
 		t.Errorf("git_hygiene ran %d cycles after the interval, want 2", n)
 	}
@@ -336,6 +340,10 @@ func TestGitHygieneFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestOverrunGuardFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testOverrunGuardFailedSaveSuppressesTheRerun)
+}
+
+func testOverrunGuardFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	unwritableLastRun(t, town)
 	logs := &bytes.Buffer{}
@@ -347,13 +355,13 @@ func TestOverrunGuardFailedSaveSuppressesTheRerun(t *testing.T) {
 	// A cycle records its completion time, saved or not, so a moved time is the
 	// mark that a cycle ran.
 	d.triggerOverrunGuard()
-	waitFlagClear(t, &d.overrunGuardRunning)
+	synctest.Wait()
 	first := d.overrunGuardRun.last()
 	if first.IsZero() {
 		t.Fatalf("the first trigger ran no cycle:\n%s", logs)
 	}
 	d.triggerOverrunGuard()
-	waitFlagClear(t, &d.overrunGuardRunning)
+	synctest.Wait()
 	if got := d.overrunGuardRun.last(); !got.Equal(first) {
 		t.Errorf("overrun_guard ran again inside its interval after a failed save (last run %s -> %s)", first, got)
 	}
@@ -364,7 +372,7 @@ func TestOverrunGuardFailedSaveSuppressesTheRerun(t *testing.T) {
 	ageLastRun(t, &d.overrunGuardRun, overrunGuardInterval(d.patrolConfig))
 	aged := d.overrunGuardRun.last()
 	d.triggerOverrunGuard()
-	waitFlagClear(t, &d.overrunGuardRunning)
+	synctest.Wait()
 	if !d.overrunGuardRun.last().After(aged) {
 		t.Error("overrun_guard did not run once the interval had passed")
 	}
