@@ -4,9 +4,13 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/sweeprunner"
+	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
 // tierSweepSlowestPackages is how many slowest packages a tier's line names.
@@ -38,4 +42,18 @@ func tierSweepSlowestLines(rig string, walls map[string]int64) []string {
 		lines = append(lines, fmt.Sprintf("tier_sweep: %s: %s slowest packages: %s", rig, tier, strings.Join(parts, ", ")))
 	}
 	return lines
+}
+
+// tierSweepLogSlowestPackages logs each tier's slowest packages from a run's timings.
+// A failed read logs that they are unavailable; the file is an instrument, so no verdict changes.
+func (d *Daemon) tierSweepLogSlowestPackages(spec sweeprunner.Spec) {
+	root := filepath.Dir(filepath.Dir(spec.OutDir))
+	data, err := sweeprunner.ReadRunTimings(root, spec.Rig, spec.RunID)
+	if err != nil {
+		d.logger.Printf("tier_sweep: %s: slowest packages unavailable: %v", spec.Rig, err)
+		return
+	}
+	for _, line := range tierSweepSlowestLines(spec.Rig, tiersweep.ParseWalls(data)) {
+		d.logger.Print(line)
+	}
 }

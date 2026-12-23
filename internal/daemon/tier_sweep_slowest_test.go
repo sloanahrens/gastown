@@ -1,8 +1,16 @@
 package daemon
 
 import (
+	"bytes"
+	"errors"
+	"log"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/sweeprunner"
+	"github.com/steveyegge/gastown/internal/tiersweep"
 )
 
 // TestTierSweepSlowestLines names each tier's slowest packages, slowest first,
@@ -36,6 +44,47 @@ func TestTierSweepSlowestLines(t *testing.T) {
 		}
 		if got := tierSweepSlowestLines("gastown", walls); !reflect.DeepEqual(got, want) {
 			t.Fatalf("tierSweepSlowestLines() = %q, want %q", got, want)
+		}
+	})
+}
+
+const slowestTimings = `{"tier":"integration","package":"./internal/a","wall_ms":90000}
+{"tier":"race","package":"./internal/cmd","wall_ms":42400}
+`
+
+// slowestRunSpec is run r1 of gastown in a temp root; timings, when not nil, are its timings file.
+func slowestRunSpec(t *testing.T, timings []byte) sweeprunner.Spec {
+	t.Helper()
+	logs := filepath.Join(t.TempDir(), "gastown", "r1", sweeprunner.LogsDirName)
+	if timings != nil {
+		if err := errors.Join(os.MkdirAll(logs, 0o755), os.WriteFile(filepath.Join(logs, tiersweep.TimingsName), timings, 0o644)); err != nil {
+			t.Fatalf("the run's timings file: %v", err)
+		}
+	}
+	return sweeprunner.Spec{Rig: "gastown", RunID: "r1", OutDir: filepath.Dir(logs)}
+}
+
+// TestTierSweepLogSlowestPackages logs each tier's slowest packages, or that they are unavailable.
+func TestTierSweepLogSlowestPackages(t *testing.T) {
+	t.Parallel()
+	t.Run("a run with timings logs a line per tier", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d := &Daemon{logger: log.New(&logs, "", 0)}
+		d.tierSweepLogSlowestPackages(slowestRunSpec(t, []byte(slowestTimings)))
+		want := "tier_sweep: gastown: integration slowest packages: ./internal/a 1m30s\n" +
+			"tier_sweep: gastown: race slowest packages: ./internal/cmd 42s\n"
+		if got := logs.String(); got != want {
+			t.Fatalf("log = %q, want %q", got, want)
+		}
+	})
+	t.Run("a run with no timings file says so", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d := &Daemon{logger: log.New(&logs, "", 0)}
+		d.tierSweepLogSlowestPackages(slowestRunSpec(t, nil))
+		if got := logs.Bytes(); !bytes.HasPrefix(got, []byte("tier_sweep: gastown: slowest packages unavailable: ")) || bytes.Contains(got, []byte("slowest packages:")) {
+			t.Fatalf("log = %q, want one line saying the slowest packages are unavailable and no slowest-packages line", got)
 		}
 	})
 }
