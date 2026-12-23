@@ -237,7 +237,8 @@ func TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared(t *testing.T)
 }
 
 // TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands: a seat cleared and then
-// noted again while the store cannot be read keeps the new note's cause once it reads again (gt-cqi7li).
+// noted again while the store cannot be read keeps the new note's cause and its own count
+// once it reads again, not the file's old count added on top (gt-cqi7li).
 func TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -256,8 +257,8 @@ func TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands(t *testing
 	if err := os.WriteFile(path, []byte(file), 0644); err != nil {
 		t.Fatalf("writing the store file: %v", err)
 	}
-	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" || got[0].Cause != "boom" {
-		t.Fatalf("after the file reads again the snapshot is %+v, want sbx-able with the new cause", got)
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" || got[0].Cause != "boom" || got[0].Count != 1 {
+		t.Fatalf("after the file reads again the snapshot is %+v, want sbx-able with the new cause at one pass", got)
 	}
 }
 

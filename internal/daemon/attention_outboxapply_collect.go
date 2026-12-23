@@ -39,8 +39,6 @@ func (d *Daemon) noteOutboxApplyFailed(rig, seat, bead, cause string) {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
 	d.loadOutboxApplyFailedLocked()
-	// A failure noted after a clear made during an outage stands (gt-cqi7li).
-	delete(d.outboxApply.cleared, seat)
 	if d.outboxApply.seats == nil {
 		d.outboxApply.seats = map[string]attention.OutboxApplyFailed{}
 	}
