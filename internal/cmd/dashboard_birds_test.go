@@ -43,10 +43,11 @@ func TestDashboardBirdsRuntimeDir(t *testing.T) {
 func TestDashboardBirdsHelpParagraph(t *testing.T) {
 	t.Parallel()
 
-	const want = `The birds' daily reports are served, though no panel draws them: /api/birds
-answers the rows from the runtime directory each bird writes under, and
-/birds/<bird>/<file> serves one bird's page from that directory. The dashboard
-reads those files and writes nothing.`
+	const want = `The Reports panel lists the daily reports the town's birds leave, closed by
+default, and links each bird's daily page, its page from the day before and
+its topic pages. /api/birds answers the rows from the runtime directory each
+bird writes under, and /birds/<bird>/<file> serves one bird's page from that
+directory. The dashboard reads those files and writes nothing.`
 	var found []string
 	for _, para := range strings.Split(dashboardCmd.Long, "\n\n") {
 		if strings.Contains(para, "Birds panel") {

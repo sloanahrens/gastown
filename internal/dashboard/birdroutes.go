@@ -34,9 +34,10 @@ func (h *Hub) serveBirds(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(rows)
 }
 
-// serveBirdPage serves one bird's page: daily.html, or the daily.prev.html
-// before it. The path must have exactly two parts, and the reader checks each
-// against the name a bird writes and reads the file — Lstatting it, capping it
+// serveBirdPage serves one bird's page: daily.html, daily.prev.html, or a topic
+// page named <slug>.html. The path must have exactly two parts, and the reader
+// checks each name against the shape a bird writes and reads the file —
+// Lstatting it, capping it
 // and screening it — so the route never builds a path from the URL and nothing
 // else in the reports directory can be asked for. Anything else — a page that
 // is not there, a name of another shape, or a birds directory that is not an
