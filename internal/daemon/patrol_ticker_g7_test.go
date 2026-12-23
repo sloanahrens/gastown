@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 )
 
@@ -86,6 +87,40 @@ func TestPatrolTickerReloadGroup7(t *testing.T) {
 			synctest.Wait()
 			if counts.pins != 2 {
 				t.Errorf("a tick after the reload to on again read the pins %d times, want 2", counts.pins)
+			}
+		})
+	})
+
+	t.Run("sandbox_sampler", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{SandboxSampler: &PatrolConfig{Enabled: on}}}
+			}
+			clock := clockwork.NewFakeClockAt(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC))
+			d, source, _ := newSandboxPatrolDaemon(t, t.TempDir(), clock, cfg(false))
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol sandbox_sampler"+onLine) {
+				t.Error("reload to on logged no sandbox_sampler line")
+			}
+			// The trigger reads no last run and no interval, so while the patrol is on
+			// every call reads the seats: the off phases need no clock advance.
+			d.triggerSandboxSampler()
+			synctest.Wait()
+			if source.ticks != 1 {
+				t.Fatalf("a tick after the reload to on read the seats %d times, want once", source.ticks)
+			}
+			reload(cfg(false))
+			d.triggerSandboxSampler()
+			synctest.Wait()
+			if source.ticks != 1 {
+				t.Errorf("a tick after the reload to off read the seats: %d reads, want still 1", source.ticks)
+			}
+			reload(cfg(true))
+			d.triggerSandboxSampler()
+			synctest.Wait()
+			if source.ticks != 2 {
+				t.Errorf("a tick after the reload to on again read the seats %d times, want 2", source.ticks)
 			}
 		})
 	})
