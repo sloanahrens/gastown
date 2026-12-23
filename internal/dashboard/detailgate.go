@@ -23,6 +23,16 @@ type detailGate struct {
 	idle     sync.Cond
 	closed   bool
 	inFlight int
+	// notify is a test seam, nil in production. It is called with mu held after
+	// each state change, so it must not block or call a gate method: the mutex is
+	// not reentrant, and a call back into the gate deadlocks.
+	notify func()
+}
+
+func (g *detailGate) changed() {
+	if g.notify != nil {
+		g.notify()
+	}
 }
 
 func (g *detailGate) cond() *sync.Cond {
@@ -41,6 +51,7 @@ func (g *detailGate) enter() bool {
 		return false
 	}
 	g.inFlight++
+	g.changed()
 	return true
 }
 
@@ -65,6 +76,7 @@ func (g *detailGate) isClosed() bool {
 func (g *detailGate) open() {
 	g.mu.Lock()
 	g.closed = false
+	g.changed()
 	g.mu.Unlock()
 }
 
@@ -73,6 +85,7 @@ func (g *detailGate) closeAndDrain() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.closed = true
+	g.changed()
 	c := g.cond()
 	for g.inFlight > 0 {
 		c.Wait()

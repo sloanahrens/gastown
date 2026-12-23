@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -47,16 +46,26 @@ func getBead(h http.Handler, id string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// waitFor polls cond until it holds; the conditions here are set by goroutines
-// the test started, so there is nothing to select on.
-func waitUntil(t *testing.T, what string, cond func() bool) {
+func gateSignal(sig chan<- struct{}) func() {
+	return func() {
+		select {
+		case sig <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// waitGate re-checks cond after each signal on sig, so a coalesced signal loses nothing.
+func waitGate(t *testing.T, sig <-chan struct{}, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	for !cond() {
-		if time.Now().After(deadline) {
+		select {
+		case <-sig:
+		case <-ctx.Done():
 			t.Fatalf("timed out waiting for %s", what)
 		}
-		runtime.Gosched()
 	}
 }
 
@@ -72,6 +81,8 @@ func TestQuiesceWaitsForADetailReadAndRefusesNewOnes(t *testing.T) {
 	t.Parallel()
 	stub := newBlockingDetail()
 	h := NewHub(Config{Bead: stub.read})
+	sig := make(chan struct{}, 1)
+	h.detailGate.notify = gateSignal(sig)
 	handler := h.Handler()
 	run := procutil.StartStoppable(context.Background(), h.Run)
 
@@ -92,7 +103,7 @@ func TestQuiesceWaitsForADetailReadAndRefusesNewOnes(t *testing.T) {
 	// Once the gate has closed, a new read is refused without reaching the reader.
 	// A probe sent before then would be admitted and queue behind the first read,
 	// so the test waits for the close before sending one.
-	waitUntil(t, "the gate to close", h.detailGate.isClosed)
+	waitGate(t, sig, "the gate to close", h.detailGate.isClosed)
 	refused := getBead(handler, "gt-2")
 	if refused.Code != http.StatusServiceUnavailable {
 		t.Errorf("a read during quiesce got %d, want 503", refused.Code)
@@ -120,7 +131,7 @@ func TestQuiesceWaitsForADetailReadAndRefusesNewOnes(t *testing.T) {
 	// The resumed Run opens the gate on its own goroutine; a read before it does
 	// gets the same retryable error, so the test waits for the open.
 	resume()
-	waitUntil(t, "the resumed hub to open the gate", func() bool { return !h.detailGate.isClosed() })
+	waitGate(t, sig, "the resumed hub to open the gate", func() bool { return !h.detailGate.isClosed() })
 	if rec := getBead(handler, "gt-3"); rec.Code != http.StatusOK {
 		t.Errorf("after resume a detail read got %d, want 200", rec.Code)
 	}
@@ -162,6 +173,8 @@ func TestQuiesceDetailReadQueuedBehindAnotherStartsNoChild(t *testing.T) {
 	t.Parallel()
 	stub := newBlockingDetail()
 	h := NewHub(Config{Bead: stub.read})
+	sig := make(chan struct{}, 1)
+	h.detailGate.notify = gateSignal(sig)
 	handler := h.Handler()
 	run := procutil.StartStoppable(context.Background(), h.Run)
 
@@ -177,14 +190,14 @@ func TestQuiesceDetailReadQueuedBehindAnotherStartsNoChild(t *testing.T) {
 		defer reads.Done()
 		second = getBead(handler, "gt-2")
 	}()
-	waitUntil(t, "the second read to queue behind the first", func() bool { return inFlightDetail(h) == 2 })
+	waitGate(t, sig, "the second read to queue behind the first", func() bool { return inFlightDetail(h) == 2 })
 
 	quiesced := make(chan struct{})
 	go func() {
 		defer close(quiesced)
 		run.Quiesce(procutil.QuiesceBounds{Drain: detailNever, Kill: detailNever}, func() int { return 0 }, t.Logf)
 	}()
-	waitUntil(t, "the gate to close", h.detailGate.isClosed)
+	waitGate(t, sig, "the gate to close", h.detailGate.isClosed)
 	close(stub.release)
 	<-quiesced
 	reads.Wait()
@@ -195,4 +208,33 @@ func TestQuiesceDetailReadQueuedBehindAnotherStartsNoChild(t *testing.T) {
 	if second.Code != http.StatusServiceUnavailable {
 		t.Errorf("the queued read got %d, want 503", second.Code)
 	}
+}
+
+func TestDetailGateNotifiesOnEveryStateChange(t *testing.T) {
+	t.Parallel()
+	var calls int
+	g := detailGate{notify: func() { calls++ }}
+	wantCalls := func(step string, n int) {
+		t.Helper()
+		if calls != n {
+			t.Errorf("after %s: %d notifies, want %d", step, calls, n)
+		}
+	}
+	g.enter()
+	wantCalls("enter", 1)
+	g.leave()
+	g.isClosed()
+	wantCalls("leave and isClosed", 1)
+	g.closeAndDrain()
+	wantCalls("closeAndDrain", 2)
+	g.open()
+	wantCalls("open", 3)
+
+	var prod detailGate
+	prod.closeAndDrain()
+	prod.open()
+	if !prod.enter() {
+		t.Error("with notify nil, a read after open was refused")
+	}
+	prod.leave()
 }
