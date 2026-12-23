@@ -77,6 +77,8 @@ type verdictTick struct {
 	kids   map[string][]*beads.Issue
 	kidErr error
 	env    specDispatchEnv
+	// lintOver is the size gate the tick runs with, zero off.
+	lintOver float64
 }
 
 // newVerdictTick is a tick over n clean beads. No seat is free, so every
@@ -115,6 +117,7 @@ func newVerdictTick(t *testing.T, n int) *verdictTick {
 func (v *verdictTick) wire(f *fakeSpecTown, verdicts *specCandidateVerdicts) specDispatchEnv {
 	f.seats = []specdispatch.Seat{{Agent: "deepseek-flash", Cap: specCandidateFixtureSize + 1}}
 	env := f.env()
+	env.StoryPointLintOver = v.lintOver
 	// The tick's own read ledger, as a fresh tick gets: the next tick must not
 	// be served from the last tick's reads.
 	reads := newSpecTickReads()
@@ -184,6 +187,15 @@ func (v *verdictTick) retown(f *fakeSpecTown) specDispatchEnv {
 // so whose inputs) differ.
 func (v *verdictTick) retownWith(f *fakeSpecTown, verdicts *specCandidateVerdicts) specDispatchEnv {
 	return v.wire(f, verdicts)
+}
+
+// labelledTown is the next tick's town over the same rows, with id's labels set.
+func (v *verdictTick) labelledTown(id string, labels ...string) *fakeSpecTown {
+	f := newFakeVerdictTown(v)
+	s := f.specs[id]
+	s.Labels = labels
+	f.specs[id] = s
+	return f
 }
 
 // childRead is the grouped children reader: it counts the grouped calls and
@@ -343,6 +355,62 @@ func TestSpecCandidateVerdictsAreRereadWhenTheBeadIsEdited(t *testing.T) {
 	}
 	if len(r.Refused) != 1 || !strings.Contains(r.Refused[0].Line, "section missing") {
 		t.Errorf("the tick after the edit refused %+v, want the missing section named", r.Refused)
+	}
+}
+
+// A label added after a refusal is seen at the next tick on the same row: the
+// size-ok the overseer adds dispatches the bead (gt-j1vazj).
+func TestSpecCandidateVerdictsAreRereadWhenTheLabelsChange(t *testing.T) {
+	t.Parallel()
+	v := newVerdictTick(t, 1)
+	const id = "gt-cand-00"
+	// The size gate at 10, keyed as the tick's inputs key it.
+	v.lintOver = 10
+	v.env = v.wire(v.f, newSpecCandidateVerdicts(v.env.Verdicts.memory, specCandidateInputsFor(v.env.Template,
+		v.env.ShapeGate, v.env.MaxPriority, 10, func(string) *specdispatch.TargetTree { return nil }, nil)))
+
+	const refusal = "spec lint refused: size: sp-minutes:10.3 is at or over lint_over_minutes 10"
+	first := runSpecDispatchCycle(v.retown(v.labelledTown(id, "rework", "sp-minutes:10.3")))
+	if len(first.Refused) != 1 || !strings.Contains(first.Refused[0].Line, refusal) {
+		t.Fatalf("first tick refused %+v, want %q", first.Refused, refusal)
+	}
+
+	r := runSpecDispatchCycle(v.retown(v.labelledTown(id, "rework", "sp-minutes:10.3", "size-ok")))
+	if len(r.Refused) != 0 || len(r.Skipped) != 1 || !strings.Contains(r.Skipped[0].Line, specdispatch.SkipNoSeat) {
+		t.Errorf("the tick after size-ok refused %+v, skipped %+v; want it past the size gate to the seat hold", r.Refused, r.Skipped)
+	}
+}
+
+// The same labels in another order are the same verdict, served (gt-j1vazj).
+func TestSpecCandidateVerdictsServeTheSameLabelSetInAnyOrder(t *testing.T) {
+	t.Parallel()
+	v := newVerdictTick(t, 1)
+	const id = "gt-cand-00"
+	runSpecDispatchCycle(v.retown(v.labelledTown(id, "rework", "sp-minutes:10.3", "size-ok")))
+	if len(v.store.multis) != 1 {
+		t.Fatalf("first tick made %d details reads, want the one that decided the bead", len(v.store.multis))
+	}
+
+	runSpecDispatchCycle(v.retown(v.labelledTown(id, "size-ok", "sp-minutes:10.3", "rework")))
+	if len(v.store.multis) != 1 {
+		t.Errorf("the reordered labels made a details read, want the record served: %v", v.store.multis)
+	}
+}
+
+// A record from before the labels field is not served, and is decided again (gt-j1vazj).
+func TestSpecCandidateVerdictsDecideALabellessRecordAgain(t *testing.T) {
+	t.Parallel()
+	v := newVerdictTick(t, 1)
+	const id = "gt-cand-00"
+	runSpecDispatchCycle(v.env)
+
+	entry := v.env.Verdicts.memory.verdicts[id]
+	entry.Labels = ""
+	v.env.Verdicts.memory.verdicts[id] = entry
+
+	runSpecDispatchCycle(v.retown(newFakeVerdictTown(v)))
+	if len(v.store.multis) != 2 || v.lastBatch() != id {
+		t.Errorf("the tick after a labelless record read %v, want the candidate read in full", v.store.multis)
 	}
 }
 
