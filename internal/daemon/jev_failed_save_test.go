@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -52,13 +53,14 @@ func failedSaveDaemon(t *testing.T, cfg *PatrolsConfig) (*Daemon, *clockwork.Fak
 
 // assertFailedSaveSuppressesTheRerun triggers the patrol twice inside its
 // interval and once after it, and checks the pass opened once, then twice.
+// It runs inside a synctest bubble: synctest.Wait joins the pass each trigger starts.
 func assertFailedSaveSuppressesTheRerun(t *testing.T, trigger func(), running *atomic.Bool, opens *int, clk *clockwork.FakeClock, logs *bytes.Buffer, interval time.Duration) {
 	t.Helper()
 
 	trigger()
-	waitFlagClear(t, running)
+	synctest.Wait()
 	trigger()
-	waitFlagClear(t, running)
+	synctest.Wait()
 
 	if *opens != 1 {
 		t.Errorf("pass opened %d times inside one interval after a failed save, want 1", *opens)
@@ -69,7 +71,7 @@ func assertFailedSaveSuppressesTheRerun(t *testing.T, trigger func(), running *a
 
 	clk.Advance(interval)
 	trigger()
-	waitFlagClear(t, running)
+	synctest.Wait()
 	if *opens != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", *opens)
 	}
@@ -79,6 +81,10 @@ var errSkipPass = errors.New("pass skipped by the test")
 
 func TestJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevAttentionFailedSaveSuppressesTheRerun)
+}
+
+func testJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}})
 	opens := 0
 	d.jevAttentionOpen = func(string, jevattention.Settings, io.Writer) (*jevattention.Pass, error) {
@@ -90,6 +96,10 @@ func TestJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLandingFailedSaveSuppressesTheRerun)
+}
+
+func testJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevLanding: &JevLandingConfig{Enabled: true}})
 	opens := 0
 	d.jevLandingOpen = func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
@@ -101,6 +111,10 @@ func TestJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevLogtriageFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLogtriageFailedSaveSuppressesTheRerun)
+}
+
+func testJevLogtriageFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevLogtriage: &JevLogtriageConfig{Enabled: true}})
 	opens := 0
 	d.jevLogtriageOpen = func(string, logtriage.Settings, io.Writer) (*logtriage.Pass, error) {
@@ -112,6 +126,10 @@ func TestJevLogtriageFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevReworkFailedSaveSuppressesTheRerun)
+}
+
+func testJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevRework: &JevReworkConfig{Enabled: true}})
 	opens := 0
 	d.jevReworkOpen = func(string, rework.Settings, io.Writer) (*rework.Pass, error) {
@@ -123,6 +141,10 @@ func TestJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevConflictFailedSaveSuppressesTheRerun)
+}
+
+func testJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevConflict: &JevConflictConfig{Enabled: true}})
 	opens := 0
 	d.jevConflictOpen = func(string, jevconflict.Settings, io.Writer) (*jevconflict.Pass, error) {
@@ -134,6 +156,10 @@ func TestJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevNotesFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevNotesFailedSaveSuppressesTheRerun)
+}
+
+func testJevNotesFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevNotes: &JevNotesConfig{Enabled: true}})
 	opens := 0
 	d.jevNotesOpen = func(string, jevnotes.Settings, io.Writer) (*jevnotes.Pass, error) {
@@ -145,6 +171,10 @@ func TestJevNotesFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevRulesFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevRulesFailedSaveSuppressesTheRerun)
+}
+
+func testJevRulesFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevRules: &JevRulesConfig{Enabled: true}})
 	opens := 0
 	d.jevRulesOpen = func(string, jevrules.Settings, io.Writer) (*jevrules.Pass, error) {
@@ -156,6 +186,10 @@ func TestJevRulesFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDispatchFailedSaveSuppressesTheRerun)
+}
+
+func testJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevDispatch: &JevDispatchConfig{Enabled: true}})
 	opens := 0
 	d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
@@ -167,6 +201,10 @@ func TestJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJevThrashFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevThrashFailedSaveSuppressesTheRerun)
+}
+
+func testJevThrashFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevThrash: &JevThrashConfig{Enabled: true}})
 	opens := 0
 	d.jevThrashOpen = func(string, jevthrash.Settings, io.Writer) (*jevthrash.Pass, error) {
