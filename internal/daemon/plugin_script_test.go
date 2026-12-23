@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -743,4 +744,28 @@ func TestScriptRunnerWaitNilIsSafe(t *testing.T) {
 	t.Parallel()
 	var r *scriptRunner
 	r.wait()
+}
+
+// A panic in the plugin_script pass ends that pass, not the daemon: it is
+// recorded as patrol:plugin_script and the plugin's running slot is freed, so
+// the next heartbeat can start it again (gt-vt44w0). The seam is execCmd,
+// which panics before any process starts.
+func TestPatrolGuardPluginScriptSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	p := scriptPlugin(t, "panicky", "exit 0\n")
+	synctest.Test(t, func(t *testing.T) {
+		logs := &lockedBuffer{}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(logs, "", 0), ctx: context.Background(),
+			execCmd: func(*exec.Cmd) ([]byte, []byte, error) { panic("plugin boom") }}
+		d.startScriptPlugin(p, &fakeRecorder{})
+		synctest.Wait()
+
+		if names := d.scripts.inFlight(); len(names) != 0 {
+			t.Errorf("%s: plugins still marked running after the panic: %v", t.Name(), names)
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:plugin_script" || recs[0].value != "plugin boom" {
+			t.Errorf("%s: records = %+v, want one patrol:plugin_script record holding the panic", t.Name(), recs)
+		}
+	})
 }

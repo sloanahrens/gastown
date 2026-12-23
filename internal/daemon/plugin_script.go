@@ -466,6 +466,7 @@ func (d *Daemon) startScriptPlugin(p *plugin.Plugin, recorder runRecorder) {
 	d.logger.Printf("Handler: running script plugin %s directly (timeout %s)", p.Name, timeout)
 	go func() {
 		defer d.scripts.finish(p.Name)
+		defer d.recoverPatrolPanic("plugin_script")
 		res := runPluginScript(d.ctx, d.execCmd, daemonScriptEnv(d.containerMode), p, townRoot, timeout)
 		writeScriptLog(townRoot, p.Name, res)
 		completeScriptRun(p, res, scriptRunHooks{
