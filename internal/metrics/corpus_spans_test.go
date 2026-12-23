@@ -1,0 +1,91 @@
+package metrics
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/polecat/spans"
+)
+
+// spanClock is a spans clock held at one time, so a start is stamped as the test chose.
+type spanClock struct{ at time.Time }
+
+func (c spanClock) Now() time.Time { return c.at }
+
+// recordAttempt writes an attempt through the real store: a start at start, and an
+// end at end unless end is zero, which leaves the attempt open.
+func recordAttempt(t *testing.T, dir, bead, seat string, start, end time.Time) {
+	t.Helper()
+	if err := spans.New(dir, spanClock{start}).Start(bead, seat); err != nil {
+		t.Fatal(err)
+	}
+	if !end.IsZero() {
+		if err := spans.New(dir, nil).End(bead, seat, spans.ReasonDone, end); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestCorpusSpansTableOneRowPerAttemptInBeadThenAttemptOrder(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := spans.DefaultDir(town)
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 23, h, m, 0, 0, time.UTC) }
+	recordAttempt(t, dir, "gt-aaa", "keeper", at(10, 0), at(10, 1))
+	recordAttempt(t, dir, "gt-aaa", "keeper", at(11, 0), at(11, 2).Add(30*time.Second))
+	recordAttempt(t, dir, "gt-bbb", "keeper", at(12, 0), time.Time{})
+
+	header, rows, err := buildSpansTable(Env{Town: town, ReadDir: hostDir})
+	wantHeader := []string{"bead", "attempt", "seat", "started_at", "secs", "open", "lower_bound"}
+	want := []Row{
+		{"bead": "gt-aaa", "attempt": "1", "seat": "keeper", "started_at": "2026-12-23T10:00:00Z", "secs": "60", "open": "false", "lower_bound": "false"},
+		{"bead": "gt-aaa", "attempt": "2", "seat": "keeper", "started_at": "2026-12-23T11:00:00Z", "secs": "150", "open": "false", "lower_bound": "false"},
+		{"bead": "gt-bbb", "attempt": "1", "seat": "keeper", "started_at": "2026-12-23T12:00:00Z", "secs": "0", "open": "true", "lower_bound": "true"},
+	}
+	if err != nil || !reflect.DeepEqual(header, wantHeader) || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("header %v, rows %v, err %v; want %v and %v", header, rows, err, wantHeader, want)
+	}
+}
+
+func TestCorpusSpansTableSkipsUnreadableAndSpacedLogsAndBlanksASentenceSeat(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := spans.DefaultDir(town)
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 23, h, m, 0, 0, time.UTC) }
+	recordAttempt(t, dir, "gt-good", "keeper", at(10, 0), at(10, 5))
+	// The space makes the name an unplain bead, so its readable log is left out.
+	recordAttempt(t, dir, "my bead", "keeper", at(10, 0), at(10, 5))
+	// A directory named as a log cannot be summarized, so its bead is skipped.
+	if err := os.Mkdir(filepath.Join(dir, "gt-dir.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The store refuses a seat with a space, so an older writer's log is written by hand.
+	legacy := `{"bead":"gt-words","seat":"a sentence with spaces","event":"start","at":"2026-12-23T13:00:00Z"}
+{"bead":"gt-words","seat":"a sentence with spaces","event":"end","at":"2026-12-23T13:00:30Z"}
+`
+	if err := os.WriteFile(filepath.Join(dir, "gt-words.jsonl"), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	_, rows, err := buildSpansTable(Env{Town: town, ReadDir: hostDir})
+	want := []Row{
+		{"bead": "gt-good", "attempt": "1", "seat": "keeper", "started_at": "2026-12-23T10:00:00Z", "secs": "300", "open": "false", "lower_bound": "false"},
+		{"bead": "gt-words", "attempt": "1", "seat": "", "started_at": "2026-12-23T13:00:00Z", "secs": "30", "open": "false", "lower_bound": "false"},
+	}
+	if err != nil || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("rows %v, err %v; want %v", rows, err, want)
+	}
+}
+
+func TestCorpusSpansTableMissingDirectoryIsAnErrorNamingIt(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := spans.DefaultDir(town)
+	if _, _, err := buildSpansTable(Env{Town: town, ReadDir: hostDir}); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Fatalf("err = %v; want an error naming %s", err, dir)
+	}
+}
