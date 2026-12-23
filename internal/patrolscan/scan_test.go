@@ -131,6 +131,11 @@ type fakeEnv struct {
 	blockers     map[string][]WorkRef
 	blockerErr   map[string]error
 	blockerReads []string // beads BlockingDeps was asked about
+
+	// outbox marks the seats whose sandbox holds an unapplied outbox result;
+	// outboxErr makes the probe fail for a seat.
+	outbox    map[string]bool
+	outboxErr map[string]error
 	// deferErr makes DeferBlocked fail before any write for a bead, and
 	// deferStale names beads whose guarded deferral no longer holds (another
 	// actor took them). deferNoteErr names beads whose transfer lands but whose
@@ -246,6 +251,8 @@ func (f *fakeEnv) BlockingDeps(_, id string) ([]WorkRef, error) {
 	}
 	return f.blockers[id], nil
 }
+
+func (f *fakeEnv) OutboxResultPending(_, p string) (bool, error) { return f.outbox[p], f.outboxErr[p] }
 
 // DeferBlocked mirrors the host's write: the guarded transfer sets the bead
 // deferred and clears its assignment, and the note lands only after it, so a
@@ -681,6 +688,41 @@ func TestFailedSpanCloseDoesNotStopTheRecovery(t *testing.T) {
 	f := seatFinding(t, r, "ruby")
 	if f.Outcome != OutcomeRestarted || !strings.Contains(f.Detail, "dead span not closed") {
 		t.Errorf("outcome = %v (%q), want restarted naming the failed span close", f.Outcome, f.Detail)
+	}
+}
+
+// gt-huj8vd: a confirmed-dead seat whose sandbox holds an unapplied outbox
+// result is not restarted and keeps its dead span open; the ended-sandbox apply
+// owns that result. An unreadable probe restarts nothing either.
+func TestScanOutboxResultHoldsTheRestart(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, detail string
+		pending      bool
+		probe        error
+		outcome      Outcome
+	}{
+		{name: "pending result skips", pending: true, outcome: OutcomeSkipped, detail: "gt-ruby stays hooked: its seat's sandbox holds an unapplied outbox result"},
+		{name: "no pending result restarts", outcome: OutcomeRestarted},
+		{name: "unreadable probe is unknown", probe: errors.New("sandbox unreachable"), outcome: OutcomeUnknown, detail: "outbox result unreadable: sandbox unreachable"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			deadWithWork(env, "ruby")
+			env.intents["ruby"] = intent.Record{Progress: &intent.Progress{SampledAt: now.Add(-4 * time.Minute)}}
+			env.outbox, env.outboxErr = map[string]bool{"ruby": tc.pending}, map[string]error{"ruby": tc.probe}
+
+			r := scanner(env, nil).Tick("gastown")
+
+			f := seatFinding(t, r, "ruby")
+			restarted := strings.Join(env.restarts, ",") == "ruby"
+			spanned := len(env.spans) > 0
+			if f.Outcome != tc.outcome || !strings.Contains(f.Detail, tc.detail) || restarted != (tc.outcome == OutcomeRestarted) || spanned != restarted {
+				t.Fatalf("outcome = %v (%q), want %v naming %q; restarts %v, spans %v", f.Outcome, f.Detail, tc.outcome, tc.detail, env.restarts, env.spans)
+			}
+		})
 	}
 }
 
