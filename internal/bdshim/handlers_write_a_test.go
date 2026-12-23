@@ -1624,6 +1624,37 @@ func TestClaimIssuesExitsOneOnALostRace(t *testing.T) {
 	}
 }
 
+// TestClaimIssuesRefusalsExitOne: a claim the store cannot show, a write refused
+// for a reason that is not a guard, and a bead with no status are each refused
+// with bd's exit 1, a message naming the bead, and no answer on stdout.
+func TestClaimIssuesRefusalsExitOne(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		st   writeStore
+	}{
+		{name: "the store cannot show the bead", st: stubWriteStore{show: failsShow(beads.ErrNotFound)}},
+		{name: "the write is refused for a reason that is not a guard", st: stubWriteStore{show: showIssue("fx-1", "open"), update: failsUpdate(api.Conflict("fx-1 is held"))}},
+		{name: "the bead has no status", st: stubWriteStore{show: showIssue("fx-1", "")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stdout := &bytes.Buffer{}
+			env, stderr := writeEnv(stdout)
+			if code := claimIssues(env, tc.st, []string{"fx-1"}, "town/crew/dipper"); code != bdFailureExit {
+				t.Errorf("exit code is %d, want bd's refusal exit %d; stderr = %q", code, bdFailureExit, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), "bdshim: update fx-1:") {
+				t.Errorf("stderr = %q, want the refusal naming fx-1", stderr.String())
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("stdout = %q, want no answer for the refused bead", stdout.String())
+			}
+		})
+	}
+}
+
 // TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead: with no BD_ACTOR or
 // BEADS_ACTOR there is no one to assign the bead to, so the claim is refused
 // before the store is read or written.
