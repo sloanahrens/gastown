@@ -296,32 +296,32 @@ func (d *Daemon) runLandingWorkerManager(lw *landingWorkers) {
 	defer ticker.Stop()
 	announced := false
 	for {
-		// Guarded per iteration (gt-5xnlfu): a panic in the starts is recorded and
-		// the loop reaches its select, so the next tick retries the block. The
-		// ticker and the select stay unguarded: a panic there is a crash and a
-		// restart, as before.
-		d.guardIteration("landing_worker_manager", func() {
-			if d.isPatrolActive("landing_worker") {
-				// Each pass takes its own snapshot: the rig list follows a reload
-				// (gt-6frjqf), while the interval above keeps its start-time value.
-				pc := d.patrol()
-				if !announced {
-					d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
-					announced = true
-				}
-				// The om the workers review with is a per-daemon reading, not a
-				// per-rig one, and it lives off this loop's goroutine (om_skew.go).
-				d.startOMSkewMonitor()
-				// The hm that the hm_sync patrol runs is a per-daemon reading too (hm_skew.go).
-				d.startHMSkewMonitor()
-				// So is the watch over the deploys that run after these landings
-				// (deploy_watch.go): it polls the same rigs' repositories.
-				d.startDeployWatch()
+		if d.isPatrolActive("landing_worker") {
+			// Each pass takes its own snapshot: the rig list follows a reload
+			// (gt-6frjqf), while the interval above keeps its start-time value.
+			pc := d.patrol()
+			if !announced {
+				d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
+				announced = true
+			}
+			// Each step is guarded alone (gt-esg3u7) so a failing monitor cannot stop
+			// the rig workers: a panic is recorded for the tick and the steps after it
+			// still run. The ticker and the select stay unguarded: a panic there is a
+			// crash and a restart, as before.
+			// The om the workers review with is a per-daemon reading, not a
+			// per-rig one, and it lives off this loop's goroutine (om_skew.go).
+			d.guardIteration("landing_worker_manager", d.startOMSkewMonitor)
+			// The hm that the hm_sync patrol runs is a per-daemon reading too (hm_skew.go).
+			d.guardIteration("landing_worker_manager", d.startHMSkewMonitor)
+			// So is the watch over the deploys that run after these landings
+			// (deploy_watch.go): it polls the same rigs' repositories.
+			d.guardIteration("landing_worker_manager", d.startDeployWatch)
+			d.guardIteration("landing_worker_manager", func() {
 				for _, rigName := range landingWorkerRigs(pc, d.getKnownRigs()) {
 					d.startRigLandingWorker(lw, rigName, interval)
 				}
-			}
-		})
+			})
+		}
 		select {
 		case <-d.ctx.Done():
 			return
