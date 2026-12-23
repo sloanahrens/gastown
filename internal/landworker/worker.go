@@ -188,8 +188,8 @@ type Worker struct {
 	// whose record failed to write, or a landing. A human refusal keeps its
 	// ready label, so a later pass reads it and calls this again. nil skips it.
 	AfterRejected func(w land.Work)
-	// OnPanic runs once per panic landOne recovers, with the panic value, after
-	// the bead is parked (gt-32xqe6). nil skips it.
+	// OnPanic runs once per panic landOne or the poll recovers, with the panic value,
+	// after the bead is parked for a landing panic (gt-32xqe6, gt-7pfcie). nil skips it.
 	OnPanic func(r any)
 	// CancelGate cancels a gate run held past GateHold; nil never cancels.
 	CancelGate func(ctx context.Context, runID int64) error
@@ -600,6 +600,22 @@ func (w *Worker) pollPending(ctx context.Context) {
 		w.PostLandIntegration.PollPending(ctx)
 	}
 	w.lastPollEnd = w.now()
+}
+
+// guardedPollPending runs pollPending under its own recover: a panic parks no bead,
+// and lastPollEnd is set so a poll that panics every time waits out the interval
+// (gt-7pfcie).
+func (w *Worker) guardedPollPending(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.logf("pending-verdict poll panicked: %v", r)
+			if w.OnPanic != nil {
+				w.OnPanic(r)
+			}
+			w.lastPollEnd = w.now()
+		}
+	}()
+	w.pollPending(ctx)
 }
 
 // pollDue reports whether the pending verdicts are due before a landing: the
@@ -1687,10 +1703,20 @@ func classify(ctx context.Context, err error) outcome {
 
 // landOne calls Land once and acts on the outcome.
 func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
+	// A pass lasts as long as all its landings, so the pending verdicts are read
+	// before a landing and not only at the pass's end: a red status is acted on, and
+	// a green one read, about every interval. The poll is rate-limited here because
+	// PollPending's budget is per call and a read it cuts off learns nothing: a
+	// stalled remote would otherwise cost the whole budget at every landing start.
+	if (w.PostLand != nil || w.PostLandIntegration != nil) && !w.draining() && w.pollDue() {
+		w.guardedPollPending(ctx)
+	}
 	// Per bead: a panic fails this bead and the pass goes on. It calls panicFailure,
 	// not infraFailure, since the merge may already be on the target. It skips
 	// countCISilence and countFailingLanding (panicFailure does not call them). The
-	// rest of Pass stays unguarded: a crash and restart is right there (gt-32xqe6).
+	// pending-verdict poll above is guarded separately, so a panic there parks no
+	// bead. The rest of Pass stays unguarded: a crash and restart is right there
+	// (gt-32xqe6, gt-7pfcie).
 	defer func() {
 		if r := recover(); r != nil {
 			w.panicFailure(work, r, rep)
@@ -1699,14 +1725,6 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 			}
 		}
 	}()
-	// A pass lasts as long as all its landings, so the pending verdicts are read
-	// before a landing and not only at the pass's end: a red status is acted on, and
-	// a green one read, about every interval. The poll is rate-limited here because
-	// PollPending's budget is per call and a read it cuts off learns nothing: a
-	// stalled remote would otherwise cost the whole budget at every landing start.
-	if (w.PostLand != nil || w.PostLandIntegration != nil) && !w.draining() && w.pollDue() {
-		w.pollPending(ctx)
-	}
 	timeout := w.LandTimeout
 	if timeout <= 0 {
 		timeout = DefaultLandTimeout

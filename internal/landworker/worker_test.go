@@ -1646,6 +1646,37 @@ func TestPatrolGuardLandOnePanicWithoutOnPanic(t *testing.T) {
 	}
 }
 
+const pollBoom = "poll boom"
+
+// pollPanic is a post-land trigger whose first verdict poll panics (gt-7pfcie).
+type pollPanic struct{ polls int }
+
+func (p *pollPanic) Trigger(context.Context, PostLand) {}
+func (p *pollPanic) PollPending(context.Context) {
+	if p.polls++; p.polls == 1 {
+		panic(pollBoom)
+	}
+}
+
+// A panic in the poll before a landing parks no bead: the bead lands, OnPanic runs
+// once and one line is logged (gt-7pfcie).
+func TestPatrolGuardLandOnePollPanic(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-a")
+	h.w.PostLand = &pollPanic{}
+	var panics, logs []string
+	h.w.OnPanic = func(r any) { panics = append(panics, fmt.Sprint(r)) }
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	rep := h.w.Pass(context.Background())
+	if is, err := h.bd.Show("gt-a"); rep.Landed != 1 || h.w.bead("gt-a").parked || len(h.comments(t, "gt-a")) != 0 || err != nil || beads.HasLabel(is, land.LabelNeedsOverseer) {
+		t.Fatalf("report %v; want gt-a landed, not parked, no comment, no %s", rep, land.LabelNeedsOverseer)
+	}
+	if len(panics) != 1 || panics[0] != pollBoom || !h.w.lastPollEnd.Equal(h.now) || strings.Count(strings.Join(logs, "\n"), "pending-verdict poll panicked: "+pollBoom) != 1 {
+		t.Fatalf("OnPanic %q, lastPollEnd %v, logs %q; want the panic once, lastPollEnd set and one log line", panics, h.w.lastPollEnd, logs)
+	}
+}
+
 // No restart pending: passes land back to back.
 func TestPassWithoutDrainLandsEverything(t *testing.T) {
 	t.Parallel()
