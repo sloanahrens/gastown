@@ -49,6 +49,9 @@ type polecatCapacitySnapshot struct {
 	// Unexported: accounting detail, not part of the reported snapshot JSON.
 	rigUsed         map[string]int
 	rigReservations map[string]int
+
+	// spawnFacts reads a seat's spawn-grace facts; nil is capacitySpawnFacts.
+	spawnFacts func(townRoot, rigName, polecatName string) polecatSpawnFacts
 }
 
 func (s polecatCapacitySnapshot) occupied() int {
@@ -538,14 +541,26 @@ func listPolecatDirectoryNames(rigPath string) ([]string, error) {
 
 func applyAgentFieldsToCapacitySnapshot(snapshot *polecatCapacitySnapshot, townRoot, rigName, polecatName string, fields *beads.AgentFields, activeWork *beads.Issue, sessions polecatSessionSet) {
 	// Near-zero env on purpose: the snapshot reports counts, not per-polecat
-	// state, and a polecat inside its spawn grace produces the same
-	// disposition as a stalled one (recovery-blocked, counts toward capacity).
-	// Capacity also has no MR index — it never reports MR state. The park
-	// marker is the one fact it does read: a parked slot is not free to take
-	// work, and counting it reusable overstated available capacity (gt-q6nrm).
-	env := polecatInventoryEnv{Parked: parkedReason(townRoot, rigName, polecatName)}
+	// state. Capacity also has no MR index — it never reports MR state. The park
+	// marker is one fact it does read: a parked slot is not free to take work,
+	// and counting it reusable overstated available capacity (gt-q6nrm). The
+	// spawn grace is the other (a seat slung inside it is starting, not stalled).
+	spawn := snapshot.spawnFacts
+	if spawn == nil {
+		spawn = capacitySpawnFacts
+	}
+	env := polecatInventoryEnv{Parked: parkedReason(townRoot, rigName, polecatName), Spawn: spawn(townRoot, rigName, polecatName)}
 	item := buildPolecatInventoryItem(rigName, polecatName, fields, activeWork, sessions, env)
 	applyWorkstateDispositionToCapacitySnapshot(snapshot, item.State, item.Disposition)
+}
+
+// capacitySpawnFacts reads a seat's spawn-grace facts as gt polecat list does.
+func capacitySpawnFacts(townRoot, rigName, polecatName string) polecatSpawnFacts {
+	return polecatSpawnFacts{
+		UpdatedAt: polecatListSpawnClock(townRoot, rigName, polecatName),
+		Grace:     polecatSpawnGraceWindow(townRoot),
+		Now:       time.Now(),
+	}
 }
 
 func applyWorkstateDispositionToCapacitySnapshot(snapshot *polecatCapacitySnapshot, state polecat.State, disposition polecat.WorkstateDisposition) {
