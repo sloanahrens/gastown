@@ -245,6 +245,31 @@ func TestLandingHoldFileReasonIsCleaned(t *testing.T) {
 	}
 }
 
+// TestLandingHoldFileReasonForAttention: the attention patrol's reason is "" when
+// no hold stands, and says why when one does, a read error included.
+func TestLandingHoldFileReasonForAttention(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, want string
+		setup      func(*testing.T, *Daemon)
+	}{
+		{name: "no file", setup: func(*testing.T, *Daemon) {}},
+		{name: "a reason line", setup: func(t *testing.T, d *Daemon) { writeLandingHoldFile(t, d, "overseer: drain the queue\n") }, want: "overseer: drain the queue"},
+		{name: "an empty file", setup: func(t *testing.T, d *Daemon) { writeLandingHoldFile(t, d, "") }, want: "landing.hold names no reason"},
+		{name: "an open failure", setup: func(t *testing.T, d *Daemon) {
+			writeLandingHoldFile(t, d, "overseer: drain the queue\n")
+			d.landingHoldOpen = func(string) (io.ReadCloser, error) { return nil, errors.New("scripted open failure") }
+		}, want: "landing.hold unreadable (scripted open failure)"},
+		{name: "nil config", setup: func(_ *testing.T, d *Daemon) { d.config = nil }},
+	} {
+		d, _ := landingHoldFileDaemon(t)
+		tc.setup(t, d)
+		if got := d.landingHoldFileReason(); got != tc.want {
+			t.Errorf("%s: reason = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestLandingHoldFileReportCarriesThePause: the health report's inputs carry
 // the pause while the hold stands and nothing once it is released, so gt status
 // --line and the dashboard see the same state the landing workers do.

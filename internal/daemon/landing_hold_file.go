@@ -180,3 +180,25 @@ func (d *Daemon) landingPausedReason() string {
 	}
 	return d.landingHoldFile.reason
 }
+
+// landingHoldFileReason is why the attention patrol says landing.hold stands, or
+// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile.
+func (d *Daemon) landingHoldFileReason() string {
+	if d.config == nil {
+		return ""
+	}
+	open := d.landingHoldOpen
+	if open == nil {
+		open = openLandingHoldFile
+	}
+	present, reason, err := readLandingHoldFile(d.config.TownRoot, open)
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s unreadable (%v)", landingHoldFileName, err)
+	case !present:
+		return ""
+	case reason == "":
+		return landingHoldFileName + " names no reason"
+	}
+	return reason
+}
