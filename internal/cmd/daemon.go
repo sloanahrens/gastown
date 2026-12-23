@@ -14,7 +14,6 @@ import (
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/dispatch"
-	"github.com/steveyegge/gastown/internal/doltbackup"
 	"github.com/steveyegge/gastown/internal/jobs"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/templates"
@@ -684,7 +683,7 @@ func runDaemonRun(cmd *cobra.Command, args []string) error {
 	// that derives sender identity from ambient env vars (e.g. gt mail send)
 	// would then be misattributed to the launching agent. GH#3006.
 	daemon.PublishIdentity()
-	wireJobListSource(doltbackup.DefaultRoot)
+	wireJobListSource()
 
 	config := daemon.DefaultConfig(townRoot)
 	config.SkipBuildCheckout = commandFlagSet(cmd, skipBuildCheckoutFlag)
@@ -708,20 +707,15 @@ func runDaemonRun(cmd *cobra.Command, args []string) error {
 
 // wireJobListSource installs the collector's job list, which only this package
 // can pair with jobs.List: internal/jobs imports internal/daemon (gt-poy10l).
-func wireJobListSource(backupRoot func() (string, error)) {
+func wireJobListSource() {
 	daemon.JobListSource = func(townRoot string, now time.Time) ([]daemon.JobReading, error) {
-		return jobListSource(backupRoot, townRoot, now)
+		return jobListSource(townRoot, now)
 	}
 }
 
-// jobListSource lists the town's maintenance jobs at now. A backup root the
-// host cannot name is an error, never an empty one that kills the backup wake.
-func jobListSource(backupRoot func() (string, error), townRoot string, now time.Time) ([]daemon.JobReading, error) {
-	root, err := backupRoot()
-	if err != nil {
-		return nil, fmt.Errorf("resolving the Dolt backup root: %w", err)
-	}
-	list, err := jobs.List(townRoot, jobs.Options{BackupRoot: root}, now)
+// jobListSource lists the town's maintenance jobs at now.
+func jobListSource(townRoot string, now time.Time) ([]daemon.JobReading, error) {
+	list, err := jobs.List(townRoot, jobs.Options{}, now)
 	if err != nil {
 		return nil, err
 	}

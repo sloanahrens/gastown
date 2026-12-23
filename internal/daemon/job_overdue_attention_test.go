@@ -147,18 +147,18 @@ func TestJobOverdueWake(t *testing.T) {
 	// The table is pinned whole: a job added to or removed from it needs this
 	// list and its row changed together, or the job silently loses the wake
 	// key and the overseer is never woken (gt-eajich).
-	if got, want := slices.Sorted(maps.Keys(jobOverdueWakeJobs)), []string{"dolt_backup", "dolt_gc"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(jobOverdueWakeJobs)), []string{"dolt_gc", "duty:backup"}; !slices.Equal(got, want) {
 		t.Fatalf("jobOverdueWakeJobs names %q, want %q: a job added to or removed from the table needs this list and its row changed together", got, want)
 	}
 
 	// The row per entry of the wake table, at the cadence each job runs at:
-	// dolt_gc is the weekly maintenance gc and dolt_backup the nightly one.
+	// dolt_gc is the weekly maintenance gc and duty:backup the nightly backup duty.
 	wakeRows := map[string]struct {
 		cadence time.Duration
 		age     time.Duration
 	}{
 		"dolt_gc":     {cadence: MaintenanceGCCadence, age: 3 * MaintenanceGCCadence},
-		"dolt_backup": {cadence: 24 * time.Hour, age: 3 * 24 * time.Hour},
+		"duty:backup": {cadence: 24 * time.Hour, age: 3 * 24 * time.Hour},
 	}
 	for name := range jobOverdueWakeJobs {
 		row, ok := wakeRows[name]
@@ -198,7 +198,19 @@ func TestJobOverdueWake(t *testing.T) {
 		{
 			// Exactly two cadences is not "more than twice".
 			name:    "waking job at exactly two cadences",
-			reading: JobReading{Name: "dolt_backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-48 * time.Hour), Cadence: 24 * time.Hour},
+			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-48 * time.Hour), Cadence: 24 * time.Hour},
+		},
+		{
+			// The backup duty an hour short of two cadences keeps the info key: the
+			// wake waits for the second cadence to lapse (gt-tovu8m).
+			name:    "duty backup before two cadences",
+			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-(2*24*time.Hour - time.Hour)), Cadence: 24 * time.Hour},
+		},
+		{
+			// The retired dolt_backup row names no wake job now, so an overdue
+			// reading of it keeps the info key however late (gt-tovu8m).
+			name:    "retired dolt_backup past two cadences",
+			reading: JobReading{Name: "dolt_backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour},
 		},
 		{
 			// A cadence that says nothing proves no missed cadence: the key
@@ -253,6 +265,14 @@ func TestJobOverdueDutyGCWake(t *testing.T) {
 			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 24 * time.Hour},
 			key:     "job-overdue:duty:backup",
 			rule:    attention.RuleJobOverdue,
+		},
+		{
+			// The reconciler judged no backup, so the row is unknown and failed with
+			// no recorded run: the wake raises (gt-tovu8m).
+			name:    "unknown failed backup duty wakes",
+			reading: JobReading{Name: "duty:backup", State: jobStateUnknown, Outcome: jobOutcomeFailed, Cadence: 24 * time.Hour},
+			key:     jobOverdueWakePrefix + "duty:backup",
+			rule:    attention.RuleJobOverdueWake,
 		},
 		{
 			name:    "overdue archive duty keeps the info key",
@@ -669,7 +689,7 @@ func TestJobOverdueOffKeeps(t *testing.T) {
 		{"off failed job raises none", off, JobReading{Name: "cache_trim", State: "ok", Outcome: jobOutcomeFailed, LastRun: jobOverdueNow.Add(-2 * time.Hour), Cadence: 24 * time.Hour}, ""},
 		{"off wake job raises none", off, JobReading{Name: "dolt_gc", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * MaintenanceGCCadence), Cadence: MaintenanceGCCadence}, ""},
 		{"nil patrolOff keeps the dolt_gc wake key", nil, JobReading{Name: "dolt_gc", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * MaintenanceGCCadence), Cadence: MaintenanceGCCadence}, jobOverdueWakePrefix + "dolt_gc"},
-		{"nil patrolOff keeps the dolt_backup wake key", nil, JobReading{Name: "dolt_backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour}, jobOverdueWakePrefix + "dolt_backup"},
+		{"nil patrolOff keeps the duty:backup wake key", nil, JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour}, jobOverdueWakePrefix + "duty:backup"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
