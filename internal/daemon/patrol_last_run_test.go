@@ -277,6 +277,38 @@ func TestEvaluatePatrolDueUsesInMemoryWhenTheRecordIsMissing(t *testing.T) {
 	}
 }
 
+// TestPatrolLastRunRefusesEmptyTownRoot: an empty root would write
+// daemon/patrol_last_run.json under the package directory, so both writers
+// refuse it before any path is taken.
+func TestPatrolLastRunRefusesEmptyTownRoot(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	if err := savePatrolLastRun("", "x", at); err == nil || !strings.Contains(err.Error(), "no town root") {
+		t.Errorf("savePatrolLastRun with no town root: err = %v, want an error naming it", err)
+	}
+	if err := savePatrolRunningSince("", "x", at); err == nil || !strings.Contains(err.Error(), "no town root") {
+		t.Errorf("savePatrolRunningSince with no town root: err = %v, want an error naming it", err)
+	}
+}
+
+// TestPatrolLastRunWritesUnderANonEmptyTownRoot: a real root still records a
+// completion that reads back.
+func TestPatrolLastRunWritesUnderANonEmptyTownRoot(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	if err := savePatrolLastRun(townRoot, "x", at); err != nil {
+		t.Fatalf("savePatrolLastRun: %v", err)
+	}
+	runs, err := ReadPatrolLastRuns(townRoot)
+	if err != nil {
+		t.Fatalf("ReadPatrolLastRuns: %v", err)
+	}
+	if got := runs["x"]; !got.Equal(at) {
+		t.Errorf("last run x = %v, want %v", got, at)
+	}
+}
+
 // TestReadPatrolLastRuns pins the one reader of the last-run record: a record
 // the daemon wrote reads back per patrol, a missing file is fs.ErrNotExist, and
 // a file that is not JSON is ErrPatrolLastRunCorrupt, so callers can tell the
