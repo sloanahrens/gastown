@@ -143,10 +143,12 @@ func newSandboxSampler(metricsDir string, source sandboxSeatSource, vm sandboxVM
 // The VM row is read after the seat rows are written and under a bound of its
 // own: a VM read that fails or ends at its bound logs one line and writes no VM
 // row, and the seat rows are already the tick's (gt-2qe2m6).
-func (s *sandboxSampler) Tick(ctx context.Context) {
+//
+// Tick reports whether the read succeeded and every row was written (gt-99kfhp).
+func (s *sandboxSampler) Tick(ctx context.Context) bool {
 	if s.source == nil {
 		s.log("sandbox_sampler: no seat source")
-		return
+		return false
 	}
 	// The time is taken before the read so the rows of one tick land in the day
 	// file of the day the tick began, even when a slow read crosses midnight.
@@ -162,13 +164,13 @@ func (s *sandboxSampler) Tick(ctx context.Context) {
 		// The caller's own deadline or cancel ended the read, so naming the
 		// sampler's bound would charge it for a bound it did not apply.
 		s.log("sandbox_sampler: the caller ended the read: %v", ctx.Err())
-		return
+		return false
 	case ended != nil:
 		s.log("sandbox_sampler: the read ends at its %s bound: %v", s.timeout, ended)
-		return
+		return false
 	case err != nil:
 		s.log("sandbox_sampler: %v", err)
-		return
+		return false
 	}
 	for _, skip := range tick.Skipped {
 		s.log("sandbox_sampler: seat %s skipped: %v", skip.Seat, skip.Err)
@@ -176,10 +178,11 @@ func (s *sandboxSampler) Tick(ctx context.Context) {
 	for _, row := range tick.Rows {
 		if err := s.write(s.metricsDir, row, now); err != nil {
 			s.log("sandbox_sampler: %v", err)
-			return
+			return false
 		}
 	}
 	s.tickVM(ctx, now)
+	return true
 }
 
 // tickVM reads the VM's proc files once and appends its row, after the seat
