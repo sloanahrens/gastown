@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beadsql"
@@ -495,6 +496,39 @@ func planted(d *Daemon, host string, port int, name string, to time.Duration) {
 //
 //go:embed wisp_reaper.go
 var wispReaperSource string
+
+// A panic at the open seam ends the pass, not the daemon (gt-r2r38j).
+func TestPatrolGuardWispReaperSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var reached atomic.Bool
+		d := &Daemon{
+			config:    &Config{TownRoot: t.TempDir()},
+			logger:    discardLogger,
+			dogFeedFn: func(string, map[string]interface{}) error { return nil },
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				WispReaper: &WispReaperConfig{Enabled: true, Databases: []string{"beads_db"}},
+			}},
+		}
+		d.reaperOpenDBFn = func(string, time.Duration, time.Duration) (*beadsql.DB, error) {
+			reached.Store(true)
+			panic("open boom")
+		}
+		d.triggerWispReaper()
+		synctest.Wait()
+
+		if !reached.Load() {
+			t.Fatal("the pass never reached the open seam")
+		}
+		if d.wispReaperRunning.Load() {
+			t.Error("wispReaperRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:wisp_reaper" || recs[0].value != "open boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:wisp_reaper record for the open panic", recs)
+		}
+	})
+}
 
 // carriesDoltUserInfo reports whether a reaper connection made with the
 // argument arg carries the town's Dolt user and password.

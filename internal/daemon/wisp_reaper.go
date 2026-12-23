@@ -153,6 +153,7 @@ func (d *Daemon) triggerWispReaper() {
 
 	go func() {
 		defer d.wispReaperRunning.Store(false)
+		defer d.recoverPatrolPanic("wisp_reaper")
 		d.reapWisps()
 	}()
 }
