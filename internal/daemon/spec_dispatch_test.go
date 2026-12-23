@@ -709,6 +709,31 @@ func TestTriggerSpecDispatchParkedTicksNothing(t *testing.T) {
 	}
 }
 
+// gt-k45pr4: an off spec_dispatch patrol reads no hold and starts no tick; on with no hold, the tick runs.
+func TestTriggerSpecDispatchWhileOff(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	writeOperatorHold(t, townRoot)
+	fake := newFakeCLI(nil)
+	logger, lines := lineLogger()
+	daemonFor := func(enabled bool) *Daemon {
+		return &Daemon{config: &Config{TownRoot: townRoot}, ctx: context.Background(), logger: logger, execCmd: fake.run,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(enabled)}}}}
+	}
+	off := daemonFor(false)
+	if off.triggerSpecDispatch() || off.specDispatchHeldAt.Load() != nil || countContaining(lines(), "spec_dispatch:") != 0 || len(fake.argvs("spec", "dispatch")) != 0 {
+		t.Error("a switched-off patrol read the hold, logged, or started a tick")
+	}
+	if err := os.Remove(dispatch.HoldFilePath(townRoot)); err != nil {
+		t.Fatal(err)
+	}
+	on := daemonFor(true)
+	if !on.triggerSpecDispatch() {
+		t.Fatal("the patrol on with no hold did not start a tick")
+	}
+	on.specDispatchCycles.Wait()
+}
+
 // gt-icmdq: the idle streak counts consecutive ticks that each observed the
 // town. A tick that never ran under the operator hold, one that failed, and one
 // whose report cannot be read each observed nothing, so the run ends there and

@@ -205,8 +205,11 @@ type specDispatchTickRun struct {
 // maintenance tick and this one fire into the same pass of the run loop, so a
 // parked tick in flight was the usual state at a deferred catch-up check, not
 // a rare one, and a backup a day overdue starved behind a tick that did
-// nothing.
+// nothing. A switched-off patrol starts no tick and reads no hold or seats (gt-k45pr4).
 func (d *Daemon) triggerSpecDispatch() bool {
+	if !d.isPatrolActive("spec_dispatch") {
+		return false
+	}
 	if reason := d.specDispatchTownHold(); reason != "" {
 		heldAt := d.clk().Now()
 		d.specDispatchHeldAt.Store(&heldAt)
