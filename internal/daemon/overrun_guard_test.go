@@ -1957,3 +1957,39 @@ func TestPatrolGuard3OverrunGuardPanicSurvives(t *testing.T) {
 		}
 	})
 }
+
+// TestTickWhileOffT2: with a patrol switched off, its tick does nothing; with it
+// on, the same tick does its work. Each row drives the trigger the Run select
+// case calls.
+func TestTickWhileOffT2(t *testing.T) {
+	t.Parallel()
+	for _, off := range []bool{true, false} {
+		synctest.Test(t, func(t *testing.T) {
+			d := passDaemon(t)
+			d.disabledPatrols = map[string]bool{"overrun_guard": off}
+			d.triggerOverrunGuard()
+			synctest.Wait()
+			if ran := !d.overrunGuardRun.last().IsZero(); ran == off {
+				t.Errorf("overrun_guard off=%v: pass ran = %v", off, ran)
+			}
+		})
+		synctest.Test(t, func(t *testing.T) {
+			d, fp, _ := infraDaemon(t, infraTargets(t), &fakeProber{versions: map[string]error{}})
+			d.disabledPatrols = map[string]bool{"landing_infra": off}
+			d.triggerLandingInfraProbe()
+			synctest.Wait()
+			if probed := len(fp.bases) > 0; probed == off {
+				t.Errorf("landing_infra off=%v: tick probed = %v", off, probed)
+			}
+		})
+		d, rec := staleGCTestDaemon(t, t.TempDir())
+		f := withGCFakes(t, d)
+		f.sizes = map[string]gcMeasure{"gt": {633 * mib, 300 * mib}}
+		recordRun(t, d, "gt", 12, 300*mib)
+		d.patrolConfig, d.disabledPatrols = gcModeConfig(), map[string]bool{"scheduled_maintenance": off}
+		d.runScheduledMaintenance()
+		if alerted := len(rec.Escalations()) > 0; alerted != !off || len(f.gcCalls) != 0 {
+			t.Errorf("scheduled_maintenance off=%v: stale-gc alert raised = %v, gc calls = %v", off, alerted, f.gcCalls)
+		}
+	}
+}
