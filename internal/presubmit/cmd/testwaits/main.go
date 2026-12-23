@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"slices"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
@@ -57,11 +56,8 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 	if len(res.Findings) == 0 {
 		return 0
 	}
-	// A test-context Done arm is named above; the hint names the two forms that do bound the wait (gt-13rkmi).
-	if slices.ContainsFunc(res.Findings, func(f presubmit.TestWaitFinding) bool { return f.TestContextDone }) {
-		fmt.Fprintln(w, "testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble")
-	}
-	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep), a loop condition, a synctest bubble joined with synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
+	// One closing hint names the forms that bound a wait, for every finding, a test-context Done arm included (gt-13rkmi, gt-65qqq0).
+	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a synctest bubble joined with synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
 	return 1
 }
 
