@@ -3847,8 +3847,11 @@ type PVCVolumeSource struct {
 	ClaimName string `yaml:"claimName"`
 }
 
-// EmptyDirVolumeSource is an emptyDir with no medium or size limit.
-type EmptyDirVolumeSource struct{}
+// EmptyDirVolumeSource is an emptyDir with no size limit. An empty Medium is the
+// node's disk; Memory is tmpfs, and its bytes count against the pod's memory limit.
+type EmptyDirVolumeSource struct {
+	Medium string `yaml:"medium,omitempty"`
+}
 
 // SecretVolumeSource names the Secret a volume carries.
 type SecretVolumeSource struct {

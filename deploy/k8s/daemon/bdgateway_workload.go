@@ -496,7 +496,7 @@ func bdGatewayVolumes(v Values) []Volume {
 	mode := bdGatewayTokenSecretMode
 	volumes := []Volume{
 		{Name: bdGatewayTokenSecretVolume, Secret: &SecretVolumeSource{SecretName: v.BdGatewayTokenSecret, DefaultMode: &mode}},
-		{Name: bdGatewayTokensVolume, EmptyDir: &EmptyDirVolumeSource{}},
+		{Name: bdGatewayTokensVolume, EmptyDir: &EmptyDirVolumeSource{Medium: "Memory"}},
 		{Name: bdGatewayLogVolume, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: BdGatewayLogClaim}},
 		{Name: BdGatewayWorkspaceClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: BdGatewayWorkspaceClaim}},
 	}
@@ -507,7 +507,7 @@ func bdGatewayVolumes(v Values) []Volume {
 				DefaultMode: &mode,
 				Items:       []KeyToPath{{Key: bdGatewayDoltCredentialKey, Path: bdGatewayDoltCredentialKey}},
 			}},
-			Volume{Name: bdGatewayDoltCredentialVolume, EmptyDir: &EmptyDirVolumeSource{}},
+			Volume{Name: bdGatewayDoltCredentialVolume, EmptyDir: &EmptyDirVolumeSource{Medium: "Memory"}},
 		)
 	}
 	if v.BdGatewayDoltSQLCredentialSecret != "" {
@@ -517,12 +517,12 @@ func bdGatewayVolumes(v Values) []Volume {
 				DefaultMode: &mode,
 				Items:       []KeyToPath{{Key: bdGatewayDoltCredentialKey, Path: bdGatewayDoltCredentialKey}},
 			}},
-			Volume{Name: bdGatewayDoltSQLCredentialVolume, EmptyDir: &EmptyDirVolumeSource{}},
+			Volume{Name: bdGatewayDoltSQLCredentialVolume, EmptyDir: &EmptyDirVolumeSource{Medium: "Memory"}},
 		)
 	}
 	if v.BdGatewayTrackerTokenSecret != "" {
 		token := SecretVolumeSource{SecretName: v.BdGatewayTrackerTokenSecret, DefaultMode: &mode, Items: []KeyToPath{{Key: BdGatewayTokenKey, Path: BdGatewayTokenKey}}}
-		volumes = append(volumes, Volume{Name: bdGatewayTrackerTokenSecretVolume, Secret: &token}, Volume{Name: bdGatewayTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{}})
+		volumes = append(volumes, Volume{Name: bdGatewayTrackerTokenSecretVolume, Secret: &token}, Volume{Name: bdGatewayTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{Medium: "Memory"}})
 	}
 	if v.BdGatewayReservedActorsSecret != "" {
 		volumes = append(volumes, Volume{Name: BdGatewayReservedActorsSecretVolume, Secret: &SecretVolumeSource{
