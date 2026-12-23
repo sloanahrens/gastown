@@ -35,6 +35,7 @@ type polecatCapacitySnapshot struct {
 	Max             int `json:"max"`
 	Working         int `json:"working"`
 	RecoveryBlocked int `json:"recovery_blocked"`
+	Spawning        int `json:"spawning,omitempty"`
 	ReusableIdle    int `json:"reusable_idle"`
 	Parked          int `json:"parked"`
 	PendingMR       int `json:"pending_mr"`
@@ -121,6 +122,14 @@ func (s *polecatCapacitySnapshot) addRecoveryBlocked(countsTowardCapacity bool) 
 	if countsTowardCapacity {
 		s.capacityUsed++
 	}
+}
+
+// addSpawning counts a seat that was just dispatched and has no session yet. It
+// holds its slot, as the stalled read it replaces did, so admission does not
+// oversubscribe while the seat starts.
+func (s *polecatCapacitySnapshot) addSpawning() {
+	s.Spawning++
+	s.capacityUsed++
 }
 
 func (s *polecatCapacitySnapshot) addReusableIdle() {
@@ -540,6 +549,10 @@ func applyAgentFieldsToCapacitySnapshot(snapshot *polecatCapacitySnapshot, townR
 }
 
 func applyWorkstateDispositionToCapacitySnapshot(snapshot *polecatCapacitySnapshot, state polecat.State, disposition polecat.WorkstateDisposition) {
+	if state == polecat.StateSpawning {
+		snapshot.addSpawning()
+		return
+	}
 	if disposition.ReuseStatus == "idle-pr-open" {
 		snapshot.addPendingMR()
 		return

@@ -511,6 +511,14 @@ func TestApplyWorkstateDispositionToCapacitySnapshotCounts(t *testing.T) {
 			t.Fatalf("snapshot = %+v, want RecoveryBlocked 1, capacityUsed 1", snapshot)
 		}
 	})
+	t.Run("a spawning seat counts one spawning seat and one slot", func(t *testing.T) {
+		t.Parallel()
+		snapshot := polecatCapacitySnapshot{}
+		applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateSpawning, polecat.WorkstateDisposition{Verdict: polecat.WorkstateVerdictNeedsRecovery, NeedsRecovery: true, CountsTowardCapacity: true})
+		if snapshot.Spawning != 1 || snapshot.RecoveryBlocked != 0 || snapshot.capacityUsed != 1 {
+			t.Fatalf("snapshot = %+v, want Spawning 1, RecoveryBlocked 0, capacityUsed 1", snapshot)
+		}
+	})
 }
 
 func TestCapacitySnapshotRecoveryBlockedDoesNotAlwaysConsumeFreeCapacity(t *testing.T) {
@@ -531,6 +539,26 @@ func TestCapacitySnapshotRecoveryBlockedDoesNotAlwaysConsumeFreeCapacity(t *test
 	if snapshot.RecoveryBlocked != 2 || snapshot.capacityUsed != 1 || snapshot.Free != 2 {
 		t.Fatalf("snapshot = %+v, want recovery=2 capacityUsed=1 free=2", snapshot)
 	}
+
+	t.Run("a spawning seat takes a slot like a stalled one", func(t *testing.T) {
+		t.Parallel()
+		snapshot := polecatCapacitySnapshot{Max: 3}
+		applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateSpawning, polecat.WorkstateDisposition{
+			Verdict:              polecat.WorkstateVerdictNeedsRecovery,
+			NeedsRecovery:        true,
+			CountsTowardCapacity: true,
+		})
+		applyWorkstateDispositionToCapacitySnapshot(&snapshot, polecat.StateStalled, polecat.WorkstateDisposition{
+			Verdict:              polecat.WorkstateVerdictNeedsRecovery,
+			NeedsRecovery:        true,
+			CountsTowardCapacity: true,
+		})
+		snapshot.Free = snapshot.Max - snapshot.occupied()
+
+		if snapshot.occupied() != 2 || snapshot.Free != 1 {
+			t.Fatalf("snapshot = %+v, want occupied 2, free 1", snapshot)
+		}
+	})
 }
 
 func TestResolveTargetRigPassesHeldAdmissionToSpawn(t *testing.T) {
