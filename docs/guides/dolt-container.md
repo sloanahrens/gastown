@@ -490,13 +490,13 @@ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON 
 ```
 
 `bdgw` cannot create the database itself, so the database exists before the
-grant. The sql account needs its own SELECT on the new database, `GRANT SELECT
-ON <db>.* TO 'bdgwsql'@'%'`, or sql calls for that rig are refused by Dolt with
-an access error.
+grant. The sql account needs its own SELECT on the new database,
+``GRANT SELECT ON `<db>`.* TO 'bdgwsql'@'%'``, or sql calls for that rig are
+refused by Dolt with an access error.
 
 The sql account is `bdgwsql@%`, the account the gateway's sql verb connects as.
 An account that may grant creates it with `CREATE USER 'bdgwsql'@'%' IDENTIFIED
-BY '<password>'` and then runs `GRANT SELECT ON <db>.* TO 'bdgwsql'@'%'` once
+BY '<password>'` and then runs ``GRANT SELECT ON `<db>`.* TO 'bdgwsql'@'%'`` once
 for each rig database the sql verb serves, with the database name in backticks:
 `hq`, `be`, `gt`, `om`, `hm`, `mango`, `devops`, `fractals`, `beaver`,
 `agentlab`, `toolbox` and `claude`. Those SELECT grants are all the account
