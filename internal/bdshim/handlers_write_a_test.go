@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -61,8 +62,14 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "create refuses a type the store would misfile", argv: []string{"create", "--json", "--title", "x", "--type", "bug"}, want: "create --type bug"},
 		{name: "create refuses a priority outside 0-4", argv: []string{"create", "--json", "--title", "x", "--priority", "9"}, want: "--priority"},
 		{name: "update with no id", argv: []string{"update", "--status", "open"}, want: "update needs an issue id"},
-		{name: "update without --status", argv: []string{"update", "fx-1"}, want: "update without --status"},
+		{name: "update names no field", argv: []string{"update", "fx-1"}, want: "update needs a field to change"},
+		{name: "update with a blank title", argv: []string{"update", "--title", "   ", "fx-1"}, want: "title cannot be empty"},
+		{name: "update with a blank description", argv: []string{"update", "-d", " ", "fx-1"}, want: "refusing an empty --description for fx-1"},
 		{name: "update refuses --reason", argv: []string{"update", "--reason", "x", "--status", "open", "fx-1"}, want: "--reason"},
+		{name: "update refuses --notes", argv: []string{"update", "--notes", "x", "fx-1"}, want: "--notes"},
+		{name: "update refuses --type", argv: []string{"update", "--type", "bug", "fx-1"}, want: "--type"},
+		{name: "update refuses --allow-empty-description", argv: []string{"update", "--allow-empty-description", "-d", " ", "fx-1"}, want: "--allow-empty-description"},
+		{name: "update refuses --acceptance-criteria", argv: []string{"update", "--acceptance-criteria", "- [x] a", "fx-1"}, want: "--acceptance-criteria"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
 		{name: "close refuses --force", argv: []string{"close", "--force", "fx-1"}, want: "--force"},
 		{name: "reopen with no id", argv: []string{"reopen"}, want: "reopen needs an issue id"},
@@ -154,9 +161,11 @@ func TestWriteAnswersReportAStreamTheyCannotWrite(t *testing.T) {
 		handler func(Env, writeStore) int
 	}{
 		{
-			name:    "update",
-			st:      stubWriteStore{show: showIssue("fx-1", "open"), update: allowsUpdate},
-			handler: func(env Env, st writeStore) int { return updateIssues(env, st, []string{"fx-1"}, "in_progress", false) },
+			name: "update",
+			st:   stubWriteStore{show: showIssue("fx-1", "open"), update: allowsUpdate},
+			handler: func(env Env, st writeStore) int {
+				return updateIssues(env, st, []string{"fx-1"}, statusUpdate("in_progress"), false)
+			},
 		},
 		{
 			name:    "close",
@@ -235,7 +244,7 @@ func TestUpdateIssuesAnswersBdsGuardExitCode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env, stderr := writeEnv(&bytes.Buffer{})
-			if code := updateIssues(env, tc.st, tc.ids, "in_progress", false); code != tc.code {
+			if code := updateIssues(env, tc.st, tc.ids, statusUpdate("in_progress"), false); code != tc.code {
 				t.Errorf("exit code is %d, want bd's %d", code, tc.code)
 			}
 			if !strings.Contains(stderr.String(), tc.want) {
@@ -260,7 +269,7 @@ func TestUpdateIssuesPrintsBdsLinePerUpdatedBead(t *testing.T) {
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	env := Env{Args: []string{"update"}, Stdout: stdout, Stderr: stderr}
-	if code := updateIssues(env, st, []string{"fx-1", "fx-2"}, "in_progress", false); code != bdFailureExit {
+	if code := updateIssues(env, st, []string{"fx-1", "fx-2"}, statusUpdate("in_progress"), false); code != bdFailureExit {
 		t.Errorf("a batch with one refusal: exit code is %d, want %d", code, bdFailureExit)
 	}
 	if want := "✓ Updated issue: fx-1 — fixture bead one\n"; stdout.String() != want {
@@ -278,7 +287,7 @@ func TestUpdateIssuesJSONPrintsTheBeadsItUpdated(t *testing.T) {
 	t.Parallel()
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	env := Env{Args: []string{"update", "--json"}, Stdout: stdout, Stderr: stderr}
-	if code := updateIssues(env, everyBead(allowsUpdate, noComments), []string{"fx-1", "fx-2"}, "in_progress", true); code != 0 {
+	if code := updateIssues(env, everyBead(allowsUpdate, noComments), []string{"fx-1", "fx-2"}, statusUpdate("in_progress"), true); code != 0 {
 		t.Fatalf("update --json of two beads: exit code is %d, want 0; stderr = %q", code, stderr.String())
 	}
 	if strings.Contains(stdout.String(), "✓") {
@@ -351,7 +360,7 @@ func TestUpdateIssuesJSONPrintsOnlyTheBeadsItKept(t *testing.T) {
 			t.Parallel()
 			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 			env := Env{Args: []string{"update", "--json"}, Stdout: stdout, Stderr: stderr}
-			if code := updateIssues(env, tc.st, tc.ids, "in_progress", true); code != tc.code {
+			if code := updateIssues(env, tc.st, tc.ids, statusUpdate("in_progress"), true); code != tc.code {
 				t.Errorf("exit code is %d, want bd's %d", code, tc.code)
 			}
 			if !strings.Contains(stderr.String(), tc.stderr) {
@@ -401,6 +410,151 @@ func TestHandlersUpdateAnswersJSONWithTheBeadReadBack(t *testing.T) {
 	}
 	if answer.Data[0].Dependencies != nil {
 		t.Errorf("update --json: fx-1 has dependencies %+v, want the list dropped", answer.Data[0].Dependencies)
+	}
+}
+
+// TestUpdateWritesOnlyTheFieldsItsFlagsName: each update flag, given alone, sets
+// exactly its UpdateOptions field, and the store records that write and no other.
+func TestUpdateWritesOnlyTheFieldsItsFlagsName(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+		want beads.UpdateOptions
+	}{
+		{name: "--status", argv: []string{"update", "--status", "in_progress", "fx-1"}, want: statusUpdate("in_progress")},
+		{name: "--title trims its value", argv: []string{"update", "--title", "  new title ", "fx-1"}, want: beads.UpdateOptions{Title: stringPtr("new title")}},
+		{name: "--description", argv: []string{"update", "--description", "new body", "fx-1"}, want: beads.UpdateOptions{Description: stringPtr("new body")}},
+		{name: "-d is --description", argv: []string{"update", "-d", "new body", "fx-1"}, want: beads.UpdateOptions{Description: stringPtr("new body")}},
+		{name: "--acceptance replaces the block", argv: []string{"update", "--acceptance", "- [x] done", "fx-1"}, want: beads.UpdateOptions{Acceptance: stringPtr("- [x] done")}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("update", tc.argv)
+			if err != nil {
+				t.Fatalf("parseReadArgs(%v): %v", tc.argv, err)
+			}
+			opts, err := updateOptions(fl)
+			if err != nil {
+				t.Fatalf("updateOptions(%v): %v", tc.argv, err)
+			}
+			var written []beads.UpdateOptions
+			st := stubWriteStore{
+				show: showIssue("fx-1", "open"),
+				update: func(_ string, got beads.UpdateOptions) error {
+					written = append(written, got)
+					return nil
+				},
+			}
+			env, _ := writeEnv(&bytes.Buffer{})
+			if code := updateIssues(env, st, fl.operands, opts, false); code != 0 {
+				t.Fatalf("exit code is %d, want 0", code)
+			}
+			if len(written) != 1 || !reflect.DeepEqual(written[0], tc.want) {
+				t.Errorf("writes = %+v, want one write of %+v", written, tc.want)
+			}
+		})
+	}
+}
+
+// TestUpdateWritesEachIdOnceWithAllItsFields: flags given in one command are one
+// Update call per id, and each call carries every field the command named.
+func TestUpdateWritesEachIdOnceWithAllItsFields(t *testing.T) {
+	t.Parallel()
+	argv := []string{"update", "--title", "t", "-d", "d", "--acceptance", "a", "fx-1", "fx-2"}
+	fl, err := parseReadArgs("update", argv)
+	if err != nil {
+		t.Fatalf("parseReadArgs(%v): %v", argv, err)
+	}
+	opts, err := updateOptions(fl)
+	if err != nil {
+		t.Fatalf("updateOptions(%v): %v", argv, err)
+	}
+	var ids []string
+	var written []beads.UpdateOptions
+	st := stubWriteStore{
+		show: func(id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Title: "t", Status: "open"}, nil
+		},
+		update: func(id string, got beads.UpdateOptions) error {
+			ids = append(ids, id)
+			written = append(written, got)
+			return nil
+		},
+	}
+	env, _ := writeEnv(&bytes.Buffer{})
+	if code := updateIssues(env, st, fl.operands, opts, false); code != 0 {
+		t.Fatalf("exit code is %d, want 0", code)
+	}
+	if want := []string{"fx-1", "fx-2"}; !slices.Equal(ids, want) {
+		t.Errorf("updated ids = %v, want %v", ids, want)
+	}
+	want := beads.UpdateOptions{Title: stringPtr("t"), Description: stringPtr("d"), Acceptance: stringPtr("a")}
+	for _, got := range written {
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("write = %+v, want %+v", got, want)
+		}
+	}
+}
+
+// TestUpdateIssuesPrintsTheTitleReadBackAfterTheWrite: bd names the bead by the
+// title it has after the update, so a --title write prints the new title.
+func TestUpdateIssuesPrintsTheTitleReadBackAfterTheWrite(t *testing.T) {
+	t.Parallel()
+	title := "old title"
+	st := stubWriteStore{
+		show: func(id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Title: title, Status: "open"}, nil
+		},
+		update: func(_ string, got beads.UpdateOptions) error {
+			if got.Title != nil {
+				title = *got.Title
+			}
+			return nil
+		},
+	}
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	env := Env{Args: []string{"update"}, Stdout: stdout, Stderr: stderr}
+	if code := updateIssues(env, st, []string{"fx-1"}, beads.UpdateOptions{Title: stringPtr("new title")}, false); code != 0 {
+		t.Fatalf("exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if want := "✓ Updated issue: fx-1 — new title\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
+// TestUpdateOptionsRefusesBeforeAnyWrite: a blank title, a blank description and
+// an update that names no field are refused from the flags alone, before the
+// store is opened, so none of them reaches a write.
+func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{name: "a title blank after trimming", argv: []string{"update", "--title", "   ", "fx-1"}, want: "title cannot be empty"},
+		{
+			name: "a blank description",
+			argv: []string{"update", "-d", "\t ", "fx-1"},
+			want: "refusing an empty --description for fx-1: the value is empty or whitespace-only (pass --allow-empty-description if a blank description is intended)",
+		},
+		{name: "a blank description names every id", argv: []string{"update", "--description", "  ", "fx-1", "fx-2"}, want: "refusing an empty --description for fx-1, fx-2: the value"},
+		{name: "no field named", argv: []string{"update", "fx-1"}, want: "update needs a field to change"},
+		{name: "--json names no field", argv: []string{"update", "--json", "fx-1"}, want: "update needs a field to change"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("update", tc.argv)
+			if err != nil {
+				t.Fatalf("parseReadArgs(%v): %v", tc.argv, err)
+			}
+			if _, err := updateOptions(fl); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("updateOptions(%v) = %v, want a refusal naming %q", tc.argv, err, tc.want)
+			}
+		})
 	}
 }
 
@@ -578,6 +732,14 @@ func showIssue(id, status string) func(string) (*beads.Issue, error) {
 func failsShow(err error) func(string) (*beads.Issue, error) {
 	return func(string) (*beads.Issue, error) { return nil, err }
 }
+
+// statusUpdate is the update that sets status and nothing else.
+func statusUpdate(status string) beads.UpdateOptions {
+	return beads.UpdateOptions{Status: &status}
+}
+
+// stringPtr returns a pointer to s, for the UpdateOptions fields that take one.
+func stringPtr(s string) *string { return &s }
 
 // allowsUpdate is a write the store accepts.
 func allowsUpdate(string, beads.UpdateOptions) error { return nil }

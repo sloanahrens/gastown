@@ -3,6 +3,7 @@ package bdshim
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -26,7 +27,9 @@ import (
 // cannot make in full never happens in part.
 var (
 	createFlags = readFlagSpec{"--json": {}, "--title": {}, "--type": {}, "--priority": {}}
-	updateFlags = readFlagSpec{"--json": {}, "--status": {}}
+	updateFlags = readFlagSpec{
+		"--json": {}, "--status": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
+	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
 )
@@ -164,7 +167,8 @@ func readPriority(fl parsedRead) (int, error) {
 	return n, nil
 }
 
-// updateHandler answers bd update --status for a tracker rig.
+// updateHandler answers bd update for a tracker rig: --status, --title,
+// --description (or -d) and --acceptance, each setting its own field.
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -176,41 +180,86 @@ func updateHandler(env Env, d Decision) int {
 	if len(fl.operands) == 0 {
 		return shimError(env, errors.New("update needs an issue id"))
 	}
-	status := fl.last("--status")
-	if status == "" {
-		return shimError(env, fmt.Errorf("update without --status is not implemented for tracker rig %s", d.Route.Prefix))
+	opts, err := updateOptions(fl)
+	if err != nil {
+		return shimError(env, err)
 	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {
 		return shimError(env, err)
 	}
-	return updateIssues(env, st, fl.operands, status, fl.has("--json"))
+	return updateIssues(env, st, fl.operands, opts, fl.has("--json"))
 }
 
-// updateIssues sets status on ids one at a time, as bd does: a refused id is
+// updateFieldFlags are the flags that name a field an update changes. An update
+// that names none is refused, since bd would change nothing.
+var updateFieldFlags = []string{"--status", "--title", "--description", "-d", "--acceptance"}
+
+// updateOptions maps the flags an update names to the fields it writes, each set
+// only when its flag was given. A title that is blank after trimming, a blank
+// description and an update that names no field are refused here, before the
+// store is opened, so none of them reaches a write.
+func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
+	var opts beads.UpdateOptions
+	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
+		return opts, errors.New("update needs a field to change")
+	}
+	if fl.has("--status") {
+		status := fl.last("--status")
+		opts.Status = &status
+	}
+	if fl.has("--title") {
+		title := strings.TrimSpace(fl.last("--title"))
+		if title == "" {
+			return opts, errors.New("title cannot be empty")
+		}
+		opts.Title = &title
+	}
+	if fl.has("--description") || fl.has("-d") {
+		description := fl.last("--description")
+		if !fl.has("--description") {
+			description = fl.last("-d")
+		}
+		if strings.TrimSpace(description) == "" {
+			return opts, fmt.Errorf("refusing an empty --description for %s: the value is empty or whitespace-only (pass --allow-empty-description if a blank description is intended)", strings.Join(fl.operands, ", "))
+		}
+		opts.Description = &description
+	}
+	if fl.has("--acceptance") {
+		acceptance := fl.last("--acceptance")
+		opts.Acceptance = &acceptance
+	}
+	return opts, nil
+}
+
+// updateIssues writes opts to ids one at a time, as bd does: a refused id is
 // reported and the rest still run. bd exits 13 only when every failure was a
 // guard that did not hold, and 1 when any failure was another kind.
 //
-// With jsonOut, bd prints no line per bead. Each updated bead is read back, and
-// once every id has been tried the beads kept print as one envelope, in argv
-// order. A bead whose write or read-back fails is left out and reported on
-// stderr, and when no bead was kept nothing is printed.
-func updateIssues(env Env, st writeStore, ids []string, status string, jsonOut bool) int {
+// Each id is read before its write, so a refused id is named and nothing is
+// written for it. The bead is read back after the write, and the read-back is
+// what the answer reports: with jsonOut, bd prints no line per bead, and the
+// beads read back print once, as one envelope, in argv order. Otherwise bd's
+// line names the bead by the title it has after the update. A bead whose write
+// or read-back fails is left out and reported on stderr, and when no bead was
+// kept nothing is printed.
+func updateIssues(env Env, st writeStore, ids []string, opts beads.UpdateOptions, jsonOut bool) int {
 	failures, guards := 0, 0
 	var kept []bdShowIssue
 	for _, id := range ids {
-		// bd's line names the bead, so the title is read before the write: a
-		// row the shim cannot name is a row it would have to guess at.
-		is, err := st.Show(id)
-		if err != nil {
+		if _, err := st.Show(id); err != nil {
 			failures++
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
 		var row bdShowIssue
-		err = st.Update(id, beads.UpdateOptions{Status: &status})
+		var after *beads.Issue
+		err := st.Update(id, opts)
 		if err == nil && jsonOut {
 			row, err = readBackRow(st, id)
+		}
+		if err == nil && !jsonOut {
+			after, err = st.Show(id)
 		}
 		if err != nil {
 			failures++
@@ -224,7 +273,7 @@ func updateIssues(env Env, st writeStore, ids []string, status string, jsonOut b
 			kept = append(kept, row)
 			continue
 		}
-		if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, is.Title); err != nil {
+		if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, after.Title); err != nil {
 			return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
 		}
 	}
