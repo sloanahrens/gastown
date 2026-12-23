@@ -5,8 +5,9 @@ import (
 	"time"
 )
 
-// Each *Tick is the check cadence its ticker is built with (startTickerGroup1 and
-// startTickerGroup3), so patrolTickChanges names the cadence the ticker runs.
+// Each *Tick is the check cadence its ticker is built with (startTickerGroup1,
+// startTickerGroup2 and startTickerGroup3), so patrolTickChanges names the
+// cadence the ticker runs.
 func jsonlGitBackupTick(pc *DaemonPatrolConfig) time.Duration {
 	return shortPatrolCheckTick(jsonlGitBackupInterval(pc))
 }
@@ -18,6 +19,12 @@ func wispReaperTick(pc *DaemonPatrolConfig) time.Duration {
 }
 func overrunGuardTick(pc *DaemonPatrolConfig) time.Duration {
 	return shortPatrolCheckTick(overrunGuardInterval(pc))
+}
+func doctorDogTick(pc *DaemonPatrolConfig) time.Duration {
+	return doctorDogInterval(pc)
+}
+func checkpointDogTick(pc *DaemonPatrolConfig) time.Duration {
+	return shortPatrolCheckTick(checkpointDogInterval(pc))
 }
 
 // patrolTickChanges names, in table order, each patrol whose config cadence differs
@@ -31,6 +38,8 @@ func patrolTickChanges(running map[string]time.Duration, cur *DaemonPatrolConfig
 		{"town_state_backup", townStateBackupTick},
 		{"wisp_reaper", wispReaperTick},
 		{"overrun_guard", overrunGuardTick},
+		{"doctor_dog", doctorDogTick},
+		{"checkpoint_dog", checkpointDogTick},
 		{"landing_infra", landingInfraInterval},
 	}
 	var lines []string
