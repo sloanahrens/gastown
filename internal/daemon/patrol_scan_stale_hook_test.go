@@ -68,7 +68,8 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 }
 
 // TestPatrolScanReleasedClaimClearsOutboxFailure: a released claim, from either
-// clear, ends the seat's noted outbox-apply failure; a claim still held keeps it (gt-c5m8bu).
+// clear, ends the seat's noted outbox-apply failure and its failed move-aside;
+// a claim still held keeps both (gt-c5m8bu, gt-uq1qav).
 func TestPatrolScanReleasedClaimClearsOutboxFailure(t *testing.T) {
 	t.Parallel()
 	stale := func(h *patrolScanHost) (bool, error) { return h.ClearStaleHook(staleHookRig, staleHookPolecat) }
@@ -87,11 +88,17 @@ func TestPatrolScanReleasedClaimClearsOutboxFailure(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			s := newClearStaleHook(t, tt.opts, beadsfake.Epoch.Add(time.Hour))
-			s.host.d.noteOutboxApplyFailed(staleHookRig, staleHookRig+"/"+staleHookPolecat, staleHookWork, "apply boom")
+			seat := staleHookRig + "/" + staleHookPolecat
+			s.host.d.noteOutboxApplyFailed(staleHookRig, seat, staleHookWork, "apply boom")
+			s.host.d.noteOutboxApplyFailed(staleHookRig, seat+"#aside", staleHookWork, "move boom")
 			cleared, err := tt.clear(s.host)
-			gone := len(s.host.d.outboxApplyFailures()) == 0
-			if err != nil || cleared != tt.wantCleared || gone != tt.wantCleared {
-				t.Fatalf("cleared = %v, failure gone = %v, err = %v, want %v", cleared, gone, err, tt.wantCleared)
+			kept := map[string]bool{}
+			for _, f := range s.host.d.outboxApplyFailures() {
+				kept[f.Seat] = true
+			}
+			applyGone, asideGone := !kept[seat], !kept[seat+"#aside"]
+			if err != nil || cleared != tt.wantCleared || applyGone != tt.wantCleared || asideGone != tt.wantCleared {
+				t.Fatalf("cleared = %v, apply failure gone = %v, move failure gone = %v, err = %v, want %v", cleared, applyGone, asideGone, err, tt.wantCleared)
 			}
 		})
 	}

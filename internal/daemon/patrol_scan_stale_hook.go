@@ -22,8 +22,8 @@ func (h *patrolScanHost) ClearStaleHook(rig, name string) (bool, error) {
 	}
 	released := h.reapStaleSandboxHook(rig, name, h.sessionName(rig, name), rec.HookBead)
 	if released {
-		// A released seat is dealt with, so its outbox-apply failure ends (gt-c5m8bu).
-		h.d.clearOutboxApplyFailed(rig + "/" + name)
+		// A released seat is dealt with, so its outbox failures end (gt-c5m8bu, gt-uq1qav).
+		h.clearSeatOutboxFailures(rig, name)
 	}
 	return released, nil
 }
@@ -62,8 +62,15 @@ func (h *patrolScanHost) ClearReleasedClaim(rig, name string) (bool, error) {
 		h.d.logger.Printf("Released claim of %s/%s on %s: %s", rig, name, rec.HookBead, reason)
 	}
 	if released {
-		// A released seat is dealt with, so its outbox-apply failure ends (gt-c5m8bu).
-		h.d.clearOutboxApplyFailed(rig + "/" + name)
+		// A released seat is dealt with, so its outbox failures end (gt-c5m8bu, gt-uq1qav).
+		h.clearSeatOutboxFailures(rig, name)
 	}
 	return released, nil
+}
+
+// clearSeatOutboxFailures ends both failure records of a released seat: its
+// outbox-apply failure and a failed move-aside under its "#aside" key (gt-uq1qav).
+func (h *patrolScanHost) clearSeatOutboxFailures(rig, name string) {
+	h.d.clearOutboxApplyFailed(rig + "/" + name)
+	h.d.clearOutboxApplyFailed(rig + "/" + name + "#aside")
 }
