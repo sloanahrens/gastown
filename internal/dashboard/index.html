@@ -5171,12 +5171,14 @@ function renderJev(s) {
 // drawing an empty table, and a panel the hub kept across a failed read says so
 // above its sections instead of passing for current.
 // renderReports draws each bird's name as a link to its daily page, then a
-// yesterday link when it has one. A name outside reportdir's shape is plain text
-// (gt-xkl44z).
+// yesterday link when it has one, then one link per topic page in the order the
+// row gives them. A name outside reportdir's shape is plain text, and so is a
+// topic page whose name is outside the reader's shape or is daily.html
+// (gt-xkl44z, gt-4p2zqf).
 function renderReports(s) {
   if (pushSkip("reports", s)) return;
   const box = $("reports"), rows = s.birds || [];
-  const pages = rows.reduce((n, b) => n + (b.has_page ? 1 : 0) + (b.has_prev ? 1 : 0), 0);
+  const pages = rows.reduce((n, b) => n + (b.has_page ? 1 : 0) + (b.has_prev ? 1 : 0) + (b.pages || []).length, 0);
   box.replaceChildren();
   $("reportsnote").textContent = rows.length ? rows.length + " birds · " + pages + " pages" : "no reports";
   const link = (text, path) => { const a = el("a", null, text); a.href = path; a.target = "_blank"; a.rel = "noopener"; return a; };
@@ -5185,6 +5187,11 @@ function renderReports(s) {
     const line = el("div");
     line.append(shaped && b.has_page ? link(b.bird, "/birds/" + b.bird + "/daily.html") : el("span", null, b.bird));
     if (shaped && b.has_prev) line.append(document.createTextNode(" "), link("yesterday", "/birds/" + b.bird + "/daily.prev.html"));
+    for (const p of b.pages || []) {
+      const name = p.name || "", text = p.title || name;
+      const linked = shaped && name !== "daily.html" && /^[a-z0-9][a-z0-9-]{0,60}\.html$/.test(name);
+      line.append(document.createTextNode(" "), linked ? link(text, "/birds/" + b.bird + "/" + name) : el("span", null, text));
+    }
     box.append(line);
   }
 }
