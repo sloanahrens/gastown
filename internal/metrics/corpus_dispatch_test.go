@@ -1,10 +1,29 @@
 package metrics
 
 import (
+	"io/fs"
 	"maps"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
+
+// overrunGuardEnv is an Env whose overrun-guard directory holds files by name,
+// listed in name order so a table that does not sort is seen to be wrong.
+func overrunGuardEnv(files map[string]string) Env {
+	return Env{
+		Town: "/town",
+		ReadDir: func(string) ([]DirEntry, error) {
+			var entries []DirEntry
+			for _, name := range slices.Sorted(maps.Keys(files)) {
+				entries = append(entries, DirEntry{Name: name})
+			}
+			return entries, nil
+		},
+		ReadFile: func(path string) ([]byte, error) { return []byte(files[filepath.Base(path)]), nil },
+	}
+}
 
 func TestCorpusDispatchRowZeroStopIsEmptyAndElapsedIsSeconds(t *testing.T) {
 	t.Parallel()
@@ -50,6 +69,49 @@ func TestCorpusDispatchRowRefusesDataThatDoesNotDecode(t *testing.T) {
 			t.Parallel()
 			if row, ok := dispatchRow("gt-x", []byte(tc.data)); ok {
 				t.Errorf("dispatchRow(%q) = %v, true; want false", tc.data, row)
+			}
+		})
+	}
+}
+
+func TestCorpusDispatchTableSortsDecodableJSONRowsByBeadWithTheHeader(t *testing.T) {
+	t.Parallel()
+	state := `{"rig":"gastown"}`
+	// gt-a-b.json sorts before gt-a.json by file name; the table sorts by bead.
+	header, rows, err := buildDispatchTable(overrunGuardEnv(map[string]string{
+		"gt-c.json": state, "gt-a.json": state, "gt-a-b.json": state,
+		"gt-bad.json": "not json", "gt-note.txt": state,
+	}))
+	if err != nil {
+		t.Fatalf("buildDispatchTable: %v", err)
+	}
+	var beads []string
+	for _, row := range rows {
+		beads = append(beads, row["bead"])
+	}
+	if want := []string{"gt-a", "gt-a-b", "gt-c"}; !slices.Equal(header, dispatchHeader()) || !slices.Equal(beads, want) {
+		t.Errorf("header, beads = %v, %v; want the dispatch header and beads %v: gt-bad.json does not decode, gt-note.txt does not end .json", header, beads, want)
+	}
+}
+
+func TestCorpusDispatchTableRefusesAnUnreadableDirectoryOrFile(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("/town", ".runtime", "overrun-guard")
+	refuse := func(string) ([]byte, error) { return nil, fs.ErrPermission }
+	tests := []struct {
+		name string
+		env  Env
+		want string
+	}{
+		{"missing directory", Env{Town: "/town", ReadDir: func(string) ([]DirEntry, error) { return nil, fs.ErrNotExist }, ReadFile: refuse}, dir},
+		{"file refused", Env{Town: "/town", ReadDir: func(string) ([]DirEntry, error) { return []DirEntry{{Name: "gt-x.json"}}, nil }, ReadFile: refuse}, filepath.Join(dir, "gt-x.json")},
+		{"seam unset", Env{Town: "/town"}, "Env.ReadDir"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, _, err := buildDispatchTable(tc.env); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("buildDispatchTable error = %v; want one naming %q", err, tc.want)
 			}
 		})
 	}

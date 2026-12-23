@@ -2,13 +2,51 @@ package metrics
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // dispatchHeader is the dispatch table's columns, in order.
 func dispatchHeader() []string {
 	return []string{"bead", "rig", "polecat", "nudged_at", "gate_sling_at", "stop_began_at", "stopped_at", "elapsed_s", "checkpointed_at", "pushed_at"}
+}
+
+// buildDispatchTable is the header and one row per overrun-guard file that
+// decodes, sorted by bead. A name not ending .json is not read; an unreadable
+// directory or file is an error.
+func buildDispatchTable(env Env) ([]string, []Row, error) {
+	if env.ReadDir == nil || env.ReadFile == nil {
+		return nil, nil, errors.New("dispatch table: Env.ReadDir or Env.ReadFile is unset")
+	}
+	dir := filepath.Join(env.Town, ".runtime", "overrun-guard")
+	entries, err := env.ReadDir(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list %s: %w", dir, err)
+	}
+	var beads []string
+	for _, entry := range entries {
+		if bead, ok := strings.CutSuffix(entry.Name, ".json"); ok {
+			beads = append(beads, bead)
+		}
+	}
+	slices.Sort(beads)
+	rows := []Row{}
+	for _, bead := range beads {
+		path := filepath.Join(dir, bead+".json")
+		data, err := env.ReadFile(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		if row, ok := dispatchRow(bead, data); ok {
+			rows = append(rows, row)
+		}
+	}
+	return dispatchHeader(), rows, nil
 }
 
 // overrunDispatch is the part of a guard state file a dispatch row reads; it
