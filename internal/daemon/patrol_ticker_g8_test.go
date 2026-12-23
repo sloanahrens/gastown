@@ -1,10 +1,17 @@
 package daemon
 
 import (
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
 // With people_eater, reconciler and om_lessons off at start, each helper still
@@ -39,4 +46,47 @@ func TestPatrolTickerGroup8(t *testing.T) {
 			stop()
 		})
 	}
+}
+
+// A reload to on logs the next-tick line and runs the patrol; off stops it; on again runs it (gt-lxw0mc).
+func TestPatrolTickerReloadGroup8(t *testing.T) {
+	t.Parallel()
+	t.Run("people_eater", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			const onLine = "patrol people_eater is switched on by this reload: its ticker exists, so it runs from the next tick"
+			token := filepath.Join(t.TempDir(), "token")
+			if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			requests := 0
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger, notifier: notifyfake.New()}
+			d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+				requests++
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
+			})}
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: on, TokenFile: token, URL: "http://people-eater.test"}}}
+			}
+			// The trigger reads no last run or interval, so every tick while on is due: no clock advance.
+			tick := func(want int, when string) {
+				d.onPeopleEaterBeat()
+				synctest.Wait()
+				if requests != want {
+					t.Errorf("%s: %d requests reached the endpoint, want %d", when, requests, want)
+				}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			tick(0, "a tick while off")
+			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
+				t.Error("reload to on logged no people_eater next-tick line")
+			}
+			tick(1, "a tick after the reload to on")
+			reload(cfg(false))
+			tick(1, "a tick after the reload to off")
+			reload(cfg(true))
+			tick(2, "a tick after the reload on again")
+		})
+	})
 }
