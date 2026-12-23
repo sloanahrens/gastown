@@ -166,7 +166,7 @@ func (d *Daemon) triggerPatrolScan() bool {
 // runPatrolScan scans every rig the tick covers, one rig at a time: restarts
 // are serialized so a mass death cannot raise a burst of sessions at once.
 func (d *Daemon) runPatrolScan() {
-	d.runPatrolScanOn(&patrolScanHost{d: d})
+	d.runPatrolScanOn(&patrolScanHost{d: d, gateCheck: d.patrolScanGateRunner})
 }
 
 // runPatrolScanOn is runPatrolScan against env, the host the tick reads through.

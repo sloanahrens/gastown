@@ -324,6 +324,28 @@ func TestTickWhileOffT4PatrolScan(t *testing.T) {
 	}
 }
 
+// TestRunPatrolScanUsesTheGateCheckSeam: the daemon's own patrol_scan pass runs
+// its timer gate check through patrolScanGateRunner, so a due tick with no rigs
+// starts no bd (gt-3kuzxx). The town database is the rig "".
+func TestRunPatrolScanUsesTheGateCheckSeam(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var buf bytes.Buffer
+		var calls []string
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&buf, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: true}}}}
+		d.patrolScanGateRunner = func(rig, gateType string) (string, error) {
+			calls = append(calls, fmt.Sprintf("rig=%q gate=%s", rig, gateType))
+			return "", nil
+		}
+		d.runPatrolScan()
+		synctest.Wait()
+		if !slices.Contains(calls, `rig="" gate=timer`) {
+			t.Errorf("gate check calls = %q, want the town database's timer check; log = %q", calls, buf.String())
+		}
+	})
+}
+
 // TestPatrolGuardPatrolScanCuts: a panic in the cut pass goroutine ends the
 // pass, not the daemon. The record pass panics at its gateway seam, so the
 // panic is recorded as patrol:patrol_scan_cuts and the running flag is released
