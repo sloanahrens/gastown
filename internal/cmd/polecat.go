@@ -3131,7 +3131,7 @@ func runPolecatNuke(cmd *cobra.Command, args []string) error {
 	}
 	if batchPurge && len(purgeRigs) > 0 {
 		for _, r := range purgeRigs {
-			purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path))
+			purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path), r.Path)
 		}
 	}
 
@@ -3894,7 +3894,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// Without this, closed wisps from mol-polecat-work steps, mol-witness-patrol
 	// cycles, etc. accumulate across sessions and pollute bd ready/list (hq-6161m).
 	if opts.PurgeClosedEphemerals {
-		purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path))
+		purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path), r.Path)
 	}
 
 	// A seat with no session, no worktree and no intent record was gone before
@@ -4288,7 +4288,7 @@ func runPolecatStale(cmd *cobra.Command, args []string) error {
 				}
 			}
 			if batchPurge && nuked > 0 {
-				purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path))
+				purgeClosedEphemeralBeads(beads.New(r.Path), beads.FindTownRoot(r.Path), r.Path)
 			}
 			fmt.Printf("\n%s Nuked %d stale polecat(s).\n", style.SuccessPrefix, nuked)
 

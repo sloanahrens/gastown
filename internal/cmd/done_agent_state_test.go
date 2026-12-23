@@ -681,7 +681,7 @@ func TestDoneAgentStatePurgesTheTownDatabaseToo(t *testing.T) {
 			// The grace period comes from closedWispDeleteAge(root), read by
 			// the real purge; record what each directory was asked for.
 			var rec recordingPurger
-			purgeClosedEphemeralBeads(&rec, root)
+			purgeClosedEphemeralBeads(&rec, root, dir)
 			if len(rec.olderThan) != 1 || rec.olderThan[0] != "48h" {
 				t.Errorf("purge of %s asked for grace period %q, want 48h", dir, rec.olderThan)
 			}
@@ -730,7 +730,7 @@ func TestDoneAgentStateToleratesAFailingTownPurge(t *testing.T) {
 		purge: func(dir, root string) {
 			if dir == root {
 				// The real purge path, against a store that conflicts.
-				purgeClosedEphemeralBeads(failingPurger{}, root)
+				purgeClosedEphemeralBeads(failingPurger{}, root, dir)
 			}
 		},
 		reviewHead: func(string) (string, error) {
