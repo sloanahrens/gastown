@@ -1387,11 +1387,16 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 	// not written back yet, so a restart would run the bead again over it. A
 	// failed probe restarts nothing here, where crash detection reads it as no
 	// result because it only logs: a restart is the destructive step.
+	// An ESCALATED turn never finished: its leftover is moved aside (gt-lwkrtr).
 	pending, err := s.env.OutboxResultPending(rig, name)
 	if err != nil {
 		return unknown("outbox result unreadable", err)
 	}
-	if pending {
+	if pending && recovery == ExitEscalated && s.asideEnv != nil {
+		if err := s.asideEnv.MoveOutboxAside(rig, name, released); err != nil {
+			return unknown(fmt.Sprintf("outbox could not be set aside for %s on %s", name, work.ID), err)
+		}
+	} else if pending {
 		return skip(fmt.Sprintf("%s stays hooked: its seat's sandbox holds an unapplied outbox result; not restarted, the ended-sandbox outbox apply owns it", work.ID))
 	}
 
