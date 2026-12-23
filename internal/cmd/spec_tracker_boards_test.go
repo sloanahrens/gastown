@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -31,8 +33,11 @@ func (f *fakeTrackerBoardStore) List(beads.ListOptions) ([]*beads.Issue, error) 
 	return f.held, f.listErr
 }
 
+// trackerBoardsOpening returns a holder whose rigs are not routed to the tracker.
 func trackerBoardsOpening(store beads.Client, openErr error) *SpecTrackerBoards {
-	return NewSpecTrackerBoards("/town", func(string, string) (beads.Client, error) { return store, openErr })
+	boards := NewSpecTrackerBoards("/town", func(string, string) (beads.Client, error) { return store, openErr })
+	boards.onTracker = func(string, string) (bool, error) { return false, nil }
+	return boards
 }
 
 func TestSpecTrackerBoardsReadsTheBoardOncePerRig(t *testing.T) {
@@ -91,13 +96,103 @@ func TestSpecTrackerBoardsKeepsTheBoardErrorWithNoFallback(t *testing.T) {
 	}
 }
 
-func TestSpecTrackerBoardsReturnsTheOpenErrorWithNoFallback(t *testing.T) {
+func TestSpecTrackerBoardsReturnsTheOpenErrorOfATrackerRigWithNoFallback(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("open failed")
+	boards := trackerBoardsOpening(nil, boom)
+	boards.onTracker = func(string, string) (bool, error) { return true, nil }
 	fallbacks := 0
 	fallback := func(string) ([]*beads.Issue, error) { fallbacks++; return nil, nil }
-	if _, err := trackerBoardsOpening(nil, boom).Ready(t.TempDir(), fallback); !errors.Is(err, boom) || fallbacks != 0 {
+	if _, err := boards.Ready(t.TempDir(), fallback); !errors.Is(err, boom) || fallbacks != 0 {
 		t.Errorf("Ready error = %v, fallback calls = %d; want %v and 0", err, fallbacks, boom)
+	}
+}
+
+func TestSpecTrackerBoardsDoltRigOpenErrorReachesTheReadyFallback(t *testing.T) {
+	t.Parallel()
+	want := []*beads.Issue{{ID: "gt-a"}}
+	fallbacks := 0
+	fallback := func(string) ([]*beads.Issue, error) { fallbacks++; return want, nil }
+	got, err := trackerBoardsOpening(nil, errors.New("open failed")).Ready(t.TempDir(), fallback)
+	if err != nil || !reflect.DeepEqual(got, want) || fallbacks != 1 {
+		t.Errorf("Ready = %v, %v after %d fallback calls; want %v with no error after 1", got, err, fallbacks, want)
+	}
+}
+
+func TestSpecTrackerBoardsDoltRigOpenErrorReachesTheChildrenFallback(t *testing.T) {
+	t.Parallel()
+	want := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}
+	fallbacks := 0
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) { fallbacks++; return want, nil }
+	got, err := trackerBoardsOpening(nil, errors.New("open failed")).Children(t.TempDir(), []string{"gt-a"}, fallback)
+	if err != nil || !reflect.DeepEqual(got, want) || fallbacks != 1 {
+		t.Errorf("Children = %v, %v after %d fallback calls; want %v with no error after 1", got, err, fallbacks, want)
+	}
+}
+
+func TestSpecTrackerBoardsDoltRigRouteErrorIsReturnedWithNoFallback(t *testing.T) {
+	t.Parallel()
+	openErr, routeErr := errors.New("open failed"), errors.New("reading the route table")
+	boards := trackerBoardsOpening(nil, openErr)
+	boards.onTracker = func(string, string) (bool, error) { return false, routeErr }
+	fallback := func(string) ([]*beads.Issue, error) {
+		t.Error("Ready fallback called after a route-table error")
+		return nil, nil
+	}
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("Children fallback called after a route-table error")
+		return nil, nil
+	}
+	if _, err := boards.Ready(t.TempDir(), fallback); !errors.Is(err, routeErr) {
+		t.Errorf("Ready error = %v; want the route-table error %v", err, routeErr)
+	}
+	if _, err := boards.Children(t.TempDir(), []string{"gt-a"}, childrenFallback); !errors.Is(err, routeErr) {
+		t.Errorf("Children error = %v; want the route-table error %v", err, routeErr)
+	}
+}
+
+func TestSpecTrackerBoardsDoltOpenErrorIsLoggedOnceAcrossReads(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards, rig, fallbacks := trackerBoardsOpening(nil, boom), t.TempDir(), 0
+	var logged []string
+	boards.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	readyFallback := func(string) ([]*beads.Issue, error) { fallbacks++; return nil, nil }
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) { fallbacks++; return nil, nil }
+	if _, err := boards.Ready(rig, readyFallback); err != nil {
+		t.Errorf("Ready error = %v; want the fallback's nil", err)
+	}
+	if _, err := boards.Children(rig, []string{"gt-a"}, childrenFallback); err != nil {
+		t.Errorf("Children error = %v; want the fallback's nil", err)
+	}
+	if fallbacks != 2 || len(logged) != 1 || !strings.Contains(logged[0], boom.Error()) {
+		t.Errorf("fallback calls = %d, log lines = %q; want 2 fallback calls and the open error logged once", fallbacks, logged)
+	}
+}
+
+func TestSpecTrackerBoardsDoltOpenErrorIsWrappedAsDoltFallback(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards, rig := trackerBoardsOpening(nil, boom), t.TempDir()
+	for range 2 {
+		_, tracker, err := boards.load(rig)
+		if tracker || !errors.Is(err, errDoltFallback) || !errors.Is(err, boom) {
+			t.Errorf("load = tracker %v, error %v; want not tracker and errDoltFallback wrapping %v", tracker, err, boom)
+		}
+	}
+}
+
+func TestSpecTrackerBoardsAsksTheRouteForTheRigsFirstPathElement(t *testing.T) {
+	t.Parallel()
+	openErr := errors.New("open failed")
+	var gotTown, gotRig string
+	boards := trackerBoardsOpening(nil, openErr)
+	boards.onTracker = func(townRoot, rigName string) (bool, error) {
+		gotTown, gotRig = townRoot, rigName
+		return true, nil
+	}
+	if _, err := boards.Ready("/town/gastown/polecats/furiosa", nil); !errors.Is(err, openErr) || gotTown != "/town" || gotRig != "gastown" {
+		t.Errorf("Ready error = %v, route asked for (%q, %q); want %v and (\"/town\", \"gastown\")", err, gotTown, gotRig, openErr)
 	}
 }
 
@@ -161,15 +256,65 @@ func TestSpecTrackerBoardsReturnsTheChildrenBoardErrorWithNoFallback(t *testing.
 	}
 }
 
-func TestSpecTrackerBoardsChildrenReturnTheOpenErrorWithNoFallback(t *testing.T) {
+func TestSpecTrackerBoardsChildrenReturnTheOpenErrorOfATrackerRigWithNoFallback(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("open failed")
 	store := &fakeTrackerBoardStore{board: trackerclient.Board{Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}}
+	boards := trackerBoardsOpening(store, boom)
+	boards.onTracker = func(string, string) (bool, error) { return true, nil }
 	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
 		t.Error("fallback called after an open error")
 		return nil, nil
 	}
-	if _, err := trackerBoardsOpening(store, boom).Children(t.TempDir(), []string{"gt-a"}, fallback); !errors.Is(err, boom) || store.calls != 0 {
+	if _, err := boards.Children(t.TempDir(), []string{"gt-a"}, fallback); !errors.Is(err, boom) || store.calls != 0 {
 		t.Errorf("Children error = %v after %d board calls; want %v and 0", err, store.calls, boom)
+	}
+}
+
+func TestSpecTrackerBoardsDoltTrackerRoutedOpenErrorIsRemembered(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	opens, routes := 0, 0
+	boards := NewSpecTrackerBoards("/town", func(string, string) (beads.Client, error) {
+		opens++
+		return nil, boom
+	})
+	boards.onTracker = func(string, string) (bool, error) {
+		routes++
+		return true, nil
+	}
+	rig := "/town/gastown/polecats/furiosa"
+	for range 2 {
+		if _, err := boards.Ready(rig, nil); !errors.Is(err, boom) {
+			t.Errorf("Ready error = %v; want the open error %v", err, boom)
+		}
+	}
+	if opens != 1 || routes != 1 {
+		t.Errorf("opens = %d, route reads = %d; want 1 open and 1 route read", opens, routes)
+	}
+}
+
+func TestSpecTrackerBoardsDoltRelativeTownRootIsAnError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards := NewSpecTrackerBoards("town", func(string, string) (beads.Client, error) { return nil, boom })
+	boards.onTracker = func(string, string) (bool, error) {
+		t.Error("route table read for a rig path that filepath.Rel cannot relate to the town root")
+		return false, nil
+	}
+	fallback := func(string) ([]*beads.Issue, error) {
+		t.Error("Ready fallback called after a relative-path error")
+		return nil, nil
+	}
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("Children fallback called after a relative-path error")
+		return nil, nil
+	}
+	rig := t.TempDir()
+	if _, err := boards.Ready(rig, fallback); !errors.Is(err, boom) {
+		t.Errorf("Ready error = %v; want the open error %v", err, boom)
+	}
+	if _, err := boards.Children(rig, []string{"gt-a"}, childrenFallback); !errors.Is(err, boom) {
+		t.Errorf("Children error = %v; want the open error %v", err, boom)
 	}
 }
