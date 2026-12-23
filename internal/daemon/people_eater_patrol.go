@@ -240,6 +240,15 @@ func (d *Daemon) triggerPeopleEater() {
 	}
 	if err != nil {
 		d.logger.Printf("people_eater: %v", err)
+		return
+	}
+	// A nil return also covers an unconfigured tick, which checked no spend, so
+	// record only a tick that checked it: gt jobs shows this record as the last run.
+	d.peopleEater.mu.Lock()
+	checked := d.peopleEater.checked
+	d.peopleEater.mu.Unlock()
+	if checked {
+		d.recordPatrolRun(&d.peopleEaterRun, peopleEaterPatrol, d.clk().Now())
 	}
 }
 
@@ -264,11 +273,12 @@ func (d *Daemon) onPeopleEaterBeat() {
 }
 
 // peopleEaterState is the patrol's state across ticks: mu guards failures (the count
-// of failed fetches since the daemon started, not a run of consecutive failures), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud) and ideas (the week last filed).
+// of failed fetches since the daemon started, not a run of consecutive failures), unconfiguredSaid (the unconfigured line was said for this absence) (gt-wyq1ud), ideas (the week last filed) and checked (the last tick fetched the status, so it checked the spend).
 type peopleEaterState struct {
 	mu               sync.Mutex
 	failures         int
 	unconfiguredSaid bool
+	checked          bool
 	ideas            ideaState
 }
 
@@ -295,6 +305,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
+	st.checked = false
 	if !configured {
 		if !st.unconfiguredSaid {
 			d.logger.Printf("people_eater: unconfigured: no token at %s; not checking the spend", tokenFile)
@@ -309,6 +320,7 @@ func (d *Daemon) runPeopleEaterTick(ctx context.Context, st *peopleEaterState, s
 		raiseErr := d.raisePeopleEaterAlerts(ctx, s.evaluate(peopleeater.Status{}, st.failures))
 		return errors.Join(err, raiseErr)
 	}
+	st.checked = true
 	st.failures = 0
 	lines := s.evaluate(status, 0)
 	wanted := make(map[string]bool, len(lines))

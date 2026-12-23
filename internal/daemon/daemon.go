@@ -1815,6 +1815,9 @@ type Daemon struct {
 	newPeopleEaterTicker func(interval time.Duration) (ticks <-chan time.Time, stop func())
 	// peopleEater is the patrol's state across ticks.
 	peopleEater peopleEaterState
+	// peopleEaterRun is the last people_eater tick that checked the spend and
+	// returned no error, so gt jobs reads the row as run rather than never_run.
+	peopleEaterRun patrolLastRunMemory
 	// peopleEaterHTTP is the client the patrol reads through: nil is the default.
 	peopleEaterHTTP *http.Client
 	// peopleEaterFlight admits one people_eater tick at a time (gt-1s9tey).
