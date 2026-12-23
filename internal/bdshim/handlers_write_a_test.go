@@ -57,7 +57,7 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 	}{
 		{name: "create without --json", argv: []string{"create", "--title", "x"}, want: "create without --json"},
 		{name: "create with no title", argv: []string{"create", "--json"}, want: "create needs --title"},
-		{name: "create refuses --description", argv: []string{"create", "--json", "--title", "x", "--description", "y"}, want: "--description"},
+		{name: "create refuses --description with -d", argv: []string{"create", "--json", "--title", "x", "--description", "y", "-d", "z"}, want: "create takes --description or -d, not both"},
 		{name: "create refuses an operand", argv: []string{"create", "--json", "--title", "x", "extra"}, want: "create takes no operands"},
 		{name: "create refuses a type the store would misfile", argv: []string{"create", "--json", "--title", "x", "--type", "bug"}, want: "create --type bug"},
 		{name: "create refuses a priority outside 0-4", argv: []string{"create", "--json", "--title", "x", "--priority", "9"}, want: "--priority"},
@@ -152,6 +152,91 @@ func TestCreateAnswersNoOwnerWithoutAnIdentity(t *testing.T) {
 	if !strings.Contains(stdout.String(), `"created_by": "bdshim-record"`) {
 		t.Errorf("create without an identity: answer = %q, want the store's creator kept", stdout.String())
 	}
+}
+
+// TestCreateReachesTheStoreWithDescriptionAndAcceptance: --description, -d and
+// --acceptance set the new bead's text, and the title and priority stay what the
+// call named, so a description flag changes nothing else in the create.
+func TestCreateReachesTheStoreWithDescriptionAndAcceptance(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name             string
+		argv             []string
+		desc, acceptance string
+	}{
+		{name: "--description sets the description", argv: []string{"create", "--json", "--title", "spec-created", "--description", "the spec"}, desc: "the spec"},
+		{name: "-d sets the description", argv: []string{"create", "--json", "--title", "spec-created", "-d", "the spec"}, desc: "the spec"},
+		{name: "--acceptance sets the acceptance block", argv: []string{"create", "--json", "--title", "spec-created", "--acceptance", "- [ ] a"}, acceptance: "- [ ] a"},
+		{name: "a create that names neither leaves both empty", argv: []string{"create", "--json", "--title", "spec-created"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, tc.argv)
+			if code := Main(env); code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", tc.argv, code, stderr.String())
+			}
+			var answer struct {
+				Data struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("%v: answer %q is not bd's JSON: %v", tc.argv, stdout.String(), err)
+			}
+			got, err := st.GetIssues(t.Context(), []string{answer.Data.ID})
+			if err != nil {
+				t.Fatalf("%v: reading the created bead back: %v", tc.argv, err)
+			}
+			is, ok := got[answer.Data.ID]
+			if !ok {
+				t.Fatalf("%v: the store holds no bead %s", tc.argv, answer.Data.ID)
+			}
+			if is.Title != "spec-created" || is.Priority != defaultCreatePriority {
+				t.Errorf("%v: title %q priority %d, want spec-created at bd's default priority %d", tc.argv, is.Title, is.Priority, defaultCreatePriority)
+			}
+			if is.Description != tc.desc {
+				t.Errorf("%v: description = %q, want %q", tc.argv, is.Description, tc.desc)
+			}
+			if is.AcceptanceCriteria != tc.acceptance {
+				t.Errorf("%v: acceptance = %q, want %q", tc.argv, is.AcceptanceCriteria, tc.acceptance)
+			}
+		})
+	}
+}
+
+// TestCreateAnswersTheSpecMembersInBdsOrder: bd prints a created bead's
+// description after its title and its acceptance criteria before its status,
+// and omits either member when the create did not set it.
+func TestCreateAnswersTheSpecMembersInBdsOrder(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	t.Run("both members are printed in bd's order", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--description", "the spec", "--acceptance", "- [ ] a"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create with a description: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		want := "\"title\": \"spec-created\",\n    \"description\": \"the spec\",\n    \"acceptance_criteria\": \"- [ ] a\",\n    \"status\": "
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("create with a description: answer = %q, want it to hold %q", stdout.String(), want)
+		}
+	})
+	t.Run("a create that sets neither prints neither member", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create without a description: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		for _, member := range []string{`"description"`, `"acceptance_criteria"`} {
+			if strings.Contains(stdout.String(), member) {
+				t.Errorf("create without a description: answer = %q, want no %s member", stdout.String(), member)
+			}
+		}
+	})
 }
 
 // TestWriteAnswersReportAStreamTheyCannotWrite: a write that the answer cannot
