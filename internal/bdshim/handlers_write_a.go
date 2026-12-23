@@ -29,6 +29,7 @@ var (
 	createFlags = readFlagSpec{
 		"--json": {}, "--title": {}, "--type": {}, "--priority": {},
 		"--description": {}, "-d": {}, "--acceptance": {}, "--body-file": {}, "--labels": {}, "-l": {},
+		"--assignee": {}, "-a": {}, "--parent": {},
 	}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
@@ -97,6 +98,7 @@ type bdCreateIssue struct {
 	Status             string   `json:"status"`
 	Priority           int      `json:"priority"`
 	Type               string   `json:"issue_type"`
+	Assignee           string   `json:"assignee,omitempty"`
 	Owner              string   `json:"owner,omitempty"`
 	CreatedAt          string   `json:"created_at"`
 	CreatedBy          string   `json:"created_by"`
@@ -111,7 +113,7 @@ type bdCreateIssue struct {
 func bdCreateRow(is *beads.Issue, owner string) bdCreateIssue {
 	return bdCreateIssue{
 		ID: is.ID, Title: is.Title, Description: is.Description, AcceptanceCriteria: is.AcceptanceCriteria,
-		Status: is.Status, Priority: is.Priority, Type: is.Type,
+		Status: is.Status, Priority: is.Priority, Type: is.Type, Assignee: is.Assignee,
 		Owner: owner, CreatedAt: is.CreatedAt, CreatedBy: is.CreatedBy, UpdatedAt: is.UpdatedAt,
 		Labels: is.Labels,
 	}
@@ -163,6 +165,22 @@ func createLabels(fl parsedRead) ([]string, error) {
 	return nil, nil
 }
 
+// createAssignment reads the owner and the parent a create names: --assignee (or
+// -a) sets who the bead is assigned to from creation, and --parent files it under
+// another bead. The two owner spellings are refused together, as updateOptions
+// refuses the same pair, so neither value is dropped without a word. A create
+// that names neither has no assignee and no parent.
+func createAssignment(fl parsedRead) (assignee, parent string, err error) {
+	if fl.has("--assignee") && fl.has("-a") {
+		return "", "", errors.New("create takes --assignee or -a, not both")
+	}
+	assignee = fl.last("--assignee")
+	if fl.has("-a") {
+		assignee = fl.last("-a")
+	}
+	return assignee, fl.last("--parent"), nil
+}
+
 // createHandler answers bd create --json for a tracker rig.
 func createHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("create", env.Args)
@@ -200,13 +218,17 @@ func createHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
+	assignee, parent, err := createAssignment(fl)
+	if err != nil {
+		return shimError(env, err)
+	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {
 		return shimError(env, err)
 	}
 	is, err := st.Create(beads.CreateOptions{
 		Title: title, Priority: priority, Description: description, Acceptance: fl.last("--acceptance"),
-		Labels: labels,
+		Labels: labels, Assignee: assignee, Parent: parent,
 	})
 	if err != nil {
 		return shimError(env, fmt.Errorf("create %q: %w", title, err))

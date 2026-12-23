@@ -64,6 +64,8 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "create refuses the hidden --label alias by name", argv: []string{"create", "--json", "--title", "x", "--label", "a"}, want: "flag --label is not implemented"},
 		{name: "create refuses --labels beside -l", argv: []string{"create", "--json", "--title", "x", "--labels", "a", "-l", "b"}, want: "create takes --labels or -l, not both"},
 		{name: "create refuses a label flag that names no label", argv: []string{"create", "--json", "--title", "x", "--labels", " , "}, want: "--labels names no label"},
+		{name: "create refuses --no-inherit-labels by name", argv: []string{"create", "--json", "--title", "x", "--no-inherit-labels"}, want: "flag --no-inherit-labels is not implemented"},
+		{name: "create refuses --assignee beside -a", argv: []string{"create", "--json", "--title", "x", "--assignee", "a", "-a", "b"}, want: "create takes --assignee or -a, not both"},
 		{name: "update with no id", argv: []string{"update", "--status", "open"}, want: "update needs an issue id"},
 		{name: "update names no field", argv: []string{"update", "fx-1"}, want: "update needs a field to change"},
 		{name: "update with a blank title", argv: []string{"update", "--title", "   ", "fx-1"}, want: "title cannot be empty"},
@@ -473,6 +475,149 @@ func TestCreateAnswersTheLabelsAfterUpdatedAt(t *testing.T) {
 		}
 		if strings.Contains(stdout.String(), `"labels"`) {
 			t.Errorf("create without labels: answer = %q, want no labels member", stdout.String())
+		}
+	})
+}
+
+// TestCreateReachesTheStoreWithAssignee: --assignee and -a set the new bead's
+// assignee through CreateOptions.Assignee, and the store reads it back. A create
+// that names no assignee leaves it empty.
+func TestCreateReachesTheStoreWithAssignee(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{name: "--assignee sets the assignee", argv: []string{"--assignee", "dag"}, want: "dag"},
+		{name: "-a is the short form", argv: []string{"-a", "dag"}, want: "dag"},
+		{name: "a create that names no assignee leaves it empty", want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			argv := append([]string{"create", "--json", "--title", "spec-created"}, tc.argv...)
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, argv)
+			if code := Main(env); code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", argv, code, stderr.String())
+			}
+			var answer struct {
+				Data struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("%v: answer %q is not bd's JSON: %v", argv, stdout.String(), err)
+			}
+			got, err := st.GetIssues(t.Context(), []string{answer.Data.ID})
+			if err != nil {
+				t.Fatalf("%v: reading the created bead back: %v", argv, err)
+			}
+			is, ok := got[answer.Data.ID]
+			if !ok {
+				t.Fatalf("%v: the store holds no bead %s", argv, answer.Data.ID)
+			}
+			if is.Assignee != tc.want {
+				t.Errorf("%v: assignee = %q, want %q", argv, is.Assignee, tc.want)
+			}
+		})
+	}
+}
+
+// TestCreateAssignmentReachesTheCreateOptions: createAssignment, run on parsed
+// args, hands the create its assignee from --assignee or -a and its parent from
+// --parent. The fixture store refuses a create that names only a parent (see
+// TestCreateRefusedByTheStorePrintsItsErrorAndExitsOne), so this test reads the
+// fields the create sends.
+func TestCreateAssignmentReachesTheCreateOptions(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name         string
+		argv         []string
+		wantAssignee string
+		wantParent   string
+	}{
+		{name: "--assignee sets the assignee", argv: []string{"--assignee", "dag"}, wantAssignee: "dag"},
+		{name: "-a is the short form", argv: []string{"-a", "dag"}, wantAssignee: "dag"},
+		{name: "--parent sets the parent", argv: []string{"--parent", "gt-p"}, wantParent: "gt-p"},
+		{name: "--assignee and --parent are both kept", argv: []string{"--assignee", "dag", "--parent", "gt-p"}, wantAssignee: "dag", wantParent: "gt-p"},
+		{name: "a create that names neither has neither", argv: nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("create", tc.argv)
+			if err != nil {
+				t.Fatalf("%v: parseReadArgs: %v", tc.argv, err)
+			}
+			assignee, parent, err := createAssignment(fl)
+			if err != nil {
+				t.Fatalf("%v: createAssignment: %v", tc.argv, err)
+			}
+			if assignee != tc.wantAssignee || parent != tc.wantParent {
+				t.Errorf("%v: createAssignment = (%q, %q), want (%q, %q)", tc.argv, assignee, parent, tc.wantAssignee, tc.wantParent)
+			}
+		})
+	}
+}
+
+// TestCreateRefusedByTheStorePrintsItsErrorAndExitsOne: a create the store
+// refuses stops with the store's error on stderr, exit 1, and no answer. The
+// fixture store refuses a create that names a parent and no rig or id, so the
+// refusal is read from the store itself and must be the message the shim prints.
+func TestCreateRefusedByTheStorePrintsItsErrorAndExitsOne(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--parent", "gt-missing"})
+	_, err := st.CreateIssue(t.Context(), api.CreateParams{Title: "spec-created", Parent: "gt-missing"})
+	var refusal *api.Error
+	if !errors.As(err, &refusal) {
+		t.Fatalf("the store's refusal of a parent-only create is %v, want a tracker error", err)
+	}
+	if code := Main(env); code != 1 {
+		t.Errorf("create under a refused parent: exit code is %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), refusal.Message) {
+		t.Errorf("create under a refused parent: stderr = %q, want the store's refusal %q", stderr.String(), refusal.Message)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("create under a refused parent: wrote %q, want nothing", stdout.String())
+	}
+}
+
+// TestCreateAnswersTheAssigneeBetweenIssueTypeAndOwner: bd prints a created
+// bead's assignee after its issue_type and before its owner, and omits the member
+// when the create named none. bd's created-issue JSON has no parent member, so
+// the answer never carries one.
+func TestCreateAnswersTheAssigneeBetweenIssueTypeAndOwner(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	t.Run("the assignee is printed after issue_type and before owner", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--assignee", "dag"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create with an assignee: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		want := "\"issue_type\": \"task\",\n    \"assignee\": \"dag\",\n    \"owner\": "
+		if !strings.Contains(stdout.String(), want) {
+			t.Errorf("create with an assignee: answer = %q, want it to hold %q", stdout.String(), want)
+		}
+		if strings.Contains(stdout.String(), `"parent"`) {
+			t.Errorf("create with an assignee: answer = %q, want no parent member", stdout.String())
+		}
+	})
+	t.Run("a create that names no assignee prints no assignee member", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create without an assignee: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		if strings.Contains(stdout.String(), `"assignee"`) {
+			t.Errorf("create without an assignee: answer = %q, want no assignee member", stdout.String())
 		}
 	})
 }
