@@ -3,7 +3,6 @@ package townstate
 import (
 	"archive/tar"
 	"bytes"
-	"compress/gzip"
 	"errors"
 	"fmt"
 	"io"
@@ -15,8 +14,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/steveyegge/gastown/internal/guard"
 )
 
 // SkipClass names a class of entries an export leaves out of the archive. The
@@ -92,8 +89,10 @@ type ExportSummary struct {
 	// or not decompress cleanly. String prints their count and never their names;
 	// the names are for the caller's log and alert.
 	Omitted []string
-	// OmittedWhy maps each Omitted name to up to three credential rule names,
-	// comma-joined, or to "over the bound" or "unreadable gzip".
+	// OmittedWhy maps each Omitted name to the reason judgeWhy failed it: up to
+	// three sorted credential rule names, comma-joined, or one of "over the bound",
+	// "gzip does not decompress", "gzip does not decompress to its end" and
+	// "gzip inside gzip".
 	OmittedWhy map[string]string
 }
 
@@ -374,13 +373,13 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// left out and listed, and one that cannot be read to the end is an error,
 		// never an unchecked copy. The header size is the checked length, so a file
 		// that grew or shrank meanwhile is still consistent.
-		data, res := checkedContent(f, info.Size())
+		data, res, why := checkedContent(f, info.Size())
 		_ = f.Close()
 		switch {
 		case res.IsFail():
 			w.sum.Skipped[SkipSecret]++
 			w.sum.Omitted = append(w.sum.Omitted, name)
-			w.sum.OmittedWhy[name] = omittedWhy(data, res)
+			w.sum.OmittedWhy[name] = why
 			return nil
 		case !res.IsPass():
 			return fmt.Errorf("checking %s for a credential: %w", name, res.Err())
@@ -411,37 +410,6 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 	w.sum.Bytes += hdr.Size
 	w.written[name] = info
 	return nil
-}
-
-// omittedWhy names why FlaggedContent failed data: the bound or an unreadable gzip
-// from the guard's reason, else up to three sorted rule names found in the content
-// (a gzip member is inflated first, as judgeContent reads it). Rule names are keys
-// and shapes, never values.
-func omittedWhy(data []byte, res guard.Result) string {
-	msg := res.Err().Error()
-	if strings.Contains(msg, "over the bound") {
-		return "over the bound"
-	}
-	if !strings.Contains(msg, "holds a credential") {
-		return "unreadable gzip"
-	}
-	content := data
-	if bytes.HasPrefix(data, gzipMagic) {
-		zr, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return msg
-		}
-		if content, err = io.ReadAll(io.LimitReader(zr, maxFlaggedBytes+1)); err != nil {
-			return msg
-		}
-	}
-	rules := FindCredentials(content)
-	slices.Sort(rules)
-	rules = slices.Compact(rules)
-	if len(rules) == 0 {
-		return msg
-	}
-	return strings.Join(rules[:min(len(rules), 3)], ", ")
 }
 
 // symlink writes a link the import would accept, and counts one it would refuse

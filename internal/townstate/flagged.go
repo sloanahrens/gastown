@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/guard"
 )
@@ -31,16 +33,17 @@ var gzipMagic = []byte{0x1f, 0x8b}
 // Only gzip is read: a credential inside a zip, bzip2, xz or zstd file is not
 // found.
 func FlaggedContent(r io.Reader) guard.Result {
-	_, res := checkedContent(r, 0)
+	_, res, _ := checkedContent(r, 0)
 	return res
 }
 
 // checkedContent is FlaggedContent that also returns the bytes it judged, as
 // read from r and not decompressed: a caller that writes a file out writes
 // these, so what is written is what was checked and no second read can differ.
-// The bytes are meaningful only when the result is Pass. size is the file's
-// stat size, which sizes the read; zero or an unknown size keeps the growing read.
-func checkedContent(r io.Reader, size int64) ([]byte, guard.Result) {
+// The bytes are meaningful only when the result is Pass. The reason is judgeWhy's:
+// why a Fail failed, and empty for a Pass. size is the file's stat size, which
+// sizes the read; zero or an unknown size keeps the growing read.
+func checkedContent(r io.Reader, size int64) ([]byte, guard.Result, string) {
 	var data []byte
 	var err error
 	if size > 0 && size <= maxFlaggedBytes {
@@ -49,9 +52,10 @@ func checkedContent(r io.Reader, size int64) ([]byte, guard.Result) {
 		data, err = io.ReadAll(io.LimitReader(r, maxFlaggedBytes+1))
 	}
 	if err != nil {
-		return nil, guard.Unknown(fmt.Errorf("townstate: reading content: %w", err))
+		return nil, guard.Unknown(fmt.Errorf("townstate: reading content: %w", err)), ""
 	}
-	return data, judgeContent(data)
+	res, why := judgeWhy(data)
+	return data, res, why
 }
 
 // readSized reads r into one buffer of the stat's size plus one byte, so a large
@@ -73,41 +77,48 @@ func readSized(r io.Reader, size int64) ([]byte, error) {
 	return append(buf, rest...), nil
 }
 
-// judgeContent is the verdict on data already read.
-func judgeContent(data []byte) guard.Result {
+// judgeWhy is the verdict on data already read, and the reason for a Fail: the
+// bound, a gzip that does not decompress (to its end), a gzip inside a gzip, or up
+// to three sorted rule names from the FindCredentials call that decided. The reason
+// is empty for a Pass and names keys and shapes, never a value.
+func judgeWhy(data []byte) (guard.Result, string) {
 	if len(data) > maxFlaggedBytes {
-		return guard.Fail("the content is over the bound")
+		return guard.Fail("the content is over the bound"), "over the bound"
 	}
 	if !bytes.HasPrefix(data, gzipMagic) {
-		return credentialResult(data)
+		return credentialWhy(data)
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
-		return guard.Fail("the gzip stream does not decompress")
+		return guard.Fail("the gzip stream does not decompress"), "gzip does not decompress"
 	}
 	// Reading to the end checks the member's checksum, so a corrupt, truncated or
 	// garbage-trailed member fails here; the reader is over memory and has nothing
 	// to close.
 	content, err := io.ReadAll(io.LimitReader(zr, maxFlaggedBytes+1))
 	if err != nil {
-		return guard.Fail("the gzip stream does not decompress to its end")
+		return guard.Fail("the gzip stream does not decompress to its end"), "gzip does not decompress to its end"
 	}
 	if len(content) > maxFlaggedBytes {
-		return guard.Fail("the decompressed content is over the bound")
+		return guard.Fail("the decompressed content is over the bound"), "over the bound"
 	}
 	// A gzip member inside the member is not read: a second layer is how a
 	// credential would be hidden from the scan, and no real export nests one.
 	if bytes.HasPrefix(content, gzipMagic) {
-		return guard.Fail("the gzip stream holds another gzip stream")
+		return guard.Fail("the gzip stream holds another gzip stream"), "gzip inside gzip"
 	}
-	return credentialResult(content)
+	return credentialWhy(content)
 }
 
-// credentialResult is Fail when FindCredentials finds anything in data, and
-// Pass otherwise.
-func credentialResult(data []byte) guard.Result {
-	if len(FindCredentials(data)) > 0 {
-		return guard.FailErr(errors.New("the content holds a credential"))
+// credentialWhy is Fail when FindCredentials finds anything in data, with the
+// sorted distinct names of up to three of its rules as the reason, and Pass
+// otherwise.
+func credentialWhy(data []byte) (guard.Result, string) {
+	rules := FindCredentials(data)
+	if len(rules) == 0 {
+		return guard.Pass(), ""
 	}
-	return guard.Pass()
+	slices.Sort(rules)
+	rules = slices.Compact(rules)
+	return guard.FailErr(errors.New("the content holds a credential")), strings.Join(rules[:min(len(rules), 3)], ", ")
 }

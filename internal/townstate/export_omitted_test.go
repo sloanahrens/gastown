@@ -239,20 +239,23 @@ func TestExportBackupOmitsAFileOverTheBound(t *testing.T) {
 }
 
 // TestExportBackupOmittedWhyNamesTheRule: an omitted file's OmittedWhy entry is
-// exactly its rules (at most three) or the reason no rule gave, so an exact match
-// also shows that no value reached the reason; a clean file has no entry.
+// exactly its rules (at most three) or the gzip failure that flagged it, so an exact
+// match also shows that no value reached the reason; a clean file has no entry.
 func TestExportBackupOmittedWhyNamesTheRule(t *testing.T) {
 	t.Parallel()
-	var nested bytes.Buffer
-	gz := gzip.NewWriter(&nested)
+	var zipped bytes.Buffer
+	gz := gzip.NewWriter(&zipped)
 	_, _ = gz.Write([]byte(`{"api_key":"hunter2"}`))
 	_ = gz.Close()
+	truncated := gzipBytes(t, []byte(`{"api_key":"hunter2"}`))
+	truncated = truncated[:len(truncated)-4]
 	for _, c := range []struct{ rel, content, want string }{
 		{"settings/env-notes.txt", "DEEPSEEK_API_KEY=abc\n", "env:DEEPSEEK_API_KEY"},
 		{"settings/many.json", `{"password":"p","token":"on","api_key":"12345","secret":"s"}`, "json:api_key, json:password, json:secret"},
 		{"settings/shape-notes.json", `{"note":"` + omittedToken + `"}`, "value:shape"},
-		{"settings/zipped.json.gz", nested.String(), "json:api_key"},
-		{"settings/broken.json", "\x1f\x8b\x08garbage", "unreadable gzip"},
+		{"settings/zipped.json.gz", zipped.String(), "json:api_key"},
+		{"settings/broken.json", "\x1f\x8b\x08garbage", "gzip does not decompress"},
+		{"settings/truncated.json.gz", string(truncated), "gzip does not decompress to its end"},
 		{"settings/tidy.json", `{"theme":"dark"}`, ""},
 	} {
 		t.Run(c.rel, func(t *testing.T) {
