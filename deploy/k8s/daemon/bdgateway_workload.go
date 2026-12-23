@@ -67,6 +67,24 @@ const (
 	// gateway mounts.
 	BdGatewayDoltCredentialSecretVolume = "bd-gateway-dolt-credential-secret" //nolint:gosec // a volume name, not a credential
 	bdGatewayDoltCredentialVolume       = "bd-gateway-dolt-credential"        //nolint:gosec // a volume name, not a credential
+	// bdGatewayDoltSQLCredentialDir is where the gateway reads its sql credential
+	// file: the emptyDir the init container fills, mounted read-only. It is its own
+	// directory, as the Dolt credential's is.
+	bdGatewayDoltSQLCredentialDir = "/run/bdgw/dolt-sql" //nolint:gosec // a directory path, not a credential
+	// bdGatewayDoltSQLCredentialPath is the file the serve command names.
+	bdGatewayDoltSQLCredentialPath = bdGatewayDoltSQLCredentialDir + "/" + bdGatewayDoltCredentialKey //nolint:gosec // a file path, not a credential
+	// bdGatewayDoltSQLCredentialSecretDir is where the sql credential Secret is mounted,
+	// read-only, in the init container only; bdGatewayDoltSQLCredentialCopyDir is the
+	// emptyDir it copies into.
+	bdGatewayDoltSQLCredentialSecretDir = "/dolt-sql-secrets" //nolint:gosec // a directory path, not a credential
+	bdGatewayDoltSQLCredentialCopyDir   = "/dolt-sql"         //nolint:gosec // a directory path, not a credential
+	// BdGatewayDoltSQLCredentialSecretVolume names the gateway pod's volume that carries
+	// the sql credential Secret, the one the init container reads. record-live reads the
+	// Secret's name from the volume of this name, so renaming it breaks that read.
+	// bdGatewayDoltSQLCredentialVolume is the emptyDir the init container fills and the
+	// gateway mounts.
+	BdGatewayDoltSQLCredentialSecretVolume = "bd-gateway-dolt-sql-credential-secret" //nolint:gosec // a volume name, not a credential
+	bdGatewayDoltSQLCredentialVolume       = "bd-gateway-dolt-sql-credential"        //nolint:gosec // a volume name, not a credential
 	// bdGatewayTrackerDir holds the gateway's 0600 tracker token copy, read-only.
 	bdGatewayTrackerDir       = "/run/bdgw/tracker" //nolint:gosec // a directory path, not a credential
 	bdGatewayTrackerTokenPath = bdGatewayTrackerDir + "/" + BdGatewayTokenKey
@@ -299,10 +317,10 @@ func bdGatewayDeployment(v Values, namespace string) Deployment {
 
 // bdGatewayTokenCopy is the init container that copies each token from the Secret
 // into the emptyDir at mode 0600, the mode the gateway's token loader requires. When
-// the render names a Dolt credential Secret it copies that file at 0600 too, so the
-// gateway's user reads the credential from a copy the pod owns. It runs
-// Values.ProxyImage, the image the daemon's relays already run, and as the pod's
-// user, so it reads each Secret through its group.
+// the render names a Dolt credential Secret or a sql credential Secret it copies that
+// file at 0600 too, so the gateway's user reads each credential from a copy the pod
+// owns. It runs Values.ProxyImage, the image the daemon's relays already run, and as
+// the pod's user, so it reads each Secret through its group.
 func bdGatewayTokenCopy(v Values) Container {
 	allowEscalation := false
 	command := fmt.Sprintf("cp %s/* %s/ && chmod 0600 %s/*", bdGatewayTokenSecretDir, bdGatewayTokenCopyDir, bdGatewayTokenCopyDir)
@@ -315,6 +333,13 @@ func bdGatewayTokenCopy(v Values) Container {
 		mounts = append(mounts,
 			VolumeMount{Name: BdGatewayDoltCredentialSecretVolume, MountPath: bdGatewayDoltCredentialSecretDir, ReadOnly: true},
 			VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialCopyDir},
+		)
+	}
+	if v.BdGatewayDoltSQLCredentialSecret != "" {
+		command += fmt.Sprintf(" && cp %s/* %s/ && chmod 0600 %s/*", bdGatewayDoltSQLCredentialSecretDir, bdGatewayDoltSQLCredentialCopyDir, bdGatewayDoltSQLCredentialCopyDir)
+		mounts = append(mounts,
+			VolumeMount{Name: BdGatewayDoltSQLCredentialSecretVolume, MountPath: bdGatewayDoltSQLCredentialSecretDir, ReadOnly: true},
+			VolumeMount{Name: bdGatewayDoltSQLCredentialVolume, MountPath: bdGatewayDoltSQLCredentialCopyDir},
 		)
 	}
 	if v.BdGatewayTrackerTokenSecret != "" {
@@ -368,16 +393,17 @@ func bdGatewayMaxConcurrentPerPod(total int, replicas int32) (perPod int, render
 // Its Dolt settings are doltHost and doltPort, which bdGatewayDeployment passes as
 // DoltHostName and bdGatewayDoltPort, and the credential file when the render names
 // a Dolt credential Secret; the serve command and the readiness probe both take that
-// one set, so they cannot name different Dolt endpoints or credentials. Above zero,
-// Values.BdGatewayHeapProfileBytes adds --heap-profile-bytes to serve alone, not the
-// readiness probe; when set, Values.BdGatewayChildMemoryLimit adds
-// --child-memory-limit and its value to serve alone, not the readiness probe. The host
-// resolves through the pod's hostAliases entry when the render has a host gateway
-// address. Its readiness is bdgw ready on the tokens, the verb table and the
-// workspace, the three flags bdgw ready requires, plus the same Dolt settings, so a
-// gateway whose workspace is not ready, or whose Dolt does not answer at that
-// endpoint, stays out of bdGatewayService. The push Service publishes it either way,
-// since an unready gateway can still answer a push.
+// one set, so they cannot name different Dolt endpoints or credentials. The sql
+// credential file, and --require-dolt-sql-credential when required, go on serve alone:
+// the probe runs no sql. Above zero, Values.BdGatewayHeapProfileBytes adds
+// --heap-profile-bytes to serve alone, not the readiness probe; when set,
+// Values.BdGatewayChildMemoryLimit adds --child-memory-limit and its value to serve
+// alone, not the readiness probe. The host resolves through the pod's hostAliases entry
+// when the render has a host gateway address. Its readiness is bdgw ready on the tokens,
+// the verb table and the workspace, the three flags bdgw ready requires, plus the same
+// Dolt settings, so a gateway whose workspace is not ready, or whose Dolt does not answer
+// at that endpoint, stays out of bdGatewayService. The push Service publishes it either
+// way, since an unready gateway can still answer a push.
 func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	allowEscalation := false
 	dolt := []string{"--dolt-host", doltHost, "--dolt-port", strconv.Itoa(doltPort)}
@@ -385,6 +411,12 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 		dolt = append(dolt, "--dolt-credential-file="+bdGatewayDoltCredentialPath)
 	}
 	command := append([]string{"bdgw", "serve", "--tokens-dir", bdGatewayTokensDir, "--verbs", bdGatewayVerbs, "--log-dir", bdGatewayLogDir, "--log-per-pod", "--workspace", bdGatewayWorkspaceDir}, dolt...)
+	if v.BdGatewayDoltSQLCredentialSecret != "" {
+		command = append(command, "--dolt-sql-credential-file="+bdGatewayDoltSQLCredentialPath)
+		if v.BdGatewayRequireDoltSQLCredential {
+			command = append(command, "--require-dolt-sql-credential")
+		}
+	}
 	if v.BdGatewayHeapProfileBytes > 0 {
 		command = append(command, "--heap-profile-bytes", strconv.Itoa(v.BdGatewayHeapProfileBytes))
 	}
@@ -405,6 +437,9 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 	}
 	if v.BdGatewayDoltCredentialSecret != "" {
 		mounts = append(mounts, VolumeMount{Name: bdGatewayDoltCredentialVolume, MountPath: bdGatewayDoltCredentialDir, ReadOnly: true})
+	}
+	if v.BdGatewayDoltSQLCredentialSecret != "" {
+		mounts = append(mounts, VolumeMount{Name: bdGatewayDoltSQLCredentialVolume, MountPath: bdGatewayDoltSQLCredentialDir, ReadOnly: true})
 	}
 	if v.BdGatewayReservedActorsSecret != "" {
 		mounts = append(mounts, VolumeMount{Name: BdGatewayReservedActorsSecretVolume, MountPath: bdGatewayReservedDir, ReadOnly: true})
@@ -453,7 +488,8 @@ func bdGatewayContainer(v Values, doltHost string, doltPort int) Container {
 // and the workspace claim. The token Secret is mounted whole, since the init
 // container copies a directory of tokens. A named Dolt credential Secret adds its
 // own volume, at the same mode and carrying only the credential key, and the
-// emptyDir its 0600 copy lands in. The tracker token Secret adds the same pair. A named
+// emptyDir its 0600 copy lands in. A named sql credential Secret adds the same pair.
+// The tracker token Secret adds the same pair. A named
 // reserved-actors Secret adds one read-only volume at the same mode, carrying only its
 // list key; the gateway reads it through fsGroup, with no init copy.
 func bdGatewayVolumes(v Values) []Volume {
@@ -472,6 +508,16 @@ func bdGatewayVolumes(v Values) []Volume {
 				Items:       []KeyToPath{{Key: bdGatewayDoltCredentialKey, Path: bdGatewayDoltCredentialKey}},
 			}},
 			Volume{Name: bdGatewayDoltCredentialVolume, EmptyDir: &EmptyDirVolumeSource{}},
+		)
+	}
+	if v.BdGatewayDoltSQLCredentialSecret != "" {
+		volumes = append(volumes,
+			Volume{Name: BdGatewayDoltSQLCredentialSecretVolume, Secret: &SecretVolumeSource{
+				SecretName:  v.BdGatewayDoltSQLCredentialSecret,
+				DefaultMode: &mode,
+				Items:       []KeyToPath{{Key: bdGatewayDoltCredentialKey, Path: bdGatewayDoltCredentialKey}},
+			}},
+			Volume{Name: bdGatewayDoltSQLCredentialVolume, EmptyDir: &EmptyDirVolumeSource{}},
 		)
 	}
 	if v.BdGatewayTrackerTokenSecret != "" {
