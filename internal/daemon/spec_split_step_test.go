@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -567,4 +568,35 @@ func TestSpecSplitTickRecordsTheLastRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPatrolGuardSpecSplitSurvivesAPanic: a panic at the candidates seam ends
+// the tick, not the daemon: it is recorded under patrol:spec_split and the
+// running flag clears (gt-5s29no). The seam panics before any bead or store is
+// touched, so the bubble sees no I/O.
+func TestPatrolGuardSpecSplitSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _ := specSplitTestDaemon(t, true)
+		var reached atomic.Bool
+		d.specSplitDeps.Candidates = func() ([]*beads.Issue, error) {
+			reached.Store(true)
+			panic("candidates boom")
+		}
+		d.specSplitDeps.Apply = func(_, _ string) (string, error) { return "", nil }
+
+		d.specSplitStep()
+		synctest.Wait()
+
+		if !reached.Load() {
+			t.Fatal("the tick never reached the candidates seam")
+		}
+		if d.specSplitRunning.Load() {
+			t.Error("specSplitRunning is still true after the panicking tick ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:spec_split" || recs[0].value != "candidates boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:spec_split record for the candidates panic", recs)
+		}
+	})
 }
