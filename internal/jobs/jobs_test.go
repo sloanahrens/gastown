@@ -1087,13 +1087,30 @@ func TestJobsEmptyTownRoot(t *testing.T) {
 // alone: update carries one today and a later bead adds cluster_drift's.
 var builtInCadenceSteps = map[string]bool{updateJobName: true, "cluster_drift": true}
 
+// defaultCadenceSteps are the self-timed patrols whose code default is their
+// cadence when the config names no interval (gt-pg7m5h), with the default and
+// the state a town with no config reads. The opt-in patrols are off; events_prune
+// and git_hygiene default on, so with no run recorded they read never_run.
+var defaultCadenceSteps = map[string]struct {
+	cadence time.Duration
+	state   State
+}{
+	"reconciler":   {5 * time.Minute, StateOff},
+	"image_pins":   {30 * time.Minute, StateOff},
+	"om_lessons":   {168 * time.Hour, StateOff},
+	"events_prune": {time.Hour, StateNeverRun},
+	"git_hygiene":  {12 * time.Hour, StateNeverRun},
+	"outbox_poll":  {10 * time.Minute, StateOff},
+}
+
 // TestJobsNoPatrolConfig is a town with neither mayor/daemon.json nor
 // settings/config.json: no step reads a cadence from a file, so each step row
 // has an empty Source and reads no_cadence. The update patrol is one
 // exception: its nightly cadence is built in, so with no run recorded it reads
-// never_run. cluster_drift gets a last-run record and a built-in cadence from
-// a later bead, which asserts that row itself, so the loop leaves it alone
-// here.
+// never_run. The six defaultCadenceSteps read their code default as cadence
+// and read off or never_run, as their enabled default says. cluster_drift gets
+// a last-run record and a built-in cadence from a later bead, which asserts
+// that row itself, so the loop leaves it alone here.
 func TestJobsNoPatrolConfig(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -1124,6 +1141,15 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 			if j.State != StateNeverRun {
 				t.Errorf("%s: State = %q, want never_run", s.Name, j.State)
 			}
+		}
+		if d, ok := defaultCadenceSteps[s.Name]; ok {
+			if j.Cadence != d.cadence {
+				t.Errorf("%s: Cadence = %v, want default %v", s.Name, j.Cadence, d.cadence)
+			}
+			if j.State != d.state {
+				t.Errorf("%s: State = %q, want %q", s.Name, j.State, d.state)
+			}
+			continue
 		}
 		if builtInCadenceSteps[s.Name] {
 			// cluster_drift reads no_cadence today; a later bead gives it a
