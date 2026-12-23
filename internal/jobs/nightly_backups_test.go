@@ -39,7 +39,8 @@ func TestJobsNightlyBackupsFold(t *testing.T) {
 		{name: "a backup with no last run folds to no last run", obs: []reconcile.Observation{good("backup", time.Time{}), good("town_state", recent)},
 			folded: true, state: StateOK, outcome: OutcomeOK},
 		{name: "only backup leaves its row", obs: []reconcile.Observation{good("backup", recent)}, left: []string{"duty:backup"}},
-		{name: "only town_state leaves its row", obs: []reconcile.Observation{good("town_state", recent)}, left: []string{"duty:town_state"}},
+		{name: "only town_state folds with the synthetic backup row", obs: []reconcile.Observation{good("town_state", recent)},
+			folded: true, state: StateUnknown, outcome: OutcomeFailed},
 		{name: "no record adds no row"},
 	}
 	for _, c := range cases {
