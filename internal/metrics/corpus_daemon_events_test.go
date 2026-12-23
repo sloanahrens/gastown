@@ -1,8 +1,11 @@
 package metrics
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -125,6 +128,41 @@ func TestCorpusDaemonEventsTableMissingLogIsAnErrorNamingTheFile(t *testing.T) {
 	_, rows, err := buildDaemonEventsTable(missing)
 	if path := daemonLogPath("/town"); err == nil || rows != nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("rows = %v, err = %v; want no rows and an error naming %s", rows, err, path)
+	}
+}
+
+// A town with a daemon log publishes the built header and rows as daemon-events.csv. The log is read in
+// time.Local, so the expected ts is the row daemonEventRow reads in time.Local.
+func TestCorpusPublishDaemonEventsWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	const line = "2026/12/23 07:12:00 spec_dispatch: dispatched: gt-abc123: slung to gastown/furiosa on seat-3 (sonnet)"
+	if err := publishCorpusDaemonEvents(daemonEventsEnv(line), dir); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := daemonEventRow(line, time.Local)
+	got, err := os.ReadFile(filepath.Join(dir, "daemon-events.csv"))
+	if want := "ts,kind,rig,bead,detail\r\n" + row["ts"] + ",slung,gastown,gt-abc123,seat-3\r\n"; err != nil || string(got) != want {
+		t.Errorf("daemon-events.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the daemon-events.csv a previous run left.
+func TestCorpusPublishDaemonEventsRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "daemon-events.csv")
+	if err := os.WriteFile(stale, []byte("ts\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := Env{Town: "/town", ReadFile: func(name string) ([]byte, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}}
+	if err := publishCorpusDaemonEvents(missing, dir); err == nil || !strings.Contains(err.Error(), daemonLogPath("/town")) {
+		t.Fatalf("publishCorpusDaemonEvents = %v, want an error naming %s", err, daemonLogPath("/town"))
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("daemon-events.csv: %v; want the stale file removed", err)
 	}
 }
 
