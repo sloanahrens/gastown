@@ -134,3 +134,8 @@ func numCell[T int | float64](v *T) string {
 	}
 	return strconv.FormatFloat(float64(*v), 'f', -1, 64)
 }
+
+// publishCorpusUsage publishes the usage table into dir as usage.csv.
+func publishCorpusUsage(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "usage.csv", func() ([]string, []Row, error) { return buildUsageTable(env) })
+}
