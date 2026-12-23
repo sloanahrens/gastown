@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -382,6 +383,10 @@ func waitTierSweepIdle(t *testing.T, d *Daemon) {
 // clears the next trigger runs the sweep.
 func TestTriggerTierSweep_PendingRestartDefersWithoutConsumingTheHour(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerTierSweep_PendingRestartDefersWithoutConsumingTheHour)
+}
+
+func testTriggerTierSweep_PendingRestartDefersWithoutConsumingTheHour(t *testing.T) {
 	d, rec, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	rec.green()
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
@@ -389,7 +394,7 @@ func TestTriggerTierSweep_PendingRestartDefersWithoutConsumingTheHour(t *testing
 	d.landingHolds.hold(landingHoldUpgradeRestart)
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if _, found, err := loadPatrolLastRun(d.config.TownRoot, "tier_sweep"); err != nil || found {
 		t.Fatalf("last run after a skipped cycle: found=%v err=%v, want none recorded", found, err)
 	}
@@ -402,7 +407,7 @@ func TestTriggerTierSweep_PendingRestartDefersWithoutConsumingTheHour(t *testing
 
 	d.landingHolds.release(landingHoldUpgradeRestart)
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if len(rec.stages) == 0 {
 		t.Fatal("the sweep did not run once the restart cleared")
 	}
@@ -590,13 +595,17 @@ func TestTierSweepDeferForRestart_ConfiguredBound(t *testing.T) {
 // and a later restart logs it again.
 func TestTriggerTierSweep_SkipLoggedOncePerPendingRestart(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerTierSweep_SkipLoggedOncePerPendingRestart)
+}
+
+func testTriggerTierSweep_SkipLoggedOncePerPendingRestart(t *testing.T) {
 	d, _, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	count := func() int { return strings.Count(logs.String(), "an upgrade restart is pending") }
 
 	d.landingHolds.hold(landingHoldUpgradeRestart)
 	for i := 0; i < 3; i++ {
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 	}
 	if got := count(); got != 1 {
 		t.Fatalf("skip line logged %d times over three heartbeats, want 1:\n%s", got, logs.String())
@@ -607,14 +616,14 @@ func TestTriggerTierSweep_SkipLoggedOncePerPendingRestart(t *testing.T) {
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	d.landingHolds.hold(landingHoldUpgradeRestart)
 	// The sweep above recorded the hour; step past the interval so it is due,
 	// and no further: a sweep past tierSweepStaleAfter runs despite the
 	// restart instead of logging the skip (gt-zvqn8).
 	d.clock = clockwork.NewFakeClockAt(d.clk().Now().Add(tierSweepInterval(d.patrolConfig) + time.Minute))
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if got := count(); got != 2 {
 		t.Fatalf("skip line logged %d times across two restarts, want 2:\n%s", got, logs.String())
 	}
@@ -693,8 +702,10 @@ func TestTierSweepDeferForRestart_StaleLatch(t *testing.T) {
 		}
 	})
 
-	t.Run("both latches clear once no restart is pending", func(t *testing.T) {
-		t.Parallel()
+	// synctest.Test forbids T.Run and T.Parallel on its *testing.T, so this body
+	// runs as the closure the subtest below hands to synctest.Test.
+	bothLatchesClear := func(t *testing.T) {
+		now := atHour(time.Now(), 15)
 		d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
 		withTierSweepLastRun(t, d, "gastown", now.Add(-2*time.Hour))
 		d.landingHolds.hold(landingHoldUpgradeRestart)
@@ -712,10 +723,14 @@ func TestTierSweepDeferForRestart_StaleLatch(t *testing.T) {
 		d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
 		d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 		if d.tierSweepSkipLogged.Load() || d.tierSweepStaleLogged.Load() {
 			t.Fatal("a heartbeat with no restart pending left a latch set; the next restart would log nothing")
 		}
+	}
+	t.Run("both latches clear once no restart is pending", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, bothLatchesClear)
 	})
 }
 
@@ -725,6 +740,10 @@ func TestTierSweepDeferForRestart_StaleLatch(t *testing.T) {
 // interval, so the cycle still defers instead of sweeping at once.
 func TestTierSweepAgeCountsFromWhenTheSweepBecameOwed(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepAgeCountsFromWhenTheSweepBecameOwed)
+}
+
+func testTierSweepAgeCountsFromWhenTheSweepBecameOwed(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, _, logs := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.localMainSHA = func(string) (string, error) { return "new1", nil }
@@ -740,7 +759,7 @@ func TestTierSweepAgeCountsFromWhenTheSweepBecameOwed(t *testing.T) {
 	d.landingHolds.hold(landingHoldUpgradeRestart)
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 
 	age, swept, _ := d.tierSweepAge(now)
 	if !swept || age >= defaultTierSweepStaleAfter {
@@ -4275,6 +4294,10 @@ func TestTierSweepDeferForRestartDatesAPreStampRecord(t *testing.T) {
 // cycle of its own.
 func TestTriggerTierSweepRunsOneCycleAtATime(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerTierSweepRunsOneCycleAtATime)
+}
+
+func testTriggerTierSweepRunsOneCycleAtATime(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
@@ -4291,7 +4314,7 @@ func TestTriggerTierSweepRunsOneCycleAtATime(t *testing.T) {
 	}
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 
 	want := len(tierSweepStages("gastown"))
 	if got := len(rec.stages); got != want {
