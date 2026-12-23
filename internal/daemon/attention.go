@@ -477,6 +477,9 @@ type attentionSources struct {
 	// doltImage is the Dolt image check's held item, or nil when none is held
 	// (dolt_version_check.go).
 	doltImage func() []attention.Item
+	// doltGrants is the Dolt grants check's held item, or nil when none is held
+	// (dolt_grants_step.go).
+	doltGrants func() []attention.Item
 	// pairReady is the pair check's held items, or nil when the check is not
 	// wired (pair_ready.go).
 	pairReady func() []attention.Item
@@ -924,6 +927,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindPostLandUnknown, collect: s.collectPostLandUnknown},
 		{kind: attention.KindCacheTrimNoOp, collect: s.collectCacheTrimNoOp},
 		{kind: attention.KindDoltImageBehind, collect: s.collectDoltImage},
+		{kind: attention.KindDoltGrantsMissing, collect: s.collectDoltGrants},
 		{kind: attention.KindDeployPairReady, collect: s.collectPairReady},
 		// The pair check's own failure item is a second kind from the same
 		// read, and a separate collector: a failed collector keeps the previous
@@ -1407,6 +1411,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	s.clusterDriftStarting = func() bool { return d.clusterDriftStarting(now) }
 	s.cacheTrimNoOp = d.cacheTrimNoOp.observed
 	s.doltImage = d.doltImage.observed
+	s.doltGrants = d.doltGrants.observed
 	s.pairReady = d.pairReady.observed
 	// A patrol that is off raises nothing and has no tick to read, so the
 	// collector carries no read and the queue clears its items.
