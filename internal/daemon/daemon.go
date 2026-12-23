@@ -2442,6 +2442,60 @@ func (d *Daemon) clearDrainMarker() error {
 	return nil
 }
 
+// startTickerGroup1Chans are the channels startTickerGroup1 makes; Run's select
+// reads each one.
+type startTickerGroup1Chans struct {
+	jsonlGitBackup  <-chan time.Time
+	townStateBackup <-chan time.Time
+	wispReaper      <-chan time.Time
+}
+
+// startTickerGroup1 makes the tickers of jsonl_git_backup, town_state_backup and
+// wisp_reaper, each whether or not its patrol is on, so a reload that switches
+// one on runs it from the next tick (gt-gd7bhe). A tick while the patrol is off
+// does nothing: each trigger checks isPatrolActive. The catch-up pass a patrol
+// runs at start stays gated on the patrol being on. The returned stop func stops
+// all three tickers.
+//
+// Each ticker is a check cadence, not a run cadence: due-ness comes from the
+// persisted last run, because an in-process ticker resets on every restart
+// (gt-ima2, gt-gxpwc).
+func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Chans, func()) {
+	var chans startTickerGroup1Chans
+	var stopJSONL, stopTownState, stopWisp func()
+
+	jsonlInterval := jsonlGitBackupInterval(pc)
+	chans.jsonlGitBackup, stopJSONL = d.patrolTicker("jsonl_git_backup", shortPatrolCheckTick(jsonlInterval))
+	if d.isPatrolActive("jsonl_git_backup") {
+		d.logger.Printf("JSONL git backup check every %v, run interval %v", shortPatrolCheckTick(jsonlInterval), jsonlInterval)
+		// Catch up at startup rather than waiting for the first tick: due-ness
+		// is a wall-clock question and a restart must not postpone the answer
+		// (gt-ima2, gt-gxpwc).
+		d.triggerJsonlGitBackup()
+	}
+
+	townStateInterval := townStateBackupInterval(pc)
+	chans.townStateBackup, stopTownState = d.patrolTicker("town_state_backup", shortPatrolCheckTick(townStateInterval))
+	if d.isPatrolActive("town_state_backup") {
+		d.logger.Printf("Town-state backup check every %v, run interval %v", shortPatrolCheckTick(townStateInterval), townStateInterval)
+		d.triggerTownStateBackup()
+	}
+
+	wispInterval := wispReaperInterval(pc)
+	chans.wispReaper, stopWisp = d.patrolTicker("wisp_reaper", shortPatrolCheckTick(wispInterval))
+	if d.isPatrolActive("wisp_reaper") {
+		d.logger.Printf("Wisp reaper check every %v, run interval %v", shortPatrolCheckTick(wispInterval), wispInterval)
+		// Catch up at startup (gt-ima2, gt-gxpwc).
+		d.triggerWispReaper()
+	}
+
+	return chans, func() {
+		stopJSONL()
+		stopTownState()
+		stopWisp()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2661,56 +2715,10 @@ func (d *Daemon) Run() (err error) {
 		d.logger.Printf("Dolt health check ticker started (interval %v)", interval)
 	}
 
-	// Start JSONL git backup ticker if configured.
-	// Exports issues to JSONL, scrubs ephemeral data, pushes to git repo.
-	// The ticker is a check cadence — due-ness comes from a persisted
-	// last-run time, because a run interval enforced by an in-process ticker
-	// resets on every restart (gt-ima2, gt-gxpwc).
-	var jsonlGitBackupTicker *time.Ticker
-	var jsonlGitBackupChan <-chan time.Time
-	if d.isPatrolActive("jsonl_git_backup") {
-		interval := jsonlGitBackupInterval(pc)
-		jsonlGitBackupTicker = time.NewTicker(shortPatrolCheckTick(interval))
-		jsonlGitBackupChan = jsonlGitBackupTicker.C
-		defer jsonlGitBackupTicker.Stop()
-		d.logger.Printf("JSONL git backup ticker started (check every %v, run interval %v)",
-			shortPatrolCheckTick(interval), interval)
-		// Catch up at startup rather than waiting for the first tick: due-ness
-		// is a wall-clock question and a restart must not postpone the answer
-		// (gt-ima2, gt-gxpwc).
-		d.triggerJsonlGitBackup()
-	}
-
-	// Start the town-state backup ticker if configured. Same check-cadence
-	// shape as jsonl_git_backup: due-ness comes from the persisted last run.
-	var townStateBackupChan <-chan time.Time
-	if d.isPatrolActive("town_state_backup") {
-		interval := townStateBackupInterval(pc)
-		townStateTicker := time.NewTicker(shortPatrolCheckTick(interval))
-		townStateBackupChan = townStateTicker.C
-		defer townStateTicker.Stop()
-		d.logger.Printf("Town-state backup ticker started (check every %v, run interval %v)",
-			shortPatrolCheckTick(interval), interval)
-		d.triggerTownStateBackup()
-	}
-
-	// Start wisp reaper ticker if configured.
-	// Closes stale wisps (abandoned molecule steps, old patrol data) across all databases.
-	// The ticker is a check cadence — due-ness comes from a persisted
-	// last-run time, because a run interval enforced by an in-process ticker
-	// resets on every restart (gt-ima2, gt-gxpwc).
-	var wispReaperTicker *time.Ticker
-	var wispReaperChan <-chan time.Time
-	if d.isPatrolActive("wisp_reaper") {
-		interval := wispReaperInterval(pc)
-		wispReaperTicker = time.NewTicker(shortPatrolCheckTick(interval))
-		wispReaperChan = wispReaperTicker.C
-		defer wispReaperTicker.Stop()
-		d.logger.Printf("Wisp reaper ticker started (check every %v, run interval %v)",
-			shortPatrolCheckTick(interval), interval)
-		// Catch up at startup (gt-ima2, gt-gxpwc).
-		d.triggerWispReaper()
-	}
+	// The tickers of the check-cadence patrols jsonl_git_backup, town_state_backup
+	// and wisp_reaper are made whether or not each is on (startTickerGroup1).
+	tickerGroup1, stopTickerGroup1 := d.startTickerGroup1(pc)
+	defer stopTickerGroup1()
 
 	// Start doctor dog ticker if configured.
 	// Health monitor: TCP check, latency, DB count, gc, zombie detection, backup/disk checks.
@@ -3096,7 +3104,7 @@ func (d *Daemon) Run() (err error) {
 				d.ensureDoltServerRunning()
 			}
 
-		case <-jsonlGitBackupChan:
+		case <-tickerGroup1.jsonlGitBackup:
 			// Periodic JSONL git backup check — exports issues, scrubs ephemeral
 			// data, commits and pushes to git repo. Fires only when the
 			// persisted last run is a full interval old (gt-ima2, gt-gxpwc).
@@ -3104,7 +3112,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerJsonlGitBackup()
 			}
 
-		case <-townStateBackupChan:
+		case <-tickerGroup1.townStateBackup:
 			// Periodic town-state backup check: copies the town's configuration
 			// into the backup repository. Fires only when the persisted last run
 			// is a full interval old.
@@ -3112,7 +3120,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerTownStateBackup()
 			}
 
-		case <-wispReaperChan:
+		case <-tickerGroup1.wispReaper:
 			// Periodic wisp reaper check — closes stale wisps (abandoned
 			// molecule steps, old patrol data) to prevent unbounded table
 			// growth (Clown Show audit). Fires only when the persisted last
