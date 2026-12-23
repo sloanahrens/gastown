@@ -7,7 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
@@ -149,5 +151,39 @@ func TestDoltGrantsWireFailedQueryIsAnError(t *testing.T) {
 				t.Errorf("readDoltGrants() = %+v with an error, want no partial read", got)
 			}
 		})
+	}
+}
+
+// TestDoltGrantsWirePermissionGap runs the check on a read whose gateway grants
+// query is refused: the account cannot see its own grants. The refusal must end
+// the check with one item that says the grants are unreadable and names the
+// query, not a clean check.
+func TestDoltGrantsWirePermissionGap(t *testing.T) {
+	t.Parallel()
+	conn := &doltFakeConnector{
+		rows:  doltGrantsServerRows(),
+		fails: map[string]error{doltserver.GatewayGrantsQuery: errors.New("command denied")},
+	}
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, doltImageDB: doltFakeOpenDB(conn)}
+	check := &doltGrantsCheck{read: d.readDoltGrants}
+	logged := 0
+	logf := func(string, ...any) { logged++ }
+	now := time.Date(2026, time.December, 23, 20, 0, 0, 0, time.UTC)
+
+	check.run(context.Background(), now, logf)
+
+	items := check.observed()
+	if len(items) != 1 {
+		t.Fatalf("observed() = %d items, want one dolt-grants-missing item", len(items))
+	}
+	if items[0].Kind != attention.KindDoltGrantsMissing {
+		t.Errorf("Kind = %v, want %v", items[0].Kind, attention.KindDoltGrantsMissing)
+	}
+	wantSummary := "grants unreadable: " + doltserver.GatewayGrantsQuery + ": command denied"
+	if items[0].Summary != wantSummary {
+		t.Errorf("Summary = %q, want %q", items[0].Summary, wantSummary)
+	}
+	if logged != 1 {
+		t.Errorf("logf called %d times, want once", logged)
 	}
 }
