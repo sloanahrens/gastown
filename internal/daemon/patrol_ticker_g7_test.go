@@ -1,7 +1,11 @@
 package daemon
 
 import (
+	"context"
+	"io"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -39,4 +43,50 @@ func TestPatrolTickerGroup7(t *testing.T) {
 			stop()
 		})
 	}
+}
+
+// TestPatrolTickerReloadGroup7: a reload to on logs the next-tick line and the next
+// trigger reaches the patrol; a reload back to off leaves it with no effect; a
+// reload to on again reaches it (gt-a7dfly). Later group-7 patrols sit beside image_pins.
+func TestPatrolTickerReloadGroup7(t *testing.T) {
+	t.Parallel()
+	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
+
+	t.Run("image_pins", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d := imagePinsTestDaemon(t, io.Discard)
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: on}}}
+			}
+			counts := &tickCounts{}
+			d.newImagePinsSeams = func(context.Context) imagePinsTickSeams {
+				return tickSeams(counts, d.clk().Now(), []ImagePinState{refreshPin("bd", pinBD, tipBD, 20)}, nil, &refreshStore{})
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol image_pins"+onLine) {
+				t.Error("reload to on logged no image_pins line")
+			}
+			// The trigger reads no last run or interval and has no running guard, so
+			// the off phases need no clock advance; the on check alone stops the pins read.
+			d.triggerImagePins()
+			synctest.Wait()
+			if counts.pins != 1 {
+				t.Fatalf("a tick after the reload to on read the pins %d times, want once", counts.pins)
+			}
+			reload(cfg(false))
+			d.triggerImagePins()
+			synctest.Wait()
+			if counts.pins != 1 {
+				t.Errorf("a tick after the reload to off read the pins: %d reads, want still 1", counts.pins)
+			}
+			reload(cfg(true))
+			d.triggerImagePins()
+			synctest.Wait()
+			if counts.pins != 2 {
+				t.Errorf("a tick after the reload to on again read the pins %d times, want 2", counts.pins)
+			}
+		})
+	})
 }
