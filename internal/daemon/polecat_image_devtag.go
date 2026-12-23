@@ -86,9 +86,13 @@ func (d *Daemon) publishPolecatDevTag() {
 // startPolecatDevTag runs publishPolecatDevTag on its own goroutine. Run calls it
 // once the supervisor loop is up, so a slow registry holds no supervision step.
 // Until the copy lands, a spawn the lagging tag would refuse is deferred by the
-// dispatcher (spec dispatch's "sling deferred" line), not failed.
+// dispatcher (spec dispatch's "sling deferred" line), not failed. A panic in the
+// pass is recorded by recoverPatrolPanic and does not end the daemon (gt-rlpjeu).
 func (d *Daemon) startPolecatDevTag() {
-	go d.publishPolecatDevTag()
+	go func() {
+		defer d.recoverPatrolPanic("polecat_dev_tag")
+		d.publishPolecatDevTag()
+	}()
 }
 
 // republishDevTagAfterRollback starts the dev tag step once per rolled-back run,
