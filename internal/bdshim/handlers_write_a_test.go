@@ -1460,7 +1460,7 @@ func TestClaimIssuesTakesAnUnassignedBead(t *testing.T) {
 // by who holds it and the status it is in. The caller again on a bead it holds
 // in progress is bd's idempotent success and writes nothing; the caller on an
 // open bead it holds is one guarded write; another actor's bead is refused with
-// bd's wording and the guard exit, and nothing is written; a closed bead is not
+// bd's wording and bd's exit 1, and nothing is written; a closed bead is not
 // claimable, whoever holds it.
 func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	t.Parallel()
@@ -1479,9 +1479,9 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	}{
 		{name: "the same caller again writes nothing", assignee: caller, status: "in_progress", code: 0, stdout: success},
 		{name: "the same caller on an open bead it holds is one guarded write", assignee: caller, status: "open", code: 0, writes: 1, stdout: success},
-		{name: "another actor's bead in progress is refused by name", assignee: "bob", status: "in_progress", code: bdGuardExit, stderr: "issue already claimed by bob"},
-		{name: "another actor's open bead is refused with the holder named", assignee: "bob", status: "open", code: bdGuardExit, stderr: heldOpen},
-		{name: "another actor's closed bead is refused as held", assignee: "bob", status: "closed", code: bdGuardExit, stderr: "issue already claimed by bob"},
+		{name: "another actor's bead in progress is refused by name", assignee: "bob", status: "in_progress", code: bdFailureExit, stderr: "issue already claimed by bob"},
+		{name: "another actor's open bead is refused with the holder named", assignee: "bob", status: "open", code: bdFailureExit, stderr: heldOpen},
+		{name: "another actor's closed bead is refused as held", assignee: "bob", status: "closed", code: bdFailureExit, stderr: "issue already claimed by bob"},
 		{name: "a closed bead the caller holds is not claimable", assignee: caller, status: "closed", code: bdFailureExit, stderr: notClaimable},
 		{name: "a closed bead nobody holds is not claimable", status: "closed", code: bdFailureExit, stderr: notClaimable},
 	}
@@ -1536,10 +1536,10 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	}
 }
 
-// TestClaimIssuesExitsThirteenOnALostRace: when the guard does not hold at the
-// write, another claimant won the bead first. Nothing is written and bd's guard
-// exit code is the answer.
-func TestClaimIssuesExitsThirteenOnALostRace(t *testing.T) {
+// TestClaimIssuesExitsOneOnALostRace: when the guard does not hold at the
+// write, another claimant won the bead first. Nothing is written and bd's
+// refusal exit code, 1, is the answer.
+func TestClaimIssuesExitsOneOnALostRace(t *testing.T) {
 	t.Parallel()
 	st := stubWriteStore{
 		show:   showIssue("fx-1", "open"),
@@ -1547,8 +1547,8 @@ func TestClaimIssuesExitsThirteenOnALostRace(t *testing.T) {
 	}
 	stdout := &bytes.Buffer{}
 	env, stderr := writeEnv(stdout)
-	if code := claimIssues(env, st, []string{"fx-1"}, "town/crew/dipper"); code != bdGuardExit {
-		t.Errorf("exit code is %d, want bd's guard exit %d", code, bdGuardExit)
+	if code := claimIssues(env, st, []string{"fx-1"}, "town/crew/dipper"); code != bdFailureExit {
+		t.Errorf("exit code is %d, want bd's refusal exit %d", code, bdFailureExit)
 	}
 	if !strings.Contains(stderr.String(), "guard_failed") {
 		t.Errorf("stderr = %q, want the guard failure it lost on", stderr.String())
