@@ -205,9 +205,8 @@ func (l *doltLogs) logf(format string, args ...any) {
 var doltCheckStart = time.Date(2026, 11, 7, 6, 0, 0, 0, time.UTC)
 
 // wantUnreadableItem asks that check holds exactly one low dolt-image-behind
-// item saying the running version cannot be read, and that its summary names
-// each of parts.
-func wantUnreadableItem(t *testing.T, check *doltImageCheck, parts ...string) {
+// item saying what cannot be read, and that its summary names each of parts.
+func wantUnreadableItem(t *testing.T, check *doltImageCheck, what string, parts ...string) {
 	t.Helper()
 	got := check.observed()
 	if len(got) != 1 {
@@ -218,7 +217,7 @@ func wantUnreadableItem(t *testing.T, check *doltImageCheck, parts ...string) {
 		t.Errorf("item key/kind/severity = %s/%s/%s, want %s/%s/%s",
 			it.Key, it.Kind, it.Severity, doltImageKey, attention.KindDoltImageBehind, attention.SeverityLow)
 	}
-	const prefix = "the Dolt image check cannot read the running version: "
+	prefix := "the Dolt image check cannot read " + what + ": "
 	if !strings.HasPrefix(it.Summary, prefix) {
 		t.Errorf("summary %q does not start with %q", it.Summary, prefix)
 	}
@@ -333,7 +332,7 @@ func TestDoltVersionCheckIgnoresNonReleaseTags(t *testing.T) {
 	}
 }
 
-func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
+func TestDoltVersionCheckRegistryFailureRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -395,9 +394,7 @@ func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
 			var logs doltLogs
 			check.run(ctx, "/town", doltCheckStart, logs.logf)
 
-			if got := check.observed(); len(got) != 0 {
-				t.Errorf("observed = %+v, want none: an unreadable registry is not behind", got)
-			}
+			wantUnreadableItem(t, check, "the newest release")
 			if len(logs) != 1 || !strings.Contains(logs[0], "dolt image check") {
 				t.Errorf("logs = %v, want one dolt image check line", logs)
 			}
@@ -405,7 +402,7 @@ func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
 	}
 }
 
-func TestDoltVersionCheckFailedReadKeepsHeldItem(t *testing.T) {
+func TestDoltVersionCheckFailedReadReplacesHeldItem(t *testing.T) {
 	t.Parallel()
 	healthy := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
 	broken := newDoltFakeRegistry(func(int) (int, string) { return http.StatusBadGateway, "" })
@@ -413,17 +410,14 @@ func TestDoltVersionCheckFailedReadKeepsHeldItem(t *testing.T) {
 	var logs doltLogs
 	clock := clockwork.NewFakeClockAt(doltCheckStart)
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
-	held := check.observed()
-	if len(held) != 1 {
+	if held := check.observed(); len(held) != 1 {
 		t.Fatalf("setup: running 2.3.2 against 2.7.2 raised %d items, want 1", len(held))
 	}
 
 	check.client = broken.client(0)
 	clock.Advance(time.Hour)
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
-	if got := check.observed(); len(got) != 1 || got[0] != held[0] {
-		t.Errorf("after a failed read, observed = %+v, want the held item %+v unchanged", got, held)
-	}
+	wantUnreadableItem(t, check, "the newest release")
 	if len(logs) != 1 {
 		t.Errorf("logs = %v, want the failed hourly run logged once", logs)
 	}
@@ -441,7 +435,7 @@ func TestDoltImageCheckUnreadableContainerRaisesUnreadable(t *testing.T) {
 	var logs doltLogs
 	check.run(context.Background(), "/town", doltCheckStart, logs.logf)
 
-	wantUnreadableItem(t, check, "dolt.external_container is malformed")
+	wantUnreadableItem(t, check, "the running version", "dolt.external_container is malformed")
 	if len(logs) != 1 || !strings.Contains(logs[0], "dolt.external_container") {
 		t.Errorf("logs = %v, want one line naming dolt.external_container", logs)
 	}
@@ -503,7 +497,7 @@ func TestDoltImageCheckBothReadsFailRaisesUnreadable(t *testing.T) {
 			var logs doltLogs
 			check.run(context.Background(), "/town", doltCheckStart, logs.logf)
 
-			wantUnreadableItem(t, check, "docker", "Dolt server")
+			wantUnreadableItem(t, check, "the running version", "docker", "Dolt server")
 			if len(logs) != 1 {
 				t.Fatalf("logs = %v, want one line naming both failed reads", logs)
 			}
@@ -630,7 +624,7 @@ func TestDoltImageCheckBothReadsFailReplacesHeldItem(t *testing.T) {
 	logs = nil
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
 
-	wantUnreadableItem(t, check, "docker", "Dolt server", "connection refused")
+	wantUnreadableItem(t, check, "the running version", "docker", "Dolt server", "connection refused")
 	if len(logs) != 1 {
 		t.Fatalf("logs = %v, want one line naming both failed reads", logs)
 	}
@@ -657,7 +651,7 @@ func TestDoltImageCheckServerReportsNonVersionReplacesHeldItem(t *testing.T) {
 	logs = nil
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
 
-	wantUnreadableItem(t, check, "exit status 1", "not a release")
+	wantUnreadableItem(t, check, "the running version", "exit status 1", "not a release")
 	if len(logs) != 1 || !strings.Contains(logs[0], "not a release") {
 		t.Errorf("logs = %v, want one line naming the docker failure and the non-release the server reported", logs)
 	}
