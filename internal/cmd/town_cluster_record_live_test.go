@@ -22,16 +22,17 @@ func (f *liveFakeCluster) run(_ context.Context, _ string, _ []string, _ string,
 
 func liveDeps(f *liveFakeCluster) clusterDriftDeps { return clusterDriftDeps{kubectl: f.run} }
 
-// TestTownClusterRecordLiveObjectsReads holds readLiveObjects to the five objects
+// TestTownClusterRecordLiveObjectsReads holds readLiveObjects to the six objects
 // it reads and the only call it makes: a get of each.
 func TestTownClusterRecordLiveObjectsReads(t *testing.T) {
 	t.Parallel()
 	objects := map[string]string{
-		"deployment/daemon":      `{"metadata":{"name":"daemon"}}`,
-		"deployment/dashboard":   `{"metadata":{"name":"dashboard"}}`,
-		"deployment/trackerd":    `{"metadata":{"name":"trackerd"}}`,
-		"deployment/bd-gateway":  `{"metadata":{"name":"bd-gateway"}}`,
-		"cronjob/tracker-backup": `{"metadata":{"name":"tracker-backup"}}`,
+		"deployment/daemon":       `{"metadata":{"name":"daemon"}}`,
+		"deployment/dashboard":    `{"metadata":{"name":"dashboard"}}`,
+		"deployment/trackerd":     `{"metadata":{"name":"trackerd"}}`,
+		"deployment/bd-gateway":   `{"metadata":{"name":"bd-gateway"}}`,
+		"cronjob/tracker-backup":  `{"metadata":{"name":"tracker-backup"}}`,
+		"deployment/people-eater": `{"metadata":{"name":"people-eater"}}`,
 	}
 	fake := &liveFakeCluster{answers: objects}
 	live, err := readLiveObjects(context.Background(), liveDeps(fake), "gt")
@@ -41,6 +42,7 @@ func TestTownClusterRecordLiveObjectsReads(t *testing.T) {
 	for name, object := range map[string]map[string]any{
 		"daemon": live.daemon, "dashboard": live.dashboard, "trackerd": live.tracker,
 		"bd-gateway": live.gateway, "tracker-backup": live.backup,
+		"people-eater": live.peopleEater,
 	} {
 		metadata, _ := object["metadata"].(map[string]any)
 		if object == nil || metadata["name"] != name {
@@ -72,8 +74,8 @@ func TestTownClusterRecordLiveObjectsAbsent(t *testing.T) {
 	if live.daemon == nil || live.gateway == nil {
 		t.Errorf("readLiveObjects() read daemon %v and gateway %v, want both", live.daemon, live.gateway)
 	}
-	if live.dashboard != nil || live.tracker != nil || live.backup != nil {
-		t.Errorf("absent objects came back as dashboard %v, tracker %v, backup %v, want nil", live.dashboard, live.tracker, live.backup)
+	if live.dashboard != nil || live.tracker != nil || live.backup != nil || live.peopleEater != nil {
+		t.Errorf("absent objects came back as dashboard %v, tracker %v, backup %v, people-eater %v, want nil", live.dashboard, live.tracker, live.backup, live.peopleEater)
 	}
 }
 
@@ -91,6 +93,7 @@ func TestTownClusterRecordLiveObjectsRefuses(t *testing.T) {
 		{name: "a read error on trackerd", errOn: "deployment/trackerd", wantErr: "reading the live deployment/trackerd"},
 		{name: "a read error on the bd gateway", errOn: "deployment/bd-gateway", wantErr: "reading the live deployment/bd-gateway"},
 		{name: "a read error on the backup CronJob", errOn: "cronjob/tracker-backup", wantErr: "reading the live cronjob/tracker-backup"},
+		{name: "a read error on the people-eater Deployment", errOn: "deployment/people-eater", wantErr: "reading the live deployment/people-eater"},
 		{name: "an absent daemon", absent: "deployment/daemon", wantErr: "does not hold the deployment/daemon"},
 		{name: "an absent gateway", absent: "deployment/bd-gateway", wantErr: "does not hold the deployment/bd-gateway"},
 	} {
@@ -108,7 +111,7 @@ func TestTownClusterRecordLiveObjectsRefuses(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("readLiveObjects() error = %v, want %q", err, tc.wantErr)
 			}
-			if live.daemon != nil || live.dashboard != nil || live.tracker != nil || live.gateway != nil || live.backup != nil {
+			if live.daemon != nil || live.dashboard != nil || live.tracker != nil || live.gateway != nil || live.backup != nil || live.peopleEater != nil {
 				t.Errorf("readLiveObjects() returned objects with the error: %+v", live)
 			}
 		})

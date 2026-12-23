@@ -19,9 +19,9 @@ import (
 var townClusterRecordLiveCmd = &cobra.Command{
 	Use:   "record-live",
 	Short: "Record the live cluster's render flags for the drift compare",
-	Long: `Read the live daemon, dashboard, trackerd, bd gateway and tracker backup
-objects and join their fields into the render's flags for the file gt town
-cluster drift reads; an existing record is refused unless --replace is given.`,
+	Long: `Read the live daemon, dashboard, trackerd, bd gateway, tracker backup and
+people-eater objects and join their fields into the render's flags for the file
+gt town cluster drift reads; an existing record is refused unless --replace is given.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		d := recordLiveDepsFor(cmd.OutOrStdout())

@@ -5,19 +5,21 @@ import (
 	"fmt"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 )
 
-// liveObjects is the five objects a live render's flags come from; a nil map is
+// liveObjects is the six objects a live render's flags come from; a nil map is
 // an object the cluster does not hold.
 type liveObjects struct {
-	daemon, dashboard, tracker, gateway, backup map[string]any
+	daemon, dashboard, tracker, gateway, backup, peopleEater map[string]any
 }
 
-// readLiveObjects reads the daemon's, dashboard's, trackerd's and bd gateway's
-// Deployments and the tracker backup CronJob through readLiveObject. The
-// dashboard, trackerd and CronJob may be absent; the daemon and gateway are
-// required, since a live render without either would record flags for a cluster
-// the host does not run. A read that fails returns no objects.
+// readLiveObjects reads the daemon's, dashboard's, trackerd's, bd gateway's and
+// people-eater's Deployments and the tracker backup CronJob through
+// readLiveObject. The dashboard, trackerd, people-eater and CronJob may be
+// absent; the daemon and gateway are required, since a live render without
+// either would record flags for a cluster the host does not run. A read that
+// fails returns no objects.
 func readLiveObjects(ctx context.Context, d clusterDriftDeps, namespace string) (liveObjects, error) {
 	var live liveObjects
 	for _, read := range []struct {
@@ -30,6 +32,7 @@ func readLiveObjects(ctx context.Context, d clusterDriftDeps, namespace string) 
 		{"deployment/" + k8sdaemon.TrackerName, false, &live.tracker},
 		{"deployment/" + k8sdaemon.BdGatewayName, true, &live.gateway},
 		{"cronjob/" + k8sdaemon.TrackerBackupName, false, &live.backup},
+		{"deployment/" + k8speopleeater.Name, false, &live.peopleEater},
 	} {
 		object, absent, err := readLiveObject(ctx, d, read.resource, namespace, false)
 		if err != nil {

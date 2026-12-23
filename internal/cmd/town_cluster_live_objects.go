@@ -2,10 +2,10 @@ package cmd
 
 // liveFlagsFromObjects turns the decoded live objects into the render flags:
 // each object reader on main reads its object, and the parts they answer are
-// assembled into flags. A nil dashboard, tracker or backup object is read as
-// absent by its reader, so it records false. Any reader's refusal is returned
-// with the zero flags, since a record built from part of the cluster would
-// replay a render the host does not run.
+// assembled into flags. A nil dashboard, tracker, backup or people-eater object
+// is read as absent by its reader, so it records false or "". Any reader's
+// refusal is returned with the zero flags, since a record built from part of
+// the cluster would replay a render the host does not run.
 func liveFlagsFromObjects(objs liveObjects, namespace string, getenv func(string) string, home func() (string, error)) (clusterRenderFlags, error) {
 	var parts liveParts
 	var err error
@@ -42,6 +42,9 @@ func liveFlagsFromObjects(objs liveObjects, namespace string, getenv func(string
 	}
 	// liveGateway reads the daemon object too, for the daemon's gateway URL.
 	if parts.gateway, err = liveGateway(objs.gateway, objs.daemon, namespace); err != nil {
+		return clusterRenderFlags{}, err
+	}
+	if parts.peopleEaterImage, err = livePeopleEaterImage(objs.peopleEater); err != nil {
 		return clusterRenderFlags{}, err
 	}
 	return assembleLiveFlags(parts, getenv, home)

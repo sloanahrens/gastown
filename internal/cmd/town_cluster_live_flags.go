@@ -13,6 +13,8 @@ type liveParts struct {
 	mountedSecrets      []string
 	mountedSecretsGiven bool
 	gateway             liveGatewayFlags
+	// peopleEaterImage is the people-eater container's image, empty when the cluster runs no people-eater.
+	peopleEaterImage string
 	// daemonTrackerTokenSecret is the daemon's tracker token Secret, empty when the daemon mounts none.
 	daemonTrackerTokenSecret string
 }
@@ -79,6 +81,7 @@ func assembleLiveFlags(parts liveParts, getenv func(string) string, home func() 
 		gatewayProxyCPU:                   parts.relays.gatewayProxyCPU,
 		registryProxyCPU:                  parts.relays.registryProxyCPU,
 		polecatImage:                      parts.relays.polecatImage,
+		peopleEaterImage:                  parts.peopleEaterImage,
 		mountedSecrets:                    parts.mountedSecrets,
 		mountedSecretsGiven:               parts.mountedSecretsGiven,
 		daemonTrackerTokenSecret:          parts.daemonTrackerTokenSecret,
