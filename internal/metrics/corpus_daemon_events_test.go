@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -80,6 +81,50 @@ func TestCorpusDaemonEventRowMoreFreeTextStaysOut(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// daemonEventsEnv is an Env whose daemon log holds the given lines.
+func daemonEventsEnv(lines ...string) Env {
+	files := map[string][]byte{daemonLogPath("/town"): []byte(strings.Join(lines, "\n") + "\n")}
+	return Env{Town: "/town", ReadFile: func(name string) ([]byte, error) {
+		data, ok := files[name]
+		if !ok {
+			return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+		}
+		return data, nil
+	}}
+}
+
+// TestCorpusDaemonEventsTableRowsInLogOrder asserts a log of three recognized lines and two that match none builds the daemon events header and the three rows, in the log's order.
+func TestCorpusDaemonEventsTableRowsInLogOrder(t *testing.T) {
+	t.Parallel()
+	recognized := []string{
+		"2026/12/23 07:12:00 spec_dispatch: dispatched: gt-abc123: slung to gastown/furiosa on seat-3 (sonnet)",
+		"2026/12/23 07:14:00 landing_worker: gastown: gt-abc123: landed 5e6f7a8b on main (bf78fba6)",
+		"2026/12/23 07:16:00 landing_worker: gastown: red-main: status: main RED at 5e6f7a8b (2 failing)",
+	}
+	header, rows, err := buildDaemonEventsTable(daemonEventsEnv(recognized[0], "2026/12/23 07:15:00 scheduler: tick: nothing to do", recognized[1], "heartbeat ok", recognized[2]))
+	if err != nil || !slices.Equal(header, daemonEventsHeader()) || len(rows) != len(recognized) {
+		t.Fatalf("header %v, %d rows, err %v; want %v and %d rows", header, len(rows), err, daemonEventsHeader(), len(recognized))
+	}
+	for i, line := range recognized {
+		want, _ := daemonEventRow(line, time.Local)
+		if !maps.Equal(rows[i], want) {
+			t.Errorf("row %d = %v, want %v", i, rows[i], want)
+		}
+	}
+}
+
+// TestCorpusDaemonEventsTableMissingLogIsAnErrorNamingTheFile asserts a town with no daemon log builds no table and an error naming the log.
+func TestCorpusDaemonEventsTableMissingLogIsAnErrorNamingTheFile(t *testing.T) {
+	t.Parallel()
+	missing := Env{Town: "/town", ReadFile: func(name string) ([]byte, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}}
+	_, rows, err := buildDaemonEventsTable(missing)
+	if path := daemonLogPath("/town"); err == nil || rows != nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("rows = %v, err = %v; want no rows and an error naming %s", rows, err, path)
 	}
 }
 

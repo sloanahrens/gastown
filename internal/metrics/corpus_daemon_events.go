@@ -1,6 +1,28 @@
 package metrics
 
-import "time"
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// buildDaemonEventsTable is the daemon events table: one row per daemon log line daemonEventRow recognizes,
+// in the log's order. The log is read in time.Local, the zone the daemon wrote it in, since the daemon and
+// the analysis share a process. A missing log is an error naming the file.
+func buildDaemonEventsTable(env Env) ([]string, []Row, error) {
+	path := daemonLogPath(env.Town)
+	data, err := env.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("daemon events %s: %w", path, err)
+	}
+	var rows []Row
+	for _, line := range strings.Split(string(data), "\n") {
+		if row, ok := daemonEventRow(line, time.Local); ok {
+			rows = append(rows, row)
+		}
+	}
+	return daemonEventsHeader(), rows, nil
+}
 
 // daemonEventsHeader is the daemon-events table's header, one column per field of a daemonEvent.
 func daemonEventsHeader() []string {
