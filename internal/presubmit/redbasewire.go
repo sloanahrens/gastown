@@ -2,6 +2,7 @@ package presubmit
 
 import (
 	"errors"
+	"fmt"
 	"io"
 )
 
@@ -25,10 +26,24 @@ func RedBaseRunCheck(a RedBaseAdapters, base, dir string, out io.Writer) (bool, 
 			return RedBaseTree(a.Git, a.Read, a.Mkdir, a.Write, base, dir, files)
 		},
 		func(plan RedBasePlanResult, tree string) ([]RedBaseFinding, int, error) {
-			return JudgeRedBaseRuns(plan, tree, a.GoTest)
+			return JudgeRedBaseRuns(plan, tree, logHangs(a.GoTest, out))
 		},
 		out,
 	)
+}
+
+// logHangs wraps goTest so that a run whose output says the test binary timed out writes one "hung on base" line to w, naming the package from the last go test argument. The output and error come back unchanged: a hang on base is red, and the judge reads it as red from the failed package. A failed write is returned as the run's error, so a log that cannot be written is not read as a clean run (gt-8clymx).
+func logHangs(goTest func(dir string, args []string) ([]byte, error), w io.Writer) func(dir string, args []string) ([]byte, error) {
+	return func(dir string, args []string) ([]byte, error) {
+		out, err := goTest(dir, args)
+		if !RedBaseRan(out).TimedOut {
+			return out, err
+		}
+		if _, werr := fmt.Fprintf(w, "redbase: package %s hung on base: go test timed out after %s; its new tests count as red\n", args[len(args)-1], redBaseTestTimeout); werr != nil {
+			return nil, werr
+		}
+		return out, err
+	}
 }
 
 // checkWired returns an error naming the first nil adapter field, so RedBaseRunCheck refuses an unwired RedBaseAdapters rather than call a nil function.

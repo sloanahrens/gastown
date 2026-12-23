@@ -39,6 +39,27 @@ func TestRedBasePassed(t *testing.T) {
 	}
 }
 
+// TestRedBaseRanReadsATimeout holds that output saying the test binary timed out reads as TimedOut and as a failed package, and that output without the panic line does not (gt-8clymx).
+func TestRedBaseRanReadsATimeout(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		out  string
+		want RedBaseEvents
+	}{
+		{"a timed-out run is TimedOut and a failed package", `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true}},
+		{"a run with no panic line is not TimedOut", `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := RedBaseRan([]byte(tt.out)); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("RedBaseRan = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestRedBaseRan holds one row per rule for the top-level tests that ran and the package result (gt-gxnlab).
 func TestRedBaseRan(t *testing.T) {
 	t.Parallel()
