@@ -22,6 +22,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -4932,6 +4933,16 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 	// kept across the daemon's ticks beside the annotations (gt-km9jt).
 	verdicts := newSpecCandidateVerdicts(annotations.memory,
 		specCandidateInputsFor(template, ts.PolecatPool.GetShapeGate(), maxPriority, sd.StoryPointsLintOver(), targetOf, townRigs))
+	// The tick's tracker rig boards, kept for this tick alone: a tracker rig is
+	// read once per tick, and a Dolt rig reads as before (gt-kmhms5).
+	boards := NewSpecTrackerBoards(townRoot, func(root, beadsDir string) (beads.Client, error) {
+		st, err := backend.Open(root, beadsDir, backend.FromEnv(os.Getenv))
+		if err != nil {
+			return nil, err
+		}
+		return st, nil
+	})
+	ready, childrenRead := specTickReaders(boards, specReadyBoard, specChildrenReader(slingStores{}))
 	// The tick's children read, grouped per rig once the board is known.
 	var children func(beadID string) ([]specdispatch.Child, error)
 	// The split route's trigger, read once: the board read drops a split label
@@ -4945,7 +4956,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 		townRoot:    townRoot,
 		maxPriority: maxPriority,
 		reads:       reads,
-		ready:       specReadyBoard,
+		ready:       ready,
 		rigStatus:   docked.parkedOrDocked,
 		heads: specTickHeadsHold(townRoot, townRigs, slingStores{}, func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "spec dispatch: "+format+"\n", args...)
@@ -4992,7 +5003,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 			}
 			read := board(retry, verdicts, drop)
 			annotations.observe(read)
-			children = specCandidateChildren(townRoot, reads, read.Candidates, verdicts, nil)
+			children = specCandidateChildren(townRoot, reads, read.Candidates, verdicts, childrenRead)
 			return read
 		},
 		// A held tick reads the same board with no retry to clear, no memo to
