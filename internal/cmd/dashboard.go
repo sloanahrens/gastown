@@ -202,10 +202,11 @@ the heartbeat and journal (overseer) and the dispatcher's last tick and skipped
 beads (dispatch) on /api/state. gt overseer beat and gt overseer log write
 the heartbeat and journal.
 
-The birds' daily reports are served, though no panel draws them: /api/birds
-answers the rows from the runtime directory each bird writes under, and
-/birds/<bird>/<file> serves one bird's page from that directory. The dashboard
-reads those files and writes nothing.
+The Reports panel lists the daily reports the town's birds leave, closed by
+default, and links each bird's daily page, its page from the day before and
+its topic pages. /api/birds answers the rows from the runtime directory each
+bird writes under, and /birds/<bird>/<file> serves one bird's page from that
+directory. The dashboard reads those files and writes nothing.
 
 The Attention panel is the one list of what waits on a decision or an action:
 the town's open escalation beads, the open overseer questions and the attention
