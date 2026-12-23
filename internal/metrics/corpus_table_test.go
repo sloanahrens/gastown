@@ -296,3 +296,31 @@ func TestCorpusTableMarkerReportsAnUnremovableMarkerWhenEveryTableSucceeds(t *te
 		t.Errorf("report lines = %q, want one line that %s was not written", reported, corpusFailedName)
 	}
 }
+
+// corpusPublishers holds the daemon events table exactly once, and its Publish leaves daemon-events.csv
+// in the directory with the header buildDaemonEventsTable returns.
+func TestCorpusTableListHoldsDaemonEvents(t *testing.T) {
+	t.Parallel()
+	var entries []corpusPublisher
+	for _, p := range corpusPublishers() {
+		if p.Name == "daemon-events.csv" {
+			entries = append(entries, p)
+		}
+	}
+	if len(entries) != 1 {
+		t.Fatalf("corpusPublishers() holds %d daemon-events.csv entries, want 1", len(entries))
+	}
+	const line = "2026/12/23 07:12:00 spec_dispatch: dispatched: gt-abc123: slung to gastown/furiosa on seat-3 (sonnet)"
+	dir := t.TempDir()
+	if err := entries[0].Publish(daemonEventsEnv(line), dir); err != nil {
+		t.Fatal(err)
+	}
+	header, _, err := buildDaemonEventsTable(daemonEventsEnv(line))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "daemon-events.csv"))
+	if want := strings.Join(header, ",") + "\r\n"; err != nil || !strings.HasPrefix(string(got), want) {
+		t.Errorf("daemon-events.csv = %q, %v; want it to start with the header %q", got, err, want)
+	}
+}
