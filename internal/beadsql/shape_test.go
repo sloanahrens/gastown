@@ -321,6 +321,15 @@ func TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor(t *testing.T) {
 		{"three issues for CommentsOf", CommentsOf([]string{"x", "y", "z"})},
 		{"RigHeads with another database name", RigHeads([]string{"rigb"})},
 		{"RigHeads with three databases", RigHeads([]string{"gastown", "rigb", "hq"})},
+		{"other labels and a third label for WispsWithLabels", WispsWithLabels([]string{"gate", "x", "y"})},
+		{"other labels and statuses for PreloadedBeads", PreloadedBeads([]string{"gate", "x", "y"}, []string{"closed"})},
+		{"other bounds for JournalTail", JournalTail(42, 5)},
+		{"other id for ExternalMoleculesAttachedTo", ExternalMoleculesAttachedTo("gt_9")},
+		{"other id, direction and type for RawDeps", RawDeps("gt-9", "down", "parent-child")},
+		{"other database and prefix for BackupIssues", BackupIssues("rigb", true, []string{"x_"})},
+		{"other database for BackupTable", BackupTable("rigb", "events")},
+		{"other since for BackupEvents", BackupEvents("rigb", "2026-01-02T03:04:05Z")},
+		{"other page for BackupEventsPage", BackupEventsPage("rigb", "2026-01-02 03:04:05", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 5)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

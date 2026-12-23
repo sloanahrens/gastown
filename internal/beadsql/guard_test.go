@@ -235,3 +235,71 @@ func TestBdTableReadPattern(t *testing.T) {
 		}
 	}
 }
+
+// queryConstructorFiles hold the exported constructors that return a Query.
+var queryConstructorFiles = []string{"statements.go", "events.go"}
+
+// catalogFile holds catalogExemplars, the one place a constructor is cataloged.
+const catalogFile = "catalog.go"
+
+// TestEveryQueryConstructorHasACatalogExemplar fails when an exported function
+// in statements.go or events.go returns a Query and no call in catalogExemplars
+// builds it, so a constructor added later cannot reach the gateway until it is
+// cataloged.
+func TestEveryQueryConstructorHasACatalogExemplar(t *testing.T) {
+	t.Parallel()
+	exemplared := map[string]bool{}
+	for _, decl := range parseFuncDecls(t, catalogFile) {
+		if decl.Name.Name != "catalogExemplars" {
+			continue
+		}
+		ast.Inspect(decl.Body, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				if id, ok := call.Fun.(*ast.Ident); ok {
+					exemplared[id.Name] = true
+				}
+			}
+			return true
+		})
+	}
+	constructors := 0
+	for _, path := range queryConstructorFiles {
+		for _, decl := range parseFuncDecls(t, path) {
+			if decl.Recv != nil || !decl.Name.IsExported() || !returnsQuery(decl) {
+				continue
+			}
+			constructors++
+			if !exemplared[decl.Name.Name] {
+				t.Errorf("%s: %s returns a Query and has no exemplar in catalogExemplars (%s)", path, decl.Name.Name, catalogFile)
+			}
+		}
+	}
+	if constructors == 0 {
+		t.Fatal("found no exported Query constructor in statements.go or events.go; the guard would pass with nothing to check")
+	}
+}
+
+// parseFuncDecls returns the top-level function declarations of the Go file at path.
+func parseFuncDecls(t *testing.T, path string) []*ast.FuncDecl {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatalf("parse %s: %v", path, err)
+	}
+	var decls []*ast.FuncDecl
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok {
+			decls = append(decls, fd)
+		}
+	}
+	return decls
+}
+
+// returnsQuery reports whether decl's only result is the type Query.
+func returnsQuery(decl *ast.FuncDecl) bool {
+	if decl.Type.Results == nil || len(decl.Type.Results.List) != 1 {
+		return false
+	}
+	id, ok := decl.Type.Results.List[0].Type.(*ast.Ident)
+	return ok && id.Name == "Query"
+}

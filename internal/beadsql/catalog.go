@@ -15,8 +15,9 @@ var ErrNotInCatalog = errors.New("beadsql: statement is not in the catalog")
 // catalogExemplars is one Query per exported constructor in statements.go and
 // events.go that returns a Query, built with representative arguments: each
 // list constructor appears with lists of length one and two, and each table
-// constructor with the tables the gateway's own tools pass. This list holds the
-// first thirteen constructors; the remaining ones join it in the next change.
+// constructor with the tables the gateway's own tools pass. The guard
+// TestEveryQueryConstructorHasACatalogExemplar fails when a constructor has no
+// row here.
 func catalogExemplars() []Query {
 	return []Query{
 		SchemaLevel(),
@@ -36,6 +37,31 @@ func catalogExemplars() []Query {
 		CommentsOf([]string{"gt-1"}),
 		CommentsOf([]string{"gt-1", "gt-2"}),
 		AllWisps(),
+		WispsWithLabels([]string{"merge-request"}),
+		WispsWithLabels([]string{"merge-request", "gate"}),
+		PreloadedBeads([]string{"merge-request"}, []string{"open"}),
+		PreloadedBeads([]string{"merge-request", "gate"}, []string{"open", "in_progress"}),
+		JournalHead(),
+		JournalTail(7, 100),
+		JournalTail(7, 0),
+		ExternalMoleculesAttachedTo("gt-1"),
+		RawDeps("gt-1", "up", ""),
+		RawDeps("gt-1", "up", "blocks"),
+		RawDeps("gt-1", "down", ""),
+		RawDeps("gt-1", "down", "blocks"),
+		BackupIssues("gastown", false, nil),
+		BackupIssues("gastown", true, []string{"test"}),
+		BackupIssues("gastown", true, []string{"test", "offlinebrew"}),
+		BackupTable("gastown", "comments"),
+		BackupTable("gastown", "config"),
+		BackupTable("gastown", "dependencies"),
+		BackupTable("gastown", "events"),
+		BackupTable("gastown", "labels"),
+		BackupTable("gastown", "metadata"),
+		BackupEvents("gastown", ""),
+		BackupEvents("gastown", "2026-12-22 10:00:00"),
+		BackupEventsPage("gastown", "", "", 100),
+		BackupEventsPage("gastown", "2026-12-22 10:00:00", "0c7d9e2a-5b1f-4e8a-9d3c-6a2b1f0e4d7c", 100),
 	}
 }
 
