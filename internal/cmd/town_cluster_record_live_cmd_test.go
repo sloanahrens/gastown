@@ -209,6 +209,71 @@ func TestTownClusterRecordLiveCmdKeepsRecordedKeys(t *testing.T) {
 			t.Errorf("the refused replace changed %s: read error %v", path, err)
 		}
 	})
+	t.Run("a cleared key emptied is replaced", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		path, _ := seedRecordedFlags(t, town, renderFlagsFixture())
+		joined := renderFlagsFixture()
+		joined.dir, joined.out = "", ""
+		deps := recordLiveDepsWith(town, &strings.Builder{})
+		deps.replace = true
+		deps.liveFlagsFromObjects = func(liveObjects, string, func(string) string, func() (string, error)) (clusterRenderFlags, error) {
+			return joined, nil
+		}
+		err := runTownClusterRecordLive(context.Background(), deps)
+		got, _, loadErr := loadRenderFlags(path)
+		if err != nil || loadErr != nil || !reflect.DeepEqual(got, joined) {
+			t.Errorf("replace error %v, recorded flags %+v, load error %v, want the joined flags %+v", err, got, loadErr, joined)
+		}
+	})
+	t.Run("a key still live is replaced", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		old := renderFlagsFixture()
+		old.peopleEaterImage = "pe@sha256:" + strings.Repeat("4", 64)
+		path, _ := seedRecordedFlags(t, town, old)
+		joined := renderFlagsFixture()
+		joined.peopleEaterImage = "pe@sha256:" + strings.Repeat("5", 64)
+		deps := recordLiveDepsWith(town, &strings.Builder{})
+		deps.replace = true
+		deps.liveFlagsFromObjects = func(liveObjects, string, func(string) string, func() (string, error)) (clusterRenderFlags, error) {
+			return joined, nil
+		}
+		err := runTownClusterRecordLive(context.Background(), deps)
+		got, _, loadErr := loadRenderFlags(path)
+		if err != nil || loadErr != nil || !reflect.DeepEqual(got, joined) {
+			t.Errorf("replace error %v, recorded flags %+v, load error %v, want the joined flags %+v", err, got, loadErr, joined)
+		}
+	})
+	t.Run("an unreadable record is replaced", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		path, _ := seedRecordedFlags(t, town, renderFlagsFixture())
+		if err := os.WriteFile(path, []byte("not json"), 0o644); err != nil {
+			t.Fatalf("write an unreadable record at %s: %v", path, err)
+		}
+		deps := recordLiveDepsWith(town, &strings.Builder{})
+		deps.replace = true
+		err := runTownClusterRecordLive(context.Background(), deps)
+		got, _, loadErr := loadRenderFlags(path)
+		if err != nil || loadErr != nil || !reflect.DeepEqual(got, renderFlagsFixture()) {
+			t.Errorf("replace error %v, recorded flags %+v, load error %v, want the live flags", err, got, loadErr)
+		}
+	})
+	t.Run("no loader call without --replace", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		seedRecordedFlags(t, town, renderFlagsFixture())
+		deps := recordLiveDepsWith(town, &strings.Builder{})
+		deps.loadRenderFlags = func(string) (clusterRenderFlags, bool, error) {
+			t.Fatal("the recorded flags were loaded without --replace")
+			return clusterRenderFlags{}, false, nil
+		}
+		err := runTownClusterRecordLive(context.Background(), deps)
+		if err == nil || !strings.Contains(err.Error(), "already exist; pass --replace") {
+			t.Fatalf("runTownClusterRecordLive() error = %v, want the existing record refused", err)
+		}
+	})
 }
 
 // TestTownClusterRecordLiveCmdRegistered: the command is under town cluster,
