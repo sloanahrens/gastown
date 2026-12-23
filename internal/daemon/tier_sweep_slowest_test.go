@@ -78,11 +78,17 @@ func TestTierSweepLogSlowestPackages(t *testing.T) {
 			t.Fatalf("log = %q, want %q", got, want)
 		}
 	})
-	t.Run("a run with no timings file says so", func(t *testing.T) {
+	t.Run("a run whose timings path cannot be read says so", func(t *testing.T) {
 		t.Parallel()
+		spec := slowestRunSpec(t, nil)
+		// A directory where the timings file belongs: the path exists but is not a regular file, so the read refuses it.
+		timings := filepath.Join(spec.OutDir, sweeprunner.LogsDirName, tiersweep.TimingsName)
+		if err := os.MkdirAll(timings, 0o755); err != nil {
+			t.Fatalf("the timings path as a directory: %v", err)
+		}
 		var logs bytes.Buffer
 		d := &Daemon{logger: log.New(&logs, "", 0)}
-		d.tierSweepLogSlowestPackages(slowestRunSpec(t, nil))
+		d.tierSweepLogSlowestPackages(spec)
 		if got := logs.Bytes(); !bytes.HasPrefix(got, []byte("tier_sweep: gastown: slowest packages unavailable: ")) || bytes.Contains(got, []byte("slowest packages:")) {
 			t.Fatalf("log = %q, want one line saying the slowest packages are unavailable and no slowest-packages line", got)
 		}
