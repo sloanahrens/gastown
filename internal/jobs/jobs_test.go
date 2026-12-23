@@ -1713,3 +1713,39 @@ func TestJobDueAllowsTheLongestRecentRun(t *testing.T) {
 		})
 	}
 }
+
+// TestJobsTickerQuietAfterStart: a ticker job reads ok in the post-restart window (gt-kbc2kx).
+func TestJobsTickerQuietAfterStart(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, job, outcome  string
+		lastRun, start, now time.Time // a zero start: no daemon start
+		want                State
+	}{
+		{name: "inside the window reads ok", job: "image_pins", lastRun: testNow.Add(-40 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOK},
+		{name: "inside the window, past the cadence, reads ok", job: "image_pins", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOK},
+		{name: "just past start plus cadence plus grace reads overdue", job: "image_pins", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow.Add(23*time.Minute + time.Second), want: StateOverdue},
+		{name: "a failed run reads overdue", job: "image_pins", outcome: "failed", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOverdue},
+		{name: "a zero start reads overdue", job: "image_pins", lastRun: testNow.Add(-45 * time.Minute), now: testNow, want: StateOverdue},
+		{name: "a restart loop reads overdue", job: "image_pins", lastRun: testNow.Add(-71 * time.Minute), start: testNow.Add(-5 * time.Minute), now: testNow, want: StateOverdue},
+		{name: "a job outside the table reads overdue", job: "doctor_dog", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOverdue},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeMayorDaemon(t, root, `{"`+c.job+`":{"interval":"30m","enabled":true}}`)
+			writeLastRun(t, root, map[string]time.Time{c.job: c.lastRun})
+			appendLedgerRuns(t, root, jobledger.Run{Job: c.job, StartedAt: c.lastRun.Add(-time.Minute), EndedAt: c.lastRun, Outcome: c.outcome})
+			opts := Options{Getenv: containerEnv(false), StartedAt: func(string) time.Time { return c.start }}
+			jobs, err := list(root, opts, []config.DaemonStep{{Name: c.job, Kind: config.DaemonStepPatrol}}, c.now)
+			if err != nil {
+				t.Fatalf("list: %v", err)
+			}
+			job, _ := findJob(jobs, c.job) // a missing row reads "", which fails the want
+			if job.State != c.want {
+				t.Errorf("State = %q, want %q", job.State, c.want)
+			}
+		})
+	}
+}

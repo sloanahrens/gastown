@@ -107,6 +107,8 @@ type Options struct {
 	// Getenv answers the environment the list reads: whether it describes the
 	// container daemon (daemon.ContainerModeFromEnv). Nil reads os.Getenv.
 	Getenv func(string) string
+	// StartedAt is the daemon's start time; nil reads the daemon's state file.
+	StartedAt func(townRoot string) time.Time
 	// diskmaintFS is the filesystem the disk maintenance ledger is read
 	// through, rooted at the town root. A nil field reads the town root itself;
 	// a test hands it an fstest.MapFS, which cannot be written.
@@ -120,6 +122,17 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 		return o.diskmaintFS
 	}
 	return os.DirFS(townRoot)
+}
+
+// daemonStart is the daemon's start time: the seam, else the state file or zero.
+func (o Options) daemonStart(townRoot string) time.Time {
+	if o.StartedAt != nil {
+		return o.StartedAt(townRoot)
+	}
+	if st, err := daemon.LoadState(townRoot); err == nil {
+		return st.StartedAt
+	}
+	return time.Time{}
 }
 
 // List returns one Job per daemon step in config.DaemonSteps except the retired
@@ -154,6 +167,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	if err != nil {
 		return nil, err
 	}
+	start := opts.daemonStart(townRoot)
 	cfg, cfgErr := daemon.ReadPatrolConfig(townRoot)
 	getenv := opts.Getenv
 	if getenv == nil {
@@ -225,6 +239,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	for i := range jobs {
 		jobs[i].Family = familyOf(jobs[i].Name)
 		jobs[i].About = aboutOf(jobs[i].Name)
+		jobs[i] = quietAfterStart(jobs[i], start, now)
 	}
 	return jobs, nil
 }
@@ -458,6 +473,15 @@ func stateOf(j Job, runsUnreadable, cadenceUnreadable bool, now time.Time) State
 		return StateOverdue
 	}
 	return StateOK
+}
+
+// quietAfterStart reads an overdue row ok when the shared ticker rule quiets it (gt-kbc2kx).
+func quietAfterStart(j Job, start, now time.Time) Job {
+	if j.State == StateOverdue && j.LastRun != nil &&
+		daemon.TickerQuietAfterStart(j.Name, *j.LastRun, j.Outcome == OutcomeFailed, j.Cadence, graceOf(j.Cadence), start, now) {
+		j.State = StateOK
+	}
+	return j
 }
 
 // cadenceEntry is one patrol's entry in the patrol config: its interval as
