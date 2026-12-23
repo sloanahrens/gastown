@@ -13,7 +13,7 @@ type tokKind int
 const (
 	tokWord  tokKind = iota // a word, lowercased, or a punctuation or operator byte
 	tokLit                  // a literal, shown as ?
-	tokIdent                // a backtick identifier, shown as ?id
+	tokIdent                // a backtick identifier, shown as its lowercased text, or as ?db when it qualifies a name
 )
 
 // shapeToken is one token of a statement, with its kind and its shape text.
@@ -72,7 +72,7 @@ func scan(s string) ([]shapeToken, error) {
 			if err != nil {
 				return nil, err
 			}
-			toks = append(toks, shapeToken{kind: tokIdent, text: "?id"})
+			toks = append(toks, shapeToken{kind: tokIdent, text: "`" + asciiLower(s[i+1:end-1]) + "`"})
 			i = end
 		case isWordStart(c):
 			j := i
@@ -84,6 +84,13 @@ func scan(s string) ([]shapeToken, error) {
 		default:
 			toks = append(toks, shapeToken{kind: tokWord, text: string(c)})
 			i++
+		}
+	}
+	// An identifier before a dot is a qualifier, a database or an alias: its
+	// text varies, while the name after the dot keeps its text.
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i].kind == tokIdent && isText(toks, i+1, ".") {
+			toks[i].text = "?db"
 		}
 	}
 	return toks, nil

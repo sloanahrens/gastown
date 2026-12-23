@@ -15,7 +15,7 @@ func TestShapeReducesValuesToPlaceholders(t *testing.T) {
 			"select id from issues where id in ( ?... )"},
 		{"in list of five", "SELECT id FROM issues WHERE id IN ('a', 'b', 'c', 'd', 'e')",
 			"select id from issues where id in ( ?... )"},
-		{"backtick identifiers", "SELECT * FROM `hq`.`issues`", "select * from ?id . ?id"},
+		{"backtick identifiers", "SELECT * FROM `hq`.`issues`", "select * from ?db . `issues`"},
 		{"numbers with fraction and exponent", "SELECT 1, 1.5, 2e3, x = 4",
 			"select ? , ? , ? , x = ?"},
 		{"digits inside an identifier stay", "SELECT col2 FROM t1 WHERE a = 'x'",
@@ -59,7 +59,7 @@ func TestShapeOneShapeForOneStatementText(t *testing.T) {
 	for _, tc := range []struct{ name, a, b string }{
 		{"literal values", "SELECT * FROM issues WHERE id = 'gt-1'", "SELECT * FROM issues WHERE id = 'gt-2'"},
 		{"in list lengths", "SELECT id FROM t WHERE id IN (1)", "SELECT id FROM t WHERE id IN (1, 2, 3, 4, 5)"},
-		{"backtick names", "SELECT * FROM `hq`.`issues`", "SELECT * FROM `rig`.`wisps`"},
+		{"backtick database names", "SELECT * FROM `hq`.`issues`", "SELECT * FROM `rig`.`issues`"},
 		{"hex values", "SELECT 0x1F", "SELECT 0xAB"},
 		{"bit values", "SELECT b'101'", "SELECT 0b011"},
 		{"minus values", "SELECT -1", "SELECT -2"},
@@ -166,7 +166,7 @@ func TestShapeRefusesCommentForms(t *testing.T) {
 func TestShapeKeepsTextThatIsNotAComment(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
-		{"markers inside quotes", "SELECT 'x -- y', \"# z\", `a/*b` FROM t", "select ? , ? , ?id from t"},
+		{"markers inside quotes", "SELECT 'x -- y', \"# z\", `a/*b` FROM t", "select ? , ? , `a/*b` from t"},
 		{"question mark inside quotes", "SELECT '?'", "select ?"},
 		{"double dash before a letter", "SELECT 1--x", "select ? - - x"},
 		{"double dash before a digit", "SELECT 1--1", "select ? - - ?"},
@@ -229,6 +229,63 @@ func TestShapeRefusesUnterminatedQuote(t *testing.T) {
 			got, err := Shape(tc.stmt)
 			if err == nil || !strings.Contains(err.Error(), "unterminated quote") {
 				t.Errorf("Shape(%q) = %q, %v; want an error naming an unterminated quote", tc.stmt, got, err)
+			}
+		})
+	}
+}
+
+// TestShapeKeepsTableNames: a table name keeps its text, lowercased, and a database qualifier reduces to ?db, so the shape names the table a statement reads.
+func TestShapeKeepsTableNames(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt, want string }{
+		{"qualified pair", "SELECT * FROM `hq`.`issues`", "select * from ?db . `issues`"},
+		{"table name is lowercased", "SELECT * FROM `hq`.`Issues`", "select * from ?db . `issues`"},
+		{"spaces around the dot", "SELECT * FROM `hq` . `issues`", "select * from ?db . `issues`"},
+		{"lone backtick column keeps its text", "SELECT `Id` FROM t", "select `id` from t"},
+		{"doubled backtick inside a name stays", "SELECT `a``b` FROM t", "select `a``b` from t"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Shape(tc.stmt)
+			if err != nil || got != tc.want {
+				t.Errorf("Shape(%q) = %q, %v; want %q", tc.stmt, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestShapeSharesShapeAcrossDatabases: two databases that hold the same table share one shape, and that shape names the table.
+func TestShapeSharesShapeAcrossDatabases(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, a, b, want string }{
+		{"two databases, one table", "SELECT * FROM `hq`.`issues`", "SELECT * FROM `rig`.`issues`", "select * from ?db . `issues`"},
+		{"spaces around the dot", "SELECT * FROM `hq` . `issues`", "SELECT * FROM `hq`.`issues`", "select * from ?db . `issues`"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a, errA := Shape(tc.a)
+			b, errB := Shape(tc.b)
+			if errA != nil || errB != nil || a != tc.want || b != tc.want {
+				t.Errorf("Shape(%q) = %q, %v; Shape(%q) = %q, %v; want both %q", tc.a, a, errA, tc.b, b, errB, tc.want)
+			}
+		})
+	}
+}
+
+// TestShapeDiffersForOtherTables: another table in the same database, a system table, and an unquoted dotted name never share a shape with `hq`.`issues`.
+func TestShapeDiffersForOtherTables(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt string }{
+		{"another table in the same database", "SELECT * FROM `hq`.`wisps`"},
+		{"system table, backticks", "SELECT * FROM `mysql`.`user`"},
+		{"system table, unquoted", "SELECT * FROM mysql.user"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Shape(tc.stmt)
+			want, errWant := Shape("SELECT * FROM `hq`.`issues`")
+			if err != nil || errWant != nil || got == want {
+				t.Errorf("Shape(%q) = %q, %v; want a shape other than %q, %v", tc.stmt, got, err, want, errWant)
 			}
 		})
 	}
