@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -267,24 +268,23 @@ func TestJevDispatchTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 }
 
 // A panic in the pass is recovered under the guard and recorded as patrol:jev_dispatch.
+// synctest.Wait lets the pass goroutine's defers finish before the record and the flag are read.
 func TestPatrolGuard4JevDispatchRecoversAPanic(t *testing.T) {
 	t.Parallel()
-	r := newJevDispatchRig(t)
-	done := make(chan struct{})
-	r.d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
-		defer close(done)
-		panic("dispatch boom")
-	}
-	r.d.triggerJevDispatch()
-	select {
-	case <-done:
-	case <-t.Context().Done():
-		t.Fatal("the pass never opened")
-	}
-	waitJevDispatchIdle(t, r.d)
-	if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_dispatch" || recs[0].value != "dispatch boom" {
-		t.Fatalf("%s: records = %+v, want one patrol:jev_dispatch record holding the panic", t.Name(), recs)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newJevDispatchRig(t)
+		r.d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
+			panic("dispatch boom")
+		}
+		r.d.triggerJevDispatch()
+		synctest.Wait()
+		if r.d.jevDispatchRunning.Load() {
+			t.Error("jevDispatchRunning is still true after the pass panicked")
+		}
+		if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_dispatch" || recs[0].value != "dispatch boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_dispatch record holding the panic", recs)
+		}
+	})
 }
 
 // An operator-disabled patrol stays off even with the config on.

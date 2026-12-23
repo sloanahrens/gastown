@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -126,28 +127,29 @@ func TestJevConflictTriggerSkipsWhenNotDue(t *testing.T) {
 }
 
 // A panic in the pass is recovered under the guard and recorded as patrol:jev_conflict.
+// synctest.Wait lets the pass goroutine's defers finish before the record and the flag are read.
 func TestPatrolGuard4JevConflictRecoversAPanic(t *testing.T) {
 	t.Parallel()
-	r := newConflictRig(t)
-	done := make(chan struct{})
-	r.d.jevConflictOpen = func(string, jevconflict.Settings, io.Writer) (*jevconflict.Pass, error) {
-		defer close(done)
-		panic("conflict boom")
-	}
-	r.d.triggerJevConflict()
-	select {
-	case <-done:
-	case <-t.Context().Done():
-		t.Fatal("the pass never opened")
-	}
-	waitJevConflictIdle(t, r.d)
-	if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_conflict" || recs[0].value != "conflict boom" {
-		t.Fatalf("%s: records = %+v, want one patrol:jev_conflict record holding the panic", t.Name(), recs)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		r := newConflictRig(t)
+		r.d.jevConflictOpen = func(string, jevconflict.Settings, io.Writer) (*jevconflict.Pass, error) {
+			panic("conflict boom")
+		}
+		r.d.triggerJevConflict()
+		synctest.Wait()
+		if r.d.jevConflictRunning.Load() {
+			t.Error("jevConflictRunning is still true after the pass panicked")
+		}
+		if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_conflict" || recs[0].value != "conflict boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_conflict record holding the panic", recs)
+		}
+	})
 }
 
-// waitJevConflictIdle waits for the trigger's pass goroutine to finish, which
-// it signals by clearing the single-flight guard after recording the run.
+// waitJevConflictIdle waits for the trigger's pass goroutine to finish. The
+// deferred clear of the single-flight guard runs on both paths: after the run
+// is recorded when the pass returns, and after the guard records the panic when
+// the pass panics, so the flag is clear once either happens.
 func waitJevConflictIdle(t *testing.T, d *Daemon) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
