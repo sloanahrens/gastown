@@ -34,6 +34,10 @@ type bootHealth struct {
 	// sets a fake one, so the test decides when a probe times out.
 	clock clockwork.Clock
 
+	// onPanic reports a panic a probe raised to the daemon that built the gate.
+	// wireBootHealthPanic sets it; a nil hook records nothing.
+	onPanic func(r any)
+
 	// running[i] is set while probe i's last run is still inside its Check. A
 	// probe that never returns keeps its flag, so a later call counts it as not
 	// answering instead of starting another goroutine for it.
@@ -56,6 +60,11 @@ func newBootHealth(probes []bootProbe, timeout time.Duration) (*bootHealth, erro
 		clock:   clockwork.NewRealClock(),
 		running: make([]atomic.Bool, len(probes)),
 	}, nil
+}
+
+// wireBootHealthPanic records a boot health panic as a patrol:boot_health step panic on d.
+func (d *Daemon) wireBootHealthPanic() {
+	d.bootGate.health.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_health", r) }
 }
 
 // Unhealthy returns "" once every probe has answered. Otherwise it returns

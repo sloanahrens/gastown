@@ -266,3 +266,18 @@ func TestBootHealthConcurrentCallersAgree(t *testing.T) {
 		t.Fatalf("final Unhealthy = %q, want \"\"", got)
 	}
 }
+
+// The boot gate's health reports a panic through the daemon that built the
+// gate: after wireBootHealthPanic, calling the hook keeps one patrol:boot_health
+// record holding the panic value. The row is synchronous: nothing runs a probe.
+func TestBootHealthOnPanic(t *testing.T) {
+	t.Parallel()
+	d, _ := newTestDaemon(t.TempDir())
+	d.bootGate = newBootGate(t.TempDir(), nil)
+	d.wireBootHealthPanic()
+	d.bootGate.health.onPanic("boot probe boom")
+	recs := d.heartbeatPanics.since(time.Time{})
+	if len(recs) != 1 || recs[0].step != "patrol:boot_health" || recs[0].value != "boot probe boom" {
+		t.Errorf("heartbeat panics = %+v, want one patrol:boot_health record for the boot probe panic", recs)
+	}
+}
