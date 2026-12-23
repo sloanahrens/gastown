@@ -95,11 +95,24 @@ func TestCorpusPublishSnapshotsRemovesAStaleFileWhenTheBuildFails(t *testing.T) 
 	if err := os.WriteFile(stale, []byte("ts\r\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := publishCorpusSnapshots(snapshotsEnv(), dir); err == nil {
-		t.Fatal("publishCorpusSnapshots = nil, want the build error")
+	if err := publishCorpusSnapshots(snapshotsEnv(), dir); err == nil || !strings.Contains(err.Error(), "no line decodes") {
+		t.Fatalf("publishCorpusSnapshots = %v, want the build error", err)
 	}
 	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("snapshots.csv: %v; want the stale file removed", err)
+	}
+}
+
+// A failed build whose stale file cannot be removed returns both causes.
+func TestCorpusPublishSnapshotsJoinsTheBuildAndRemovalErrors(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "snapshots.csv", "held"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := publishCorpusSnapshots(snapshotsEnv(), dir)
+	if err == nil || !strings.Contains(err.Error(), "no line decodes") || !strings.Contains(err.Error(), "the old file could not be removed") {
+		t.Errorf("publishCorpusSnapshots = %v, want the build error and the removal error", err)
 	}
 }
 
