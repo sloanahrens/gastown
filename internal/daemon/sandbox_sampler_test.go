@@ -381,6 +381,42 @@ func TestSandboxSamplerTickEndsAtItsBound(t *testing.T) {
 	}
 }
 
+// TestSandboxSamplerTickReportsItsWork: Tick is true only for a tick that read the source and wrote every row (gt-99kfhp).
+func TestSandboxSamplerTickReportsItsWork(t *testing.T) {
+	t.Parallel()
+	seats := &fakeSeatSource{tick: resourcesampler.SeatTick{Rows: []resourcesampler.Row{sandboxSeatRow("mango-toast")}}}
+	failWrite := func(string, resourcesampler.Row, time.Time) error { return errors.New("the day file is read-only") }
+	for _, test := range []struct {
+		name     string
+		canceled bool
+		source   sandboxSeatSource
+		write    sandboxRowWriter
+		timeout  time.Duration
+		want     bool
+	}{
+		{name: "a tick with seats", source: seats, want: true},
+		{name: "a tick with no live seat", source: &fakeSeatSource{}, want: true},
+		{name: "no seat source", want: false},
+		{name: "a source error", source: &fakeSeatSource{err: errors.New("the sandbox records cannot be listed")}, want: false},
+		{name: "a row write error", source: seats, write: failWrite, want: false},
+		{name: "the sampler's bound", source: &hangingFirstTickSource{row: sandboxSeatRow("mango-toast")}, timeout: 10 * time.Millisecond, want: false},
+		{name: "the caller's canceled context", canceled: true, source: seats, want: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.Background()
+			if test.canceled {
+				ctx = canceledContext()
+			}
+			sampler := newSandboxSampler(t.TempDir(), test.source, nil, fixedClock{now: time.Date(2026, 11, 14, 9, 30, 5, 0, time.UTC)},
+				test.write, func(string, ...any) {}, test.timeout)
+			if got := sampler.Tick(ctx); got != test.want {
+				t.Errorf("Tick = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
+
 // deadlineRecordingSource records the deadline of the context it is read with,
 // and answers no rows, so a tick that reads it writes nothing either way.
 type deadlineRecordingSource struct {
