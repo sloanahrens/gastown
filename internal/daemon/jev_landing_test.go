@@ -432,3 +432,30 @@ func TestJevLandingPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 		t.Errorf("log = %q, want the pass to say it stopped for the E-stop", r.logs)
 	}
 }
+
+// A panic in the pass is recovered by the guard (gt-oznirt): the process
+// survives, the single-flight guard is released, and the panic is recorded as
+// patrol:jev_landing. Without the guard line the goroutine panic ends the binary.
+func TestPatrolGuard5JevLanding(t *testing.T) {
+	t.Parallel()
+	boom := make(chan struct{})
+	d := &Daemon{
+		config:       &Config{TownRoot: t.TempDir()},
+		logger:       log.New(&bytes.Buffer{}, "", 0),
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevLanding: &JevLandingConfig{Enabled: true}}},
+		jevLandingOpen: func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
+			defer close(boom)
+			panic("landing boom")
+		},
+	}
+	d.triggerJevLanding()
+	select {
+	case <-boom:
+	case <-t.Context().Done():
+		t.Fatal("the pass was never opened")
+	}
+	waitJevLandingIdle(t, d)
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_landing" || d.jevLandingRunning.Load() {
+		t.Errorf("records = %+v, running = %v, want one patrol:jev_landing record and the guard released", recs, d.jevLandingRunning.Load())
+	}
+}

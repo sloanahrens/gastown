@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevDrift() {
 	}
 	go func() {
 		defer d.jevDriftRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_drift")
 		d.runJevDrift()
 		d.recordPatrolRun(&d.jevDriftRun, "jev_drift", d.clk().Now())
 	}()

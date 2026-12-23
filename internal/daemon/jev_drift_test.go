@@ -478,3 +478,30 @@ func TestJevDriftPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 		})
 	}
 }
+
+// A panic in the pass is recovered by the guard (gt-oznirt): the process
+// survives, the single-flight guard is released, and the panic is recorded as
+// patrol:jev_drift. Without the guard line the goroutine panic ends the binary.
+func TestPatrolGuard5JevDrift(t *testing.T) {
+	t.Parallel()
+	boom := make(chan struct{})
+	d := &Daemon{
+		config:       &Config{TownRoot: t.TempDir()},
+		logger:       log.New(&bytes.Buffer{}, "", 0),
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDrift: &JevDriftConfig{Enabled: true}}},
+		jevDriftOpen: func(string, drift.Settings, io.Writer) (*drift.Pass, error) {
+			defer close(boom)
+			panic("drift boom")
+		},
+	}
+	d.triggerJevDrift()
+	select {
+	case <-boom:
+	case <-t.Context().Done():
+		t.Fatal("the pass was never opened")
+	}
+	waitJevDriftIdle(t, d)
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_drift" || d.jevDriftRunning.Load() {
+		t.Errorf("records = %+v, running = %v, want one patrol:jev_drift record and the guard released", recs, d.jevDriftRunning.Load())
+	}
+}
