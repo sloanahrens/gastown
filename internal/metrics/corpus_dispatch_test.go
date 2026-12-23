@@ -84,6 +84,17 @@ func TestCorpusDispatchRowRefusesDataThatDoesNotDecode(t *testing.T) {
 	}
 }
 
+func TestCorpusDispatchRowBeadCellIsAPlainIdOrTheRowIsDropped(t *testing.T) {
+	t.Parallel()
+	data := []byte(`{"rig":"gastown"}`)
+	if row, ok := dispatchRow("gt bad name", data); ok {
+		t.Errorf("dispatchRow(\"gt bad name\") = %v, true; want false: a bead that is not a plain id cannot be joined", row)
+	}
+	if row, ok := dispatchRow("gt-ok", data); !ok || row["bead"] != "gt-ok" {
+		t.Errorf("dispatchRow(\"gt-ok\") = %v, %v; want a row whose bead cell is gt-ok", row, ok)
+	}
+}
+
 func TestCorpusDispatchTableSortsDecodableJSONRowsByBeadWithTheHeader(t *testing.T) {
 	t.Parallel()
 	state := `{"rig":"gastown"}`
