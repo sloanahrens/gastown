@@ -55,14 +55,7 @@ func (d *Daemon) checkLandingHoldFile() {
 		open = openLandingHoldFile
 	}
 	present, reason, err := readLandingHoldFile(d.config.TownRoot, open)
-	switch {
-	case err != nil:
-		// An unreadable file holds: the pause the overseer wrote cannot be
-		// ruled out, so landings wait for the file to be readable again.
-		reason = fmt.Sprintf("%s unreadable (%v); treating as paused", landingHoldFileName, err)
-	case present && reason == "":
-		reason = landingHoldFileName + " names no reason"
-	}
+	reason = landingHoldFileReasonText(present, reason, err)
 	if !present {
 		// Only a file that is absent releases the hold: an error reads as present.
 		d.releaseLandingHoldFile()
@@ -179,4 +172,31 @@ func (d *Daemon) landingPausedReason() string {
 		return ""
 	}
 	return d.landingHoldFile.reason
+}
+
+// landingHoldFileReasonText: an unreadable file holds, since the pause it may carry cannot be ruled out.
+func landingHoldFileReasonText(present bool, reason string, err error) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s unreadable (%v); treating as paused", landingHoldFileName, err)
+	case present && reason == "":
+		return landingHoldFileName + " names no reason"
+	}
+	return reason
+}
+
+// landingHoldFileReason is why the attention patrol says landing.hold stands, or
+// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile.
+// A daemon with no config answers "landing hold unknown: no config", not "".
+func (d *Daemon) landingHoldFileReason() string {
+	const landingHoldNoConfigReason = "landing hold unknown: no config"
+	if d.config == nil {
+		return landingHoldNoConfigReason
+	}
+	open := d.landingHoldOpen
+	if open == nil {
+		open = openLandingHoldFile
+	}
+	present, reason, err := readLandingHoldFile(d.config.TownRoot, open)
+	return landingHoldFileReasonText(present, reason, err)
 }
