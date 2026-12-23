@@ -67,9 +67,9 @@ func TestCorpusReviewsOneRowPerAttemptInLogOrder(t *testing.T) {
 	))
 	wantHeader := []string{"bead", "rig", "attempt", "score", "verdict", "at", "author", "author_kind"}
 	want := []Row{
-		gastownRow("gt-a1", "1", "0.9", "approve", "2026-12-20T10:00:00Z", "", AuthorKindUnknown),
-		gastownRow("gt-b2", "1", "0.4", "request_changes", "2026-12-21T09:00:00Z", "", AuthorKindUnknown),
-		gastownRow("gt-b2", "2", "1", "approve", "2026-12-21T11:00:00Z", "", AuthorKindUnknown),
+		gastownRow("gt-a1", "1", "0.9", "approve", "2026-12-20T10:00:00Z", "", ""),
+		gastownRow("gt-b2", "1", "0.4", "request_changes", "2026-12-21T09:00:00Z", "", ""),
+		gastownRow("gt-b2", "2", "1", "approve", "2026-12-21T11:00:00Z", "", ""),
 	}
 	if err != nil || !slices.Equal(header, wantHeader) || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("header %v, rows %v, err %v; want %v and %v", header, rows, err, wantHeader, want)
@@ -85,7 +85,7 @@ func TestCorpusReviewsAuthorComesFromTheBeadsBranch(t *testing.T) {
 	))
 	want := []Row{
 		gastownRow("gt-p1", "1", "0.9", "approve", "2026-12-20T10:00:00Z", "slit", AuthorKindPolecat),
-		gastownRow("gt-x9", "1", "0.9", "approve", "2026-12-20T11:00:00Z", "", AuthorKindUnknown),
+		gastownRow("gt-x9", "1", "0.9", "approve", "2026-12-20T11:00:00Z", "", ""),
 	}
 	if err != nil || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("rows = %v, err = %v; want %v", rows, err, want)

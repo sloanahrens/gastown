@@ -14,8 +14,8 @@ import (
 // buildReviewsTable is the reviews table: one row per om review attempt, in log
 // order. A line LoadReviews refuses, and a queue line, is no row. Author and
 // author kind are AttributeReviews' answer for the bead's branch, read from the
-// store of the review's rig. A log or store that cannot be read is an error
-// naming the log.
+// store of the review's rig; a bead it cannot attribute has both blank. A log or
+// store that cannot be read is an error naming the log.
 func buildReviewsTable(env Env) ([]string, []Row, error) {
 	path := filepath.Join(env.Town, ".runtime", "landings", land.ReviewsFileName)
 	data, err := env.ReadFile(path)
@@ -28,9 +28,13 @@ func buildReviewsTable(env Env) ([]string, []Row, error) {
 	}
 	rows := make([]Row, len(attributed))
 	for i, r := range attributed {
+		kind := r.AuthorKind
+		if kind == AuthorKindUnknown {
+			kind = ""
+		}
 		rows[i] = Row{"bead": r.Bead, "rig": r.Rig, "attempt": strconv.Itoa(r.Attempt),
 			"score": strconv.FormatFloat(r.Score, 'f', -1, 64), "verdict": r.Verdict, "at": r.At,
-			"author": r.Author, "author_kind": r.AuthorKind}
+			"author": r.Author, "author_kind": kind}
 	}
 	return []string{"bead", "rig", "attempt", "score", "verdict", "at", "author", "author_kind"}, rows, nil
 }
