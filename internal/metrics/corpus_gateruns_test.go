@@ -70,6 +70,20 @@ func TestCorpusGateRunsTableErrorsNamingTheMetricsDirectory(t *testing.T) {
 	}
 }
 
+func TestCorpusGateRunsTableCellsFailTheCellRule(t *testing.T) {
+	t.Parallel()
+	// ts is not a time and cgroup holds a space, so both cells fail their rule and
+	// come back empty; the run's other cells and the row itself are kept.
+	env := gateRunsTown(t, map[string]string{
+		".runtime/metrics/2026-12-23/gate_runs.csv": "ts,run_id,rig,cgroup,num_cpu\r\nnot-a-time,gt-a,gastown,max 100000,4\r\n",
+	})
+	_, rows, err := buildGateRunsTable(env)
+	want := []Row{{"ts": "", "run_id": "gt-a", "rig": "gastown", "cgroup": "", "num_cpu": "4"}}
+	if err != nil || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("buildGateRunsTable rows = %v, err = %v; want %v, nil", rows, err, want)
+	}
+}
+
 func TestCorpusGateRunsTableRefusesAFailedRead(t *testing.T) {
 	t.Parallel()
 	denied := errors.New("permission denied")
