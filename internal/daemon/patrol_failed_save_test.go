@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -36,18 +35,6 @@ func unwritableLastRun(t *testing.T, town string) {
 	t.Helper()
 	if err := os.MkdirAll(patrolLastRunPath(town), 0o755); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// waitFlagClear blocks until a patrol's single-flight guard is released.
-func waitFlagClear(t *testing.T, running *atomic.Bool) {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for running.Load() {
-		if time.Now().After(deadline) {
-			t.Fatal("the cycle did not finish")
-		}
-		runtime.Gosched()
 	}
 }
 
