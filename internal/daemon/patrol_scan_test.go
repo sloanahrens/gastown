@@ -530,11 +530,11 @@ func (c *patrolScanPanicClock) Now() time.Time {
 }
 
 // TestPatrolGuardPatrolScanSurvivesAPanic: a panic in the tick ends the pass,
-// not the daemon, and is recorded under patrol:patrol_scan (gt-5s29no). The clock panics once.
+// not the daemon, and is recorded under patrol:patrol_scan (gt-5s29no). The clock panics once, at the pass's first read, before any tmux, bd or gh call.
 func TestPatrolGuardPatrolScanSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		fake := clockwork.NewFakeClock()
+		fake := clockwork.NewFakeClockAt(time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC))
 		d := &Daemon{logger: discardLogger, config: &Config{TownRoot: t.TempDir()}, clock: &patrolScanPanicClock{Clock: fake},
 			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: true}}}}
 		d.triggerPatrolScan()
