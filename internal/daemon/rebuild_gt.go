@@ -299,6 +299,9 @@ func (d *Daemon) triggerRebuildGT() {
 		// (gt-v0t6k).
 		defer d.noteRebuildGTCycleDone()
 		defer d.rebuildGTRunning.Store(false)
+		// Registered after both, so it runs before both: a panic is recorded
+		// before the flag clears or a waiter wakes (gt-5s29no).
+		defer d.recoverPatrolPanic("rebuild_gt")
 		// The cycle consumes the request as it starts, so one armed while it
 		// runs sets the flag for the next heartbeat; clearing at the end
 		// would erase that request too (gt-j1mm4).
