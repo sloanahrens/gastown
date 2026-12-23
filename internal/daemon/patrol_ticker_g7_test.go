@@ -3,6 +3,8 @@ package daemon
 import (
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -10,6 +12,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/deepseekbalance"
 )
 
 // With image_pins, sandbox_sampler and deepseek_balance off at start, each
@@ -121,6 +124,46 @@ func TestPatrolTickerReloadGroup7(t *testing.T) {
 			synctest.Wait()
 			if source.ticks != 2 {
 				t.Errorf("a tick after the reload to on again read the seats %d times, want 2", source.ticks)
+			}
+		})
+	})
+
+	t.Run("deepseek_balance", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			keyFile := filepath.Join(t.TempDir(), "deepseek.env")
+			if err := os.WriteFile(keyFile, []byte("DEEPSEEK_API_KEY=sk-reload-row\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{DeepSeekBalance: &agentconfig.DeepSeekBalanceConfig{Enabled: on, KeyFile: keyFile}}}
+			}
+			d := deepSeekBalanceTestDaemon(t, io.Discard, keyFile)
+			fetches := &deepSeekBalanceFetches{reading: deepseekbalance.Sample{Total: 25}}
+			d.newDeepSeekBalanceSeams = fetches.seams
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol deepseek_balance"+onLine) {
+				t.Error("reload to on logged no deepseek_balance line")
+			}
+			// The trigger reads no last run or interval, so every tick with the patrol on
+			// fetches the balance: the off phases need no clock advance.
+			d.triggerDeepSeekBalance()
+			synctest.Wait()
+			if got := len(fetches.keys); got != 1 {
+				t.Fatalf("a tick after the reload to on fetched %d times, want once", got)
+			}
+			reload(cfg(false))
+			d.triggerDeepSeekBalance()
+			synctest.Wait()
+			if got := len(fetches.keys); got != 1 {
+				t.Errorf("a tick after the reload to off fetched: %d fetches, want still 1", got)
+			}
+			reload(cfg(true))
+			d.triggerDeepSeekBalance()
+			synctest.Wait()
+			if got := len(fetches.keys); got != 2 {
+				t.Errorf("a tick after the reload to on again fetched %d times, want 2", got)
 			}
 		})
 	})
