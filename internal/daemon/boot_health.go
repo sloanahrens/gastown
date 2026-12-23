@@ -34,8 +34,7 @@ type bootHealth struct {
 	// sets a fake one, so the test decides when a probe times out.
 	clock clockwork.Clock
 
-	// onPanic reports a panic a probe raised to the daemon that built the gate.
-	// wireBootHealthPanic sets it; a nil hook records nothing.
+	// onPanic reports a probe panic to the gate's daemon; nil records nothing. No caller yet.
 	onPanic func(r any)
 
 	// running[i] is set while probe i's last run is still inside its Check. A
@@ -64,7 +63,12 @@ func newBootHealth(probes []bootProbe, timeout time.Duration) (*bootHealth, erro
 
 // wireBootHealthPanic records a boot health panic as a patrol:boot_health step panic on d.
 func (d *Daemon) wireBootHealthPanic() {
-	d.bootGate.health.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_health", r) }
+	hb, ok := d.bootGate.health.(*bootHealth)
+	if !ok {
+		d.logger.Printf("boot health: the gate's health is not a *bootHealth, so the panic hook is not wired")
+		return
+	}
+	hb.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_health", r) }
 }
 
 // Unhealthy returns "" once every probe has answered. Otherwise it returns
