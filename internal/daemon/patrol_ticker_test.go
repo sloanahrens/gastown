@@ -77,7 +77,7 @@ func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 		reload := func(cfg *DaemonPatrolConfig) string { // the stamp reads the bytes, so the file follows cfg; returns the log this reload wrote
 			before := len(logs.String())
 			next = cfg
-			writeJSONFile(t, settings, cfg)
+			writeReloadSettings(t, settings, cfg)
 			patrolConfigStep(t)(d)
 			return logs.String()[before:]
 		}

@@ -110,7 +110,7 @@ func TestPatrolTickerReloadGroup1(t *testing.T) {
 				reload := func(on bool) string { // the stamp reads the bytes, so the file follows the config
 					before := len(logs.String())
 					next = &DaemonPatrolConfig{Patrols: row.section(on)}
-					writeJSONFile(t, settings, next)
+					writeReloadSettings(t, settings, next)
 					patrolConfigStep(t)(d)
 					return logs.String()[before:]
 				}

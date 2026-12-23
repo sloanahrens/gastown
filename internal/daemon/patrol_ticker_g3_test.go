@@ -55,14 +55,20 @@ func group3Reload(t *testing.T, d *Daemon) func(*DaemonPatrolConfig) string {
 	settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
 	return func(cfg *DaemonPatrolConfig) string {
 		next = cfg
-		// The strict town settings loader needs the patrol config under "daemon" (gt-fhucey).
-		doc := *cfg
-		doc.Type = cmp.Or(doc.Type, "daemon-patrol-config")
-		doc.Version = cmp.Or(doc.Version, 1)
-		writeJSONFile(t, settings, map[string]any{"type": "town-settings", "version": 1, "daemon": doc})
+		writeReloadSettings(t, settings, cfg)
 		patrolConfigStep(t)(d)
 		return logs.String()
 	}
+}
+
+func writeReloadSettings(t *testing.T, path string, cfg *DaemonPatrolConfig) {
+	doc := DaemonPatrolConfig{}
+	if cfg != nil {
+		doc = *cfg
+	}
+	doc.Type = cmp.Or(doc.Type, "daemon-patrol-config")
+	doc.Version = cmp.Or(doc.Version, 1)
+	writeJSONFile(t, path, map[string]any{"type": "town-settings", "version": 1, "daemon": doc})
 }
 
 // group3Reload's file is one the town's settings readers accept (gt-fhucey).
@@ -83,6 +89,16 @@ func TestGroup3ReloadWritesATownSettingsDocument(t *testing.T) {
 	if cfg == nil || !IsPatrolEnabled(cfg, "overrun_guard") {
 		t.Errorf("ReadPatrolConfig = %+v, want overrun_guard enabled", cfg)
 	}
+	t.Run("nil config", func(t *testing.T) {
+		t.Parallel()
+		writeReloadSettings(t, agentconfig.TownSettingsPath(townRoot), nil)
+		if _, err := agentconfig.LoadOrCreateTownSettings(agentconfig.TownSettingsPath(townRoot)); err != nil {
+			t.Fatalf("LoadOrCreateTownSettings refused the nil-config file: %v", err)
+		}
+		if _, err := ReadPatrolConfig(townRoot); err != nil {
+			t.Fatalf("ReadPatrolConfig refused the nil-config file: %v", err)
+		}
+	})
 }
 
 // Each row starts with its patrol off. A reload to on logs the next-tick line, the next tick reaches the patrol once, and a reload back to off leaves the next tick with no effect (gt-6pctls).
