@@ -249,6 +249,28 @@ func TestNewRigLandingWorker_PublishesIntoTheDaemonsQueueView(t *testing.T) {
 	}
 }
 
+// The landing worker's OnPanic records a panic as patrol:landing_worker (gt-qi528g).
+func TestLandingWorkerOnPanic(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	keyFile := filepath.Join(t.TempDir(), "promote-gastown.key")
+	promoteRigConfig(t, townRoot, "gastown", keyFile)
+	writeRigsJSON(t, townRoot, []string{"gastown"})
+	d := newForgejoPromoteDaemon(t, townRoot, "")
+
+	w, err := d.newRigLandingWorker("gastown")
+	if err != nil {
+		t.Fatalf("newRigLandingWorker: %v", err)
+	}
+	if w.OnPanic == nil {
+		t.Fatal("the worker has no OnPanic; a panic in one bead's landing would reach no heartbeat record")
+	}
+	w.OnPanic("landing boom")
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_worker" || recs[0].value != "landing boom" {
+		t.Fatalf("heartbeat panics = %+v, want one patrol:landing_worker record holding %q", recs, "landing boom")
+	}
+}
+
 // seatAssignee is what binds a submission's Worker to the host's record: it
 // answers the sling's assignee, and a bead it cannot read is an error the
 // recorder fails closed on rather than an empty name it might write.
