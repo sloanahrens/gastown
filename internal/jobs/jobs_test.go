@@ -415,22 +415,38 @@ func TestStateOfSwitchedOffPatrol(t *testing.T) {
 	}
 }
 
+// containerEnv answers the environment of the town's container daemon when
+// container is set, and an environment with no container marker otherwise.
+func containerEnv(container bool) func(string) string {
+	return func(key string) string {
+		if container && key == config.ContainerModeEnv {
+			return config.SupervisorContainer
+		}
+		return ""
+	}
+}
+
 // TestJobsNotRunByTheDaemonReadsOff is bead gt-iarp2q: a step the daemon would
 // not run reads off and keeps its last run, whether its patrol is opt-in with
-// no block or off in its config, or container_off lists its name.
+// no block or off in its config. A name container_off lists reads off only in
+// container mode, where the daemon skips it, not in the launchd daemon.
 func TestJobsNotRunByTheDaemonReadsOff(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name, patrols, containerOff, step string
 		kind                              config.DaemonStepKind
+		container                         bool
 		want                              State
 	}{
-		{"opt-in patrol with no block", `{}`, "", "findings_filer", config.DaemonStepPatrol, StateOff},
-		{"opt-in patrol enabled true", `{"findings_filer":{"interval":"1h","enabled":true}}`, "", "findings_filer", config.DaemonStepPatrol, StateOverdue},
-		{"default-on patrol with no block", `{}`, "", "landing_infra", config.DaemonStepPatrol, StateNoCadence},
-		{"enabled false", `{"findings_filer":{"interval":"1h","enabled":false}}`, "", "findings_filer", config.DaemonStepPatrol, StateOff},
-		{"plugin in container_off", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, StateOff},
-		{"plugin not in container_off", `{"hm-sync":{"interval":"1h"}}`, `"polecat-image"`, "hm-sync", config.DaemonStepPlugin, StateOverdue},
+		{"opt-in patrol with no block", `{}`, "", "findings_filer", config.DaemonStepPatrol, false, StateOff},
+		{"opt-in patrol enabled true", `{"findings_filer":{"interval":"1h","enabled":true}}`, "", "findings_filer", config.DaemonStepPatrol, false, StateOverdue},
+		{"default-on patrol with no block", `{}`, "", "landing_infra", config.DaemonStepPatrol, false, StateNoCadence},
+		{"enabled false", `{"findings_filer":{"interval":"1h","enabled":false}}`, "", "findings_filer", config.DaemonStepPatrol, false, StateOff},
+		{"plugin in container_off, container mode", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, true, StateOff},
+		{"plugin in container_off, outside container mode", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, false, StateOverdue},
+		{"plugin not in container_off, container mode", `{"hm-sync":{"interval":"1h"}}`, `"polecat-image"`, "hm-sync", config.DaemonStepPlugin, true, StateOverdue},
+		{"patrol in container_off, container mode", `{"findings_filer":{"interval":"1h","enabled":true}}`, `"findings_filer"`, "findings_filer", config.DaemonStepPatrol, true, StateOff},
+		{"patrol in container_off, outside container mode", `{"findings_filer":{"interval":"1h","enabled":true}}`, `"findings_filer"`, "findings_filer", config.DaemonStepPatrol, false, StateOverdue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -440,7 +456,7 @@ func TestJobsNotRunByTheDaemonReadsOff(t *testing.T) {
 				`{"type":"daemon-patrol-config","version":1,"container_off":[`+c.containerOff+`],"patrols":`+c.patrols+`}`)
 			lastRun := testNow.Add(-19 * 24 * time.Hour)
 			writeLastRun(t, root, map[string]time.Time{c.step: lastRun})
-			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: c.step, Kind: c.kind}}, c.step)
+			job := jobsRow(t, root, Options{Getenv: containerEnv(c.container)}, []config.DaemonStep{{Name: c.step, Kind: c.kind}}, c.step)
 			if job.State != c.want || job.LastRun == nil || !job.LastRun.Equal(lastRun) {
 				t.Errorf("State = %q, LastRun = %v, want %q with the run %v kept", job.State, job.LastRun, c.want, lastRun)
 			}

@@ -100,6 +100,9 @@ type Job struct {
 
 // Options are the list's inputs that do not come from the town root.
 type Options struct {
+	// Getenv answers the environment the list reads: whether it describes the
+	// container daemon (daemon.ContainerModeFromEnv). Nil reads os.Getenv.
+	Getenv func(string) string
 	// diskmaintFS is the filesystem the disk maintenance ledger is read
 	// through, rooted at the town root. A nil field reads the town root itself;
 	// a test hands it an fstest.MapFS, which cannot be written.
@@ -139,6 +142,11 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		return nil, err
 	}
 	cfg := daemon.LoadPatrolConfig(townRoot)
+	getenv := opts.Getenv
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	container := daemon.ContainerModeFromEnv(getenv)
 	runs, runErr := readLastRuns(townRoot)
 	history, historyErr := updateHistory(townRoot)
 
@@ -150,7 +158,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		if slices.Contains([]string{retiredStepName, "town_state_backup"}, s.Name) {
 			continue
 		}
-		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name) || stepOff(cfg, s)}
+		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name) || stepOff(cfg, s, container)}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		j.Cadence = cadence
 		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
@@ -442,10 +450,14 @@ func patrolOff(cadences map[string]cadenceEntry, name string) bool {
 }
 
 // stepOff reports whether the daemon would not run a step: an opt-in patrol
-// with no block, a patrol its config turns off, or a name container_off lists.
-func stepOff(cfg *daemon.DaemonPatrolConfig, s config.DaemonStep) bool {
-	return (s.Kind == config.DaemonStepPatrol && !daemon.IsPatrolEnabled(cfg, s.Name)) ||
-		slices.Contains(cfg.ContainerOff(), s.Name)
+// with no block, or a patrol its config turns off. A name container_off lists
+// is off only in container mode, the daemon's offInContainer rule: the launchd
+// daemon runs it.
+func stepOff(cfg *daemon.DaemonPatrolConfig, s config.DaemonStep, container bool) bool {
+	if s.Kind == config.DaemonStepPatrol && !daemon.IsPatrolEnabled(cfg, s.Name) {
+		return true
+	}
+	return container && slices.Contains(cfg.ContainerOff(), s.Name)
 }
 
 // diskMaintenanceName is the patrol whose interval may be the word
