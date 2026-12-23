@@ -736,3 +736,11 @@ func TestStartScriptPlugin_FailureEscalatesAndRecoveryClears(t *testing.T) {
 		t.Errorf("in-flight guard failed: %d records for two overlapping starts, want 4", n)
 	}
 }
+
+// TestScriptRunnerWaitNilIsSafe: the daemon creates the runner lazily
+// (scriptsOnce), so a scan that starts no script plugin leaves it nil.
+func TestScriptRunnerWaitNilIsSafe(t *testing.T) {
+	t.Parallel()
+	var r *scriptRunner
+	r.wait()
+}
