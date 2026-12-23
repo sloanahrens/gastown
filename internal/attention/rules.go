@@ -72,6 +72,8 @@ const (
 	// RuleOutboxUnfiled is a seat whose outbox request failed to file on two
 	// polls in a row (gt-xpcgzb).
 	RuleOutboxUnfiled = "outbox.request_unfiled"
+	// RuleOutboxApplyFailed is an ended seat whose outbox result did not apply (gt-hiu6h7).
+	RuleOutboxApplyFailed = "outbox.result_apply_failed"
 	// RuleHostGoCacheTrim is the Go cache duty's rule: the last completed trim
 	// is stale or its newest run failed, so the freshness arithmetic is the
 	// alarm (gt-a0sewj).
@@ -436,7 +438,8 @@ var ruleFlags = map[string]RuleFlags{
 	RuleOMRubric: flagsAsk,
 	// A seat's escalation is lost while its request stays unfiled, so the
 	// overseer must see it within one poll interval (gt-xpcgzb).
-	RuleOutboxUnfiled: flagsAsk,
+	RuleOutboxUnfiled:     flagsAsk,
+	RuleOutboxApplyFailed: flagsAsk,
 	// A cycle the guard holds past its bound blocks every later cycle: the
 	// tiers the sweep alone gates go unmeasured until someone looks.
 	RuleTierSweepStuck: flagsWake,
@@ -760,6 +763,7 @@ var kindRules = map[Kind]string{
 	KindHostDeployerCert:              RuleHostDeployerCert,
 	KindOMRubric:                      RuleOMRubric,
 	KindOutboxUnfiled:                 RuleOutboxUnfiled,
+	KindOutboxApplyFailed:             RuleOutboxApplyFailed,
 	KindConfigEnvShadowed:             RuleConfigEnvShadowed,
 	KindConfigParseFailed:             RuleConfigParseFailed,
 	KindHostProbe:                     RuleHostProbe,

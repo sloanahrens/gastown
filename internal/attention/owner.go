@@ -72,7 +72,8 @@ var ruleOwners = map[string]Owner{
 	RuleOMRubric: OwnerOverseer,
 	// A seat's lost escalation is the overseer's to triage before a person is
 	// woken (gt-xpcgzb).
-	RuleOutboxUnfiled: OwnerOverseer,
+	RuleOutboxUnfiled:     OwnerOverseer,
+	RuleOutboxApplyFailed: OwnerOverseer,
 	// A silent overseer cannot wake itself; the daemon pushes to the human
 	// instead (gt-3a6h6).
 	RuleOverseerSilent: OwnerOperator,
