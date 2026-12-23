@@ -472,3 +472,31 @@ func TestTierSweepFetchBudget(t *testing.T) {
 		t.Errorf("spent deadline error = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+// TestPatrolGuardTierSweepSurvivesAPanic: the pass's first outside effect
+// panics, and the guard records it under patrol:tier_sweep while the process
+// survives. Without the guard line in the pass goroutine the panic ends the
+// test binary, so the row fails.
+func TestPatrolGuardTierSweepSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := atHour(time.Now(), 15)
+		d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
+		// The origin/main read is the pass's first outside effect, so the panic
+		// lands before any git or docker call.
+		d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) {
+			panic("main boom")
+		}
+
+		d.triggerTierSweep()
+		synctest.Wait()
+
+		if d.tierSweepRunning.Load() {
+			t.Error("tierSweepRunning is still true after the pass panicked")
+		}
+		recs := d.heartbeatPanics.since(now.Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:tier_sweep" || recs[0].value != "main boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:tier_sweep record for the main panic", recs)
+		}
+	})
+}
