@@ -26,11 +26,16 @@ type guardedStore struct {
 	amend  func(write int)
 	reject error
 	guards []string
+
+	holders []*string
 }
 
 func (s *guardedStore) Update(id string, opts beads.UpdateOptions) error {
 	if opts.Acceptance != nil && opts.IfAcceptance == "" {
 		s.t.Errorf("criteria of %s written without a guard", id)
+	}
+	if opts.IfAcceptance != "" {
+		s.holders = append(s.holders, opts.IfAssignee)
 	}
 	if opts.IfAcceptance == "" {
 		return s.Client.Update(id, opts)
@@ -85,6 +90,34 @@ func TestAcceptanceTickSendsTheGuardOfTheBlockItRead(t *testing.T) {
 	}
 	if len(store.guards) != 1 || store.guards[0] != shaHex(block) {
 		t.Errorf("guards = %q, want one guard %s", store.guards, shaHex(block))
+	}
+}
+
+// TestAcceptanceTickNamesTheHolder: the guarded write names the assignee the tick
+// read, and an unassigned bead names the empty string.
+func TestAcceptanceTickNamesTheHolder(t *testing.T) {
+	t.Parallel()
+	rows := []struct{ name, status, assignee string }{
+		{"hooked", string(beads.StatusHooked), "gastown/polecats/dementus"},
+		{"open and unassigned", string(beads.StatusOpen), ""},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			fake := beadsfake.New()
+			id := seedAcceptance(t, fake, "- [ ] second")
+			if err := fake.Update(id, beads.UpdateOptions{Status: &row.status, Assignee: &row.assignee}); err != nil {
+				t.Fatal(err)
+			}
+			store := &guardedStore{Client: fake, t: t}
+			v := &beadVerbs{client: store, actor: "town/crew/overseer", out: &bytes.Buffer{}}
+			if err := v.tick(id, "second"); err != nil {
+				t.Fatal(err)
+			}
+			if len(store.holders) != 1 || store.holders[0] == nil || *store.holders[0] != row.assignee {
+				t.Errorf("guarded writes = %d, want one whose holder is %q", len(store.holders), row.assignee)
+			}
+		})
 	}
 }
 

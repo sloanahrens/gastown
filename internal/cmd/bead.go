@@ -945,7 +945,10 @@ func (v *beadVerbs) tick(id, box string) error {
 			return err
 		}
 		sum := sha256.Sum256([]byte(is.AcceptanceCriteria))
-		err = v.client.Update(id, beads.UpdateOptions{Acceptance: &next, IfAcceptance: hex.EncodeToString(sum[:])})
+		// The tick names the holder it read, so the held-edit guard lets a crew
+		// session's tick through; an empty holder is written as the empty string.
+		holder := is.Assignee
+		err = v.client.Update(id, beads.UpdateOptions{Acceptance: &next, IfAcceptance: hex.EncodeToString(sum[:]), IfAssignee: &holder})
 		switch {
 		case err == nil:
 			_, err = fmt.Fprintf(v.out, "✓ Ticked %q on %s\n", box, id)
