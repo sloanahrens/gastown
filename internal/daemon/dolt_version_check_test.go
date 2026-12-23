@@ -472,6 +472,31 @@ func TestDoltVersionCheckFailedReadKeepsHeldItemBesideUnreadable(t *testing.T) {
 	}
 }
 
+func TestDoltVersionCheckRegistryUnreadableClears(t *testing.T) {
+	t.Parallel()
+	healthy := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
+	broken := newDoltFakeRegistry(func(int) (int, string) { return http.StatusBadGateway, "" })
+	check, _ := newDoltImageCheckFor("dolthub/dolt-sql-server:2.3.2", healthy)
+	var logs doltLogs
+	clock := clockwork.NewFakeClockAt(doltCheckStart)
+	check.run(context.Background(), "/town", clock.Now(), logs.logf)
+
+	check.client = broken.client(0)
+	clock.Advance(time.Hour)
+	check.run(context.Background(), "/town", clock.Now(), logs.logf)
+	wantRegistryUnreadable(t, check)
+
+	check.client = healthy.client(0)
+	clock.Advance(time.Hour)
+	check.run(context.Background(), "/town", clock.Now(), logs.logf)
+	for _, it := range check.observed() {
+		if it.Key == doltImageRegistryKey {
+			t.Errorf("after the next healthy run, observed = %+v, want no registry item", check.observed())
+			break
+		}
+	}
+}
+
 func TestDoltImageCheckUnreadableContainerRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	reg := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
