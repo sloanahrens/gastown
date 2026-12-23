@@ -328,6 +328,27 @@ func TestJevDedupeTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 	}
 }
 
+// A panic in the pass is recovered under the guard and recorded as patrol:jev_dedupe.
+func TestPatrolGuard4JevDedupeRecoversAPanic(t *testing.T) {
+	t.Parallel()
+	r := newJevDedupeRig(t)
+	done := make(chan struct{})
+	r.d.jevDedupeOpen = func(string, dedupe.Settings, io.Writer) (*dedupe.Pass, error) {
+		defer close(done)
+		panic("dedupe boom")
+	}
+	r.d.triggerJevDedupe()
+	select {
+	case <-done:
+	case <-t.Context().Done():
+		t.Fatal("the pass never opened")
+	}
+	waitJevDedupeIdle(t, r.d)
+	if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_dedupe" || recs[0].value != "dedupe boom" {
+		t.Fatalf("%s: records = %+v, want one patrol:jev_dedupe record holding the panic", t.Name(), recs)
+	}
+}
+
 // An operator-disabled patrol stays off even with the config on.
 func TestJevDedupeTriggerHonorsDisabledPatrols(t *testing.T) {
 	t.Parallel()

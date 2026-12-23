@@ -266,6 +266,27 @@ func TestJevDispatchTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 	}
 }
 
+// A panic in the pass is recovered under the guard and recorded as patrol:jev_dispatch.
+func TestPatrolGuard4JevDispatchRecoversAPanic(t *testing.T) {
+	t.Parallel()
+	r := newJevDispatchRig(t)
+	done := make(chan struct{})
+	r.d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
+		defer close(done)
+		panic("dispatch boom")
+	}
+	r.d.triggerJevDispatch()
+	select {
+	case <-done:
+	case <-t.Context().Done():
+		t.Fatal("the pass never opened")
+	}
+	waitJevDispatchIdle(t, r.d)
+	if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_dispatch" || recs[0].value != "dispatch boom" {
+		t.Fatalf("%s: records = %+v, want one patrol:jev_dispatch record holding the panic", t.Name(), recs)
+	}
+}
+
 // An operator-disabled patrol stays off even with the config on.
 func TestJevDispatchTriggerHonorsDisabledPatrols(t *testing.T) {
 	t.Parallel()

@@ -40,6 +40,7 @@ func (d *Daemon) triggerJevDispatch() {
 	}
 	go func() {
 		defer d.jevDispatchRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_dispatch")
 		d.runJevDispatch()
 		d.recordPatrolRun(&d.jevDispatchRun, "jev_dispatch", d.clk().Now())
 	}()
