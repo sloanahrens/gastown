@@ -473,12 +473,15 @@ func TestStartImagePinsTicker(t *testing.T) {
 		return ticks, func() { stops++ }
 	}
 
-	if channel, stop := d.startImagePinsTicker(); channel != nil || stop != nil {
-		t.Error("a town that does not name image_pins started its ticker")
+	// The ticker exists with the patrol off, so a reload that switches it on
+	// runs from the next tick (gt-1swg7k).
+	if channel, stop := d.startImagePinsTicker(); channel == nil || stop == nil {
+		t.Error("a town that does not name image_pins started no ticker")
 	}
-	if len(intervals) != 0 {
-		t.Errorf("a town that does not name image_pins asked for tickers at %v, want none", intervals)
+	if len(intervals) != 1 || intervals[0] != defaultImagePinsInterval {
+		t.Errorf("a town that does not name image_pins asked for tickers at %v, want the %v default", intervals, defaultImagePinsInterval)
 	}
+	intervals = nil
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: true}}}
 	channel, stop := d.startImagePinsTicker()

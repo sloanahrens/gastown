@@ -132,15 +132,12 @@ func deepSeekBalanceKeyFile(cfg *DaemonPatrolConfig) (string, error) {
 	return c.ParseKeyFile()
 }
 
-// startDeepSeekBalanceTicker starts the patrol's own ticker when the patrol is
-// active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing. A configured interval the patrol cannot
-// schedule starts no ticker either, and says so once, rather than running on a
-// cadence the town never asked for.
+// startDeepSeekBalanceTicker makes the patrol's own ticker whether or not the
+// patrol is active, so a reload that switches it on runs from the next tick: the
+// tick checks isPatrolActive and reads no key while it is off. A configured
+// interval the patrol cannot schedule starts no ticker, and says so once, rather
+// than running on a cadence the town never asked for.
 func (d *Daemon) startDeepSeekBalanceTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(deepSeekBalancePatrol) {
-		return nil, nil
-	}
 	every, err := deepSeekBalanceInterval(d.patrol())
 	if err != nil {
 		d.logger.Printf("DeepSeek balance patrol not started: %v", err)
@@ -148,10 +145,7 @@ func (d *Daemon) startDeepSeekBalanceTicker() (<-chan time.Time, func()) {
 	}
 	newTicker := d.newDeepSeekBalanceTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker(deepSeekBalancePatrol, every)
 	}
 	ticks, stop := newTicker(every)
 	d.logger.Printf("DeepSeek balance ticker started (interval %v)", every)
