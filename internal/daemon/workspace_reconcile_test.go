@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -642,4 +643,39 @@ func TestWorkspaceReconcileRecordsTheLastRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPatrolGuardWorkspaceReconcile: a panicking push is recovered, counted as failed, and the next tick stores (gt-twnt2c).
+func TestPatrolGuardWorkspaceReconcile(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		clk := newFixedClock()
+		pusher := &fakeWorkspacePusher{calls: make(chan int, 10), onCall: func(call int) {
+			if call == 1 {
+				panic("push boom")
+			}
+		}}
+		logs := &lockedBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel() // Not newWorkspaceDaemon: the loop must end inside the bubble.
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(logs, "", 0), ctx: ctx, clock: clk, getenv: func(key string) string { return gatewayEnv()[key] }, workspacePusher: pusher}
+		failed := func() int {
+			d.workspaceDrift.push.mu.Lock()
+			defer d.workspaceDrift.push.mu.Unlock()
+			return d.workspaceDrift.push.failures
+		}
+		d.startWorkspaceReconcile()
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:workspace_reconcile" || recs[0].value != "push boom" {
+			t.Fatalf("heartbeat panics = %+v, want one patrol:workspace_reconcile record for the push panic", recs)
+		}
+		if failed() != 1 || !strings.Contains(logs.String(), "was not updated") {
+			t.Fatalf("failed pushes = %d, log = %q, want one failed push counted and logged", failed(), logs.String())
+		}
+		clk.Advance(config.DefaultWorkspaceReconcileInterval)
+		synctest.Wait()
+		if failed() != 0 {
+			t.Fatalf("failed pushes after the next tick = %d, want 0: the next push did not store", failed())
+		}
+	})
 }

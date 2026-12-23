@@ -53,7 +53,9 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 			install = bdgateway.SetWorkspacePusher
 		}
 		install(gateway)
-		probe = gateway.Probe
+		probe = func(ctx context.Context) error {
+			return d.guardWorkspaceIteration("probe", func() error { return gateway.Probe(ctx) })
+		}
 		// The URL is redacted: a gateway URL may carry credentials, and the
 		// pusher's bearer token comes from its own file, never from here.
 		target := url
@@ -65,7 +67,12 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 	// Only a push the gateway accepts records the patrol's last run.
 	realPush := push
 	push = func(ctx context.Context, townRoot string) (string, error) {
-		hash, err := realPush(ctx, townRoot)
+		var hash string
+		err := d.guardWorkspaceIteration("push", func() error {
+			var err error
+			hash, err = realPush(ctx, townRoot)
+			return err
+		})
 		if err == nil {
 			d.recordPatrolRun(&patrolLastRunMemory{}, "workspace_reconcile", d.clk().Now())
 		}
@@ -78,6 +85,16 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 		runWorkspaceReconcile(d.ctx, d.clk(), d.reconcileInterval, push, probe, d.config.TownRoot, d.logger.Printf, drift)
 	}()
 	return true
+}
+
+// guardWorkspaceIteration runs one push or probe under the iteration guard (gt-twnt2c).
+// A panic is returned as a failed one; the loop, its select and timers stay unguarded, so a panic there ends the daemon.
+func (d *Daemon) guardWorkspaceIteration(what string, run func() error) error {
+	var err error
+	if d.guardIteration("workspace_reconcile", func() { err = run() }) {
+		err = errors.New("workspace " + what + " panicked")
+	}
+	return err
 }
 
 // workspaceLogTarget is the push target as the start log names it: any userinfo
