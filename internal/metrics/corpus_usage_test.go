@@ -96,3 +96,16 @@ func TestCorpusUsageRowRefusesDataThatDoesNotDecode(t *testing.T) {
 		}
 	}
 }
+
+func TestCorpusUsageRowBeadCellIsAPlainID(t *testing.T) {
+	t.Parallel()
+	// The bead is the work file's name, so a space makes it no join key: the row is
+	// dropped, not kept with an empty bead cell. The record itself is valid.
+	data := []byte(`{"rig":"gastown"}`)
+	if row, ok := usageRow("gt bad name", data); ok {
+		t.Errorf("usageRow(gt bad name) ok = true with bead %q, want false: a bead that is not a plain id is dropped", row["bead"])
+	}
+	if row, ok := usageRow("gt-ok", data); !ok || row["bead"] != "gt-ok" {
+		t.Errorf("usageRow(gt-ok) = bead %q, ok %t; want bead gt-ok, ok true", row["bead"], ok)
+	}
+}

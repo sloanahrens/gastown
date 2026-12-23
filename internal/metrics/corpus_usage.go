@@ -40,10 +40,14 @@ type usageCounts struct {
 	CacheCreation *int `json:"cache_creation"`
 }
 
-// usageRow is one work record as a usage table row, or false when the data does
-// not decode to a record. model is the model with the most calls, as
-// dominantModel picks it; the call and token cells sum over the models.
+// usageRow is one work record as a usage table row, or false when the bead is not
+// a plain id or the data does not decode to a record. model is the model with the
+// most calls, as dominantModel picks it; the call and token cells sum over the models.
 func usageRow(bead string, data []byte) (Row, bool) {
+	id := plainCell(bead)
+	if id == "" {
+		return nil, false
+	}
 	var w *usageWork
 	if json.Unmarshal(data, &w) != nil || w == nil {
 		return nil, false
@@ -64,7 +68,7 @@ func usageRow(bead string, data []byte) (Row, bool) {
 	if w.Sessions != nil {
 		sessions = strconv.Itoa(len(w.Sessions))
 	}
-	return Row{"bead": bead, "rig": plainCell(w.Rig), "class": plainCell(w.Class), "seat": plainCell(w.Seat),
+	return Row{"bead": id, "rig": plainCell(w.Rig), "class": plainCell(w.Class), "seat": plainCell(w.Seat),
 		"start": timeCell(w.Start), "end": timeCell(w.End),
 		"wall_s": numCell(w.WallS), "model": plainCell(dominantModel(models)), "calls": numCell(calls),
 		"input_tokens": numCell(input), "output_tokens": numCell(output), "cache_read_tokens": numCell(cacheRead),
