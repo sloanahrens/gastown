@@ -25,9 +25,9 @@ import (
 // the town's Dolt container and asks Docker Hub for the newest release. A
 // container on an earlier minor than the newest release, or more than one patch
 // release behind on the same minor, raises one low attention item that names
-// both versions, and the item clears when they match. A running version or a
-// newest release that cannot be read raises one low item that says so. The check
-// never pulls an image and never restarts a container.
+// both versions, and the item clears when they match. A running version that
+// cannot be read raises one low item that says so. The check never pulls an
+// image and never restarts a container.
 const (
 	// doltImageCheckEvery is how often the check asks: releases are a few a
 	// month, so an hourly look is prompt without being a poll.
@@ -48,7 +48,8 @@ const (
 	// doltImageTagsMaxBytes bounds one page's body.
 	doltImageTagsMaxBytes = 4 << 20
 	// doltImageKey is the one item the check holds.
-	doltImageKey = "dolt-image-behind"
+	doltImageKey         = "dolt-image-behind"
+	doltImageRegistryKey = "dolt-image-registry-unreadable"
 )
 
 // doltPlainVersion matches a plain major.minor.patch release. A tag with any
@@ -157,9 +158,9 @@ func doltImageTag(ref string) (string, bool) {
 	return last[i+1:], true
 }
 
-// doltImageCheck is the Dolt image check's state: the one item it holds and
-// when it next asks. The item is written on the heartbeat goroutine and read by
-// the attention tick, so a mutex guards it; next is touched by run alone.
+// doltImageCheck is the Dolt image check's state: the items it holds and when
+// it next asks. The items are written on the heartbeat goroutine and read by
+// the attention tick, so a mutex guards them; next is touched by run alone.
 //
 // The fields after item are seams. A nil container, inspect or client, or an
 // empty tagsURL, is the production read, and a test replaces it so no test
@@ -169,6 +170,8 @@ type doltImageCheck struct {
 	mu   sync.Mutex
 	item *attention.Item
 	next time.Time
+
+	registry *attention.Item
 
 	// container names the town's Dolt container: "" for a town whose Dolt runs
 	// as a host process. Nil reads dolt.external_container.
@@ -189,11 +192,10 @@ type doltImageCheck struct {
 // run makes the check when it is due at now, and does nothing otherwise. It
 // reports a failed read through logf, once per run.
 //
-// A running version or a newest release that cannot be read raises one item that
-// says so: a check that cannot read what it compares is blind, and a blind check
-// must not look clean. A failed registry read is not a verdict on the image, and
-// it does not keep the last verdict either: the item says the newest release
-// cannot be read, and the next successful run replaces it.
+// A running version that cannot be read raises one item that says so: a check
+// that cannot read what it compares is blind, and a blind check must not look
+// clean. A failed registry read still leaves the item as it was: a registry that
+// does not answer says nothing about whether the image is behind.
 //
 // The container's image is read with docker first, which is what a daemon on
 // the host that runs the container sees. When that read fails (the daemon runs
@@ -204,11 +206,14 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 		return
 	}
 	c.next = now.Add(doltImageCheckEvery)
+	c.mu.Lock()
+	c.registry = nil
+	c.mu.Unlock()
 	container, err := c.containerName(townRoot)
 	switch {
 	case err != nil:
 		logf("dolt image check: reading dolt.external_container: %v", err)
-		c.unreadable("the running version", err)
+		c.unreadable(err)
 		return
 	case container == "":
 		// A host-process Dolt has no container image to compare.
@@ -222,14 +227,14 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 		if err != nil {
 			readErr := fmt.Errorf("container %s with docker: %v; from the Dolt server: %v", container, dockerErr, err)
 			logf("dolt image check: reading the running version: %v", readErr)
-			c.unreadable("the running version", readErr)
+			c.unreadable(readErr)
 			return
 		}
 	}
 	newest, err := c.newestRelease(ctx)
 	if err != nil {
 		logf("dolt image check: reading the newest release from the registry: %v", err)
-		c.unreadable("the newest release", err)
+		c.unreadableRegistry(err)
 		return
 	}
 	if !doltImageBehind(running, newest) {
@@ -252,25 +257,41 @@ func (c *doltImageCheck) set(it *attention.Item) {
 	c.item = it
 }
 
-// unreadable replaces the held item with one that says what cannot be read,
-// named by what, and names err.
-func (c *doltImageCheck) unreadable(what string, err error) {
+// unreadable replaces the held item with one that says the running version
+// cannot be read, and names err.
+func (c *doltImageCheck) unreadable(err error) {
 	c.set(&attention.Item{
 		Key:      doltImageKey,
 		Kind:     attention.KindDoltImageBehind,
 		Severity: attention.SeverityLow,
-		Summary:  "the Dolt image check cannot read " + what + ": " + err.Error(),
+		Summary:  "the Dolt image check cannot read the running version: " + err.Error(),
 	})
 }
 
-// observed is the item the check holds, for the attention queue.
+// unreadableRegistry holds the low item that says the newest release cannot be read.
+func (c *doltImageCheck) unreadableRegistry(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.registry = &attention.Item{
+		Key:      doltImageRegistryKey,
+		Kind:     attention.KindDoltImageBehind,
+		Severity: attention.SeverityLow,
+		Summary:  "the Dolt image check cannot read the newest release: " + err.Error(),
+	}
+}
+
+// observed is the items the check holds, the held item first.
 func (c *doltImageCheck) observed() []attention.Item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.item == nil {
-		return nil
+	var items []attention.Item
+	if c.item != nil {
+		items = append(items, *c.item)
 	}
-	return []attention.Item{*c.item}
+	if c.registry != nil {
+		items = append(items, *c.registry)
+	}
+	return items
 }
 
 // containerName is the town's Dolt container, "" when the town runs Dolt as a
