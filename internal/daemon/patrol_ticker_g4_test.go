@@ -83,4 +83,38 @@ func TestPatrolTickerReloadGroup4(t *testing.T) {
 			}
 		})
 	})
+	t.Run("hm_sync", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d, _, f := hmSyncTestDaemon(t, hmSyncConfig(false, "30m", "hm"))
+			// The trigger reads the injected clock, so it follows the bubble's elapsed time and a Sleep moves it past the 30m interval since the last sync ended.
+			start := time.Now()
+			d.hmSync.now = func() time.Time { return hmSyncNow.Add(time.Since(start)) }
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(hmSyncConfig(true, "30m", "hm")), "patrol hm_sync is switched on by this reload: its ticker exists, so it runs from the next tick") {
+				t.Error("reload to on logged no hm_sync line")
+			}
+			d.runHMSync()
+			synctest.Wait()
+			if got := len(f.calls); got != 1 {
+				t.Fatalf("a tick after the reload to on ran %d syncs, want once", got)
+			}
+
+			reload(hmSyncConfig(false, "30m", "hm"))
+			// The sync is due once 30m has passed since the last one ended: advance past it, so a tick still finding the patrol on would sync.
+			time.Sleep(30*time.Minute + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+			d.runHMSync()
+			synctest.Wait()
+			if got := len(f.calls); got != 1 {
+				t.Errorf("a tick after the reload to off ran a sync: %d syncs, want still 1", got)
+			}
+
+			reload(hmSyncConfig(true, "30m", "hm"))
+			d.runHMSync()
+			synctest.Wait()
+			if got := len(f.calls); got != 2 {
+				t.Errorf("a tick after the reload on again ran %d syncs, want 2", got)
+			}
+		})
+	})
 }
