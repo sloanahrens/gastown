@@ -46,7 +46,7 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 
 **No subagents.** No Task or Agent tool, no helper sessions. If the work seems to need helpers it is too big: note it on your bead and file a bead that splits it. Only a bead labelled `scheduled:deep-review-slice` or `scheduled:deep-review-risk` spawns the read-only subagents its formula names.
 
-**You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not look for it, clone it or guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
+**You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
 
 **Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), so backticks and `$(...)` survive and the tap guard reads the text as written. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces:
 
@@ -115,7 +115,7 @@ The Tests section is the rule. om flags: "shell script".
 ## 9. Stay in scope
 
 Change only what the bead asks for.
-- If an acceptance box and a Constraint cannot both hold, STOP and `gt escalate` naming both; never add an exemption, allowlist row or special case to make both pass.
+- If an acceptance box and a Constraint cannot both hold, STOP and `gt escalate` naming both; never add an exemption, allowlist row or special case to make both pass (mol-polecat-work item 10 is authoritative).
 - Constraints line limit is a cap, not an estimate: past 1.5 times, push your branch (never `--force`); comment sha and measured/declared lines; `gt done`; await the overseer if refused; no split.
 - om flags: "existing test fixture edited to fit new behaviour"; "exported API signature changed without recording it"; "unexplained transitive dependency"; "outside the bead's Constraints"; "outside the stated scope" — say why.
 
