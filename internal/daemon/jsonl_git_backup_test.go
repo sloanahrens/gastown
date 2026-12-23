@@ -5180,3 +5180,37 @@ func TestTickWhileOffT1JsonlGitBackup(t *testing.T) {
 		}
 	}
 }
+
+// TestSupplementalTablesAreCatalogued: each table of supplementalTables reads through BackupTable, and the catalog admits that statement. A table added to the list without a catalog exemplar fails here.
+func TestSupplementalTablesAreCatalogued(t *testing.T) {
+	t.Parallel()
+	for _, table := range supplementalTables {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			stmt, err := beadsql.BackupTable("somedb", table).Inline()
+			if err != nil {
+				t.Fatalf("BackupTable(somedb, %s).Inline: %v", table, err)
+			}
+			if err := beadsql.InCatalog(stmt); err != nil {
+				t.Errorf("InCatalog(%q) = %v; want nil", stmt, err)
+			}
+		})
+	}
+}
+
+// TestBackupTableOutsideTheListIsRefused: BackupTable over a table the backup does not list builds a statement the catalog refuses with ErrNotInCatalog.
+func TestBackupTableOutsideTheListIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, table := range []string{"issues", "users"} {
+		t.Run(table, func(t *testing.T) {
+			t.Parallel()
+			stmt, err := beadsql.BackupTable("somedb", table).Inline()
+			if err != nil {
+				t.Fatalf("BackupTable(somedb, %s).Inline: %v", table, err)
+			}
+			if err := beadsql.InCatalog(stmt); !errors.Is(err, beadsql.ErrNotInCatalog) {
+				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", stmt, err)
+			}
+		})
+	}
+}
