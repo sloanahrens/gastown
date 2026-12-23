@@ -430,6 +430,7 @@ func (d *Daemon) triggerScheduledSlings() {
 	}
 	go func() {
 		defer d.scheduledSlingsRunning.Store(false)
+		defer d.recoverPatrolPanic("scheduled_slings")
 		// The startup catch-up dispatches before the first heartbeat has
 		// started Dolt, and every entry reads bead history through it, so the
 		// cycle brings the server up itself rather than counting a cold start
