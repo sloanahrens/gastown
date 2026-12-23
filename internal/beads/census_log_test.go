@@ -322,6 +322,55 @@ func TestCensusLogStopsOnCancelAndChannelClose(t *testing.T) {
 	})
 }
 
+// A panic in one census window is logged and the loop goes on: the window after
+// it logs its census line, and the function returns when the channel closes
+// (gt-ctdh54).
+func TestStartCensusLogSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	resetCensus(t)
+	// Only the StartCensusLog goroutine calls logf, so calls needs no lock.
+	calls, logged := 0, make(chan string, 8)
+	logf := func(format string, args ...any) {
+		if calls++; calls == 1 {
+			panic("logf boom")
+		}
+		logged <- fmt.Sprintf(format, args...)
+	}
+	ticks, done := make(chan time.Time), make(chan struct{})
+	go func() {
+		defer close(done)
+		StartCensusLog(t.Context(), ticks, logf)
+	}()
+	at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+	wants := []string{"bd census: window panicked: logf boom", "bd census: total=2 window="}
+	for i := range wants {
+		censusRecord([]string{"show"})
+		censusRecord([]string{"create"})
+		select {
+		case ticks <- at.Add(time.Duration(i) * time.Minute):
+		case <-t.Context().Done():
+			t.Fatal("StartCensusLog stopped receiving ticks")
+		}
+		select {
+		case line := <-logged:
+			if !strings.HasPrefix(line, wants[i]) {
+				t.Errorf("window %d logged %q, want prefix %q", i+1, line, wants[i])
+			}
+		case <-t.Context().Done():
+			t.Fatalf("window %d logged no line", i+1)
+		}
+	}
+	close(ticks)
+	select {
+	case <-done:
+	case <-t.Context().Done():
+		t.Fatal("StartCensusLog did not return after its channel closed")
+	}
+	if calls != 3 || len(logged) != 0 {
+		t.Errorf("logf ran %d times with %d extra lines, want 3 calls and none extra", calls, len(logged))
+	}
+}
+
 // The census sink carries a process's rows to the process that logs them, as
 // the row text the log line uses, and reads back what it wrote (gt-139dp).
 func TestCensusSinkRoundTripsItsRows(t *testing.T) {
