@@ -1091,6 +1091,67 @@ func TestPanicFailureCountsEachPanic(t *testing.T) {
 	}
 }
 
+// panicBead seeds the bead a panicked landing is for and returns its work.
+func panicBead(h *harness) land.Work {
+	h.bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task"})
+	return land.Work{BeadID: "gt-abc", Branch: branch, Head: noteHead}
+}
+
+// TestPanicFailureLabelsTheBeadNeedsOverseer: the merge may be on the target (gt-c8y6us).
+func TestPanicFailureLabelsTheBeadNeedsOverseer(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	if is, err := h.bd.Show("gt-abc"); err != nil || !beads.HasLabel(is, land.LabelNeedsOverseer) {
+		t.Fatalf("show %v; want %s on a panicked landing's bead", err, land.LabelNeedsOverseer)
+	}
+}
+
+// TestPanicFailureAnnouncesThePanicOnce: one comment, unchecked target, no infra text (gt-c8y6us).
+func TestPanicFailureAnnouncesThePanicOnce(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	work := panicBead(h)
+	h.w.panicFailure(work, "index out of range", &Report{})
+	h.w.panicFailure(work, "index out of range", &Report{})
+	if cs := h.comments(t, "gt-abc"); len(cs) != 1 || !strings.Contains(cs[0], "panicked at an unknown stage") || !strings.Contains(cs[0], "unchecked") || strings.Contains(cs[0], "no rework needed") {
+		t.Fatalf("comments %q; want one panic announcement with the target unchecked, not the infrastructure text", cs)
+	}
+}
+
+// TestPanicFailureEscalatesWithTheAnnouncement: one escalation, same text (gt-c8y6us).
+func TestPanicFailureEscalatesWithTheAnnouncement(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var got []string
+	h.w.Escalate = func(id, lane, message string) { got = append(got, id+"|"+lane+"|"+message) }
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	h.w.escWG.Wait()
+	cs := h.comments(t, "gt-abc")
+	if len(got) != 1 || len(cs) != 1 || got[0] != "gt-abc|"+land.LaneOf(branch)+"|"+cs[0] {
+		t.Fatalf("escalations %q, comments %q; want one escalation for the bead's lane with the comment's text", got, cs)
+	}
+}
+
+// TestPanicFailureLabelFailureIsLoggedAndStillAnnounces: a failed label write is logged, not fatal (gt-c8y6us).
+func TestPanicFailureLabelFailureIsLoggedAndStillAnnounces(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	var escalations atomic.Int32
+	h.w.Escalate = func(string, string, string) { escalations.Add(1) }
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	h.w.escWG.Wait()
+	if !strings.Contains(strings.Join(logs, "\n"), "bd: write refused") {
+		t.Errorf("logs %q; want the failed label write logged", logs)
+	}
+	if n := len(h.comments(t, "gt-abc")); n != 1 || escalations.Load() != 1 {
+		t.Fatalf("comments %d, escalations %d; want the announcement and the escalation still made", n, escalations.Load())
+	}
+}
+
 func TestPassRaceRetriesNextPassWithoutBackoff(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)

@@ -2276,13 +2276,20 @@ func (w *Worker) parkFailure(id, stage string, err error, rep *Report) *beadStat
 	return st
 }
 
-// panicFailure parks the bead whose landing panicked; landOne's guard calls it
-// (gt-32xqe6). The next bead adds the label, the announcement and the
-// escalation. It does not call countCISilence (it counts only land.ErrCISilence,
-// so a panic is not CI silence) nor countFailingLanding (a panic escalates
-// itself at once).
+// panicFailure parks the bead whose landing panicked, labels it for the
+// overseer, announces the panic once and escalates it at once; landOne's guard
+// calls it (gt-32xqe6, gt-c8y6us). The merge may already be on the target, so
+// the announcement says the target is unchecked. It does not call
+// countCISilence (it counts only land.ErrCISilence, so a panic is not CI
+// silence) nor countFailingLanding (a panic escalates itself at once).
 func (w *Worker) panicFailure(work land.Work, r any, rep *Report) {
 	w.parkFailure(work.BeadID, "landing", fmt.Errorf("landing panicked: %v", r), rep)
+	msg := fmt.Sprintf("Landing worker: the landing of %s (branch %s, head %s) panicked at an unknown stage inside the landing (%v). Whether the target already holds the merge is unchecked. The bead is parked and labeled %s; the overseer checks the target for head %s before any retry.", work.BeadID, work.Branch, work.Head, r, land.LabelNeedsOverseer, work.Head)
+	w.announce(work.BeadID, "panic", msg)
+	if err := w.Beads.Update(work.BeadID, beads.UpdateOptions{AddLabels: []string{land.LabelNeedsOverseer}}); err != nil {
+		w.logf("%s: writing %s: %v", work.BeadID, land.LabelNeedsOverseer, err)
+	}
+	w.escalate(work.BeadID, land.LaneOf(work.Branch), msg)
 }
 
 // waitForHuman annotates the bead once per distinct reason and re-checks it
