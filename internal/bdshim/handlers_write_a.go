@@ -28,7 +28,7 @@ import (
 var (
 	createFlags = readFlagSpec{
 		"--json": {}, "--title": {}, "--type": {}, "--priority": {},
-		"--description": {}, "-d": {}, "--acceptance": {}, "--body-file": {},
+		"--description": {}, "-d": {}, "--acceptance": {}, "--body-file": {}, "--labels": {}, "-l": {},
 	}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
@@ -90,17 +90,18 @@ type bdCreateAnswer struct {
 // bdCreateIssue is one created bead as bd's create prints it: the creation
 // fields only, in bd's member order, with the members a golden omits left out.
 type bdCreateIssue struct {
-	ID                 string `json:"id"`
-	Title              string `json:"title"`
-	Description        string `json:"description,omitempty"`
-	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
-	Status             string `json:"status"`
-	Priority           int    `json:"priority"`
-	Type               string `json:"issue_type"`
-	Owner              string `json:"owner,omitempty"`
-	CreatedAt          string `json:"created_at"`
-	CreatedBy          string `json:"created_by"`
-	UpdatedAt          string `json:"updated_at"`
+	ID                 string   `json:"id"`
+	Title              string   `json:"title"`
+	Description        string   `json:"description,omitempty"`
+	AcceptanceCriteria string   `json:"acceptance_criteria,omitempty"`
+	Status             string   `json:"status"`
+	Priority           int      `json:"priority"`
+	Type               string   `json:"issue_type"`
+	Owner              string   `json:"owner,omitempty"`
+	CreatedAt          string   `json:"created_at"`
+	CreatedBy          string   `json:"created_by"`
+	UpdatedAt          string   `json:"updated_at"`
+	Labels             []string `json:"labels,omitempty"`
 }
 
 // bdCreateRow renders one created bead as bd's create prints it. owner is the
@@ -112,6 +113,7 @@ func bdCreateRow(is *beads.Issue, owner string) bdCreateIssue {
 		ID: is.ID, Title: is.Title, Description: is.Description, AcceptanceCriteria: is.AcceptanceCriteria,
 		Status: is.Status, Priority: is.Priority, Type: is.Type,
 		Owner: owner, CreatedAt: is.CreatedAt, CreatedBy: is.CreatedBy, UpdatedAt: is.UpdatedAt,
+		Labels: is.Labels,
 	}
 }
 
@@ -140,6 +142,25 @@ func createDescription(env Env, fl parsedRead) (string, error) {
 		return fl.last("-d"), nil
 	}
 	return fl.last("--description"), nil
+}
+
+// createLabels reads the labels create takes as --labels or -l, each value read
+// as update's label flags are (updateLabelValues): a comma list is split, a
+// blank or repeated label is dropped, and the labels keep argv order. The two
+// spellings are refused together, since parsedRead does not keep argv order
+// across flag names, so neither value is dropped without a word. A create that
+// names neither has no labels.
+func createLabels(fl parsedRead) ([]string, error) {
+	if fl.has("--labels") && fl.has("-l") {
+		return nil, errors.New("create takes --labels or -l, not both")
+	}
+	switch {
+	case fl.has("--labels"):
+		return updateLabelValues(fl, "--labels")
+	case fl.has("-l"):
+		return updateLabelValues(fl, "-l")
+	}
+	return nil, nil
 }
 
 // createHandler answers bd create --json for a tracker rig.
@@ -175,12 +196,17 @@ func createHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
+	labels, err := createLabels(fl)
+	if err != nil {
+		return shimError(env, err)
+	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {
 		return shimError(env, err)
 	}
 	is, err := st.Create(beads.CreateOptions{
 		Title: title, Priority: priority, Description: description, Acceptance: fl.last("--acceptance"),
+		Labels: labels,
 	})
 	if err != nil {
 		return shimError(env, fmt.Errorf("create %q: %w", title, err))
