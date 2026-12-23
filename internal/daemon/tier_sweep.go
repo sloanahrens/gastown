@@ -945,6 +945,7 @@ func (d *Daemon) triggerTierSweep() {
 		// The step dies with the cycle, before the guard opens: a tick between
 		// the two must not name a step nothing is in (gt-gg9hv.37).
 		defer d.setTierSweepStep("")
+		defer d.recoverPatrolPanic("tier_sweep")
 		if !dec.due {
 			// An early re-run leaves the patrol's hourly clock alone: the rig's
 			// own record carries the gap, and a heartbeat that finds main
