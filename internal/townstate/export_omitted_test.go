@@ -266,8 +266,8 @@ func TestExportBackupOmittedWhyNamesTheRule(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Export: %v", err)
 			}
-			if why := sum.OmittedWhy[c.rel]; why != c.want {
-				t.Errorf("OmittedWhy[%s] = %q, want %q", c.rel, why, c.want)
+			if why, listed := sum.OmittedWhy[c.rel]; listed != (c.want != "") || why != c.want {
+				t.Errorf("OmittedWhy[%s] = %q (listed %v), want %q", c.rel, why, listed, c.want)
 			}
 		})
 	}
