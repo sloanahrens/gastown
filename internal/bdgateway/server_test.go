@@ -476,10 +476,12 @@ func TestBdgwServerRefusals(t *testing.T) {
 // TestServeExecHeldEdit: an operator text edit of a bead a seat holds is refused
 // for a caller that is not the holder and names no --if-assignee, and never reaches
 // bd. The holder, a matching --if-assignee and a daemon token run it, the daemon
-// token sends no read, and a failed read lets the edit run and logs the read.
+// token sends no read for the daemon itself, a crew actor reaching with the daemon
+// token is checked like an operator, and a failed read lets the edit run and logs the read.
 func TestServeExecHeldEdit(t *testing.T) {
 	t.Parallel()
 	held := []Frame{{Kind: FrameStdout, Payload: []byte(`[{"id":"gt-x","status":"hooked","assignee":"a"}]`)}, ExitFrame(0)}
+	crewHeld := []Frame{{Kind: FrameStdout, Payload: []byte(`[{"id":"gt-x","status":"hooked","assignee":"town/crew/a"}]`)}, ExitFrame(0)}
 	readErr := []Frame{{Kind: FrameError, Payload: []byte(`{"code":"held","message":"no"}`)}, ExitFrame(1)}
 	tests := []struct {
 		name, token, actor   string
@@ -493,6 +495,10 @@ func TestServeExecHeldEdit(t *testing.T) {
 		{"the holder runs it", testOperatorToken, "a", []string{"update", "gt-x", "--description=y"}, held, http.StatusOK, true, true, nil},
 		{"a matching --if-assignee runs it", testOperatorToken, "b", []string{"update", "gt-x", "--description=y", "--if-assignee=a"}, held, http.StatusOK, true, true, nil},
 		{"the daemon token runs it with no read", testDaemonToken, "b", []string{"update", "gt-x", "--description=y"}, held, http.StatusOK, true, false, nil},
+		{"a crew non-holder with the daemon token is refused", testDaemonToken, "town/crew/b", []string{"update", "gt-x", "--description=y"}, crewHeld, http.StatusForbidden, false, true, nil},
+		{"the crew holder with the daemon token runs it", testDaemonToken, "town/crew/a", []string{"update", "gt-x", "--description=y"}, crewHeld, http.StatusOK, true, true, nil},
+		{"a crew --if-assignee with the daemon token runs it", testDaemonToken, "town/crew/b", []string{"update", "gt-x", "--description=y", "--if-assignee=town/crew/a"}, crewHeld, http.StatusOK, true, true, nil},
+		{"the daemon actor with the daemon token runs it with no read", testDaemonToken, "daemon", []string{"update", "gt-x", "--description=y"}, crewHeld, http.StatusOK, true, false, nil},
 		{"a failed read runs it and logs the read", testOperatorToken, "b", []string{"update", "gt-x", "--description=y"}, readErr, http.StatusOK, true, true, []string{"heldedit: reading gt-x: bd show gt-x: no; the edit is not checked"}},
 	}
 	for _, tt := range tests {
