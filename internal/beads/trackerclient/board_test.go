@@ -1,8 +1,12 @@
 package trackerclient
 
 import (
+	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/tracker/api"
 )
 
@@ -42,5 +46,44 @@ func TestBoardFromRefusals(t *testing.T) {
 				t.Errorf("BoardFrom(gt) returned a partial board: %+v", b)
 			}
 		})
+	}
+}
+
+// TestDispatchBoardSendsOneRequestForTheRig: one POST names the rig and opts'
+// exclusions, and the served ready issue and its child come back.
+func TestDispatchBoardSendsOneRequestForTheRig(t *testing.T) {
+	t.Parallel()
+	var asked []api.DispatchBoardRequest
+	var route string
+	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		route = r.Method + " " + r.URL.Path
+		var req api.DispatchBoardRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		asked = append(asked, req)
+		rb := api.RigBoard{Ready: []api.Issue{{ID: "gt-1"}}, Children: map[string][]api.ChildStatus{"gt-1": {{ID: "gt-1.1", Status: "in_progress"}}}}
+		_ = json.NewEncoder(w).Encode(api.DispatchBoardResponse{Rigs: map[string]api.RigBoard{"gt": rb}})
+	})
+	b, err := c.DispatchBoard(beads.ReadyOptions{Unassigned: true, ExcludeLabels: []string{"gt:hold"}, ExcludeTypes: []string{"event"}, Limit: 5})
+	if err != nil || route != "POST /v1/board/dispatch" || len(asked) != 1 {
+		t.Fatalf("DispatchBoard = %v, %q, %d requests; want one POST /v1/board/dispatch", err, route, len(asked))
+	}
+	if req := asked[0]; len(req.Rigs) != 1 || req.Rigs[0] != "gt" || len(req.ExcludeLabels) != 1 || req.ExcludeLabels[0] != "gt:hold" || len(req.ExcludeTypes) != 1 || req.ExcludeTypes[0] != "event" {
+		t.Errorf("request = %+v, want rig gt with the exclusions from opts", asked[0])
+	}
+	if kids := b.Children["gt-1"]; len(b.Ready) != 1 || b.Ready[0].ID != "gt-1" || len(kids) != 1 || kids[0].ID != "gt-1.1" || kids[0].Status != "in_progress" {
+		t.Errorf("board = ready %+v, children %+v; want gt-1 ready with gt-1.1 in_progress", b.Ready, kids)
+	}
+}
+
+// TestDispatchBoardAFailedCallReturnsNoBoard: a 500 is api.ErrUnavailable and no board.
+func TestDispatchBoardAFailedCallReturnsNoBoard(t *testing.T) {
+	t.Parallel()
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte("boom"))
+	})
+	b, err := c.DispatchBoard(beads.ReadyOptions{})
+	if !errors.Is(err, api.ErrUnavailable) || b.Ready != nil || b.Children != nil {
+		t.Errorf("DispatchBoard on a 500 = %+v, %v; want no board and api.ErrUnavailable", b, err)
 	}
 }

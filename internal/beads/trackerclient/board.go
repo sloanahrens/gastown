@@ -13,6 +13,17 @@ type Board struct {
 	Children map[string][]*beads.Issue
 }
 
+// DispatchBoard reads the rig's dispatch board in one request: its ready issues
+// and their children. Unassigned and Limit are not sent: the board is unassigned
+// and unlimited by definition.
+func (c *Client) DispatchBoard(opts beads.ReadyOptions) (Board, error) {
+	resp, err := c.tc.DispatchBoard(ctx(), api.DispatchBoardRequest{Rigs: []string{c.rig}, ExcludeLabels: opts.ExcludeLabels, ExcludeTypes: opts.ExcludeTypes})
+	if err != nil {
+		return Board{}, mapErr(err)
+	}
+	return BoardFrom(c.rig, resp)
+}
+
 // BoardFrom turns the board answer into rig's Board; a rig in Errors or in neither map is an error.
 func BoardFrom(rig string, resp api.DispatchBoardResponse) (Board, error) {
 	if msg, ok := resp.Errors[rig]; ok {
