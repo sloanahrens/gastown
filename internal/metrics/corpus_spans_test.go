@@ -110,3 +110,48 @@ func TestCorpusSpansTableUnsetReadDirNamesTheSeam(t *testing.T) {
 		t.Fatalf("header %v, rows %v, err %v; want no header, no rows and the error naming Env.ReadDir as unset", header, rows, err)
 	}
 }
+
+func TestCorpusSpansPublishWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	spanDir := spans.DefaultDir(town)
+	dir := t.TempDir()
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 23, h, m, 0, 0, time.UTC) }
+	recordAttempt(t, spanDir, "gt-aaa", "keeper", at(10, 0), at(10, 1))
+
+	if err := publishCorpusSpans(Env{Town: town, ReadDir: hostDir}, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "spans.csv"))
+	want := "bead,attempt,seat,started_at,secs,open,lower_bound\r\ngt-aaa,1,keeper,2026-12-23T10:00:00Z,60,false,false\r\n"
+	if err != nil || string(got) != want {
+		t.Errorf("spans.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+func TestCorpusSpansPublishRemovesAStaleFileWhenTheSpansDirIsMissing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "spans.csv"), []byte("bead\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishCorpusSpans(Env{Town: t.TempDir(), ReadDir: hostDir}, dir); err == nil {
+		t.Fatal("publishCorpusSpans = nil, want an error for the missing spans directory")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "spans.csv")); !os.IsNotExist(err) {
+		t.Errorf("spans.csv: %v; want the stale file removed", err)
+	}
+}
+
+func TestCorpusSpansPublishIsOneCorpusPublisherEntry(t *testing.T) {
+	t.Parallel()
+	n := 0
+	for _, p := range corpusPublishers() {
+		if p.Name == "spans.csv" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("corpusPublishers() has %d spans.csv entries, want 1", n)
+	}
+}
