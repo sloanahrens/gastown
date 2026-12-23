@@ -26,6 +26,9 @@ type JobReading struct {
 	// cadence-derived one; the zero time when none is recorded (gt-clk042).
 	Due     time.Time
 	Cadence time.Duration
+	// Grace is the slack the job's overdue check allows past its cadence, zero
+	// when none is known.
+	Grace time.Duration
 }
 
 // These are the states and the outcome internal/jobs spells, named here for

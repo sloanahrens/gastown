@@ -351,6 +351,12 @@ func graceOf(cadence time.Duration) time.Duration {
 	return max(cadence/4, minGrace)
 }
 
+// Grace is graceOf for the daemon's job-overdue collector, which cannot import
+// this package to call it (gt-tg3a1i).
+func Grace(cadence time.Duration) time.Duration {
+	return graceOf(cadence)
+}
+
 // statsDuration is the run duration a stats map records: its duration_ms stat,
 // or zero when it records none or a value that is not positive (gt-monfpo).
 func statsDuration(stats map[string]int64) time.Duration {

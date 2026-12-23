@@ -191,6 +191,20 @@ func TestJobsState(t *testing.T) {
 	}
 }
 
+// TestJobsGrace: Grace is graceOf, the cadence's quarter floored at minGrace
+// (gt-tg3a1i).
+func TestJobsGrace(t *testing.T) {
+	t.Parallel()
+	for cadence, want := range map[time.Duration]time.Duration{
+		30 * time.Minute: 10 * time.Minute,
+		4 * time.Hour:    time.Hour,
+	} {
+		if got := Grace(cadence); got != want || got != graceOf(cadence) {
+			t.Errorf("Grace(%s) = %s, want %s (graceOf %s)", cadence, got, want, graceOf(cadence))
+		}
+	}
+}
+
 // TestJobsNullPatrolEntry is om minor gt-tqda8p: a null patrol entry decodes
 // to the zero entry, which is how the daemon reads it, so its row reads
 // no_cadence; a string entry is not an object, fails to decode, and its row
