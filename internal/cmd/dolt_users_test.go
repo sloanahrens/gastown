@@ -23,17 +23,20 @@ import (
 // fakeUsersReader answers a read from a scripted list. With err set, every
 // read fails instead.
 type fakeUsersReader struct {
-	accounts     []doltUserAccount
-	err          error
-	databases    []string
-	databasesErr error
-	grants       []string
-	grantsErr    error
-	sqlGrants    []string
-	sqlGrantsErr error
-	grantReads   int // gateway-grant reads, so a server without bdgw reads none
-	sqlReads     int // sql-account grant reads, so a server without bdgwsql reads none
-	closed       bool
+	accounts        []doltUserAccount
+	err             error
+	databases       []string
+	databasesErr    error
+	grants          []string
+	grantsErr       error
+	sqlGrants       []string
+	sqlGrantsErr    error
+	sqlDatabases    []string
+	sqlDatabasesErr error
+	databaseReads   int // SHOW DATABASES reads, so a server without bdgwsql reads none
+	grantReads      int // gateway-grant reads, so a server without bdgw reads none
+	sqlReads        int // sql-account grant reads, so a server without bdgwsql reads none
+	closed          bool
 }
 
 var (
@@ -67,6 +70,14 @@ func (r *fakeUsersReader) ReadSQLAccountGrants(context.Context) ([]string, error
 		return nil, r.sqlGrantsErr
 	}
 	return r.sqlGrants, nil
+}
+
+func (r *fakeUsersReader) ReadDatabases(context.Context) ([]string, error) {
+	r.databaseReads++
+	if r.sqlDatabasesErr != nil {
+		return nil, r.sqlDatabasesErr
+	}
+	return r.sqlDatabases, nil
 }
 
 func (r *fakeUsersReader) Close() error {
@@ -253,6 +264,42 @@ func TestDoltUsersSQLAccountNoGrants(t *testing.T) {
 			}
 			if tc.reader.sqlReads != tc.wantSQLReads {
 				t.Errorf("sql-account grant reads = %d, want %d", tc.reader.sqlReads, tc.wantSQLReads)
+			}
+		})
+	}
+}
+
+// TestDoltUsersSQLAccountDatabaseGrants: --check fails when a database the server
+// serves has no SELECT grant for bdgwsql@%, naming each one. A *.* grant grants
+// every database, a failed database list is an error and not a pass, and without
+// the account no database list is read.
+func TestDoltUsersSQLAccountDatabaseGrants(t *testing.T) {
+	t.Parallel()
+	const grantHQ, grantPE, grantEverything = "GRANT SELECT ON `hq`.* TO `bdgwsql`@`%`", "GRANT SELECT ON `pe`.* TO `bdgwsql`@`%`", "GRANT SELECT ON *.* TO `bdgwsql`@`%`"
+	root, sqlAccount := doltUserAccount{User: "root", Host: "%"}, doltUserAccount{User: "bdgwsql", Host: "%"}
+	served := []string{"hq", "pe", "be", "openexec"}
+	cases := []struct {
+		name      string
+		reader    *fakeUsersReader
+		want      string
+		wantReads int
+	}{
+		{"ungranted databases", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantHQ, grantPE}, sqlDatabases: served}, "databases with no grant for bdgwsql@%: be, openexec", 1},
+		{"wildcard grant", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantEverything}, sqlDatabases: served}, "", 1},
+		{"database list fails", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantHQ, grantPE}, sqlDatabasesErr: errUsersDatabases}, "reading the databases the sql account must reach: SHOW DATABASES failed", 1},
+		{"no sql account", &fakeUsersReader{accounts: []doltUserAccount{root}, sqlDatabases: served}, "", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := runDoltUsers(context.Background(), usersDeps(io.Discard, tc.reader), true)
+			if tc.want == "" && err != nil {
+				t.Fatalf("--check refused a server it should pass: %v", err)
+			} else if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("error = %v, want one saying %q", err, tc.want)
+			}
+			if tc.reader.databaseReads != tc.wantReads {
+				t.Errorf("database list reads = %d, want %d", tc.reader.databaseReads, tc.wantReads)
 			}
 		})
 	}
