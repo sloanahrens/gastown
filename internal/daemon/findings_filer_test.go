@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -857,4 +858,37 @@ func TestFindingsFilerEnvPinsRigDatabase(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A panic at the open seam ends the pass, not the daemon: it is recorded and the
+// running flag resets (gt-5s29no). synctest.Wait lets the goroutine's defers finish.
+func TestTriggerFindingsFilerSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		town := newFindingsFilerTown(t, "gastown")
+		d := findingsFilerEntryDaemon(t, town, true)
+		opened := make(chan struct{})
+		d.findingsFilerSeams.open = func(string) findingsFilerStore {
+			defer close(opened)
+			panic("open boom")
+		}
+
+		if !d.triggerFindingsFiler() {
+			t.Fatal("triggerFindingsFiler started no pass")
+		}
+		synctest.Wait()
+
+		select {
+		case <-opened:
+		default:
+			t.Fatal("the pass never reached the open seam")
+		}
+		if d.findingsFilerRunning.Load() {
+			t.Error("findingsFilerRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(findingsFilerNow().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:findings_filer" || recs[0].value != "open boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:findings_filer record for the open panic", recs)
+		}
+	})
 }
