@@ -34,6 +34,17 @@ func buildGateRunsTable(env Env) ([]string, []Row, error) {
 		if err != nil {
 			return nil, nil, fmt.Errorf("gate runs: %s: %w", path, err)
 		}
+		// A CSV is text from a file, so every cell passes the cell rule. A cell that
+		// fails is emptied and its row kept, since a run is keyed by run_id.
+		for _, row := range rows {
+			for name, cell := range row {
+				if name == "ts" {
+					row[name] = timeCell(cell)
+					continue
+				}
+				row[name] = plainCell(cell)
+			}
+		}
 		return header, rows, nil
 	}
 	return nil, nil, fmt.Errorf("gate runs: no day under %s holds %s", root, gateRunsName)
