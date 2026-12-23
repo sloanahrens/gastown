@@ -1,7 +1,12 @@
 package daemon
 
 import (
+	"context"
+	"io"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -42,4 +47,47 @@ func TestPatrolTickerGroup9(t *testing.T) {
 			stop()
 		})
 	}
+}
+
+// TestPatrolTickerReloadGroup9: a reload switches outbox_poll on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q).
+func TestPatrolTickerReloadGroup9(t *testing.T) {
+	t.Parallel()
+	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
+
+	t.Run("outbox_poll", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d := outboxPollTestDaemon(t, false, io.Discard)
+			var reached atomic.Int32
+			d.outboxPollTick = func(context.Context) error {
+				reached.Add(1)
+				return nil
+			}
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{OutboxPoll: &agentconfig.OutboxPollConfig{Enabled: on}}}
+			}
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol outbox_poll"+onLine) {
+				t.Error("reload to on logged no outbox_poll line")
+			}
+			d.triggerOutboxPoll()
+			synctest.Wait()
+			if n := reached.Load(); n != 1 {
+				t.Fatalf("a tick after the reload to on reached the seam %d times, want 1", n)
+			}
+			// outbox_poll's trigger reads no due gate or last run, so the off tick needs no clock advance: only the patrol's state decides.
+			reload(cfg(false))
+			d.triggerOutboxPoll()
+			synctest.Wait()
+			if n := reached.Load(); n != 1 {
+				t.Errorf("a tick after the reload to off reached the seam: %d times, want still 1", n)
+			}
+			reload(cfg(true))
+			d.triggerOutboxPoll()
+			synctest.Wait()
+			if n := reached.Load(); n != 2 {
+				t.Errorf("a tick after the reload on again reached the seam %d times, want 2", n)
+			}
+		})
+	})
 }
