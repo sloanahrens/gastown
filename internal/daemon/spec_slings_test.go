@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -965,4 +967,46 @@ func TestSpecSlingBeadHeldAnswersOnlyKnownStatuses(t *testing.T) {
 			t.Errorf("status %q: held=%v known=%v, want held=%v known=%v", c.status, hooked, known, c.wantHooked, c.know)
 		}
 	}
+}
+
+// TestPatrolGuardSpecSlingSurvivesAPanic: a panic in one sling ends that sling,
+// not the daemon: it is recorded under patrol:spec_sling, the slot is freed and
+// the chain takes the next queued sling (gt-op6hw6). The fake sling process
+// panics before any I/O, so the bubble sees none.
+func TestPatrolGuardSpecSlingSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		fake := newFakeCLI(func(args []string) cliReply {
+			if len(args) >= 2 && args[0] == "spec" && args[1] == "sling" {
+				if calls.Add(1) == 1 {
+					panic("sling boom")
+				}
+			}
+			return cliReply{stdout: string(wireOut(`{"dispatched":[]}`))}
+		})
+		logger, _ := lineLogger()
+		d := specDispatchFake(t, fake, logger)
+		d.clock = newSlingClock()
+		for _, bead := range []string{"gt-a", "gt-b"} {
+			f := specSlingFlight{Bead: bead, Rig: "gastown", Agent: "claude-sonnet", job: json.RawMessage(`{"bead":"` + bead + `"}`)}
+			if err := d.specSlings.enqueue(f); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		d.startQueuedSpecSlings(1)
+		synctest.Wait()
+
+		if n := len(fake.argvs("spec", "sling")); n != 2 {
+			t.Errorf("slings run = %d, want the panicking one and the queued one after it", n)
+		}
+		if in := d.specSlings.list(); len(in) != 0 {
+			t.Errorf("in flight after the chain ended = %+v, want the slot freed", in)
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:spec_sling" || recs[0].value != "sling boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:spec_sling record for the sling panic", recs)
+		}
+	})
 }
