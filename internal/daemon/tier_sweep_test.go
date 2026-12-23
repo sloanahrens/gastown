@@ -11,7 +11,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -361,20 +360,6 @@ func TestRunTierSweep_SkipsWhileAnUpgradeRestartIsPending(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "an upgrade restart is pending; skipping this cycle") {
 		t.Fatalf("skip line missing:\n%s", logs.String())
-	}
-}
-
-// waitTierSweepIdle blocks until the goroutine triggerTierSweep spawned has
-// finished its cycle.
-func waitTierSweepIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.tierSweepRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("tier_sweep cycle did not finish")
-		}
-		runtime.Gosched()
 	}
 }
 
