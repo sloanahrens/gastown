@@ -1,7 +1,12 @@
 package metrics
 
 import (
+	"io/fs"
+	"maps"
+	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -107,5 +112,70 @@ func TestCorpusUsageRowBeadCellIsAPlainID(t *testing.T) {
 	}
 	if row, ok := usageRow("gt-ok", data); !ok || row["bead"] != "gt-ok" {
 		t.Errorf("usageRow(gt-ok) = bead %q, ok %t; want bead gt-ok, ok true", row["bead"], ok)
+	}
+}
+
+// usageBeadsEnv is a town whose usage directory holds files by name, listed in reverse order so an unsorted table fails.
+func usageBeadsEnv(files map[string]string) Env {
+	return Env{Town: "/town",
+		ReadDir: func(string) ([]DirEntry, error) {
+			var entries []DirEntry
+			for _, name := range slices.Backward(slices.Sorted(maps.Keys(files))) {
+				entries = append(entries, DirEntry{Name: name})
+			}
+			return entries, nil
+		},
+		ReadFile: func(path string) ([]byte, error) { return []byte(files[filepath.Base(path)]), nil }}
+}
+
+// beadsOf is the bead cell of each row, in row order.
+func beadsOf(rows []Row) []string {
+	var beads []string
+	for _, row := range rows {
+		beads = append(beads, row["bead"])
+	}
+	return beads
+}
+
+func TestCorpusUsageTableSortsTheRowsByBeadUnderTheHeader(t *testing.T) {
+	t.Parallel()
+	header, rows, err := buildUsageTable(usageBeadsEnv(map[string]string{
+		"gt-c3.work.json": `{}`, "gt-a1.work.json": `{}`, "gt-b2.work.json": `{}`}))
+	if err != nil || !slices.Equal(header, usageHeader()) || !slices.Equal(beadsOf(rows), []string{"gt-a1", "gt-b2", "gt-c3"}) {
+		t.Fatalf("header %v, beads %v, err %v; want usageHeader() and gt-a1, gt-b2, gt-c3", header, beadsOf(rows), err)
+	}
+}
+
+// gt-bad is the undecodable work file and gt-b2 is the .om.json: neither is a row.
+func TestCorpusUsageTableDropsAFileThatDoesNotDecodeAndAnOmFile(t *testing.T) {
+	t.Parallel()
+	_, rows, err := buildUsageTable(usageBeadsEnv(map[string]string{
+		"gt-a1.work.json": `{}`, "gt-bad.work.json": `not json`, "gt-b2.om.json": `{}`, "gt-c3.work.json": `{}`}))
+	if err != nil || !slices.Equal(beadsOf(rows), []string{"gt-a1", "gt-c3"}) {
+		t.Fatalf("beads %v, err %v; want gt-a1 and gt-c3 only", beadsOf(rows), err)
+	}
+}
+
+func TestCorpusUsageTableRefusesWhatItCannotRead(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("/town", ".runtime", "usage", "beads")
+	missing := usageBeadsEnv(nil)
+	missing.ReadDir = func(string) ([]DirEntry, error) { return nil, fs.ErrNotExist }
+	unreadable := usageBeadsEnv(map[string]string{"gt-a1.work.json": `{}`})
+	unreadable.ReadFile = func(string) ([]byte, error) { return nil, fs.ErrPermission }
+	for _, tc := range []struct {
+		name, wantErr string
+		env           Env
+	}{
+		{"seam unset", "Env.ReadDir", Env{Town: "/town"}},
+		{"no usage directory", dir, missing},
+		{"work file unreadable", filepath.Join(dir, "gt-a1.work.json"), unreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, _, err := buildUsageTable(tc.env); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want an error naming %s", err, tc.wantErr)
+			}
+		})
 	}
 }
