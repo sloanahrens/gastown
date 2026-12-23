@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -264,6 +265,28 @@ func TestBootHealthConcurrentCallersAgree(t *testing.T) {
 	}
 	if got := h.Unhealthy(ctx); got != "" {
 		t.Fatalf("final Unhealthy = %q, want \"\"", got)
+	}
+}
+
+// panicTimerClock panics when it makes a timer: the seam for a helper panic.
+type panicTimerClock struct{ clockwork.Clock }
+
+func (panicTimerClock) NewTimer(time.Duration) clockwork.Timer { panic("timer boom") }
+
+// TestPatrolGuardBootHealth: a helper panic is recovered, reported and logged, and the caller returns with the probe waiting (gt-8xgwgd).
+func TestPatrolGuardBootHealth(t *testing.T) {
+	t.Parallel()
+	var panics []any
+	var logged int
+	var got string
+	synctest.Test(t, func(t *testing.T) {
+		h := mustBootHealth(t, []bootProbe{{Name: "dolt", Check: func(context.Context) error { return nil }}}, panicTimerClock{bootTestClock()})
+		h.onPanic = func(r any) { panics = append(panics, r) }
+		h.logf = func(string, ...any) { logged++ }
+		got = h.Unhealthy(context.Background())
+	})
+	if got != "waiting for dolt" || len(panics) != 1 || panics[0] != "timer boom" || logged != 1 {
+		t.Errorf("Unhealthy = %q, onPanic ran with %v, logged %d; want waiting for dolt, once with timer boom, logged once", got, panics, logged)
 	}
 }
 
