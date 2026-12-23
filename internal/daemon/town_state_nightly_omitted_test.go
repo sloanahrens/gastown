@@ -346,3 +346,28 @@ func TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd(t *testing.T) {
 		t.Errorf("the log carries the credential's value: %q", logged)
 	}
 }
+
+// TestTownStateOmittedReason drives each branch of townStateOmittedReason: a
+// rule name is shown as given, a reason holding a byte a quote escapes is shown
+// escaped so it stays one token, and a reason holding a credential-shaped value
+// is withheld so the value never reaches the log.
+func TestTownStateOmittedReason(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		reason string
+		want   string
+	}{
+		{name: "a rule name is shown", reason: "json:api_key", want: "json:api_key"},
+		{name: "a newline is escaped", reason: "gzip inside gzip\nsecond line", want: `gzip inside gzip\nsecond line`},
+		{name: "a credential-shaped reason is withheld", reason: "json:" + omittedNightlyToken, want: "<reason withheld: credential-shaped>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := townStateOmittedReason(tt.reason); got != tt.want {
+				t.Errorf("townStateOmittedReason(%q) = %q, want %q", tt.reason, got, tt.want)
+			}
+		})
+	}
+}
