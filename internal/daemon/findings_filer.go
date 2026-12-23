@@ -10,7 +10,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
-	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
 // The findings_filer patrol (gt-rws9m): every interval it reads the FINDING:
@@ -21,9 +20,11 @@ import (
 //
 // A pass files into rig databases, so the patrol is off unless
 // patrols.findings_filer.enabled is true, and one pass files at most
-// max_per_run. A finding too thin to shape is filed unshaped with a SHAPE
-// note; the patrol raises no attention item, because the Found bead is the
-// record.
+// max_per_run. Every finding is filed unshaped: the finding under Goal, its
+// source bead, a SHAPE note and the needs-shape label. The patrol writes no
+// section a bird owns, so the dispatcher's lint refuses the bead until a bird
+// shapes it. The patrol raises no attention item, because the Found bead is
+// the record.
 
 const (
 	// findingsFilerMarker is the comment's first line, as gt done writes it.
@@ -54,6 +55,16 @@ const (
 	// the dispatcher would hold a bead whose Goal names nothing to fix, and
 	// the finding is too thin to shape into one that does not.
 	findingsFilerEmptyNote = "SHAPE: ## Goal: the finding carries no text beyond its rig line"
+	// findingsFilerUnshapedNote is the SHAPE note every finding with text is
+	// filed with: the patrol writes no section a bird owns, so the lint refuses
+	// the bead for those sections whatever estimate it is given. It names the
+	// sections in prose, never as "## " headings: the note sits in the filed
+	// description, and a heading there would look like a section the patrol wrote.
+	findingsFilerUnshapedNote = "SHAPE: a bird shapes this bead (its Constraints, Out of scope, Gate, Size and Acceptance sections) before it can be dispatched"
+	// findingsFilerShapeLabel marks a filed bead for the reshape queue. It is
+	// the label the spec dispatcher's refuse gate writes on a bead its lint
+	// refuses, and the one it removes once the lint passes.
+	findingsFilerShapeLabel = "needs-shape"
 )
 
 // findingsFilerPriority is the priority of a filed finding, raised when the
@@ -87,8 +98,6 @@ type findingsFilerOptions struct {
 	// MaxPerRun caps the Found beads one pass files. A value below 1 files
 	// nothing.
 	MaxPerRun int
-	// Template is the shape the dispatcher lints a filed bead against.
-	Template specdispatch.Template
 	// Open returns a rig's own database; a nil Open runs nothing.
 	Open func(rig string) findingsFilerStore
 	// Logf writes the pass's lines; nil discards them.
@@ -223,12 +232,12 @@ func findingsFilerBead(opts findingsFilerOptions, logf func(string, ...any), sto
 			}
 			continue
 		}
-		body := findingsFilerBody(finding, issue.ID, fallback, opts.Template)
+		body := findingsFilerBody(finding, issue.ID, fallback)
 		created, err := target.Create(beads.CreateOptions{
 			Title:       findingsFilerTitle(finding),
 			Description: body,
 			Priority:    finding.priority,
-			Labels:      []string{"found-from:" + issue.ID},
+			Labels:      []string{"found-from:" + issue.ID, findingsFilerShapeLabel},
 			Actor:       findingsFilerActor,
 		})
 		if err != nil {
@@ -353,37 +362,30 @@ func findingsFilerTitle(f findingsFilerFinding) string {
 	return "Found: " + subject
 }
 
-// findingsFilerBody is the Found bead's description: the shaped body, with the
-// SHAPE note in front when the dispatcher's lint would hold it. A finding with
-// no text is unshaped by definition, so it carries the note without a lint
-// pass over a Goal that only says it has nothing.
-func findingsFilerBody(f findingsFilerFinding, sourceID, fallback string, tmpl specdispatch.Template) string {
-	body := findingsFilerDescription(f, sourceID, fallback)
+// findingsFilerBody is the Found bead's description: the finding's Goal and its
+// source, in front of the SHAPE note. A finding with text is filed with the
+// unshaped note, since the patrol never writes the sections a work bead needs.
+// A finding with no text carries its own note instead, the empty-goal one.
+func findingsFilerBody(f findingsFilerFinding, sourceID, fallback string) string {
 	note := findingsFilerEmptyNote
 	if f.text != "" {
-		note = findingsFilerShapeNote(body, findingsFilerTitle(f), tmpl)
+		note = findingsFilerUnshapedNote
 	}
-	if note != "" {
-		return note + "\n\n" + body
-	}
-	return body
+	return note + "\n\n" + findingsFilerDescription(f, sourceID, fallback)
 }
 
-// findingsFilerDescription is the Found bead's body in the shape the spec
-// dispatcher lints: the finding under Goal and the sections a work bead needs,
-// with the source bead and the fallback, when there is one, in Constraints.
+// findingsFilerDescription is the Found bead's body: the finding under Goal and
+// a Source section naming the source bead, with the fallback, when there is
+// one, under it. It writes no section a bird owns (Constraints, Out of scope,
+// Gate, Size, Acceptance), so the dispatcher's lint refuses the bead for them.
 func findingsFilerDescription(f findingsFilerFinding, sourceID, fallback string) string {
 	var b strings.Builder
 	b.WriteString(findingsFilerGoal(f))
-	b.WriteString("\n## Constraints\n")
+	b.WriteString("\n## Source\n")
 	fmt.Fprintf(&b, "Source bead %s; filed from a polecat finding.\n", sourceID)
 	if fallback != "" {
 		b.WriteString(fallback)
 	}
-	b.WriteString("\n## Out of scope\nanything the finding does not name\n")
-	b.WriteString("\n## Gate\ngt done presubmit; the landing runs make gate\n")
-	b.WriteString("\n## Size\none worker, one landing\nChange: at most 150 added lines in 5 files.\n")
-	b.WriteString("\n## Acceptance\n- [ ] the defect described in the finding is fixed or shown not to exist\n")
 	return b.String()
 }
 
@@ -396,25 +398,6 @@ func findingsFilerGoal(f findingsFilerFinding) string {
 		return "## Goal\n" + findingsFilerEmptyGoal + "\n"
 	}
 	return "## Goal\n" + f.text + "\n"
-}
-
-// findingsFilerShapeNote is the SHAPE note the body earns when the dispatcher's
-// lint would hold it, "" when no refusal names a section or the acceptance
-// list. The body carries every section the built-in template asks for, so a
-// section refusal means the operator's template asks for one the patrol does
-// not write, and an acceptance refusal means the list is missing; the note
-// itself names whichever. A size refusal alone earns no note: the patrol
-// cannot change what the finding is worth, so the dispatcher reports that one
-// at dispatch.
-func findingsFilerShapeNote(body, title string, tmpl specdispatch.Template) string {
-	spec := specdispatch.Spec{Title: title, Type: "task", Description: body}
-	verdict := specdispatch.LintShape(spec, tmpl)
-	for _, r := range verdict.Refusals {
-		if r.Field == "acceptance" || strings.HasPrefix(r.Field, "## ") {
-			return verdict.ShapeNote()
-		}
-	}
-	return ""
 }
 
 // findingsFilerFiled is one Found bead a source bead already produced, with
@@ -443,8 +426,7 @@ func findingsFilerFiledBeads(store findingsFilerStore, sourceID string) ([]findi
 // findingsFilerFiledID returns the Found bead already carrying f, if there is
 // one. The finding's own text under Goal is the identity: two findings on one
 // bead can share their first line, so their titles collide, and the rest of
-// the description moves with the operator's template, so it is not stable
-// across passes.
+// the description is not a key to match on.
 func findingsFilerFiledID(filed []findingsFilerFiled, f findingsFilerFinding) (string, bool) {
 	goal := findingsFilerGoal(f)
 	for _, bead := range filed {
@@ -475,24 +457,6 @@ func findingsFilerMaxPerRun(cfg *DaemonPatrolConfig) int {
 		c = cfg.Patrols.FindingsFiler
 	}
 	return c.MaxPerRunValue()
-}
-
-// findingsFilerTemplate is the shape a filed bead is linted against: the
-// operator's spec template, resolved the way the dispatcher's lint resolves
-// it, with the built-in sections as the last fallback (specdispatch.LoadTemplate).
-// A patrol config that cannot be read is an error, not an absent template: the
-// path it might name is unknown, and filing under the built-in shape instead
-// would leave a bead the operator's template holds without saying so.
-func findingsFilerTemplate(townRoot string) (specdispatch.Template, error) {
-	pc, err := ReadPatrolConfig(townRoot)
-	if err != nil {
-		return specdispatch.Template{}, fmt.Errorf("reading the patrol config: %w", err)
-	}
-	configured := ""
-	if pc != nil && pc.Patrols != nil && pc.Patrols.SpecDispatch != nil {
-		configured = pc.Patrols.SpecDispatch.Template
-	}
-	return specdispatch.LoadTemplate(specdispatch.ResolveTemplatePath(configured)), nil
 }
 
 // findingsFilerStoreFor opens a rig's own database: the Found bead is created
@@ -527,12 +491,11 @@ func (d *Daemon) triggerFindingsFiler() bool {
 }
 
 // findingsFilerSeams replaces the pass's rig reads in tests: the rigs to scan,
-// the rigs a named owner resolves against, the template to lint against and
-// the store each rig opens. A nil field reads that value from the town.
+// the rigs a named owner resolves against and the store each rig opens. A nil
+// field reads that value from the town.
 type findingsFilerSeams struct {
 	rigs      []string
 	knownRigs []string
-	template  func(townRoot string) (specdispatch.Template, error)
 	open      func(rig string) findingsFilerStore
 }
 
@@ -541,25 +504,15 @@ func (d *Daemon) runFindingsFiler() {
 	if !d.isPatrolActive("findings_filer") || d.config == nil {
 		return
 	}
-	rigs, known := d.getPatrolRigs("findings_filer"), d.getKnownRigs()
-	templateOf, open := findingsFilerTemplate, d.findingsFilerStoreFor
+	rigs, known, open := d.getPatrolRigs("findings_filer"), d.getKnownRigs(), d.findingsFilerStoreFor
 	if s := d.findingsFilerSeams; s != nil {
 		rigs, known, open = s.rigs, s.knownRigs, s.open
-		if s.template != nil {
-			templateOf = s.template
-		}
-	}
-	tmpl, err := templateOf(d.config.TownRoot)
-	if err != nil {
-		d.logger.Printf("findings_filer: not filing this pass: %v", err)
-		return
 	}
 	result := runFindingsFilerPass(findingsFilerOptions{
 		Rigs:      rigs,
 		KnownRigs: known,
 		Now:       d.clk().Now(),
 		MaxPerRun: findingsFilerMaxPerRun(d.patrol()),
-		Template:  tmpl,
 		Open:      open,
 		Logf:      d.logger.Printf,
 	})
