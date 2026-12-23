@@ -465,9 +465,10 @@ func TestJobsRowPerStep(t *testing.T) {
 	steps := config.DaemonSteps()
 	// The unlisted steps stay in the schema but make no row, so the live steps
 	// and the unknown node disk row make the list.
+	unlisted := []string{retiredStepName, "town_state_backup"}
 	live := make([]config.DaemonStep, 0, len(steps))
 	for _, s := range steps {
-		if !slices.Contains(unlistedSteps, s.Name) {
+		if !slices.Contains(unlisted, s.Name) {
 			live = append(live, s)
 		}
 	}
@@ -498,6 +499,7 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 	if _, ok := findJob(rows, retiredStepName); ok {
 		t.Errorf("the list has a %q row, want none: the step is retired", retiredStepName)
 	}
+	unlistedSteps := []string{retiredStepName, "town_state_backup"}
 	unlisted, live := 0, 0
 	for _, s := range config.DaemonSteps() {
 		if slices.Contains(unlistedSteps, s.Name) {
@@ -897,8 +899,9 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
+	unlisted := []string{retiredStepName, "town_state_backup"}
 	for _, s := range config.DaemonSteps() {
-		if slices.Contains(unlistedSteps, s.Name) {
+		if slices.Contains(unlisted, s.Name) {
 			continue
 		}
 		j, ok := findJob(jobs, s.Name)

@@ -3,8 +3,8 @@
 // the last completion, the outcome, the cadence, the due time and whether it is
 // overdue. The list is read-only. It reads the daemon's patrol config, last-run
 // record, maintenance state, update history, node disk record, disk maintenance
-// ledger and run ledger.
-// It writes nothing, contacts no running daemon, and runs no bd.
+// ledger and run ledger, and it writes nothing, contacts no running daemon and
+// runs no bd.
 package jobs
 
 import (
@@ -116,28 +116,22 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 	return os.DirFS(townRoot)
 }
 
-// List returns one Job per daemon step in config.DaemonSteps except the
-// unlistedSteps, then the Dolt gc row when the daemon has recorded one, one per
-// node in the node disk record, one per target in the disk maintenance ledger,
-// and the registry prune's row once the run ledger holds one of its runs, all
-// judged at now. A row named in the run ledger takes its newest run's outcome,
-// stats and time and its recent runs from there. An unreadable patrol config is
-// an error, because no cadence can be trusted, as is an empty town root. An
-// unreadable last-run record, update history, maintenance state, node disk
-// record, disk maintenance ledger or run ledger is not:
-// its rows come back as StateUnknown.
+// List returns one Job per daemon step in config.DaemonSteps except the retired
+// refinery and town_state_backup, then the Dolt gc row when the daemon has
+// recorded one, one per node in the node disk record, one per target in the
+// disk maintenance ledger, and the registry prune's row once the run ledger
+// holds one of its runs, all judged at now. A row named in the run ledger takes
+// its newest run's outcome, stats and time and its recent runs from there. An
+// unreadable patrol config is an error, because no cadence can be trusted, as is
+// an empty town root. An unreadable last-run record, update history, maintenance
+// state, node disk record, disk maintenance ledger or run ledger is not: its
+// rows come back as StateUnknown.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }
 
 // retiredStepName is the retired refinery patrol, which the list leaves out.
 const retiredStepName = "refinery"
-
-// unlistedSteps are the daemon steps the list makes no row for: the retired
-// refinery, and town_state_backup. The nightly town-state backup is the
-// duty:town_state row; the periodic town_state_backup patrol is off unless its
-// config block is set, so it has no row of its own.
-var unlistedSteps = []string{retiredStepName, "town_state_backup"}
 
 // list is List over the given steps, so a test can name its own.
 func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Time) ([]Job, error) {
@@ -150,7 +144,10 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 
 	jobs := make([]Job, 0, len(steps))
 	for _, s := range steps {
-		if slices.Contains(unlistedSteps, s.Name) {
+		// The nightly town-state backup is the duty:town_state row. The periodic
+		// town_state_backup patrol is off unless its config block is set, so it
+		// makes no row of its own.
+		if slices.Contains([]string{retiredStepName, "town_state_backup"}, s.Name) {
 			continue
 		}
 		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name)}
