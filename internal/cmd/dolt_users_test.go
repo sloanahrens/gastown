@@ -29,6 +29,8 @@ type fakeUsersReader struct {
 	databasesErr error
 	grants       []string
 	grantsErr    error
+	sqlGrants    []string
+	sqlGrantsErr error
 	grantReads   int // gateway-grant reads, so a server without bdgw reads none
 	closed       bool
 }
@@ -56,6 +58,13 @@ func (r *fakeUsersReader) ReadGatewayGrants(context.Context) ([]string, []string
 		return nil, nil, r.grantsErr
 	}
 	return r.databases, r.grants, nil
+}
+
+func (r *fakeUsersReader) ReadSQLAccountGrants(context.Context) ([]string, error) {
+	if r.sqlGrantsErr != nil {
+		return nil, r.sqlGrantsErr
+	}
+	return r.sqlGrants, nil
 }
 
 func (r *fakeUsersReader) Close() error {
@@ -173,6 +182,58 @@ func TestDoltUsersGatewayGrants(t *testing.T) {
 				t.Errorf("gateway grant reads = %d, want %d", tc.reader.grantReads, tc.wantReads)
 			}
 		})
+	}
+}
+
+// TestDoltUsersSQLAccountGrants: --check fails when the sql account bdgwsql@%
+// holds more than SELECT, naming the account and each excess line, and a failed
+// read of its grants fails the check. Without the account nothing is read: the
+// fake's grants are excess and its read fails, so a read would fail the check.
+func TestDoltUsersSQLAccountGrants(t *testing.T) {
+	t.Parallel()
+	const grantSelect, grantInsert, grantAll = "GRANT SELECT ON *.* TO `bdgwsql`@`%`", "GRANT SELECT, INSERT ON *.* TO `bdgwsql`@`%`", "GRANT ALL PRIVILEGES ON *.* TO `bdgwsql`@`%`"
+	root, sqlAccount := doltUserAccount{User: "root", Host: "%"}, doltUserAccount{User: "bdgwsql", Host: "%"}
+	cases := []struct {
+		name   string
+		reader *fakeUsersReader
+		want   string
+	}{
+		{"no sql account", &fakeUsersReader{accounts: []doltUserAccount{root}, sqlGrants: []string{grantInsert}, sqlGrantsErr: errUsersGrants}, ""},
+		{"SELECT only", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantSelect}}, ""},
+		{"INSERT beside SELECT", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantInsert}}, "account bdgwsql@%: holds more than SELECT: " + grantInsert},
+		{"ALL PRIVILEGES", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantAll}}, "account bdgwsql@%: holds more than SELECT: " + grantAll},
+		{"control character in a line", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrants: []string{grantInsert + "\x1b[2J"}}, "account bdgwsql@%: holds more than SELECT: " + grantInsert + " [2J"},
+		{"grant read fails", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrantsErr: errUsersGrants}, "reading what the sql account may do: SHOW GRANTS failed"},
+		{"empty password first", &fakeUsersReader{accounts: []doltUserAccount{{User: "root", Host: "%", EmptyPassword: true}, sqlAccount}, sqlGrants: []string{grantInsert}, sqlGrantsErr: errUsersGrants}, "accounts with an empty password: root@%"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := runDoltUsers(context.Background(), usersDeps(io.Discard, tc.reader), true)
+			if tc.want == "" && err != nil {
+				t.Fatalf("--check refused a server it should pass: %v", err)
+			} else if tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("error = %v, want one saying %q", err, tc.want)
+			}
+			if strings.Contains(fmt.Sprint(err), "\x1b") {
+				t.Errorf("error %q carries the raw control character", err)
+			}
+		})
+	}
+}
+
+// TestDoltUsersSQLAccountReadsGrants: the reader runs the sql account's SHOW
+// GRANTS and returns its lines; a failed query returns an error and no lines.
+func TestDoltUsersSQLAccountReadsGrants(t *testing.T) {
+	t.Parallel()
+	const grant = "GRANT SELECT ON *.* TO `bdgwsql`@`%`"
+	ok := &usersFakeServer{columns: []string{"name"}, rows: [][]driver.Value{{grant}}}
+	if got, err := openFakeUsersReader(t, ok).ReadSQLAccountGrants(context.Background()); err != nil || len(got) != 1 || got[0] != grant {
+		t.Errorf("ReadSQLAccountGrants = %q, %v; want the one grant line", got, err)
+	}
+	got, err := openFakeUsersReader(t, &usersFakeServer{queryErr: errUsersRead}).ReadSQLAccountGrants(context.Background())
+	if !errors.Is(err, errUsersRead) || got != nil {
+		t.Errorf("ReadSQLAccountGrants on a failed query = %q, %v; want no lines and an error wrapping %v", got, err, errUsersRead)
 	}
 }
 
@@ -431,7 +492,7 @@ func (c *usersFakeConn) Begin() (driver.Tx, error) {
 }
 
 func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver.NamedValue) (driver.Rows, error) {
-	if query != doltUsersQuery && query != "SHOW DATABASES" && query != doltserver.GatewayGrantsQuery {
+	if query != doltUsersQuery && query != "SHOW DATABASES" && query != doltserver.GatewayGrantsQuery && query != doltserver.GatewaySQLGrantsQuery {
 		return nil, fmt.Errorf("unexpected query: %s", query)
 	}
 	if c.server.queryErr != nil {
