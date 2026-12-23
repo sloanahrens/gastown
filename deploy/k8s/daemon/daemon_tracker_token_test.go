@@ -58,6 +58,30 @@ func TestDaemonTrackerTokenCarriesTheTokenFile(t *testing.T) {
 	}
 }
 
+// TestDaemonTrackerTokenCopyIsMemoryBacked holds the daemon's and the dashboard's token copy
+// to a memory-backed emptyDir, so the copy never lands on the node's disk.
+func TestDaemonTrackerTokenCopyIsMemoryBacked(t *testing.T) {
+	t.Parallel()
+	dash := dashboardValues(t)
+	dash.Tracker, dash.TrackerDSNSecret = true, "town-tracker-dsn"
+	dash.DaemonTrackerTokenSecret = testDaemonTrackerTokenSecret
+	v := trackerValues(t)
+	v.DaemonTrackerTokenSecret = testDaemonTrackerTokenSecret
+	pods := map[string]PodSpec{
+		"the daemon":    mustBuild(t, v).Deployment.Spec.Template.Spec,
+		"the dashboard": mustBuild(t, dash).DashboardDeployment.Spec.Template.Spec,
+	}
+	for name, pod := range pods {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			tokenCopy := renderVolume(pod, daemonTrackerTokenVolume)
+			if tokenCopy == nil || tokenCopy.EmptyDir == nil || tokenCopy.EmptyDir.Medium != "Memory" {
+				t.Errorf("the token copy is %+v, want an emptyDir with medium Memory", tokenCopy)
+			}
+		})
+	}
+}
+
 // TestDaemonTrackerTokenEmptyRendersAsBefore holds a render with no token Secret to the golden.
 func TestDaemonTrackerTokenEmptyRendersAsBefore(t *testing.T) {
 	t.Parallel()

@@ -1559,7 +1559,7 @@ func daemonTrackerInits(v Values) []Container {
 func daemonTrackerTokenVolumes(v Values) []Volume {
 	mode := bdGatewayTokenSecretMode
 	secret := SecretVolumeSource{SecretName: v.DaemonTrackerTokenSecret, DefaultMode: &mode, Items: []KeyToPath{{Key: BdGatewayTokenKey, Path: BdGatewayTokenKey}}}
-	return []Volume{{Name: daemonTrackerTokenSecretVolume, Secret: &secret}, {Name: daemonTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{}}}
+	return []Volume{{Name: daemonTrackerTokenSecretVolume, Secret: &secret}, {Name: daemonTrackerTokenVolume, EmptyDir: &EmptyDirVolumeSource{Medium: "Memory"}}}
 }
 
 // validateDaemonTrackerToken refuses a token Secret with a bad name, no tracker (a
