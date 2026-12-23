@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -178,6 +179,10 @@ func TestPatrolScanRogueBDFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestWispReaperFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testWispReaperFailedSaveSuppressesTheRerun)
+}
+
+func testWispReaperFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	unwritableLastRun(t, town)
 	logs := &bytes.Buffer{}
@@ -192,9 +197,9 @@ func TestWispReaperFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	d.triggerWispReaper()
-	waitFlagClear(t, &d.wispReaperRunning)
+	synctest.Wait()
 	d.triggerWispReaper()
-	waitFlagClear(t, &d.wispReaperRunning)
+	synctest.Wait()
 
 	if n := strings.Count(logs.String(), "dog_cycle: wisp_reaper outcome="); n != 1 {
 		t.Errorf("wisp_reaper ran %d cycles inside one interval after a failed save, want 1:\n%s", n, logs)
@@ -205,7 +210,7 @@ func TestWispReaperFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	ageLastRun(t, &d.wispReaperRun, wispReaperInterval(d.patrolConfig))
 	d.triggerWispReaper()
-	waitFlagClear(t, &d.wispReaperRunning)
+	synctest.Wait()
 	if n := strings.Count(logs.String(), "dog_cycle: wisp_reaper outcome="); n != 2 {
 		t.Errorf("wisp_reaper ran %d cycles after the interval, want 2:\n%s", n, logs)
 	}
@@ -213,6 +218,10 @@ func TestWispReaperFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestJsonlGitBackupFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJsonlGitBackupFailedSaveSuppressesTheRerun)
+}
+
+func testJsonlGitBackupFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	unwritableLastRun(t, town)
 	if err := os.MkdirAll(filepath.Join(town, ".dolt-data"), 0o755); err != nil {
@@ -236,9 +245,9 @@ func TestJsonlGitBackupFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	d.triggerJsonlGitBackup()
-	waitFlagClear(t, &d.jsonlGitBackupRunning)
+	synctest.Wait()
 	d.triggerJsonlGitBackup()
-	waitFlagClear(t, &d.jsonlGitBackupRunning)
+	synctest.Wait()
 
 	if exports != 1 {
 		t.Errorf("jsonl_git_backup exported %d times inside one interval after a failed save, want 1", exports)
@@ -249,7 +258,7 @@ func TestJsonlGitBackupFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	ageLastRun(t, &d.jsonlGitBackupRun, jsonlGitBackupInterval(d.patrolConfig))
 	d.triggerJsonlGitBackup()
-	waitFlagClear(t, &d.jsonlGitBackupRunning)
+	synctest.Wait()
 	if exports != 2 {
 		t.Errorf("jsonl_git_backup exported %d times after the interval, want 2", exports)
 	}
@@ -257,6 +266,10 @@ func TestJsonlGitBackupFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestCheckpointDogFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testCheckpointDogFailedSaveSuppressesTheRerun)
+}
+
+func testCheckpointDogFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	unwritableLastRun(t, town)
 	logs := &bytes.Buffer{}
@@ -268,9 +281,9 @@ func TestCheckpointDogFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	d.triggerCheckpointDog()
-	waitFlagClear(t, &d.checkpointDogRunning)
+	synctest.Wait()
 	d.triggerCheckpointDog()
-	waitFlagClear(t, &d.checkpointDogRunning)
+	synctest.Wait()
 
 	if n := strings.Count(logs.String(), "checkpoint_dog: starting cycle"); n != 1 {
 		t.Errorf("checkpoint_dog ran %d cycles inside one interval after a failed save, want 1:\n%s", n, logs)
@@ -281,7 +294,7 @@ func TestCheckpointDogFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	ageLastRun(t, &d.checkpointDogRun, checkpointDogInterval(d.patrolConfig))
 	d.triggerCheckpointDog()
-	waitFlagClear(t, &d.checkpointDogRunning)
+	synctest.Wait()
 	if n := strings.Count(logs.String(), "checkpoint_dog: starting cycle"); n != 2 {
 		t.Errorf("checkpoint_dog ran %d cycles after the interval, want 2:\n%s", n, logs)
 	}
