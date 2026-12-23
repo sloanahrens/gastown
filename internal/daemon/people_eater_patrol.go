@@ -260,6 +260,7 @@ func (d *Daemon) startPeopleEaterTick(f *peopleEaterFlight) {
 	}
 	go func() {
 		defer f.End()
+		defer d.recoverPatrolPanic("people_eater_patrol")
 		d.triggerPeopleEater()
 	}()
 }

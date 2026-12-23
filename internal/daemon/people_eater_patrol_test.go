@@ -1134,6 +1134,31 @@ func TestPeopleEaterTickStart(t *testing.T) {
 	})
 }
 
+// TestPatrolGuardPeopleEaterSurvivesPanic: a panic at the fetch seam ends the pass, not the daemon: it is recorded as patrol:people_eater_patrol and the flight returns to idle (gt-xii10u).
+func TestPatrolGuardPeopleEaterSurvivesPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: true, TokenFile: token, URL: "http://people-eater.test"}}}
+		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(*http.Request) (*http.Response, error) {
+			panic("people_eater_patrol probe boom")
+		})}
+		f := &peopleEaterFlight{}
+
+		d.startPeopleEaterTick(f)
+		synctest.Wait()
+
+		if f.running.Load() {
+			t.Error("the people_eater flight is still running after the pass panicked")
+		}
+		assertPatrolPanicRecorded(t, d, "people_eater_patrol")
+	})
+}
+
 // TestPeopleEaterFetchSeam: the production fetch seam sends the bearer token to
 // /v1/status and reads a soft-reached status; a 500 is an error that never
 // carries the token (gt-hh1q51).
