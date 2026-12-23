@@ -154,6 +154,7 @@ func (d *Daemon) triggerCompactorDog() {
 			return
 		}
 		defer release()
+		defer d.recoverPatrolPanic("compactor_dog")
 		// The cycle opens a SQL connection to every production database, and
 		// Run()'s startup catch-up reaches here before the first heartbeat — the
 		// step that otherwise starts Dolt — so the bring-up belongs on this

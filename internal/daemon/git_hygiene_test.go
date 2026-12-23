@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/rig"
 )
@@ -1399,4 +1400,29 @@ func TestGitHygieneConfig(t *testing.T) {
 	if IsPatrolEnabled(&DaemonPatrolConfig{Patrols: &PatrolsConfig{GitHygiene: &PatrolConfig{}}}, "git_hygiene") {
 		t.Error("an explicit enabled=false entry did not turn git_hygiene off")
 	}
+}
+
+// panicGit panics at git_hygiene's first git call, the prune fetch (gt-ocpn7i).
+type panicGit struct{ daemonGit }
+
+func (panicGit) FetchPruneWithTimeout(string, time.Duration) error {
+	panic("git_hygiene probe boom")
+}
+
+// TestPatrolGuard1GitHygieneSurvivesPanic: the guard recovers and records the panic, and the flag clears.
+func TestPatrolGuard1GitHygieneSurvivesPanic(t *testing.T) {
+	t.Parallel()
+	d, _, _ := newGitHygieneDaemon(t, "rig")
+	bare := filepath.Join(d.config.TownRoot, "rig", constants.DirRepoGit)
+	if err := os.MkdirAll(bare, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bare, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.openGitFn = func(string) daemonGit { return panicGit{} }
+
+	d.triggerGitHygiene()
+	awaitPatrolFlag(t, &d.gitHygieneRunning)
+	assertPatrolPanicRecorded(t, d, "git_hygiene")
 }

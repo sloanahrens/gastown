@@ -95,6 +95,7 @@ func (d *Daemon) triggerGitHygiene() {
 	}
 	go func() {
 		defer d.gitHygieneRunning.Store(false)
+		defer d.recoverPatrolPanic("git_hygiene")
 		d.runGitHygiene()
 	}()
 }

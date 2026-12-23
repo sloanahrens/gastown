@@ -68,6 +68,7 @@ func (d *Daemon) triggerCheckpointDog() {
 
 	go func() {
 		defer d.checkpointDogRunning.Store(false)
+		defer d.recoverPatrolPanic("checkpoint_dog")
 		d.runCheckpointDog()
 	}()
 }
