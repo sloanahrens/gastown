@@ -80,7 +80,7 @@ func (d *Daemon) takeTownStateNight(root string, now time.Time, rotate func(stri
 	// this line exists to prevent (gt-zz76o8).
 	if len(sum.Omitted) > 0 {
 		d.logger.Printf("town_state_backup: night omitted %d file(s): %s",
-			len(sum.Omitted), townStateOmittedNames(sum.Omitted))
+			len(sum.Omitted), townStateOmittedNames(sum.Omitted, sum.OmittedWhy))
 	}
 	// A lost town config is the one omission that must be loud, so a delivery that
 	// fails is not read as raised: the night still commits and verifies, then
@@ -188,13 +188,14 @@ func failedTownStateNight(partial string, cause error) error {
 	return fmt.Errorf("town-state backup: %w", cause)
 }
 
-// townStateOmittedNames renders the names of a night's omitted files for the
-// log: the first omittedNamesShown paths, then the count left out.
-func townStateOmittedNames(omitted []string) string {
+// townStateOmittedNames renders a night's omitted files for the log: the first
+// omittedNamesShown paths, each with the reasons that flagged it, then the count
+// left out.
+func townStateOmittedNames(omitted []string, why map[string]string) string {
 	shown := omitted[:min(len(omitted), omittedNamesShown)]
 	names := make([]string, len(shown))
 	for i, name := range shown {
-		names[i] = townStateOmittedName(name)
+		names[i] = townStateOmittedName(name) + " (" + townStateOmittedReason(why[name]) + ")"
 	}
 	if len(omitted) <= omittedNamesShown {
 		return strings.Join(names, ", ")
@@ -220,6 +221,17 @@ func townStateOmittedName(name string) string {
 		name = name[:n] + "..."
 	}
 	return strconv.Quote(name)
+}
+
+// townStateOmittedReason is an omitted file's reasons as the log carries them: the
+// rule names with the bytes a quote escapes shown escaped, so a key name cannot
+// break the line, and withheld when a reason holds a credential-shaped word.
+func townStateOmittedReason(reason string) string {
+	if townstate.NameHoldsCredential(reason) {
+		return "<reason withheld: credential-shaped>"
+	}
+	quoted := strconv.Quote(reason)
+	return quoted[1 : len(quoted)-1]
 }
 
 // townStateBackupCounts renders an export's counts for the daemon log.
