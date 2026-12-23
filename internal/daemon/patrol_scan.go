@@ -578,7 +578,7 @@ func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
 	return present && err == nil, err
 }
 
-// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed move (gt-w13oi1).
+// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed move under the seat's own "#aside" key, apart from its apply failure (gt-w13oi1, gt-d786r0).
 func (h *patrolScanHost) MoveOutboxAside(rig, name, tag string) error {
 	sessionName := h.sessionName(rig, name)
 	rec, sandboxed, err := h.d.readSandboxRecordFor(h.town(), sessionName)
@@ -589,7 +589,7 @@ func (h *patrolScanHost) MoveOutboxAside(rig, name, tag string) error {
 	if move == nil {
 		move = session.SandboxOutboxMoveAside
 	}
-	seat := rig + "/" + name
+	seat := rig + "/" + name + "#aside"
 	if err := move(rec.Gateway, sessionName, tag); err != nil {
 		h.d.noteOutboxApplyFailed(rig, seat, tag, "the leftover outbox result could not be moved aside before the seat's resume: "+err.Error())
 		return err
