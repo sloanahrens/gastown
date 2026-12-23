@@ -18,6 +18,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -427,6 +428,34 @@ func TestImagePinDurabilityImagePinLayersTickRunsTheSeamOnce(t *testing.T) {
 		d.imagePinLayersCycles.Wait()
 		if got := calls.Load(); got != 2 {
 			t.Errorf("the tick after a failed run called the run seam %d times, want the retry", got)
+		}
+	})
+}
+
+// TestPatrolGuardImagePinLayers: a panic in the pass ends the pass, not the
+// daemon. It is recorded under patrol:image_pin_layers and the running flag
+// resets (gt-5s29no). The run seam panics before any registry read, and the
+// last-run record is a missing file under t.TempDir(), so the bubble sees no
+// network I/O. synctest.Wait lets the goroutine's defers finish.
+func TestPatrolGuardImagePinLayers(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := imagePinDurabilityNoon(t, "2026-11-16")
+		d := imagePinDurabilityTestDaemon(t, t.TempDir(), io.Discard)
+		d.clock = clockwork.NewFakeClockAt(now)
+		d.imagePinLayersRun = func(context.Context, time.Time) error {
+			panic("run boom")
+		}
+
+		d.startImagePinLayersTick()
+		synctest.Wait()
+
+		if d.imagePinLayersRunning.Load() {
+			t.Error("imagePinLayersRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(now.Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:image_pin_layers" || recs[0].value != "run boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:image_pin_layers record for the run panic", recs)
 		}
 	})
 }
