@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -86,5 +87,24 @@ func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
 	}
 	for _, msg := range tickerGuardFailures(missingTickerPatrols(names, jobOverdueTickerJobs, persistedDueNames(t, "."), exempt)) {
 		t.Error(msg)
+	}
+}
+
+func tickerWalkFloorFailure(names []string, floor int) string {
+	if len(names) >= floor {
+		return ""
+	}
+	return fmt.Sprintf("the ticker patrol walk found %d names, want at least %d: %q", len(names), floor, names)
+}
+func TestTickerWalkFloorFailure(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		names []string
+		want  string
+	}{{slices.Repeat([]string{"p"}, 24), "found 24 names, want at least 25"}, {slices.Repeat([]string{"p"}, 25), ""}, {nil, "found 0 names, want at least 25"}}
+	for _, r := range rows {
+		if got := tickerWalkFloorFailure(r.names, 25); !strings.Contains(got, r.want) || (got == "") != (r.want == "") {
+			t.Errorf("tickerWalkFloorFailure(%d names, floor 25) = %q, want a failure containing %q, or empty when want is empty", len(r.names), got, r.want)
+		}
 	}
 }
