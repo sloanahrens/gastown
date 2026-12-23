@@ -104,6 +104,23 @@ func TestCorpusReviewsDropsALineThatDoesNotParse(t *testing.T) {
 	}
 }
 
+// A bead that is not a plain id is no row; a verdict that is a sentence and an at that is not a time are blank cells.
+func TestCorpusReviewsCellsPassTheCellRule(t *testing.T) {
+	t.Parallel()
+	_, rows, err := buildReviewsTable(reviewsEnv(reviewsStore{},
+		`{"bead":"gt a1","rig":"gastown","attempt":1,"score":0.9,"verdict":"approve","at":"2026-12-20T10:00:00Z"}`,
+		`{"bead":"gt-b2","rig":"gastown","attempt":1,"score":0.4,"verdict":"Looks good to me.","at":"not a time"}`,
+		`{"bead":"gt-c3","rig":"gastown","attempt":2,"score":1,"verdict":"approve","at":"2026-12-21T11:00:00Z"}`,
+	))
+	want := []Row{
+		gastownRow("gt-b2", "1", "0.4", "", "", "", ""),
+		gastownRow("gt-c3", "2", "1", "approve", "2026-12-21T11:00:00Z", "", ""),
+	}
+	if err != nil || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("rows = %v, err = %v; want %v", rows, err, want)
+	}
+}
+
 func TestCorpusReviewsRefusesWhatItCannotRead(t *testing.T) {
 	t.Parallel()
 	const good = `{"bead":"gt-a1","rig":"gastown","attempt":1,"score":0.9,"verdict":"approve","at":"2026-12-20T10:00:00Z"}`

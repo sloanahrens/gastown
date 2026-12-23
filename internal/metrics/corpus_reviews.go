@@ -12,10 +12,13 @@ import (
 )
 
 // buildReviewsTable is the reviews table: one row per om review attempt, in log
-// order. A line LoadReviews refuses, and a queue line, is no row. Author and
-// author kind are AttributeReviews' answer for the bead's branch, read from the
-// store of the review's rig; a bead it cannot attribute has both blank. A log or
-// store that cannot be read is an error naming the log.
+// order. A line LoadReviews refuses, and a queue line, is no row. A review whose
+// bead is not a plain id is no row either: it cannot be joined to anything. Other
+// string cells go through plainCell, and at through timeCell; a cell that fails
+// its guard is blank. Author and author kind are AttributeReviews' answer for the
+// bead's branch, read from the store of the review's rig; a bead it cannot
+// attribute has both blank. A log or store that cannot be read is an error naming
+// the log.
 func buildReviewsTable(env Env) ([]string, []Row, error) {
 	path := filepath.Join(env.Town, ".runtime", "landings", land.ReviewsFileName)
 	data, err := env.ReadFile(path)
@@ -26,15 +29,19 @@ func buildReviewsTable(env Env) ([]string, []Row, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("reviews %s: %w", path, err)
 	}
-	rows := make([]Row, len(attributed))
-	for i, r := range attributed {
+	rows := make([]Row, 0, len(attributed))
+	for _, r := range attributed {
+		bead := plainCell(r.Bead)
+		if bead == "" {
+			continue
+		}
 		kind := r.AuthorKind
 		if kind == AuthorKindUnknown {
 			kind = ""
 		}
-		rows[i] = Row{"bead": r.Bead, "rig": r.Rig, "attempt": strconv.Itoa(r.Attempt),
-			"score": strconv.FormatFloat(r.Score, 'f', -1, 64), "verdict": r.Verdict, "at": r.At,
-			"author": r.Author, "author_kind": kind}
+		rows = append(rows, Row{"bead": bead, "rig": plainCell(r.Rig), "attempt": strconv.Itoa(r.Attempt),
+			"score": strconv.FormatFloat(r.Score, 'f', -1, 64), "verdict": plainCell(r.Verdict), "at": timeCell(r.At),
+			"author": plainCell(r.Author), "author_kind": plainCell(kind)})
 	}
 	return []string{"bead", "rig", "attempt", "score", "verdict", "at", "author", "author_kind"}, rows, nil
 }
