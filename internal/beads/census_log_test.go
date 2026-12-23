@@ -329,9 +329,9 @@ func TestCensusLogStopsOnCancelAndChannelClose(t *testing.T) {
 // (gt-ctdh54). A logf that panics on the recovery's own log call is swallowed,
 // and the calls a panicked window lost are not counted again in the next one.
 func TestStartCensusLogSurvivesAPanic(t *testing.T) {
-	t.Parallel()
-	// The cases share the process-wide census counters, so they run one after
-	// the other.
+	// No t.Parallel: resetCensus swaps the process-wide census counters, which
+	// the other census tests also read, so this test and its cases run one
+	// after the other.
 	for _, tc := range []struct {
 		name   string
 		panics int      // how many logf calls panic, counted from the first
