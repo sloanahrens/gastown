@@ -229,6 +229,12 @@ func (h *patrolScanHost) patrolScanSandboxRecords() {
 		}
 		h.d.logger.Printf("patrol_scan: sandbox record %s removed: the gateway has no such sandbox (%s/%s)", name, rec.Rig, rec.Polecat)
 		h.completeKeptSeatEnd(rec)
+		if rec.Rig == "" || rec.Polecat == "" {
+			continue // no seat, no claim
+		}
+		if _, err := h.ClearStaleHook(rec.Rig, rec.Polecat); err != nil {
+			h.d.logger.Printf("patrol_scan: sandbox seat %s/%s: cannot clear its claim after its sandbox was removed: %v", rec.Rig, rec.Polecat, err)
+		}
 	}
 	if podOOMUnread > 0 {
 		h.d.logger.Printf("patrol_scan: %d seat pods unread: the record walk's pod read allowance of %d is spent", podOOMUnread, podOOMReadsPerHost)

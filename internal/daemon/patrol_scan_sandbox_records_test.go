@@ -475,6 +475,64 @@ func TestPatrolScanSandboxRecords(t *testing.T) {
 	}
 }
 
+// recordClaimClears makes h's claim-clear seam record each bead it is asked to clear.
+func recordClaimClears(h *patrolScanHost) *[]string {
+	var cleared []string
+	h.clearClaim = func(_ string, _ intent.Seat, bead, _ string, _ time.Time) (bool, error) {
+		cleared = append(cleared, bead)
+		return false, nil
+	}
+	return &cleared
+}
+
+// The gone-record removal releases the seat's stale claim as endListedSandbox
+// does (gt-r7srz8). A record that names no seat asks no clear, and a failed clear
+// is logged while the walk goes on to the next record.
+func TestPatrolScanSandboxRecordsGoneRecord(t *testing.T) {
+	t.Parallel()
+	old := sandboxRecordGrace + time.Minute
+	t.Run("removal_clears_the_stale_claim_once", func(t *testing.T) {
+		t.Parallel()
+		r := newRecordReap(t, recordReapOpts{age: old, gateway: "gw1", hook: endBead})
+		writeTownFile(t, r.town, "settings/config.json", staleHookSettings)
+		seatrecord.Write(t, r.town, "gastown", "capable", seatrecord.Fields{Agent: "deepseek-flash-sandbox"})
+		r.agents.Seed(beads.Issue{ID: endBead, Title: "work", Status: "closed"})
+		cleared := recordClaimClears(r.host)
+		r.host.patrolScanSandboxRecords()
+		if want := []string{endBead}; !slices.Equal(*cleared, want) || r.recorded() {
+			t.Errorf("claims cleared = %v, record kept = %v: want %v cleared once and the record removed", *cleared, r.recorded(), want)
+		}
+	})
+	t.Run("a_record_naming_no_seat_calls_nothing", func(t *testing.T) {
+		t.Parallel()
+		for _, rec := range []session.SandboxRecord{{Rig: "", Polecat: "capable"}, {Rig: "gastown"}} {
+			r := newRecordReap(t, recordReapOpts{age: old, gateway: "gw1"})
+			rec.Session, rec.Gateway = recordReapSession, "gw1"
+			if err := session.WriteSandboxRecord(r.town, rec); err != nil {
+				t.Fatal(err)
+			}
+			cleared := recordClaimClears(r.host)
+			r.host.patrolScanSandboxRecords()
+			if len(*cleared) != 0 || strings.Contains(r.logs.String(), "cannot clear its claim") {
+				t.Errorf("rig %q polecat %q: claims cleared = %v, log = %q: want no clear for a record that names no seat", rec.Rig, rec.Polecat, *cleared, r.logs.String())
+			}
+		}
+	})
+	t.Run("a_failing_clear_is_logged_and_the_walk_goes_on", func(t *testing.T) {
+		t.Parallel()
+		// An unreadable intent record fails the claim read, so ClearStaleHook errors.
+		r := newRecordReap(t, recordReapOpts{age: old, gateway: "gw1", hook: endBead, agentErr: errors.New("dolt unavailable")})
+		// gt-zz sorts after the seat's record, so the walk reaches it only past the failed clear.
+		if err := session.WriteSandboxRecord(r.town, session.SandboxRecord{Session: "gt-zz", Gateway: "gw1"}); err != nil {
+			t.Fatal(err)
+		}
+		r.host.patrolScanSandboxRecords()
+		if left := session.ListSandboxSessions(r.town); len(left) != 0 || !strings.Contains(r.logs.String(), "cannot clear its claim after its sandbox was removed") {
+			t.Errorf("records left = %v, log = %q: want both records removed and the failed clear logged", left, r.logs.String())
+		}
+	})
+}
+
 // A young record whose seat the patrol has sampled dead is judged without
 // waiting out the grace; one with no dead sample and no ended marker is still
 // skipped, and one whose intent record cannot be read is kept (gt-svowzx).
