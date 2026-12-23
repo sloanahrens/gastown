@@ -149,14 +149,25 @@ var (
 	doltCall = regexp.MustCompile(`(?i)\bdolt_\w+\s*\(`)
 	// Reads that write or lock.
 	writingRead = regexp.MustCompile(`(?i)\bINTO\s+(OUTFILE|DUMPFILE)\b|\bFOR\s+(UPDATE|SHARE)\b|\bLOCK\s+IN\s+SHARE\s+MODE\b`)
+	// sqlToken splits blanked SQL into words and single punctuation bytes.
+	sqlToken  = regexp.MustCompile(`\w+|\S`)
+	wordToken = regexp.MustCompile(`^\w+$`)
+	// describeWrites are the words that make DESC or DESCRIBE name a write.
+	describeWrites = map[string]bool{"INSERT": true, "UPDATE": true, "DELETE": true, "REPLACE": true, "WITH": true}
 )
 
 // ReadOnly returns an error wrapping ErrNotReadOnly unless query is a single
-// SELECT, SHOW, DESCRIBE or EXPLAIN statement that calls no dolt_* procedure
-// and neither writes a file nor takes a lock. Quoted text is ignored, so a
-// literal like 'a;b' or 'dolt_commit(' does not trip it.
+// SELECT, SHOW, DESCRIBE, DESC or EXPLAIN statement that calls no dolt_*
+// procedure, neither writes a file nor takes a lock, and is not an EXPLAIN
+// ANALYZE, an EXPLAIN of a non-SELECT or a DESC or DESCRIBE of a write. Quoted
+// text and comments are ignored, so a literal like 'a;b' or 'dolt_commit('
+// does not trip it; an executable or optimizer-hint comment, or an
+// unterminated one, is refused.
 func ReadOnly(query string) error {
-	bare := stripQuoted(query)
+	bare, refusal := blankLiterals(query)
+	if refusal != "" {
+		return fmt.Errorf("%w: %s: %s", ErrNotReadOnly, refusal, firstWords(query))
+	}
 	trimmed := strings.TrimSpace(bare)
 	if i := strings.IndexByte(trimmed, ';'); i >= 0 && strings.TrimSpace(trimmed[i+1:]) != "" {
 		return fmt.Errorf("%w: more than one statement: %s", ErrNotReadOnly, firstWords(query))
@@ -171,39 +182,125 @@ func ReadOnly(query string) error {
 	if m := writingRead.FindString(bare); m != "" {
 		return fmt.Errorf("%w: %s: %s", ErrNotReadOnly, m, firstWords(query))
 	}
+	if err := checkExplainDescribe(bare); err != nil {
+		return fmt.Errorf("%w: %v: %s", ErrNotReadOnly, err, firstWords(query))
+	}
 	return nil
 }
 
-// stripQuoted blanks the contents of '...', "..." and `...` spans
-// (backslash escapes and doubled quotes included), keeping the quotes.
-func stripQuoted(s string) string {
+// blankLiterals is the one pass over a statement that ReadOnly and inline read.
+// It blanks the contents of '...', "..." and `...` spans (backslash escapes and
+// doubled quotes included, the quotes kept) and every comment, each replaced by
+// one space: /* ... */ (not nested), -- followed by a space, tab or end of line,
+// and # to the end of its line. A quote inside a comment opens nothing, and a
+// comment opener inside a quoted span opens nothing. It returns a non-empty
+// refusal, and no text, for an unterminated /* comment or an executable or
+// optimizer-hint comment (/*! or /*+), whose content bd's engine reads as SQL.
+func blankLiterals(s string) (blanked, refusal string) {
 	var b strings.Builder
 	b.Grow(len(s))
 	var quote byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
-		switch {
-		case quote == 0:
-			if c == '\'' || c == '"' || c == '`' {
-				quote = c
-			}
-			b.WriteByte(c)
-		case c == '\\' && quote != '`' && i+1 < len(s):
-			i++
-			b.WriteString("  ")
-		case c == quote:
-			if i+1 < len(s) && s[i+1] == quote {
+		if quote != 0 {
+			switch {
+			case c == '\\' && quote != '`' && i+1 < len(s):
 				i++
 				b.WriteString("  ")
-				continue
+			case c == quote:
+				if i+1 < len(s) && s[i+1] == quote {
+					i++
+					b.WriteString("  ")
+					continue
+				}
+				quote = 0
+				b.WriteByte(c)
+			default:
+				b.WriteByte(' ')
 			}
-			quote = 0
+			continue
+		}
+		switch {
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			if i+2 < len(s) && (s[i+2] == '!' || s[i+2] == '+') {
+				return "", fmt.Sprintf("%s comment", s[i:i+3])
+			}
+			end := strings.Index(s[i+2:], "*/")
+			if end < 0 {
+				return "", "unterminated /* comment"
+			}
+			i += 2 + end + 1
+			b.WriteByte(' ')
+		case c == '#' || (c == '-' && i+1 < len(s) && s[i+1] == '-' && (i+2 == len(s) || strings.IndexByte(" \t\r\n", s[i+2]) >= 0)):
+			end := strings.IndexByte(s[i:], '\n')
+			if end < 0 {
+				end = len(s) - i
+			}
+			i += end - 1
+			b.WriteByte(' ')
+		case c == '\'' || c == '"' || c == '`':
+			quote = c
 			b.WriteByte(c)
 		default:
-			b.WriteByte(' ')
+			b.WriteByte(c)
 		}
 	}
-	return b.String()
+	return b.String(), ""
+}
+
+// stripQuoted is blankLiterals for inline, which takes no refusal: a statement
+// blankLiterals refuses comes back unblanked. Every Inline ends in ReadOnly on
+// the text it returns, so the refusal still reaches the caller.
+func stripQuoted(s string) string {
+	if blanked, refusal := blankLiterals(s); refusal == "" {
+		return blanked
+	}
+	return s
+}
+
+// checkExplainDescribe refuses the EXPLAIN, DESC and DESCRIBE shapes that run
+// or name a write, on text blankLiterals has already blanked.
+func checkExplainDescribe(bare string) error {
+	verb, rest := nextWord(sqlToken.FindAllString(bare, -1))
+	switch strings.ToUpper(verb) {
+	case "EXPLAIN":
+		return checkExplain(rest)
+	case "DESC", "DESCRIBE":
+		if word, _ := nextWord(rest); describeWrites[strings.ToUpper(word)] {
+			return fmt.Errorf("%s of %s, which may write", strings.ToUpper(verb), strings.ToUpper(word))
+		}
+	}
+	return nil
+}
+
+// checkExplain refuses EXPLAIN ANALYZE, which runs the statement it analyzes,
+// and an EXPLAIN of anything but a SELECT. words are the tokens after EXPLAIN;
+// its FORMAT = <word> options are skipped first.
+func checkExplain(words []string) error {
+	for _, w := range words {
+		if strings.EqualFold(w, "ANALYZE") {
+			return errors.New("EXPLAIN ANALYZE runs the statement it analyzes")
+		}
+	}
+	for len(words) >= 3 && strings.EqualFold(words[0], "FORMAT") && words[1] == "=" && wordToken.MatchString(words[2]) {
+		words = words[3:]
+	}
+	if first, _ := nextWord(words); !strings.EqualFold(first, "SELECT") {
+		return fmt.Errorf("EXPLAIN of %q, not a SELECT", first)
+	}
+	return nil
+}
+
+// nextWord returns the first token of toks that is not an opening parenthesis,
+// and the tokens after it ("" when there is none).
+func nextWord(toks []string) (string, []string) {
+	for len(toks) > 0 && toks[0] == "(" {
+		toks = toks[1:]
+	}
+	if len(toks) == 0 {
+		return "", nil
+	}
+	return toks[0], toks[1:]
 }
 
 func firstField(s string) string {

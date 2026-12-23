@@ -207,6 +207,15 @@ func TestReadOnly(t *testing.T) {
 		"SELECT id FROM issues WHERE title = 'it''s; fine'",
 		"SELECT 1;",
 		"SELECT updated_at FROM issues",
+		"SELECT 1 /* a comment */",
+		"SELECT id FROM issues -- note",
+		"SELECT 1 # note",
+		"SELECT 'a /* not a comment */'",
+		"SELECT id FROM issues WHERE title = 'it''s -- fine'",
+		"EXPLAIN SELECT 1",
+		"EXPLAIN FORMAT=TREE SELECT 1",
+		"DESCRIBE issues",
+		"DESC issues",
 	} {
 		if err := ReadOnly(q); err != nil {
 			t.Errorf("ReadOnly(%q) = %v, want nil", q, err)
@@ -226,6 +235,23 @@ func TestReadOnly(t *testing.T) {
 		"WITH x AS (SELECT 1) DELETE FROM issues",
 		"SET @@autocommit = 0",
 		"",
+		// A comment between a dolt_* name and its paren is still a call.
+		"SELECT dolt_commit/**/('-Am','x')",
+		"SELECT dolt_commit /* c */ ('-Am','x')",
+		"SELECT dolt_reset-- c\n('--hard')",
+		// An executable or optimizer-hint comment, and an unterminated one.
+		"SELECT 1 /*! DELETE FROM issues */",
+		"SELECT /*+ MAX_EXECUTION_TIME(1000) */ 1",
+		"SELECT 1 /* unterminated",
+		// A quote inside a comment opens no string, so the ';' is seen.
+		"SELECT 1 /* ' */; DELETE FROM issues",
+		// EXPLAIN runs the statement it analyzes, so only a SELECT may follow it.
+		"EXPLAIN ANALYZE UPDATE issues SET status = 'closed'",
+		"EXPLAIN ANALYZE SELECT 1",
+		"EXPLAIN UPDATE issues SET status = 'closed'",
+		"EXPLAIN FORMAT=TREE UPDATE issues SET a = 1",
+		"DESC UPDATE issues SET a = 1",
+		"DESCRIBE WITH x AS (SELECT 1) DELETE FROM issues",
 	} {
 		if err := ReadOnly(q); !errors.Is(err, ErrNotReadOnly) {
 			t.Errorf("ReadOnly(%q) = %v, want ErrNotReadOnly", q, err)
