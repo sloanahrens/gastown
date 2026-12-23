@@ -19,12 +19,17 @@ import (
 // recorded failure survives a daemon roll (gt-a6yrpt).
 const outboxApplyFailedFileName = "outbox_apply_failed.json"
 
+// outboxApplyStoreSeat keys the store's own item; a snapshot consumer skips it (gt-mz2duj).
+const outboxApplyStoreSeat = "outbox-apply-failed-store"
+
 // outboxApplyFails holds one entry per ended seat whose outbox apply failed; its
 // zero value is empty and reads the file on first use (gt-eduqxx, gt-a6yrpt).
 type outboxApplyFails struct {
-	mu     sync.Mutex
-	seats  map[string]attention.OutboxApplyFailed
-	loaded bool
+	mu         sync.Mutex
+	seats      map[string]attention.OutboxApplyFailed
+	loaded     bool
+	readFailed bool
+	problem    string
 }
 
 // noteOutboxApplyFailed counts one more failed pass for the seat, keeping the
@@ -63,40 +68,60 @@ func (d *Daemon) outboxApplyFailedPath() string {
 	return filepath.Join(d.config.TownRoot, "daemon", outboxApplyFailedFileName)
 }
 
-// loadOutboxApplyFailedLocked reads the file once, on first use after the process
-// starts. A missing file is empty; an unreadable or corrupt one is logged by name
-// and read as empty, and the next write replaces it. The caller holds the mutex.
+// loadOutboxApplyFailedLocked reads the file on first use after the process starts. A
+// missing file is empty; a corrupt one reads as empty and sets problem; an unreadable
+// one stays unloaded, so the next use retries, and sets readFailed. The caller holds
+// the mutex.
 func (d *Daemon) loadOutboxApplyFailedLocked() {
 	if d.outboxApply.loaded {
 		return
 	}
-	d.outboxApply.loaded = true
 	path := d.outboxApplyFailedPath()
 	if path == "" {
+		d.outboxApply.loaded = true
 		return
 	}
 	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		d.outboxApply.readFailed = true
+		d.outboxApply.problem = "the store file outbox_apply_failed.json cannot be read; recorded failures may be missing and writes are held"
+		d.logger.Printf("outbox-apply-failed store: cannot read %s, holding writes: %v", outboxApplyFailedFileName, err)
 		return
 	}
+	d.outboxApply.loaded = true
+	d.outboxApply.readFailed = false
+	d.outboxApply.problem = ""
 	if err != nil {
-		d.logger.Printf("outbox-apply-failed store: cannot read %s, treating it as empty: %v", outboxApplyFailedFileName, err)
 		return
 	}
 	var seats map[string]attention.OutboxApplyFailed
 	if err := json.Unmarshal(data, &seats); err != nil {
 		// The decode error can quote file content, so only the name is logged.
+		d.outboxApply.problem = "the store file outbox_apply_failed.json is corrupt and was read as empty; recorded failures may be missing"
 		d.logger.Printf("outbox-apply-failed store: %s is corrupt, treating it as empty", outboxApplyFailedFileName)
 		return
+	}
+	if seats == nil {
+		seats = map[string]attention.OutboxApplyFailed{}
+	}
+	// Notes made while the read failed count on top of the file's passes.
+	for seat, f := range d.outboxApply.seats {
+		f.Count += seats[seat].Count
+		seats[seat] = f
 	}
 	d.outboxApply.seats = seats
 }
 
 // writeOutboxApplyFailedLocked persists the store after a change. A failed write is
-// logged and memory stays authoritative. The caller holds the mutex.
+// logged and memory stays authoritative. A write is refused while the file cannot
+// be read. The caller holds the mutex.
 func (d *Daemon) writeOutboxApplyFailedLocked() {
 	path := d.outboxApplyFailedPath()
 	if path == "" {
+		return
+	}
+	if d.outboxApply.readFailed {
+		d.logger.Printf("outbox-apply-failed store: not writing: the file could not be read")
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
@@ -108,15 +133,18 @@ func (d *Daemon) writeOutboxApplyFailedLocked() {
 	}
 }
 
-// outboxApplyFailures is the snapshot the attention source reads, sorted by
-// seat (gt-eduqxx).
+// outboxApplyFailures is the snapshot the attention source reads, sorted by seat
+// (gt-eduqxx). While the store is unhealthy it adds one store item (gt-mz2duj).
 func (d *Daemon) outboxApplyFailures() []attention.OutboxApplyFailed {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
 	d.loadOutboxApplyFailedLocked()
-	out := make([]attention.OutboxApplyFailed, 0, len(d.outboxApply.seats))
+	out := make([]attention.OutboxApplyFailed, 0, len(d.outboxApply.seats)+1)
 	for _, f := range d.outboxApply.seats {
 		out = append(out, f)
+	}
+	if d.outboxApply.problem != "" {
+		out = append(out, attention.OutboxApplyFailed{Seat: outboxApplyStoreSeat, Bead: outboxApplyFailedFileName, Cause: d.outboxApply.problem, Count: 1})
 	}
 	slices.SortFunc(out, func(a, b attention.OutboxApplyFailed) int { return strings.Compare(a.Seat, b.Seat) })
 	return out
