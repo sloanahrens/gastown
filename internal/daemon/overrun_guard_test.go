@@ -1993,3 +1993,38 @@ func TestTickWhileOffT2(t *testing.T) {
 		}
 	}
 }
+
+// TestTickWhileOffConfigT2: a patrol switched off through its patrol config
+// (patrols.<name>.enabled), the path a reload and the operator's config take,
+// has a tick that does nothing; switched on, the same tick does its work.
+// TestTickWhileOffT2 covers the container-off seam, not this path.
+func TestTickWhileOffConfigT2(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		state := map[bool]string{false: "off", true: "on"}[enabled]
+		t.Run("overrun_guard "+state, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				d := passDaemon(t)
+				d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{OverrunGuard: &OverrunGuardConfig{Enabled: enabled}}}
+				d.triggerOverrunGuard()
+				synctest.Wait()
+				if ran := !d.overrunGuardRun.last().IsZero(); ran != enabled {
+					t.Errorf("overrun_guard enabled=%v through the config: pass ran = %v", enabled, ran)
+				}
+			})
+		})
+		t.Run("landing_infra "+state, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				d, fp, _ := infraDaemon(t, infraTargets(t), &fakeProber{versions: map[string]error{}})
+				d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{LandingInfra: &LandingInfraConfig{Enabled: &enabled}}}
+				d.triggerLandingInfraProbe()
+				synctest.Wait()
+				if probed := len(fp.bases) > 0; probed != enabled {
+					t.Errorf("landing_infra enabled=%v through the config: tick probed = %v", enabled, probed)
+				}
+			})
+		})
+	}
+}
