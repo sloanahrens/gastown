@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -361,6 +362,79 @@ func TestExecutorDoltSQLCredentialRequired(t *testing.T) {
 			}
 			if got := len(runner.records()); got != tc.calls {
 				t.Errorf("bd started %d times, want %d", got, tc.calls)
+			}
+		})
+	}
+}
+
+// TestExecutorReadonlyFlagForSQLVerb: bd starts with --readonly as its first
+// word for a sql call, ahead of any root flag the caller sent, so the store opens
+// read-only and skips the writable open's migrations and maintenance. No other
+// verb gets the flag, and the argv bd starts with is the caller's own.
+func TestExecutorReadonlyFlagForSQLVerb(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{name: "sql", argv: []string{"sql", "SELECT 1"}, want: []string{"--readonly", "sql", "SELECT 1"}},
+		{name: "sql after a root flag with a value", argv: []string{"--actor", "x", "sql", "SELECT 1"}, want: []string{"--readonly", "--actor", "x", "sql", "SELECT 1"}},
+		{name: "show", argv: []string{"show", "gt-abc"}, want: []string{"show", "gt-abc"}},
+		{name: "comments add", argv: []string{"comments", "add", "gt-abc", "hi"}, want: []string{"comments", "add", "gt-abc", "hi"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &fakeRunner{}
+			e := newDoltCredentialExecutor(t, testWorkspace(t), runner, "")
+			if err := e.Exec(context.Background(), Request{Argv: tc.argv, Rig: "gastown"}, nil, io.Discard); err != nil {
+				t.Fatalf("Exec: %v", err)
+			}
+			if got := runner.only(t).argv; !slices.Equal(got, tc.want) {
+				t.Errorf("bd started with argv %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestExecutorReadonlyLeavesRequestArgv: the --readonly flag goes into the argv
+// bd starts with, never into the request's own argv, which the caller still holds.
+func TestExecutorReadonlyLeavesRequestArgv(t *testing.T) {
+	t.Parallel()
+	req := Request{Argv: []string{"--actor", "x", "sql", "SELECT 1"}, Rig: "gastown"}
+	want := slices.Clone(req.Argv)
+	e := newDoltCredentialExecutor(t, testWorkspace(t), &fakeRunner{}, "")
+	if err := e.Exec(context.Background(), req, nil, io.Discard); err != nil {
+		t.Fatalf("Exec: %v", err)
+	}
+	if !slices.Equal(req.Argv, want) {
+		t.Errorf("Exec changed the request's argv to %q, want %q", req.Argv, want)
+	}
+}
+
+// TestSQLCallUnknownFlagAheadOfVerb: sqlCall answers true for an unknown flag
+// ahead of the verb, since the scan cannot place the verb past it and the call
+// takes the stricter flag and credential. A separator before sql, and a verb that
+// is not sql, are not sql.
+func TestSQLCallUnknownFlagAheadOfVerb(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		argv []string
+		want bool
+	}{
+		{name: "unknown flag ahead of sql", argv: []string{"--unknown", "gastown", "sql"}, want: true},
+		{name: "unknown flag ahead of dep cycles", argv: []string{"--frobnicate", "dep", "cycles"}, want: true},
+		{name: "sql", argv: []string{"sql"}, want: true},
+		{name: "show", argv: []string{"show", "gt-abc"}, want: false},
+		{name: "sql after a separator", argv: []string{"--", "sql"}, want: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := sqlCall(tc.argv); got != tc.want {
+				t.Errorf("sqlCall(%q) = %v, want %v", tc.argv, got, tc.want)
 			}
 		})
 	}
