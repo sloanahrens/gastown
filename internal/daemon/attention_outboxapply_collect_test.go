@@ -106,9 +106,9 @@ func TestAttentionOutboxApplyClearSurvivesRestart(t *testing.T) {
 	}
 }
 
-// TestAttentionOutboxApplyCorruptFileReadsEmptyThenIsReplaced: a corrupt store file
-// reads as empty, and the next note writes valid JSON over it (gt-a6yrpt).
-func TestAttentionOutboxApplyCorruptFileReadsEmptyThenIsReplaced(t *testing.T) {
+// TestAttentionOutboxApplyStoreCorruptFileRaisesItem: a corrupt store file raises one
+// store item naming the file, not its content, and the next note replaces it (gt-mz2duj).
+func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
@@ -119,8 +119,10 @@ func TestAttentionOutboxApplyCorruptFileReadsEmptyThenIsReplaced(t *testing.T) {
 		t.Fatalf("writing the corrupt file: %v", err)
 	}
 	d := outboxApplyOn(root)
-	if got := d.outboxApplyFailures(); len(got) != 0 {
-		t.Fatalf("a corrupt file read %+v, want empty", got)
+	got := d.outboxApplyFailures()
+	if len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" || got[0].Bead != "outbox_apply_failed.json" ||
+		got[0].Count != 1 || !strings.Contains(got[0].Cause, "outbox_apply_failed.json") || strings.Contains(got[0].Cause, "not json") {
+		t.Fatalf("a corrupt file read %+v, want one store item naming the file and not its content", got)
 	}
 	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
 	data, err := os.ReadFile(path)
@@ -130,6 +132,42 @@ func TestAttentionOutboxApplyCorruptFileReadsEmptyThenIsReplaced(t *testing.T) {
 	var seats map[string]attention.OutboxApplyFailed
 	if err := json.Unmarshal(data, &seats); err != nil || seats["sbx-able"].Count != 1 {
 		t.Fatalf("the next note left %q, want valid JSON with sbx-able at one pass", data)
+	}
+	if got := d.outboxApplyFailures(); len(got) != 2 || got[0].Seat != "outbox-apply-failed-store" || got[1].Seat != "sbx-able" {
+		t.Fatalf("after the note the snapshot is %+v, want the store item and sbx-able", got)
+	}
+}
+
+// TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites: an unreadable store raises the
+// store item, holds writes and retries the read; the notes made meanwhile are kept (gt-mz2duj).
+func TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatalf("making a directory at the store path: %v", err)
+	}
+	d := outboxApplyOn(root)
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" || !strings.Contains(got[0].Cause, "cannot be read") {
+		t.Fatalf("an unreadable store read %+v, want one store item saying it cannot be read", got)
+	}
+	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
+	if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
+		t.Fatalf("a held write changed the store path (stat %v, error %v), want it still a directory", fi, err)
+	}
+	if got := d.outboxApplyFailures(); len(got) != 2 || got[0].Seat != "outbox-apply-failed-store" || got[1].Seat != "sbx-able" {
+		t.Fatalf("the second snapshot is %+v, want the store item and the held sbx-able note", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the empty directory: %v", err)
+	}
+	file := `{"other-seat":{"Seat":"other-seat","Rig":"gastown","Bead":"gt-other","Cause":"old","Count":1},"sbx-able":{"Seat":"sbx-able","Rig":"gastown","Bead":"gt-able","Cause":"old","Count":2}}`
+	if err := os.WriteFile(path, []byte(file), 0644); err != nil {
+		t.Fatalf("writing the store file: %v", err)
+	}
+	got := d.outboxApplyFailures()
+	if len(got) != 2 || got[0].Seat != "other-seat" || got[1].Seat != "sbx-able" || got[1].Count != 3 || got[1].Cause != "boom" {
+		t.Fatalf("after the read succeeded the snapshot is %+v, want the file's seats with the held note added and no store item", got)
 	}
 }
 
