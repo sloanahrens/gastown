@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/tracker/api"
@@ -28,10 +29,11 @@ func (i *TrackerIssuer) Issue(ctx context.Context, actor string) (string, error)
 }
 
 // NewHostIssuer returns the issuer a host process uses: the admin credential
-// from settings/daemon.env, over the endpoint mayor/town.json names. Neither
-// reaches a seat (gt-p85pw.79).
+// from settings/daemon.env, over TRACKER_URL when the process names one and
+// otherwise the endpoint mayor/town.json names. Neither reaches a seat
+// (gt-p85pw.79).
 func NewHostIssuer(townRoot string) (*TrackerIssuer, error) {
-	tc, err := newHostClient(townRoot)
+	tc, err := newHostClient(townRoot, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +62,7 @@ func (r *TrackerRevoker) Revoke(ctx context.Context, actor string) error {
 // NewHostRevoker returns the revoker a host process uses, on the same admin
 // credential and endpoint as NewHostIssuer (gt-p85pw.79).
 func NewHostRevoker(townRoot string) (*TrackerRevoker, error) {
-	tc, err := newHostClient(townRoot)
+	tc, err := newHostClient(townRoot, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +70,8 @@ func NewHostRevoker(townRoot string) (*TrackerRevoker, error) {
 }
 
 // newHostClient is the admin client the host issuer and the host revoker share.
-func newHostClient(townRoot string) (*client.Client, error) {
-	cfg, err := hostClientConfig(townRoot)
+func newHostClient(townRoot string, getenv func(string) string) (*client.Client, error) {
+	cfg, err := hostClientConfig(townRoot, getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -80,9 +82,11 @@ func newHostClient(townRoot string) (*client.Client, error) {
 	return tc, nil
 }
 
-// hostClientConfig assembles the admin client's config: the endpoint from
-// durable town config, the credential from the town's daemon.env.
-func hostClientConfig(townRoot string) (client.Config, error) {
+// hostClientConfig assembles the admin client's config: the credential from the
+// town's daemon.env, and the endpoint from TRACKER_URL when the process names
+// one, else from durable town config. TRACKER_ALLOW_HTTP_HOST is read only with
+// TRACKER_URL, since it names the one host plain http may reach for that URL.
+func hostClientConfig(townRoot string, getenv func(string) string) (client.Config, error) {
 	endpoint, err := config.ResolveTrackerEndpoint(townRoot)
 	if err != nil {
 		return client.Config{}, err
@@ -91,16 +95,20 @@ func hostClientConfig(townRoot string) (client.Config, error) {
 	if err != nil {
 		return client.Config{}, err
 	}
-	return adminClientConfig(endpoint.URL(), token)
+	if baseURL := getenv("TRACKER_URL"); baseURL != "" {
+		return adminClientConfig(baseURL, token, getenv("TRACKER_ALLOW_HTTP_HOST"))
+	}
+	return adminClientConfig(endpoint.URL(), token, "")
 }
 
-// adminClientConfig pairs the endpoint with the admin credential. A token the
-// loader did not produce is refused here, so no client is built around an empty
-// secret; the error names the credential and never its value.
-func adminClientConfig(baseURL string, token config.TrackerAdminToken) (client.Config, error) {
+// adminClientConfig pairs the endpoint and the host plain http may reach with
+// the admin credential. A token the loader did not produce is refused here, so
+// no client is built around an empty secret; the error names the credential and
+// never its value.
+func adminClientConfig(baseURL string, token config.TrackerAdminToken, allowHTTPHost string) (client.Config, error) {
 	secret, ok := token.Reveal()
 	if !ok {
 		return client.Config{}, errors.New("seattoken: the tracker admin credential is not valid")
 	}
-	return client.Config{BaseURL: baseURL, Token: secret}, nil
+	return client.Config{BaseURL: baseURL, Token: secret, AllowHTTPHost: allowHTTPHost}, nil
 }
