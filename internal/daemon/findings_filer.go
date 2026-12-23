@@ -10,7 +10,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/config"
-	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
 // The findings_filer patrol (gt-rws9m): every interval it reads the FINDING:
@@ -58,8 +57,10 @@ const (
 	findingsFilerEmptyNote = "SHAPE: ## Goal: the finding carries no text beyond its rig line"
 	// findingsFilerUnshapedNote is the SHAPE note every finding with text is
 	// filed with: the patrol writes no section a bird owns, so the lint refuses
-	// the bead for those sections whatever estimate it is given.
-	findingsFilerUnshapedNote = "SHAPE: a bird shapes this bead (## Constraints, ## Out of scope, ## Gate, ## Size, ## Acceptance) before it can be dispatched"
+	// the bead for those sections whatever estimate it is given. It names the
+	// sections in prose, never as "## " headings: the note sits in the filed
+	// description, and a heading there would look like a section the patrol wrote.
+	findingsFilerUnshapedNote = "SHAPE: a bird shapes this bead (its Constraints, Out of scope, Gate, Size and Acceptance sections) before it can be dispatched"
 	// findingsFilerShapeLabel marks a filed bead for the reshape queue. It is
 	// the label the spec dispatcher's refuse gate writes on a bead its lint
 	// refuses, and the one it removes once the lint passes.
@@ -97,9 +98,6 @@ type findingsFilerOptions struct {
 	// MaxPerRun caps the Found beads one pass files. A value below 1 files
 	// nothing.
 	MaxPerRun int
-	// Template is the operator's spec template. A filed body does not depend on
-	// it: the SHAPE note and the sections written are fixed.
-	Template specdispatch.Template
 	// Open returns a rig's own database; a nil Open runs nothing.
 	Open func(rig string) findingsFilerStore
 	// Logf writes the pass's lines; nil discards them.
@@ -428,8 +426,7 @@ func findingsFilerFiledBeads(store findingsFilerStore, sourceID string) ([]findi
 // findingsFilerFiledID returns the Found bead already carrying f, if there is
 // one. The finding's own text under Goal is the identity: two findings on one
 // bead can share their first line, so their titles collide, and the rest of
-// the description moves with the operator's template, so it is not stable
-// across passes.
+// the description is not a key to match on.
 func findingsFilerFiledID(filed []findingsFilerFiled, f findingsFilerFinding) (string, bool) {
 	goal := findingsFilerGoal(f)
 	for _, bead := range filed {
@@ -460,23 +457,6 @@ func findingsFilerMaxPerRun(cfg *DaemonPatrolConfig) int {
 		c = cfg.Patrols.FindingsFiler
 	}
 	return c.MaxPerRunValue()
-}
-
-// findingsFilerTemplate reads the operator's spec template the way the
-// dispatcher's lint resolves it (specdispatch.LoadTemplate), with the built-in
-// sections as the last fallback. A patrol config that cannot be read is an
-// error, not an absent template: the path it might name is unknown, so the
-// pass files nothing rather than file under a template it cannot name.
-func findingsFilerTemplate(townRoot string) (specdispatch.Template, error) {
-	pc, err := ReadPatrolConfig(townRoot)
-	if err != nil {
-		return specdispatch.Template{}, fmt.Errorf("reading the patrol config: %w", err)
-	}
-	configured := ""
-	if pc != nil && pc.Patrols != nil && pc.Patrols.SpecDispatch != nil {
-		configured = pc.Patrols.SpecDispatch.Template
-	}
-	return specdispatch.LoadTemplate(specdispatch.ResolveTemplatePath(configured)), nil
 }
 
 // findingsFilerStoreFor opens a rig's own database: the Found bead is created
@@ -511,12 +491,11 @@ func (d *Daemon) triggerFindingsFiler() bool {
 }
 
 // findingsFilerSeams replaces the pass's rig reads in tests: the rigs to scan,
-// the rigs a named owner resolves against, the template to lint against and
-// the store each rig opens. A nil field reads that value from the town.
+// the rigs a named owner resolves against and the store each rig opens. A nil
+// field reads that value from the town.
 type findingsFilerSeams struct {
 	rigs      []string
 	knownRigs []string
-	template  func(townRoot string) (specdispatch.Template, error)
 	open      func(rig string) findingsFilerStore
 }
 
@@ -525,25 +504,15 @@ func (d *Daemon) runFindingsFiler() {
 	if !d.isPatrolActive("findings_filer") || d.config == nil {
 		return
 	}
-	rigs, known := d.getPatrolRigs("findings_filer"), d.getKnownRigs()
-	templateOf, open := findingsFilerTemplate, d.findingsFilerStoreFor
+	rigs, known, open := d.getPatrolRigs("findings_filer"), d.getKnownRigs(), d.findingsFilerStoreFor
 	if s := d.findingsFilerSeams; s != nil {
 		rigs, known, open = s.rigs, s.knownRigs, s.open
-		if s.template != nil {
-			templateOf = s.template
-		}
-	}
-	tmpl, err := templateOf(d.config.TownRoot)
-	if err != nil {
-		d.logger.Printf("findings_filer: not filing this pass: %v", err)
-		return
 	}
 	result := runFindingsFilerPass(findingsFilerOptions{
 		Rigs:      rigs,
 		KnownRigs: known,
 		Now:       d.clk().Now(),
 		MaxPerRun: findingsFilerMaxPerRun(d.patrol()),
-		Template:  tmpl,
 		Open:      open,
 		Logf:      d.logger.Printf,
 	})

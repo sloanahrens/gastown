@@ -98,10 +98,7 @@ func findingsFilerEntryDaemon(t *testing.T, town *findingsFilerTown, enabled boo
 		findingsFilerSeams: &findingsFilerSeams{
 			rigs:      town.rigs,
 			knownRigs: town.rigs,
-			template: func(string) (specdispatch.Template, error) {
-				return findingsFilerTestTemplate(), nil
-			},
-			open: town.open,
+			open:      town.open,
 		},
 	}
 }
@@ -123,7 +120,6 @@ func (town *findingsFilerTown) pass(maxPerRun int) findingsFilerPassResult {
 		KnownRigs: town.rigs,
 		Now:       findingsFilerNow().Add(time.Minute),
 		MaxPerRun: maxPerRun,
-		Template:  findingsFilerTestTemplate(),
 		Open:      town.open,
 		Logf: func(format string, args ...any) {
 			town.lines = append(town.lines, fmt.Sprintf(format, args...))
@@ -635,39 +631,6 @@ func TestFindingsFilerSameSubjectOnOneBead(t *testing.T) {
 	}
 }
 
-// TestFindingsFilerTemplateReadFailure pins the template's read: a patrol
-// config the pass cannot read leaves the shape it asked for unknown, so the
-// pass files nothing rather than filing under the built-in sections and
-// calling it shaped.
-func TestFindingsFilerTemplateReadFailure(t *testing.T) {
-	t.Parallel()
-	town := newFindingsFilerTown(t, "gastown")
-	town.sourceBead(t, "gastown", "closed", "the widget drops a byte")
-
-	townRoot := t.TempDir()
-	settings := filepath.Join(townRoot, "settings")
-	if err := os.MkdirAll(settings, 0o755); err != nil {
-		t.Fatalf("create the settings directory: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(settings, "config.json"), []byte(`{"daemon": `), 0o644); err != nil {
-		t.Fatalf("write an unreadable settings file: %v", err)
-	}
-
-	logs := &bytes.Buffer{}
-	d := findingsFilerEntryDaemon(t, town, true)
-	d.config = &Config{TownRoot: townRoot}
-	d.logger = log.New(logs, "", 0)
-	d.findingsFilerSeams.template = nil
-	d.runFindingsFiler()
-
-	if n := len(town.foundBeads(t, "gastown")); n != 0 {
-		t.Fatalf("filed %d Found beads without the template, want 0", n)
-	}
-	if !strings.Contains(logs.String(), "not filing this pass") {
-		t.Errorf("the template read failure was not logged; log: %q", logs.String())
-	}
-}
-
 // TestFindingsFilerFailureIsNotAnEmptyPass pins the pass's outcome: a pass
 // whose reads or writes failed says so, so a caller cannot read it as a pass
 // that found nothing to file.
@@ -698,7 +661,7 @@ func TestFindingsFilerFailureIsNotAnEmptyPass(t *testing.T) {
 
 // TestRunFindingsFilerRecordsTheLastRun pins the record a pass leaves for the
 // jobs pane: a pass that failed no read or write records its run, filed or
-// not. A failed read, a template error and an inactive patrol record nothing.
+// not. A failed read and an inactive patrol record nothing.
 func TestRunFindingsFilerRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -706,13 +669,11 @@ func TestRunFindingsFilerRecordsTheLastRun(t *testing.T) {
 		enabled bool
 		finding bool
 		readErr error
-		tmplErr error
 		records bool
 	}{
 		{name: "a pass that files a bead", enabled: true, finding: true, records: true},
 		{name: "a pass with nothing to file", enabled: true, records: true},
 		{name: "a pass with a failed read", enabled: true, finding: true, readErr: errors.New("dolt is unreachable")},
-		{name: "a pass with a template error", enabled: true, finding: true, tmplErr: errors.New("the template is unreadable")},
 		{name: "an inactive patrol", finding: true},
 	}
 	for _, tt := range tests {
@@ -724,11 +685,6 @@ func TestRunFindingsFilerRecordsTheLastRun(t *testing.T) {
 			}
 			town.stores["gastown"].listErr = tt.readErr
 			d := findingsFilerEntryDaemon(t, town, tt.enabled)
-			if tt.tmplErr != nil {
-				d.findingsFilerSeams.template = func(string) (specdispatch.Template, error) {
-					return specdispatch.Template{}, tt.tmplErr
-				}
-			}
 			d.runFindingsFiler()
 			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
 			if err != nil && !errors.Is(err, fs.ErrNotExist) {
