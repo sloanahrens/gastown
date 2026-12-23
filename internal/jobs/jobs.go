@@ -64,7 +64,8 @@ const minGrace = 10 * time.Minute
 
 // Job is one maintenance job as the list shows it.
 type Job struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Family string `json:"family,omitempty"`
 	// Kind is the daemon step kind the job belongs to: a job that runs inside a
 	// patrol, like the Dolt gc, carries that patrol's kind.
 	Kind config.DaemonStepKind `json:"kind,omitempty"`
@@ -210,7 +211,13 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	jobs = append(jobs, nodeDiskRows(townRoot, now)...)
 	jobs = append(jobs, diskmaintRows(opts.diskmaintLedgerFS(townRoot), now)...)
 	jobs = append(jobs, registryPruneRows(townRoot, now)...)
-	return withLedger(townRoot, jobs, now)
+	if jobs, err = withLedger(townRoot, jobs, now); err != nil {
+		return nil, err
+	}
+	for i := range jobs {
+		jobs[i].Family = familyOf(jobs[i].Name)
+	}
+	return jobs, nil
 }
 
 // ledgerRunCap is how many of a job's runs the list carries.
