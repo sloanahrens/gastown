@@ -491,7 +491,7 @@ func TestTierSweepImagesRetryEarlyReRun(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		t.Run(c.name, bubbledSubtest(func(t *testing.T) {
+		t.Run(c.name, bubbleSubtest(func(t *testing.T) {
 			d, rec, _, logs := setupImagesRetry(t, c)
 			if listed := slices.Contains(d.tierSweepEarlyCandidates(d.clk().Now()), "gastown"); listed != c.wantListed {
 				t.Fatalf("listed = %v, want %v", listed, c.wantListed)

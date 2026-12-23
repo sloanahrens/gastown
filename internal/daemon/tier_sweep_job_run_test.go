@@ -117,7 +117,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 	}
 
-	t.Run("a completed cycle records one run from the cycle's start to the patrol record's time", bubbledSubtest(func(t *testing.T) {
+	t.Run("a completed cycle records one run from the cycle's start to the patrol record's time", bubbleSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, clk, _ := sweepDaemon(t, now)
 		rec.green()
@@ -152,7 +152,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 	}))
 
-	t.Run("a red sweep records outcome ok", bubbledSubtest(func(t *testing.T) {
+	t.Run("a red sweep records outcome ok", bubbleSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, _, _, _ := sweepDaemon(t, now)
 		// The default recorder answers a stage with no output, which the cycle
@@ -172,7 +172,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 	}))
 
-	t.Run("a cycle that did not complete records no run and no patrol record", bubbledSubtest(func(t *testing.T) {
+	t.Run("a cycle that did not complete records no run and no patrol record", bubbleSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, _, _ := sweepDaemon(t, now)
 		rec.green()
@@ -192,7 +192,7 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 		}
 	}))
 
-	t.Run("a failed append is logged and does not cost the patrol record", bubbledSubtest(func(t *testing.T) {
+	t.Run("a failed append is logged and does not cost the patrol record", bubbleSubtest(func(t *testing.T) {
 		now := atHour(time.Now(), 15)
 		d, rec, _, logs := sweepDaemon(t, now)
 		rec.green()
@@ -212,16 +212,6 @@ func TestTierSweepCycleRecordsItsJobRun(t *testing.T) {
 			t.Errorf("patrol last run = %v, want the cycle's completion %v", lastRun, now)
 		}
 	}))
-}
-
-// bubbledSubtest runs body as a parallel subtest inside a synctest bubble. A
-// bubble forbids t.Run and t.Parallel, so both run out here and body joins its
-// goroutines with synctest.Wait.
-func bubbledSubtest(body func(*testing.T)) func(*testing.T) {
-	return func(t *testing.T) {
-		t.Parallel()
-		synctest.Test(t, body)
-	}
 }
 
 // tierSweepJobRuns reads the tier_sweep runs the town's job ledger holds.
