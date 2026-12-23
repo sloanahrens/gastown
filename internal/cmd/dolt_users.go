@@ -77,6 +77,7 @@ type doltUsersReader interface {
 	ReadAccounts(ctx context.Context) ([]doltUserAccount, error)
 	ReadGatewayGrants(ctx context.Context) (databases, grants []string, err error)
 	ReadSQLAccountGrants(ctx context.Context) ([]string, error)
+	ReadDatabases(ctx context.Context) ([]string, error)
 	Close() error
 }
 
@@ -129,6 +130,12 @@ func (r *mysqlUsersReader) ReadGatewayGrants(ctx context.Context) ([]string, []s
 // failed read returns an error and no lines.
 func (r *mysqlUsersReader) ReadSQLAccountGrants(ctx context.Context) ([]string, error) {
 	return r.readNames(ctx, doltserver.GatewaySQLGrantsQuery)
+}
+
+// ReadDatabases returns every database the server serves. A failed read returns
+// an error and no names.
+func (r *mysqlUsersReader) ReadDatabases(ctx context.Context) ([]string, error) {
+	return r.readNames(ctx, "SHOW DATABASES")
 }
 
 // readNames returns one name per row of query, failing a row it cannot read as one.
@@ -247,6 +254,19 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 				excess[i] = sanitizeDoltTopCell(excess[i])
 			}
 			return fmt.Errorf("account %s@%s: holds more than SELECT: %s", doltserver.GatewaySQLUser, doltserver.GatewayAccountHost, strings.Join(excess, "; "))
+		}
+		// The sql account must reach every served database, so a database
+		// it has no grant on is named here, not left for a bd read to fail on.
+		databases, err := reader.ReadDatabases(ctx)
+		if err != nil {
+			return fmt.Errorf("reading the databases the sql account must reach: %w", err)
+		}
+		ungranted := doltserver.UngrantedDatabases(databases, grants)
+		if len(ungranted) > 0 {
+			for i := range ungranted {
+				ungranted[i] = sanitizeDoltTopCell(ungranted[i])
+			}
+			return fmt.Errorf("databases with no grant for %s@%s: %s", doltserver.GatewaySQLUser, doltserver.GatewayAccountHost, strings.Join(ungranted, ", "))
 		}
 	}
 	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool {
