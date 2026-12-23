@@ -537,7 +537,7 @@ func TestJobsClusterDriftHasTheBuiltInCadence(t *testing.T) {
 		{"disabled reads off", "cluster_drift", `{"cluster_drift":{"enabled":false}}`, nil, daemon.ClusterDriftInterval, StateOff},
 		{"a config interval wins", "cluster_drift", `{"cluster_drift":{"enabled":true,"interval":"1h"}}`, nil, time.Hour, StateNeverRun},
 		{"an unreadable entry reads unknown", "cluster_drift", `{"cluster_drift":"x"}`, nil, 0, StateUnknown},
-		{"another step with no interval gains no cadence", "image_pins", `{"image_pins":{"enabled":true}}`, nil, 0, StateNoCadence},
+		{"another step with no interval gains no cadence", "doctor_dog", `{"doctor_dog":{"enabled":true}}`, nil, 0, StateNoCadence},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -598,6 +598,59 @@ func TestJobsCalendarPatrolsHaveTheBuiltInCadence(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestJobsPatrolDefaultIntervalIsTheCadence is bead gt-pg7m5h: a self-timed
+// patrol with no config interval reads its code default as cadence. A config
+// interval still wins, and a name the default does not carry reads no_cadence.
+func TestJobsPatrolDefaultIntervalIsTheCadence(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"reconciler", "image_pins", "om_lessons", "events_prune", "git_hygiene", "outbox_poll"} {
+		interval, ok := daemon.PatrolDefaultInterval(name)
+		if !ok {
+			t.Fatalf("%s has no code-default interval", name)
+		}
+		rows := []struct {
+			name, patrols string
+			ago           time.Duration
+			state         State
+		}{
+			{"ok", `{%[1]q:{"enabled":true}}`, interval / 2, StateOK},
+			{"overdue", `{%[1]q:{"enabled":true}}`, 4 * interval, StateOverdue},
+			{"off", `{%[1]q:{"enabled":false}}`, 4 * interval, StateOff},
+		}
+		for _, c := range rows {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				t.Parallel()
+				root := t.TempDir()
+				writeMayorDaemon(t, root, fmt.Sprintf(c.patrols, name))
+				writeLastRun(t, root, map[string]time.Time{name: testNow.Add(-c.ago)})
+				job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: name, Kind: config.DaemonStepPatrol}}, name)
+				if job.Cadence != interval || job.State != c.state {
+					t.Errorf("Cadence = %v, State = %q; want %v, %q", job.Cadence, job.State, interval, c.state)
+				}
+			})
+		}
+	}
+	cases := []struct {
+		name, step, patrols string
+		wantCadence         time.Duration
+		wantState           State
+	}{
+		{"a config interval wins", "reconciler", `{"reconciler":{"enabled":true,"interval":"1h"}}`, time.Hour, StateNeverRun},
+		{"a patrol the default does not name reads no_cadence", "doctor_dog", `{"doctor_dog":{"enabled":true}}`, 0, StateNoCadence},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeMayorDaemon(t, root, c.patrols)
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: c.step, Kind: config.DaemonStepPatrol}}, c.step)
+			if job.Cadence != c.wantCadence || job.State != c.wantState {
+				t.Errorf("Cadence = %v, State = %q; want %v, %q", job.Cadence, job.State, c.wantCadence, c.wantState)
+			}
+		})
 	}
 }
 
@@ -1034,13 +1087,30 @@ func TestJobsEmptyTownRoot(t *testing.T) {
 // alone: update carries one today and a later bead adds cluster_drift's.
 var builtInCadenceSteps = map[string]bool{updateJobName: true, "cluster_drift": true}
 
+// defaultCadenceSteps are the self-timed patrols whose code default is their
+// cadence when the config names no interval (gt-pg7m5h), with the default and
+// the state a town with no config reads. The opt-in patrols are off; events_prune
+// and git_hygiene default on, so with no run recorded they read never_run.
+var defaultCadenceSteps = map[string]struct {
+	cadence time.Duration
+	state   State
+}{
+	"reconciler":   {5 * time.Minute, StateOff},
+	"image_pins":   {30 * time.Minute, StateOff},
+	"om_lessons":   {168 * time.Hour, StateOff},
+	"events_prune": {time.Hour, StateNeverRun},
+	"git_hygiene":  {12 * time.Hour, StateNeverRun},
+	"outbox_poll":  {10 * time.Minute, StateOff},
+}
+
 // TestJobsNoPatrolConfig is a town with neither mayor/daemon.json nor
 // settings/config.json: no step reads a cadence from a file, so each step row
 // has an empty Source and reads no_cadence. The update patrol is one
 // exception: its nightly cadence is built in, so with no run recorded it reads
-// never_run. cluster_drift gets a last-run record and a built-in cadence from
-// a later bead, which asserts that row itself, so the loop leaves it alone
-// here.
+// never_run. The six defaultCadenceSteps read their code default as cadence
+// and read off or never_run, as their enabled default says. cluster_drift gets
+// a last-run record and a built-in cadence from a later bead, which asserts
+// that row itself, so the loop leaves it alone here.
 func TestJobsNoPatrolConfig(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
@@ -1071,6 +1141,15 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 			if j.State != StateNeverRun {
 				t.Errorf("%s: State = %q, want never_run", s.Name, j.State)
 			}
+		}
+		if d, ok := defaultCadenceSteps[s.Name]; ok {
+			if j.Cadence != d.cadence {
+				t.Errorf("%s: Cadence = %v, want default %v", s.Name, j.Cadence, d.cadence)
+			}
+			if j.State != d.state {
+				t.Errorf("%s: State = %q, want %q", s.Name, j.State, d.state)
+			}
+			continue
 		}
 		if builtInCadenceSteps[s.Name] {
 			// cluster_drift reads no_cadence today; a later bead gives it a

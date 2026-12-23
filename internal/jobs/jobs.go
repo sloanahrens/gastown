@@ -187,6 +187,11 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 			// A calendar patrol with no interval in config reads the constant.
 			j.Cadence = c
 		}
+		if d, ok := daemon.PatrolDefaultInterval(s.Name); ok && cadence == 0 && !cadErr {
+			// A self-timed patrol with no interval in config reads its code
+			// default, so its row judges the runs it records (gt-pg7m5h).
+			j.Cadence = d
+		}
 		if s.Name == updateJobName {
 			// The update patrol records its runs in history.jsonl, so that
 			// file, not the daemon's last-run record, says when it last ran.
