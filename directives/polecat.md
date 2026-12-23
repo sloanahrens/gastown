@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-23 gt-fci09n: the first Tests bullet names the banned unit-test helpers (`clockwork.NewFakeClock()`, with `NewFakeClockAt` the replacement), points at docs/testing.md "The rules" for the full list, and says presubmit skips the scan while the landing gate runs it; the rig's "New Test" bullet in directives/_common.md is the rig layer and stays. Paid for by cutting example text only (the bead-text example command, the PushInFlight, fmt.Errorf and gt-dsyh4t examples, exit codes, null, negative, owner/name, bill, logs, test data, /private/tmp, `~/gt`, and parentheticals in the Tests and Before gt done sections; the in-process and wall-clock bullets drop the subprocess, network and sleep words the new bullet now names), rendered size 11,452 to 11,443 and the ceiling lowered (seventeen rules).
 - 2026-12-09 gt-f77vi3: the rule 14 spelling bullet states the rule (-ize, -or, single l) and adds the -ise family to its examples, since a list of words always misses one (gt-g976yz was rejected at the gate for "summarised").
 - 2026-12-03 gt-t5ytof: the five om-lessons edits the operator approved 12-03: rule 1 refuses a bad input skipped, defaulted or counted as empty; rule 2 names the test and the line whose removal turns it red, because a seat cannot run the mutation; the Tests section covers a nil or default clock; rule 3 makes a returned parse, read, stat or walk error a refusal branch; rule 14 sends the author to every sentence that cites what the edit changed. Paid for by the cuts listed in the bead, rendered size 11,479 to 11,475 and the ceiling lowered (seventeen rules).
 - 2026-11-29 gt-vunczd: rule 3 says a YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic; paid for by cutting rule 3's guard-mutation rejection tail and the example beads in rules 16 and 17, rendered size 12,303 to 12,288 and the ceiling lowered (seventeen rules).
@@ -37,7 +38,7 @@
 
 ## Before you write code
 
-Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short plan in `scratch/plan.md`: for each acceptance box, what must be wired (the caller or field) and which test goes red without it; every refusal branch the design needs.
+Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short plan in `scratch/plan.md`: for each acceptance box, what must be wired and which test goes red without it; every refusal branch the design needs.
 
 ## Town rules that always apply
 
@@ -47,37 +48,34 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 
 **You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not look for it, clone it or guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
 
-**Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), across as many lines as needed, so backticks and `$(...)` survive and the tap guard reads the text as written. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces:
+**Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), across as many lines as needed, so backticks and `$(...)` survive and the tap guard reads the text as written. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces.
 
-```bash
-gt bead note gt-abc 'the retry never resets its counter'
-```
-
-**Files stay under the worktree.** Scratch files, logs, test data and build output go in `scratch/`, not `/tmp`, `/private/tmp`, HOME or a session scratchpad.
+**Files stay under the worktree.** Scratch files and build output go in `scratch/`, not `/tmp`, HOME or a session scratchpad.
 
 ## Tests
 
 Full standard: `docs/standards/test-engineering.md`. om flags a breach as major, a new slow test as a finding.
 
-- One reason to fail per test. Assert behaviour (outputs, errors, exit codes, files), not source text or an implementation field.
-- A unit test is in-process: no subprocess, executable file, Go tool, network or package-level variable set to steer behaviour; inject the runner, filesystem and clock. It never reads the live town tree (`~/gt`), the host environment or HOME: build under `t.TempDir()`.
-- Bound every wait and end every loop. No `sleep` and no wall-clock deadline: use a fake clock or a condition, and read a clock baseline before you launch what you time. A test of a nil or default clock reads the real time: assert only that the result is not before a time you read before the call, never a value or a window taken from time.Now().
+- New Test/t.Run: t.Parallel() first. Never call `clockwork.NewFakeClock()` (use `clockwork.NewFakeClockAt(<fixed time>)`), `time.Sleep`/`time.After`/`time.NewTimer`/`time.NewTicker`, `os.Setenv`/`t.Setenv`, `os.Chdir`, `t.Skip`, an `exec.Command` that is not git, or a network dial or listen; docs/testing.md "The rules" lists them all. Presubmit skips the scan; the landing gate runs it, so check each line you add against the list.
+- One reason to fail per test. Assert behaviour (outputs, errors, files), not source text or an implementation field.
+- A unit test is in-process: no package-level variable set to steer behaviour; inject the runner, filesystem and clock. It never reads the live town tree, the host environment or HOME: build under `t.TempDir()`.
+- Bound every wait and end every loop. No wall-clock deadline: use a fake clock or a condition, and read a clock baseline before you launch what you time. A test of a nil or default clock reads the real time: assert only that the result is not before a time you read before the call, never a value or a window taken from time.Now().
 - Never retry or skip a failing test, or raise a timeout, budget or ratchet to land. A test over its tier's cost moves up a tier or gets cheaper.
-- A test that runs a script or binary reads those files itself, or the result cache serves a stale pass. A shell test passes on macOS too (no `sed -i`, `date -d`, `stat -c`, `readlink -f`; BSD `wc -l` pads).
+- A test that runs a script or binary reads those files itself, or the result cache serves a stale pass. A shell test passes on macOS too (no `sed -i`, `date -d`; BSD `wc -l` pads).
 - No `.sh`, `.bash`, `.zsh`, `.pl`, `.rb` or Python file for logic Go can test, and do not grow an existing script: write Go with unit tests. Allowed, with the reason in the bead: a thin exec wrapper, Makefile glue, a bootstrap that must run before Go exists, a file the platform dictates. If the bead asks for a script with no such reason, ask first.
 
 # What om rejects
 
-Read before you write code. Seventeen rules. Each names om's finding and an example.
+Read before you write code. Seventeen rules. Each names om's finding.
 
 ## 1. Failure is not success (fail-open)
 
 A failed, unreadable or unwired input must stop, refuse or escalate, never pass as clean. om flags:
 - an unreadable file, record or status read as absent, empty or clean, or a parser error read as "does not apply";
-- a refusal that returns what a healthy answer returns (0, nil, exit 0, SKIPPED, GREEN);
-- a guard whose input is not wired defaults to allow ("PushInFlight gate is a constant false"): unknown denies;
+- a refusal that returns what a healthy answer returns (0, nil, SKIPPED, GREEN);
+- a guard whose input is not wired defaults to allow: unknown denies;
 - an error dropped (`_ =`), only logged, or reported as "skipped" where the caller has to act;
-- a bad input (unknown key, null, negative, malformed row) skipped, defaulted or counted as empty: refuse it, naming the input, and add a row for it.
+- a bad input (unknown key, malformed row) skipped, defaulted or counted as empty: refuse it, naming the input, and add a row for it.
 
 ## 2. Each criterion needs a test that fails without it
 
@@ -86,13 +84,13 @@ Every acceptance box needs a test that is red when the behaviour is removed. Nam
 
 ## 3. Test the branch that refuses, not only the happy path
 
-Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. A parse, read, stat or walk error you return is a refusal branch too: its own row asserts which error. A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic (gt-dsyh4t).
+Every error or refusal branch in the diff has a test that drives it: one table row per refusal, each asserting the error. A parse, read, stat or walk error you return is a refusal branch too: its own row asserts which error. A YAML, CEL, regex or Dockerfile guard is tested by running it, never a Go copy of its logic.
 - om flags: "failing branch has no assertion", "alarm and refusal branches lack tests".
 
 ## 4. Untrusted input is not trusted by its prefix, its text or its shape
 
 Decide authority from something the writer cannot write; validate a value before it reaches a path, argv or request.
-- om flags: "decision authority is granted by prefix alone, so any commenter can forge a decision"; an owner/name spliced into a request path.
+- om flags: "decision authority is granted by prefix alone, so any commenter can forge a decision".
 
 ## 5. An author cannot review or rebut their own work
 
@@ -125,7 +123,7 @@ A test runs the production function that makes the call, so deleting the call tu
 ## 11. Keep secrets out of errors and logs
 
 Never put captured output in an error or log: name the rule and the command, since output can hold a secret. A credential is never on a command line or in a failure message.
-- om flags: an error that echoes captured command output (`fmt.Errorf("failed: %s", out)`).
+- om flags: an error that echoes captured command output.
 
 ## 12. Finish what the bead names, and wire it
 
@@ -139,7 +137,7 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 
 ## 14. Docs and comments say what the code does
 
-Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, find every other sentence in the file and its neighbors that states or cites it (cross-references, "noted under X", summary lines) and make them agree in the same change.
+Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, find every other sentence in the file and its neighbors that states or cites it (cross-references, summary lines) and make them agree in the same change.
 - Write US spelling in code, comments and strings (-ize, -or, one l); the gate's lint fails `serialise`.
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
@@ -149,7 +147,7 @@ A bead that comes back has a MERGE REJECTION block in its notes. Fix every findi
 
 ## 16. One workspace per answer
 
-Code that builds a view, total, bill or limit for one workspace checks that every record it reads names that workspace, and tests a record from another workspace and an empty id: both refused, never summed. A missing registry or prefix is an error, never the default workspace.
+Code that builds a view, total or limit for one workspace checks that every record it reads names that workspace, and tests a record from another workspace and an empty id: both refused, never summed. A missing registry or prefix is an error, never the default workspace.
 - om flags: "another workspace's", "empty id matches", "falls back to the default prefix".
 
 ## 17. Run the tier the gate skips
@@ -159,4 +157,4 @@ Code that builds a view, total, bill or limit for one workspace checks that ever
 
 # Before gt done
 
-Run your formula's self-review step on your added lines (its checks run in the order om rejects most) and tick each acceptance box only after its test exists.
+Run your formula's self-review step on your added lines (in the order om rejects most) and tick each acceptance box only after its test exists.
