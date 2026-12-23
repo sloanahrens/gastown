@@ -1409,20 +1409,25 @@ func (panicGit) FetchPruneWithTimeout(string, time.Duration) error {
 	panic("git_hygiene probe boom")
 }
 
-// TestPatrolGuard1GitHygieneSurvivesPanic: the guard recovers and records the panic, and the flag clears.
+// TestPatrolGuard1GitHygieneSurvivesPanic: the guard records the panic, and the running flag clears.
 func TestPatrolGuard1GitHygieneSurvivesPanic(t *testing.T) {
 	t.Parallel()
-	d, _, _ := newGitHygieneDaemon(t, "rig")
-	bare := filepath.Join(d.config.TownRoot, "rig", constants.DirRepoGit)
-	if err := os.MkdirAll(bare, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bare, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	d.openGitFn = func(string) daemonGit { return panicGit{} }
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := newGitHygieneDaemon(t, "rig")
+		bare := filepath.Join(d.config.TownRoot, "rig", constants.DirRepoGit)
+		if err := os.MkdirAll(bare, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(bare, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		d.openGitFn = func(string) daemonGit { return panicGit{} }
 
-	d.triggerGitHygiene()
-	awaitPatrolFlag(t, &d.gitHygieneRunning)
-	assertPatrolPanicRecorded(t, d, "git_hygiene")
+		d.triggerGitHygiene()
+		synctest.Wait()
+		if d.gitHygieneRunning.Load() {
+			t.Error("gitHygieneRunning is still true after the pass panicked")
+		}
+		assertPatrolPanicRecorded(t, d, "git_hygiene")
+	})
 }

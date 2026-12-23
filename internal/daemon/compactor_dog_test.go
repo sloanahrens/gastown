@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -45,22 +46,24 @@ func awaitCompactorDogIdle(t *testing.T, d *Daemon) {
 	d.compactorDogCycles.Wait()
 }
 
-// TestPatrolGuard1CompactorDogSurvivesPanic: the guard recovers and records the panic, and the flag clears.
+// TestPatrolGuard1CompactorDogSurvivesPanic: the guard records the panic, and the running flag clears.
 func TestPatrolGuard1CompactorDogSurvivesPanic(t *testing.T) {
 	t.Parallel()
-	d := compactorDogTestDaemon(t.TempDir(), nil)
-	d.compactorDogCycleFn = func() bool { panic("compactor_dog probe boom") }
+	synctest.Test(t, func(t *testing.T) {
+		d := compactorDogTestDaemon(t.TempDir(), nil)
+		d.compactorDogCycleFn = func() bool { panic("compactor_dog probe boom") }
 
-	d.triggerCompactorDog()
-	awaitCompactorDogIdle(t, d)
+		d.triggerCompactorDog()
+		synctest.Wait()
 
-	d.compactorDogMu.Lock()
-	running := d.compactorDogRunning
-	d.compactorDogMu.Unlock()
-	if running {
-		t.Fatalf("%s: compactorDogRunning still set after the panic", t.Name())
-	}
-	assertPatrolPanicRecorded(t, d, "compactor_dog")
+		d.compactorDogMu.Lock()
+		running := d.compactorDogRunning
+		d.compactorDogMu.Unlock()
+		if running {
+			t.Error("compactorDogRunning is still true after the pass panicked")
+		}
+		assertPatrolPanicRecorded(t, d, "compactor_dog")
+	})
 }
 
 // TestCompactorDogFiresAcrossRestarts is the regression test for gt-ima2: the

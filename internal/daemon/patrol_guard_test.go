@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"log"
-	"runtime"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -32,17 +30,6 @@ func TestRecoverPatrolPanicRecordsThePanic(t *testing.T) {
 	}
 	if got, want := items[0].Key, "heartbeat-step-panic:patrol:probe"; got != want {
 		t.Errorf("%s: Key = %q, want %q", t.Name(), got, want)
-	}
-}
-
-// awaitPatrolFlag polls a trigger's running flag down, bounded so a stuck reset fails.
-func awaitPatrolFlag(t *testing.T, running *atomic.Bool) {
-	t.Helper()
-	for i := 0; running.Load(); i++ {
-		if i == 1<<20 {
-			t.Fatalf("%s: running flag still set after the pass panicked", t.Name())
-		}
-		runtime.Gosched()
 	}
 }
 

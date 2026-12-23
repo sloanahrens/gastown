@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -1093,19 +1094,24 @@ type panicTmux struct{ sessionTmux }
 
 func (panicTmux) HasSession(string) (bool, error) { panic("checkpoint_dog probe boom") }
 
-// TestPatrolGuard1CheckpointDogSurvivesPanic: the guard recovers and records the panic, and the flag clears.
+// TestPatrolGuard1CheckpointDogSurvivesPanic: the guard records the panic, and the running flag clears.
 func TestPatrolGuard1CheckpointDogSurvivesPanic(t *testing.T) {
 	t.Parallel()
-	d, _, _ := newGitHygieneDaemon(t, "rig")
-	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: true}}}
-	d.tmux = panicTmux{}
-	if err := os.MkdirAll(filepath.Join(d.config.TownRoot, "rig", "polecats", "pc"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := newGitHygieneDaemon(t, "rig")
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: true}}}
+		d.tmux = panicTmux{}
+		if err := os.MkdirAll(filepath.Join(d.config.TownRoot, "rig", "polecats", "pc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 
-	d.triggerCheckpointDog()
-	awaitPatrolFlag(t, &d.checkpointDogRunning)
-	assertPatrolPanicRecorded(t, d, "checkpoint_dog")
+		d.triggerCheckpointDog()
+		synctest.Wait()
+		if d.checkpointDogRunning.Load() {
+			t.Error("checkpointDogRunning is still true after the pass panicked")
+		}
+		assertPatrolPanicRecorded(t, d, "checkpoint_dog")
+	})
 }
 
 // A refusal ends the checkpoint with the files as the polecat left them and
