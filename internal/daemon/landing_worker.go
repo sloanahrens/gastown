@@ -1028,6 +1028,8 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		AfterRejected: func(w land.Work) {
 			d.startRejectedSandboxEnd(rigName, w)
 		},
+		// A landing panic is recorded as patrol:landing_worker (gt-qi528g).
+		OnPanic: func(r any) { d.noteHeartbeatStepPanic("patrol:landing_worker", r) },
 		// The agent the seat record names, which the sling writes (gt-gznkza).
 		SeatAgentRecord: landworker.SeatAgentRecordReader(townRoot, rigName),
 		// The first-sight records the submission battery asks from, read from
