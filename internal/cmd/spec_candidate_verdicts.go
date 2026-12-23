@@ -17,11 +17,12 @@ import (
 // verdict in the annotations file, keyed by the board row it was decided from,
 // and decides an unchanged candidate again from the record (gt-km9jt).
 //
-// The key is (bead id, updated_at, dependency_count) plus the knobs the verdict
-// was decided under (specCandidateInputs): a bead's own edit moves updated_at,
-// an edge added or removed moves dependency_count, and a change to the template,
-// the gate, the priority ceiling or the target branch decides the candidate
-// again.
+// The key is (bead id, updated_at, dependency_count), the bead's label set, and
+// the knobs the verdict was decided under (specCandidateInputs): a bead's own
+// edit moves updated_at, an edge added or removed moves dependency_count, and a
+// label added or removed moves neither (bd writes no updated_at on a label add),
+// so the labels are keyed on their own. A change to the template, the gate, the
+// priority ceiling or the target branch decides the candidate again.
 //
 // Nothing about a candidate's edges or children is remembered, because neither
 // moves its row: bd keeps updated_at when an edge changes, a blocker that closes
@@ -71,6 +72,9 @@ type specCandidateVerdict struct {
 	UpdatedAt string              `json:"updated_at"`
 	DepCount  int                 `json:"dep_count"`
 	Inputs    specCandidateInputs `json:"inputs"`
+	// Labels is specCandidateLabelsKey of the labels the verdict was decided
+	// under. A record without one is from before this field, and is not served.
+	Labels string `json:"labels,omitempty"`
 
 	// Eligible is specdispatch.Eligible's answer for the row, and Skip its
 	// refusal. A retry a killed sling left labeled is decided before this
@@ -127,11 +131,11 @@ func specCandidateInputsFor(tmpl specdispatch.Template, shapeGate string, maxPri
 	}
 }
 
-// lookUp answers c's stored verdict when the tick's row and knobs still match
-// the ones it was decided from, and false otherwise: a changed bead, an edge
-// added or removed, a different template, gate, ceiling or target branch, a
-// record with no edges (an earlier format), or a record with no shape, which is
-// what a blocked read leaves.
+// lookUp answers c's stored verdict when the tick's row, labels and knobs still
+// match the ones it was decided from, and false otherwise: a changed bead, a
+// label added or removed, an edge added or removed, a different template, gate,
+// ceiling or target branch, a record with no edges or no labels (an earlier
+// format), or a record with no shape, which is what a blocked read leaves.
 func (v *specCandidateVerdicts) lookUp(c specCandidate) (specCandidateVerdict, bool) {
 	if v == nil || v.memory == nil || c.UpdatedAt == "" {
 		return specCandidateVerdict{}, false
@@ -140,6 +144,9 @@ func (v *specCandidateVerdicts) lookUp(c specCandidate) (specCandidateVerdict, b
 	entry, ok := v.memory.verdicts[c.Spec.ID]
 	v.memory.mu.Unlock()
 	if !ok || entry.UpdatedAt != c.UpdatedAt || entry.DepCount != c.DepCount || entry.Edges == nil {
+		return specCandidateVerdict{}, false
+	}
+	if entry.Labels != specCandidateLabelsKey(c.Spec.Labels) {
 		return specCandidateVerdict{}, false
 	}
 	// An eligible candidate's shape was decided with its labels, so a record
@@ -170,14 +177,16 @@ func (v *specCandidateVerdicts) childrenWanted(c specCandidate) bool {
 	return !v.refused(c)
 }
 
-// record keeps the verdict the tick reached for c, at the row it decided from. A row with no updated_at is not
-// remembered: the next tick would have nothing to compare it against.
+// record keeps the verdict the tick reached for c, at the row and labels it
+// decided from. A row with no updated_at is not remembered: the next tick would
+// have nothing to compare it against.
 func (v *specCandidateVerdicts) record(c specCandidate, verdict specCandidateVerdict) {
 	if v == nil || v.memory == nil || c.UpdatedAt == "" {
 		return
 	}
 	verdict.UpdatedAt = c.UpdatedAt
 	verdict.DepCount = c.DepCount
+	verdict.Labels = specCandidateLabelsKey(c.Spec.Labels)
 	verdict.Inputs = v.inputs(c.Rig)
 	verdict.Edges = &specCandidateEdges{}
 	v.memory.mu.Lock()
@@ -208,6 +217,17 @@ func specTemplateKey(t specdispatch.Template) string {
 		h.Write([]byte(name))
 	}
 	return hex.EncodeToString(h.Sum(nil)[:8])
+}
+
+// specCandidateLabelsKey digests a bead's label set as "l1:" and a digest, so the
+// key is never empty. It is a function of the set, not its order: a sorted copy
+// is hashed, never the caller's slice.
+func specCandidateLabelsKey(labels []string) string {
+	sorted := append([]string(nil), labels...)
+	sort.Strings(sorted)
+	h := sha256.New()
+	h.Write([]byte(strings.Join(sorted, "\x00")))
+	return "l1:" + hex.EncodeToString(h.Sum(nil)[:8])
 }
 
 // specTargetKey digests a target inventory: the branch, the error that stopped
