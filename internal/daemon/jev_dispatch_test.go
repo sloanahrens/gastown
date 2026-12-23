@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -201,27 +200,19 @@ func (r *jevDispatchRig) placeBead(t *testing.T) {
 	}
 }
 
-func waitJevDispatchIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevDispatchRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_dispatch pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings, records the run, and then is not due
 // again until fifteen minutes pass.
 func TestJevDispatchTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDispatchTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevDispatchTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevDispatchRig(t)
 
 	r.d.triggerJevDispatch()
-	waitJevDispatchIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -238,14 +229,14 @@ func TestJevDispatchTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 
 	r.clock.Advance(14 * time.Minute)
 	r.d.triggerJevDispatch()
-	waitJevDispatchIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a second trigger 14 minutes on opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(time.Minute)
 	r.d.triggerJevDispatch()
-	waitJevDispatchIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after 15 minutes, want 2", r.opened)
 	}
@@ -378,6 +369,10 @@ func TestJevDispatchRunStopsUnderTheSharedCap(t *testing.T) {
 // interval, not once per heartbeat.
 func TestJevDispatchTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDispatchTriggerLogsAFailedOpenOncePerInterval)
+}
+
+func testJevDispatchTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	r := newJevDispatchRig(t)
 	r.d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
 		r.opened++
@@ -385,9 +380,9 @@ func TestJevDispatchTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	}
 
 	r.d.triggerJevDispatch()
-	waitJevDispatchIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevDispatch()
-	waitJevDispatchIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times in one interval, want 1", r.opened)

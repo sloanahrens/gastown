@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -215,28 +214,20 @@ func newJevNotesRig(t *testing.T, files ...string) *jevNotesRig {
 	return r
 }
 
-func waitJevNotesIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevNotesRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_notes pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings and records the run. It is not due
 // again until the interval has passed, and a file asked in the window is not
 // asked again.
 func TestJevNotesTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevNotesTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevNotesTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevNotesRig(t, "a.md")
 
 	r.d.triggerJevNotes()
-	waitJevNotesIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -252,14 +243,14 @@ func TestJevNotesTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 
 	r.d.triggerJevNotes()
-	waitJevNotesIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a second trigger inside the week opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(jevNotesInterval)
 	r.d.triggerJevNotes()
-	waitJevNotesIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -286,6 +277,10 @@ func TestJevNotesTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 // E-stop clears asks the file the stop cut short.
 func TestJevNotesEstopStopsThePassAndLeavesTheWeekUnspent(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevNotesEstopStopsThePassAndLeavesTheWeekUnspent)
+}
+
+func testJevNotesEstopStopsThePassAndLeavesTheWeekUnspent(t *testing.T) {
 	r := newJevNotesRig(t, "a.md", "b.md", "c.md")
 	r.asker.onAsk = func() {
 		if r.asker.calls == 1 {
@@ -296,7 +291,7 @@ func TestJevNotesEstopStopsThePassAndLeavesTheWeekUnspent(t *testing.T) {
 	}
 
 	r.d.triggerJevNotes()
-	waitJevNotesIdle(t, r.d)
+	synctest.Wait()
 
 	if r.asker.calls != 1 {
 		t.Errorf("asked %d files after the E-stop, want 1", r.asker.calls)
@@ -313,7 +308,7 @@ func TestJevNotesEstopStopsThePassAndLeavesTheWeekUnspent(t *testing.T) {
 	}
 	r.asker.onAsk = nil
 	r.d.triggerJevNotes()
-	waitJevNotesIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 2 || r.asker.calls != 3 {
 		t.Errorf("opened %d passes with %d calls, want the second pass to ask the two files left", r.opened, r.asker.calls)
