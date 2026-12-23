@@ -275,20 +275,17 @@ func TestDirectiveSizeCommittedPolecatNamesLintRule(t *testing.T) {
 }
 
 // TestDirectiveSizeCommittedPolecatNamesFakeClock checks the committed polecat
-// directive names the banned fake clock and its replacement, points at the full
-// list in docs/testing.md, and says the landing gate runs the scan: presubmit
-// does not, so a seat learns the rule here before the gate refuses its test.
+// directive, as a seat is shown it, names the banned fake clock and its
+// replacement, points at docs/testing.md for the rest of the banned helpers, and
+// says presubmit runs the scan on the committed diff, so a test is committed
+// before it is run.
 func TestDirectiveSizeCommittedPolecatNamesFakeClock(t *testing.T) {
 	t.Parallel()
 
-	data, err := os.ReadFile(filepath.Join("..", "..", "directives", "polecat.md"))
-	if err != nil {
-		t.Fatalf("read the committed polecat.md: %v", err)
-	}
-	text := strings.Join(strings.Fields(string(data)), " ")
-	for _, want := range []string{"clockwork.NewFakeClock()", "NewFakeClockAt", "docs/testing.md", "landing gate"} {
+	text := strings.Join(strings.Fields(committedPolecatDirectiveText(t)), " ")
+	for _, want := range []string{"clockwork.NewFakeClock()", "NewFakeClockAt", "docs/testing.md", "commit the test before you run it"} {
 		if !strings.Contains(text, want) {
-			t.Errorf("committed polecat directive does not name %q: a seat writes a banned helper before the gate refuses it", want)
+			t.Errorf("committed polecat directive does not name %q: a seat cannot learn the banned helper before the gate refuses its test", want)
 		}
 	}
 }
