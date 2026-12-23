@@ -872,7 +872,7 @@ func TestDoltUsersCheckHelpNamesEveryFailure(t *testing.T) {
 		{"flag", check.Usage},
 		{"long", doltUsersCmd.Long},
 	}
-	phrases := []string{"empty password", "no grant for bdgw@%", "no grants", "more than SELECT"}
+	phrases := []string{"empty password", "no grant for bdgw@%", "no grants", "no grant for bdgwsql@%", "more than SELECT"}
 	for _, tc := range texts {
 		for _, phrase := range phrases {
 			t.Run(tc.name+"/"+phrase, func(t *testing.T) {

@@ -512,7 +512,8 @@ holds SELECT only. `gt dolt users --check` also fails when `bdgwsql@%` is listed
 and its `SHOW GRANTS` returns no rows, since no grant line is not a SELECT-only
 grant. To see the grants yourself, run `SHOW GRANTS FOR 'bdgwsql'@'%'` by hand
 and confirm it lists only SELECT grants, one per database named above, and no
-`*.*` line other than USAGE.
+`*.*` line other than USAGE. `gt dolt users --check` also fails when a served
+database has no SELECT grant for `bdgwsql@%`, and it names each such database.
 
 ## The database containers
 
