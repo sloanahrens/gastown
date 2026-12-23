@@ -2,16 +2,19 @@ package bdshim
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/tracker/api"
+	"github.com/steveyegge/gastown/tracker/store"
 )
 
 // The write handlers' tests answer each verb through Main against the fixture
@@ -1649,7 +1652,9 @@ func TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead(t *testing.T) {
 // its caller from BD_ACTOR, else BEADS_ACTOR, and with neither set refuses by
 // name and writes nothing. Each row sets the two names as it says and answers
 // every other name through the fixture's environment, so no real variable is read.
-// fx-1 is open and unassigned in the fixture, so each row reads it back as it was.
+// fx-1 is open and unassigned in the fixture. The store the server serves is a
+// claimRecorder: storetest.Fake refuses the Assignee a claim writes, so a success
+// row asserts the one write the shim sent, and the refusal row reads fx-1 back.
 func TestClaimTakesItsCallerFromTheEnvironment(t *testing.T) {
 	t.Parallel()
 	fixture, _ := readFixture(t)
@@ -1659,19 +1664,24 @@ func TestClaimTakesItsCallerFromTheEnvironment(t *testing.T) {
 		name       string
 		bdActor    string
 		beadsActor string
-		code       int
-		stderr     string
-		status     string
-		assignee   string
+		// assignee is the Assignee the one recorded write carries.
+		assignee string
+		// refusal is what stderr names when the row is refused; a row that
+		// succeeds has no refusal and leaves stderr empty.
+		refusal string
 	}{
-		{name: "BEADS_ACTOR alone is the caller", beadsActor: "town/crew/beads", code: 0, status: "in_progress", assignee: "town/crew/beads"},
-		{name: "BD_ACTOR wins when both are set", bdActor: "town/crew/dipper", beadsActor: "town/crew/beads", code: 0, status: "in_progress", assignee: "town/crew/dipper"},
-		{name: "neither set is refused and writes nothing", code: bdFailureExit, stderr: "--claim needs an actor", status: "open"},
+		{name: "BEADS_ACTOR alone is the caller", beadsActor: "town/crew/beads", assignee: "town/crew/beads"},
+		{name: "BD_ACTOR wins when both are set", bdActor: "town/crew/dipper", beadsActor: "town/crew/beads", assignee: "town/crew/dipper"},
+		{name: "neither set is refused and writes nothing", refusal: "--claim needs an actor"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, argv)
+			var rec *claimRecorder
+			env, stdout, stderr, st := fixtureEnvWithStoreOf(t, town, fixture, argv, func(s *fixtureStore) store.Store {
+				rec = &claimRecorder{fixtureStore: s}
+				return rec
+			})
 			inner := env.Getenv
 			env.Getenv = func(name string) string {
 				switch name {
@@ -1682,33 +1692,91 @@ func TestClaimTakesItsCallerFromTheEnvironment(t *testing.T) {
 				}
 				return inner(name)
 			}
-			if code := Main(env); code != tc.code {
-				t.Fatalf("%v: exit code is %d, want %d (stderr %q)", argv, code, tc.code, stderr.String())
-			}
-			if tc.code != 0 {
-				if !strings.Contains(stderr.String(), tc.stderr) {
-					t.Errorf("%v: stderr = %q, want it to name %q", argv, stderr.String(), tc.stderr)
+			code := Main(env)
+			patches, guards := rec.writes()
+			if tc.refusal != "" {
+				if code != bdFailureExit {
+					t.Fatalf("%v: exit code is %d, want %d (stderr %q)", argv, code, bdFailureExit, stderr.String())
+				}
+				if !strings.Contains(stderr.String(), tc.refusal) {
+					t.Errorf("%v: stderr = %q, want it to name %q", argv, stderr.String(), tc.refusal)
 				}
 				if stdout.Len() != 0 {
 					t.Errorf("%v: wrote %q, want nothing", argv, stdout.String())
 				}
+				if len(patches) != 0 {
+					t.Errorf("%v: the store was written %d time(s), want none", argv, len(patches))
+				}
+				got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+				if err != nil {
+					t.Fatalf("%v: reading fx-1 back: %v", argv, err)
+				}
+				is, ok := got["fx-1"]
+				if !ok {
+					t.Fatalf("%v: the store holds no bead fx-1", argv)
+				}
+				if is.Status != "open" || is.Assignee != "" {
+					t.Errorf("%v: fx-1 is status %q assignee %q, want it unchanged (open, unassigned)", argv, is.Status, is.Assignee)
+				}
+				return
 			}
-			got, err := st.GetIssues(t.Context(), []string{"fx-1"})
-			if err != nil {
-				t.Fatalf("%v: reading fx-1 back: %v", argv, err)
+			if code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", argv, code, stderr.String())
 			}
-			is, ok := got["fx-1"]
-			if !ok {
-				t.Fatalf("%v: the store holds no bead fx-1", argv)
+			if stderr.Len() != 0 {
+				t.Errorf("%v: stderr = %q, want nothing on a success", argv, stderr.String())
 			}
-			if is.Status != tc.status {
-				t.Errorf("%v: status = %q, want %q", argv, is.Status, tc.status)
+			if !strings.Contains(stdout.String(), "✓ Updated issue: fx-1") {
+				t.Errorf("%v: answer = %q, want bd's update line for fx-1", argv, stdout.String())
 			}
-			if is.Assignee != tc.assignee {
-				t.Errorf("%v: assignee = %q, want %q", argv, is.Assignee, tc.assignee)
+			if len(patches) != 1 {
+				t.Fatalf("%v: the store was written %d time(s), want exactly one", argv, len(patches))
+			}
+			assignee, status := "", ""
+			if patches[0].Assignee != nil {
+				assignee = *patches[0].Assignee
+			}
+			if patches[0].Status != nil {
+				status = *patches[0].Status
+			}
+			if assignee != tc.assignee {
+				t.Errorf("%v: the write's assignee = %q, want %q", argv, assignee, tc.assignee)
+			}
+			if status != "in_progress" {
+				t.Errorf("%v: the write's status = %q, want in_progress", argv, status)
+			}
+			if len(guards) != 1 || guards[0].IfStatus == nil || *guards[0].IfStatus != "open" {
+				t.Errorf("%v: the write's guard = %+v, want it to hold the status fx-1 was read with (open)", argv, guards)
 			}
 		})
 	}
+}
+
+// claimRecorder is the tracker store a claim row's server serves: the fixture's
+// store, with UpdateIssue recording the patch and guard the shim sends and
+// answering success without applying them. The fake refuses an Assignee patch
+// (storetest's fakePatch), so the row asserts the caller the shim put in the write.
+type claimRecorder struct {
+	*fixtureStore
+	mu      sync.Mutex
+	patches []api.UpdatePatch
+	guards  []api.Guard
+}
+
+// UpdateIssue records the write and reports it applied.
+func (r *claimRecorder) UpdateIssue(_ context.Context, _ string, patch api.UpdatePatch, g api.Guard) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.patches = append(r.patches, patch)
+	r.guards = append(r.guards, g)
+	return nil
+}
+
+// writes returns a copy of every patch and guard UpdateIssue has recorded.
+func (r *claimRecorder) writes() ([]api.UpdatePatch, []api.Guard) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.patches), slices.Clone(r.guards)
 }
 
 // stubWriteStore is a writeStore whose every method is the test's choice, so a

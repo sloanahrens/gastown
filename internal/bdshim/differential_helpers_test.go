@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/bdshim/golden"
 	"github.com/steveyegge/gastown/tracker/api"
 	"github.com/steveyegge/gastown/tracker/server"
+	"github.com/steveyegge/gastown/tracker/store"
 	"github.com/steveyegge/gastown/tracker/store/storetest"
 )
 
@@ -306,6 +307,15 @@ func fixtureEnv(t *testing.T, town string, fixture []fixtureBead, argv []string)
 // that changes what the row will read.
 func fixtureEnvWithStore(t *testing.T, town string, fixture []fixtureBead, argv []string) (Env, *bytes.Buffer, *bytes.Buffer, *storetest.Fake) {
 	t.Helper()
+	return fixtureEnvWithStoreOf(t, town, fixture, argv, func(s *fixtureStore) store.Store { return s })
+}
+
+// fixtureEnvWithStoreOf is fixtureEnvWithStore with the store the tracker server
+// reads and writes chosen by wrap, which takes the fixture's store and returns
+// the one served in its place: a test that records the writes the shim sends
+// wraps it, and a test that changes nothing passes the store through.
+func fixtureEnvWithStoreOf(t *testing.T, town string, fixture []fixtureBead, argv []string, wrap func(*fixtureStore) store.Store) (Env, *bytes.Buffer, *bytes.Buffer, *storetest.Fake) {
+	t.Helper()
 	ctx := context.Background()
 	st := seedFixture(t, fixture)
 	token, err := st.IssueTokenScoped(ctx, fixtureActor, api.ScopeAdmin, nil)
@@ -314,7 +324,7 @@ func fixtureEnvWithStore(t *testing.T, town string, fixture []fixtureBead, argv 
 	}
 	//testpolicy:allow no-network — a handler builds its tracker client from the environment (backend.FromEnv), so there is no HTTP seam to script: the row is only answered if the handler takes its own request path to this server, which is in-process over the in-memory store on loopback and never leaves the test
 	ts := httptest.NewServer(server.New(server.Config{
-		Store: &fixtureStore{Fake: st, config: map[string]string{}}, Auth: st, Health: fixtureHealth{}, SchemaLevel: api.SchemaLevel,
+		Store: wrap(&fixtureStore{Fake: st, config: map[string]string{}}), Auth: st, Health: fixtureHealth{}, SchemaLevel: api.SchemaLevel,
 	}).Handler())
 	t.Cleanup(func() {
 		if err := closeFixtureServer(ts, fixtureDrainTimeout); err != nil {
