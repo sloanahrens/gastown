@@ -442,9 +442,9 @@ func TestJobsNotRunByTheDaemonReadsOff(t *testing.T) {
 		{"opt-in patrol enabled true", `{"findings_filer":{"interval":"1h","enabled":true}}`, "", "findings_filer", config.DaemonStepPatrol, false, StateOverdue},
 		{"default-on patrol with no block", `{}`, "", "landing_infra", config.DaemonStepPatrol, false, StateNoCadence},
 		{"enabled false", `{"findings_filer":{"interval":"1h","enabled":false}}`, "", "findings_filer", config.DaemonStepPatrol, false, StateOff},
-		{"plugin in container_off, container mode", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, true, StateOff},
-		{"plugin in container_off, outside container mode", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, false, StateOverdue},
-		{"plugin not in container_off, container mode", `{"hm-sync":{"interval":"1h"}}`, `"polecat-image"`, "hm-sync", config.DaemonStepPlugin, true, StateOverdue},
+		{"plugin in container_off, container mode", `{}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, true, StateOff},
+		{"plugin in container_off, outside container mode", `{}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, false, StateNoCadence},
+		{"plugin not in container_off, container mode", `{}`, `"polecat-image"`, "hm-sync", config.DaemonStepPlugin, true, StateNoCadence},
 		{"patrol in container_off, container mode", `{"findings_filer":{"interval":"1h","enabled":true}}`, `"findings_filer"`, "findings_filer", config.DaemonStepPatrol, true, StateOff},
 		{"patrol in container_off, outside container mode", `{"findings_filer":{"interval":"1h","enabled":true}}`, `"findings_filer"`, "findings_filer", config.DaemonStepPatrol, false, StateOverdue},
 	}
