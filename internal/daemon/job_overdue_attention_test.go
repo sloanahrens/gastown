@@ -147,18 +147,20 @@ func TestJobOverdueWake(t *testing.T) {
 	// The table is pinned whole: a job added to or removed from it needs this
 	// list and its row changed together, or the job silently loses the wake
 	// key and the overseer is never woken (gt-eajich).
-	if got, want := slices.Sorted(maps.Keys(jobOverdueWakeJobs)), []string{"dolt_gc", "duty:backup"}; !slices.Equal(got, want) {
+	if got, want := slices.Sorted(maps.Keys(jobOverdueWakeJobs)), []string{"dolt_gc", "duty:backup", "nightly_backups"}; !slices.Equal(got, want) {
 		t.Fatalf("jobOverdueWakeJobs names %q, want %q: a job added to or removed from the table needs this list and its row changed together", got, want)
 	}
 
 	// The row per entry of the wake table, at the cadence each job runs at:
-	// dolt_gc is the weekly maintenance gc and duty:backup the nightly backup duty.
+	// dolt_gc is the weekly maintenance gc, duty:backup the nightly backup duty,
+	// and nightly_backups the folded nightly backup row.
 	wakeRows := map[string]struct {
 		cadence time.Duration
 		age     time.Duration
 	}{
-		"dolt_gc":     {cadence: MaintenanceGCCadence, age: 3 * MaintenanceGCCadence},
-		"duty:backup": {cadence: 24 * time.Hour, age: 3 * 24 * time.Hour},
+		"dolt_gc":         {cadence: MaintenanceGCCadence, age: 3 * MaintenanceGCCadence},
+		"duty:backup":     {cadence: 24 * time.Hour, age: 3 * 24 * time.Hour},
+		"nightly_backups": {cadence: 24 * time.Hour, age: 3 * 24 * time.Hour},
 	}
 	for name := range jobOverdueWakeJobs {
 		row, ok := wakeRows[name]
