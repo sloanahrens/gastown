@@ -25,8 +25,9 @@ import (
 // the town's Dolt container and asks Docker Hub for the newest release. A
 // container on an earlier minor than the newest release, or more than one patch
 // release behind on the same minor, raises one low attention item that names
-// both versions, and the item clears when they match. The check
-// never pulls an image and never restarts a container.
+// both versions, and the item clears when they match. A running version that
+// cannot be read raises one low item that says so. The check never pulls an
+// image and never restarts a container.
 const (
 	// doltImageCheckEvery is how often the check asks: releases are a few a
 	// month, so an hourly look is prompt without being a poll.
@@ -188,9 +189,10 @@ type doltImageCheck struct {
 // run makes the check when it is due at now, and does nothing otherwise. It
 // reports a failed read through logf, once per run.
 //
-// A failed read with no other source leaves the item as it was: a registry or
-// docker that does not answer says nothing about whether the image is behind,
-// so the item is neither raised nor cleared by it.
+// A running version that cannot be read raises one item that says so: a check
+// that cannot read what it compares is blind, and a blind check must not look
+// clean. A failed registry read still leaves the item as it was: a registry that
+// does not answer says nothing about whether the image is behind.
 //
 // The container's image is read with docker first, which is what a daemon on
 // the host that runs the container sees. When that read fails (the daemon runs
@@ -205,6 +207,7 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 	switch {
 	case err != nil:
 		logf("dolt image check: reading dolt.external_container: %v", err)
+		c.unreadable(err)
 		return
 	case container == "":
 		// A host-process Dolt has no container image to compare.
@@ -216,7 +219,9 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 		dockerErr := err
 		running, err = c.serverRunningVersion(ctx)
 		if err != nil {
-			logf("dolt image check: reading the running version of container %s with docker: %v; from the Dolt server: %v", container, dockerErr, err)
+			readErr := fmt.Errorf("container %s with docker: %v; from the Dolt server: %v", container, dockerErr, err)
+			logf("dolt image check: reading the running version: %v", readErr)
+			c.unreadable(readErr)
 			return
 		}
 	}
@@ -243,6 +248,17 @@ func (c *doltImageCheck) set(it *attention.Item) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.item = it
+}
+
+// unreadable replaces the held item with one that says the running version
+// cannot be read, and names err.
+func (c *doltImageCheck) unreadable(err error) {
+	c.set(&attention.Item{
+		Key:      doltImageKey,
+		Kind:     attention.KindDoltImageBehind,
+		Severity: attention.SeverityLow,
+		Summary:  "the Dolt image check cannot read the running version: " + err.Error(),
+	})
 }
 
 // observed is the item the check holds, for the attention queue.
@@ -293,7 +309,7 @@ func (c *doltImageCheck) runningVersion(ctx context.Context, container string) (
 
 // serverRunningVersion is the release the town's Dolt server reports. A read
 // that is not wired, fails, or answers something that is not a release is an
-// error, and the item is left as it was.
+// error, and run reports it as an unreadable running version.
 func (c *doltImageCheck) serverRunningVersion(ctx context.Context) (doltVersion, error) {
 	read := c.serverVersion
 	if read == nil {
