@@ -84,7 +84,7 @@ func checkGroup2Reload(t *testing.T, d *Daemon, logs *lockedBuffer, patrol strin
 		reload := func(on bool) string { // returns the log this reload wrote
 			before := len(logs.String())
 			next = &DaemonPatrolConfig{Patrols: section(on)}
-			writeJSONFile(t, filepath.Join(d.config.TownRoot, "settings", "config.json"), next)
+			writeReloadSettings(t, filepath.Join(d.config.TownRoot, "settings", "config.json"), next)
 			patrolConfigStep(t)(d)
 			return logs.String()[before:]
 		}
