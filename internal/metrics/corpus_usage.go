@@ -2,12 +2,49 @@ package metrics
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 // usageHeader is the usage table's columns, in the order usageRow fills them.
 func usageHeader() []string {
 	return []string{"bead", "rig", "class", "seat", "start", "end", "wall_s", "model", "calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "est_cost_usd", "edits", "test_runs", "failed_test_runs", "tool_calls", "sessions"}
+}
+
+// buildUsageTable is the header and one row per work file that decodes, sorted
+// by bead. Only a name ending .work.json is read, so an .om.json file is not.
+func buildUsageTable(env Env) ([]string, []Row, error) {
+	if env.ReadDir == nil || env.ReadFile == nil {
+		return nil, nil, errors.New("usage table: Env.ReadDir or Env.ReadFile is unset")
+	}
+	dir := filepath.Join(env.Town, ".runtime", "usage", "beads")
+	entries, err := env.ReadDir(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list %s: %w", dir, err)
+	}
+	var beads []string
+	for _, entry := range entries {
+		if bead, ok := strings.CutSuffix(entry.Name, ".work.json"); ok {
+			beads = append(beads, bead)
+		}
+	}
+	slices.Sort(beads)
+	rows := []Row{}
+	for _, bead := range beads {
+		path := filepath.Join(dir, bead+".work.json")
+		data, err := env.ReadFile(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("read %s: %w", path, err)
+		}
+		if row, ok := usageRow(bead, data); ok {
+			rows = append(rows, row)
+		}
+	}
+	return usageHeader(), rows, nil
 }
 
 // usageWork is a work record as the usage table reads it. Only these keys reach
