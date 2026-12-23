@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/buildstamp"
@@ -712,4 +713,37 @@ func TestTierSweepRunnerImageLockDirectoryRefused(t *testing.T) {
 	if launches != 0 {
 		t.Errorf("launches = %d, want 0", launches)
 	}
+}
+
+// TestPatrolGuardTierSweepSave: a save panic after streaming bytes leaves the
+// load reading EOF, the caller an error, and one patrol:tier_sweep record.
+func TestPatrolGuardTierSweepSave(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := atHour(time.Now(), 15)
+		d, _ := runnerImageDaemon(t, now, "")
+		d.execCmd = func(cmd *exec.Cmd) ([]byte, []byte, error) {
+			if cmd.Args[1] != "save" {
+				got, err := io.ReadAll(cmd.Stdin)
+				if err != nil || string(got) != "image bytes" {
+					t.Errorf("load read %q, %v; want the streamed bytes then EOF", got, err)
+				}
+				return nil, nil, nil
+			}
+			_, _ = cmd.Stdout.Write([]byte("image bytes"))
+			panic("save boom")
+		}
+
+		go func() {
+			if _, err := d.tierSweepLoadRunnerImage(context.Background(), sweeprunner.Spec{Image: "runner:test", Context: "sweep"}); err == nil {
+				t.Error("tierSweepLoadRunnerImage returned no error after the save panicked")
+			}
+		}()
+		synctest.Wait()
+
+		recs := d.heartbeatPanics.since(now.Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:tier_sweep" || recs[0].value != "save boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:tier_sweep record for the save panic", recs)
+		}
+	})
 }
