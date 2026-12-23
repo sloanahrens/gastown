@@ -76,3 +76,8 @@ func attributeReviewsByRig(env Env, reviews []Review) ([]Review, error) {
 	}
 	return out, nil
 }
+
+// publishCorpusReviews publishes the reviews table into dir as reviews.csv.
+func publishCorpusReviews(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "reviews.csv", func() ([]string, []Row, error) { return buildReviewsTable(env) })
+}

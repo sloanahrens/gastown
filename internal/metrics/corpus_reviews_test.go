@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -124,5 +125,44 @@ func TestCorpusReviewsRefusesWhatItCannotRead(t *testing.T) {
 				t.Fatalf("err = %v, want an error naming %s", err, reviewsLog())
 			}
 		})
+	}
+}
+
+// publishCorpusReviews writes the header and rows buildReviewsTable builds as reviews.csv.
+func TestCorpusPublishReviewsWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	env := reviewsEnv(reviewsStore{},
+		`{"bead":"gt-a1","rig":"gastown","attempt":1,"score":0.9,"verdict":"approve","at":"2026-12-20T10:00:00Z"}`,
+		`{"bead":"gt-b2","rig":"gastown","attempt":1,"score":0.4,"verdict":"request_changes","at":"2026-12-21T09:00:00Z"}`,
+	)
+	if err := publishCorpusReviews(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "reviews.csv"))
+	want := "bead,rig,attempt,score,verdict,at,author,author_kind\r\n" +
+		"gt-a1,gastown,1,0.9,approve,2026-12-20T10:00:00Z,,\r\n" +
+		"gt-b2,gastown,1,0.4,request_changes,2026-12-21T09:00:00Z,,\r\n"
+	if err != nil || string(got) != want {
+		t.Errorf("reviews.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the reviews.csv a previous run left.
+func TestCorpusPublishReviewsRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "reviews.csv")
+	if err := os.WriteFile(stale, []byte("bead\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	missing := Env{Town: "/town", ReadFile: func(name string) ([]byte, error) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrNotExist}
+	}}
+	if err := publishCorpusReviews(missing, dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("publishCorpusReviews = %v, want the build's read error", err)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("reviews.csv: %v; want the stale file removed", err)
 	}
 }
