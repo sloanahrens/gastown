@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
@@ -34,8 +35,8 @@ const (
 	// StateNoCadence: nothing is due, because the job has no interval. It is
 	// shown amber, never green.
 	StateNoCadence State = "no_cadence"
-	// StateOff: nothing is due, because the job's patrol is switched off in its
-	// config. The row keeps its last run.
+	// StateOff: nothing is due, because the daemon would not run the job (see
+	// stepOff). The row keeps its last run.
 	StateOff State = "off"
 	// StateUnknown: the job's inputs cannot be read, the last-run record is
 	// unreadable or corrupt, or its interval is not a Go duration. It is an
@@ -92,9 +93,8 @@ type Job struct {
 	// Source names the config the cadence was read from, empty when the
 	// cadence is not read from a config file.
 	Source string `json:"source,omitempty"`
-	// off is the patrol's config entry saying enabled false: nothing is due,
-	// whatever the interval says, so the row reads off and no due time unless a
-	// broken input makes it unknown. It is not printed: the state carries it.
+	// off is set when the daemon would not run the step (see stepOff): nothing
+	// is due, so the row reads off with no due time. It is not printed.
 	off bool
 }
 
@@ -144,6 +144,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	if err != nil {
 		return nil, err
 	}
+	cfg := daemon.LoadPatrolConfig(townRoot)
 	runs, runErr := readLastRuns(townRoot)
 	history, historyErr := updateHistory(townRoot)
 	backup, backupNight, backupErr := newestBackupNight(opts.BackupRoot)
@@ -153,7 +154,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		if s.Name == retiredStepName {
 			continue
 		}
-		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name)}
+		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name) || stepOff(cfg, s)}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		j.Cadence = cadence
 		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
@@ -443,6 +444,13 @@ func parseEnabled(raw json.RawMessage) (*bool, bool) {
 func patrolOff(cadences map[string]cadenceEntry, name string) bool {
 	e, ok := cadences[name]
 	return ok && e.enabled != nil && !*e.enabled
+}
+
+// stepOff reports whether the daemon would not run a step: an opt-in patrol
+// with no block, a patrol its config turns off, or a name container_off lists.
+func stepOff(cfg *daemon.DaemonPatrolConfig, s config.DaemonStep) bool {
+	return (s.Kind == config.DaemonStepPatrol && !daemon.IsPatrolEnabled(cfg, s.Name)) ||
+		slices.Contains(cfg.ContainerOff(), s.Name)
 }
 
 // diskMaintenanceName is the patrol whose interval may be the word
