@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -326,6 +327,26 @@ func TestJevDedupeTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 	if !r.d.jevDedupeRunning.Load() {
 		t.Error("the trigger released a guard it did not take")
 	}
+}
+
+// A panic in the pass is recovered under the guard and recorded as patrol:jev_dedupe.
+// synctest.Wait lets the pass goroutine's defers finish before the record and the flag are read.
+func TestPatrolGuard4JevDedupeRecoversAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newJevDedupeRig(t)
+		r.d.jevDedupeOpen = func(string, dedupe.Settings, io.Writer) (*dedupe.Pass, error) {
+			panic("dedupe boom")
+		}
+		r.d.triggerJevDedupe()
+		synctest.Wait()
+		if r.d.jevDedupeRunning.Load() {
+			t.Error("jevDedupeRunning is still true after the pass panicked")
+		}
+		if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_dedupe" || recs[0].value != "dedupe boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_dedupe record holding the panic", recs)
+		}
+	})
 }
 
 // An operator-disabled patrol stays off even with the config on.

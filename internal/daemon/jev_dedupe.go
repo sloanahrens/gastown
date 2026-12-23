@@ -41,6 +41,7 @@ func (d *Daemon) triggerJevDedupe() {
 	}
 	go func() {
 		defer d.jevDedupeRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_dedupe")
 		d.runJevDedupe()
 		d.recordPatrolRun(&d.jevDedupeRun, "jev_dedupe", d.clk().Now())
 	}()

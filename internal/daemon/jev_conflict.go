@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevConflict() {
 	}
 	go func() {
 		defer d.jevConflictRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_conflict")
 		d.runJevConflict()
 		d.recordPatrolRun(&d.jevConflictRun, "jev_conflict", d.clk().Now())
 	}()
