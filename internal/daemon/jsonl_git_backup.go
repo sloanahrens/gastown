@@ -2148,6 +2148,12 @@ func (d *Daemon) escalate(source, message string) {
 // and no backoff), return the error, and on the drop log the full message to the
 // feed as a last-resort fallback (gt-tlwv).
 func (d *Daemon) escalateAlert(key, source, message string) {
+	// A panic here would end the daemon from its own goroutine; log and drop it (gt-34q8yd).
+	defer func() {
+		if r := recover(); r != nil {
+			d.logger.Printf("escalate(%s): alert %q panicked; the alert was not sent: %s", source, key, tierSweepScrubCause(fmt.Sprint(r)))
+		}
+	}()
 	// The callers that do not branch on delivery have no next action to take on a
 	// drop: escalateAlertErr's own escalation_dropped feed line is their record.
 	_ = d.escalateAlertErr(key, source, message)

@@ -1091,6 +1091,12 @@ const doltAlertTimeout = 30 * time.Second
 // fingerprint, so a recurring condition upserts onto the one open escalation
 // instead of minting a bead per tick (gt-rwp7z.6).
 func raiseDoltAlert(n notify.Notifier, severity, alertKey, subject, body string, logger func(format string, v ...interface{})) {
+	// A panic here would end the daemon from its own goroutine; log and drop it (gt-34q8yd).
+	defer func() {
+		if r := recover(); r != nil {
+			logger("Warning: Dolt alert %q panicked; the alert was not raised: %s", alertKey, tierSweepScrubCause(fmt.Sprint(r)))
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), doltAlertTimeout)
 	defer cancel()
 	if err := n.Escalate(ctx, notify.Escalation{

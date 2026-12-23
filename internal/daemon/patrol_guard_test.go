@@ -1,13 +1,55 @@
 package daemon
 
 import (
+	"context"
 	"log"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/notify"
 )
+
+// alertSenderPanicNotifier's Escalate panics, standing in for a failed send.
+type alertSenderPanicNotifier struct{ notify.Notifier }
+
+func (alertSenderPanicNotifier) Escalate(context.Context, notify.Escalation) error {
+	panic("send boom")
+}
+
+// A panic in an async alert sender is recovered and logged once, naming the key (gt-34q8yd).
+func TestPatrolGuardAlertSenders(t *testing.T) {
+	t.Parallel()
+	t.Run("raiseDoltAlert", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			var out lockedBuffer
+			raiseDoltAlert(alertSenderPanicNotifier{}, "high", "dolt:crash-loop", "subject", "body", log.New(&out, "", 0).Printf)
+			synctest.Wait()
+			assertOneAlertSenderPanicLine(t, out.String(), "dolt:crash-loop")
+		})
+	})
+	t.Run("escalateAlert", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			var out lockedBuffer
+			d := &Daemon{logger: log.New(&out, "", 0), notifier: alertSenderPanicNotifier{}}
+			d.escalateAlert("jsonl:remote", "jsonl_git_backup", "message")
+			synctest.Wait()
+			assertOneAlertSenderPanicLine(t, out.String(), "jsonl:remote")
+		})
+	})
+}
+
+func assertOneAlertSenderPanicLine(t *testing.T, got, key string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], key) || !strings.Contains(lines[0], "send boom") {
+		t.Fatalf("%s: log = %q, want one line naming %q and the panic value", t.Name(), got, key)
+	}
+}
 
 // A panic under the guard is recovered, not re-raised, and recorded once as
 // patrol:<name>, which the heartbeat-step-panic collector raises (gt-5s29no).
