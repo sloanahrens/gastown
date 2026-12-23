@@ -179,7 +179,7 @@ func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 	}
 	var buf bytes.Buffer
 	ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &buf)
-	wantReport := "redbase: package ./pkg/a hung on base: go test timed out after 120s; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
+	wantReport := "redbase: package ./pkg hung on base: go test timed out after 120s; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
 	if !ok || err != nil || buf.String() != wantReport {
 		t.Errorf("ok = %v, error = %v, report = %q; want ok, nil and %q", ok, err, buf.String(), wantReport)
 	}
