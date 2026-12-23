@@ -9,8 +9,10 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -512,6 +514,38 @@ func TestTriggerPatrolScanSingleFlight(t *testing.T) {
 	if d.patrolScanRunning.Load() {
 		t.Fatal("guard not released")
 	}
+}
+
+type patrolScanPanicClock struct {
+	clockwork.Clock
+	panicked bool
+}
+
+func (c *patrolScanPanicClock) Now() time.Time {
+	if c.panicked {
+		return c.Clock.Now()
+	}
+	c.panicked = true
+	panic("clock boom")
+}
+
+// TestPatrolGuardPatrolScanSurvivesAPanic: a panic in the tick ends the pass,
+// not the daemon, and is recorded under patrol:patrol_scan (gt-5s29no). The clock panics once, at the pass's first read, before any tmux, bd or gh call.
+func TestPatrolGuardPatrolScanSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		fake := clockwork.NewFakeClockAt(time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC))
+		d := &Daemon{logger: discardLogger, config: &Config{TownRoot: t.TempDir()}, clock: &patrolScanPanicClock{Clock: fake},
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: true}}}}
+		d.triggerPatrolScan()
+		synctest.Wait()
+		if d.patrolScanRunning.Load() {
+			t.Error("patrolScanRunning is still true after the pass ended")
+		}
+		if recs := d.heartbeatPanics.since(fake.Now().Add(-time.Hour)); len(recs) != 1 || recs[0].step != "patrol:patrol_scan" || recs[0].value != "clock boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:patrol_scan record for the clock panic", recs)
+		}
+	})
 }
 
 // TestPatrolScanGHGatesHonorsTheRecordedRun pins the cadence: a gh gate check
