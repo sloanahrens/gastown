@@ -100,6 +100,16 @@ func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 			t.Fatalf("a tick after the reload to on opened %q, want %q", opened, want)
 		}
 
+		// findings_filer stays on; only rebuild_gt (which defaults on) changes, so the settings bytes differ but the patrol does not switch.
+		if out := reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{Enabled: true}, RebuildGT: &PatrolConfig{Enabled: false}}}); strings.Contains(out, "patrol findings_filer is switched on") {
+			t.Errorf("reload that left findings_filer on logged %q, want no findings_filer switched-on line", out)
+		}
+		opened = nil
+		tick()
+		if want := []string{"gastown", "otherrig"}; !slices.Equal(opened, want) {
+			t.Fatalf("a tick after a reload that left findings_filer on opened %q, want %q", opened, want)
+		}
+
 		// rebuild_gt defaults on, so the old config must say it is off for the reload below to switch it on.
 		reload(&DaemonPatrolConfig{Patrols: &PatrolsConfig{FindingsFiler: &FindingsFilerConfig{}, RebuildGT: &PatrolConfig{Enabled: false}}})
 		opened = nil
