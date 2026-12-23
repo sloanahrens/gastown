@@ -348,6 +348,77 @@ func TestApplyRefusedTick(t *testing.T) {
 	}
 }
 
+// TestUncheckedAfterTicks: the host refuses a submission whose boxes the seat
+// left unticked, so the function judges the block Apply would write, the
+// replacement when the result sets one, and returns nil wherever Apply would
+// write no unchecked box (a tick outside the boxes, a block with no box, a box
+// that is only example text).
+func TestUncheckedAfterTicks(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		acceptance string
+		result     Result
+		want       []string
+	}{
+		{
+			name:       "one unticked box with no ticks is left",
+			acceptance: "## Acceptance\n- [ ] the only criterion",
+			result:     Result{Status: StatusDone},
+			want:       []string{"- [ ] the only criterion"},
+		},
+		{
+			name:       "the same box ticked leaves none",
+			acceptance: "## Acceptance\n- [ ] the only criterion",
+			result:     Result{Status: StatusDone, Ticked: []int{0}},
+			want:       nil,
+		},
+		{
+			name:       "two boxes with only the second ticked leave the first",
+			acceptance: "- [ ] the first criterion\n- [ ] the second criterion",
+			result:     Result{Status: StatusDone, Ticked: []int{1}},
+			want:       []string{"- [ ] the first criterion"},
+		},
+		{
+			name:       "the replacement block is judged, not the block the host read",
+			acceptance: "- [ ] the criterion the host read",
+			result: Result{
+				Status:     StatusDone,
+				Acceptance: strPtr("- [ ] the first replaced criterion\n- [ ] the second replaced criterion"),
+				Ticked:     []int{0},
+			},
+			want: []string{"- [ ] the second replaced criterion"},
+		},
+		{
+			name:       "a tick index past the last box returns nil",
+			acceptance: "- [ ] the only criterion",
+			result:     Result{Status: StatusDone, Ticked: []int{5}},
+			want:       nil,
+		},
+		{
+			name:       "a block with no box returns nil",
+			acceptance: "- the only criterion, with no box",
+			result:     Result{Status: StatusDone},
+			want:       nil,
+		},
+		{
+			name:       "a box only in a fenced code block returns nil",
+			acceptance: "```\n- [ ] an example criterion\n```",
+			result:     Result{Status: StatusDone},
+			want:       nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := UncheckedAfterTicks(tt.acceptance, tt.result)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("UncheckedAfterTicks() = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestApplyFailedWriteDoesNotStopTheRest(t *testing.T) {
 	t.Parallel()
 	notesErr := errors.New("the notes store is locked")
