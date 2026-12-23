@@ -362,12 +362,12 @@ counts the accounts and the empty passwords among them.
 The command asks the server to compare each authentication string with the
 empty string, so the string itself is never read, printed or logged.
 
-With --check the command exits 1 when any account has an empty password or,
-when the server holds the gateway's bdgw@% account, when a served database has
-no grant for it; the error names the accounts or the databases. --check also
-fails when the sql account bdgwsql@% holds more than SELECT, and the error
-names its grant lines. Use it before exposing the server, or after a change
-to its accounts or grants.
+With --check the command exits 1 when any account has an empty password, when
+the server holds the gateway's bdgw@% account and a served database has
+no grant for bdgw@%, when the sql account bdgwsql@% has no grants, or when
+it holds more than SELECT; the error names the accounts, the databases or
+the grant lines. Use it before exposing the server, or after a change to
+its accounts or grants.
 
 The command only reads. It never changes an account, a password or a grant.
 
@@ -380,5 +380,5 @@ Example:
 }
 
 func init() {
-	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password, or a served database has no grant for bdgw@%")
+	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password, a served database has no grant for bdgw@%, bdgwsql@% has no grants, or bdgwsql@% holds more than SELECT")
 }

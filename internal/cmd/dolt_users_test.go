@@ -813,6 +813,31 @@ func TestDoltUsersRegistersTheCheckFlag(t *testing.T) {
 	}
 }
 
+// The --check description and the Long text each name the four failures the
+// check makes, so the help a reader sees covers every case that exits 1.
+func TestDoltUsersCheckHelpNamesEveryFailure(t *testing.T) {
+	t.Parallel()
+	check := doltUsersCmd.Flags().Lookup("check")
+	if check == nil {
+		t.Fatal("gt dolt users has no --check flag")
+	}
+	texts := []struct{ name, text string }{
+		{"flag", check.Usage},
+		{"long", doltUsersCmd.Long},
+	}
+	phrases := []string{"empty password", "no grant for bdgw@%", "no grants", "more than SELECT"}
+	for _, tc := range texts {
+		for _, phrase := range phrases {
+			t.Run(tc.name+"/"+phrase, func(t *testing.T) {
+				t.Parallel()
+				if !strings.Contains(tc.text, phrase) {
+					t.Errorf("the %s does not name %q:\n%s", tc.name, phrase, tc.text)
+				}
+			})
+		}
+	}
+}
+
 // capturingUsersDB is fakeUsersDB that also records the dsn the opener built,
 // which fakeUsersDB discards.
 func capturingUsersDB(t *testing.T, got *string) func(string) (*sql.DB, error) {
