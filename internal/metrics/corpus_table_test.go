@@ -105,22 +105,53 @@ func TestCorpusTableFailureIsOneLineAndTheNextStillRuns(t *testing.T) {
 	}
 }
 
-// RunAnalysis with the real empty list publishes the stamp and reports no corpus table.
+// RunAnalysis with the real empty list publishes the stamp.
 func TestCorpusTableRunAnalysisWithNoTablesPublishesTheStamp(t *testing.T) {
 	t.Parallel()
 	town, dayDir := analysisTown(t)
 	env, _ := analysisEnv(t, town, dayDir, nil)
-	opts := analysisOptions(town)
-	var reported []string
-	opts.Reportf = func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }
-	res, err := RunAnalysis(context.Background(), env, opts)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
 	if err != nil {
 		t.Fatalf("RunAnalysis: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(res.Dir, stampName)); err != nil {
 		t.Errorf("stamp: %v", err)
 	}
-	if i := slices.IndexFunc(reported, func(l string) bool { return strings.Contains(l, "not published") }); i >= 0 {
-		t.Errorf("RunAnalysis reported %q, want no corpus table reported", reported[i])
+}
+
+// RunAnalysis calls each AnalysisOptions.CorpusPublishers table once, in order, before the
+// stamp exists; a failed one is one line naming it and the stamp still publishes.
+func TestCorpusTableRunAnalysisPublishesTheListBeforeTheStamp(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	opts := analysisOptions(town)
+	var reported, calls []string
+	opts.Reportf = func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }
+	fake := func(name string, err error) corpusPublisher {
+		return corpusPublisher{Name: name, Publish: func(_ Env, d string) error {
+			calls = append(calls, name+" "+d)
+			if _, statErr := os.Stat(filepath.Join(d, stampName)); statErr == nil {
+				t.Errorf("%s ran after the stamp was published", name)
+			}
+			return err
+		}}
+	}
+	opts.CorpusPublishers = func() []corpusPublisher {
+		return []corpusPublisher{fake("fake-ok", nil), fake("fake-bad", errors.New("disk full"))}
+	}
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	if want := []string{"fake-ok " + res.Dir, "fake-bad " + res.Dir}; !slices.Equal(calls, want) {
+		t.Errorf("publishers called %q, want %q", calls, want)
+	}
+	fakeLines := slices.DeleteFunc(reported, func(l string) bool { return !strings.Contains(l, "fake-") })
+	if want := []string{"analyse: fake-bad not published, the other outputs are: disk full"}; !slices.Equal(fakeLines, want) {
+		t.Errorf("report lines naming the fake tables = %q, want %q", fakeLines, want)
+	}
+	if _, err := os.Stat(filepath.Join(res.Dir, stampName)); err != nil {
+		t.Errorf("stamp: %v", err)
 	}
 }
