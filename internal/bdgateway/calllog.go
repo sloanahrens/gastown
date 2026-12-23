@@ -85,6 +85,8 @@ var refusalCodes = map[string]bool{
 	codeBadRequest:         true,
 	codeUnauthorized:       true,
 	codeForbidden:          true,
+	codeSQLNotReadOnly:     true,
+	codeSQLNotCataloged:    true,
 	codeStdinTooLarge:      true,
 	codeTooManyCalls:       true,
 	codeUnavailable:        true,
