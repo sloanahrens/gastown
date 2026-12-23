@@ -69,8 +69,9 @@ func isHeldTextFlag(tok string) bool {
 }
 
 // parseHeldBead reads the status and assignee from bd show --json output. bd
-// prints a JSON array whose first element is the bead, a bare bead object, or a
-// schema_version envelope whose data is either of those. A missing or null
+// prints a JSON array whose first element is the bead, a bare bead object, or an
+// envelope carrying both schema_version and data, whose data is either of those.
+// An object with schema_version and no data is the bead itself. A missing or null
 // assignee is empty.
 func parseHeldBead(stdout []byte) (heldBead, error) {
 	var v any
@@ -78,8 +79,10 @@ func parseHeldBead(stdout []byte) (heldBead, error) {
 		return heldBead{}, errors.New("bd show output: not valid JSON")
 	}
 	if env, ok := v.(map[string]any); ok {
-		if _, ok := env["schema_version"]; ok {
-			v = env["data"]
+		_, hasVersion := env["schema_version"]
+		data, hasData := env["data"]
+		if hasVersion && hasData {
+			v = data
 		}
 	}
 	if list, ok := v.([]any); ok {

@@ -69,10 +69,8 @@ func TestHeldEditCheck(t *testing.T) {
 	}
 }
 
-// TestParseHeldBead: the status and assignee are read from the array, bare object and
-// schema_version envelope shapes of bd show --json, and a missing assignee is empty.
-// Invalid JSON, an empty array, a value that is none of the three shapes, and a
-// non-string field are each an error.
+// TestParseHeldBead: each shape bd show --json prints yields the bead's status and
+// assignee, a missing assignee reads as empty, and a bad or non-string field is an error.
 func TestParseHeldBead(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -85,10 +83,12 @@ func TestParseHeldBead(t *testing.T) {
 		{"a wrapped array", `{"schema_version":1,"data":[{"status":"hooked","assignee":"a"}]}`, heldBead{"hooked", "a"}, false},
 		{"a wrapped object", `{"schema_version":1,"data":{"status":"hooked","assignee":"a"}}`, heldBead{"hooked", "a"}, false},
 		{"no assignee", `[{"status":"open"}]`, heldBead{Status: "open"}, false},
+		{"a plain object with schema_version and no data", `{"schema_version":1,"status":"hooked","assignee":"a"}`, heldBead{"hooked", "a"}, false},
 		{"invalid JSON", `[{"status":`, heldBead{}, true},
 		{"an empty array", `[]`, heldBead{}, true},
 		{"a number", `42`, heldBead{}, true},
 		{"a non-string status", `[{"status":5}]`, heldBead{}, true},
+		{"a non-string assignee", `{"status":"hooked","assignee":5}`, heldBead{}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
