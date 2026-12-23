@@ -5186,6 +5186,10 @@ func TestTickWhileOffT1JsonlGitBackup(t *testing.T) {
 // TestSupplementalTablesAreCatalogued: each table of supplementalTables reads through BackupTable, and the catalog admits that statement. A table added to the list without a catalog exemplar fails here.
 func TestSupplementalTablesAreCatalogued(t *testing.T) {
 	t.Parallel()
+	// An empty list runs no subtest, so the loop below would pass with nothing checked.
+	if len(supplementalTables) == 0 {
+		t.Fatal("backup lists no supplemental table: the guard would pass with nothing to check")
+	}
 	for _, table := range supplementalTables {
 		t.Run(table, func(t *testing.T) {
 			t.Parallel()
