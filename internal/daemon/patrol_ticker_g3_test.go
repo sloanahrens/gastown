@@ -116,6 +116,13 @@ func TestPatrolTickerReloadGroup3(t *testing.T) {
 			if got := d.overrunGuardRun.last(); !got.Equal(ranAt) {
 				t.Errorf("a tick after the reload to off ran a pass: last run %v, want still %v", got, ranAt)
 			}
+			// The clock was already advanced past the interval, so this tick is due: a pass here shows the off tick was a real off check.
+			reload(cfg(true))
+			d.triggerOverrunGuard()
+			synctest.Wait()
+			if got := d.overrunGuardRun.last(); !got.After(ranAt) {
+				t.Errorf("a tick after the reload back to on must run a pass (last run %v, want after %v)", got, ranAt)
+			}
 		})
 	})
 
