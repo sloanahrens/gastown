@@ -112,7 +112,8 @@ spec:
             secretName: bd-gateway-tokens
             defaultMode: 288
         - name: bd-gateway-tokens
-          emptyDir: {}
+          emptyDir:
+            medium: Memory
         - name: bd-gateway-log
           persistentVolumeClaim:
             claimName: bd-gateway-log
