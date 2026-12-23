@@ -294,3 +294,30 @@ func TestPatrolScanCutsCheck(t *testing.T) {
 		})
 	})
 }
+
+// TestPatrolGuardPatrolScanCuts: a panic in the cut pass goroutine ends the
+// pass, not the daemon. The record pass panics at its gateway seam, so the
+// panic is recorded as patrol:patrol_scan_cuts and the running flag is released
+// (gt-5s29no). synctest.Wait joins the goroutine, whose defers run the guard.
+func TestPatrolGuardPatrolScanCuts(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1"})
+		d := r.host.d
+		d.sandboxExists = func(string, string) (bool, error) { panic("patrol_scan_cuts boom") }
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+			PatrolScan: &PatrolScanConfig{Enabled: true},
+		}}
+
+		d.triggerPatrolScanCuts()
+		synctest.Wait()
+
+		if d.patrolScanRunning.Load() {
+			t.Error("patrolScanRunning is still true after the pass panicked")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:patrol_scan_cuts" || recs[0].value != "patrol_scan_cuts boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:patrol_scan_cuts record for the sandbox panic", recs)
+		}
+	})
+}

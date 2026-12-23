@@ -50,6 +50,7 @@ func (d *Daemon) triggerPatrolScanCuts() {
 	d.patrolScanCycles.Add(1)
 	go func() {
 		defer d.patrolScanCycles.Done()
+		defer d.recoverPatrolPanic("patrol_scan_cuts")
 		sweepOrOwe(&d.patrolScanRunning, &d.patrolScanSweepOwed, func() {
 			h := &patrolScanHost{d: d, sandboxExists: d.sandboxExists}
 			runBetweenPassSweeps(func() { d.patrolScanCuts(h) }, h.patrolScanSandboxRecords, d.clk().Now, d.logger.Printf)
