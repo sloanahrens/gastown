@@ -27,12 +27,19 @@ func overseerSeats(townRoot string, _ bool) (schedulerrun.Seats, error) {
 	if err != nil {
 		return schedulerrun.Seats{}, err
 	}
+	return overseerSeatsFromSnapshot(snapshot), nil
+}
+
+// overseerSeatsFromSnapshot maps a seat snapshot to the picture the beat reads.
+// A seat inside its spawn grace is a seat the sling just started, before its
+// session is listed, so the beat reads it as running and adds it to Working.
+func overseerSeatsFromSnapshot(snapshot polecatCapacitySnapshot) schedulerrun.Seats {
 	return schedulerrun.Seats{
 		Max:             snapshot.Max,
-		Working:         snapshot.Working,
+		Working:         snapshot.Working + snapshot.Spawning,
 		RecoveryBlocked: snapshot.RecoveryBlocked,
 		ReusableIdle:    snapshot.ReusableIdle,
 		Parked:          snapshot.Parked,
 		PendingMR:       snapshot.PendingMR,
-	}, nil
+	}
 }
