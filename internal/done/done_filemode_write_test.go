@@ -2,6 +2,7 @@ package done
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"reflect"
 	"strings"
@@ -128,5 +129,28 @@ func TestNoBeadAccessWriteSubmittedResultWithFindings(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNoBeadAccessWriteSubmittedResultTicksFromTask: the boxes TASK.md shows
+// ticked join the result's ticked boxes, and text with no boxes has no ticks.
+func TestNoBeadAccessWriteSubmittedResultTicksFromTask(t *testing.T) {
+	t.Parallel()
+	bead := "gt-write3"
+	sub := outbox.Submission{Branch: "polecat/furiosa/gt-write3", Head: "0123abcd", Target: "main", SubmittedAt: time.Date(2026, time.December, 23, 14, 0, 0, 0, time.UTC)}
+	task := "## Acceptance\n- [x] one\n- [x] two\n- [ ] three\n"
+	file := &resultFileIO{err: fs.ErrNotExist}
+	if err := WriteSubmittedResultWithTicks(file.read, file.write, bead, sub, nil, task, io.Discard); err != nil {
+		t.Fatalf("WriteSubmittedResultWithTicks = %v, want nil", err)
+	}
+	got, err := outbox.Validate(file.written, nil, bead)
+	if err != nil {
+		t.Fatalf("the written result does not validate: %v", err)
+	}
+	if want := []int{0, 1}; !reflect.DeepEqual(got.Ticked, want) {
+		t.Errorf("the written ticked boxes = %v, want %v", got.Ticked, want)
+	}
+	if ticks := TaskTicks(""); ticks != nil {
+		t.Errorf("TaskTicks(\"\") = %v, want nil", ticks)
 	}
 }
