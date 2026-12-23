@@ -1,6 +1,13 @@
 package daemon
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/steveyegge/gastown/internal/attention"
+)
 
 // TestDoltGrantsCheckNamesUngrantedDatabases drives doltGrantsMissing with each
 // account's SHOW GRANTS lines. Each row names the account and databases that
@@ -123,5 +130,152 @@ func TestDoltGrantsCheckEmptyWhenNothingMissing(t *testing.T) {
 				t.Errorf("doltGrantsMissing() = %q, want empty", got)
 			}
 		})
+	}
+}
+
+// doltGrantsFakeRead is the read seam: it answers with read and err, and counts
+// the calls it answers.
+type doltGrantsFakeRead struct {
+	read  doltGrantsRead
+	err   error
+	calls int
+}
+
+func (f *doltGrantsFakeRead) Read(context.Context) (doltGrantsRead, error) {
+	f.calls++
+	return f.read, f.err
+}
+
+// doltGrantsMissingPE reads a server where bdgwsql has no SELECT grant on pe.
+func doltGrantsMissingPE() doltGrantsRead {
+	return doltGrantsRead{
+		Databases: []string{"hq", "pe"},
+		Grants: map[string][]string{
+			"bdgw":    {"GRANT SELECT ON `hq`.* TO 'bdgw'@'%'", "GRANT SELECT ON `pe`.* TO 'bdgw'@'%'"},
+			"bdgwsql": {"GRANT SELECT ON `hq`.* TO 'bdgwsql'@'%'"},
+		},
+	}
+}
+
+// doltGrantsClean reads a server where both accounts hold SELECT on every database.
+func doltGrantsClean() doltGrantsRead {
+	return doltGrantsRead{
+		Databases: []string{"hq", "pe"},
+		Grants: map[string][]string{
+			"bdgw":    {"GRANT SELECT ON `hq`.* TO 'bdgw'@'%'", "GRANT SELECT ON `pe`.* TO 'bdgw'@'%'"},
+			"bdgwsql": {"GRANT SELECT ON `hq`.* TO 'bdgwsql'@'%'", "GRANT SELECT ON `pe`.* TO 'bdgwsql'@'%'"},
+		},
+	}
+}
+
+// wantDoltGrantsItem checks that check holds exactly one low item of the grants
+// kind, whose summary is want.
+func wantDoltGrantsItem(t *testing.T, check *doltGrantsCheck, want string) {
+	t.Helper()
+	got := check.observed()
+	if len(got) != 1 {
+		t.Fatalf("observed = %d items, want 1: %+v", len(got), got)
+	}
+	it := got[0]
+	if it.Key != doltGrantsKey || it.Kind != attention.KindDoltGrantsMissing || it.Severity != attention.SeverityLow {
+		t.Errorf("item key/kind/severity = %s/%s/%s, want %s/%s/%s",
+			it.Key, it.Kind, it.Severity, doltGrantsKey, attention.KindDoltGrantsMissing, attention.SeverityLow)
+	}
+	if it.Summary != want {
+		t.Errorf("item summary = %q, want %q", it.Summary, want)
+	}
+}
+
+// TestDoltGrantsCheckItemHoldsMissingGrant: a read with bdgwsql missing pe holds
+// one item of the grants kind, with the text doltGrantsMissing gives, and logs
+// nothing.
+func TestDoltGrantsCheckItemHoldsMissingGrant(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	logs := 0
+	check.run(context.Background(), now, func(string, ...any) { logs++ })
+	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
+	if logs != 0 {
+		t.Errorf("logf called %d times on a clean read, want 0", logs)
+	}
+}
+
+// TestDoltGrantsCheckItemClearsWhenNothingMissing: the due run after a held item
+// reads clean, and the item is cleared.
+func TestDoltGrantsCheckItemClearsWhenNothingMissing(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	fake.read = doltGrantsClean()
+	check.run(context.Background(), now.Add(time.Hour), func(string, ...any) {})
+	if got := check.observed(); len(got) != 0 {
+		t.Errorf("observed = %+v after a clean read, want none", got)
+	}
+}
+
+// TestDoltGrantsCheckItemWaitsForDueRun: a run before the next due time returns
+// at once, without reading, and leaves the held item as it was.
+func TestDoltGrantsCheckItemWaitsForDueRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	fake.read = doltGrantsClean()
+	check.run(context.Background(), now.Add(time.Hour-time.Minute), func(string, ...any) {})
+	if fake.calls != 1 {
+		t.Errorf("read called %d times, want 1: a run before the due time must not read", fake.calls)
+	}
+	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
+}
+
+// TestDoltGrantsCheckItemReadErrorReplacesHeldItem: a failed read while a
+// missing-grants item is held replaces it with one that says the grants are
+// unreadable, and logs once.
+func TestDoltGrantsCheckItemReadErrorReplacesHeldItem(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	fake.read, fake.err = doltGrantsRead{}, errors.New("permission denied")
+	logs := 0
+	check.run(context.Background(), now.Add(time.Hour), func(string, ...any) { logs++ })
+	wantDoltGrantsItem(t, check, "grants unreadable: permission denied")
+	if logs != 1 {
+		t.Errorf("logf called %d times on a failed read, want 1", logs)
+	}
+}
+
+// TestDoltGrantsCheckItemClearsAfterUnreadable: the next due run after an
+// unreadable item reads clean, and the item is gone.
+func TestDoltGrantsCheckItemClearsAfterUnreadable(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{err: errors.New("permission denied")}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	fake.err, fake.read = nil, doltGrantsClean()
+	check.run(context.Background(), now.Add(time.Hour), func(string, ...any) {})
+	if got := check.observed(); len(got) != 0 {
+		t.Errorf("observed = %+v after a clean read, want none", got)
+	}
+}
+
+// TestDoltGrantsCheckItemUnwiredReadIsUnreadable: a check with no read seam
+// holds an unreadable item and logs once, rather than passing as clean.
+func TestDoltGrantsCheckItemUnwiredReadIsUnreadable(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	check := &doltGrantsCheck{}
+	logs := 0
+	check.run(context.Background(), now, func(string, ...any) { logs++ })
+	wantDoltGrantsItem(t, check, "grants unreadable: the Dolt grants read is not wired")
+	if logs != 1 {
+		t.Errorf("logf called %d times for an unwired read, want 1", logs)
 	}
 }
