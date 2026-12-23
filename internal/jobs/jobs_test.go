@@ -959,6 +959,15 @@ func TestJobsDoltGC(t *testing.T) {
 			wantOutcome: "",
 			wantState:   StateNeverRun,
 		},
+		{
+			name: "a gc that measured no figure has its last run and no reclaimed stat",
+			state: `{"last_gc":{"hq":"2026-11-19T10:00:00Z"},` +
+				`"reclaimed_bytes":{}}`,
+			wantRow:     true,
+			wantLastRun: ptrTime(time.Date(2026, 11, 19, 10, 0, 0, 0, time.UTC)),
+			wantOutcome: OutcomeOK,
+			wantState:   StateOK,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -986,6 +995,9 @@ func TestJobsDoltGC(t *testing.T) {
 			}
 			if got := row.Stats["reclaimed_bytes"]; got != c.wantReclaimed {
 				t.Errorf("Stats[reclaimed_bytes] = %d, want %d", got, c.wantReclaimed)
+			}
+			if _, has := row.Stats["reclaimed_bytes"]; has != (c.wantReclaimed != 0) {
+				t.Errorf("Stats[reclaimed_bytes] present = %v, want %v: a zero total has no stat", has, c.wantReclaimed != 0)
 			}
 			if row.Outcome != c.wantOutcome {
 				t.Errorf("Outcome = %q, want %q", row.Outcome, c.wantOutcome)
