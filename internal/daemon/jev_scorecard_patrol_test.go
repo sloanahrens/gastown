@@ -722,7 +722,9 @@ func TestJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) 
 
 // TestPatrolGuardJevScorecardSurvivesAPanic: a panic in the refresh ends the
 // pass, not the daemon: the guard records it under patrol:jev_scorecard and the
-// running flag clears (gt-5s29no). The refresh seam panics before any command.
+// running flag clears (gt-5s29no), and the panicking attempt is still recorded
+// as run, so it is not retried on every heartbeat. The refresh seam panics
+// before any command.
 func TestPatrolGuardJevScorecardSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -742,6 +744,9 @@ func TestPatrolGuardJevScorecardSurvivesAPanic(t *testing.T) {
 		d.triggerJevScorecard()
 		synctest.Wait()
 
+		if got := d.jevScorecardRun.last(); !got.Equal(start) {
+			t.Errorf("jev_scorecard last attempt = %v, want the panicking attempt recorded at %v", got, start)
+		}
 		if d.jevScorecardRunning.Load() {
 			t.Error("jevScorecardRunning is still true after the pass ended")
 		}
