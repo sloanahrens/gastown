@@ -66,3 +66,33 @@ func TestClearStaleHookUnreadable(t *testing.T) {
 		t.Errorf("agent bead hook = %q, want %q untouched", got, staleHookWork)
 	}
 }
+
+// TestPatrolScanReleasedClaimClearsOutboxFailure: a released claim, from either
+// clear, ends the seat's noted outbox-apply failure; a claim still held keeps it (gt-c5m8bu).
+func TestPatrolScanReleasedClaimClearsOutboxFailure(t *testing.T) {
+	t.Parallel()
+	stale := func(h *patrolScanHost) (bool, error) { return h.ClearStaleHook(staleHookRig, staleHookPolecat) }
+	claim := func(h *patrolScanHost) (bool, error) { return h.ClearReleasedClaim(staleHookRig, staleHookPolecat) }
+	tests := []struct {
+		name        string
+		opts        staleHookOpts
+		clear       func(*patrolScanHost) (bool, error)
+		wantCleared bool
+	}{
+		{"stale_hook_released", staleHookOpts{agent: "deepseek-flash-sandbox", hook: staleHookWork, workStatus: "closed"}, stale, true},
+		{"released_claim", staleHookOpts{agent: "deepseek-flash-sandbox", hook: staleHookWork, workStatus: "open"}, claim, true},
+		{"claim_still_held", staleHookOpts{agent: "deepseek-flash-sandbox", hook: staleHookWork, workStatus: "in_progress", workAssignee: "gastown/polecats/capable"}, claim, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := newClearStaleHook(t, tt.opts, beadsfake.Epoch.Add(time.Hour))
+			s.host.d.noteOutboxApplyFailed(staleHookRig, staleHookRig+"/"+staleHookPolecat, staleHookWork, "apply boom")
+			cleared, err := tt.clear(s.host)
+			gone := len(s.host.d.outboxApplyFailures()) == 0
+			if err != nil || cleared != tt.wantCleared || gone != tt.wantCleared {
+				t.Fatalf("cleared = %v, failure gone = %v, err = %v, want %v", cleared, gone, err, tt.wantCleared)
+			}
+		})
+	}
+}
