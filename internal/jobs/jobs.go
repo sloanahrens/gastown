@@ -358,7 +358,9 @@ const doltGCName = "dolt_gc"
 // doltGCRows returns the dolt_gc row, or none when the daemon has written no
 // maintenance state: with no state file no gc is recorded. A state file that
 // exists but cannot be read is a failed row, never a clean one. The row's last
-// run is the newest gc across databases and its stat the total reclaimed.
+// run is the newest gc across databases and its stat the total reclaimed. A
+// total of zero leaves the stat out, whether no gc measured a figure or the
+// measured figures net to zero, so a measured zero and no figure look alike.
 func doltGCRows(townRoot string, now time.Time) []Job {
 	lastGC, reclaimed, err := daemon.ReadMaintenanceGC(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -378,7 +380,9 @@ func doltGCRows(townRoot string, now time.Time) []Job {
 		j.LastRun = &lastGC
 		j.Outcome = OutcomeOK
 	}
-	j.Stats = map[string]int64{"reclaimed_bytes": reclaimed}
+	if reclaimed != 0 {
+		j.Stats = map[string]int64{"reclaimed_bytes": reclaimed}
+	}
 	j.State = stateOf(j, false, false, now)
 	return []Job{j}
 }

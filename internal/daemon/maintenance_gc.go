@@ -463,15 +463,17 @@ func recordMaintenanceGCRun(townRoot, db string, before, after gcMeasure, at tim
 	return err
 }
 
-// recordMaintenanceGCRunTime records that db's gc ran at at and nothing else.
-// It is the record for a host that cannot measure the server's data dir (the
-// pod): there is no before or after size, and writing zeros into the size and
-// old-gen baselines would turn "unknown" into "0" for the next host that can
-// read the directory, whose growth trigger would then fire on any old gen at
-// all (gt-lc16x3).
+// recordMaintenanceGCRunTime records that db's gc ran at at and drops db's
+// reclaimed figure. It is the record for a host that cannot measure the
+// server's data dir (the pod): there is no before or after size, and writing
+// zeros into the size and old-gen baselines would turn "unknown" into "0" for
+// the next host that can read the directory, whose growth trigger would then
+// fire on any old gen at all (gt-lc16x3). The figure an older measured gc left
+// describes no gc of this run, so it goes too.
 func recordMaintenanceGCRunTime(townRoot, db string, at time.Time) error {
 	err := updateMaintenanceGCState(townRoot, at, func(st *maintenanceGCState) {
 		st.LastGC[db] = at
+		delete(st.ReclaimedBytes, db)
 	})
 	return err
 }
