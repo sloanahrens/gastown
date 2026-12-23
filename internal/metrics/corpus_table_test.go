@@ -152,6 +152,24 @@ func TestCorpusTableFailureIsOneLineAndTheNextStillRuns(t *testing.T) {
 	}
 }
 
+// CorpusTableNames names each corpusPublishers table in list order, and a caller's edit to the
+// returned slice does not reach the next call.
+func TestCorpusTableNamesMatchesThePublishersAndIsAFreshSlice(t *testing.T) {
+	t.Parallel()
+	var want []string
+	for _, p := range corpusPublishers() {
+		want = append(want, p.Name)
+	}
+	got := CorpusTableNames()
+	if !slices.Equal(got, want) {
+		t.Fatalf("CorpusTableNames() = %q, want %q", got, want)
+	}
+	got[0] = "edited"
+	if again := CorpusTableNames(); !slices.Equal(again, want) {
+		t.Errorf("CorpusTableNames() after an edit = %q, want %q", again, want)
+	}
+}
+
 // RunAnalysis with the real empty list publishes the stamp.
 func TestCorpusTableRunAnalysisWithNoTablesPublishesTheStamp(t *testing.T) {
 	t.Parallel()
