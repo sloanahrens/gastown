@@ -172,8 +172,10 @@ var daemonClearBackoffCmd = &cobra.Command{
 	Long: `Clear the crash loop and restart backoff state for an agent.
 
 When an agent crashes repeatedly, the daemon enters crash loop mode and
-stops restarting it. Use this command to reset the crash loop counter so
-the daemon will resume restarting the agent.
+stops restarting it. This command unfreezes the seat and
+empties its restart budget in its intent record. The patrol scan picks the
+change up on its next tick, and the daemon reads the record on every restart.
+An operator park is left alone; clear one with "gt agent resume".
 
 The agent name is the session identity (e.g., "gastown/witness").
 
@@ -822,7 +824,7 @@ func runDaemonClearBackoff(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("clearing backoff for %s: %w", agentID, err)
 	}
 
-	// Signal the daemon to reload its in-memory restart tracker
+	// Signal kept for older daemons; the current daemon ignores it
 	return clearBackoffReload(cmd.OutOrStdout(), agentID, daemonReloadDeps{
 		isRunning:   func() (bool, int, error) { return daemon.IsRunning(townRoot) },
 		findProcess: os.FindProcess,
@@ -838,9 +840,11 @@ type daemonReloadDeps struct {
 	signal      func(process *os.Process) error
 }
 
-// clearBackoffReload tells a running daemon that the backoff state it holds in
-// memory is stale, and prints what happened. It takes its daemon calls as deps
-// so the pid gate around the signal can be driven by a test with a fake daemon.
+// clearBackoffReload sends the reload signal to a running daemon and prints what
+// happened. The signal is kept for older daemons that held backoff state in
+// memory; the current daemon ignores it and reads the intent records instead.
+// It takes its daemon calls as deps so the pid gate around the signal can be
+// driven by a test with a fake daemon.
 func clearBackoffReload(w io.Writer, agentID string, deps daemonReloadDeps) error {
 	running, pid, err := deps.isRunning()
 	if err != nil {
@@ -869,9 +873,9 @@ func clearBackoffReload(w io.Writer, agentID string, deps daemonReloadDeps) erro
 func daemonReloadPlan(running bool, pid int) (reload bool, note string) {
 	switch {
 	case !running:
-		return false, "daemon not running, will take effect on next start"
+		return false, "daemon not running; it reads the seat's record when it starts"
 	case pid <= 0:
-		return false, "daemon reported no pid to signal; the change takes effect when the daemon restarts"
+		return false, "no signal needed: the daemon reads the seat's record on its next scan tick"
 	default:
 		return true, "daemon reloaded"
 	}
