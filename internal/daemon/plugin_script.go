@@ -165,6 +165,9 @@ func (r *scriptRunner) finish(name string) {
 
 // wait blocks until every run started so far has finished.
 func (r *scriptRunner) wait() {
+	if r == nil {
+		return
+	}
 	r.active.Wait()
 }
 
