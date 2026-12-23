@@ -61,6 +61,9 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "create refuses an operand", argv: []string{"create", "--json", "--title", "x", "extra"}, want: "create takes no operands"},
 		{name: "create refuses a type the store would misfile", argv: []string{"create", "--json", "--title", "x", "--type", "bug"}, want: "create --type bug"},
 		{name: "create refuses a priority outside 0-4", argv: []string{"create", "--json", "--title", "x", "--priority", "9"}, want: "--priority"},
+		{name: "create refuses the hidden --label alias by name", argv: []string{"create", "--json", "--title", "x", "--label", "a"}, want: "flag --label is not implemented"},
+		{name: "create refuses --labels beside -l", argv: []string{"create", "--json", "--title", "x", "--labels", "a", "-l", "b"}, want: "create takes --labels or -l, not both"},
+		{name: "create refuses a label flag that names no label", argv: []string{"create", "--json", "--title", "x", "--labels", " , "}, want: "--labels names no label"},
 		{name: "update with no id", argv: []string{"update", "--status", "open"}, want: "update needs an issue id"},
 		{name: "update names no field", argv: []string{"update", "fx-1"}, want: "update needs a field to change"},
 		{name: "update with a blank title", argv: []string{"update", "--title", "   ", "fx-1"}, want: "title cannot be empty"},
@@ -349,6 +352,92 @@ func TestCreateAnswersTheSpecMembersInBdsOrder(t *testing.T) {
 			if strings.Contains(stdout.String(), member) {
 				t.Errorf("create without a description: answer = %q, want no %s member", stdout.String(), member)
 			}
+		}
+	})
+}
+
+// TestCreateReachesTheStoreWithLabels: --labels and -l set the new bead's labels
+// through CreateOptions.Labels. Repeated and comma-listed values become one
+// slice in argv order, each label is trimmed, an empty entry is dropped and a
+// label already seen keeps the place of its first occurrence, as bd reads them.
+func TestCreateReachesTheStoreWithLabels(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{name: "--labels sets the label", argv: []string{"--labels", "a"}, want: []string{"a"}},
+		{name: "-l is the long form", argv: []string{"-l", "a"}, want: []string{"a"}},
+		{name: "repeated --labels keep argv order", argv: []string{"--labels", "b", "--labels", "a"}, want: []string{"b", "a"}},
+		{name: "a comma list keeps its order", argv: []string{"--labels", "b,a"}, want: []string{"b", "a"}},
+		{name: "repeated and comma-listed values become one ordered slice", argv: []string{"--labels", "a,b", "--labels", "c, b ,d"}, want: []string{"a", "b", "c", "d"}},
+		{name: "an empty entry in a comma list is dropped", argv: []string{"--labels", "a,,b"}, want: []string{"a", "b"}},
+		{name: "a spaced empty entry in a comma list is dropped", argv: []string{"--labels", "a, ,b"}, want: []string{"a", "b"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			argv := append([]string{"create", "--json", "--title", "spec-created"}, tc.argv...)
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, argv)
+			if code := Main(env); code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", argv, code, stderr.String())
+			}
+			var answer struct {
+				Data struct {
+					ID string `json:"id"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("%v: answer %q is not bd's JSON: %v", argv, stdout.String(), err)
+			}
+			got, err := st.GetIssues(t.Context(), []string{answer.Data.ID})
+			if err != nil {
+				t.Fatalf("%v: reading the created bead back: %v", argv, err)
+			}
+			is, ok := got[answer.Data.ID]
+			if !ok {
+				t.Fatalf("%v: the store holds no bead %s", argv, answer.Data.ID)
+			}
+			if !slices.Equal(is.Labels, tc.want) {
+				t.Errorf("%v: labels = %q, want %q", argv, is.Labels, tc.want)
+			}
+		})
+	}
+}
+
+// TestCreateAnswersTheLabelsAfterUpdatedAt: bd prints a created bead's labels as
+// a list after updated_at, in the order they were filed, and omits the member
+// when the create named no label.
+func TestCreateAnswersTheLabelsAfterUpdatedAt(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	t.Run("the labels are printed after updated_at in filed order", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--labels", "b,a"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create with labels: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		out := stdout.String()
+		want := "\"labels\": [\n      \"b\",\n      \"a\"\n    ]\n  },"
+		if !strings.Contains(out, want) {
+			t.Errorf("create with labels: answer = %q, want it to hold %q", out, want)
+		}
+		if strings.Index(out, `"updated_at"`) < 0 || strings.Index(out, `"updated_at"`) > strings.Index(out, `"labels"`) {
+			t.Errorf("create with labels: answer = %q, want labels after updated_at", out)
+		}
+	})
+	t.Run("a create that names no label prints no labels member", func(t *testing.T) {
+		t.Parallel()
+		env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"create", "--json", "--title", "spec-created"})
+		if code := Main(env); code != 0 {
+			t.Fatalf("create without labels: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+		}
+		if strings.Contains(stdout.String(), `"labels"`) {
+			t.Errorf("create without labels: answer = %q, want no labels member", stdout.String())
 		}
 	})
 }
