@@ -757,6 +757,39 @@ func TestScannerHoldsTheOutboxAsideExtension(t *testing.T) {
 	}
 }
 
+// gt-lwkrtr: an ESCALATED seat resumes past an outbox result moved aside first.
+func TestEscalatedSeatResumesPastAnOutboxResult(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, detail string
+		plain        bool // the Env does not implement MoveOutboxAside
+		moveErr      error
+		outcome      Outcome
+		asides       string
+	}{
+		{name: "moved aside, then restarted", outcome: OutcomeRestarted, asides: "gastown/ruby/hq-wisp-36g1ez"},
+		{name: "failed move is unknown", moveErr: errors.New("aside file exists"), outcome: OutcomeUnknown, detail: "outbox could not be set aside", asides: "gastown/ruby/hq-wisp-36g1ez"},
+		{name: "no extension keeps the skip", plain: true, outcome: OutcomeSkipped, detail: "stays hooked: its seat's sandbox holds an unapplied outbox result"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env := newFake()
+			stoppedOnEscalation(env, "ruby")
+			env.raised = []Escalation{{ID: "hq-wisp-36g1ez", EscalatedBy: "gastown/polecats/ruby", Title: "gt-ruby: a decision"}}
+			env.outbox, env.asideErr = map[string]bool{"ruby": true}, tc.moveErr
+			var e Env = env
+			if tc.plain {
+				e = plainEnv{env}
+			}
+			f := seatFinding(t, New(e, memLedger{}, Options{Now: func() time.Time { return now }, SeatCap: env.seatCapFor}).Tick("gastown"), "ruby")
+			if f.Outcome != tc.outcome || !strings.Contains(f.Detail, tc.detail) || (strings.Join(env.restarts, ",") == "ruby") != (tc.outcome == OutcomeRestarted) || strings.Join(env.asides, ",") != tc.asides {
+				t.Fatalf("outcome = %v (%q), want %v naming %q; restarts %v, asides %v", f.Outcome, f.Detail, tc.outcome, tc.detail, env.restarts, env.asides)
+			}
+		})
+	}
+}
+
 // gt-02tcp: a crash restart raises a live session, so it spends a seat exactly
 // as a sling does. At the pool's cap the seat stays hooked and waits, with the
 // cap named in the skip line.
