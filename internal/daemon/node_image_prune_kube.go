@@ -27,6 +27,10 @@ const nodePruneKubeTimeout = 30 * time.Second
 type kubectlNodePrune struct {
 	dir string
 	run update.RunFunc
+
+	// onPanic, when set, receives a panic recovered in a wait goroutine. No production
+	// caller sets it yet: the bead that adds one wires d.noteHeartbeatStepPanic("patrol:node_image_prune", r).
+	onPanic func(r any)
 }
 
 // nodePruneWaitTimeout bounds WaitComplete: the Job's 900 second deadline, kubectl's
@@ -195,8 +199,26 @@ func (k kubectlNodePrune) WaitComplete(ctx context.Context, name string) error {
 	}
 	results := make(chan waitResult, 2)
 	wait := func(condition string) {
+		completed := false
+		var panicked any
+		// Registered first, so it runs last: it answers the caller when the wait did not
+		// complete, with the panic value the recover below set (gt-9pljt3).
+		defer func() {
+			if !completed {
+				results <- waitResult{condition: condition, err: fmt.Errorf("kubectl wait: the node-prune wait panicked: %v", panicked)}
+			}
+		}()
+		defer func() {
+			if r := recover(); r != nil {
+				panicked = r
+				if k.onPanic != nil {
+					k.onPanic(r)
+				}
+			}
+		}()
 		out, exit, err := k.runBounded(waits, nodePruneWaitTimeout, "wait", "-n", nodeImagePruneNamespace, "wait", "--for=condition="+condition, "job/"+name, timeout)
 		results <- waitResult{condition: condition, out: out, exit: exit, err: err}
+		completed = true
 	}
 	go wait("complete")
 	go wait("failed")
