@@ -18,7 +18,11 @@ var heldIDShape = regexp.MustCompile(`^[A-Za-z0-9]+-[A-Za-z0-9.]+$`)
 //
 // This is an accident guard and not enforcement: the actor is self-declared (see
 // CallActor), so a caller that names the assignee passes. A failed read lets the
-// call through (fail-open).
+// call through (fail-open), and logf records each one.
+//
+// Known limit: the ids are the argv words shaped like a bead id, so a non-id word
+// that looks like one, such as the description word a-b, is read as an id. That
+// costs one read, and the call is refused only if a bead of that id is held.
 func heldEditCheck(verb string, argv []string, class TokenClass, actor string, read func(id string) (heldBead, error), logf func(string, ...any)) string {
 	end := slices.Index(argv, "--")
 	if end < 0 {
@@ -49,10 +53,14 @@ func heldEditCheck(verb string, argv []string, class TokenClass, actor string, r
 	return ""
 }
 
-// isHeldTextFlag reports whether tok is a flag that sets bead text, bare or as name=value.
+// isHeldTextFlag reports whether tok is a flag that sets bead text: -d with its
+// value attached (-dx), or a text flag bare or as name=value.
 func isHeldTextFlag(tok string) bool {
+	if strings.HasPrefix(tok, "-d") && !strings.HasPrefix(tok, "--") {
+		return true
+	}
 	switch name, _, _ := strings.Cut(tok, "="); name {
-	case "--description", "-d", "--body-file", "--design", "--design-file", "--acceptance":
+	case "--description", "--body-file", "--design", "--design-file", "--acceptance":
 		return true
 	}
 	return false
