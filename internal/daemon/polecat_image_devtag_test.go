@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -640,6 +641,29 @@ func TestPolecatImageDevTagRunsBesideTheLoop(t *testing.T) {
 	case <-bounded.Done():
 		t.Fatal("Run did not return: the supervisor loop is not serving while the dev tag copy is in flight")
 	}
+}
+
+// TestPatrolGuardPolecatDevTagSurvivesAPanic: a panic at the running-commit seam
+// ends the pass, not the daemon: the goroutine's guard records it as
+// patrol:polecat_dev_tag. The pass keeps no running flag, so none is cleared. The
+// seam fires before any registry request, so the bubble sees no I/O.
+func TestPatrolGuardPolecatDevTagSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		reg := newDevTagRegistry()
+		reg.addImage("dev", devTagOldCommit)
+		reg.addImage(devTagRevision, devTagRunningCommit)
+		d, _, _ := devTagDaemon(t, reg)
+		d.polecatDevTagSeams.runningCommit = func() string { panic("running boom") }
+
+		d.startPolecatDevTag()
+		synctest.Wait()
+
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:polecat_dev_tag" || recs[0].value != "running boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:polecat_dev_tag record for the running-commit panic", recs)
+		}
+	})
 }
 
 // TestPolecatImageDevTagLeavesDescendantAlone: a dev tag at a descendant of the
