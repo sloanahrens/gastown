@@ -3,6 +3,7 @@ package daemon
 import (
 	"log"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -31,6 +32,27 @@ func TestRecoverPatrolPanicRecordsThePanic(t *testing.T) {
 	if got, want := items[0].Key, "heartbeat-step-panic:patrol:probe"; got != want {
 		t.Errorf("%s: Key = %q, want %q", t.Name(), got, want)
 	}
+}
+
+// guardIteration recovers each panic and records it under patrol:<name> (gt-u3le78).
+func TestGuardIterationRecoversEachPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{logger: log.New(&lockedBuffer{}, "", 0)}
+		if d.guardIteration("probe", func() {}) || len(d.heartbeatPanics.since(time.Time{})) != 0 {
+			t.Fatalf("%s: normal return reported a panic or recorded one", t.Name())
+		}
+		for _, v := range []string{"probe boom", "probe again"} {
+			if !d.guardIteration("probe", func() { panic(v) }) {
+				t.Fatalf("%s: panic %q was not reported as panicked", t.Name(), v)
+			}
+		}
+		synctest.Wait()
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:probe" || recs[0].value != "probe again" {
+			t.Fatalf("%s: records = %+v, want one patrol:probe record holding the second panic", t.Name(), recs)
+		}
+	})
 }
 
 // assertPatrolPanicRecorded checks the one recorded panic is patrol:<name> (gt-5s29no).
