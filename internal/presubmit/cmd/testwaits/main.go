@@ -61,7 +61,7 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 	if slices.ContainsFunc(res.Findings, func(f presubmit.TestWaitFinding) bool { return f.TestContextDone }) {
 		fmt.Fprintln(w, "testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble")
 	}
-	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a deadline, a timeout, or a loop condition")
+	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep), a loop condition, a synctest bubble joined with synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
 	return 1
 }
 
