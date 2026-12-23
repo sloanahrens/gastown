@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -368,6 +369,32 @@ func TestReworkProgramOmLessonsEachTickCallsTheRunSeamOnce(t *testing.T) {
 		d.omLessonsCycles.Wait()
 		if got := calls.Load(); got != 1 {
 			t.Errorf("two starting ticks called the run seam %d times, want once", got)
+		}
+	})
+}
+
+// A panic in the pass ends the pass, not the daemon: it is recorded as
+// patrol:om_lessons and the running flag resets (gt-aguy8u). The run seam panics
+// before any I/O, and synctest.Wait lets the goroutine's defers finish.
+func TestPatrolGuardOmLessonsSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var logged bytes.Buffer
+		d := omLessonsTestDaemon(t, &logged)
+		d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
+			panic("om_lessons boom")
+		}
+		before := d.clk().Now()
+
+		d.startOmLessonsTick()
+		synctest.Wait()
+
+		if d.omLessonsRunning.Load() {
+			t.Error("omLessonsRunning is still true after the pass panicked")
+		}
+		recs := d.heartbeatPanics.since(before)
+		if len(recs) != 1 || recs[0].step != "patrol:om_lessons" || recs[0].value != "om_lessons boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:om_lessons record for the run-seam panic", recs)
 		}
 	})
 }

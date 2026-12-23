@@ -295,6 +295,7 @@ func (d *Daemon) startOmLessonsTick() {
 	go func() {
 		defer d.omLessonsCycles.Done()
 		defer d.omLessonsRunning.Store(false)
+		defer d.recoverPatrolPanic("om_lessons")
 		d.triggerOmLessons()
 	}()
 }
