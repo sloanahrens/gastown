@@ -74,6 +74,53 @@ func TestCorpusTableJoinsOnlyAFailedRemoval(t *testing.T) {
 	}
 }
 
+// publishCorpusBuilt publishes the header and rows its build returns as the named file.
+func TestCorpusTablePublishBuiltWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	dir, name := t.TempDir(), "corpus.csv"
+	build := func() ([]string, []Row, error) {
+		return []string{"bead", "snap_queue_open"}, []Row{{"bead": "gt-1", "snap_queue_open": "3"}}, nil
+	}
+	if err := publishCorpusBuilt(dir, name, build); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, name))
+	if want := "bead,snap_queue_open\r\ngt-1,3\r\n"; err != nil || string(got) != want {
+		t.Errorf("%s = %q, %v; want %q", name, got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the file a previous run left.
+func TestCorpusTablePublishBuiltRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	dir, name := t.TempDir(), "corpus.csv"
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("bead\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	buildErr := errors.New("build failed")
+	build := func() ([]string, []Row, error) { return nil, nil, buildErr }
+	if err := publishCorpusBuilt(dir, name, build); !errors.Is(err, buildErr) {
+		t.Fatalf("publishCorpusBuilt = %v, want the build error", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v; want the stale file removed", name, err)
+	}
+}
+
+// A failed build whose stale entry cannot be removed returns the build error joined with the removal error.
+func TestCorpusTablePublishBuiltJoinsTheBuildAndRemovalErrors(t *testing.T) {
+	t.Parallel()
+	dir, name := t.TempDir(), "corpus.csv"
+	if err := os.MkdirAll(filepath.Join(dir, name, "held"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	buildErr := errors.New("build failed")
+	build := func() ([]string, []Row, error) { return nil, nil, buildErr }
+	if err := publishCorpusBuilt(dir, name, build); !errors.Is(err, buildErr) || !strings.Contains(err.Error(), "the old file could not be removed") {
+		t.Errorf("publishCorpusBuilt = %v, want the build error and the removal error", err)
+	}
+}
+
 // publishCorpus calls each table once, in list order, with the env and dir given.
 func TestCorpusTableCallsEachPublisherInOrder(t *testing.T) {
 	t.Parallel()
