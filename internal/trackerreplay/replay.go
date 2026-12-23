@@ -272,7 +272,7 @@ func Command(ev api.Event, prefix string) ([]string, error) {
 			return nil, err
 		}
 		// "--" so a comment that opens with "-" reaches bd as text, not a flag.
-		return []string{"comment", id, "--", text}, nil
+		return []string{"comments", "add", id, "--", text}, nil
 	default:
 		return nil, unreplayable(ev, ev.Op, "no replay for this event kind")
 	}

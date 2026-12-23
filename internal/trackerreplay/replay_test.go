@@ -150,11 +150,11 @@ func TestCommandMapsEachReplayableEventToItsBdCall(t *testing.T) {
 		},
 		"commented": {
 			ev:   api.Event{Seq: 14, Op: "commented", IssueID: "gt-1", NewValue: str("working on it")},
-			want: []string{"comment", "gt-1", "--", "working on it"},
+			want: []string{"comments", "add", "gt-1", "--", "working on it"},
 		},
 		"comment that opens with a dash": {
 			ev:   api.Event{Seq: 15, Op: "commented", IssueID: "gt-1", NewValue: str("-x is not a flag")},
-			want: []string{"comment", "gt-1", "--", "-x is not a flag"},
+			want: []string{"comments", "add", "gt-1", "--", "-x is not a flag"},
 		},
 		"description updated": {
 			ev:   api.Event{Seq: 16, Op: "updated", IssueID: "gt-1", NewValue: str("new body"), Comment: str("description")},
