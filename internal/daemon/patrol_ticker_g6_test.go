@@ -97,8 +97,8 @@ func TestPatrolTickerReloadGroup6(t *testing.T) {
 			// alpha's polecats path is a file, so the cut sweep logs a listing error.
 			mustMkdirAll(t, filepath.Join(town, "alpha"))
 			writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
-			// The last run is now, so every tick is not due and only the cut sweep runs.
-			// The sweep is not due-gated, so "no line" with the patrol off comes only from it being off.
+			// The last run is now, so no tick is due and each tick runs only the cut sweep:
+			// with the patrol off, "no line" comes from the patrol being off, not from a skipped sweep.
 			savePatrolLastRunForTest(t, town, time.Now())
 			d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger}
 			d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
@@ -115,19 +115,22 @@ func TestPatrolTickerReloadGroup6(t *testing.T) {
 				t.Error("reload to on logged no patrol_scan next-tick line")
 			}
 			if n := strings.Count(out, cutLine); n != 0 {
-				t.Fatalf("a tick while off ran the cut sweep %d times before the reload to on", n)
+				t.Fatalf("a tick while off ran the cut sweep %d times before the reload to on; log:\n%s", n, out)
 			}
 			pass() // the next tick after the reload to on
-			if n := strings.Count(reload(cfg(false)), cutLine); n != 1 {
-				t.Fatalf("a tick after the reload to on ran the cut sweep %d times, want once", n)
+			out = reload(cfg(false))
+			if n := strings.Count(out, cutLine); n != 1 {
+				t.Fatalf("a tick after the reload to on ran the cut sweep %d times, want once; log:\n%s", n, out)
 			}
 			pass() // a tick after the reload to off
-			if n := strings.Count(reload(cfg(true)), cutLine); n != 1 {
-				t.Errorf("a tick after the reload to off ran the cut sweep: %d runs, want still 1", n)
+			out = reload(cfg(true))
+			if n := strings.Count(out, cutLine); n != 1 {
+				t.Errorf("a tick after the reload to off ran the cut sweep: %d runs, want still 1; log:\n%s", n, out)
 			}
 			pass() // the on-again control: one more tick runs the sweep
-			if n := strings.Count(reload(cfg(false)), cutLine); n != 2 {
-				t.Errorf("a tick after the reload on again ran the cut sweep %d times, want 2", n)
+			out = reload(cfg(false))
+			if n := strings.Count(out, cutLine); n != 2 {
+				t.Errorf("a tick after the reload on again ran the cut sweep %d times, want 2; log:\n%s", n, out)
 			}
 		})
 	})
