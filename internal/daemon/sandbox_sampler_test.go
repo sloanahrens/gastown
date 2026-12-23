@@ -592,6 +592,37 @@ func TestTriggerSandboxSamplerOffTicksNothing(t *testing.T) {
 	noConfig.triggerSandboxSampler()
 }
 
+// TestTriggerSandboxSamplerRecordsTheLastRun: only a tick that wrote its rows records sandbox_sampler, at the clock's time (gt-ggj10w).
+func TestTriggerSandboxSamplerRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)
+	seats := resourcesampler.SeatTick{Rows: []resourcesampler.Row{sandboxSeatRow("mango-aaa")}}
+	tests := []struct {
+		name       string
+		enabled    bool
+		err        error
+		wantRecord bool
+	}{
+		{name: "a tick with seats", enabled: true, wantRecord: true},
+		{name: "a source error", enabled: true, err: errors.New("gateway down")},
+		{name: "an inactive patrol"},
+	}
+	for _, tt := range tests {
+		config := &DaemonPatrolConfig{Patrols: &PatrolsConfig{SandboxSampler: &PatrolConfig{Enabled: tt.enabled}}}
+		d, source, _ := newSandboxPatrolDaemon(t, t.TempDir(), clockwork.NewFakeClockAt(now), config)
+		source.tick, source.err = seats, tt.err
+		d.triggerSandboxSampler()
+		runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s: ReadPatrolLastRuns: %v", tt.name, err)
+		}
+		at, recorded := runs["sandbox_sampler"]
+		if recorded != tt.wantRecord || (recorded && !at.Equal(now)) {
+			t.Errorf("%s: sandbox_sampler recorded %t at %v, want %t at %v", tt.name, recorded, at, tt.wantRecord, now)
+		}
+	}
+}
+
 // TestSandboxSamplerBuildsTheGatewaySourceByDefault: with no seam set, the
 // patrol's sampler reads the source through the gateway's own openshell CLI
 // and writes beside the host rows (gt-7d7jvn).
