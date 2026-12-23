@@ -529,8 +529,9 @@ func (d *Daemon) startReworkNumbersTick() {
 }
 
 // triggerReworkNumbers asks the step whether this week's run is due and logs
-// what it did. A failed run is logged, never taken for a clean document: the
-// week keeps the previous run's document until a run completes.
+// what it did. A run that wrote the week's document is also recorded as the
+// patrol's last run. A failed run is logged, never taken for a clean document:
+// the week keeps the previous run's document until a run completes.
 func (d *Daemon) triggerReworkNumbers() {
 	if d.config == nil || !d.isPatrolActive(reworkNumbersPatrol) {
 		return
@@ -544,6 +545,7 @@ func (d *Daemon) triggerReworkNumbers() {
 		return
 	}
 	if ran {
+		d.recordPatrolRun(&patrolLastRunMemory{}, reworkNumbersPatrol, d.clk().Now())
 		d.logger.Printf("rework_numbers: wrote this week's document")
 	}
 }
