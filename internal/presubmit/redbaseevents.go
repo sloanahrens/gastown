@@ -23,16 +23,22 @@ type RedBaseEvents struct {
 	// FailedBuild is set when the package-level result, the event carrying no Test, is fail.
 	FailedBuild bool
 	TimedOut    bool
+	// HungTests is the top-level tests the timeout panic lists as running, sorted and once each; it is set only when TimedOut is (gt-of7rdb).
+	HungTests []string
 }
 
-// RedBaseRan reads out, the bytes `go test -json` printed, for the top-level tests that passed, failed or ran, whether the package failed and whether the test binary timed out (gt-gxnlab, gt-lbmdp6, gt-8clymx). A subtest event (a Test holding a /) names no top-level test, and a test-level fail is not the package result. go test writes the package fail event for a build or setup failure too, so a package it never loaded still reads as failed. A line that is not JSON, as a build failure prints, is skipped; the output is split on newlines rather than read with a bufio.Scanner, so one long line cannot end the scan early.
+// RedBaseRan reads out, the bytes `go test -json` printed, for the top-level tests that passed, failed or ran, whether the package failed, whether the test binary timed out and which tests the timeout panic lists as running (gt-gxnlab, gt-lbmdp6, gt-8clymx, gt-of7rdb). A subtest event (a Test holding a /) names no top-level test, and a test-level fail is not the package result. go test writes the package fail event for a build or setup failure too, so a package it never loaded still reads as failed. A line that is not JSON, as a build failure prints, is skipped; the output is split on newlines rather than read with a bufio.Scanner, so one long line cannot end the scan early.
 func RedBaseRan(out []byte) RedBaseEvents {
 	var res RedBaseEvents
-	passed, failed, ran := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	passed, failed, ran, hung := map[string]bool{}, map[string]bool{}, map[string]bool{}, map[string]bool{}
+	inList := false
 	for _, line := range bytes.Split(out, []byte("\n")) {
 		var ev testEvent
 		if err := json.Unmarshal(line, &ev); err != nil {
 			continue
+		}
+		if ev.Action == "output" {
+			inList = readRunningTests(ev.Output, inList, hung)
 		}
 		if ev.Action == "output" && strings.Contains(ev.Output, "panic: test timed out after") {
 			res.TimedOut = true
@@ -61,7 +67,28 @@ func RedBaseRan(out []byte) RedBaseEvents {
 	res.Passed = slices.Sorted(maps.Keys(passed))
 	res.Failed = slices.Sorted(maps.Keys(failed))
 	res.Ran = slices.Sorted(maps.Keys(ran))
+	if res.TimedOut {
+		res.HungTests = slices.Sorted(maps.Keys(hung))
+	}
 	return res
+}
+
+// readRunningTests reads one output event for the timeout panic's running-test list: `running tests:` opens it, each `TestName (2m0s)` line adds its top-level name to hung, and any other line closes it (gt-of7rdb).
+func readRunningTests(output string, open bool, hung map[string]bool) bool {
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		name, dur, found := strings.Cut(line, " (")
+		switch {
+		case line == "running tests:":
+			open = true
+		case open && found && strings.HasSuffix(dur, ")"):
+			top, _, _ := strings.Cut(name, "/")
+			hung[top] = true
+		default:
+			open = false
+		}
+	}
+	return open
 }
 
 // RedBasePassed names, sorted and once each, the top-level tests with a pass event in out, the bytes `go test -json` printed (gt-32afsw).
