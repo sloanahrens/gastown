@@ -565,6 +565,8 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 		{name: "--set-labels beside --add-label", argv: []string{"update", "--set-labels", "a", "--add-label", "b", "fx-1"}, want: "--set-labels cannot be given with --add-label or --remove-label"},
 		{name: "--set-labels beside --remove-label", argv: []string{"update", "--set-labels", "a", "--remove-label", "b", "fx-1"}, want: "--set-labels cannot be given with --add-label or --remove-label"},
 		{name: "a label flag naming no label", argv: []string{"update", "--add-label", " , ", "fx-1"}, want: "--add-label names no label"},
+		{name: "-s beside --status", argv: []string{"update", "--status", "open", "-s", "closed", "fx-1"}, want: "update takes --status or -s, not both"},
+		{name: "-a beside --assignee", argv: []string{"update", "--assignee", "bob", "-a", "alice", "fx-1"}, want: "update takes --assignee or -a, not both"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -608,6 +610,38 @@ func TestUpdateAssigneeEmptyClearsTheAssignee(t *testing.T) {
 				t.Errorf("Assignee = %v, want a pointer to the empty string, which clears it", opts.Assignee)
 			}
 		})
+	}
+}
+
+// TestUpdateIssuesSendsAnEmptyAssigneeToTheStore: an empty --assignee reaches the
+// store as the empty string, so the store clears the claim. Were the empty value
+// dropped on the way, the store would get no assignee and leave the bead as it
+// was, and the test fails.
+func TestUpdateIssuesSendsAnEmptyAssigneeToTheStore(t *testing.T) {
+	t.Parallel()
+	fl, err := parseReadArgs("update", []string{"update", "--assignee", "", "fx-1"})
+	if err != nil {
+		t.Fatalf("parseReadArgs: %v", err)
+	}
+	opts, err := updateOptions(fl)
+	if err != nil {
+		t.Fatalf("updateOptions: %v", err)
+	}
+	var passed *string
+	st := stubWriteStore{
+		show: showIssue("fx-1", "open"),
+		update: func(_ string, got beads.UpdateOptions) error {
+			passed = got.Assignee
+			return nil
+		},
+	}
+	stdout := &bytes.Buffer{}
+	env, stderr := writeEnv(stdout)
+	if code := updateIssues(env, st, fl.operands, opts, false); code != 0 {
+		t.Errorf("exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if passed == nil || *passed != "" {
+		t.Errorf("the store was passed assignee %v, want a pointer to the empty string", passed)
 	}
 }
 

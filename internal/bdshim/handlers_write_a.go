@@ -253,12 +253,20 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
 		return opts, errors.New("update needs a field to change")
 	}
+	// Each field has two spellings, and only one value can be written: a caller
+	// who gives both is refused, so neither value is dropped without a word.
+	if fl.has("--status") && fl.has("-s") {
+		return opts, errors.New("update takes --status or -s, not both")
+	}
 	if fl.has("--status") || fl.has("-s") {
 		status := fl.last("--status")
 		if !fl.has("--status") {
 			status = fl.last("-s")
 		}
 		opts.Status = &status
+	}
+	if fl.has("--assignee") && fl.has("-a") {
+		return opts, errors.New("update takes --assignee or -a, not both")
 	}
 	// An empty --assignee or -a is given and clears the assignee, so has decides
 	// whether the field is set; last alone cannot tell "" given from "" missing.
@@ -280,7 +288,7 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 		if !fl.has(lf.name) {
 			continue
 		}
-		labels, err := labelList(fl, lf.name)
+		labels, err := updateLabelValues(fl, lf.name)
 		if err != nil {
 			return opts, err
 		}
@@ -338,12 +346,13 @@ func readUpdatePriority(fl parsedRead) (*int, error) {
 	return &priority, nil
 }
 
-// labelList reads the values a repeatable label flag was given, as bd reads them:
-// a value may carry a comma list, each label is trimmed of whitespace, an empty
-// label is dropped and a label already seen is dropped, so each label keeps the
-// place of its first occurrence in argv order. A flag whose labels are all empty
-// names none, and is refused rather than sent as an update that changes nothing.
-func labelList(fl parsedRead, name string) ([]string, error) {
+// updateLabelValues reads the values a repeatable label flag was given, as bd
+// reads them: a value may carry a comma list, each label is trimmed of
+// whitespace, an empty label is dropped and a label already seen is dropped, so
+// each label keeps the place of its first occurrence in argv order. A flag whose
+// labels are all empty names none, and is refused rather than sent as an update
+// that changes nothing.
+func updateLabelValues(fl parsedRead, name string) ([]string, error) {
 	var labels []string
 	seen := map[string]bool{}
 	for _, value := range fl.values(name) {
