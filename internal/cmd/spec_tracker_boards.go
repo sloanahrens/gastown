@@ -32,6 +32,8 @@ type SpecTrackerBoards struct {
 
 // trackerBoard is the kept DispatchBoard answer, or its error, for one rig.
 type trackerBoard struct {
+	// store is the rig's open store, which Children reads unkeyed ids through.
+	store    beads.Client
 	ready    []*beads.Issue
 	children map[string][]*beads.Issue
 	// boardErr is the board request's error only: the children do not depend on the split read.
@@ -64,9 +66,14 @@ func (s *SpecTrackerBoards) Ready(rigPath string, fallback func(rigPath string) 
 	return kept.ready, kept.err
 }
 
-// Children returns the children of the ids the rig's board keys, from the board
-// Ready reads; an unkeyed id is left out. A rig that reads through its fallbacks
-// returns fallback(dir, ids), and a board error is returned, never fallen back from.
+// Children returns the children of the ids asked for on a tracker rig. An id the
+// rig's board keys is answered from the board Ready reads. An id the board does
+// not key (a split-held container, say) is read alone through the store's
+// ChildrenOf, in one call, so its children are never left out: leaving it out
+// would read as "no children" and hide them. A ChildrenOf error, or a store
+// without ChildrenOf, is returned and never falls back. A rig that reads through
+// its fallbacks returns fallback(dir, ids), and a board error is returned, never
+// fallen back from.
 func (s *SpecTrackerBoards) Children(dir string, ids []string, fallback func(dir string, ids []string) (map[string][]*beads.Issue, error)) (map[string][]*beads.Issue, error) {
 	kept, tracker, err := s.load(dir)
 	if err != nil && !errors.Is(err, errDoltFallback) {
@@ -79,8 +86,29 @@ func (s *SpecTrackerBoards) Children(dir string, ids []string, fallback func(dir
 		return nil, kept.boardErr
 	}
 	out := map[string][]*beads.Issue{}
+	var unkeyed []string
 	for _, id := range ids {
 		if kids, ok := kept.children[id]; ok {
+			out[id] = kids
+		} else {
+			unkeyed = append(unkeyed, id)
+		}
+	}
+	if len(unkeyed) == 0 {
+		return out, nil
+	}
+	reader, ok := kept.store.(interface {
+		ChildrenOf(...string) (map[string][]*beads.Issue, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("tracker store has no ChildrenOf to read unkeyed ids %v", unkeyed)
+	}
+	read, err := reader.ChildrenOf(unkeyed...)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range unkeyed {
+		if kids, ok := read[id]; ok {
 			out[id] = kids
 		}
 	}
@@ -127,7 +155,7 @@ func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 		return trackerBoard{}, false, nil
 	}
 	board, err := tracker.DispatchBoard(specReadyOptions())
-	kept := trackerBoard{children: board.Children, boardErr: err, err: err}
+	kept := trackerBoard{store: store, children: board.Children, boardErr: err, err: err}
 	if err == nil {
 		kept.ready, kept.err = specMergeSplitHeld(store, board.Ready)
 	}

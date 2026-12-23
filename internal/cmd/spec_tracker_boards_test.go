@@ -11,21 +11,31 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/trackerclient"
 )
 
-// fakeTrackerBoardStore is a tracker rig's store; it records each DispatchBoard call.
+// fakeTrackerBoardStore is a tracker rig's store; it records each DispatchBoard call
+// and each ChildrenOf call's ids.
 type fakeTrackerBoardStore struct {
 	beads.Client
-	board   trackerclient.Board
-	err     error
-	opts    beads.ReadyOptions
-	calls   int
-	held    []*beads.Issue
-	listErr error
+	board           trackerclient.Board
+	err             error
+	opts            beads.ReadyOptions
+	calls           int
+	held            []*beads.Issue
+	listErr         error
+	childrenOf      map[string][]*beads.Issue
+	childrenOfErr   error
+	childrenOfCalls [][]string
 }
 
 func (f *fakeTrackerBoardStore) DispatchBoard(opts beads.ReadyOptions) (trackerclient.Board, error) {
 	f.calls++
 	f.opts = opts
 	return f.board, f.err
+}
+
+// ChildrenOf records the ids it is asked for and returns childrenOf or childrenOfErr.
+func (f *fakeTrackerBoardStore) ChildrenOf(ids ...string) (map[string][]*beads.Issue, error) {
+	f.childrenOfCalls = append(f.childrenOfCalls, ids)
+	return f.childrenOf, f.childrenOfErr
 }
 
 // List is the split-label read: it returns the held beads or listErr.
@@ -198,15 +208,22 @@ func TestSpecTrackerBoardsAsksTheRouteForTheRigsFirstPathElement(t *testing.T) {
 
 func TestSpecTrackerBoardsChildrenShareTheReadyBoard(t *testing.T) {
 	t.Parallel()
-	store := &fakeTrackerBoardStore{board: trackerclient.Board{Ready: []*beads.Issue{{ID: "gt-a"}}, Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}}
+	store := &fakeTrackerBoardStore{
+		board:      trackerclient.Board{Ready: []*beads.Issue{{ID: "gt-a"}}, Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}},
+		childrenOf: map[string][]*beads.Issue{"gt-b": {{ID: "gt-b.1"}}},
+	}
 	boards, rig := trackerBoardsOpening(store, nil), t.TempDir()
 	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
 		t.Error("fallback called for a tracker rig")
 		return nil, nil
 	}
 	got, err := boards.Children(rig, []string{"gt-a", "gt-b"}, fallback)
-	if want := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("Children = %v, %v; want %v (gt-b is not on the board)", got, err, want)
+	want := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}, "gt-b": {{ID: "gt-b.1"}}}
+	if !reflect.DeepEqual(store.childrenOfCalls, [][]string{{"gt-b"}}) {
+		t.Errorf("ChildrenOf calls = %q; want one call for gt-b", store.childrenOfCalls)
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Children = %v, %v; want %v (gt-b read alone through ChildrenOf)", got, err, want)
 	}
 	if ready, err := boards.Ready(rig, nil); err != nil || len(ready) != 1 || store.calls != 1 {
 		t.Errorf("Ready = %v, %v after %d board calls; want the board's one ready bead after 1 call", ready, err, store.calls)
@@ -253,6 +270,48 @@ func TestSpecTrackerBoardsReturnsTheChildrenBoardErrorWithNoFallback(t *testing.
 	}
 	if _, err := trackerBoardsOpening(&fakeTrackerBoardStore{err: boom}, nil).Children(t.TempDir(), []string{"gt-a"}, fallback); !errors.Is(err, boom) {
 		t.Errorf("Children error = %v; want %v with no fallback", err, boom)
+	}
+}
+
+func TestSpecTrackerBoardsUnkeyedAllKeyedSkipsChildrenOf(t *testing.T) {
+	t.Parallel()
+	kids := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}, "gt-b": {{ID: "gt-b.1"}}}
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Children: kids}}
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called for a tracker rig")
+		return nil, nil
+	}
+	got, err := trackerBoardsOpening(store, nil).Children(t.TempDir(), []string{"gt-a", "gt-b"}, fallback)
+	if err != nil || !reflect.DeepEqual(got, kids) || len(store.childrenOfCalls) != 0 {
+		t.Errorf("Children = %v, %v after %d ChildrenOf calls; want %v with no error and no ChildrenOf call", got, err, len(store.childrenOfCalls), kids)
+	}
+}
+
+func TestSpecTrackerBoardsUnkeyedChildrenOfErrorIsReturned(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("children read failed")
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}, childrenOfErr: boom}
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called after a ChildrenOf error")
+		return nil, nil
+	}
+	if _, err := trackerBoardsOpening(store, nil).Children(t.TempDir(), []string{"gt-a", "gt-b"}, fallback); !errors.Is(err, boom) || len(store.childrenOfCalls) != 1 {
+		t.Errorf("Children error = %v after %d ChildrenOf calls; want %v with no fallback after 1 call", err, len(store.childrenOfCalls), boom)
+	}
+}
+
+func TestSpecTrackerBoardsUnkeyedStoreWithoutChildrenOfIsAnError(t *testing.T) {
+	t.Parallel()
+	// beads.Client declares ChildrenOf, so a non-nil store always has it; the
+	// kept store here is nil, which has no method and fails the assertion.
+	boards, rig := trackerBoardsOpening(nil, nil), t.TempDir()
+	boards.boards[rig] = trackerBoard{children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called for a tracker rig")
+		return nil, nil
+	}
+	if _, err := boards.Children(rig, []string{"gt-b"}, fallback); err == nil || !strings.Contains(err.Error(), "ChildrenOf") {
+		t.Errorf("Children error = %v; want an error naming ChildrenOf", err)
 	}
 }
 
