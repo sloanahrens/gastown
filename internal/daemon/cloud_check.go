@@ -379,6 +379,7 @@ func (d *Daemon) runCloudCheckPatrol() {
 // check succeeded or not, so a failing run is retried at the next interval
 // rather than on every check tick. An exit 0 that wrote no status is a failed
 // run: the status the dashboard shows is then an earlier run's, not this one's.
+// Only a pass that exited 0 and wrote its status is recorded as a last run.
 func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 	d.cloudCheckLedger(s)
 
@@ -464,6 +465,7 @@ func (d *Daemon) cloudCheckPass(s cloudCheckSeams, started time.Time) {
 		return
 	}
 	d.logger.Printf("cloud_check: %s: %s in %v", command, status, elapsed)
+	d.recordPatrolRun(&patrolLastRunMemory{}, "cloud_check", s.now())
 	// The run passed, so the status just written is this run's own report.
 	d.cloudCheckReleasebotStatus(s, statusPath, after.body)
 	if d.cloudCheckAlertRaised.CompareAndSwap(true, false) {
