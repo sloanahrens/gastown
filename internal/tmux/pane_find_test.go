@@ -2,7 +2,6 @@ package tmux
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"time"
 )
@@ -140,21 +139,30 @@ func TestNudgeLockConcurrency(t *testing.T) {
 		t.Fatal(err)
 	}
 	releaseNudgeLock(session)
-	// Wait for one waiter to take the freed slot before any time passes.
-	for sem := getSessionNudgeSem(session); len(sem) == 0; {
-		if ctx.Err() != nil {
-			t.Fatal("no waiter took the released lock")
+	// The first waiter to return after the release took the freed slot; its
+	// deferred timer.Stop has run before it sent, so no time has passed.
+	successes := 0
+	select {
+	case ok := <-acquired:
+		if !ok {
+			t.Fatal("first waiter to return after the release did not take the lock")
 		}
-		runtime.Gosched()
+		successes++
+	case <-ctx.Done():
+		t.Fatal("no waiter took the released lock")
 	}
 	if err := clk.BlockUntilContext(ctx, waiters-1); err != nil {
 		t.Fatal(err)
 	}
 	clk.Advance(200 * time.Millisecond)
-	successes := 0
-	for i := 0; i < waiters; i++ {
-		if <-acquired {
-			successes++
+	for i := 0; i < waiters-1; i++ {
+		select {
+		case ok := <-acquired:
+			if ok {
+				successes++
+			}
+		case <-ctx.Done():
+			t.Fatal("a waiter did not return after the clock advanced")
 		}
 	}
 	releaseNudgeLock(session)
