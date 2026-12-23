@@ -59,13 +59,16 @@ func (f *doltFakeServer) read(context.Context) (string, error) {
 // doltFakeConnector serves the image check's version query and the grants read's
 // statements. It answers version, or fails with queryErr, and records every
 // statement. A statement named in rows answers those values, one column each;
-// a statement named in fails answers that error.
+// a statement named in fails answers that error; a statement named in nullRows
+// answers one NULL row; a statement named in rowErr fails after its rows.
 type doltFakeConnector struct {
 	version  string
 	queryErr error
 	queries  []string
 	rows     map[string][]string
 	fails    map[string]error
+	nullRows map[string]bool
+	rowErr   map[string]error
 }
 
 func (c *doltFakeConnector) Connect(context.Context) (driver.Conn, error) {
@@ -99,25 +102,38 @@ func (c *doltFakeConn) QueryContext(_ context.Context, query string, _ []driver.
 	if err := c.c.fails[query]; err != nil {
 		return nil, err
 	}
+	if c.c.nullRows[query] {
+		return &doltFakeRows{values: []string{""}, null: true}, nil
+	}
 	if values, ok := c.c.rows[query]; ok {
-		return &doltFakeRows{values: values}, nil
+		return &doltFakeRows{values: values, err: c.c.rowErr[query]}, nil
 	}
 	return &doltFakeRows{values: []string{c.c.version}}, nil
 }
 
-// doltFakeRows is one column of string values, one row each.
+// doltFakeRows is one column of string values, one row each. null makes the
+// first row SQL NULL; err ends the rows with a read error instead of EOF.
 type doltFakeRows struct {
 	values []string
 	next   int
+	null   bool
+	err    error
 }
 
 func (r *doltFakeRows) Columns() []string { return []string{"value"} }
 func (r *doltFakeRows) Close() error      { return nil }
 func (r *doltFakeRows) Next(dest []driver.Value) error {
 	if r.next == len(r.values) {
+		if r.err != nil {
+			return r.err
+		}
 		return io.EOF
 	}
-	dest[0] = r.values[r.next]
+	if r.null && r.next == 0 {
+		dest[0] = nil
+	} else {
+		dest[0] = r.values[r.next]
+	}
 	r.next++
 	return nil
 }

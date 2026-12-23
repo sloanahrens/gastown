@@ -9,7 +9,8 @@ import (
 )
 
 // doltGrantsUsersQuery lists the gateway accounts that exist on the server.
-const doltGrantsUsersQuery = "SELECT user FROM mysql.user WHERE host = '%' AND user IN ('bdgw', 'bdgwsql')"
+const doltGrantsUsersQuery = "SELECT user FROM mysql.user WHERE host = '" + doltserver.GatewayAccountHost +
+	"' AND user IN ('" + doltserver.GatewayUser + "', '" + doltserver.GatewaySQLUser + "')"
 
 // doltGrantsAccounts pairs each gateway account with the statement that lists
 // its grants, in the order the read asks for them.

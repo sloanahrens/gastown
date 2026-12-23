@@ -71,6 +71,44 @@ func TestDoltGrantsWireOmitsAbsentGatewayAccount(t *testing.T) {
 	}
 }
 
+// TestDoltGrantsWireUnreadableRowIsAnError drives the two row-read failures:
+// a NULL value that cannot scan into a string, and a read that fails after the
+// last row. Each fails the read with no partial read.
+func TestDoltGrantsWireUnreadableRowIsAnError(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		conn *doltFakeConnector
+	}{
+		{
+			name: "a NULL database name does not scan",
+			conn: &doltFakeConnector{rows: doltGrantsServerRows(), nullRows: map[string]bool{"SHOW DATABASES": true}},
+		},
+		{
+			name: "the databases read fails after its rows",
+			conn: &doltFakeConnector{rows: doltGrantsServerRows(), rowErr: map[string]error{"SHOW DATABASES": errors.New("stream reset")}},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, doltImageDB: doltFakeOpenDB(tc.conn)}
+
+			got, err := d.readDoltGrants(context.Background())
+
+			if err == nil {
+				t.Fatalf("readDoltGrants() = %+v, want the read to fail", got)
+			}
+			if !strings.Contains(err.Error(), "SHOW DATABASES") {
+				t.Errorf("error %q does not name the query SHOW DATABASES", err)
+			}
+			if got.Databases != nil || got.Grants != nil {
+				t.Errorf("readDoltGrants() = %+v with an error, want no partial read", got)
+			}
+		})
+	}
+}
+
 func TestDoltGrantsWireFailedQueryIsAnError(t *testing.T) {
 	t.Parallel()
 	queryErr := errors.New("connection reset")
