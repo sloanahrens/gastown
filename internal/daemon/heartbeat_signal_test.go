@@ -5,11 +5,11 @@ import (
 	"errors"
 	"log"
 	"os"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -170,6 +170,10 @@ func TestSignalWhileIdleUnchanged(t *testing.T) {
 // heartbeat finishes on its own.
 func TestHeartbeatIgnoresLifecycleSignalAndFinishes(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testHeartbeatIgnoresLifecycleSignalAndFinishes)
+}
+
+func testHeartbeatIgnoresLifecycleSignalAndFinishes(t *testing.T) {
 	d, logs := signalTestDaemon(t)
 	sigChan := make(chan os.Signal, 1)
 	running := make(chan struct{})
@@ -185,13 +189,9 @@ func TestHeartbeatIgnoresLifecycleSignalAndFinishes(t *testing.T) {
 	sigChan <- syscall.SIGUSR1
 	// The wait logs the ignored signal when it has read it; let the heartbeat go
 	// only after that line is there.
-	drained, cancel := context.WithTimeout(context.Background(), signalWait)
-	defer cancel()
-	for !strings.Contains(logs.String(), "Received SIGUSR1: ignored") {
-		if drained.Err() != nil {
-			t.Fatalf("%s: the wait never logged SIGUSR1 as ignored", t.Name())
-		}
-		runtime.Gosched()
+	synctest.Wait()
+	if !strings.Contains(logs.String(), "Received SIGUSR1: ignored") {
+		t.Fatalf("%s: the wait never logged SIGUSR1 as ignored", t.Name())
 	}
 	close(finish)
 

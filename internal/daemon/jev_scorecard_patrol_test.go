@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -653,24 +652,6 @@ func TestJevScorecardPatrolADeadlineKilledRefreshIsATimeout(t *testing.T) {
 // -timeout.
 const jevScorecardTestWait = 30 * time.Second
 
-// awaitJevScorecardIdle waits for the refresh's goroutine to finish. It clears
-// jevScorecardRunning last, after the last-run record is written under the
-// town, so a cleared guard means the goroutine has no writes left. A guard
-// still set after jevScorecardTestWait fails the test naming that state.
-func awaitJevScorecardIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	deadline := time.NewTimer(jevScorecardTestWait) //testpolicy:allow no-sleep — a hang guard only: the guard's release is the event the test waits for, and a refresh that never releases it fails here rather than hanging the test
-	defer deadline.Stop()
-	for d.jevScorecardRunning.Load() {
-		select {
-		case <-deadline.C:
-			t.Fatal("the refresh is still running: jevScorecardRunning never cleared after the refresh logged")
-		default:
-		}
-		runtime.Gosched()
-	}
-}
-
 // TestJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh holds the
 // production dispatch: a due refresh runs on its own goroutine, so the trigger
 // returns while the refresh is still waiting to run. The test leaves dispatch
@@ -679,10 +660,15 @@ func awaitJevScorecardIdle(t *testing.T, d *Daemon) {
 // trigger to return and reports whether it did. An inline dispatch cannot
 // return the trigger while the refresh waits on it, so the refresh gives up
 // after jevScorecardTestWait, reports that the trigger had not returned, and
-// the test fails in about 30 seconds rather than hanging. A dispatch that never
+// the test fails once that bound passes on the bubble's clock rather than
+// hanging. A dispatch that never
 // runs the refresh fails the test at the receive below in the same bound.
 func TestJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh)
+}
+
+func testJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) {
 	start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
 	triggerReturned := make(chan struct{})
 	sawTriggerReturn := make(chan bool, 1)
@@ -717,7 +703,7 @@ func TestJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) 
 		t.Fatal("the refresh never ran: no signal that the default dispatch started it")
 	}
 	awaitJevScorecardLog(t, logs, "refreshed the scorecard cache")
-	awaitJevScorecardIdle(t, d)
+	synctest.Wait()
 }
 
 // TestPatrolGuardJevScorecardSurvivesAPanic: a panic in the refresh ends the
