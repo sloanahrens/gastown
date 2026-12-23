@@ -249,6 +249,23 @@ func TestSpecTrackerBoardsReadyThenChildrenMakeOneBoardCall(t *testing.T) {
 	}
 }
 
+// The tick's ready read passes a rig's root and its children read the rig's
+// beads directory: both are one rig, so the board is requested once.
+func TestSpecTrackerBoardsRigRootAndBeadsDirShareOneBoard(t *testing.T) {
+	t.Parallel()
+	want := []*beads.Issue{{ID: "al-a"}}
+	kids := map[string][]*beads.Issue{"al-a": {{ID: "al-a.1"}}}
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Ready: want, Children: kids}}
+	boards := trackerBoardsOpening(store, nil)
+	if got, err := boards.Ready("/town/al", nil); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Ready = %v, %v; want %v", got, err, want)
+	}
+	got, err := boards.Children("/town/al/mayor/rig", []string{"al-a"}, nil)
+	if err != nil || !reflect.DeepEqual(got, kids) || store.calls != 1 {
+		t.Errorf("Children = %v, %v after %d board calls; want %v after 1 call", got, err, store.calls, kids)
+	}
+}
+
 func TestSpecTrackerBoardsChildrenOfADoltRigUseTheFallback(t *testing.T) {
 	t.Parallel()
 	// A store without DispatchBoard is a Dolt rig: it has no board to read.
