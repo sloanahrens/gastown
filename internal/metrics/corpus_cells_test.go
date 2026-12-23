@@ -29,3 +29,12 @@ func TestCorpusCellsKeepPlainIdsAndTimestampsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestCorpusCellsPlainCellRefusesAMultibyteRune(t *testing.T) {
+	t.Parallel()
+	for _, in := range []string{"café", "a\u2028b"} {
+		if got := plainCell(in); got != "" {
+			t.Errorf("plainCell(%q) = %q; want \"\"", in, got)
+		}
+	}
+}
