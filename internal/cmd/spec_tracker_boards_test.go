@@ -261,6 +261,33 @@ func TestSpecTrackerBoardsChildrenOfADoltRigUseTheFallback(t *testing.T) {
 	}
 }
 
+func TestSpecTrackerBoardsDoltRigOpensOncePerTick(t *testing.T) {
+	t.Parallel()
+	// A store without DispatchBoard is a Dolt rig: Ready and Children both read
+	// its fallbacks, and the holder keeps that answer so the store opens once.
+	opens, readyFallbacks, childrenFallbacks := 0, 0, 0
+	boards := NewSpecTrackerBoards("/town", func(string, string) (beads.Client, error) {
+		opens++
+		return struct{ beads.Client }{}, nil
+	})
+	boards.onTracker = func(string, string) (bool, error) { return false, nil }
+	rig := t.TempDir()
+	readyFallback := func(string) ([]*beads.Issue, error) { readyFallbacks++; return nil, nil }
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) { childrenFallbacks++; return nil, nil }
+	if _, err := boards.Ready(rig, readyFallback); err != nil {
+		t.Errorf("Ready error = %v; want the fallback's nil", err)
+	}
+	if _, err := boards.Children(rig, []string{"gt-a"}, childrenFallback); err != nil {
+		t.Errorf("Children error = %v; want the fallback's nil", err)
+	}
+	if _, err := boards.Ready(rig, readyFallback); err != nil {
+		t.Errorf("second Ready error = %v; want the fallback's nil", err)
+	}
+	if opens != 1 || readyFallbacks != 2 || childrenFallbacks != 1 {
+		t.Errorf("opens = %d, ready fallback calls = %d, children fallback calls = %d; want 1 open, 2 ready and 1 children fallback calls", opens, readyFallbacks, childrenFallbacks)
+	}
+}
+
 func TestSpecTrackerBoardsReturnsTheChildrenBoardErrorWithNoFallback(t *testing.T) {
 	t.Parallel()
 	boom := errors.New("tracker unavailable")
