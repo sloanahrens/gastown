@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/agentpause"
 	"github.com/steveyegge/gastown/internal/bdgateway"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -581,6 +582,10 @@ type Daemon struct {
 	// fakes.
 	landingBeads       landworker.RetryInner
 	landingEscalations beads.Client
+
+	// landingBeadOpen opens a tracker rig's store when landingBeads is nil (see
+	// LandingBeadStore); nil is backend.Open. Tests hand a fake.
+	landingBeadOpen func(townRoot, beadsDir string, cfg backend.Config) (backend.Store, error)
 
 	// endSandboxSeat is the step that ends a finished sandbox seat (see
 	// sandboxSeatEnder); nil builds one over the daemon's own seams. Tests
