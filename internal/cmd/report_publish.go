@@ -47,7 +47,10 @@ const (
 	reportPublishInputMax = reportPublishPageWireMax + birdreports.SidecarMaxBytes + reportPublishInputSlack
 )
 
-var reportPublishBird string
+var (
+	reportPublishBird  string
+	reportPublishTopic string
+)
 
 var reportPublishCmd = &cobra.Command{
 	Use:   "publish",
@@ -75,6 +78,11 @@ pipes the document here.
 A Mac caller runs the same command: the Mac's gt wrapper forwards it into the
 town, so the document lands under the town's .runtime, where the dashboard reads.
 
+With --topic <name>.html the command publishes one topic page beside the bird's
+daily report instead. The document carries only bird and page, with no sidecar,
+and the page replaces an earlier copy of that name and nothing else. The
+internal/reportdir package names which file names are topic pages.
+
 Examples:
   jq -n --rawfile page page.html --slurpfile sidecar sidecar.json \
     '{bird:"dunlin",page:$page,sidecar:$sidecar[0]}' | gt report publish --bird dunlin`,
@@ -92,13 +100,17 @@ func runReportPublishCommand(cmd *cobra.Command, findTownRoot func() (string, er
 	if err != nil {
 		return err
 	}
-	return runReportPublish(cmd.InOrStdin(), cmd.OutOrStdout(),
-		constants.TownRuntimePath(townRoot), reportPublishBird, now)
+	runtimeDir := constants.TownRuntimePath(townRoot)
+	if reportPublishTopic != "" {
+		return runReportPublishTopic(cmd.InOrStdin(), cmd.OutOrStdout(), runtimeDir, reportPublishBird, reportPublishTopic)
+	}
+	return runReportPublish(cmd.InOrStdin(), cmd.OutOrStdout(), runtimeDir, reportPublishBird, now)
 }
 
 func init() {
 	reportPublishCmd.Flags().StringVar(&reportPublishBird, "bird", "", "The bird whose report this is (required)")
 	_ = reportPublishCmd.MarkFlagRequired("bird")
+	reportPublishCmd.Flags().StringVar(&reportPublishTopic, "topic", "", "Publish one topic page, <name>.html, instead of the daily report")
 	reportCmd.AddCommand(reportPublishCmd)
 }
 
@@ -142,6 +154,27 @@ func runReportPublish(stdin io.Reader, out io.Writer, runtimeDir, bird string, n
 	return err
 }
 
+// runReportPublishTopic reads one document from stdin, with only bird and page,
+// and writes its page as the topic page topic beside the bird's daily report.
+// The topic is checked before stdin is read.
+func runReportPublishTopic(stdin io.Reader, out io.Writer, runtimeDir, bird, topic string) error {
+	if !reportdir.IsTopicPage(topic) {
+		return errors.New("--topic: not a topic page a bird writes (a lowercase slug and .html, other than the daily page)")
+	}
+	doc, err := readReportPublishDoc(stdin)
+	if err != nil {
+		return err
+	}
+	if err := validateReportPublishTopic(bird, doc); err != nil {
+		return err
+	}
+	if err := writeReportPublishTopic(osReportPublishFS(), runtimeDir, bird, topic, []byte(doc.Page)); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(out, "published %s topic %s (%d bytes)\n", bird, topic, len(doc.Page))
+	return err
+}
+
 // readReportPublishDoc reads the one document from stdin, refusing input past
 // the cap instead of reading an unbounded stream into memory.
 func readReportPublishDoc(in io.Reader) (reportPublishDoc, error) {
@@ -166,16 +199,8 @@ func readReportPublishDoc(in io.Reader) (reportPublishDoc, error) {
 // the first byte is written, so a refused document leaves the directory as it
 // was.
 func validateReportPublish(bird string, doc reportPublishDoc, page []byte, now time.Time) error {
-	if !reportdir.ValidName(bird) {
-		return fmt.Errorf("bird: %q is not a bird name (lowercase letters, 2 to 24)", bird)
-	}
-	if doc.Bird != bird {
-		// The document's bird field is the bird's own text, so the refusal
-		// names the field and never repeats its value (gt-yjzepk.3).
-		return errors.New("bird: the document's bird is not the one --bird names")
-	}
-	if reservedRuntimeNames()[bird] {
-		return fmt.Errorf("bird: %q is a daemon subsystem directory under .runtime", bird)
+	if err := validateReportPublishBird(bird, doc.Bird); err != nil {
+		return err
 	}
 	if len(page) > reportPublishPageMax {
 		return fmt.Errorf("page: %d bytes is over the %d-byte cap", len(page), reportPublishPageMax)
@@ -189,6 +214,40 @@ func validateReportPublish(bird string, doc reportPublishDoc, page []byte, now t
 	}
 	if _, err := birdreports.ParseSidecar(bird, doc.Sidecar, now); err != nil {
 		return fmt.Errorf("sidecar: %w", err)
+	}
+	return nil
+}
+
+// validateReportPublishTopic refuses a topic document the command may not write
+// from: a bird the daily path would refuse, a page over the cap, or a sidecar,
+// which a topic page does not take.
+func validateReportPublishTopic(bird string, doc reportPublishDoc) error {
+	if err := validateReportPublishBird(bird, doc.Bird); err != nil {
+		return err
+	}
+	if len(doc.Page) > reportPublishPageMax {
+		return fmt.Errorf("page: %d bytes is over the %d-byte cap", len(doc.Page), reportPublishPageMax)
+	}
+	if len(doc.Sidecar) != 0 {
+		return errors.New("sidecar: a topic page takes no sidecar; the document carries only bird and page")
+	}
+	return nil
+}
+
+// validateReportPublishBird refuses a bird name the report may not be filed
+// under, and a document whose bird is not that name. Every refusal names the
+// field.
+func validateReportPublishBird(bird, docBird string) error {
+	if !reportdir.ValidName(bird) {
+		return fmt.Errorf("bird: %q is not a bird name (lowercase letters, 2 to 24)", bird)
+	}
+	if docBird != bird {
+		// The document's bird field is the bird's own text, so the refusal
+		// names the field and never repeats its value (gt-yjzepk.3).
+		return errors.New("bird: the document's bird is not the one --bird names")
+	}
+	if reservedRuntimeNames()[bird] {
+		return fmt.Errorf("bird: %q is a daemon subsystem directory under .runtime", bird)
 	}
 	return nil
 }
@@ -367,6 +426,36 @@ func stageReportFile(fsys reportPublishFS, f reportFile) (stagedReportFile, erro
 		return stagedReportFile{}, fmt.Errorf("writing %s: %w", f.path, err)
 	}
 	return stagedReportFile{tmp: tmp, path: f.path, prior: f.prior, hadPrior: f.hadPrior}, nil
+}
+
+// writeReportPublishTopic writes page as the topic page topic in the bird's
+// published directory. The page is staged beside its name and renamed over it,
+// so an earlier copy is replaced whole; a failed rename removes the temp file.
+// Nothing else in the directory is touched or rotated.
+func writeReportPublishTopic(fsys reportPublishFS, runtimeDir, bird, topic string, page []byte) error {
+	dir, err := reportdir.Published(runtimeDir, bird)
+	if err != nil {
+		return err
+	}
+	if err := ensurePublishedDir(fsys, runtimeDir, dir); err != nil {
+		return err
+	}
+	path := filepath.Join(dir, topic)
+	// priorFile refuses a link or a directory where the page belongs. Its bytes
+	// are not kept: the rename replaces the name, and a failed one leaves the
+	// earlier copy in place.
+	if _, _, err := priorFile(fsys, path); err != nil {
+		return err
+	}
+	staged, err := stageReportFile(fsys, reportFile{path: path, data: page})
+	if err != nil {
+		return err
+	}
+	if err := fsys.rename(staged.tmp, path); err != nil {
+		_ = os.Remove(staged.tmp)
+		return fmt.Errorf("renaming %s into place: %w", path, err)
+	}
+	return nil
 }
 
 // discardStaged removes the temp files that were never renamed.
