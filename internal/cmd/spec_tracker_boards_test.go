@@ -118,6 +118,25 @@ func TestSpecTrackerBoardsChildrenShareTheReadyBoard(t *testing.T) {
 	}
 }
 
+func TestSpecTrackerBoardsReadyThenChildrenMakeOneBoardCall(t *testing.T) {
+	t.Parallel()
+	want := []*beads.Issue{{ID: "gt-a"}}
+	kids := map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Ready: want, Children: kids}}
+	boards, rig := trackerBoardsOpening(store, nil), t.TempDir()
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called for a tracker rig")
+		return nil, nil
+	}
+	if got, err := boards.Ready(rig, nil); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Ready = %v, %v; want %v", got, err, want)
+	}
+	got, err := boards.Children(rig, []string{"gt-a"}, fallback)
+	if err != nil || !reflect.DeepEqual(got, kids) || store.calls != 1 {
+		t.Errorf("Children = %v, %v after %d board calls; want %v after 1 call", got, err, store.calls, kids)
+	}
+}
+
 func TestSpecTrackerBoardsChildrenOfADoltRigUseTheFallback(t *testing.T) {
 	t.Parallel()
 	// A store without DispatchBoard is a Dolt rig: it has no board to read.
