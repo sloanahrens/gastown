@@ -380,6 +380,10 @@ func testOverrunGuardFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepFailedSaveSuppressesTheRerun)
+}
+
+func testTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, rec, _, logs := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	unwritableLastRun(t, d.config.TownRoot)
 	rec.green()
@@ -393,13 +397,13 @@ func TestTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 	d.tierSweepSeams.worktree = func(context.Context, string, string, string) (func(), error) { return func() {}, nil }
 
 	d.triggerTierSweep()
-	waitFlagClear(t, &d.tierSweepRunning)
+	synctest.Wait()
 	first := reads.Load()
 	if first == 0 || len(rec.stages) == 0 {
 		t.Fatalf("the first trigger ran no sweep:\n%s", logs)
 	}
 	d.triggerTierSweep()
-	waitFlagClear(t, &d.tierSweepRunning)
+	synctest.Wait()
 
 	// A second sweep reads origin/main's head again, whether or not it moved.
 	if got := reads.Load(); got != first {
@@ -413,7 +417,7 @@ func TestTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 	head.Store("def456")
 	d.clock.(*clockwork.FakeClock).Advance(defaultTierSweepInterval)
 	d.triggerTierSweep()
-	waitFlagClear(t, &d.tierSweepRunning)
+	synctest.Wait()
 	if reads.Load() == first {
 		t.Error("tier_sweep did not run once the interval had passed")
 	}
@@ -421,6 +425,10 @@ func TestTierSweepFailedSaveSuppressesTheRerun(t *testing.T) {
 
 func TestRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testRebuildOMFailedSaveSuppressesTheRerun)
+}
+
+func testRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
 	d, _, clk := rebuildOMTown(t)
 	unwritableLastRun(t, d.config.TownRoot)
 	rebuildOMCli(t, d, rebuildOMHeadSHA)
@@ -430,9 +438,9 @@ func TestRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
 	d.logger = log.New(io.MultiWriter(logs), "", 0)
 
 	d.triggerRebuildOM()
-	waitFlagClear(t, &d.rebuildOMRunning)
+	synctest.Wait()
 	d.triggerRebuildOM()
-	waitFlagClear(t, &d.rebuildOMRunning)
+	synctest.Wait()
 
 	if n := len(inst.runs); n != 1 {
 		t.Errorf("rebuild_om ran %d installs inside one interval after a failed save, want 1", n)
@@ -443,7 +451,7 @@ func TestRebuildOMFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	clk.Advance(defaultRebuildOMInterval)
 	d.triggerRebuildOM()
-	waitFlagClear(t, &d.rebuildOMRunning)
+	synctest.Wait()
 	if n := len(inst.runs); n != 2 {
 		t.Errorf("rebuild_om ran %d installs after the interval, want 2", n)
 	}
