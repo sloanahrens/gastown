@@ -207,6 +207,120 @@ func TestCreateReachesTheStoreWithDescriptionAndAcceptance(t *testing.T) {
 	}
 }
 
+// TestCreateBodyFileSetsTheDescription: --body-file reads the new bead's
+// description through the injected file seam, and the store keeps the text the
+// file holds, newlines and all.
+func TestCreateBodyFileSetsTheDescription(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, []string{"create", "--json", "--title", "spec-created", "--body-file", "body.md"})
+	var read []string
+	env.ReadFile = func(path string) ([]byte, error) {
+		read = append(read, path)
+		return []byte("line one\nline two"), nil
+	}
+	if code := Main(env); code != 0 {
+		t.Fatalf("create --body-file: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+	}
+	var answer struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("create --body-file: answer %q is not bd's JSON: %v", stdout.String(), err)
+	}
+	got, err := st.GetIssues(t.Context(), []string{answer.Data.ID})
+	if err != nil {
+		t.Fatalf("create --body-file: reading the created bead back: %v", err)
+	}
+	is, ok := got[answer.Data.ID]
+	if !ok {
+		t.Fatalf("create --body-file: the store holds no bead %s", answer.Data.ID)
+	}
+	if is.Description != "line one\nline two" {
+		t.Errorf("create --body-file: description = %q, want the file's text", is.Description)
+	}
+	if !slices.Equal(read, []string{"body.md"}) {
+		t.Errorf("create --body-file: files read = %q, want body.md once", read)
+	}
+}
+
+// TestCreateBodyFileRefusesBeforeAnyWrite: a --body-file that names a second
+// description, stdin, a file that cannot be read or a file of blank text is
+// refused by name, and the create answers nothing. TRACKER_URL is unset in every
+// row, so a refusal that came after the store was opened would name TRACKER_URL
+// and fail the row's want.
+func TestCreateBodyFileRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		err  error
+		data string
+		want string
+	}{
+		{
+			name: "--description with --body-file",
+			argv: []string{"create", "--json", "--title", "spec-created", "--description", "x", "--body-file", "body.md"},
+			want: "cannot specify both --body-file and --description/--body/--message",
+		},
+		{
+			name: "-d with --body-file",
+			argv: []string{"create", "--json", "--title", "spec-created", "-d", "x", "--body-file", "body.md"},
+			want: "cannot specify both --body-file and --description/--body/--message",
+		},
+		{
+			name: "stdin is refused by name",
+			argv: []string{"create", "--json", "--title", "spec-created", "--body-file", "-"},
+			want: "--body-file - reads stdin",
+		},
+		{
+			name: "--stdin is refused by name",
+			argv: []string{"create", "--json", "--title", "spec-created", "--stdin"},
+			want: "--stdin",
+		},
+		{
+			name: "an unreadable file names its path",
+			argv: []string{"create", "--json", "--title", "spec-created", "--body-file", "body.md"},
+			err:  errors.New("permission denied"),
+			want: "reading the description file body.md: permission denied",
+		},
+		{
+			name: "a blank file",
+			argv: []string{"create", "--json", "--title", "spec-created", "--body-file", "body.md"},
+			data: " \n\t",
+			want: "refusing an empty --body-file description: the file is empty or whitespace-only",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			env.ReadFile = func(string) ([]byte, error) { return []byte(tc.data), tc.err }
+			inner := env.Getenv
+			env.Getenv = func(name string) string {
+				if name == "TRACKER_URL" {
+					return ""
+				}
+				return inner(name)
+			}
+			if code := Main(env); code != 1 {
+				t.Errorf("%v: exit code is %d, want 1", tc.argv, code)
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("%v: stderr = %q, want it to name %q", tc.argv, stderr.String(), tc.want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("%v: wrote %q, want nothing", tc.argv, stdout.String())
+			}
+		})
+	}
+}
+
 // TestCreateAnswersTheSpecMembersInBdsOrder: bd prints a created bead's
 // description after its title and its acceptance criteria before its status,
 // and omits either member when the create did not set it.
