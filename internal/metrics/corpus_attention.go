@@ -11,7 +11,7 @@ func attentionHeader() []string {
 }
 
 // attentionRow decodes one events.jsonl line into one row; an absent column is empty.
-// A string ts goes through timeCell and a string class, severity, state or rule through plainCell.
+// A string ts goes through timeCell and every other string column, handled and wake included, through plainCell.
 // A line that is not one JSON object, or a column that is null, an object or an array, is refused.
 func attentionRow(line string) (Row, bool) {
 	var event map[string]any
@@ -26,10 +26,8 @@ func attentionRow(line string) (Row, bool) {
 			switch col {
 			case "ts":
 				row[col] = timeCell(x)
-			case "class", "severity", "state", "rule":
-				row[col] = plainCell(x)
 			default:
-				row[col] = x
+				row[col] = plainCell(x)
 			}
 		case bool:
 			row[col] = strconv.FormatBool(x)
