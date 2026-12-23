@@ -219,16 +219,10 @@ func TestJobReadingCarriesDue(t *testing.T) {
 func TestDaemonJobListSourceIsWired(t *testing.T) {
 	t.Parallel()
 
-	noHome := errors.New("no home directory")
-	wireJobListSource(func() (string, error) { return "", noHome })
+	wireJobListSource()
 	if daemon.JobListSource == nil {
 		t.Fatal("wireJobListSource left daemon.JobListSource nil, so the collector raises nothing")
 	}
-	if _, err := daemon.JobListSource(t.TempDir(), time.Now()); !errors.Is(err, noHome) {
-		t.Errorf("source with no backup root = %v, want %v", err, noHome)
-	}
-
-	wireJobListSource(func() (string, error) { return t.TempDir(), nil })
 	if _, err := daemon.JobListSource("", time.Now()); err == nil {
 		t.Error("source on an empty town root = nil error, want jobs.List's refusal")
 	}

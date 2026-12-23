@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -462,24 +463,21 @@ func TestJobsRowPerStep(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	steps := config.DaemonSteps()
-	// The retired refinery stays in the schema but makes no row, so the live
-	// steps, the nightly backup and the unknown node disk row make the list.
+	// The unlisted steps stay in the schema but make no row, so the live steps
+	// and the unknown node disk row make the list.
 	live := make([]config.DaemonStep, 0, len(steps))
 	for _, s := range steps {
-		if s.Name != retiredStepName {
+		if !slices.Contains(unlistedSteps, s.Name) {
 			live = append(live, s)
 		}
 	}
-	if len(jobs) != len(live)+2 {
-		t.Fatalf("got %d rows, want %d live step rows plus the dolt_backup and node_disk rows", len(jobs), len(live)+2)
+	if len(jobs) != len(live)+1 {
+		t.Fatalf("got %d rows, want %d live step rows plus the node_disk row", len(jobs), len(live)+1)
 	}
 	for i, s := range live {
 		if jobs[i].Name != s.Name || jobs[i].Kind != s.Kind {
 			t.Errorf("row %d = %s (%s), want %s (%s)", i, jobs[i].Name, jobs[i].Kind, s.Name, s.Kind)
 		}
-	}
-	if _, ok := findJob(jobs, doltBackupJobName); !ok {
-		t.Errorf("no %q row in %d rows", doltBackupJobName, len(jobs))
 	}
 	if _, ok := findJob(jobs, nodeDiskJobName); !ok {
 		t.Errorf("no %q row in %d rows", nodeDiskJobName, len(jobs))
@@ -500,10 +498,10 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 	if _, ok := findJob(rows, retiredStepName); ok {
 		t.Errorf("the list has a %q row, want none: the step is retired", retiredStepName)
 	}
-	retired, live := 0, 0
+	unlisted, live := 0, 0
 	for _, s := range config.DaemonSteps() {
-		if s.Name == retiredStepName {
-			retired++
+		if slices.Contains(unlistedSteps, s.Name) {
+			unlisted++
 			continue
 		}
 		live++
@@ -511,8 +509,24 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 			t.Errorf("no %q row: every step that still runs keeps its row", s.Name)
 		}
 	}
-	if retired != 1 || live == 0 {
-		t.Fatalf("config.DaemonSteps names %d retired and %d live steps, want the retired refinery among live steps", retired, live)
+	if unlisted != len(unlistedSteps) || live == 0 {
+		t.Fatalf("config.DaemonSteps names %d unlisted and %d live steps, want every unlisted step among the steps", unlisted, live)
+	}
+}
+
+// TestListLeavesOutTheBackupRows: the nightly Dolt backup has no row of its own,
+// and the periodic town_state_backup patrol makes none either, since the nightly
+// town-state backup is the duty:town_state row.
+func TestListLeavesOutTheBackupRows(t *testing.T) {
+	t.Parallel()
+	rows, err := List(t.TempDir(), Options{}, testNow)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	for _, name := range []string{"dolt_backup", "town_state_backup"} {
+		if _, ok := findJob(rows, name); ok {
+			t.Errorf("the list has a %q row, want none", name)
+		}
 	}
 }
 
@@ -884,7 +898,7 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 		t.Fatalf("List: %v", err)
 	}
 	for _, s := range config.DaemonSteps() {
-		if s.Name == retiredStepName {
+		if slices.Contains(unlistedSteps, s.Name) {
 			continue
 		}
 		j, ok := findJob(jobs, s.Name)

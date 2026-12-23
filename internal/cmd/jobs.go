@@ -10,7 +10,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/steveyegge/gastown/internal/doltbackup"
 	"github.com/steveyegge/gastown/internal/jobs"
 	"github.com/steveyegge/gastown/internal/townhealth"
 	"github.com/steveyegge/gastown/internal/workspace"
@@ -21,11 +20,9 @@ import (
 const jobsExitUsage = 2
 
 // jobsDeps is what `gt jobs` reads from the host: the town whose list it
-// prints, the backup root the daemon writes the Dolt backup into, and the
-// clock that judges ages and due times. A test supplies all three.
+// prints and the clock that judges ages and due times. A test supplies both.
 type jobsDeps struct {
 	findTownRoot func() (string, error)
-	backupRoot   func() (string, error)
 	now          func() time.Time
 }
 
@@ -33,7 +30,6 @@ type jobsDeps struct {
 func realJobsDeps() jobsDeps {
 	return jobsDeps{
 		findTownRoot: workspace.FindFromCwdOrError,
-		backupRoot:   doltbackup.DefaultRoot,
 		now:          time.Now,
 	}
 }
@@ -47,7 +43,7 @@ func newJobsCmd(d jobsDeps) *cobra.Command {
 		GroupID: GroupDiag,
 		Short:   "Print the town's maintenance job list",
 		Long: `Print every maintenance job the daemon runs: one row per daemon step, the
-nightly Dolt backup, the Dolt gc and each node's disk reading, with its last
+Dolt gc and each node's disk reading, with its last
 run, its cadence and its state.
 
 The list is read-only. gt jobs --json is what the dashboard reads, so that
@@ -80,19 +76,14 @@ func init() {
 	rootCmd.AddCommand(jobsCmd)
 }
 
-// jobsCommand prints the town's job list and maps it onto the exit status. The
-// backup root is resolved the way the daemon resolves it, because the row that
-// reads the nightly backup is only as real as the root it is given; a root the
-// host cannot name is passed on empty, so that row reads unknown rather than
-// never run.
+// jobsCommand prints the town's job list and maps it onto the exit status.
 func jobsCommand(w io.Writer, d jobsDeps, asJSON bool) error {
 	townRoot, err := d.findTownRoot()
 	if err != nil {
 		return fmt.Errorf("finding the town root: %w", err)
 	}
-	backupRoot, backupErr := d.backupRoot()
 	now := d.now()
-	list, err := jobs.List(townRoot, jobs.Options{BackupRoot: backupRoot}, now)
+	list, err := jobs.List(townRoot, jobs.Options{}, now)
 	if err != nil {
 		return fmt.Errorf("listing the maintenance jobs: %w", err)
 	}
@@ -104,7 +95,7 @@ func jobsCommand(w io.Writer, d jobsDeps, asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	return jobsStatus(list, backupErr)
+	return jobsStatus(list)
 }
 
 // writeJobsText prints one row per job.
@@ -151,12 +142,8 @@ func jobsOutcomeCell(outcome jobs.Outcome) string {
 
 // jobsStatus is the exit status a printed list leaves: non-zero when a row is
 // unknown or its last run failed, so a broken input never reads as a clean
-// list. A backup root the host could not resolve is named, since that is what
-// left the backup row unknown.
-func jobsStatus(list []jobs.Job, backupErr error) error {
-	if backupErr != nil {
-		return &ExitCodeError{Code: 1, Err: fmt.Errorf("resolving the Dolt backup root: %w", backupErr)}
-	}
+// list.
+func jobsStatus(list []jobs.Job) error {
 	var unknown, failed int
 	for _, j := range list {
 		switch {
