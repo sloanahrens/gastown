@@ -635,6 +635,9 @@ type Env interface {
 	// the status the read reported. An error, including a bead the read cannot
 	// find, means the read could not answer, and the tick acts on nothing.
 	BlockingDeps(rig, beadID string) ([]WorkRef, error)
+	// OutboxResultPending reports whether the seat's sandbox holds an unapplied
+	// outbox result (gt-huj8vd). An error means the probe could not answer.
+	OutboxResultPending(rig, name string) (bool, error)
 	// DeferBlocked defers a bead whose seat cannot proceed on it: it sets the
 	// bead deferred and clears its assignment, but only while it is still
 	// assigned to assignee, then appends note to the bead's notes (when note is
@@ -1367,6 +1370,18 @@ func (s *Scanner) seat(rig, name string) (Finding, bool) {
 		f.Outcome = OutcomeWaiting
 		f.Detail = fmt.Sprintf("%s with %s hooked; dead sample %d of %d", res.Reason, work.ID, samples, s.o.DeadSamples)
 		return f, true
+	}
+
+	// An unapplied outbox result is finished work the ended-sandbox apply has
+	// not written back yet, so a restart would run the bead again over it. A
+	// failed probe restarts nothing here, where crash detection reads it as no
+	// result because it only logs: a restart is the destructive step.
+	pending, err := s.env.OutboxResultPending(rig, name)
+	if err != nil {
+		return unknown("outbox result unreadable", err)
+	}
+	if pending {
+		return skip(fmt.Sprintf("%s stays hooked: its seat's sandbox holds an unapplied outbox result; not restarted, the ended-sandbox outbox apply owns it", work.ID))
 	}
 
 	// A DEFERRED seat whose own last event is a done for this bead ended its

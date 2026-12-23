@@ -856,6 +856,7 @@ func (e *passEnv) WorkBead(string, string) (*patrolscan.Work, error)     { retur
 func (e *passEnv) BlockingDeps(string, string) ([]patrolscan.WorkRef, error) {
 	return nil, nil
 }
+func (e *passEnv) OutboxResultPending(string, string) (bool, error)          { return false, nil }
 func (e *passEnv) DeferBlocked(string, string, string, string) (bool, error) { return false, nil }
 func (e *passEnv) ClearSubmission(string, string, string) (bool, error)      { return false, nil }
 func (e *passEnv) AgentRecord(string, string) (patrolscan.AgentRecord, error) {
