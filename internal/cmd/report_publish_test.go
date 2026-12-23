@@ -1035,3 +1035,86 @@ func TestReportPublishTopicRemovesTempOnFailedRename(t *testing.T) {
 	}
 	assertReportPublishDirHolds(t, dir)
 }
+
+// TestReportPublishTopicReportsAFailedWritePath drives the four failure returns
+// of the topic path that no other test reaches: an unreadable standard input, a
+// bird name that is not one, a runtime directory that is not there, and a temp
+// file that cannot be made. Each publish returns its error and leaves nothing
+// behind.
+func TestReportPublishTopicReportsAFailedWritePath(t *testing.T) {
+	t.Parallel()
+	const topic = "mango-status.html"
+	page := []byte("<html></html>")
+	tests := []struct {
+		name   string
+		absent bool
+		run    func(t *testing.T) (string, error)
+		want   string
+		is     error
+	}{
+		{
+			name: "an unreadable standard input",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				var out bytes.Buffer
+				err := runReportPublishTopic(reportPublishFailReader{}, &out, runtimeDir, "dunlin", topic)
+				return runtimeDir, err
+			},
+			want: "reading standard input",
+		},
+		{
+			name: "a bird name that is not one",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				err := writeReportPublishTopic(osReportPublishFS(), runtimeDir, "Dunlin", topic, page)
+				return runtimeDir, err
+			},
+			is: reportdir.ErrBadName,
+		},
+		{
+			name:   "a runtime directory that is not there",
+			absent: true,
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := filepath.Join(t.TempDir(), "absent")
+				err := writeReportPublishTopic(osReportPublishFS(), runtimeDir, "dunlin", topic, page)
+				return runtimeDir, err
+			},
+			is: os.ErrNotExist,
+		},
+		{
+			name: "a temp file that cannot be made",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				fsys := osReportPublishFS()
+				fsys.createTemp = func(string, string) (reportPublishTemp, error) {
+					return nil, errors.New("scripted create failure")
+				}
+				err := writeReportPublishTopic(fsys, runtimeDir, "dunlin", topic, page)
+				return reportPublishDir(t, runtimeDir, "dunlin"), err
+			},
+			want: "scripted create failure",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			left, err := tt.run(t)
+			if err == nil {
+				t.Fatal("the topic publish succeeded, want its failure returned")
+			}
+			if tt.want != "" && !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to name %q", err, tt.want)
+			}
+			if tt.is != nil && !errors.Is(err, tt.is) {
+				t.Errorf("error = %v, want it to wrap %v", err, tt.is)
+			}
+			if tt.absent {
+				if _, statErr := os.Lstat(left); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("%s exists after the refused publish (err %v), want it still absent", left, statErr)
+				}
+				return
+			}
+			assertReportPublishDirHolds(t, left)
+		})
+	}
+}
