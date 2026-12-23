@@ -1588,7 +1588,8 @@ func refusedSeatFake(t *testing.T, closed bool, result string) *seatEndFake {
 // A submission the host refuses records the seat's turn end for its bead, as a
 // landing does; an accepted submission and a HELP stop record none here, and a
 // failed write is logged while the apply keeps its result. A pass after a failed
-// write records the turn end again (gt-spa805).
+// write records the turn end again, and a pass over an applied outbox whose bead
+// cannot be read keeps its result (gt-spa805).
 func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1636,10 +1637,33 @@ func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 		f.host.d.logger = log.New(io.Discard, "", 0)
 		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { return errors.New("not writable") }
 		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
-		f.host.landedTurnEnd = nil // the record is writable on the next pass
+		writes := 0
+		f.host.landedTurnEnd = func(town string, seat intent.Seat, beadID string, at time.Time) error {
+			writes++ // the record is writable on the next pass
+			return recordLandedTurnEnd(town, seat, beadID, at)
+		}
 		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.Equal(t, 1, writes, "the pass that finds the outbox applied records the turn end once")
 		rec, err := intent.Read(f.town, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat})
 		require.NoError(t, err)
 		require.Equal(t, string(beads.AgentStateDone), rec.TurnState, "the pass that finds the outbox applied records the turn end")
+	})
+	t.Run("an applied outbox whose bead cannot be read keeps the pass's result", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { return errors.New("not writable") }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "the first pass applies the outbox whole")
+		writes := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { writes++; return nil }
+		var logs strings.Builder
+		f.host.d.logger = log.New(&logs, "", 0)
+		f.host.openRecoveryBeads = func([]string) beads.Client {
+			return failingShowClient{Client: f.agentDB, err: errors.New("dolt unavailable")}
+		}
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "a failed bead read keeps the whole-apply result")
+		require.Equal(t, 0, writes, "the refusal cannot be judged without its bead, so no turn end is recorded")
+		require.Equal(t, 1, strings.Count(logs.String(), "\n"), "log = %q, want one line", logs.String())
+		require.Contains(t, logs.String(), "cannot be read")
 	})
 }

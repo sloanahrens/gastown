@@ -986,16 +986,10 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			ReleaseHolder:  applied.ReleaseHolder,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
-			// The refusal, if any, was raised by the pass that applied this outbox, which
-			// may have failed to record its turn end: judge it again and record it here (gt-spa805).
+			// The pass that applied this outbox may have failed to record a refusal's
+			// turn end: judge it again here, best effort (gt-spa805).
 			if decoded.Submission != nil {
-				issue, err := h.recoveryBeads().Show(beadID)
-				if err != nil {
-					return outboxNotReadReason + ": cannot read its bead: " + err.Error()
-				}
-				if h.seatSubmissionOrigin(rig, issue, decoded).Refusal != "" {
-					h.recordRefusedSeatTurn(rig, name, beadID)
-				}
+				h.judgeAppliedRefusal(rig, name, beadID, decoded)
 			}
 			return "" // this outbox was applied whole on an earlier pass
 		}
@@ -1096,6 +1090,26 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) {
 	if err := h.recordLandedTurn(rig, name, beadID); err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: the turn end of its refused submission is not recorded: %v", rig, name, err)
+	}
+}
+
+// judgeAppliedRefusal judges again a submission an earlier pass applied whole, and
+// records its turn end when the host refuses it (gt-spa805). It is best effort: a
+// failed bead read or origin read is logged and nothing is recorded, so the caller's
+// result never changes.
+func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded outbox.Result) {
+	issue, err := h.recoveryBeads().Show(beadID)
+	if err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: its bead %s cannot be read, so its submission is not judged again: %v", rig, name, beadID, err)
+		return
+	}
+	tip := h.seatSubmissionOrigin(rig, issue, decoded)
+	if tip.Err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: origin cannot be read, so the submission of %s is not judged again: %v", rig, name, beadID, tip.Err)
+		return
+	}
+	if tip.Refusal != "" {
+		h.recordRefusedSeatTurn(rig, name, beadID)
 	}
 }
 
