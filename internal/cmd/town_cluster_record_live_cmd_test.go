@@ -24,6 +24,7 @@ func recordLiveDepsWith(town string, out *strings.Builder) clusterRecordLiveDeps
 			return renderFlagsFixture(), nil
 		},
 		saveRenderFlags: saveRenderFlags,
+		loadRenderFlags: loadRenderFlags,
 		stat:            os.Stat,
 		getenv:          func(string) string { return "" },
 		home:            func() (string, error) { return "", nil },
@@ -157,6 +158,55 @@ func TestTownClusterRecordLiveCmdRefuses(t *testing.T) {
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("recorded flags = %+v, want the rewrite %+v", got, want)
+		}
+	})
+}
+
+// seedRecordedFlags saves old as the record under town and returns its path and bytes.
+func seedRecordedFlags(t *testing.T, town string, old clusterRenderFlags) (string, []byte) {
+	t.Helper()
+	path := renderFlagsPathIn(town)
+	if err := saveRenderFlags(path, old); err != nil {
+		t.Fatalf("saveRenderFlags(%s): %v", path, err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read the seeded record %s: %v", path, err)
+	}
+	return path, data
+}
+
+// TestTownClusterRecordLiveCmdKeepsRecordedKeys: --replace refuses a lost key and leaves the record unchanged.
+func TestTownClusterRecordLiveCmdKeepsRecordedKeys(t *testing.T) {
+	t.Parallel()
+	t.Run("an unlisted key lost is refused", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		old := renderFlagsFixture()
+		old.peopleEaterImage = "pe@sha256:" + strings.Repeat("4", 64)
+		path, before := seedRecordedFlags(t, town, old)
+		joined := renderFlagsFixture()
+		joined.trackerBackupImage = ""
+		deps := recordLiveDepsWith(town, &strings.Builder{})
+		deps.replace = true
+		deps.liveFlagsFromObjects = func(liveObjects, string, func(string) string, func() (string, error)) (clusterRenderFlags, error) {
+			return joined, nil
+		}
+		err := runTownClusterRecordLive(context.Background(), deps)
+		if err == nil {
+			t.Fatal("runTownClusterRecordLive() succeeded, want the lost keys refused")
+		}
+		for _, want := range []string{"people_eater_image", "tracker_backup_image", "--use-recorded", "--record-flags"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("error = %q, want it to name %q", err, want)
+			}
+		}
+		if strings.Contains(err.Error(), "delete") {
+			t.Errorf("error = %q, want no suggestion to delete the record", err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Errorf("the refused replace changed %s: read error %v", path, err)
 		}
 	})
 }
