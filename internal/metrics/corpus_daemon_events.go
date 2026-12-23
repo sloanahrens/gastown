@@ -24,6 +24,11 @@ func buildDaemonEventsTable(env Env) ([]string, []Row, error) {
 	return daemonEventsHeader(), rows, nil
 }
 
+// publishCorpusDaemonEvents publishes the daemon events table into dir as daemon-events.csv.
+func publishCorpusDaemonEvents(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "daemon-events.csv", func() ([]string, []Row, error) { return buildDaemonEventsTable(env) })
+}
+
 // daemonEventsHeader is the daemon-events table's header, one column per field of a daemonEvent.
 func daemonEventsHeader() []string {
 	return []string{"ts", "kind", "rig", "bead", "detail"}
