@@ -7,10 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-)
 
-// metricsCorpusFailedName is the marker of failed corpus tables; corpusFailedName in internal/metrics/corpus_table.go names it.
-const metricsCorpusFailedName = "corpus-failed.txt"
+	"github.com/steveyegge/gastown/internal/metrics"
+)
 
 // corpusFailure is one table the analysis failed to publish, with the first line of its error.
 type corpusFailure struct{ Table, Reason string }
@@ -18,7 +17,7 @@ type corpusFailure struct{ Table, Reason string }
 // readCorpusFailed reads the marker in latestDir. A missing marker is no failures; any
 // other read error is returned with its path, never read as a clean publish.
 func readCorpusFailed(latestDir string) ([]corpusFailure, error) {
-	path := filepath.Join(latestDir, metricsCorpusFailedName)
+	path := filepath.Join(latestDir, metrics.CorpusFailedName)
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("read %s: %w", path, err)
