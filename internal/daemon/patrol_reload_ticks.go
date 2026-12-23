@@ -5,9 +5,9 @@ import (
 	"time"
 )
 
-// Each *Tick is the check cadence its ticker is built with (startTickerGroup1,
-// startTickerGroup2 and startTickerGroup3), so patrolTickChanges names the
-// cadence the ticker runs.
+// Each *Tick is the check cadence its ticker is built with (startTickerGroup1
+// through startTickerGroup4, and Run for findings_filer), so patrolTickChanges
+// names the cadence the ticker runs.
 func jsonlGitBackupTick(pc *DaemonPatrolConfig) time.Duration {
 	return shortPatrolCheckTick(jsonlGitBackupInterval(pc))
 }
@@ -26,6 +26,16 @@ func doctorDogTick(pc *DaemonPatrolConfig) time.Duration {
 func checkpointDogTick(pc *DaemonPatrolConfig) time.Duration {
 	return shortPatrolCheckTick(checkpointDogInterval(pc))
 }
+func findingsFilerTick(pc *DaemonPatrolConfig) time.Duration {
+	return findingsFilerInterval(pc)
+}
+
+// hmSyncTick ignores the refusal, as startTickerGroup4 does: a refused interval
+// is zero, which shortPatrolCheckTick clamps to its one-minute floor.
+func hmSyncTick(pc *DaemonPatrolConfig) time.Duration {
+	every, _ := hmSyncInterval(pc)
+	return shortPatrolCheckTick(every)
+}
 
 // patrolTickChanges names, in table order, each patrol whose config cadence differs
 // from its running ticker's. scheduled_maintenance has no row: its cadence ignores config.
@@ -41,6 +51,8 @@ func patrolTickChanges(running map[string]time.Duration, cur *DaemonPatrolConfig
 		{"doctor_dog", doctorDogTick},
 		{"checkpoint_dog", checkpointDogTick},
 		{"landing_infra", landingInfraInterval},
+		{"findings_filer", findingsFilerTick},
+		{"hm_sync", hmSyncTick},
 	}
 	var lines []string
 	for _, row := range rows {

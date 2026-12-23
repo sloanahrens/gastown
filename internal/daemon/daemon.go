@@ -2622,7 +2622,7 @@ func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Cha
 	}
 
 	hmEvery, hmErr := hmSyncInterval(pc)
-	hmTick := shortPatrolCheckTick(hmEvery)
+	hmTick := hmSyncTick(pc)
 	chans.hmSync, stopHMSync = d.patrolTicker("hm_sync", hmTick)
 	if d.isPatrolActive("hm_sync") {
 		if hmErr != nil {
@@ -2996,7 +2996,7 @@ func (d *Daemon) Run() (err error) {
 	// Start the findings_filer ticker (default off, gt-rws9m). It always exists,
 	// so a reload that switches the patrol on needs no restart; a tick while the
 	// patrol is off does nothing (gt-7ve1ld).
-	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerInterval(pc))
+	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerTick(pc))
 	defer stopFindingsFiler()
 
 	// Start the escalation-close ticker (gt-bba7kq): a seat whose escalation
