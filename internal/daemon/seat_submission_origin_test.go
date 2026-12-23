@@ -122,6 +122,49 @@ func TestSeatSubmissionOriginClosedBead(t *testing.T) {
 	}
 }
 
+// TestSeatSubmissionOriginUncheckedBoxes (gt-cg4ly6): a submission whose bead still has an unchecked box after the seat's ticks is refused before the fetch, naming the count and the boxes; a closed bead keeps its own message, a fully ticked submission and a result with no submission are not refused.
+func TestSeatSubmissionOriginUncheckedBoxes(t *testing.T) {
+	t.Parallel()
+	const branch, oneBox = "polecat/furiosa/gt-cg4ly6+x1", "- [ ] Run the gate"
+	history, _, head := seatOriginFixture(t)
+	held := []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: head}}
+	sub := &outbox.Submission{Branch: branch, Head: head, Target: "main"}
+	done := outbox.Result{Status: outbox.StatusDone, Submission: sub}
+	ticked := outbox.Result{Status: outbox.StatusDone, Submission: sub, Ticked: []int{0}}
+	cases := []struct {
+		name, wantRefusal string
+		issue             *beads.Issue
+		result            outbox.Result
+		wantHead          string
+		wantHeld          bool
+		fetches           int
+	}{
+		{"unticked box", "bead gt-box has 1 unchecked acceptance criteria after the seat's ticks, so its submission is not accepted: " + oneBox, &beads.Issue{ID: "gt-box", Status: "open", AcceptanceCriteria: oneBox}, done, head, true, 0},
+		{"ticked box", "", &beads.Issue{ID: "gt-box", Status: "open", AcceptanceCriteria: oneBox}, ticked, head, true, 2},
+		{"unticked section box", "bead gt-section has 1 unchecked acceptance criteria after the seat's ticks, so its submission is not accepted: " + oneBox, &beads.Issue{ID: "gt-section", Status: "open", Description: "## Acceptance\n" + oneBox + "\n"}, done, head, true, 0},
+		{"closed bead with unticked box", "bead gt-closed is closed, so its submission is not accepted", &beads.Issue{ID: "gt-closed", Status: "closed", AcceptanceCriteria: oneBox}, done, head, true, 0},
+		{"unticked box with no submission", "", &beads.Issue{ID: "gt-box", Status: "open", AcceptanceCriteria: oneBox}, outbox.Result{Status: outbox.StatusDeferred}, "", false, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: held}}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, tc.result)
+			if got.Head != tc.wantHead || got.Held != tc.wantHeld || got.Err != nil {
+				t.Errorf("tip = %+v, want head %q held %v with no err", got, tc.wantHead, tc.wantHeld)
+			}
+			if got.Refusal != tc.wantRefusal {
+				t.Errorf("Refusal = %q, want %q", got.Refusal, tc.wantRefusal)
+			}
+			if len(w.fetches) != tc.fetches {
+				t.Errorf("fetches = %v, want %d", w.fetches, tc.fetches)
+			}
+		})
+	}
+}
+
 // TestUnderRigGitLock (gt-h6epz6): a rig with a lock stored runs fn inside it, a rig with none runs fn directly, and fn's error comes back unchanged.
 func TestUnderRigGitLock(t *testing.T) {
 	t.Parallel()

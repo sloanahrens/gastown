@@ -3,6 +3,7 @@ package daemon
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -14,13 +15,20 @@ import (
 // the host's revert recheck applied once seatTipIsSubmitted shows the tip is
 // the submission (gt-kgj101). A submission for a closed bead is refused before
 // the fetch, so no ready block or label reaches the closed bead (gt-brruj8). A
-// failed fetch goes in Err, which keeps the seat for a later pass, so no
-// detection runs.
+// submission whose boxes are still unchecked after the seat's ticks is refused
+// the same way, before the fetch (gt-cg4ly6). A failed fetch goes in Err, which
+// keeps the seat for a later pass, so no detection runs.
 func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r outbox.Result) outbox.OriginTip {
 	tip := h.submissionOrigin(rig, r)
 	if r.Submission != nil && issue != nil && issue.Status == string(beads.StatusClosed) && tip.Err == nil {
 		tip.Refusal = fmt.Sprintf("bead %s is closed, so its submission is not accepted", issue.ID)
 		return tip
+	}
+	if r.Submission != nil && issue != nil && tip.Err == nil {
+		if unchecked := outbox.UncheckedAfterTicks(beads.AcceptanceText(issue), r); len(unchecked) > 0 {
+			tip.Refusal = fmt.Sprintf("bead %s has %d unchecked acceptance criteria after the seat's ticks, so its submission is not accepted: %s", issue.ID, len(unchecked), strings.Join(unchecked, "; "))
+			return tip
+		}
 	}
 	if !seatTipIsSubmitted(r, tip) {
 		return tip
