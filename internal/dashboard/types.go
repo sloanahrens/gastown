@@ -216,6 +216,7 @@ const (
 	// SourceDeploys is the deploy and staging workflows' runs, the Cloud
 	// section's Deploys block.
 	SourceDeploys = "deploys"
+	SourceBirds   = "birds"
 )
 
 // readStaleFactor is how many of a poll's own intervals a reading may age
@@ -1102,6 +1103,8 @@ type State struct {
 	// until the reader first reports; a failed read keeps it and says so in
 	// Reads.
 	Dolt *DoltPanel `json:"dolt,omitempty"`
+	// Birds is the birds' report rows from the last good read.
+	Birds []BirdReport `json:"birds,omitempty"`
 	// JevSummary is the JEV page's summary, built from the scorecard and the
 	// spend row beside it. It is nil until the scorecard first reports.
 	JevSummary *JevSummary `json:"jev_summary,omitempty"`
@@ -1304,6 +1307,7 @@ type Config struct {
 	JevSpendEvery     time.Duration
 	JobsEvery         time.Duration
 	DoltEvery         time.Duration
+	BirdsEvery        time.Duration
 	JevScorecardEvery time.Duration
 	OMEvery           time.Duration
 	UpdateEvery       time.Duration
@@ -1397,6 +1401,7 @@ func (c *Config) defaults() {
 	// The log gains a line per om verdict, a few an hour; a read is one small
 	// file.
 	def(&c.ReworkEvery, 60*time.Second)
+	def(&c.BirdsEvery, 60*time.Second)
 	def(&c.EscalationEvery, 60*time.Second)
 	def(&c.DispatchEvery, 10*time.Second)
 	// The daemon appends to events.jsonl once a heartbeat; a read is a stat and
