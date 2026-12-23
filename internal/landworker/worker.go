@@ -2249,6 +2249,15 @@ func reviewVerdictWord(verdict string) string {
 // its list row, so a comment or a label anyone writes does not lift it
 // (gt-5phoiv).
 func (w *Worker) infraFailure(id, stage string, err error, rep *Report) {
+	st := w.parkFailure(id, stage, err, rep)
+	if st.failures == infraAnnounceAfter {
+		w.announce(id, "infra", fmt.Sprintf("Landing worker: %s FAILED on infrastructure, not on the work (%s: %v). It is parked and will not be retried until the cause is fixed and the daemon restarts, or the bead is labeled %s; no rework needed.", id, stage, err, LabelLandingRetry))
+	}
+}
+
+// parkFailure counts a failed landing in rep, parks the bead and returns its
+// state for the caller to announce from. infraFailure and panicFailure share it.
+func (w *Worker) parkFailure(id, stage string, err error, rep *Report) *beadState {
 	rep.Failed++
 	st := w.bead(id)
 	if !st.until.IsZero() && !w.now().Before(st.until) {
@@ -2264,9 +2273,16 @@ func (w *Worker) infraFailure(id, stage string, err error, rep *Report) {
 	st.until = w.now().Add(infraParkWait)
 	st.parked = true
 	w.logf("%s: %s failed, PARKED until the cause is fixed and the daemon restarts, or the bead is labeled %s: %s", id, stage, LabelLandingRetry, st.lastErr)
-	if st.failures == infraAnnounceAfter {
-		w.announce(id, "infra", fmt.Sprintf("Landing worker: %s FAILED on infrastructure, not on the work (%s: %v). It is parked and will not be retried until the cause is fixed and the daemon restarts, or the bead is labeled %s; no rework needed.", id, stage, err, LabelLandingRetry))
-	}
+	return st
+}
+
+// panicFailure parks the bead whose landing panicked; landOne's guard calls it
+// (gt-32xqe6). The next bead adds the label, the announcement and the
+// escalation. It does not call countCISilence (it counts only land.ErrCISilence,
+// so a panic is not CI silence) nor countFailingLanding (a panic escalates
+// itself at once).
+func (w *Worker) panicFailure(work land.Work, r any, rep *Report) {
+	w.parkFailure(work.BeadID, "landing", fmt.Errorf("landing panicked: %v", r), rep)
 }
 
 // waitForHuman annotates the bead once per distinct reason and re-checks it

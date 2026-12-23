@@ -1065,6 +1065,32 @@ func TestPassInfraFailureParksAndAnnouncesEachAttempt(t *testing.T) {
 	}
 }
 
+// TestPanicFailureParksWithThePanic: a panicked landing parks its bead at the
+// landing stage, names the panic and counts one failure (gt-a04j16).
+func TestPanicFailureParksWithThePanic(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var rep Report
+	h.w.panicFailure(land.Work{BeadID: "gt-abc"}, "index out of range", &rep)
+	st := h.w.bead("gt-abc")
+	if !st.parked || st.stage != "landing" || st.lastErr != "landing panicked: index out of range" || rep.Failed != 1 {
+		t.Fatalf("parked %v stage %q lastErr %q report %v; want parked at landing, naming the panic, one failure", st.parked, st.stage, st.lastErr, rep)
+	}
+}
+
+// TestPanicFailureCountsEachPanic: a second panic on the same bead is a second
+// failure in the run (gt-a04j16).
+func TestPanicFailureCountsEachPanic(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	var rep Report
+	h.w.panicFailure(land.Work{BeadID: "gt-abc"}, "first", &rep)
+	h.w.panicFailure(land.Work{BeadID: "gt-abc"}, "second", &rep)
+	if st := h.w.bead("gt-abc"); rep.Failed != 2 || st.failures != 2 {
+		t.Fatalf("report %v failures %d; want the second panic counted as a second failure", rep, st.failures)
+	}
+}
+
 func TestPassRaceRetriesNextPassWithoutBackoff(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
