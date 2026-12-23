@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 
 	"github.com/steveyegge/gastown/internal/attention"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -130,8 +131,18 @@ func (d *Daemon) reloadPatrolConfig() {
 	d.logger.Printf("patrol config reloaded from %s (daemon.env is applied at start and is not re-applied on reload)",
 		PatrolConfigSource(d.config.TownRoot))
 	for _, name := range patrolsSwitchedOn(old, cfg) {
+		if slices.Contains(patrolTickerAlways(), name) {
+			d.logger.Printf("patrol %s is switched on by this reload: its ticker exists, so it runs from the next tick", name)
+			continue
+		}
 		d.logger.Printf("patrol %s is switched on by this reload: a patrol's ticker is made when the daemon starts, so if it was off then it starts at the next daemon restart", name)
 	}
+}
+
+// patrolTickerAlways lists the patrols whose ticker is made at start whether or
+// not the patrol is on, so a reload that switches one on runs it from the next tick.
+func patrolTickerAlways() []string {
+	return []string{"findings_filer"}
 }
 
 // patrolFailureSource names the file a reload failure is about. A parse error
