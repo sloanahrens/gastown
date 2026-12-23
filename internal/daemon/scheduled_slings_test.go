@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -1292,4 +1293,32 @@ func TestTriggerScheduledSlings_StartupCatchUpSkipsRecentRun(t *testing.T) {
 	if len(f.created) != 0 || len(f.slungIDs) != 0 {
 		t.Errorf("recent run bead must suppress the startup dispatch, got create=%v sling=%v", f.created, f.slungIDs)
 	}
+}
+
+// scheduledSlingsPanickingRunner panics at the pass's first read through its
+// runner seam, before any bd or gt call.
+type scheduledSlingsPanickingRunner struct{ scheduledSlingRunner }
+
+func (scheduledSlingsPanickingRunner) listBeads(context.Context, string, string) ([]scheduledBead, error) {
+	panic("list boom")
+}
+
+// A panic in the pass ends the pass, not the daemon: it is recorded under
+// patrol:scheduled_slings and the running flag resets (gt-5s29no).
+// synctest.Wait lets the goroutine's defers finish.
+func TestPatrolGuardScheduledSlings(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, scheduledSlingsPanickingRunner{})
+		d.triggerScheduledSlings()
+		synctest.Wait()
+
+		if d.scheduledSlingsRunning.Load() {
+			t.Error("scheduledSlingsRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:scheduled_slings" || recs[0].value != "list boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:scheduled_slings record for the list panic", recs)
+		}
+	})
 }
