@@ -106,18 +106,26 @@ func TestAttentionOutboxApplyClearSurvivesRestart(t *testing.T) {
 	}
 }
 
-// TestAttentionOutboxApplyStoreCorruptFileRaisesItem: a corrupt store file raises one
-// store item naming the file, not its content, and the next note replaces it (gt-mz2duj).
-func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+// corruptStoreRoot is a town root whose store file holds corrupt JSON (gt-mz2duj).
+func corruptStoreRoot(t *testing.T) (root, path string) {
+	t.Helper()
+	root = t.TempDir()
+	path = filepath.Join(root, "daemon", "outbox_apply_failed.json")
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		t.Fatalf("making the daemon dir: %v", err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
 		t.Fatalf("writing the corrupt file: %v", err)
 	}
+	return root, path
+}
+
+// TestAttentionOutboxApplyStoreCorruptFileRaisesItem: a corrupt store file raises one
+// store item naming the file, not its content; the next note replaces the file and the
+// item clears, for this daemon and one started after it (gt-mz2duj, gt-c03uzu).
+func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
+	t.Parallel()
+	root, path := corruptStoreRoot(t)
 	d := outboxApplyOn(root)
 	got := d.outboxApplyFailures()
 	if len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" || got[0].Bead != "outbox_apply_failed.json" ||
@@ -133,28 +141,6 @@ func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
 	if err := json.Unmarshal(data, &seats); err != nil || seats["sbx-able"].Count != 1 {
 		t.Fatalf("the next note left %q, want valid JSON with sbx-able at one pass", data)
 	}
-	if got := d.outboxApplyFailures(); len(got) != 2 || got[0].Seat != "outbox-apply-failed-store" || got[1].Seat != "sbx-able" {
-		t.Fatalf("after the note the snapshot is %+v, want the store item and sbx-able", got)
-	}
-}
-
-// TestAttentionOutboxApplyStoreWriteClearsCorruptItem: a write that replaces a corrupt
-// store file clears the store item, for this daemon and one started after it (gt-c03uzu).
-func TestAttentionOutboxApplyStoreWriteClearsCorruptItem(t *testing.T) {
-	t.Parallel()
-	root := t.TempDir()
-	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatalf("making the daemon dir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
-		t.Fatalf("writing the corrupt file: %v", err)
-	}
-	d := outboxApplyOn(root)
-	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
-		t.Fatalf("a corrupt file read %+v, want the store item", got)
-	}
-	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
 	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" {
 		t.Fatalf("after the note the snapshot is %+v, want only sbx-able", got)
 	}
@@ -163,25 +149,32 @@ func TestAttentionOutboxApplyStoreWriteClearsCorruptItem(t *testing.T) {
 	}
 }
 
-// TestAttentionOutboxApplyStoreClearWithoutWriteKeepsCorruptItem: clearing a seat the
-// store never recorded writes nothing, so a corrupt file keeps its store item (gt-c03uzu).
-func TestAttentionOutboxApplyStoreClearWithoutWriteKeepsCorruptItem(t *testing.T) {
+// TestAttentionOutboxApplyStoreFailedWriteKeepsCorruptItem: a write that fails keeps the
+// corrupt-file item standing, and the next write that lands clears it (gt-c03uzu).
+func TestAttentionOutboxApplyStoreFailedWriteKeepsCorruptItem(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		t.Fatalf("making the daemon dir: %v", err)
-	}
-	if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
-		t.Fatalf("writing the corrupt file: %v", err)
-	}
+	root, path := corruptStoreRoot(t)
 	d := outboxApplyOn(root)
-	d.clearOutboxApplyFailed("sbx-able")
 	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
-		t.Fatalf("after the clear the snapshot is %+v, want the store item", got)
+		t.Fatalf("a corrupt file read %+v, want the store item", got)
 	}
-	if got := outboxApplyOn(root).outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
-		t.Fatalf("a daemon started after the clear read %+v, want the store item still", got)
+	// A directory at the path makes the write's rename fail, as root too.
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the corrupt file: %v", err)
+	}
+	if err := os.Mkdir(path, 0755); err != nil {
+		t.Fatalf("making a directory at the store path: %v", err)
+	}
+	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
+	if got := d.outboxApplyFailures(); len(got) != 2 || got[0].Seat != "outbox-apply-failed-store" || got[1].Seat != "sbx-able" {
+		t.Fatalf("after the failed write the snapshot is %+v, want the store item and sbx-able", got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the empty directory: %v", err)
+	}
+	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" {
+		t.Fatalf("after the write that landed the snapshot is %+v, want only sbx-able", got)
 	}
 }
 
