@@ -194,6 +194,46 @@ func TestDiskMaintenanceDisabledByDefault(t *testing.T) {
 	}
 }
 
+// TestTickWhileOffT3: a tick at a patrol's trigger does nothing while the patrol
+// is off, and does its work when on. Rows call the trigger the Run select case calls.
+func TestTickWhileOffT3(t *testing.T) {
+	t.Parallel()
+	rows := map[bool]int{false: 0, true: 1} // patrol on -> the effect's count
+	t.Run("disk_maintenance", func(t *testing.T) {
+		t.Parallel()
+		for on, want := range rows {
+			d, _, f := diskMaintTestDaemon(t)
+			d.patrolConfig.Patrols.DiskMaintenance.Enabled = on
+			d.runDiskMaintenance()
+			if got := len(f.target.policies) + len(f.target.applied); got != want {
+				t.Errorf("on=%v: %d plans and applies, want %d", on, got, want)
+			}
+		}
+	})
+	t.Run("hm_sync", func(t *testing.T) {
+		t.Parallel()
+		for on, want := range rows {
+			d, _, f := hmSyncTestDaemon(t, hmSyncConfig(on, "30m", "hm"))
+			d.runHMSync()
+			if len(f.calls) != want {
+				t.Errorf("on=%v: ran %d syncs, want %d", on, len(f.calls), want)
+			}
+		}
+	})
+	t.Run("cloud_check", func(t *testing.T) {
+		t.Parallel()
+		for on, want := range rows {
+			key, stat := cloudCheckPresentKey()
+			d, _, f := cloudCheckTestDaemon(t, cloudCheckConfig(on, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			d.runCloudCheckPatrol()
+			if len(f.calls) != want {
+				t.Errorf("on=%v: ran %d checks, want %d", on, len(f.calls), want)
+			}
+		}
+	})
+}
+
 // TestDiskMaintenanceShippedDefaultDoesNotEnableIt: the default config a town
 // gets from an install declares the key and leaves it off, dry, in the design's
 // window — the live config gets the key, never the behaviour.
