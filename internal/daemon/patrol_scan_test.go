@@ -1531,21 +1531,25 @@ func TestPatrolScanOutboxPending(t *testing.T) {
 	}
 }
 
-// TestPatrolScanMoveOutboxAside covers gt-w13oi1: a failed move is raised for the seat until a later move clears it.
+// TestPatrolScanMoveOutboxAside covers gt-w13oi1 and gt-d786r0: a failed move is raised for the seat under its own key, apart from the ended-seat apply failure's.
 func TestPatrolScanMoveOutboxAside(t *testing.T) {
 	t.Parallel()
 	errBoom := errors.New("sandbox exec failed")
 	tests := []struct {
-		name       string
-		sandboxed  bool
-		moves      []error // the seam's answer to each call, in order
-		wantAsked  []string
-		wantFailed bool
+		name      string
+		sandboxed bool
+		standing  bool    // an apply failure is noted for myr/mycat before the moves
+		moves     []error // the seam's answer to each call, in order
+		wantAsked []string
+		wantSeats []string // the seats still recorded after the moves
 	}{
-		{"moved_through_seam", true, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, false},
-		{"no_sandbox_record_moves_nothing", false, []error{nil}, nil, false},
-		{"failed_move_is_raised", true, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, true},
-		{"later_move_clears_failure", true, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, false},
+		{"moved_through_seam", true, false, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, nil},
+		{"no_sandbox_record_moves_nothing", false, false, []error{nil}, nil, nil},
+		{"failed_move_is_raised", true, false, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat#aside"}},
+		{"later_move_clears_failure", true, false, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, nil},
+		{"successful_move_keeps_apply_failure", true, true, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}},
+		{"failed_move_beside_apply_failure", true, true, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat", "myr/mycat#aside"}},
+		{"later_move_clears_only_move_failure", true, true, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1562,6 +1566,9 @@ func TestPatrolScanMoveOutboxAside(t *testing.T) {
 					return tt.moves[len(asked)-1]
 				},
 			}
+			if tt.standing {
+				d.noteOutboxApplyFailed("myr", "myr/mycat", "gt-bead", "apply boom")
+			}
 			h := &patrolScanHost{d: d}
 			for _, want := range tt.moves {
 				if err := h.MoveOutboxAside("myr", "mycat", "esc-7"); !errors.Is(err, want) {
@@ -1571,12 +1578,18 @@ func TestPatrolScanMoveOutboxAside(t *testing.T) {
 			if !reflect.DeepEqual(asked, tt.wantAsked) {
 				t.Errorf("seam asked %v, want %v", asked, tt.wantAsked)
 			}
-			got := d.outboxApplyFailures()
-			if tt.wantFailed && (len(got) != 1 || got[0].Seat != "myr/mycat" || got[0].Bead != "esc-7" || !strings.Contains(got[0].Cause, "moved aside")) {
-				t.Errorf("outbox-apply failures = %+v, want one for myr/mycat on esc-7 naming the move", got)
+			var seats []string
+			for _, f := range d.outboxApplyFailures() {
+				seats = append(seats, f.Seat)
+				if f.Seat == "myr/mycat#aside" && (f.Bead != "esc-7" || !strings.Contains(f.Cause, "moved aside")) {
+					t.Errorf("move failure = %+v, want esc-7 naming the move", f)
+				}
+				if f.Seat == "myr/mycat" && (f.Bead != "gt-bead" || f.Cause != "apply boom" || f.Count != 1) {
+					t.Errorf("apply failure = %+v, want the standing gt-bead record untouched", f)
+				}
 			}
-			if !tt.wantFailed && len(got) != 0 {
-				t.Errorf("outbox-apply failures = %+v, want none", got)
+			if !reflect.DeepEqual(seats, tt.wantSeats) {
+				t.Errorf("outbox-apply failure seats = %v, want %v", seats, tt.wantSeats)
 			}
 		})
 	}
