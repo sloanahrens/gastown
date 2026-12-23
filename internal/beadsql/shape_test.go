@@ -14,17 +14,17 @@ func TestShapeReducesValuesToPlaceholders(t *testing.T) {
 		{"literal and number", "SELECT id FROM issues WHERE id = 'gt-1' AND priority = 2",
 			"select id from issues where id = ? and priority = ?"},
 		{"in list of one", "SELECT id FROM issues WHERE id IN ('gt-1')",
-			"select id from issues where id in (?...)"},
+			"select id from issues where id in ( ?... )"},
 		{"in list of five", "SELECT id FROM issues WHERE id IN ('a', 'b', 'c', 'd', 'e')",
-			"select id from issues where id in (?...)"},
-		{"backtick identifiers", "SELECT * FROM `hq`.`issues`", "select * from ?id.?id"},
+			"select id from issues where id in ( ?... )"},
+		{"backtick identifiers", "SELECT * FROM `hq`.`issues`", "select * from ?id . ?id"},
 		{"numbers with sign, fraction and exponent", "SELECT 1, 1.5, 2e3, -4, x = -2",
-			"select ?, ?, ?, ?, x = ?"},
+			"select ? , ? , ? , ? , x = ?"},
 		{"sign after a keyword", "SELECT -1 FROM t WHERE x BETWEEN -2 AND 3",
 			"select ? from t where x between ? and ?"},
 		{"digits inside an identifier stay", "SELECT col2 FROM t1 WHERE a = 'x'",
 			"select col2 from t1 where a = ?"},
-		{"doubled and backslash escapes", `SELECT 'it''s', "a\"b", 'c\'d'`, "select ?, ?, ?"},
+		{"doubled and backslash escapes", `SELECT 'it''s', "a\"b", 'c\'d'`, "select ? , ? , ?"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -88,7 +88,7 @@ func TestShapeOneShapeForOneStatementText(t *testing.T) {
 // and trailing whitespace, and letter case leave the shape unchanged.
 func TestShapeIgnoresWhitespaceAndCase(t *testing.T) {
 	t.Parallel()
-	const want = "select id from issues where id in (?...) and priority = ?"
+	const want = "select id from issues where id in ( ?... ) and priority = ?"
 	for _, tc := range []struct{ name, stmt string }{
 		{"single spaces, upper case", "SELECT id FROM issues WHERE id IN ('a', 'b') AND priority = 2"},
 		{"mixed whitespace runs", "select   id\tfrom\n issues\r\nwhere  id in ('a',\t'b') and priority = 2"},
@@ -104,14 +104,20 @@ func TestShapeIgnoresWhitespaceAndCase(t *testing.T) {
 	}
 }
 
-// TestShapeKeepsSpacingAsWritten: a space written where none was, or the
-// reverse, changes the shape. Shape does not normalize spacing around
-// punctuation, because the catalog spells "= ?" with its spaces.
-func TestShapeKeepsSpacingAsWritten(t *testing.T) {
+// TestShapeIgnoresSpacingPresence: a statement written with a space between
+// two tokens, or without one, has the same shape. Each pair below differs
+// only in that spacing, and each row names the shape both reduce to.
+func TestShapeIgnoresSpacingPresence(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
-		{"spaces around an operator", "SELECT 1 = 1", "select ? = ?"},
-		{"no spaces around an operator", "SELECT 1=1", "select ?=?"},
+		{"operator with no spaces", "SELECT x FROM t WHERE a=1", "select x from t where a = ?"},
+		{"operator with spaces", "SELECT x FROM t WHERE a = 1", "select x from t where a = ?"},
+		{"operator with two spaces and a newline", "SELECT x FROM t WHERE a  =\n1", "select x from t where a = ?"},
+		{"dot with no spaces", "SELECT a.b FROM t", "select a . b from t"},
+		{"dot with spaces", "SELECT a . b FROM t", "select a . b from t"},
+		{"sign after an operator, space before the digits", "SELECT x FROM t WHERE a = - 2", "select x from t where a = ?"},
+		{"binary minus with no spaces", "SELECT a-1 FROM t", "select a - ? from t"},
+		{"binary minus with spaces", "SELECT a - 1 FROM t", "select a - ? from t"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -154,10 +160,10 @@ func TestShapeRefusesCommentForms(t *testing.T) {
 func TestShapeKeepsTextThatIsNotAComment(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
-		{"markers inside quotes", "SELECT 'x -- y', \"# z\", `a/*b` FROM t", "select ?, ?, ?id from t"},
+		{"markers inside quotes", "SELECT 'x -- y', \"# z\", `a/*b` FROM t", "select ? , ? , ?id from t"},
 		{"question mark inside quotes", "SELECT '?'", "select ?"},
-		{"double dash before a letter", "SELECT 1--x", "select ?--x"},
-		{"double dash before a digit", "SELECT 1--1", "select ?-?"},
+		{"double dash before a letter", "SELECT 1--x", "select ? - - x"},
+		{"double dash before a digit", "SELECT 1--1", "select ? - ?"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
