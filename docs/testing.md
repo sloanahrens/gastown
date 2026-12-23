@@ -102,6 +102,7 @@ A test that needs a Dolt database on the shared test container leases one from t
 - **Cycle.** One cycle runs an hour by default (`daemon.patrols.tier_sweep.interval`). A cycle has two stages, the shell tier and then integration with race, and each is a Job that reports one summary line per tier. A cycle runs nothing when `origin/main` has not changed since it was last judged.
 - **Image.** The Jobs run in the polecat image, not in `ci-base`, so a tool a test needs must be in the polecat image.
 - **Container-backed packages.** A package listed in `internal/testpolicy/docker.txt` runs only when the change touched one of its trigger paths or the daily run is due. The other tiers run in every cycle that sweeps.
+- **Slowest packages.** After a runner stage folds its result the daemon logs one line per tier, `tier_sweep: <rig>: <tier> slowest packages: <package> <wall>, ...`, naming the five slowest packages from the run's timings file; a run with no timings file logs nothing, and one whose file cannot be read logs `slowest packages unavailable`.
 - **A fully green cycle** does two separate things. For a rig that names a `merge_queue.forgejo.promote_target` and that the sweep covers, it promotes the commit to GitHub: a fast-forward push of the green commit to the rig's `main`. For a rig named in `daemon.patrols.tier_sweep.image_rigs`, it publishes the commit as a *green ref*, the branch `green/<sha12>` on Forgejo, which starts the `images` workflow.
 
 ## The rules
