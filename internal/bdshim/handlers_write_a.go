@@ -34,7 +34,7 @@ var (
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
 		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
-		"--add-label": {}, "--remove-label": {}, "--set-labels": {},
+		"--add-label": {}, "--remove-label": {}, "--set-labels": {}, "--claim": {},
 	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
@@ -259,7 +259,8 @@ func readPriority(fl parsedRead) (int, error) {
 // updateHandler answers bd update for a tracker rig: --status (or -s), --title,
 // --description (or -d), --body-file, --acceptance, --append-notes,
 // --priority (or -p), --assignee (or -a), --add-label, --remove-label and
-// --set-labels, each setting its own field.
+// --set-labels, each setting its own field. --claim takes the beads for the
+// caller instead (updateClaim).
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -270,6 +271,9 @@ func updateHandler(env Env, d Decision) int {
 	}
 	if len(fl.operands) == 0 {
 		return shimError(env, errors.New("update needs an issue id"))
+	}
+	if fl.has("--claim") {
+		return updateClaim(env, d, fl)
 	}
 	body, err := updateBody(env, fl)
 	if err != nil {
@@ -519,6 +523,83 @@ func updateIssues(env Env, st writeStore, ids []string, opts beads.UpdateOptions
 	if jsonOut && len(kept) > 0 {
 		if err := printBDAnswer(env.Stdout, bdShowAnswer{Data: kept, SchemaVersion: bdSchemaVersion}); err != nil {
 			return shimError(env, err)
+		}
+	}
+	switch {
+	case failures == 0:
+		return 0
+	case guards == failures:
+		return bdGuardExit
+	}
+	return bdFailureExit
+}
+
+// updateClaim answers bd update --claim for a tracker rig. --claim names no
+// field, so any other flag, --json included, is refused by name before the store
+// is opened. The caller is BD_ACTOR, else BEADS_ACTOR, as bd reads it.
+func updateClaim(env Env, d Decision, fl parsedRead) int {
+	for _, name := range fl.order {
+		if name != "--claim" {
+			return shimError(env, fmt.Errorf("update --claim with %s is not implemented for tracker rig %s", name, d.Route.Prefix))
+		}
+	}
+	caller := env.Getenv("BD_ACTOR")
+	if caller == "" {
+		caller = env.Getenv("BEADS_ACTOR")
+	}
+	st, err := openTrackerStore(env, d)
+	if err != nil {
+		return shimError(env, err)
+	}
+	return claimIssues(env, st, d.Route.Prefix, fl.operands, caller)
+}
+
+// claimIssues takes each id for caller, as bd's update --claim does: the bead
+// goes to in_progress and is assigned to caller, but only while it is still
+// unassigned. A bead that has an assignee is refused by name and nothing is
+// written for it. The write carries the status the bead was read with and an
+// empty assignee guard, so two claimants of one bead cannot both win: the loser's
+// guard does not hold, and bd's exit 13 is its answer. An empty caller is refused
+// before any read.
+func claimIssues(env Env, st writeStore, prefix string, ids []string, caller string) int {
+	if caller == "" {
+		return shimError(env, errors.New("--claim needs an actor"))
+	}
+	inProgress := "in_progress"
+	unassigned := ""
+	failures, guards := 0, 0
+	for _, id := range ids {
+		is, err := st.Show(id)
+		if err != nil {
+			failures++
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
+			continue
+		}
+		if is.Assignee != "" {
+			failures++
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: --claim of an assigned bead is not implemented for tracker rig %s\n", id, prefix)
+			continue
+		}
+		// An empty status would leave the status guard absent, so it is refused
+		// rather than written unguarded.
+		if is.Status == "" {
+			failures++
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: the bead has no status to guard the claim on\n", id)
+			continue
+		}
+		err = st.Update(id, beads.UpdateOptions{
+			Status: &inProgress, Assignee: &caller, IfStatus: is.Status, IfAssignee: &unassigned,
+		})
+		if err != nil {
+			failures++
+			if isGuardFailure(err) {
+				guards++
+			}
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
+			continue
+		}
+		if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, is.Title); err != nil {
+			return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
 		}
 	}
 	switch {

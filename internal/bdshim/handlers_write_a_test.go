@@ -76,6 +76,9 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "update refuses --allow-empty-description", argv: []string{"update", "--allow-empty-description", "-d", " ", "fx-1"}, want: "--allow-empty-description"},
 		{name: "update refuses --acceptance-criteria", argv: []string{"update", "--acceptance-criteria", "- [x] a", "fx-1"}, want: "--acceptance-criteria"},
 		{name: "update refuses --claim", argv: []string{"update", "--claim", "--status", "open", "fx-1"}, want: "--claim"},
+		{name: "update --claim refuses --status by name", argv: []string{"update", "--claim", "--status", "open", "fx-1"}, want: "update --claim with --status is not implemented"},
+		{name: "update --claim refuses --json by name", argv: []string{"update", "--claim", "--json", "fx-1"}, want: "update --claim with --json is not implemented"},
+		{name: "update --claim refuses --assignee by name", argv: []string{"update", "--claim", "--assignee", "bob", "fx-1"}, want: "update --claim with --assignee is not implemented"},
 		{name: "update refuses --force", argv: []string{"update", "--force", "--status", "open", "fx-1"}, want: "--force"},
 		{name: "update refuses --if-assignee", argv: []string{"update", "--if-assignee", "me", "--assignee", "you", "fx-1"}, want: "--if-assignee"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
@@ -1401,6 +1404,129 @@ func TestReopenIssuesAnswersBdsExitCodes(t *testing.T) {
 func writeEnv(stdout io.Writer) (Env, *bytes.Buffer) {
 	stderr := &bytes.Buffer{}
 	return Env{Stdout: stdout, Stderr: stderr}, stderr
+}
+
+// TestClaimIssuesTakesAnUnassignedBead: an open or in_progress bead nobody holds
+// is claimed by one Update that carries in_progress, the caller, the status the
+// bead was read with and an empty assignee guard. Were the guards dropped, a
+// second claimant's write would land on a bead the first one took.
+func TestClaimIssuesTakesAnUnassignedBead(t *testing.T) {
+	t.Parallel()
+	const caller = "town/crew/dipper"
+	for _, status := range []string{"open", "in_progress"} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			var writes int
+			var got beads.UpdateOptions
+			st := stubWriteStore{
+				show: showIssue("fx-1", status),
+				update: func(id string, opts beads.UpdateOptions) error {
+					writes++
+					got = opts
+					if id != "fx-1" {
+						t.Errorf("the store was written for %s, want fx-1", id)
+					}
+					return nil
+				},
+			}
+			stdout := &bytes.Buffer{}
+			env, stderr := writeEnv(stdout)
+			if code := claimIssues(env, st, "fx", []string{"fx-1"}, caller); code != 0 {
+				t.Errorf("exit code is %d, want 0; stderr = %q", code, stderr.String())
+			}
+			if writes != 1 {
+				t.Fatalf("the store was written %d times, want one Update", writes)
+			}
+			if got.Status == nil || *got.Status != "in_progress" {
+				t.Errorf("Status = %v, want in_progress", got.Status)
+			}
+			if got.Assignee == nil || *got.Assignee != caller {
+				t.Errorf("Assignee = %v, want %s", got.Assignee, caller)
+			}
+			if got.IfStatus != status {
+				t.Errorf("IfStatus = %q, want the status read, %q", got.IfStatus, status)
+			}
+			if got.IfAssignee == nil || *got.IfAssignee != "" {
+				t.Errorf("IfAssignee = %v, want a pointer to the empty string: the bead was unassigned when read", got.IfAssignee)
+			}
+			if want := "✓ Updated issue: fx-1 — fixture bead one\n"; stdout.String() != want {
+				t.Errorf("stdout = %q, want bd's line %q", stdout.String(), want)
+			}
+		})
+	}
+}
+
+// TestClaimIssuesRefusesAnAssignedBead: a bead with an assignee, whoever it is,
+// is refused by name and nothing is written for it, so the claim never takes a
+// bead another actor holds.
+func TestClaimIssuesRefusesAnAssignedBead(t *testing.T) {
+	t.Parallel()
+	st := stubWriteStore{
+		show: func(id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Title: "fixture bead one", Status: "in_progress", Assignee: "bob"}, nil
+		},
+		update: func(id string, _ beads.UpdateOptions) error {
+			t.Errorf("the store was written for %s, which bob holds", id)
+			return nil
+		},
+	}
+	stdout := &bytes.Buffer{}
+	env, stderr := writeEnv(stdout)
+	if code := claimIssues(env, st, "fx", []string{"fx-1"}, "town/crew/dipper"); code != bdFailureExit {
+		t.Errorf("exit code is %d, want %d", code, bdFailureExit)
+	}
+	if !strings.Contains(stderr.String(), "--claim of an assigned bead is not implemented for tracker rig fx") {
+		t.Errorf("stderr = %q, want the assigned-bead refusal naming rig fx", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want no answer for the refused bead", stdout.String())
+	}
+}
+
+// TestClaimIssuesExitsThirteenOnALostRace: when the guard does not hold at the
+// write, another claimant won the bead first. Nothing is written and bd's guard
+// exit code is the answer.
+func TestClaimIssuesExitsThirteenOnALostRace(t *testing.T) {
+	t.Parallel()
+	st := stubWriteStore{
+		show:   showIssue("fx-1", "open"),
+		update: failsUpdate(api.GuardFailed("fx-1 has status open")),
+	}
+	stdout := &bytes.Buffer{}
+	env, stderr := writeEnv(stdout)
+	if code := claimIssues(env, st, "fx", []string{"fx-1"}, "town/crew/dipper"); code != bdGuardExit {
+		t.Errorf("exit code is %d, want bd's guard exit %d", code, bdGuardExit)
+	}
+	if !strings.Contains(stderr.String(), "guard_failed") {
+		t.Errorf("stderr = %q, want the guard failure it lost on", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want no answer for the bead it lost", stdout.String())
+	}
+}
+
+// TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead: with no BD_ACTOR or
+// BEADS_ACTOR there is no one to assign the bead to, so the claim is refused
+// before the store is read or written.
+func TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead(t *testing.T) {
+	t.Parallel()
+	st := stubWriteStore{
+		show: func(id string) (*beads.Issue, error) {
+			t.Errorf("the store was read for %s with no caller", id)
+			return showIssue("fx-1", "open")(id)
+		},
+		update: func(id string, _ beads.UpdateOptions) error {
+			t.Errorf("the store was written for %s with no caller", id)
+			return nil
+		},
+	}
+	env, stderr := writeEnv(&bytes.Buffer{})
+	if code := claimIssues(env, st, "fx", []string{"fx-1"}, ""); code != bdFailureExit {
+		t.Errorf("exit code is %d, want %d", code, bdFailureExit)
+	}
+	if !strings.Contains(stderr.String(), "--claim needs an actor") {
+		t.Errorf("stderr = %q, want it to name the missing actor", stderr.String())
+	}
 }
 
 // stubWriteStore is a writeStore whose every method is the test's choice, so a
