@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/intent"
 )
 
 // fakeStaleHookEnv adds the stale-hook clear to fakeReapEnv, recording the
@@ -84,6 +86,49 @@ func TestReapStaleHookSkippedAndFailed(t *testing.T) {
 			}
 			if len(env.reaped) != 0 {
 				t.Fatalf("reaped %v, want none", env.reaped)
+			}
+		})
+	}
+}
+
+// TestReapFrozenClearsOnlyTheStaleClaim guards gt-rlsgu0: a frozen seat that is
+// dead, with no heartbeat and no live work, has its claim cleared and nothing
+// else; a live, dry-run or submitted seat clears nothing, and a failed clear is Unknown.
+func TestReapFrozenClearsOnlyTheStaleClaim(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		name   string
+		dry    bool
+		err    error
+		mutate func(*fakeReapEnv)
+		events string
+	}{
+		{"dead seat", false, nil, func(*fakeReapEnv) {}, "clear:onyx"},
+		{"live session", false, nil, func(e *fakeReapEnv) { e.sessions = map[string]bool{"onyx": true} }, ""},
+		{"fresh heartbeat", false, nil, func(e *fakeReapEnv) { e.heartbeats = map[string]*Heartbeat{"onyx": {State: "working", At: now}} }, ""},
+		{"live work", false, nil, func(e *fakeReapEnv) { e.work = map[string]*Work{"onyx": {ID: "gt-9", Status: "in_progress"}} }, ""},
+		{"dry run", true, nil, func(*fakeReapEnv) {}, ""},
+		{"submitted", false, nil, func(e *fakeReapEnv) {
+			e.intents["onyx"] = intent.Record{Frozen: true, Desired: intent.DesiredSubmitted}
+		}, ""},
+		{"clear error", false, errors.New("gateway unreadable"), func(*fakeReapEnv) {}, "clear:onyx"},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			env := eligible()
+			env.intents = map[string]intent.Record{"onyx": {Frozen: true}}
+			row.mutate(env)
+			hook := &fakeStaleHookEnv{fakeReapEnv: env, clearErr: row.err}
+			f, ok := reapFinding(t, reapScanner(hook, ReapOptions{DryRun: row.dry}).Tick("gastown"), "onyx")
+			if ok != (row.err != nil) || ok && f.Outcome != OutcomeUnknown {
+				t.Fatalf("finding = %+v, %v; want Unknown only for a failed clear", f, ok)
+			}
+			if got := strings.Join(hook.order, ","); got != row.events {
+				t.Fatalf("events = %q; want %q, with no verdict read after the clear", got, row.events)
+			}
+			if row.err != nil && f.Detail != "stale hook not cleared: "+row.err.Error() {
+				t.Errorf("detail = %q; want the failed clear named", f.Detail)
 			}
 		})
 	}

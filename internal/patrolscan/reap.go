@@ -119,8 +119,8 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 	if err != nil {
 		return unknown("intent record unreadable", err)
 	}
-	if rec.Frozen || rec.Submitted() {
-		return Finding{}, false // frozen is the supervisor's, submitted is the landing worker's
+	if rec.Submitted() {
+		return Finding{}, false // submitted is the landing worker's
 	}
 	parked := rec.Desired == intent.DesiredPark
 
@@ -153,6 +153,9 @@ func (s *Scanner) reap(rig, name string, left *int, trim *trimSeat) (Finding, bo
 				return unknown("stale hook not cleared", err)
 			}
 		}
+	}
+	if rec.Frozen {
+		return Finding{}, false // frozen is the supervisor's: only the claim above is cleared
 	}
 	rv, err := s.reapEnv.Recovery(rig, name)
 	if err != nil {
