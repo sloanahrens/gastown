@@ -419,6 +419,9 @@ type Daemon struct {
 	// the result it left; nil is session.SandboxOutboxResultPresent.
 	sandboxOutboxResultPresent func(gateway, name string) (bool, error)
 
+	// sandboxOutboxMoveAside moves a sandbox seat's leftover outbox aside; nil is session.SandboxOutboxMoveAside.
+	sandboxOutboxMoveAside func(gateway, name, tag string) error
+
 	// sandboxGitRunnerFn builds the in-sandbox git runner the overrun stop saves
 	// a sandbox seat's work through (see sandboxGitRunnerFor); nil is
 	// session.SandboxGitRunner. Tests hand it a scripted runner.
