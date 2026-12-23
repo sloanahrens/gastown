@@ -995,6 +995,8 @@ func purgeOldMail(db *beadsql.DB, w Writer, dbName string, mailDeleteAge time.Du
 //     beads.ProtectedIssueLabel plus beads.InternalIssueLabel, and covers
 //     plugin receipts (type:plugin-run), and work submitted for landing
 //     (gt:ready-to-land), which the landing worker closes (gt-v4ssj.2).
+//     The town's handoff beads carry the bare label "handoff", so it is listed
+//     beside "gt:handoff" (gt-kxylyl).
 //   - Agent id patterns (gt-2qzr): defense in depth for an agent bead that
 //     somehow lost its label. `gt agents list` resolves these roles by id.
 //   - Active dependency edges: an issue that is blocked by, or blocks, an open
@@ -1010,7 +1012,7 @@ func staleIssueEligibilityClause(dbQualifier string) string {
 			SELECT DISTINCT l.issue_id FROM %s l
 			WHERE l.label IN (
 				'gt:standing-orders', 'gt:keep', 'gt:role', 'gt:rig', 'gt:agent',
-				'gt:wisp', 'gt:message', 'gt:handoff', 'gt:merge-request',
+				'gt:wisp', 'gt:message', 'gt:handoff', 'handoff', 'gt:merge-request',
 				'gt:queue', 'gt:convoy', 'gt:formula', 'type:plugin-run',
 				'gt:ready-to-land'
 			)
