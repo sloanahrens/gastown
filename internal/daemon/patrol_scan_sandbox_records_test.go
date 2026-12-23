@@ -3172,3 +3172,48 @@ func TestEndHeldSandboxKeepsAnEscalatedSeat(t *testing.T) {
 		})
 	}
 }
+
+// A held ended seat's failed apply is recorded with its reason and bead; a later
+// apply that succeeds clears it; the no-bead refusal records nothing; a deleted
+// record leaves the failure in place (gt-79rmji).
+func TestPatrolScanSandboxRecordsOutboxApplyFailureRows(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		hook        string // the seat's hook; "" names no bead
+		deleteAfter bool   // the record is deleted before the second pass
+		retry       bool   // the second pass's apply succeeds
+		wantFailed  int    // failures recorded after both passes
+	}{
+		{"failed_apply_is_recorded", endBead, false, false, 1},
+		{"later_successful_apply_clears_it", endBead, false, true, 0},
+		{"no_bead_refusal_records_nothing", "", false, false, 0},
+		{"deleted_record_keeps_the_failure", endBead, true, false, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRecordReap(t, recordReapOpts{age: sandboxRecordGrace + time.Minute, gateway: "gw1", exists: true, marker: true, hook: tt.hook})
+			seedEndedSeatBead(t, r)
+			endedSeatOutboxCopy(r, endedSeatSubmission(), "the seat's note\n")
+			r.host.openRecoveryBeads = func([]string) beads.Client { return notesRefusingClient{Client: r.agents} }
+			r.host.patrolScanSandboxRecords()
+			if tt.deleteAfter {
+				if err := session.RemoveSandboxRecord(r.town, recordReapSession); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.retry {
+				r.host.openRecoveryBeads = func([]string) beads.Client { return r.agents }
+			}
+			r.host.patrolScanSandboxRecords()
+			failed := r.host.d.outboxApplyFailures()
+			if len(failed) != tt.wantFailed {
+				t.Fatalf("failed applies = %+v, want %d", failed, tt.wantFailed)
+			}
+			if tt.wantFailed == 1 && (failed[0].Seat != "gastown/capable" || failed[0].Bead != tt.hook || !strings.HasPrefix(failed[0].Cause, outboxApplyReason)) {
+				t.Errorf("failed apply = %+v, want seat gastown/capable, bead %s, and a cause kept for %q", failed[0], tt.hook, outboxApplyReason)
+			}
+		})
+	}
+}
