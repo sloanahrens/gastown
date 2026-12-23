@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/reconcile"
 )
 
 // TestReconcilerWiringTickerUsesTheInterval: newReconcilerTicker asks its seam
@@ -195,4 +196,43 @@ func TestReconcilerWiringStartRunsOnePass(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestReconcilerWiringOffStartRunsNoCycle: an off reconciler at start runs no pass,
+// reads no duty state and starts no cycle with a duty due. The control subtest
+// shows the same fixture dispatches one cycle when on (gt-aniko6).
+func TestReconcilerWiringOffStartRunsNoCycle(t *testing.T) {
+	t.Parallel()
+	dueDaemon := func(t *testing.T) (*Daemon, *bytes.Buffer) {
+		d := liveDaemon(t, time.Now())
+		d.ctx = t.Context()
+		logs := new(bytes.Buffer)
+		d.logger = log.New(logs, "", 0)
+		d.patrolConfig.Patrols.Reconciler.Shadow = new(bool) // a live pass
+		d.patrolConfig.Patrols.Reconciler.BackupLimit = "1h" // the backup is overdue
+		d.reconcilerTickerFn = func(time.Duration) (<-chan time.Time, func()) { return make(chan time.Time), func() {} }
+		return d, logs
+	}
+	t.Run("due fixture control", func(t *testing.T) {
+		t.Parallel()
+		d, _ := dueDaemon(t)
+		stubPassSeams(t, d, 1)
+		d.runReconciler()
+		if backup := dutyObservation(t, d.dutyObservations(), "backup"); backup.Verdict != reconcile.VerdictOverdue {
+			t.Errorf("backup verdict = %q, want overdue", backup.Verdict)
+		}
+	})
+	t.Run("off at start", func(t *testing.T) {
+		t.Parallel()
+		d, logs := dueDaemon(t)
+		d.disabledPatrols = map[string]bool{"reconciler": true}
+		stubPassSeams(t, d, 0)
+		d.startReconcilerTicker()
+		if got := logs.String(); got != "" {
+			t.Errorf("startReconcilerTicker with the patrol off logged %q, want nothing", got)
+		}
+		if got := d.dutyObservations(); len(got) != 0 {
+			t.Errorf("dutyObservations after an off start = %+v, want none", got)
+		}
+	})
 }
