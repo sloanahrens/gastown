@@ -1497,7 +1497,9 @@ func (s slingStores) restoreRawWorkflowFields(beadID, townRoot, hookWorkDir stri
 		return false, nil
 	}
 	updateDir := beads.ResolveHookDir(townRoot, beadID, hookWorkDir)
-	if err := s.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc}); err != nil {
+	// Write only while the holder read above still holds the bead (gt-l0jqwx).
+	assignee := info.Assignee
+	if err := s.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc, IfAssignee: &assignee}); err != nil {
 		return false, err
 	}
 	return true, nil
