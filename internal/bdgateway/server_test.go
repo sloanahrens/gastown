@@ -19,7 +19,7 @@ import (
 )
 
 // gatewayPolicy is the policy the handler tests drive: a read verb, the two
-// reads with a large-rig cap, a write verb and an admin verb.
+// reads with a large-rig cap, the write verbs create and update and an admin verb.
 const gatewayPolicy = `{
 	"refused_flags": ["db"],
 	"verbs": [
@@ -27,6 +27,7 @@ const gatewayPolicy = `{
 		{"path": "list", "class": "read"},
 		{"path": "ready", "class": "read"},
 		{"path": "create", "class": "write"},
+		{"path": "update", "class": "write"},
 		{"path": "config set", "class": "admin"}
 	]
 }`
@@ -467,6 +468,66 @@ func TestBdgwServerRefusals(t *testing.T) {
 				if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil || payload.Code == "" {
 					t.Errorf("refusal body = %q (%v), want a code and message", rec.Body.String(), err)
 				}
+			}
+		})
+	}
+}
+
+// TestServeExecHeldEdit: an operator text edit of a bead a seat holds is refused
+// for a caller that is not the holder and names no --if-assignee, and never reaches
+// bd. The holder, a matching --if-assignee and a daemon token run it, the daemon
+// token sends no read, and a failed read lets the edit run and logs the read.
+func TestServeExecHeldEdit(t *testing.T) {
+	t.Parallel()
+	held := []Frame{{Kind: FrameStdout, Payload: []byte(`[{"id":"gt-x","status":"hooked","assignee":"a"}]`)}, ExitFrame(0)}
+	readErr := []Frame{{Kind: FrameError, Payload: []byte(`{"code":"held","message":"no"}`)}, ExitFrame(1)}
+	tests := []struct {
+		name, token, actor   string
+		argv                 []string
+		show                 []Frame
+		wantStatus           int
+		wantUpdate, wantShow bool
+		wantLog              []string
+	}{
+		{"an operator non-holder is refused", testOperatorToken, "b", []string{"update", "gt-x", "--description=y"}, held, http.StatusForbidden, false, true, nil},
+		{"the holder runs it", testOperatorToken, "a", []string{"update", "gt-x", "--description=y"}, held, http.StatusOK, true, true, nil},
+		{"a matching --if-assignee runs it", testOperatorToken, "b", []string{"update", "gt-x", "--description=y", "--if-assignee=a"}, held, http.StatusOK, true, true, nil},
+		{"the daemon token runs it with no read", testDaemonToken, "b", []string{"update", "gt-x", "--description=y"}, held, http.StatusOK, true, false, nil},
+		{"a failed read runs it and logs the read", testOperatorToken, "b", []string{"update", "gt-x", "--description=y"}, readErr, http.StatusOK, true, true, []string{"heldedit: reading gt-x: bd show gt-x: no; the edit is not checked"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := &framesRunner{reply: func(req Request) ([]Frame, error) {
+				if req.Argv[0] == "show" {
+					return tt.show, nil
+				}
+				return []Frame{ExitFrame(0)}, nil
+			}}
+			g := newTestGateway(t, mustStore(t), newTestCallLog(t), r)
+			var logged []string
+			g.heldEditLogf = func(format string, args ...any) {
+				logged = append(logged, fmt.Sprintf(format, args...))
+			}
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tt.token, Request{Argv: tt.argv, Env: map[string]string{"BD_ACTOR": tt.actor}}, ""))
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("status = %d, want %d; body %s", rec.Code, tt.wantStatus, rec.Body.String())
+			}
+			var updates, shows int
+			for _, c := range r.calls {
+				switch c.Argv[0] {
+				case "update":
+					updates++
+				case "show":
+					shows++
+				}
+			}
+			if (updates == 1) != tt.wantUpdate || (shows > 0) != tt.wantShow {
+				t.Fatalf("update calls = %d, show calls = %d; want update run %t, show sent %t", updates, shows, tt.wantUpdate, tt.wantShow)
+			}
+			if !slices.Equal(logged, tt.wantLog) {
+				t.Fatalf("logged %q; want %q", logged, tt.wantLog)
 			}
 		})
 	}

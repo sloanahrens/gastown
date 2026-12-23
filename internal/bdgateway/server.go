@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,6 +129,9 @@ type Gateway struct {
 	runner     CallRunner
 	caps       CapCounters
 	doltProbe  func(context.Context) error
+	// heldEditLogf records a failed held-bead read, the fail-open lines of the
+	// held-edit check. NewGateway sets it to standard error.
+	heldEditLogf func(format string, args ...any)
 	// Reserved is set once, by NewGateway from GatewayOptions.Reserved; nothing
 	// assigns it after construction. Nil reserves nothing.
 	Reserved *ReservedActors
@@ -168,7 +172,10 @@ func NewGateway(opts GatewayOptions) (*Gateway, error) {
 		runner:     opts.Runner,
 		caps:       opts.Caps,
 		doltProbe:  opts.DoltProbe,
-		Reserved:   opts.Reserved,
+		heldEditLogf: func(format string, args ...any) {
+			fmt.Fprintf(os.Stderr, format+"\n", args...)
+		},
+		Reserved: opts.Reserved,
 	}, nil
 }
 
@@ -478,6 +485,12 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	// answer and the line carry the fixed text and only the refusal is used.
 	if g.reservedRefused(ident.Class, req.Env, req.Argv) {
 		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		return
+	}
+	// The held-edit check reads the bead through the gateway's runner, so it runs
+	// after the reserved check and before bd does. Its failed reads are logged.
+	if message := heldEditCheck(verb.Name(), req.Argv, ident.Class, actor, g.heldBeadReader(r.Context(), req), g.heldEditLogf); message != "" {
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, message)
 		return
 	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
