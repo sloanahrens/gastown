@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -1043,4 +1045,31 @@ func TestRigStatusOnPanicRecordsUnderRigEscalations(t *testing.T) {
 	if len(recs) != 1 || recs[0].step != "patrol:rig_escalations" || recs[0].value != "escalation boom" {
 		t.Fatalf("%s: records = %+v, want one patrol:rig_escalations record holding the panic", t.Name(), recs)
 	}
+}
+
+// TestPatrolGuardRigEscalations: a panic in one queued escalation is recorded as
+// patrol:rig_escalations and logged, the next queued escalation still runs, and
+// the drained queue entry is deleted so a later escalation starts a worker (gt-ztphl3).
+func TestPatrolGuardRigEscalations(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var logs lockedBuffer
+		d := &Daemon{logger: log.New(&logs, "", 0)}
+		d.wireRigEscalationPanic()
+		var ran atomic.Int32
+		enqueue := func(work func()) { d.rigOperational.enqueueEscalation("gastown", d.logger.Printf, work) }
+		enqueue(func() { panic("escalation boom") })
+		enqueue(func() { ran.Add(1) })
+		synctest.Wait()
+		enqueue(func() { ran.Add(1) })
+		synctest.Wait()
+
+		d.rigOperational.mu.Lock()
+		_, listed := d.rigOperational.escalations["gastown"]
+		d.rigOperational.mu.Unlock()
+		recs := d.heartbeatPanics.since(time.Time{})
+		if ran.Load() != 2 || listed || len(recs) != 1 || recs[0].step != "patrol:rig_escalations" || recs[0].value != "escalation boom" || strings.Count(logs.String(), "was not delivered") != 1 {
+			t.Errorf("ran = %d, queue listed = %v, records = %+v, log = %q; want 2 runs, no entry, one record and one log line", ran.Load(), listed, recs, logs.String())
+		}
+	})
 }
