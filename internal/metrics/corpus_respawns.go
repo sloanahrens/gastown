@@ -25,3 +25,8 @@ func buildRespawnsTable(env Env) ([]string, []Row, error) {
 	}
 	return []string{"bead", "respawn_count"}, rows, nil
 }
+
+// publishCorpusRespawns publishes the respawns table into dir as respawns.csv.
+func publishCorpusRespawns(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "respawns.csv", func() ([]string, []Row, error) { return buildRespawnsTable(env) })
+}
