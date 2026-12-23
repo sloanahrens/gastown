@@ -80,6 +80,25 @@ func TestOverseerSeatsFromSnapshot(t *testing.T) {
 			t.Errorf("overseerStalledRefusal(%d, 1) = %v, want nil: a spawning seat is running", got, err)
 		}
 	})
+	t.Run("every snapshot field reaches its own seat field", func(t *testing.T) {
+		t.Parallel()
+		snapshot := polecatCapacitySnapshot{
+			Max:             20,
+			Working:         2,
+			RecoveryBlocked: 3,
+			Spawning:        4,
+			ReusableIdle:    5,
+			Parked:          7,
+			PendingMR:       8,
+			Reservations:    9,
+			Free:            10,
+			ActiveSessions:  11,
+		}
+		want := schedulerrun.Seats{Max: 20, Working: 6, RecoveryBlocked: 3, ReusableIdle: 5, Parked: 7, PendingMR: 8}
+		if got := overseerSeatsFromSnapshot(snapshot); got != want {
+			t.Errorf("overseerSeatsFromSnapshot(%+v) = %+v, want %+v: each seat field takes its own snapshot field, Working adds Spawning, and Reservations and Free stay zero", snapshot, got, want)
+		}
+	})
 }
 
 // TestOverseerRunningSeatsReadsWithoutSweeping pins the snapshot call the
