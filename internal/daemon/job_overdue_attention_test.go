@@ -541,26 +541,17 @@ func TestJobOverdueTickerAfterStart(t *testing.T) {
 // nothing inside the bound; hm_sync, a job outside the table, raises (gt-puc4qk).
 func TestJobOverdueTickerTableHoldsDoctorDog(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		job     string
-		wantKey string // empty: the table holds the job, so nothing raises
-	}{
-		{job: "doctor_dog"},
-		{job: "hm_sync", wantKey: "job-overdue:hm_sync"},
+	for _, tc := range []struct{ job, wantKey string }{
+		{"doctor_dog", ""},
+		{"hm_sync", "job-overdue:hm_sync"},
 	} {
 		t.Run(tc.job, func(t *testing.T) {
 			t.Parallel()
 			f := newAttentionFixture(t, jobOverdueNow)
 			f.src.daemonStartedAt = func() time.Time { return jobOverdueNow.Add(-17 * time.Minute) }
 			items := jobOverdueItems(t, f, []JobReading{{Name: tc.job, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}})
-			if tc.wantKey == "" {
-				if len(items) != 0 {
-					t.Fatalf("items = %+v, want none", items)
-				}
-				return
-			}
-			if len(items) != 1 || items[0].Key != tc.wantKey {
-				t.Fatalf("items = %+v, want one item under %s", items, tc.wantKey)
+			if tc.wantKey == "" && len(items) != 0 || tc.wantKey != "" && (len(items) != 1 || items[0].Key != tc.wantKey) {
+				t.Fatalf("items = %+v, want %q", items, tc.wantKey)
 			}
 		})
 	}
