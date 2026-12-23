@@ -313,6 +313,34 @@ func TestPatrolGuardBootHealthProbePanic(t *testing.T) {
 	}
 }
 
+// TestPatrolGuardBootHealthReportPanic: a hook that panics while reporting a probe's panic does not skip the result (gt-kvrt8u).
+func TestPatrolGuardBootHealthReportPanic(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		logf    func(string, ...any)
+		onPanic func(any)
+	}{
+		{"onPanic panics too", func(string, ...any) {}, func(any) { panic("hook boom") }},
+		{"logf panics", func(string, ...any) { panic("log boom") }, func(any) {}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var calls atomic.Int32
+			h := mustBootHealth(t, []bootProbe{{Name: "dolt", Check: func(context.Context) error {
+				calls.Add(1)
+				panic("probe boom")
+			}}}, bootTestClock())
+			h.logf, h.onPanic = tt.logf, tt.onPanic
+			for poll := int32(1); poll <= 2; poll++ {
+				if got := h.Unhealthy(context.Background()); got != "waiting for dolt" || calls.Load() != poll {
+					t.Fatalf("poll %d: Unhealthy = %q, Check ran %d times; want waiting for dolt, asked again", poll, got, calls.Load())
+				}
+			}
+		})
+	}
+}
+
 // The boot gate's health reports a panic through the daemon; both rows are synchronous.
 func TestBootHealthOnPanic(t *testing.T) {
 	t.Parallel()

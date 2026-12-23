@@ -140,12 +140,7 @@ func (b *bootHealth) answers(ctx context.Context, i int) bool {
 			// A panic leaves answered false: a probe that panics is not answering.
 			if r := recover(); r != nil {
 				answered = false
-				if b.logf != nil {
-					b.logf("boot health: probe %s panicked and reads as not answering: %s", b.probes[i].Name, tierSweepScrubCause(fmt.Sprint(r)))
-				}
-				if b.onPanic != nil {
-					b.onPanic(r)
-				}
+				b.reportProbePanic(i, r)
 			}
 			b.running[i].Store(false)
 			done <- answered
@@ -159,5 +154,16 @@ func (b *bootHealth) answers(ctx context.Context, i int) bool {
 		return ok
 	case <-timer.Chan():
 		return false
+	}
+}
+
+// reportProbePanic logs and reports probe i's panic. A panicking hook must not skip the result.
+func (b *bootHealth) reportProbePanic(i int, r any) {
+	defer func() { _ = recover() }()
+	if b.logf != nil {
+		b.logf("boot health: probe %s panicked and reads as not answering: %s", b.probes[i].Name, tierSweepScrubCause(fmt.Sprint(r)))
+	}
+	if b.onPanic != nil {
+		b.onPanic(r)
 	}
 }
