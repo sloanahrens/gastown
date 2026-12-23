@@ -260,6 +260,8 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 		}
 		opts.Status = &status
 	}
+	// An empty --assignee or -a is given and clears the assignee, so has decides
+	// whether the field is set; last alone cannot tell "" given from "" missing.
 	if fl.has("--assignee") || fl.has("-a") {
 		assignee := fl.last("--assignee")
 		if !fl.has("--assignee") {

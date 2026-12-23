@@ -60,6 +60,17 @@ func (p parsedRead) last(name string) string {
 	return values[len(values)-1]
 }
 
+// allowsEmptyValue reports whether a flag may take an empty value. Only update's
+// --assignee and -a may: an empty value there clears the assignee. Every other
+// flag refuses an empty value.
+func allowsEmptyValue(command, name string) bool {
+	switch command {
+	case "update":
+		return name == "--assignee" || name == "-a"
+	}
+	return false
+}
+
 // parseReadArgs reads args for the command path, which is the first len(words)
 // operands. Whether a flag takes a value is bd's own table, so a flag this
 // verb refuses still keeps its value from being read as an operand.
@@ -71,7 +82,7 @@ func parseReadArgs(command string, args []string) (parsedRead, error) {
 	for _, arg := range args {
 		switch {
 		case pending != "":
-			if arg == "" {
+			if arg == "" && !allowsEmptyValue(command, pending) {
 				return out, fmt.Errorf("flag %s needs a value", pending)
 			}
 			out.flags[pending] = append(out.flags[pending], arg)
@@ -88,7 +99,7 @@ func parseReadArgs(command string, args []string) (parsedRead, error) {
 			}
 			switch {
 			case takes && inline:
-				if value == "" {
+				if value == "" && !allowsEmptyValue(command, name) {
 					return out, fmt.Errorf("flag %s needs a value", name)
 				}
 				out.flags[name] = append(out.flags[name], value)

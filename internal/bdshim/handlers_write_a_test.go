@@ -580,19 +580,29 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 	}
 }
 
-// TestUpdateAssigneeEmptyClearsTheAssignee: an empty assignee value clears the
-// assignee rather than naming one, for --assignee and its short form -a. The
-// parser refuses an empty value token from argv, so the value is handed to
-// updateOptions as parseReadArgs records a value it has read.
+// TestUpdateAssigneeEmptyClearsTheAssignee: an empty --assignee or -a given on
+// argv clears the assignee rather than naming one. Each row runs parseReadArgs
+// and then updateOptions, so the empty value has to come through the parser.
 func TestUpdateAssigneeEmptyClearsTheAssignee(t *testing.T) {
 	t.Parallel()
-	for _, flag := range []string{"--assignee", "-a"} {
-		t.Run(flag, func(t *testing.T) {
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{name: "--assignee with an empty value token", argv: []string{"update", "--assignee", "", "fx-1"}},
+		{name: "--assignee= with an empty inline value", argv: []string{"update", "--assignee=", "fx-1"}},
+		{name: "-a with an empty value token", argv: []string{"update", "-a", "", "fx-1"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			fl := parsedRead{flags: map[string][]string{flag: {""}}, order: []string{flag}, operands: []string{"fx-1"}}
+			fl, err := parseReadArgs("update", tc.argv)
+			if err != nil {
+				t.Fatalf("parseReadArgs(%v): %v", tc.argv, err)
+			}
 			opts, err := updateOptions(fl)
 			if err != nil {
-				t.Fatalf("updateOptions(%s \"\"): %v", flag, err)
+				t.Fatalf("updateOptions(%v): %v", tc.argv, err)
 			}
 			if opts.Assignee == nil || *opts.Assignee != "" {
 				t.Errorf("Assignee = %v, want a pointer to the empty string, which clears it", opts.Assignee)
