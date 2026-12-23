@@ -2284,7 +2284,7 @@ func (w *Worker) parkFailure(id, stage string, err error, rep *Report) *beadStat
 // silence) nor countFailingLanding (a panic escalates itself at once).
 func (w *Worker) panicFailure(work land.Work, r any, rep *Report) {
 	w.parkFailure(work.BeadID, "landing", fmt.Errorf("landing panicked: %v", r), rep)
-	msg := fmt.Sprintf("Landing worker: the landing of %s (branch %s, head %s) panicked at an unknown stage inside the landing (%v). Whether the target already holds the merge is unchecked. The bead is parked and labeled %s; the overseer checks the target for head %s before any retry.", work.BeadID, work.Branch, work.Head, r, land.LabelNeedsOverseer, work.Head)
+	msg := fmt.Sprintf("Landing worker: the landing of %s (branch %s, head %s) panicked at an unknown stage inside the landing. Whether the target already holds the merge is unchecked. The bead is parked and labeled %s; the overseer checks the target for head %s before any retry.", work.BeadID, work.Branch, work.Head, land.LabelNeedsOverseer, work.Head)
 	w.announce(work.BeadID, "panic", msg)
 	if err := w.Beads.Update(work.BeadID, beads.UpdateOptions{AddLabels: []string{land.LabelNeedsOverseer}}); err != nil {
 		w.logf("%s: writing %s: %v", work.BeadID, land.LabelNeedsOverseer, err)
