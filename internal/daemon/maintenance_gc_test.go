@@ -1406,10 +1406,11 @@ func TestMaintenanceGCCycleWithoutDataDirRunsWeekly(t *testing.T) {
 	if _, ok := st.PostGCBytes["never"]; ok {
 		t.Error("recorded a size for a database this host never measured")
 	}
-	// fresh, not gc'd this run, keeps its own figure.
+	// weekly's unmeasured gc drops its figure.
 	if got, ok := st.ReclaimedBytes["weekly"]; ok {
 		t.Errorf("reclaimed_bytes[weekly] = %d survives an unmeasured gc, want it dropped", got)
 	}
+	// fresh was not gc'd this run, so its own figure stays.
 	if got := st.ReclaimedBytes["fresh"]; got != 150*mib-100*mib {
 		t.Errorf("reclaimed_bytes[fresh] = %d, want its own 50MiB kept", got)
 	}
