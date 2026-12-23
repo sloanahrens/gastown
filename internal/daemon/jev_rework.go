@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevRework() {
 	}
 	go func() {
 		defer d.jevReworkRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_rework")
 		d.runJevRework()
 		d.recordPatrolRun(&d.jevReworkRun, "jev_rework", d.clk().Now())
 	}()
