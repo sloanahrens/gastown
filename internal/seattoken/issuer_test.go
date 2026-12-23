@@ -195,12 +195,15 @@ func TestNewHostRevoker(t *testing.T) {
 }
 
 // TestHostClientConfig checks the config hostClientConfig builds for client.New:
-// the town's endpoint and the credential daemon.env holds.
+// the town's endpoint and the credential daemon.env holds, unless the process
+// variables name a tracker, which wins over the town's endpoint.
 func TestHostClientConfig(t *testing.T) {
 	t.Parallel()
+	const noTracker = `{"type":"town","version":2,"name":"t","created_at":"2026-01-01T00:00:00Z"}`
 	cases := []struct {
 		name string
 		town string
+		vars map[string]string
 		want client.Config
 	}{
 		{
@@ -210,7 +213,19 @@ func TestHostClientConfig(t *testing.T) {
 		},
 		{
 			name: "a town that names no tracker reaches the default",
-			town: `{"type":"town","version":2,"name":"t","created_at":"2026-01-01T00:00:00Z"}`,
+			town: noTracker,
+			want: client.Config{BaseURL: "http://127.0.0.1:7433", Token: adminToken},
+		},
+		{
+			name: "TRACKER_URL and TRACKER_ALLOW_HTTP_HOST override the town's endpoint",
+			town: noTracker,
+			vars: map[string]string{"TRACKER_URL": "http://trackerd:7433", "TRACKER_ALLOW_HTTP_HOST": "trackerd"},
+			want: client.Config{BaseURL: "http://trackerd:7433", Token: adminToken, AllowHTTPHost: "trackerd"},
+		},
+		{
+			name: "no TRACKER_URL keeps the town's endpoint and allows no host",
+			town: noTracker,
+			vars: map[string]string{"TRACKER_ALLOW_HTTP_HOST": "trackerd"},
 			want: client.Config{BaseURL: "http://127.0.0.1:7433", Token: adminToken},
 		},
 	}
@@ -220,14 +235,15 @@ func TestHostClientConfig(t *testing.T) {
 			townRoot := t.TempDir()
 			writeFile(t, filepath.Join(townRoot, "mayor", "town.json"), tc.town)
 			writeFile(t, filepath.Join(townRoot, "settings", "daemon.env"), "TRACKER_ADMIN_TOKEN="+adminToken+"\n")
+			getenv := func(key string) string { return tc.vars[key] }
 
-			got, err := hostClientConfig(townRoot)
+			got, err := hostClientConfig(townRoot, getenv)
 			if err != nil {
 				t.Fatalf("hostClientConfig: %v", err)
 			}
-			if got.BaseURL != tc.want.BaseURL || got.Token != tc.want.Token || got.TokenFile != "" {
-				t.Errorf("hostClientConfig = {BaseURL: %q, Token: %q, TokenFile: %q}, want {%q, %q, \"\"}",
-					got.BaseURL, got.Token, got.TokenFile, tc.want.BaseURL, tc.want.Token)
+			if got.BaseURL != tc.want.BaseURL || got.Token != tc.want.Token || got.TokenFile != "" || got.AllowHTTPHost != tc.want.AllowHTTPHost {
+				t.Errorf("hostClientConfig = {BaseURL: %q, Token: %q, TokenFile: %q, AllowHTTPHost: %q}, want {%q, %q, \"\", %q}",
+					got.BaseURL, got.Token, got.TokenFile, got.AllowHTTPHost, tc.want.BaseURL, tc.want.Token, tc.want.AllowHTTPHost)
 			}
 		})
 	}
@@ -238,7 +254,7 @@ func TestHostClientConfig(t *testing.T) {
 // secret into the client.
 func TestAdminClientConfigRefusesAnUnloadedToken(t *testing.T) {
 	t.Parallel()
-	got, err := adminClientConfig("http://127.0.0.1:7433", config.TrackerAdminToken{})
+	got, err := adminClientConfig("http://127.0.0.1:7433", config.TrackerAdminToken{}, "")
 	if err == nil {
 		t.Fatalf("adminClientConfig = %+v, want an error for a credential that was not loaded", got)
 	}
