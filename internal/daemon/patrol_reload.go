@@ -146,7 +146,7 @@ func patrolTickerAlways() []string {
 		"doctor_dog", "compactor_dog", "checkpoint_dog", "overrun_guard", "landing_infra",
 		"scheduled_maintenance", "disk_maintenance", "hm_sync", "cloud_check", "scheduled_slings", "spec_dispatch", "overseer_report",
 		"bird_reports", "patrol_scan", "resource_sampler", "image_pins", "sandbox_sampler",
-		"deepseek_balance"}
+		"deepseek_balance", "people_eater", "reconciler", "om_lessons"}
 }
 
 // patrolFailureSource names the file a reload failure is about. A parse error

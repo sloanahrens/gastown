@@ -188,13 +188,12 @@ func newBeadsIdeaFiler(townRoot, bdPath string) *beadsIdeaFiler {
 	return &beadsIdeaFiler{client: beads.NewPinned(filepath.Join(townRoot, ".beads"), beads.WithBin(bdPath))}
 }
 
-// startPeopleEaterTicker starts the patrol's own ticker when the patrol is
-// active. A town that names no people_eater block, or disables it, gets a nil
-// channel and stop func, as does an interval the config refuses, which is logged.
+// startPeopleEaterTicker makes the patrol's own ticker whether or not the patrol
+// is on, so a reload that switches it on runs from the next tick; a tick while it
+// is off does nothing, since the tick checks isPatrolActive (gt-9866my). A town
+// that names no people_eater block, or disables it, gets the default interval.
+// An interval the config refuses gets a nil channel and stop func, as it is logged.
 func (d *Daemon) startPeopleEaterTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(peopleEaterPatrol) {
-		return nil, nil
-	}
 	every, err := peopleEaterInterval(d.patrol())
 	if err != nil {
 		d.logger.Printf("people_eater patrol not started: %v", err)
@@ -202,10 +201,7 @@ func (d *Daemon) startPeopleEaterTicker() (<-chan time.Time, func()) {
 	}
 	newTicker := d.newPeopleEaterTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker(peopleEaterPatrol, every)
 	}
 	ticks, stop := newTicker(every)
 	d.logger.Printf("people_eater ticker started (interval %v)", every)
