@@ -164,24 +164,28 @@ func TestRedBaseRunCheck(t *testing.T) {
 	}
 }
 
-// TestRedBaseRunCheckReportsAHang: a base run that hits its timeout writes one hung-on-base line naming the package, and the check stays ok because the hung test is red on base (gt-8clymx).
+// TestRedBaseRunCheckReportsAHang: a base run that hits its timeout writes one hung-on-base line naming the package and the tests the panic lists as running (none listed when it lists none), and the check stays ok because the hung test is red on base (gt-8clymx, gt-of7rdb).
 func TestRedBaseRunCheckReportsAHang(t *testing.T) {
 	t.Parallel()
-	g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
-	a := RedBaseAdapters{
-		Git:   g.run,
-		Read:  func(string) ([]byte, error) { return []byte(wireHeadSrc), nil },
-		Mkdir: func(string) error { return nil },
-		Write: func(string, []byte) error { return nil },
-		GoTest: func(string, []string) ([]byte, error) {
-			return []byte(`{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}` + "\n"), nil
-		},
-	}
-	var buf bytes.Buffer
-	ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &buf)
-	wantReport := "redbase: package ./pkg hung on base: go test timed out after 120s; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
-	if !ok || err != nil || buf.String() != wantReport {
-		t.Errorf("ok = %v, error = %v, report = %q; want ok, nil and %q", ok, err, buf.String(), wantReport)
+	panicLine := `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n"
+	for _, tt := range []struct{ name, out, running string }{
+		{"names the tests the panic lists as running", panicLine + `{"Action":"output","Package":"p","Output":"running tests:\n\t\tTestB (2m0s)\n\t\tTestA (2m0s)\n"}` + "\n", "TestA, TestB"},
+		{"says none listed when the panic lists no tests", panicLine, "none listed"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
+			a := RedBaseAdapters{Git: g.run, Read: func(string) ([]byte, error) { return []byte(wireHeadSrc), nil }, Mkdir: func(string) error { return nil }, Write: func(string, []byte) error { return nil },
+				GoTest: func(string, []string) ([]byte, error) {
+					return []byte(tt.out + `{"Action":"fail","Package":"p"}` + "\n"), nil
+				}}
+			var buf bytes.Buffer
+			ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &buf)
+			want := "redbase: package ./pkg hung on base: go test timed out after 120s; running tests: " + tt.running + "; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
+			if !ok || err != nil || buf.String() != want {
+				t.Errorf("ok = %v, error = %v, report = %q; want ok, nil and %q", ok, err, buf.String(), want)
+			}
+		})
 	}
 }
 

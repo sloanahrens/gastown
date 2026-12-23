@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // RedBaseAdapters holds the operations the red-on-base check runs, so a caller supplies the real ones and a test fakes them.
@@ -32,14 +33,19 @@ func RedBaseRunCheck(a RedBaseAdapters, base, dir string, out io.Writer) (bool, 
 	)
 }
 
-// logHangs wraps goTest to write the hung-on-base line for a run that timed out, and returns a failed write as the error.
+// logHangs wraps goTest to write the hung-on-base line for a run that timed out, naming the tests the panic lists as running (none listed when it lists none), and returns a failed write as the error (gt-of7rdb).
 func logHangs(goTest func(dir string, args []string) ([]byte, error), w io.Writer) func(dir string, args []string) ([]byte, error) {
 	return func(dir string, args []string) ([]byte, error) {
 		out, err := goTest(dir, args)
-		if !RedBaseRan(out).TimedOut {
+		events := RedBaseRan(out)
+		if !events.TimedOut {
 			return out, err
 		}
-		if _, werr := fmt.Fprintf(w, "redbase: package %s hung on base: go test timed out after %s; its new tests count as red\n", args[len(args)-1], redBaseTestTimeout); werr != nil {
+		running := "none listed"
+		if len(events.HungTests) > 0 {
+			running = strings.Join(events.HungTests, ", ")
+		}
+		if _, werr := fmt.Fprintf(w, "redbase: package %s hung on base: go test timed out after %s; running tests: %s; its new tests count as red\n", args[len(args)-1], redBaseTestTimeout, running); werr != nil {
 			return nil, werr
 		}
 		return out, err

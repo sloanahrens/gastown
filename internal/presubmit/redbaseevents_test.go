@@ -39,9 +39,10 @@ func TestRedBasePassed(t *testing.T) {
 	}
 }
 
-// TestRedBaseRanReadsATimeout holds that output saying the test binary timed out reads as TimedOut and as a failed package, and that output without the panic line does not (gt-8clymx).
+// TestRedBaseRanReadsATimeout holds that output saying the test binary timed out reads as TimedOut and as a failed package, that output without the panic line does not, and that the tests the panic lists as running read as HungTests only then (gt-8clymx, gt-of7rdb).
 func TestRedBaseRanReadsATimeout(t *testing.T) {
 	t.Parallel()
+	panicLine := `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}`
 	tests := []struct {
 		name string
 		out  string
@@ -49,6 +50,9 @@ func TestRedBaseRanReadsATimeout(t *testing.T) {
 	}{
 		{"a timed-out run is TimedOut and a failed package", `{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true}},
 		{"a run with no panic line is not TimedOut", `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true}},
+		{"a timed-out run names its top-level running tests, sorted and once each", panicLine + "\n" + `{"Action":"output","Package":"p","Output":"running tests:\n\t\tTestB (2m0s)\n\t\tTestA (2m0s)\n\t\tTestA/sub (2m0s)\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true, HungTests: []string{"TestA", "TestB"}}},
+		{"a blank line closes the running-tests list", panicLine + "\n" + `{"Action":"output","Package":"p","Output":"running tests:\n\t\tTestA (2m0s)\n\n\t\tTestB (2m0s)\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true, TimedOut: true, HungTests: []string{"TestA"}}},
+		{"a running-tests list without the panic line is not TimedOut", `{"Action":"output","Package":"p","Output":"running tests:\n\t\tTestA (2m0s)\n"}` + "\n" + `{"Action":"fail","Package":"p"}`, RedBaseEvents{FailedBuild: true}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
