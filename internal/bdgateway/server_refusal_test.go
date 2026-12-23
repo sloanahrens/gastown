@@ -257,6 +257,35 @@ func TestAuthorizeRefusalCode(t *testing.T) {
 	}
 }
 
+// newSQLTestGateway builds a gateway and its call log under the deploy policy, the
+// one that holds sql as a write verb. The shared gatewayPolicy has no sql verb, so
+// Authorize would refuse at the allowlist before the sql checks run.
+func newSQLTestGateway(t *testing.T, dir string) (*Gateway, *CallLog) {
+	t.Helper()
+	p := loadDeployPolicy(t)
+	log, err := NewCallLog(CallLogOptions{
+		Dir:          dir,
+		Policy:       p,
+		BeadPrefixes: []string{"gt", "hq"},
+	})
+	if err != nil {
+		t.Fatalf("NewCallLog: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	g, err := NewGateway(GatewayOptions{
+		Auth:       testAuthenticator(t),
+		Policy:     p,
+		Workspaces: mustStore(t),
+		Log:        log,
+		Runner:     &stubRunner{},
+		Caps:       fixedCaps{},
+	})
+	if err != nil {
+		t.Fatalf("NewGateway: %v", err)
+	}
+	return g, log
+}
+
 // TestServeRefusalSQLCodes: a sql call the policy refuses as not read-only, and one
 // it refuses as not in the catalog, are each answered 403 with their own code in the
 // body and logged under it, exit 125. The line keeps no part of the statement. A
@@ -277,8 +306,7 @@ func TestServeRefusalSQLCodes(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			log := newTestCallLogWithDir(t, dir)
-			g := newTestGateway(t, mustStore(t), log, &stubRunner{})
+			g, log := newSQLTestGateway(t, dir)
 			rec := httptest.NewRecorder()
 			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
 
@@ -286,7 +314,7 @@ func TestServeRefusalSQLCodes(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Authenticate: %v", err)
 			}
-			_, policyErr := mustPolicy(t).Authorize(ident.Class, tc.argv)
+			_, policyErr := loadDeployPolicy(t).Authorize(ident.Class, tc.argv)
 			if policyErr == nil {
 				t.Fatalf("policy admits %v; the row needs a refusal", tc.argv)
 			}
@@ -320,8 +348,7 @@ func TestServeRefusalSQLCodes(t *testing.T) {
 // its own code, once per call, and a refusal that is neither under forbidden.
 func TestServeRefusalSQLStatsKeys(t *testing.T) {
 	t.Parallel()
-	log := newTestCallLog(t)
-	g := newTestGateway(t, mustStore(t), log, &stubRunner{})
+	g, log := newSQLTestGateway(t, t.TempDir())
 	g.ServeHTTP(httptest.NewRecorder(), execRequest(t, testDaemonToken, Request{Argv: []string{"sql", "DELETE FROM issues"}}, ""))
 	g.ServeHTTP(httptest.NewRecorder(), execRequest(t, testDaemonToken, Request{Argv: []string{"sql", "SELECT 1"}}, ""))
 	g.ServeHTTP(httptest.NewRecorder(), execRequest(t, testReadToken, Request{Argv: []string{"sql", "SELECT 1"}}, ""))
