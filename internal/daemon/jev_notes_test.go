@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -337,4 +338,36 @@ func TestJevNotesRunLogsABusyLockAsSkipped(t *testing.T) {
 	if r.asker.calls != 0 || !strings.Contains(r.logs.String(), "jev_notes: skipped:") {
 		t.Errorf("calls = %d, log = %q; want no call and a skipped line", r.asker.calls, r.logs)
 	}
+}
+
+// waitPatrolPanic waits for a seam's panic to reach the guard: the seam's close
+// runs first, so it then polls the flag the guard's goroutine clears last.
+func waitPatrolPanic(t *testing.T, d *Daemon, done <-chan struct{}, running *atomic.Bool, step, value string) {
+	select {
+	case <-done:
+	case <-t.Context().Done():
+		t.Fatal("the pass never ran")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	for running.Load() && ctx.Err() == nil {
+		runtime.Gosched()
+	}
+	recs := d.heartbeatPanics.since(time.Time{})
+	if running.Load() || len(recs) != 1 || recs[0].step != step || recs[0].value != value {
+		t.Fatalf("running = %v, records = %+v; want the flag clear and one %s record of %q", running.Load(), recs, step, value)
+	}
+}
+
+// A panic in the pass's goroutine is recorded as patrol:jev_notes by the guard.
+func TestPatrolGuard6JevNotesPassPanic(t *testing.T) {
+	t.Parallel()
+	r := newJevNotesRig(t)
+	done := make(chan struct{})
+	r.d.jevNotesOpen = func(string, jevnotes.Settings, io.Writer) (*jevnotes.Pass, error) {
+		defer close(done)
+		panic("jev_notes boom")
+	}
+	r.d.triggerJevNotes()
+	waitPatrolPanic(t, r.d, done, &r.d.jevNotesRunning, "patrol:jev_notes", "jev_notes boom")
 }

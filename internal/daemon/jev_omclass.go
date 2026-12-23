@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevOMClass() {
 	}
 	go func() {
 		defer d.jevOMClassRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_omclass")
 		d.runJevOMClass()
 		d.recordPatrolRun(&d.jevOMClassRun, "jev_omclass", d.clk().Now())
 	}()

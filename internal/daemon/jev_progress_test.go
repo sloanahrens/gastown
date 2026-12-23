@@ -397,3 +397,21 @@ func TestJevProgressPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 		t.Errorf("log = %q, want the pass to say it stopped for the E-stop", buf.String())
 	}
 }
+
+// A panic in the pass's goroutine is recorded as patrol:jev_progress by the guard.
+func TestPatrolGuard6JevProgressPassPanic(t *testing.T) {
+	t.Parallel()
+	done := make(chan struct{})
+	d := &Daemon{
+		config:       &Config{TownRoot: t.TempDir()},
+		logger:       log.New(io.Discard, "", 0),
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevProgress: &JevProgressConfig{Enabled: true}}},
+		jevProgressOpen: func(string, *progress.Queue, progress.Settings, io.Writer) (*progress.Pass, error) {
+			defer close(done)
+			panic("jev_progress boom")
+		},
+	}
+	d.jevProgressQueue.Push(progress.Nudge{Rig: "gastown", Polecat: "capable", Bead: "gt-hurgx"})
+	d.triggerJevProgress()
+	waitPatrolPanic(t, d, done, &d.jevProgressRunning, "patrol:jev_progress", "jev_progress boom")
+}

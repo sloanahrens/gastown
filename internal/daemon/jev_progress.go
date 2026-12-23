@@ -65,6 +65,7 @@ func (d *Daemon) triggerJevProgress() {
 	}
 	go func() {
 		defer d.jevProgressRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_progress")
 		d.runJevProgress()
 	}()
 }
