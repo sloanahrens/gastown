@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -498,6 +499,53 @@ func TestDeepSeekPatrolFailedFetchWritesNoRow(t *testing.T) {
 	}
 	if strings.Contains(logged.String(), key) {
 		t.Errorf("the key appears in the log: %q", logged.String())
+	}
+}
+
+// TestTriggerDeepSeekBalanceRecordsTheLastRun: a tick that took a good reading
+// records deepseek_balance as the last run at the reading's time; an unconfigured
+// town and a failed fetch took no reading and record nothing (gt-a4xsxs).
+func TestTriggerDeepSeekBalanceRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	const key = "sk-last-run-3f6d"
+	tests := []struct {
+		name       string
+		writeKey   bool
+		status     int
+		wantRecord bool
+	}{
+		{name: "a good reading records the last run", writeKey: true, status: http.StatusOK, wantRecord: true},
+		{name: "an unconfigured town records nothing", status: http.StatusOK},
+		{name: "a failed fetch records nothing", writeKey: true, status: http.StatusInternalServerError},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			keyFile := filepath.Join(t.TempDir(), "deepseek.env")
+			if tt.writeKey {
+				if err := os.WriteFile(keyFile, []byte("DEEPSEEK_API_KEY="+key+"\n"), 0o600); err != nil {
+					t.Fatalf("writing the key file: %v", err)
+				}
+			}
+			client := fakeDeepSeekBalance(key, func(int) (int, string) {
+				return tt.status, deepSeekBalanceBody("10.00", "4.00", "6.00")
+			})
+			first := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
+			d := deepSeekBalanceTestDaemon(t, io.Discard, keyFile)
+			d.clock = clockwork.NewFakeClockAt(first)
+			d.deepSeekBalanceHTTP = client
+
+			d.triggerDeepSeekBalance()
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs[deepSeekBalancePatrol]
+			if ok != tt.wantRecord || (tt.wantRecord && !at.Equal(first)) {
+				t.Errorf("deepseek_balance recorded = %t at %v, want %t at %v", ok, at, tt.wantRecord, first)
+			}
+		})
 	}
 }
 
