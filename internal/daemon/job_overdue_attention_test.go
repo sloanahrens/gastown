@@ -537,6 +537,28 @@ func TestJobOverdueTickerAfterStart(t *testing.T) {
 	}
 }
 
+// The exported rule is pinned at the 22:22 case and just past its bound (gt-0923hn).
+func TestTickerQuietAfterStartDirect(t *testing.T) {
+	t.Parallel()
+	start := jobOverdueNow.Add(-17 * time.Minute)
+	last := jobOverdueNow.Add(-40 * time.Minute)
+	for _, tc := range []struct {
+		name string
+		now  time.Time
+		want bool
+	}{
+		{"22:22 case, not yet late", jobOverdueNow, true},
+		{"just past start plus cadence plus grace", start.Add(30*time.Minute + 10*time.Minute + time.Second), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := TickerQuietAfterStart("image_pins", last, false, 30*time.Minute, 10*time.Minute, start, tc.now); got != tc.want {
+				t.Errorf("TickerQuietAfterStart = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // The attention sources are built with the daemon's start time read from the
 // state file it writes at startup, the same source townhealth reads: a saved
 // start is answered, and a missing or unparsable state is the zero time, which

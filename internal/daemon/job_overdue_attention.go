@@ -243,18 +243,27 @@ var jobOverdueTickerJobs = map[string]bool{
 }
 
 // jobOverdueTickerAfterStart raises nothing for a table ticker job last run before
-// the start until its first run is late: one cadence after the start, capped at
-// two cadences after the last run, plus grace. The collector only: the jobs list
-// and pane read no start, so they still read overdue (gt-65583t).
+// the start until its first run is late, the rule of TickerQuietAfterStart (gt-65583t).
+// The collector only: the jobs list and pane read no start, so they still read overdue.
 func jobOverdueTickerAfterStart(r JobReading, startedAt func() time.Time, now time.Time) bool {
-	if !jobOverdueTickerJobs[r.Name] || r.Outcome == jobOutcomeFailed || startedAt == nil {
+	if startedAt == nil {
 		return false
 	}
-	start := startedAt()
-	if start.IsZero() || r.LastRun.IsZero() || !r.LastRun.Before(start) {
+	return TickerQuietAfterStart(r.Name, r.LastRun, r.Outcome == jobOutcomeFailed, r.Cadence, r.Grace, startedAt(), now)
+}
+
+// TickerQuietAfterStart reports whether a table ticker job's lapsed cadence is the
+// daemon's start, not a fault: a recorded last run before a known start is quiet until
+// one cadence after start, capped at two cadences after the last run, plus grace (gt-0923hn).
+func TickerQuietAfterStart(name string, lastRun time.Time, failed bool, cadence, grace time.Duration, start, now time.Time) bool {
+	if !jobOverdueTickerJobs[name] || failed || start.IsZero() || lastRun.IsZero() || !lastRun.Before(start) {
 		return false
 	}
-	return !now.After(start.Add(r.Cadence+r.Grace)) && !now.After(r.LastRun.Add(2*r.Cadence+r.Grace))
+	bound := start.Add(cadence)
+	if capped := lastRun.Add(2 * cadence); capped.Before(bound) {
+		bound = capped
+	}
+	return !now.After(bound.Add(grace))
 }
 
 // jobOverdueTierSweepInFlight reports whether one reading is the tier sweep's
