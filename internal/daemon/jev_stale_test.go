@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -193,28 +192,20 @@ func newJevStaleRig(t *testing.T) *jevStaleRig {
 	return r
 }
 
-func waitJevStaleIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevStaleRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_stale pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings and records the run. It is not due
 // again until the interval has passed, and a bead asked in the window is not
 // asked again.
 func TestJevStaleTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevStaleTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevStaleTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevStaleRig(t)
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -230,14 +221,14 @@ func TestJevStaleTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a second trigger inside the week opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(jevStaleInterval)
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -253,6 +244,10 @@ func TestJevStaleTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 // gt-th2am).
 func TestJevStaleFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevStaleFailedSaveSuppressesTheRerun)
+}
+
+func testJevStaleFailedSaveSuppressesTheRerun(t *testing.T) {
 	r := newJevStaleRig(t)
 	// The last-run record cannot be written: its directory is a regular file.
 	if err := os.WriteFile(filepath.Join(r.town, "daemon"), []byte("not a directory"), 0o644); err != nil {
@@ -260,9 +255,9 @@ func TestJevStaleFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times inside one week after a failed save, want 1", r.opened)
@@ -273,7 +268,7 @@ func TestJevStaleFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	r.clock.Advance(jevStaleInterval)
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -284,6 +279,10 @@ func TestJevStaleFailedSaveSuppressesTheRerun(t *testing.T) {
 // stops the next heartbeat from opening the pass again.
 func TestJevStaleFailedPassSuppressesTheRerunWithoutARecord(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevStaleFailedPassSuppressesTheRerunWithoutARecord)
+}
+
+func testJevStaleFailedPassSuppressesTheRerunWithoutARecord(t *testing.T) {
 	r := newJevStaleRig(t)
 	// The last-run record cannot be written: its directory is a regular file.
 	if err := os.WriteFile(filepath.Join(r.town, "daemon"), []byte("not a directory"), 0o644); err != nil {
@@ -295,9 +294,9 @@ func TestJevStaleFailedPassSuppressesTheRerunWithoutARecord(t *testing.T) {
 	}
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("failed pass opened %d times inside one week, want 1", r.opened)
@@ -312,6 +311,10 @@ func TestJevStaleFailedPassSuppressesTheRerunWithoutARecord(t *testing.T) {
 // still shows the run before it.
 func TestJevStaleMemoryOutranksAStaleDiskRecord(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevStaleMemoryOutranksAStaleDiskRecord)
+}
+
+func testJevStaleMemoryOutranksAStaleDiskRecord(t *testing.T) {
 	r := newJevStaleRig(t)
 	now := r.clock.Now()
 	// The record on disk is two weeks old, so alone it reads the patrol as due.
@@ -322,7 +325,7 @@ func TestJevStaleMemoryOutranksAStaleDiskRecord(t *testing.T) {
 	r.d.jevStaleRun.record(now.Add(-time.Minute))
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 0 {
 		t.Errorf("pass opened %d times with a one-minute-old in-memory run, want 0", r.opened)
@@ -389,6 +392,10 @@ func TestJevStalePassStopsBetweenCallsWhenEstopped(t *testing.T) {
 // stop cut short is the one it asks about.
 func TestJevStaleEstopLeavesTheWeekUnspent(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevStaleEstopLeavesTheWeekUnspent)
+}
+
+func testJevStaleEstopLeavesTheWeekUnspent(t *testing.T) {
 	r := newJevStaleRig(t)
 	r.pass.Beads = staleBeads{open: []*beads.Issue{staleBead("gt-a"), staleBead("gt-b")}}
 	r.asker.onAsk = func() {
@@ -400,7 +407,7 @@ func TestJevStaleEstopLeavesTheWeekUnspent(t *testing.T) {
 	}
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if _, found, _ := loadPatrolLastRun(r.town, "jev_stale"); found {
 		t.Fatal("an E-stopped pass recorded its last run")
@@ -411,7 +418,7 @@ func TestJevStaleEstopLeavesTheWeekUnspent(t *testing.T) {
 	r.asker.onAsk = nil
 
 	r.d.triggerJevStale()
-	waitJevStaleIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 2 || r.asker.calls != 2 {
 		t.Errorf("opened %d passes with %d calls, want the second pass to ask the one bead left", r.opened, r.asker.calls)
