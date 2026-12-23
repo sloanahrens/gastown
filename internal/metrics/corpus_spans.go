@@ -45,3 +45,8 @@ func buildSpansTable(env Env) ([]string, []Row, error) {
 	}
 	return []string{"bead", "attempt", "seat", "started_at", "secs", "open", "lower_bound"}, rows, nil
 }
+
+// publishCorpusSpans publishes the attempts as spans.csv; a failed build removes the stale file.
+func publishCorpusSpans(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "spans.csv", func() ([]string, []Row, error) { return buildSpansTable(env) })
+}
