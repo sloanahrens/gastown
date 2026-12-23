@@ -112,6 +112,8 @@ const (
 	// KindOutboxUnfiled: a seat's outbox request failed to file on two polls in
 	// a row, so its escalation is lost until the overseer sees it (gt-xpcgzb).
 	KindOutboxUnfiled Kind = "outbox-unfiled"
+	// KindOutboxApplyFailed: an ended seat's outbox result did not apply (gt-hiu6h7).
+	KindOutboxApplyFailed Kind = "outbox-apply-failed"
 	// KindHostProbe: a host probe (disk, memory, docker or Forgejo health)
 	// failed, so its rule could not be judged this tick.
 	KindHostProbe Kind = "host-probe"
@@ -367,7 +369,7 @@ func Kinds() []Kind {
 		KindTierSweepStarved, KindTierSweepStuck, KindTierSweepGuardUnreadable,
 		KindRevertRefused, KindBlockedMail, KindOverrunStopped, KindScheduledGate,
 		KindHostDisk, KindHostNodeDisk, KindHostMem, KindHostGoCacheTrim, KindHostDesktopPrune, KindHostBeadTablePublish,
-		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindHostProbe,
+		KindHostForgejo, KindHostForgejoBackup, KindHostBackupUpload, KindHostDeployerCert, KindOMRubric, KindOutboxUnfiled, KindOutboxApplyFailed, KindHostProbe,
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
