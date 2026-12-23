@@ -66,6 +66,10 @@ const (
 	// in a day that already ran reads one small file.
 	imagePinLayersCheckTick = time.Hour
 
+	// ImagePinLayersInterval is the patrol's cadence: it decides by the UTC day,
+	// and the jobs list reads this constant for its row (gt-jm5yhz).
+	ImagePinLayersInterval = 24 * time.Hour
+
 	// imagePinLayersTickTimeout bounds a whole run, the registry reads
 	// included, so a stuck request frees the patrol's single-flight guard.
 	imagePinLayersTickTimeout = 10 * time.Minute

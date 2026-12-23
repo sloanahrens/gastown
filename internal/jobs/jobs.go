@@ -135,6 +135,14 @@ func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 // retiredStepName is the retired refinery patrol, which the list leaves out.
 const retiredStepName = "refinery"
 
+// calendarCadences are the patrols that decide due-ness by the calendar, so
+// their cadence is a daemon constant the config does not name (gt-jm5yhz).
+var calendarCadences = map[string]time.Duration{
+	"image_pin_layers":      daemon.ImagePinLayersInterval,
+	"rework_numbers":        daemon.ReworkNumbersInterval,
+	"scheduled_maintenance": daemon.ScheduledMaintenanceInterval,
+}
+
 // list is List over the given steps, so a test can name its own.
 func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Time) ([]Job, error) {
 	cadences, source, err := readCadences(townRoot)
@@ -166,6 +174,10 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 			// config key: the list reads that constant, so a patrol that
 			// stopped running reads overdue rather than no_cadence (gt-sik4mh).
 			j.Cadence = daemon.ClusterDriftInterval
+		}
+		if c, ok := calendarCadences[s.Name]; ok && cadence == 0 && !cadErr {
+			// A calendar patrol with no interval in config reads the constant.
+			j.Cadence = c
 		}
 		if s.Name == updateJobName {
 			// The update patrol records its runs in history.jsonl, so that

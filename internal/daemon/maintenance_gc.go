@@ -47,6 +47,10 @@ import (
 // call. It never flattens, never rewrites a commit, never pushes.
 
 const (
+	// ScheduledMaintenanceInterval is the patrol's cadence: it decides by the
+	// calendar, once a night, and the jobs list reads this constant (gt-jm5yhz).
+	ScheduledMaintenanceInterval = 24 * time.Hour
+
 	// maintenanceGCHolder is the name a gc cycle leaves in maintenanceFlagHolder
 	// while it holds maintenanceGCRunning.
 	maintenanceGCHolder = "gc cycle"

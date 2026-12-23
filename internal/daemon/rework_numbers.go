@@ -55,6 +55,10 @@ const (
 	// minute's check would reread a file that changes once a week.
 	reworkNumbersCheckTick = time.Hour
 
+	// ReworkNumbersInterval is the patrol's cadence: it decides by the calendar
+	// week, and the jobs list reads this constant for its row (gt-jm5yhz).
+	ReworkNumbersInterval = 7 * 24 * time.Hour
+
 	// reworkNumbersJoinWait bounds how long Run waits for a run still going
 	// after the ticker stopped. A run left past it finishes its own file reads
 	// and writes one small file, and the next start needs neither.

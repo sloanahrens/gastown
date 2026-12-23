@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -501,6 +502,47 @@ func TestJobsClusterDriftHasTheBuiltInCadence(t *testing.T) {
 				t.Errorf("State = %q, want %q", job.State, c.wantState)
 			}
 		})
+	}
+}
+
+// TestJobsCalendarPatrolsHaveTheBuiltInCadence is bead gt-jm5yhz: a calendar
+// patrol reads its daemon constant as cadence, so a stopped one reads overdue,
+// not no_cadence. A config interval still wins, and a switched-off patrol reads off.
+func TestJobsCalendarPatrolsHaveTheBuiltInCadence(t *testing.T) {
+	t.Parallel()
+	steps := []struct {
+		name       string
+		interval   time.Duration
+		overdueAgo time.Duration // past the cadence plus its grace
+	}{
+		{"image_pin_layers", daemon.ImagePinLayersInterval, 31 * time.Hour},
+		{"rework_numbers", daemon.ReworkNumbersInterval, 9 * 24 * time.Hour},
+		{"scheduled_maintenance", daemon.ScheduledMaintenanceInterval, 31 * time.Hour},
+	}
+	for _, s := range steps {
+		cases := []struct {
+			patrols string
+			ago     time.Duration
+			cadence time.Duration
+			state   State
+		}{
+			{`{%[1]q:{"enabled":true}}`, 2 * time.Hour, s.interval, StateOK},
+			{`{%[1]q:{"enabled":true}}`, s.overdueAgo, s.interval, StateOverdue},
+			{`{%[1]q:{"enabled":true,"interval":"1h"}}`, 2 * time.Hour, time.Hour, StateOverdue},
+			{`{%[1]q:{"enabled":false}}`, 2 * time.Hour, s.interval, StateOff},
+		}
+		for i, c := range cases {
+			t.Run(fmt.Sprintf("%s/%d", s.name, i), func(t *testing.T) {
+				t.Parallel()
+				root := t.TempDir()
+				writeMayorDaemon(t, root, fmt.Sprintf(c.patrols, s.name))
+				writeLastRun(t, root, map[string]time.Time{s.name: testNow.Add(-c.ago)})
+				job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: s.name, Kind: config.DaemonStepPatrol}}, s.name)
+				if job.Cadence != c.cadence || job.State != c.state {
+					t.Errorf("Cadence = %v, State = %q; want %v, %q", job.Cadence, job.State, c.cadence, c.state)
+				}
+			})
+		}
 	}
 }
 
