@@ -13,8 +13,8 @@ func TestRedBaseGoArgs(t *testing.T) {
 		names []string
 		want  []string
 	}{
-		{"two names give the anchored alternation and the package path", "internal/presubmit", []string{"TestA", "TestB"}, []string{"test", "-json", "-run", "^(TestA|TestB)$", "-count=1", "./internal/presubmit"}},
-		{"the root directory is .", ".", []string{"TestA"}, []string{"test", "-json", "-run", "^(TestA)$", "-count=1", "."}},
+		{"two names give the anchored alternation and the package path", "internal/presubmit", []string{"TestA", "TestB"}, []string{"test", "-json", "-run", "^(TestA|TestB)$", "-count=1", "-timeout", "120s", "./internal/presubmit"}},
+		{"the root directory is .", ".", []string{"TestA"}, []string{"test", "-json", "-run", "^(TestA)$", "-count=1", "-timeout", "120s", "."}},
 		{"no names gives nil", "internal/presubmit", nil, nil},
 	}
 	for _, tt := range tests {
