@@ -2247,6 +2247,194 @@ func TestServerReservedActorAllowed(t *testing.T) {
 	}
 }
 
+// authorPolicy is gatewayPolicy with the verbs the author check reads: comments
+// add, where --author and -a name the author, and update and create, where -a is
+// --assignee or the reserved check must not read it.
+const authorPolicy = `{
+	"refused_flags": ["db"],
+	"verbs": [
+		{"path": "show", "class": "read"},
+		{"path": "create", "class": "write"},
+		{"path": "update", "class": "write"},
+		{"path": "comments add", "class": "write"}
+	]
+}`
+
+// newAuthorTestGateway builds a Gateway under authorPolicy, so a call that reaches
+// the reserved check is refused or allowed by that check and not by the policy.
+// reservedOne is the reserved name.
+func newAuthorTestGateway(t *testing.T, log *CallLog, runner CallRunner) *Gateway {
+	t.Helper()
+	policy, err := ParsePolicy(strings.NewReader(authorPolicy))
+	if err != nil {
+		t.Fatalf("ParsePolicy: %v", err)
+	}
+	g, err := NewGateway(GatewayOptions{
+		Auth:       testAuthenticator(t),
+		Policy:     policy,
+		Workspaces: mustStore(t),
+		Log:        log,
+		Runner:     runner,
+		Caps:       fixedCaps{},
+		Reserved:   loadReservedOne(t),
+	})
+	if err != nil {
+		t.Fatalf("NewGateway: %v", err)
+	}
+	return g
+}
+
+// TestServerReservedAuthorRefused: a token below operator class that names a
+// reserved actor as the author a call writes as is answered 403 with the
+// reserved-actor message, and the executor does not run. The author comes in
+// --author in either spelling on any verb, and in -a on comments add, whatever
+// root flags come before the command path.
+func TestServerReservedAuthorRefused(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		token string
+		argv  []string
+	}{
+		{"daemon comments add --author", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "--author", reservedOne}},
+		{"daemon comments add --author=", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "--author=" + reservedOne}},
+		{"daemon comments add -a", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a", reservedOne}},
+		{"daemon comments add -a attached", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a" + reservedOne}},
+		{"daemon comments add -a=", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a=" + reservedOne}},
+		{"daemon comments add -a after a root --actor", testDaemonToken, []string{"--actor", unlistedOne, "comments", "add", "gt-abc", "hi", "-a", reservedOne}},
+		{"daemon create --author", testDaemonToken, []string{"create", "--title=x", "--author", reservedOne}},
+		{"read token show --author", testReadToken, []string{"show", "gt-abc", "--author", reservedOne}},
+		{"read token show --author=", testReadToken, []string{"show", "gt-abc", "--author=" + reservedOne}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403; body %s", rec.Code, rec.Body.String())
+			}
+			var payload ErrorPayload
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("body %q: %v", rec.Body.String(), err)
+			}
+			if payload.Code != codeForbidden || payload.Message != "actor is reserved to the operator" {
+				t.Errorf("body = %+v, want the reserved-actor refusal, not the policy's", payload)
+			}
+			if runner.ran {
+				t.Errorf("the executor ran for a call that writes as reserved actor %s", reservedOne)
+			}
+		})
+	}
+}
+
+// TestServerReservedAuthorAllowed: an operator token writes as a reserved author in
+// either spelling, and a daemon token writes as an author that is not reserved.
+func TestServerReservedAuthorAllowed(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		token string
+		argv  []string
+	}{
+		{"operator comments add --author", testOperatorToken, []string{"comments", "add", "gt-abc", "hi", "--author", reservedOne}},
+		{"operator comments add -a", testOperatorToken, []string{"comments", "add", "gt-abc", "hi", "-a", reservedOne}},
+		{"daemon comments add --author unlisted", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "--author", unlistedOne}},
+		{"daemon comments add -a unlisted", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a", unlistedOne}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, tc.token, Request{Argv: tc.argv}, ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
+			}
+			if !runner.ran {
+				t.Errorf("the executor did not run for %s", tc.name)
+			}
+		})
+	}
+}
+
+// TestServerReservedAuthorNotRefused: -a names the assignee in update and create,
+// and a word after a bare -- is an operand, not a flag, so none of these calls is
+// refused by the reserved check, and a daemon token runs each one.
+func TestServerReservedAuthorNotRefused(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		argv []string
+	}{
+		{"update -a names an assignee", []string{"update", "gt-abc", "-a", reservedOne}},
+		{"create -a names an assignee", []string{"create", "--title=x", "-a", reservedOne}},
+		{"comment text after a bare --", []string{"comments", "add", "gt-abc", "--", reservedOne}},
+		{"--author after a bare --", []string{"comments", "add", "gt-abc", "--", "--author", reservedOne}},
+		{"-a after a bare --", []string{"comments", "add", "gt-abc", "--", "-a", reservedOne}},
+		{"--author after a bare -- on create", []string{"create", "--title=x", "--", "--author", reservedOne}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &stubRunner{}
+			g := newAuthorTestGateway(t, newTestCallLog(t), runner)
+			rec := httptest.NewRecorder()
+			g.ServeHTTP(rec, execRequest(t, testDaemonToken, Request{Argv: tc.argv}, ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200; body %s", rec.Code, rec.Body.String())
+			}
+			if !runner.ran {
+				t.Errorf("the executor did not run for %s", tc.name)
+			}
+		})
+	}
+}
+
+// TestFlagActorsAndCallActorIgnoreAuthor: flagActors reads --actor alone, so an
+// author flag names no actor, and CallActor keeps naming the call's own actor
+// when the call writes a comment as another name.
+func TestFlagActorsAndCallActorIgnoreAuthor(t *testing.T) {
+	t.Parallel()
+	flagCases := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{"--actor in either spelling, in order", []string{"--actor", "a", "--actor=b", "show"}, []string{"a", "b"}},
+		{"empty --actor values are skipped", []string{"--actor", "", "--actor=", "show"}, nil},
+		{"--actor after a bare -- is ignored", []string{"show", "--", "--actor", "x"}, nil},
+		{"--author and -a name no actor", []string{"comments", "add", "gt-abc", "hi", "--author", reservedOne, "-a", reservedOne}, nil},
+	}
+	for _, tc := range flagCases {
+		t.Run("flagActors "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := flagActors(tc.argv); !slices.Equal(got, tc.want) {
+				t.Errorf("flagActors(argv %q) = %q, want %q", tc.argv, got, tc.want)
+			}
+		})
+	}
+	env := map[string]string{"BEADS_ACTOR": "gastown/polecats/nux"}
+	callCases := []struct {
+		name string
+		argv []string
+	}{
+		{"--author on comments add", []string{"comments", "add", "gt-abc", "hi", "--author", reservedOne}},
+		{"-a on comments add", []string{"comments", "add", "gt-abc", "hi", "-a", reservedOne}},
+	}
+	for _, tc := range callCases {
+		t.Run("CallActor "+tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := CallActor(env, tc.argv); got != "gastown/polecats/nux" {
+				t.Errorf("CallActor(argv %q) = %q, want the BEADS_ACTOR the call acts as", tc.argv, got)
+			}
+		})
+	}
+}
+
 // TestServerProvenIsTokenIdentity: a call's line names the identity its token
 // proves, whatever header and BEADS_ACTOR the caller wrote; those keep their own
 // keys, so a forged value reads as a mismatch against proven.

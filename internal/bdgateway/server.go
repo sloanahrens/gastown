@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -305,11 +306,42 @@ func CallActor(env map[string]string, argv []string) string {
 }
 
 // reservedNames is every actor name a call could resolve in bd: each non-empty
-// --actor value in argv, then BEADS_ACTOR and BD_ACTOR. The reserved check reads
-// all of them rather than CallActor's one pick, since the actor bd writes as may
-// come from any of them.
+// --actor value in argv, then BEADS_ACTOR and BD_ACTOR, then the author a call
+// writes a comment as: each non-empty --author value, and on comments add each
+// non-empty -a value, its short form. The reserved check reads all of them rather
+// than CallActor's one pick, since the name bd acts or writes as may come from
+// any of them. -a is no author outside comments add, where it names an assignee.
 func reservedNames(env map[string]string, argv []string) []string {
-	return append(flagActors(argv), env["BEADS_ACTOR"], env["BD_ACTOR"])
+	names := append(flagActors(argv), env["BEADS_ACTOR"], env["BD_ACTOR"])
+	names = append(names, flagValues(argv, "--author")...)
+	if commentsAdd(argv) {
+		names = append(names, flagValues(argv, "-a")...)
+	}
+	return names
+}
+
+// commentsAdd reports whether argv's command path is comments add: its first two
+// words before a bare "--" are comments then add. A value-taking root flag such as
+// --actor takes the word after it, so that word is not read as a command word.
+func commentsAdd(argv []string) bool {
+	var words []string
+	for i := 0; i < len(argv) && len(words) < 2; i++ {
+		arg := argv[i]
+		if arg == "--" {
+			break
+		}
+		if arg == "" || arg == "-" {
+			continue
+		}
+		if !strings.HasPrefix(arg, "-") {
+			words = append(words, arg)
+			continue
+		}
+		if kind, known, attached := rootFlag(arg); known && kind == flagValue && !attached {
+			i++
+		}
+	}
+	return len(words) == 2 && words[0] == "comments" && words[1] == "add"
 }
 
 // flagActor is the last non-empty --actor value in argv before a bare "--", in
@@ -327,26 +359,55 @@ func flagActor(argv []string) string {
 // either spelling and in order. A --actor with no word after it, or an empty
 // value, names nothing.
 func flagActors(argv []string) []string {
-	var actors []string
+	return flagValues(argv, "--actor")
+}
+
+// flagValues is every non-empty value of the flags named in names that argv holds
+// before a bare "--", in order. A flag takes its value as the next word or after
+// "="; a short flag such as -a also takes it attached (-aNAME). A flag with no
+// word after it, or an empty value, names nothing.
+func flagValues(argv []string, names ...string) []string {
+	var values []string
+	add := func(value string) {
+		if value != "" {
+			values = append(values, value)
+		}
+	}
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]
 		if arg == "--" {
 			break
 		}
-		if value, ok := strings.CutPrefix(arg, "--actor="); ok {
-			if value != "" {
-				actors = append(actors, value)
+		if slices.Contains(names, arg) {
+			if i+1 < len(argv) {
+				i++
+				add(argv[i])
 			}
 			continue
 		}
-		if arg == "--actor" && i+1 < len(argv) {
-			i++
-			if argv[i] != "" {
-				actors = append(actors, argv[i])
+		for _, name := range names {
+			if value, ok := attachedValue(arg, name); ok {
+				add(value)
+				break
 			}
 		}
 	}
-	return actors
+	return values
+}
+
+// attachedValue reads arg as the flag name with its value attached: name=value in
+// either spelling, and for a short flag nameValue. It reports false when arg is
+// not that spelling, the bare name included.
+func attachedValue(arg, name string) (string, bool) {
+	if value, ok := strings.CutPrefix(arg, name+"="); ok {
+		return value, true
+	}
+	if len(name) == 2 && name[0] == '-' && name[1] != '-' {
+		if value, ok := strings.CutPrefix(arg, name); ok && value != "" {
+			return value, true
+		}
+	}
+	return "", false
 }
 
 // reservedRefused reports whether a token of class may not run this call: it
