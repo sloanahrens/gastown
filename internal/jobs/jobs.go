@@ -3,8 +3,8 @@
 // the last completion, the outcome, the cadence, the due time and whether it is
 // overdue. The list is read-only. It reads the daemon's patrol config, last-run
 // record, maintenance state, update history, node disk record, disk maintenance
-// ledger and run ledger, and writes nothing, contacts no running daemon and runs
-// no bd.
+// ledger and run ledger.
+// It writes nothing, contacts no running daemon, and runs no bd.
 package jobs
 
 import (
@@ -124,8 +124,8 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 // stats and time and its recent runs from there. An unreadable patrol config is
 // an error, because no cadence can be trusted, as is an empty town root. An
 // unreadable last-run record, update history, maintenance state, node disk
-// record, disk maintenance ledger or run ledger is not: its rows come back as
-// StateUnknown.
+// record, disk maintenance ledger or run ledger is not:
+// its rows come back as StateUnknown.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }

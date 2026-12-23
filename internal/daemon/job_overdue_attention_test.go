@@ -261,6 +261,14 @@ func TestJobOverdueDutyGCWake(t *testing.T) {
 			rule:    attention.RuleJobOverdue,
 		},
 		{
+			// The reconciler judged no backup, so the row is unknown and failed with
+			// no recorded run: the wake raises (gt-tovu8m).
+			name:    "unknown failed backup duty wakes",
+			reading: JobReading{Name: "duty:backup", State: jobStateUnknown, Outcome: jobOutcomeFailed, Cadence: 24 * time.Hour},
+			key:     jobOverdueWakePrefix + "duty:backup",
+			rule:    attention.RuleJobOverdueWake,
+		},
+		{
 			name:    "overdue archive duty keeps the info key",
 			reading: JobReading{Name: "duty:archive", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 7 * 24 * time.Hour},
 			key:     "job-overdue:duty:archive",

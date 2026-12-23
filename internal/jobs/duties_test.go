@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,60 @@ func TestJobsDutiesRows(t *testing.T) {
 			t.Errorf("%s: state %q outcome %q cadence %v kind %q last run %v, want %q %q %v %q %v",
 				w.Name, j.State, j.Outcome, j.Cadence, j.Kind, j.LastRun, w.State, w.Outcome, w.Cadence, config.DaemonStepPatrol, lastGood)
 		}
+	}
+}
+
+// TestJobsDutiesBackupRow covers the backup duty's row when the record judges
+// nothing. The backup-overdue wake reads that row (gt-tovu8m), so it stays while
+// the reconciler is on and the record is absent or unreadable; a readable record
+// that judges no backup adds nothing.
+func TestJobsDutiesBackupRow(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		setup func(t *testing.T, root string)
+		want  []string // the duty rows' names, in list order
+	}{
+		{"absent record with the reconciler on", func(t *testing.T, root string) {
+			writeMayorDaemon(t, root, `{"reconciler":{"enabled":true}}`)
+		}, []string{"duty:backup"}},
+		{"absent record with the reconciler off", func(t *testing.T, root string) {}, nil},
+		{"unreadable record with the reconciler off", func(t *testing.T, root string) {
+			writeFile(t, filepath.Join(root, "daemon", "duty_state.json"), "not a record")
+		}, []string{"duty:record", "duty:backup"}},
+		{"readable record without a backup duty", func(t *testing.T, root string) {
+			writeMayorDaemon(t, root, `{"reconciler":{"enabled":true}}`)
+			obs := []reconcile.Observation{{Duty: "archive", Verdict: reconcile.VerdictOK, LastGood: testNow.Add(-time.Hour)}}
+			if err := daemon.WriteDutyState(root, testNow, obs, map[string]time.Duration{"archive": 7 * 24 * time.Hour}); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"duty:archive"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			c.setup(t, root)
+			rows, err := List(root, Options{}, testNow)
+			if err != nil {
+				t.Fatalf("List: %v", err)
+			}
+			var got []string
+			for _, j := range rows {
+				if !strings.HasPrefix(j.Name, dutyPrefix) {
+					continue
+				}
+				got = append(got, j.Name)
+				if j.Name == "duty:backup" && (j.State != StateUnknown || j.Outcome != OutcomeFailed ||
+					j.Cadence != 24*time.Hour || j.LastRun != nil || j.Kind != config.DaemonStepPatrol) {
+					t.Errorf("duty:backup = state %q outcome %q cadence %v last run %v kind %q, want %q %q 24h0m0s nil %q",
+						j.State, j.Outcome, j.Cadence, j.LastRun, j.Kind, StateUnknown, OutcomeFailed, config.DaemonStepPatrol)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("duty rows = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
@@ -75,7 +130,7 @@ func TestJobsDutiesGCName(t *testing.T) {
 // TestJobsDutiesStaleRecord covers the record as a whole: a record the pass
 // stopped writing raises every duty, a fresh one keeps its verdicts, an absent
 // record is no duties yet, and a record that exists but cannot be decoded is
-// the one failed duty:record row.
+// the failed duty:record row, with the backup row beside it.
 func TestJobsDutiesStaleRecord(t *testing.T) {
 	t.Parallel()
 	obs := []reconcile.Observation{{Duty: "backup", Verdict: reconcile.VerdictOK, LastGood: testNow.Add(-time.Hour)}}
@@ -118,7 +173,7 @@ func TestJobsDutiesStaleRecord(t *testing.T) {
 		}
 	})
 
-	t.Run("undecodable record yields the one failed duty row", func(t *testing.T) {
+	t.Run("undecodable record yields the failed duty:record row and the backup row", func(t *testing.T) {
 		t.Parallel()
 		root := t.TempDir()
 		writeFile(t, filepath.Join(root, "daemon", "duty_state.json"), "not a record")
@@ -132,8 +187,8 @@ func TestJobsDutiesStaleRecord(t *testing.T) {
 				duty = append(duty, j)
 			}
 		}
-		if len(duty) != 1 {
-			t.Fatalf("duty rows = %d %v, want exactly 1", len(duty), duty)
+		if len(duty) != 2 {
+			t.Fatalf("duty rows = %d %v, want exactly 2", len(duty), duty)
 		}
 		j := duty[0]
 		if j.Name != "duty:record" || j.Kind != config.DaemonStepPatrol ||

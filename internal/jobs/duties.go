@@ -22,19 +22,33 @@ const dutyRecordRow = dutyPrefix + "record"
 // record says the pass stopped, not that every duty is fine.
 const dutyStaleAfter = 30 * time.Minute
 
+// dutyBackupRow is the backup duty's row when no record judges it: the
+// backup-overdue wake reads this row (gt-tovu8m), so it must exist for the
+// wake to fire on a missing or unreadable record. Its last run is unrecorded,
+// so the wake raises once the duty is past two cadences.
+func dutyBackupRow() Job {
+	return Job{Name: dutyPrefix + config.ReconcilerDutyBackup, Kind: config.DaemonStepPatrol,
+		Cadence: nightlyCadence, State: StateUnknown, Outcome: OutcomeFailed}
+}
+
 // dutyRows returns one row per duty in the record the reconciler pass writes
 // under the town root. A verdict of ok, due or overdue keeps its state; an
 // unknown verdict, and every duty in a record older than dutyStaleAfter, raises
 // unknown with a failed outcome, because neither is ok. An absent record is no
-// duties recorded yet, so no rows. A record that exists but cannot be read is
-// the one failed duty:record row, as doltGCRows does for an unreadable state.
+// duties recorded yet, so no rows, unless the reconciler patrol is on: then the
+// backup duty is owed and its unknown row is the one row. A record that exists
+// but cannot be read is the failed duty:record row and the unknown backup row,
+// as doltGCRows does for an unreadable state.
 func dutyRows(townRoot string, now time.Time) []Job {
 	record, err := daemon.ReadDutyState(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		if !daemon.IsPatrolEnabled(daemon.LoadPatrolConfig(townRoot), "reconciler") {
+			return nil
+		}
+		return []Job{dutyBackupRow()}
 	}
 	if err != nil {
-		return []Job{{Name: dutyRecordRow, Kind: config.DaemonStepPatrol, State: StateUnknown, Outcome: OutcomeFailed}}
+		return []Job{{Name: dutyRecordRow, Kind: config.DaemonStepPatrol, State: StateUnknown, Outcome: OutcomeFailed}, dutyBackupRow()}
 	}
 	stale := now.Sub(record.At) > dutyStaleAfter
 	var rows []Job

@@ -150,11 +150,11 @@ func TestDaemonJobListSourceMaps(t *testing.T) {
 	t.Parallel()
 	lastRun := time.Date(2026, 11, 20, 3, 0, 0, 0, time.UTC)
 	list := []jobs.Job{
-		{Name: "dolt_backup", State: jobs.StateOverdue, Outcome: jobs.OutcomeFailed, LastRun: &lastRun, Cadence: 24 * time.Hour},
+		{Name: "duty:backup", State: jobs.StateOverdue, Outcome: jobs.OutcomeFailed, LastRun: &lastRun, Cadence: 24 * time.Hour},
 		{Name: "future_step", State: jobs.State("a_later_state")},
 	}
 	want := []daemon.JobReading{
-		{Name: "dolt_backup", State: "overdue", Outcome: "failed", LastRun: lastRun, Cadence: 24 * time.Hour},
+		{Name: "duty:backup", State: "overdue", Outcome: "failed", LastRun: lastRun, Cadence: 24 * time.Hour},
 		{Name: "future_step", State: "a_later_state"},
 	}
 	if got := jobReadingsFromJobs(list); !reflect.DeepEqual(got, want) {
