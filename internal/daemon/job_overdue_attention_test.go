@@ -559,6 +559,42 @@ func TestTickerQuietAfterStartDirect(t *testing.T) {
 	}
 }
 
+// The ticker start grace must leave these cases raising: a failed outcome, a
+// zero start, a run after the start, a job outside the table and a wake job (gt-sog7vb).
+func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
+	t.Parallel()
+	base := JobReading{Name: "image_pins", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}
+	baseStart := jobOverdueNow.Add(-17 * time.Minute)
+	failed, afterStart, doctor, gc := base, base, base, base
+	failed.Outcome = jobOutcomeFailed
+	afterStart.LastRun = jobOverdueNow.Add(-10 * time.Minute)
+	doctor.Name = "doctor_dog"
+	gc.Name = "dolt_gc"
+	gc.LastRun = jobOverdueNow.Add(-3 * base.Cadence)
+	for _, tc := range []struct {
+		name    string
+		reading JobReading
+		start   time.Time
+		wantKey string
+	}{
+		{name: "failed outcome", reading: failed, start: baseStart, wantKey: "job-overdue:image_pins"},
+		{name: "zero start", reading: base, start: time.Time{}, wantKey: "job-overdue:image_pins"},
+		{name: "run after the start", reading: afterStart, start: baseStart, wantKey: "job-overdue:image_pins"},
+		{name: "job outside the table", reading: doctor, start: baseStart, wantKey: "job-overdue:doctor_dog"},
+		{name: "wake job three cadences old", reading: gc, start: baseStart, wantKey: jobOverdueWakePrefix + "dolt_gc"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.daemonStartedAt = func() time.Time { return tc.start }
+			items := jobOverdueItems(t, f, []JobReading{tc.reading})
+			if len(items) != 1 || items[0].Key != tc.wantKey {
+				t.Fatalf("items = %+v, want one item under %s", items, tc.wantKey)
+			}
+		})
+	}
+}
+
 // The attention sources are built with the daemon's start time read from the
 // state file it writes at startup, the same source townhealth reads: a saved
 // start is answered, and a missing or unparsable state is the zero time, which
