@@ -9,3 +9,16 @@ func (d *Daemon) recoverPatrolPanic(name string) {
 		d.noteHeartbeatStepPanic("patrol:"+name, r)
 	}
 }
+
+// guardIteration runs one iteration of a patrol loop and reports whether it
+// panicked, so the loop goes on (gt-u3le78). It records as recoverPatrolPanic does.
+func (d *Daemon) guardIteration(name string, run func()) (panicked bool) {
+	defer func() {
+		if r := recover(); r != nil {
+			d.noteHeartbeatStepPanic("patrol:"+name, r)
+			panicked = true
+		}
+	}()
+	run()
+	return false
+}
