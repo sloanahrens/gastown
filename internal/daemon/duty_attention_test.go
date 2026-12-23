@@ -63,7 +63,8 @@ func dutyAttentionItems(t *testing.T, f *attentionFixture, readings []JobReading
 
 // An overdue duty row raises the job-overdue item while the reconciler patrol
 // is enabled: a duty name is on with the reconciler, so the alert is not
-// silenced (gt-nnnn4o).
+// silenced (gt-nnnn4o). duty:backup is in the wake table, so it raises the
+// wake key (gt-tovu8m).
 func TestDutyAttentionRaisesOverdueRow(t *testing.T) {
 	t.Parallel()
 	f := newAttentionFixture(t, jobOverdueNow)
@@ -72,7 +73,7 @@ func TestDutyAttentionRaisesOverdueRow(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("items = %+v, want one for %s with the reconciler on", items, duty.Name)
 	}
-	if got, want := items[0].Key, "job-overdue:duty:backup"; got != want {
+	if got, want := items[0].Key, "job-overdue:wake:duty:backup"; got != want {
 		t.Errorf("key = %q, want %q", got, want)
 	}
 }
