@@ -5158,3 +5158,25 @@ func TestPatrolGuard2JsonlGitBackupSurvivesAPanic(t *testing.T) {
 		}
 	})
 }
+
+// TestTickWhileOffT1JsonlGitBackup: a tick while jsonl_git_backup is off exports nothing; the same tick with the patrol on exports (gt-d1v12f).
+func TestTickWhileOffT1JsonlGitBackup(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		d, _ := backupTestDaemon(t)
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{JsonlGitBackup: &JsonlGitBackupConfig{Enabled: on, Databases: []string{"hq"}}}}
+		if err := os.MkdirAll(filepath.Join(d.config.TownRoot, ".dolt-data"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		exports := 0
+		d.jsonlExportFn = func(string, string, string, bool) (int, error) {
+			exports++
+			return 0, errors.New("export skipped by the test")
+		}
+		d.triggerJsonlGitBackup()
+		waitFlagClear(t, &d.jsonlGitBackupRunning)
+		if got := exports > 0; got != on {
+			t.Errorf("jsonl_git_backup on=%v exported = %v, want %v (%d export(s))", on, got, on, exports)
+		}
+	}
+}

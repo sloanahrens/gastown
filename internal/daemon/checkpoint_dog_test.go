@@ -1633,3 +1633,22 @@ func (r statusFailReader) List(opts beads.ListOptions) ([]*beads.Issue, error) {
 	}
 	return r.workBeadReader.List(opts)
 }
+
+// TestTickWhileOffT1CheckpointDog: a tick while checkpoint_dog is off starts no cycle; the same tick with the patrol on starts one (gt-d1v12f).
+func TestTickWhileOffT1CheckpointDog(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		var logs strings.Builder
+		d := &Daemon{
+			logger:       log.New(&logs, "", 0),
+			config:       &Config{TownRoot: t.TempDir()},
+			dogFeedFn:    noFeed,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: on}}},
+		}
+		d.triggerCheckpointDog()
+		waitFlagClear(t, &d.checkpointDogRunning)
+		if got := strings.Contains(logs.String(), "checkpoint_dog: starting cycle"); got != on {
+			t.Errorf("checkpoint_dog on=%v started a cycle = %v, want %v; log:\n%s", on, got, on, logs.String())
+		}
+	}
+}

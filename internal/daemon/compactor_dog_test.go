@@ -885,6 +885,25 @@ func TestCompactorOpenDBCarriesPassword(t *testing.T) {
 // compactorDSN reaches the town's Dolt host through the same bracketed
 // host:port as the other Dolt clients, so an IPv6 host such as ::1 dials
 // instead of failing with "too many colons" (gt-80xqv).
+// TestTickWhileOffT1CompactorDog: a tick while compactor_dog is off runs no cycle; the same tick with the patrol on runs one (gt-d1v12f).
+func TestTickWhileOffT1CompactorDog(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		d := compactorDogTestDaemon(t.TempDir(), nil)
+		d.patrolConfig.Patrols.CompactorDog.Enabled = on
+		ran := false
+		d.compactorDogCycleFn = func() bool {
+			ran = true
+			return true
+		}
+		d.triggerCompactorDog()
+		awaitCompactorDogIdle(t, d)
+		if ran != on {
+			t.Errorf("compactor_dog on=%v ran a cycle = %v, want %v", on, ran, on)
+		}
+	}
+}
+
 func TestCompactorDSNBracketsIPv6Host(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
