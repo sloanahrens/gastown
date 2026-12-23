@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -141,4 +142,29 @@ func TestRigWorkerPoolOnPanic(t *testing.T) {
 	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:rig_worker_pool" || recs[0].value != "pool boom" {
 		t.Fatalf("%s: records = %+v, want one patrol:rig_worker_pool record holding %q", t.Name(), recs, "pool boom")
 	}
+}
+
+// TestPatrolGuardRigWorkerPool: a panic in one rig's fn is recovered and handed to
+// onPanic once, while the other rig's fn still runs and runPerRig returns (gt-u78x2k).
+func TestPatrolGuardRigWorkerPool(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		pool := newRigWorkerPool(2, time.Second, nil)
+		var recovered []any // written before runPerRig's wg.Wait returns, so read unlocked
+		pool.onPanic = func(r any) { recovered = append(recovered, r) }
+		var healthyRan atomic.Int64
+		pool.runPerRig(context.Background(), []string{"boom-rig", "ok-rig"}, func(_ context.Context, rigName string) error {
+			if rigName == "boom-rig" {
+				panic("rig boom")
+			}
+			healthyRan.Add(1)
+			return nil
+		})
+		if len(recovered) != 1 || recovered[0] != "rig boom" {
+			t.Fatalf("%s: onPanic got %v, want one call with %q", t.Name(), recovered, "rig boom")
+		}
+		if got := healthyRan.Load(); got != 1 {
+			t.Errorf("%s: healthy rig ran %d times, want 1", t.Name(), got)
+		}
+	})
 }

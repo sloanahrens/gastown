@@ -78,6 +78,19 @@ func (p *RigWorkerPool) runPerRig(
 			ctx, cancel := context.WithTimeout(parent, p.timeout)
 			defer cancel()
 
+			// Registered last, so it runs first: a panic in fn is recovered before the
+			// slot, WaitGroup and context are released. It is not counted in errCount (next bead).
+			defer func() {
+				if r := recover(); r != nil {
+					if p.logger != nil {
+						p.logger.Printf("rig_worker: %s: panicked: %v", rigName, r)
+					}
+					if p.onPanic != nil {
+						p.onPanic(r)
+					}
+				}
+			}()
+
 			if err := fn(ctx, rigName); err != nil {
 				mu.Lock()
 				errCount++
