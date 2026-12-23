@@ -552,6 +552,14 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--bd-gateway-reserved-actors-secret is for a live render: a rehearsal renders no gateway and mounts no reserved-actors list, so drop --rehearsal or the flag")
 	case f.bdGatewayReservedActorsSecret != "" && strings.TrimSpace(f.bdGatewayReservedActorsSecret) == "":
 		return errors.New("--bd-gateway-reserved-actors-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && f.bdGatewayDoltSQLCredentialSecret != "":
+		return errors.New("--bd-gateway-dolt-sql-credential-secret is for a live render: a rehearsal renders no gateway and mounts no sql credential, so drop --rehearsal or the flag")
+	case f.bdGatewayDoltSQLCredentialSecret != "" && strings.TrimSpace(f.bdGatewayDoltSQLCredentialSecret) == "":
+		return errors.New("--bd-gateway-dolt-sql-credential-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && f.bdGatewayRequireDoltSQLCredential:
+		return errors.New("--bd-gateway-require-dolt-sql-credential is for a live render: a rehearsal renders no gateway and runs no sql verb to require a credential for, so drop --rehearsal or the flag")
+	case f.bdGatewayRequireDoltSQLCredential && strings.TrimSpace(f.bdGatewayDoltSQLCredentialSecret) == "":
+		return errors.New("--bd-gateway-require-dolt-sql-credential needs --bd-gateway-dolt-sql-credential-secret: the requirement names no Secret, so name the Secret with it, or drop the flag")
 	case f.rehearsal && f.bdGatewayTrackerTokenSecret != "":
 		return errors.New("--bd-gateway-tracker-token-secret is for a live render: a rehearsal renders no gateway and carries no tracker token, so drop --rehearsal or the flag")
 	case f.bdGatewayTrackerTokenSecret != "" && !f.tracker:
@@ -1065,6 +1073,10 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 	// A values file with no bd image renders no gateway to mount the reserved actors.
 	if f.bdGatewayReservedActorsSecret != "" && pair.Bd == "" {
 		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-reserved-actors-secret needs a bd image in the values file under --dir: no gateway renders to mount the list, so run gt update images --bd, or drop the flag")
+	}
+	// A values file with no bd image renders no gateway to run the sql verb as the credential.
+	if f.bdGatewayDoltSQLCredentialSecret != "" && pair.Bd == "" {
+		return k8sdaemon.Values{}, imagevalues.Values{}, "", errors.New("--bd-gateway-dolt-sql-credential-secret needs a bd image in the values file under --dir: no gateway renders to run the sql verb as the credential, so run gt update images --bd, or drop the flag")
 	}
 	// A values file with no bd image renders no gateway to carry the tracker token.
 	if f.bdGatewayTrackerTokenSecret != "" && pair.Bd == "" {

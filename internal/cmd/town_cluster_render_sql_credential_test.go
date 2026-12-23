@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 )
 
 // TestClusterRenderSQLCredential holds --bd-gateway-dolt-sql-credential-secret and
@@ -99,5 +102,71 @@ func TestClusterRenderSQLCredentialFlagsRegistered(t *testing.T) {
 				t.Errorf("flag %s default = %q, want %q", tc.name, fl.DefValue, tc.def)
 			}
 		})
+	}
+}
+
+// TestClusterRenderSQLCredentialRefusals holds the two sql credential flags to their
+// five refusals, each naming the flag and writing nothing: the name with a rehearsal,
+// a blank name, the name with no bd image, and the requirement with no name or with a
+// rehearsal.
+func TestClusterRenderSQLCredentialRefusals(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, secret, flag, refused   string
+		require, noBdImage, rehearsal bool
+	}{
+		{name: "a rehearsal refuses the name", secret: "my-sql-cred", flag: "--bd-gateway-dolt-sql-credential-secret", refused: "is for a live render", rehearsal: true},
+		{name: "a blank name is refused", secret: "  ", flag: "--bd-gateway-dolt-sql-credential-secret", refused: "is empty"},
+		{name: "no bd image refuses the name", secret: "my-sql-cred", flag: "--bd-gateway-dolt-sql-credential-secret", refused: "needs a bd image", noBdImage: true},
+		{name: "the requirement without a name is refused", require: true, flag: "--bd-gateway-require-dolt-sql-credential", refused: "needs --bd-gateway-dolt-sql-credential-secret"},
+		{name: "a rehearsal refuses the requirement", require: true, flag: "--bd-gateway-require-dolt-sql-credential", refused: "is for a live render", rehearsal: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := clusterRenderFixture(t)
+			if !tc.noBdImage {
+				f = withBdImage(t, f)
+			}
+			if tc.rehearsal {
+				f.rehearsal, f.forgeHost, f.confirmStopped = true, "", false
+			}
+			f.bdGatewayDoltSQLCredentialSecret = tc.secret
+			f.bdGatewayRequireDoltSQLCredential = tc.require
+			var out bytes.Buffer
+			requireErrorNames(t, runClusterRender(clusterRenderTestDeps(t, &out), f), tc.flag, tc.refused)
+			if got := outState(f.out); got != "absent" {
+				t.Errorf("the refused render left %s: %s", f.out, got)
+			}
+		})
+	}
+}
+
+// TestClusterRenderSQLCredentialCreateLines holds the create lines to the Secrets the
+// daemon Deployment mounts: a render with the name flag set prints no create line for
+// the sql credential Secret and returns no error, since the gateway's volumes are not
+// the Deployment's and the Secret is operator-created.
+func TestClusterRenderSQLCredentialCreateLines(t *testing.T) {
+	t.Parallel()
+	f := withBdImage(t, clusterRenderFixture(t))
+	f.bdGatewayDoltSQLCredentialSecret = "my-sql-cred"
+	var out bytes.Buffer
+	town := clusterRenderTestTown(t)
+	v, _, townRoot, err := clusterRenderValues(clusterRenderDepsAt(t, town, &out), f, func() (string, error) { return town, nil })
+	if err != nil {
+		t.Fatalf("clusterRenderValues: %v", err)
+	}
+	m, err := k8sdaemon.Build(v)
+	if err != nil {
+		t.Fatalf("Build: %v", err)
+	}
+	lines, err := secretCreateLines(m, k8sdaemon.DefaultNamespace, f.configDir, f.openShellConfigDir, townRoot)
+	if err != nil {
+		t.Fatalf("secretCreateLines: %v", err)
+	}
+	for _, l := range lines {
+		if strings.Contains(l, "my-sql-cred") {
+			t.Errorf("secretCreateLines printed a create line for the sql credential Secret: %q", l)
+		}
 	}
 }
