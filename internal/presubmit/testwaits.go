@@ -45,7 +45,7 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
-// no key or value over anything but an integer literal, each outside a select statement with a second clause; a line
+// no key or value over anything but an integer literal, each outside a bounding select (selectBounds); a line
 // already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
 // synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
 // literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
@@ -101,6 +101,17 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	var out []TestWaitFinding
 	reported := map[int]bool{}
 	synctestBounded := importsSynctest(file)
+	// derivedAt maps each select to the contexts its top-level declaration derives from the test (derivedContexts).
+	derivedAt := map[*ast.SelectStmt]map[string]bool{}
+	for _, decl := range file.Decls {
+		derived := derivedContexts(decl)
+		ast.Inspect(decl, func(n ast.Node) bool {
+			if sel, ok := n.(*ast.SelectStmt); ok {
+				derivedAt[sel] = derived
+			}
+			return true
+		})
+	}
 	// stack says, for each node being walked, whether it is a select that bounds the waits inside it.
 	var stack []bool
 	// bubble says, for each node being walked, whether it is inside the func literal of a synctest.Test call, where a
@@ -134,7 +145,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 			}
 		}
 		sel, isSelect := n.(*ast.SelectStmt)
-		stack = append(stack, isSelect && sel.Body != nil && len(sel.Body.List) >= 2)
+		stack = append(stack, isSelect && selectBounds(sel, derivedAt[sel]))
 		bubble = append(bubble, inBubble)
 		return true
 	})
@@ -210,4 +221,112 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble boo
 func isIntLiteral(x ast.Expr) bool {
 	lit, ok := x.(*ast.BasicLit)
 	return ok && lit.Kind == token.INT
+}
+
+// selectBounds reports whether sel bounds the waits inside it: two or more clauses, one of them a bound (boundClause).
+func selectBounds(sel *ast.SelectStmt, derived map[string]bool) bool {
+	if sel == nil || sel.Body == nil || len(sel.Body.List) < 2 {
+		return false
+	}
+	return slices.ContainsFunc(sel.Body.List, func(s ast.Stmt) bool {
+		return boundClause(s.(*ast.CommClause).Comm, derived)
+	})
+}
+
+// boundClause reports whether a clause ends a wait on its own: a default, a send, a receive from a call other than the
+// test's context Done (a timer, a clock, or a context with a deadline), or from a selector named C. A receive from the
+// test's context Done, or a derived one, ends only when the test does; a data channel ends only if something feeds it,
+// which syntax cannot tell. Neither is a bound.
+func boundClause(comm ast.Stmt, derived map[string]bool) bool {
+	if _, send := comm.(*ast.SendStmt); send || comm == nil {
+		return true
+	}
+	switch ch := receiveChan(comm).(type) {
+	case *ast.CallExpr:
+		return !isTestContextDone(comm, derived)
+	case *ast.SelectorExpr:
+		return ch.Sel.Name == "C"
+	}
+	return false
+}
+
+// isTestContextDone reports whether comm receives from `<recv>.Context().Done()`, or from `<id>.Done()` for an id in derived.
+func isTestContextDone(comm ast.Stmt, derived map[string]bool) bool {
+	call, ok := receiveChan(comm).(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Done" {
+		return false
+	}
+	if id, ok := sel.X.(*ast.Ident); ok {
+		return derived[id.Name]
+	}
+	return isCallNamed(sel.X, "Context")
+}
+
+// isCallNamed reports whether x is a call of a selector named name, such as `<recv>.Context()`.
+func isCallNamed(x ast.Expr, name string) bool {
+	call, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	return ok && sel.Sel.Name == name
+}
+
+// derivedContexts collects the identifiers in decl that hold a context derived from the test's: `id := <recv>.Context()`,
+// or `id, cancel := context.WithCancel(arg)` (WithCancelCause and WithoutCancel too) with arg a Context call or a
+// collected identifier. WithTimeout and WithDeadline end on their own, so they are not derived. A context passed in as
+// a parameter or stored in a field is not recognized.
+func derivedContexts(decl ast.Decl) map[string]bool {
+	derived := map[string]bool{}
+	ast.Inspect(decl, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Rhs) != 1 {
+			return true
+		}
+		if id, ok := as.Lhs[0].(*ast.Ident); ok && (isCallNamed(as.Rhs[0], "Context") || derivesFromTest(as.Rhs[0], derived)) {
+			derived[id.Name] = true
+		}
+		return true
+	})
+	return derived
+}
+
+// derivesFromTest reports whether x is context.WithCancel, WithCancelCause or WithoutCancel of the test's context or of
+// a collected identifier.
+func derivesFromTest(x ast.Expr, derived map[string]bool) bool {
+	call, ok := x.(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "context" || !slices.Contains([]string{"WithCancel", "WithCancelCause", "WithoutCancel"}, sel.Sel.Name) {
+		return false
+	}
+	if id, ok := call.Args[0].(*ast.Ident); ok {
+		return derived[id.Name]
+	}
+	return isCallNamed(call.Args[0], "Context")
+}
+
+// receiveChan returns the channel a receive clause reads (`<-ch`, `x := <-ch`, `x, ok := <-ch`), or nil for a send.
+func receiveChan(comm ast.Stmt) ast.Expr {
+	var x ast.Expr
+	switch s := comm.(type) {
+	case *ast.ExprStmt:
+		x = s.X
+	case *ast.AssignStmt:
+		x = s.Rhs[0]
+	}
+	if un, ok := x.(*ast.UnaryExpr); ok && un.Op == token.ARROW {
+		return un.X
+	}
+	return nil
 }
