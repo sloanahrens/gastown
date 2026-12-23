@@ -2637,18 +2637,20 @@ func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Cha
 // startTickerGroup5Chans are the channels startTickerGroup5 makes.
 type startTickerGroup5Chans struct {
 	scheduledSlings <-chan time.Time
+	specDispatch    <-chan time.Time
 	overseerReport  <-chan time.Time
 }
 
-// startTickerGroup5 makes the tickers of scheduled_slings and overseer_report
-// whether or not each is on (gt-rw0w4k). A tick while the patrol is off does
-// nothing: each run checks isPatrolActive. The start-up log lines, the
-// scheduled_slings catch-up and the overseer_report start-up run stay gated on
-// the patrol being on. The overseer ticker fires several times a slot, so a run
-// in a slot that has its file writes nothing. The returned stop func stops both.
+// startTickerGroup5 makes the tickers of scheduled_slings, spec_dispatch and
+// overseer_report whether or not each is on (gt-rw0w4k, gt-rgy2xo). A tick while
+// the patrol is off does nothing: each run checks isPatrolActive. The start-up
+// log lines, the scheduled_slings catch-up and the overseer_report start-up run
+// stay gated on the patrol being on. The overseer ticker fires several times a
+// slot, so a run in a slot that has its file writes nothing. The returned stop
+// func stops all three.
 func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Chans, func()) {
 	var chans startTickerGroup5Chans
-	var stopSlings, stopOverseer func()
+	var stopSlings, stopSpec, stopOverseer func()
 
 	chans.scheduledSlings, stopSlings = d.patrolTicker("scheduled_slings", scheduledSlingsTickInterval)
 	if d.isPatrolActive("scheduled_slings") {
@@ -2659,6 +2661,11 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 		d.catchUpScheduledSlings()
 	}
 
+	// On by default (gt-1gnq9). The idle gap follows this cadence (gt-icmdq).
+	specInterval := specDispatchInterval(pc)
+	d.dispatchIdle.setInterval(specInterval)
+	chans.specDispatch, stopSpec = d.patrolTicker("spec_dispatch", specInterval)
+
 	interval := overseerReportInterval(pc)
 	chans.overseerReport, stopOverseer = d.patrolTicker("overseer_report", overseerReportTickEvery(interval))
 	if d.isPatrolActive("overseer_report") {
@@ -2668,6 +2675,7 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 
 	return chans, func() {
 		stopSlings()
+		stopSpec()
 		stopOverseer()
 	}
 }
@@ -2968,26 +2976,10 @@ func (d *Daemon) Run() (err error) {
 		d.runCloudCheckPatrol()
 	}
 
-	// The tickers of scheduled_slings and overseer_report are made whether or
-	// not each is on (startTickerGroup5).
+	// The tickers of scheduled_slings, spec_dispatch and overseer_report are made
+	// whether or not each is on (startTickerGroup5).
 	tickerGroup5, stopTickerGroup5 := d.startTickerGroup5(pc)
 	defer stopTickerGroup5()
-
-	// Start the spec dispatcher ticker unless the daemon patrol config
-	// (settings/config.json's "daemon" section; the legacy mayor/daemon.json
-	// on an unmigrated town) sets enabled:false (default on, gt-1gnq9).
-	var specDispatchTicker *time.Ticker
-	var specDispatchChan <-chan time.Time
-	if d.isPatrolActive("spec_dispatch") {
-		interval := specDispatchInterval(pc)
-		// The idle rule's consecutive-tick gap is a multiple of the cadence the
-		// ticker actually runs at (gt-icmdq).
-		d.dispatchIdle.setInterval(interval)
-		specDispatchTicker = time.NewTicker(interval)
-		specDispatchChan = specDispatchTicker.C
-		defer specDispatchTicker.Stop()
-		d.logger.Printf("Spec dispatch ticker started (interval %v)", interval)
-	}
 
 	// The tickers of bird_reports, patrol_scan and resource_sampler are made
 	// whether or not each is on (startTickerGroup6).
@@ -3230,7 +3222,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerScheduledSlings()
 			}
 
-		case <-specDispatchChan:
+		case <-tickerGroup5.specDispatch:
 			// Spec dispatcher tick — lints ready spec beads and slings clean
 			// ones within the seat budget, on its own goroutine (gt-4k3fj.5).
 			if !d.isShutdownInProgress() {
