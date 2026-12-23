@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,21 +42,6 @@ func TestPatrolTickerGroup5(t *testing.T) {
 			}
 		})
 	}
-}
-
-// writeSpecDispatchSettings writes the town settings file with spec_dispatch
-// set to on, as a document the seat read accepts. group3Reload writes the bare
-// patrol config there, which the town-settings loader rejects as an unknown key,
-// so each reload in the spec_dispatch subtest is followed by this rewrite.
-func writeSpecDispatchSettings(t *testing.T, path string, on bool) {
-	t.Helper()
-	writeJSONFile(t, path, map[string]any{
-		"type": "town-settings", "version": 1,
-		"daemon": map[string]any{
-			"type": "daemon-patrol-config", "version": 1,
-			"patrols": map[string]any{"spec_dispatch": map[string]any{"enabled": on}},
-		},
-	})
 }
 
 // A reload that switches scheduled_slings, spec_dispatch or overseer_report on runs its pass at the next tick, off stops it, and on again runs it again (gt-7ir1w8).
@@ -108,49 +94,47 @@ func TestPatrolTickerReloadGroup5(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fake := newFakeCLI(nil)
 			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, ctx: t.Context(), logger: discardLogger, execCmd: fake.run}
-			settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
 			cfg := func(on bool) *DaemonPatrolConfig {
 				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: &on}}}
 			}
 			// spec_dispatch defaults on, so the start config turns it off. Its trigger reads no last run or interval (its start and bound read the clock, which the bubble makes harmless), so there is no clock advance: a trigger with the patrol on starts a tick at once.
 			d.patrolConfig = cfg(false)
 			reload := group3Reload(t, d)
+			logs := &lockedBuffer{}
+			d.logger = log.New(logs, "", 0)
 			if d.triggerSpecDispatch() {
-				t.Fatal("a tick started with the patrol off")
+				t.Fatalf("a tick started with the patrol off; log:\n%s", logs.String())
 			}
 			synctest.Wait()
 			if n := len(fake.argvs("spec", "dispatch")); n != 0 {
-				t.Fatalf("a tick with the patrol off reached spec dispatch %d times, want none", n)
+				t.Fatalf("a tick with the patrol off reached spec dispatch %d times, want none; log:\n%s", n, logs.String())
 			}
-			out := reload(cfg(true))
-			if !strings.Contains(out, "patrol spec_dispatch is switched on by this reload: its ticker exists, so it runs from the next tick") {
-				t.Error("reload to on logged no spec_dispatch next-tick line")
+			reload(cfg(true))
+			if !strings.Contains(logs.String(), "patrol spec_dispatch is switched on by this reload: its ticker exists, so it runs from the next tick") {
+				t.Errorf("reload to on logged no spec_dispatch next-tick line; log:\n%s", logs.String())
 			}
-			writeSpecDispatchSettings(t, settings, true)
 			if !d.triggerSpecDispatch() {
-				t.Fatalf("a tick after the reload to on did not start; log:\n%s", out)
+				t.Fatalf("a tick after the reload to on did not start; log:\n%s", logs.String())
 			}
 			synctest.Wait()
 			if n := len(fake.argvs("spec", "dispatch")); n != 1 {
-				t.Fatalf("a tick after the reload to on reached spec dispatch %d times, want one", n)
+				t.Fatalf("a tick after the reload to on reached spec dispatch %d times, want one; log:\n%s", n, logs.String())
 			}
-			out = reload(cfg(false))
-			writeSpecDispatchSettings(t, settings, false)
+			reload(cfg(false))
 			if d.triggerSpecDispatch() {
-				t.Fatalf("a tick started after the reload to off; log:\n%s", out)
+				t.Fatalf("a tick started after the reload to off; log:\n%s", logs.String())
 			}
 			synctest.Wait()
 			if n := len(fake.argvs("spec", "dispatch")); n != 1 {
-				t.Errorf("a tick after the reload to off reached spec dispatch %d times, want still 1", n)
+				t.Errorf("a tick after the reload to off reached spec dispatch %d times, want still 1; log:\n%s", n, logs.String())
 			}
-			out = reload(cfg(true))
-			writeSpecDispatchSettings(t, settings, true)
+			reload(cfg(true))
 			if !d.triggerSpecDispatch() {
-				t.Fatalf("a tick after the reload to on again did not start; log:\n%s", out)
+				t.Fatalf("a tick after the reload to on again did not start; log:\n%s", logs.String())
 			}
 			synctest.Wait()
 			if n := len(fake.argvs("spec", "dispatch")); n != 2 {
-				t.Errorf("a tick after the reload to on again reached spec dispatch %d times, want 2", n)
+				t.Errorf("a tick after the reload to on again reached spec dispatch %d times, want 2; log:\n%s", n, logs.String())
 			}
 		})
 	})
