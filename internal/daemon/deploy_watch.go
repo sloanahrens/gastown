@@ -240,7 +240,7 @@ type deployWatch struct {
 	Logf  func(format string, args ...any)
 	Now   func() time.Time
 
-	onPanic func(r any)     // records a panic that ends one poll (guardPoll), set by the builder
+	onPanic func(r any)     // records a panic that ends one poll (guardPoll), set by wireDeployWatchPanic; nil records nothing
 	clk     clockwork.Clock // times the wait between polls (run)
 
 	// picMu guards failing alone: the watch's own goroutine writes the picture
@@ -338,7 +338,7 @@ func (w *deployWatch) run(ctx context.Context) {
 
 func (w *deployWatch) guardPoll(ctx context.Context) {
 	defer func() {
-		if r := recover(); r != nil {
+		if r := recover(); r != nil && w.onPanic != nil {
 			w.onPanic(r)
 		}
 	}()
@@ -1153,6 +1153,11 @@ func (c *deployClients) client(apiBase string) (deployRunAPI, error) {
 	return cl, nil
 }
 
+// wireDeployWatchPanic records a poll panic as a patrol:deploy_watch heartbeat panic.
+func (d *Daemon) wireDeployWatchPanic(w *deployWatch) {
+	w.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:deploy_watch", r) }
+}
+
 // productionDeployWatch wires the watch's collaborators: the read-only viewer
 // client each rig's repository is read through, the daemon's own escalations
 // and clears, and the push command the silent-overseer rule already uses. A
@@ -1182,7 +1187,7 @@ func (d *Daemon) productionDeployWatch() (*deployWatch, string) {
 		return nil, fmt.Sprintf("no %s Forgejo token: %v", config.ForgejoRoleViewer, err)
 	}
 	w := newDeployWatch()
-	w.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:deploy_watch", r) }
+	d.wireDeployWatchPanic(w)
 	w.API = clients.client
 	w.Repos = d.deployRepos
 	w.Raise = func(severity, key, message string) error {
