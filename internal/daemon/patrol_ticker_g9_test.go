@@ -49,7 +49,7 @@ func TestPatrolTickerGroup9(t *testing.T) {
 	}
 }
 
-// TestPatrolTickerReloadGroup9: a reload switches outbox_poll on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q).
+// TestPatrolTickerReloadGroup9: a reload switches outbox_poll and rework_numbers on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q).
 func TestPatrolTickerReloadGroup9(t *testing.T) {
 	t.Parallel()
 	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
@@ -87,6 +87,50 @@ func TestPatrolTickerReloadGroup9(t *testing.T) {
 			synctest.Wait()
 			if n := reached.Load(); n != 2 {
 				t.Errorf("a tick after the reload on again reached the seam %d times, want 2", n)
+			}
+		})
+	})
+
+	t.Run("rework_numbers", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			clk := clockwork.NewFakeClockAt(reworkProgramNow())
+			d := reworkNumbersTestDaemon(t, t.TempDir(), io.Discard)
+			d.clock = clk
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ReworkNumbers: &agentconfig.ReworkNumbersConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			var reads int
+			d.reworkNumbersStepFor = reworkProgramSource(t, &reads)
+			reload := group3Reload(t, d)
+			// Off with no last-run record, so this tick is due: only the patrol being off keeps it from reading.
+			d.triggerReworkNumbers()
+			synctest.Wait()
+			if reads != 0 {
+				t.Fatalf("a tick before the reload to on read the ledgers %d times, want 0", reads)
+			}
+			if !strings.Contains(reload(cfg(true)), "patrol rework_numbers"+onLine) {
+				t.Error("reload to on logged no rework_numbers line")
+			}
+			d.triggerReworkNumbers()
+			synctest.Wait()
+			if reads != 1 {
+				t.Fatalf("a tick after the reload to on read the ledgers %d times, want 1", reads)
+			}
+			// The due gate compares the last-run record's week with the clock's, so advance the fake clock a week: the next tick falls in a week the record does not name.
+			reload(cfg(false))
+			clk.Advance(7*24*time.Hour + time.Second)
+			d.triggerReworkNumbers()
+			synctest.Wait()
+			if reads != 1 {
+				t.Errorf("a tick after the reload to off read the ledgers %d times, want still 1", reads)
+			}
+			reload(cfg(true))
+			d.triggerReworkNumbers()
+			synctest.Wait()
+			if reads != 2 {
+				t.Errorf("a tick after the reload on again read the ledgers %d times, want 2", reads)
 			}
 		})
 	})
