@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log"
@@ -208,6 +209,85 @@ func TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites(t *testing.T) {
 	got := d.outboxApplyFailures()
 	if len(got) != 2 || got[0].Seat != "other-seat" || got[1].Seat != "sbx-able" || got[1].Count != 3 || got[1].Cause != "boom" {
 		t.Fatalf("after the read succeeded the snapshot is %+v, want the file's seats with the held note added and no store item", got)
+	}
+}
+
+// TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared: a seat cleared while the
+// store cannot be read does not return once it reads again; the file's other seat stays (gt-cqi7li).
+func TestAttentionOutboxApplyStoreClearWhileUnreadableStaysCleared(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatalf("making a directory at the store path: %v", err)
+	}
+	var buf bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: root}, logger: log.New(&buf, "", 0)}
+	d.clearOutboxApplyFailed("sbx-able")
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the directory: %v", err)
+	}
+	file := `{"other-seat":{"Seat":"other-seat","Rig":"gastown","Bead":"gt-other","Cause":"old","Count":1},"sbx-able":{"Seat":"sbx-able","Rig":"gastown","Bead":"gt-able","Cause":"old","Count":2}}`
+	if err := os.WriteFile(path, []byte(file), 0644); err != nil {
+		t.Fatalf("writing the store file: %v", err)
+	}
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "other-seat" {
+		t.Fatalf("after the file reads again the snapshot is %+v, want only other-seat", got)
+	}
+}
+
+// TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands: a seat cleared and then
+// noted again while the store cannot be read keeps the new note's cause once it reads again (gt-cqi7li).
+func TestAttentionOutboxApplyStoreNoteAfterClearWhileUnreadableStands(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatalf("making a directory at the store path: %v", err)
+	}
+	var buf bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: root}, logger: log.New(&buf, "", 0)}
+	d.clearOutboxApplyFailed("sbx-able")
+	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the directory: %v", err)
+	}
+	file := `{"sbx-able":{"Seat":"sbx-able","Rig":"gastown","Bead":"gt-able","Cause":"old","Count":2}}`
+	if err := os.WriteFile(path, []byte(file), 0644); err != nil {
+		t.Fatalf("writing the store file: %v", err)
+	}
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" || got[0].Cause != "boom" {
+		t.Fatalf("after the file reads again the snapshot is %+v, want sbx-able with the new cause", got)
+	}
+}
+
+// TestAttentionOutboxApplyStoreUnreadableLogsOnceAndRecovers: failed reads log the
+// unreadable line once, and the first read that works again logs the readable-again line once (gt-cqi7li).
+func TestAttentionOutboxApplyStoreUnreadableLogsOnceAndRecovers(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatalf("making a directory at the store path: %v", err)
+	}
+	var buf bytes.Buffer
+	d := &Daemon{config: &Config{TownRoot: root}, logger: log.New(&buf, "", 0)}
+	for i := 0; i < 3; i++ {
+		d.outboxApplyFailures()
+	}
+	if n := strings.Count(buf.String(), "cannot read outbox_apply_failed.json, holding writes"); n != 1 {
+		t.Fatalf("three failed reads logged the unreadable line %d times, want once", n)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatalf("removing the directory: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0644); err != nil {
+		t.Fatalf("writing the store file: %v", err)
+	}
+	d.outboxApplyFailures()
+	d.outboxApplyFailures()
+	if n := strings.Count(buf.String(), "outbox-apply-failed store: outbox_apply_failed.json is readable again"); n != 1 {
+		t.Fatalf("the recovery logged the readable-again line %d times, want once", n)
 	}
 }
 
