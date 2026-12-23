@@ -985,7 +985,7 @@ func TestPatrolGuardSpecSlingSurvivesAPanic(t *testing.T) {
 			}
 			return cliReply{stdout: string(wireOut(`{"dispatched":[]}`))}
 		})
-		logger, _ := lineLogger()
+		logger, lines := lineLogger()
 		d := specDispatchFake(t, fake, logger)
 		d.clock = newSlingClock()
 		for _, bead := range []string{"gt-a", "gt-b"} {
@@ -1003,6 +1003,9 @@ func TestPatrolGuardSpecSlingSurvivesAPanic(t *testing.T) {
 		}
 		if in := d.specSlings.list(); len(in) != 0 {
 			t.Errorf("in flight after the chain ended = %+v, want the slot freed", in)
+		}
+		if n := countContaining(lines(), "gt-a: the sling panicked"); n != 1 {
+			t.Errorf("panic log lines for gt-a = %d, want one: %v", n, lines())
 		}
 		recs := d.heartbeatPanics.since(time.Time{})
 		if len(recs) != 1 || recs[0].step != "patrol:spec_sling" || recs[0].value != "sling boom" {
