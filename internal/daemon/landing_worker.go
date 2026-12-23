@@ -292,40 +292,53 @@ func (d *Daemon) startLandingWorkers() {
 
 func (d *Daemon) runLandingWorkerManager(lw *landingWorkers) {
 	interval := landingWorkerInterval(d.patrol())
-	ticker := time.NewTicker(interval)
+	ticker := d.clk().NewTicker(interval)
 	defer ticker.Stop()
 	announced := false
 	for {
-		if d.isPatrolActive("landing_worker") {
-			// Each pass takes its own snapshot: the rig list follows a reload
-			// (gt-6frjqf), while the interval above keeps its start-time value.
-			pc := d.patrol()
-			if !announced {
-				d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
-				announced = true
-			}
-			// The om the workers review with is a per-daemon reading, not a
-			// per-rig one, and it lives off this loop's goroutine (om_skew.go).
-			d.startOMSkewMonitor()
-			// The hm that the hm_sync patrol runs is a per-daemon reading too (hm_skew.go).
-			d.startHMSkewMonitor()
-			// So is the watch over the deploys that run after these landings
-			// (deploy_watch.go): it polls the same rigs' repositories.
-			d.startDeployWatch()
-			for _, rigName := range landingWorkerRigs(pc, d.getKnownRigs()) {
-				lw.mu.Lock()
-				if !lw.running[rigName] {
-					lw.running[rigName] = true
-					go d.runRigLandingWorker(lw, rigName, interval)
+		// Guarded per iteration (gt-5xnlfu): a panic in the starts is recorded and
+		// the loop reaches its select, so the next tick retries the block. The
+		// ticker and the select stay unguarded: a panic there is a crash and a
+		// restart, as before.
+		d.guardIteration("landing_worker_manager", func() {
+			if d.isPatrolActive("landing_worker") {
+				// Each pass takes its own snapshot: the rig list follows a reload
+				// (gt-6frjqf), while the interval above keeps its start-time value.
+				pc := d.patrol()
+				if !announced {
+					d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
+					announced = true
 				}
-				lw.mu.Unlock()
+				// The om the workers review with is a per-daemon reading, not a
+				// per-rig one, and it lives off this loop's goroutine (om_skew.go).
+				d.startOMSkewMonitor()
+				// The hm that the hm_sync patrol runs is a per-daemon reading too (hm_skew.go).
+				d.startHMSkewMonitor()
+				// So is the watch over the deploys that run after these landings
+				// (deploy_watch.go): it polls the same rigs' repositories.
+				d.startDeployWatch()
+				for _, rigName := range landingWorkerRigs(pc, d.getKnownRigs()) {
+					d.startRigLandingWorker(lw, rigName, interval)
+				}
 			}
-		}
+		})
 		select {
 		case <-d.ctx.Done():
 			return
-		case <-ticker.C:
+		case <-ticker.Chan():
 		}
+	}
+}
+
+// startRigLandingWorker starts rigName's worker unless one is running. The
+// deferred unlock releases lw.mu on every path, so a panic in the section does
+// not leave the next manager tick deadlocked on it.
+func (d *Daemon) startRigLandingWorker(lw *landingWorkers, rigName string, interval time.Duration) {
+	lw.mu.Lock()
+	defer lw.mu.Unlock()
+	if !lw.running[rigName] {
+		lw.running[rigName] = true
+		go d.runRigLandingWorker(lw, rigName, interval)
 	}
 }
 

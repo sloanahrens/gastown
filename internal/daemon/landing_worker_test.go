@@ -2905,3 +2905,63 @@ func TestPatrolGuardLandingWorkerPass(t *testing.T) {
 		}
 	})
 }
+
+// TestPatrolGuardLandingWorkerManager pins the manager's per-iteration guard
+// (gt-5xnlfu): a panic in one tick's starts is recovered and recorded as
+// patrol:landing_worker_manager, lw.mu is free, and the next tick starts the rig
+// worker. The monitors are marked started, and the rig's repository is absent,
+// so no om, hm, deploy or git I/O runs. Without the guard the panic ends the test.
+func TestPatrolGuardLandingWorkerManager(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		townRoot := t.TempDir()
+		registerTestRigs(t, townRoot, map[string]string{"gastown": "ga"})
+		clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC))
+		logs := &syncBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := &Daemon{
+			config: &Config{TownRoot: townRoot},
+			logger: log.New(logs, "", 0),
+			ctx:    ctx,
+			clock:  clock,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				LandingWorker: &LandingWorkerConfig{Enabled: true, IntervalStr: "1m"},
+			}},
+		}
+		// Marking the monitors started makes their starts no-ops: their goroutines would read om and hm.
+		d.omSkew.start.Do(func() {})
+		d.hmSkew.start.Do(func() {})
+		builds := 0
+		d.deployWatchBuild = func() (*deployWatch, string) {
+			builds++
+			if builds == 1 {
+				panic("deploy boom")
+			}
+			return nil, "no rig names a Forgejo repository"
+		}
+		lw := &landingWorkers{running: map[string]bool{}}
+		go d.runLandingWorkerManager(lw)
+
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_worker_manager" || recs[0].value != "deploy boom" {
+			t.Fatalf("heartbeat panics = %+v, want one patrol:landing_worker_manager record holding the panic", recs)
+		}
+		if !lw.mu.TryLock() {
+			t.Fatal("lw.mu is held after the recovered panic")
+		}
+		lw.mu.Unlock()
+		if strings.Contains(logs.String(), "landing_worker: gastown:") {
+			t.Fatal("a rig worker started on the tick that panicked")
+		}
+
+		clock.Advance(time.Minute)
+		synctest.Wait()
+		if !strings.Contains(logs.String(), "landing_worker: gastown: not starting") {
+			t.Errorf("log = %q, want the rig worker started on the next tick", logs.String())
+		}
+		if n := len(d.heartbeatPanics.since(time.Time{})); n != 1 {
+			t.Errorf("heartbeat panics = %d after the next tick, want still 1", n)
+		}
+	})
+}
