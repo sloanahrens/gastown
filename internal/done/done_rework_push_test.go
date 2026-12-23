@@ -125,6 +125,27 @@ func TestSubmitReworkOfRejectedHeadPushesUnderLeaseFromBead(t *testing.T) {
 	}
 }
 
+// A rework as another seat leases over a head the rejected branch's seat wrote under its own address.
+func TestSubmitReworkOfAnotherSeatsRejectedHeadPushesUnderLeaseFromBead(t *testing.T) {
+	t.Parallel()
+	h := reworkWiringHarness(t, "rictus", "rictus@gastown.local")
+	h.bd.Seed(beads.Issue{
+		ID: "bd-source", Title: "the work", Type: "task", Status: string(beads.StatusHooked),
+		Labels: []string{land.LabelRework},
+		Notes:  reworkStandDownNote("", "polecat/rictus/bd-source+ab12", reworkWiringRejected),
+	})
+	if err := h.submit(); err != nil {
+		t.Fatalf("submit = %v, want the rework to land over the rejected seat's commit", err)
+	}
+	want := doneTestBranch + " " + reworkWiringLocal + " lease=" + reworkWiringRejected
+	if len(h.repo.pushes) == 0 || h.repo.pushes[len(h.repo.pushes)-1] != want {
+		t.Fatalf("pushes = %q, want the last one to be %q", h.repo.pushes, want)
+	}
+	if got := h.repo.origin[doneTestBranch]; got != reworkWiringLocal {
+		t.Errorf("origin %s = %s, want the rework %s", doneTestBranch, got, reworkWiringLocal)
+	}
+}
+
 func TestSubmitReworkForeignAuthorOnOriginRefusesFromBead(t *testing.T) {
 	t.Parallel()
 	h := reworkWiringHarness(t, "Test Operator", reworkWiringEmail)
