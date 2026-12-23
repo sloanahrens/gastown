@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"io"
 	"log"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
+	"github.com/steveyegge/gastown/internal/omlessons"
 )
 
 // With people_eater, reconciler and om_lessons off at start, each helper still
@@ -122,6 +124,41 @@ func TestPatrolTickerReloadGroup8(t *testing.T) {
 			tick(0, "a tick while off")
 			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
 				t.Error("reload to on logged no reconciler next-tick line")
+			}
+			tick(1, "a tick after the reload to on")
+			reload(cfg(false))
+			tick(1, "a tick after the reload to off")
+			reload(cfg(true))
+			tick(2, "a tick after the reload on again")
+		})
+	})
+
+	t.Run("om_lessons", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			const onLine = "patrol om_lessons is switched on by this reload: its ticker exists, so it runs from the next tick"
+			d := omLessonsTestDaemon(t, io.Discard)
+			passes := 0
+			d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
+				passes++
+				return nil, nil
+			}
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{OmLessons: &agentconfig.OmLessonsConfig{Enabled: on}}}
+			}
+			// triggerOmLessons reads only the patrol's own gate and the clock, never the persisted last run, so every trigger while on is due: no clock advance.
+			tick := func(want int, when string) {
+				d.triggerOmLessons()
+				synctest.Wait()
+				if passes != want {
+					t.Errorf("%s: %d passes ran, want %d", when, passes, want)
+				}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			tick(0, "a tick while off")
+			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
+				t.Error("reload to on logged no om_lessons next-tick line")
 			}
 			tick(1, "a tick after the reload to on")
 			reload(cfg(false))
