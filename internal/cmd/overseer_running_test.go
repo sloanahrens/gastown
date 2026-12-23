@@ -45,6 +45,43 @@ func TestOverseerRunningSeats(t *testing.T) {
 	}
 }
 
+// TestOverseerSeatsFromSnapshot pins the mapping the beat reads: a seat inside
+// its spawn grace counts as running, so a seat the sling just started does not
+// make the beat refuse as stalled (gt-ygo2pc).
+func TestOverseerSeatsFromSnapshot(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		snapshot polecatCapacitySnapshot
+		want     int
+	}{
+		{name: "a spawning seat is running", snapshot: polecatCapacitySnapshot{Spawning: 1}, want: 1},
+		{name: "working and spawning seats are added", snapshot: polecatCapacitySnapshot{Working: 2, Spawning: 1}, want: 3},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := overseerSeatsFromSnapshot(tt.snapshot).Working
+			if got != tt.want {
+				t.Errorf("overseerSeatsFromSnapshot(%+v).Working = %d, want %d", tt.snapshot, got, tt.want)
+			}
+		})
+	}
+	t.Run("a lone spawning seat is not a stall", func(t *testing.T) {
+		t.Parallel()
+		snapshot := func(string, bool) (schedulerrun.Seats, error) {
+			return overseerSeatsFromSnapshot(polecatCapacitySnapshot{Spawning: 1}), nil
+		}
+		got, err := overseerRunningSeats(t.TempDir(), snapshot)
+		if err != nil {
+			t.Fatalf("overseerRunningSeats: %v", err)
+		}
+		if err := overseerStalledRefusal(got, 1); err != nil {
+			t.Errorf("overseerStalledRefusal(%d, 1) = %v, want nil: a spawning seat is running", got, err)
+		}
+	})
+}
+
 // TestOverseerRunningSeatsReadsWithoutSweeping pins the snapshot call the
 // reader makes: the town root it was given, and clean=false so a heartbeat
 // check never sweeps stale seat reservations (gt-1l9x7e).
