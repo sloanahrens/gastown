@@ -76,6 +76,7 @@ func doltUserAccountName(a doltUserAccount) string {
 type doltUsersReader interface {
 	ReadAccounts(ctx context.Context) ([]doltUserAccount, error)
 	ReadGatewayGrants(ctx context.Context) (databases, grants []string, err error)
+	ReadSQLAccountGrants(ctx context.Context) ([]string, error)
 	Close() error
 }
 
@@ -122,6 +123,12 @@ func (r *mysqlUsersReader) ReadGatewayGrants(ctx context.Context) ([]string, []s
 	databases, databasesErr := r.readNames(ctx, "SHOW DATABASES")
 	grants, grantsErr := r.readNames(ctx, doltserver.GatewayGrantsQuery)
 	return databases, grants, errors.Join(databasesErr, grantsErr)
+}
+
+// ReadSQLAccountGrants returns the grant lines of the gateway's sql account. A
+// failed read returns an error and no lines.
+func (r *mysqlUsersReader) ReadSQLAccountGrants(ctx context.Context) ([]string, error) {
+	return r.readNames(ctx, doltserver.GatewaySQLGrantsQuery)
 }
 
 // readNames returns one name per row of query, failing a row it cannot read as one.
@@ -222,6 +229,20 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 	}
 	if len(weak) > 0 {
 		return fmt.Errorf("accounts with an empty password: %s", strings.Join(weak, ", "))
+	}
+	if slices.ContainsFunc(accounts, func(a doltUserAccount) bool {
+		return a.User == doltserver.GatewaySQLUser && a.Host == doltserver.GatewayAccountHost
+	}) {
+		grants, err := reader.ReadSQLAccountGrants(ctx)
+		if err != nil {
+			return fmt.Errorf("reading what the sql account may do: %w", err)
+		}
+		if excess := doltserver.SQLAccountExcessGrants(grants); len(excess) > 0 {
+			for i := range excess {
+				excess[i] = sanitizeDoltTopCell(excess[i])
+			}
+			return fmt.Errorf("account %s@%s: holds more than SELECT: %s", doltserver.GatewaySQLUser, doltserver.GatewayAccountHost, strings.Join(excess, "; "))
+		}
 	}
 	if !slices.ContainsFunc(accounts, func(a doltUserAccount) bool {
 		return a.User == doltserver.GatewayUser && a.Host == doltserver.GatewayAccountHost
@@ -338,8 +359,10 @@ empty string, so the string itself is never read, printed or logged.
 
 With --check the command exits 1 when any account has an empty password or,
 when the server holds the gateway's bdgw@% account, when a served database has
-no grant for it; the error names the accounts or the databases. Use it before
-exposing the server, or after a change to its accounts or grants.
+no grant for it; the error names the accounts or the databases. --check also
+fails when the sql account bdgwsql@% holds more than SELECT, and the error
+names its grant lines. Use it before exposing the server, or after a change
+to its accounts or grants.
 
 The command only reads. It never changes an account, a password or a grant.
 
