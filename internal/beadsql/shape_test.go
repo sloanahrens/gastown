@@ -1,6 +1,7 @@
 package beadsql
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -286,6 +287,147 @@ func TestShapeDiffersForOtherTables(t *testing.T) {
 			want, errWant := Shape("SELECT * FROM `hq`.`issues`")
 			if err != nil || errWant != nil || got == want {
 				t.Errorf("Shape(%q) = %q, %v; want a shape other than %q, %v", tc.stmt, got, err, want, errWant)
+			}
+		})
+	}
+}
+
+// TestInCatalogAdmitsEveryExemplar: each catalog exemplar, inlined, is in the catalog.
+func TestInCatalogAdmitsEveryExemplar(t *testing.T) {
+	t.Parallel()
+	for i, q := range catalogExemplars() {
+		stmt, err := q.Inline()
+		if err != nil {
+			t.Fatalf("exemplar %d: Inline: %v", i, err)
+		}
+		if err := InCatalog(stmt); err != nil {
+			t.Errorf("InCatalog(%q) = %v; want nil", stmt, err)
+		}
+	}
+}
+
+// TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor: the same constructor with other literals, another database name or another list length builds a statement in the catalog.
+func TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		q    Query
+	}{
+		{"another database for TableRowCount", TableRowCount("rigb", "issues")},
+		{"another table the constructor names", TableRowCount("hq", "wisps")},
+		{"other literals for LabelPresent", LabelPresent("gt-9", "other")},
+		{"quote inside a literal", LabelPresent("it's", "x")},
+		{"three parents for ChildStatuses", ChildStatuses("a", "b", "c")},
+		{"three issues for CommentsOf", CommentsOf([]string{"x", "y", "z"})},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stmt, err := tc.q.Inline()
+			if err != nil {
+				t.Fatalf("Inline: %v", err)
+			}
+			if err := InCatalog(stmt); err != nil {
+				t.Errorf("InCatalog(%q) = %v; want nil", stmt, err)
+			}
+		})
+	}
+}
+
+// TestInCatalogRefusesOutsideTheCatalog: a read-only statement that no constructor builds is refused with ErrNotInCatalog.
+func TestInCatalogRefusesOutsideTheCatalog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt string }{
+		{"a read gastown never sends", "SELECT id FROM issues"},
+		{"a constant select", "SELECT 1"},
+		{"system table, backticks, count", "SELECT COUNT(*) AS cnt FROM `mysql`.`user`"},
+		{"system table, backticks, star", "SELECT * FROM `mysql`.`user`"},
+		{"system table, unquoted", "SELECT * FROM mysql.user"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := InCatalog(tc.stmt); !errors.Is(err, ErrNotInCatalog) {
+				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", tc.stmt, err)
+			}
+		})
+	}
+}
+
+// TestInCatalogRefusesATableOutsideTheConstructorSet: TableRowCount names only issues and wisps, so the same constructor with dependencies builds a statement the catalog refuses.
+func TestInCatalogRefusesATableOutsideTheConstructorSet(t *testing.T) {
+	t.Parallel()
+	stmt, err := TableRowCount("rigb", "dependencies").Inline()
+	if err != nil {
+		t.Fatalf("Inline: %v", err)
+	}
+	if err := InCatalog(stmt); !errors.Is(err, ErrNotInCatalog) {
+		t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", stmt, err)
+	}
+}
+
+// TestInCatalogRefusesACommentedStatement: an exemplar followed by a comment is refused with ErrNotInCatalog, and the error carries Shape's refusal of the comment.
+func TestInCatalogRefusesACommentedStatement(t *testing.T) {
+	t.Parallel()
+	base, err := TableProbe("events").Inline()
+	if err != nil {
+		t.Fatalf("Inline: %v", err)
+	}
+	for _, tc := range []struct{ name, suffix, form string }{
+		{"line comment", " -- c", "line comment"},
+		{"block comment", " /* c */", "block comment"},
+		{"hash comment", " # c", "hash comment"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stmt := base + tc.suffix
+			if err := InCatalog(stmt); !errors.Is(err, ErrNotInCatalog) || !strings.Contains(err.Error(), tc.form) {
+				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog naming a %s", stmt, err, tc.form)
+			}
+		})
+	}
+}
+
+// TestInCatalogRefusesWhatShapeRefuses: an empty statement and a bare ? have no shape, so they are refused with ErrNotInCatalog.
+func TestInCatalogRefusesWhatShapeRefuses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt string }{
+		{"empty statement", " \t\n"},
+		{"bare question mark", "SELECT id FROM issues WHERE id = ?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := InCatalog(tc.stmt); !errors.Is(err, ErrNotInCatalog) {
+				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", tc.stmt, err)
+			}
+		})
+	}
+}
+
+// TestAdmitShapeRefusesEveryStatementWhenTheCatalogDoesNotBuild: a catalog whose exemplars fail to build refuses a statement the catalog would otherwise admit.
+func TestAdmitShapeRefusesEveryStatementWhenTheCatalogDoesNotBuild(t *testing.T) {
+	t.Parallel()
+	broken := func() (map[string]bool, error) { return nil, errors.New("exemplar 0 does not build") }
+	stmt := "SHOW DATABASES"
+	if err := admitShape(broken, stmt); !errors.Is(err, ErrNotInCatalog) || !strings.Contains(err.Error(), "does not build") {
+		t.Errorf("admitShape(broken, %q) = %v; want ErrNotInCatalog naming the build error", stmt, err)
+	}
+}
+
+// TestBuildCatalogRefusesABrokenExemplar: an exemplar that does not build, or whose shape Shape refuses, makes the catalog an error, so no statement is admitted.
+func TestBuildCatalogRefusesABrokenExemplar(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		q    Query
+		want string
+	}{
+		{"identifier that does not build", TableProbe("bad name"), "invalid identifier"},
+		{"statement whose shape Shape refuses", Query{text: "SELECT 1 -- c"}, "line comment"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			shapes, err := buildCatalog([]Query{tc.q})
+			if err == nil || shapes != nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("buildCatalog = %v, %v; want no set and an error naming %q", shapes, err, tc.want)
 			}
 		})
 	}
