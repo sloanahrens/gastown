@@ -1134,10 +1134,13 @@ func TestReworkPushAllows(t *testing.T) {
 	const (
 		localAddr = reworkTestSeat + "@gastown.local"
 		legacy    = "host@example.com"
+		rejSeat   = "rictus"
+		rejAddr   = rejSeat + "@gastown.local"
 	)
 	seatOnly := []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: reworkTestSeat, Email: reworkTestEmail}}
 	seat := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail}
 	withLocal := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, seatLocalEmail: localAddr, legacyEmail: legacy}
+	withRejected := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, rejectedSeat: rejSeat, rejectedSeatEmail: rejAddr}
 	tests := []struct {
 		name   string
 		rework reworkPush
@@ -1163,6 +1166,9 @@ func TestReworkPushAllows(t *testing.T) {
 		{name: "a gastown.local address that is not this seat's", rework: withLocal, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: reworkTestSeat, Email: "other@gastown.local"}}},
 		{name: "gastown.local address without the local address configured", rework: seat, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: reworkTestSeat, Email: localAddr}}},
 		{name: "empty legacy email never matches an empty author email", rework: reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, seatLocalEmail: localAddr}, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: reworkTestSeat, Email: ""}}},
+		{name: "the rejected branch's seat under its own address", rework: withRejected, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: rejSeat, Email: rejAddr}}, want: true},
+		{name: "the rejected branch's seat name under another address", rework: withRejected, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: rejSeat, Email: "other@example.com"}}},
+		{name: "a third seat beside the rejected branch's seat", rework: withRejected, origin: reworkTestRejected, commit: []gitpkg.CommitSummary{{SHA: "c1", Author: rejSeat, Email: rejAddr}, {SHA: reworkTestRejected, Author: "quill", Email: "quill@gastown.local"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

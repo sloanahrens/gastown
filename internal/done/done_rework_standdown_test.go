@@ -148,3 +148,33 @@ func TestSubmitResubmitsWhenTheRejectionWasNotDiffCaused(t *testing.T) {
 		t.Errorf("a conflict rework did not resubmit: labels %v", issue.Labels)
 	}
 }
+
+func TestRejectedBranchSeat(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, branch, want string }{
+		{name: "polecat branch", branch: "polecat/rictus/gt-x+ab12", want: "rictus"},
+		{name: "crew branch", branch: "crew/egret/gt-x", want: ""},
+		{name: "polecat branch with no rest", branch: "polecat/rictus", want: ""},
+		{name: "empty branch", branch: "", want: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := rejectedBranchSeat(tt.branch); got != tt.want {
+				t.Errorf("rejectedBranchSeat(%q) = %q, want %q", tt.branch, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestReworkPushForRejectedSeat(t *testing.T) {
+	t.Parallel()
+	t.Run("the seat of the rejected branch is read from the note", func(t *testing.T) {
+		t.Parallel()
+		issue := reworkBead([]string{land.LabelRework}, reworkStandDownNote("gate", "polecat/rictus/gt-x+ab12", standDownHead))
+		got := reworkPushFor(issue, reworkTestSeat, reworkTestEmail, "", "")
+		if got.rejectedSeat != "rictus" || got.rejectedSeatEmail != "rictus@gastown.local" {
+			t.Errorf("rejected seat = %q <%q>, want rictus <rictus@gastown.local>", got.rejectedSeat, got.rejectedSeatEmail)
+		}
+	})
+}
