@@ -533,12 +533,13 @@ func publishBeadChanges(dir string, rows []BeadChangeRow, dropped *Dropped, load
 	return dropped.Items, err
 }
 
-// publishBeadTable publishes the per-bead table into dir without the ScrubbedColumn names; a failure is reported by the caller, not fatal.
+// publishBeadTable publishes the per-bead table into dir without the ScrubbedColumn and WideSnapshotColumn names; a failure is reported by the caller, not fatal.
 // When the table cannot be written or published, the file a previous run left is removed, so a reader
 // finds no table rather than last run's, and the error says why.
 func publishBeadTable(dir string, header []string, inputs joinInputs, landed []Row) error {
 	beadHeader, beadRows := buildBeadTable(inputs, header, landed, inputs.changes)
 	kept, clean := ScrubColumns(beadHeader, beadRows)
+	kept, clean = NarrowColumns(kept, clean)
 	var table bytes.Buffer
 	err := WriteLandings(&table, kept, clean)
 	if err == nil {
@@ -554,10 +555,11 @@ func publishBeadTable(dir string, header []string, inputs joinInputs, landed []R
 }
 
 // publishLandingsScrubbed publishes the landings table without the ScrubbedColumn
-// names, the copy the local mango loads; landings.joined.csv stays whole. A failure
-// removes the file a previous run left, as publishBeadTable does.
+// and WideSnapshotColumn names, the copy the local mango loads; landings.joined.csv
+// stays whole. A failure removes the file a previous run left, as publishBeadTable does.
 func publishLandingsScrubbed(dir string, header []string, rows []Row) error {
 	kept, clean := ScrubColumns(header, rows)
+	kept, clean = NarrowColumns(kept, clean)
 	var table bytes.Buffer
 	err := WriteLandings(&table, kept, clean)
 	if err == nil {
