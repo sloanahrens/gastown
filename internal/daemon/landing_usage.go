@@ -60,6 +60,8 @@ type omUsageSink struct {
 	// has no row of its own and leaves the bead's earlier rows as they are.
 	mark func(usageDir string, f usageattrib.Facts, reason string) error
 	logf func(format string, args ...any)
+	// onPanic is handed a panic the read recovers; nil records nothing. The daemon sets it.
+	onPanic func(r any)
 
 	mu sync.Mutex
 	// quiet holds the beads whose review ran with no transcript, so that is
@@ -70,7 +72,8 @@ type omUsageSink struct {
 // omUsageSinkFor is the sink a rig's landing worker records om usage through:
 // the town's usage_records store its row is filed in beside the record file.
 func (d *Daemon) omUsageSinkFor(townRoot string) *omUsageSink {
-	return &omUsageSink{townRoot: townRoot, store: d.usageRecords(), logf: d.logger.Printf}
+	return &omUsageSink{townRoot: townRoot, store: d.usageRecords(), logf: d.logger.Printf,
+		onPanic: func(r any) { d.noteHeartbeatStepPanic("patrol:landing_usage", r) }}
 }
 
 // record writes the usage record of one om review. It returns nothing: a
@@ -156,8 +159,24 @@ func (s *omUsageSink) readRun(ctx context.Context, u land.ReviewUsage) (reviewRe
 	}
 	done := make(chan result, 1)
 	go func() {
+		completed := false
+		defer func() {
+			if r := recover(); r != nil {
+				if s.onPanic != nil {
+					s.onPanic(r)
+				}
+				s.logf("landing_worker: %s: om usage read panicked: %v", u.BeadID, r)
+			}
+		}()
+		// A panic skips the answer the caller waits on; answer it so the read fails at once.
+		defer func() {
+			if !completed {
+				done <- result{err: errors.New("transcript read did not finish")}
+			}
+		}()
 		read, err := s.readTranscripts(bctx, u)
 		done <- result{read, err}
+		completed = true
 	}()
 	select {
 	case r := <-done:
