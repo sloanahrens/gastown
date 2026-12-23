@@ -709,29 +709,31 @@ func TestTriggerSpecDispatchParkedTicksNothing(t *testing.T) {
 	}
 }
 
-// gt-k45pr4: an off spec_dispatch patrol reads no hold and starts no tick; on with no hold, the tick runs.
 func TestTriggerSpecDispatchWhileOff(t *testing.T) {
 	t.Parallel()
-	townRoot := t.TempDir()
-	writeOperatorHold(t, townRoot)
-	fake := newFakeCLI(nil)
-	logger, lines := lineLogger()
-	daemonFor := func(enabled bool) *Daemon {
-		return &Daemon{config: &Config{TownRoot: townRoot}, ctx: context.Background(), logger: logger, execCmd: fake.run,
-			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(enabled)}}}}
+	for _, enabled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "off with an operator hold", true: "on with no hold"}[enabled], func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				townRoot := t.TempDir()
+				if !enabled {
+					writeOperatorHold(t, townRoot)
+				}
+				fake := newFakeCLI(nil)
+				logger, lines := lineLogger()
+				d := &Daemon{config: &Config{TownRoot: townRoot}, ctx: context.Background(), logger: logger, execCmd: fake.run,
+					patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(enabled)}}}}
+				started := d.triggerSpecDispatch()
+				synctest.Wait()
+				if seats := d.specSeats.stamps != ""; started != enabled || seats != enabled {
+					t.Errorf("started a tick = %v, read the seats = %v; want both %v", started, seats, enabled)
+				}
+				if !enabled && (d.specDispatchHeldAt.Load() != nil || countContaining(lines(), "spec_dispatch:") != 0) {
+					t.Error("a switched-off patrol recorded specDispatchHeldAt or logged under the hold")
+				}
+			})
+		})
 	}
-	off := daemonFor(false)
-	if off.triggerSpecDispatch() || off.specDispatchHeldAt.Load() != nil || countContaining(lines(), "spec_dispatch:") != 0 || len(fake.argvs("spec", "dispatch")) != 0 {
-		t.Error("a switched-off patrol read the hold, logged, or started a tick")
-	}
-	if err := os.Remove(dispatch.HoldFilePath(townRoot)); err != nil {
-		t.Fatal(err)
-	}
-	on := daemonFor(true)
-	if !on.triggerSpecDispatch() {
-		t.Fatal("the patrol on with no hold did not start a tick")
-	}
-	on.specDispatchCycles.Wait()
 }
 
 // gt-icmdq: the idle streak counts consecutive ticks that each observed the
