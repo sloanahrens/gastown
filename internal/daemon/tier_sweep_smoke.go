@@ -195,6 +195,9 @@ func (d *Daemon) startSweepSmoke(daemonStart time.Time) {
 	d.sweepSmoke.Add(1)
 	go func() {
 		defer d.sweepSmoke.Done()
+		// Registered after Done, so it runs before Done: the panic record exists
+		// before waitForSweepSmoke's Wait returns (gt-zef9oy).
+		defer d.recoverPatrolPanic("tier_sweep_smoke")
 		d.recordSweepSmokeAtStart(d.ctx, daemonStart)
 	}()
 }

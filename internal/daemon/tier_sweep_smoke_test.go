@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/sweeprunner"
@@ -580,4 +581,33 @@ func TestShutdownWaitsForSweepSmoke(t *testing.T) {
 	if got.Outcome != "started" || !got.DaemonStart.Equal(daemonStart) {
 		t.Errorf("record after shutdown = %+v, want started stamped with the daemon's start %v", got, daemonStart)
 	}
+}
+
+// TestPatrolGuardTierSweepSmoke: the start-time smoke launch's first outside
+// effect, the origin/main read, panics; the guard records it under
+// patrol:tier_sweep_smoke and the process survives. Without the guard line in
+// the smoke goroutine the panic ends the test binary, so the row fails.
+func TestPatrolGuardTierSweepSmoke(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		now := atHour(time.Now(), 15)
+		d, _, _, _ := newTierSweepDaemon(t, now, "gastown")
+		d.ctx = context.Background()
+		d.patrolConfig.Patrols.TierSweep.Runner = runnerTestConfig(t)
+		d.patrolConfig.Patrols.TierSweep.Runner.Shell = true
+		d.tierSweepSeams.localMainSHA = func(string) (string, error) {
+			panic("smoke boom")
+		}
+
+		d.startSweepSmoke(now.Add(-time.Minute))
+		synctest.Wait()
+
+		if d.tierSweepRunning.Load() {
+			t.Error("tierSweepRunning is still true after the smoke panicked")
+		}
+		recs := d.heartbeatPanics.since(now.Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:tier_sweep_smoke" || recs[0].value != "smoke boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:tier_sweep_smoke record for the smoke panic", recs)
+		}
+	})
 }
