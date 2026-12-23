@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -921,5 +922,51 @@ func TestMetricsExtractCorpusClearsWhenPublished(t *testing.T) {
 	failed = nil
 	if items := f.collect(t, f.src.collectMetricsExtract); len(items) != 0 {
 		t.Fatalf("items = %+v, want the corpus item cleared once the table publishes", items)
+	}
+}
+
+// TestReadMetricsExtractCorpusMarker: the read carries the corpus tables the newest analysis failed to publish, and an unreadable marker fails it.
+func TestReadMetricsExtractCorpusMarker(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		content string // the marker's lines, when it is a file
+		isDir   bool   // the marker is a directory, which cannot be read
+		want    []corpusFailure
+	}{
+		{name: "two lines read as two tables with their reasons",
+			content: "spans.csv\tno such column: duration\nusage.csv\ttimeout\n",
+			want:    []corpusFailure{{Table: "spans.csv", Reason: "no such column: duration"}, {Table: "usage.csv", Reason: "timeout"}}},
+		{name: "a marker that is a directory fails the read naming its path", isDir: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			writeExtractDay(t, town, "2026-11-19", cleanFooter)
+			path := filepath.Join(town, ".runtime", "metrics", "latest", metrics.CorpusFailedName)
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			if tc.isDir {
+				err = os.Mkdir(path, 0o755)
+			} else {
+				err = os.WriteFile(path, []byte(tc.content), 0o644)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := readMetricsExtract(town, metricsExtractTick)
+			if tc.isDir {
+				if err == nil || !strings.Contains(err.Error(), path) || read.corpusFailed != nil {
+					t.Fatalf("err = %v, corpusFailed = %+v; want an error naming %s and nil", err, read.corpusFailed, path)
+				}
+				return
+			}
+			if err != nil || !slices.Equal(read.corpusFailed, tc.want) {
+				t.Fatalf("err = %v, corpusFailed = %+v; want nil and %+v", err, read.corpusFailed, tc.want)
+			}
+		})
 	}
 }
