@@ -261,6 +261,7 @@ func (d *Daemon) startDeepSeekBalanceTick() {
 	go func() {
 		defer d.deepSeekBalanceCycles.Done()
 		defer d.deepSeekBalanceRunning.Store(false)
+		defer d.recoverPatrolPanic("deepseek_balance")
 		d.triggerDeepSeekBalance()
 	}()
 }
