@@ -121,6 +121,13 @@ type Options struct {
 	// from; empty means no credential. It is read on every call, so a rotated
 	// credential reaches the next call without a restart.
 	DoltCredentialFile string
+	// DoltSQLCredentialFile is the file the sql verb's Dolt user and password
+	// are read from, a read-only account; empty means sql runs on
+	// DoltCredentialFile. It is read on every sql call, as DoltCredentialFile is.
+	DoltSQLCredentialFile string
+	// RequireDoltSQLCredential refuses a sql call while DoltSQLCredentialFile is
+	// empty, so sql never runs on the general credential.
+	RequireDoltSQLCredential bool
 	// MaxConcurrent caps bd processes running at once; 0 means
 	// DefaultMaxConcurrent.
 	MaxConcurrent int
@@ -158,11 +165,15 @@ type Executor struct {
 	trackerToken       string
 	trackerHTTPHost    string
 	doltCredentialFile string
-	childMemoryLimit   int64
-	defaultTimeout     time.Duration
-	killGrace          time.Duration
-	slotWait           time.Duration
-	slots              chan struct{}
+	// doltSQLCredentialFile and requireDoltSQLCredential are the sql verb's
+	// credential, as Options names them.
+	doltSQLCredentialFile    string
+	requireDoltSQLCredential bool
+	childMemoryLimit         int64
+	defaultTimeout           time.Duration
+	killGrace                time.Duration
+	slotWait                 time.Duration
+	slots                    chan struct{}
 	// capRefusals, peakInFlight and windowPeak are atomics rather than a lock:
 	// the stats route reads them while calls run, and the refusal path must not
 	// take a lock per call the cap turns away. peakInFlight is the peak since
@@ -239,23 +250,25 @@ func New(opts Options) (*Executor, error) {
 		after = newTimer
 	}
 	return &Executor{
-		binary:             opts.Binary,
-		workspaceRoot:      root,
-		home:               opts.Home,
-		searchPath:         opts.Path,
-		doltHost:           opts.DoltHost,
-		doltPort:           opts.DoltPort,
-		trackerURL:         opts.TrackerURL,
-		trackerToken:       opts.TrackerTokenFile,
-		trackerHTTPHost:    opts.TrackerHTTPHost,
-		doltCredentialFile: opts.DoltCredentialFile,
-		childMemoryLimit:   opts.ChildMemoryLimit,
-		defaultTimeout:     limit,
-		killGrace:          grace,
-		slotWait:           wait,
-		slots:              make(chan struct{}, max),
-		runner:             runner,
-		after:              after,
+		binary:                   opts.Binary,
+		workspaceRoot:            root,
+		home:                     opts.Home,
+		searchPath:               opts.Path,
+		doltHost:                 opts.DoltHost,
+		doltPort:                 opts.DoltPort,
+		trackerURL:               opts.TrackerURL,
+		trackerToken:             opts.TrackerTokenFile,
+		trackerHTTPHost:          opts.TrackerHTTPHost,
+		doltCredentialFile:       opts.DoltCredentialFile,
+		doltSQLCredentialFile:    opts.DoltSQLCredentialFile,
+		requireDoltSQLCredential: opts.RequireDoltSQLCredential,
+		childMemoryLimit:         opts.ChildMemoryLimit,
+		defaultTimeout:           limit,
+		killGrace:                grace,
+		slotWait:                 wait,
+		slots:                    make(chan struct{}, max),
+		runner:                   runner,
+		after:                    after,
 	}, nil
 }
 
@@ -399,7 +412,7 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 	if err != nil {
 		return err
 	}
-	env, err := e.buildEnv(beadsDir, req.Env)
+	env, err := e.buildEnv(beadsDir, req.Env, sqlCall(req.Argv))
 	if err != nil {
 		return err
 	}
@@ -916,6 +929,32 @@ func noSymlinkBelow(root, path string) error {
 	return nil
 }
 
+// errDoltSQLRequired refuses a sql call when RequireDoltSQLCredential is set and
+// no sql credential file is configured.
+var errDoltSQLRequired = errors.New("the Dolt sql credential is required and not configured")
+
+// sqlCall reports whether argv runs bd's sql verb. The executor holds no Policy,
+// so it reads the verb with the embedded policy the gateway ships, through the
+// policy's own scanArgs and verbName: the executor and the policy name a call's
+// verb the same way. An argv the scan cannot place, or a policy that fails to
+// load, counts as sql: the sql credential is the narrower one, so a doubtful
+// call never reaches the general credential by that doubt.
+func sqlCall(argv []string) bool { return isSQLCall(DefaultPolicy, argv) }
+
+// isSQLCall is sqlCall with the policy load injected, as isReadCall is: only the
+// failed-load answer needs the seam, since the embedded file always parses.
+func isSQLCall(load func() (*Policy, error), argv []string) bool {
+	p, err := load()
+	if err != nil {
+		return true
+	}
+	scan, err := p.scanArgs(argv)
+	if err != nil {
+		return true
+	}
+	return p.verbName(scan.words) == sqlVerb
+}
+
 // buildEnv is bd's environment: the computed values first, then the caller's
 // allowlisted ones, sorted so one call's environment is the same every run. The
 // allowlist is callerEnv (env.go), the one list the gateway screens with, so
@@ -933,7 +972,12 @@ func noSymlinkBelow(root, path string) error {
 // environment alone, never argv. A file that cannot be read refuses the call
 // before bd starts: a credential the gateway cannot read must not fall back to
 // an unauthenticated bd.
-func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string) ([]string, error) {
+//
+// A sql call (sqlVerb) reads the sql credential file instead when one is set,
+// and never the general one, so the general credential's values are absent from
+// its environment. With none set, RequireDoltSQLCredential refuses the call;
+// without the requirement it runs on the general credential.
+func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string, sqlVerb bool) ([]string, error) {
 	env := []string{
 		"HOME=" + e.home,
 		"PATH=" + e.searchPath,
@@ -953,8 +997,19 @@ func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string) ([]st
 	if e.childMemoryLimit > 0 {
 		env = append(env, fmt.Sprintf("GOMEMLIMIT=%d", e.childMemoryLimit))
 	}
-	cred, err := doltcred.Read(e.doltCredentialFile)
+	useSQL := sqlVerb && e.doltSQLCredentialFile != ""
+	if sqlVerb && !useSQL && e.requireDoltSQLCredential {
+		return nil, errDoltSQLRequired
+	}
+	file := e.doltCredentialFile
+	if useSQL {
+		file = e.doltSQLCredentialFile
+	}
+	cred, err := doltcred.Read(file)
 	if err != nil {
+		if useSQL {
+			return nil, fmt.Errorf("the Dolt sql credential file: %w", err)
+		}
 		return nil, fmt.Errorf("the Dolt credential file: %w", err)
 	}
 	if cred.User != "" {

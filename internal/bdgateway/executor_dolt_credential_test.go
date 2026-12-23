@@ -195,3 +195,173 @@ func TestExecutorDoltCredentialAbsent(t *testing.T) {
 		t.Errorf("the environment with no credential file = %v, want %v", got, want)
 	}
 }
+
+// newDoltSQLCredentialExecutor builds the standard test executor with both Dolt
+// credential files named: general is the file every verb reads, sqlFile the one
+// the sql verb reads, and require the RequireDoltSQLCredential option.
+func newDoltSQLCredentialExecutor(t *testing.T, runner processRunner, general, sqlFile string, require bool) *Executor {
+	t.Helper()
+	if r, ok := runner.(*fakeRunner); ok && r.bound == nil {
+		r.bound = waitCtx(t)
+	}
+	e, err := New(Options{
+		Binary:                   "/opt/bd/bd",
+		WorkspaceRoot:            testWorkspace(t),
+		Home:                     "/home/bdgw",
+		Path:                     "/usr/local/bin:/usr/bin:/bin",
+		DoltHost:                 "gt-dolt",
+		DoltPort:                 "3307",
+		TrackerURL:               "http://127.0.0.1:7433",
+		TrackerTokenFile:         "/run/secrets/tracker.token",
+		DoltCredentialFile:       general,
+		DoltSQLCredentialFile:    sqlFile,
+		RequireDoltSQLCredential: require,
+		runner:                   runner,
+	})
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	return e
+}
+
+// TestExecutorDoltSQLCredentialVerb: a sql call runs on the sql credential alone,
+// so its user and password reach bd and no value of the general credential does.
+// A call that is not sql runs on the general credential and no value of the sql
+// one. The sql verb is found past bd's root flags, so a root flag with a value
+// cannot move the verb out of the check. An argv the policy's scan cannot place
+// is read as sql, so a doubtful call takes the narrower credential.
+func TestExecutorDoltSQLCredentialVerb(t *testing.T) {
+	t.Parallel()
+	general := writeDoltCredential(t, "user=dolt-writer\npassword=writer-pass\n")
+	sqlFile := writeDoltCredential(t, "user=dolt-reader\npassword=reader-pass\n")
+	cases := []struct {
+		name      string
+		argv      []string
+		want      map[string]string
+		forbidden []string
+	}{
+		{
+			name:      "sql call",
+			argv:      []string{"sql", "SELECT 1"},
+			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-reader", "BEADS_DOLT_PASSWORD": "reader-pass"},
+			forbidden: []string{"dolt-writer", "writer-pass"},
+		},
+		{
+			name:      "sql call after a root flag with a value",
+			argv:      []string{"--db", "gastown", "sql", "SELECT 1"},
+			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-reader", "BEADS_DOLT_PASSWORD": "reader-pass"},
+			forbidden: []string{"dolt-writer", "writer-pass"},
+		},
+		{
+			name:      "argv the scan cannot place",
+			argv:      []string{"--zzz", "list"},
+			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-reader", "BEADS_DOLT_PASSWORD": "reader-pass"},
+			forbidden: []string{"dolt-writer", "writer-pass"},
+		},
+		{
+			name:      "other call",
+			argv:      []string{"list"},
+			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-writer", "BEADS_DOLT_PASSWORD": "writer-pass"},
+			forbidden: []string{"dolt-reader", "reader-pass"},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &fakeRunner{}
+			e := newDoltSQLCredentialExecutor(t, runner, general, sqlFile, false)
+			if err := e.Exec(context.Background(), Request{Argv: tc.argv, Rig: "gastown"}, nil, io.Discard); err != nil {
+				t.Fatalf("Exec: %v", err)
+			}
+			call := runner.only(t)
+			env := envMap(call.env)
+			for name, want := range tc.want {
+				if got := env[name]; got != want {
+					t.Errorf("%s is not the value of the credential this call runs on", name)
+				}
+			}
+			for _, entry := range call.env {
+				for _, value := range tc.forbidden {
+					if strings.Contains(entry, value) {
+						t.Errorf("the environment holds a value of the other credential, which this call must not carry")
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestIsSQLCallPolicyLoadFails: a policy that fails to load reads every argv as
+// sql, so a doubtful call takes the narrower credential rather than the general one.
+func TestIsSQLCallPolicyLoadFails(t *testing.T) {
+	t.Parallel()
+	failed := func() (*Policy, error) { return nil, errors.New("verbs file does not parse") }
+	if !isSQLCall(failed, []string{"list"}) {
+		t.Errorf("isSQLCall(list) with the policy unloaded = false, want true")
+	}
+}
+
+// TestExecutorDoltSQLCredentialFileError: an sql credential the gateway cannot
+// read refuses the sql call before bd starts, and the error names the file and no
+// value from it. A call that is not sql is not refused for it.
+func TestExecutorDoltSQLCredentialFileError(t *testing.T) {
+	t.Parallel()
+	general := writeDoltCredential(t, "user=dolt-writer\npassword=writer-pass\n")
+	insecure := writeDoltCredential(t, "user=dolt-reader\npassword=reader-pass\n")
+	// Chmod after the write, so the refusal comes from the file's mode and not
+	// from the umask this host runs with.
+	if err := os.Chmod(insecure, 0o644); err != nil {
+		t.Fatalf("setting the credential file's mode: %v", err)
+	}
+	for _, path := range []string{insecure, t.TempDir()} {
+		runner := &fakeRunner{}
+		e := newDoltSQLCredentialExecutor(t, runner, general, path, false)
+		err := e.Exec(context.Background(), Request{Argv: []string{"sql", "SELECT 1"}, Rig: "gastown"}, nil, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), path) {
+			t.Fatalf("sql call with sql credential file %q = %v, want an error naming the path", path, err)
+		}
+		if strings.Contains(err.Error(), "reader-pass") || len(runner.records()) != 0 {
+			t.Errorf("sql call with sql credential file %q: err = %v and %d calls, want no password in the error and no bd started", path, err, len(runner.records()))
+		}
+		if err := e.Exec(context.Background(), Request{Argv: []string{"list"}, Rig: "gastown"}, nil, io.Discard); err != nil {
+			t.Fatalf("list call with sql credential file %q: Exec = %v, want it to run on the general credential", path, err)
+		}
+		if got := envMap(runner.only(t).env)["BEADS_DOLT_SERVER_USER"]; got != "dolt-writer" {
+			t.Errorf("list call with sql credential file %q carried the wrong BEADS_DOLT_SERVER_USER, want the general credential's", path)
+		}
+	}
+}
+
+// TestExecutorDoltSQLCredentialRequired: with no sql credential configured, a sql
+// call runs on the general credential unless RequireDoltSQLCredential is set, in
+// which case it is refused before bd starts. A call that is not sql is never
+// refused for the missing sql credential.
+func TestExecutorDoltSQLCredentialRequired(t *testing.T) {
+	t.Parallel()
+	general := writeDoltCredential(t, "user=dolt-writer\npassword=writer-pass\n")
+	cases := []struct {
+		name    string
+		argv    []string
+		require bool
+		wantErr error
+		calls   int
+	}{
+		{name: "required, sql call", argv: []string{"sql", "SELECT 1"}, require: true, wantErr: errDoltSQLRequired},
+		{name: "not required, sql call", argv: []string{"sql", "SELECT 1"}, require: false, calls: 1},
+		{name: "required, other call", argv: []string{"list"}, require: true, calls: 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &fakeRunner{}
+			e := newDoltSQLCredentialExecutor(t, runner, general, "", tc.require)
+			err := e.Exec(context.Background(), Request{Argv: tc.argv, Rig: "gastown"}, nil, io.Discard)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("Exec = %v, want %v", err, tc.wantErr)
+			}
+			if got := len(runner.records()); got != tc.calls {
+				t.Errorf("bd started %d times, want %d", got, tc.calls)
+			}
+		})
+	}
+}

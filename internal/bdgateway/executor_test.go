@@ -1051,7 +1051,7 @@ func TestBuildEnvChildMemoryLimit(t *testing.T) {
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
-			env, err := e.buildEnv(filepath.Join(root, "gastown", ".beads"), nil)
+			env, err := e.buildEnv(filepath.Join(root, "gastown", ".beads"), nil, false)
 			if err != nil {
 				t.Fatalf("buildEnv: %v", err)
 			}
@@ -1076,7 +1076,7 @@ func TestExecutorEnvWithoutWorkspaceRoot(t *testing.T) {
 		trackerURL:   "http://127.0.0.1:7433",
 		trackerToken: "/run/secrets/tracker.token",
 	}
-	env, err := e.buildEnv(filepath.Join("gastown", ".beads"), nil)
+	env, err := e.buildEnv(filepath.Join("gastown", ".beads"), nil, false)
 	if err != nil {
 		t.Fatalf("buildEnv: %v", err)
 	}
