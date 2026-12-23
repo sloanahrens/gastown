@@ -204,6 +204,31 @@ func (l *doltLogs) logf(format string, args ...any) {
 
 var doltCheckStart = time.Date(2026, 11, 7, 6, 0, 0, 0, time.UTC)
 
+// wantUnreadableItem asks that check holds exactly one low dolt-image-behind
+// item saying the running version cannot be read, and that its summary names
+// each of parts.
+func wantUnreadableItem(t *testing.T, check *doltImageCheck, parts ...string) {
+	t.Helper()
+	got := check.observed()
+	if len(got) != 1 {
+		t.Fatalf("observed = %d items, want 1 unreadable item: %+v", len(got), got)
+	}
+	it := got[0]
+	if it.Key != doltImageKey || it.Kind != attention.KindDoltImageBehind || it.Severity != attention.SeverityLow {
+		t.Errorf("item key/kind/severity = %s/%s/%s, want %s/%s/%s",
+			it.Key, it.Kind, it.Severity, doltImageKey, attention.KindDoltImageBehind, attention.SeverityLow)
+	}
+	const prefix = "the Dolt image check cannot read the running version: "
+	if !strings.HasPrefix(it.Summary, prefix) {
+		t.Errorf("summary %q does not start with %q", it.Summary, prefix)
+	}
+	for _, want := range parts {
+		if !strings.Contains(it.Summary, want) {
+			t.Errorf("summary %q does not name %q", it.Summary, want)
+		}
+	}
+}
+
 func TestDoltVersionCheckRaisesOneItemNamingBoth(t *testing.T) {
 	t.Parallel()
 	reg := newDoltFakeRegistry(func(int) (int, string) {
@@ -404,7 +429,7 @@ func TestDoltVersionCheckFailedReadKeepsHeldItem(t *testing.T) {
 	}
 }
 
-func TestDoltImageCheckUnreadableContainerRaisesNothing(t *testing.T) {
+func TestDoltImageCheckUnreadableContainerRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	reg := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
 	check, docker := newDoltImageCheckFor("dolthub/dolt-sql-server:2.3.2", reg)
@@ -416,9 +441,7 @@ func TestDoltImageCheckUnreadableContainerRaisesNothing(t *testing.T) {
 	var logs doltLogs
 	check.run(context.Background(), "/town", doltCheckStart, logs.logf)
 
-	if got := check.observed(); len(got) != 0 {
-		t.Errorf("observed = %+v, want none", got)
-	}
+	wantUnreadableItem(t, check, "dolt.external_container is malformed")
 	if len(logs) != 1 || !strings.Contains(logs[0], "dolt.external_container") {
 		t.Errorf("logs = %v, want one line naming dolt.external_container", logs)
 	}
@@ -428,7 +451,7 @@ func TestDoltImageCheckUnreadableContainerRaisesNothing(t *testing.T) {
 	}
 }
 
-func TestDoltImageCheckBothReadsFailRaisesNothing(t *testing.T) {
+func TestDoltImageCheckBothReadsFailRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
@@ -480,9 +503,7 @@ func TestDoltImageCheckBothReadsFailRaisesNothing(t *testing.T) {
 			var logs doltLogs
 			check.run(context.Background(), "/town", doltCheckStart, logs.logf)
 
-			if got := check.observed(); len(got) != 0 {
-				t.Errorf("observed = %+v, want none", got)
-			}
+			wantUnreadableItem(t, check, "docker", "Dolt server")
 			if len(logs) != 1 {
 				t.Fatalf("logs = %v, want one line naming both failed reads", logs)
 			}
@@ -591,7 +612,7 @@ func TestDoltImageCheckServerAnswerClears(t *testing.T) {
 	}
 }
 
-func TestDoltImageCheckBothReadsFailKeepsHeldItem(t *testing.T) {
+func TestDoltImageCheckBothReadsFailReplacesHeldItem(t *testing.T) {
 	t.Parallel()
 	reg := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
 	check, docker := newDoltImageCheckFor("dolthub/dolt-sql-server:2.3.2", reg)
@@ -609,9 +630,7 @@ func TestDoltImageCheckBothReadsFailKeepsHeldItem(t *testing.T) {
 	logs = nil
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
 
-	if got := check.observed(); len(got) != 1 || got[0] != held[0] {
-		t.Errorf("after both reads failed, observed = %+v, want the held item %+v unchanged", got, held)
-	}
+	wantUnreadableItem(t, check, "docker", "Dolt server", "connection refused")
 	if len(logs) != 1 {
 		t.Fatalf("logs = %v, want one line naming both failed reads", logs)
 	}
@@ -620,7 +639,7 @@ func TestDoltImageCheckBothReadsFailKeepsHeldItem(t *testing.T) {
 	}
 }
 
-func TestDoltImageCheckServerReportsNonVersionKeepsItem(t *testing.T) {
+func TestDoltImageCheckServerReportsNonVersionReplacesHeldItem(t *testing.T) {
 	t.Parallel()
 	reg := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
 	check, docker := newDoltImageCheckFor("dolthub/dolt-sql-server:2.3.2", reg)
@@ -638,9 +657,7 @@ func TestDoltImageCheckServerReportsNonVersionKeepsItem(t *testing.T) {
 	logs = nil
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
 
-	if got := check.observed(); len(got) != 1 || got[0] != held[0] {
-		t.Errorf("after the server answered a non-release, observed = %+v, want the held item %+v unchanged", got, held)
-	}
+	wantUnreadableItem(t, check, "exit status 1", "not a release")
 	if len(logs) != 1 || !strings.Contains(logs[0], "not a release") {
 		t.Errorf("logs = %v, want one line naming the docker failure and the non-release the server reported", logs)
 	}

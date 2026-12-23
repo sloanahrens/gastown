@@ -188,9 +188,10 @@ type doltImageCheck struct {
 // run makes the check when it is due at now, and does nothing otherwise. It
 // reports a failed read through logf, once per run.
 //
-// A failed read with no other source leaves the item as it was: a registry or
-// docker that does not answer says nothing about whether the image is behind,
-// so the item is neither raised nor cleared by it.
+// A running version that cannot be read raises one item that says so: a check
+// that cannot read what it compares is blind, and a blind check must not look
+// clean. A failed registry read still leaves the item as it was: a registry that
+// does not answer says nothing about whether the image is behind.
 //
 // The container's image is read with docker first, which is what a daemon on
 // the host that runs the container sees. When that read fails (the daemon runs
@@ -205,6 +206,7 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 	switch {
 	case err != nil:
 		logf("dolt image check: reading dolt.external_container: %v", err)
+		c.unreadable(err)
 		return
 	case container == "":
 		// A host-process Dolt has no container image to compare.
@@ -216,7 +218,9 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 		dockerErr := err
 		running, err = c.serverRunningVersion(ctx)
 		if err != nil {
-			logf("dolt image check: reading the running version of container %s with docker: %v; from the Dolt server: %v", container, dockerErr, err)
+			readErr := fmt.Errorf("reading the running version of container %s with docker: %v; from the Dolt server: %v", container, dockerErr, err)
+			logf("dolt image check: %v", readErr)
+			c.unreadable(readErr)
 			return
 		}
 	}
@@ -243,6 +247,17 @@ func (c *doltImageCheck) set(it *attention.Item) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.item = it
+}
+
+// unreadable replaces the held item with one that says the running version
+// cannot be read, and names err.
+func (c *doltImageCheck) unreadable(err error) {
+	c.set(&attention.Item{
+		Key:      doltImageKey,
+		Kind:     attention.KindDoltImageBehind,
+		Severity: attention.SeverityLow,
+		Summary:  "the Dolt image check cannot read the running version: " + err.Error(),
+	})
 }
 
 // observed is the item the check holds, for the attention queue.
