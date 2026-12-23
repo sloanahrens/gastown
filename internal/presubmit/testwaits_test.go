@@ -92,6 +92,12 @@ func TestJudgeTestWaits(t *testing.T) {
 		{"a bare receive beside a receive from a context variable's Done is not", "", src("\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{5}, nil},
 		{"a bound receive beside the test context's Done is a finding on both lines", "", src("\tselect {", "\tcase v := <-ch:", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, []int{5, 6}},
 		{"a select whose only clauses are test context Done receives is a finding", "", src("\tselect {", "\tcase <-t.Context().Done():", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, []int{5, 6}},
+		{"two bare receives beside each other are a finding on both lines", "", src("\tselect {", "\tcase <-a:", "\tcase <-b:", "\t}"), []int{5, 6}, []int{5, 6}},
+		{"a bare receive beside a timer's C is not", "", src("\tselect {", "\tcase <-ch:", "\tcase <-timer.C:", "\t}"), []int{5, 6}, nil},
+		{"a bare receive beside the Done of a derived context is a finding", "", src("\tctx := t.Context()", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, []int{6, 7}},
+		{"a bare receive beside the Done of a context cancelled from the test's is a finding", "", src("\tctx, cancel := context.WithCancel(t.Context())", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, []int{6, 7}},
+		{"a bare receive beside the Done of a context with a timeout is not", "", src("\tctx, cancel := context.WithTimeout(t.Context(), d)", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, nil},
+		{"a send beside the test context's Done is not", "", src("\tselect {", "\tcase out <- v:", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
