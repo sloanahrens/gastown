@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"os/exec"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -826,4 +828,37 @@ func TestCollectPendingSandboxPodsNeverReportsItsOwnPreviousReadOutstanding(t *t
 			t.Fatalf("read %d: %v", i, err)
 		}
 	}
+}
+
+// TestPatrolGuardSandboxPendingAttention: a panicking pod read is recorded as
+// patrol:sandbox_pending_attention, answers its caller, and frees the namespace (gt-syj8zv).
+func TestPatrolGuardSandboxPendingAttention(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := newPendingSandboxFixture(t)
+		d := f.d
+		d.execCmd = func(*exec.Cmd) ([]byte, []byte, error) { panic("kubectl boom") }
+		answered := make(chan error, 1)
+		go func() {
+			_, err := d.pendingSandboxRead(context.Background(), "kubeconfig", pendingSandboxNamespace)
+			answered <- err
+		}()
+		synctest.Wait()
+
+		select {
+		case err := <-answered:
+			if err == nil {
+				t.Error("the caller got no error for the panicked read")
+			}
+		default:
+			t.Fatal("the caller was never answered")
+		}
+		if recs := d.heartbeatPanics.since(pendingSandboxNow.Add(-time.Hour)); len(recs) != 1 || recs[0].step != "patrol:sandbox_pending_attention" || recs[0].value != "kubectl boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:sandbox_pending_attention record", recs)
+		}
+		d.execCmd = f.cli.run
+		if _, err := d.pendingSandboxRead(context.Background(), "kubeconfig", pendingSandboxNamespace); err != nil {
+			t.Errorf("the next read = %v, want it not refused as outstanding", err)
+		}
+	})
 }
