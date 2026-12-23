@@ -528,6 +528,7 @@ func (d *Daemon) startReworkNumbersTick() {
 	go func() {
 		defer d.reworkNumbersCycles.Done()
 		defer d.reworkNumbersRunning.Store(false)
+		defer d.recoverPatrolPanic("rework_numbers")
 		d.triggerReworkNumbers()
 	}()
 }
