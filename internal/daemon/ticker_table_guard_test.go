@@ -49,3 +49,42 @@ func TestMissingTickerPatrols(t *testing.T) {
 		}
 	}
 }
+
+// tickerGuardExempt maps a patrol that starts a ticker to why it is neither in
+// jobOverdueTickerJobs nor persisted-due.
+var tickerGuardExempt = map[string]string{
+	"spec_dispatch": "its own 10 minute start grace, jobOverdueSpecDispatchAfterStart",
+}
+
+// tickerGuardUnclassified lists the patrols that start a ticker and that nobody has
+// read for the start rule yet. gt-9phcso reads each patrol and decides table or
+// exempt, and removes its name from this slice as it goes.
+var tickerGuardUnclassified = []string{
+	"bird_reports", "doctor_dog", "hm_sync", "image_pin_layers", "overseer_report",
+	"reconciler", "resource_sampler", "rework_numbers", "scheduled_maintenance", "scheduled_slings",
+}
+
+// TestEveryTickerPatrolIsInTheTableOrPersisted fails, naming the patrol, when a patrol
+// that starts a ticker is not in jobOverdueTickerJobs, does not persist its due time
+// through evaluatePatrolDue, and is not exempt. The walk sees a patrol through a
+// literal patrolTicker call, through a package-level string constant passed as that
+// call's first argument (tickerPatrolNames resolves it), or through a name in
+// patrolTickerAlways(). A patrol whose ticker is an inline time.NewTicker in Run is
+// outside what it can see, so a new patrol should go through patrolTicker or be added
+// to patrolTickerAlways().
+func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
+	t.Parallel()
+	names := append(tickerPatrolNames(t, "."), patrolTickerAlways()...)
+	slices.Sort(names)
+	names = slices.Compact(names)
+	exempt := map[string]bool{}
+	for name := range tickerGuardExempt {
+		exempt[name] = true
+	}
+	for _, name := range tickerGuardUnclassified {
+		exempt[name] = true
+	}
+	for _, msg := range tickerGuardFailures(missingTickerPatrols(names, jobOverdueTickerJobs, persistedDueNames(t, "."), exempt)) {
+		t.Error(msg)
+	}
+}
