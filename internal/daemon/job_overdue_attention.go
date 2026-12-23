@@ -50,11 +50,14 @@ const jobOverdueWakePrefix = attention.JobOverdueWakePrefix
 // cadence the town cannot wait for: each raises the wake key once it has
 // missed two cadences, so the overseer restarts it or finds what stopped it
 // (gt-obe5qp). duty:backup is the reconciler's nightly backup duty row, which
-// takes over the wake from the retired dolt_backup row (gt-tovu8m); the
-// nightly_backups row that folds it in renames this entry.
+// takes over the wake from the retired dolt_backup row (gt-tovu8m). The jobs
+// list folds duty:backup and duty:town_state into nightly_backups when it holds
+// both, so the wake reads nightly_backups then; duty:backup still names the
+// wake when the record holds only the backup duty and nothing folds.
 var jobOverdueWakeJobs = map[string]bool{
-	"dolt_gc":     true,
-	"duty:backup": true,
+	"dolt_gc":         true,
+	"duty:backup":     true,
+	"nightly_backups": true,
 }
 
 // JobOverdueDutyGCPrefix names a per-database gc duty row; internal/jobs pins
