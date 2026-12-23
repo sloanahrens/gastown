@@ -424,6 +424,9 @@ func (d *Daemon) catchUpScheduledSlings() {
 // triggerScheduledSlings starts a cycle on its own goroutine; an overlapping
 // tick is skipped.
 func (d *Daemon) triggerScheduledSlings() {
+	if !d.isPatrolActive("scheduled_slings") {
+		return
+	}
 	if !d.scheduledSlingsRunning.CompareAndSwap(false, true) {
 		d.logger.Printf("scheduled_slings: previous cycle still running, skipping this tick")
 		return
