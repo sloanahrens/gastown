@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -177,27 +176,19 @@ func newJevAttentionRig(t *testing.T) *jevAttentionRig {
 	return r
 }
 
-func waitJevAttentionIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevAttentionRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_attention pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings and records the run. It is not due
 // again until the 15-minute interval passes.
 func TestJevAttentionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevAttentionTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevAttentionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevAttentionRig(t)
 
 	r.d.triggerJevAttention()
-	waitJevAttentionIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -210,14 +201,14 @@ func TestJevAttentionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 
 	r.d.triggerJevAttention()
-	waitJevAttentionIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a second trigger inside the interval opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(jevAttentionInterval)
 	r.d.triggerJevAttention()
-	waitJevAttentionIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
