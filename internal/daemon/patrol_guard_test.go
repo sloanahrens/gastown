@@ -32,3 +32,12 @@ func TestRecoverPatrolPanicRecordsThePanic(t *testing.T) {
 		t.Errorf("%s: Key = %q, want %q", t.Name(), got, want)
 	}
 }
+
+// assertPatrolPanicRecorded checks the one recorded panic is patrol:<name> (gt-5s29no).
+func assertPatrolPanicRecorded(t *testing.T, d *Daemon, name string) {
+	t.Helper()
+	recs := d.heartbeatPanics.since(time.Time{})
+	if len(recs) != 1 || recs[0].step != "patrol:"+name || recs[0].value != name+" probe boom" {
+		t.Fatalf("%s: records = %+v, want one patrol:%s record holding the panic", t.Name(), recs, name)
+	}
+}

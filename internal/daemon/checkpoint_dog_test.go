@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -1086,6 +1087,31 @@ func TestTriggerCheckpointDog_SkipsWhenNotDue(t *testing.T) {
 	if !strings.Contains(buf.String(), "not due") {
 		t.Errorf("expected a not-due log line, got: %q", buf.String())
 	}
+}
+
+// panicTmux panics at the checkpoint pass's first probe, the session check (gt-ocpn7i).
+type panicTmux struct{ sessionTmux }
+
+func (panicTmux) HasSession(string) (bool, error) { panic("checkpoint_dog probe boom") }
+
+// TestPatrolGuard1CheckpointDogSurvivesPanic: the guard records the panic, and the running flag clears.
+func TestPatrolGuard1CheckpointDogSurvivesPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := newGitHygieneDaemon(t, "rig")
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: true}}}
+		d.tmux = panicTmux{}
+		if err := os.MkdirAll(filepath.Join(d.config.TownRoot, "rig", "polecats", "pc"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		d.triggerCheckpointDog()
+		synctest.Wait()
+		if d.checkpointDogRunning.Load() {
+			t.Error("checkpointDogRunning is still true after the pass panicked")
+		}
+		assertPatrolPanicRecorded(t, d, "checkpoint_dog")
+	})
 }
 
 // A refusal ends the checkpoint with the files as the polecat left them and
