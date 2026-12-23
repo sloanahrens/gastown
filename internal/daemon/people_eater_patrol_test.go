@@ -1215,9 +1215,9 @@ func TestPeopleEaterTrigger(t *testing.T) {
 	}
 }
 
-// TestTriggerPeopleEaterRecordsTheLastRun: only a tick that returns no error
-// records people_eater as the patrol's last run, at the daemon clock's time
-// (gt-70hjvv's model for image_pins).
+// TestTriggerPeopleEaterRecordsTheLastRun: only a tick that checked the spend and
+// returns no error records people_eater as the patrol's last run, at the daemon
+// clock's time (gt-70hjvv's model for image_pins).
 func TestTriggerPeopleEaterRecordsTheLastRun(t *testing.T) {
 	t.Parallel()
 	token := filepath.Join(t.TempDir(), "token")
@@ -1235,6 +1235,7 @@ func TestTriggerPeopleEaterRecordsTheLastRun(t *testing.T) {
 		{name: "a good fetch records the last run", enabled: true, tokenFile: token, status: http.StatusOK, wantRecord: true},
 		{name: "a fetch that returns HTTP 500 records nothing", enabled: true, tokenFile: token, status: http.StatusInternalServerError},
 		{name: "an inactive patrol records nothing", enabled: false, tokenFile: token, status: http.StatusOK},
+		{name: "an unconfigured tick with no token file records nothing", enabled: true, tokenFile: filepath.Join(t.TempDir(), "absent"), status: http.StatusOK},
 		{name: "a token read error records nothing", enabled: true, tokenFile: t.TempDir(), status: http.StatusOK},
 	}
 	for _, tt := range tests {
