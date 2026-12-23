@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"log"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -166,5 +168,46 @@ func TestPatrolGuardRigWorkerPool(t *testing.T) {
 		if got := healthyRan.Load(); got != 1 {
 			t.Errorf("%s: healthy rig ran %d times, want 1", t.Name(), got)
 		}
+	})
+}
+
+// TestPatrolGuardRigWorkerPoolCounts: a panic in a rig's fn counts as that rig's error in the
+// summary line and is logged once; a panic and an error in different rigs count as two (gt-wjqtpr).
+func TestPatrolGuardRigWorkerPoolCounts(t *testing.T) {
+	t.Parallel()
+	t.Run("panicking rig counted once", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			var buf lockedBuffer
+			var ran atomic.Int64
+			// One slot: ok-rig runs only if the panicking rig released its slot.
+			pool := newRigWorkerPool(1, time.Second, log.New(&buf, "", 0))
+			pool.runPerRig(context.Background(), []string{"boom-rig", "ok-rig"}, func(_ context.Context, rigName string) error {
+				if rigName == "boom-rig" {
+					panic("rig boom")
+				}
+				ran.Add(1)
+				return nil
+			})
+			if out := buf.String(); !strings.Contains(out, "1/2 rig(s) had errors") || strings.Count(out, "panicked: rig boom") != 1 || ran.Load() != 1 {
+				t.Fatalf("%s: log = %q, ok-rig ran %d times; want summary 1/2, one panic line, ok-rig once", t.Name(), out, ran.Load())
+			}
+		})
+	})
+	t.Run("panic and error count as two", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			var buf lockedBuffer
+			pool := newRigWorkerPool(2, time.Second, log.New(&buf, "", 0))
+			pool.runPerRig(context.Background(), []string{"boom-rig", "err-rig"}, func(_ context.Context, rigName string) error {
+				if rigName == "boom-rig" {
+					panic("rig boom")
+				}
+				return errors.New("rig failed")
+			})
+			if out := buf.String(); !strings.Contains(out, "2/2 rig(s) had errors") {
+				t.Fatalf("%s: log = %q, want summary 2/2", t.Name(), out)
+			}
+		})
 	})
 }
