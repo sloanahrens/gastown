@@ -136,6 +136,9 @@ type fakeEnv struct {
 	// outboxErr makes the probe fail for a seat.
 	outbox    map[string]bool
 	outboxErr map[string]error
+	// asides records each MoveOutboxAside as rig/name/tag; asideErr makes it fail.
+	asides   []string
+	asideErr error
 	// deferErr makes DeferBlocked fail before any write for a bead, and
 	// deferStale names beads whose guarded deferral no longer holds (another
 	// actor took them). deferNoteErr names beads whose transfer lands but whose
@@ -253,6 +256,11 @@ func (f *fakeEnv) BlockingDeps(_, id string) ([]WorkRef, error) {
 }
 
 func (f *fakeEnv) OutboxResultPending(_, p string) (bool, error) { return f.outbox[p], f.outboxErr[p] }
+
+func (f *fakeEnv) MoveOutboxAside(rig, name, tag string) error {
+	f.asides = append(f.asides, rig+"/"+name+"/"+tag)
+	return f.asideErr
+}
 
 // DeferBlocked mirrors the host's write: the guarded transfer sets the bead
 // deferred and clears its assignment, and the note lands only after it, so a
@@ -723,6 +731,29 @@ func TestScanOutboxResultHoldsTheRestart(t *testing.T) {
 				t.Fatalf("outcome = %v (%q), want %v naming %q; restarts %v, spans %v", f.Outcome, f.Detail, tc.outcome, tc.detail, env.restarts, env.spans)
 			}
 		})
+	}
+}
+
+// plainEnv hides MoveOutboxAside: embedding *fakeEnv would promote it, so it embeds Env.
+type plainEnv struct{ Env }
+
+// The scan reaches the outbox-aside move only through this extension, so a host
+// without the method holds nothing and one with it holds the extension.
+func TestScannerHoldsTheOutboxAsideExtension(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		env  Env
+		held bool
+	}{
+		{"implements MoveOutboxAside", newFake(), true},
+		{"does not implement it", plainEnv{newFake()}, false},
+	}
+	for _, tc := range cases {
+		s := New(tc.env, memLedger{}, Options{})
+		if (s.asideEnv != nil) != tc.held {
+			t.Errorf("%s: holds asideEnv = %v, want %v", tc.name, s.asideEnv != nil, tc.held)
+		}
 	}
 }
 
