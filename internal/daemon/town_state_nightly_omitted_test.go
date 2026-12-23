@@ -247,7 +247,7 @@ func TestTownStateNightlyOmittedNamesAreQuoted(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := townStateOmittedNames(tc.names)
+			got := townStateOmittedNames(tc.names, nil)
 			if !strings.Contains(got, tc.want) {
 				t.Errorf("townStateOmittedNames = %q, want it to contain %q", got, tc.want)
 			}
@@ -264,7 +264,7 @@ func TestTownStateNightlyOmittedNamesAreQuoted(t *testing.T) {
 		for i := 0; i < omittedNamesShown+1; i++ {
 			names = append(names, fmt.Sprintf("settings/n-%02d.json", i))
 		}
-		got := townStateOmittedNames(names)
+		got := townStateOmittedNames(names, nil)
 		if !strings.HasSuffix(got, ", and 1 more") || strings.Count(got, `"settings/`) != omittedNamesShown {
 			t.Errorf("townStateOmittedNames = %q, want twenty quoted names and an \"and 1 more\" tail", got)
 		}
@@ -299,5 +299,75 @@ func TestTownStateNightlyOmittedNamesEndToEnd(t *testing.T) {
 	}
 	if strings.Contains(logged, "ghp_") {
 		t.Errorf("the log carries the credential-shaped name:\n%s", logged)
+	}
+}
+
+// TestTownStateNightlyOmittedNamesCarryTheirReason: a withheld name keeps its
+// withheld text and still shows its reason, and a reason shows its control bytes
+// escaped, never raw, so a key name cannot break the line.
+func TestTownStateNightlyOmittedNamesCarryTheirReason(t *testing.T) {
+	t.Parallel()
+	token := "settings/ghp_" + strings.Repeat("a", 36) + ".json"
+	for _, tc := range []struct {
+		name, file, reason, want string
+	}{
+		{"a withheld name", token, "value:shape", `"<name withheld: credential-shaped>" (value:shape)`},
+		{"a reason with a newline", "settings/d.json", "json:a\nb", `"settings/d.json" (json:a\nb)`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := townStateOmittedNames([]string{tc.file}, map[string]string{tc.file: tc.reason})
+			if !strings.Contains(got, tc.want) || strings.Contains(got, "\n") {
+				t.Errorf("townStateOmittedNames = %q, want it to contain %q and no raw newline", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd: a night that omits a file
+// for a credential-name assignment logs the rule in parentheses after the name, and
+// the flagged value never reaches the log.
+func TestTownStateNightlyOmittedNamesCarryTheReasonEndToEnd(t *testing.T) {
+	t.Parallel()
+	town := nightlyTestTown(t)
+	writeTownFile(t, town, "settings/api-notes.json", `{"api_key":"hunter2"}`)
+	var logs strings.Builder
+	d, _ := nightlyOmittedDaemon(t, town, &logs)
+
+	if err := d.maintenanceTownStateBackup(t.TempDir(), nightlyTestNow()); err != nil {
+		t.Fatalf("maintenanceTownStateBackup = %v", err)
+	}
+
+	logged := logs.String()
+	if want := `"settings/api-notes.json" (json:api_key)`; !strings.Contains(logged, want) {
+		t.Errorf("the log does not carry %q: %q", want, logged)
+	}
+	if strings.Contains(logged, "hunter2") {
+		t.Errorf("the log carries the credential's value: %q", logged)
+	}
+}
+
+// TestTownStateOmittedReason drives each branch of townStateOmittedReason: a
+// rule name is shown as given, a reason holding a byte a quote escapes is shown
+// escaped so it stays one token, and a reason holding a credential-shaped value
+// is withheld so the value never reaches the log.
+func TestTownStateOmittedReason(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		reason string
+		want   string
+	}{
+		{name: "a rule name is shown", reason: "json:api_key", want: "json:api_key"},
+		{name: "a newline is escaped", reason: "gzip inside gzip\nsecond line", want: `gzip inside gzip\nsecond line`},
+		{name: "a credential-shaped reason is withheld", reason: "json:" + omittedNightlyToken, want: "<reason withheld: credential-shaped>"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := townStateOmittedReason(tt.reason); got != tt.want {
+				t.Errorf("townStateOmittedReason(%q) = %q, want %q", tt.reason, got, tt.want)
+			}
+		})
 	}
 }

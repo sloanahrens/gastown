@@ -89,6 +89,11 @@ type ExportSummary struct {
 	// or not decompress cleanly. String prints their count and never their names;
 	// the names are for the caller's log and alert.
 	Omitted []string
+	// OmittedWhy maps each Omitted name to the reason judgeWhy failed it: up to
+	// three sorted credential rule names, comma-joined, or one of "over the bound",
+	// "gzip does not decompress", "gzip does not decompress to its end" and
+	// "gzip inside gzip".
+	OmittedWhy map[string]string
 }
 
 // String renders the summary for the export command's standard error.
@@ -173,7 +178,7 @@ type ExportOptions struct {
 // the town root is archived as a link, and a link whose target is absolute or
 // leaves the root is skipped and counted, never read.
 func Export(w io.Writer, root string, m *Manifest, opts ExportOptions) (ExportSummary, error) {
-	s := ExportSummary{Skipped: map[SkipClass]int{}}
+	s := ExportSummary{Skipped: map[SkipClass]int{}, OmittedWhy: map[string]string{}}
 	if m == nil {
 		return s, errors.New("townstate: nil manifest")
 	}
@@ -368,12 +373,13 @@ func (w *exportWalk) file(p, name string, info fs.FileInfo) error {
 		// left out and listed, and one that cannot be read to the end is an error,
 		// never an unchecked copy. The header size is the checked length, so a file
 		// that grew or shrank meanwhile is still consistent.
-		data, res := checkedContent(f, info.Size())
+		data, res, why := checkedContent(f, info.Size())
 		_ = f.Close()
 		switch {
 		case res.IsFail():
 			w.sum.Skipped[SkipSecret]++
 			w.sum.Omitted = append(w.sum.Omitted, name)
+			w.sum.OmittedWhy[name] = why
 			return nil
 		case !res.IsPass():
 			return fmt.Errorf("checking %s for a credential: %w", name, res.Err())

@@ -89,3 +89,43 @@ func TestFlaggedContent(t *testing.T) {
 		})
 	}
 }
+
+// TestJudgeWhy: each failure path of judgeWhy names its reason and the guard's
+// message; a credential names up to three of its sorted distinct rules, and its
+// exact reason is the oracle that no value reached it; a clean file has no reason.
+func TestJudgeWhy(t *testing.T) {
+	t.Parallel()
+	truncated := gzipBytes(t, []byte("the build ran for twenty minutes\n"))
+	truncated = truncated[:len(truncated)-4]
+	cases := []struct {
+		label, msg string // msg is the guard's message when a row names it
+		in         []byte
+		pass       bool
+		why        string
+	}{
+		{label: "file over the bound", in: make([]byte, maxFlaggedBytes+1), why: "over the bound"},
+		{label: "gzip inflating past the bound", in: gzipBytes(t, make([]byte, maxFlaggedBytes+1)), why: "over the bound", msg: "the decompressed content is over the bound"},
+		{label: "gzip that does not decompress", in: []byte{0x1f, 0x8b, 0x00, 0x00}, why: "gzip does not decompress"},
+		{label: "truncated gzip", in: truncated, why: "gzip does not decompress to its end"},
+		{label: "gzip inside gzip", in: gzipBytes(t, gzipBytes(t, []byte("API_KEY="+flaggedToken+"\n"))), why: "gzip inside gzip"},
+		{label: "credential-name assignment", in: []byte("DEEPSEEK_API_KEY=abc\n"), why: "env:DEEPSEEK_API_KEY"},
+		{label: "token-shaped word", in: []byte(`{"note":"run with ` + flaggedToken + ` please"}`), why: "value:shape"},
+		{label: "four distinct rules", in: []byte(`{"password":"p","token":"on","api_key":"12345","secret":"s"}`), why: "json:api_key, json:password, json:secret"},
+		{label: "clean file", in: []byte("the build ran for twenty minutes\n"), pass: true},
+	}
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			t.Parallel()
+			res, why := judgeWhy(c.in)
+			if res.IsPass() != c.pass {
+				t.Fatalf("judgeWhy(%s) = %v, want pass %v", c.label, res, c.pass)
+			}
+			if why != c.why {
+				t.Errorf("judgeWhy(%s) reason = %q, want %q", c.label, why, c.why)
+			}
+			if c.msg != "" && (!res.IsFail() || res.Err().Error() != c.msg) {
+				t.Errorf("judgeWhy(%s) = %v, want the guard message %q", c.label, res, c.msg)
+			}
+		})
+	}
+}
