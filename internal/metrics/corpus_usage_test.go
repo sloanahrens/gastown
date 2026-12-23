@@ -35,6 +35,59 @@ func TestCorpusUsageRowBlanksFreeTextAndBadTimes(t *testing.T) {
 	}
 }
 
+func TestCorpusUsageRowMoreHeaderIsTheNineteenColumns(t *testing.T) {
+	t.Parallel()
+	want := []string{"bead", "rig", "class", "seat", "start", "end", "wall_s", "model", "calls", "input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens", "est_cost_usd", "edits", "test_runs", "failed_test_runs", "tool_calls", "sessions"}
+	if got := usageHeader(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("usageHeader() = %v, want %v", got, want)
+	}
+	row, ok := usageRow("gt-abc", []byte(`{}`))
+	if !ok || len(row) != len(want) {
+		t.Fatalf("usageRow(%s) has %d keys, ok = %t; want %d keys, true", `{}`, len(row), ok, len(want))
+	}
+	for _, col := range want {
+		if _, has := row[col]; !has {
+			t.Errorf("usageRow has no %q key, which usageHeader names", col)
+		}
+	}
+}
+
+func TestCorpusUsageRowMoreAbsentActivityLeavesActivityCellsEmpty(t *testing.T) {
+	t.Parallel()
+	// The record names a model and no activity block: the four activity cells are empty.
+	row, ok := usageRow("gt-abc", []byte(`{"rig":"gastown","models":{"claude-haiku-5-5":{"calls":2}}}`))
+	if !ok {
+		t.Fatal("usageRow refused a record that decodes: want a row with its activity cells empty")
+	}
+	for _, col := range []string{"edits", "test_runs", "failed_test_runs", "tool_calls"} {
+		if row[col] != "" {
+			t.Errorf("%s = %q, want empty: the record has no activity", col, row[col])
+		}
+	}
+}
+
+func TestCorpusUsageRowMoreDominantModelIsTheMostCalls(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, models, want string
+	}{
+		{"busier model wins over the name that sorts first", `{"claude-haiku-5-5":{"calls":5},"claude-opus-5-5":{"calls":9}}`, "claude-opus-5-5"},
+		{"equal calls go to the name that sorts first", `{"claude-opus-5-5":{"calls":4},"claude-haiku-5-5":{"calls":4}}`, "claude-haiku-5-5"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			// Models are read from a map, so a tie is repeated to catch a pick that depends on map order.
+			for i := 0; i < 20; i++ {
+				row, ok := usageRow("gt-abc", []byte(`{"models":`+tc.models+`}`))
+				if !ok || row["model"] != tc.want {
+					t.Fatalf("usageRow model = %q, ok = %t; want %q, true", row["model"], ok, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestCorpusUsageRowRefusesDataThatDoesNotDecode(t *testing.T) {
 	t.Parallel()
 	for _, data := range []string{`not json`, `null`} {
