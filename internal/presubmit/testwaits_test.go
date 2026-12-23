@@ -95,7 +95,7 @@ func TestJudgeTestWaits(t *testing.T) {
 		{"two bare receives beside each other are a finding on both lines", "", src("\tselect {", "\tcase <-a:", "\tcase <-b:", "\t}"), []int{5, 6}, []int{5, 6}},
 		{"a bare receive beside a timer's C is not", "", src("\tselect {", "\tcase <-ch:", "\tcase <-timer.C:", "\t}"), []int{5, 6}, nil},
 		{"a bare receive beside the Done of a derived context is a finding", "", src("\tctx := t.Context()", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, []int{6, 7}},
-		{"a bare receive beside the Done of a context cancelled from the test's is a finding", "", src("\tctx, cancel := context.WithCancel(t.Context())", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, []int{6, 7}},
+		{"a bare receive beside the Done of a context canceled from the test's is a finding", "", src("\tctx, cancel := context.WithCancel(t.Context())", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, []int{6, 7}},
 		{"a bare receive beside the Done of a context with a timeout is not", "", src("\tctx, cancel := context.WithTimeout(t.Context(), d)", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6, 7}, nil},
 		{"a send beside the test context's Done is not", "", src("\tselect {", "\tcase out <- v:", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, nil},
 	}
@@ -123,6 +123,44 @@ func TestJudgeTestWaits(t *testing.T) {
 			}
 			if !slices.Equal(got, tt.want) || res.Judged != wantJudged {
 				t.Errorf("findings %v with %d line(s) judged, want %v with %d", got, res.Judged, tt.want, wantJudged)
+			}
+		})
+	}
+}
+
+// TestJudgeTestWaitsNamesATestContextDoneArm: a wait in a select that holds the test context's Done, direct or through a
+// derived context, is marked, since that arm ends only when the test does (gt-13rkmi).
+func TestJudgeTestWaitsNamesATestContextDoneArm(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		src     string
+		added   []int
+		want    []int
+		wantTCD bool
+	}{
+		{"a receive beside the test context's Done is marked", src("\tselect {", "\tcase <-ch:", "\tcase <-t.Context().Done():", "\t}"), []int{5}, []int{5}, true},
+		{"a receive beside the Done of a derived context is marked", src("\tctx := t.Context()", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6}, []int{6}, true},
+		{"a receive beside a deadline case is not flagged", src("\tselect {", "\tcase <-ch:", "\tcase <-time.After(d):", "\t}"), []int{5}, nil, false},
+		{"a bare receive with no select is not marked", src("\t<-ch"), []int{4}, []int{4}, false},
+		{"a receive beside a data channel is not marked", src("\tselect {", "\tcase <-ch:", "\tcase <-other:", "\t}"), []int{5}, []int{5}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := JudgeTestWaits(strings.NewReader(waitDiff("x_test.go", tt.src, tt.added...)), waitFiles(map[string]string{"x_test.go": tt.src}))
+			if err != nil {
+				t.Fatalf("JudgeTestWaits: %v", err)
+			}
+			var got []int
+			for _, f := range res.Findings {
+				got = append(got, f.Line)
+				if f.TestContextDone != tt.wantTCD {
+					t.Errorf("finding %d TestContextDone = %v, want %v", f.Line, f.TestContextDone, tt.wantTCD)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("findings %v, want %v", got, tt.want)
 			}
 		})
 	}

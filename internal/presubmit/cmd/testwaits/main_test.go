@@ -20,6 +20,7 @@ const (
 	diffCmd  = "-c core.quotePath=false diff --no-color --no-ext-diff --unified=0 --src-prefix=a/ --dst-prefix=b/ --no-renames --end-of-options origin/main...HEAD -- *.go"
 	testSrc  = "package x\n\nfunc F(t *testing.T) {\n\t<-ch\n}\n"
 	cleanSrc = "package x\n\nfunc F(t *testing.T) {\n\tx := 1\n}\n"
+	ctxSrc   = "package x\n\nfunc F(t *testing.T) {\n\tselect {\n\tcase <-ch:\n\tcase <-t.Context().Done():\n\t}\n}\n"
 )
 
 // fakeGit answers the branch diff and each HEAD file read from canned content, so the unit tier runs no process.
@@ -62,20 +63,27 @@ func TestRun(t *testing.T) {
 		git       fakeGit
 		wantCode  int
 		wantOut   []string
-		wantNoOut string
+		wantNoOut []string
 		wantGit   bool
 	}{
 		{"an added wait with no bound fails and names the wait", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}, 1,
-			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, "", true},
+			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, nil, true},
+		{"a wait beside a test context's Done names the arm and the two accepted bounds", nil, fakeGit{diff: diffAdding("x_test.go", "\tcase <-ch:", 5), files: map[string]string{"x_test.go": ctxSrc}}, 1,
+			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:5: added wait with no bound: case <-ch:",
+				"x_test.go:5: the test context's Done (t.Context().Done(), or a context derived from it) is not a bound: it is canceled only after the test ends, and inside t.Cleanup it is already canceled",
+				"testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble",
+				"bound each wait"}, nil, true},
+		{"a plain unbounded receive prints no test-context line and still ends on the closing line", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}, 1,
+			[]string{"x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, []string{"is not a bound", "synctest.Wait"}, true},
 		{"an added test line with no wait passes and says what it judged", nil, fakeGit{diff: diffAdding("x_test.go", "\tx := 1", 4), files: map[string]string{"x_test.go": cleanSrc}}, 0,
-			[]string{"judged 1 added test line(s), 0 with a wait with no bound"}, "", true},
+			[]string{"judged 1 added test line(s), 0 with a wait with no bound"}, nil, true},
 		{"a branch that adds no test line passes and says nothing was judged", nil, fakeGit{diff: diffAdding("x.go", "\t<-ch", 4)}, 0,
-			[]string{"judged 0 added test line(s)"}, "", true},
+			[]string{"judged 0 added test line(s)"}, nil, true},
 		{"a branch git cannot read fails as unread, not as a wait", nil, fakeGit{err: errors.New("exit status 128")}, 1,
-			[]string{"cannot read the branch", "git diff origin/main...HEAD"}, "added wait with no bound:", true},
-		{"a test file the check cannot read fails it", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4)}, 1, []string{"reading x_test.go"}, "", true},
-		{"an empty base is refused before git runs", []string{"-base", ""}, fakeGit{}, 2, []string{"-base names the ref"}, "", false},
-		{"a flag it cannot read is refused before git runs", []string{"-nope"}, fakeGit{}, 2, nil, "", false},
+			[]string{"cannot read the branch", "git diff origin/main...HEAD"}, []string{"added wait with no bound:"}, true},
+		{"a test file the check cannot read fails it", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4)}, 1, []string{"reading x_test.go"}, nil, true},
+		{"an empty base is refused before git runs", []string{"-base", ""}, fakeGit{}, 2, []string{"-base names the ref"}, nil, false},
+		{"a flag it cannot read is refused before git runs", []string{"-nope"}, fakeGit{}, 2, nil, nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,8 +105,10 @@ func TestRun(t *testing.T) {
 					t.Errorf("report = %q, want it to contain %q", out.String(), want)
 				}
 			}
-			if tt.wantNoOut != "" && strings.Contains(out.String(), tt.wantNoOut) {
-				t.Errorf("report = %q, want it not to contain %q", out.String(), tt.wantNoOut)
+			for _, unwanted := range tt.wantNoOut {
+				if strings.Contains(out.String(), unwanted) {
+					t.Errorf("report = %q, want it not to contain %q", out.String(), unwanted)
+				}
 			}
 		})
 	}
