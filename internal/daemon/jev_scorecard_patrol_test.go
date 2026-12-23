@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -717,6 +718,38 @@ func TestJevScorecardPatrolDefaultDispatchReturnsBeforeTheRefresh(t *testing.T) 
 	}
 	awaitJevScorecardLog(t, logs, "refreshed the scorecard cache")
 	awaitJevScorecardIdle(t, d)
+}
+
+// TestPatrolGuardJevScorecardSurvivesAPanic: a panic in the refresh ends the
+// pass, not the daemon: the guard records it under patrol:jev_scorecard and the
+// running flag clears (gt-5s29no). The refresh seam panics before any command.
+func TestPatrolGuardJevScorecardSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Date(2026, 11, 2, 10, 0, 0, 0, jevScorecardTestZone)
+		d := &Daemon{
+			config:       &Config{TownRoot: t.TempDir()},
+			logger:       discardLogger,
+			clock:        clockwork.NewFakeClockAt(start),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevScorecard: jevScorecardEnabled(scorecard.AttentionBattery)}},
+			jevScorecardSeams: jevScorecardSeams{
+				loc: func() *time.Location { return jevScorecardTestZone },
+				refresh: func(context.Context, string) error {
+					panic("refresh boom")
+				},
+			},
+		}
+		d.triggerJevScorecard()
+		synctest.Wait()
+
+		if d.jevScorecardRunning.Load() {
+			t.Error("jevScorecardRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(start.Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:jev_scorecard" || recs[0].value != "refresh boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_scorecard record for the refresh panic", recs)
+		}
+	})
 }
 
 // awaitJevScorecardLog blocks until the log holds want. Each write wakes the
