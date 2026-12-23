@@ -102,3 +102,11 @@ func TestCorpusSpansTableMissingDirectoryIsAnErrorNamingIt(t *testing.T) {
 		t.Fatalf("err = %v; want an error naming %s", err, dir)
 	}
 }
+
+func TestCorpusSpansTableUnsetReadDirNamesTheSeam(t *testing.T) {
+	t.Parallel()
+	header, rows, err := buildSpansTable(Env{Town: t.TempDir()})
+	if header != nil || rows != nil || err == nil || err.Error() != "spans table: Env.ReadDir is unset" {
+		t.Fatalf("header %v, rows %v, err %v; want no header, no rows and the error naming Env.ReadDir as unset", header, rows, err)
+	}
+}
