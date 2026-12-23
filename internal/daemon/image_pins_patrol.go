@@ -82,21 +82,16 @@ func imagePinsInterval(config *DaemonPatrolConfig) time.Duration {
 	return defaultImagePinsInterval
 }
 
-// startImagePinsTicker starts the image_pins patrol's own ticker when the patrol
-// is active, and returns a nil channel and stop func when it is not: the pins
-// move on a cadence of their own, and a town that names no key starts nothing
-// (gt-01lcq2). The interval is the patrol's configured one, or its default.
+// startImagePinsTicker makes the image_pins patrol's own ticker whether or not
+// the patrol is on, so a reload that switches it on runs from the next tick. The
+// tick checks isPatrolActive, so a tick while it is off does nothing: the pins
+// move on a cadence of their own (gt-01lcq2). The interval is the patrol's
+// configured one, or its default.
 func (d *Daemon) startImagePinsTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive("image_pins") {
-		return nil, nil
-	}
 	interval := imagePinsInterval(d.patrol())
 	newTicker := d.newImagePinsTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker("image_pins", interval)
 	}
 	ticks, stop := newTicker(interval)
 	d.logger.Printf("Image pins ticker started (interval %v)", interval)

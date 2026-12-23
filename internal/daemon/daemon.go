@@ -2714,22 +2714,17 @@ func (d *Daemon) startTickerGroup6(pc *DaemonPatrolConfig) (startTickerGroup6Cha
 	}
 }
 
-// startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
-// when the patrol is active, and returns a nil channel and stop func when it is
-// not: the seat rows are a 60 s series and the heartbeat is minutes apart
-// (gt-7d7jvn). A town that names no key asks for the 60 s default, and the
-// channel it returns is what Run's loop reads (gt-23zbmi).
+// startSandboxSamplerTicker makes the sandbox_sampler patrol's own ticker
+// whether or not the patrol is on, so a reload that switches it on runs from
+// the next tick: the tick checks isPatrolActive. The seat rows are a 60 s series
+// and the heartbeat is minutes apart (gt-7d7jvn). A town that names no key asks
+// for the 60 s default, and the channel it returns is what Run's loop reads
+// (gt-23zbmi).
 func (d *Daemon) startSandboxSamplerTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive("sandbox_sampler") {
-		return nil, nil
-	}
 	interval := sandboxSamplerInterval(d.patrol())
 	newTicker := d.newSandboxSamplerTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker("sandbox_sampler", interval)
 	}
 	ticks, stop := newTicker(interval)
 	d.logger.Printf("Sandbox sampler ticker started (interval %v)", interval)
