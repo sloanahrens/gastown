@@ -7,10 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/ring/ringtest"
@@ -368,5 +371,47 @@ func TestBootGateStopsWhenTheContextEnds(t *testing.T) {
 		if n := dolt.calls.Load(); n != 0 {
 			t.Errorf("a probe ran %d time(s) under a context that had already ended, want none", n)
 		}
+	})
+}
+
+// guardHealth panics on its first read, then reports dolt not answering.
+type guardHealth struct{ calls atomic.Int32 }
+
+func (h *guardHealth) Unhealthy(context.Context) string {
+	if h.calls.Add(1) == 1 {
+		panic("health boom")
+	}
+	return "waiting for dolt"
+}
+
+// TestPatrolGuardBootGateSurvivesAPanic: the panicking read holds the gate, the
+// next poll reads again, and the panic is recorded once as patrol:boot_gate
+// (gt-me83bq). The poll is joined by synctest.Wait only.
+func TestPatrolGuardBootGateSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		town := t.TempDir()
+		gate, clk := publishGateOver(t, town, standbyTestNow)
+		gate.health = &guardHealth{}
+		d := upgradeTestDaemon(t)
+		d.clock = clk
+		gate.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_gate", r) }
+		ctx, cancel := context.WithCancel(context.Background())
+		go gate.poll(ctx, func(string, ...any) {})
+		synctest.Wait()
+		hold := dispatch.BootHealthPath(town)
+		if b, _ := os.ReadFile(hold); string(b) != bootGatePanicReason+"\n" {
+			t.Errorf("hold after the panic = %q, want %q", b, bootGatePanicReason)
+		}
+		clk.Advance(gate.interval)
+		synctest.Wait()
+		if b, _ := os.ReadFile(hold); string(b) != "waiting for dolt\n" {
+			t.Errorf("hold after the next read = %q, want waiting for dolt", b)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:boot_gate" || recs[0].value != "health boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:boot_gate record", recs)
+		}
+		cancel()
+		synctest.Wait()
 	})
 }

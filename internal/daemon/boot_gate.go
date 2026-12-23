@@ -33,7 +33,13 @@ const bootGateInterval = 10 * time.Second
 // work holds while infrastructure is not answering, and the lifecycle steps
 // name the unanswering probes.
 type bootGate struct {
-	health *bootHealth
+	// health is the probe set's read: a *bootHealth, or a test fake that panics.
+	health interface {
+		Unhealthy(ctx context.Context) string
+	}
+
+	// onPanic, when set, is handed a panic readHealth recovers.
+	onPanic func(r any)
 
 	// townRoot is where the poller publishes the reason (dispatch.BootHealthPath),
 	// so the dispatch and sling callers in other processes see the hold.
@@ -106,7 +112,7 @@ func (g *bootGate) poll(ctx context.Context, logf func(format string, v ...any))
 		if ctx.Err() != nil {
 			return
 		}
-		reason := g.health.Unhealthy(ctx)
+		reason := g.readHealth(ctx)
 		g.answer.Store(&reason)
 		if reason == "" {
 			if err := g.unpublish(); err != nil {
@@ -134,6 +140,25 @@ func (g *bootGate) poll(ctx context.Context, logf func(format string, v ...any))
 		case <-timer.Chan():
 		}
 	}
+}
+
+// bootGatePanicReason is the hold a panicking health read is read as.
+const bootGatePanicReason = "the boot health read panicked"
+
+// readHealth is the one iteration poll guards: a read of the probe set. A panic
+// in it is recovered and read as unhealthy, so poll publishes the hold and reads
+// again at the next interval. The loop, its wait and the publish and unpublish
+// calls stay unguarded: a panic there still ends the daemon for a restart.
+func (g *bootGate) readHealth(ctx context.Context) (reason string) {
+	defer func() {
+		if r := recover(); r != nil {
+			if g.onPanic != nil {
+				g.onPanic(r)
+			}
+			reason = bootGatePanicReason
+		}
+	}()
+	return g.health.Unhealthy(ctx)
 }
 
 // publish writes reason, as one line, to the boot-health file. The write is
