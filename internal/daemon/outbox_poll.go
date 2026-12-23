@@ -733,6 +733,7 @@ func (d *Daemon) triggerOutboxPoll() {
 	}
 	err := tick(ctx)
 	if err == nil {
+		d.recordPatrolRun(&patrolLastRunMemory{}, outboxPollPatrol, d.clk().Now())
 		return
 	}
 	if errors.Is(err, errOutboxPollNoFilingSeam) {
