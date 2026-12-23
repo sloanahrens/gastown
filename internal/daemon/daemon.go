@@ -86,6 +86,10 @@ type Daemon struct {
 	// gate-run-log attention item reads (gt-nwea8n).
 	gateRunLog gateRunLogFailure
 
+	// outboxApply is the ended seats whose outbox apply failed, which the
+	// outbox-apply-failed attention item reads (gt-eduqxx).
+	outboxApply outboxApplyFails
+
 	// heartbeatPanics is the newest recovered panic per heartbeat step, which
 	// the heartbeat-step-panic attention item reads for an hour (gt-2gtjpn).
 	heartbeatPanics heartbeatPanicRecords
