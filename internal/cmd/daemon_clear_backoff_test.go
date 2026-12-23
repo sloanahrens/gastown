@@ -13,8 +13,8 @@ import (
 // author has to look at.
 const (
 	reloadedNote      = "daemon reloaded"
-	notRunningNote    = "daemon not running, will take effect on next start"
-	noPidToSignalNote = "daemon reported no pid to signal; the change takes effect when the daemon restarts"
+	notRunningNote    = "daemon not running; it reads the seat's record when it starts"
+	noPidToSignalNote = "no signal needed: the daemon reads the seat's record on its next scan tick"
 )
 
 // fakeDaemon stands in for the daemon clear-backoff reads and signals. It
@@ -51,6 +51,22 @@ func (f *fakeDaemon) signal(process *os.Process) error {
 
 func (f *fakeDaemon) deps() daemonReloadDeps {
 	return daemonReloadDeps{isRunning: f.isRunning, findProcess: f.findProcess, signal: f.signal}
+}
+
+// TestClearBackoffHelpStatesEffect pins the help text to what the command does.
+func TestClearBackoffHelpStatesEffect(t *testing.T) {
+	t.Parallel()
+	long := daemonClearBackoffCmd.Long
+	for _, want := range []string{"unfreezes the seat", "empties its restart budget in its intent record", "next tick", "gt agent resume"} {
+		if !strings.Contains(long, want) {
+			t.Errorf("Long = %q, want it to contain %q", long, want)
+		}
+	}
+	for _, old := range []string{"in-memory", "reset the crash loop counter"} {
+		if strings.Contains(long, old) {
+			t.Errorf("Long = %q, want it to not contain %q", long, old)
+		}
+	}
 }
 
 // TestClearBackoffReload pins what the clear-backoff caller does for each daemon
