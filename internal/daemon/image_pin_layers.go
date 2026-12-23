@@ -371,6 +371,7 @@ func (d *Daemon) startImagePinLayersTick() {
 	go func() {
 		defer d.imagePinLayersCycles.Done()
 		defer d.imagePinLayersRunning.Store(false)
+		defer d.recoverPatrolPanic("image_pin_layers")
 		d.triggerImagePinLayers()
 	}()
 }
