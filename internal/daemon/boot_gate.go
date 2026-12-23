@@ -79,6 +79,11 @@ func newBootGate(townRoot string, probes []bootProbe) *bootGate {
 	return g
 }
 
+// wireBootGatePanic records a panic the poll recovers as a patrol:boot_gate step panic on d.
+func (d *Daemon) wireBootGatePanic() {
+	d.bootGate.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_gate", r) }
+}
+
 // reason is the boot reason standbyReason reads: the last answer the poller
 // stored, which is bootGateWaiting until its first poll.
 func (g *bootGate) reason() string {
