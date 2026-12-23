@@ -122,6 +122,29 @@ func (v Values) validateBdGatewayDoltCredential() error {
 	return nil
 }
 
+// validateBdGatewayDoltSQLCredential refuses the sql credential Secret value the cluster
+// cannot mount, on the terms validateBdGatewayDoltCredential sets, and a name with no
+// gateway image, since the gateway pod carries the credential. The requirement with no
+// name is refused, since a gateway that could never run sql would refuse every sql call.
+func (v Values) validateBdGatewayDoltSQLCredential() error {
+	if v.BdGatewayDoltSQLCredentialSecret == "" {
+		if v.BdGatewayRequireDoltSQLCredential {
+			return errors.New("Values.BdGatewayRequireDoltSQLCredential is set but Values.BdGatewayDoltSQLCredentialSecret is empty: a gateway that could never run sql would refuse every sql call")
+		}
+		return nil
+	}
+	if !validDNS1123Subdomain(v.BdGatewayDoltSQLCredentialSecret) {
+		return fmt.Errorf("Values.BdGatewayDoltSQLCredentialSecret %q: want a Secret name, a DNS-1123 subdomain", v.BdGatewayDoltSQLCredentialSecret)
+	}
+	if v.Rehearsal {
+		return errors.New("Values.BdGatewayDoltSQLCredentialSecret is set with Values.Rehearsal: the sql credential is a live-pod credential, and a rehearsal mounts none")
+	}
+	if v.BdGatewayImage == "" {
+		return errors.New("Values.BdGatewayDoltSQLCredentialSecret is set but Values.BdGatewayImage is empty: the credential is carried by the gateway's pod, which renders only with the gateway image, so set the image or drop the name")
+	}
+	return nil
+}
+
 // validateBdGatewayTrackerToken refuses a tracker token Secret the gateway pod cannot
 // carry: a bad name, no tracker, or no gateway image. It runs with or without the image.
 func (v Values) validateBdGatewayTrackerToken() error {
