@@ -29,6 +29,14 @@ func TestErrbranchWarnRows(t *testing.T) {
 		{"failing fake in acceptance", "Returns an error when unreadable.", "- [ ] one\n- [ ] a failing fake\n- [ ] three", false},
 		{"fails when in constraints", "Returns an error; a fake fails when denied.", goodAcceptance, false},
 		{"no return words", "Go only; keep the signature.", goodAcceptance, false},
+		{"no error return added", "No error return is added.", goodAcceptance, false},
+		{"adds no error return", "Adds no error return.", goodAcceptance, false},
+		{"does not return an error", "It does not return an error.", goodAcceptance, false},
+		{"never returns an error", "Never returns an error; the signature is unchanged.", goodAcceptance, false},
+		{"without an error return", "The change is made without an error return.", goodAcceptance, false},
+		{"negation in a later sentence", "Returns an error when unreadable. No other change.", goodAcceptance, true},
+		{"nothing is not a negation", "The error return stays; nothing else is negated.", goodAcceptance, true},
+		{"negated and plain phrase", "No error return is added to A. B returns an error when unreadable.", goodAcceptance, true},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
