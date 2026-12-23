@@ -29,7 +29,7 @@ func TestPatrolTickerGroup9(t *testing.T) {
 			d := &Daemon{
 				config:       &Config{TownRoot: t.TempDir()},
 				logger:       discardLogger,
-				clock:        clockwork.NewFakeClock(),
+				clock:        clockwork.NewFakeClockAt(time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)),
 				patrolConfig: &DaemonPatrolConfig{Patrols: row.off},
 			}
 			if d.isPatrolActive(row.patrol) {
