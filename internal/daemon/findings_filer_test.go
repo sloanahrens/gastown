@@ -209,13 +209,13 @@ func TestFindingsFilerFilesOnce(t *testing.T) {
 	if !beads.HasLabel(got, "found-from:"+source) {
 		t.Errorf("labels = %v, want found-from:%s", got.Labels, source)
 	}
-	for _, section := range []string{"## Goal", "## Constraints", "## Out of scope", "## Gate", "## Size", "## Acceptance", "- [ ] the defect described in the finding is fixed or shown not to exist"} {
+	for _, section := range []string{"## Goal", "## Source", "the widget drops a byte on every read"} {
 		if !strings.Contains(got.Description, section) {
 			t.Errorf("description does not carry %q:\n%s", section, got.Description)
 		}
 	}
 	if !strings.Contains(got.Description, source) || !strings.Contains(got.Description, "filed from a polecat finding") {
-		t.Errorf("Constraints does not name the source bead and the finding:\n%s", got.Description)
+		t.Errorf("Source does not name the source bead and the finding:\n%s", got.Description)
 	}
 	if other := town.foundBeads(t, "gastown"); len(other) != 0 {
 		t.Errorf("the source rig holds %d Found beads, want none", len(other))
@@ -365,7 +365,7 @@ func TestFindingsFilerUnknownRig(t *testing.T) {
 	}
 	body := found[0].Description
 	if !strings.Contains(body, `"atlantis"`) || !strings.Contains(body, "not a rig in this town") || !strings.Contains(body, "filed in gastown instead") {
-		t.Errorf("the fallback is not recorded in Constraints:\n%s", body)
+		t.Errorf("the fallback is not recorded in Source:\n%s", body)
 	}
 	if !beads.HasLabel(found[0], "found-from:"+source) {
 		t.Errorf("labels = %v, want found-from:%s", found[0].Labels, source)
@@ -472,26 +472,17 @@ func TestFindingsFilerUnshapedThinFinding(t *testing.T) {
 	}
 }
 
-// TestFindingsFilerShapeNoteForTemplateSection pins the other way a filing is
-// unshaped: a template that asks for a section the patrol does not write. The
-// note is the lint's own, so the dispatcher and the patrol name the same gap.
-func TestFindingsFilerShapeNoteForTemplateSection(t *testing.T) {
-	t.Parallel()
-	sections := append(append([]string(nil), specdispatch.DefaultSections...), "Rollback")
-	got := findingsFilerBody(findingsFilerFinding{text: "the cache never expires"}, "gt-src", "", specdispatch.Template{Sections: sections})
-	if !strings.HasPrefix(got, "SHAPE: ## Rollback: section missing") {
-		t.Errorf("body = %q, want the lint's SHAPE note", got)
-	}
-}
-
-// TestFindingsFilerBodyDeclaresBudget pins the change budget a filed Found
-// bead states in Size: the town lints a bead at dispatch with the budget
-// required, so a body without a Change line is held there and the finding the
-// polecat reported is never worked (gt-l5y1n8).
-func TestFindingsFilerBodyDeclaresBudget(t *testing.T) {
+// TestFindingsFilerFilesAnUnshapedNote pins what a Found bead is filed as: the
+// finding under Goal and its source bead, with no section a bird writes, so the
+// lint refuses it for those sections and no estimate lifts the refusal. The
+// labels put it in the reshape queue, and a later pass finds it by its Goal.
+func TestFindingsFilerFilesAnUnshapedNote(t *testing.T) {
 	t.Parallel()
 	town := newFindingsFilerTown(t, "gastown")
-	town.sourceBead(t, "gastown", "closed", "rig: gastown\nthe retry counter never resets")
+	source := town.sourceBead(t, "gastown", "closed", "rig: gastown\nthe retry counter never resets")
+	// The bead lands but its mark does not, so the second pass has only the
+	// Goal to recognize the bead by.
+	town.stores["gastown"].markErr = errors.New("the comment write failed")
 
 	if got := town.pass(5).Filed; got != 1 {
 		t.Fatalf("filed %d Found beads, want 1", got)
@@ -500,12 +491,49 @@ func TestFindingsFilerBodyDeclaresBudget(t *testing.T) {
 	if len(found) != 1 {
 		t.Fatalf("found %d Found beads, want 1", len(found))
 	}
-	spec := specdispatch.Spec{Title: found[0].Title, Type: "task", Description: found[0].Description}
-	verdict := specdispatch.LintWith(spec, findingsFilerTestTemplate(), specdispatch.LintOptions{BudgetRequired: true})
-	for _, r := range verdict.Refusals {
-		if r.Field == "size" {
-			t.Errorf("the filed body is refused for its budget: %s\nbody:\n%s", r.Reason, found[0].Description)
+	bead := found[0]
+
+	wantBody := findingsFilerUnshapedNote + "\n\n## Goal\nthe retry counter never resets\n\n## Source\nSource bead " + source + "; filed from a polecat finding.\n"
+	if bead.Description != wantBody {
+		t.Errorf("description = %q, want %q", bead.Description, wantBody)
+	}
+	for _, section := range []string{"## Size", "## Acceptance", "## Gate", "## Constraints", "Change:"} {
+		if strings.Contains(bead.Description, section) {
+			t.Errorf("description carries %q, want no section the patrol does not own:\n%s", section, bead.Description)
 		}
+	}
+	if first, _, _ := strings.Cut(bead.Description, "\n"); first != findingsFilerUnshapedNote {
+		t.Errorf("first line = %q, want the unshaped note", first)
+	}
+	if len(bead.Labels) != 2 || !beads.HasLabel(bead, "found-from:"+source) || !beads.HasLabel(bead, "needs-shape") {
+		t.Errorf("labels = %v, want exactly found-from:%s and needs-shape", bead.Labels, source)
+	}
+
+	spec := specdispatch.Spec{Title: bead.Title, Type: "task", Description: bead.Description}
+	verdict := specdispatch.LintShape(spec, findingsFilerTestTemplate())
+	if verdict.Clean() {
+		t.Fatalf("the lint clears the filed body, want it refused for its sections:\n%s", bead.Description)
+	}
+	refused := map[string]bool{}
+	for _, r := range verdict.Refusals {
+		refused[r.Field] = true
+	}
+	for _, field := range []string{"## Constraints", "## Out of scope", "## Gate", "## Size", "acceptance"} {
+		if !refused[field] {
+			t.Errorf("the lint does not refuse %q; refusals: %v", field, verdict.Refusals)
+		}
+	}
+
+	town.stores["gastown"].markErr = nil
+	if got := town.pass(5).Filed; got != 0 {
+		t.Fatalf("the second pass filed %d Found beads, want 0", got)
+	}
+	if n := len(town.foundBeads(t, "gastown")); n != 1 {
+		t.Errorf("after the second pass there are %d Found beads, want 1", n)
+	}
+	marks := town.marks(t, "gastown", source)
+	if len(marks) != 1 || marks[0] != "FINDING-FILED: "+bead.ID {
+		t.Errorf("marks = %q, want one naming %s", marks, bead.ID)
 	}
 }
 

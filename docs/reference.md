@@ -855,14 +855,16 @@ Every interval a pass reads the beads closed, deferred or hooked in the last
 line is `FINDING:` is a finding; a second line of the form `rig: <name>` names
 the owning rig, and the rest of the comment is the text. A finding naming no
 rig is filed in the source bead's own rig; one naming a rig the town does not
-have is filed there too, and the new bead's Constraints say so.
+have is filed there too, and the new bead's Source section says so.
 
 The Found bead's title is the finding's first line, and its Goal section is the
-finding's text verbatim. It carries the Constraints, Out of scope, Gate, Size
-and Acceptance sections `gt spec lint` reads, the label
-`found-from:<source bead>`, priority 1 when that first line says `P1` and 3
-otherwise. A finding with no text beyond its rig line is filed with a `SHAPE:`
-note in front of the body rather than dropped.
+finding's text verbatim, followed by a Source section naming the source bead. It
+writes no section a bird owns (Constraints, Out of scope, Gate, Size, Acceptance),
+so `gt spec lint` refuses it until a bird shapes it. It carries the labels
+`found-from:<source bead>` and `needs-shape`, and priority 1 when that first line
+says `P1` and 3 otherwise. A finding with text is filed with a `SHAPE:` note in
+front of the body; a finding with no text beyond its rig line gets the empty-goal
+note instead, rather than being dropped.
 
 Once the Found bead exists the pass comments `FINDING-FILED: <new bead id>` on
 the source bead. A create that fails writes no mark and the next interval
