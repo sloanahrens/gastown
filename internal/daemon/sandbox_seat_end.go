@@ -873,6 +873,10 @@ type appliedSeatOutbox struct {
 	// them predates the fields and writes the plain deferred status (gt-xz5oi2).
 	ReleaseOnDefer bool   `json:"release_on_defer,omitempty"`
 	ReleaseHolder  string `json:"release_holder,omitempty"`
+
+	// RefusalJudged says a pass judged this outbox's submission and settled it:
+	// a later pass reads nothing for it (gt-4bevqu).
+	RefusalJudged bool `json:"refusal_judged,omitempty"`
 }
 
 // appliedSeatOutboxDir is <town>/.runtime/sandbox-seat-outbox.
@@ -987,9 +991,11 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
 			// The pass that applied this outbox may have failed to record a refusal's
-			// turn end: judge it again here, best effort (gt-spa805).
-			if decoded.Submission != nil {
-				h.judgeAppliedRefusal(rig, name, beadID, decoded)
+			// turn end: judge it again here, best effort, until a judge settles it
+			// (gt-spa805, gt-4bevqu).
+			if decoded.Submission != nil && !applied.RefusalJudged && h.judgeAppliedRefusal(rig, name, beadID, decoded) {
+				applied.RefusalJudged = true
+				h.recordAppliedSeatOutbox(rig, name, applied)
 			}
 			return "" // this outbox was applied whole on an earlier pass
 		}
@@ -1033,7 +1039,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxReadyReason + ": " + err.Error()
 	}
 	if tip.Refusal != "" && decoded.Submission != nil {
-		h.recordRefusedSeatTurn(rig, name, beadID)
+		_ = h.recordRefusedSeatTurn(rig, name, beadID) // logged there; the apply keeps its result
 	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {
@@ -1085,32 +1091,36 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 
 // recordRefusedSeatTurn records the turn end of a seat whose submission the host
 // refused, through recordLandedTurn: the refusal proves the seat reached gt done
-// and pushed for this bead, as a landing does. A failed write is logged, and the
-// apply keeps its result (gt-spa805).
-func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) {
-	if err := h.recordLandedTurn(rig, name, beadID); err != nil {
+// and pushed for this bead, as a landing does. A failed write is logged and
+// returned; the first pass ignores it, so the apply keeps its result (gt-spa805).
+func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) error {
+	err := h.recordLandedTurn(rig, name, beadID)
+	if err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: the turn end of its refused submission is not recorded: %v", rig, name, err)
 	}
+	return err
 }
 
 // judgeAppliedRefusal judges again a submission an earlier pass applied whole, and
 // records its turn end when the host refuses it (gt-spa805). It is best effort: a
 // failed bead read or origin read is logged and nothing is recorded, so the caller's
-// result never changes.
-func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded outbox.Result) {
+// result never changes. It reports whether the judgment settled: both reads
+// answered and, for a refusal, its turn end was recorded (gt-4bevqu).
+func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded outbox.Result) bool {
 	issue, err := h.recoveryBeads().Show(beadID)
 	if err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: its bead %s cannot be read, so its submission is not judged again: %v", rig, name, beadID, err)
-		return
+		return false
 	}
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
 	if tip.Err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: origin cannot be read, so the submission of %s is not judged again: %v", rig, name, beadID, tip.Err)
-		return
+		return false
 	}
 	if tip.Refusal != "" {
-		h.recordRefusedSeatTurn(rig, name, beadID)
+		return h.recordRefusedSeatTurn(rig, name, beadID) == nil
 	}
+	return true
 }
 
 // firstPassReadyErr is the ready error a first pass reads from an outbox
