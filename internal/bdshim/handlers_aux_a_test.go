@@ -390,6 +390,62 @@ func TestCommentsAddWritesThroughTheTracker(t *testing.T) {
 	}
 }
 
+// TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor: the positional words are
+// one comment joined with single spaces, and it is written as --author, else
+// BD_ACTOR, else BEADS_ACTOR. Each row reads the comment back from the store,
+// so a write as the wrong author or with the wrong text fails the row.
+func TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	words := []string{"hello", "there", "friend"}
+	tests := []struct {
+		name   string
+		argv   []string
+		actors map[string]string
+		author string
+	}{
+		{name: "--author", argv: []string{"comments", "add", "--author", "fixture", "fx-2", "hello", "there", "friend"}, author: "fixture"},
+		{name: "BD_ACTOR", argv: []string{"comments", "add", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, author: "bot"},
+		{name: "BEADS_ACTOR", argv: []string{"comments", "add", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "", "BEADS_ACTOR": "beads"}, author: "beads"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			orig := env.Getenv
+			env.Getenv = func(name string) string {
+				if v, ok := tc.actors[name]; ok {
+					return v
+				}
+				return orig(name)
+			}
+			if code := Main(env); code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", tc.argv, code, stderr.String())
+			}
+			if want := "Comment added to fx-2\n"; stdout.String() != want {
+				t.Errorf("%v: stdout = %q, want %q", tc.argv, stdout.String(), want)
+			}
+			env.Args = []string{"comments", "--json", "fx-2"}
+			stdout.Reset()
+			if code := Main(env); code != 0 {
+				t.Fatalf("comments fx-2: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+			}
+			var answer bdCommentsAnswer
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("reading comments --json: %v", err)
+			}
+			if len(answer.Data) == 0 {
+				t.Fatal("comments fx-2 holds no comment after the write")
+			}
+			last := answer.Data[len(answer.Data)-1]
+			if want := strings.Join(words, " "); last.Text != want || last.Author != tc.author {
+				t.Errorf("last comment = author %q text %q, want author %q text %q", last.Author, last.Text, tc.author, want)
+			}
+		})
+	}
+}
+
 // stubAuxLabelStore is a store whose label write a test scripts.
 type stubAuxLabelStore struct {
 	show   func(string) (*beads.Issue, error)

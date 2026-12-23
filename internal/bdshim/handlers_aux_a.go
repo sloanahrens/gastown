@@ -116,8 +116,9 @@ func commentsRead(env Env, d Decision) int {
 }
 
 // commentsAddHandler answers bd comments add for a tracker rig: the text is the
-// positional words after the id, written as one comment by the author the
-// command names or the environment does.
+// positional words after the id, joined with single spaces as bd joins them,
+// written as one comment by the author the command names or the environment
+// does.
 func commentsAddHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments add", env.Args)
 	if err != nil {
