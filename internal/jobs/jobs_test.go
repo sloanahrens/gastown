@@ -516,6 +516,28 @@ func TestJobsUnreadablePatrolConfig(t *testing.T) {
 			t.Errorf("invalid JSON: err %v, %s row %t, want the list's error and no row", err, patrolConfigRow, ok)
 		}
 	})
+	// daemon.ReadPatrolConfig refuses a settings/config.json it cannot read, so
+	// the list shows the failed row rather than a silent no-config read.
+	for _, c := range []struct{ name, body string }{
+		{"settings not a JSON object", `[]`},
+		{"settings invalid JSON", `{"daemon":`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeFile(t, config.TownSettingsPath(root), c.body)
+			rows, err := List(root, hermetic, testNow)
+			row, ok := findJob(rows, patrolConfigRow)
+			if err != nil || !ok || row.State != StateUnknown || row.Outcome != OutcomeFailed {
+				t.Errorf("%s: err %v, %s = %+v, want no error and one unknown failed row", c.name, err, patrolConfigRow, row)
+			}
+			for _, j := range rows {
+				if j.State == StateOff {
+					t.Errorf("%s reads %s off from the unreadable settings file, want no off row", c.name, j.Name)
+				}
+			}
+		})
+	}
 }
 
 // TestJobsClusterDriftHasTheBuiltInCadence is bead gt-sik4mh: the cluster_drift
