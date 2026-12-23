@@ -27,6 +27,7 @@ const outboxApplyStoreSeat = "outbox-apply-failed-store"
 type outboxApplyFails struct {
 	mu         sync.Mutex
 	seats      map[string]attention.OutboxApplyFailed
+	cleared    map[string]bool
 	loaded     bool
 	readFailed bool
 	problem    string
@@ -47,11 +48,20 @@ func (d *Daemon) noteOutboxApplyFailed(rig, seat, bead, cause string) {
 }
 
 // clearOutboxApplyFailed forgets the seat (gt-eduqxx). It writes only when the
-// seat was recorded.
+// seat was recorded. While the file cannot be read it remembers the clear for the
+// merge and writes nothing (gt-cqi7li).
 func (d *Daemon) clearOutboxApplyFailed(seat string) {
 	d.outboxApply.mu.Lock()
 	defer d.outboxApply.mu.Unlock()
 	d.loadOutboxApplyFailedLocked()
+	if d.outboxApply.readFailed {
+		if d.outboxApply.cleared == nil {
+			d.outboxApply.cleared = map[string]bool{}
+		}
+		d.outboxApply.cleared[seat] = true
+		delete(d.outboxApply.seats, seat)
+		return
+	}
 	if _, ok := d.outboxApply.seats[seat]; !ok {
 		return
 	}
@@ -83,14 +93,22 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 	}
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// Logged on entry only; retries stay quiet until the file reads again (gt-cqi7li).
+		if !d.outboxApply.readFailed {
+			d.logger.Printf("outbox-apply-failed store: cannot read %s, holding writes: %v", outboxApplyFailedFileName, err)
+		}
 		d.outboxApply.readFailed = true
 		d.outboxApply.problem = "the store file outbox_apply_failed.json cannot be read; recorded failures may be missing and writes are held"
-		d.logger.Printf("outbox-apply-failed store: cannot read %s, holding writes: %v", outboxApplyFailedFileName, err)
 		return
 	}
 	d.outboxApply.loaded = true
+	if d.outboxApply.readFailed {
+		d.logger.Printf("outbox-apply-failed store: %s is readable again", outboxApplyFailedFileName)
+	}
 	d.outboxApply.readFailed = false
 	d.outboxApply.problem = ""
+	cleared := d.outboxApply.cleared
+	d.outboxApply.cleared = nil
 	if err != nil {
 		return
 	}
@@ -103,6 +121,10 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 	}
 	if seats == nil {
 		seats = map[string]attention.OutboxApplyFailed{}
+	}
+	// A clear made while the read failed drops the file's entry for the seat (gt-cqi7li).
+	for seat := range cleared {
+		delete(seats, seat)
 	}
 	// Notes made while the read failed count on top of the file's passes.
 	for seat, f := range d.outboxApply.seats {
