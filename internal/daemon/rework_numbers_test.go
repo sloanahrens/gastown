@@ -1276,3 +1276,59 @@ func TestReworkNumbersStartRecordFailedStep(t *testing.T) {
 		t.Errorf("after the retried start the record names %s, want this week's clock %s", got, reworkProgramNow())
 	}
 }
+
+// TestTriggerReworkNumbersRecordsTheLastRun: a tick that wrote the week's
+// document records rework_numbers at the daemon clock's time; the other rows
+// record nothing.
+func TestTriggerReworkNumbersRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		enabled    bool
+		priorRun   bool
+		stepErr    error
+		wantRecord bool
+	}{
+		{name: "a due week that runs records the last run", enabled: true, wantRecord: true},
+		{name: "a week already run records nothing", enabled: true, priorRun: true},
+		{name: "a failed run records nothing", enabled: true, stepErr: errors.New("the landing ledger is unreadable")},
+		{name: "an inactive patrol records nothing", enabled: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d := reworkNumbersTestDaemon(t, t.TempDir(), io.Discard)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				ReworkNumbers: &agentconfig.ReworkNumbersConfig{Enabled: tt.enabled},
+			}}
+			d.clock = clockwork.NewFakeClockAt(reworkProgramNow())
+			now := d.clk().Now()
+			if tt.priorRun {
+				if err := writeReworkNumbersLastRun(reworkNumbersLastRunPath(d.config.TownRoot), now); err != nil {
+					t.Fatalf("writing the prior run's record: %v", err)
+				}
+			}
+			recs, reviews := reworkProgramFigureWeek(t)
+			d.reworkNumbersStepFor = func(town string, clock func() time.Time) *reworkNumbersStep {
+				step := newReworkNumbersStep(town, clock)
+				step.read = func() (reworkNumbersRecord, error) {
+					if tt.stepErr != nil {
+						return reworkNumbersRecord{}, tt.stepErr
+					}
+					return reworkNumbersRecord{Landings: recs, Reviews: reviews}, nil
+				}
+				return step
+			}
+			d.triggerReworkNumbers()
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs["rework_numbers"]
+			if ok != tt.wantRecord || (ok && !at.Equal(now)) {
+				t.Fatalf("rework_numbers recorded = %t (at %v), want %t at the daemon clock's %v", ok, at, tt.wantRecord, now)
+			}
+		})
+	}
+}
