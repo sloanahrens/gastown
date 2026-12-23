@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -86,38 +87,40 @@ func (r *escalateRecorder) general() []string {
 // error, and the bead's landing clears it (gt-fn9e6.44).
 func TestPassRepeatedFailuresEscalateEachAttemptAndClearOnLanding(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	rec := &escalateRecorder{}
-	h.w.FailingEscalate = rec.failingRaise
-	h.w.FailingClear = rec.clear
-	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		rec := &escalateRecorder{}
+		h.w.FailingEscalate = rec.failingRaise
+		h.w.FailingClear = rec.clear
+		h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
 
-	for i := 0; i < DefaultFailingEscalateAfter+2; i++ {
+		for i := 0; i < DefaultFailingEscalateAfter+2; i++ {
+			h.w.Pass(context.Background())
+			synctest.Wait()
+			// Every failure after a park ran out is a new run and as loud as the
+			// first: one escalation per failed attempt, never a silent retry.
+			want := i + 1
+			if got := rec.specs(); len(got) != want {
+				t.Fatalf("after %d failures: %d escalations (%v), want %d", i+1, len(got), got, want)
+			}
+			h.now = h.now.Add(infraParkWait)
+		}
+		got := rec.specs()[0]
+		for _, want := range []string{"gt-abc", "FAILED", "push", "the pre-push hook refused land/gt-abc"} {
+			if !strings.Contains(got, want) {
+				t.Fatalf("escalation %q; want it to name %q", got, want)
+			}
+		}
+
+		// The bead lands: the run of failures is over, so the escalation closes.
+		h.lander.fn = nil
 		h.w.Pass(context.Background())
-		h.w.escWG.Wait()
-		// Every failure after a park ran out is a new run and as loud as the
-		// first: one escalation per failed attempt, never a silent retry.
-		want := i + 1
-		if got := rec.specs(); len(got) != want {
-			t.Fatalf("after %d failures: %d escalations (%v), want %d", i+1, len(got), got, want)
+		synctest.Wait()
+		if c := rec.clears(); len(c) != 1 || c[0] != "gt-abc" {
+			t.Fatalf("clears %v; want the landed bead cleared once", c)
 		}
-		h.now = h.now.Add(infraParkWait)
-	}
-	got := rec.specs()[0]
-	for _, want := range []string{"gt-abc", "FAILED", "push", "the pre-push hook refused land/gt-abc"} {
-		if !strings.Contains(got, want) {
-			t.Fatalf("escalation %q; want it to name %q", got, want)
-		}
-	}
-
-	// The bead lands: the run of failures is over, so the escalation closes.
-	h.lander.fn = nil
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if c := rec.clears(); len(c) != 1 || c[0] != "gt-abc" {
-		t.Fatalf("clears %v; want the landed bead cleared once", c)
-	}
+	})
 }
 
 // TestPassRejectionEndsTheFailureRun: a rejection ends the run of failures as
@@ -125,29 +128,31 @@ func TestPassRepeatedFailuresEscalateEachAttemptAndClearOnLanding(t *testing.T) 
 // count from one again (gt-fn9e6.44).
 func TestPassRejectionEndsTheFailureRun(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	rec := &escalateRecorder{}
-	h.w.FailingEscalate = rec.failingRaise
-	h.w.FailingClear = rec.clear
-	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
-	for i := 0; i < DefaultFailingEscalateAfter; i++ {
-		h.w.Pass(context.Background())
-		h.w.escWG.Wait()
-		h.now = h.now.Add(infraParkWait)
-	}
-	if got := rec.specs(); len(got) != 1 {
-		t.Fatalf("escalations %v; want one for the run of %d failures", got, DefaultFailingEscalateAfter)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		rec := &escalateRecorder{}
+		h.w.FailingEscalate = rec.failingRaise
+		h.w.FailingClear = rec.clear
+		h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, pushRefusedErr() }
+		for i := 0; i < DefaultFailingEscalateAfter; i++ {
+			h.w.Pass(context.Background())
+			synctest.Wait()
+			h.now = h.now.Add(infraParkWait)
+		}
+		if got := rec.specs(); len(got) != 1 {
+			t.Fatalf("escalations %v; want one for the run of %d failures", got, DefaultFailingEscalateAfter)
+		}
 
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.Rejection{Kind: land.RejectGate, Reason: "gate failed on the merged tree", Rework: true}
-	}
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if c := rec.clears(); len(c) != 1 || c[0] != "gt-abc" {
-		t.Fatalf("clears %v; want the rejected bead cleared once", c)
-	}
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.Rejection{Kind: land.RejectGate, Reason: "gate failed on the merged tree", Rework: true}
+		}
+		h.w.Pass(context.Background())
+		synctest.Wait()
+		if c := rec.clears(); len(c) != 1 || c[0] != "gt-abc" {
+			t.Fatalf("clears %v; want the rejected bead cleared once", c)
+		}
+	})
 }
 
 // TestPassCISilenceDoesNotAlsoEscalateGenerally: a bead that escalated for its
@@ -155,28 +160,30 @@ func TestPassRejectionEndsTheFailureRun(t *testing.T) {
 // so the general rule stays quiet at the same count (gt-fn9e6.44).
 func TestPassCISilenceDoesNotAlsoEscalateGenerally(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	rec := &escalateRecorder{}
-	h.w.Escalate = func(_ string, _ string, message string) {
-		rec.mu.Lock()
-		defer rec.mu.Unlock()
-		rec.escalate = append(rec.escalate, message)
-	}
-	h.w.FailingEscalate = rec.failingRaise
-	h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, ciSilenceErr() }
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		rec := &escalateRecorder{}
+		h.w.Escalate = func(_ string, _ string, message string) {
+			rec.mu.Lock()
+			defer rec.mu.Unlock()
+			rec.escalate = append(rec.escalate, message)
+		}
+		h.w.FailingEscalate = rec.failingRaise
+		h.lander.fn = func(int, land.Work) (land.Result, error) { return land.Result{}, ciSilenceErr() }
 
-	for i := 0; i < DefaultCISilenceEscalateAfter+2; i++ {
-		h.w.Pass(context.Background())
-		h.w.escWG.Wait()
-		h.now = h.now.Add(infraParkWait)
-	}
-	if got := rec.general(); len(got) != DefaultCISilenceEscalateAfter+2 || !strings.Contains(got[0], "candidate gate") {
-		t.Fatalf("CI silence escalations %v; want one per attempt, each naming the candidate gate", got)
-	}
-	if got := rec.specs(); len(got) != 0 {
-		t.Fatalf("general escalations %v; want none beside the silence one", got)
-	}
+		for i := 0; i < DefaultCISilenceEscalateAfter+2; i++ {
+			h.w.Pass(context.Background())
+			synctest.Wait()
+			h.now = h.now.Add(infraParkWait)
+		}
+		if got := rec.general(); len(got) != DefaultCISilenceEscalateAfter+2 || !strings.Contains(got[0], "candidate gate") {
+			t.Fatalf("CI silence escalations %v; want one per attempt, each naming the candidate gate", got)
+		}
+		if got := rec.specs(); len(got) != 0 {
+			t.Fatalf("general escalations %v; want none beside the silence one", got)
+		}
+	})
 }
 
 // TestWriteBackoffNamesTheFailingLanding: the snapshot the dashboard and the
@@ -280,50 +287,52 @@ func TestWriteBackoffHoldsOnlyWaitingBeads(t *testing.T) {
 // failed six times in a row on a missing BEADS_DIR).
 func TestPassInfraFailureFailsLoudAtOnceAndParks(t *testing.T) {
 	t.Parallel()
-	h := newHarness(t)
-	h.seedReady(t, "gt-abc")
-	rec := &escalateRecorder{}
-	h.w.FailingEscalate = rec.failingRaise
-	h.lander.fn = func(int, land.Work) (land.Result, error) {
-		return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
-	}
-
-	h.w.Pass(context.Background())
-	h.w.escWG.Wait()
-	if got := rec.specs(); len(got) != 1 || !strings.Contains(got[0], "BEADS_DIR") {
-		t.Fatalf("after the first failure: escalations %v; want exactly one naming the cause", got)
-	}
-	comments := h.comments(t, "gt-abc")
-	if len(comments) != 1 || !strings.Contains(comments[0], "parked") {
-		t.Fatalf("comments %q; want one notice saying the bead is parked", comments)
-	}
-	// The notice and the escalation name the operator's unpark: a daemon
-	// restart is not the only way out of the park (gt-2q0jwr).
-	for _, tc := range []struct{ what, text string }{
-		{"escalation", rec.specs()[0]},
-		{"notice", comments[0]},
-	} {
-		if !strings.Contains(tc.text, LabelLandingRetry) {
-			t.Errorf("%s %q; want it to name %s as the unpark", tc.what, tc.text, LabelLandingRetry)
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.seedReady(t, "gt-abc")
+		rec := &escalateRecorder{}
+		h.w.FailingEscalate = rec.failingRaise
+		h.lander.fn = func(int, land.Work) (land.Result, error) {
+			return land.Result{}, &land.InfraError{Stage: "merge", Err: errors.New("gtwrap: the call sets no BEADS_DIR")}
 		}
-	}
 
-	// Every later pass inside the park window leaves the bead alone.
-	for _, wait := range []time.Duration{time.Minute, time.Hour, 20 * time.Hour} {
-		h.now = h.now.Add(wait)
 		h.w.Pass(context.Background())
-	}
-	if len(h.lander.calls) != 1 {
-		t.Fatalf("landed %d times inside the park; want the one failed attempt and no retry", len(h.lander.calls))
-	}
+		synctest.Wait()
+		if got := rec.specs(); len(got) != 1 || !strings.Contains(got[0], "BEADS_DIR") {
+			t.Fatalf("after the first failure: escalations %v; want exactly one naming the cause", got)
+		}
+		comments := h.comments(t, "gt-abc")
+		if len(comments) != 1 || !strings.Contains(comments[0], "parked") {
+			t.Fatalf("comments %q; want one notice saying the bead is parked", comments)
+		}
+		// The notice and the escalation name the operator's unpark: a daemon
+		// restart is not the only way out of the park (gt-2q0jwr).
+		for _, tc := range []struct{ what, text string }{
+			{"escalation", rec.specs()[0]},
+			{"notice", comments[0]},
+		} {
+			if !strings.Contains(tc.text, LabelLandingRetry) {
+				t.Errorf("%s %q; want it to name %s as the unpark", tc.what, tc.text, LabelLandingRetry)
+			}
+		}
 
-	// A restart (the worker's state is in memory) ends the park: a daemon that
-	// carries the fix lands the bead again.
-	h.w.state, h.w.memo = nil, nil
-	h.w.Pass(context.Background())
-	if len(h.lander.calls) != 2 {
-		t.Fatalf("landed %d times after a restart; want the parked bead tried again", len(h.lander.calls))
-	}
+		// Every later pass inside the park window leaves the bead alone.
+		for _, wait := range []time.Duration{time.Minute, time.Hour, 20 * time.Hour} {
+			h.now = h.now.Add(wait)
+			h.w.Pass(context.Background())
+		}
+		if len(h.lander.calls) != 1 {
+			t.Fatalf("landed %d times inside the park; want the one failed attempt and no retry", len(h.lander.calls))
+		}
+
+		// A restart (the worker's state is in memory) ends the park: a daemon that
+		// carries the fix lands the bead again.
+		h.w.state, h.w.memo = nil, nil
+		h.w.Pass(context.Background())
+		if len(h.lander.calls) != 2 {
+			t.Fatalf("landed %d times after a restart; want the parked bead tried again", len(h.lander.calls))
+		}
+	})
 }
 
 // TestPassInfraParkHoldsWhateverTheBeadsUpdatedAt: anyone's write to a parked
