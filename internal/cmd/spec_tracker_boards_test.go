@@ -141,3 +141,16 @@ func TestSpecTrackerBoardsReturnsTheChildrenBoardErrorWithNoFallback(t *testing.
 		t.Errorf("Children error = %v; want %v with no fallback", err, boom)
 	}
 }
+
+func TestSpecTrackerBoardsChildrenReturnTheOpenErrorWithNoFallback(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1"}}}}}
+	fallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("fallback called after an open error")
+		return nil, nil
+	}
+	if _, err := trackerBoardsOpening(store, boom).Children(t.TempDir(), []string{"gt-a"}, fallback); !errors.Is(err, boom) || store.calls != 0 {
+		t.Errorf("Children error = %v after %d board calls; want %v and 0", err, store.calls, boom)
+	}
+}

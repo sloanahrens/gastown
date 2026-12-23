@@ -16,8 +16,10 @@ type SpecTrackerBoards struct {
 type trackerBoard struct {
 	ready    []*beads.Issue
 	children map[string][]*beads.Issue
+	// boardErr is the board request's error only: the children do not depend on the split read.
 	boardErr error
-	err      error
+	// err is the ready answer's error: the board error, or a failed split read.
+	err error
 }
 
 // NewSpecTrackerBoards returns an empty holder for one tick.
