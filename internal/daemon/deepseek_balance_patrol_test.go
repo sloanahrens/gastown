@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -1017,6 +1018,35 @@ func TestDeepSeekPatrolTickSingleFlight(t *testing.T) {
 	if d.deepSeekBalanceRunning.Load() {
 		t.Error("the guard stayed set after the tick ended, so no later tick could run")
 	}
+}
+
+// TestPatrolGuardDeepSeekBalanceSurvivesAPanic: a panic in the pass ends the
+// pass, not the daemon: it is recorded under patrol:deepseek_balance and the
+// running flag resets (gt-5s29no). synctest.Wait lets the goroutine's defers
+// finish.
+func TestPatrolGuardDeepSeekBalanceSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var logged bytes.Buffer
+		d := deepSeekBalanceTestDaemon(t, &logged, filepath.Join(t.TempDir(), "deepseek.env"))
+		d.newDeepSeekBalanceSeams = func() deepSeekBalanceTickSeams {
+			return deepSeekBalanceTickSeams{
+				readKey:  func(string) (string, bool, error) { panic("read boom") },
+				evaluate: deepseekbalance.Evaluate,
+			}
+		}
+
+		d.startDeepSeekBalanceTick()
+		synctest.Wait()
+
+		if d.deepSeekBalanceRunning.Load() {
+			t.Error("deepSeekBalanceRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:deepseek_balance" || recs[0].value != "read boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:deepseek_balance record for the read panic", recs)
+		}
+	})
 }
 
 // TestDeepSeekPatrolStopJoinsTheRunningTick: Run's return stops the ticker and
