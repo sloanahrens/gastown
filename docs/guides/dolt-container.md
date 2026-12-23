@@ -477,7 +477,7 @@ The server has four accounts, each reachable from any host (`@'%'`):
   `operational.dolt`.
 - `bdgw@%`: the bd gateway, through its Secret, granted per database.
 - `bdgwsql@%`: the bd gateway's sql verb, through its own Secret, granted
-  `SELECT ON *.*` and nothing else.
+  SELECT on each rig database the sql verb serves and nothing else.
 
 Password files are mode 0600 in `~/.config/gt/dolt/` and are never printed.
 `gt dolt users` reports whether each password is set, never the password.
@@ -490,12 +490,17 @@ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON 
 ```
 
 `bdgw` cannot create the database itself, so the database exists before the
-grant.
+grant. The sql account needs its own SELECT on the new database, `GRANT SELECT
+ON <db>.* TO 'bdgwsql'@'%'`, or sql calls for that rig are refused by Dolt with
+an access error.
 
 The sql account is `bdgwsql@%`, the account the gateway's sql verb connects as.
 An account that may grant creates it with `CREATE USER 'bdgwsql'@'%' IDENTIFIED
-BY '<password>'` and then runs `GRANT SELECT ON *.* TO 'bdgwsql'@'%'`; that one
-grant is all the account holds. Its password is a mode 0600 file in
+BY '<password>'` and then runs `GRANT SELECT ON <db>.* TO 'bdgwsql'@'%'` once
+for each rig database the sql verb serves, with the database name in backticks:
+`hq`, `be`, `gt`, `om`, `hm`, `mango`, `devops`, `fractals`, `beaver`,
+`agentlab`, `toolbox` and `claude`. Those SELECT grants are all the account
+holds. Its password is a mode 0600 file in
 `~/.config/gt/dolt/` and is never printed. The credential file the gateway reads
 holds two lines, `user=bdgwsql` and `password=<password>`, and the render's
 Secret carries that file as its `credentials` key. `bd sql` runs with
@@ -506,7 +511,8 @@ account and the offending grant lines. It passes when the account is absent or
 holds SELECT only. `gt dolt users --check` also fails when `bdgwsql@%` is listed
 and its `SHOW GRANTS` returns no rows, since no grant line is not a SELECT-only
 grant. To see the grants yourself, run `SHOW GRANTS FOR 'bdgwsql'@'%'` by hand
-and confirm it lists only `SELECT ON *.*`.
+and confirm it lists only SELECT grants, one per database named above, and no
+`*.*` line other than USAGE.
 
 ## The database containers
 
