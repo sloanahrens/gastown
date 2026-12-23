@@ -969,11 +969,11 @@ func TestSpecSlingBeadHeldAnswersOnlyKnownStatuses(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardSpecSlingSurvivesAPanic: a panic in one sling ends that sling,
+// TestPatrolGuardSpecSlingChainSurvivesAPanic: a panic in one sling ends that sling,
 // not the daemon: it is recorded under patrol:spec_sling, the slot is freed and
 // the chain takes the next queued sling (gt-op6hw6). The fake sling process
 // panics before any I/O, so the bubble sees none.
-func TestPatrolGuardSpecSlingSurvivesAPanic(t *testing.T) {
+func TestPatrolGuardSpecSlingChainSurvivesAPanic(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
