@@ -331,6 +331,7 @@ func (d *Daemon) triggerTownStateBackup() {
 
 	go func() {
 		defer d.townStateBackupRunning.Store(false)
+		defer d.recoverPatrolPanic("town_state_backup")
 		d.syncTownStateBackup()
 	}()
 }

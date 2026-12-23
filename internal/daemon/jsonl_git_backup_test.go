@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -5127,4 +5128,33 @@ func TestJSONLGitBackupAlertsWhileTheRepoStaysLoosePastItsBound(t *testing.T) {
 	if !strings.Contains(logs.String(), "leaving the loose alert as it was") {
 		t.Errorf("an unreadable count was not logged as leaving the alert unchanged; log:\n%s", logs.String())
 	}
+}
+
+// TestPatrolGuard2JsonlGitBackupSurvivesAPanic: a panic in the export ends the cycle, not the daemon (gt-5s29no).
+func TestPatrolGuard2JsonlGitBackupSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		town := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(town, ".dolt-data"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger, notifier: notifyfake.New(), dogFeedFn: noFeed,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JsonlGitBackup: &JsonlGitBackupConfig{Enabled: true, Databases: []string{"hq"}}}}}
+		useGitfake(t, d)
+		reached := make(chan struct{})
+		d.jsonlExportFn = func(string, string, string, bool) (int, error) {
+			defer close(reached)
+			panic("export boom")
+		}
+		d.triggerJsonlGitBackup()
+		synctest.Wait()
+		select {
+		case <-reached:
+		default:
+			t.Fatal("the cycle never reached the export seam")
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); d.jsonlGitBackupRunning.Load() || len(recs) != 1 || recs[0].step != "patrol:jsonl_git_backup" {
+			t.Errorf("running = %v, panics = %+v, want the flag clear and one patrol:jsonl_git_backup record", d.jsonlGitBackupRunning.Load(), recs)
+		}
+	})
 }

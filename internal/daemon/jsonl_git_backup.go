@@ -179,6 +179,7 @@ func (d *Daemon) triggerJsonlGitBackup() {
 
 	go func() {
 		defer d.jsonlGitBackupRunning.Store(false)
+		defer d.recoverPatrolPanic("jsonl_git_backup")
 		d.syncJsonlGitBackup()
 	}()
 }
