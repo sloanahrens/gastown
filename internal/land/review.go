@@ -442,6 +442,9 @@ type OMReviewer struct {
 	// now is the attempt's clock; nil means time.Now. A test sets it so the raw
 	// reply boundary is pinned without the wall clock (gt-tjuc75).
 	now func() time.Time
+	// attemptCtx builds the attempt's context; nil means context.WithTimeout. A
+	// test sets it so the deadline waits on a signal, not the wall clock (gt-6n3amo).
+	attemptCtx func(parent context.Context, timeout time.Duration) (context.Context, context.CancelFunc)
 	// criteriaWriter writes the acceptance text and returns its path; nil
 	// means writeCriteria. The verdict directory's permissions cannot fail this
 	// write and not the verdict file's, so this is the seam a test reaching the
@@ -612,7 +615,11 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 			defer func() { _ = os.Remove(p) }()
 		}
 	}
-	rctx, cancel := context.WithTimeout(ctx, timeout)
+	attempt := context.WithTimeout
+	if r.attemptCtx != nil {
+		attempt = r.attemptCtx
+	}
+	rctx, cancel := attempt(ctx, timeout)
 	defer cancel()
 	argv := []string{path, "review", "-C", dir, "--base", base, "--head", head, "--out", outPath}
 	// The bead is named unconditionally, never through a help probe (gt-r3fg9):
