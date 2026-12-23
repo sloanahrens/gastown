@@ -2817,9 +2817,11 @@ func TestAnalysisPhaseTimes(t *testing.T) {
 	const step = 90 * time.Second
 	env.Now = analysisAdvancingClock(analyseNow, step)
 	opts := analysisOptions(town)
-	// An empty archive keeps the bead-change table a silent success, so the
-	// reports are the phases' own lines and nothing else.
+	// An empty archive keeps the bead-change table a silent success, and an
+	// empty corpus list leaves the corpus tables out, so the reports are the
+	// phases' own lines and nothing else.
 	opts.ArchiveDir = archiveResolver(archiveDirWith(t, nil))
+	opts.CorpusPublishers = func() []corpusPublisher { return nil }
 	var reports []string
 	opts.Reportf = func(format string, args ...any) {
 		reports = append(reports, fmt.Sprintf(format, args...))
