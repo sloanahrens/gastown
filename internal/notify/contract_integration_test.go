@@ -3,7 +3,9 @@
 package notify_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -69,6 +71,22 @@ type contractTown struct {
 	gt   string
 	root string
 	env  func() []string
+	port string
+
+	initDB func(context.Context, string, []string, []string) ([]byte, error)
+	once   sync.Once
+	inits  int
+}
+
+// ensure runs the town's bd init once. A case that never runs gt makes none.
+func (c *contractTown) ensure() {
+	c.once.Do(func() {
+		c.inits++
+		args := []string{"init", "--quiet", "--prefix", "hq", "--server", "--server-port", c.port}
+		if out, err := c.initDB(c.t.Context(), c.root, args, nil); err != nil {
+			c.t.Fatalf("bd init: %v\n%s", err, out)
+		}
+	})
 }
 
 // newContractTown builds a scratch town with its own town-level beads
@@ -83,9 +101,11 @@ func newContractTown(t *testing.T) *contractTown {
 	if port == "" {
 		t.Fatal("no Dolt container: the integration tier needs GT_TEST_DOCKER=1 under gt slot run")
 	}
-	// A town of its own, without testutil.ScratchTown's chdir, so the
-	// contract's cases can run in parallel: gt finds the town from its Dir
-	// and GT_TOWN_ROOT.
+	return scratchTown(t, gt, port, beads.RunTestContainerInit)
+}
+
+// scratchTown is a town of its own under a temp dir, so cases run in parallel.
+func scratchTown(t *testing.T, gt, port string, initDB func(context.Context, string, []string, []string) ([]byte, error)) *contractTown {
 	root := t.TempDir()
 	for name, body := range map[string]string{
 		"town.json": `{"type":"town","version":2,"name":"notify-contract"}`,
@@ -98,11 +118,9 @@ func newContractTown(t *testing.T) *contractTown {
 			t.Fatal(err)
 		}
 	}
-	args := []string{"init", "--quiet", "--prefix", "hq", "--server", "--server-port", port}
-	if out, err := beads.RunTestContainerInit(t.Context(), root, args, nil); err != nil {
-		t.Fatalf("bd init: %v\n%s", err, out)
-	}
-	env := func() []string {
+	c := &contractTown{t: t, gt: gt, root: root, port: port, initDB: initDB}
+	c.env = func() []string {
+		c.ensure()
 		return testutil.CleanGTEnv(
 			"GT_TOWN_ROOT="+root,
 			"GT_TEST_HERMETIC=1",
@@ -110,12 +128,13 @@ func newContractTown(t *testing.T) *contractTown {
 			"BEADS_DOLT_PORT="+port,
 		)
 	}
-	return &contractTown{t: t, gt: gt, root: root, env: env}
+	return c
 }
 
 // run runs gt in the town and returns its stdout, failing the test on error.
 func (c *contractTown) run(args ...string) []byte {
 	c.t.Helper()
+	c.ensure()
 	cmd := exec.Command(c.gt, args...)
 	cmd.Dir = c.root
 	cmd.Env = c.env()
@@ -206,6 +225,32 @@ func TestIntegrationNotifierContract(t *testing.T) {
 			Observer: town,
 		}
 	})
+}
+
+// TestContractTownInitsOnFirstUse pins that only a send which runs gt inits the town.
+func TestContractTownInitsOnFirstUse(t *testing.T) {
+	t.Parallel()
+	gt, err := exec.LookPath("true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	town := scratchTown(t, gt, "1", func(context.Context, string, []string, []string) ([]byte, error) { return nil, nil })
+	n := &notify.CLI{Bin: town.gt, Dir: town.root, Env: town.env}
+	blank := n.MailSend(t.Context(), " ", "subject", "body")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	canceled := n.MailSend(ctx, "overseer", "subject", "body")
+	if !errors.Is(blank, notify.ErrInvalid) || !errors.Is(canceled, context.Canceled) || town.inits != 0 {
+		t.Fatalf("blank recipient: %v; canceled context: %v; inits = %d, want ErrInvalid, context.Canceled, 0", blank, canceled, town.inits)
+	}
+	for send := 1; send <= 2; send++ {
+		if err := n.MailSend(t.Context(), "overseer", "subject", "body"); err != nil {
+			t.Fatalf("send %d: %v", send, err)
+		}
+		if town.inits != 1 {
+			t.Fatalf("inits after send %d = %d, want 1", send, town.inits)
+		}
+	}
 }
 
 // TestIntegrationNotifierContractInProcessNudge runs the contract against the
