@@ -85,6 +85,9 @@ type metricsExtractRead struct {
 	// estimateCheckErr is why the landings table or estimate log could not be
 	// read, when the footer itself did read.
 	estimateCheckErr error
+	// corpusFailed is the corpus tables the newest analysis failed to publish, as
+	// its marker names them; nil when none failed.
+	corpusFailed []corpusFailure
 }
 
 // collectMetricsExtract raises the metrics extract items: the newest day, its
@@ -100,7 +103,8 @@ type metricsExtractRead struct {
 // do not decode raise that same item with the line counts; a directory or log
 // that cannot be read raises the unreadable item, never nothing. An unreadable
 // extract that still names its day raises the stale item beside the unreadable
-// one: an old extract is old whether or not its footer reads.
+// one: an old extract is old whether or not its footer reads. Each corpus table
+// the newest analysis failed to publish raises one item keyed by the table.
 func (s *attentionSources) collectMetricsExtract(context.Context) ([]attention.Item, error) {
 	// The production sources always carry the read (attentionSources, pinned by
 	// TestMetricsExtractAttentionIsWiredAndRegistered). A hand-built sources
@@ -183,6 +187,19 @@ func (s *attentionSources) collectMetricsExtract(context.Context) ([]attention.I
 					read.estimates, emptyColumn),
 			})
 		}
+	}
+	// Recomputed each tick: the next publish of the table clears its item.
+	for _, failed := range read.corpusFailed {
+		summary := "metrics extract: the corpus table " + failed.Table + " was not published"
+		if failed.Reason != "" {
+			summary += ": " + failed.Reason
+		}
+		items = append(items, attention.Item{
+			Key:      "metrics-extract:corpus:" + failed.Table,
+			Kind:     attention.KindMetricsExtract,
+			Severity: attention.SeverityMedium,
+			Summary:  summary,
+		})
 	}
 	return items, nil
 }

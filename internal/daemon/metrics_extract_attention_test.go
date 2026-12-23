@@ -871,3 +871,55 @@ func TestMetricsExtractNoFooterAnywhereIsAnError(t *testing.T) {
 		t.Fatalf("items = %+v, want the one unreadable item", items)
 	}
 }
+
+// TestMetricsExtractCorpusRaisesOneItemPerFailedTable: each failed table raises
+// one medium item keyed by it; no reason drops the reason and its colon.
+func TestMetricsExtractCorpusRaisesOneItemPerFailedTable(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, metricsExtractTick)
+	f.src.metricsExtract = func(time.Time) (metricsExtractRead, error) {
+		return metricsExtractRead{corpusFailed: []corpusFailure{
+			{Table: "spans.csv", Reason: "no such column: duration"},
+			{Table: "usage.csv"},
+		}}, nil
+	}
+	state := attention.State{Items: f.collect(t, f.src.collectMetricsExtract)}
+	if len(state.Items) != 2 {
+		t.Fatalf("items = %+v, want one corpus item per failed table", state.Items)
+	}
+	spans := itemByKey(t, state, "metrics-extract:corpus:spans.csv")
+	usage := itemByKey(t, state, "metrics-extract:corpus:usage.csv")
+	for _, it := range []attention.Item{spans, usage} {
+		if it.Kind != attention.KindMetricsExtract || it.Severity != attention.SeverityMedium {
+			t.Errorf("%s: kind %q, severity %q; want %q, %q", it.Key, it.Kind, it.Severity, attention.KindMetricsExtract, attention.SeverityMedium)
+		}
+	}
+	if want := "metrics extract: the corpus table spans.csv was not published: no such column: duration"; spans.Summary != want {
+		t.Errorf("summary = %q, want %q", spans.Summary, want)
+	}
+	if want := "metrics extract: the corpus table usage.csv was not published"; usage.Summary != want {
+		t.Errorf("summary = %q, want %q", usage.Summary, want)
+	}
+}
+
+// TestMetricsExtractCorpusClearsWhenPublished: the item is recomputed from each
+// read, so it clears once a read no longer names the table.
+func TestMetricsExtractCorpusClearsWhenPublished(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, metricsExtractTick)
+	var failed []corpusFailure
+	f.src.metricsExtract = func(time.Time) (metricsExtractRead, error) {
+		return metricsExtractRead{corpusFailed: failed}, nil
+	}
+	if items := f.collect(t, f.src.collectMetricsExtract); len(items) != 0 {
+		t.Fatalf("items = %+v, want none for a read with no failed table", items)
+	}
+	failed = []corpusFailure{{Table: "spans.csv", Reason: "no such column: duration"}}
+	if items := f.collect(t, f.src.collectMetricsExtract); len(items) != 1 || items[0].Key != "metrics-extract:corpus:spans.csv" {
+		t.Fatalf("items = %+v, want the one corpus item for spans.csv", items)
+	}
+	failed = nil
+	if items := f.collect(t, f.src.collectMetricsExtract); len(items) != 0 {
+		t.Fatalf("items = %+v, want the corpus item cleared once the table publishes", items)
+	}
+}
