@@ -112,6 +112,9 @@ func (d *Daemon) specSplitTick() {
 		d.logger.Printf("spec_split: cannot read the split-labeled beads: %v", err)
 		return
 	}
+	// The read succeeded, so the tick did its work even when no bead was
+	// eligible: the record is what the Maintenance jobs pane reads.
+	d.recordPatrolRun(&patrolLastRunMemory{}, specSplitPatrol, d.clk().Now())
 	start := d.clk().Now()
 	splits, attempts := 0, 0
 	d.specSplitPrune(issues)

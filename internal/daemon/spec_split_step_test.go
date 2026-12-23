@@ -520,3 +520,51 @@ func TestSpecSplitStepRefusedForgetsABeadTheReadNoLongerReturns(t *testing.T) {
 		t.Errorf("applied %d times over three ticks, want 2: the middle read forgot gt-a", applies)
 	}
 }
+
+// TestSpecSplitTickRecordsTheLastRun: a tick that read the split-labeled beads
+// records spec_split, eligible or not; a failed read, no apply, no config or
+// an inactive patrol records nothing.
+func TestSpecSplitTickRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	eligible := []*beads.Issue{specSplitTestBead("gt-a", "", "split")}
+	for _, tt := range []struct {
+		name                         string
+		enabled, hasApply, hasConfig bool
+		issues                       []*beads.Issue
+		readErr                      error
+		wantRecord                   bool
+	}{
+		{"an eligible bead records the last run", true, true, true, eligible, nil, true},
+		{"a read with no candidate records the last run", true, true, true, nil, nil, true},
+		{"a failed read records nothing", true, true, true, nil, errors.New("bd is down"), false},
+		{"no apply installed records nothing", true, false, true, eligible, nil, false},
+		{"a nil config records nothing", true, true, false, eligible, nil, false},
+		{"an inactive patrol records nothing", false, true, true, eligible, nil, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := specSplitTestDaemon(t, tt.enabled)
+			root, now := d.config.TownRoot, d.clk().Now()
+			d.specSplitDeps.Candidates = func() ([]*beads.Issue, error) { return tt.issues, tt.readErr }
+			if tt.hasApply {
+				d.specSplitDeps.Apply = func(_, _ string) (string, error) { return "", nil }
+			}
+			if !tt.hasConfig {
+				d.config = nil
+			}
+			if tt.enabled {
+				d.specSplitTick()
+			} else {
+				specSplitRunTick(t, d)
+			}
+			runs, err := ReadPatrolLastRuns(root)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs[specSplitPatrol]
+			if ok != tt.wantRecord || ok && !at.Equal(now) {
+				t.Fatalf("spec_split recorded = %t at %v, want %t at the clock's %v", ok, at, tt.wantRecord, now)
+			}
+		})
+	}
+}
