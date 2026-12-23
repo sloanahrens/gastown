@@ -740,6 +740,10 @@ type Daemon struct {
 	// an image more than one patch release behind the newest release, which the
 	// attention queue raises (gt-goda5m).
 	doltImage doltImageCheck
+	// doltGrants is the Dolt grants check's item: a served database has no
+	// SELECT grant for a gateway account, which the attention queue raises
+	// (dolt_grants_check.go).
+	doltGrants doltGrantsCheck
 	// pairReady is the pair check's items: a green commit newer than the running
 	// daemon whose daemon and polecat images are both published, so a roll can
 	// start (gt-4nlpw8).
@@ -2324,6 +2328,7 @@ func New(config *Config) (*Daemon, error) {
 	// The Dolt image check asks the Dolt server itself for its version when
 	// docker cannot see the container's image (gt-w9wdav).
 	d.doltImage.serverVersion = d.doltServerVersion
+	d.doltGrants.read = d.readDoltGrants
 	// The boot gate waits on the real probe set until every probe answers
 	// (gt-niooz0). Only this constructor builds one, so a test daemon reads
 	// healthy.
@@ -3472,6 +3477,11 @@ var heartbeatSteps = []heartbeatStep{
 	// hour (gt-goda5m). It reads only, so it is not lifecycle: an E-stopped town
 	// still gets the report.
 	{name: "dolt-image", run: (*Daemon).checkDoltImage},
+
+	// Compare the served databases' SELECT grants with the gateway accounts,
+	// once an hour. It reads only, so it is not lifecycle: an E-stopped town
+	// still gets the report.
+	{name: "dolt-grants", run: (*Daemon).checkDoltGrants},
 
 	// Compare the published image pair with the running commit, every quarter
 	// hour (gt-4nlpw8). It reads only, so it is not lifecycle: an E-stopped town
