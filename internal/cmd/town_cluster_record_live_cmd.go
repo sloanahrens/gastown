@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -45,6 +46,7 @@ type clusterRecordLiveDeps struct {
 	readLiveObjects      func(ctx context.Context, d clusterDriftDeps, namespace string) (liveObjects, error)
 	liveFlagsFromObjects func(objs liveObjects, namespace string, getenv func(string) string, home func() (string, error)) (clusterRenderFlags, error)
 	saveRenderFlags      func(path string, f clusterRenderFlags) error
+	loadRenderFlags      func(path string) (clusterRenderFlags, bool, error)
 	stat                 func(string) (fs.FileInfo, error)
 	getenv               func(string) string
 	home                 func() (string, error)
@@ -58,6 +60,7 @@ func recordLiveDepsFor(out io.Writer) clusterRecordLiveDeps {
 		readLiveObjects:      readLiveObjects,
 		liveFlagsFromObjects: liveFlagsFromObjects,
 		saveRenderFlags:      saveRenderFlags,
+		loadRenderFlags:      loadRenderFlags,
 		stat:                 os.Stat,
 		getenv:               os.Getenv,
 		home:                 os.UserHomeDir,
@@ -89,6 +92,15 @@ func runTownClusterRecordLive(ctx context.Context, deps clusterRecordLiveDeps) e
 	flags, err := deps.liveFlagsFromObjects(objs, k8sdaemon.DefaultNamespace, deps.getenv, deps.home)
 	if err != nil {
 		return fmt.Errorf("joining the live objects into the render flags: %w", err)
+	}
+	if deps.replace {
+		// An absent or unreadable record has nothing to compare: it is overwritten as before.
+		old, ok, err := deps.loadRenderFlags(path)
+		if err == nil && ok {
+			if lost := lostRecordKeys(old, flags); len(lost) > 0 {
+				return fmt.Errorf("the recorded render flags %s hold keys the live cluster no longer shows: %s; --replace would drop them. Keep each key: run record-live again once its live object carries it, or re-record it with a render that passes --use-recorded, that key's flag and --record-flags; nothing was written", path, strings.Join(lost, ", "))
+			}
+		}
 	}
 	if err := deps.saveRenderFlags(path, flags); err != nil {
 		return err
