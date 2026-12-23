@@ -41,9 +41,16 @@ func (g *gateRunLogFailure) last() string {
 	return g.msg
 }
 
-// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append. onPanic, when set, is handed a panic in the throttle read (nil is allowed; the daemon passes the closure that records patrol:gate_run_recorder). A panic is recovered and read as a failed read, so the run is still appended with -1 counters.
+// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append. onPanic, when set, is handed a panic in the throttle read (nil is allowed; the daemon passes the hook from gateRunPanicHook, which records patrol:gate_run_recorder). A panic is recovered and read as a failed read, so the run is still appended with -1 counters.
 func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), report func(error), onPanic func(r any)) func(land.GateRun) {
 	return newGateRunRecorder(exec, townRoot, logf, gateRunThrottleTimeout, report, onPanic)
+}
+
+// gateRunPanicHook is the onPanic the landing worker hands NewGateRunRecorder: a panic
+// recovered from the runner throttle read is recorded under patrol:gate_run_recorder,
+// the step the heartbeat-step-panic item names (gt-0ls8o3).
+func (d *Daemon) gateRunPanicHook() func(r any) {
+	return func(r any) { d.noteHeartbeatStepPanic("patrol:gate_run_recorder", r) }
 }
 
 // newGateRunRecorder is NewGateRunRecorder with the throttle deadline injected. onPanic, when set, is handed a panic in the throttle read (nil is allowed), which is recovered and read as a failed read, so the run is still appended with -1 counters. A failed read and a failed append are each logged, and neither blocks the caller.
