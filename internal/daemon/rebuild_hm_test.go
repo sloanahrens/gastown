@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -990,4 +991,28 @@ func TestRebuildHMVersionVarIsHMsOwnStampTarget(t *testing.T) {
 	if rebuildHMVersionVar != want {
 		t.Fatalf("rebuildHMVersionVar = %q, want hm's stamp target %q", rebuildHMVersionVar, want)
 	}
+}
+
+// A panic in the pass ends the pass, not the daemon: it is recorded under
+// patrol:rebuild_hm and the running flag resets (gt-5s29no). The panic sits at the
+// installed-hm path seam, the pass's first call, so no command runs. synctest.Wait
+// lets the goroutine's defers finish.
+func TestPatrolGuardRebuildHMSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newRebuildHMRig(t, rebuildHMBehindAnswers())
+		r.d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{RebuildHM: &PatrolConfig{Enabled: true}}}
+		r.d.hmSkew.pathFn = func() string { panic("path boom") }
+
+		r.d.triggerRebuildHM()
+		synctest.Wait()
+
+		if r.d.rebuildHMRunning.Load() {
+			t.Error("rebuildHMRunning is still true after the pass ended")
+		}
+		recs := r.d.heartbeatPanics.since(r.d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:rebuild_hm" || recs[0].value != "path boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:rebuild_hm record for the path panic", recs)
+		}
+	})
 }
