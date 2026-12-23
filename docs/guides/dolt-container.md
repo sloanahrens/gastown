@@ -503,8 +503,10 @@ Secret carries that file as its `credentials` key. `bd sql` runs with
 account; bd's strict `--readonly` flag is what skips them. `gt dolt users
 --check` fails when `bdgwsql@%` exists and holds more than SELECT, naming the
 account and the offending grant lines. It passes when the account is absent or
-holds SELECT only. To see the grants yourself, run `SHOW GRANTS FOR
-'bdgwsql'@'%'` by hand and confirm it lists only `SELECT ON *.*`.
+holds SELECT only. `gt dolt users --check` also fails when `bdgwsql@%` is listed
+and its `SHOW GRANTS` returns no rows, since no grant line is not a SELECT-only
+grant. To see the grants yourself, run `SHOW GRANTS FOR 'bdgwsql'@'%'` by hand
+and confirm it lists only `SELECT ON *.*`.
 
 ## The database containers
 
