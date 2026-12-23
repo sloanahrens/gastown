@@ -2940,7 +2940,11 @@ func TestPatrolGuardLandingWorkerManager(t *testing.T) {
 		go d.runLandingWorkerManager(lw)
 
 		synctest.Wait()
-		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_worker_manager" || recs[0].value != "deploy boom" {
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 {
+			t.Fatalf("heartbeat panics after the first tick = %d records, want exactly one: %+v", len(recs), recs)
+		}
+		if recs[0].step != "patrol:landing_worker_manager" || recs[0].value != "deploy boom" {
 			t.Fatalf("heartbeat panics = %+v, want one patrol:landing_worker_manager record holding the panic", recs)
 		}
 		if !lw.mu.TryLock() {
@@ -2953,7 +2957,11 @@ func TestPatrolGuardLandingWorkerManager(t *testing.T) {
 
 		clock.Advance(time.Minute)
 		synctest.Wait()
-		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 2 || recs[1].step != "patrol:landing_worker_manager" || recs[1].value != "deploy boom" {
+		recs = d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 2 {
+			t.Fatalf("heartbeat panics after the next tick = %d records, want exactly two: %+v", len(recs), recs)
+		}
+		if recs[1].step != "patrol:landing_worker_manager" || recs[1].value != "deploy boom" {
 			t.Errorf("heartbeat panics = %+v after the next tick, want the panic recorded again", recs)
 		}
 	})
@@ -3020,6 +3028,81 @@ func TestPatrolGuardLandingWorkerManagerAnnounce(t *testing.T) {
 		synctest.Wait()
 		if n := strings.Count(logs.String(), "landing_worker: enabled"); n != 1 {
 			t.Errorf("announce logged %d times after the next tick, want once: the announce is retried", n)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 {
+			t.Errorf("heartbeat panics = %+v after the next tick, want still one record", recs)
+		}
+	})
+}
+
+// TestPatrolGuardLandingWorkerManagerSnapshot pins the patrol-snapshot step
+// (gt-esg3u7): a patrol read that panics on the first tick is recorded for that
+// tick, and no monitor or rig worker starts on it. The next tick reads cleanly
+// and starts them. The panic is armed by read count. The manager's own read
+// before its loop is read 1, and isPatrolActive makes k reads (learned first
+// with a plain call), so the snapshot read is read k+2. The monitors are marked
+// started, and the deploy watch build counts its calls instead of running.
+func TestPatrolGuardLandingWorkerManagerSnapshot(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		townRoot := t.TempDir()
+		registerTestRigs(t, townRoot, map[string]string{"gastown": "ga"})
+		clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC))
+		logs := &syncBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := &Daemon{
+			config: &Config{TownRoot: townRoot},
+			logger: log.New(logs, "", 0),
+			ctx:    ctx,
+			clock:  clock,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				LandingWorker: &LandingWorkerConfig{Enabled: true, IntervalStr: "1m"},
+			}},
+		}
+		d.omSkew.start.Do(func() {})
+		d.hmSkew.start.Do(func() {})
+		var builds atomic.Int32
+		d.deployWatchBuild = func() (*deployWatch, string) {
+			builds.Add(1)
+			return nil, "test hold"
+		}
+		reads := 0
+		d.onPatrolRead = func() { reads++ }
+		d.isPatrolActive("landing_worker")
+		snapshotRead := reads + 2
+		reads = 0
+		d.onPatrolRead = func() {
+			reads++
+			if reads == snapshotRead {
+				panic("snapshot boom")
+			}
+		}
+		lw := &landingWorkers{running: map[string]bool{}}
+		go d.runLandingWorkerManager(lw)
+
+		synctest.Wait()
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 {
+			t.Fatalf("heartbeat panics after the first tick = %d records, want exactly one: %+v", len(recs), recs)
+		}
+		if recs[0].step != "patrol:landing_worker_manager" || recs[0].value != "snapshot boom" {
+			t.Fatalf("heartbeat panics = %+v, want one patrol:landing_worker_manager record holding the snapshot panic", recs)
+		}
+		if strings.Contains(logs.String(), "landing_worker: gastown:") {
+			t.Fatalf("log = %q, want no rig worker on the tick whose snapshot panicked", logs.String())
+		}
+		if n := builds.Load(); n != 0 {
+			t.Fatalf("deploy watch build calls after the first tick = %d, want none: no monitor starts on that tick", n)
+		}
+
+		clock.Advance(time.Minute)
+		synctest.Wait()
+		if !strings.Contains(logs.String(), "landing_worker: gastown: not starting") {
+			t.Fatalf("log = %q, want the rig worker started on the next tick", logs.String())
+		}
+		if n := builds.Load(); n != 1 {
+			t.Errorf("deploy watch build calls after the next tick = %d, want one", n)
 		}
 		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 {
 			t.Errorf("heartbeat panics = %+v after the next tick, want still one record", recs)
