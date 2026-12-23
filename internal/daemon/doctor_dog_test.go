@@ -1,14 +1,58 @@
 package daemon
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/slot"
+	"github.com/steveyegge/gastown/internal/tmuxsweep"
 )
+
+// TestOnDoctorDogTick pins the tick's patrol gate: with doctor_dog off it runs
+// no sweep part and no doctor check; with it on, both run. A stale PID file in
+// the scratch town is one of the sweep's parts, so it survives only when off.
+func TestOnDoctorDogTick(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprintf("patrol on=%t", on), func(t *testing.T) {
+			t.Parallel()
+			var buf bytes.Buffer
+			d := newPollutionDaemon(t, &buf)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{DoctorDog: &DoctorDogConfig{Enabled: on}}}
+			pidFile := filepath.Join(d.config.TownRoot, ".runtime", "pids", "stale.pid")
+			if err := os.MkdirAll(filepath.Dir(pidFile), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			// "garbage" is no process record, so the PID sweep removes it.
+			if err := os.WriteFile(pidFile, []byte("garbage"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			ran := map[string]int{}
+			d.seams.orphanReap = func() { ran["orphan"]++ }
+			d.seams.imposterSweep = func(string) { ran["imposter"]++ }
+			d.seams.testSocketSweep = func() (tmuxsweep.Report, error) { ran["sockets"]++; return tmuxsweep.Report{}, nil }
+			d.doctorDogProbesFn = func() doctorProbes { ran["doctor"]++; return healthyDoctorProbes() }
+
+			d.onDoctorDogTick()
+
+			for _, part := range []string{"orphan", "imposter", "sockets", "doctor"} {
+				if (ran[part] == 1) != on {
+					t.Errorf("%s ran %d time(s) with patrol on=%t", part, ran[part], on)
+				}
+			}
+			if _, err := os.Stat(pidFile); (err == nil) == on {
+				t.Errorf("PID file present after the tick = %t, want %t", err == nil, !on)
+			}
+		})
+	}
+}
 
 func TestDoctorDogInterval(t *testing.T) {
 	t.Parallel()

@@ -283,6 +283,17 @@ func doctorDogProbes(townRoot string, reap func(townRoot string, opts slot.ReapO
 	}
 }
 
+// onDoctorDogTick is one doctor_dog tick: the test-pollution sweep, then the
+// doctor checks. The ticker exists whatever the patrol's setting, so the patrol
+// gates both: with doctor_dog off, the tick returns before either runs.
+func (d *Daemon) onDoctorDogTick() {
+	if !d.isPatrolActive("doctor_dog") {
+		return
+	}
+	d.runTestPollutionSweep()
+	d.runDoctorDog()
+}
+
 // runDoctorDog runs the doctor checks in the daemon. A cycle with findings is
 // reported as failed (a log line and a feed event); a clean cycle logs only.
 func (d *Daemon) runDoctorDog() {
