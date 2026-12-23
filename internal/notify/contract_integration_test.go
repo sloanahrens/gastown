@@ -227,8 +227,8 @@ func TestIntegrationNotifierContract(t *testing.T) {
 	})
 }
 
-// TestContractTownInitsOnFirstUse pins that only a send which runs gt inits the town.
-func TestContractTownInitsOnFirstUse(t *testing.T) {
+// TestIntegrationContractTownInitsOnFirstUse pins that only a send which runs gt inits the town.
+func TestIntegrationContractTownInitsOnFirstUse(t *testing.T) {
 	t.Parallel()
 	gt, err := exec.LookPath("true")
 	if err != nil {
