@@ -419,3 +419,21 @@ func TestPatrolGuardBootGateSurvivesAPanic(t *testing.T) {
 		synctest.Wait()
 	})
 }
+
+// TestBootGateOnPanicIsWired: the daemon sets the boot gate's onPanic hook
+// where it builds the gate, so a panic the poll recovers lands as one
+// patrol:boot_gate record holding the panic value. The row is synchronous.
+func TestBootGateOnPanicIsWired(t *testing.T) {
+	t.Parallel()
+	d, _ := newTestDaemon(t.TempDir())
+	d.bootGate = newBootGate(t.TempDir(), nil)
+	d.wireBootGatePanic()
+	if d.bootGate.onPanic == nil {
+		t.Fatal("boot gate onPanic is nil, want the daemon's patrol:boot_gate hook")
+	}
+	d.bootGate.onPanic("health boom")
+	recs := d.heartbeatPanics.since(time.Time{})
+	if len(recs) != 1 || recs[0].step != "patrol:boot_gate" || recs[0].value != "health boom" {
+		t.Errorf("heartbeat panics = %+v, want one patrol:boot_gate record holding health boom", recs)
+	}
+}

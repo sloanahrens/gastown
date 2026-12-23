@@ -2318,6 +2318,7 @@ func New(config *Config) (*Daemon, error) {
 	probes := newBootProbes(config.TownRoot, d.env, d.townForgejoBaseURL, productionBootProbeDeps())
 	d.bootGate = newBootGate(config.TownRoot, probes)
 	d.wireBootHealthPanic()
+	d.wireBootGatePanic()
 
 	// A health-driven Dolt restart waits for an in-flight scheduled gc.
 	if doltServer != nil {
