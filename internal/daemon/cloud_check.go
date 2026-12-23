@@ -328,21 +328,6 @@ func cloudCheckTextLine(text string) string {
 	return line
 }
 
-// startCloudCheckTicker starts the patrol's check ticker, or returns nil for a
-// setting it cannot schedule. The ticker only asks whether a check is due, so
-// its cadence is a fraction of the run interval. A refused setting starts no
-// ticker and says why once, here.
-func (d *Daemon) startCloudCheckTicker() *time.Ticker {
-	every, err := cloudCheckInterval(d.patrol())
-	if err != nil {
-		d.logger.Printf("Cloud check patrol not started: %v", err)
-		return nil
-	}
-	tick := shortPatrolCheckTick(every)
-	d.logger.Printf("Cloud check ticker started (check every %v, run interval %v)", tick, every)
-	return time.NewTicker(tick)
-}
-
 // runCloudCheckPatrol is the tick: it runs the check once per interval, off the
 // loop goroutine, and does nothing while the previous check is still running.
 func (d *Daemon) runCloudCheckPatrol() {
