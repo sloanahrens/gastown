@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatfacts"
+	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/testutil/seatrecord"
 )
@@ -1483,4 +1484,48 @@ func TestPatrolScanStalledReleaseOwesItsSandboxRemoval(t *testing.T) {
 			t.Errorf("sandbox removals = %d, want none for a seat with no owed release", removals)
 		}
 	})
+}
+
+// TestPatrolScanOutboxPending covers gt-nsn0is: a seat with no sandbox record is never probed.
+func TestPatrolScanOutboxPending(t *testing.T) {
+	t.Parallel()
+	errBoom := errors.New("boom")
+	tests := []struct {
+		name      string
+		sandboxed bool
+		recErr    error
+		probeErr  error
+		want      bool
+		wantErr   error
+		wantAsked []string
+	}{
+		{"result_left_in_the_sandbox", true, nil, nil, true, nil, []string{"gw1|myr-mycat"}},
+		{"no_sandbox_record", false, nil, nil, false, nil, nil},
+		{"unreadable_sandbox_record", false, errBoom, nil, false, errBoom, nil},
+		{"probe_fails", true, nil, errBoom, false, errBoom, []string{"gw1|myr-mycat"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var asked []string
+			d := &Daemon{
+				config:           &Config{TownRoot: t.TempDir()},
+				prefixRegistryFn: myrPrefixes,
+				readSandboxRecord: func(string, string) (session.SandboxRecord, bool, error) {
+					return session.SandboxRecord{Gateway: "gw1"}, tt.sandboxed, tt.recErr
+				},
+				sandboxOutboxResultPresent: func(gw, name string) (bool, error) {
+					asked = append(asked, gw+"|"+name)
+					return tt.want, tt.probeErr
+				},
+			}
+			got, err := (&patrolScanHost{d: d}).OutboxResultPending("myr", "mycat")
+			if !errors.Is(err, tt.wantErr) || got != tt.want {
+				t.Errorf("OutboxResultPending = %v, %v; want %v, %v", got, err, tt.want, tt.wantErr)
+			}
+			if !reflect.DeepEqual(asked, tt.wantAsked) {
+				t.Errorf("probe asked %v, want %v", asked, tt.wantAsked)
+			}
+		})
+	}
 }
