@@ -510,29 +510,31 @@ func TestJobsClusterDriftHasTheBuiltInCadence(t *testing.T) {
 // not no_cadence. A config interval still wins, and a switched-off patrol reads off.
 func TestJobsCalendarPatrolsHaveTheBuiltInCadence(t *testing.T) {
 	t.Parallel()
+	type row struct {
+		name, patrols string // patrols formats the patrol's name as %[1]q
+		ago, cadence  time.Duration
+		state         State
+	}
 	steps := []struct {
-		name       string
-		interval   time.Duration
-		overdueAgo time.Duration // past the cadence plus its grace
+		name           string
+		interval       time.Duration
+		configInterval bool // only this block declares an interval
 	}{
-		{"image_pin_layers", daemon.ImagePinLayersInterval, 31 * time.Hour},
-		{"rework_numbers", daemon.ReworkNumbersInterval, 9 * 24 * time.Hour},
-		{"scheduled_maintenance", daemon.ScheduledMaintenanceInterval, 31 * time.Hour},
+		{"image_pin_layers", daemon.ImagePinLayersInterval, false},
+		{"rework_numbers", daemon.ReworkNumbersInterval, false},
+		{"scheduled_maintenance", daemon.ScheduledMaintenanceInterval, true},
 	}
 	for _, s := range steps {
-		cases := []struct {
-			patrols string
-			ago     time.Duration
-			cadence time.Duration
-			state   State
-		}{
-			{`{%[1]q:{"enabled":true}}`, 2 * time.Hour, s.interval, StateOK},
-			{`{%[1]q:{"enabled":true}}`, s.overdueAgo, s.interval, StateOverdue},
-			{`{%[1]q:{"enabled":true,"interval":"1h"}}`, 2 * time.Hour, time.Hour, StateOverdue},
-			{`{%[1]q:{"enabled":false}}`, 2 * time.Hour, s.interval, StateOff},
+		rows := []row{
+			{"ok", `{%[1]q:{"enabled":true}}`, 2 * time.Hour, s.interval, StateOK},
+			{"overdue", `{%[1]q:{"enabled":true}}`, 2 * s.interval, s.interval, StateOverdue},
+			{"off", `{%[1]q:{"enabled":false}}`, 2 * time.Hour, s.interval, StateOff},
 		}
-		for i, c := range cases {
-			t.Run(fmt.Sprintf("%s/%d", s.name, i), func(t *testing.T) {
+		if s.configInterval {
+			rows = append(rows, row{"config_interval_wins", `{%[1]q:{"enabled":true,"interval":"1h"}}`, 2 * time.Hour, time.Hour, StateOverdue})
+		}
+		for _, c := range rows {
+			t.Run(s.name+"/"+c.name, func(t *testing.T) {
 				t.Parallel()
 				root := t.TempDir()
 				writeMayorDaemon(t, root, fmt.Sprintf(c.patrols, s.name))
