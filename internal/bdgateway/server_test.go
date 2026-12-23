@@ -2288,7 +2288,8 @@ func newAuthorTestGateway(t *testing.T, log *CallLog, runner CallRunner) *Gatewa
 // reserved actor as the author a call writes as is answered 403 with the
 // reserved-actor message, and the executor does not run. The author comes in
 // --author in either spelling on any verb, and in -a on comments add, whatever
-// root flags come before the command path.
+// root flags come before the command path. An event's --event-actor names the
+// entity the event is caused by, and is refused the same way on any verb.
 func TestServerReservedAuthorRefused(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2303,6 +2304,8 @@ func TestServerReservedAuthorRefused(t *testing.T) {
 		{"daemon comments add -a=", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a=" + reservedOne}},
 		{"daemon comments add -a after a root --actor", testDaemonToken, []string{"--actor", unlistedOne, "comments", "add", "gt-abc", "hi", "-a", reservedOne}},
 		{"daemon create --author", testDaemonToken, []string{"create", "--title=x", "--author", reservedOne}},
+		{"daemon create --type=event --event-actor", testDaemonToken, []string{"create", "--type=event", "--title=x", "--event-actor", reservedOne}},
+		{"daemon create --type=event --event-actor=", testDaemonToken, []string{"create", "--type=event", "--title=x", "--event-actor=" + reservedOne}},
 		{"read token show --author", testReadToken, []string{"show", "gt-abc", "--author", reservedOne}},
 		{"read token show --author=", testReadToken, []string{"show", "gt-abc", "--author=" + reservedOne}},
 	}
@@ -2332,6 +2335,8 @@ func TestServerReservedAuthorRefused(t *testing.T) {
 
 // TestServerReservedAuthorAllowed: an operator token writes as a reserved author in
 // either spelling, and a daemon token writes as an author that is not reserved.
+// An operator token may record an event as a reserved actor, and a daemon token
+// may record one caused by an actor that is not reserved.
 func TestServerReservedAuthorAllowed(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2343,6 +2348,9 @@ func TestServerReservedAuthorAllowed(t *testing.T) {
 		{"operator comments add -a", testOperatorToken, []string{"comments", "add", "gt-abc", "hi", "-a", reservedOne}},
 		{"daemon comments add --author unlisted", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "--author", unlistedOne}},
 		{"daemon comments add -a unlisted", testDaemonToken, []string{"comments", "add", "gt-abc", "hi", "-a", unlistedOne}},
+		{"operator create --type=event --event-actor", testOperatorToken, []string{"create", "--type=event", "--title=x", "--event-actor", reservedOne}},
+		{"daemon create --type=event --event-actor unlisted", testDaemonToken, []string{"create", "--type=event", "--title=x", "--event-actor", unlistedOne}},
+		{"daemon create --type=event --event-actor= unlisted", testDaemonToken, []string{"create", "--type=event", "--title=x", "--event-actor=" + unlistedOne}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2376,6 +2384,8 @@ func TestServerReservedAuthorNotRefused(t *testing.T) {
 		{"--author after a bare --", []string{"comments", "add", "gt-abc", "--", "--author", reservedOne}},
 		{"-a after a bare --", []string{"comments", "add", "gt-abc", "--", "-a", reservedOne}},
 		{"--author after a bare -- on create", []string{"create", "--title=x", "--", "--author", reservedOne}},
+		{"--event-actor after a bare -- on create", []string{"create", "--type=event", "--title=x", "--", "--event-actor", reservedOne}},
+		{"--event-actor= after a bare -- on create", []string{"create", "--type=event", "--title=x", "--", "--event-actor=" + reservedOne}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
