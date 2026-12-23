@@ -2,7 +2,9 @@ package bdshim
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,7 +46,6 @@ func TestHandlersRefuseAnAuxCommandTheyCannotAnswer(t *testing.T) {
 		{name: "comments without --json", argv: []string{"comments", "fx-1"}, want: "comments without --json"},
 		{name: "comments with no id", argv: []string{"comments", "--json"}, want: "comments needs an issue id"},
 		{name: "comments with two ids", argv: []string{"comments", "--json", "fx-1", "fx-2"}, want: "comments takes one issue id"},
-		{name: "comments add is refused by name", argv: []string{"comments", "add", "--author", "fixture", "fx-1"}, want: "comments add is not implemented"},
 		{name: "label remove is refused by name", argv: []string{"label", "remove", "fx-1", "fixture-label"}, want: "label remove is not implemented"},
 		{name: "a bare label is refused by name", argv: []string{"label"}, want: "label is not implemented"},
 		{name: "label list refuses --json=false", argv: []string{"label", "list", "--json=false", "fx-1"}, want: "--json takes no value"},
@@ -209,6 +210,183 @@ func TestAddLabelsRefusesAnEmptyLabelSet(t *testing.T) {
 	}
 	if stdout.Len() != 0 {
 		t.Errorf("stdout = %q, want nothing", stdout.String())
+	}
+}
+
+// TestCommentsAddRefusesBeforeAnyWrite: a call with no id, no text, blank text,
+// no author, or a flag the verb does not answer is refused by name before the
+// store is opened, so no comment is written.
+func TestCommentsAddRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{name: "no id", argv: []string{"comments", "add", "--author", "fixture"}, want: "comments add needs an issue id"},
+		{name: "no text", argv: []string{"comments", "add", "--author", "fixture", "fx-1"}, want: "comments add needs comment text"},
+		{name: "blank text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", "   "}, want: "comment text cannot be empty"},
+		{name: "empty text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", ""}, want: "comment text cannot be empty"},
+		{name: "no author", argv: []string{"comments", "add", "fx-1", "hello"}, want: "comments add needs an author"},
+		{name: "refuses --json", argv: []string{"comments", "add", "--json", "--author", "fixture", "fx-1", "hello"}, want: "flag --json is not implemented"},
+		{name: "refuses --file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-1"}, want: "flag --file is not implemented"},
+		{name: "refuses -f", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-1"}, want: "flag -f is not implemented"},
+		{name: "refuses --stdin", argv: []string{"comments", "add", "--author", "fixture", "--stdin", "fx-1"}, want: "flag --stdin is not implemented"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			if code := Main(env); code != 1 {
+				t.Errorf("%v: exit code is %d, want 1", tc.argv, code)
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("%v: stderr = %q, want it to hold %q", tc.argv, stderr.String(), tc.want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("%v: wrote %q, want nothing before a refusal", tc.argv, stdout.String())
+			}
+		})
+	}
+}
+
+// TestCommentAuthorReadsTheNamedAuthorFirst: the author is --author, else -a,
+// else BD_ACTOR, else BEADS_ACTOR; with none set the call is refused rather
+// than left to the token's actor. A row with no want is the refusal.
+func TestCommentAuthorReadsTheNamedAuthorFirst(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+		env  map[string]string
+		want string
+	}{
+		{name: "--author", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, want: "alice"},
+		{name: "-a", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot"}, want: "alice"},
+		{name: "BD_ACTOR before BEADS_ACTOR", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, want: "bot"},
+		{name: "BEADS_ACTOR alone", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{"BEADS_ACTOR": "beads"}, want: "beads"},
+		{name: "no author and no actor", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{}, want: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("comments add", tc.argv)
+			if err != nil {
+				t.Fatalf("%v: parsing: %v", tc.argv, err)
+			}
+			env := Env{Getenv: func(name string) string { return tc.env[name] }}
+			got, err := commentAuthor(env, fl)
+			if tc.want == "" {
+				if err == nil {
+					t.Errorf("%v: author = %q, want a refusal", tc.argv, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("%v: %v", tc.argv, err)
+			}
+			if got != tc.want {
+				t.Errorf("%v: author = %q, want %q", tc.argv, got, tc.want)
+			}
+		})
+	}
+}
+
+// commentWrite is one AddCommentAs call a stub store recorded.
+type commentWrite struct{ id, author, text string }
+
+// stubCommentStore is a store whose comment write a test scripts and records.
+type stubCommentStore struct {
+	writes []commentWrite
+	err    error
+}
+
+func (s *stubCommentStore) AddCommentAs(id, author, text string) error {
+	s.writes = append(s.writes, commentWrite{id, author, text})
+	return s.err
+}
+
+// TestAddCommentWritesOnceAndPrintsBDsLine: one write as the author named, and
+// the line bd prints for it.
+func TestAddCommentWritesOnceAndPrintsBDsLine(t *testing.T) {
+	t.Parallel()
+	st := &stubCommentStore{}
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	env := Env{Stdout: stdout, Stderr: stderr}
+	if code := addComment(env, st, "fx-1", "alice", "hello"); code != 0 {
+		t.Fatalf("exit code is %d, want 0 (stderr %q)", code, stderr.String())
+	}
+	if want := []commentWrite{{"fx-1", "alice", "hello"}}; !slices.Equal(st.writes, want) {
+		t.Errorf("writes = %v, want %v", st.writes, want)
+	}
+	if want := "Comment added to fx-1\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+}
+
+// TestAddCommentRefusesAStoreOrAnAnswerItCannotWrite: a refused write prints
+// the store's error and exits 1; an answer the stream refuses fails the verb.
+func TestAddCommentRefusesAStoreOrAnAnswerItCannotWrite(t *testing.T) {
+	t.Parallel()
+	t.Run("store refusal", func(t *testing.T) {
+		t.Parallel()
+		st := &stubCommentStore{err: errors.New("tracker refused")}
+		stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+		env := Env{Stdout: stdout, Stderr: stderr}
+		if code := addComment(env, st, "fx-1", "alice", "hello"); code != 1 {
+			t.Errorf("exit code is %d, want 1", code)
+		}
+		if want := "bdshim: comments add fx-1: tracker refused\n"; stderr.String() != want {
+			t.Errorf("stderr = %q, want %q", stderr.String(), want)
+		}
+		if stdout.Len() != 0 {
+			t.Errorf("stdout = %q, want nothing for a refused write", stdout.String())
+		}
+	})
+	t.Run("answer the stream refuses", func(t *testing.T) {
+		t.Parallel()
+		st := &stubCommentStore{}
+		stderr := &bytes.Buffer{}
+		env := Env{Stdout: failingWriter{}, Stderr: stderr}
+		if code := addComment(env, st, "fx-1", "alice", "hello"); code != 1 {
+			t.Errorf("exit code is %d, want 1", code)
+		}
+		if !strings.Contains(stderr.String(), "writing bd's answer") {
+			t.Errorf("stderr = %q, want the write failure named", stderr.String())
+		}
+	})
+}
+
+// TestCommentsAddWritesThroughTheTracker: the verb answers through Main, and
+// the comment it wrote reads back on comments --json with the author named.
+func TestCommentsAddWritesThroughTheTracker(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"comments", "add", "--author", "fixture", "fx-2", "hello"})
+	if code := Main(env); code != 0 {
+		t.Fatalf("comments add fx-2: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+	}
+	if want := "Comment added to fx-2\n"; stdout.String() != want {
+		t.Errorf("stdout = %q, want %q", stdout.String(), want)
+	}
+	env.Args = []string{"comments", "--json", "fx-2"}
+	stdout.Reset()
+	if code := Main(env); code != 0 {
+		t.Fatalf("comments fx-2: exit code is %d, want 0 (stderr %q)", code, stderr.String())
+	}
+	var answer bdCommentsAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("reading comments --json: %v", err)
+	}
+	if len(answer.Data) == 0 {
+		t.Fatal("comments fx-2 holds no comment after the write")
+	}
+	last := answer.Data[len(answer.Data)-1]
+	if last.Author != "fixture" || last.Text != "hello" {
+		t.Errorf("last comment = author %q text %q, want author fixture text hello", last.Author, last.Text)
 	}
 }
 

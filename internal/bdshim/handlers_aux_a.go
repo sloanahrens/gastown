@@ -19,10 +19,13 @@ import (
 // before it does anything.
 
 // The flag set each auxiliary verb answers: the flags its golden rows cover.
+// comments add answers only the author it writes as; the file forms are the
+// next bead, so --file and -f are refused by name with the rest.
 var (
-	commentsFlags  = readFlagSpec{"--json": {}}
-	labelListFlags = readFlagSpec{"--json": {}}
-	labelAddFlags  = readFlagSpec{}
+	commentsFlags    = readFlagSpec{"--json": {}}
+	commentsAddFlags = readFlagSpec{"--author": {}, "-a": {}}
+	labelListFlags   = readFlagSpec{"--json": {}}
+	labelAddFlags    = readFlagSpec{}
 )
 
 // bdCommentsAnswer is bd's answer to comments --json: the comments oldest
@@ -55,14 +58,28 @@ type auxLabelStore interface {
 	Update(id string, opts beads.UpdateOptions) error
 }
 
-// commentsHandler answers bd comments --json for a tracker rig.
+// commentWriter is the part of a rig's store a comment is written through,
+// narrowed so the rows drive addComment with a stub.
+type commentWriter interface {
+	AddCommentAs(id, author, text string) error
+}
+
+// commentsHandler answers bd comments for a tracker rig: the read (comments
+// --json) and the write (comments add). The command path picks which; any
+// other subcommand is refused by name before its flags are read as either.
 func commentsHandler(env Env, d Decision) int {
-	// comments add is bd's other comments command, and the shim answers only
-	// the read; naming it here refuses it before its flags are read as the
-	// read's.
-	if command := commandPath(env.Args); command != "comments" {
-		return shimError(env, fmt.Errorf("%s is not implemented for tracker rig %s: only comments is", command, d.Route.Prefix))
+	switch command := commandPath(env.Args); command {
+	case "comments":
+		return commentsRead(env, d)
+	case "comments add":
+		return commentsAddHandler(env, d)
+	default:
+		return shimError(env, fmt.Errorf("%s is not implemented for tracker rig %s: only comments and comments add are", command, d.Route.Prefix))
 	}
+}
+
+// commentsRead answers bd comments --json for a tracker rig.
+func commentsRead(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments", env.Args)
 	if err != nil {
 		return shimError(env, err)
@@ -94,6 +111,72 @@ func commentsHandler(env Env, d Decision) int {
 	answer := bdCommentsAnswer{Data: commentRows(comments), SchemaVersion: bdSchemaVersion}
 	if err := printBDAnswer(env.Stdout, answer); err != nil {
 		return shimError(env, err)
+	}
+	return 0
+}
+
+// commentsAddHandler answers bd comments add for a tracker rig: the text is the
+// positional words after the id, written as one comment by the author the
+// command names or the environment does.
+func commentsAddHandler(env Env, d Decision) int {
+	fl, err := parseReadArgs("comments add", env.Args)
+	if err != nil {
+		return shimError(env, err)
+	}
+	if err := refuseUnknownFlags(fl, commentsAddFlags, d.Route.Prefix); err != nil {
+		return shimError(env, err)
+	}
+	if len(fl.operands) == 0 {
+		return shimError(env, errors.New("comments add needs an issue id"))
+	}
+	id, words := fl.operands[0], fl.operands[1:]
+	if len(words) == 0 {
+		return shimError(env, errors.New("comments add needs comment text"))
+	}
+	text := strings.Join(words, " ")
+	if strings.TrimSpace(text) == "" {
+		return shimError(env, errors.New("comment text cannot be empty"))
+	}
+	author, err := commentAuthor(env, fl)
+	if err != nil {
+		return shimError(env, err)
+	}
+	st, err := openTrackerStore(env, d)
+	if err != nil {
+		return shimError(env, err)
+	}
+	return addComment(env, st, id, author, text)
+}
+
+// commentAuthor reads the author a comment is written as: --author, else -a,
+// else BD_ACTOR, else BEADS_ACTOR. With none of them set it is refused rather
+// than left empty, because the tracker would then record the comment as the
+// token's actor, which the caller did not name.
+func commentAuthor(env Env, fl parsedRead) (string, error) {
+	if author := fl.last("--author"); author != "" {
+		return author, nil
+	}
+	if author := fl.last("-a"); author != "" {
+		return author, nil
+	}
+	if actor := env.Getenv("BD_ACTOR"); actor != "" {
+		return actor, nil
+	}
+	if actor := env.Getenv("BEADS_ACTOR"); actor != "" {
+		return actor, nil
+	}
+	return "", errors.New("comments add needs an author: pass --author, or set BD_ACTOR or BEADS_ACTOR, since the tracker would otherwise record the comment as the token's actor")
+}
+
+// addComment writes one comment as author and prints bd's line for it. A store
+// refusal is printed with its error and exits 1; the tracker's own refusal is
+// not retried as another author.
+func addComment(env Env, st commentWriter, id, author, text string) int {
+	if err := st.AddCommentAs(id, author, text); err != nil {
+		return shimError(env, fmt.Errorf("comments add %s: %w", id, err))
+	}
+	if _, err := fmt.Fprintf(env.Stdout, "Comment added to %s\n", id); err != nil {
+		return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
 	}
 	return 0
 }
