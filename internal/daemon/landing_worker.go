@@ -20,6 +20,7 @@ import (
 
 	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/buildsrc"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -713,7 +714,15 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	}
 	rigBeads := d.landingBeads
 	if rigBeads == nil {
-		rigBeads = beads.NewWithBeadsDir(rigPath, beads.ResolveBeadsDir(rigPath))
+		// A tracker rig reads through the tracker store and never falls back to
+		// bd: a store that does not open gets no worker (gt-oraj3).
+		open := d.landingBeadOpen
+		if open == nil {
+			open = backend.Open
+		}
+		if rigBeads, err = LandingBeadStore(townRoot, rigName, rigPath, os.Getenv, open); err != nil {
+			return nil, err
+		}
 	}
 	bd := landworker.RetryBeads{Inner: rigBeads}
 	town := d.landingEscalations
