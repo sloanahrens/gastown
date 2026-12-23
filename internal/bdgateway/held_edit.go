@@ -17,9 +17,22 @@ type heldBead struct{ Status, Assignee string }
 
 var heldIDShape = regexp.MustCompile(`^[A-Za-z0-9]+-[A-Za-z0-9.]+$`)
 
-// heldEditCheck returns the refusal for an operator-class text edit of a held
-// bead, or "" to let the call run. A bead is held while hooked or in_progress
-// with an assignee; the edit passes as the assignee or with --if-assignee=<assignee>.
+// heldCrewActorPrefix is the actor prefix of a crew session's bd call.
+const heldCrewActorPrefix = "town/crew/"
+
+// heldEditCheck returns the refusal for a text edit of a held bead, or "" to let
+// the call run. A bead is held while hooked or in_progress with an assignee; the
+// edit passes as the assignee or with --if-assignee=<assignee>.
+//
+// The actor is the key, not the token class: every Mac session's bd reaches the
+// gateway through gt-wrap with the daemon token, so the class cannot tell a session
+// from the daemon. The call log shows the daemon's writes name daemon or daemon/<part>
+// and a session's name town/crew/<name>, so a call whose actor starts with
+// heldCrewActorPrefix is guarded whatever its class. A call that is not operator
+// class and names no crew session, such as the daemon's writes (daemon, daemon/<part>,
+// or no actor) and a seat's, is not guarded and passes without a read. A crew
+// session's gt bead update that sets text on a bead another actor holds is refused
+// unless it goes through bd update with --if-assignee=<holder> attached.
 //
 // This is an accident guard and not enforcement: the actor is self-declared (see
 // CallActor), so a caller that names the assignee passes. A failed read lets the
@@ -33,7 +46,7 @@ func heldEditCheck(verb string, argv []string, class TokenClass, actor string, r
 	if end < 0 {
 		end = len(argv)
 	}
-	if class != TokenOperator || verb != "update" || !slices.ContainsFunc(argv[:end], isHeldTextFlag) {
+	if (class != TokenOperator && !strings.HasPrefix(actor, heldCrewActorPrefix)) || verb != "update" || !slices.ContainsFunc(argv[:end], isHeldTextFlag) {
 		return ""
 	}
 	knowing := ""

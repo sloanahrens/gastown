@@ -14,11 +14,12 @@ import (
 // unless the actor is its assignee or the call names it with --if-assignee=, and a
 // failed read lets the call through with one log line. A daemon call, an update that
 // edits no text, and a bead with no assignee pass; the daemon call and the no-text
-// update never read the bead.
+// update never read the bead. A crew actor's text edit is guarded whatever the class.
 func TestHeldEditCheck(t *testing.T) {
 	t.Parallel()
 	const refusal = "bead gt-abc1 is hooked and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
 	const progRefusal = "bead gt-prog1 is in_progress and held by a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
+	const crewRefusal = "bead gt-crew1 is hooked and held by town/crew/a: comment on it instead of editing its text; an edit passes as the assignee or with --if-assignee=town/crew/a, attached with = as one word (a separate --if-assignee <assignee> is not read as the guard)"
 	tests := []struct {
 		name, actor string
 		argv        []string
@@ -39,8 +40,17 @@ func TestHeldEditCheck(t *testing.T) {
 		{"an in_progress bead with no assignee", "b", []string{"update", "gt-idle1", "--description=x"}, "", nil, TokenOperator, false},
 		{"a hooked bead with no assignee", "b", []string{"update", "gt-idle2", "--description=x"}, "", nil, TokenOperator, false},
 		{"--body-file=- on a hooked bead", "b", []string{"update", "gt-abc1", "--body-file=-"}, refusal, nil, TokenOperator, false},
+		{"a crew actor that is not the holder", "town/crew/b", []string{"update", "gt-crew1", "--description=x"}, crewRefusal, nil, TokenDaemon, false},
+		{"the crew holder", "town/crew/a", []string{"update", "gt-crew1", "--description=x"}, "", nil, TokenDaemon, false},
+		{"a crew actor with a matching --if-assignee", "town/crew/b", []string{"update", "gt-crew1", "--description=x", "--if-assignee=town/crew/a"}, "", nil, TokenDaemon, false},
+		{"the daemon actor", "daemon", []string{"update", "gt-crew1", "--description=x"}, "", nil, TokenDaemon, true},
+		{"a daemon sub-actor", "daemon/findings-filer", []string{"update", "gt-crew1", "--description=x"}, "", nil, TokenDaemon, true},
+		{"an empty actor", "", []string{"update", "gt-crew1", "--description=x"}, "", nil, TokenDaemon, true},
+		{"a polecat actor", "gastown/polecats/furiosa", []string{"update", "gt-crew1", "--description=x"}, "", nil, TokenDaemon, true},
+		{"a crew re-claim with no text flag", "town/crew/b", []string{"update", "gt-crew1", "--status=in_progress", "--assignee=town/crew/b"}, "", nil, TokenDaemon, true},
 	}
 	beads := map[string]heldBead{
+		"gt-crew1": {Status: "hooked", Assignee: "town/crew/a"},
 		"gt-abc1":  {Status: "hooked", Assignee: "a"},
 		"gt-prog1": {Status: "in_progress", Assignee: "a"},
 		"gt-open1": {Status: "open"},
