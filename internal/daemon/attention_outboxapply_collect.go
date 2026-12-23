@@ -113,8 +113,9 @@ func (d *Daemon) loadOutboxApplyFailedLocked() {
 }
 
 // writeOutboxApplyFailedLocked persists the store after a change. A failed write is
-// logged and memory stays authoritative. A write is refused while the file cannot
-// be read. The caller holds the mutex.
+// logged and memory stays authoritative, and a write that lands clears the corrupt-file
+// item (gt-c03uzu). A write is refused while the file cannot be read. The caller holds
+// the mutex.
 func (d *Daemon) writeOutboxApplyFailedLocked() {
 	path := d.outboxApplyFailedPath()
 	if path == "" {
@@ -130,6 +131,8 @@ func (d *Daemon) writeOutboxApplyFailedLocked() {
 	}
 	if err := atomicfile.WriteJSON(path, d.outboxApply.seats); err != nil {
 		d.logger.Printf("outbox-apply-failed store: cannot write %s: %v", outboxApplyFailedFileName, err)
+	} else {
+		d.outboxApply.problem = ""
 	}
 }
 

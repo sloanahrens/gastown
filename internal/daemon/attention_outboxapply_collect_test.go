@@ -138,6 +138,53 @@ func TestAttentionOutboxApplyStoreCorruptFileRaisesItem(t *testing.T) {
 	}
 }
 
+// TestAttentionOutboxApplyStoreWriteClearsCorruptItem: a write that replaces a corrupt
+// store file clears the store item, for this daemon and one started after it (gt-c03uzu).
+func TestAttentionOutboxApplyStoreWriteClearsCorruptItem(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatalf("making the daemon dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
+		t.Fatalf("writing the corrupt file: %v", err)
+	}
+	d := outboxApplyOn(root)
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
+		t.Fatalf("a corrupt file read %+v, want the store item", got)
+	}
+	d.noteOutboxApplyFailed("gastown", "sbx-able", "gt-able", "boom")
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" {
+		t.Fatalf("after the note the snapshot is %+v, want only sbx-able", got)
+	}
+	if got := outboxApplyOn(root).outboxApplyFailures(); len(got) != 1 || got[0].Seat != "sbx-able" {
+		t.Fatalf("a daemon started after the note read %+v, want only sbx-able", got)
+	}
+}
+
+// TestAttentionOutboxApplyStoreClearWithoutWriteKeepsCorruptItem: clearing a seat the
+// store never recorded writes nothing, so a corrupt file keeps its store item (gt-c03uzu).
+func TestAttentionOutboxApplyStoreClearWithoutWriteKeepsCorruptItem(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "daemon", "outbox_apply_failed.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatalf("making the daemon dir: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("{not json"), 0644); err != nil {
+		t.Fatalf("writing the corrupt file: %v", err)
+	}
+	d := outboxApplyOn(root)
+	d.clearOutboxApplyFailed("sbx-able")
+	if got := d.outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
+		t.Fatalf("after the clear the snapshot is %+v, want the store item", got)
+	}
+	if got := outboxApplyOn(root).outboxApplyFailures(); len(got) != 1 || got[0].Seat != "outbox-apply-failed-store" {
+		t.Fatalf("a daemon started after the clear read %+v, want the store item still", got)
+	}
+}
+
 // TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites: an unreadable store raises the
 // store item, holds writes and retries the read; the notes made meanwhile are kept (gt-mz2duj).
 func TestAttentionOutboxApplyStoreUnreadableFileHoldsWrites(t *testing.T) {
