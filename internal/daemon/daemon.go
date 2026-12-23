@@ -444,6 +444,11 @@ type Daemon struct {
 	// answer from a stub.
 	sandboxExists func(gateway, name string) (bool, error)
 
+	// patrolScanGateRunner is one database's `bd gate check --type=<gateType>`
+	// for the daemon's own patrol_scan tick (see runPatrolScan); nil means the
+	// real `bd gate check`. A seam for the unit tier, which cannot start bd.
+	patrolScanGateRunner func(rig, gateType string) (string, error)
+
 	// schedulerDeps are the collaborators scheduled dispatch runs on (the
 	// sling and the polecat-capacity probe, both in package cmd). Set through
 	// SetSchedulerDeps; empty means this daemon does not dispatch.
