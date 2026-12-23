@@ -1877,5 +1877,46 @@ func TestNoBeadAccessOutboxPollFiledRecordRefusesARaisedKeyOfAFileItCannotRead(t
 	}
 }
 
+// TestTriggerOutboxPollRecordsTheLastRun: a tick that returns nil records the
+// patrol's last run at the daemon clock's time; a tick error, a tick with no
+// filing seam, and an inactive patrol record nothing (gt-7doav2).
+func TestTriggerOutboxPollRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 22, 17, 26, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		enabled bool
+		tickErr error
+		want    bool
+	}{
+		{"a tick that returns nil records the run", true, nil, true},
+		{"a tick error records nothing", true, errors.New("the outbox is unreadable"), false},
+		{"the no-filing-seam error records nothing", true, errOutboxPollNoFilingSeam, false},
+		{"an inactive patrol records nothing", false, nil, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := outboxPollTestDaemon(t, tc.enabled, io.Discard)
+			d.clock = clockwork.NewFakeClockAt(at)
+			d.outboxPollTick = func(context.Context) error { return tc.tickErr }
+
+			d.triggerOutboxPoll()
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			got, ok := runs[outboxPollPatrol]
+			if ok != tc.want {
+				t.Fatalf("outbox_poll has a last run = %v, want %v (record %+v)", ok, tc.want, runs)
+			}
+			if ok && !got.Equal(at) {
+				t.Errorf("outbox_poll recorded its run at %v, want the clock's time %v", got, at)
+			}
+		})
+	}
+}
+
 // ptrText returns a pointer to text, for a read's file contents.
 func ptrText(text string) *string { return &text }
