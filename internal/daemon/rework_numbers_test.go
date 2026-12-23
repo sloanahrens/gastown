@@ -822,12 +822,13 @@ func TestReworkProgramRunReportsARecordItCannotWrite(t *testing.T) {
 	reworkProgramRead(t, town)
 }
 
-// TestReworkProgramReworkNumbersPatrolStartsOnlyWhenEnabled is the bead's
-// second acceptance: the patrol's own ticker exists only when
-// daemon.patrols.rework_numbers.enabled is true, and a town that names no key
-// starts nothing. The ticker is the fake clock's, so the test drives the tick
-// itself rather than waiting on a real timer.
-func TestReworkProgramReworkNumbersPatrolStartsOnlyWhenEnabled(t *testing.T) {
+// TestReworkProgramReworkNumbersTickerExistsWhenOff is the bead's second
+// acceptance: the patrol's own ticker exists whether or not
+// daemon.patrols.rework_numbers.enabled is true, so a reload that switches it on
+// runs from the next tick; the start check runs only when it is on. The ticker
+// is the fake clock's, so the test drives the tick itself rather than waiting on
+// a real timer.
+func TestReworkProgramReworkNumbersTickerExistsWhenOff(t *testing.T) {
 	t.Parallel()
 	clock := clockwork.NewFakeClockAt(reworkProgramNow())
 	d := &Daemon{
@@ -835,15 +836,15 @@ func TestReworkProgramReworkNumbersPatrolStartsOnlyWhenEnabled(t *testing.T) {
 		logger: log.New(io.Discard, "", 0),
 		clock:  clock,
 	}
-	if channel, stop := d.startReworkNumbersTicker(); channel != nil || stop != nil {
-		t.Error("a town that names no rework_numbers started its ticker")
+	if channel, stop := d.startReworkNumbersTicker(); channel == nil || stop == nil {
+		t.Error("a town that names no rework_numbers started no ticker")
 	}
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		ReworkNumbers: &agentconfig.ReworkNumbersConfig{Enabled: false},
 	}}
-	if channel, stop := d.startReworkNumbersTicker(); channel != nil || stop != nil {
-		t.Error("a disabled rework_numbers started its ticker")
+	if channel, stop := d.startReworkNumbersTicker(); channel == nil || stop == nil {
+		t.Error("a disabled rework_numbers started no ticker")
 	}
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
@@ -1095,7 +1096,7 @@ func TestReworkNumbersStartCheckHonorsTheShutdownLock(t *testing.T) {
 }
 
 // TestReworkNumbersStartCheckOffRunsNothing is the patrol-off row of the start
-// check: a daemon whose rework_numbers patrol is off starts no ticker, builds no
+// check: a daemon whose rework_numbers patrol is off makes its ticker, builds no
 // step, reads no records, writes neither the document nor the last-run record,
 // and logs nothing for the patrol.
 func TestReworkNumbersStartCheckOffRunsNothing(t *testing.T) {
@@ -1116,11 +1117,11 @@ func TestReworkNumbersStartCheckOffRunsNothing(t *testing.T) {
 	}
 
 	channel, stop := d.startReworkNumbersTicker()
-	// The production join, bounded by the patrol's own wait: with nothing started
-	// it returns at once, and a run that never ends cannot hang the test.
+	// The production join, bounded by the patrol's own wait: with no start check
+	// running it returns at once, and a run that never ends cannot hang the test.
 	d.stopReworkNumbersPatrol(stop)
-	if channel != nil || stop != nil {
-		t.Fatal("a disabled rework_numbers started its ticker")
+	if channel == nil || stop == nil {
+		t.Fatal("a disabled rework_numbers made no ticker, so a reload to on would not run it")
 	}
 
 	if built != 0 {

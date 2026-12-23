@@ -495,15 +495,17 @@ func reworkNumbersDelta(before, after *float64) *float64 {
 // skip it.
 type reworkNumbersStepFunc func(town string, now func() time.Time) *reworkNumbersStep
 
-// startReworkNumbersTicker starts the patrol's own ticker when the patrol is
-// active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing. The ticker comes from the daemon's clock, so a
-// test drives the tick from a fake one instead of waiting on a real timer.
+// startReworkNumbersTicker makes the patrol's own ticker whether or not the
+// patrol is on, so a reload that switches it on runs from the next tick; a tick
+// while it is off does nothing, since the tick checks isPatrolActive. The ticker
+// comes from the daemon's clock, so a test drives the tick from a fake one
+// instead of waiting on a real timer. The start check runs only when the patrol
+// is on at start.
 func (d *Daemon) startReworkNumbersTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(reworkNumbersPatrol) {
-		return nil, nil
-	}
 	ticker := d.clk().NewTicker(reworkNumbersCheckTick)
+	if !d.isPatrolActive(reworkNumbersPatrol) {
+		return ticker.Chan(), ticker.Stop
+	}
 	d.logger.Printf("Rework numbers ticker started (check interval %v)", reworkNumbersCheckTick)
 	// Catch up at start rather than waiting an hour for the first tick: the
 	// ticker's first tick is an hour out, so a daemon that restarts more often
