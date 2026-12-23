@@ -43,8 +43,8 @@ func newJobsCmd(d jobsDeps) *cobra.Command {
 		GroupID: GroupDiag,
 		Short:   "Print the town's maintenance job list",
 		Long: `Print every maintenance job the daemon runs: one row per daemon step, the
-Dolt gc and each node's disk reading, with its last
-run, its cadence and its state.
+Dolt gc and each node's disk reading, with its last run, its cadence and its
+state.
 
 The list is read-only. gt jobs --json is what the dashboard reads, so that
 array is the dashboard's source. A row whose inputs cannot be read prints

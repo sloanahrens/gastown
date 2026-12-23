@@ -1,10 +1,10 @@
 // Package jobs lists the town's maintenance jobs: every daemon step, the jobs
-// the daemon runs inside one (the Dolt gc) and each
-// node's disk reading, with the last completion, the outcome, the cadence, the
-// due time and whether it is overdue. The list is read-only. It reads the
-// daemon's patrol config, last-run record, maintenance state, update history,
-// node disk record, disk maintenance ledger and run ledger, and writes nothing,
-// contacts no running daemon and runs no bd.
+// the daemon runs inside one (the Dolt gc), and each node's disk reading, with
+// the last completion, the outcome, the cadence, the due time and whether it is
+// overdue. The list is read-only. It reads the daemon's patrol config, last-run
+// record, maintenance state, update history, node disk record, disk maintenance
+// ledger and run ledger, and writes nothing, contacts no running daemon and runs
+// no bd.
 package jobs
 
 import (
@@ -117,15 +117,15 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 }
 
 // List returns one Job per daemon step in config.DaemonSteps except the
-// unlistedSteps, then the Dolt gc row when the daemon has recorded one, one
-// per node in the node disk record, one per target in the disk maintenance
-// ledger and the registry prune's row once the run ledger holds one of its runs,
-// judged at now. A row named in the run ledger
-// takes its newest run's outcome, stats and time and its recent runs from there.
-// An unreadable patrol config is an error, because no cadence can be trusted, as
-// is an empty town root. An unreadable last-run record, update history,
-// maintenance state, node disk record, disk maintenance ledger or run ledger is
-// not: its rows come back as StateUnknown.
+// unlistedSteps, then the Dolt gc row when the daemon has recorded one, one per
+// node in the node disk record, one per target in the disk maintenance ledger,
+// and the registry prune's row once the run ledger holds one of its runs, all
+// judged at now. A row named in the run ledger takes its newest run's outcome,
+// stats and time and its recent runs from there. An unreadable patrol config is
+// an error, because no cadence can be trusted, as is an empty town root. An
+// unreadable last-run record, update history, maintenance state, node disk
+// record, disk maintenance ledger or run ledger is not: its rows come back as
+// StateUnknown.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }

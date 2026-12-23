@@ -25,7 +25,7 @@ func TestJobOverdueRules(t *testing.T) {
 		flag RuleFlags
 	}{
 		{"wake key", "job-overdue:wake:dolt_gc", RuleJobOverdueWake, flagsWake},
-		{"second wake key", "job-overdue:wake:dolt_backup", RuleJobOverdueWake, flagsWake},
+		{"second wake key", "job-overdue:wake:duty:backup", RuleJobOverdueWake, flagsWake},
 		{"overdue key", "job-overdue:dolt_gc", RuleJobOverdue, flagsInfo},
 		{"second overdue key", "job-overdue:cache_trim", RuleJobOverdue, flagsInfo},
 		// The wake prefix ends at the colon: a name that only starts with the
