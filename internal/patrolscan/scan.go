@@ -807,6 +807,14 @@ type SpanEnv interface {
 	CloseDeadSpan(bead, seat string, reason spans.Reason, at time.Time) error
 }
 
+// OutboxAsideEnv is the optional Env extension that moves a seat's leftover
+// sandbox outbox files aside, never deleting them. The scan calls it before
+// it resumes a seat stopped on an escalation (gt-lwkrtr).
+type OutboxAsideEnv interface {
+	// MoveOutboxAside moves rig/name's leftover sandbox outbox files aside under tag.
+	MoveOutboxAside(rig, name, tag string) error
+}
+
 // Ledger remembers when a bead was last reported, so a report is written
 // once per window across ticks and daemon restarts.
 type Ledger interface {
@@ -865,6 +873,8 @@ type Scanner struct {
 	o       Options
 	reapEnv ReapEnv
 	spanEnv SpanEnv
+	// asideEnv is nil when the Env does not implement OutboxAsideEnv.
+	asideEnv OutboxAsideEnv
 	// escalations is the one escalation read made for a rig (polecatEscalations).
 	escalations escalationsRead
 }
@@ -902,6 +912,7 @@ func New(env Env, ledger Ledger, o Options) *Scanner {
 	}
 	s := &Scanner{env: env, ledger: ledger, o: o}
 	s.spanEnv, _ = env.(SpanEnv)
+	s.asideEnv, _ = env.(OutboxAsideEnv)
 	if o.Reap != nil {
 		r := *o.Reap
 		if r.Grace <= 0 {
