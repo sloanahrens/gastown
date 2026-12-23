@@ -13,7 +13,8 @@ import (
 
 // recordLandedTurnEnd records a landed file-mode seat's finished turn on the
 // host. A file-mode gt done pushes the branch and returns before done.Run, so
-// the seat never records its turn; the landing proves the turn finished.
+// the seat never records its turn; the landing proves the turn finished. A refused
+// submission proves the same, so the host records its turn through it too (gt-spa805).
 //
 // Clean is true because the landing worker lands only a branch the seat pushed
 // and submitted, and a file-mode gt done refuses uncommitted work before its

@@ -986,6 +986,11 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			ReleaseHolder:  applied.ReleaseHolder,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
+			// The pass that applied this outbox may have failed to record a refusal's
+			// turn end: judge it again here, best effort (gt-spa805).
+			if decoded.Submission != nil {
+				h.judgeAppliedRefusal(rig, name, beadID, decoded)
+			}
 			return "" // this outbox was applied whole on an earlier pass
 		}
 		return h.finishSeatOutbox(rig, name, beadID, seat, decoded, rec)
@@ -1026,6 +1031,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
 	if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
 		return outboxReadyReason + ": " + err.Error()
+	}
+	if tip.Refusal != "" && decoded.Submission != nil {
+		h.recordRefusedSeatTurn(rig, name, beadID)
 	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {
@@ -1073,6 +1081,36 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxApplyReason + ": " + applyErr.Error()
 	}
 	return ""
+}
+
+// recordRefusedSeatTurn records the turn end of a seat whose submission the host
+// refused, through recordLandedTurn: the refusal proves the seat reached gt done
+// and pushed for this bead, as a landing does. A failed write is logged, and the
+// apply keeps its result (gt-spa805).
+func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) {
+	if err := h.recordLandedTurn(rig, name, beadID); err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: the turn end of its refused submission is not recorded: %v", rig, name, err)
+	}
+}
+
+// judgeAppliedRefusal judges again a submission an earlier pass applied whole, and
+// records its turn end when the host refuses it (gt-spa805). It is best effort: a
+// failed bead read or origin read is logged and nothing is recorded, so the caller's
+// result never changes.
+func (h *patrolScanHost) judgeAppliedRefusal(rig, name, beadID string, decoded outbox.Result) {
+	issue, err := h.recoveryBeads().Show(beadID)
+	if err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: its bead %s cannot be read, so its submission is not judged again: %v", rig, name, beadID, err)
+		return
+	}
+	tip := h.seatSubmissionOrigin(rig, issue, decoded)
+	if tip.Err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: origin cannot be read, so the submission of %s is not judged again: %v", rig, name, beadID, tip.Err)
+		return
+	}
+	if tip.Refusal != "" {
+		h.recordRefusedSeatTurn(rig, name, beadID)
+	}
 }
 
 // firstPassReadyErr is the ready error a first pass reads from an outbox
