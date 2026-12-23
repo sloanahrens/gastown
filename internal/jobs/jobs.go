@@ -66,6 +66,9 @@ const minGrace = 10 * time.Minute
 type Job struct {
 	Name   string `json:"name"`
 	Family string `json:"family,omitempty"`
+	// About is the one sentence the dashboard shows on hover: what the job does,
+	// empty for a name the table does not know.
+	About string `json:"about,omitempty"`
 	// Kind is the daemon step kind the job belongs to: a job that runs inside a
 	// patrol, like the Dolt gc, carries that patrol's kind.
 	Kind config.DaemonStepKind `json:"kind,omitempty"`
@@ -221,6 +224,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	}
 	for i := range jobs {
 		jobs[i].Family = familyOf(jobs[i].Name)
+		jobs[i].About = aboutOf(jobs[i].Name)
 	}
 	return jobs, nil
 }
