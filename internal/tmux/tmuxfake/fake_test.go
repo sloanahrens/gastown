@@ -2,7 +2,6 @@ package tmuxfake
 
 import (
 	"context"
-	"runtime"
 	"testing"
 	"time"
 
@@ -112,11 +111,20 @@ func TestFakeWaitForCommandHonoursAgentReady(t *testing.T) {
 	go func() { done <- s.WaitForCommand("a", []string{"zsh"}, time.Minute) }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	for s.Env("a")[tmux.EnvAgentReady] != "" { // the stale sentinel is cleared first
-		if ctx.Err() != nil {
-			t.Fatal("stale GT_AGENT_READY was not cleared")
+	cleared := make(chan error, 1)
+	go func() {
+		cleared <- s.waitFor(time.Minute, func() bool {
+			ss := s.sessions["a"]
+			return ss != nil && ss.env[tmux.EnvAgentReady] == ""
+		})
+	}()
+	select { // the stale sentinel is cleared first
+	case err := <-cleared:
+		if err != nil {
+			t.Fatalf("stale GT_AGENT_READY was not cleared: %v", err)
 		}
-		runtime.Gosched()
+	case <-ctx.Done():
+		t.Fatal("stale GT_AGENT_READY was not cleared")
 	}
 	if err := s.SetEnvironment("a", tmux.EnvAgentReady, "1"); err != nil {
 		t.Fatal(err)
