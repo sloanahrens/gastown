@@ -17,6 +17,10 @@ const dutyPrefix = "duty:"
 // read: no duty's verdict survives, so one row says so.
 const dutyRecordRow = dutyPrefix + "record"
 
+// patrolConfigRow names the row for a patrol config the daemon cannot decode:
+// no step reads its on or off state from it, so one failed row names the file.
+const patrolConfigRow = "patrol_config"
+
 // dutyStaleAfter is how old the reconciler's record may be before its duties
 // are unreadable. The pass rewrites the record each time it runs, so an older
 // record says the pass stopped, not that every duty is fine.

@@ -127,7 +127,9 @@ func (o Options) diskmaintLedgerFS(townRoot string) fs.FS {
 // unreadable patrol config is an error, because no cadence can be trusted, as is
 // an empty town root. An unreadable last-run record, update history, maintenance
 // state, node disk record, disk maintenance ledger or run ledger is not: its
-// rows come back as StateUnknown.
+// rows come back as StateUnknown. A patrol config that parses as JSON but that
+// the daemon cannot decode (an undeclared key, say) is not an error: it adds one
+// failed patrol_config row, and no step reads off from it.
 func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 	return list(townRoot, opts, config.DaemonSteps(), now)
 }
@@ -141,7 +143,7 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 	if err != nil {
 		return nil, err
 	}
-	cfg := daemon.LoadPatrolConfig(townRoot)
+	cfg, cfgErr := daemon.ReadPatrolConfig(townRoot)
 	getenv := opts.Getenv
 	if getenv == nil {
 		getenv = os.Getenv
@@ -158,7 +160,13 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 		if slices.Contains([]string{retiredStepName, "town_state_backup"}, s.Name) {
 			continue
 		}
-		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: patrolOff(cadences, s.Name) || stepOff(cfg, s, container)}
+		off := patrolOff(cadences, s.Name)
+		// A config nobody could decode turns no step off: each reads off by its
+		// own entry alone, and the patrol_config row says why.
+		if cfgErr == nil {
+			off = off || stepOff(cfg, s, container)
+		}
+		j := Job{Name: s.Name, Kind: s.Kind, Source: source, off: off}
 		cadence, cadErr := cadenceOf(cadences, s.Name)
 		j.Cadence = cadence
 		if s.Name == "cluster_drift" && cadence == 0 && !cadErr {
@@ -180,6 +188,9 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 			j.State = stateOf(j, runErr != nil, cadErr, now)
 		}
 		jobs = append(jobs, j)
+	}
+	if cfgErr != nil {
+		jobs = append(jobs, Job{Name: patrolConfigRow, Kind: config.DaemonStepPatrol, Source: source, State: StateUnknown, Outcome: OutcomeFailed})
 	}
 	jobs = append(jobs, doltGCRows(townRoot, now)...)
 	jobs = append(jobs, dutyRows(townRoot, now)...)

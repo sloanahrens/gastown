@@ -464,6 +464,59 @@ func TestJobsNotRunByTheDaemonReadsOff(t *testing.T) {
 	}
 }
 
+// TestJobsUnreadablePatrolConfig is bead gt-rwc3lr: a patrol config the daemon
+// cannot decode gives one failed patrol_config row naming the file, and no row
+// reads off from it. An absent or valid config gives no such row.
+func TestJobsUnreadablePatrolConfig(t *testing.T) {
+	t.Parallel()
+	hermetic := Options{Getenv: containerEnv(false)}
+	t.Run("undeclared key under patrols", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeMayorDaemon(t, root, `{"polecat-image":{"interval":"1h"},"findings_filer":{"interval":"1h","enabled":true}}`)
+		writeLastRun(t, root, map[string]time.Time{"findings_filer": testNow.Add(-19 * 24 * time.Hour)})
+		rows, err := List(root, hermetic, testNow)
+		if err != nil {
+			t.Fatalf("List: %v", err)
+		}
+		row, ok := findJob(rows, patrolConfigRow)
+		if !ok || row.State != StateUnknown || row.Outcome != OutcomeFailed || row.Source != "mayor/daemon.json" {
+			t.Errorf("%s = %+v, want one unknown failed row naming mayor/daemon.json", patrolConfigRow, row)
+		}
+		for _, j := range rows {
+			if j.State == StateOff || (j.Name == "findings_filer" && j.State != StateOverdue) {
+				t.Errorf("%s reads %q from the unreadable config, want overdue for findings_filer and no off", j.Name, j.State)
+			}
+		}
+	})
+	t.Run("valid config", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeMayorDaemon(t, root, `{"findings_filer":{"interval":"1h","enabled":true}}`)
+		rows, err := List(root, hermetic, testNow)
+		if _, ok := findJob(rows, patrolConfigRow); err != nil || ok {
+			t.Errorf("valid config: err %v, %s row %t, want no error and no row", err, patrolConfigRow, ok)
+		}
+	})
+	t.Run("no config", func(t *testing.T) {
+		t.Parallel()
+		rows, err := List(t.TempDir(), hermetic, testNow)
+		findings, _ := findJob(rows, "findings_filer")
+		if _, ok := findJob(rows, patrolConfigRow); err != nil || ok || findings.State != StateOff {
+			t.Errorf("no config: err %v, %s row %t, findings_filer %q, want no error, no row, and off", err, patrolConfigRow, ok, findings.State)
+		}
+	})
+	t.Run("invalid JSON", func(t *testing.T) {
+		t.Parallel()
+		root := t.TempDir()
+		writeFile(t, filepath.Join(root, "mayor", "daemon.json"), `{"polecat-image":`)
+		rows, err := List(root, hermetic, testNow)
+		if _, ok := findJob(rows, patrolConfigRow); err == nil || ok {
+			t.Errorf("invalid JSON: err %v, %s row %t, want the list's error and no row", err, patrolConfigRow, ok)
+		}
+	})
+}
+
 // TestJobsClusterDriftHasTheBuiltInCadence is bead gt-sik4mh: the cluster_drift
 // row takes the drift patrol's 15 minute cadence when the config names no
 // interval, so a stopped patrol reads overdue instead of no_cadence. A config
