@@ -215,6 +215,9 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.cfg.Dolt != nil {
 		start(h.cfg.DoltEvery, h.pollDolt)
 	}
+	if h.cfg.Birds != nil {
+		start(h.cfg.BirdsEvery, h.pollBirds)
+	}
 	if h.cfg.OM != nil {
 		start(h.cfg.OMEvery, h.pollOM)
 	}
@@ -1504,6 +1507,25 @@ func (h *Hub) pollDolt() {
 	}
 	h.state.Dolt = d
 	h.readOKLocked(SourceDolt, h.cfg.DoltEvery)
+	h.publishLocked()
+}
+
+// pollBirds keeps the last good rows across a failed read, a nil answer. An
+// empty answer is a good read with no rows.
+func (h *Hub) pollBirds() {
+	if h.cfg.Birds == nil {
+		return
+	}
+	b := h.cfg.Birds()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if b == nil {
+		h.readFailedLocked(SourceBirds, h.cfg.BirdsEvery)
+		h.publishLocked()
+		return
+	}
+	h.state.Birds = b
+	h.readOKLocked(SourceBirds, h.cfg.BirdsEvery)
 	h.publishLocked()
 }
 
