@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -226,18 +225,6 @@ func (r *jevSubmissionRig) seedCursor(t *testing.T, at time.Time) {
 	}
 }
 
-func waitJevSubmissionIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevSubmissionRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_submission pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // submitted is a work bead submitted for landing at.
 func submitted(bead string, at time.Time) *beads.Issue {
 	return &beads.Issue{
@@ -252,10 +239,14 @@ func submitted(bead string, at time.Time) *beads.Issue {
 // due again until the 15-minute interval passes.
 func TestJevSubmissionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevSubmissionTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevSubmissionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevSubmissionRig(t)
 
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -275,14 +266,14 @@ func TestJevSubmissionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 	r.clock.Advance(jevSubmissionInterval - 2*time.Minute)
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a trigger inside the interval opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(2 * time.Minute)
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -295,6 +286,10 @@ func TestJevSubmissionTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 // yet (gt-4nqej, gt-th2am).
 func TestJevSubmissionFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevSubmissionFailedSaveSuppressesTheRerun)
+}
+
+func testJevSubmissionFailedSaveSuppressesTheRerun(t *testing.T) {
 	r := newJevSubmissionRig(t)
 	// The last-run record cannot be written: its directory is a regular file.
 	if err := os.WriteFile(filepath.Join(r.town, "daemon"), []byte("not a directory"), 0o644); err != nil {
@@ -302,9 +297,9 @@ func TestJevSubmissionFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times inside one interval after a failed save, want 1", r.opened)
@@ -315,7 +310,7 @@ func TestJevSubmissionFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	r.clock.Advance(jevSubmissionInterval)
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -435,6 +430,10 @@ func TestJevSubmissionRunStopsForTheDayWhenTheCapSaysSo(t *testing.T) {
 // and leaves the cursor where it was.
 func TestJevSubmissionRunWarnsWhenTheFetchFails(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevSubmissionRunWarnsWhenTheFetchFails)
+}
+
+func testJevSubmissionRunWarnsWhenTheFetchFails(t *testing.T) {
 	r := newJevSubmissionRig(t)
 	r.seedCursor(t, time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC))
 	r.pass.Git = stubSubmissionGit{syncErr: errors.New("could not resolve host")}
@@ -443,7 +442,7 @@ func TestJevSubmissionRunWarnsWhenTheFetchFails(t *testing.T) {
 	}}
 
 	r.d.triggerJevSubmission()
-	waitJevSubmissionIdle(t, r.d)
+	synctest.Wait()
 
 	if !strings.Contains(r.logs.String(), "jev_submission: skipped:") || strings.Contains(r.logs.String(), "error:") {
 		t.Errorf("log = %q, want a skipped line and no error", r.logs)
