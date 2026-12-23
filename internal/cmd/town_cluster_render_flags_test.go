@@ -276,6 +276,7 @@ func renderFlagBooleans() []renderFlagBool {
 		{"trackerBackup", func(f clusterRenderFlags) bool { return f.trackerBackup }, func(f *clusterRenderFlags, v bool) { f.trackerBackup = v }},
 		{"includeStatic", func(f clusterRenderFlags) bool { return f.includeStatic }, func(f *clusterRenderFlags, v bool) { f.includeStatic = v }},
 		{"mountedSecretsGiven", func(f clusterRenderFlags) bool { return f.mountedSecretsGiven }, func(f *clusterRenderFlags, v bool) { f.mountedSecretsGiven = v }},
+		{"bdGatewayRequireDoltSQLCredential", func(f clusterRenderFlags) bool { return f.bdGatewayRequireDoltSQLCredential }, func(f *clusterRenderFlags, v bool) { f.bdGatewayRequireDoltSQLCredential = v }},
 	}
 }
 

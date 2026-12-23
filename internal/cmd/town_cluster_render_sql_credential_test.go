@@ -65,7 +65,7 @@ func TestClusterRenderSQLCredentialReplay(t *testing.T) {
 	if err != nil || replay.bdGatewayDoltSQLCredentialSecret != "my-sql-cred" || !replay.bdGatewayRequireDoltSQLCredential {
 		t.Errorf("replay with no flag named = %q, require %t (%v), want the recorded %q and true", replay.bdGatewayDoltSQLCredentialSecret, replay.bdGatewayRequireDoltSQLCredential, err, "my-sql-cred")
 	}
-	off := clusterRenderFlags{bdGatewayRequireDoltSQLCredential: false}
+	off := clusterRenderFlags{}
 	turned, err := off.withRecorded(rec, func(flag string) bool { return flag == "bd-gateway-require-dolt-sql-credential" })
 	if err != nil || turned.bdGatewayRequireDoltSQLCredential {
 		t.Errorf("replay with the requirement flag named false = %t (%v), want false", turned.bdGatewayRequireDoltSQLCredential, err)
@@ -76,5 +76,28 @@ func TestClusterRenderSQLCredentialReplay(t *testing.T) {
 	loaded, ok, err := loadRenderFlags(path)
 	if err != nil || !ok || loaded.bdGatewayDoltSQLCredentialSecret != "" || loaded.bdGatewayRequireDoltSQLCredential {
 		t.Errorf("a record with no sql credential keys = %q, require %t (ok %t, %v), want both empty", loaded.bdGatewayDoltSQLCredentialSecret, loaded.bdGatewayRequireDoltSQLCredential, ok, err)
+	}
+}
+
+// TestClusterRenderSQLCredentialFlagsRegistered reads the render command's own
+// registrations: a typo in either flag name, or a default other than an empty name
+// and a false requirement, fails here rather than in a render.
+func TestClusterRenderSQLCredentialFlagsRegistered(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, def string }{
+		{name: "bd-gateway-dolt-sql-credential-secret", def: ""},
+		{name: "bd-gateway-require-dolt-sql-credential", def: "false"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl := townClusterRenderCmd.Flags().Lookup(tc.name)
+			if fl == nil {
+				t.Fatalf("the render command has no flag %s", tc.name)
+			}
+			if fl.DefValue != tc.def {
+				t.Errorf("flag %s default = %q, want %q", tc.name, fl.DefValue, tc.def)
+			}
+		})
 	}
 }
