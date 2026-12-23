@@ -390,7 +390,12 @@ func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, p
 			skipLogged = ""
 			pruneLandingLogs(d.landingLogRoot(rigName), time.Now())
 			d.landingStates.beginPass(rigName)
-			rep := pass(d.ctx)
+			// Guarded per iteration (gt-xjutzc): the checks and the wait stay unguarded.
+			var rep landworker.Report
+			panicked := d.guardIteration("landing_worker", func() { rep = pass(d.ctx) })
+			if panicked {
+				d.logger.Printf("landing_worker: %s: the pass panicked", rigName)
+			}
 			// Close the gate-ahead run the pass may have left behind, and wait
 			// for it to end, before the pass count is given back: a hold taken
 			// between passes reports the rig idle at once, so a car left over
@@ -406,7 +411,7 @@ func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, p
 			// every minute. A pass that did not start — the patrol disabled, a
 			// hold held — never reaches here, and a pass cut short by shutdown
 			// is not a completed run (gt-zv3ndb).
-			if d.ctx.Err() == nil {
+			if d.ctx.Err() == nil && !panicked {
 				d.recordPatrolRun(&d.landingWorkerRun, "landing_worker", d.clk().Now())
 			}
 			// A gt:install-now bead asks for the install in the pass that
@@ -416,7 +421,7 @@ func (d *Daemon) landingWorkerLoopWith(rigName string, interval time.Duration, p
 			if rep.InstallRequested {
 				d.noteLandingInstallNow(rigName)
 			}
-			if rep == (landworker.Report{}) && landedSinceQuiet {
+			if !panicked && rep == (landworker.Report{}) && landedSinceQuiet {
 				d.noteLandingDrained(rigName)
 				landedSinceQuiet = false
 			}
