@@ -207,6 +207,9 @@ type specDispatchTickRun struct {
 // a rare one, and a backup a day overdue starved behind a tick that did
 // nothing.
 func (d *Daemon) triggerSpecDispatch() bool {
+	if !d.isPatrolActive("spec_dispatch") {
+		return false
+	}
 	if reason := d.specDispatchTownHold(); reason != "" {
 		heldAt := d.clk().Now()
 		d.specDispatchHeldAt.Store(&heldAt)

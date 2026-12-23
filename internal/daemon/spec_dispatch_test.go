@@ -709,6 +709,33 @@ func TestTriggerSpecDispatchParkedTicksNothing(t *testing.T) {
 	}
 }
 
+func TestTriggerSpecDispatchWhileOff(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		t.Run(map[bool]string{false: "off with an operator hold", true: "on with no hold"}[enabled], func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				townRoot := t.TempDir()
+				if !enabled {
+					writeOperatorHold(t, townRoot)
+				}
+				fake := newFakeCLI(nil)
+				logger, lines := lineLogger()
+				d := &Daemon{config: &Config{TownRoot: townRoot}, ctx: context.Background(), logger: logger, execCmd: fake.run,
+					patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(enabled)}}}}
+				started := d.triggerSpecDispatch()
+				synctest.Wait()
+				if seats := d.specSeats.stamps != ""; started != enabled || seats != enabled {
+					t.Errorf("started a tick = %v, read the seats = %v; want both %v", started, seats, enabled)
+				}
+				if !enabled && (d.specDispatchHeldAt.Load() != nil || countContaining(lines(), "spec_dispatch:") != 0) {
+					t.Error("a switched-off patrol recorded specDispatchHeldAt or logged under the hold")
+				}
+			})
+		})
+	}
+}
+
 // gt-icmdq: the idle streak counts consecutive ticks that each observed the
 // town. A tick that never ran under the operator hold, one that failed, and one
 // whose report cannot be read each observed nothing, so the run ends there and
