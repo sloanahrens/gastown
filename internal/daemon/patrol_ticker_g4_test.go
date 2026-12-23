@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	agentconfig "github.com/steveyegge/gastown/internal/config"
 )
 
 // With disk_maintenance, hm_sync and cloud_check off at start, startTickerGroup4
@@ -114,6 +116,44 @@ func TestPatrolTickerReloadGroup4(t *testing.T) {
 			synctest.Wait()
 			if got := len(f.calls); got != 2 {
 				t.Errorf("a tick after the reload on again ran %d syncs, want 2", got)
+			}
+		})
+	})
+	t.Run("cloud_check", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			key, stat := cloudCheckPresentKey()
+			d, _, f := cloudCheckTestDaemon(t, cloudCheckConfig(false, "10m", "", key),
+				func(*agentconfig.CloudCheckConfig) string { return key }, stat)
+			// The trigger reads the injected clock, so it follows the bubble's elapsed time and a Sleep moves it past the 10m interval since the last check ended.
+			start := time.Now()
+			d.cloudCheck.now = func() time.Time { return cloudCheckNow.Add(time.Since(start)) }
+			cfg := func(on bool) *DaemonPatrolConfig { return cloudCheckConfig(on, "10m", "", key) }
+			effects := func() int { return len(f.calls) }
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol cloud_check is switched on by this reload: its ticker exists, so it runs from the next tick") {
+				t.Error("reload to on logged no cloud_check line")
+			}
+			d.runCloudCheckPatrol()
+			synctest.Wait()
+			if got := effects(); got != 1 {
+				t.Fatalf("a tick after the reload to on ran %d checks, want once", got)
+			}
+
+			reload(cfg(false))
+			// The check is due once 10m has passed since the last one ended: advance past it, so a tick still finding the patrol on would run a check.
+			time.Sleep(10*time.Minute + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+			d.runCloudCheckPatrol()
+			synctest.Wait()
+			if got := effects(); got != 1 {
+				t.Errorf("a tick after the reload to off ran a check: %d checks, want still 1", got)
+			}
+
+			reload(cfg(true))
+			d.runCloudCheckPatrol()
+			synctest.Wait()
+			if got := effects(); got != 2 {
+				t.Errorf("a tick after the reload on again ran %d checks, want 2", got)
 			}
 		})
 	})
