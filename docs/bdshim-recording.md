@@ -12,8 +12,8 @@ Placeholders: `$REPO` is the checkout, `$RUN` is the recorder's working director
 2. **Build the bd image.** The container's bd must be the host's bd on PATH in release, build id,
    commit and schema level (`bd version` must match). A checkout's branch stamp is ignored. The
    guard refuses a mismatch before it writes anything. Build a linux/arm64 bd from the bd commit,
-   stamped `-X main.Build=<8 characters> -X main.Commit=<full commit>`. Put it at `bin/bd` in
-   `$RUN/image`, beside a two-line Dockerfile:
+   stamped `-X main.Build=<the build id the host's bd version prints, character for character>
+   -X main.Commit=<full commit>`. Put it at `bin/bd` in `$RUN/image`, beside a two-line Dockerfile:
 
    ```
    FROM gastown-polecat:dev
@@ -25,9 +25,33 @@ Placeholders: `$REPO` is the checkout, `$RUN` is the recorder's working director
    *Why:* the polecat image's bd prints build id `dev` or another stamp, so the thin image swaps in a
    bd that matches the host.
 
-   The `go build` command for the stamped bd is not recorded anywhere, so it is not in this runbook.
-   Overseer: fill in the command used for the last recording here:
-   `<go build command: to be filled in by the overseer>`
+   **Source.** The host's bd on PATH is built from the beads fork's `main`, the Forgejo repository
+   `beads` of the town's operator account. On 12-22 the host's `bd version` printed
+   `bd version 1.2.2 (b8dafad: b8dafad4e427) schema<=67`, and `git ls-remote` on the fork showed
+   `b8dafad4e4278da76826fd521e936d2c95eec1d2` at `HEAD` and `refs/heads/main`. When a recording is
+   planned, take the commit the host's `bd version` line prints, never a fixed one. A beads checkout
+   that has not fetched that commit cannot build it. The overseer fetches in a clone of their own,
+   never in another session's clone.
+
+   **Build line.** The fork's Makefile sets `GIT_BUILD := $(shell git rev-parse --short HEAD)`,
+   `GIT_COMMIT := $(shell git rev-parse HEAD)`, `BUILD_TAGS := gms_pure_go` and `export CGO_ENABLED := 1`,
+   and builds bd with `go build -tags "gms_pure_go" -ldflags="-X main.Build=$(GIT_BUILD) -X main.Commit=$(GIT_COMMIT)" -o <dir>/bd ./cmd/bd`.
+   The recording bd is that command run for linux/arm64 at the host's commit:
+
+   ```
+   GOOS=linux GOARCH=arm64 CGO_ENABLED=1 CC=aarch64-linux-gnu-gcc go build -tags gms_pure_go -ldflags="-X main.Build=<short commit> -X main.Commit=<full commit>" -o bin/bd ./cmd/bd
+   ```
+
+   `<short commit>` is what `git rev-parse --short HEAD` prints in that checkout. It must equal the
+   build id the host's `bd version` prints, character for character; the recordings so far used the
+   eight-character form. `<full commit>` is `git rev-parse HEAD`. The fork's release config,
+   `.goreleaser.yml`, builds `bd-linux-arm64` with the same tags, the same two `-X` flags,
+   `CGO_ENABLED=1` and `CC=aarch64-linux-gnu-gcc`, and adds `-s -w`, `main.Version` and `main.Branch`,
+   which the recordings did not set.
+
+   **Not verified.** That this command reproduces the host's `bd version` line (the guard compares
+   release, build id, commit and schema level), and that `aarch64-linux-gnu-gcc` is available on the
+   Mac that runs the recording.
 
 3. **Start a throwaway Dolt server.** Run
    `docker run -d --name <name> -e DOLT_ROOT_HOST=% -p 127.0.0.1:<free port>:3306 dolthub/dolt-sql-server:<version>`,
@@ -54,7 +78,7 @@ Placeholders: `$REPO` is the checkout, `$RUN` is the recorder's working director
    then the same command with `-check`. The `-check` run must list nothing and exit 0.
    *Why:* `-check` proves the goldens on disk match what the recorder captures now.
 
-7. **Confirm cleanup, and add the row.** Before step 6, note the town's Dolt database list. After it,
+7. **Confirm cleanup, and add the row.** Before step 3, note the town's Dolt database list. After it,
    the list must be unchanged: `gt dolt status` shows no `testdb_` orphans. Confirm the container is
    gone (`docker ps -a --filter name=<name>` lists nothing). A new golden needs its row in
    `differentialRows` (`internal/bdshim/differential_helpers_test.go`) in the same landing, or the
