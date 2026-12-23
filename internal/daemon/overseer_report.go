@@ -149,6 +149,7 @@ func (d *Daemon) triggerOverseerReport() {
 	go func() {
 		defer d.overseerReportCycles.Done()
 		defer d.overseerReportRunning.Store(false)
+		defer d.recoverPatrolPanic("overseer_report")
 		d.runOverseerReport()
 	}()
 }

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -857,6 +858,34 @@ func TestTriggerOverseerReport(t *testing.T) {
 	if _, err := os.Stat(slotFile); err != nil {
 		t.Fatalf("the enabled patrol wrote no report: %v", err)
 	}
+}
+
+// A panic in the pass ends the pass, not the process: the patrol guard records
+// it under patrol:overseer_report and releases the single-flight flag. The now
+// seam panics before the pass does any I/O, so the test touches no disk or bd.
+func TestPatrolGuardOverseerReportSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			config:       &Config{},
+			logger:       log.New(io.Discard, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{OverseerReport: &OverseerReportConfig{Enabled: true}}},
+			overseerReportSeams: &overseerReportSeams{
+				now: func() time.Time { panic("now boom") },
+			},
+		}
+
+		d.triggerOverseerReport()
+		synctest.Wait()
+
+		if d.overseerReportRunning.Load() {
+			t.Error("overseerReportRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:overseer_report" || recs[0].value != "now boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:overseer_report record for the now panic", recs)
+		}
+	})
 }
 
 // The report's seat rows are dated from the bead's dispatch clock, the one the
