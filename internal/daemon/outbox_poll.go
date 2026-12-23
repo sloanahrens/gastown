@@ -50,11 +50,6 @@ const (
 	// daemon.container_off and in the daemon audit table.
 	outboxPollPatrol = "outbox_poll"
 
-	// defaultOutboxPollInterval is the period between two polls: the plan gives
-	// the patrol about ten minutes, so a seat's HELP waits at most one interval
-	// from the seat's write rather than for the seat's end.
-	defaultOutboxPollInterval = 10 * time.Minute
-
 	// outboxPollTickTimeout bounds one tick, so a read that hangs frees the
 	// patrol's single-flight guard at a known point. The per-seat read keeps its
 	// own bound inside it.
@@ -671,12 +666,30 @@ func parseOutboxPollMarker(line string) (name string, size int64, present bool, 
 	}
 }
 
+// defaultOutboxPollInterval is the ticker's period when the block names none.
+var defaultOutboxPollInterval = func() time.Duration {
+	every, err := time.ParseDuration(config.OutboxPollDefaultInterval)
+	if err != nil {
+		panic(err)
+	}
+	return every
+}()
+
 // startOutboxPollTicker starts the outbox poll's own ticker when the patrol is
 // active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing (gt-0hkj0c). The ticker's interval is
-// defaultOutboxPollInterval.
+// names no key starts nothing (gt-0hkj0c). The ticker runs at the block's
+// interval, and a refused one starts nothing and is logged (gt-779u7t).
 func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
 	if !d.isPatrolActive(outboxPollPatrol) {
+		return nil, nil
+	}
+	var block *config.OutboxPollConfig
+	if cfg := d.patrol(); cfg != nil && cfg.Patrols != nil {
+		block = cfg.Patrols.OutboxPoll
+	}
+	every, err := block.IntervalDuration()
+	if err != nil {
+		d.logger.Printf("outbox_poll patrol not started: %v", err)
 		return nil, nil
 	}
 	newTicker := d.newOutboxPollTicker
@@ -686,8 +699,8 @@ func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
 			return ticker.C, ticker.Stop
 		}
 	}
-	ticks, stop := newTicker(defaultOutboxPollInterval)
-	d.logger.Printf("Outbox poll ticker started (interval %v)", defaultOutboxPollInterval)
+	ticks, stop := newTicker(every)
+	d.logger.Printf("Outbox poll ticker started (interval %v)", every)
 	return ticks, stop
 }
 

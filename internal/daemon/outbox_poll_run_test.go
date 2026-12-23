@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -106,6 +107,33 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	r.stop(t)
 	if got := len(r.asked); got != 0 {
 		t.Errorf("Run asked for the ticker %d more times, want once", got)
+	}
+}
+
+// TestOutboxPollTickerReadsTheInterval: the ticker runs at the block's interval,
+// the default when none is set, and a refused interval starts nothing (gt-779u7t).
+func TestOutboxPollTickerReadsTheInterval(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		interval string
+		want     time.Duration // zero: the ticker must not start
+	}{{"", 10 * time.Minute}, {"5m", 5 * time.Minute}, {"every five minutes", 0}} {
+		var logged strings.Builder
+		d := outboxPollTestDaemon(t, true, &logged)
+		d.patrolConfig.Patrols.OutboxPoll.Interval = tt.interval
+		var asked []time.Duration
+		d.newOutboxPollTicker = func(every time.Duration) (<-chan time.Time, func()) {
+			asked = append(asked, every)
+			return make(chan time.Time), func() {}
+		}
+		channel, _ := d.startOutboxPollTicker()
+		if tt.want == 0 {
+			if channel != nil || len(asked) != 0 || !strings.Contains(logged.String(), "outbox_poll patrol not started: ") {
+				t.Errorf("%q: the ticker asked for %v, log %q; want no ticker and the not-started line", tt.interval, asked, logged.String())
+			}
+		} else if len(asked) != 1 || asked[0] != tt.want {
+			t.Errorf("%q: the ticker asked for %v, want [%v]", tt.interval, asked, tt.want)
+		}
 	}
 }
 
