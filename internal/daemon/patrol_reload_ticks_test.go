@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"log"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -92,5 +93,28 @@ func TestPatrolReloadLogsTickChanges(t *testing.T) {
 	step(d)
 	if n := strings.Count(logs.String(), "ticker check cadence"); n != before {
 		t.Errorf("reload back to the start cadence logged %d cadence lines, want none", n-before)
+	}
+}
+
+// A failed load keeps the config in force and logs no cadence line (gt-oyqprd). Start 20m (cadence 5m) differs from the default's cadence (nil config, 1m), so a loop that ran on nil would print one.
+func TestPatrolReloadFailedLoadLogsNoTickChange(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	settings := filepath.Join(townRoot, "settings", "config.json")
+	writeOverrunSettings(t, settings, "20m")
+	cfg, err := ReadPatrolConfig(townRoot)
+	if err != nil || cfg == nil {
+		t.Fatalf("start-up read: cfg=%v err=%v", cfg, err)
+	}
+	logs := &lockedBuffer{}
+	d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(logs, "", 0), patrolConfig: cfg, patrolStamp: takePatrolStamp(townRoot)}
+	_, stop := d.patrolTicker("overrun_guard", overrunGuardTick(cfg))
+	defer stop()
+	if err := os.WriteFile(settings, []byte(`{"daemon": { broken`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	patrolConfigStep(t)(d)
+	if out := logs.String(); !strings.Contains(out, "did not reload, keeping the config in force") || strings.Contains(out, "ticker check cadence") {
+		t.Errorf("the failed load logged %q, want the keeping-the-config line and no cadence line", out)
 	}
 }
