@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -188,4 +190,18 @@ func TestPatrolGuardGateRunRecorder(t *testing.T) {
 		t.Errorf("onPanic ran with %v, want once with exec boom", panics)
 	}
 	assertUnmeasured(t, gateRunRecorderRows(t, root))
+}
+
+// TestGateRunPanicHookIsWired: the hook the landing worker passes to the recorder is
+// a Daemon method, and its call records one patrol:gate_run_recorder record with the
+// panic value (gt-0ls8o3). The row names the step, so a hook that names another step
+// or is not wired at the call site has no row to pass through. The call is
+// synchronous: it logs and records, with no goroutine or wait.
+func TestGateRunPanicHookIsWired(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0)}
+	d.gateRunPanicHook()("wiring boom")
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:gate_run_recorder" || recs[0].value != "wiring boom" {
+		t.Errorf("heartbeat panics = %+v, want one patrol:gate_run_recorder record with wiring boom", recs)
+	}
 }

@@ -1152,7 +1152,7 @@ func (d *Daemon) newForgejoLanding(rigName, remote string, fj *config.ForgejoCon
 		Remote:     remote,
 		Out:        out,
 		GateLogDir: gateLogDir,
-		Recorder:   NewGateRunRecorder(d.controlClusterExec(), d.config.TownRoot, d.logger.Printf, d.gateRunLog.record, func(r any) { d.noteHeartbeatStepPanic("patrol:gate_run_recorder", r) }),
+		Recorder:   NewGateRunRecorder(d.controlClusterExec(), d.config.TownRoot, d.logger.Printf, d.gateRunLog.record, d.gateRunPanicHook()),
 	}
 	d.verifyForgejoGate(rigName, gate, repo, fj.GateWorkflowName(), landings)
 	merger := &land.ForgejoMerger{Client: client, Owner: owner, RepoName: repoName, BotLogin: botLogin, Out: out}
