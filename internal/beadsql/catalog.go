@@ -3,6 +3,8 @@ package beadsql
 import (
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 )
 
@@ -61,12 +63,37 @@ func buildCatalog(exemplars []Query) (map[string]bool, error) {
 	return shapes, nil
 }
 
+// rigHeadGroup matches one @@<database>_head AS <database>_head group of a
+// RigHeads statement.
+var rigHeadGroup = regexp.MustCompile(`@@([A-Za-z0-9_]+)_head AS [A-Za-z0-9_]+_head`)
+
 // InCatalog returns nil when stmt has the shape of a statement one catalog
-// constructor builds. Otherwise it returns an error wrapping ErrNotInCatalog,
-// which also carries Shape's error when Shape refuses stmt: a comment, a bare
-// ?, an unterminated quote or an empty statement.
+// constructor builds, or when stmt is RigHeads of the databases its @@ groups
+// name. Otherwise it returns an error wrapping ErrNotInCatalog, which also
+// carries Shape's error when Shape refuses stmt: a comment, a bare ?, an
+// unterminated quote or an empty statement.
 func InCatalog(stmt string) error {
+	if admitRigHeads(stmt) {
+		return nil
+	}
 	return admitShape(catalogShapes, stmt)
+}
+
+// admitRigHeads reports whether stmt is exactly RigHeads of the names in its
+// @@<name>_head groups. Shape keeps a @@ variable name as a word, so a RigHeads
+// statement over another database has no exemplar's shape: rebuilding it is the
+// only way to admit it. A statement that reads other variables rebuilds to other
+// text, and it is left to the shape check.
+func admitRigHeads(stmt string) bool {
+	if !strings.HasPrefix(stmt, "SELECT @@") {
+		return false
+	}
+	var names []string
+	for _, m := range rigHeadGroup.FindAllStringSubmatch(stmt, -1) {
+		names = append(names, m[1])
+	}
+	rebuilt, err := RigHeads(names).Inline()
+	return err == nil && rebuilt == stmt
 }
 
 // admitShape checks stmt against the shape set from shapes. A set that does not

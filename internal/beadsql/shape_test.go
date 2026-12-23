@@ -319,6 +319,8 @@ func TestInCatalogAdmitsOtherArgumentsOfACatalogConstructor(t *testing.T) {
 		{"quote inside a literal", LabelPresent("it's", "x")},
 		{"three parents for ChildStatuses", ChildStatuses("a", "b", "c")},
 		{"three issues for CommentsOf", CommentsOf([]string{"x", "y", "z"})},
+		{"RigHeads with another database name", RigHeads([]string{"rigb"})},
+		{"RigHeads with three databases", RigHeads([]string{"gastown", "rigb", "hq"})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -361,6 +363,23 @@ func TestInCatalogRefusesATableOutsideTheConstructorSet(t *testing.T) {
 	}
 	if err := InCatalog(stmt); !errors.Is(err, ErrNotInCatalog) {
 		t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", stmt, err)
+	}
+}
+
+// TestInCatalogRefusesRigHeadsLookAlikes: a statement that reads a system variable, names a variable twice, or has no group to rebuild from is refused with ErrNotInCatalog, since only the exact RigHeads text is admitted.
+func TestInCatalogRefusesRigHeadsLookAlikes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt string }{
+		{"RigHeads group beside another system variable", "SELECT @@gastown_head AS gastown_head, @@datadir AS datadir_working"},
+		{"system variable alone", "SELECT @@hostname"},
+		{"RigHeads text with one database named twice", "SELECT @@gastown_head AS gastown_head, @@gastown_working AS gastown_working, @@gastown_head AS gastown_head, @@gastown_working AS gastown_working"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if err := InCatalog(tc.stmt); !errors.Is(err, ErrNotInCatalog) {
+				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", tc.stmt, err)
+			}
+		})
 	}
 }
 
