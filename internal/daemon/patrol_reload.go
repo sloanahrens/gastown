@@ -144,7 +144,7 @@ func (d *Daemon) reloadPatrolConfig() {
 func patrolTickerAlways() []string {
 	return []string{"findings_filer", "jsonl_git_backup", "town_state_backup", "wisp_reaper",
 		"doctor_dog", "compactor_dog", "checkpoint_dog", "overrun_guard", "landing_infra",
-		"scheduled_maintenance", "disk_maintenance", "hm_sync", "scheduled_slings", "overseer_report",
+		"scheduled_maintenance", "disk_maintenance", "hm_sync", "cloud_check", "scheduled_slings", "overseer_report",
 		"bird_reports", "patrol_scan", "resource_sampler"}
 }
 
