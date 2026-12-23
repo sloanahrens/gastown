@@ -83,12 +83,7 @@ func TestPatrolTickerReloadGroup3(t *testing.T) {
 			}
 			reload(cfg(false))
 			// The due check reads the bubble clock, so advance it past the interval: a tick still finding the patrol on would run a pass.
-			wait := time.NewTimer(overrunGuardInterval(d.patrol()))
-			select {
-			case <-wait.C:
-			case <-t.Context().Done():
-				t.Fatal("the bubble clock did not reach the overrun_guard interval")
-			}
+			time.Sleep(overrunGuardInterval(d.patrol()) + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
 			d.triggerOverrunGuard()
 			synctest.Wait()
 			if got := d.overrunGuardRun.last(); !got.Equal(ranAt) {
