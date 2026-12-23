@@ -71,8 +71,8 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "update refuses --allow-empty-description", argv: []string{"update", "--allow-empty-description", "-d", " ", "fx-1"}, want: "--allow-empty-description"},
 		{name: "update refuses --acceptance-criteria", argv: []string{"update", "--acceptance-criteria", "- [x] a", "fx-1"}, want: "--acceptance-criteria"},
 		{name: "update refuses --claim", argv: []string{"update", "--claim", "--status", "open", "fx-1"}, want: "--claim"},
-		{name: "update refuses --assignee", argv: []string{"update", "--assignee", "me", "--status", "open", "fx-1"}, want: "--assignee"},
-		{name: "update refuses --add-label", argv: []string{"update", "--add-label", "x", "--status", "open", "fx-1"}, want: "--add-label"},
+		{name: "update refuses --force", argv: []string{"update", "--force", "--status", "open", "fx-1"}, want: "--force"},
+		{name: "update refuses --if-assignee", argv: []string{"update", "--if-assignee", "me", "--assignee", "you", "fx-1"}, want: "--if-assignee"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
 		{name: "close refuses --force", argv: []string{"close", "--force", "fx-1"}, want: "--force"},
 		{name: "reopen with no id", argv: []string{"reopen"}, want: "reopen needs an issue id"},
@@ -433,6 +433,15 @@ func TestUpdateWritesOnlyTheFieldsItsFlagsName(t *testing.T) {
 		{name: "--append-notes", argv: []string{"update", "--append-notes", "new note", "fx-1"}, want: beads.UpdateOptions{AppendNotes: "new note"}},
 		{name: "--priority 1", argv: []string{"update", "--priority", "1", "fx-1"}, want: beads.UpdateOptions{Priority: intPtr(1)}},
 		{name: "-p P2", argv: []string{"update", "-p", "P2", "fx-1"}, want: beads.UpdateOptions{Priority: intPtr(2)}},
+		{name: "-s is --status", argv: []string{"update", "-s", "in_progress", "fx-1"}, want: statusUpdate("in_progress")},
+		{name: "--assignee", argv: []string{"update", "--assignee", "alice", "fx-1"}, want: beads.UpdateOptions{Assignee: stringPtr("alice")}},
+		{name: "-a is --assignee", argv: []string{"update", "-a", "bob", "fx-1"}, want: beads.UpdateOptions{Assignee: stringPtr("bob")}},
+		{name: "repeated --add-label keeps argv order", argv: []string{"update", "--add-label", "b", "--add-label", "a", "fx-1"}, want: beads.UpdateOptions{AddLabels: []string{"b", "a"}}},
+		{name: "a comma-listed --add-label is split and trimmed", argv: []string{"update", "--add-label", "a, b,c", "fx-1"}, want: beads.UpdateOptions{AddLabels: []string{"a", "b", "c"}}},
+		{name: "repeated --add-label values keep the first of each", argv: []string{"update", "--add-label", "a,b", "--add-label", "b, c ,a", "fx-1"}, want: beads.UpdateOptions{AddLabels: []string{"a", "b", "c"}}},
+		{name: "repeated and comma-listed --remove-label", argv: []string{"update", "--remove-label", "x,y", "--remove-label", "z", "fx-1"}, want: beads.UpdateOptions{RemoveLabels: []string{"x", "y", "z"}}},
+		{name: "repeated and comma-listed --set-labels", argv: []string{"update", "--set-labels", "p", "--set-labels", "q,p", "fx-1"}, want: beads.UpdateOptions{SetLabels: []string{"p", "q"}}},
+		{name: "--add-label beside --remove-label", argv: []string{"update", "--add-label", "a", "--remove-label", "b", "fx-1"}, want: beads.UpdateOptions{AddLabels: []string{"a"}, RemoveLabels: []string{"b"}}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -553,6 +562,11 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 		{name: "a priority word", argv: []string{"update", "--priority", "high", "fx-1"}, want: `invalid priority "high" (expected`},
 		{name: "-p outside P0-P4", argv: []string{"update", "-p", "P5", "fx-1"}, want: `invalid priority "P5" (expected`},
 		{name: "a lowercase -p is refused", argv: []string{"update", "-p", "p2", "fx-1"}, want: `invalid priority "p2" (expected`},
+		{name: "--set-labels beside --add-label", argv: []string{"update", "--set-labels", "a", "--add-label", "b", "fx-1"}, want: "--set-labels cannot be given with --add-label or --remove-label"},
+		{name: "--set-labels beside --remove-label", argv: []string{"update", "--set-labels", "a", "--remove-label", "b", "fx-1"}, want: "--set-labels cannot be given with --add-label or --remove-label"},
+		{name: "a label flag naming no label", argv: []string{"update", "--add-label", " , ", "fx-1"}, want: "--add-label names no label"},
+		{name: "-s beside --status", argv: []string{"update", "--status", "open", "-s", "closed", "fx-1"}, want: "update takes --status or -s, not both"},
+		{name: "-a beside --assignee", argv: []string{"update", "--assignee", "bob", "-a", "alice", "fx-1"}, want: "update takes --assignee or -a, not both"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -565,6 +579,107 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 				t.Errorf("updateOptions(%v) = %v, want a refusal naming %q", tc.argv, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestUpdateAssigneeEmptyClearsTheAssignee: an empty --assignee or -a given on
+// argv clears the assignee rather than naming one. Each row runs parseReadArgs
+// and then updateOptions, so the empty value has to come through the parser.
+func TestUpdateAssigneeEmptyClearsTheAssignee(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{name: "--assignee with an empty value token", argv: []string{"update", "--assignee", "", "fx-1"}},
+		{name: "--assignee= with an empty inline value", argv: []string{"update", "--assignee=", "fx-1"}},
+		{name: "-a with an empty value token", argv: []string{"update", "-a", "", "fx-1"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("update", tc.argv)
+			if err != nil {
+				t.Fatalf("parseReadArgs(%v): %v", tc.argv, err)
+			}
+			opts, err := updateOptions(fl)
+			if err != nil {
+				t.Fatalf("updateOptions(%v): %v", tc.argv, err)
+			}
+			if opts.Assignee == nil || *opts.Assignee != "" {
+				t.Errorf("Assignee = %v, want a pointer to the empty string, which clears it", opts.Assignee)
+			}
+		})
+	}
+}
+
+// TestUpdateIssuesSendsAnEmptyAssigneeToTheStore: an empty --assignee reaches the
+// store as the empty string, so the store clears the claim. Were the empty value
+// dropped on the way, the store would get no assignee and leave the bead as it
+// was, and the test fails.
+func TestUpdateIssuesSendsAnEmptyAssigneeToTheStore(t *testing.T) {
+	t.Parallel()
+	fl, err := parseReadArgs("update", []string{"update", "--assignee", "", "fx-1"})
+	if err != nil {
+		t.Fatalf("parseReadArgs: %v", err)
+	}
+	opts, err := updateOptions(fl)
+	if err != nil {
+		t.Fatalf("updateOptions: %v", err)
+	}
+	var passed *string
+	st := stubWriteStore{
+		show: showIssue("fx-1", "open"),
+		update: func(_ string, got beads.UpdateOptions) error {
+			passed = got.Assignee
+			return nil
+		},
+	}
+	stdout := &bytes.Buffer{}
+	env, stderr := writeEnv(stdout)
+	if code := updateIssues(env, st, fl.operands, opts, false); code != 0 {
+		t.Errorf("exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if passed == nil || *passed != "" {
+		t.Errorf("the store was passed assignee %v, want a pointer to the empty string", passed)
+	}
+}
+
+// TestUpdateIssuesPrintsTheStoresRefusalOfAnAssigneeChange: the store, not the
+// shim, enforces the live-claim fence, so the shim passes the assignee to the
+// store, prints the store's refusal and exits 1 without an answer for the bead.
+func TestUpdateIssuesPrintsTheStoresRefusalOfAnAssigneeChange(t *testing.T) {
+	t.Parallel()
+	refusal := errors.New("fx-1 is claimed in_progress by another actor; the assignee change is refused without --force")
+	fl, err := parseReadArgs("update", []string{"update", "--assignee", "bob", "fx-1"})
+	if err != nil {
+		t.Fatalf("parseReadArgs: %v", err)
+	}
+	opts, err := updateOptions(fl)
+	if err != nil {
+		t.Fatalf("updateOptions: %v", err)
+	}
+	var passed *string
+	st := stubWriteStore{
+		show: showIssue("fx-1", "in_progress"),
+		update: func(_ string, got beads.UpdateOptions) error {
+			passed = got.Assignee
+			return refusal
+		},
+	}
+	stdout := &bytes.Buffer{}
+	env, stderr := writeEnv(stdout)
+	if code := updateIssues(env, st, fl.operands, opts, false); code != bdFailureExit {
+		t.Errorf("exit code is %d, want %d", code, bdFailureExit)
+	}
+	if passed == nil || *passed != "bob" {
+		t.Errorf("the store was passed assignee %v, want bob", passed)
+	}
+	if !strings.Contains(stderr.String(), refusal.Error()) {
+		t.Errorf("stderr = %q, want the store's refusal %q", stderr.String(), refusal)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout = %q, want no answer for the bead the store refused", stdout.String())
 	}
 }
 

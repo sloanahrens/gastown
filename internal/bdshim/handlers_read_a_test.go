@@ -471,6 +471,34 @@ func TestHandlersRefuseAListFilterTheyCannotBuild(t *testing.T) {
 	}
 }
 
+// TestParseReadArgsRefusesAnEmptyValue: a value flag given an empty value is
+// refused, except update's --assignee and -a, which clear the assignee. A flag
+// with no value token at all is refused for every flag, --assignee included.
+func TestParseReadArgsRefusesAnEmptyValue(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		command string
+		argv    []string
+		want    string
+	}{
+		{name: "update --assignee as the last word", command: "update", argv: []string{"update", "fx-1", "--assignee"}, want: "flag --assignee needs a value"},
+		{name: "update -a as the last word", command: "update", argv: []string{"update", "fx-1", "-a"}, want: "flag -a needs a value"},
+		{name: "update --title with an empty value token", command: "update", argv: []string{"update", "--title", "", "fx-1"}, want: "flag --title needs a value"},
+		{name: "update --title= with an empty inline value", command: "update", argv: []string{"update", "--title=", "fx-1"}, want: "flag --title needs a value"},
+		{name: "list --assignee with an empty value token", command: "list", argv: []string{"list", "--assignee", "", "--json"}, want: "flag --assignee needs a value"},
+		{name: "list --assignee= with an empty inline value", command: "list", argv: []string{"list", "--assignee=", "--json"}, want: "flag --assignee needs a value"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := parseReadArgs(tc.command, tc.argv); err == nil || err.Error() != tc.want {
+				t.Errorf("parseReadArgs(%v) = %v, want the refusal %q", tc.argv, err, tc.want)
+			}
+		})
+	}
+}
+
 // TestHandlersRefuseAStoreTheyCannotOpen: a tracker rig whose connection
 // settings are missing fails loudly instead of answering from nowhere.
 func TestHandlersRefuseAStoreTheyCannotOpen(t *testing.T) {
