@@ -8,7 +8,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/trackerclient"
 )
 
-func TestSpecTrackerBoardTickReadsMakeOneBoardRequest(t *testing.T) {
+func TestSpecTickReadersMakeOneBoardRequest(t *testing.T) {
 	t.Parallel()
 	store := &fakeTrackerBoardStore{board: trackerclient.Board{
 		Ready:    []*beads.Issue{{ID: "gt-a"}},
