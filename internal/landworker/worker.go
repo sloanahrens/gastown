@@ -189,6 +189,9 @@ type Worker struct {
 	// whose record failed to write, or a landing. A human refusal keeps its
 	// ready label, so a later pass reads it and calls this again. nil skips it.
 	AfterRejected func(w land.Work)
+	// OnPanic runs once per panic landOne recovers, with the panic value, after
+	// the bead is parked (gt-32xqe6). nil skips it.
+	OnPanic func(r any)
 	// CancelGate cancels a gate run held past GateHold; nil never cancels.
 	CancelGate func(ctx context.Context, runID int64) error
 	// GateHold is the age at which a held gate run is canceled, the cancel
@@ -1687,6 +1690,18 @@ func classify(ctx context.Context, err error) outcome {
 
 // landOne calls Land once and acts on the outcome.
 func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
+	// Per bead: a panic fails this bead and the pass goes on. It calls panicFailure,
+	// not infraFailure, since the merge may already be on the target. It skips
+	// countCISilence and countFailingLanding (panicFailure does not call them). The
+	// rest of Pass stays unguarded: a crash and restart is right there (gt-32xqe6).
+	defer func() {
+		if r := recover(); r != nil {
+			w.panicFailure(work, r, rep)
+			if w.OnPanic != nil {
+				w.OnPanic(r)
+			}
+		}
+	}()
 	// A pass lasts as long as all its landings, so the pending verdicts are read
 	// before a landing and not only at the pass's end: a red status is acted on, and
 	// a green one read, about every interval. The poll is rate-limited here because

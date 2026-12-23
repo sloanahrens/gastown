@@ -1586,6 +1586,54 @@ func TestPassDrainFinishesCurrentLandingOnly(t *testing.T) {
 	}
 }
 
+const panicBoom = "landing seam boom"
+
+// panickingPass runs one pass: gt-a's landing panics, gt-b's lands (gt-32xqe6).
+func panickingPass(t *testing.T, onPanic func(any)) (*harness, Report) {
+	t.Helper()
+	h := newHarness(t)
+	h.seedReadyAt(t, "gt-a", 1, "2026-09-30T10:00:00Z")
+	h.seedReadyAt(t, "gt-b", 2, "2026-09-30T10:00:00Z")
+	h.lander.fn = func(_ int, w land.Work) (land.Result, error) {
+		if w.BeadID == "gt-a" {
+			panic(panicBoom)
+		}
+		return land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}, nil
+	}
+	h.w.OnPanic = onPanic
+	return h, h.w.Pass(context.Background())
+}
+
+// A panic in one bead's landing parks that bead through panicFailure, runs
+// OnPanic once with the value and lands the next bead (gt-32xqe6).
+func TestPatrolGuardLandOnePanic(t *testing.T) {
+	t.Parallel()
+	var panics []any
+	h, rep := panickingPass(t, func(r any) { panics = append(panics, r) })
+	if rep.Failed != 1 || rep.Landed != 1 {
+		t.Fatalf("report %v; want gt-a failed and gt-b landed", rep)
+	}
+	if st := h.w.bead("gt-a"); !st.parked || st.stage == "" || !strings.Contains(st.lastErr, panicBoom) {
+		t.Fatalf("gt-a parked=%v stage=%q lastErr=%q; want it parked with a stage naming the panic", st.parked, st.stage, st.lastErr)
+	}
+	// panicFailure's announcement, not infraFailure's "no rework needed".
+	if cs := h.comments(t, "gt-a"); len(cs) != 1 || !strings.Contains(cs[0], "panicked at an unknown stage") || strings.Contains(cs[0], "no rework needed") {
+		t.Fatalf("gt-a comments %q; want one panic announcement", cs)
+	}
+	if len(panics) != 1 || panics[0] != panicBoom {
+		t.Fatalf("OnPanic got %v; want the panic value once", panics)
+	}
+}
+
+// With OnPanic nil the guard still parks the bead and the next one still lands (gt-32xqe6).
+func TestPatrolGuardLandOnePanicWithoutOnPanic(t *testing.T) {
+	t.Parallel()
+	h, rep := panickingPass(t, nil)
+	if rep.Failed != 1 || rep.Landed != 1 || !h.w.bead("gt-a").parked {
+		t.Fatalf("report %v; want gt-a parked and gt-b landed", rep)
+	}
+}
+
 // No restart pending: passes land back to back.
 func TestPassWithoutDrainLandsEverything(t *testing.T) {
 	t.Parallel()
