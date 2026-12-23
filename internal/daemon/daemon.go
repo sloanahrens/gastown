@@ -2580,6 +2580,48 @@ func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Cha
 	}
 }
 
+// startTickerGroup4Chans are the channels startTickerGroup4 makes.
+type startTickerGroup4Chans struct {
+	diskMaint <-chan time.Time
+	hmSync    <-chan time.Time
+}
+
+// startTickerGroup4 makes the tickers of disk_maintenance and hm_sync whether or
+// not each is on (gt-509cxf). A tick while the patrol is off does nothing: each
+// run checks isPatrolActive. The returned stop func stops both tickers.
+//
+// The disk_maintenance pass is due once a day in its window and checks that
+// itself (disk_maintenance.go). hm_sync's ticker only asks whether a sync is due
+// (hm_sync.go, gt-z6qre.15). A refused interval cannot come from a config file,
+// because the decoder refuses it; if one reaches here, the ticker runs at the
+// shortest check cadence and runHMSync refuses each tick.
+func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Chans, func()) {
+	var chans startTickerGroup4Chans
+	var stopDisk, stopHMSync func()
+
+	chans.diskMaint, stopDisk = d.patrolTicker("disk_maintenance", diskMaintCheckInterval)
+	if d.isPatrolActive("disk_maintenance") {
+		d.logger.Printf("Disk maintenance check every %v (window %s, mode %s)",
+			diskMaintCheckInterval, diskMaintenanceWindow(pc), diskMaintenanceModeOrDefault(pc))
+	}
+
+	hmEvery, hmErr := hmSyncInterval(pc)
+	hmTick := shortPatrolCheckTick(hmEvery)
+	chans.hmSync, stopHMSync = d.patrolTicker("hm_sync", hmTick)
+	if d.isPatrolActive("hm_sync") {
+		if hmErr != nil {
+			d.logger.Printf("HM sync patrol refused: %v", hmErr)
+		} else {
+			d.logger.Printf("HM sync check every %v, run interval %v", hmTick, hmEvery)
+		}
+	}
+
+	return chans, func() {
+		stopDisk()
+		stopHMSync()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2824,32 +2866,11 @@ func (d *Daemon) Run() (err error) {
 		defer stopReconciler()
 	}
 
-	// Start the disk_maintenance ticker if configured. It plans the town's
-	// registry in its own quiet window, once a day, and any target with a
-	// cadence of its own on that cadence; it prunes nothing unless the mode is
-	// apply (disk_maintenance.go, gt-dl4nv.15, gt-z6qre.17).
-	var diskMaintTicker *time.Ticker
-	var diskMaintChan <-chan time.Time
-	if d.isPatrolActive("disk_maintenance") {
-		diskMaintTicker = time.NewTicker(diskMaintCheckInterval)
-		diskMaintChan = diskMaintTicker.C
-		defer diskMaintTicker.Stop()
-		d.logger.Printf("Disk maintenance ticker started (check interval %v, window %s, mode %s)",
-			diskMaintCheckInterval, diskMaintenanceWindow(pc), diskMaintenanceModeOrDefault(pc))
-	}
-
-	// Start the hm_sync ticker if configured. It runs the town's `hm sync`
-	// once per interval, so history-man's index no longer depends on someone
-	// running it by hand (hm_sync.go, gt-z6qre.15).
-	var hmSyncTicker *time.Ticker
-	var hmSyncChan <-chan time.Time
-	if d.isPatrolActive("hm_sync") {
-		hmSyncTicker = d.startHMSyncTicker()
-		if hmSyncTicker != nil {
-			hmSyncChan = hmSyncTicker.C
-			defer hmSyncTicker.Stop()
-		}
-	}
+	// The tickers of disk_maintenance and hm_sync are made whether or not each
+	// is on (startTickerGroup4). disk_maintenance plans the town's registry once
+	// a day; hm_sync runs the town's `hm sync` once per interval.
+	tickerGroup4, stopTickerGroup4 := d.startTickerGroup4(pc)
+	defer stopTickerGroup4()
 
 	// Start the cloud_check ticker if configured. It runs the town's cloud
 	// check once per interval, off the loop goroutine, and writes the status
@@ -3169,7 +3190,7 @@ func (d *Daemon) Run() (err error) {
 				d.runReconciler()
 			}
 
-		case <-diskMaintChan:
+		case <-tickerGroup4.diskMaint:
 			// Disk maintenance — plans the due targets: the registry in its own
 			// quiet window, once a day, and any target with a cadence of its
 			// own on that cadence; it applies a plan only in apply mode.
@@ -3177,7 +3198,7 @@ func (d *Daemon) Run() (err error) {
 				d.runDiskMaintenance()
 			}
 
-		case <-hmSyncChan:
+		case <-tickerGroup4.hmSync:
 			// HM sync — runs the configured sync once per interval, off the
 			// loop goroutine.
 			if !d.isShutdownInProgress() {
