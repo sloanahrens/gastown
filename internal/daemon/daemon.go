@@ -257,7 +257,9 @@ type Daemon struct {
 	// onPatrolRead is a test seam: it runs after each patrol() read, outside
 	// the lock, so a test can swap the config between a reader's check and its
 	// next read.
-	onPatrolRead func()
+	onPatrolRead    func()
+	tickerCadenceMu sync.Mutex
+	tickerCadence   map[string]time.Duration
 
 	// disabledPatrols is loaded from town settings (disabled_patrols field).
 	// Provides a simple way to disable individual patrol dogs without editing
@@ -2475,7 +2477,7 @@ func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Cha
 	var stopJSONL, stopTownState, stopWisp func()
 
 	jsonlInterval := jsonlGitBackupInterval(pc)
-	chans.jsonlGitBackup, stopJSONL = d.patrolTicker("jsonl_git_backup", shortPatrolCheckTick(jsonlInterval))
+	chans.jsonlGitBackup, stopJSONL = d.patrolTicker("jsonl_git_backup", jsonlGitBackupTick(pc))
 	if d.isPatrolActive("jsonl_git_backup") {
 		d.logger.Printf("JSONL git backup check every %v, run interval %v", shortPatrolCheckTick(jsonlInterval), jsonlInterval)
 		// Catch up at startup rather than waiting for the first tick: due-ness
@@ -2485,14 +2487,14 @@ func (d *Daemon) startTickerGroup1(pc *DaemonPatrolConfig) (startTickerGroup1Cha
 	}
 
 	townStateInterval := townStateBackupInterval(pc)
-	chans.townStateBackup, stopTownState = d.patrolTicker("town_state_backup", shortPatrolCheckTick(townStateInterval))
+	chans.townStateBackup, stopTownState = d.patrolTicker("town_state_backup", townStateBackupTick(pc))
 	if d.isPatrolActive("town_state_backup") {
 		d.logger.Printf("Town-state backup check every %v, run interval %v", shortPatrolCheckTick(townStateInterval), townStateInterval)
 		d.triggerTownStateBackup()
 	}
 
 	wispInterval := wispReaperInterval(pc)
-	chans.wispReaper, stopWisp = d.patrolTicker("wisp_reaper", shortPatrolCheckTick(wispInterval))
+	chans.wispReaper, stopWisp = d.patrolTicker("wisp_reaper", wispReaperTick(pc))
 	if d.isPatrolActive("wisp_reaper") {
 		d.logger.Printf("Wisp reaper check every %v, run interval %v", shortPatrolCheckTick(wispInterval), wispInterval)
 		// Catch up at startup (gt-ima2, gt-gxpwc).
@@ -2562,7 +2564,7 @@ func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Cha
 	var stopOverrun, stopLanding, stopMaintenance func()
 
 	overrunInterval := overrunGuardInterval(pc)
-	overrunTick := shortPatrolCheckTick(overrunInterval)
+	overrunTick := overrunGuardTick(pc)
 	chans.overrunGuard, stopOverrun = d.patrolTicker("overrun_guard", overrunTick)
 	if d.isPatrolActive("overrun_guard") {
 		d.logger.Printf("Overrun guard ticker started (check every %v, run interval %v)", overrunTick, overrunInterval)

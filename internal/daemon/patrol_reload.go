@@ -137,7 +137,7 @@ func (d *Daemon) reloadPatrolConfig() {
 		}
 		d.logger.Printf("patrol %s is switched on by this reload: a patrol's ticker is made when the daemon starts, so if it was off then it starts at the next daemon restart", name)
 	}
-	for _, line := range patrolTickChanges(old, cfg) {
+	for _, line := range patrolTickChanges(d.runningTickerCadences(), cfg) {
 		d.logger.Printf("%s", line)
 	}
 }
