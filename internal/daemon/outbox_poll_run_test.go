@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,8 +88,8 @@ func (r *outboxPollRun) stop(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollRunAsksForItsTicker pins the call site that gives
-// the outbox poll its ticker: Run asks the ticker seam once, for
-// defaultOutboxPollInterval, and returns nil when the daemon context ends
+// the outbox poll its ticker: Run asks the ticker seam once, for the ten-minute
+// default, and returns nil when the daemon context ends
 // (gt-dyu7re).
 func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	t.Parallel()
@@ -97,8 +98,8 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	defer cancel()
 	select {
 	case got := <-r.asked:
-		if got != defaultOutboxPollInterval {
-			t.Errorf("Run asked for a ticker of %v, want the %v default", got, defaultOutboxPollInterval)
+		if got != 10*time.Minute {
+			t.Errorf("Run asked for a ticker of %v, want the ten-minute default", got)
 		}
 	case <-bounded.Done():
 		t.Fatal("Run never asked for the outbox poll's ticker: the start path does not wire it in")
@@ -106,6 +107,33 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	r.stop(t)
 	if got := len(r.asked); got != 0 {
 		t.Errorf("Run asked for the ticker %d more times, want once", got)
+	}
+}
+
+// TestOutboxPollTickerReadsTheInterval: the ticker runs at the block's interval,
+// the default when none is set, and a refused interval starts nothing (gt-779u7t).
+func TestOutboxPollTickerReadsTheInterval(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		interval string
+		want     time.Duration // zero: the ticker must not start
+	}{{"", 10 * time.Minute}, {"5m", 5 * time.Minute}, {"every five minutes", 0}} {
+		var logged strings.Builder
+		d := outboxPollTestDaemon(t, true, &logged)
+		d.patrolConfig.Patrols.OutboxPoll.Interval = tt.interval
+		var asked []time.Duration
+		d.newOutboxPollTicker = func(every time.Duration) (<-chan time.Time, func()) {
+			asked = append(asked, every)
+			return make(chan time.Time), func() {}
+		}
+		channel, _ := d.startOutboxPollTicker()
+		if tt.want == 0 {
+			if channel != nil || len(asked) != 0 || !strings.Contains(logged.String(), "outbox_poll patrol not started: ") {
+				t.Errorf("%q: the ticker asked for %v, log %q; want no ticker and the not-started line", tt.interval, asked, logged.String())
+			}
+		} else if len(asked) != 1 || asked[0] != tt.want {
+			t.Errorf("%q: the ticker asked for %v, want [%v]", tt.interval, asked, tt.want)
+		}
 	}
 }
 

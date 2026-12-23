@@ -2766,6 +2766,33 @@ type ImagePinLayersConfig struct {
 // The patrol is opt-in; the PatrolsConfig.OutboxPoll field says why.
 type OutboxPollConfig struct {
 	Enabled bool `json:"enabled"`
+	// Interval is the period between two polls; empty means OutboxPollDefaultInterval.
+	Interval string `json:"interval,omitempty"`
+}
+
+// OutboxPollDefaultInterval is ten minutes: a seat's HELP waits at most one interval.
+const OutboxPollDefaultInterval = "10m"
+
+// OutboxPollMinInterval is the floor: each tick execs into every running seat,
+// so a shorter period is refused rather than run.
+const OutboxPollMinInterval = time.Minute
+
+// IntervalDuration returns the poll's period: the default when unset, and the
+// refusal for a value that does not parse or is under OutboxPollMinInterval,
+// never the default.
+func (c *OutboxPollConfig) IntervalDuration() (time.Duration, error) {
+	var raw string
+	if c != nil {
+		raw = c.Interval
+	}
+	every, err := patrolInterval("patrols.outbox_poll.interval", raw, OutboxPollDefaultInterval)
+	if err != nil {
+		return 0, err
+	}
+	if every < OutboxPollMinInterval {
+		return 0, fmt.Errorf("patrols.outbox_poll.interval = %q: want at least %s", raw, OutboxPollMinInterval)
+	}
+	return every, nil
 }
 
 // ClusterDriftPatrolConfig configures the cluster_drift patrol: whether the

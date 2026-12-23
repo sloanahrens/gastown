@@ -3068,6 +3068,34 @@ func TestReworkProgramOmLessonsInterval(t *testing.T) {
 	}
 }
 
+// TestOutboxPollIntervalDuration: the default when unset, the block's own value,
+// and a refusal naming the key for a value the poll cannot schedule.
+func TestOutboxPollIntervalDuration(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		block *OutboxPollConfig
+		want  time.Duration
+	}{
+		{nil, 10 * time.Minute},
+		{&OutboxPollConfig{}, 10 * time.Minute},
+		{&OutboxPollConfig{Interval: "1m"}, time.Minute},
+		{&OutboxPollConfig{Interval: "48h"}, 48 * time.Hour},
+		{&OutboxPollConfig{Interval: "30s"}, 0},
+		{&OutboxPollConfig{Interval: "every ten minutes"}, 0},
+		{&OutboxPollConfig{Interval: "0s"}, 0},
+		{&OutboxPollConfig{Interval: "-5m"}, 0},
+	} {
+		every, err := tt.block.IntervalDuration()
+		if tt.want == 0 {
+			if err == nil || !strings.Contains(err.Error(), "patrols.outbox_poll.interval") {
+				t.Errorf("IntervalDuration(%+v) = %v, %v; want a refusal naming the key", tt.block, every, err)
+			}
+		} else if err != nil || every != tt.want {
+			t.Errorf("IntervalDuration(%+v) = %v, %v; want %v", tt.block, every, err, tt.want)
+		}
+	}
+}
+
 // TestImagePinDurabilityImagePinLayersConfigKey: daemon.patrols.image_pin_layers
 // carries one switch, an unknown key is refused, and a town that names no block
 // leaves the patrol off.
@@ -3110,6 +3138,7 @@ func TestNoBeadAccessOutboxPollConfig(t *testing.T) {
 		want *bool
 	}{
 		{"the patrols block names outbox_poll", `{"patrols":{"outbox_poll":{"enabled":true}}}`, boolPtr(true)},
+		{"the outbox_poll block sets an interval", `{"patrols":{"outbox_poll":{"enabled":true,"interval":"5m"}}}`, boolPtr(true)},
 		{"the patrols block omits outbox_poll", `{"patrols":{}}`, nil},
 	}
 	for _, tc := range cases {

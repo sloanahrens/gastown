@@ -18,9 +18,9 @@ type OutboxUnfiled struct {
 }
 
 // outboxUnfiledAfter is the consecutive failure count at which an item rises.
-// The poll runs every defaultOutboxPollInterval (10 minutes) and a seat does
-// not live past the interval following its second failure, so waiting for a
-// third poll would raise the item too late (gt-xpcgzb).
+// The poll runs at the outbox poll's interval, ten minutes by default, and a
+// seat does not live past the interval following its second failure, so waiting
+// for a third poll would raise the item too late (gt-xpcgzb).
 const outboxUnfiledAfter = 2
 
 // OutboxUnfiledItems returns one high item per seat whose outbox request has

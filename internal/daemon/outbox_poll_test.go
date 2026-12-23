@@ -77,7 +77,7 @@ func TestNoBeadAccessOutboxPollDefaultsOff(t *testing.T) {
 
 // TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled: the patrol gets its
 // own ticker when the town names outbox_poll, and none when it does not; the
-// cadence it asks for is defaultOutboxPollInterval (gt-0hkj0c).
+// cadence it asks for is ten minutes (gt-0hkj0c).
 func TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled(t *testing.T) {
 	t.Parallel()
 	ticks := make(chan time.Time)
@@ -102,8 +102,8 @@ func TestNoBeadAccessOutboxPollTickerStartsOnlyWhenEnabled(t *testing.T) {
 	if channel == nil || stop == nil {
 		t.Fatal("a town that names outbox_poll started no ticker")
 	}
-	if len(intervals) != 1 || intervals[0] != defaultOutboxPollInterval {
-		t.Errorf("the ticker asks for an interval of %v, want the %v default", intervals, defaultOutboxPollInterval)
+	if len(intervals) != 1 || intervals[0] != 10*time.Minute {
+		t.Errorf("the ticker asks for an interval of %v, want the ten-minute default", intervals)
 	}
 	stop()
 	if stops != 1 {
