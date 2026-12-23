@@ -333,7 +333,22 @@ func TestDoltVersionCheckIgnoresNonReleaseTags(t *testing.T) {
 	}
 }
 
-func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
+// wantRegistryUnreadable asks that check holds a low registry item saying the newest release cannot be read.
+func wantRegistryUnreadable(t *testing.T, check *doltImageCheck) {
+	t.Helper()
+	for _, it := range check.observed() {
+		if it.Key == doltImageRegistryKey {
+			const prefix = "the Dolt image check cannot read the newest release: "
+			if it.Kind != attention.KindDoltImageBehind || it.Severity != attention.SeverityLow || !strings.HasPrefix(it.Summary, prefix) {
+				t.Errorf("registry item = %+v, want a low behind item naming the newest release", it)
+			}
+			return
+		}
+	}
+	t.Error("observed holds no registry item")
+}
+
+func TestDoltVersionCheckRegistryFailureRaisesUnreadable(t *testing.T) {
 	t.Parallel()
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -395,9 +410,10 @@ func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
 			var logs doltLogs
 			check.run(ctx, "/town", doltCheckStart, logs.logf)
 
-			if got := check.observed(); len(got) != 0 {
-				t.Errorf("observed = %+v, want none: an unreadable registry is not behind", got)
+			if got := check.observed(); len(got) != 1 {
+				t.Errorf("observed = %+v, want only the registry item", got)
 			}
+			wantRegistryUnreadable(t, check)
 			if len(logs) != 1 || !strings.Contains(logs[0], "dolt image check") {
 				t.Errorf("logs = %v, want one dolt image check line", logs)
 			}
@@ -405,7 +421,7 @@ func TestDoltVersionCheckRegistryFailureRaisesNothing(t *testing.T) {
 	}
 }
 
-func TestDoltVersionCheckFailedReadKeepsHeldItem(t *testing.T) {
+func TestDoltVersionCheckFailedReadKeepsHeldItemBesideUnreadable(t *testing.T) {
 	t.Parallel()
 	healthy := newDoltFakeRegistry(func(int) (int, string) { return doltTagPage(true, "2.7.2") })
 	broken := newDoltFakeRegistry(func(int) (int, string) { return http.StatusBadGateway, "" })
@@ -421,9 +437,10 @@ func TestDoltVersionCheckFailedReadKeepsHeldItem(t *testing.T) {
 	check.client = broken.client(0)
 	clock.Advance(time.Hour)
 	check.run(context.Background(), "/town", clock.Now(), logs.logf)
-	if got := check.observed(); len(got) != 1 || got[0] != held[0] {
-		t.Errorf("after a failed read, observed = %+v, want the held item %+v unchanged", got, held)
+	if got := check.observed(); len(got) != 2 || got[0] != held[0] {
+		t.Errorf("after a failed read, observed = %+v, want the held item %+v unchanged beside the registry item", got, held)
 	}
+	wantRegistryUnreadable(t, check)
 	if len(logs) != 1 {
 		t.Errorf("logs = %v, want the failed hourly run logged once", logs)
 	}

@@ -48,7 +48,8 @@ const (
 	// doltImageTagsMaxBytes bounds one page's body.
 	doltImageTagsMaxBytes = 4 << 20
 	// doltImageKey is the one item the check holds.
-	doltImageKey = "dolt-image-behind"
+	doltImageKey         = "dolt-image-behind"
+	doltImageRegistryKey = "dolt-image-registry-unreadable"
 )
 
 // doltPlainVersion matches a plain major.minor.patch release. A tag with any
@@ -157,9 +158,9 @@ func doltImageTag(ref string) (string, bool) {
 	return last[i+1:], true
 }
 
-// doltImageCheck is the Dolt image check's state: the one item it holds and
-// when it next asks. The item is written on the heartbeat goroutine and read by
-// the attention tick, so a mutex guards it; next is touched by run alone.
+// doltImageCheck is the Dolt image check's state: the items it holds and when
+// it next asks. The items are written on the heartbeat goroutine and read by
+// the attention tick, so a mutex guards them; next is touched by run alone.
 //
 // The fields after item are seams. A nil container, inspect or client, or an
 // empty tagsURL, is the production read, and a test replaces it so no test
@@ -169,6 +170,8 @@ type doltImageCheck struct {
 	mu   sync.Mutex
 	item *attention.Item
 	next time.Time
+
+	registry *attention.Item
 
 	// container names the town's Dolt container: "" for a town whose Dolt runs
 	// as a host process. Nil reads dolt.external_container.
@@ -203,6 +206,9 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 		return
 	}
 	c.next = now.Add(doltImageCheckEvery)
+	c.mu.Lock()
+	c.registry = nil
+	c.mu.Unlock()
 	container, err := c.containerName(townRoot)
 	switch {
 	case err != nil:
@@ -228,6 +234,7 @@ func (c *doltImageCheck) run(ctx context.Context, townRoot string, now time.Time
 	newest, err := c.newestRelease(ctx)
 	if err != nil {
 		logf("dolt image check: reading the newest release from the registry: %v", err)
+		c.unreadableRegistry(err)
 		return
 	}
 	if !doltImageBehind(running, newest) {
@@ -261,14 +268,30 @@ func (c *doltImageCheck) unreadable(err error) {
 	})
 }
 
-// observed is the item the check holds, for the attention queue.
+// unreadableRegistry holds the low item that says the newest release cannot be read.
+func (c *doltImageCheck) unreadableRegistry(err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.registry = &attention.Item{
+		Key:      doltImageRegistryKey,
+		Kind:     attention.KindDoltImageBehind,
+		Severity: attention.SeverityLow,
+		Summary:  "the Dolt image check cannot read the newest release: " + err.Error(),
+	}
+}
+
+// observed is the items the check holds, the held item first.
 func (c *doltImageCheck) observed() []attention.Item {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.item == nil {
-		return nil
+	var items []attention.Item
+	if c.item != nil {
+		items = append(items, *c.item)
 	}
-	return []attention.Item{*c.item}
+	if c.registry != nil {
+		items = append(items, *c.registry)
+	}
+	return items
 }
 
 // containerName is the town's Dolt container, "" when the town runs Dolt as a
