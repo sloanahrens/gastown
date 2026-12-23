@@ -153,6 +153,13 @@ type clusterRenderFlags struct {
 	// bdGatewayDoltCredentialSecret names the Secret that holds the gateway's Dolt
 	// credential; empty mounts none. The render names it and never reads it.
 	bdGatewayDoltCredentialSecret string
+	// bdGatewayDoltSQLCredentialSecret names the Secret whose credentials key holds the
+	// Dolt user and password the gateway runs the sql verb as; empty names none. The
+	// render names it and never creates or reads it.
+	bdGatewayDoltSQLCredentialSecret string
+	// bdGatewayRequireDoltSQLCredential makes a sql call refuse when no credential is
+	// configured; off until the Dolt account exists.
+	bdGatewayRequireDoltSQLCredential bool
 	// bdGatewayReservedActorsSecret names the Secret whose reserved-actors.json the
 	// gateway reads; empty names none. The render names it and never reads it.
 	bdGatewayReservedActorsSecret string
@@ -418,6 +425,10 @@ func init() {
 		"the Secret the bd gateway reads its tokens from, mounted whole in the gateway (default "+defaultBdGatewayTokenSecret+"); the render names it and never creates it; it is read only when the values file names a bd image")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayDoltCredentialSecret, "bd-gateway-dolt-credential-secret", "",
 		"the Secret that holds the bd gateway's Dolt credential, mounted in the gateway; the render names it and never creates or reads it; a rehearsal and a values file with no bd image refuse it")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayDoltSQLCredentialSecret, "bd-gateway-dolt-sql-credential-secret", "",
+		"the Secret whose credentials key holds the Dolt user and password the bd gateway runs the sql verb as, mounted in the gateway; the render names it and never creates or reads it")
+	townClusterRenderCmd.Flags().BoolVar(&clusterRender.bdGatewayRequireDoltSQLCredential, "bd-gateway-require-dolt-sql-credential", false,
+		"the requirement that makes a sql call refuse when no Dolt credential is configured; leave it off until the Dolt account exists")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayReservedActorsSecret, "bd-gateway-reserved-actors-secret", "",
 		"the Secret whose reserved-actors.json the bd gateway reads, the actors reserved to the operator; the render names it and never creates or reads it; empty names none")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.bdGatewayTrackerTokenSecret, "bd-gateway-tracker-token-secret", "",
@@ -619,6 +630,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"bd-gateway-url", &f.bdGatewayURL, r.bdGatewayURL},
 		{"bd-gateway-token-secret", &f.bdGatewayTokenSecret, r.bdGatewayTokenSecret},
 		{"bd-gateway-dolt-credential-secret", &f.bdGatewayDoltCredentialSecret, r.bdGatewayDoltCredentialSecret},
+		{"bd-gateway-dolt-sql-credential-secret", &f.bdGatewayDoltSQLCredentialSecret, r.bdGatewayDoltSQLCredentialSecret},
 		{"bd-gateway-reserved-actors-secret", &f.bdGatewayReservedActorsSecret, r.bdGatewayReservedActorsSecret},
 		{"bd-gateway-tracker-token-secret", &f.bdGatewayTrackerTokenSecret, r.bdGatewayTrackerTokenSecret},
 		{"daemon-tracker-token-secret", &f.daemonTrackerTokenSecret, r.daemonTrackerTokenSecret},
@@ -668,6 +680,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"with-helper", &f.withHelper, r.withHelper},
 		{"dashboard", &f.dashboard, r.dashboard},
 		{"bd-gateway-service-policy-applied", &f.bdGatewayServicePolicyApplied, r.bdGatewayServicePolicyApplied},
+		{"bd-gateway-require-dolt-sql-credential", &f.bdGatewayRequireDoltSQLCredential, r.bdGatewayRequireDoltSQLCredential},
 		{"tracker", &f.tracker, r.tracker},
 		{"no-daemon-tracker-url", &f.noDaemonTrackerURL, r.noDaemonTrackerURL},
 		{"tracker-backup", &f.trackerBackup, r.trackerBackup},
@@ -1196,6 +1209,8 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		v.BdGatewayImage = pair.Bd
 		v.BdGatewayTokenSecret = strings.TrimSpace(f.bdGatewayTokenSecret)
 		v.BdGatewayDoltCredentialSecret = strings.TrimSpace(f.bdGatewayDoltCredentialSecret)
+		v.BdGatewayDoltSQLCredentialSecret = strings.TrimSpace(f.bdGatewayDoltSQLCredentialSecret)
+		v.BdGatewayRequireDoltSQLCredential = f.bdGatewayRequireDoltSQLCredential
 		v.BdGatewayReservedActorsSecret = strings.TrimSpace(f.bdGatewayReservedActorsSecret)
 		v.BdGatewayTrackerTokenSecret = strings.TrimSpace(f.bdGatewayTrackerTokenSecret)
 		v.BdGatewayMaxConcurrent = f.bdGatewayMaxConcurrent
