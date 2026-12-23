@@ -641,6 +641,12 @@ func (h *patrolScanHost) CloseDeadSpan(bead, seat string, reason spans.Reason, a
 // silently leave every dead attempt open.
 var _ patrolscan.SpanEnv = (*patrolScanHost)(nil)
 
+// The patrol moves a stopped seat's leftover outbox aside through
+// OutboxAsideEnv, an optional extension of Env: a host that stops implementing
+// it would fail the scanner's cast and silently leave the seat skipped behind a
+// pending result nothing applies.
+var _ patrolscan.OutboxAsideEnv = (*patrolScanHost)(nil)
+
 // readBeads is the read-only client for rig's database (pinned), or routed
 // from the town root for rig "" or a rig with no directory.
 func (h *patrolScanHost) readBeads(rig string) workBeadReader {
