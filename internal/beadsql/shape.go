@@ -16,17 +16,20 @@ const (
 	tokIdent                // a backtick identifier, shown as ?id
 )
 
-type token struct {
+// shapeToken is one token of a statement, with its kind and its shape text.
+type shapeToken struct {
 	kind tokKind
 	text string
 }
 
-// Shape returns the tokens of stmt joined by single spaces, with each value a
-// placeholder, or an error for a comment, a bare ? or an unterminated quote.
+// Shape returns the tokens of stmt joined by single spaces, with each value a placeholder, or an error for a comment, a bare ?, an unterminated quote or an empty statement.
 func Shape(stmt string) (string, error) {
 	toks, err := scan(stmt)
 	if err != nil {
 		return "", err
+	}
+	if len(toks) == 0 {
+		return "", errors.New("beadsql.Shape: refused an empty statement, which has no shape")
 	}
 	toks = collapseLists(toks)
 	texts := make([]string, len(toks))
@@ -37,11 +40,11 @@ func Shape(stmt string) (string, error) {
 }
 
 // scan makes one left-to-right pass over s and returns its tokens.
-func scan(s string) ([]token, error) {
-	var toks []token
+func scan(s string) ([]shapeToken, error) {
+	var toks []shapeToken
 	for i := 0; i < len(s); {
-		if end := literalEnd(s, i, toks); end > 0 {
-			toks = append(toks, token{kind: tokLit, text: "?"})
+		if end := literalEnd(s, i); end > 0 {
+			toks = append(toks, shapeToken{kind: tokLit, text: "?"})
 			i = end
 			continue
 		}
@@ -62,24 +65,24 @@ func scan(s string) ([]token, error) {
 			if err != nil {
 				return nil, err
 			}
-			toks = append(toks, token{kind: tokLit, text: "?"})
+			toks = append(toks, shapeToken{kind: tokLit, text: "?"})
 			i = end
 		case c == '`':
 			end, err := closeQuote(s, i)
 			if err != nil {
 				return nil, err
 			}
-			toks = append(toks, token{kind: tokIdent, text: "?id"})
+			toks = append(toks, shapeToken{kind: tokIdent, text: "?id"})
 			i = end
 		case isWordStart(c):
 			j := i
 			for j < len(s) && isWordByte(s[j]) {
 				j++
 			}
-			toks = append(toks, token{kind: tokWord, text: asciiLower(s[i:j])})
+			toks = append(toks, shapeToken{kind: tokWord, text: asciiLower(s[i:j])})
 			i = j
 		default:
-			toks = append(toks, token{kind: tokWord, text: string(c)})
+			toks = append(toks, shapeToken{kind: tokWord, text: string(c)})
 			i++
 		}
 	}
@@ -104,21 +107,11 @@ func closeQuote(s string, open int) (int, error) {
 	return 0, fmt.Errorf("beadsql.Shape: unterminated quote at byte %d", open)
 }
 
-// literalEnd returns the index just past the literal that starts at s[i], with
-// a unary sign before it if one is there, or 0 when no literal starts at i.
-// Whitespace between a unary sign and its digits does not stop the sign from
-// being read as part of the literal.
-func literalEnd(s string, i int, toks []token) int {
-	if (s[i] == '-' || s[i] == '+') && unaryAt(toks) {
-		return unsignedLiteralEnd(s, skipSpaces(s, i+1))
-	}
-	return unsignedLiteralEnd(s, i)
-}
-
-// unsignedLiteralEnd returns the index just past the literal that starts at
-// s[i] without a sign: a hexadecimal or bit literal, read to the end of its
-// digits, or a decimal number.
-func unsignedLiteralEnd(s string, i int) int {
+// literalEnd returns the index just past the literal that starts at s[i]: a
+// hexadecimal or bit literal, read to the end of its digits, or a decimal
+// number. It returns 0 when no literal starts at i. A sign is never part of a
+// literal, so spacing around a minus cannot change the shape.
+func literalEnd(s string, i int) int {
 	c, next := at(s, i), at(s, i+1)
 	if c == '0' && (next == 'x' || next == 'X') && isHexDigit(at(s, i+2)) {
 		return digitRunEnd(s, i+2, isHexDigit)
@@ -177,45 +170,16 @@ func digitRunEnd(s string, i int, digit func(byte) bool) int {
 	return i
 }
 
-// unaryAt reports whether a sign written after toks is unary: the statement
-// opens, or the sign follows an operator, an opening parenthesis, a comma or a
-// keyword that a value can follow.
-func unaryAt(toks []token) bool {
-	if len(toks) == 0 {
-		return true
-	}
-	prev := toks[len(toks)-1]
-	if prev.kind != tokWord {
-		return false
-	}
-	return signKeywords[prev.text] || (len(prev.text) == 1 && strings.Contains(signContext, prev.text))
-}
-
-// signContext holds the single-byte tokens after which a sign is unary.
-const signContext = "=<>!+-*/%(,&|^~:"
-
-// signKeywords are the words after which a sign is unary, so "-1" after one of
-// them is a literal, as it is after an operator.
-var signKeywords = wordSet("all and any as between by case distinct else escape exists having in interval is like limit mod div not offset on or regexp return returning select set then values when where xor")
-
-func wordSet(words string) map[string]bool {
-	set := map[string]bool{}
-	for _, w := range strings.Fields(words) {
-		set[w] = true
-	}
-	return set
-}
-
 // collapseLists reduces each parenthesized run of placeholders, separated by
 // commas, to ( ?... ), so an IN list of any length has one shape.
-func collapseLists(toks []token) []token {
-	out := make([]token, 0, len(toks))
+func collapseLists(toks []shapeToken) []shapeToken {
+	out := make([]shapeToken, 0, len(toks))
 	for i := 0; i < len(toks); {
 		if end, ok := placeholderList(toks, i); ok {
 			out = append(out,
-				token{kind: tokWord, text: "("},
-				token{kind: tokWord, text: "?..."},
-				token{kind: tokWord, text: ")"})
+				shapeToken{kind: tokWord, text: "("},
+				shapeToken{kind: tokWord, text: "?..."},
+				shapeToken{kind: tokWord, text: ")"})
 			i = end
 			continue
 		}
@@ -227,7 +191,7 @@ func collapseLists(toks []token) []token {
 
 // placeholderList reports whether toks[i:] opens a run of one or more
 // placeholders separated by commas, and returns the index just past its ")".
-func placeholderList(toks []token, i int) (int, bool) {
+func placeholderList(toks []shapeToken, i int) (int, bool) {
 	if !isText(toks, i, "(") {
 		return 0, false
 	}
@@ -248,11 +212,11 @@ func placeholderList(toks []token, i int) (int, bool) {
 	}
 }
 
-func isText(toks []token, i int, text string) bool {
+func isText(toks []shapeToken, i int, text string) bool {
 	return i < len(toks) && toks[i].kind == tokWord && toks[i].text == text
 }
 
-func isPlaceholder(toks []token, i int) bool {
+func isPlaceholder(toks []shapeToken, i int) bool {
 	return i < len(toks) && (toks[i].kind == tokLit || toks[i].kind == tokIdent)
 }
 
