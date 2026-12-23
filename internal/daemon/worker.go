@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -79,11 +80,15 @@ func (p *RigWorkerPool) runPerRig(
 			defer cancel()
 
 			// Registered last, so it runs first: a panic in fn is recovered before the
-			// slot, WaitGroup and context are released. It is not counted in errCount (next bead).
+			// slot, WaitGroup and context are released. It counts as this rig's error,
+			// the same as an error returned by fn.
 			defer func() {
 				if r := recover(); r != nil {
+					mu.Lock()
+					errCount++
+					mu.Unlock()
 					if p.logger != nil {
-						p.logger.Printf("rig_worker: %s: panicked: %v", rigName, r)
+						p.logger.Printf("rig_worker: %s: panicked: %s", rigName, tierSweepScrubCause(fmt.Sprint(r)))
 					}
 					if p.onPanic != nil {
 						p.onPanic(r)
