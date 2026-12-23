@@ -1170,3 +1170,14 @@ func TestVMReadBudgetLeavesRoomForTheNextSeat(t *testing.T) {
 		t.Errorf("the VM read budget is %v, want %d per-seat bounds = %v", defaultVMReadTimeout, vmSeatAttempts, want)
 	}
 }
+
+func TestTickWhileOffT6SandboxSampler(t *testing.T) {
+	t.Parallel()
+	for on := range 2 {
+		d, source, _ := newSandboxPatrolDaemon(t, t.TempDir(), clockwork.NewFakeClockAt(time.Date(2026, 11, 15, 9, 0, 0, 0, time.UTC)), &DaemonPatrolConfig{Patrols: &PatrolsConfig{SandboxSampler: &PatrolConfig{Enabled: on == 1}}})
+		d.triggerSandboxSampler()
+		if source.ticks != on {
+			t.Errorf("patrol on=%d: seat reads = %d, want %d", on, source.ticks, on)
+		}
+	}
+}

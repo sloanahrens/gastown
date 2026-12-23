@@ -245,3 +245,16 @@ func TestTriggerRunnerSampler(t *testing.T) {
 		}
 	})
 }
+
+// TestTickWhileOffT6 is the resource_sampler row: a tick samples only with the patrol on.
+func TestTickWhileOffT6(t *testing.T) {
+	t.Parallel()
+	for on := range 2 { // 0: the patrol off, 1: on
+		d, fake, _ := newSamplerDaemon(t, t.TempDir(), clockwork.NewFakeClockAt(time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC)), &DaemonPatrolConfig{Patrols: &PatrolsConfig{ResourceSampler: &PatrolConfig{Enabled: on == 1}}})
+		d.diskMaint.dispatch = func(func()) {}
+		d.triggerResourceSampler()
+		if fake.ticks != on {
+			t.Errorf("patrol on=%d: samples read = %d, want %d", on, fake.ticks, on)
+		}
+	}
+}

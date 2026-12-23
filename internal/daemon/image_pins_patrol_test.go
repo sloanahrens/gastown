@@ -2720,3 +2720,19 @@ func TestPatrolGuardImagePins(t *testing.T) {
 		}
 	})
 }
+
+func TestTickWhileOffT6ImagePins(t *testing.T) {
+	t.Parallel()
+	for on := range 2 { // 0: the patrol off, 1: on
+		d := imagePinsTestDaemon(t, io.Discard)
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: on == 1}}}
+		counts := &tickCounts{}
+		d.newImagePinsSeams = func(context.Context) imagePinsTickSeams {
+			return tickSeams(counts, d.clk().Now(), []ImagePinState{refreshPin("bd", pinBD, tipBD, 20)}, nil, &refreshStore{})
+		}
+		d.triggerImagePins()
+		if counts.pins != on {
+			t.Errorf("patrol on=%d: pins reads = %d, want %d", on, counts.pins, on)
+		}
+	}
+}
