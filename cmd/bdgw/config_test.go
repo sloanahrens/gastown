@@ -55,6 +55,88 @@ func TestBdgwDoltCredentialFile(t *testing.T) {
 	}
 }
 
+// TestBdgwDoltSQLCredentialFlags: --dolt-sql-credential-file and
+// --require-dolt-sql-credential both reach the executor's Options; neither given
+// leaves both zero, so sql runs on the general credential.
+func TestBdgwDoltSQLCredentialFlags(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		args        []string
+		wantFile    string
+		wantRequire bool
+	}{
+		{
+			name:        "both flags reach the options",
+			args:        []string{"--dolt-sql-credential-file=/run/secrets/dolt-sql.cred", "--require-dolt-sql-credential"},
+			wantFile:    "/run/secrets/dolt-sql.cred",
+			wantRequire: true,
+		},
+		{name: "neither flag leaves both zero"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var c config
+			fs := flag.NewFlagSet("bdgw", flag.ContinueOnError)
+			bindShared(fs, &c)
+			if err := fs.Parse(tc.args); err != nil {
+				t.Fatalf("parsing the flags: %v", err)
+			}
+			opts := c.options()
+			if opts.DoltSQLCredentialFile != tc.wantFile {
+				t.Errorf("Options.DoltSQLCredentialFile = %q, want %q", opts.DoltSQLCredentialFile, tc.wantFile)
+			}
+			if opts.RequireDoltSQLCredential != tc.wantRequire {
+				t.Errorf("Options.RequireDoltSQLCredential = %t, want %t", opts.RequireDoltSQLCredential, tc.wantRequire)
+			}
+		})
+	}
+}
+
+// TestBdgwRequireDoltSQLCredentialNeedsFile: the executor refuses to start when
+// --require-dolt-sql-credential names no --dolt-sql-credential-file, and starts
+// when the file is given without the requirement.
+func TestBdgwRequireDoltSQLCredentialNeedsFile(t *testing.T) {
+	t.Parallel()
+	const refusal = "--require-dolt-sql-credential needs --dolt-sql-credential-file"
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "requirement without a file refuses", args: []string{"--require-dolt-sql-credential"}, want: refusal},
+		{name: "file without the requirement starts", args: []string{"--dolt-sql-credential-file=/run/secrets/dolt-sql.cred"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			// The workspace and HOME are the test's own temp directories, so the
+			// executor reads nothing from the host.
+			c := config{
+				bd:            "/usr/local/bin/bd",
+				workspaceRoot: t.TempDir(),
+				home:          t.TempDir(),
+				searchPath:    "/usr/local/bin:/usr/bin:/bin",
+				doltHost:      "dolt",
+				doltPort:      "3306",
+			}
+			fs := flag.NewFlagSet("bdgw", flag.ContinueOnError)
+			bindShared(fs, &c)
+			if err := fs.Parse(tc.args); err != nil {
+				t.Fatalf("parsing the flags: %v", err)
+			}
+			_, err := c.executor()
+			switch {
+			case tc.want == "" && err != nil:
+				t.Fatalf("executor() = %v, want a start", err)
+			case tc.want != "" && (err == nil || err.Error() != tc.want):
+				t.Fatalf("executor() = %v, want the refusal %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestChildMemoryLimit: --child-memory-limit reads GOMEMLIMIT's grammar; a value outside it is a usage error.
 func TestChildMemoryLimit(t *testing.T) {
 	t.Parallel()
