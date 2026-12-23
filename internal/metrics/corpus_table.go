@@ -13,6 +13,9 @@ import (
 // corpusFailedName is the record of failed corpus tables the daemon reads; it is not in corpusPublishers.
 const corpusFailedName = "corpus-failed.txt"
 
+// CorpusFailedName is the marker name the daemon reads failed corpus tables by.
+const CorpusFailedName = corpusFailedName
+
 // publishCorpusTable publishes a table into dir as name without the ScrubbedColumn
 // names, so the pod never holds them. A failure removes the file a previous run
 // left, so a reader finds no table rather than last run's, and the error says why.

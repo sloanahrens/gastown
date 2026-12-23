@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/steveyegge/gastown/internal/metrics"
 )
 
 func TestReadCorpusFailed(t *testing.T) {
@@ -30,7 +32,7 @@ func TestReadCorpusFailed(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			path := filepath.Join(dir, metricsCorpusFailedName)
+			path := filepath.Join(dir, metrics.CorpusFailedName)
 			if tt.asDir {
 				if err := os.Mkdir(path, 0o755); err != nil {
 					t.Fatal(err)
