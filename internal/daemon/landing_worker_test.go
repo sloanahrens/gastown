@@ -3048,11 +3048,16 @@ func TestClearLandedIntents(t *testing.T) {
 	tests := []struct {
 		name, wantWork string
 		reader         beadReader
+		work           land.Work
 		wantErr        bool
 		want           intent.Desired
+		// logged, when set, collects the lines the call logs.
+		logged *[]string
 	}{
-		{"takeover clears the polecat seat", "", workBeadStore{endBead: {ID: endBead, Assignee: endRig + "/polecats/ledger"}}, false, intent.DesiredStop},
-		{"unreadable bead keeps the seat submitted", endBead, unreadableBeads{}, true, intent.DesiredSubmitted},
+		{"takeover clears the polecat seat", "", workBeadStore{endBead: {ID: endBead, Assignee: endRig + "/polecats/ledger"}}, takeover, false, intent.DesiredStop, nil},
+		{"unreadable bead keeps the seat submitted", endBead, unreadableBeads{}, takeover, true, intent.DesiredSubmitted, nil},
+		{"a polecat landing clears its own seat without reading the bead", "", unreadableBeads{}, land.Work{BeadID: endBead, Branch: "polecat/ledger/" + endBead, Worker: "ledger"}, false, intent.DesiredStop, nil},
+		{"a takeover that names no seat logs once and writes nothing", endBead, workBeadStore{endBead: {ID: endBead, Assignee: "town/crew/overseer"}}, takeover, false, intent.DesiredSubmitted, new([]string)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -3062,7 +3067,13 @@ func TestClearLandedIntents(t *testing.T) {
 			if err := intent.MarkSubmitted(town, seat, endBead, "gt done", time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)); err != nil {
 				t.Fatal(err)
 			}
-			if err := clearLandedIntents(town, endRig, tt.reader, t.Logf, takeover); (err != nil) != tt.wantErr {
+			logf := t.Logf
+			if tt.logged != nil {
+				logf = func(format string, args ...any) {
+					*tt.logged = append(*tt.logged, fmt.Sprintf(format, args...))
+				}
+			}
+			if err := clearLandedIntents(town, endRig, tt.reader, logf, tt.work); (err != nil) != tt.wantErr {
 				t.Fatalf("clearLandedIntents error = %v, want error %v", err, tt.wantErr)
 			}
 			rec, err := intent.Read(town, seat)
@@ -3071,6 +3082,18 @@ func TestClearLandedIntents(t *testing.T) {
 			}
 			if rec.Desired != tt.want || rec.WorkBead != tt.wantWork {
 				t.Errorf("ledger = desired %q work bead %q, want desired %q work bead %q", rec.Desired, rec.WorkBead, tt.want, tt.wantWork)
+			}
+			if tt.logged == nil {
+				return
+			}
+			if len(*tt.logged) != 1 || !strings.Contains((*tt.logged)[0], endBead) {
+				t.Errorf("logged %q, want one line naming bead %s", *tt.logged, endBead)
+			}
+			// A takeover that names no seat ends nothing and creates no seat
+			// record, so a seat no step wrote still reads the zero record.
+			unwritten := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}
+			if got, err := intent.Read(town, unwritten); err != nil || !reflect.DeepEqual(got, intent.Record{}) {
+				t.Errorf("intent record of %s = %+v (err %v), want none written", endPolecat, got, err)
 			}
 		})
 	}
