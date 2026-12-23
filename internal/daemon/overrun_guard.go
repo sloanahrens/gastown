@@ -746,6 +746,7 @@ func (d *Daemon) triggerOverrunGuard() {
 // and read the start marker between the two.
 func (d *Daemon) runOverrunGuardPass(cycle func()) {
 	defer d.overrunGuardRunning.Store(false)
+	defer d.recoverPatrolPanic("overrun_guard")
 	defer func() {
 		d.recordPatrolRun(&d.overrunGuardRun, "overrun_guard", d.clk().Now())
 	}()

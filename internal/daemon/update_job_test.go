@@ -1607,6 +1607,39 @@ func TestLaunchUpdateJobBoundedNeverFindsItsOwnFinishedCreateOutstanding(t *test
 	}
 }
 
+// panicJob is an update Job client whose create panics; entered is sent first.
+type panicJob struct{ entered chan struct{} }
+
+func (p panicJob) ActiveJobs(context.Context) ([]string, error)    { return nil, nil }
+func (p panicJob) JobExists(context.Context, string) (bool, error) { return false, nil }
+func (p panicJob) CreateJob(context.Context, string, []byte, time.Duration) error {
+	p.entered <- struct{}{}
+	panic("job boom")
+}
+
+// TestPatrolGuard3UpdateJobPanicSurvives: a panicking create is recovered and
+// recorded, returns at its deadline, and leaves no create outstanding (gt-p3x107).
+func TestPatrolGuard3UpdateJobPanicSurvives(t *testing.T) {
+	t.Parallel()
+	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+	entered := make(chan struct{}, 1)
+	r.d.updateJob = panicJob{entered: entered}
+	r.d.updateTrigger.jobBound = testUpdateJobBound
+	settings := config.UpdateSettings{MaxRuntime: time.Hour}
+
+	launched := make(chan error, 1)
+	go func() { launched <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
+	awaitOrFail(t, entered, "the create to reach the cluster client")
+	r.clock.Advance(testUpdateJobBound)
+	assert.ErrorIs(t, awaitOrFail(t, launched, "the launch to return at its deadline"), errUpdateJobNoAnswer)
+	assertPatrolPanicRecorded(t, r.d, time.Time{}, "update", "job boom")
+
+	r.d.updateJob = &fakeUpdateJob{made: map[string][]byte{}, refuse: errors.New("cluster unreachable")}
+	if err := r.d.launchUpdateJobBounded(settings, r.commits[2]); errors.Is(err, errUpdateJobOutstanding) {
+		t.Fatalf("%s: the launch after the panic found the panicked create outstanding", t.Name())
+	}
+}
+
 // gatewayURLEnv answers BD_GATEWAY_URL with raw and every other name with "".
 func gatewayURLEnv(raw string) func(string) string {
 	return func(key string) string {

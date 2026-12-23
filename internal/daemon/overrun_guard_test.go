@@ -1933,3 +1933,19 @@ func TestOverrunGuardBlindStreak(t *testing.T) {
 		t.Errorf("streak after a tick that drops no seat = %d, want 0:\n%s", got, buf.String())
 	}
 }
+
+// TestPatrolGuard3OverrunGuardPanicSurvives: a panicking cycle on the pass
+// goroutine is recovered, clears the flag and is recorded (gt-p3x107).
+func TestPatrolGuard3OverrunGuardPanicSurvives(t *testing.T) {
+	t.Parallel()
+	d := passDaemon(t)
+	d.overrunGuardRunning.Store(true)
+	ran := make(chan struct{})
+	go d.runOverrunGuardPass(func() {
+		defer close(ran)
+		panic("overrun boom")
+	})
+	<-ran
+	waitFlagClear(t, &d.overrunGuardRunning)
+	assertPatrolPanicRecorded(t, d, time.Time{}, "overrun_guard", "overrun boom")
+}
