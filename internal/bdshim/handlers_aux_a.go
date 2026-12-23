@@ -158,10 +158,11 @@ func commentsAddHandler(env Env, d Decision) int {
 // or $USER identity, so the caller is BD_ACTOR, else BEADS_ACTOR, and a call
 // with neither is refused rather than left to the token's actor.
 //
-// --author and -a are accepted only when they name that caller. The gateway's
-// reserved-actor check (internal/bdgateway/server.go:311 reservedNames) reads
-// --actor, BEADS_ACTOR and BD_ACTOR but not --author, so until gt-ef17j0 makes
-// it read --author, a seat's token could write as a reserved name through here.
+// --author and -a are accepted only when they name that caller, so a token
+// cannot write a comment as another actor here. The gateway's reserved-actor
+// check (internal/bdgateway/server.go:311 reservedNames) reads --author too,
+// since gt-ef17j0; whether this handler may name another author is the add-as
+// decision, and until it is made the caller is the only author accepted.
 func commentAuthor(env Env, fl parsedRead, prefix string) (string, error) {
 	caller := env.Getenv("BD_ACTOR")
 	if caller == "" {
