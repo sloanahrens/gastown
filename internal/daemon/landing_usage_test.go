@@ -738,6 +738,26 @@ func TestPatrolGuardLandingUsageAnswersAPanic(t *testing.T) {
 	}
 }
 
+// TestLandingUsageSinkPanicHookIsWired: the sink the daemon builds through
+// omUsageSinkFor hands a recovered panic to patrol:landing_usage, so a panic in
+// the transcript read is recorded and not dropped (gt-fl6fs9).
+func TestLandingUsageSinkPanicHookIsWired(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{
+		config:           &Config{TownRoot: t.TempDir()},
+		logger:           log.New(io.Discard, "", 0),
+		openUsageRecords: func() usageRecordStore { return beadsfake.New() },
+	}
+	sink := d.omUsageSinkFor(t.TempDir())
+	if sink.onPanic == nil {
+		t.Fatal("the landing worker's usage sink has no onPanic hook, so a panic in the transcript read records nothing")
+	}
+	sink.onPanic("wiring boom")
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_usage" || recs[0].value != "wiring boom" {
+		t.Errorf("heartbeat panics = %+v, want one patrol:landing_usage record with the panic value", recs)
+	}
+}
+
 // loggedLinesWith counts the lines that hold sub.
 func loggedLinesWith(lines []string, sub string) int {
 	n := 0
