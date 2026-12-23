@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/git/gitfake"
 	"github.com/steveyegge/gastown/internal/intent"
@@ -3039,4 +3040,38 @@ func TestPatrolGuardLandingWorkerManagerAnnounce(t *testing.T) {
 			t.Errorf("heartbeat panics = %+v after the next tick, want still one record", recs)
 		}
 	})
+}
+
+func TestClearLandedIntents(t *testing.T) {
+	t.Parallel()
+	takeover := land.Work{BeadID: endBead, Branch: "crew/overseer/" + endBead, Worker: "town/crew/overseer"}
+	tests := []struct {
+		name, wantWork string
+		reader         beadReader
+		wantErr        bool
+		want           intent.Desired
+	}{
+		{"takeover clears the polecat seat", "", workBeadStore{endBead: {ID: endBead, Assignee: endRig + "/polecats/ledger"}}, false, intent.DesiredStop},
+		{"unreadable bead keeps the seat submitted", endBead, unreadableBeads{}, true, intent.DesiredSubmitted},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			seat := intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: "ledger"}
+			if err := intent.MarkSubmitted(town, seat, endBead, "gt done", time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)); err != nil {
+				t.Fatal(err)
+			}
+			if err := clearLandedIntents(town, endRig, tt.reader, t.Logf, takeover); (err != nil) != tt.wantErr {
+				t.Fatalf("clearLandedIntents error = %v, want error %v", err, tt.wantErr)
+			}
+			rec, err := intent.Read(town, seat)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec.Desired != tt.want || rec.WorkBead != tt.wantWork {
+				t.Errorf("ledger = desired %q work bead %q, want desired %q work bead %q", rec.Desired, rec.WorkBead, tt.want, tt.wantWork)
+			}
+		})
+	}
 }

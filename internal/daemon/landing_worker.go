@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jonboulle/clockwork"
+	"github.com/steveyegge/gastown/internal/authorkind"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/buildsrc"
@@ -30,6 +32,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landworker"
 	"github.com/steveyegge/gastown/internal/notify"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/polecat/spans"
 	"github.com/steveyegge/gastown/internal/promote"
 	"github.com/steveyegge/gastown/internal/rig"
@@ -1055,9 +1058,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 			}
 		},
 		ClearIntent: func(w land.Work) error {
-			seat := supervisor.IntentSeat(supervisor.SeatFor(rigName, constants.RolePolecat, w.Worker))
-			_, err := intent.ClearLanded(townRoot, seat, w.BeadID, "landing worker", time.Now())
-			return err
+			return clearLandedIntents(townRoot, rigName, d.rigWorkBeads(rigName), d.logger.Printf, w)
 		},
 		// A sandbox seat is single-use: once its work has landed there is
 		// nothing on the host left to read, so the seat's host directories go
@@ -1118,6 +1119,35 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 // upsert onto one bead (gt-fn9e6.44).
 func failingLandingKey(rig, beadID string) string {
 	return "landing-failing:" + rig + ":" + beadID
+}
+
+// clearLandedIntents ends the submitted wait of each polecat seat the landed
+// bead was built on: a Worker that is a polecat's own name on its own branch is
+// that seat, and any other Worker (a takeover's crew actor) reads the bead's
+// seats (landingSeats). ClearLanded leaves a seat not submitted for this bead.
+func clearLandedIntents(townRoot, rig string, reader beadReader, logf func(string, ...any), w land.Work) error {
+	name := strings.TrimSpace(w.Worker)
+	names := []string{name}
+	if name == "" || polecat.CheckSandboxSeatNames(rig, name) != nil || strings.HasPrefix(w.Branch, authorkind.CrewPrefix) {
+		seats, err := landingSeats(reader, rig, w.BeadID)
+		if err != nil {
+			var noSeat noLandingSeatError
+			if !errors.As(err, &noSeat) {
+				return fmt.Errorf("landing %s: reading its seats: %w", w.BeadID, err)
+			}
+			logf("landing %s: no polecat seat found to clear (worker %s)", w.BeadID, w.Worker)
+			return nil
+		}
+		names = slices.Sorted(maps.Keys(seats))
+	}
+	var errs []error
+	for _, name := range names {
+		seat := supervisor.IntentSeat(supervisor.SeatFor(rig, constants.RolePolecat, name))
+		if _, err := intent.ClearLanded(townRoot, seat, w.BeadID, "landing worker", time.Now()); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // forgejoVerifyWindow is how many of the landings file's last records the
