@@ -1,8 +1,10 @@
 package metrics
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -135,5 +137,39 @@ func TestCorpusDispatchTableRefusesAnUnreadableDirectoryOrFile(t *testing.T) {
 				t.Errorf("buildDispatchTable error = %v; want one naming %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A town that holds the guard state publishes its header and row as dispatch.csv.
+func TestCorpusPublishDispatchWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	env := overrunGuardEnv(map[string]string{
+		"gt-a.json": `{"rig":"gastown","polecat":"nux","nudged_at":"2026-12-23T10:00:00Z","elapsed":90000000000}`,
+	})
+	dir := t.TempDir()
+	if err := publishCorpusDispatch(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "dispatch.csv"))
+	if want := "bead,rig,polecat,nudged_at,gate_sling_at,stop_began_at,stopped_at,elapsed_s,checkpointed_at,pushed_at\r\ngt-a,gastown,nux,2026-12-23T10:00:00Z,,,,90,,\r\n"; err != nil || string(got) != want {
+		t.Errorf("dispatch.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the dispatch.csv a previous run left.
+func TestCorpusPublishDispatchRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	refuse := func(string) ([]byte, error) { return nil, fs.ErrPermission }
+	env := Env{Town: "/town", ReadDir: func(string) ([]DirEntry, error) { return nil, fs.ErrPermission }, ReadFile: refuse}
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "dispatch.csv")
+	if err := os.WriteFile(stale, []byte("bead\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishCorpusDispatch(env, dir); !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("publishCorpusDispatch = %v, want the build's list error", err)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("dispatch.csv: %v; want the stale file removed", err)
 	}
 }

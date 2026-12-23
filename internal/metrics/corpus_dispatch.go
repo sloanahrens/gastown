@@ -102,3 +102,8 @@ func dispatchStamp(stamp string) string {
 	}
 	return stamp
 }
+
+// publishCorpusDispatch publishes the dispatch table as dispatch.csv; a failed build removes the stale file.
+func publishCorpusDispatch(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "dispatch.csv", func() ([]string, []Row, error) { return buildDispatchTable(env) })
+}
