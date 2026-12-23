@@ -14,6 +14,15 @@ func TestCorpusAttentionRowCellsAreTextAndAbsentKeysAreEmpty(t *testing.T) {
 	}
 }
 
+func TestCorpusAttentionRowCellsDropASentenceAndANonTime(t *testing.T) {
+	t.Parallel()
+	line := `{"ts":"not a time","class":"stall","severity":"low","state":"closed","rule":"the operator paged on-call","wake":true}`
+	want := Row{"ts": "", "class": "stall", "severity": "low", "state": "closed", "rule": "", "handled": "", "wake": "true"}
+	if row, ok := attentionRow(line); !ok || !reflect.DeepEqual(row, want) {
+		t.Fatalf("attentionRow(%s) = %v, %v; want %v", line, row, ok, want)
+	}
+}
+
 func TestCorpusAttentionRowKeepsTextAndKeyOutOfEveryCell(t *testing.T) {
 	t.Parallel()
 	line := `{"ts":"2026-12-20T10:00:00Z","class":"gate","severity":"high","state":"open","rule":"R7","handled":true,"wake":true,"text":"operator paged the on-call, see gt-zz9","key":"gt-zz9"}`
