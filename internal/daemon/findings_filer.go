@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -495,10 +496,18 @@ func findingsFilerTemplate(townRoot string) (specdispatch.Template, error) {
 }
 
 // findingsFilerStoreFor opens a rig's own database: the Found bead is created
-// there and never routed elsewhere.
+// there and never routed elsewhere. NewPlain must come first: WithTimeout and
+// WithProcessGroup panic on any other wrapper.
 func (d *Daemon) findingsFilerStoreFor(rig string) findingsFilerStore {
-	return beads.NewPinned(filepath.Join(d.config.TownRoot, rig, ".beads"),
-		beads.WithBin(d.bdPathOrDefault())).WithTimeout(findingsFilerBdTimeout).WithProcessGroup()
+	return beads.NewPlain(filepath.Join(d.config.TownRoot, rig, ".beads"),
+		findingsFilerEnv(d.config.TownRoot, rig), beads.WithBin(d.bdPathOrDefault())).WithTimeout(findingsFilerBdTimeout).WithProcessGroup()
+}
+
+// findingsFilerEnv is the mutating bd env for the rig's own database, following
+// its redirect; it never routes from the town, even with no rig directory.
+func findingsFilerEnv(townRoot, rig string) []string {
+	base := config.NormalizeConfiguredDoltEnv(os.Environ(), townRoot)
+	return beads.BuildMutationPinnedBDEnv(base, beads.ResolveBeadsDir(filepath.Join(townRoot, rig)))
 }
 
 // triggerFindingsFiler runs one pass on its own goroutine, so the bd calls it

@@ -815,3 +815,46 @@ func TestFindingsFilerParsesFinding(t *testing.T) {
 		})
 	}
 }
+
+// The real constructor runs here: the other tests replace it via findingsFilerSeams.open.
+func TestFindingsFilerStoreForOpensPlainWrapper(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger}
+	if d.findingsFilerStoreFor("somerig") == nil {
+		t.Fatal("findingsFilerStoreFor returned a nil store")
+	}
+}
+
+// findingsFilerEnv names exactly one BEADS_DIR: the rig's database, its redirect target,
+// or <town>/<rig>/.beads when the rig has no directory.
+func TestFindingsFilerEnvPinsRigDatabase(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, redirect, want string }{
+		{"own database", "", "somerig/.beads"},
+		{"redirect", "../othership/.beads", "othership/.beads"},
+		{"no rig directory", "", "somerig/.beads"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			if tc.redirect != "" {
+				dir := filepath.Join(town, "somerig", ".beads")
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, "redirect"), []byte(tc.redirect), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var dirs []string
+			for _, entry := range findingsFilerEnv(town, "somerig") {
+				if strings.HasPrefix(entry, "BEADS_DIR=") {
+					dirs = append(dirs, entry)
+				}
+			}
+			if want := "BEADS_DIR=" + filepath.Join(town, tc.want); len(dirs) != 1 || dirs[0] != want {
+				t.Fatalf("BEADS_DIR entries = %q, want exactly %s", dirs, want)
+			}
+		})
+	}
+}
