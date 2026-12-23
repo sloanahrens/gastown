@@ -176,15 +176,12 @@ func (d *Daemon) landingPausedReason() string {
 	return d.landingHoldFile.reason
 }
 
-// landingHoldNoConfigReason is what landingHoldFileReason answers for a daemon
-// with no config. That is a wiring fault, not a town with no hold, so the answer
-// is not "".
+// landingHoldNoConfigReason is landingHoldFileReason's answer for a daemon with
+// no config: a wiring fault, not a town with no hold, so not "".
 const landingHoldNoConfigReason = "landing hold unknown: no config"
 
-// landingHoldFileReasonText is the reason a landing.hold file gives, as
-// checkLandingHoldFile logs it and landingHoldFileReason returns it: the read
-// error, a present file with no reason, or the reason. An absent file with no
-// error gives "".
+// landingHoldFileReasonText is the reason a landing.hold read gives: the read
+// error, a present file with no reason, or the reason. Absent with no error, "".
 func landingHoldFileReasonText(present bool, reason string, err error) string {
 	switch {
 	case err != nil:
@@ -196,9 +193,8 @@ func landingHoldFileReasonText(present bool, reason string, err error) string {
 }
 
 // landingHoldFileReason is why the attention patrol says landing.hold stands, or
-// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile,
-// so the patrol shares no state with the heartbeat step. A non-empty answer means
-// a hold stands. A daemon with no config answers landingHoldNoConfigReason, not "".
+// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile.
+// A daemon with no config answers landingHoldNoConfigReason, not "".
 func (d *Daemon) landingHoldFileReason() string {
 	if d.config == nil {
 		return landingHoldNoConfigReason

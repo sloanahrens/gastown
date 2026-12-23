@@ -245,10 +245,9 @@ func TestLandingHoldFileReasonIsCleaned(t *testing.T) {
 	}
 }
 
-// TestLandingHoldFileReasonForAttention: the attention patrol's reason is "" when
-// no hold stands, and says why when one does, a read error included. A daemon
-// with no config is a wiring fault, so it reports a non-empty text rather than
-// the empty answer of a town with no hold.
+// TestLandingHoldFileReasonForAttention: the attention reason is "" when no hold
+// stands and says why when one does, a read error included; a nil config is a
+// wiring fault, so it is not "".
 func TestLandingHoldFileReasonForAttention(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
