@@ -87,6 +87,7 @@ func (d *Daemon) specSplitStep() {
 	go func() {
 		defer d.specSplitCycles.Done()
 		defer d.specSplitRunning.Store(false)
+		defer d.recoverPatrolPanic("spec_split")
 		d.specSplitTick()
 	}()
 }
