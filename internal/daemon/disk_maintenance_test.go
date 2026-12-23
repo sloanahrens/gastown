@@ -2686,3 +2686,46 @@ func TestDiskMaintEnabledPinsTheCacheTrimInterval(t *testing.T) {
 		t.Errorf("CacheTrimEvery = %v, %v; want two hours", got, err)
 	}
 }
+
+// A panic in the alert read ends that helper, not the daemon: the trim still
+// runs and one patrol:disk_maintenance record is kept (gt-dmxs56). A hang fails
+// the row: synctest.Test panics on a goroutine left blocked.
+func TestPatrolGuardDiskMaintenanceAlertRead(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := diskMaintTestDaemon(t)
+		d.diskMaint.readDisks = func(context.Context) []disks.Reading { panic("alert read boom") }
+		d.diskMaint.trim = func(context.Context, string) bool { return true }
+		go d.runCacheTrimPass("", func() {}, true)
+		synctest.Wait()
+		if got := d.diskMaintSchedule.lastRunAt(diskMaintCacheTrimName); !got.Equal(diskMaintNow) {
+			t.Errorf("cache trim last run = %v, want %v: the trim runs after the alert read panics", got, diskMaintNow)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:disk_maintenance" || recs[0].value != "alert read boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:disk_maintenance record for the alert read panic", recs)
+		}
+	})
+}
+
+// A panic in the cache trim ends that helper, not the daemon: the alert read
+// still runs, and one patrol:disk_maintenance record is kept (gt-dmxs56).
+func TestPatrolGuardDiskMaintenanceTrim(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := diskMaintTestDaemon(t)
+		var reads atomic.Int32
+		d.diskMaint.readDisks = func(context.Context) []disks.Reading {
+			reads.Add(1)
+			return nil
+		}
+		d.diskMaint.trim = func(context.Context, string) bool { panic("trim boom") }
+		go d.diskMaintenancePass(diskMaintNow, "", diskMaintDue{cacheTrim: true})
+		synctest.Wait()
+		if got, held := reads.Load(), d.diskMaintTrimRunning.Load(); got != 1 || held {
+			t.Errorf("alert reads = %d, trim guard held = %v; want one read and the guard released", got, held)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:disk_maintenance" || recs[0].value != "trim boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:disk_maintenance record for the trim panic", recs)
+		}
+	})
+}

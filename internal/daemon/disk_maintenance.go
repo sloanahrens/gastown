@@ -964,6 +964,9 @@ func (d *Daemon) runCacheTrimPass(mode string, releaseTrim func(), early bool) {
 	var alerts sync.WaitGroup
 	alerts.Add(1)
 	go func() {
+		// Registered first, so it runs last: it recovers a panic that gets past the
+		// Done below, which answers the caller. The pass then has no alert read.
+		defer d.recoverPatrolPanic("disk_maintenance")
 		defer alerts.Done()
 		d.readAndApplyDiskAlerts(ctx, d.diskMaintenanceSeams().now())
 	}()
@@ -1096,6 +1099,9 @@ func (d *Daemon) diskMaintenancePass(now time.Time, mode string, due diskMaintDu
 	if due.cacheTrim {
 		trimmed.Add(1)
 		go func() {
+			// Registered first, so it runs last: it recovers a panic that gets past the
+			// Done below, which answers the caller. The pass then has no trim.
+			defer d.recoverPatrolPanic("disk_maintenance")
 			defer trimmed.Done()
 			d.runCacheTrimInPass(ctx, mode)
 		}()
