@@ -28,6 +28,18 @@ func publishCorpusTable(dir, name string, header []string, rows []Row) error {
 	return err
 }
 
+// publishCorpusBuilt publishes build's table as name; a failed build removes the stale file.
+func publishCorpusBuilt(dir, name string, build func() ([]string, []Row, error)) error {
+	header, rows, err := build()
+	if err != nil {
+		if rmErr := os.Remove(filepath.Join(dir, name)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
+			return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
+		}
+		return err
+	}
+	return publishCorpusTable(dir, name, header, rows)
+}
+
 // corpusPublisher is one corpus table: Name labels its report line.
 type corpusPublisher struct {
 	Name    string

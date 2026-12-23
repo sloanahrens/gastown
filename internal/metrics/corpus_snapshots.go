@@ -2,12 +2,8 @@ package metrics
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 )
@@ -49,16 +45,6 @@ func buildSnapshotsTable(env Env) ([]string, []Row, error) {
 }
 
 // publishCorpusSnapshots publishes the snapshots table into dir as snapshots.csv.
-// When the table cannot be built, the file a previous run left is removed, so a
-// reader finds no table rather than last run's, and the error is returned.
 func publishCorpusSnapshots(env Env, dir string) error {
-	const name = "snapshots.csv"
-	header, rows, err := buildSnapshotsTable(env)
-	if err != nil {
-		if rmErr := os.Remove(filepath.Join(dir, name)); rmErr != nil && !errors.Is(rmErr, fs.ErrNotExist) {
-			return fmt.Errorf("%w; the old file could not be removed: %v", err, rmErr)
-		}
-		return err
-	}
-	return publishCorpusTable(dir, name, header, rows)
+	return publishCorpusBuilt(dir, "snapshots.csv", func() ([]string, []Row, error) { return buildSnapshotsTable(env) })
 }
