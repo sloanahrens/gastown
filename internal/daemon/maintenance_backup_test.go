@@ -124,6 +124,51 @@ func TestScheduledMaintenanceBackupFailureSkipsGCAndUnpauses(t *testing.T) {
 	}
 }
 
+// TestScheduledMaintenanceBackupShutdownInterruptsNotFails: a copy canceled by a
+// daemon shutdown ends the cycle interrupted, with no escalation, as the gc does.
+// A cancel while live, or another error, still fails and escalates once.
+func TestScheduledMaintenanceBackupShutdownInterruptsNotFails(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, cycle, wantLog string
+		copyErr              error
+		shuttingDown         bool
+		escalations          int
+	}{
+		{"canceled while shutting down", "interrupted", "backup of hq interrupted by daemon shutdown", context.Canceled, true, 0},
+		{"canceled while live", "failed", "nightly backup of hq FAILED", context.Canceled, false, 1},
+		{"other error while shutting down", "failed", "nightly backup of hq FAILED", errors.New("dolt_backup sync-url: disk full"), true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, logs := gcTestDaemon(t)
+			f := withGCFakes(t, d)
+			f.sizes = map[string]gcMeasure{"hq": {631 * mib, 0}}
+			f.backupErr["hq"] = tc.copyErr
+			d.patrolConfig = gcModeConfig()
+			d.ctx, d.cancel = context.WithCancel(context.Background())
+			defer d.cancel()
+			copyOne := d.maint.backupExec
+			d.maint.backupExec = func(c context.Context, owner *Daemon, db, dest string) error {
+				if tc.shuttingDown {
+					d.cancel()
+				}
+				return copyOne(c, owner, db, dest)
+			}
+			dueCycleTick(t, d)
+			if len(f.gcCalls) != 0 || f.marker != nil || len(f.escalations) != tc.escalations {
+				t.Errorf("gc %v, marker %+v, escalations %v: want no gc, no marker, %d escalation(s)", f.gcCalls, f.marker, f.escalations, tc.escalations)
+			}
+			if entries, err := os.ReadDir(f.backupRoot); err != nil || len(entries) != 0 {
+				t.Errorf("night left %d entr(ies) under the backup root (err %v), want none", len(entries), err)
+			}
+			if !strings.Contains(logs.String(), tc.wantLog) || !strings.Contains(logs.String(), "cycle "+tc.cycle) {
+				t.Errorf("want the cycle %s and log %q:\n%s", tc.cycle, tc.wantLog, logs.String())
+			}
+		})
+	}
+}
+
 // TestScheduledMaintenanceRequestLogsFailedBackup: a due cycle whose night
 // fails before any database is copied logs the "nightly backup FAILED" alert
 // and runs no gc. This is the log assertion the deleted window-start row

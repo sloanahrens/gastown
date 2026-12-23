@@ -102,6 +102,11 @@ func (d *Daemon) maintenanceBackup(databases []string) maintenanceGCResult {
 			if rmErr := os.RemoveAll(partial); rmErr != nil {
 				d.logger.Printf("scheduled_maintenance: WARNING: cannot remove failed backup %s: %v", partial, rmErr)
 			}
+			// A canceled copy under shutdown is interrupted, not failed (as the gc's branch).
+			if d.shuttingDown() && errors.Is(err, context.Canceled) {
+				d.logger.Printf("scheduled_maintenance: backup of %s interrupted by daemon shutdown: %v - not a backup failure", db, err)
+				return maintenanceGCResult{outcome: gcOutcomeInterrupted, reason: err.Error()}
+			}
 			// Another actor holds the marker: the night waits for the next tick.
 			if errors.Is(err, doltpause.ErrHeld) {
 				d.logger.Printf("scheduled_maintenance: backup deferred: %v", err)
