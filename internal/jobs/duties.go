@@ -39,7 +39,10 @@ func dutyBackupRow() Job {
 // config cannot be read (the reconciler is opt-in, so an unreadable config may
 // hold it on): then the backup duty is owed and its unknown row is the one row.
 // A record that exists but cannot be read is the failed duty:record row and the
-// unknown backup row, as doltGCRows does for an unreadable state.
+// unknown backup row, as doltGCRows does for an unreadable state. A readable
+// record always judges the backup duty (observeDatabaseDuties), so a record
+// without it says the pass stopped judging backups: the unknown backup row is
+// added, so the backup-overdue wake still has a row to fire on.
 func dutyRows(townRoot string, now time.Time) []Job {
 	record, err := daemon.ReadDutyState(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -54,7 +57,9 @@ func dutyRows(townRoot string, now time.Time) []Job {
 	}
 	stale := now.Sub(record.At) > dutyStaleAfter
 	var rows []Job
+	backupJudged := false
 	for _, d := range record.Duties {
+		backupJudged = backupJudged || d.Name == config.ReconcilerDutyBackup
 		j := Job{Name: dutyPrefix + d.Name, Kind: config.DaemonStepPatrol, Cadence: time.Duration(d.LimitSeconds) * time.Second}
 		switch {
 		case stale:
@@ -72,6 +77,9 @@ func dutyRows(townRoot string, now time.Time) []Job {
 			j.LastRun = &lastGood
 		}
 		rows = append(rows, j)
+	}
+	if !backupJudged {
+		rows = append(rows, dutyBackupRow())
 	}
 	return rows
 }

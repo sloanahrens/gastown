@@ -42,7 +42,7 @@ func TestJobsDutiesRows(t *testing.T) {
 // nothing. The backup-overdue wake reads that row (gt-tovu8m), so it stays while
 // the reconciler is on, or its config cannot be read, and the record is absent;
 // an unreadable record always has it. A readable record that judges no backup
-// adds nothing.
+// adds it too: the reconciler always judges backup, so its absence is no verdict.
 func TestJobsDutiesBackupRow(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -66,7 +66,7 @@ func TestJobsDutiesBackupRow(t *testing.T) {
 			if err := daemon.WriteDutyState(root, testNow, obs, map[string]time.Duration{"archive": 7 * 24 * time.Hour}); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"duty:archive"}},
+		}, []string{"duty:archive", "duty:backup"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

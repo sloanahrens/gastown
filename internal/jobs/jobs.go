@@ -144,9 +144,9 @@ func list(townRoot string, opts Options, steps []config.DaemonStep, now time.Tim
 
 	jobs := make([]Job, 0, len(steps))
 	for _, s := range steps {
-		// The nightly town-state backup is the duty:town_state row. The periodic
-		// town_state_backup patrol is off unless its config block is set, so it
-		// makes no row of its own.
+		// The nightly town-state backup is the duty:town_state row, so the
+		// periodic town_state_backup patrol never gets a row of its own, whether
+		// or not its config block is set.
 		if slices.Contains([]string{retiredStepName, "town_state_backup"}, s.Name) {
 			continue
 		}
