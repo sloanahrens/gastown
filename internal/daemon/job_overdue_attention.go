@@ -145,6 +145,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 		if jobOverdueSpecDispatchAfterStart(r, s.daemonStartedAt, s.now) {
 			continue
 		}
+		if jobOverdueTickerAfterStart(r, s.daemonStartedAt, s.now) {
+			continue
+		}
 		if s.jobOverdueTierSweepInFlight(r) {
 			continue
 		}
@@ -231,6 +234,27 @@ func jobOverdueSpecDispatchAfterStart(r JobReading, startedAt func() time.Time, 
 		return false
 	}
 	return !now.After(start.Add(jobOverdueHoldGrace))
+}
+
+// jobOverdueTickerJobs are the plain tickers whose first run waits one cadence (gt-65583t).
+var jobOverdueTickerJobs = map[string]bool{
+	"image_pins": true, "deepseek_balance": true, "people_eater": true, "findings_filer": true,
+	"outbox_poll": true, "sandbox_sampler": true, "landing_infra": true, "cloud_check": true,
+}
+
+// jobOverdueTickerAfterStart raises nothing for a table ticker job last run before
+// the start until its first run is late: one cadence after the start, capped at
+// two cadences after the last run, plus grace. The collector only: the jobs list
+// and pane read no start, so they still read overdue (gt-65583t).
+func jobOverdueTickerAfterStart(r JobReading, startedAt func() time.Time, now time.Time) bool {
+	if !jobOverdueTickerJobs[r.Name] || r.Outcome == jobOutcomeFailed || startedAt == nil {
+		return false
+	}
+	start := startedAt()
+	if start.IsZero() || r.LastRun.IsZero() || !r.LastRun.Before(start) {
+		return false
+	}
+	return !now.After(start.Add(r.Cadence+r.Grace)) && !now.After(r.LastRun.Add(2*r.Cadence+r.Grace))
 }
 
 // jobOverdueTierSweepInFlight reports whether one reading is the tier sweep's
