@@ -115,10 +115,12 @@ func commentsRead(env Env, d Decision) int {
 	return 0
 }
 
-// commentsAddHandler answers bd comments add for a tracker rig: the text is the
-// positional words after the id, joined with single spaces as bd joins them,
-// written as one comment by the author the command names or the environment
-// does.
+// commentsAddHandler answers bd comments add for a tracker rig. The text is the
+// positional words after the id, joined with one space: bd 1.2.2 see
+// cmd/bd/flags.go:246 textFromSources: positional words joined with one space.
+// Blank is judged on the joined string, never per word, and the two refusals
+// are bd's (see cmd/bd/flags.go:318-330 requireTextFromSources): with words
+// given, "comment text cannot be empty"; with none, "no comment text provided".
 func commentsAddHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments add", env.Args)
 	if err != nil {
@@ -132,13 +134,13 @@ func commentsAddHandler(env Env, d Decision) int {
 	}
 	id, words := fl.operands[0], fl.operands[1:]
 	if len(words) == 0 {
-		return shimError(env, errors.New("comments add needs comment text"))
+		return shimError(env, errors.New("no comment text provided (use positional args or -f to read from file)"))
 	}
 	text := strings.Join(words, " ")
 	if strings.TrimSpace(text) == "" {
 		return shimError(env, errors.New("comment text cannot be empty"))
 	}
-	author, err := commentAuthor(env, fl)
+	author, err := commentAuthor(env, fl, d.Route.Prefix)
 	if err != nil {
 		return shimError(env, err)
 	}
@@ -149,24 +151,31 @@ func commentsAddHandler(env Env, d Decision) int {
 	return addComment(env, st, id, author, text)
 }
 
-// commentAuthor reads the author a comment is written as: --author, else -a,
-// else BD_ACTOR, else BEADS_ACTOR. With none of them set it is refused rather
-// than left empty, because the tracker would then record the comment as the
-// token's actor, which the caller did not name.
-func commentAuthor(env Env, fl parsedRead) (string, error) {
-	if author := fl.last("--author"); author != "" {
-		return author, nil
+// commentAuthor reads the author a comment is written as. -a is --author
+// (see cmd/bd/comments.go:271 commentsAddCmd.Flags().StringP("author", "a", "",
+// "Add author to comment")), and when it is empty bd takes the actor from
+// getActorWithGit() (see cmd/bd/comments.go:179-182). The shim resolves no git
+// or $USER identity, so the caller is BD_ACTOR, else BEADS_ACTOR, and a call
+// with neither is refused rather than left to the token's actor.
+//
+// --author and -a are accepted only when they name that caller. The gateway's
+// reserved-actor check (internal/bdgateway/server.go:311 reservedNames) reads
+// --actor, BEADS_ACTOR and BD_ACTOR but not --author, so until gt-ef17j0 makes
+// it read --author, a seat's token could write as a reserved name through here.
+func commentAuthor(env Env, fl parsedRead, prefix string) (string, error) {
+	caller := env.Getenv("BD_ACTOR")
+	if caller == "" {
+		caller = env.Getenv("BEADS_ACTOR")
 	}
-	if author := fl.last("-a"); author != "" {
-		return author, nil
+	for _, flag := range []string{"--author", "-a"} {
+		if named := fl.last(flag); named != "" && named != caller {
+			return "", fmt.Errorf("comments add --author must name the caller for tracker rig %s", prefix)
+		}
 	}
-	if actor := env.Getenv("BD_ACTOR"); actor != "" {
-		return actor, nil
+	if caller == "" {
+		return "", fmt.Errorf("comments add needs an author: pass --author or set BD_ACTOR or BEADS_ACTOR for tracker rig %s", prefix)
 	}
-	if actor := env.Getenv("BEADS_ACTOR"); actor != "" {
-		return actor, nil
-	}
-	return "", errors.New("comments add needs an author: pass --author, or set BD_ACTOR or BEADS_ACTOR, since the tracker would otherwise record the comment as the token's actor")
+	return caller, nil
 }
 
 // addComment writes one comment as author and prints bd's line for it. A store

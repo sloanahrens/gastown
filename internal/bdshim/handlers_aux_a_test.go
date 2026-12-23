@@ -221,24 +221,29 @@ func TestCommentsAddRefusesBeforeAnyWrite(t *testing.T) {
 	fixture, _ := readFixture(t)
 	town := newTown(t, routeFixture)
 	tests := []struct {
-		name string
-		argv []string
-		want string
+		name   string
+		argv   []string
+		actors map[string]string
+		want   string
 	}{
-		{name: "no id", argv: []string{"comments", "add", "--author", "fixture"}, want: "comments add needs an issue id"},
-		{name: "no text", argv: []string{"comments", "add", "--author", "fixture", "fx-1"}, want: "comments add needs comment text"},
-		{name: "blank text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", "   "}, want: "comment text cannot be empty"},
-		{name: "empty text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", ""}, want: "comment text cannot be empty"},
-		{name: "no author", argv: []string{"comments", "add", "fx-1", "hello"}, want: "comments add needs an author"},
-		{name: "refuses --json", argv: []string{"comments", "add", "--json", "--author", "fixture", "fx-1", "hello"}, want: "flag --json is not implemented"},
-		{name: "refuses --file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-1"}, want: "flag --file is not implemented"},
-		{name: "refuses -f", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-1"}, want: "flag -f is not implemented"},
-		{name: "refuses --stdin", argv: []string{"comments", "add", "--author", "fixture", "--stdin", "fx-1"}, want: "flag --stdin is not implemented"},
+		{name: "no id", argv: []string{"comments", "add", "--author", "fixture"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "comments add needs an issue id"},
+		{name: "no text", argv: []string{"comments", "add", "--author", "fixture", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "no comment text provided (use positional args or -f to read from file)"},
+		{name: "blank text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", "   "}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "comment text cannot be empty"},
+		{name: "empty text", argv: []string{"comments", "add", "--author", "fixture", "fx-1", ""}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "comment text cannot be empty"},
+		{name: "no author", argv: []string{"comments", "add", "fx-1", "hello"}, want: "comments add needs an author: pass --author or set BD_ACTOR or BEADS_ACTOR for tracker rig fx-"},
+		{name: "--author names another actor", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "bot"}, want: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "-a names another actor", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "bot"}, want: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "--author with no caller", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hello"}, want: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "refuses --json", argv: []string{"comments", "add", "--json", "--author", "fixture", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --json is not implemented"},
+		{name: "refuses --file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --file is not implemented"},
+		{name: "refuses -f", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag -f is not implemented"},
+		{name: "refuses --stdin", argv: []string{"comments", "add", "--author", "fixture", "--stdin", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --stdin is not implemented"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			env = withActors(env, tc.actors)
 			if code := Main(env); code != 1 {
 				t.Errorf("%v: exit code is %d, want 1", tc.argv, code)
 			}
@@ -252,22 +257,41 @@ func TestCommentsAddRefusesBeforeAnyWrite(t *testing.T) {
 	}
 }
 
-// TestCommentAuthorReadsTheNamedAuthorFirst: the author is --author, else -a,
-// else BD_ACTOR, else BEADS_ACTOR; with none set the call is refused rather
-// than left to the token's actor. A row with no want is the refusal.
-func TestCommentAuthorReadsTheNamedAuthorFirst(t *testing.T) {
+// withActors returns env with the named variables overridden, so a row names
+// its caller without the fixture's own environment.
+func withActors(env Env, actors map[string]string) Env {
+	orig := env.Getenv
+	env.Getenv = func(name string) string {
+		if v, ok := actors[name]; ok {
+			return v
+		}
+		return orig(name)
+	}
+	return env
+}
+
+// TestCommentAuthorReadsTheCallerAndRefusesAnotherAuthor: the author is the
+// caller, BD_ACTOR else BEADS_ACTOR, and --author or -a is accepted only when it
+// names that caller. With no caller the call is refused rather than left to the
+// token's actor. A row with a refusal names the message it gets.
+func TestCommentAuthorReadsTheCallerAndRefusesAnotherAuthor(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		name string
-		argv []string
-		env  map[string]string
-		want string
+		name    string
+		argv    []string
+		env     map[string]string
+		want    string
+		refusal string
 	}{
-		{name: "--author", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, want: "alice"},
-		{name: "-a", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot"}, want: "alice"},
+		{name: "--author names the caller", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "alice", "BEADS_ACTOR": "beads"}, want: "alice"},
+		{name: "-a names the caller", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "alice"}, want: "alice"},
+		{name: "--author names the BEADS_ACTOR caller", argv: []string{"comments", "add", "--author", "beads", "fx-1", "hi"}, env: map[string]string{"BEADS_ACTOR": "beads"}, want: "beads"},
 		{name: "BD_ACTOR before BEADS_ACTOR", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, want: "bot"},
 		{name: "BEADS_ACTOR alone", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{"BEADS_ACTOR": "beads"}, want: "beads"},
-		{name: "no author and no actor", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{}, want: ""},
+		{name: "--author names another actor", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot"}, refusal: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "-a names another actor", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hi"}, env: map[string]string{"BD_ACTOR": "bot"}, refusal: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "--author with no caller", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hi"}, env: map[string]string{}, refusal: "comments add --author must name the caller for tracker rig fx-"},
+		{name: "no author and no actor", argv: []string{"comments", "add", "fx-1", "hi"}, env: map[string]string{}, refusal: "comments add needs an author: pass --author or set BD_ACTOR or BEADS_ACTOR for tracker rig fx-"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -277,10 +301,10 @@ func TestCommentAuthorReadsTheNamedAuthorFirst(t *testing.T) {
 				t.Fatalf("%v: parsing: %v", tc.argv, err)
 			}
 			env := Env{Getenv: func(name string) string { return tc.env[name] }}
-			got, err := commentAuthor(env, fl)
-			if tc.want == "" {
-				if err == nil {
-					t.Errorf("%v: author = %q, want a refusal", tc.argv, got)
+			got, err := commentAuthor(env, fl, "fx-")
+			if tc.refusal != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.refusal) {
+					t.Errorf("%v: err = %v, want a refusal holding %q", tc.argv, err, tc.refusal)
 				}
 				return
 			}
@@ -366,6 +390,7 @@ func TestCommentsAddWritesThroughTheTracker(t *testing.T) {
 	fixture, _ := readFixture(t)
 	town := newTown(t, routeFixture)
 	env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"comments", "add", "--author", "fixture", "fx-2", "hello"})
+	env = withActors(env, map[string]string{"BD_ACTOR": "fixture"})
 	if code := Main(env); code != 0 {
 		t.Fatalf("comments add fx-2: exit code is %d, want 0 (stderr %q)", code, stderr.String())
 	}
@@ -392,8 +417,9 @@ func TestCommentsAddWritesThroughTheTracker(t *testing.T) {
 
 // TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor: the positional words are
 // one comment joined with single spaces, and it is written as --author, else
-// BD_ACTOR, else BEADS_ACTOR. Each row reads the comment back from the store,
-// so a write as the wrong author or with the wrong text fails the row.
+// BD_ACTOR, else BEADS_ACTOR, and --author or -a must name the caller. Each row
+// reads the comment back from the store, so a write as the wrong author or with
+// the wrong text fails the row.
 func TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor(t *testing.T) {
 	t.Parallel()
 	fixture, _ := readFixture(t)
@@ -405,7 +431,8 @@ func TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor(t *testing.T) {
 		actors map[string]string
 		author string
 	}{
-		{name: "--author", argv: []string{"comments", "add", "--author", "fixture", "fx-2", "hello", "there", "friend"}, author: "fixture"},
+		{name: "--author names the caller", argv: []string{"comments", "add", "--author", "fixture", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "fixture"}, author: "fixture"},
+		{name: "-a names the caller", argv: []string{"comments", "add", "-a", "fixture", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "fixture"}, author: "fixture"},
 		{name: "BD_ACTOR", argv: []string{"comments", "add", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "bot", "BEADS_ACTOR": "beads"}, author: "bot"},
 		{name: "BEADS_ACTOR", argv: []string{"comments", "add", "fx-2", "hello", "there", "friend"}, actors: map[string]string{"BD_ACTOR": "", "BEADS_ACTOR": "beads"}, author: "beads"},
 	}
@@ -413,13 +440,7 @@ func TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
-			orig := env.Getenv
-			env.Getenv = func(name string) string {
-				if v, ok := tc.actors[name]; ok {
-					return v
-				}
-				return orig(name)
-			}
+			env = withActors(env, tc.actors)
 			if code := Main(env); code != 0 {
 				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", tc.argv, code, stderr.String())
 			}
