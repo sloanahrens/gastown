@@ -6299,23 +6299,31 @@ func specReadyBoardFrom(store beads.Client) ([]*beads.Issue, error) {
 	if err != nil && !errors.As(err, &truncated) {
 		return issues, err
 	}
+	return specMergeSplitHeld(store, issues)
+}
+
+// specMergeSplitHeld adds the rig's open split-label beads to a ready board
+// that was read from another source, skipping any bead the board already
+// carries. A split read that fails returns the board with a
+// specPartialBoardError.
+func specMergeSplitHeld(store beads.Client, ready []*beads.Issue) ([]*beads.Issue, error) {
 	held, err := specSplitHeldFrom(store)
 	if err != nil {
-		return issues, &specPartialBoardError{err: err}
+		return ready, &specPartialBoardError{err: err}
 	}
 	// A label that lands between the two reads puts the bead on both: the ready
 	// row was read without it, and the split list with it. The split list is
 	// the later read, so the bead is reported as the route holds it, once.
-	onBoard := make(map[string]bool, len(issues))
-	for _, issue := range issues {
+	onBoard := make(map[string]bool, len(ready))
+	for _, issue := range ready {
 		onBoard[issue.ID] = true
 	}
 	for _, issue := range held {
 		if !onBoard[issue.ID] {
-			issues = append(issues, issue)
+			ready = append(ready, issue)
 		}
 	}
-	return issues, nil
+	return ready, nil
 }
 
 // specPartialBoardError is a board whose ready rows were read and whose split
