@@ -3496,6 +3496,11 @@ const jobsOpen = new Set();
 // jobsOffOpen is whether the reader has opened the switched-off jobs, read back
 // on each redraw as jobsOpen keeps an opened job's runs open.
 let jobsOffOpen = false;
+// jobsFamilyOpen is the families whose member rows the reader has opened, by
+// family name. jobsFamilyFailing is the families that held a failed member on the
+// last draw: a family that turns failed opens by itself, and one that stays
+// failed keeps the reader's choice.
+const jobsFamilyOpen = new Set(), jobsFamilyFailing = new Set();
 
 // jobMark is a row's colour, glyph and word, ranked as jobs.go ranks a row:
 // unknown, overdue, a failed run, no record, a switched-off job, a refused or
@@ -3603,6 +3608,43 @@ function jobRow(r, open) {
   return row;
 }
 
+// jobFamilyWorst is a family's worst member: the first at the top rank, the
+// members coming worst first. An ok member beats a no-cadence one at a tie, since
+// no cadence ranks as ok (gt-8c9wde).
+function jobFamilyWorst(members) {
+  const top = jobRank(members[0]);
+  return members.find(m => jobRank(m) === top && jobMark(m) !== JOBS_MARKS.no_cadence) || members[0];
+}
+
+// jobsFamilies folds the live rows by family, a row with no family under Other,
+// worst family first by its worst member's rank, then by name.
+function jobsFamilies(live) {
+  const byName = new Map(), families = [];
+  for (const row of live) {
+    const name = row.family || "Other";
+    byName.set(name, [...(byName.get(name) || []), row]);
+  }
+  byName.forEach((members, name) => families.push({name, members, worst: jobFamilyWorst(members)}));
+  return families.sort((a, b) => jobRank(a.worst) - jobRank(b.worst) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+// jobsFamilyLine is a family's line: its name, its count and its worst member's
+// chip. A click opens or shuts its member rows, as a switched-off line does.
+function jobsFamilyLine(f, open) {
+  const line = el("div", "surow");
+  line.setAttribute("role", "button");
+  line.tabIndex = 0;
+  line.setAttribute("aria-expanded", open ? "true" : "false");
+  const mark = jobMark(f.worst);
+  const chip = el("span", "tag " + mark[0], mark[1] + " " + mark[2]);
+  chip.title = mark[2];
+  line.append(el("span", "", f.name), el("span", "title", f.members.length + (f.members.length === 1 ? " job" : " jobs")), chip);
+  const toggle = () => { open ? jobsFamilyOpen.delete(f.name) : jobsFamilyOpen.add(f.name); renderJobs(state); };
+  line.onclick = toggle;
+  line.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+  return line;
+}
+
 // renderJobs draws the pane from the state's Jobs section. A read that failed
 // or went old says so above the rows, and paintsRead greys them: the kept list
 // is never drawn as current (gt-16wpss).
@@ -3622,7 +3664,21 @@ function renderJobs(s) {
   // of equal rank keep the order the feed sent and the feed's own rows are not
   // reordered.
   const live = rows.filter(row => row.state !== "off").sort((a, b) => jobRank(a) - jobRank(b));
-  for (const row of live) box.append(jobRow(row, jobsOpen.has(row.name)));
+  // The live rows fold into families. A family opens by itself the first draw it
+  // holds a failed member, so a failing job never hides behind a family's line.
+  const families = jobsFamilies(live), failingNow = new Set();
+  for (const f of families) {
+    if (!f.members.some(m => jobMark(m) === JOBS_MARKS.failed)) continue;
+    failingNow.add(f.name);
+    if (!jobsFamilyFailing.has(f.name)) jobsFamilyOpen.add(f.name);
+  }
+  jobsFamilyFailing.clear();
+  for (const name of failingNow) jobsFamilyFailing.add(name);
+  for (const f of families) {
+    const open = jobsFamilyOpen.has(f.name);
+    box.append(jobsFamilyLine(f, open));
+    if (open) for (const row of f.members) box.append(jobRow(row, jobsOpen.has(row.name)));
+  }
   for (const row of rows) {
     const mark = jobMark(row);
     chips.push({name: row.name, cls: mark[0], word: mark[2]});

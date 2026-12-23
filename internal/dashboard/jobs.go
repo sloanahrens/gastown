@@ -65,6 +65,7 @@ type Jobs struct {
 // JobRow is one job as the section carries it.
 type JobRow struct {
 	Name    string `json:"name"`
+	Family  string `json:"family"`
 	State   string `json:"state"`
 	Outcome string `json:"outcome,omitempty"`
 	// LastRun is the job's last completion, absent when none is recorded.
@@ -97,6 +98,7 @@ type JobRun struct {
 // section reads it: the job's name, state, outcome, last run, stats and runs.
 type jobsReportRow struct {
 	Name    string           `json:"name"`
+	Family  string           `json:"family"`
 	State   string           `json:"state"`
 	Outcome string           `json:"outcome"`
 	LastRun *time.Time       `json:"last_run"`
@@ -144,7 +146,7 @@ func jobRowOf(i int, r jobsReportRow) (JobRow, error) {
 	if name == "" {
 		return JobRow{}, fmt.Errorf("jobs: row %d has no name", i)
 	}
-	row := JobRow{Name: name, Outcome: strings.TrimSpace(r.Outcome)}
+	row := JobRow{Name: name, Family: strings.TrimSpace(r.Family), Outcome: strings.TrimSpace(r.Outcome)}
 	row.State = jobsStateOf(r.State)
 	if !jobsOutcomeKnown(row.Outcome) {
 		row.State = jobsStateUnknown
