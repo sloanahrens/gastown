@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -484,4 +485,35 @@ func TestJevSubmissionPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 	if !strings.Contains(r.logs.String(), "jev_submission: stopped:") {
 		t.Errorf("log = %q, want the pass to say it stopped for the E-stop", r.logs)
 	}
+}
+
+// A panic at the open seam ends the pass, not the daemon: it is recorded under
+// patrol:jev_submission and the running flag resets (gt-3er7jk). synctest.Wait
+// lets the goroutine's defers finish; the seam panics before any real I/O.
+func TestPatrolGuardJevSubmissionSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newJevSubmissionRig(t)
+		opened := make(chan struct{})
+		r.d.jevSubmissionOpen = func(string, submission.Settings, io.Writer) (*submission.Pass, error) {
+			defer close(opened)
+			panic("open boom")
+		}
+
+		r.d.triggerJevSubmission()
+		synctest.Wait()
+
+		select {
+		case <-opened:
+		default:
+			t.Fatal("the pass never reached the open seam")
+		}
+		if r.d.jevSubmissionRunning.Load() {
+			t.Error("jevSubmissionRunning is still true after the pass ended")
+		}
+		recs := r.d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:jev_submission" || recs[0].value != "open boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_submission record for the open panic", recs)
+		}
+	})
 }
