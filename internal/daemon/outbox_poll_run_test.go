@@ -88,8 +88,8 @@ func (r *outboxPollRun) stop(t *testing.T) {
 }
 
 // TestNoBeadAccessOutboxPollRunAsksForItsTicker pins the call site that gives
-// the outbox poll its ticker: Run asks the ticker seam once, for
-// defaultOutboxPollInterval, and returns nil when the daemon context ends
+// the outbox poll its ticker: Run asks the ticker seam once, for the ten-minute
+// default, and returns nil when the daemon context ends
 // (gt-dyu7re).
 func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	t.Parallel()
@@ -98,8 +98,8 @@ func TestNoBeadAccessOutboxPollRunAsksForItsTicker(t *testing.T) {
 	defer cancel()
 	select {
 	case got := <-r.asked:
-		if got != defaultOutboxPollInterval {
-			t.Errorf("Run asked for a ticker of %v, want the %v default", got, defaultOutboxPollInterval)
+		if got != 10*time.Minute {
+			t.Errorf("Run asked for a ticker of %v, want the ten-minute default", got)
 		}
 	case <-bounded.Done():
 		t.Fatal("Run never asked for the outbox poll's ticker: the start path does not wire it in")

@@ -666,19 +666,11 @@ func parseOutboxPollMarker(line string) (name string, size int64, present bool, 
 	}
 }
 
-// defaultOutboxPollInterval is the ticker's period when the block names none.
-var defaultOutboxPollInterval = func() time.Duration {
-	every, err := time.ParseDuration(config.OutboxPollDefaultInterval)
-	if err != nil {
-		panic(err)
-	}
-	return every
-}()
-
 // startOutboxPollTicker starts the outbox poll's own ticker when the patrol is
 // active, and returns a nil channel and stop func when it is not: a town that
 // names no key starts nothing (gt-0hkj0c). The ticker runs at the block's
-// interval, and a refused one starts nothing and is logged (gt-779u7t).
+// interval, read once here, so a changed setting takes effect at the next
+// daemon start; a refused interval starts nothing and is logged (gt-779u7t).
 func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
 	if !d.isPatrolActive(outboxPollPatrol) {
 		return nil, nil

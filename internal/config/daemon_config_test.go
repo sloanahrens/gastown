@@ -3078,7 +3078,9 @@ func TestOutboxPollIntervalDuration(t *testing.T) {
 	}{
 		{nil, 10 * time.Minute},
 		{&OutboxPollConfig{}, 10 * time.Minute},
+		{&OutboxPollConfig{Interval: "1m"}, time.Minute},
 		{&OutboxPollConfig{Interval: "48h"}, 48 * time.Hour},
+		{&OutboxPollConfig{Interval: "30s"}, 0},
 		{&OutboxPollConfig{Interval: "every ten minutes"}, 0},
 		{&OutboxPollConfig{Interval: "0s"}, 0},
 		{&OutboxPollConfig{Interval: "-5m"}, 0},

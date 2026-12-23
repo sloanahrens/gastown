@@ -2773,13 +2773,26 @@ type OutboxPollConfig struct {
 // OutboxPollDefaultInterval is ten minutes: a seat's HELP waits at most one interval.
 const OutboxPollDefaultInterval = "10m"
 
-// IntervalDuration returns the poll's period: the default when unset, and the refusal for a non-positive or unparseable value.
+// OutboxPollMinInterval is the floor: each tick execs into every running seat,
+// so a shorter period is refused rather than run.
+const OutboxPollMinInterval = time.Minute
+
+// IntervalDuration returns the poll's period: the default when unset, and the
+// refusal for a value that does not parse or is under OutboxPollMinInterval,
+// never the default.
 func (c *OutboxPollConfig) IntervalDuration() (time.Duration, error) {
 	var raw string
 	if c != nil {
 		raw = c.Interval
 	}
-	return patrolInterval("patrols.outbox_poll.interval", raw, OutboxPollDefaultInterval)
+	every, err := patrolInterval("patrols.outbox_poll.interval", raw, OutboxPollDefaultInterval)
+	if err != nil {
+		return 0, err
+	}
+	if every < OutboxPollMinInterval {
+		return 0, fmt.Errorf("patrols.outbox_poll.interval = %q: want at least %s", raw, OutboxPollMinInterval)
+	}
+	return every, nil
 }
 
 // ClusterDriftPatrolConfig configures the cluster_drift patrol: whether the
