@@ -120,6 +120,7 @@ type burstSampler struct {
 	seams   burstSamplerSeams
 	started atomic.Bool
 	done    chan struct{}
+	onPanic func(r any)
 }
 
 // startBurstSamplerIfEnabled starts the burst sampler when the town's metrics
@@ -163,6 +164,7 @@ func (d *Daemon) burstSampler() *burstSampler {
 	// The sampler owns the cache, so its samples reuse each other's landing
 	// board reads and one line a minute names the rigs they listed.
 	s.board = metrics.NewBurstBoardCache(s.logf)
+	s.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:burst_sampler", r) }
 	if s.seams.run == nil {
 		s.seams.run = metrics.RunBurst
 	}
@@ -228,13 +230,12 @@ func (s *burstSampler) run(ctx context.Context) {
 	lastFailure := ""
 	lastHostFailure := ""
 	for {
-		env, hostErr := s.sampleEnv()
+		row, hostErr, err := s.sampleGuarded(ctx)
 		if hostErr != nil {
 			s.reportFailure(hostErr, &lastHostFailure)
 		} else {
 			lastHostFailure = ""
 		}
-		row, _, err := s.seams.run(ctx, env)
 		var next time.Duration
 		if err != nil {
 			failures++
@@ -250,6 +251,22 @@ func (s *burstSampler) run(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// sampleGuarded takes one sample, and a panic in it is recorded under
+// patrol:burst_sampler and returned as the error, so run backs off (gt-a0s9de).
+// Only the sample is guarded: run's loop, wait, context check and deferred close
+// of done stay unguarded, so a crash there ends the daemon for a restart.
+func (s *burstSampler) sampleGuarded(ctx context.Context) (row metrics.BurstRow, hostErr, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			s.onPanic(r)
+			err = fmt.Errorf("the sample panicked: %s", tierSweepScrubCause(fmt.Sprint(r)))
+		}
+	}()
+	env, hostErr := s.sampleEnv()
+	row, _, err = s.seams.run(ctx, env)
+	return row, hostErr, err
 }
 
 // sampleEnv builds one sample's Env and, in container mode, the host readings
