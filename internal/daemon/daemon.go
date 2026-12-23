@@ -3478,9 +3478,9 @@ var heartbeatSteps = []heartbeatStep{
 	// still gets the report.
 	{name: "dolt-image", run: (*Daemon).checkDoltImage},
 
-	// Compare the served databases' SELECT grants with the gateway accounts,
-	// once an hour. It reads only, so it is not lifecycle: an E-stopped town
-	// still gets the report.
+	// Compare the served databases' SELECT grants with the gateway accounts.
+	// It reads only, so it is not lifecycle: an E-stopped town still gets the
+	// report.
 	{name: "dolt-grants", run: (*Daemon).checkDoltGrants},
 
 	// Compare the published image pair with the running commit, every quarter
