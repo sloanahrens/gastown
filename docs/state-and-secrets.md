@@ -20,6 +20,7 @@ The credentials the daemon mounts are Kubernetes Secrets. The kinds are:
 - one promote key for each rig that publishes to GitHub;
 - the om daemon token;
 - the daemon's bd gateway token and the derived hm config;
+- the bd gateway's Dolt credential and its sql credential, each held as a Secret and named by the render only when set. The gateway pod's init container copies the Secret's `credentials` key to a 0600 directory, and the gateway mounts that copy read-only; `bdgw serve` reads the sql credential with `--dolt-sql-credential-file`, and `--require-dolt-sql-credential` makes it refuse to start without that file;
 - the OpenShell gateway config;
 - the jev key, the ledger reader DSN and the Dolt archive key;
 - the read-only cloud auditor key for the cloud check, mounted only when the operator's config directory holds it;
