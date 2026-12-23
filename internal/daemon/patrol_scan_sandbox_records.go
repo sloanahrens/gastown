@@ -620,13 +620,22 @@ func (h *patrolScanHost) endHeldSandboxWith(caller, name string, rec session.San
 			// bead, not to the bead this seat now hooks, so only the patrol's own
 			// end (no rejected bead) applies it (gt-bjyfgz).
 			if rejectedBead == "" {
+				outboxSeat := rec.Rig + "/" + rec.Polecat
 				if reason := h.applyEndedSeatOutbox(rec, fields.HookBead); reason != "" {
 					h.d.logger.Printf("patrol_scan: sandbox record %s: its ended seat's outbox is not applied: %s", name, reason)
-				} else if keep := h.submittedSeatEnd(rec, fields.HookBead, h.submittedSeatDeleter()); keep != "" {
-					// The submitted seat's sandbox goes before its landing (gt-6lzzae).
-					h.d.logger.Printf("patrol_scan: sandbox record %s: its submitted seat's end keeps the sandbox: %s", name, keep)
+					// The no-bead refusal is not an apply failure, so it records nothing (gt-79rmji).
+					if reason != endedSeatOutboxNoBeadReason {
+						h.d.noteOutboxApplyFailed(rec.Rig, outboxSeat, fields.HookBead, reason)
+					}
 				} else {
-					return ""
+					// A successful apply clears the failure; a deleted record does not, as the result is still owed (gt-79rmji).
+					h.d.clearOutboxApplyFailed(outboxSeat)
+					if keep := h.submittedSeatEnd(rec, fields.HookBead, h.submittedSeatDeleter()); keep != "" {
+						// The submitted seat's sandbox goes before its landing (gt-6lzzae).
+						h.d.logger.Printf("patrol_scan: sandbox record %s: its submitted seat's end keeps the sandbox: %s", name, keep)
+					} else {
+						return ""
+					}
 				}
 			}
 			return "hook_bead=" + fields.HookBead + " is still set"
