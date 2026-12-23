@@ -246,7 +246,9 @@ func TestLandingHoldFileReasonIsCleaned(t *testing.T) {
 }
 
 // TestLandingHoldFileReasonForAttention: the attention patrol's reason is "" when
-// no hold stands, and says why when one does, a read error included.
+// no hold stands, and says why when one does, a read error included. A daemon
+// with no config is a wiring fault: it reports a non-empty text, so the patrol
+// reads the worker as held, not as clean.
 func TestLandingHoldFileReasonForAttention(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -259,14 +261,17 @@ func TestLandingHoldFileReasonForAttention(t *testing.T) {
 		{name: "an open failure", setup: func(t *testing.T, d *Daemon) {
 			writeLandingHoldFile(t, d, "overseer: drain the queue\n")
 			d.landingHoldOpen = func(string) (io.ReadCloser, error) { return nil, errors.New("scripted open failure") }
-		}, want: "landing.hold unreadable (scripted open failure)"},
-		{name: "nil config", setup: func(_ *testing.T, d *Daemon) { d.config = nil }},
+		}, want: "landing.hold unreadable (scripted open failure); treating as paused"},
+		{name: "nil config", setup: func(_ *testing.T, d *Daemon) { d.config = nil }, want: "landing hold unknown: no config"},
 	} {
-		d, _ := landingHoldFileDaemon(t)
-		tc.setup(t, d)
-		if got := d.landingHoldFileReason(); got != tc.want {
-			t.Errorf("%s: reason = %q, want %q", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := landingHoldFileDaemon(t)
+			tc.setup(t, d)
+			if got := d.landingHoldFileReason(); got != tc.want {
+				t.Errorf("reason = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
