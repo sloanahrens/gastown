@@ -666,15 +666,13 @@ func parseOutboxPollMarker(line string) (name string, size int64, present bool, 
 	}
 }
 
-// startOutboxPollTicker starts the outbox poll's own ticker when the patrol is
-// active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing (gt-0hkj0c). The ticker runs at the block's
-// interval, read once here, so a changed setting takes effect at the next
-// daemon start; a refused interval starts nothing and is logged (gt-779u7t).
+// startOutboxPollTicker makes the outbox poll's own ticker whether or not the
+// patrol is on, so a reload that switches it on runs from the next tick; a tick
+// while it is off does nothing, since the tick checks isPatrolActive (gt-0hkj0c).
+// The ticker runs at the block's interval, read once here, so a changed setting
+// takes effect at the next daemon start; a refused interval starts nothing and
+// is logged (gt-779u7t).
 func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(outboxPollPatrol) {
-		return nil, nil
-	}
 	var block *config.OutboxPollConfig
 	if cfg := d.patrol(); cfg != nil && cfg.Patrols != nil {
 		block = cfg.Patrols.OutboxPoll
@@ -686,13 +684,12 @@ func (d *Daemon) startOutboxPollTicker() (<-chan time.Time, func()) {
 	}
 	newTicker := d.newOutboxPollTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker(outboxPollPatrol, every)
 	}
 	ticks, stop := newTicker(every)
-	d.logger.Printf("Outbox poll ticker started (interval %v)", every)
+	if d.isPatrolActive(outboxPollPatrol) {
+		d.logger.Printf("Outbox poll ticker started (interval %v)", every)
+	}
 	return ticks, stop
 }
 
