@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,5 +297,29 @@ func TestPatrolConfigReloadLogsLineAndDaemonEnvNote(t *testing.T) {
 	}
 	if !strings.Contains(out, "daemon.env is applied at start and is not re-applied on reload") {
 		t.Errorf("reload log %q does not say daemon.env is not re-applied", out)
+	}
+}
+
+// TestPatrolTickerAlwaysNames compares patrolTickerAlways, as a set, with the
+// 28 patrols whose ticker is made at start whether or not the patrol is on.
+func TestPatrolTickerAlwaysNames(t *testing.T) {
+	t.Parallel()
+	want := map[string]bool{
+		"findings_filer": true, "jsonl_git_backup": true, "town_state_backup": true, "wisp_reaper": true, "doctor_dog": true,
+		"compactor_dog": true, "checkpoint_dog": true, "overrun_guard": true, "landing_infra": true, "scheduled_maintenance": true,
+		"disk_maintenance": true, "hm_sync": true, "cloud_check": true, "scheduled_slings": true, "spec_dispatch": true,
+		"overseer_report": true, "bird_reports": true, "patrol_scan": true, "resource_sampler": true, "image_pins": true,
+		"sandbox_sampler": true, "deepseek_balance": true, "people_eater": true, "reconciler": true, "om_lessons": true,
+		"outbox_poll": true, "rework_numbers": true, "image_pin_layers": true,
+	}
+	got := map[string]bool{}
+	for _, name := range patrolTickerAlways() {
+		got[name] = true
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("patrolTickerAlways() = %v, want the 28 converted patrols as a set", patrolTickerAlways())
+	}
+	if got["rebuild_gt"] {
+		t.Error("patrolTickerAlways() names rebuild_gt, which is not a converted patrol")
 	}
 }
