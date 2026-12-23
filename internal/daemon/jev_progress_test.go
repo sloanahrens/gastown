@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -401,17 +402,25 @@ func TestJevProgressPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 // A panic in the pass's goroutine is recorded as patrol:jev_progress by the guard.
 func TestPatrolGuard6JevProgressPassPanic(t *testing.T) {
 	t.Parallel()
-	done := make(chan struct{})
 	d := &Daemon{
 		config:       &Config{TownRoot: t.TempDir()},
 		logger:       log.New(io.Discard, "", 0),
 		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevProgress: &JevProgressConfig{Enabled: true}}},
 		jevProgressOpen: func(string, *progress.Queue, progress.Settings, io.Writer) (*progress.Pass, error) {
-			defer close(done)
 			panic("jev_progress boom")
 		},
 	}
 	d.jevProgressQueue.Push(progress.Nudge{Rig: "gastown", Polecat: "capable", Bead: "gt-hurgx"})
-	d.triggerJevProgress()
-	waitPatrolPanic(t, d, done, &d.jevProgressRunning, "patrol:jev_progress", "jev_progress boom")
+	synctest.Test(t, func(t *testing.T) {
+		d.triggerJevProgress()
+		synctest.Wait()
+
+		if d.jevProgressRunning.Load() {
+			t.Error("jevProgressRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:jev_progress" || recs[0].value != "jev_progress boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_progress record for the open panic", recs)
+		}
+	})
 }
