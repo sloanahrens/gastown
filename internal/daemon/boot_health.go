@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -34,8 +35,10 @@ type bootHealth struct {
 	// sets a fake one, so the test decides when a probe times out.
 	clock clockwork.Clock
 
-	// onPanic reports a probe panic to the gate's daemon; nil records nothing. No caller yet.
+	// onPanic reports a panic in the helper to the gate's daemon; nil records nothing.
 	onPanic func(r any)
+	// logf logs a panic in the helper; nil logs nothing.
+	logf func(format string, v ...any)
 
 	// running[i] is set while probe i's last run is still inside its Check. A
 	// probe that never returns keeps its flag, so a later call counts it as not
@@ -68,6 +71,7 @@ func (d *Daemon) wireBootHealthPanic() {
 		d.logger.Printf("boot health: the gate's health is not a *bootHealth, so the panic hook is not wired")
 		return
 	}
+	hb.logf = d.logger.Printf
 	hb.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:boot_health", r) }
 }
 
@@ -88,7 +92,19 @@ func (b *bootHealth) Unhealthy(ctx context.Context) string {
 	for i := range b.probes {
 		wg.Add(1)
 		go func() {
+			// Registered after wg.Done, so it runs first: a panic is recovered and reported
+			// before the waiter is released. answering[i] stays false, so the boot gate fails closed.
 			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					if b.logf != nil {
+						b.logf("boot health: the wait on probe %s panicked and reads as not answering: %s", b.probes[i].Name, tierSweepScrubCause(fmt.Sprint(r)))
+					}
+					if b.onPanic != nil {
+						b.onPanic(r)
+					}
+				}
+			}()
 			answering[i] = b.answers(ctx, i)
 		}()
 	}
