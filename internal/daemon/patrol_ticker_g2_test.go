@@ -1,7 +1,12 @@
 package daemon
 
 import (
+	"log"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -35,4 +40,67 @@ func TestPatrolTickerGroup2(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A reload that switches each group-2 patrol on logs the next-tick line and its
+// next trigger reaches the effect once; a reload to off leaves no effect (gt-19bwy3).
+func TestPatrolTickerReloadGroup2(t *testing.T) {
+	t.Parallel()
+	t.Run("doctor_dog", func(t *testing.T) {
+		t.Parallel()
+		logs := &lockedBuffer{}
+		ran := 0
+		d := newPollutionDaemon(t, nil)
+		d.doctorDogProbesFn = func() doctorProbes { ran++; return healthyDoctorProbes() }
+		checkGroup2Reload(t, d, logs, "doctor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{DoctorDog: &DoctorDogConfig{Enabled: on}} }, d.onDoctorDogTick, func() int { return ran })
+	})
+	t.Run("compactor_dog", func(t *testing.T) {
+		t.Parallel()
+		logs := &lockedBuffer{}
+		var ran atomic.Int32
+		d := compactorDogTestDaemon(t.TempDir(), nil)
+		d.compactorDogCycleFn = func() bool { ran.Add(1); return true }
+		checkGroup2Reload(t, d, logs, "compactor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CompactorDog: &CompactorDogConfig{Enabled: on}} }, d.triggerCompactorDog, func() int { return int(ran.Load()) })
+	})
+	t.Run("checkpoint_dog", func(t *testing.T) {
+		t.Parallel()
+		logs := &lockedBuffer{}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, dogFeedFn: noFeed}
+		checkGroup2Reload(t, d, logs, "checkpoint_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: on}} }, d.triggerCheckpointDog, func() int { return strings.Count(logs.String(), "checkpoint_dog: starting cycle") })
+	})
+}
+
+// checkGroup2Reload runs one group-2 patrol's reload row from off: a reload to on
+// logs the next-tick line and the next trigger reaches the effect once; a reload
+// back to off leaves the next trigger with no effect.
+func checkGroup2Reload(t *testing.T, d *Daemon, logs *lockedBuffer, patrol string, section func(bool) *PatrolsConfig, trigger func(), effects func() int) {
+	synctest.Test(t, func(t *testing.T) {
+		d.logger = log.New(logs, "", 0)
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: section(false)}
+		var next *DaemonPatrolConfig
+		d.seams.readPatrolConfig = func(string) (*DaemonPatrolConfig, error) { return next, nil }
+		reload := func(on bool) string { // returns the log this reload wrote
+			before := len(logs.String())
+			next = &DaemonPatrolConfig{Patrols: section(on)}
+			writeJSONFile(t, filepath.Join(d.config.TownRoot, "settings", "config.json"), next)
+			patrolConfigStep(t)(d)
+			return logs.String()[before:]
+		}
+		pass := func() { trigger(); synctest.Wait() } // one tick, joined
+
+		onLine := "patrol " + patrol + " is switched on by this reload: its ticker exists, so it runs from the next tick"
+		if out := reload(true); !strings.Contains(out, onLine) {
+			t.Errorf("reload to on logged %q, want the %s next-tick line", out, patrol)
+		}
+		pass()
+		if got := effects(); got != 1 {
+			t.Fatalf("a tick after the reload to on reached the effect %d times, want 1", got)
+		}
+
+		reload(false)
+		pass()
+		if got := effects(); got != 1 {
+			t.Errorf("a tick after the reload to off reached the effect %d times, want 1 (unchanged)", got)
+		}
+	})
 }
