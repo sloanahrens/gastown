@@ -2479,6 +2479,7 @@ func (d *Daemon) startSandboxSamplerTick() {
 	go func() {
 		defer d.sandboxSamplerCycles.Done()
 		defer d.sandboxSamplerRunning.Store(false)
+		defer d.recoverPatrolPanic("sandbox_sampler")
 		d.triggerSandboxSampler()
 	}()
 }
