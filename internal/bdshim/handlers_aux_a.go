@@ -115,12 +115,13 @@ func commentsRead(env Env, d Decision) int {
 	return 0
 }
 
-// commentsAddHandler answers bd comments add for a tracker rig. The text is the
-// positional words after the id, joined with one space: bd 1.2.2 see
-// cmd/bd/flags.go:246 textFromSources: positional words joined with one space.
-// Blank is judged on the joined string, never per word, and the two refusals
-// are bd's (see cmd/bd/flags.go:318-330 requireTextFromSources): with words
-// given, "comment text cannot be empty"; with none, "no comment text provided".
+// ACCEPTED-RISK: the join (one space) and blank-text rules and the two refusal texts mirror bd 1.2.2 textFromSources and requireTextFromSources; this repo holds no bd source, so the overseer read them in the beads rig and recorded them on gt-ozycsj (HELP hq-wisp-mfaw2). A recorded write golden for comments add would replace this note.
+//
+// commentsAddHandler answers bd comments add for a tracker rig: the positional
+// words after the id, joined and refused when blank as the marker above says.
+// The author is the caller only, by decision and not pending anything: a
+// comment written as another name is out of scope, though the gateway reads
+// --author (gt-ef17j0).
 func commentsAddHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments add", env.Args)
 	if err != nil {
@@ -151,18 +152,11 @@ func commentsAddHandler(env Env, d Decision) int {
 	return addComment(env, st, id, author, text)
 }
 
-// commentAuthor reads the author a comment is written as. -a is --author
-// (see cmd/bd/comments.go:271 commentsAddCmd.Flags().StringP("author", "a", "",
-// "Add author to comment")), and when it is empty bd takes the actor from
-// getActorWithGit() (see cmd/bd/comments.go:179-182). The shim resolves no git
-// or $USER identity, so the caller is BD_ACTOR, else BEADS_ACTOR, and a call
-// with neither is refused rather than left to the token's actor.
-//
-// --author and -a are accepted only when they name that caller, so a token
-// cannot write a comment as another actor here. The gateway's reserved-actor
-// check (internal/bdgateway/server.go:311 reservedNames) reads --author too,
-// since gt-ef17j0; whether this handler may name another author is the add-as
-// decision, and until it is made the caller is the only author accepted.
+// commentAuthor reads the author a comment is written as: the caller, BD_ACTOR
+// else BEADS_ACTOR. -a is the same flag as --author, and --author or -a is
+// accepted only when it names that caller. The shim resolves no git or $USER
+// identity, so a call with no caller is refused rather than written under the
+// token's actor, which may be an operator's.
 func commentAuthor(env Env, fl parsedRead, prefix string) (string, error) {
 	caller := env.Getenv("BD_ACTOR")
 	if caller == "" {
