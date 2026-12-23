@@ -968,6 +968,15 @@ func TestJobsDoltGC(t *testing.T) {
 			wantOutcome: OutcomeOK,
 			wantState:   StateOK,
 		},
+		{
+			name: "figures that sum to zero have no reclaimed stat",
+			state: `{"last_gc":{"hq":"2026-11-19T10:00:00Z","gt":"2026-11-19T11:00:00Z"},` +
+				`"reclaimed_bytes":{"hq":1024,"gt":-1024}}`,
+			wantRow:     true,
+			wantLastRun: ptrTime(time.Date(2026, 11, 19, 11, 0, 0, 0, time.UTC)),
+			wantOutcome: OutcomeOK,
+			wantState:   StateOK,
+		},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

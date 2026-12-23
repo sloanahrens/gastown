@@ -404,7 +404,10 @@ the data dir from this host's disk.
 Per database, `daemon/maintenance_state.json` (atomic write) records
 `last_gc`, `post_gc_bytes`, `post_gc_oldgen_bytes` (the growth baseline) and
 `reclaimed_bytes`. If the size cannot be re-measured after a gc, no run is
-recorded, so the next cycle gc's that database again.
+recorded, so the next cycle gc's that database again. A gc on a host that
+cannot read the data dir (the pod) records its time alone and drops that
+database's `reclaimed_bytes`: a figure from an older measured gc describes no
+gc of this run, while the size baselines stay as they were (gt-chn91d).
 
 The same file's `squash` map holds, per database, the rolling squash's last
 run: `last_run` and `outcome`, one of `completed`, `failed` or `conflict`.
