@@ -249,14 +249,14 @@ func (c *rigOperationalCache) enqueueEscalation(rigName string, logf func(string
 	}
 	c.escalations[rigName] = append(pending, work)
 	if !running {
-		go c.runEscalations(rigName)
+		go c.runEscalations(rigName, logf)
 	}
 }
 
 // runEscalations is rigName's worker: it runs the rig's pending work in order
 // and exits once the queue is empty, so no goroutine outlives the work it was
 // started for.
-func (c *rigOperationalCache) runEscalations(rigName string) {
+func (c *rigOperationalCache) runEscalations(rigName string, logf func(string, ...interface{})) {
 	for {
 		c.mu.Lock()
 		pending := c.escalations[rigName]
@@ -268,8 +268,27 @@ func (c *rigOperationalCache) runEscalations(rigName string) {
 		work := pending[0]
 		c.escalations[rigName] = pending[1:]
 		c.mu.Unlock()
-		work()
+		c.runEscalationWork(rigName, logf, work)
 	}
+}
+
+// runEscalationWork runs one queued escalation. A panic in it fails only that
+// escalation: it is recorded through onPanic when set and logged, and the loop
+// takes the next one. Unguarded, it would end the goroutine with the rig's queue
+// still listed, so no worker would start again and every later escalation for the
+// rig would sit queued and never be sent. Only this call is guarded: the queue
+// locking around it stays unguarded, so a crash there is a crash and restart
+// (gt-ztphl3).
+func (c *rigOperationalCache) runEscalationWork(rigName string, logf func(string, ...interface{}), work func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			if c.onPanic != nil {
+				c.onPanic(r)
+			}
+			logf("rig-status: an escalation for %s panicked and was not delivered: %s", rigName, tierSweepScrubCause(fmt.Sprint(r)))
+		}
+	}()
+	work()
 }
 
 // waitRigStatusRetry waits out rigStatusRetryDelay before the retry of a failed
