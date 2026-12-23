@@ -75,19 +75,39 @@ func TestPickRigRouteFindsTheRigAndRefusesATrackerRoute(t *testing.T) {
 		{Prefix: "gt-", Path: "gastown"},
 		{Prefix: "ag-", Path: "agentlab", Backend: beads.BackendTracker},
 	}
+	// nested routes name their rig by the first element of the path
+	nested := []beads.Route{
+		{Prefix: "gt-", Path: "gastown"},
+		{Prefix: "al-", Path: "agentlab/mayor/rig"},
+		{Prefix: "oc-", Path: "ops/mayor/rig", Backend: beads.BackendTracker},
+	}
 	cases := map[string]struct {
+		routes  []beads.Route
 		rig     string
 		want    string
 		wantErr string
 	}{
-		"by beads prefix":       {rig: "gt", want: "gastown"},
-		"by beads prefix dash":  {rig: "gt-", want: "gastown"},
-		"by path":               {rig: "gastown", want: "gastown"},
-		"tracker-routed refuse": {rig: "ag", wantErr: "still routed to the tracker"},
-		"unknown rig":           {rig: "nope", wantErr: `no rig "nope"`},
+		"by beads prefix":                     {rig: "gt", want: "gastown"},
+		"by beads prefix dash":                {rig: "gt-", want: "gastown"},
+		"by path":                             {rig: "gastown", want: "gastown"},
+		"tracker-routed refuse":               {rig: "ag", wantErr: "still routed to the tracker"},
+		"unknown rig":                         {rig: "nope", wantErr: `no rig "nope"`},
+		"by first path element":               {routes: nested, rig: "agentlab", want: "agentlab/mayor/rig"},
+		"first element tracker-routed refuse": {routes: nested, rig: "ops", wantErr: "still routed to the tracker"},
+		"later path element finds nothing":    {routes: nested, rig: "mayor", wantErr: `no rig "mayor"`},
+		"dot finds nothing":                   {routes: nested, rig: ".", wantErr: `no rig "."`},
+		"exact path beats first element": {
+			routes: []beads.Route{{Prefix: "al-", Path: "agentlab/mayor/rig"}, {Prefix: "ag-", Path: "agentlab"}},
+			rig:    "agentlab",
+			want:   "agentlab",
+		},
 	}
 	for name, tc := range cases {
-		got, err := pickRigRoute(routes, tc.rig)
+		table := routes
+		if tc.routes != nil {
+			table = tc.routes
+		}
+		got, err := pickRigRoute(table, tc.rig)
 		if tc.wantErr != "" {
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("%s: pickRigRoute(%q) error = %v, want one containing %q", name, tc.rig, err, tc.wantErr)

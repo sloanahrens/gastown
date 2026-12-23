@@ -224,19 +224,32 @@ func refuseNestedPrefix(routes []beads.Route, rig beads.Route) error {
 	return nil
 }
 
-// pickRigRoute finds the rig's route by its path or beads prefix. The replay
-// writes through bd, so a rig still routed to the tracker is refused: its bd
-// calls would land back on the tracker, not on Dolt.
+// pickRigRoute finds the rig's route by its path, its beads prefix, or the first
+// element of its path (the rig's directory name). The replay writes through bd,
+// so a rig still routed to the tracker is refused: its bd calls would land back
+// on the tracker, not on Dolt.
 func pickRigRoute(routes []beads.Route, rig string) (beads.Route, error) {
 	want := strings.TrimSuffix(rig, "-")
-	for _, r := range routes {
-		if r.Path != rig && strings.TrimSuffix(r.Prefix, "-") != want {
-			continue
+	byPathOrPrefix := func(r beads.Route) bool {
+		return r.Path == rig || strings.TrimSuffix(r.Prefix, "-") == want
+	}
+	// The town's own route, path ".", has no rig directory.
+	byDirectory := func(r beads.Route) bool {
+		first, _, _ := strings.Cut(r.Path, "/")
+		return r.Path != "." && first != "" && first == rig
+	}
+	// A directory name is checked only after every path or prefix match, so it
+	// never shadows a route the rig names exactly.
+	for _, named := range []func(beads.Route) bool{byPathOrPrefix, byDirectory} {
+		for _, r := range routes {
+			if !named(r) {
+				continue
+			}
+			if r.Backend == beads.BackendTracker {
+				return beads.Route{}, fmt.Errorf("rig %s is still routed to the tracker; flip it back to dolt before replaying", rig)
+			}
+			return r, nil
 		}
-		if r.Backend == beads.BackendTracker {
-			return beads.Route{}, fmt.Errorf("rig %s is still routed to the tracker; flip it back to dolt before replaying", rig)
-		}
-		return r, nil
 	}
 	return beads.Route{}, fmt.Errorf("no rig %q in the route table", rig)
 }
