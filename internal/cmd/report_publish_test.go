@@ -65,6 +65,14 @@ func runPublish(t *testing.T, runtimeDir, bird, doc string) (string, error) {
 	return out.String(), err
 }
 
+// runPublishTopic runs the topic path over doc and returns its output.
+func runPublishTopic(t *testing.T, runtimeDir, bird, topic, doc string) (string, error) {
+	t.Helper()
+	var out bytes.Buffer
+	err := runReportPublishTopic(strings.NewReader(doc), &out, runtimeDir, bird, topic)
+	return out.String(), err
+}
+
 // readReportPublishFile reads one file of a published report.
 func readReportPublishFile(t *testing.T, path string) string {
 	t.Helper()
@@ -836,5 +844,277 @@ func TestReportPublishReportsAFailedRestore(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "restoring the previous report also failed") {
 		t.Errorf("error = %q, want the failed restore named", err)
+	}
+}
+
+// TestReportPublishTopicWritesOnePage publishes a topic page beside the daily
+// pair, then replaces it: the reader serves the page from the bird's published
+// directory, the daily pair and every other file are as they were, and nothing
+// is rotated.
+func TestReportPublishTopicWritesOnePage(t *testing.T) {
+	t.Parallel()
+	runtimeDir := t.TempDir()
+	dir := reportPublishDir(t, runtimeDir, "dunlin")
+	daily := "<html>daily</html>"
+	if _, err := runPublish(t, runtimeDir, "dunlin",
+		reportPublishDocument(t, "dunlin", daily, reportPublishSidecar("dunlin", time.Hour))); err != nil {
+		t.Fatalf("the daily publish = %v", err)
+	}
+
+	const topic = "mango-status.html"
+	first := "<html>first status</html>"
+	out, err := runPublishTopic(t, runtimeDir, "dunlin", topic, reportPublishDocument(t, "dunlin", first, nil))
+	if err != nil {
+		t.Fatalf("the first topic publish = %v", err)
+	}
+	for _, want := range []string{"dunlin", topic, fmt.Sprintf("%d bytes", len(first))} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the receipt does not name %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "first status") {
+		t.Errorf("the receipt printed the page:\n%s", out)
+	}
+
+	second := "<html>second status</html>"
+	if _, err := runPublishTopic(t, runtimeDir, "dunlin", topic, reportPublishDocument(t, "dunlin", second, nil)); err != nil {
+		t.Fatalf("the second topic publish = %v", err)
+	}
+	if got := readReportPublishFile(t, filepath.Join(dir, topic)); got != second {
+		t.Errorf("%s = %q, want the second page in place of the first", topic, got)
+	}
+	if got := readReportPublishFile(t, filepath.Join(dir, reportPublishPageName)); got != daily {
+		t.Errorf("daily.html = %q, want it untouched", got)
+	}
+	served, err := reportdir.PagePath(runtimeDir, "dunlin", topic)
+	if err != nil || served != filepath.Join(dir, topic) {
+		t.Errorf("the reader serves %q (%v), want the topic page in the published directory", served, err)
+	}
+	assertReportPublishDirHolds(t, dir, reportPublishPageName, reportdir.SidecarName, topic)
+}
+
+// TestReportPublishTopicRefusesBadNames refuses a topic name a bird does not
+// write, naming the flag, and writes nothing.
+func TestReportPublishTopicRefusesBadNames(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		topic string
+	}{
+		{name: "the daily page", topic: reportdir.PageName},
+		{name: "the previous daily page", topic: reportdir.PrevPageName},
+		{name: "a slash", topic: "sub/status.html"},
+		{name: "a dot-dot", topic: "../status.html"},
+		{name: "a dot-dot inside the name", topic: "st..atus.html"},
+		{name: "an uppercase letter", topic: "Status.html"},
+		{name: "no .html suffix", topic: "status"},
+		{name: "a name over the length cap", topic: strings.Repeat("a", 62) + ".html"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			runtimeDir := t.TempDir()
+			doc := reportPublishDocument(t, "dunlin", "<html></html>", nil)
+			_, err := runPublishTopic(t, runtimeDir, "dunlin", tt.topic, doc)
+			if err == nil || !strings.Contains(err.Error(), "--topic") {
+				t.Fatalf("error = %v, want the flag --topic named", err)
+			}
+			entries, readErr := os.ReadDir(runtimeDir)
+			if readErr != nil || len(entries) != 0 {
+				t.Errorf("a refused topic left %d entries (err %v) in the runtime directory", len(entries), readErr)
+			}
+		})
+	}
+}
+
+// TestReportPublishTopicRefusesWhatItCannotUse refuses a topic document that
+// carries a sidecar, names another bird or is over the page cap, and a
+// destination that is a link, each with nothing written.
+func TestReportPublishTopicRefusesWhatItCannotUse(t *testing.T) {
+	t.Parallel()
+	const topic = "mango-status.html"
+	tests := []struct {
+		name string
+		bird string
+		doc  func(t *testing.T) string
+		want string
+	}{
+		{
+			name: "a document with a sidecar",
+			bird: "dunlin",
+			doc: func(t *testing.T) string {
+				return reportPublishDocument(t, "dunlin", "<html></html>", reportPublishSidecar("dunlin", time.Hour))
+			},
+			want: "sidecar",
+		},
+		{
+			name: "a document naming another bird",
+			bird: "dunlin",
+			doc: func(t *testing.T) string {
+				return reportPublishDocument(t, "owl", "<html></html>", nil)
+			},
+			want: "bird",
+		},
+		{
+			name: "a bird name that is not one",
+			bird: "Dunlin",
+			doc: func(t *testing.T) string {
+				return reportPublishDocument(t, "Dunlin", "<html></html>", nil)
+			},
+			want: "bird",
+		},
+		{
+			name: "a bird name equal to a daemon subsystem directory",
+			bird: "agents",
+			doc: func(t *testing.T) string {
+				return reportPublishDocument(t, "agents", "<html></html>", nil)
+			},
+			want: "bird",
+		},
+		{
+			name: "a page over the cap",
+			bird: "dunlin",
+			doc: func(t *testing.T) string {
+				return reportPublishDocument(t, "dunlin", strings.Repeat("x", reportPublishPageMax+1), nil)
+			},
+			want: "page",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			runtimeDir := t.TempDir()
+			_, err := runPublishTopic(t, runtimeDir, tt.bird, topic, tt.doc(t))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want a refusal naming %s", err, tt.want)
+			}
+			entries, readErr := os.ReadDir(runtimeDir)
+			if readErr != nil || len(entries) != 0 {
+				t.Errorf("a refused topic left %d entries (err %v) in the runtime directory", len(entries), readErr)
+			}
+		})
+	}
+
+	t.Run("a destination that is a link", func(t *testing.T) {
+		t.Parallel()
+		runtimeDir := t.TempDir()
+		dir := reportPublishDir(t, runtimeDir, "dunlin")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		target := filepath.Join(t.TempDir(), "target.html")
+		if err := os.WriteFile(target, []byte("<html>target</html>"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(target, filepath.Join(dir, topic)); err != nil {
+			t.Fatal(err)
+		}
+		_, err := runPublishTopic(t, runtimeDir, "dunlin", topic,
+			reportPublishDocument(t, "dunlin", "<html>new</html>", nil))
+		if err == nil || !strings.Contains(err.Error(), "not a regular file") {
+			t.Fatalf("error = %v, want the link refused as not a regular file", err)
+		}
+		if got := readReportPublishFile(t, target); got != "<html>target</html>" {
+			t.Errorf("the link's target = %q, want it untouched", got)
+		}
+		assertReportPublishDirHolds(t, dir, topic)
+	})
+}
+
+// TestReportPublishTopicRemovesTempOnFailedRename fails the rename that puts the
+// topic page in place: the publish fails and the temp file it staged is
+// removed, so the published directory holds nothing the publish made.
+func TestReportPublishTopicRemovesTempOnFailedRename(t *testing.T) {
+	t.Parallel()
+	runtimeDir := t.TempDir()
+	dir := reportPublishDir(t, runtimeDir, "dunlin")
+	fsys := osReportPublishFS()
+	fsys.rename = func(string, string) error { return errors.New("scripted rename failure") }
+	if err := writeReportPublishTopic(fsys, runtimeDir, "dunlin", "mango-status.html", []byte("<html></html>")); err == nil {
+		t.Fatal("the topic publish succeeded with its rename failing")
+	}
+	assertReportPublishDirHolds(t, dir)
+}
+
+// TestReportPublishTopicReportsAFailedWritePath drives the four failure returns
+// of the topic path that no other test reaches: an unreadable standard input, a
+// bird name that is not one, a runtime directory that is not there, and a temp
+// file that cannot be made. Each publish returns its error and leaves nothing
+// behind.
+func TestReportPublishTopicReportsAFailedWritePath(t *testing.T) {
+	t.Parallel()
+	const topic = "mango-status.html"
+	page := []byte("<html></html>")
+	tests := []struct {
+		name   string
+		absent bool
+		run    func(t *testing.T) (string, error)
+		want   string
+		is     error
+	}{
+		{
+			name: "an unreadable standard input",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				var out bytes.Buffer
+				err := runReportPublishTopic(reportPublishFailReader{}, &out, runtimeDir, "dunlin", topic)
+				return runtimeDir, err
+			},
+			want: "reading standard input",
+		},
+		{
+			name: "a bird name that is not one",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				err := writeReportPublishTopic(osReportPublishFS(), runtimeDir, "Dunlin", topic, page)
+				return runtimeDir, err
+			},
+			is: reportdir.ErrBadName,
+		},
+		{
+			name:   "a runtime directory that is not there",
+			absent: true,
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := filepath.Join(t.TempDir(), "absent")
+				err := writeReportPublishTopic(osReportPublishFS(), runtimeDir, "dunlin", topic, page)
+				return runtimeDir, err
+			},
+			is: os.ErrNotExist,
+		},
+		{
+			name: "a temp file that cannot be made",
+			run: func(t *testing.T) (string, error) {
+				runtimeDir := t.TempDir()
+				fsys := osReportPublishFS()
+				fsys.createTemp = func(string, string) (reportPublishTemp, error) {
+					return nil, errors.New("scripted create failure")
+				}
+				err := writeReportPublishTopic(fsys, runtimeDir, "dunlin", topic, page)
+				return reportPublishDir(t, runtimeDir, "dunlin"), err
+			},
+			want: "scripted create failure",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			left, err := tt.run(t)
+			if err == nil {
+				t.Fatal("the topic publish succeeded, want its failure returned")
+			}
+			if tt.want != "" && !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("error = %q, want it to name %q", err, tt.want)
+			}
+			if tt.is != nil && !errors.Is(err, tt.is) {
+				t.Errorf("error = %v, want it to wrap %v", err, tt.is)
+			}
+			if tt.absent {
+				if _, statErr := os.Lstat(left); !errors.Is(statErr, os.ErrNotExist) {
+					t.Errorf("%s exists after the refused publish (err %v), want it still absent", left, statErr)
+				}
+				return
+			}
+			assertReportPublishDirHolds(t, left)
+		})
 	}
 }
