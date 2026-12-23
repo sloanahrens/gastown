@@ -128,6 +128,44 @@ func TestJudgeTestWaits(t *testing.T) {
 	}
 }
 
+// TestJudgeTestWaitsNamesATestContextDoneArm: a wait in a select that holds the test context's Done, direct or through a
+// derived context, is marked, since that arm ends only when the test does (gt-13rkmi).
+func TestJudgeTestWaitsNamesATestContextDoneArm(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		src     string
+		added   []int
+		want    []int
+		wantTCD bool
+	}{
+		{"a receive beside the test context's Done is marked", src("\tselect {", "\tcase <-ch:", "\tcase <-t.Context().Done():", "\t}"), []int{5}, []int{5}, true},
+		{"a receive beside the Done of a derived context is marked", src("\tctx := t.Context()", "\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{6}, []int{6}, true},
+		{"a receive beside a deadline case is not flagged", src("\tselect {", "\tcase <-ch:", "\tcase <-time.After(d):", "\t}"), []int{5}, nil, false},
+		{"a bare receive with no select is not marked", src("\t<-ch"), []int{4}, []int{4}, false},
+		{"a receive beside a data channel is not marked", src("\tselect {", "\tcase <-ch:", "\tcase <-other:", "\t}"), []int{5}, []int{5}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			res, err := JudgeTestWaits(strings.NewReader(waitDiff("x_test.go", tt.src, tt.added...)), waitFiles(map[string]string{"x_test.go": tt.src}))
+			if err != nil {
+				t.Fatalf("JudgeTestWaits: %v", err)
+			}
+			var got []int
+			for _, f := range res.Findings {
+				got = append(got, f.Line)
+				if f.TestContextDone != tt.wantTCD {
+					t.Errorf("finding %d TestContextDone = %v, want %v", f.Line, f.TestContextDone, tt.wantTCD)
+				}
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("findings %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestJudgeTestWaitsCountsEveryAddedTestLine: the judged count covers every added line across the test files, so a report states how much it read.
 func TestJudgeTestWaitsCountsEveryAddedTestLine(t *testing.T) {
 	t.Parallel()

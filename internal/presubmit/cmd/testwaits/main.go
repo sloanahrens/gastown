@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 
 	"github.com/steveyegge/gastown/internal/presubmit"
 )
@@ -49,9 +50,16 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 	fmt.Fprintf(w, "testwaits: judged %d added test line(s), %d with a wait with no bound\n", res.Judged, len(res.Findings))
 	for _, f := range res.Findings {
 		fmt.Fprintf(w, "%s:%d: added wait with no bound: %s\n", f.Path, f.Line, f.Text)
+		if f.TestContextDone {
+			fmt.Fprintf(w, "%s:%d: t.Context().Done() is not a bound: it is cancelled only after the test ends, and inside t.Cleanup it is already cancelled\n", f.Path, f.Line)
+		}
 	}
 	if len(res.Findings) == 0 {
 		return 0
+	}
+	// A test-context Done arm is named above; the hint names the two forms that do bound the wait (gt-13rkmi).
+	if slices.ContainsFunc(res.Findings, func(f presubmit.TestWaitFinding) bool { return f.TestContextDone }) {
+		fmt.Fprintln(w, "testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble")
 	}
 	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a deadline, a timeout, or a loop condition")
 	return 1

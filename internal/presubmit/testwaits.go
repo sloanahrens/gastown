@@ -14,11 +14,13 @@ import (
 // FileReader reads one path as the branch commits it; tests answer from a map, so unit tests run no process.
 type FileReader func(path string) ([]byte, error)
 
-// TestWaitFinding is an added test line that waits with no bound.
+// TestWaitFinding is an added test line that waits with no bound. TestContextDone is set when the wait sits in a select
+// that holds a receive from the test's context Done: that arm ends only when the test does, so it is not a bound.
 type TestWaitFinding struct {
-	Path string
-	Line int
-	Text string
+	Path            string
+	Line            int
+	Text            string
+	TestContextDone bool
 }
 
 // TestWaitResult is what the check judged on one branch: the lines it adds to _test.go files and those that wait with no bound.
@@ -114,6 +116,8 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	}
 	// stack says, for each node being walked, whether it is a select that bounds the waits inside it.
 	var stack []bool
+	// testCtxStack says, for each node being walked, whether it is a select that holds a test-context Done arm (gt-13rkmi).
+	var testCtxStack []bool
 	// bubble says, for each node being walked, whether it is inside the func literal of a synctest.Test call, where a
 	// Wait that never returns is a deadlock the bubble panics on rather than a hang.
 	var bubble []bool
@@ -122,6 +126,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	ast.Inspect(file, func(n ast.Node) bool {
 		if n == nil {
 			stack = stack[:len(stack)-1]
+			testCtxStack = testCtxStack[:len(testCtxStack)-1]
 			bubble = bubble[:len(bubble)-1]
 			return false
 		}
@@ -140,12 +145,14 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 			if line, ok := waitNodeLine(fset, n, synctestBounded, inBubble); ok {
 				if lineText, wanted := text[line]; wanted && !reported[line] {
 					reported[line] = true
-					out = append(out, TestWaitFinding{Path: path, Line: line, Text: strings.TrimSpace(lineText)})
+					out = append(out, TestWaitFinding{Path: path, Line: line, Text: strings.TrimSpace(lineText),
+						TestContextDone: slices.Contains(testCtxStack, true)})
 				}
 			}
 		}
 		sel, isSelect := n.(*ast.SelectStmt)
 		stack = append(stack, isSelect && selectBounds(sel, derivedAt[sel]))
+		testCtxStack = append(testCtxStack, isSelect && selectHoldsTestContextDone(sel, derivedAt[sel]))
 		bubble = append(bubble, inBubble)
 		return true
 	})
@@ -230,6 +237,17 @@ func selectBounds(sel *ast.SelectStmt, derived map[string]bool) bool {
 	}
 	return slices.ContainsFunc(sel.Body.List, func(s ast.Stmt) bool {
 		return boundClause(s.(*ast.CommClause).Comm, derived)
+	})
+}
+
+// selectHoldsTestContextDone reports whether sel has a clause that receives from the test's context Done, or from a
+// context derived from it (isTestContextDone). Such a select is not a bound, so a wait in it is named as one (gt-13rkmi).
+func selectHoldsTestContextDone(sel *ast.SelectStmt, derived map[string]bool) bool {
+	if sel == nil || sel.Body == nil {
+		return false
+	}
+	return slices.ContainsFunc(sel.Body.List, func(s ast.Stmt) bool {
+		return isTestContextDone(s.(*ast.CommClause).Comm, derived)
 	})
 }
 
