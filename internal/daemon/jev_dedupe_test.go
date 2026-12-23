@@ -8,7 +8,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -197,27 +196,19 @@ func newJevDedupeRig(t *testing.T) *jevDedupeRig {
 	return r
 }
 
-func waitJevDedupeIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevDedupeRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_dedupe pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // With the patrol enabled and due, the trigger runs one pass on its own
 // goroutine with the configured settings, records the run, and then is not due
 // again until the interval passes.
 func TestJevDedupeTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDedupeTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevDedupeTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	r := newJevDedupeRig(t)
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
@@ -233,14 +224,14 @@ func TestJevDedupeTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Errorf("a second trigger inside the interval opened a pass (%d opens)", r.opened)
 	}
 
 	r.clock.Advance(jevDedupeInterval)
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -253,6 +244,10 @@ func TestJevDedupeTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 // not paid for yet (gt-4nqej).
 func TestJevDedupeFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDedupeFailedSaveSuppressesTheRerun)
+}
+
+func testJevDedupeFailedSaveSuppressesTheRerun(t *testing.T) {
 	r := newJevDedupeRig(t)
 	// The last-run record cannot be written: its directory is a regular file.
 	if err := os.WriteFile(filepath.Join(r.town, "daemon"), []byte("not a directory"), 0o644); err != nil {
@@ -260,9 +255,9 @@ func TestJevDedupeFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times inside one interval after a failed save, want 1", r.opened)
@@ -273,7 +268,7 @@ func TestJevDedupeFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	r.clock.Advance(jevDedupeInterval)
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", r.opened)
 	}
@@ -286,13 +281,17 @@ func TestJevDedupeFailedSaveSuppressesTheRerun(t *testing.T) {
 // test pins it rather than leave it as a comment.
 func TestJevDedupeFailedSaveThenRestartRerunsThePass(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDedupeFailedSaveThenRestartRerunsThePass)
+}
+
+func testJevDedupeFailedSaveThenRestartRerunsThePass(t *testing.T) {
 	r := newJevDedupeRig(t)
 	if err := os.WriteFile(filepath.Join(r.town, "daemon"), []byte("not a directory"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	if r.opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", r.opened)
 	}
@@ -307,7 +306,7 @@ func TestJevDedupeFailedSaveThenRestartRerunsThePass(t *testing.T) {
 		jevDedupeOpen: r.d.jevDedupeOpen,
 	}
 	restarted.triggerJevDedupe()
-	waitJevDedupeIdle(t, restarted)
+	synctest.Wait()
 	if r.opened != 2 {
 		t.Errorf("pass opened %d times after the restart, want 2 — no record survived the failed save", r.opened)
 	}
@@ -395,6 +394,10 @@ func TestJevDedupeRunReportsTheFindingsAsked(t *testing.T) {
 // line, not an error, and the run still advances the last-run time.
 func TestJevDedupeRunStepsAsideForAManualPass(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDedupeRunStepsAsideForAManualPass)
+}
+
+func testJevDedupeRunStepsAsideForAManualPass(t *testing.T) {
 	r := newJevDedupeRig(t)
 	if err := os.MkdirAll(filepath.Dir(r.pass.CursorPath), 0o700); err != nil {
 		t.Fatal(err)
@@ -406,7 +409,7 @@ func TestJevDedupeRunStepsAsideForAManualPass(t *testing.T) {
 	defer release()
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 
 	if !strings.Contains(r.logs.String(), "jev_dedupe: skipped:") || strings.Contains(r.logs.String(), "error") {
 		t.Errorf("log = %q, want a skipped line and no error", r.logs)
@@ -420,6 +423,10 @@ func TestJevDedupeRunStepsAsideForAManualPass(t *testing.T) {
 // interval, not once per heartbeat.
 func TestJevDedupeTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDedupeTriggerLogsAFailedOpenOncePerInterval)
+}
+
+func testJevDedupeTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	r := newJevDedupeRig(t)
 	r.d.jevDedupeOpen = func(string, dedupe.Settings, io.Writer) (*dedupe.Pass, error) {
 		r.opened++
@@ -427,9 +434,9 @@ func TestJevDedupeTriggerLogsAFailedOpenOncePerInterval(t *testing.T) {
 	}
 
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 	r.d.triggerJevDedupe()
-	waitJevDedupeIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times in one interval, want 1", r.opened)
