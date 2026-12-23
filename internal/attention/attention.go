@@ -153,6 +153,10 @@ const (
 	// image more than one patch release behind the newest stable release on
 	// Docker Hub (gt-goda5m).
 	KindDoltImageBehind Kind = "dolt-image-behind"
+	// KindDoltGrantsMissing: a served Dolt database has no SELECT grant for the
+	// bd gateway's account bdgw@% or its sql account bdgwsql@%, so bd reads that
+	// go through that account fail (gt-eoujs9).
+	KindDoltGrantsMissing Kind = "dolt-grants-missing"
 	// KindDeployPairReady: the images workflow published a daemon and polecat
 	// image for a green commit newer than the one the running daemon was
 	// rendered from, so a roll can start (gt-4nlpw8).
@@ -373,6 +377,7 @@ func Kinds() []Kind {
 		KindQuestionNew, KindQuestionAnswered, KindQuestionStale,
 		KindOverseerSilent, KindDispatchIdle, KindDeployFailed, KindReviewBacklog,
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
+		KindDoltGrantsMissing,
 		KindDeployPairReady, KindDeployPairUnreadable, KindDeployPairStuck,
 		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairInputListGap, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
 		KindTierSweepImagesRetryExhausted,

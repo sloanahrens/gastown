@@ -131,6 +131,10 @@ const (
 	// release (gt-goda5m).
 	RuleDoltImageBehind = "dolt.image_behind"
 
+	// RuleDoltGrantsMissing is the rule for a served Dolt database that has no
+	// SELECT grant for the bd gateway's account or its sql account (gt-eoujs9).
+	RuleDoltGrantsMissing = "dolt.grants_missing"
+
 	// RuleDeployPairReady is the pair-ready rule: the images workflow published
 	// both images for a green commit newer than the running daemon, so a roll
 	// can start (gt-4nlpw8).
@@ -473,6 +477,9 @@ var ruleFlags = map[string]RuleFlags{
 	// pull at the next restart: it is for the overseer's next look, not a page
 	// (gt-goda5m).
 	RuleDoltImageBehind: flagsAsk,
+	// A missing grant makes every bd read through that account fail until someone
+	// grants it: it is for the overseer's next look, not a page (gt-eoujs9).
+	RuleDoltGrantsMissing: flagsAsk,
 	// A pair ready to roll is the one thing the overseer acts on sooner than
 	// the next look: the roll starts when it can, not when someone notices
 	// (gt-4nlpw8).
@@ -778,6 +785,7 @@ var kindRules = map[Kind]string{
 	KindPostLandUnknown:               RulePostLandUnknown,
 	KindGreenRef:                      RuleGreenRef,
 	KindDoltImageBehind:               RuleDoltImageBehind,
+	KindDoltGrantsMissing:             RuleDoltGrantsMissing,
 	KindDeployPairReady:               RuleDeployPairReady,
 	KindRedHoldHeld:                   RuleRedHold,
 	KindIdleUnderHold:                 RuleIdleUnderHold,
