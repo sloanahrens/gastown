@@ -400,10 +400,10 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		sub := outbox.Submission{Branch: branch, Head: head, Target: base, SubmittedAt: now}
 		var next []byte
 		compose := func(fsys outboxFS) ([]byte, error) {
-			err := done.WriteSubmittedResultWithFindings(
+			err := done.WriteSubmittedResultWithTicks(
 				func() ([]byte, error) { return fsys.ReadFile(filepath.Join(seat.dir, outbox.ResultFile)) },
 				func(data []byte) error { next = data; return nil },
-				seat.beadID, sub, recorded, warn)
+				seat.beadID, sub, recorded, string(data), warn)
 			return next, err
 		}
 		err = (&beadVerbs{}).writeOutboxFile(seat, "submitting", outbox.ResultFile, compose)

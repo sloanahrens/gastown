@@ -147,6 +147,8 @@ type doneFileSeatCase struct {
 	// push leaves the deferred result, so its bytes are read rather than
 	// compared with the earlier ones.
 	wantDeferred bool
+	// wantTicked, when set, is the ticked_boxes the written submission must hold.
+	wantTicked []int
 }
 
 // TestNoBeadAccessFileModeSubmitPushesOnce: a file-mode COMPLETED exit pushes
@@ -171,6 +173,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"a successful submit pushes once and writes the submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
 		"a successful submit strips attribution once before its one push":           {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1, wantStripSet: true, wantStrip: 1, wantOrder: []string{"strip", "push"}, wantStripBases: []string{"origin/main"}},
 		"a seat whose boxes are all ticked pushes once and writes the submission":   {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", olderRaw: outbox.Encode(doneFileSeatBead, outbox.Result{Status: outbox.StatusDone, Ticked: []int{0}}), wantHandled: true, wantPush: 1},
+		"a hand-ticked TASK.md writes its ticks into the submission":                {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "ticked", wantHandled: true, wantPush: 1, wantTicked: []int{0}},
 		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
 		"a failed push writes the deferred result and returns the push error":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantDeferred: true},
 		"a non-fast-forward refusal that recovers writes the submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, recovered: true, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantRecover: 1},
@@ -212,7 +215,7 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			case "nobead":
 				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), "# TASK\n")
 			case "unticked", "ticked":
-				boxes := []taskfile.Box{{Text: "the first box"}}
+				boxes := []taskfile.Box{{Text: "the first box", Ticked: tc.breakTask == "ticked"}}
 				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", Boxes: boxes}))
 			case "badmarker":
 				marker := filepath.Join(taskDir, taskfile.ModeFile)
@@ -279,6 +282,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
 				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
+			}
+			if tc.wantTicked != nil && !slices.Equal(got.Ticked, tc.wantTicked) {
+				t.Errorf("result.json ticked boxes = %v, want %v", got.Ticked, tc.wantTicked)
 			}
 		})
 	}
