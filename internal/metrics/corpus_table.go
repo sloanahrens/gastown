@@ -55,17 +55,6 @@ func corpusPublishers() []corpusPublisher {
 	return []corpusPublisher{{Name: "snapshots.csv", Publish: publishCorpusSnapshots}, {Name: "reviews.csv", Publish: publishCorpusReviews}, {Name: "usage.csv", Publish: publishCorpusUsage}, {Name: "attention-events.csv", Publish: publishCorpusAttention}, {Name: "spans.csv", Publish: publishCorpusSpans}, {Name: "gate-runs.csv", Publish: publishCorpusGateRuns}, {Name: "dispatch.csv", Publish: publishCorpusDispatch}}
 }
 
-// CorpusTableNames returns the names of the corpus tables RunAnalysis publishes, in order.
-// The slice is new on every call, so a caller may change it.
-func CorpusTableNames() []string {
-	list := corpusPublishers()
-	names := make([]string, 0, len(list))
-	for _, p := range list {
-		names = append(names, p.Name)
-	}
-	return names
-}
-
 // publishCorpus publishes each table in order; a failed one is one report line and one line of corpusFailedName.
 func publishCorpus(env Env, dir string, reportf func(string, ...any), list []corpusPublisher) {
 	var failed bytes.Buffer
