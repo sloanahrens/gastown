@@ -4946,11 +4946,8 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 	// The tick's ready and children reads: a tracker rig is read once per tick,
 	// and a Dolt rig reads as before (gt-kmhms5).
 	ready, childrenRead := specTickReadersFor(townRoot, func(root, beadsDir string) (beads.Client, error) {
-		st, err := backend.Open(root, beadsDir, backend.FromEnv(os.Getenv))
-		if err != nil {
-			return nil, err
-		}
-		return st, nil
+		// Store is an interface, so a nil Store converts to a nil Client.
+		return backend.Open(root, beadsDir, backend.FromEnv(os.Getenv))
 	})
 	// The tick's children read, grouped per rig once the board is known.
 	var children func(beadID string) ([]specdispatch.Child, error)
