@@ -29,6 +29,34 @@ func TestLandingHoldsReleaseOnlyTheirOwnName(t *testing.T) {
 	}
 }
 
+// TestLandingHoldAnyReason pins the reason the attention patrol gives for a hold (gt-ivhcmr).
+func TestLandingHoldAnyReason(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, file string
+		hold       []string
+		drop, want string
+	}{
+		{"no hold", "", nil, "", ""},
+		{"one named hold", "", []string{landingHoldUpgradeRestart}, "", "landing passes held by upgrade-restart"},
+		{"two holds are sorted", "", []string{landingHoldRebuildOM, landingHoldMaintenanceGC}, "", "landing passes held by maintenance-gc, rebuild-om"},
+		{"the file's reason wins", "overseer: drain the queue\n", []string{landingHoldRebuildOM}, "", "overseer: drain the queue"},
+		{"a released hold reports none", "", []string{landingHoldRebuildOM}, landingHoldRebuildOM, ""},
+	} {
+		d, _ := landingHoldFileDaemon(t)
+		if tc.file != "" {
+			writeLandingHoldFile(t, d, tc.file)
+		}
+		for _, name := range tc.hold {
+			d.landingHolds.hold(name)
+		}
+		d.landingHolds.release(tc.drop)
+		if got := d.landingHoldAnyReason(); got != tc.want {
+			t.Errorf("%s: landingHoldAnyReason = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestLandingHoldWakesWhenThePassInFlightEnds pins the wake a holder waits on:
 // the channel it was handed closes when the in-flight count reaches zero, and
 // not before.

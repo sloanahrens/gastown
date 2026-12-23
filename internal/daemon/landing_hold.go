@@ -1,6 +1,11 @@
 package daemon
 
-import "sync"
+import (
+	"maps"
+	"slices"
+	"strings"
+	"sync"
+)
 
 // Names of the holds on new landing passes. Each job releases only its own, so
 // a released upgrade restart does not free a pass while rebuild_om is still
@@ -77,6 +82,13 @@ func (h *landingHolds) heldBy(name string) bool {
 	return ok
 }
 
+// names is the names of the holds taken, sorted; nil when none is taken.
+func (h *landingHolds) names() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Sorted(maps.Keys(h.holds))
+}
+
 // passesIdle wakes every hold: no landing pass is in flight. It is called when
 // the in-flight count reaches zero, so a woken holder reads a town that stays
 // quiet while its hold is on.
@@ -136,4 +148,15 @@ func (d *Daemon) upgradeRestartDrains() bool {
 // (gt-0hsf6).
 func (d *Daemon) landingPassDraining() bool {
 	return d.landingHolds.held()
+}
+
+// landingHoldAnyReason is why the attention patrol says landing passes are held (gt-ivhcmr).
+func (d *Daemon) landingHoldAnyReason() string {
+	if reason := d.landingHoldFileReason(); reason != "" {
+		return reason
+	}
+	if names := d.landingHolds.names(); len(names) > 0 {
+		return "landing passes held by " + strings.Join(names, ", ")
+	}
+	return ""
 }

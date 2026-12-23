@@ -434,6 +434,22 @@ func TestAttentionSourcesCarryTheLandingHold(t *testing.T) {
 	}
 }
 
+// TestAttentionSourcesCarryAnyLandingHold pins the wiring for a non-file hold (gt-ivhcmr).
+func TestAttentionSourcesCarryAnyLandingHold(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, jobOverdueNow)
+	f.d.landingHolds.hold(landingHoldShutdownDrain)
+	src := f.d.attentionSources(jobOverdueNow)
+	if src.landingHold == nil || !strings.Contains(src.landingHold(), landingHoldShutdownDrain) {
+		t.Fatal("landingHold does not name the shutdown-drain hold")
+	}
+	f.src.landingHold = src.landingHold
+	landing := JobReading{Name: landingWorkerJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-12 * time.Minute), Cadence: time.Minute}
+	if items := jobOverdueItems(t, f, []JobReading{landing}); len(items) != 0 {
+		t.Errorf("a landing_worker under the shutdown drain raised %d items, want none", len(items))
+	}
+}
+
 // An idle town has nothing to roll, so a fresh nothing-due decision leaves an
 // overdue update reading quiet; a failed reading, a stale decision, another job
 // and a nil updateIdle raise (gt-bvr0cq).
