@@ -257,9 +257,11 @@ func (d *Daemon) triggerJevScorecard() {
 		defer d.jevScorecardRunning.Store(false)
 		ctx, cancel := context.WithTimeout(context.Background(), budget)
 		defer cancel()
+		// Deferred, so a panic spends the attempt too: one try per scheduled run.
+		defer func() { d.recordPatrolRun(&d.jevScorecardRun, "jev_scorecard", s.now()) }()
+		defer d.recoverPatrolPanic("jev_scorecard")
 		townRoot := d.config.TownRoot
 		err := s.refresh(ctx, townRoot)
-		concluded := s.now()
 		switch {
 		case err == nil:
 			d.logger.Printf("jev_scorecard: refreshed the scorecard cache")
@@ -276,10 +278,6 @@ func (d *Daemon) triggerJevScorecard() {
 			}
 			d.logger.Print(line)
 		}
-		// The attempt is spent whether it succeeded or not: recording it here
-		// keeps a failing refresh to one line and one try per scheduled run
-		// instead of one on every heartbeat.
-		d.recordPatrolRun(&d.jevScorecardRun, "jev_scorecard", concluded)
 	})
 }
 
