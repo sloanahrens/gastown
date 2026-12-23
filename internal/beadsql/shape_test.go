@@ -2,6 +2,7 @@ package beadsql
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -375,18 +376,56 @@ func TestInCatalogRefusesATableOutsideTheConstructorSet(t *testing.T) {
 	}
 }
 
-// TestInCatalogRefusesRigHeadsLookAlikes: a statement that reads a system variable, names a variable twice, or has no group to rebuild from is refused with ErrNotInCatalog, since only the exact RigHeads text is admitted.
+// TestInCatalogRefusesRigHeadsLookAlikes: a statement that reads a system variable, names a variable twice, has no group to rebuild from, carries a clause after a valid RigHeads text, or mixes a valid group with a hyphenated database is refused with ErrNotInCatalog, since only the exact RigHeads text is admitted.
 func TestInCatalogRefusesRigHeadsLookAlikes(t *testing.T) {
 	t.Parallel()
+	rigHeads, err := RigHeads([]string{"gastown"}).Inline()
+	if err != nil {
+		t.Fatalf("Inline: %v", err)
+	}
 	for _, tc := range []struct{ name, stmt string }{
 		{"RigHeads group beside another system variable", "SELECT @@gastown_head AS gastown_head, @@datadir AS datadir_working"},
 		{"system variable alone", "SELECT @@hostname"},
 		{"RigHeads text with one database named twice", "SELECT @@gastown_head AS gastown_head, @@gastown_working AS gastown_working, @@gastown_head AS gastown_head, @@gastown_working AS gastown_working"},
+		{"RigHeads text with a UNION appended", rigHeads + " UNION SELECT user FROM mysql.user"},
+		{"RigHeads text with a statement appended", rigHeads + "; DROP TABLE issues"},
+		{"valid group mixed with a hyphenated database", "SELECT @@gastown_head AS gastown_head, @@gastown_working AS gastown_working, @@a-b_head AS a-b_head, @@a-b_working AS a-b_working"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if err := InCatalog(tc.stmt); !errors.Is(err, ErrNotInCatalog) {
 				t.Errorf("InCatalog(%q) = %v; want ErrNotInCatalog", tc.stmt, err)
+			}
+		})
+	}
+}
+
+// TestInCatalogRefusesARigHeadsOverTheLimit: RigHeads refuses more than RigHeadLimit databases, so a text naming one more is refused with ErrNotInCatalog, and a text of exactly RigHeadLimit databases is admitted.
+func TestInCatalogRefusesARigHeadsOverTheLimit(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		count int
+		admit bool
+	}{
+		{"one database over the limit", RigHeadLimit + 1, false},
+		{"exactly the limit", RigHeadLimit, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			groups := make([]string, 0, tc.count)
+			for i := 1; i <= tc.count; i++ {
+				db := fmt.Sprintf("n%d", i)
+				groups = append(groups, "@@"+db+"_head AS "+db+"_head, @@"+db+"_working AS "+db+"_working")
+			}
+			stmt := "SELECT " + strings.Join(groups, ", ")
+			err := InCatalog(stmt)
+			if tc.admit {
+				if err != nil {
+					t.Errorf("InCatalog(%d databases) = %v; want nil", tc.count, err)
+				}
+			} else if !errors.Is(err, ErrNotInCatalog) {
+				t.Errorf("InCatalog(%d databases) = %v; want ErrNotInCatalog", tc.count, err)
 			}
 		})
 	}
