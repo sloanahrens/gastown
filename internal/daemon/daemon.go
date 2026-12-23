@@ -2529,7 +2529,7 @@ func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Cha
 	var chans startTickerGroup2Chans
 	var stopDoctor, stopCompactor, stopCheckpoint func()
 
-	chans.doctorDog, stopDoctor = d.patrolTicker("doctor_dog", doctorDogInterval(pc))
+	chans.doctorDog, stopDoctor = d.patrolTicker("doctor_dog", doctorDogTick(pc))
 
 	compactorInterval := compactorDogInterval(pc)
 	chans.compactorDog, stopCompactor = d.patrolTicker("compactor_dog", compactorDogTickInterval)
@@ -2540,7 +2540,7 @@ func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Cha
 	}
 
 	checkpointInterval := checkpointDogInterval(pc)
-	checkpointTick := shortPatrolCheckTick(checkpointInterval)
+	checkpointTick := checkpointDogTick(pc)
 	chans.checkpointDog, stopCheckpoint = d.patrolTicker("checkpoint_dog", checkpointTick)
 	if d.isPatrolActive("checkpoint_dog") {
 		d.logger.Printf("Checkpoint dog check every %v, run interval %v", checkpointTick, checkpointInterval)
