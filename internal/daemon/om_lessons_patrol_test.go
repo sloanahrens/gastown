@@ -48,13 +48,14 @@ func omLessonsTestDaemon(t *testing.T, logged io.Writer) *Daemon {
 	return d
 }
 
-// TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled: the patrol's own
-// ticker exists only when daemon.patrols.om_lessons.enabled is true, and it is
-// off by default. It fires on a check cadence inside the week, never on the
-// 168h run interval, since a ticker set to the interval restarts its countdown
-// on every daemon start (gt-ima2). A configured interval it cannot schedule
-// starts no ticker and names the key once.
-func TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled(t *testing.T) {
+// TestReworkProgramOmLessonsPatrolTicker: the patrol's own ticker exists whether
+// or not daemon.patrols.om_lessons.enabled is true, so a reload that switches the
+// patrol on runs it from the next tick (gt-9866my); the patrol is off by default.
+// It fires on a check cadence inside the week, never on the 168h run interval,
+// since a ticker set to the interval restarts its countdown on every daemon start
+// (gt-ima2). A configured interval it cannot schedule starts no ticker and names
+// the key once.
+func TestReworkProgramOmLessonsPatrolTicker(t *testing.T) {
 	t.Parallel()
 	var intervals []time.Duration
 	ticks := make(chan time.Time)
@@ -67,19 +68,20 @@ func TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled(t *testing.T) {
 		intervals = append(intervals, interval)
 		return ticks, func() { stops++ }
 	}
+	defaultCheck := shortPatrolCheckTick(168 * time.Hour)
 
-	if channel, stop := d.startOmLessonsTicker(); channel != nil || stop != nil {
-		t.Error("a town that names no om_lessons started its ticker")
-	}
-	if len(intervals) != 0 {
-		t.Fatalf("a town that names no om_lessons asked for tickers at %v, want none", intervals)
+	if channel, stop := d.startOmLessonsTicker(); channel == nil || stop == nil {
+		t.Error("a town that names no om_lessons started no ticker, so a reload that enables it runs at no tick")
 	}
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
 		OmLessons: &agentconfig.OmLessonsConfig{Enabled: false},
 	}}
-	if channel, stop := d.startOmLessonsTicker(); channel != nil || stop != nil {
-		t.Error("a disabled om_lessons started its ticker")
+	if channel, stop := d.startOmLessonsTicker(); channel == nil || stop == nil {
+		t.Error("a disabled om_lessons started no ticker, so a reload that enables it runs at no tick")
+	}
+	if len(intervals) != 2 || intervals[0] != defaultCheck || intervals[1] != defaultCheck {
+		t.Fatalf("the towns with om_lessons off asked for tickers at %v, want the %v check cadence twice", intervals, defaultCheck)
 	}
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
@@ -89,8 +91,8 @@ func TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled(t *testing.T) {
 	if channel == nil || stop == nil {
 		t.Fatal("an enabled om_lessons started no ticker")
 	}
-	if want := shortPatrolCheckTick(168 * time.Hour); len(intervals) != 1 || intervals[0] != want {
-		t.Errorf("the ticker asks for an interval of %v, want the %v check cadence of the 168h default", intervals, want)
+	if len(intervals) != 3 || intervals[2] != defaultCheck {
+		t.Errorf("the ticker asks for an interval of %v, want the %v check cadence of the 168h default", intervals, defaultCheck)
 	}
 	stop()
 	if stops != 1 {
@@ -104,7 +106,7 @@ func TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled(t *testing.T) {
 	if channel == nil || stop == nil {
 		t.Fatal("an enabled om_lessons with an interval started no ticker")
 	}
-	if want := shortPatrolCheckTick(48 * time.Hour); len(intervals) != 2 || intervals[1] != want {
+	if want := shortPatrolCheckTick(48 * time.Hour); len(intervals) != 4 || intervals[3] != want {
 		t.Errorf("the ticker asks for an interval of %v, want the %v check cadence of the configured 48h", intervals, want)
 	}
 	stop()
@@ -119,8 +121,8 @@ func TestReworkProgramOmLessonsPatrolStartsOnlyWhenEnabled(t *testing.T) {
 	if channel, stop := d.startOmLessonsTicker(); channel != nil || stop != nil {
 		t.Error("an interval under the floor started a ticker")
 	}
-	if len(intervals) != 2 {
-		t.Errorf("an interval under the floor asked for a ticker at %v, want none", intervals[2:])
+	if len(intervals) != 4 {
+		t.Errorf("an interval under the floor asked for a ticker at %v, want none", intervals)
 	}
 	if !strings.Contains(logged.String(), "patrols.om_lessons.interval") {
 		t.Errorf("an interval under the floor logged %q, want the interval key named", logged.String())

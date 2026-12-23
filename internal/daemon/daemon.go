@@ -2957,11 +2957,11 @@ func (d *Daemon) Run() (err error) {
 	tickerGroup3, stopTickerGroup3 := d.startTickerGroup3(pc)
 	defer stopTickerGroup3()
 
-	// Start the reconciler ticker unless the patrol is off:
-	// startReconcilerTicker returns nils when it is, and a case on a nil channel
-	// never fires. When it starts one it also runs a pass before returning, so
-	// a restarted daemon judges the town's duties at once (gt-ymvyot,
-	// gt-ykyuuc, gt-cqm51k).
+	// Start the reconciler ticker. It exists whether or not the patrol is on, so
+	// a reload that switches it on runs from the next tick; a tick while it is off
+	// does nothing. When the patrol is on at start, the ticker also runs a pass
+	// before returning, so a restarted daemon judges the town's duties at once
+	// (gt-ymvyot, gt-ykyuuc, gt-cqm51k, gt-9866my).
 	reconcilerChan, stopReconciler := d.startReconcilerTicker()
 	if stopReconciler != nil {
 		defer stopReconciler()
@@ -3026,16 +3026,18 @@ func (d *Daemon) Run() (err error) {
 		defer d.stopDeepSeekBalancePatrol(stopDeepSeekBalance)
 	}
 
-	// Start the people_eater ticker when the patrol is active; the defer stops
-	// the ticker and joins a tick it left running (gt-45tsu1, gt-2ru1jn).
+	// Start the people_eater ticker, which exists whether or not the patrol is on
+	// (gt-9866my); the defer stops the ticker and joins a tick it left running
+	// (gt-45tsu1, gt-2ru1jn).
 	peopleEaterChan, stopPeopleEater := d.startPeopleEaterTicker()
 	if stopPeopleEater != nil {
 		defer d.stopPeopleEaterPatrol(stopPeopleEater, &d.peopleEaterFlight, d.peopleEaterJoinWait)
 	}
 
-	// Start the om_lessons ticker if enabled (default off, gt-vdy9do; its
-	// config block says why). The defer stops the ticker and joins a pass it
-	// left running.
+	// Start the om_lessons ticker. It exists whether or not the patrol is on
+	// (default off, gt-vdy9do; its config block says why), so a reload that
+	// switches it on runs from the next tick (gt-9866my). The defer stops the
+	// ticker and joins a pass it left running.
 	omLessonsChan, stopOmLessons := d.startOmLessonsTicker()
 	if stopOmLessons != nil {
 		defer d.stopOmLessonsPatrol(stopOmLessons)

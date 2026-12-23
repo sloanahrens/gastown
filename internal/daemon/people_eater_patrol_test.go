@@ -92,7 +92,8 @@ func TestPeopleEaterIsPatrolActive(t *testing.T) {
 }
 
 // TestPeopleEaterTicker: the patrol ticks at the interval its block names, and
-// starts no ticker for a town with no block or one that disables it.
+// a town with no block or one that disables it still gets a ticker, so a reload
+// that switches the patrol on runs it from the next tick (gt-9866my).
 func TestPeopleEaterTicker(t *testing.T) {
 	t.Parallel()
 	var intervals []time.Duration
@@ -110,12 +111,12 @@ func TestPeopleEaterTicker(t *testing.T) {
 		{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: false}},
 	} {
 		d.patrolConfig = &DaemonPatrolConfig{Patrols: patrols}
-		if channel, stop := d.startPeopleEaterTicker(); channel != nil || stop != nil {
-			t.Error("a town that does not enable people_eater started a ticker")
+		if channel, stop := d.startPeopleEaterTicker(); channel == nil || stop == nil {
+			t.Error("a town that does not enable people_eater started no ticker, so a reload that enables it runs at no tick")
 		}
 	}
-	if len(intervals) != 0 {
-		t.Fatalf("a town that does not enable people_eater asked for tickers at %v, want none", intervals)
+	if len(intervals) != 2 {
+		t.Fatalf("a town that does not enable people_eater asked for tickers at %v, want one each", intervals)
 	}
 
 	d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{
@@ -124,8 +125,8 @@ func TestPeopleEaterTicker(t *testing.T) {
 	if channel, stop := d.startPeopleEaterTicker(); channel == nil || stop == nil {
 		t.Fatal("an enabled people_eater started no ticker")
 	}
-	if len(intervals) != 1 || intervals[0] != 45*time.Minute {
-		t.Errorf("the ticker asks for an interval of %v, want the configured 45m", intervals)
+	if len(intervals) != 3 || intervals[2] != 45*time.Minute {
+		t.Errorf("the ticker asks for an interval of %v, want the configured 45m as the third", intervals)
 	}
 
 	// An interval the config refuses starts nothing, and the refusal is logged.

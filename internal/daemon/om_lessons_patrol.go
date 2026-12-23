@@ -195,31 +195,25 @@ func omLessonsDirectiveRules(dir string) (map[string]bool, error) {
 	return rules, nil
 }
 
-// startOmLessonsTicker starts the patrol's own ticker when the patrol is
-// active, and returns a nil channel and stop func when it is not: a town that
-// names no key starts nothing. A configured interval the patrol cannot schedule
-// starts no ticker either, and says so once, rather than running on a cadence
-// the town never asked for.
+// startOmLessonsTicker makes the patrol's own ticker whether or not the patrol
+// is on, so a reload that switches it on runs from the next tick; a tick while it
+// is off does nothing, since the tick checks isPatrolActive (gt-9866my). A
+// configured interval the patrol cannot schedule starts no ticker, and says so
+// once, rather than running on a cadence the town never asked for.
 //
 // The ticker fires on shortPatrolCheckTick of the run interval, and each tick
 // asks whether the week is due; see startOmLessonsTick.
 func (d *Daemon) startOmLessonsTicker() (<-chan time.Time, func()) {
-	if !d.isPatrolActive(omLessonsPatrol) {
-		return nil, nil
-	}
 	every, err := omLessonsInterval(d.patrol())
 	if err != nil {
 		d.logger.Printf("om_lessons patrol not started: %v", err)
 		return nil, nil
 	}
+	check := shortPatrolCheckTick(every)
 	newTicker := d.newOmLessonsTicker
 	if newTicker == nil {
-		newTicker = func(interval time.Duration) (<-chan time.Time, func()) {
-			ticker := time.NewTicker(interval)
-			return ticker.C, ticker.Stop
-		}
+		return d.patrolTicker(omLessonsPatrol, check)
 	}
-	check := shortPatrolCheckTick(every)
 	ticks, stop := newTicker(check)
 	d.logger.Printf("om_lessons ticker started (check every %v, run every %v)", check, every)
 	return ticks, stop
