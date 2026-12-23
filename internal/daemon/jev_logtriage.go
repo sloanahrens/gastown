@@ -41,6 +41,7 @@ func (d *Daemon) triggerJevLogtriage() {
 	}
 	go func() {
 		defer d.jevLogtriageRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_logtriage")
 		d.runJevLogtriage()
 		d.recordPatrolRun(&d.jevLogtriageRun, "jev_logtriage", d.clk().Now())
 	}()
