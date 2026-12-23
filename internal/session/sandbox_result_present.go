@@ -57,7 +57,8 @@ func sandboxOutboxMoveAsideWith(cli *sandbox.CLI, name, tag string) error {
 	script.WriteString(`mkdir -p "` + sandboxOutboxAsideDir + `" || exit 1; `)
 	for _, f := range sandboxOutboxFiles {
 		from, to := sandboxOutboxDir+"/"+f, sandboxOutboxAsideDir+"/"+f+"."+tag
-		script.WriteString(`if test -f "` + from + `"; then mv "` + from + `" "` + to + `" || exit 1; fi; `)
+		// mv replaces an existing destination silently, so an aside file already there stops the move (gt-9i08nw).
+		script.WriteString(`if test -f "` + from + `"; then if test -e "` + to + `"; then echo "aside file exists" >&2; exit 1; fi; mv "` + from + `" "` + to + `" || exit 1; fi; `)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sandboxPhaseTimeout)
 	defer cancel()
