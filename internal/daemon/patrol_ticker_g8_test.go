@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -81,6 +82,46 @@ func TestPatrolTickerReloadGroup8(t *testing.T) {
 			tick(0, "a tick while off")
 			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
 				t.Error("reload to on logged no people_eater next-tick line")
+			}
+			tick(1, "a tick after the reload to on")
+			reload(cfg(false))
+			tick(1, "a tick after the reload to off")
+			reload(cfg(true))
+			tick(2, "a tick after the reload on again")
+		})
+	})
+
+	t.Run("reconciler", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			const onLine = "patrol reconciler is switched on by this reload: its ticker exists, so it runs from the next tick"
+			// The fixture reads fresh at the bubble's clock, and its scheduled_maintenance block keeps every duty ok, so no pass dispatches a cycle.
+			d := liveDaemon(t, time.Now())
+			stubPassSeams(t, d, 0)
+			sm := d.patrolConfig.Patrols.ScheduledMaintenance
+			live := false // Shadow nil reads true, so a row that wants a live pass sets it false
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					Reconciler:           &agentconfig.ReconcilerConfig{Enabled: on, Shadow: &live},
+					ScheduledMaintenance: sm,
+				}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			// Pass lines also go to passes, so the count reads them apart from the reload lines.
+			passes := &lockedBuffer{}
+			d.logger = log.New(io.MultiWriter(d.logger.Writer(), passes), "", 0)
+			// runReconciler reads no last run before it passes, only isPatrolActive, so every tick while on is due: no clock advance.
+			tick := func(want int, when string) {
+				d.runReconciler()
+				synctest.Wait()
+				if got := strings.Count(passes.String(), "reconciler: pass (live)"); got != want {
+					t.Errorf("%s: %d passes ran, want %d", when, got, want)
+				}
+			}
+			tick(0, "a tick while off")
+			if out := reload(cfg(true)); !strings.Contains(out, onLine) {
+				t.Error("reload to on logged no reconciler next-tick line")
 			}
 			tick(1, "a tick after the reload to on")
 			reload(cfg(false))
