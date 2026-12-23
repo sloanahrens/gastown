@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/gofrs/flock"
@@ -1334,4 +1335,31 @@ func TestTriggerReworkNumbersRecordsTheLastRun(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A panic in the pass goroutine's step ends the pass, not the daemon: it is
+// recorded as patrol:rework_numbers and the running flag resets (gt-5s29no).
+// The step seam panics before any read, so no I/O reaches the bubble.
+func TestPatrolGuardReworkNumbersSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := reworkNumbersTestDaemon(t, t.TempDir(), io.Discard)
+		d.clock = clockwork.NewFakeClockAt(reworkProgramNow())
+		var reached atomic.Bool
+		d.reworkNumbersStepFor = func(string, func() time.Time) *reworkNumbersStep {
+			reached.Store(true)
+			panic("rework_numbers probe boom")
+		}
+
+		d.startReworkNumbersTick()
+		synctest.Wait()
+
+		if !reached.Load() {
+			t.Fatal("the pass never reached the step seam")
+		}
+		if d.reworkNumbersRunning.Load() {
+			t.Error("reworkNumbersRunning is still true after the pass ended")
+		}
+		assertPatrolPanicRecorded(t, d, "rework_numbers")
+	})
 }
