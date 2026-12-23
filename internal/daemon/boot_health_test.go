@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -287,6 +288,28 @@ func TestPatrolGuardBootHealth(t *testing.T) {
 	})
 	if got != "waiting for dolt" || len(panics) != 1 || panics[0] != "timer boom" || logged != 1 {
 		t.Errorf("Unhealthy = %q, onPanic ran with %v, logged %d; want waiting for dolt, once with timer boom, logged once", got, panics, logged)
+	}
+}
+
+// TestPatrolGuardBootHealthProbePanic: a probe whose Check panics reads as not answering, is logged and reported once, and is asked again on the next poll (gt-qq1b4w).
+func TestPatrolGuardBootHealthProbePanic(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	var panics []any
+	var logs []string
+	probe := bootProbe{Name: "dolt", Check: func(context.Context) error {
+		calls.Add(1)
+		panic("probe boom")
+	}}
+	h := mustBootHealth(t, []bootProbe{probe}, bootTestClock())
+	h.onPanic = func(r any) { panics = append(panics, r) }
+	h.logf = func(format string, v ...any) { logs = append(logs, fmt.Sprintf(format, v...)) }
+	first := h.Unhealthy(context.Background())
+	if first != "waiting for dolt" || len(panics) != 1 || panics[0] != "probe boom" || len(logs) != 1 || !strings.Contains(logs[0], "dolt") || !strings.Contains(logs[0], "probe boom") {
+		t.Errorf("Unhealthy = %q, onPanic ran with %v, log = %q; want waiting for dolt, once with probe boom, and one log line naming dolt and probe boom", first, panics, logs)
+	}
+	if got := h.Unhealthy(context.Background()); got != "waiting for dolt" || calls.Load() != 2 {
+		t.Errorf("second Unhealthy = %q, Check ran %d times; want waiting for dolt, Check asked again (2 calls)", got, calls.Load())
 	}
 }
 
