@@ -17,6 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/liveness"
 	"github.com/steveyegge/gastown/internal/nudge/deliver"
 	"github.com/steveyegge/gastown/internal/patrolscan"
@@ -308,9 +309,10 @@ func (d *Daemon) nudgeClosedEscalations(h *patrolScanHost, rigs []string) {
 
 // unparkDeferredBead returns a deferred bead to open while holder still owns
 // it (gt-yyee9d); another status or assignee, or no holder at all, is left
-// alone. A bead the store does not hold reports false with no error, so a
-// deleted related bead is not retried forever; any other failed read or write
-// is returned.
+// alone. A bead whose landing is recorded is left alone, since its work is
+// already on main. A bead the store does not hold reports false with no error,
+// so a deleted related bead is not retried forever; any other failed read or
+// write is returned.
 func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
 	if holder == "" {
 		return false, nil
@@ -323,6 +325,9 @@ func unparkDeferredBead(bd beads.Client, beadID, holder string) (bool, error) {
 		return false, err
 	}
 	if issue.Status != string(beads.StatusDeferred) || issue.Assignee != holder {
+		return false, nil
+	}
+	if strings.Contains(issue.Notes, land.LandingNoteMarker+"\nlanded_commit: ") {
 		return false, nil
 	}
 	return bd.ReleaseIfAssignee(beadID, holder)

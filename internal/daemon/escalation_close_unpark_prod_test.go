@@ -6,6 +6,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 const unparkHolder = "gastown/polecats/capable"
@@ -82,5 +83,30 @@ func TestUnparkDeferredBead(t *testing.T) {
 				t.Errorf("bead %s held by %q; want %s, %q", is.Status, is.Assignee, wantStatus, wantAssignee)
 			}
 		})
+	}
+}
+
+func TestUnparkDeferredBeadKeepsALandedBead(t *testing.T) {
+	t.Parallel()
+	store := beadsfake.New()
+	store.Seed(beads.Issue{ID: "gt-work1", Status: "deferred", Assignee: unparkHolder,
+		Notes: land.LandingNoteMarker + "\nlanded_commit: 0123abc\n"})
+	got, err := unparkDeferredBead(store, "gt-work1", unparkHolder)
+	if got || err != nil {
+		t.Fatalf("unparkDeferredBead = %v, %v; want false, nil", got, err)
+	}
+	is, err := store.Show("gt-work1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if is.Status != "deferred" || is.Assignee != unparkHolder {
+		t.Errorf("bead %s held by %q; want deferred, %q", is.Status, is.Assignee, unparkHolder)
+	}
+	page, err := store.EventsTail(0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(page.Records); n != 0 {
+		t.Errorf("%d journal records; want none", n)
 	}
 }
