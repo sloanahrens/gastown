@@ -55,6 +55,10 @@ func TestFindCredentials(t *testing.T) {
 		{"placeholder is not a secret", `{"ANTHROPIC_AUTH_TOKEN":"REDACTED"}`, nil},
 		{"plural tokens count or flag is exempt", `{"CLAUDE_CODE_MAX_OUTPUT_TOKENS":"8192","CLAUDE_CODE_TOTAL_TOKENS_REMINDER":"off"}`, nil},
 		{"plural tokens holding a real value reports", `{"auth_tokens":"abcDEF123"}`, []string{"json:auth_tokens"}},
+		{"camel-case token counts are exempt", `{"inputTokens":123,"cacheReadInputTokens":"456","cacheCreationInputTokens":7}`, nil},
+		{"camel-case tokens exemption needs no other credential word", `{"apiKeyTokens":5,"secretTokens":"on"}`, []string{"json:apiKeyTokens", "json:secretTokens"}},
+		{"a camel-case token count holding a word reports", `{"inputTokens":"abcDEF123"}`, []string{"json:inputTokens"}},
+		{"singular camel-case token stays by shape", `{"authToken":5}`, []string{"json:authToken"}},
 		{"singular names are never exempt by shape", `{"token":"12345","password":"off","api_key":"true"}`, []string{"json:token", "json:password", "json:api_key"}},
 		{"content after a valid document is still scanned", `{"api_key":"abc"} trailing`, []string{"json:api_key"}},
 		{"truncated JSON is still scanned", `{"api_key":"abc"`, []string{"json:api_key"}},
@@ -795,22 +799,29 @@ func TestRedactJSONNumberExemptions(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
+		want string // the redacted copy; empty keeps in whole
+		n    int    // the redactions; the input holds one finding each
 	}{
-		{"a max_tokens count is exempt by shape", `{"max_tokens":4096}`},
-		{"a number under a non-credential key stays", `{"n":1,"count":42}`},
-		{"a boolean and a null under a credential key stay", `{"password":true,"secret":null}`},
+		{"a max_tokens count is exempt by shape", `{"max_tokens":4096}`, "", 0},
+		{"a number under a non-credential key stays", `{"n":1,"count":42}`, "", 0},
+		{"a boolean and a null under a credential key stay", `{"password":true,"secret":null}`, "", 0},
+		{"a camel-case token count stays and a credential-named one is redacted", `{"inputTokens":12,"apiKeyTokens":34}`, `{"inputTokens":12,"apiKeyTokens":"<redacted>"}`, 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := FindCredentials([]byte(c.in)); len(got) != 0 {
-				t.Fatalf("FindCredentials(%q) = %q, want no findings", c.in, got)
+			if got := FindCredentials([]byte(c.in)); len(got) != c.n {
+				t.Fatalf("FindCredentials(%q) = %q, want %d findings", c.in, got, c.n)
+			}
+			want := c.want
+			if want == "" {
+				want = c.in
 			}
 			out, n, err := RedactJSON([]byte(c.in))
 			if err != nil {
 				t.Fatalf("RedactJSON(%q): %v", c.in, err)
 			}
-			if string(out) != c.in || n != 0 {
-				t.Fatalf("RedactJSON(%q) = %q, %d; want the input untouched, 0", c.in, out, n)
+			if string(out) != want || n != c.n {
+				t.Fatalf("RedactJSON(%q) = %q, %d; want %q, %d", c.in, out, n, want, c.n)
 			}
 			if got := FindCredentials(out); len(got) != 0 {
 				t.Fatalf("output %q still holds credentials: %q", out, got)
