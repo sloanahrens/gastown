@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	agentconfig "github.com/steveyegge/gastown/internal/config"
@@ -1081,6 +1082,31 @@ func TestRebuildGTRequestSurvivesAnExitingCycle(t *testing.T) {
 	if !d.rebuildGTRequested.Load() {
 		t.Fatal("a cycle that exited without deferring lost the request it consumed")
 	}
+}
+
+// TestPatrolGuardRebuildGTSurvivesAPanic: a panic in the pass ends the cycle,
+// not the daemon, and the record lands under patrol:rebuild_gt before the
+// running flag clears (gt-5s29no). The ensure seam panics before any git or
+// installer call, so there is no I/O the bubble cannot see.
+func TestPatrolGuardRebuildGTSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _ := rebuildGTTown(t)
+		d.rebuildGTEnsureFn = func(context.Context, string, string, string) (string, error) {
+			panic("ensure boom")
+		}
+
+		d.triggerRebuildGT()
+		synctest.Wait()
+
+		if d.rebuildGTRunning.Load() {
+			t.Error("rebuildGTRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:rebuild_gt" || recs[0].value != "ensure boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:rebuild_gt record for the ensure panic", recs)
+		}
+	})
 }
 
 // rebuildGTLogListing renders the `git log` listing rebuildGTBinaryAffectingCount
