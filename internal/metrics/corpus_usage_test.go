@@ -1,8 +1,10 @@
 package metrics
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -177,5 +179,41 @@ func TestCorpusUsageTableRefusesWhatItCannotRead(t *testing.T) {
 				t.Fatalf("err = %v, want an error naming %s", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// A town whose usage directory holds a work file publishes the built header and row as usage.csv.
+func TestCorpusPublishUsageWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	env := usageBeadsEnv(map[string]string{"gt-a1.work.json": `{"rig":"gastown","class":"feature"}`})
+	if err := publishCorpusUsage(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "usage.csv"))
+	// The bead, rig and class are set; the other 16 cells of the 19 columns are empty.
+	want := "bead,rig,class,seat,start,end,wall_s,model,calls,input_tokens,output_tokens,cache_read_tokens,cache_creation_tokens,est_cost_usd,edits,test_runs,failed_test_runs,tool_calls,sessions\r\n" +
+		"gt-a1,gastown,feature" + strings.Repeat(",", 16) + "\r\n"
+	if err != nil || string(got) != want {
+		t.Errorf("usage.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the usage.csv a previous run left.
+func TestCorpusPublishUsageRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "usage.csv")
+	if err := os.WriteFile(stale, []byte("bead\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The usage directory is missing, so the build fails before any work file is read.
+	missing := usageBeadsEnv(nil)
+	missing.ReadDir = func(string) ([]DirEntry, error) { return nil, fs.ErrNotExist }
+	if err := publishCorpusUsage(missing, dir); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("publishCorpusUsage = %v, want the build error", err)
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("usage.csv: %v; want the stale file removed", err)
 	}
 }
