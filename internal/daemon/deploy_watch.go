@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
@@ -239,6 +240,9 @@ type deployWatch struct {
 	Logf  func(format string, args ...any)
 	Now   func() time.Time
 
+	onPanic func(r any)     // records a panic that ends one poll (guardPoll), set by the builder
+	clk     clockwork.Clock // times the wait between polls (run)
+
 	// picMu guards failing alone: the watch's own goroutine writes the picture
 	// in poll and the attention collector reads it from the heartbeat
 	// goroutine, which must never wait on a retrying escalation. Everything
@@ -283,6 +287,7 @@ type deployBlindWatch struct {
 // newDeployWatch returns a watch with its state initialized.
 func newDeployWatch() *deployWatch {
 	return &deployWatch{
+		clk:     clockwork.NewRealClock(),
 		open:    map[string]deployOpenRun{},
 		failing: map[string][]deployFailure{},
 		blind:   map[string]deployBlindWatch{},
@@ -321,13 +326,23 @@ func (w *deployWatch) logOnce(key, format string, args ...any) {
 // for an upgrade reads the deploys that failed while it was down.
 func (w *deployWatch) run(ctx context.Context) {
 	for {
-		w.pollOnce(ctx)
+		// Only the poll is guarded: a panic ends it, and the wait and select stay unguarded.
+		w.guardPoll(ctx)
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(deployWatchInterval):
+		case <-w.clk.After(deployWatchInterval):
 		}
 	}
+}
+
+func (w *deployWatch) guardPoll(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.onPanic(r)
+		}
+	}()
+	w.pollOnce(ctx)
 }
 
 // pollOnce bounds one poll's Forgejo reads. The escalations the poll raises
@@ -1167,6 +1182,7 @@ func (d *Daemon) productionDeployWatch() (*deployWatch, string) {
 		return nil, fmt.Sprintf("no %s Forgejo token: %v", config.ForgejoRoleViewer, err)
 	}
 	w := newDeployWatch()
+	w.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:deploy_watch", r) }
 	w.API = clients.client
 	w.Repos = d.deployRepos
 	w.Raise = func(severity, key, message string) error {
