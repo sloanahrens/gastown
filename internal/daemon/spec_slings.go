@@ -383,10 +383,15 @@ func (d *Daemon) runSpecSlingChain(f specSlingFlight, limit int) {
 	defer d.specDispatchCycles.Done()
 	for {
 		// One sling is guarded, so a panic in it ends that sling and not the
-		// daemon (gt-op6hw6). The claim, the shutdown check and the release of
-		// queued slings stay unguarded: a crash and restart is right there.
+		// daemon (gt-op6hw6). A recovered panic is a lost sling: the tick counts
+		// it lost and the failure path labels the bead, as for a dead process
+		// (gt-jo0gvw). The claim, the shutdown check and the release of queued
+		// slings stay unguarded: a crash and restart is right there.
 		if d.guardIteration("spec_sling", func() { d.runSpecSling(f) }) {
 			d.logger.Printf("spec_dispatch: %s: the sling panicked", f.Bead)
+			d.failSpecSling(f, "sling panicked", false)
+			d.feedSpecSlingOutcome(f, specSlingLost, specDispatchTickEntry{Bead: f.Bead, Rig: f.Rig,
+				Line: f.Bead + ": sling panicked, left unassigned"})
 		}
 		d.specSlings.end(f.Bead)
 		if d.ctx != nil && d.ctx.Err() != nil {
