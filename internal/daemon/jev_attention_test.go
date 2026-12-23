@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -392,18 +393,27 @@ func TestJevAttentionPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 	}
 }
 
-// TestPatrolGuard3JevAttentionPanicSurvives: a panicking pass on the goroutine
-// is recovered, clears the flag and is recorded (gt-p3x107).
+// TestPatrolGuard3JevAttentionPanicSurvives: a panic at the open seam ends the
+// pass, not the daemon: the flag clears and it is recorded as patrol:jev_attention.
+// The seam panics before any file is read, so the bubble sees the whole pass
+// (gt-p3x107).
 func TestPatrolGuard3JevAttentionPanicSurvives(t *testing.T) {
 	t.Parallel()
-	d, _, _ := failedSaveDaemon(t, &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}})
-	ran := make(chan struct{})
-	d.jevAttentionOpen = func(string, jevattention.Settings, io.Writer) (*jevattention.Pass, error) {
-		defer close(ran)
-		panic("jev boom")
-	}
-	d.triggerJevAttention()
-	<-ran
-	waitFlagClear(t, &d.jevAttentionRunning)
-	assertPatrolPanicRecorded(t, d, time.Time{}, "jev_attention", "jev boom")
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := failedSaveDaemon(t, &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}})
+		d.jevAttentionOpen = func(string, jevattention.Settings, io.Writer) (*jevattention.Pass, error) {
+			panic("jev boom")
+		}
+
+		d.triggerJevAttention()
+		synctest.Wait()
+
+		if d.jevAttentionRunning.Load() {
+			t.Error("jevAttentionRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:jev_attention" || recs[0].value != "jev boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:jev_attention record for the open panic", recs)
+		}
+	})
 }

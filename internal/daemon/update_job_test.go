@@ -1607,37 +1607,42 @@ func TestLaunchUpdateJobBoundedNeverFindsItsOwnFinishedCreateOutstanding(t *test
 	}
 }
 
-// panicJob is an update Job client whose create panics; entered is sent first.
-type panicJob struct{ entered chan struct{} }
+// panicJob is an update Job client whose create panics.
+type panicJob struct{}
 
-func (p panicJob) ActiveJobs(context.Context) ([]string, error)    { return nil, nil }
-func (p panicJob) JobExists(context.Context, string) (bool, error) { return false, nil }
-func (p panicJob) CreateJob(context.Context, string, []byte, time.Duration) error {
-	p.entered <- struct{}{}
+func (panicJob) ActiveJobs(context.Context) ([]string, error)    { return nil, nil }
+func (panicJob) JobExists(context.Context, string) (bool, error) { return false, nil }
+func (panicJob) CreateJob(context.Context, string, []byte, time.Duration) error {
 	panic("job boom")
 }
 
 // TestPatrolGuard3UpdateJobPanicSurvives: a panicking create is recovered and
-// recorded, returns at its deadline, and leaves no create outstanding (gt-p3x107).
+// recorded as patrol:update, and answers the waiting launch at once with
+// errUpdateJobPanicked: the clock does not advance and the bound is not waited
+// out. The launch after it finds no create outstanding (gt-p3x107).
 func TestPatrolGuard3UpdateJobPanicSurvives(t *testing.T) {
 	t.Parallel()
-	r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
-	entered := make(chan struct{}, 1)
-	r.d.updateJob = panicJob{entered: entered}
-	r.d.updateTrigger.jobBound = testUpdateJobBound
-	settings := config.UpdateSettings{MaxRuntime: time.Hour}
+	synctest.Test(t, func(t *testing.T) {
+		r := newUpdateJobRig(t, &config.UpdateConfig{Enabled: true, Window: "03:00"})
+		r.d.updateJob = panicJob{}
+		r.d.updateTrigger.jobBound = testUpdateJobBound
+		settings := config.UpdateSettings{MaxRuntime: time.Hour}
+		start := r.clock.Now()
 
-	launched := make(chan error, 1)
-	go func() { launched <- r.d.launchUpdateJobBounded(settings, r.commits[2]) }()
-	awaitOrFail(t, entered, "the create to reach the cluster client")
-	r.clock.Advance(testUpdateJobBound)
-	assert.ErrorIs(t, awaitOrFail(t, launched, "the launch to return at its deadline"), errUpdateJobNoAnswer)
-	assertPatrolPanicRecorded(t, r.d, time.Time{}, "update", "job boom")
+		assert.ErrorIs(t, r.d.launchUpdateJobBounded(settings, r.commits[2]), errUpdateJobPanicked)
+		synctest.Wait()
 
-	r.d.updateJob = &fakeUpdateJob{made: map[string][]byte{}, refuse: errors.New("cluster unreachable")}
-	if err := r.d.launchUpdateJobBounded(settings, r.commits[2]); errors.Is(err, errUpdateJobOutstanding) {
-		t.Fatalf("%s: the launch after the panic found the panicked create outstanding", t.Name())
-	}
+		assert.Equal(t, start, r.clock.Now(), "the launch waited on the clock instead of answering at once")
+		recs := r.d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:update" || recs[0].value != "job boom" {
+			t.Fatalf("%s: heartbeat panics = %+v, want one patrol:update record for the create panic", t.Name(), recs)
+		}
+
+		r.d.updateJob = &fakeUpdateJob{made: map[string][]byte{}, refuse: errors.New("cluster unreachable")}
+		if err := r.d.launchUpdateJobBounded(settings, r.commits[2]); errors.Is(err, errUpdateJobOutstanding) {
+			t.Fatalf("%s: the launch after the panic found the panicked create outstanding", t.Name())
+		}
+	})
 }
 
 // gatewayURLEnv answers BD_GATEWAY_URL with raw and every other name with "".

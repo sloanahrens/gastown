@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -1935,17 +1936,24 @@ func TestOverrunGuardBlindStreak(t *testing.T) {
 }
 
 // TestPatrolGuard3OverrunGuardPanicSurvives: a panicking cycle on the pass
-// goroutine is recovered, clears the flag and is recorded (gt-p3x107).
+// goroutine ends the pass, not the daemon: the flag clears and the panic is
+// recorded as patrol:overrun_guard. The go statement is the one triggerOverrunGuard
+// makes, with a cycle that panics in place of runOverrunGuard (gt-p3x107).
 func TestPatrolGuard3OverrunGuardPanicSurvives(t *testing.T) {
 	t.Parallel()
-	d := passDaemon(t)
-	d.overrunGuardRunning.Store(true)
-	ran := make(chan struct{})
-	go d.runOverrunGuardPass(func() {
-		defer close(ran)
-		panic("overrun boom")
+	synctest.Test(t, func(t *testing.T) {
+		d := passDaemon(t)
+		d.overrunGuardRunning.Store(true)
+
+		go d.runOverrunGuardPass(func() { panic("overrun boom") })
+		synctest.Wait()
+
+		if d.overrunGuardRunning.Load() {
+			t.Error("overrunGuardRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:overrun_guard" || recs[0].value != "overrun boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:overrun_guard record for the cycle panic", recs)
+		}
 	})
-	<-ran
-	waitFlagClear(t, &d.overrunGuardRunning)
-	assertPatrolPanicRecorded(t, d, time.Time{}, "overrun_guard", "overrun boom")
 }
