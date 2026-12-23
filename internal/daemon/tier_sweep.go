@@ -727,6 +727,9 @@ type tierSweepStageResult struct {
 	// that the record could not be read (tierSweepCacheNote); empty for a host
 	// stage, and for a runner whose output directory has no record yet.
 	cacheNote string
+	// workStart is the runner result's own start, when its tests began; zero for
+	// a host stage and for a result that names none.
+	workStart time.Time
 }
 
 // tierSweepSeams replace the sweep's outside effects in tests; the zero value
@@ -1815,6 +1818,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		freshNote = fresh.Format(time.RFC3339)
 	}
 	d.logger.Printf("tier_sweep: %s: %s fresh_after=%s reuse_finished_result=%t", rig, sha12(sha), freshNote, reuse)
+	var workStarts []time.Time
 	for _, planned := range stages {
 		// The stage's own start, so `gt tail` shows a slow or hung stage on the
 		// line that names it (gt-iqzr0).
@@ -1942,6 +1946,10 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		// (gt-qc72jj); the cache note ends the line (gt-fa3pkl).
 		d.logger.Printf("tier_sweep: %s: %s finished (exit %d) in %s%s%s%s; last lines:\n%s",
 			rig, st.tiers[0], res.exitCode, stageElapsed.Round(time.Second), res.timingNote, waitNote, res.cacheNote, lastLines(res.output))
+		workStarts = append(workStarts, res.workStart)
+		if !res.workStart.IsZero() && res.workStart.Before(stageStart) {
+			d.logger.Printf("tier_sweep: %s: %s: the result is from a run that started %s before this stage; the swept total counts it", rig, st.tiers[0], stageStart.Sub(res.workStart).Round(time.Second))
+		}
 	}
 
 	if len(results) == 0 {
@@ -2013,7 +2021,7 @@ func (d *Daemon) tierSweepRigCycle(ctx context.Context, cycle *dogCycle, rig, re
 		d.tierSweepPublishGreenRef(rig, sha)
 	}
 	cycle.closeStep(rig)
-	d.logger.Print(tierSweepSweptLine(rig, sha, results, stages, d.clk().Now().Sub(now)))
+	d.logger.Print(tierSweepSweptLine(rig, sha, results, stages, tierSweepSweepSpan(now, d.clk().Now(), workStarts)))
 
 	flaked := d.tierSweepNoteFlakes(rig, sha, prior, results)
 	d.tierSweepRecordFlakes(rig, sha, flaked)
@@ -3586,6 +3594,7 @@ func (d *Daemon) tierSweepRunnerStageResult(st tierSweepStage, spec sweeprunner.
 	d.recordTierSweepCacheFigures(spec.Rig, spec.OutDir)
 	return tierSweepStageResult{output: tierSweepRunnerOutput(&b, res), exitCode: exitCode, ran: true,
 		timingNote: tierSweepRunnerTimingNote(stageStart, res.Started, res.Finished, d.clk().Now()),
+		workStart:  res.Started,
 		cacheNote:  tierSweepCacheNote(spec.OutDir)}
 }
 
