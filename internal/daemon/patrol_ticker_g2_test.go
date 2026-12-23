@@ -52,7 +52,7 @@ func TestPatrolTickerReloadGroup2(t *testing.T) {
 		ran := 0
 		d := newPollutionDaemon(t, nil)
 		d.doctorDogProbesFn = func() doctorProbes { ran++; return healthyDoctorProbes() }
-		checkGroup2Reload(t, d, logs, "doctor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{DoctorDog: &DoctorDogConfig{Enabled: on}} }, d.onDoctorDogTick, func() int { return ran })
+		checkGroup2Reload(t, d, logs, "doctor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{DoctorDog: &DoctorDogConfig{Enabled: on}} }, d.onDoctorDogTick, func() int { return ran }, 0)
 	})
 	t.Run("compactor_dog", func(t *testing.T) {
 		t.Parallel()
@@ -60,20 +60,22 @@ func TestPatrolTickerReloadGroup2(t *testing.T) {
 		var ran atomic.Int32
 		d := compactorDogTestDaemon(t.TempDir(), nil)
 		d.compactorDogCycleFn = func() bool { ran.Add(1); return true }
-		checkGroup2Reload(t, d, logs, "compactor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CompactorDog: &CompactorDogConfig{Enabled: on}} }, d.triggerCompactorDog, func() int { return int(ran.Load()) })
+		checkGroup2Reload(t, d, logs, "compactor_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CompactorDog: &CompactorDogConfig{Enabled: on}} }, d.triggerCompactorDog, func() int { return int(ran.Load()) }, defaultCompactorDogInterval)
 	})
 	t.Run("checkpoint_dog", func(t *testing.T) {
 		t.Parallel()
 		logs := &lockedBuffer{}
 		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, dogFeedFn: noFeed}
-		checkGroup2Reload(t, d, logs, "checkpoint_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: on}} }, d.triggerCheckpointDog, func() int { return strings.Count(logs.String(), "checkpoint_dog: starting cycle") })
+		checkGroup2Reload(t, d, logs, "checkpoint_dog", func(on bool) *PatrolsConfig { return &PatrolsConfig{CheckpointDog: &CheckpointDogConfig{Enabled: on}} }, d.triggerCheckpointDog, func() int { return strings.Count(logs.String(), "checkpoint_dog: starting cycle") }, defaultCheckpointDogInterval)
 	})
 }
 
 // checkGroup2Reload runs one group-2 patrol's reload row from off: a reload to on
 // logs the next-tick line and the next trigger reaches the effect once; a reload
-// back to off leaves the next trigger with no effect.
-func checkGroup2Reload(t *testing.T, d *Daemon, logs *lockedBuffer, patrol string, section func(bool) *PatrolsConfig, trigger func(), effects func() int) {
+// back to off leaves the next trigger with no effect, and a reload to on again
+// reaches the effect a second time, proving the off tick was due-capable.
+// interval is the patrol's due interval, or 0 when its trigger has no due check.
+func checkGroup2Reload(t *testing.T, d *Daemon, logs *lockedBuffer, patrol string, section func(bool) *PatrolsConfig, trigger func(), effects func() int, interval time.Duration) {
 	synctest.Test(t, func(t *testing.T) {
 		d.logger = log.New(logs, "", 0)
 		d.patrolConfig = &DaemonPatrolConfig{Patrols: section(false)}
@@ -97,10 +99,19 @@ func checkGroup2Reload(t *testing.T, d *Daemon, logs *lockedBuffer, patrol strin
 			t.Fatalf("a tick after the reload to on reached the effect %d times, want 1", got)
 		}
 
+		if interval > 0 {
+			// The patrol is due again at the off tick because both triggers measure due-ness from a last run recorded by the on tick.
+			time.Sleep(interval + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+		}
 		reload(false)
 		pass()
 		if got := effects(); got != 1 {
 			t.Errorf("a tick after the reload to off reached the effect %d times, want 1 (unchanged)", got)
+		}
+		reload(true)
+		pass()
+		if got := effects(); got != 2 {
+			t.Errorf("a tick after the second reload to on reached the effect %d times, want 2", got)
 		}
 	})
 }
