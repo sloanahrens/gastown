@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -497,6 +498,36 @@ func TestBurstSamplerStopJoinsTheLoop(t *testing.T) {
 	default:
 		t.Fatal("stop returned before the sampler's loop ended")
 	}
+}
+
+// A panic in one sample is recovered and recorded as patrol:burst_sampler (gt-a0s9de).
+func TestPatrolGuardBurstSampler(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := burstTestDaemon(t, t.TempDir(), newFixedClock(), io.Discard)
+		samples := 0
+		var waits []time.Duration
+		d.burstSeams = burstSamplerSeams{
+			env: func(string) metrics.Env { return metrics.Env{} },
+			run: func(context.Context, metrics.Env) (metrics.BurstRow, string, error) {
+				samples++
+				if samples == 1 {
+					panic("sample boom")
+				}
+				d.cancel()
+				return metrics.BurstRow{IntervalS: metrics.BurstSlowInterval.Seconds()}, "", nil
+			},
+			wait: func(_ context.Context, dur time.Duration) { waits = append(waits, dur) },
+		}
+		d.startBurstSamplerIfEnabled()
+		synctest.Wait()
+		if samples != 2 || len(waits) != 2 || waits[0] != metrics.BurstFastInterval || waits[1] != metrics.BurstSlowInterval {
+			t.Errorf("samples = %d, waits = %v: want 2 samples and waits %v then %v", samples, waits, metrics.BurstFastInterval, metrics.BurstSlowInterval)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:burst_sampler" || recs[0].value != "sample boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:burst_sampler record holding the panic", recs)
+		}
+	})
 }
 
 // TestBurstRowWait pins the gap the sampler takes after a row: the row's own
