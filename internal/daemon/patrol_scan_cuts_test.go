@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -293,6 +294,34 @@ func TestPatrolScanCutsCheck(t *testing.T) {
 			}
 		})
 	})
+}
+
+// TestTickWhileOffT4PatrolScan: the tick's due gate and cut sweep log only while
+// patrol_scan is on.
+func TestTickWhileOffT4PatrolScan(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprint("on=", on), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				town := t.TempDir()
+				registerTestRigs(t, town, map[string]string{"alpha": "al"})
+				// alpha's polecats path is a file, so the cut sweep logs a listing error.
+				mustMkdirAll(t, filepath.Join(town, "alpha"))
+				writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
+				savePatrolLastRunForTest(t, town, time.Now())
+				var buf bytes.Buffer
+				d := &Daemon{config: &Config{TownRoot: town}, logger: log.New(&buf, "", 0),
+					patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: on}}}}
+				d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+				d.triggerPatrolScanCheckDue()
+				synctest.Wait()
+				if got := strings.Contains(buf.String(), "patrol_scan: alpha: error: "); got != on {
+					t.Errorf("log = %q with patrol_scan on=%v", buf.String(), on)
+				}
+			})
+		})
+	}
 }
 
 // TestPatrolGuardPatrolScanCuts: a panic in the cut pass goroutine ends the

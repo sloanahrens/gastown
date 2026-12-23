@@ -860,6 +860,29 @@ func TestTriggerOverseerReport(t *testing.T) {
 	}
 }
 
+// TestTickWhileOffT4Overseer: the tick writes the slot's report only while
+// overseer_report is on.
+func TestTickWhileOffT4Overseer(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprint("on=", on), func(t *testing.T) {
+			t.Parallel()
+			w := newOverseerWorld(t, "2026-10-14T20:17:33Z")
+			w.seedReport(t, "20261014T200000Z")
+			cfg := &DaemonPatrolConfig{Patrols: &PatrolsConfig{OverseerReport: &OverseerReportConfig{Enabled: on}}}
+			d := &Daemon{config: &Config{TownRoot: w.town}, logger: log.New(io.Discard, "", 0), overseerReportSeams: w.seams(), patrolConfig: cfg}
+			synctest.Test(t, func(t *testing.T) {
+				d.triggerOverseerReport()
+				synctest.Wait()
+				_, err := os.Stat(filepath.Join(townreport.ReportsDir(w.town), "20261014T201500Z.md"))
+				if (err == nil) != on {
+					t.Errorf("slot report written = %v with overseer_report on=%v: %v", err == nil, on, err)
+				}
+			})
+		})
+	}
+}
+
 // A panic in the pass ends the pass, not the process: the patrol guard records
 // it under patrol:overseer_report and releases the single-flight flag. The now
 // seam panics before the pass does any I/O, so the test touches no disk or bd.

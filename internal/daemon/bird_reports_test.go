@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -524,6 +525,25 @@ func TestBirdReportsPatrolIsOffUnlessEnabled(t *testing.T) {
 			}
 			if got := d.isPatrolActive("bird_reports"); got != tc.want {
 				t.Errorf("isPatrolActive(bird_reports) = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestTickWhileOffT4Bird: the tick checks the reports only while bird_reports is
+// on, so a late report raises its item only then.
+func TestTickWhileOffT4Bird(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		t.Run(fmt.Sprint("on=", on), func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			now := time.Date(2026, 11, 1, 9, 0, 0, 0, birdReportsTestZone)
+			birdReportsWriteDaily(t, town, "dunlin", now.Add(-27*time.Hour))
+			d := birdReportsTestDaemon(town, now, &BirdReportsConfig{Enabled: on, Reporters: []string{"dunlin"}})
+			d.runBirdReports()
+			if got := len(d.birdReportStale.observed()); (got > 0) != on {
+				t.Errorf("observed %d items with bird_reports on=%v", got, on)
 			}
 		})
 	}
