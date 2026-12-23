@@ -135,8 +135,7 @@ func List(townRoot string, opts Options, now time.Time) ([]Job, error) {
 // retiredStepName is the retired refinery patrol, which the list leaves out.
 const retiredStepName = "refinery"
 
-// calendarCadences are the patrols that decide due-ness by the calendar, so
-// their cadence is a daemon constant the config does not name (gt-jm5yhz).
+// calendarCadences are the cadences of the patrols that decide by the calendar.
 var calendarCadences = map[string]time.Duration{
 	"image_pin_layers":      daemon.ImagePinLayersInterval,
 	"rework_numbers":        daemon.ReworkNumbersInterval,
