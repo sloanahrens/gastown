@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -40,6 +41,7 @@ type fakeOMSpec struct {
 	exit    int    // the review's exit code
 	hang    bool   // the review blocks instead of answering
 	chatter string // printed to stdout, one line, before the hang sleep
+	signal  string // a FIFO the fake writes one byte to once the chatter is out
 }
 
 // fakeOMCall is one invocation of the fake om, its argv without the program.
@@ -88,6 +90,9 @@ func newFakeOM(t *testing.T, spec fakeOMSpec) *fakeOMRun {
 	fmt.Fprintf(&b, "if [ -n \"$crit\" ]; then\n  while IFS= read -r l || [ -n \"$l\" ]; do printf '%%s\\n' \"$l\"; done < \"$crit\" > %s\nfi\n", shQuote(f.copyOf))
 	if spec.chatter != "" {
 		fmt.Fprintf(&b, "printf '%%s\\n' %s\n", shQuote(spec.chatter))
+	}
+	if spec.signal != "" {
+		fmt.Fprintf(&b, "printf x > %s\n", shQuote(spec.signal))
 	}
 	if spec.hang {
 		b.WriteString("exec /bin/sleep 1\n")
@@ -400,15 +405,88 @@ func TestOMContractTimeout(t *testing.T) {
 	assertNoApproval(t, v)
 }
 
+// signalFIFO returns a FIFO the fake om writes one byte to once it has printed,
+// the channel that closes on that byte, and stop. The test holds the FIFO open
+// read-write, so no open waits for a peer; stop closes that and joins the reader
+// (gt-6n3amo).
+func signalFIFO(t *testing.T) (path string, printed <-chan struct{}, stop func()) {
+	t.Helper()
+	path = filepath.Join(t.TempDir(), "printed.fifo")
+	if err := syscall.Mkfifo(path, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hold, err := os.OpenFile(path, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := os.OpenFile(path, os.O_RDONLY, 0)
+	if err != nil {
+		_ = hold.Close()
+		t.Fatal(err)
+	}
+	fire, done := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = reader.Close() }()
+		var b [1]byte
+		if n, _ := reader.Read(b[:]); n == 1 {
+			close(fire)
+		}
+	}()
+	stop = func() {
+		_ = hold.Close()
+		select {
+		case <-done:
+		case <-t.Context().Done():
+		}
+	}
+	t.Cleanup(stop)
+	return path, fire, stop
+}
+
+// timeoutOnSignal ends the attempt when fire closes, as a timeout does; the
+// duration is not read, so no wall clock bounds it (gt-6n3amo).
+func timeoutOnSignal(fire <-chan struct{}) func(context.Context, time.Duration) (context.Context, context.CancelFunc) {
+	return func(parent context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+		ctx, cancel := context.WithCancel(parent)
+		go func() {
+			select {
+			case <-fire:
+				cancel()
+			case <-ctx.Done():
+			}
+		}()
+		return signalCtx{Context: ctx, fire: fire}, cancel
+	}
+}
+
+// signalCtx reports DeadlineExceeded once fire closes, as a real timeout does.
+type signalCtx struct {
+	context.Context
+	fire <-chan struct{}
+}
+
+func (c signalCtx) Err() error {
+	select {
+	case <-c.fire:
+		return context.DeadlineExceeded
+	default:
+		return c.Context.Err()
+	}
+}
+
 // TestOMTimeoutTailNamesLastOutput pins that a timed-out om's error carries the
 // last lines it printed, so an escalation names where the hung review stopped
-// instead of only that it did (gt-6n3amo).
+// instead of only that it did (gt-6n3amo). The attempt ends on the fake's signal,
+// not the wall clock (gt-e4nr6l).
 func TestOMTimeoutTailNamesLastOutput(t *testing.T) {
 	t.Parallel()
 	const lastOutput = "om: reading the diff"
-	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, chatter: lastOutput, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
-	f.reviewer.Timeout = 150 * time.Millisecond
+	signal, printed, stop := signalFIFO(t)
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, chatter: lastOutput, signal: signal, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
+	f.reviewer.attemptCtx = timeoutOnSignal(printed)
 	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	stop()
 	if !errors.Is(err, ErrOMTimeout) {
 		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
 	}
