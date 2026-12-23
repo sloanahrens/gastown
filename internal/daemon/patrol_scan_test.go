@@ -1542,35 +1542,48 @@ func TestPatrolScanMoveOutboxAside(t *testing.T) {
 		moves     []error // the seam's answer to each call, in order
 		wantAsked []string
 		wantSeats []string // the seats still recorded after the moves
+		reads     []error  // the readSandboxRecord answer to each call in order; nil reads the record
 	}{
-		{"moved_through_seam", true, false, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, nil},
-		{"no_sandbox_record_moves_nothing", false, false, []error{nil}, nil, nil},
-		{"failed_move_is_raised", true, false, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat#aside"}},
-		{"later_move_clears_failure", true, false, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, nil},
-		{"successful_move_keeps_apply_failure", true, true, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}},
-		{"failed_move_beside_apply_failure", true, true, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat", "myr/mycat#aside"}},
-		{"later_move_clears_only_move_failure", true, true, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}},
+		{"moved_through_seam", true, false, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, nil, nil},
+		{"no_sandbox_record_moves_nothing", false, false, []error{nil}, nil, nil, nil},
+		{"failed_move_is_raised", true, false, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat#aside"}, nil},
+		{"later_move_clears_failure", true, false, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, nil, nil},
+		{"successful_move_keeps_apply_failure", true, true, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}, nil},
+		{"failed_move_beside_apply_failure", true, true, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, []string{"myr/mycat", "myr/mycat#aside"}, nil},
+		{"later_move_clears_only_move_failure", true, true, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, []string{"myr/mycat"}, nil},
+		{"unreadable_record_is_raised", true, false, []error{errBoom}, nil, []string{"myr/mycat#aside"}, []error{errBoom}},
+		{"later_readable_record_clears_read_failure", true, false, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7"}, nil, []error{errBoom, nil}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var asked []string
+			var call, readCalls int
 			d := &Daemon{
 				config:           &Config{TownRoot: t.TempDir()},
 				prefixRegistryFn: myrPrefixes,
 				readSandboxRecord: func(string, string) (session.SandboxRecord, bool, error) {
+					readCalls++
+					if i := readCalls - 1; i < len(tt.reads) && tt.reads[i] != nil {
+						return session.SandboxRecord{}, false, tt.reads[i]
+					}
 					return session.SandboxRecord{Gateway: "gw1"}, tt.sandboxed, nil
 				},
 				sandboxOutboxMoveAside: func(gw, name, tag string) error {
 					asked = append(asked, gw+"|"+name+"|"+tag)
-					return tt.moves[len(asked)-1]
+					return tt.moves[call]
 				},
 			}
 			if tt.standing {
 				d.noteOutboxApplyFailed("myr", "myr/mycat", "gt-bead", "apply boom")
 			}
 			h := &patrolScanHost{d: d}
-			for _, want := range tt.moves {
+			wantCause := "moved aside"
+			if len(tt.reads) > 0 && tt.reads[0] != nil {
+				wantCause = "sandbox record could not be read"
+			}
+			for i, want := range tt.moves {
+				call = i
 				if err := h.MoveOutboxAside("myr", "mycat", "esc-7"); !errors.Is(err, want) {
 					t.Errorf("MoveOutboxAside = %v, want %v", err, want)
 				}
@@ -1581,8 +1594,8 @@ func TestPatrolScanMoveOutboxAside(t *testing.T) {
 			var seats []string
 			for _, f := range d.outboxApplyFailures() {
 				seats = append(seats, f.Seat)
-				if f.Seat == "myr/mycat#aside" && (f.Bead != "esc-7" || !strings.Contains(f.Cause, "moved aside")) {
-					t.Errorf("move failure = %+v, want esc-7 naming the move", f)
+				if f.Seat == "myr/mycat#aside" && (f.Bead != "esc-7" || !strings.Contains(f.Cause, wantCause)) {
+					t.Errorf("move failure = %+v, want esc-7 naming %q", f, wantCause)
 				}
 				if f.Seat == "myr/mycat" && (f.Bead != "gt-bead" || f.Cause != "apply boom" || f.Count != 1) {
 					t.Errorf("apply failure = %+v, want the standing gt-bead record untouched", f)

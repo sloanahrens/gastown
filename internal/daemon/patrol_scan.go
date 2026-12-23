@@ -578,18 +578,22 @@ func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
 	return present && err == nil, err
 }
 
-// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed move under the seat's own "#aside" key, apart from its apply failure (gt-w13oi1, gt-d786r0).
+// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed read of the seat's sandbox record or a failed move under the seat's own "#aside" key, apart from its apply failure (gt-w13oi1, gt-d786r0, gt-mxum24).
 func (h *patrolScanHost) MoveOutboxAside(rig, name, tag string) error {
 	sessionName := h.sessionName(rig, name)
+	seat := rig + "/" + name + "#aside"
 	rec, sandboxed, err := h.d.readSandboxRecordFor(h.town(), sessionName)
-	if err != nil || !sandboxed {
+	if err != nil {
+		h.d.noteOutboxApplyFailed(rig, seat, tag, "the seat's sandbox record could not be read, so its leftover outbox result was not moved aside")
 		return err
+	}
+	if !sandboxed {
+		return nil
 	}
 	move := h.d.sandboxOutboxMoveAside
 	if move == nil {
 		move = session.SandboxOutboxMoveAside
 	}
-	seat := rig + "/" + name + "#aside"
 	if err := move(rec.Gateway, sessionName, tag); err != nil {
 		h.d.noteOutboxApplyFailed(rig, seat, tag, "the leftover outbox result could not be moved aside before the seat's resume: "+err.Error())
 		return err
