@@ -215,11 +215,20 @@ func extractGapWord(n int) string {
 
 // readMetricsExtract reads townRoot's metrics extract at now: the newest
 // canonical day directory under .runtime/metrics, that day's footer gaps, its
-// landings' estimate column, and the estimates townRoot's log holds in the
-// day's window, beside how many lines of that window did not decode. A read
-// that fails still carries the day when the listing found one, so the stale
-// item is raised beside the unreadable one.
+// landings' estimate column, the estimates townRoot's log holds in the day's
+// window, beside how many lines of that window did not decode, and the corpus
+// tables the newest analysis failed to publish. A read that fails still carries
+// the day when the listing found one, so the stale item is raised beside the
+// unreadable one; an unreadable marker is an error beside the rest of the read.
 func readMetricsExtract(townRoot string, now time.Time) (metricsExtractRead, error) {
+	read, err := readMetricsExtractDay(townRoot, now)
+	failed, failedErr := readCorpusFailed(filepath.Join(townRoot, ".runtime", "metrics", "latest"))
+	read.corpusFailed = failed
+	return read, errors.Join(err, failedErr)
+}
+
+// readMetricsExtractDay reads the day, footer and estimate part of the extract.
+func readMetricsExtractDay(townRoot string, now time.Time) (metricsExtractRead, error) {
 	root := filepath.Join(townRoot, ".runtime", "metrics")
 	entries, err := os.ReadDir(root)
 	if err != nil {
