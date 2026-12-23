@@ -2622,6 +2622,44 @@ func (d *Daemon) startTickerGroup4(pc *DaemonPatrolConfig) (startTickerGroup4Cha
 	}
 }
 
+// startTickerGroup5Chans are the channels startTickerGroup5 makes.
+type startTickerGroup5Chans struct {
+	scheduledSlings <-chan time.Time
+	overseerReport  <-chan time.Time
+}
+
+// startTickerGroup5 makes the tickers of scheduled_slings and overseer_report
+// whether or not each is on (gt-rw0w4k). A tick while the patrol is off does
+// nothing: each run checks isPatrolActive. The start-up log lines, the
+// scheduled_slings catch-up and the overseer_report start-up run stay gated on
+// the patrol being on. The overseer ticker fires several times a slot, so a run
+// in a slot that has its file writes nothing. The returned stop func stops both.
+func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Chans, func()) {
+	var chans startTickerGroup5Chans
+	var stopSlings, stopOverseer func()
+
+	chans.scheduledSlings, stopSlings = d.patrolTicker("scheduled_slings", scheduledSlingsTickInterval)
+	if d.isPatrolActive("scheduled_slings") {
+		d.logger.Printf("Scheduled slings ticker started (tick %v, %d entries)", scheduledSlingsTickInterval, len(pc.Patrols.ScheduledSlings.Entries))
+		// Catch up at startup: the ticker is fresh on every start, so restarts
+		// closer together than its interval would never evaluate a schedule.
+		// Due-ness comes from bead history (gt-ima2, gt-gxpwc).
+		d.catchUpScheduledSlings()
+	}
+
+	interval := overseerReportInterval(pc)
+	chans.overseerReport, stopOverseer = d.patrolTicker("overseer_report", overseerReportTickEvery(interval))
+	if d.isPatrolActive("overseer_report") {
+		d.logger.Printf("Overseer report ticker started (interval %v)", interval)
+		d.triggerOverseerReport()
+	}
+
+	return chans, func() {
+		stopSlings()
+		stopOverseer()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2887,23 +2925,10 @@ func (d *Daemon) Run() (err error) {
 		}
 	}
 
-	// Start the scheduled_slings ticker if configured. Each tick evaluates
-	// every entry; the decision function decides due-ness, so a coarse tick
-	// is enough (gt-nj23).
-	var scheduledSlingsTicker *time.Ticker
-	var scheduledSlingsChan <-chan time.Time
-	if d.isPatrolActive("scheduled_slings") {
-		scheduledSlingsTicker = time.NewTicker(scheduledSlingsTickInterval)
-		scheduledSlingsChan = scheduledSlingsTicker.C
-		defer scheduledSlingsTicker.Stop()
-		d.logger.Printf("Scheduled slings ticker started (tick %v, %d entries)", scheduledSlingsTickInterval, len(pc.Patrols.ScheduledSlings.Entries))
-		// Catch up at startup rather than waiting for the first tick: the
-		// ticker is fresh on every start, so restarts closer together than
-		// scheduledSlingsTickInterval would otherwise never evaluate a
-		// schedule. Due-ness comes from bead history, so an extra evaluation
-		// cannot double-dispatch (gt-ima2, gt-gxpwc).
-		d.catchUpScheduledSlings()
-	}
+	// The tickers of scheduled_slings and overseer_report are made whether or
+	// not each is on (startTickerGroup5).
+	tickerGroup5, stopTickerGroup5 := d.startTickerGroup5(pc)
+	defer stopTickerGroup5()
 
 	// Start the spec dispatcher ticker unless the daemon patrol config
 	// (settings/config.json's "daemon" section; the legacy mayor/daemon.json
@@ -2919,24 +2944,6 @@ func (d *Daemon) Run() (err error) {
 		specDispatchChan = specDispatchTicker.C
 		defer specDispatchTicker.Stop()
 		d.logger.Printf("Spec dispatch ticker started (interval %v)", interval)
-	}
-
-	// Start the overseer_report ticker if enabled (default off, gt-a6fg7). The
-	// report is one file per interval slot, so the run at startup writes the
-	// current slot's file unless an earlier run already did. The ticker fires
-	// several times a slot because it is not aligned to the slots: one tick per
-	// interval, a late one could land in the slot after the one it was meant for
-	// and leave that slot without a file. A run in a slot that has its file
-	// writes nothing, so the extra ticks cost one directory read.
-	var overseerReportTicker *time.Ticker
-	var overseerReportChan <-chan time.Time
-	if d.isPatrolActive("overseer_report") {
-		interval := overseerReportInterval(pc)
-		overseerReportTicker = time.NewTicker(overseerReportTickEvery(interval))
-		overseerReportChan = overseerReportTicker.C
-		defer overseerReportTicker.Stop()
-		d.logger.Printf("Overseer report ticker started (interval %v)", interval)
-		d.triggerOverseerReport()
 	}
 
 	// Start the bird_reports ticker if enabled (default off, gt-cbsat). It
@@ -3212,7 +3219,7 @@ func (d *Daemon) Run() (err error) {
 				d.runCloudCheckPatrol()
 			}
 
-		case <-scheduledSlingsChan:
+		case <-tickerGroup5.scheduledSlings:
 			// Scheduled slings — dispatches formula runs on an interval.
 			// Each entry is evaluated independently; the decision function
 			// decides due-ness, so a coarse tick is sufficient (gt-nj23).
@@ -3227,7 +3234,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerSpecDispatch()
 			}
 
-		case <-overseerReportChan:
+		case <-tickerGroup5.overseerReport:
 			// Overseer report tick — writes the digest for the current slot on
 			// its own goroutine (gt-a6fg7).
 			if !d.isShutdownInProgress() {
