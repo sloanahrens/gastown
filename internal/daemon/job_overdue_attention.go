@@ -240,6 +240,7 @@ func jobOverdueSpecDispatchAfterStart(r JobReading, startedAt func() time.Time, 
 var jobOverdueTickerJobs = map[string]bool{
 	"image_pins": true, "deepseek_balance": true, "people_eater": true, "findings_filer": true,
 	"outbox_poll": true, "sandbox_sampler": true, "landing_infra": true, "cloud_check": true,
+	"doctor_dog": true,
 }
 
 // jobOverdueTickerAfterStart raises nothing for a table ticker job last run before

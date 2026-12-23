@@ -537,6 +537,26 @@ func TestJobOverdueTickerAfterStart(t *testing.T) {
 	}
 }
 
+// doctor_dog is in the table, so its reading last run before the start raises
+// nothing inside the bound; hm_sync, a job outside the table, raises (gt-puc4qk).
+func TestJobOverdueTickerTableHoldsDoctorDog(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ job, wantKey string }{
+		{"doctor_dog", ""},
+		{"hm_sync", "job-overdue:hm_sync"},
+	} {
+		t.Run(tc.job, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, jobOverdueNow)
+			f.src.daemonStartedAt = func() time.Time { return jobOverdueNow.Add(-17 * time.Minute) }
+			items := jobOverdueItems(t, f, []JobReading{{Name: tc.job, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}})
+			if tc.wantKey == "" && len(items) != 0 || tc.wantKey != "" && (len(items) != 1 || items[0].Key != tc.wantKey) {
+				t.Fatalf("items = %+v, want %q", items, tc.wantKey)
+			}
+		})
+	}
+}
+
 // The exported rule is pinned at the 22:22 case and just past its bound (gt-0923hn).
 func TestTickerQuietAfterStartDirect(t *testing.T) {
 	t.Parallel()
@@ -565,10 +585,10 @@ func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 	t.Parallel()
 	base := JobReading{Name: "image_pins", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-40 * time.Minute), Cadence: 30 * time.Minute, Grace: 10 * time.Minute}
 	baseStart := jobOverdueNow.Add(-17 * time.Minute)
-	failed, afterStart, doctor, gc := base, base, base, base
+	failed, afterStart, hmSync, gc := base, base, base, base
 	failed.Outcome = jobOutcomeFailed
 	afterStart.LastRun = jobOverdueNow.Add(-10 * time.Minute)
-	doctor.Name = "doctor_dog"
+	hmSync.Name = "hm_sync"
 	gc.Name = "dolt_gc"
 	gc.LastRun = jobOverdueNow.Add(-3 * base.Cadence)
 	for _, tc := range []struct {
@@ -580,7 +600,7 @@ func TestJobOverdueTickerStartGraceLeavesOtherCases(t *testing.T) {
 		{name: "failed outcome", reading: failed, start: baseStart, wantKey: "job-overdue:image_pins"},
 		{name: "zero start", reading: base, start: time.Time{}, wantKey: "job-overdue:image_pins"},
 		{name: "run after the start", reading: afterStart, start: baseStart, wantKey: "job-overdue:image_pins"},
-		{name: "job outside the table", reading: doctor, start: baseStart, wantKey: "job-overdue:doctor_dog"},
+		{name: "job outside the table", reading: hmSync, start: baseStart, wantKey: "job-overdue:hm_sync"},
 		{name: "wake job three cadences old", reading: gc, start: baseStart, wantKey: jobOverdueWakePrefix + "dolt_gc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
