@@ -32,6 +32,7 @@ type fakeUsersReader struct {
 	sqlGrants    []string
 	sqlGrantsErr error
 	grantReads   int // gateway-grant reads, so a server without bdgw reads none
+	sqlReads     int // sql-account grant reads, so a server without bdgwsql reads none
 	closed       bool
 }
 
@@ -61,6 +62,7 @@ func (r *fakeUsersReader) ReadGatewayGrants(context.Context) ([]string, []string
 }
 
 func (r *fakeUsersReader) ReadSQLAccountGrants(context.Context) ([]string, error) {
+	r.sqlReads++
 	if r.sqlGrantsErr != nil {
 		return nil, r.sqlGrantsErr
 	}
@@ -222,6 +224,40 @@ func TestDoltUsersSQLAccountGrants(t *testing.T) {
 	}
 }
 
+// TestDoltUsersSQLAccountNoGrants: --check fails when the listed sql account
+// bdgwsql@% reads back no grant rows, since an empty list has no excess and would
+// pass. A read error keeps its wrapped text, and without the account nothing is
+// read.
+func TestDoltUsersSQLAccountNoGrants(t *testing.T) {
+	t.Parallel()
+	const noSuchGrant = "There is no such grant defined for user 'bdgwsql' on host '%'"
+	root, sqlAccount := doltUserAccount{User: "root", Host: "%"}, doltUserAccount{User: "bdgwsql", Host: "%"}
+	cases := []struct {
+		name         string
+		reader       *fakeUsersReader
+		want         string
+		wantSQLReads int
+	}{
+		{"no rows", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}}, "account bdgwsql@%: SHOW GRANTS returned no rows", 1},
+		{"missing grant read error", &fakeUsersReader{accounts: []doltUserAccount{root, sqlAccount}, sqlGrantsErr: errors.New(noSuchGrant)}, "reading what the sql account may do: " + noSuchGrant, 1},
+		{"no sql account", &fakeUsersReader{accounts: []doltUserAccount{root}, sqlGrantsErr: errUsersGrants}, "", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := runDoltUsers(context.Background(), usersDeps(io.Discard, tc.reader), true)
+			if tc.want == "" && err != nil {
+				t.Fatalf("--check refused a server it should pass: %v", err)
+			} else if tc.want != "" && (err == nil || err.Error() != tc.want) {
+				t.Errorf("error = %v, want %q", err, tc.want)
+			}
+			if tc.reader.sqlReads != tc.wantSQLReads {
+				t.Errorf("sql-account grant reads = %d, want %d", tc.reader.sqlReads, tc.wantSQLReads)
+			}
+		})
+	}
+}
+
 // TestDoltUsersSQLAccountReadsGrants: the reader runs the sql account's SHOW
 // GRANTS and returns its lines; a failed query returns an error and no lines.
 func TestDoltUsersSQLAccountReadsGrants(t *testing.T) {
@@ -230,6 +266,15 @@ func TestDoltUsersSQLAccountReadsGrants(t *testing.T) {
 	ok := &usersFakeServer{columns: []string{"name"}, rows: [][]driver.Value{{grant}}}
 	if got, err := openFakeUsersReader(t, ok).ReadSQLAccountGrants(context.Background()); err != nil || len(got) != 1 || got[0] != grant {
 		t.Errorf("ReadSQLAccountGrants = %q, %v; want the one grant line", got, err)
+	}
+	// The gateway's grants answer differently, so a reader that sends bdgw's
+	// statement returns the INSERT line and fails here.
+	both := &usersFakeServer{columns: []string{"name"}, rowsByQuery: map[string][][]driver.Value{
+		doltserver.GatewaySQLGrantsQuery: {{grant}},
+		doltserver.GatewayGrantsQuery:    {{"GRANT SELECT, INSERT ON *.* TO `bdgw`@`%`"}},
+	}}
+	if got, err := openFakeUsersReader(t, both).ReadSQLAccountGrants(context.Background()); err != nil || len(got) != 1 || got[0] != grant {
+		t.Errorf("ReadSQLAccountGrants with the gateway's grants also answered = %q, %v; want only the sql account's SELECT line", got, err)
 	}
 	got, err := openFakeUsersReader(t, &usersFakeServer{queryErr: errUsersRead}).ReadSQLAccountGrants(context.Background())
 	if !errors.Is(err, errUsersRead) || got != nil {
@@ -420,12 +465,13 @@ var (
 )
 
 type usersFakeServer struct {
-	columns    []string
-	rows       [][]driver.Value
-	rowsErr    error // returned by Next once rows are spent, in place of io.EOF
-	connectErr error
-	queryErr   error
-	closed     bool
+	columns     []string
+	rows        [][]driver.Value
+	rowsByQuery map[string][][]driver.Value // answers a query it names in place of rows
+	rowsErr     error                       // returned by Next once rows are spent, in place of io.EOF
+	connectErr  error
+	queryErr    error
+	closed      bool
 }
 
 // registerFakeUsersServer records server under a DSN unique to this call, so
@@ -502,7 +548,11 @@ func (c *usersFakeConn) QueryContext(_ context.Context, query string, _ []driver
 	if columns == nil {
 		columns = []string{"user", "host", "authentication_string = ''"}
 	}
-	return &usersFakeRows{columns: columns, rows: c.server.rows, rowsErr: c.server.rowsErr}, nil
+	rows := c.server.rows
+	if byQuery, ok := c.server.rowsByQuery[query]; ok {
+		rows = byQuery
+	}
+	return &usersFakeRows{columns: columns, rows: rows, rowsErr: c.server.rowsErr}, nil
 }
 
 type usersFakeRows struct {

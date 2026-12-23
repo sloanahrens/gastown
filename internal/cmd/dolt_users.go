@@ -237,6 +237,11 @@ func runDoltUsers(ctx context.Context, deps doltUsersDeps, check bool) error {
 		if err != nil {
 			return fmt.Errorf("reading what the sql account may do: %w", err)
 		}
+		// An empty answer has no excess grant, so it would pass; the sql
+		// account cannot be shown read-only from no grant lines.
+		if len(grants) == 0 {
+			return fmt.Errorf("account %s@%s: SHOW GRANTS returned no rows", doltserver.GatewaySQLUser, doltserver.GatewayAccountHost)
+		}
 		if excess := doltserver.SQLAccountExcessGrants(grants); len(excess) > 0 {
 			for i := range excess {
 				excess[i] = sanitizeDoltTopCell(excess[i])
