@@ -19,7 +19,7 @@ const (
 	daemonBead = `([a-z]+-[a-z0-9]+(?:\.[0-9]+)*)`
 )
 
-// The five forms of daemon line, anchored to the start of the message. Each
+// The six forms of daemon line, anchored to the start of the message. Each
 // captures the fields its event keeps, in the order parseDaemonEvent reads them.
 var (
 	daemonSlungRe    = regexp.MustCompile(`^spec_dispatch: dispatched: ` + daemonBead + `: slung to ([^/\s]+)/\S+ on (\S+)`)
@@ -27,10 +27,11 @@ var (
 	daemonLandedRe   = regexp.MustCompile(`^landing_worker: ([^:\s]+): ` + daemonBead + `: landed \S+ on main`)
 	daemonRedMainRe  = regexp.MustCompile(`^landing_worker: ([^:\s]+): red-main: status: main (GREEN|RED) at `)
 	daemonPostLandRe = regexp.MustCompile(`^landing_worker: ([^:\s]+): post-land: (green|waiting|pending|red) at \S+ \(landed by ` + daemonBead + `\): `)
+	daemonSeatEndRe  = regexp.MustCompile(`^sandbox seat end ([^/\s]+)/[^:\s]+: .*?\bits bead ` + daemonBead + `\b`)
 )
 
 // parseDaemonEvent reads one daemon log line as an event, its time read in loc.
-// A line with no leading log timestamp, or one that matches none of the five
+// A line with no leading log timestamp, or one that matches none of the six
 // forms, is not an event: it returns false.
 func parseDaemonEvent(line string, loc *time.Location) (daemonEvent, bool) {
 	n := len(daemonLogStamp)
@@ -56,6 +57,9 @@ func parseDaemonEvent(line string, loc *time.Location) (daemonEvent, bool) {
 	}
 	if m := daemonPostLandRe.FindStringSubmatch(msg); m != nil {
 		return daemonEvent{At: at, Kind: "post_land", Rig: m[1], Bead: m[3], Detail: m[2]}, true
+	}
+	if m := daemonSeatEndRe.FindStringSubmatch(msg); m != nil {
+		return daemonEvent{At: at, Kind: "seat_end", Rig: m[1], Bead: m[2]}, true
 	}
 	return daemonEvent{}, false
 }
