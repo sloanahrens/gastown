@@ -537,7 +537,7 @@ func TestJobsClusterDriftHasTheBuiltInCadence(t *testing.T) {
 		{"disabled reads off", "cluster_drift", `{"cluster_drift":{"enabled":false}}`, nil, daemon.ClusterDriftInterval, StateOff},
 		{"a config interval wins", "cluster_drift", `{"cluster_drift":{"enabled":true,"interval":"1h"}}`, nil, time.Hour, StateNeverRun},
 		{"an unreadable entry reads unknown", "cluster_drift", `{"cluster_drift":"x"}`, nil, 0, StateUnknown},
-		{"another step with no interval gains no cadence", "image_pins", `{"image_pins":{"enabled":true}}`, nil, 0, StateNoCadence},
+		{"another step with no interval gains no cadence", "doctor_dog", `{"doctor_dog":{"enabled":true}}`, nil, 0, StateNoCadence},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -598,6 +598,59 @@ func TestJobsCalendarPatrolsHaveTheBuiltInCadence(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// TestJobsPatrolDefaultIntervalIsTheCadence is bead gt-pg7m5h: a self-timed
+// patrol with no config interval reads its code default as cadence. A config
+// interval still wins, and a name the default does not carry reads no_cadence.
+func TestJobsPatrolDefaultIntervalIsTheCadence(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"reconciler", "image_pins", "om_lessons", "events_prune", "git_hygiene", "outbox_poll"} {
+		interval, ok := daemon.PatrolDefaultInterval(name)
+		if !ok {
+			t.Fatalf("%s has no code-default interval", name)
+		}
+		rows := []struct {
+			name, patrols string
+			ago           time.Duration
+			state         State
+		}{
+			{"ok", `{%[1]q:{"enabled":true}}`, interval / 2, StateOK},
+			{"overdue", `{%[1]q:{"enabled":true}}`, 4 * interval, StateOverdue},
+			{"off", `{%[1]q:{"enabled":false}}`, 4 * interval, StateOff},
+		}
+		for _, c := range rows {
+			t.Run(name+"/"+c.name, func(t *testing.T) {
+				t.Parallel()
+				root := t.TempDir()
+				writeMayorDaemon(t, root, fmt.Sprintf(c.patrols, name))
+				writeLastRun(t, root, map[string]time.Time{name: testNow.Add(-c.ago)})
+				job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: name, Kind: config.DaemonStepPatrol}}, name)
+				if job.Cadence != interval || job.State != c.state {
+					t.Errorf("Cadence = %v, State = %q; want %v, %q", job.Cadence, job.State, interval, c.state)
+				}
+			})
+		}
+	}
+	cases := []struct {
+		name, step, patrols string
+		wantCadence         time.Duration
+		wantState           State
+	}{
+		{"a config interval wins", "reconciler", `{"reconciler":{"enabled":true,"interval":"1h"}}`, time.Hour, StateNeverRun},
+		{"a patrol the default does not name reads no_cadence", "doctor_dog", `{"doctor_dog":{"enabled":true}}`, 0, StateNoCadence},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeMayorDaemon(t, root, c.patrols)
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: c.step, Kind: config.DaemonStepPatrol}}, c.step)
+			if job.Cadence != c.wantCadence || job.State != c.wantState {
+				t.Errorf("Cadence = %v, State = %q; want %v, %q", job.Cadence, job.State, c.wantCadence, c.wantState)
+			}
+		})
 	}
 }
 
