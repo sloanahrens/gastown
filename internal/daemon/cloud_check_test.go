@@ -1184,3 +1184,53 @@ func TestCloudCheckRunStoppedByShutdownRaisesNoEscalation(t *testing.T) {
 		t.Errorf("cloud_check log lines = %q, want one line naming the shutdown", lines)
 	}
 }
+
+// TestCloudCheckPassRecordsTheLastRun: only a pass that exited 0 and rewrote its
+// status is recorded as cloud_check's last run, at the seam clock's time.
+func TestCloudCheckPassRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	_, present := cloudCheckPresentKey()
+	absent := func(string) (fs.FileInfo, error) { return nil, fs.ErrNotExist }
+	tests := []struct {
+		name       string
+		keyFile    string
+		stat       func(string) (fs.FileInfo, error)
+		setup      func(d *Daemon, f *cloudCheckFakes)
+		wantRecord bool
+	}{
+		{name: "exit 0 with a rewritten status", stat: present, wantRecord: true},
+		{name: "exit 0 with no status change", stat: present, setup: func(_ *Daemon, f *cloudCheckFakes) { f.noStatus = true }},
+		{name: "non-zero exit", stat: present, setup: func(_ *Daemon, f *cloudCheckFakes) { f.err = cloudCheckExitErr(3) }},
+		{name: "run canceled by shutdown", stat: present, setup: func(d *Daemon, _ *cloudCheckFakes) {
+			ctx, shutdown := context.WithCancel(context.Background())
+			d.ctx = ctx
+			d.cloudCheck.run = func(context.Context, string, []string, []string) error {
+				shutdown()
+				return errors.New("signal: killed")
+			}
+		}},
+		{name: "named key file missing", keyFile: "/keys/absent-gcp-key", stat: absent},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, f := cloudCheckTestDaemon(t, cloudCheckConfig(true, "10m", "", tt.keyFile),
+				func(c *agentconfig.CloudCheckConfig) string { return c.KeyFilePath() }, tt.stat)
+			if tt.setup != nil {
+				tt.setup(d, f)
+			}
+			d.runCloudCheckPatrol()
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, recorded := runs["cloud_check"]
+			if recorded != tt.wantRecord {
+				t.Fatalf("cloud_check recorded = %t, want %t (record %v)", recorded, tt.wantRecord, runs)
+			}
+			if recorded && !at.Equal(cloudCheckNow) {
+				t.Errorf("cloud_check recorded at %v, want the seam clock's %v", at, cloudCheckNow)
+			}
+		})
+	}
+}
