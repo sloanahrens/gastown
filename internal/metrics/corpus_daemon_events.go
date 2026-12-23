@@ -7,10 +7,10 @@ func daemonEventsHeader() []string {
 	return []string{"ts", "kind", "rig", "bead", "detail"}
 }
 
-// daemonEventRow is one daemon log line as a row: its time is read in time.Local, the log's zone, and
-// written in UTC. A line the parser does not recognize is no row.
-func daemonEventRow(line string) (Row, bool) {
-	ev, ok := parseDaemonEvent(line, time.Local)
+// daemonEventRow is one daemon log line as a row: its time is read in loc, the log's zone, and written
+// in UTC. A line the parser does not recognize is no row.
+func daemonEventRow(line string, loc *time.Location) (Row, bool) {
+	ev, ok := parseDaemonEvent(line, loc)
 	if !ok {
 		return nil, false
 	}
