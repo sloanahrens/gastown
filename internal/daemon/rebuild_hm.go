@@ -119,7 +119,10 @@ func (d *Daemon) triggerRebuildHM() {
 		d.logger.Printf("rebuild_hm: WARNING: %s — %s", dec.warn, dec.note)
 	}
 	go func() {
+		// Registered after the flag reset so it runs first: the panic record exists
+		// before the running flag clears (gt-5s29no).
 		defer d.rebuildHMRunning.Store(false)
+		defer d.recoverPatrolPanic("rebuild_hm")
 		if !d.runRebuildHM() {
 			return
 		}
