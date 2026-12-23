@@ -11,9 +11,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/forgejo"
@@ -1698,4 +1701,33 @@ func TestCollectDeployFailures_ItemsCarryTheRuleAndOwner(t *testing.T) {
 	if flags, ok := attention.Flags(rule); !ok || !flags.Wake {
 		t.Errorf("flags = %+v, want a rule that wakes", flags)
 	}
+}
+
+// TestPatrolGuardDeployWatch: a panic in one poll ends that poll, not the watch (gt-u78x2k).
+func TestPatrolGuardDeployWatch(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _ := daemonWithRecorder(t)
+		clk := clockwork.NewFakeClockAt(deployTestNow)
+		w := newDeployWatch()
+		w.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:deploy_watch", r) }
+		w.clk = clk
+		var polls atomic.Int32
+		w.Repos = func() []deployRepo {
+			if polls.Add(1) == 1 {
+				panic("poll boom")
+			}
+			return nil
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go w.run(ctx)
+		synctest.Wait()
+		waited := polls.Load() == 1
+		clk.Advance(deployWatchInterval)
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); !waited || polls.Load() != 2 || len(recs) != 1 || recs[0].step != "patrol:deploy_watch" || recs[0].value != "poll boom" {
+			t.Errorf("polls = %d, heartbeat panics = %+v, want one poll before the interval, two after, and one patrol:deploy_watch record", polls.Load(), recs)
+		}
+	})
 }
