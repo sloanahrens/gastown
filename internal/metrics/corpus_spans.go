@@ -11,8 +11,8 @@ import (
 )
 
 // buildSpansTable is one row per attempt of each bead whose span log has a plain
-// name, sorted by bead then attempt. A bead whose log cannot be summarized is
-// skipped; a missing spans directory is an error naming it.
+// name, sorted by bead then attempt. A bead whose log cannot be summarized fails
+// the table with an error naming it; a missing spans directory is an error naming it.
 func buildSpansTable(env Env) ([]string, []Row, error) {
 	dir := spans.DefaultDir(env.Town)
 	entries, err := env.ReadDir(dir)
@@ -31,7 +31,7 @@ func buildSpansTable(env Env) ([]string, []Row, error) {
 	for _, bead := range beads {
 		sum, err := store.Summarize(bead)
 		if err != nil {
-			continue
+			return nil, nil, fmt.Errorf("spans table: summarize %s: %w", bead, err)
 		}
 		for i, a := range sum.Attempts {
 			rows = append(rows, Row{"bead": bead, "attempt": strconv.Itoa(i + 1), "seat": plainCell(a.Seat),
