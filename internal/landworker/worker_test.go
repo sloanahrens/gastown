@@ -1586,6 +1586,41 @@ func TestPassDrainFinishesCurrentLandingOnly(t *testing.T) {
 	}
 }
 
+// A panic in one bead's landing is recovered by landOne: the bead is failed and
+// parked, OnPanic runs once, and the pass lands the next bead (gt-32xqe6).
+func TestPatrolGuardLandOnePanic(t *testing.T) {
+	t.Parallel()
+	const boom = "landing seam boom"
+	h := newHarness(t)
+	h.seedReadyAt(t, "gt-a", 1, "2026-09-30T10:00:00Z")
+	h.seedReadyAt(t, "gt-b", 2, "2026-09-30T10:00:00Z")
+	h.lander.fn = func(_ int, w land.Work) (land.Result, error) {
+		if w.BeadID == "gt-a" {
+			panic(boom)
+		}
+		return land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}, nil
+	}
+	var panics []any
+	h.w.OnPanic = func(r any) { panics = append(panics, r) }
+
+	rep := h.w.Pass(context.Background())
+	if rep.Failed != 1 || rep.Landed != 1 {
+		t.Fatalf("report %v; want the panicking bead failed and the next bead landed", rep)
+	}
+	if st := h.w.bead("gt-a"); !st.parked || st.stage == "" || !strings.Contains(st.lastErr, boom) {
+		t.Fatalf("gt-a parked=%v stage=%q lastErr=%q; want it parked with a stage naming the panic", st.parked, st.stage, st.lastErr)
+	}
+	if got := h.comments(t, "gt-a"); len(got) != 1 || !strings.Contains(got[0], "landing panicked") {
+		t.Fatalf("gt-a comments %q; want one announcement naming the panic", got)
+	}
+	if len(panics) != 1 || panics[0] != boom {
+		t.Fatalf("OnPanic got %v; want the panic value once", panics)
+	}
+	if len(h.lander.calls) != 2 || h.lander.calls[1].BeadID != "gt-b" {
+		t.Fatalf("landings %d; want gt-b landed after gt-a's panic", len(h.lander.calls))
+	}
+}
+
 // No restart pending: passes land back to back.
 func TestPassWithoutDrainLandsEverything(t *testing.T) {
 	t.Parallel()
