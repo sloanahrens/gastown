@@ -720,7 +720,15 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 		if open == nil {
 			open = backend.Open
 		}
+		// An unreadable route table refuses the Dolt rig too: with no table
+		// nothing says which store holds the rig's beads, so bd could land
+		// against the wrong one.
 		if rigBeads, err = LandingBeadStore(townRoot, rigName, rigPath, os.Getenv, open); err != nil {
+			// The sibling config-decode refusal escalates the same way: the
+			// caller only logs the error, and nothing else would tell the
+			// operator the rig is not landing.
+			d.escalateAlert("landing-store:"+rigName, "landing_worker", fmt.Sprintf(
+				"the landing store for rig %s cannot be opened, so its landing worker is not running and nothing is landing: %v", rigName, err))
 			return nil, err
 		}
 	}

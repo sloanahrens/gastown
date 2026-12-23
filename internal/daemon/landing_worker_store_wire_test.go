@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/landworker"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 )
 
 // wireDaemon is a Forgejo-landing daemon over town, whose gastown rig has the
@@ -18,6 +20,23 @@ func wireDaemon(t *testing.T, town string) *Daemon {
 	promoteRigConfig(t, town, "gastown", filepath.Join(t.TempDir(), "promote-gastown.key"))
 	writeRigsJSON(t, town, []string{"gastown"})
 	return newForgejoPromoteDaemon(t, town, "")
+}
+
+// wantLandingStoreEscalation is the one escalation a refused landing store
+// raises: keyed landing-store:<rig>, naming the rig and the error that refused it.
+func wantLandingStoreEscalation(t *testing.T, d *Daemon, rigName string, cause error) {
+	t.Helper()
+	esc := d.notifier.(*notifyfake.Recorder).Escalations()
+	if len(esc) != 1 {
+		t.Fatalf("escalations = %+v, want exactly one", esc)
+	}
+	if key := "landing-store:" + rigName; esc[0].Escalation.Fingerprint != key {
+		t.Errorf("escalation fingerprint = %q, want %q", esc[0].Escalation.Fingerprint, key)
+	}
+	reason := esc[0].Escalation.Reason
+	if !strings.Contains(reason, rigName) || !strings.Contains(reason, cause.Error()) {
+		t.Errorf("escalation reason %q does not name rig %s and the error %q", reason, rigName, cause)
+	}
 }
 
 // TestLandingWorkerStoreWire_TrackerRigOpensTrackerStore: a rig routed to the
@@ -66,7 +85,8 @@ func TestLandingWorkerStoreWire_DoltRigKeepsBdStore(t *testing.T) {
 }
 
 // TestLandingWorkerStoreWire_OpenErrorBuildsNoWorker: a tracker rig whose store
-// does not open gets an error naming the rig and no worker, never a bd fallback.
+// does not open gets an error naming the rig and no worker, never a bd fallback,
+// and one landing-store escalation that names the rig and the open error.
 func TestLandingWorkerStoreWire_OpenErrorBuildsNoWorker(t *testing.T) {
 	t.Parallel()
 	d := wireDaemon(t, landingStoreTown(t, landingStoreTrackerRoute))
@@ -76,4 +96,28 @@ func TestLandingWorkerStoreWire_OpenErrorBuildsNoWorker(t *testing.T) {
 	if !errors.Is(err, openErr) || !strings.Contains(err.Error(), "gastown") || w != nil {
 		t.Fatalf("newRigLandingWorker: worker built %t, err %v; want no worker and an error naming gastown that wraps the open error", w != nil, err)
 	}
+	wantLandingStoreEscalation(t, d, "gastown", openErr)
+}
+
+// TestLandingWorkerStoreWire_UnreadableRouteTableBuildsNoWorker: a route table
+// that cannot be read (a directory where routes.jsonl is) refuses the rig's
+// worker, whether the rig is a tracker or a Dolt rig: with no table nothing says
+// which store holds its beads, so the opener is never called and bd is never
+// the fallback. The rig gets one landing-store escalation naming the read error.
+func TestLandingWorkerStoreWire_UnreadableRouteTableBuildsNoWorker(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(town, ".beads", beads.RoutesFileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := wireDaemon(t, town)
+	d.landingBeadOpen = func(string, string, backend.Config) (backend.Store, error) {
+		t.Error("the opener was called with an unreadable route table")
+		return &landingStoreFake{}, nil
+	}
+	w, err := d.newRigLandingWorker("gastown")
+	if err == nil || w != nil {
+		t.Fatalf("newRigLandingWorker: worker built %t, err %v; want no worker and an error", w != nil, err)
+	}
+	wantLandingStoreEscalation(t, d, "gastown", err)
 }
