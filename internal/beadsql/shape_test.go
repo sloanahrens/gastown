@@ -5,9 +5,7 @@ import (
 	"testing"
 )
 
-// TestShapeReducesValuesToPlaceholders: each literal, number, backtick
-// identifier and IN list of any length becomes its placeholder, so the want
-// column differs from the statement wherever a value stood.
+// TestShapeReducesValuesToPlaceholders: each literal, number, backtick identifier and IN list of any length becomes its placeholder.
 func TestShapeReducesValuesToPlaceholders(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
@@ -18,10 +16,8 @@ func TestShapeReducesValuesToPlaceholders(t *testing.T) {
 		{"in list of five", "SELECT id FROM issues WHERE id IN ('a', 'b', 'c', 'd', 'e')",
 			"select id from issues where id in ( ?... )"},
 		{"backtick identifiers", "SELECT * FROM `hq`.`issues`", "select * from ?id . ?id"},
-		{"numbers with sign, fraction and exponent", "SELECT 1, 1.5, 2e3, -4, x = -2",
-			"select ? , ? , ? , ? , x = ?"},
-		{"sign after a keyword", "SELECT -1 FROM t WHERE x BETWEEN -2 AND 3",
-			"select ? from t where x between ? and ?"},
+		{"numbers with fraction and exponent", "SELECT 1, 1.5, 2e3, x = 4",
+			"select ? , ? , ? , x = ?"},
 		{"digits inside an identifier stay", "SELECT col2 FROM t1 WHERE a = 'x'",
 			"select col2 from t1 where a = ?"},
 		{"doubled and backslash escapes", `SELECT 'it''s', "a\"b", 'c\'d'`, "select ? , ? , ?"},
@@ -36,9 +32,7 @@ func TestShapeReducesValuesToPlaceholders(t *testing.T) {
 	}
 }
 
-// TestShapeReducesHexAndBitLiterals: a hexadecimal or bit literal, in either
-// spelling and with or without a sign, is one placeholder. Without the
-// reduction its digits would be a number followed by a word.
+// TestShapeReducesHexAndBitLiterals: a hexadecimal or bit literal, in either spelling, is one placeholder.
 func TestShapeReducesHexAndBitLiterals(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt string }{
@@ -48,7 +42,6 @@ func TestShapeReducesHexAndBitLiterals(t *testing.T) {
 		{"bit 0b", "SELECT 0b101"},
 		{"bit b quoted", "SELECT b'101'"},
 		{"bit B quoted", "SELECT B'101'"},
-		{"signed hex", "SELECT -0x1F"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -60,9 +53,7 @@ func TestShapeReducesHexAndBitLiterals(t *testing.T) {
 	}
 }
 
-// TestShapeOneShapeForOneStatementText: statements that differ only in their
-// values, in the length of an IN list, or in the spelling of a hex or bit
-// literal share one shape.
+// TestShapeOneShapeForOneStatementText: statements that differ only in their values, in the length of an IN list, or in the spelling of a hex or bit literal share one shape.
 func TestShapeOneShapeForOneStatementText(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, a, b string }{
@@ -71,7 +62,7 @@ func TestShapeOneShapeForOneStatementText(t *testing.T) {
 		{"backtick names", "SELECT * FROM `hq`.`issues`", "SELECT * FROM `rig`.`wisps`"},
 		{"hex values", "SELECT 0x1F", "SELECT 0xAB"},
 		{"bit values", "SELECT b'101'", "SELECT 0b011"},
-		{"sign after a keyword", "SELECT 1", "SELECT -1"},
+		{"minus values", "SELECT -1", "SELECT -2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -84,8 +75,7 @@ func TestShapeOneShapeForOneStatementText(t *testing.T) {
 	}
 }
 
-// TestShapeIgnoresWhitespaceAndCase: runs of whitespace of any kind, leading
-// and trailing whitespace, and letter case leave the shape unchanged.
+// TestShapeIgnoresWhitespaceAndCase: runs of whitespace of any kind, leading and trailing whitespace, and letter case leave the shape unchanged.
 func TestShapeIgnoresWhitespaceAndCase(t *testing.T) {
 	t.Parallel()
 	const want = "select id from issues where id in ( ?... ) and priority = ?"
@@ -104,9 +94,7 @@ func TestShapeIgnoresWhitespaceAndCase(t *testing.T) {
 	}
 }
 
-// TestShapeIgnoresSpacingPresence: a statement written with a space between
-// two tokens, or without one, has the same shape. Each pair below differs
-// only in that spacing, and each row names the shape both reduce to.
+// TestShapeIgnoresSpacingPresence: statements that differ only in whether a space separates two tokens share one shape.
 func TestShapeIgnoresSpacingPresence(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
@@ -115,8 +103,30 @@ func TestShapeIgnoresSpacingPresence(t *testing.T) {
 		{"operator with two spaces and a newline", "SELECT x FROM t WHERE a  =\n1", "select x from t where a = ?"},
 		{"dot with no spaces", "SELECT a.b FROM t", "select a . b from t"},
 		{"dot with spaces", "SELECT a . b FROM t", "select a . b from t"},
-		{"sign after an operator, space before the digits", "SELECT x FROM t WHERE a = - 2", "select x from t where a = ?"},
+		{"minus with a space before the digits", "SELECT x FROM t WHERE a = - 2", "select x from t where a = - ?"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Shape(tc.stmt)
+			if err != nil || got != tc.want {
+				t.Errorf("Shape(%q) = %q, %v; want %q", tc.stmt, got, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestShapeNeverFoldsMinusIntoNumber: a minus is its own token, so signed values and binary minus share one shape.
+func TestShapeNeverFoldsMinusIntoNumber(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt, want string }{
+		{"unary minus before a number", "SELECT -1", "select - ?"},
+		{"unary minus with a space after", "SELECT - 1", "select - ?"},
+		{"unary minus after an operator", "SELECT x FROM t WHERE a = -1", "select x from t where a = - ?"},
+		{"unary minus after a keyword", "SELECT x FROM t WHERE x BETWEEN -2 AND 3", "select x from t where x between - ? and ?"},
+		{"unary minus before a hex literal", "SELECT -0x1F", "select - ?"},
+		{"unary minus before a bit literal", "SELECT -b'101'", "select - ?"},
 		{"binary minus with no spaces", "SELECT a-1 FROM t", "select a - ? from t"},
+		{"binary minus with a space before", "SELECT a -1 FROM t", "select a - ? from t"},
 		{"binary minus with spaces", "SELECT a - 1 FROM t", "select a - ? from t"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,9 +139,7 @@ func TestShapeIgnoresSpacingPresence(t *testing.T) {
 	}
 }
 
-// TestShapeRefusesCommentForms: each comment form is refused with an error
-// that names it. A comment is refused, not skipped, so the shape never hides
-// text the engine may read.
+// TestShapeRefusesCommentForms: each comment form is refused with an error naming it, never skipped, so the shape never hides text the engine may read.
 func TestShapeRefusesCommentForms(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, form string }{
@@ -154,16 +162,14 @@ func TestShapeRefusesCommentForms(t *testing.T) {
 	}
 }
 
-// TestShapeKeepsTextThatIsNotAComment: a comment marker or a question mark
-// inside quotes is text, and a double dash before a non-space byte is two
-// minus signs. None of them is refused.
+// TestShapeKeepsTextThatIsNotAComment: comment markers and question marks inside quotes, and a double dash before a non-space byte, are kept.
 func TestShapeKeepsTextThatIsNotAComment(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt, want string }{
 		{"markers inside quotes", "SELECT 'x -- y', \"# z\", `a/*b` FROM t", "select ? , ? , ?id from t"},
 		{"question mark inside quotes", "SELECT '?'", "select ?"},
 		{"double dash before a letter", "SELECT 1--x", "select ? - - x"},
-		{"double dash before a digit", "SELECT 1--1", "select ? - ?"},
+		{"double dash before a digit", "SELECT 1--1", "select ? - - ?"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -175,8 +181,7 @@ func TestShapeKeepsTextThatIsNotAComment(t *testing.T) {
 	}
 }
 
-// TestShapeRefusesBareQuestionMark: a ? outside quotes is refused, since it
-// would share the shape of a literal.
+// TestShapeRefusesBareQuestionMark: a ? outside quotes is refused, since it would share the shape of a literal.
 func TestShapeRefusesBareQuestionMark(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt string }{
@@ -193,9 +198,23 @@ func TestShapeRefusesBareQuestionMark(t *testing.T) {
 	}
 }
 
-// TestShapeRefusesUnterminatedQuote: a quote, single, double or backtick, that
-// is never closed is refused, and a doubled or backslash-escaped quote does
-// not close it.
+// TestShapeRefusesEmptyStatement: a statement with no tokens is refused, not given an empty shape.
+func TestShapeRefusesEmptyStatement(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, stmt string }{
+		{"whitespace only", " \t\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Shape(tc.stmt)
+			if err == nil || !strings.Contains(err.Error(), "empty statement") {
+				t.Errorf("Shape(%q) = %q, %v; want an error naming an empty statement", tc.stmt, got, err)
+			}
+		})
+	}
+}
+
+// TestShapeRefusesUnterminatedQuote: an unclosed quote is refused, and a doubled or backslash-escaped quote does not close it.
 func TestShapeRefusesUnterminatedQuote(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, stmt string }{
