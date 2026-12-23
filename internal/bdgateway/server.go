@@ -38,6 +38,8 @@ const (
 	codeUnauthorized       = "unauthorized"
 	codeRefusalsSuppressed = "refusals_suppressed"
 	codeForbidden          = "forbidden"
+	codeSQLNotReadOnly     = "sql-not-read-only"
+	codeSQLNotCataloged    = "sql-not-cataloged"
 	codeBadRequest         = "bad_request"
 	codeStdinTooLarge      = "stdin_too_large"
 	codeTooManyCalls       = "too_many_calls"
@@ -468,7 +470,7 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	}
 	verb, err := g.policy.Authorize(ident.Class, req.Argv)
 	if err != nil {
-		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, codeForbidden, err.Error())
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: CallActor(req.Env, req.Argv), Argv: req.Argv}, start, http.StatusForbidden, authorizeRefusalCode(err), err.Error())
 		return
 	}
 	actor := CallActor(req.Env, req.Argv)
@@ -702,6 +704,20 @@ func refuseAuth(w http.ResponseWriter, err error) {
 		code = codeInternal
 	}
 	refuse(w, status, code, err.Error())
+}
+
+// authorizeRefusalCode is the refusal code of a policy refusal. The two sql
+// refusals carry codes of their own, so the call log tells a statement that is
+// not read-only from one outside the catalog; every other refusal is forbidden.
+func authorizeRefusalCode(err error) string {
+	switch {
+	case errors.Is(err, ErrSQLNotReadOnly):
+		return codeSQLNotReadOnly
+	case errors.Is(err, ErrSQLNotCataloged):
+		return codeSQLNotCataloged
+	default:
+		return codeForbidden
+	}
 }
 
 // refuseLogged answers a refusal the gateway makes before bd runs. A pre-auth

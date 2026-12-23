@@ -1762,7 +1762,7 @@ func TestCallLogSentinelNamedActorCap(t *testing.T) {
 	}
 }
 
-// TestCallLogRefusalCodes: each of the gateway's ten refusal codes is logged
+// TestCallLogRefusalCodes: each of the gateway's twelve refusal codes is logged
 // and counted as written, and any other refusal value is logged as the fixed
 // placeholder (unknown), which Stats counts under its own key, not (other).
 func TestCallLogRefusalCodes(t *testing.T) {
@@ -1774,6 +1774,8 @@ func TestCallLogRefusalCodes(t *testing.T) {
 		{codeBadRequest, "bad_request"},
 		{codeUnauthorized, "unauthorized"},
 		{codeForbidden, "forbidden"},
+		{codeSQLNotReadOnly, "sql-not-read-only"},
+		{codeSQLNotCataloged, "sql-not-cataloged"},
 		{codeTooManyCalls, "too_many_calls"},
 		{codeUnavailable, "unavailable"},
 		{codeRefusalsSuppressed, "refusals_suppressed"},

@@ -655,8 +655,8 @@ func TestIntegrationSQLRefusalRunsRealBd(t *testing.T) {
 	if len(entries) != 2 {
 		t.Fatalf("the call log holds %d calls, want the refused write and the read", len(entries))
 	}
-	if e := entries[0]; e.Refusal != codeForbidden || e.ExitCode != ExitRefused {
-		t.Fatalf("refused write logged refusal %q exit %d, want forbidden exit %d", e.Refusal, e.ExitCode, ExitRefused)
+	if e := entries[0]; e.Refusal != codeSQLNotReadOnly || e.ExitCode != ExitRefused {
+		t.Fatalf("refused write logged refusal %q exit %d, want sql-not-read-only exit %d", e.Refusal, e.ExitCode, ExitRefused)
 	}
 	if e := entries[1]; e.Verb != "sql" || e.ExitCode != 0 || e.Refusal != "" {
 		t.Fatalf("schema-level read logged verb %q exit %d refusal %q, want sql exit 0 with no refusal", e.Verb, e.ExitCode, e.Refusal)
