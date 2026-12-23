@@ -83,6 +83,12 @@ func containerModeFromEnv(getenv func(string) string) bool {
 	return getenv(config.ContainerModeEnv) == config.SupervisorContainer
 }
 
+// ContainerModeFromEnv is containerModeFromEnv for callers outside the daemon,
+// so a list reads the container rule the daemon applies (offInContainer).
+func ContainerModeFromEnv(getenv func(string) string) bool {
+	return containerModeFromEnv(getenv)
+}
+
 // burstSamplerSeams replaces the sampler's sample, its wait, its Env and where
 // its host readings come from in tests; the zero value is production.
 type burstSamplerSeams struct {
