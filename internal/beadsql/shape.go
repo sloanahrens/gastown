@@ -1,6 +1,7 @@
 package beadsql
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -21,12 +22,9 @@ type token struct {
 	text string
 }
 
-// Shape returns the shape of stmt: quoted text becomes ?, a backtick
-// identifier ?id, a number ?, a run of whitespace one space, a parenthesized
-// run of placeholders (?...), and everything else lowercased. Statements that
-// differ only in their values have one shape. Shape refuses a comment and an
-// unterminated quote, since the engine may read their text differently from
-// this scan. It is pure, and it is not a security check by itself.
+// Shape returns stmt with each value reduced to a placeholder and its case and
+// whitespace normalized, or an error for a comment, a bare ? or an unterminated
+// quote.
 func Shape(stmt string) (string, error) {
 	toks, err := scan(stmt)
 	if err != nil {
@@ -51,9 +49,16 @@ func Shape(stmt string) (string, error) {
 func scan(s string) ([]token, error) {
 	var toks []token
 	for i := 0; i < len(s); {
+		if end := literalEnd(s, i, toks); end > 0 {
+			toks = append(toks, token{kind: tokLit, text: "?"})
+			i = end
+			continue
+		}
 		c := s[i]
 		switch {
 		case isSpace(c):
+			// Spacing is kept as written: a run is one space, and no space is
+			// added or removed, since the catalog spells "= ?" with its spaces.
 			j := i
 			for j < len(s) && isSpace(s[j]) {
 				j++
@@ -64,8 +69,10 @@ func scan(s string) ([]token, error) {
 			return nil, commentError("block comment", i)
 		case c == '#':
 			return nil, commentError("hash comment", i)
-		case c == '-' && at(s, i+1) == '-' && (i+2 == len(s) || isSpace(s[i+2])):
+		case c == '-' && at(s, i+1) == '-' && lineCommentAt(s, i+2):
 			return nil, commentError("line comment", i)
+		case c == '?':
+			return nil, errors.New("beadsql.Shape: a bare ? is not a catalog statement")
 		case c == '\'' || c == '"':
 			end, err := closeQuote(s, i)
 			if err != nil {
@@ -87,12 +94,6 @@ func scan(s string) ([]token, error) {
 			}
 			toks = append(toks, token{kind: tokWord, text: asciiLower(s[i:j])})
 			i = j
-		case startsNumber(s, i):
-			toks = append(toks, token{kind: tokLit, text: "?"})
-			i = numberEnd(s, i)
-		case (c == '-' || c == '+') && startsNumber(s, i+1) && unaryAt(toks):
-			toks = append(toks, token{kind: tokLit, text: "?"})
-			i = numberEnd(s, i+1)
 		default:
 			toks = append(toks, token{kind: tokWord, text: string(c)})
 			i++
@@ -119,12 +120,44 @@ func closeQuote(s string, open int) (int, error) {
 	return 0, fmt.Errorf("beadsql.Shape: unterminated quote at byte %d", open)
 }
 
-// numberEnd returns the index just past the number that starts at s[i]: digits,
-// an optional fraction and an optional exponent.
-func numberEnd(s string, i int) int {
-	j := digitsEnd(s, i)
+// literalEnd returns the index just past the literal that starts at s[i], with
+// a unary sign before it if one is there, or 0 when no literal starts at i.
+func literalEnd(s string, i int, toks []token) int {
+	if (s[i] == '-' || s[i] == '+') && unaryAt(toks) {
+		return unsignedLiteralEnd(s, i+1)
+	}
+	return unsignedLiteralEnd(s, i)
+}
+
+// unsignedLiteralEnd returns the index just past the literal that starts at
+// s[i] without a sign: a hexadecimal or bit literal, read to the end of its
+// digits, or a decimal number.
+func unsignedLiteralEnd(s string, i int) int {
+	c, next := at(s, i), at(s, i+1)
+	if c == '0' && (next == 'x' || next == 'X') && isHexDigit(at(s, i+2)) {
+		return digitRunEnd(s, i+2, isHexDigit)
+	}
+	if c == '0' && (next == 'b' || next == 'B') && isBitDigit(at(s, i+2)) {
+		return digitRunEnd(s, i+2, isBitDigit)
+	}
+	if (c == 'x' || c == 'X') && next == '\'' {
+		return quotedDigitsEnd(s, i+1, isHexDigit)
+	}
+	if (c == 'b' || c == 'B') && next == '\'' {
+		return quotedDigitsEnd(s, i+1, isBitDigit)
+	}
+	if startsNumber(s, i) {
+		return decimalEnd(s, i)
+	}
+	return 0
+}
+
+// decimalEnd returns the index just past the decimal number that starts at
+// s[i]: digits, an optional fraction and an optional exponent.
+func decimalEnd(s string, i int) int {
+	j := digitRunEnd(s, i, isDigit)
 	if at(s, j) == '.' && isDigit(at(s, j+1)) {
-		j = digitsEnd(s, j+1)
+		j = digitRunEnd(s, j+1, isDigit)
 	}
 	if e := at(s, j); e == 'e' || e == 'E' {
 		k := j + 1
@@ -132,34 +165,63 @@ func numberEnd(s string, i int) int {
 			k++
 		}
 		if isDigit(at(s, k)) {
-			j = digitsEnd(s, k)
+			j = digitRunEnd(s, k, isDigit)
 		}
 	}
 	return j
 }
 
-// digitsEnd returns the index just past the run of digits that starts at s[i].
-func digitsEnd(s string, i int) int {
-	for i < len(s) && isDigit(s[i]) {
+// quotedDigitsEnd returns the index just past the quote that closes the span
+// opened at s[open], when every byte between the quotes is a digit, and 0
+// otherwise.
+func quotedDigitsEnd(s string, open int, digit func(byte) bool) int {
+	j := digitRunEnd(s, open+1, digit)
+	if at(s, j) == '\'' {
+		return j + 1
+	}
+	return 0
+}
+
+// digitRunEnd returns the index just past the run of digit bytes that starts at
+// s[i].
+func digitRunEnd(s string, i int, digit func(byte) bool) int {
+	for i < len(s) && digit(s[i]) {
 		i++
 	}
 	return i
 }
 
 // unaryAt reports whether a sign written after toks is unary: the statement
-// opens, or the sign follows an operator, an opening parenthesis or a comma.
+// opens, or the sign follows an operator, an opening parenthesis, a comma or a
+// keyword that a value can follow.
 func unaryAt(toks []token) bool {
 	for k := len(toks) - 1; k >= 0; k-- {
-		if toks[k].kind == tokSpace {
+		prev := toks[k]
+		if prev.kind == tokSpace {
 			continue
 		}
-		return toks[k].kind == tokWord && len(toks[k].text) == 1 && strings.Contains(signContext, toks[k].text)
+		if prev.kind != tokWord {
+			return false
+		}
+		return signKeywords[prev.text] || (len(prev.text) == 1 && strings.Contains(signContext, prev.text))
 	}
 	return true
 }
 
 // signContext holds the single-byte tokens after which a sign is unary.
 const signContext = "=<>!+-*/%(,&|^~:"
+
+// signKeywords are the words after which a sign is unary, so "-1" after one of
+// them is a literal, as it is after an operator.
+var signKeywords = wordSet("all and any as between by case distinct else escape exists having in interval is like limit mod div not offset on or regexp return returning select set then values when where xor")
+
+func wordSet(words string) map[string]bool {
+	set := map[string]bool{}
+	for _, w := range strings.Fields(words) {
+		set[w] = true
+	}
+	return set
+}
 
 // collapseLists reduces each parenthesized run of placeholders, separated by
 // commas, to (?...), so an IN list of any length has one shape.
@@ -227,6 +289,14 @@ func at(s string, i int) byte {
 	return 0
 }
 
+// lineCommentAt reports whether the "--" that ends just before s[i] opens a line
+// comment. MySQL and Dolt read it as one when a space, a control byte or the end
+// of s follows.
+func lineCommentAt(s string, i int) bool {
+	c := at(s, i)
+	return i >= len(s) || c <= 0x20 || c == 0x7f
+}
+
 // startsNumber reports whether a number starts at s[i]: a digit, or a dot
 // followed by a digit.
 func startsNumber(s string, i int) bool {
@@ -238,6 +308,12 @@ func isSpace(c byte) bool {
 }
 
 func isDigit(c byte) bool { return '0' <= c && c <= '9' }
+
+func isHexDigit(c byte) bool {
+	return isDigit(c) || ('a' <= c && c <= 'f') || ('A' <= c && c <= 'F')
+}
+
+func isBitDigit(c byte) bool { return c == '0' || c == '1' }
 
 func isWordStart(c byte) bool {
 	return ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') || c == '_' || c == '$' || c >= 0x80
