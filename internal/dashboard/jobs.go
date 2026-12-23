@@ -68,6 +68,9 @@ type JobRow struct {
 	Family  string `json:"family"`
 	State   string `json:"state"`
 	Outcome string `json:"outcome,omitempty"`
+	// About is the one sentence that says what the job does, the hover text of
+	// its name, absent when the report carries none.
+	About string `json:"about,omitempty"`
 	// LastRun is the job's last completion, absent when none is recorded.
 	LastRun *time.Time `json:"last_run,omitempty"`
 	// DurationMS is how long the job's newest finished run took, absent when
@@ -95,12 +98,14 @@ type JobRun struct {
 }
 
 // jobsReportRow is one row of the array `gt jobs --json` prints, as this
-// section reads it: the job's name, state, outcome, last run, stats and runs.
+// section reads it: the job's name, about sentence, state, outcome, last run,
+// stats and runs.
 type jobsReportRow struct {
 	Name    string           `json:"name"`
 	Family  string           `json:"family"`
 	State   string           `json:"state"`
 	Outcome string           `json:"outcome"`
+	About   string           `json:"about"`
 	LastRun *time.Time       `json:"last_run"`
 	Stats   map[string]int64 `json:"stats"`
 	Runs    []jobsReportRun  `json:"runs"`
@@ -146,7 +151,7 @@ func jobRowOf(i int, r jobsReportRow) (JobRow, error) {
 	if name == "" {
 		return JobRow{}, fmt.Errorf("jobs: row %d has no name", i)
 	}
-	row := JobRow{Name: name, Family: strings.TrimSpace(r.Family), Outcome: strings.TrimSpace(r.Outcome)}
+	row := JobRow{Name: name, Family: strings.TrimSpace(r.Family), Outcome: strings.TrimSpace(r.Outcome), About: strings.TrimSpace(r.About)}
 	row.State = jobsStateOf(r.State)
 	if !jobsOutcomeKnown(row.Outcome) {
 		row.State = jobsStateUnknown

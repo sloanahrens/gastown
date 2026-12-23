@@ -10,11 +10,13 @@ import (
 )
 
 // The Maintenance jobs pane draws the Jobs section the hub folds `gt jobs
-// --json` into (jobs.go): one line per family of live jobs with its count and
-// the chip of its worst member, a family's rows under its line when the reader
-// opens it, a switched-off line after the families, and a line saying so when the
-// read behind the list failed or went old. The tests drive the page's own render
-// function over a reading and read back the elements it drew.
+// --json` into (jobs.go): a heading line over the rows naming each column, one
+// line per family of live jobs with its count and the chip of its worst member,
+// a family's rows under its line when the reader opens it, a switched-off line
+// after the families, and a line saying so when the read behind the list failed
+// or went old. The tests drive the page's own render function over a reading and
+// read back the elements it drew. Where a row sits, it sits behind the heading
+// line, which is the pane's first child whenever the pane draws a row.
 
 // jobsPaneRead is one jobs read's status as the server sends it: fresh unless
 // the test says otherwise.
@@ -75,7 +77,8 @@ func drawJobsOnPush(t *testing.T, dom *pageDOM, st map[string]any) {
 	}
 }
 
-// clickJobRow delivers the browser's click on one drawn row or family line.
+// clickJobRow delivers the browser's click on one drawn row or family line. row
+// is its child index, so the heading line is 0.
 func clickJobRow(t *testing.T, dom *pageDOM, row int) {
 	t.Helper()
 
@@ -101,12 +104,13 @@ func jobRowChip(t *testing.T, dom *pageDOM, row int) drawn {
 	return dom.descend(t, "jobs", row, 1)
 }
 
-// openJobsOther opens the Other family's line when the draw left it shut. A
-// family with a failed member opens by itself, so a click there would shut it.
+// openJobsOther opens the Other family's line when the draw left it shut. The
+// heading line and a shut family's line are the pane's only children then, so a
+// family with a failed member, which opens by itself, is not clicked.
 func openJobsOther(t *testing.T, dom *pageDOM) {
 	t.Helper()
-	if dom.element(t, "jobs").Kids == 1 {
-		clickJobRow(t, dom, 0)
+	if dom.element(t, "jobs").Kids == 2 {
+		clickJobRow(t, dom, 1)
 	}
 }
 
@@ -132,13 +136,13 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 			dom := newPageDOM(t)
 			drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", tc.state, tc.outcome)))
 			openJobsOther(t, dom)
-			if got := dom.element(t, "jobs").Kids; got != 2 {
-				t.Fatalf("the pane drew %d children for one job, want its family line and row", got)
+			if got := dom.element(t, "jobs").Kids; got != 3 {
+				t.Fatalf("the pane drew %d children for one job, want its heading, family line and row", got)
 			}
-			if got := dom.descend(t, "jobs", 1, 0).Text; got != "dolt_gc" {
+			if got := dom.descend(t, "jobs", 2, 0).Text; got != "dolt_gc" {
 				t.Errorf("the row names %q, want the job's dolt_gc", got)
 			}
-			chip := jobRowChip(t, dom, 1)
+			chip := jobRowChip(t, dom, 2)
 			if chip.Class != "tag "+tc.cls {
 				t.Errorf("%s job: chip wears %q, want %q", tc.name, chip.Class, "tag "+tc.cls)
 			}
@@ -154,8 +158,8 @@ func TestJobsPaneDrawsARowPerJobWithItsColour(t *testing.T) {
 		jobPaneRow("node_disk", "never_run", ""),
 		jobPaneRow("ci_prune", "overdue", "ok")))
 	openJobsOther(t, dom)
-	if got := dom.element(t, "jobs").Kids; got != 4 {
-		t.Errorf("the pane drew %d children for three jobs, want the family line and 3 rows", got)
+	if got := dom.element(t, "jobs").Kids; got != 5 {
+		t.Errorf("the pane drew %d children for three jobs, want the heading, the family line and 3 rows", got)
 	}
 }
 
@@ -168,8 +172,8 @@ func TestJobsPaneDrawsAnOffJob(t *testing.T) {
 
 	dom := newPageDOM(t)
 	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "off", "ok")))
-	clickJobRow(t, dom, 0)
-	if chip := jobRowChip(t, dom, 1); chip.Class != "tag absent" || chip.Text != "○ off" {
+	clickJobRow(t, dom, 1)
+	if chip := jobRowChip(t, dom, 2); chip.Class != "tag absent" || chip.Text != "○ off" {
 		t.Errorf("an off job's chip is %q reading %q, want %q reading %q", chip.Class, chip.Text, "tag absent", "○ off")
 	}
 	if ico := dom.element(t, "jobsico"); ico.Class != "suico" || ico.Text != "–" {
@@ -184,7 +188,7 @@ func TestJobsPaneNoCadenceIsNeutral(t *testing.T) {
 	dom := newPageDOM(t)
 	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "no_cadence", "ok")))
 	openJobsOther(t, dom)
-	if chip := jobRowChip(t, dom, 1); chip.Class != "tag absent" || chip.Text != "◌ no cadence" {
+	if chip := jobRowChip(t, dom, 2); chip.Class != "tag absent" || chip.Text != "◌ no cadence" {
 		t.Errorf("a no_cadence job's chip is %q reading %q, want %q reading %q", chip.Class, chip.Text, "tag absent", "◌ no cadence")
 	}
 	if ico := dom.element(t, "jobsico"); ico.Class != "suico" || ico.Text != "–" {
@@ -230,7 +234,7 @@ func TestJobsPaneDrawsLastRunDurationAndHeadline(t *testing.T) {
 		{2, 4, "2m"},
 		{3, 4, "7 reviews"},
 	} {
-		if got := dom.descend(t, "jobs", tc.row+1, tc.cell).Text; got != tc.want {
+		if got := dom.descend(t, "jobs", tc.row+2, tc.cell).Text; got != tc.want {
 			t.Errorf("row %d cell %d reads %q, want %q", tc.row, tc.cell, got, tc.want)
 		}
 	}
@@ -262,7 +266,7 @@ func TestJobsPaneNamesReclaimedBytes(t *testing.T) {
 				"headline": map[string]any{"name": tc.stat, "value": tc.value},
 			}))
 			openJobsOther(t, dom)
-			if got := dom.descend(t, "jobs", 1, 4).Text; got != tc.want {
+			if got := dom.descend(t, "jobs", 2, 4).Text; got != tc.want {
 				t.Errorf("%s=%d reads %q, want %q", tc.stat, tc.value, got, tc.want)
 			}
 		})
@@ -290,24 +294,24 @@ func TestJobsPaneOpensTheNewestRunsOnAClick(t *testing.T) {
 	openJobsOther(t, dom)
 
 	const closedKids = 4 // name, chip, last run, duration; no headline on this row
-	if got := dom.descend(t, "jobs", 1).Kids; got != closedKids {
+	if got := dom.descend(t, "jobs", 2).Kids; got != closedKids {
 		t.Fatalf("a closed row holds %d children, want %d", got, closedKids)
 	}
-	if got := pageExpr(t, dom, `String(__byId["jobs"].children[1].getAttribute("aria-expanded"))`); got != "false" {
+	if got := pageExpr(t, dom, `String(__byId["jobs"].children[2].getAttribute("aria-expanded"))`); got != "false" {
 		t.Errorf("a closed row's aria-expanded reads %q, want false", got)
 	}
 
-	clickJobRow(t, dom, 1)
-	if got := pageExpr(t, dom, `String(__byId["jobs"].children[1].getAttribute("aria-expanded"))`); got != "true" {
+	clickJobRow(t, dom, 2)
+	if got := pageExpr(t, dom, `String(__byId["jobs"].children[2].getAttribute("aria-expanded"))`); got != "true" {
 		t.Errorf("an opened row's aria-expanded reads %q, want true", got)
 	}
-	if got := dom.descend(t, "jobs", 1, closedKids).Kids; got != 5 {
+	if got := dom.descend(t, "jobs", 2, closedKids).Kids; got != 5 {
 		t.Fatalf("the opened row holds %d runs, want the newest 5", got)
 	}
 	for i, want := range []struct{ words, text string }{
 		{"2h00m ago", "60m"}, {"4h00m ago", "60m"}, {"6h00m ago", "60m"}, {"8h00m ago", "60m"}, {"10h00m ago", "60m"},
 	} {
-		line := dom.descend(t, "jobs", 1, closedKids, i)
+		line := dom.descend(t, "jobs", 2, closedKids, i)
 		if got := line.Text; !strings.Contains(got, want.words) || !strings.Contains(got, want.text) {
 			t.Errorf("run %d reads %q, want its age %q and duration %q", i, got, want.words, want.text)
 		}
@@ -319,23 +323,23 @@ func TestJobsPaneOpensTheNewestRunsOnAClick(t *testing.T) {
 		{"tag warnc", "◌ refused"},
 		{"tag absent", "? unknown"},
 	} {
-		chip := dom.descend(t, "jobs", 1, closedKids, i, 2)
+		chip := dom.descend(t, "jobs", 2, closedKids, i, 2)
 		if chip.Class != want.cls || chip.Text != want.words {
 			t.Errorf("run %d chip is %q reading %q, want %q reading %q", i, chip.Class, chip.Text, want.cls, want.words)
 		}
 	}
 
-	clickJobRow(t, dom, 1)
-	if got := dom.descend(t, "jobs", 1).Kids; got != closedKids {
+	clickJobRow(t, dom, 2)
+	if got := dom.descend(t, "jobs", 2).Kids; got != closedKids {
 		t.Errorf("the second click left the row holding %d children, want it closed at %d", got, closedKids)
 	}
 
-	pressJobRow(t, dom, 1, "Enter")
-	if got := dom.descend(t, "jobs", 1).Kids; got != closedKids+1 {
+	pressJobRow(t, dom, 2, "Enter")
+	if got := dom.descend(t, "jobs", 2).Kids; got != closedKids+1 {
 		t.Errorf("Enter left the row holding %d children, want the runs opened", got)
 	}
-	pressJobRow(t, dom, 1, " ")
-	if got := dom.descend(t, "jobs", 1).Kids; got != closedKids {
+	pressJobRow(t, dom, 2, " ")
+	if got := dom.descend(t, "jobs", 2).Kids; got != closedKids {
 		t.Errorf("Space left the row holding %d children, want it closed", got)
 	}
 }
@@ -351,34 +355,34 @@ func TestJobsPaneFoldsOffJobs(t *testing.T) {
 		jobPaneRow("dolt_gc", "ok", "ok"),
 		jobPaneRow("patrol_a", "off", "ok"),
 		jobPaneRow("patrol_b", "off", "ok")))
-	if got := dom.element(t, "jobs").Kids; got != 2 {
-		t.Fatalf("a closed pane drew %d children, want the family line and the off line", got)
+	if got := dom.element(t, "jobs").Kids; got != 3 {
+		t.Fatalf("a closed pane drew %d children, want the heading, the family line and the off line", got)
 	}
-	if got := dom.descend(t, "jobs", 1).Text; got != "2 switched off" {
+	if got := dom.descend(t, "jobs", 2).Text; got != "2 switched off" {
 		t.Errorf("the line reads %q, want %q", got, "2 switched off")
 	}
 	if got := dom.element(t, "jobsnote").Text; got != "3 jobs" {
 		t.Errorf("the header counts %q, want the off rows in it: %q", got, "3 jobs")
 	}
-	clickJobRow(t, dom, 1)
-	if got := dom.element(t, "jobs").Kids; got != 4 {
-		t.Fatalf("a click drew %d children, want the family line, the off line and both off rows", got)
+	clickJobRow(t, dom, 2)
+	if got := dom.element(t, "jobs").Kids; got != 5 {
+		t.Fatalf("a click drew %d children, want the heading, the family line, the off line and both off rows", got)
 	}
-	if got := dom.descend(t, "jobs", 2, 0).Text; got != "patrol_a" {
+	if got := dom.descend(t, "jobs", 3, 0).Text; got != "patrol_a" {
 		t.Errorf("the first off row names %q, want patrol_a", got)
 	}
 	if _, err := dom.vm.RunString("renderJobs(state)"); err != nil {
 		t.Fatalf("redrawing the jobs pane: %v", err)
 	}
-	if got := dom.element(t, "jobs").Kids; got != 4 {
+	if got := dom.element(t, "jobs").Kids; got != 5 {
 		t.Errorf("a redraw left %d children, want the off rows still open", got)
 	}
-	pressJobRow(t, dom, 1, " ")
-	if got := dom.element(t, "jobs").Kids; got != 2 {
+	pressJobRow(t, dom, 2, " ")
+	if got := dom.element(t, "jobs").Kids; got != 3 {
 		t.Errorf("Space left %d children, want the line closed", got)
 	}
-	pressJobRow(t, dom, 1, "Enter")
-	if got := dom.element(t, "jobs").Kids; got != 4 {
+	pressJobRow(t, dom, 2, "Enter")
+	if got := dom.element(t, "jobs").Kids; got != 5 {
 		t.Errorf("Enter left %d children, want the off rows open", got)
 	}
 
@@ -387,8 +391,8 @@ func TestJobsPaneFoldsOffJobs(t *testing.T) {
 	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil),
 		jobPaneRow("dolt_gc", "ok", "ok"), jobPaneRow("node_disk", "never_run", "")))
 	openJobsOther(t, dom)
-	if got := dom.element(t, "jobs").Kids; got != 3 {
-		t.Errorf("a pane with no off row drew %d children, want the Other line and its two rows", got)
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Errorf("a pane with no off row drew %d children, want the heading, the Other line and its two rows", got)
 	}
 }
 
@@ -412,7 +416,7 @@ func TestJobsPaneRefusesAnUnnamedStateOrOutcome(t *testing.T) {
 			dom := newPageDOM(t)
 			drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", tc.state, tc.outcome)))
 			openJobsOther(t, dom)
-			chip := jobRowChip(t, dom, 1)
+			chip := jobRowChip(t, dom, 2)
 			if chip.Class != "tag "+tc.cls || chip.Text != tc.words {
 				t.Errorf("%s: chip is %q reading %q, want %q reading %q", tc.name, chip.Class, chip.Text, "tag "+tc.cls, tc.words)
 			}
@@ -446,8 +450,8 @@ func TestJobsPaneIsALeftColumnFold(t *testing.T) {
 	if _, err := dom.vm.RunString("state = " + string(raw) + "; renderAll();"); err != nil {
 		t.Fatalf("drawing the reading: %v", err)
 	}
-	if got := dom.element(t, "jobs").Kids; got != 1 {
-		t.Errorf("the redraw drew %d children, want the one family line of the reading", got)
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Errorf("the redraw drew %d children, want the heading and the one family line of the reading", got)
 	}
 }
 
@@ -473,8 +477,8 @@ func TestJobsPaneStaleSaysSo(t *testing.T) {
 			dom := newPageDOM(t)
 			drawJobs(t, dom, jobsPaneState(tc.read,
 				jobPaneRow("dolt_gc", "ok", "ok"), jobPaneRow("node_disk", "never_run", "")))
-			if got := dom.element(t, "jobs").Kids; got != 2 {
-				t.Fatalf("the pane drew %d children, want the stale line and the family line", got)
+			if got := dom.element(t, "jobs").Kids; got != 3 {
+				t.Fatalf("the pane drew %d children, want the stale line, the heading and the family line", got)
 			}
 			line := dom.descend(t, "jobs", 0)
 			if line.Class != tc.line || line.Text != tc.lineText {
@@ -548,14 +552,14 @@ func TestJobsPaneStaleFollowsTheReadOnAPush(t *testing.T) {
 	dom.press(t, "jobs", "click")
 	fresh := jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "ok", "ok"))
 	drawJobsOnPush(t, dom, fresh)
-	if got := dom.element(t, "jobs").Kids; got != 1 {
-		t.Fatalf("the first push drew %d children, want the one family line", got)
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Fatalf("the first push drew %d children, want the heading and the one family line", got)
 	}
 
 	aged := jobsPaneState(jobsPaneRead(map[string]any{"stale": true}), jobPaneRow("dolt_gc", "ok", "ok"))
 	drawJobsOnPush(t, dom, aged)
-	if got := dom.element(t, "jobs").Kids; got != 2 {
-		t.Fatalf("the push after the read aged drew %d children, want the stale line and the family line", got)
+	if got := dom.element(t, "jobs").Kids; got != 3 {
+		t.Fatalf("the push after the read aged drew %d children, want the stale line, the heading and the family line", got)
 	}
 	if got := dom.descend(t, "jobs", 0).Text; got != "this job list is stale" {
 		t.Errorf("the push read %q, want the stale line", got)
@@ -584,11 +588,11 @@ func TestJobsPaneSortsWorstFirst(t *testing.T) {
 	openJobsOther(t, dom)
 
 	want := []string{"unknown_a", "overdue_a", "failed_a", "refused_a", "never_a", "deferred_a", "refused_b", "ok_a", "no_cadence_a", "ok_b"}
-	if got := dom.element(t, "jobs").Kids; got != len(want)+1 {
-		t.Fatalf("the pane drew %d children, want the family line and %d rows", got, len(want))
+	if got := dom.element(t, "jobs").Kids; got != len(want)+2 {
+		t.Fatalf("the pane drew %d children, want the heading, the family line and %d rows", got, len(want))
 	}
 	for i, name := range want {
-		if got := dom.descend(t, "jobs", i+1, 0).Text; got != name {
+		if got := dom.descend(t, "jobs", i+2, 0).Text; got != name {
 			t.Errorf("row %d names %q, want %q", i, got, name)
 		}
 	}
@@ -610,36 +614,36 @@ func TestJobsPaneFoldsLiveRowsIntoFamilies(t *testing.T) {
 		map[string]any{"name": "disk_a", "family": "disk", "state": "never_run"},
 		map[string]any{"name": "prune_a", "family": "prune", "state": "overdue", "outcome": "ok"},
 		map[string]any{"name": "gc_b", "family": "gc", "state": "ok", "outcome": "ok"}))
-	if got := dom.element(t, "jobs").Kids; got != 3 {
-		t.Fatalf("the pane drew %d children, want three family lines and no member row", got)
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Fatalf("the pane drew %d children, want the heading and three family lines and no member row", got)
 	}
 	for i, want := range []struct{ name, count, chip string }{
 		{"prune", "1 job", "✗ overdue"}, {"disk", "1 job", "◌ no record"}, {"gc", "2 jobs", "✓ ok"},
 	} {
-		if got := dom.descend(t, "jobs", i, 0).Text; got != want.name {
+		if got := dom.descend(t, "jobs", i+1, 0).Text; got != want.name {
 			t.Errorf("line %d names %q, want %q", i, got, want.name)
 		}
-		if got := dom.descend(t, "jobs", i, 1).Text; got != want.count {
+		if got := dom.descend(t, "jobs", i+1, 1).Text; got != want.count {
 			t.Errorf("line %d counts %q, want %q", i, got, want.count)
 		}
-		if got := dom.descend(t, "jobs", i, 2).Text; got != want.chip {
+		if got := dom.descend(t, "jobs", i+1, 2).Text; got != want.chip {
 			t.Errorf("line %d chip reads %q, want %q", i, got, want.chip)
 		}
 	}
 
-	clickJobRow(t, dom, 2)
-	if got := dom.element(t, "jobs").Kids; got != 5 {
-		t.Fatalf("a click drew %d children, want the gc line and its two rows", got)
+	clickJobRow(t, dom, 3)
+	if got := dom.element(t, "jobs").Kids; got != 6 {
+		t.Fatalf("a click drew %d children, want the heading, the gc line and its two rows", got)
 	}
 	if _, err := dom.vm.RunString("renderJobs(state)"); err != nil {
 		t.Fatalf("redrawing the jobs pane: %v", err)
 	}
-	if got := dom.element(t, "jobs").Kids; got != 5 {
-		t.Errorf("a redraw left %d children, want the gc family still open at 5", got)
+	if got := dom.element(t, "jobs").Kids; got != 6 {
+		t.Errorf("a redraw left %d children, want the gc family still open at 6", got)
 	}
-	clickJobRow(t, dom, 2)
-	if got := dom.element(t, "jobs").Kids; got != 3 {
-		t.Errorf("a second click left %d children, want the gc family shut at 3", got)
+	clickJobRow(t, dom, 3)
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Errorf("a second click left %d children, want the gc family shut at 4", got)
 	}
 }
 
@@ -655,21 +659,21 @@ func TestJobsPaneOpensAFailedFamilyOnFirstDraw(t *testing.T) {
 	}
 	dom := newPageDOM(t)
 	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), rows...))
-	if got := dom.element(t, "jobs").Kids; got != 6 {
-		t.Fatalf("the first draw drew %d children, want the family line and its five rows", got)
+	if got := dom.element(t, "jobs").Kids; got != 7 {
+		t.Fatalf("the first draw drew %d children, want the heading, the family line and its five rows", got)
 	}
-	if chip := dom.descend(t, "jobs", 0, 2); chip.Class != "tag badc" || chip.Text != "✗ failed" {
+	if chip := dom.descend(t, "jobs", 1, 2); chip.Class != "tag badc" || chip.Text != "✗ failed" {
 		t.Errorf("the family line's chip is %q reading %q, want the failed chip", chip.Class, chip.Text)
 	}
-	if got := dom.descend(t, "jobs", 1, 0).Text; got != "gc_fail" {
+	if got := dom.descend(t, "jobs", 2, 0).Text; got != "gc_fail" {
 		t.Errorf("the first member row names %q, want gc_fail", got)
 	}
-	clickJobRow(t, dom, 0)
+	clickJobRow(t, dom, 1)
 	if _, err := dom.vm.RunString("renderJobs(state)"); err != nil {
 		t.Fatalf("redrawing the jobs pane: %v", err)
 	}
-	if got := dom.element(t, "jobs").Kids; got != 1 {
-		t.Errorf("a shut family drew %d children after a redraw, want it still shut at 1", got)
+	if got := dom.element(t, "jobs").Kids; got != 2 {
+		t.Errorf("a shut family drew %d children after a redraw, want it still shut at 2", got)
 	}
 }
 
@@ -683,7 +687,7 @@ func TestJobsPaneFamilyOfOkAndNoCadenceReadsOk(t *testing.T) {
 	for _, order := range [][]any{{cadence, ok}, {ok, cadence}} {
 		dom := newPageDOM(t)
 		drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), order...))
-		if chip := dom.descend(t, "jobs", 0, 2); chip.Class != "tag good" || chip.Text != "✓ ok" {
+		if chip := dom.descend(t, "jobs", 1, 2); chip.Class != "tag good" || chip.Text != "✓ ok" {
 			t.Errorf("the family reads %q in %q, want %q in %q", chip.Text, chip.Class, "✓ ok", "tag good")
 		}
 	}
@@ -700,19 +704,19 @@ func TestJobsPaneFoldsOtherAndOffRows(t *testing.T) {
 		jobPaneRow("dolt_gc", "ok", "ok"),
 		map[string]any{"name": "node_disk", "family": "disk", "state": "never_run"},
 		map[string]any{"name": "patrol_a", "family": "disk", "state": "off", "outcome": "ok"}))
-	if got := dom.element(t, "jobs").Kids; got != 3 {
-		t.Fatalf("the pane drew %d children, want the disk and Other lines and the off line", got)
+	if got := dom.element(t, "jobs").Kids; got != 4 {
+		t.Fatalf("the pane drew %d children, want the heading, the disk and Other lines and the off line", got)
 	}
 	for i, want := range []string{"disk", "Other"} {
-		if got := dom.descend(t, "jobs", i, 0).Text; got != want {
+		if got := dom.descend(t, "jobs", i+1, 0).Text; got != want {
 			t.Errorf("line %d names %q, want %q", i, got, want)
 		}
 	}
-	if got := dom.descend(t, "jobs", 2).Text; got != "1 switched off" {
+	if got := dom.descend(t, "jobs", 3).Text; got != "1 switched off" {
 		t.Errorf("the off line reads %q, want %q", got, "1 switched off")
 	}
-	clickJobRow(t, dom, 1)
-	if got := dom.descend(t, "jobs", 2, 0).Text; got != "dolt_gc" {
+	clickJobRow(t, dom, 2)
+	if got := dom.descend(t, "jobs", 3, 0).Text; got != "dolt_gc" {
 		t.Errorf("the first Other row names %q, want dolt_gc", got)
 	}
 }
@@ -745,5 +749,78 @@ func TestJobsPaneStaleHeaderIconFollowsTheWorst(t *testing.T) {
 				t.Errorf("%s: the icon wears %q reading %q, want %q reading %q", tc.name, ico.Class, ico.Text, tc.class, tc.glyph)
 			}
 		})
+	}
+}
+
+// TestJobsPaneHeadsItsColumns: with rows the pane's first child is a heading line
+// naming each column in the order the rows draw them, each with a title saying
+// what the column holds.
+func TestJobsPaneHeadsItsColumns(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), jobPaneRow("dolt_gc", "ok", "ok")))
+	head := dom.descend(t, "jobs", 0)
+	if head.Class != "surow jobshead" || head.Kids != 5 {
+		t.Fatalf("the first child wears %q holding %d children, want the heading line of five", head.Class, head.Kids)
+	}
+	for i, want := range []string{"job", "status", "last run", "took", "figure"} {
+		col := dom.descend(t, "jobs", 0, i)
+		if col.Text != want {
+			t.Errorf("heading %d reads %q, want %q", i, col.Text, want)
+		}
+		if col.Title == "" {
+			t.Errorf("heading %q has no title", want)
+		}
+	}
+}
+
+// TestJobsPaneNoHeadingWithoutRows: a pane that draws no row draws no heading
+// line, only the line saying there are no jobs.
+func TestJobsPaneNoHeadingWithoutRows(t *testing.T) {
+	t.Parallel()
+
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil)))
+	if got := dom.element(t, "jobs").Kids; got != 1 {
+		t.Fatalf("the pane drew %d children with no rows, want the no-jobs line alone", got)
+	}
+	if got := dom.descend(t, "jobs", 0).Text; got != "no jobs" {
+		t.Errorf("the pane reads %q, want %q", got, "no jobs")
+	}
+}
+
+// TestJobsPaneNameTitleIsAbout: a row's name is titled with the job's about
+// sentence, and a row with none keeps no title.
+func TestJobsPaneNameTitleIsAbout(t *testing.T) {
+	t.Parallel()
+
+	described := jobPaneRow("dolt_gc", "ok", "ok")
+	described["about"] = "Packs the town database."
+	dom := newPageDOM(t)
+	drawJobs(t, dom, jobsPaneState(jobsPaneRead(nil), described, jobPaneRow("node_disk", "ok", "ok")))
+	openJobsOther(t, dom)
+	if got := dom.descend(t, "jobs", 2, 0).Title; got != "Packs the town database." {
+		t.Errorf("the described job's name is titled %q, want its about sentence", got)
+	}
+	if got := dom.descend(t, "jobs", 3, 0).Title; got != "" {
+		t.Errorf("the undescribed job's name is titled %q, want no title", got)
+	}
+}
+
+// TestJobsParseCarriesAbout: the report's about sentence reaches the row the pane
+// draws, trimmed, and a row the report gives none for has none.
+func TestJobsParseCarriesAbout(t *testing.T) {
+	t.Parallel()
+
+	j, err := ParseJobs([]byte(`[{"name":"dolt_gc","state":"ok","about":"  Packs the town database.  "},{"name":"node_disk","state":"ok"}]`))
+	if err != nil {
+		t.Fatalf("ParseJobs: %v", err)
+	}
+	if got := j.Rows[0].About; got != "Packs the town database." {
+		t.Errorf("the first row's about reads %q, want its sentence trimmed", got)
+	}
+	if got := j.Rows[1].About; got != "" {
+		t.Errorf("a row with no about reads %q, want none", got)
 	}
 }
