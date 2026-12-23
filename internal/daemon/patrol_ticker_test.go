@@ -113,3 +113,23 @@ func TestPatrolTickerReloadFindingsFiler(t *testing.T) {
 		}
 	})
 }
+
+func TestPatrolTickerDeliversAndStops(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ticks, stop := findingsFilerEntryDaemon(t, newFindingsFilerTown(t, "gastown", "otherrig"), false).patrolTicker("findings_filer", time.Hour)
+		time.Sleep(2 * time.Hour) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+		select {
+		case <-ticks:
+		default:
+			t.Fatal("a live ticker delivered no tick after its interval")
+		}
+		stop()
+		time.Sleep(2 * time.Hour) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+		select {
+		case <-ticks:
+			t.Fatal("a tick arrived after stop")
+		default:
+		}
+	})
+}
