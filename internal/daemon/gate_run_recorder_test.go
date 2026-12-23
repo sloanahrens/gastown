@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
@@ -105,7 +106,7 @@ func TestGateRunRecorderBlockedRead(t *testing.T) {
 	rec := newGateRunRecorder(func(context.Context, ...string) (string, error) {
 		<-release
 		return "", errors.New("the read was released")
-	}, root, log.logf, time.Millisecond, nil)
+	}, root, log.logf, time.Millisecond, nil, nil)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -148,7 +149,7 @@ func TestGateRunRecorderFailures(t *testing.T) {
 				root = gateRunRecorderRoot(t)
 			}
 			var log recorderLog
-			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil)(land.GateRun{Bead: "gt-a"})
+			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
 			if !log.contains(tc.wantLog) {
 				t.Errorf("the failure was not logged as %q: %v", tc.wantLog, log.lines)
 			}
@@ -158,4 +159,38 @@ func TestGateRunRecorderFailures(t *testing.T) {
 			assertUnmeasured(t, gateRunRecorderRows(t, root))
 		})
 	}
+}
+
+// TestPatrolGuardGateRunRecorder: a panic in the throttle read is recovered and
+// handed to onPanic once, and the caller is answered at once, not at its bound
+// (gt-l8aazj). The seam panics before any I/O; the row is a plain file write.
+func TestPatrolGuardGateRunRecorder(t *testing.T) {
+	t.Parallel()
+	root := gateRunRecorderRoot(t)
+	panicked := make(chan any, 1)
+	synctest.Test(t, func(t *testing.T) {
+		rec := newGateRunRecorder(func(context.Context, ...string) (string, error) {
+			panic("exec boom")
+		}, root, func(string, ...any) {}, time.Second, nil, func(r any) { panicked <- r })
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			rec(land.GateRun{Bead: "gt-a"})
+		}()
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			t.Fatal("the caller was not answered after the read panicked")
+		}
+		select {
+		case r := <-panicked:
+			if r != "exec boom" {
+				t.Errorf("onPanic got %v, want the panic value exec boom", r)
+			}
+		default:
+			t.Error("onPanic never ran for the read's panic")
+		}
+	})
+	assertUnmeasured(t, gateRunRecorderRows(t, root))
 }
