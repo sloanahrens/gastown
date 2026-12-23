@@ -91,24 +91,6 @@ func hmSyncCommand(cfg *DaemonPatrolConfig) string {
 	return agentconfig.HMSyncDefaultCommand
 }
 
-// startHMSyncTicker starts the patrol's check ticker, or returns nil for a
-// setting it cannot schedule. The ticker only asks whether a sync is due, so
-// its cadence is a fraction of the run interval. A refused setting starts no
-// ticker and says why once, here: an interval the town cannot have is a config
-// error to read, not a patrol that quietly never runs.
-func (d *Daemon) startHMSyncTicker() *time.Ticker {
-	every, err := hmSyncInterval(d.patrol())
-	if err != nil {
-		// runHMSync makes the same refusal on every tick, so a ticker that
-		// outlived this one could not start a sync either.
-		d.logger.Printf("HM sync patrol not started: %v", err)
-		return nil
-	}
-	tick := shortPatrolCheckTick(every)
-	d.logger.Printf("HM sync ticker started (check every %v, run interval %v)", tick, every)
-	return time.NewTicker(tick)
-}
-
 // runHMSync is the tick: it runs the configured program once per interval, off
 // the loop goroutine, and does nothing while the previous sync is still
 // running.

@@ -212,42 +212,6 @@ func TestHMSyncDefaultsItsIntervalAndCommand(t *testing.T) {
 	}
 }
 
-// TestHMSyncTickerStartsOnTheRunInterval: a setting the patrol can schedule
-// starts a check ticker some fraction of the run interval long, and the line it
-// logs says both.
-func TestHMSyncTickerStartsOnTheRunInterval(t *testing.T) {
-	t.Parallel()
-	d, logs, _ := hmSyncTestDaemon(t, hmSyncConfig(true, "30m", "hm"))
-
-	ticker := d.startHMSyncTicker()
-	if ticker == nil {
-		t.Fatal("no ticker for a 30m interval")
-	}
-	ticker.Stop()
-
-	if got, want := logs.String(), "HM sync ticker started (check every 5m0s, run interval 30m0s)\n"; got != want {
-		t.Errorf("logged %q, want %q", got, want)
-	}
-}
-
-// TestHMSyncTickerRefusedForAnIntervalItCannotSchedule: the config file's bad
-// interval is refused at decode, so this is the code-built one. It starts no
-// ticker and the one line it logs names the value, rather than a patrol that
-// never runs and never says why.
-func TestHMSyncTickerRefusedForAnIntervalItCannotSchedule(t *testing.T) {
-	t.Parallel()
-	d, logs, _ := hmSyncTestDaemon(t, hmSyncConfig(true, "half an hour", "hm"))
-
-	if ticker := d.startHMSyncTicker(); ticker != nil {
-		ticker.Stop()
-		t.Fatal("started a ticker for an interval the patrol cannot schedule")
-	}
-	got := logs.String()
-	if !strings.Contains(got, "not started") || !strings.Contains(got, `"half an hour"`) {
-		t.Errorf("logged %q, want one line naming the refused interval", got)
-	}
-}
-
 // TestHMSyncInvalidIntervalIsRefused: a config built in code with an interval
 // the patrol cannot schedule runs nothing and logs why, rather than reading the
 // bad value as the default and syncing on a cadence the town never asked for.
