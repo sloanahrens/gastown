@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -497,6 +499,50 @@ func TestLandingInfraInstanceIsProbedOncePerPass(t *testing.T) {
 	}
 	if rep := d.landingInfra.report(); len(rep.Rigs) != 2 {
 		t.Errorf("report = %+v, want both rigs", rep)
+	}
+}
+
+// TestRunLandingInfraProbeRecordsTheLastRun: a finished pass records
+// landing_infra at the daemon clock's time, Forgejo down or not; an inactive
+// patrol records nothing (gt-7nylnl).
+func TestRunLandingInfraProbeRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	recordedAt := infraNow.Add(7 * time.Minute) // the daemon clock, not the pass's now
+	cases := []struct {
+		name         string
+		down         bool
+		pass         func(d *Daemon)
+		wantRecorded bool
+	}{
+		{"a pass records its run", false, func(d *Daemon) { d.runLandingInfraProbe(infraNow) }, true},
+		{"a pass with Forgejo down records its run", true, func(d *Daemon) { d.runLandingInfraProbe(infraNow) }, true},
+		{"an inactive patrol records nothing", false, func(d *Daemon) {
+			d.disabledPatrols = map[string]bool{"landing_infra": true}
+			d.triggerLandingInfraProbe()
+		}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			versions := map[string]error{}
+			if tc.down {
+				versions["https://forgejo.test/api/v1"] = errors.New("connection refused")
+			}
+			prober := &fakeProber{versions: versions, pickups: map[string]fakeRunPickup{"gastown/gastown": {}}}
+			d, _, _ := infraDaemon(t, infraTargets(t), prober)
+			d.clock = clockwork.NewFakeClockAt(recordedAt)
+
+			tc.pass(d)
+
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs["landing_infra"]
+			if ok != tc.wantRecorded || (ok && !at.Equal(recordedAt)) {
+				t.Fatalf("landing_infra recorded = %v at %v, want %v at the daemon clock's %v", ok, at, tc.wantRecorded, recordedAt)
+			}
+		})
 	}
 }
 

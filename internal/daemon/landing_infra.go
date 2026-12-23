@@ -370,10 +370,11 @@ func (d *Daemon) triggerLandingInfraProbe() {
 }
 
 // runLandingInfraProbe makes one pass: probe every covered rig, record what
-// it saw, and raise or clear the escalations the pass decided.
+// it saw, raise or clear the escalations the pass decided, and record the run.
 func (d *Daemon) runLandingInfraProbe(now time.Time) {
 	tgts := d.landingInfraTargets()
 	d.applyInfraAlerts(d.nameHoldingRuns(tgts, d.probeLandingInfra(now, tgts)))
+	d.recordPatrolRun(&patrolLastRunMemory{}, "landing_infra", d.clk().Now())
 }
 
 // applyInfraAlerts raises and clears the escalations a pass decided.
