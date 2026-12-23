@@ -26,7 +26,10 @@ import (
 // name, never ignored, so a write the shim cannot make in full never happens in
 // part.
 var (
-	createFlags = readFlagSpec{"--json": {}, "--title": {}, "--type": {}, "--priority": {}}
+	createFlags = readFlagSpec{
+		"--json": {}, "--title": {}, "--type": {}, "--priority": {},
+		"--description": {}, "-d": {}, "--acceptance": {},
+	}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
 		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
@@ -87,15 +90,17 @@ type bdCreateAnswer struct {
 // bdCreateIssue is one created bead as bd's create prints it: the creation
 // fields only, in bd's member order, with the members a golden omits left out.
 type bdCreateIssue struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Status    string `json:"status"`
-	Priority  int    `json:"priority"`
-	Type      string `json:"issue_type"`
-	Owner     string `json:"owner,omitempty"`
-	CreatedAt string `json:"created_at"`
-	CreatedBy string `json:"created_by"`
-	UpdatedAt string `json:"updated_at"`
+	ID                 string `json:"id"`
+	Title              string `json:"title"`
+	Description        string `json:"description,omitempty"`
+	AcceptanceCriteria string `json:"acceptance_criteria,omitempty"`
+	Status             string `json:"status"`
+	Priority           int    `json:"priority"`
+	Type               string `json:"issue_type"`
+	Owner              string `json:"owner,omitempty"`
+	CreatedAt          string `json:"created_at"`
+	CreatedBy          string `json:"created_by"`
+	UpdatedAt          string `json:"updated_at"`
 }
 
 // bdCreateRow renders one created bead as bd's create prints it. owner is the
@@ -104,9 +109,23 @@ type bdCreateIssue struct {
 // without the member rather than with an owner the store never had.
 func bdCreateRow(is *beads.Issue, owner string) bdCreateIssue {
 	return bdCreateIssue{
-		ID: is.ID, Title: is.Title, Status: is.Status, Priority: is.Priority, Type: is.Type,
+		ID: is.ID, Title: is.Title, Description: is.Description, AcceptanceCriteria: is.AcceptanceCriteria,
+		Status: is.Status, Priority: is.Priority, Type: is.Type,
 		Owner: owner, CreatedAt: is.CreatedAt, CreatedBy: is.CreatedBy, UpdatedAt: is.UpdatedAt,
 	}
+}
+
+// createDescription reads the description bd's create takes as --description or
+// -d. A caller who gives both spellings is refused, so neither value is dropped
+// without a word, as updateOptions does for the same pair.
+func createDescription(fl parsedRead) (string, error) {
+	if fl.has("--description") && fl.has("-d") {
+		return "", errors.New("create takes --description or -d, not both")
+	}
+	if fl.has("-d") {
+		return fl.last("-d"), nil
+	}
+	return fl.last("--description"), nil
 }
 
 // createHandler answers bd create --json for a tracker rig.
@@ -138,11 +157,17 @@ func createHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
+	description, err := createDescription(fl)
+	if err != nil {
+		return shimError(env, err)
+	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {
 		return shimError(env, err)
 	}
-	is, err := st.Create(beads.CreateOptions{Title: title, Priority: priority})
+	is, err := st.Create(beads.CreateOptions{
+		Title: title, Priority: priority, Description: description, Acceptance: fl.last("--acceptance"),
+	})
 	if err != nil {
 		return shimError(env, fmt.Errorf("create %q: %w", title, err))
 	}
