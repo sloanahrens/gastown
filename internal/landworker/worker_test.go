@@ -1091,6 +1091,88 @@ func TestPanicFailureCountsEachPanic(t *testing.T) {
 	}
 }
 
+// panicBead seeds the bead a panicked landing is for and returns its work.
+func panicBead(h *harness) land.Work {
+	h.bd.Seed(beads.Issue{ID: "gt-abc", Title: "work", Status: "hooked", Type: "task"})
+	return land.Work{BeadID: "gt-abc", Branch: branch, Head: noteHead}
+}
+
+// TestPanicFailureLabelsTheBeadNeedsOverseer: the merge may be on the target (gt-c8y6us).
+func TestPanicFailureLabelsTheBeadNeedsOverseer(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	if is, err := h.bd.Show("gt-abc"); err != nil || !beads.HasLabel(is, land.LabelNeedsOverseer) {
+		t.Fatalf("show %v; want %s on a panicked landing's bead", err, land.LabelNeedsOverseer)
+	}
+}
+
+// takeEscalation receives one escalation the test's escalator sent. The second
+// case is the test's context, cancelled only when the test ends, so a missing
+// escalation hangs here until the test binary's timeout, as the other rows do.
+func takeEscalation(t *testing.T, got <-chan string) string {
+	t.Helper()
+	select {
+	case msg := <-got:
+		return msg
+	case <-t.Context().Done():
+		t.Fatal("no escalation before the test ended")
+		return ""
+	}
+}
+
+// TestPanicFailureAnnouncesThePanicOnce: one comment, unchecked target, no infra text, and each panic escalates (gt-c8y6us).
+func TestPanicFailureAnnouncesThePanicOnce(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	got := make(chan string, 2)
+	h.w.Escalate = func(_, _, message string) { got <- message }
+	work := panicBead(h)
+	h.w.panicFailure(work, "index out of range", &Report{})
+	h.w.panicFailure(work, "index out of range", &Report{})
+	takeEscalation(t, got)
+	takeEscalation(t, got)
+	if n := len(got); n != 0 {
+		t.Fatalf("%d escalations beyond the two panics; want one per panic", n)
+	}
+	if cs := h.comments(t, "gt-abc"); len(cs) != 1 || !strings.Contains(cs[0], "panicked at an unknown stage") || !strings.Contains(cs[0], "unchecked") || strings.Contains(cs[0], "no rework needed") {
+		t.Fatalf("comments %q; want one panic announcement with the target unchecked, not the infrastructure text", cs)
+	}
+}
+
+// TestPanicFailureEscalatesWithTheAnnouncement: one escalation, same text (gt-c8y6us).
+func TestPanicFailureEscalatesWithTheAnnouncement(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	got := make(chan string, 2)
+	h.w.Escalate = func(id, lane, message string) { got <- id + "|" + lane + "|" + message }
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	msg := takeEscalation(t, got)
+	cs := h.comments(t, "gt-abc")
+	if len(got) != 0 || len(cs) != 1 || msg != "gt-abc|"+land.LaneOf(branch)+"|"+cs[0] {
+		t.Fatalf("escalation %q, comments %q, %d more escalations; want one escalation for the bead's lane with the comment's text", msg, cs, len(got))
+	}
+}
+
+// TestPanicFailureLabelFailureIsLoggedAndStillAnnounces: a failed label write is logged, not fatal (gt-c8y6us).
+func TestPanicFailureLabelFailureIsLoggedAndStillAnnounces(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.w.Beads = failingUpdateStore{Fake: h.bd, err: errors.New("bd: write refused")}
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	got := make(chan string, 2)
+	h.w.Escalate = func(_, _, message string) { got <- message }
+	h.w.panicFailure(panicBead(h), "index out of range", &Report{})
+	takeEscalation(t, got)
+	if !strings.Contains(strings.Join(logs, "\n"), "bd: write refused") {
+		t.Errorf("logs %q; want the failed label write logged", logs)
+	}
+	if n := len(h.comments(t, "gt-abc")); n != 1 || len(got) != 0 {
+		t.Fatalf("comments %d, escalations beyond the first %d; want the announcement and one escalation still made", n, len(got))
+	}
+}
+
 func TestPassRaceRetriesNextPassWithoutBackoff(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
