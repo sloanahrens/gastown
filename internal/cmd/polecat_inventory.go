@@ -60,9 +60,10 @@ type polecatInventoryItem struct {
 }
 
 // polecatInventoryEnv carries the per-rig facts the list path has and the
-// capacity path does not: the agent-bead facts the spawn grace is measured
-// against, and the seat's agent. The zero value means "no grace and no agent"
-// and reproduces the pre-gt-2540 states.
+// capacity path mostly does not: the seat's agent and the rest of the list's
+// probes. The capacity path reads only the spawn grace and the park marker from
+// it. The zero value means "no grace and no agent" and reproduces the
+// pre-gt-2540 states.
 type polecatInventoryEnv struct {
 	// Agent is the agent the seat's intent record names — the one source for a
 	// seat's facts — read by polecatListInventoryEnv. The capacity path passes

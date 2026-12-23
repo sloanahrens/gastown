@@ -378,6 +378,60 @@ func TestApplyAgentFieldsToCapacitySnapshotSeparatesPendingMR(t *testing.T) {
 	}
 }
 
+// TestCapacitySnapshotCountsASeatInSpawnGrace: a seat with hooked work and no
+// session counts as spawning inside its grace, stalled past it, and working
+// when a session is up.
+func TestCapacitySnapshotCountsASeatInSpawnGrace(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	fields := &beads.AgentFields{AgentState: string(beads.AgentStateWorking), HookBead: "gt-work"}
+	work := &beads.Issue{ID: "gt-work", Status: string(beads.StatusOpen), Assignee: "gastown/polecats/synth"}
+
+	t.Run("a seat slung 30 seconds ago, no session", func(t *testing.T) {
+		t.Parallel()
+		townRoot, stores, seatFields := capacitySeedSeat(t, fields, work)
+		snapshot := polecatCapacitySnapshot{spawnFacts: fixedSpawnFacts(now, now.Add(-30*time.Second))}
+		if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, "gastown", polecatSessionSet{}, seatFields); err != nil {
+			t.Fatalf("applyRigOccupancyToCapacitySnapshot: %v", err)
+		}
+		if snapshot.Spawning != 1 || snapshot.RecoveryBlocked != 0 || snapshot.Working != 0 || snapshot.capacityUsed != 1 {
+			t.Fatalf("snapshot = %+v, want one spawning seat holding one slot", snapshot)
+		}
+	})
+
+	t.Run("a seat slung 10 minutes ago, no session", func(t *testing.T) {
+		t.Parallel()
+		townRoot, stores, seatFields := capacitySeedSeat(t, fields, work)
+		snapshot := polecatCapacitySnapshot{spawnFacts: fixedSpawnFacts(now, now.Add(-10*time.Minute))}
+		if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, "gastown", polecatSessionSet{}, seatFields); err != nil {
+			t.Fatalf("applyRigOccupancyToCapacitySnapshot: %v", err)
+		}
+		if snapshot.RecoveryBlocked != 1 || snapshot.Spawning != 0 || snapshot.Working != 0 || snapshot.capacityUsed != 1 {
+			t.Fatalf("snapshot = %+v, want one recovery-blocked seat holding one slot", snapshot)
+		}
+	})
+
+	t.Run("a seat in the grace with a running session", func(t *testing.T) {
+		t.Parallel()
+		townRoot, stores, seatFields := capacitySeedSeat(t, fields, work)
+		snapshot := polecatCapacitySnapshot{spawnFacts: fixedSpawnFacts(now, now.Add(-30*time.Second))}
+		sessions := polecatSessionSet{polecatSessionKey("gastown", "synth"): {Name: "gt-synth"}}
+		if err := applyRigOccupancyToCapacitySnapshot(stores, &snapshot, townRoot, "gastown", sessions, seatFields); err != nil {
+			t.Fatalf("applyRigOccupancyToCapacitySnapshot: %v", err)
+		}
+		if snapshot.Working != 1 || snapshot.Spawning != 0 {
+			t.Fatalf("snapshot = %+v, want one working seat and no spawning seat", snapshot)
+		}
+	})
+}
+
+// fixedSpawnFacts answers every seat a 5 minute grace dated at slungAt, read at now.
+func fixedSpawnFacts(now, slungAt time.Time) func(townRoot, rigName, polecatName string) polecatSpawnFacts {
+	return func(_, _, _ string) polecatSpawnFacts {
+		return polecatSpawnFacts{UpdatedAt: slungAt, Grace: 5 * time.Minute, Now: now}
+	}
+}
+
 // capacitySeedSeat lays out a town with one gastown seat, synth, and answers
 // its fields through the injected seat read the capacity count takes them
 // from. work, when set, is the bead the seat's hook names, reachable through
