@@ -504,6 +504,9 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 	for _, s := range config.DaemonSteps() {
 		if slices.Contains(unlistedSteps, s.Name) {
 			unlisted++
+			if _, ok := findJob(rows, s.Name); ok {
+				t.Errorf("the list has a %q row, want none: the step makes no row", s.Name)
+			}
 			continue
 		}
 		live++
@@ -516,10 +519,10 @@ func TestListLeavesOutTheRetiredRefinery(t *testing.T) {
 	}
 }
 
-// TestListLeavesOutTheBackupRows: the nightly Dolt backup has no row of its own,
+// TestJobsListLeavesOutBackupRows: the nightly Dolt backup has no row of its own,
 // and the periodic town_state_backup patrol makes none either, since the nightly
 // town-state backup is the duty:town_state row.
-func TestListLeavesOutTheBackupRows(t *testing.T) {
+func TestJobsListLeavesOutBackupRows(t *testing.T) {
 	t.Parallel()
 	rows, err := List(t.TempDir(), Options{}, testNow)
 	if err != nil {
@@ -902,6 +905,9 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 	unlisted := []string{retiredStepName, "town_state_backup"}
 	for _, s := range config.DaemonSteps() {
 		if slices.Contains(unlisted, s.Name) {
+			if _, ok := findJob(jobs, s.Name); ok {
+				t.Errorf("the list has a %q row, want none: the step makes no row", s.Name)
+			}
 			continue
 		}
 		j, ok := findJob(jobs, s.Name)

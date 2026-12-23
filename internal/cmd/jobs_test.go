@@ -122,6 +122,9 @@ func TestJobsCommand(t *testing.T) {
 		if want := jobsTestJob + " 3h ago 24h ok -"; got != want {
 			t.Errorf("row = %q, want %q", got, want)
 		}
+		if strings.Contains(out.String(), "dolt_backup") {
+			t.Errorf("output has a dolt_backup row, want none:\n%s", out.String())
+		}
 	})
 
 	t.Run("--json prints the array the dashboard parses", func(t *testing.T) {

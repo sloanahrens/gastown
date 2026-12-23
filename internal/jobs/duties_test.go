@@ -40,8 +40,9 @@ func TestJobsDutiesRows(t *testing.T) {
 
 // TestJobsDutiesBackupRow covers the backup duty's row when the record judges
 // nothing. The backup-overdue wake reads that row (gt-tovu8m), so it stays while
-// the reconciler is on and the record is absent or unreadable; a readable record
-// that judges no backup adds nothing.
+// the reconciler is on, or its config cannot be read, and the record is absent;
+// an unreadable record always has it. A readable record that judges no backup
+// adds nothing.
 func TestJobsDutiesBackupRow(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -53,6 +54,9 @@ func TestJobsDutiesBackupRow(t *testing.T) {
 			writeMayorDaemon(t, root, `{"reconciler":{"enabled":true}}`)
 		}, []string{"duty:backup"}},
 		{"absent record with the reconciler off", func(t *testing.T, root string) {}, nil},
+		{"absent record with an unreadable settings file", func(t *testing.T, root string) {
+			writeFile(t, filepath.Join(root, "settings", "config.json"), "{")
+		}, []string{"duty:backup"}},
 		{"unreadable record with the reconciler off", func(t *testing.T, root string) {
 			writeFile(t, filepath.Join(root, "daemon", "duty_state.json"), "not a record")
 		}, []string{"duty:record", "duty:backup"}},

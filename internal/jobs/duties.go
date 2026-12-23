@@ -35,17 +35,19 @@ func dutyBackupRow() Job {
 // under the town root. A verdict of ok, due or overdue keeps its state; an
 // unknown verdict, and every duty in a record older than dutyStaleAfter, raises
 // unknown with a failed outcome, because neither is ok. An absent record is no
-// duties recorded yet, so no rows, unless the reconciler patrol is on: then the
-// backup duty is owed and its unknown row is the one row. A record that exists
-// but cannot be read is the failed duty:record row and the unknown backup row,
-// as doltGCRows does for an unreadable state.
+// duties recorded yet, so no rows, unless the reconciler patrol is on or its
+// config cannot be read (the reconciler is opt-in, so an unreadable config may
+// hold it on): then the backup duty is owed and its unknown row is the one row.
+// A record that exists but cannot be read is the failed duty:record row and the
+// unknown backup row, as doltGCRows does for an unreadable state.
 func dutyRows(townRoot string, now time.Time) []Job {
 	record, err := daemon.ReadDutyState(townRoot)
 	if errors.Is(err, fs.ErrNotExist) {
-		if !daemon.IsPatrolEnabled(daemon.LoadPatrolConfig(townRoot), "reconciler") {
-			return nil
+		cfg, cfgErr := daemon.ReadPatrolConfig(townRoot)
+		if cfgErr != nil || daemon.IsPatrolEnabled(cfg, "reconciler") {
+			return []Job{dutyBackupRow()}
 		}
-		return []Job{dutyBackupRow()}
+		return nil
 	}
 	if err != nil {
 		return []Job{{Name: dutyRecordRow, Kind: config.DaemonStepPatrol, State: StateUnknown, Outcome: OutcomeFailed}, dutyBackupRow()}

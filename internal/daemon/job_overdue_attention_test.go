@@ -41,7 +41,7 @@ func TestJobOverdueAttention(t *testing.T) {
 	overdue := JobReading{Name: "dolt_gc", State: "overdue", LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}
 	items := jobOverdueItems(t, f, []JobReading{
 		overdue,
-		{Name: "duty:backup", State: "ok", LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 24 * time.Hour},
+		{Name: "dolt_backup", State: "ok", LastRun: jobOverdueNow.Add(-time.Hour), Cadence: 24 * time.Hour},
 	})
 	if len(items) != 1 {
 		t.Fatalf("items = %+v, want one for the overdue job only", items)
@@ -205,6 +205,12 @@ func TestJobOverdueWake(t *testing.T) {
 			// wake waits for the second cadence to lapse (gt-tovu8m).
 			name:    "duty backup before two cadences",
 			reading: JobReading{Name: "duty:backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-(2*24*time.Hour - time.Hour)), Cadence: 24 * time.Hour},
+		},
+		{
+			// The retired dolt_backup row names no wake job now, so an overdue
+			// reading of it keeps the info key however late (gt-tovu8m).
+			name:    "retired dolt_backup past two cadences",
+			reading: JobReading{Name: "dolt_backup", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * 24 * time.Hour), Cadence: 24 * time.Hour},
 		},
 		{
 			// A cadence that says nothing proves no missed cadence: the key
@@ -592,7 +598,7 @@ func TestJobOverdueAttentionRefusals(t *testing.T) {
 	}{
 		{"no_cadence", JobReading{Name: "cache_trim", State: jobStateNoCadence}},
 		{"never_run on a disabled patrol", JobReading{Name: "cloud_check", State: jobStateNeverRun, Cadence: time.Hour}},
-		{"unknown with an absent source", JobReading{Name: "duty:backup", State: jobStateUnknown, Cadence: 24 * time.Hour}},
+		{"unknown with an absent source", JobReading{Name: "dolt_backup", State: jobStateUnknown, Cadence: 24 * time.Hour}},
 	} {
 		t.Run("silent/"+tc.name, func(t *testing.T) {
 			t.Parallel()
