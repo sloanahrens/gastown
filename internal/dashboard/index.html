@@ -353,6 +353,9 @@ section[data-fold="jev.batteries"]>.body{overflow-x:auto}
 /* The Maintenance jobs pane draws its rows with .surow and its header glyph
    with .suico; the rows that open runs and the switched-off line are controls. */
 #jobs .surow[role=button]{cursor:pointer}
+/* The heading line over the pane's rows names each column; it is muted and small
+   so the rows stay the loudest thing in the pane. */
+#jobs .jobshead{color:var(--dim);font-size:11px}
 .jobruns{flex-basis:100%;padding-left:10px}
 .subanner{border-bottom:1px solid var(--line);padding:2px 0 6px;margin-bottom:4px;font-weight:600}
 .subanner.ended{font-weight:400;color:var(--dim)}
@@ -3583,7 +3586,9 @@ function jobRow(r, open) {
   row.setAttribute("role", "button");
   row.tabIndex = 0;
   row.setAttribute("aria-expanded", open ? "true" : "false");
-  row.append(el("span", "", r.name || "–"));
+  const name = el("span", "", r.name || "–");
+  if (r.about) name.title = r.about;
+  row.append(name);
   const mark = jobMark(r);
   const chip = el("span", "tag " + mark[0], mark[1] + " " + mark[2]);
   chip.title = mark[2];
@@ -3606,6 +3611,25 @@ function jobRow(r, open) {
   row.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
   if (open) row.append(jobRuns(r));
   return row;
+}
+
+// jobsHead is the heading line over the pane's rows: one name per column, in the
+// order the rows draw them, each with a title saying what the column holds.
+function jobsHead() {
+  const head = el("div", "surow jobshead");
+  const cols = [
+    ["job", "the job's name; a row opens its newest runs"],
+    ["status", "the job's state, or its last run's outcome"],
+    ["last run", "how long ago the newest run finished"],
+    ["took", "how long the newest finished run took"],
+    ["figure", "the job's headline stat"],
+  ];
+  for (const [words, title] of cols) {
+    const span = el("span", "", words);
+    span.title = title;
+    head.append(span);
+  }
+  return head;
 }
 
 // jobFamilyWorst is a family's worst member: the first at the top rank, the
@@ -3674,6 +3698,8 @@ function renderJobs(s) {
   }
   jobsFamilyFailing.clear();
   for (const name of failingNow) jobsFamilyFailing.add(name);
+  // The heading draws only over rows: a family line or a switched-off line is one.
+  if (rows.length) box.append(jobsHead());
   for (const f of families) {
     const open = jobsFamilyOpen.has(f.name);
     box.append(jobsFamilyLine(f, open));
