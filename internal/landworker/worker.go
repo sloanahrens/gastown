@@ -1690,19 +1690,16 @@ func classify(ctx context.Context, err error) outcome {
 
 // landOne calls Land once and acts on the outcome.
 func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
-	// This guard is per bead: a panic here fails this bead through infraFailure and
-	// the pass goes on. The rest of Pass stays unguarded, so a panic there still
-	// crashes the daemon and a restart clears it (gt-32xqe6).
+	// Per bead: a panic fails this bead and the pass goes on. It calls panicFailure,
+	// not infraFailure, since the merge may already be on the target. It skips
+	// countCISilence and countFailingLanding (panicFailure does not call them). The
+	// rest of Pass stays unguarded: a crash and restart is right there (gt-32xqe6).
 	defer func() {
-		r := recover()
-		if r == nil {
-			return
-		}
-		err := fmt.Errorf("landing panicked: %v", r)
-		w.infraFailure(work.BeadID, "landing", err, rep)
-		w.countFailingLanding(work, err)
-		if w.OnPanic != nil {
-			w.OnPanic(r)
+		if r := recover(); r != nil {
+			w.panicFailure(work, r, rep)
+			if w.OnPanic != nil {
+				w.OnPanic(r)
+			}
 		}
 	}()
 	// A pass lasts as long as all its landings, so the pending verdicts are read
