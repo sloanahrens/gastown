@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
@@ -73,7 +74,7 @@ func TestGateRunRecorderAppends(t *testing.T) {
 	var log recorderLog
 	var reports []error
 	rec := NewGateRunRecorder(runnerExec("pod/"+runnerPod+"\n", "usage_usec 9100000\nnr_periods 40\nnr_throttled 7\nthrottled_usec 3100\n"),
-		root, log.logf, func(err error) { reports = append(reports, err) })
+		root, log.logf, func(err error) { reports = append(reports, err) }, nil)
 	rec(land.GateRun{Rig: "gastown", Bead: "gt-a", SHA: "c0ffee", RunID: "bob/42", Passed: true})
 	if len(reports) != 1 || reports[0] != nil {
 		t.Errorf("the recorder reported %v after a successful append, want one nil (the attention item is cleared by it, gt-nwea8n)", reports)
@@ -105,7 +106,7 @@ func TestGateRunRecorderBlockedRead(t *testing.T) {
 	rec := newGateRunRecorder(func(context.Context, ...string) (string, error) {
 		<-release
 		return "", errors.New("the read was released")
-	}, root, log.logf, time.Millisecond, nil)
+	}, root, log.logf, time.Millisecond, nil, nil)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -148,7 +149,7 @@ func TestGateRunRecorderFailures(t *testing.T) {
 				root = gateRunRecorderRoot(t)
 			}
 			var log recorderLog
-			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil)(land.GateRun{Bead: "gt-a"})
+			newGateRunRecorder(tc.exec, root, log.logf, time.Second, nil, nil)(land.GateRun{Bead: "gt-a"})
 			if !log.contains(tc.wantLog) {
 				t.Errorf("the failure was not logged as %q: %v", tc.wantLog, log.lines)
 			}
@@ -158,4 +159,33 @@ func TestGateRunRecorderFailures(t *testing.T) {
 			assertUnmeasured(t, gateRunRecorderRows(t, root))
 		})
 	}
+}
+
+// TestPatrolGuardGateRunRecorder: a panic in the throttle read is recovered and
+// read as a failed read: the caller takes its failure branch, logs the one line,
+// and appends the row with -1 counters, and onPanic runs once with the value
+// (gt-l8aazj). The caller runs synchronously in the bubble, and its select on the
+// read channel is the join, so no wait is needed. The seam panics before any I/O.
+// The append is a plain file write that does not block, so the bubble sees no
+// durable block.
+func TestPatrolGuardGateRunRecorder(t *testing.T) {
+	t.Parallel()
+	root := gateRunRecorderRoot(t)
+	var log recorderLog
+	var panics []any
+	synctest.Test(t, func(t *testing.T) {
+		rec := newGateRunRecorder(func(context.Context, ...string) (string, error) {
+			panic("exec boom")
+		}, root, log.logf, time.Second, nil, func(r any) { panics = append(panics, r) })
+		rec(land.GateRun{Bead: "gt-a"})
+	})
+	// synctest.Test waits for the bubble's goroutines to exit, so the onPanic call
+	// made by the helper's defer is read here, after the join.
+	if want := "gate run recorder: reading the runner throttle: panic: exec boom"; len(log.lines) != 1 || log.lines[0] != want {
+		t.Errorf("the log holds %q, want exactly %q", log.lines, want)
+	}
+	if len(panics) != 1 || panics[0] != "exec boom" {
+		t.Errorf("onPanic ran with %v, want once with exec boom", panics)
+	}
+	assertUnmeasured(t, gateRunRecorderRows(t, root))
 }

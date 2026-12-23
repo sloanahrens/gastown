@@ -50,7 +50,7 @@ func TestGateRunLogAttention(t *testing.T) {
 				if root == ok {
 					src.d.gateRunLog.record(nil)
 				} else {
-					NewGateRunRecorder(exec, root, func(string, ...any) {}, src.d.gateRunLog.record)(land.GateRun{Bead: "gt-a"})
+					NewGateRunRecorder(exec, root, func(string, ...any) {}, src.d.gateRunLog.record, nil)(land.GateRun{Bead: "gt-a"})
 				}
 				items, err := c.collect(context.Background())
 				if err != nil {

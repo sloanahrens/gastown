@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -40,18 +41,18 @@ func (g *gateRunLogFailure) last() string {
 	return g.msg
 }
 
-// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append.
-func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), report func(error)) func(land.GateRun) {
-	return newGateRunRecorder(exec, townRoot, logf, gateRunThrottleTimeout, report)
+// NewGateRunRecorder returns the landing worker's gate run recorder, which fills the row's runner throttle counters and appends it, writing -1 for all four when the read fails or passes its deadline. report, when set, is told the outcome of each append. onPanic, when set, is handed a panic in the throttle read (nil is allowed; the daemon passes the closure that records patrol:gate_run_recorder). A panic is recovered and read as a failed read, so the run is still appended with -1 counters.
+func NewGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), report func(error), onPanic func(r any)) func(land.GateRun) {
+	return newGateRunRecorder(exec, townRoot, logf, gateRunThrottleTimeout, report, onPanic)
 }
 
-// newGateRunRecorder is NewGateRunRecorder with the throttle deadline injected. A failed read and a failed append are each logged, and neither blocks the caller.
-func newGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), throttleTimeout time.Duration, report func(error)) func(land.GateRun) {
+// newGateRunRecorder is NewGateRunRecorder with the throttle deadline injected. onPanic, when set, is handed a panic in the throttle read (nil is allowed), which is recovered and read as a failed read, so the run is still appended with -1 counters. A failed read and a failed append are each logged, and neither blocks the caller.
+func newGateRunRecorder(exec func(context.Context, ...string) (string, error), townRoot string, logf func(string, ...any), throttleTimeout time.Duration, report func(error), onPanic func(r any)) func(land.GateRun) {
 	if logf == nil {
 		logf = log.Printf
 	}
 	return func(run land.GateRun) {
-		run.RunnerPeriods, run.RunnerThrottled, run.RunnerThrottledUsec, run.RunnerUsageUsec = runnerCounters(exec, logf, throttleTimeout)
+		run.RunnerPeriods, run.RunnerThrottled, run.RunnerThrottledUsec, run.RunnerUsageUsec = runnerCounters(exec, logf, throttleTimeout, onPanic)
 		err := land.AppendGateRun(townRoot, run)
 		if err != nil {
 			logf("gate run recorder: appending the run for %s: %v", run.Bead, err)
@@ -66,7 +67,7 @@ func newGateRunRecorder(exec func(context.Context, ...string) (string, error), t
 // for each counter when the read fails or outlives the bound: -1 marks a reading
 // not taken and never reads as a real zero. The read runs beside the bound, so a
 // reader that ignores the context is abandoned, not waited on.
-func runnerCounters(exec func(context.Context, ...string) (string, error), logf func(string, ...any), throttleTimeout time.Duration) (periods, throttled, throttledUsec, usageUsec int64) {
+func runnerCounters(exec func(context.Context, ...string) (string, error), logf func(string, ...any), throttleTimeout time.Duration, onPanic func(r any)) (periods, throttled, throttledUsec, usageUsec int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), throttleTimeout)
 	defer cancel()
 	type reading struct {
@@ -75,8 +76,23 @@ func runnerCounters(exec func(context.Context, ...string) (string, error), logf 
 	}
 	read := make(chan reading, 1) // buffered: an abandoned read can still end
 	go func() {
+		completed := false
+		// The answer needs the panic value, which only recover yields, so one defer
+		// does both: it answers the caller first, then hands the panic to onPanic.
+		// The caller logs the failure, so the panic is logged once.
+		defer func() {
+			r := recover()
+			if completed || r == nil {
+				return
+			}
+			read <- reading{err: fmt.Errorf("panic: %v", r)}
+			if onPanic != nil {
+				onPanic(r)
+			}
+		}()
 		t, err := ReadRunnerThrottle(ctx, exec)
 		read <- reading{t, err}
+		completed = true
 	}()
 	select {
 	case r := <-read:
