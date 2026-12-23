@@ -51,6 +51,11 @@ type config struct {
 	trackerHTTPHost string
 	// doltCredentialFile is the file bd reads its Dolt user and password from.
 	doltCredentialFile string
+	// doltSQLCredentialFile is the read-only file the sql verb reads its Dolt
+	// user and password from; empty runs sql on doltCredentialFile.
+	doltSQLCredentialFile string
+	// requireDoltSQLCredential refuses start-up without doltSQLCredentialFile.
+	requireDoltSQLCredential bool
 	// logPerPod puts the call log in a subdirectory named for the pod, so two
 	// gateway pods never append to one call.log.
 	logPerPod bool
@@ -89,6 +94,8 @@ func bindShared(fs *flag.FlagSet, c *config) {
 	fs.StringVar(&c.trackerTokenFile, "tracker-token-file", c.trackerTokenFile, "the gateway's tracker credential file")
 	fs.StringVar(&c.trackerHTTPHost, "tracker-allow-http-host", c.trackerHTTPHost, "the one non-loopback host bd may reach over plain http, empty for none")
 	fs.StringVar(&c.doltCredentialFile, "dolt-credential-file", c.doltCredentialFile, "the Dolt credential file bd reads its user and password from, empty for none")
+	fs.StringVar(&c.doltSQLCredentialFile, "dolt-sql-credential-file", c.doltSQLCredentialFile, "the Dolt credential file the sql verb reads its user and password from, empty runs sql on the general credential")
+	fs.BoolVar(&c.requireDoltSQLCredential, "require-dolt-sql-credential", c.requireDoltSQLCredential, "refuse to start without --dolt-sql-credential-file")
 	fs.StringVar(&c.verbsPath, "verbs", c.verbsPath, "the verbs file (deploy/bd/verbs.json)")
 	fs.StringVar(&c.logDir, "log-dir", c.logDir, "the call log's directory")
 	fs.StringVar(&c.tokensDir, "tokens-dir", c.tokensDir, "the token directory")
@@ -176,23 +183,30 @@ func (c config) prefixes() []string {
 // Options field.
 func (c config) options() bdgateway.Options {
 	return bdgateway.Options{
-		Binary:             c.bd,
-		WorkspaceRoot:      c.workspaceRoot,
-		Home:               c.home,
-		Path:               c.searchPath,
-		DoltHost:           c.doltHost,
-		DoltPort:           c.doltPort,
-		DoltCredentialFile: c.doltCredentialFile,
-		TrackerURL:         c.trackerURL,
-		TrackerTokenFile:   c.trackerTokenFile,
-		TrackerHTTPHost:    c.trackerHTTPHost,
-		MaxConcurrent:      c.maxConcurrent,
-		ChildMemoryLimit:   c.childMemoryLimit,
+		Binary:                   c.bd,
+		WorkspaceRoot:            c.workspaceRoot,
+		Home:                     c.home,
+		Path:                     c.searchPath,
+		DoltHost:                 c.doltHost,
+		DoltPort:                 c.doltPort,
+		DoltCredentialFile:       c.doltCredentialFile,
+		DoltSQLCredentialFile:    c.doltSQLCredentialFile,
+		RequireDoltSQLCredential: c.requireDoltSQLCredential,
+		TrackerURL:               c.trackerURL,
+		TrackerTokenFile:         c.trackerTokenFile,
+		TrackerHTTPHost:          c.trackerHTTPHost,
+		MaxConcurrent:            c.maxConcurrent,
+		ChildMemoryLimit:         c.childMemoryLimit,
 	}
 }
 
-// executor builds the one executor both transports run calls through.
+// executor builds the one executor both transports run calls through. It
+// refuses to start when the sql credential is required but no file names it,
+// so sql never has a credential it may run on.
 func (c config) executor() (*bdgateway.Executor, error) {
+	if c.requireDoltSQLCredential && c.doltSQLCredentialFile == "" {
+		return nil, errors.New("--require-dolt-sql-credential needs --dolt-sql-credential-file")
+	}
 	return bdgateway.New(c.options())
 }
 
