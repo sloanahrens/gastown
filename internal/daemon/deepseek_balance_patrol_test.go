@@ -1681,3 +1681,43 @@ func TestDeepSeekBalanceTickWritesTheSpendWatch(t *testing.T) {
 		}
 	})
 }
+
+// TestTickWhileOffT7: a tick while the patrol is off does nothing; on, it does its work.
+func TestTickWhileOffT7(t *testing.T) {
+	t.Parallel()
+	for on, want := range map[bool]int{false: 0, true: 1} { // patrol on -> the effect's count
+		keyFile := filepath.Join(t.TempDir(), "deepseek.env")
+		if err := os.WriteFile(keyFile, []byte("DEEPSEEK_API_KEY=sk-tick-while-off\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := deepSeekBalanceTestDaemon(t, io.Discard, keyFile)
+		d.patrolConfig.Patrols.DeepSeekBalance.Enabled = on
+		fetches := &deepSeekBalanceFetches{reading: deepseekbalance.Sample{Total: 25}}
+		d.newDeepSeekBalanceSeams = fetches.seams
+		d.triggerDeepSeekBalance()
+		if got := len(fetches.keys); got != want {
+			t.Errorf("deepseek_balance on=%v: fetched %d times, want %d", on, got, want)
+		}
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok-test-0000\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		requests := 0
+		d = &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(io.Discard, "", 0), notifier: notifyfake.New(), patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{PeopleEater: &agentconfig.PeopleEaterConfig{Enabled: on, TokenFile: token, URL: "http://people-eater.test"}}}}
+		d.peopleEaterHTTP = &http.Client{Transport: peopleEaterTransport(func(r *http.Request) (*http.Response, error) {
+			requests++
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"month":"2026-12","committed_micros":1,"soft_micros":4,"hard_micros":8}`)), Request: r}, nil
+		})}
+		d.triggerPeopleEater()
+		if requests != want {
+			t.Errorf("people_eater on=%v: made %d requests, want %d", on, requests, want)
+		}
+		d = liveDaemon(t, time.Now())
+		stubPassSeams(t, d, 0)
+		d.patrolConfig.Patrols.Reconciler.Enabled = on
+		d.runReconciler()
+		if ran := !d.reconcilerRun.last().IsZero(); ran != (want == 1) {
+			t.Errorf("reconciler on=%v: recorded a run %v, want %v", on, ran, want == 1)
+		}
+	}
+}
