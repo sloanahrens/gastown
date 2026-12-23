@@ -2540,6 +2540,46 @@ func (d *Daemon) startTickerGroup2(pc *DaemonPatrolConfig) (startTickerGroup2Cha
 	}
 }
 
+// startTickerGroup3Chans are the channels startTickerGroup3 makes.
+type startTickerGroup3Chans struct {
+	overrunGuard         <-chan time.Time
+	landingInfra         <-chan time.Time
+	scheduledMaintenance <-chan time.Time
+}
+
+// startTickerGroup3 makes the tickers of overrun_guard, landing_infra and
+// scheduled_maintenance whether or not each is on (gt-hi6je5). A tick while the
+// patrol is off does nothing: each trigger checks isPatrolActive. The catch-up
+// passes stay gated on the patrol being on. The returned stop func stops all three.
+func (d *Daemon) startTickerGroup3(pc *DaemonPatrolConfig) (startTickerGroup3Chans, func()) {
+	var chans startTickerGroup3Chans
+	var stopOverrun, stopLanding, stopMaintenance func()
+
+	overrunInterval := overrunGuardInterval(pc)
+	overrunTick := shortPatrolCheckTick(overrunInterval)
+	chans.overrunGuard, stopOverrun = d.patrolTicker("overrun_guard", overrunTick)
+	if d.isPatrolActive("overrun_guard") {
+		d.logger.Printf("Overrun guard ticker started (check every %v, run interval %v)", overrunTick, overrunInterval)
+		d.triggerOverrunGuard()
+	}
+
+	// The landing-infrastructure probe (gt-fn9e6.11) tells the health line
+	// whether Forgejo and the rigs' CI runners answer. A restart must not blank
+	// those fields for a whole interval, so the catch-up runs at start.
+	chans.landingInfra, stopLanding = d.patrolTicker("landing_infra", landingInfraInterval(pc))
+	if d.isPatrolActive("landing_infra") {
+		d.triggerLandingInfraProbe()
+	}
+
+	chans.scheduledMaintenance, stopMaintenance = d.patrolTicker("scheduled_maintenance", maintenanceCheckInterval(pc))
+
+	return chans, func() {
+		stopOverrun()
+		stopLanding()
+		stopMaintenance()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2769,52 +2809,10 @@ func (d *Daemon) Run() (err error) {
 	tickerGroup2, stopTickerGroup2 := d.startTickerGroup2(pc)
 	defer stopTickerGroup2()
 
-	// Start the overrun guard ticker if configured. It nudges a polecat whose
-	// bead runs long and, once stopping is built, stops one that runs over.
-	// Due-ness comes from the persisted last-run time, as for checkpoint_dog.
-	var overrunGuardTicker *time.Ticker
-	var overrunGuardChan <-chan time.Time
-	if d.isPatrolActive("overrun_guard") {
-		interval := overrunGuardInterval(pc)
-		overrunGuardTicker = time.NewTicker(shortPatrolCheckTick(interval))
-		overrunGuardChan = overrunGuardTicker.C
-		defer overrunGuardTicker.Stop()
-		d.logger.Printf("Overrun guard ticker started (check every %v, run interval %v)",
-			shortPatrolCheckTick(interval), interval)
-		d.triggerOverrunGuard()
-	}
-
-	// Start the landing-infrastructure probe ticker (gt-fn9e6.11): it tells
-	// the town health line whether the Forgejo instance the landing path uses
-	// answers and whether the rigs' CI has a runner online, so an outage is
-	// visible instead of only a landing that never finishes. It does nothing
-	// where no rig lands through Forgejo.
-	var landingInfraTicker *time.Ticker
-	var landingInfraChan <-chan time.Time
-	if d.isPatrolActive("landing_infra") {
-		interval := landingInfraInterval(pc)
-		landingInfraTicker = time.NewTicker(interval)
-		landingInfraChan = landingInfraTicker.C
-		defer landingInfraTicker.Stop()
-		d.logger.Printf("Landing infra probe ticker started (interval %v)", interval)
-		// Catch up at startup: the first observation is what makes the two
-		// fields appear at all, and a restart must not blank them for a whole
-		// interval (gt-fn9e6.11).
-		d.triggerLandingInfraProbe()
-	}
-
-	// Start scheduled maintenance ticker if configured.
-	// Checks periodically whether we're in the maintenance window and runs
-	// the town's one Dolt GC cycle there (scheduled_maintenance.go).
-	var scheduledMaintenanceTicker *time.Ticker
-	var scheduledMaintenanceChan <-chan time.Time
-	if d.isPatrolActive("scheduled_maintenance") {
-		interval := maintenanceCheckInterval(pc)
-		scheduledMaintenanceTicker = time.NewTicker(interval)
-		scheduledMaintenanceChan = scheduledMaintenanceTicker.C
-		defer scheduledMaintenanceTicker.Stop()
-		d.logger.Printf("Scheduled maintenance ticker started (check interval %v)", interval)
-	}
+	// The tickers of overrun_guard, landing_infra and scheduled_maintenance are
+	// made whether or not each is on (startTickerGroup3).
+	tickerGroup3, stopTickerGroup3 := d.startTickerGroup3(pc)
+	defer stopTickerGroup3()
 
 	// Start the reconciler ticker unless the patrol is off:
 	// startReconcilerTicker returns nils when it is, and a case on a nil channel
@@ -3150,14 +3148,14 @@ func (d *Daemon) Run() (err error) {
 				d.triggerCheckpointDog()
 			}
 
-		case <-overrunGuardChan:
+		case <-tickerGroup3.overrunGuard:
 			// Overrun guard — nudges polecats whose bead runs long. Fires
 			// only when the persisted last run is a full interval old.
 			if !d.isShutdownInProgress() {
 				d.triggerOverrunGuard()
 			}
 
-		case <-scheduledMaintenanceChan:
+		case <-tickerGroup3.scheduledMaintenance:
 			// Scheduled maintenance — checks if we're in the maintenance window
 			// and dispatches a dolt_gc('--full') cycle for the databases due.
 			if !d.isShutdownInProgress() {
@@ -3320,7 +3318,7 @@ func (d *Daemon) Run() (err error) {
 			// scan arm above also applies to its ticks.
 			escalationCloseTick(d.isShutdownInProgress, d.triggerEscalationClosePass)
 
-		case <-landingInfraChan:
+		case <-tickerGroup3.landingInfra:
 			// Landing-infrastructure probe — asks the Forgejo instance and the
 			// rigs' CI runners how they are, on its own goroutine: the probes
 			// are HTTP calls that can each take the probe timeout
