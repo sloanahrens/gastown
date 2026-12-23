@@ -2,7 +2,9 @@ package daemon
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -45,11 +47,15 @@ func tierSweepSlowestLines(rig string, walls map[string]int64) []string {
 }
 
 // tierSweepLogSlowestPackages logs each tier's slowest packages from a run's timings.
-// A failed read logs that they are unavailable; the file is an instrument, so no verdict changes.
+// A failed read logs that they are unavailable, unless the file is absent; the file is an instrument, so no verdict changes.
 func (d *Daemon) tierSweepLogSlowestPackages(spec sweeprunner.Spec) {
 	root := filepath.Dir(filepath.Dir(spec.OutDir))
 	data, err := sweeprunner.ReadRunTimings(root, spec.Rig, spec.RunID)
 	if err != nil {
+		// A run with no timings file, or no run or logs directory, has nothing to report, as an absent stats file is silent in the cache stats (gt-hvs5gd).
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
 		d.logger.Printf("tier_sweep: %s: slowest packages unavailable: %v", spec.Rig, err)
 		return
 	}

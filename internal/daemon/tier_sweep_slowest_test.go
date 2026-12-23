@@ -95,6 +95,17 @@ func TestTierSweepLogSlowestPackages(t *testing.T) {
 			t.Fatalf("log = %q, want one line saying the slowest packages are unavailable and no slowest-packages line", got)
 		}
 	})
+	t.Run("a run with no timings file logs nothing", func(t *testing.T) {
+		t.Parallel()
+		// The run left no timings file: there is nothing to report, so the log stays empty.
+		var logs bytes.Buffer
+		d := &Daemon{logger: log.New(&logs, "", 0)}
+		spec := slowestRunSpec(t, nil)
+		d.tierSweepLogSlowestPackages(spec)
+		if got := logs.String(); got != "" {
+			t.Fatalf("log = %q, want nothing for a run with no timings file", got)
+		}
+	})
 }
 
 // TestTierSweepLogsSlowestPackages: a runner stage whose run left timings logs
