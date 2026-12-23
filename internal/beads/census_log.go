@@ -32,9 +32,26 @@ func StartCensusLog(ctx context.Context, every <-chan time.Time, logf func(forma
 			if !ok {
 				return
 			}
-			last = censusLogWindow(tick, last, logf)
+			last = censusLogWindowSafe(tick, last, logf)
 		}
 	}
+}
+
+// censusLogWindowSafe runs censusLogWindow and recovers a panic in it: the
+// panic is logged and last is returned unchanged, so the next window spans the
+// missed one and the loop goes on (gt-ctdh54).
+func censusLogWindowSafe(tick, last time.Time, logf func(format string, args ...any)) (next time.Time) {
+	next = last
+	defer func() {
+		if r := recover(); r != nil {
+			// logf is the loop's only sink, so a panic in this log call is swallowed.
+			func() {
+				defer func() { _ = recover() }()
+				logf("bd census: window panicked: %v", r)
+			}()
+		}
+	}()
+	return censusLogWindow(tick, last, logf)
 }
 
 // censusLogWindow logs and clears the calls counted since the previous tick,

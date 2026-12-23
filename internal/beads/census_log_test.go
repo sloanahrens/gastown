@@ -8,7 +8,9 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -320,6 +322,77 @@ func TestCensusLogStopsOnCancelAndChannelClose(t *testing.T) {
 		close(run.every)
 		run.waitDone(t)
 	})
+}
+
+// A panic in one census window is logged and the loop goes on: the window after
+// it logs its census line, and the function returns when the channel closes
+// (gt-ctdh54). A logf that panics on the recovery's own log call is swallowed,
+// and the calls a panicked window lost are not counted again in the next one.
+func TestStartCensusLogSurvivesAPanic(t *testing.T) {
+	// No t.Parallel: resetCensus swaps the process-wide census counters, which
+	// the other census tests also read, so this test and its cases run one
+	// after the other.
+	for _, tc := range []struct {
+		name   string
+		panics int      // how many logf calls panic, counted from the first
+		wants  []string // the lines logged, in order, as prefixes
+	}{
+		{"a panic in the window", 1, []string{"bd census: window panicked: logf boom", "bd census: total=2 window="}},
+		{"a panic in the recovery's log", 2, []string{"bd census: total=2 window="}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetCensus(t)
+			synctest.Test(t, func(t *testing.T) {
+				var (
+					mu       sync.Mutex
+					calls    int
+					lines    []string
+					returned atomic.Bool
+				)
+				logf := func(format string, args ...any) {
+					mu.Lock()
+					defer mu.Unlock()
+					calls++
+					if calls <= tc.panics {
+						panic("logf boom")
+					}
+					lines = append(lines, fmt.Sprintf(format, args...))
+				}
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				ticks := make(chan time.Time)
+				go func() {
+					StartCensusLog(ctx, ticks, logf)
+					returned.Store(true)
+				}()
+				at := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+				for i := range 2 {
+					censusRecord([]string{"show"})
+					censusRecord([]string{"create"})
+					ticks <- at.Add(time.Duration(i) * time.Minute)
+					synctest.Wait()
+				}
+				close(ticks)
+				synctest.Wait()
+				if !returned.Load() {
+					t.Error("StartCensusLog did not return after its channel closed")
+				}
+				mu.Lock()
+				defer mu.Unlock()
+				if len(lines) != len(tc.wants) {
+					t.Fatalf("logged %d lines, want %d: %q", len(lines), len(tc.wants), lines)
+				}
+				for i, want := range tc.wants {
+					if !strings.HasPrefix(lines[i], want) {
+						t.Errorf("line %d = %q, want prefix %q", i+1, lines[i], want)
+					}
+				}
+				if calls != 3 {
+					t.Errorf("logf ran %d times, want 3", calls)
+				}
+			})
+		})
+	}
 }
 
 // The census sink carries a process's rows to the process that logs them, as
