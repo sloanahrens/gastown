@@ -138,8 +138,14 @@ func (b *bootHealth) answers(ctx context.Context, i int) bool {
 		answered := false
 		defer func() {
 			// A panic leaves answered false: a probe that panics is not answering.
-			if recover() != nil {
+			if r := recover(); r != nil {
 				answered = false
+				if b.logf != nil {
+					b.logf("boot health: probe %s panicked and reads as not answering: %s", b.probes[i].Name, tierSweepScrubCause(fmt.Sprint(r)))
+				}
+				if b.onPanic != nil {
+					b.onPanic(r)
+				}
 			}
 			b.running[i].Store(false)
 			done <- answered
