@@ -61,6 +61,10 @@ var errUpdateJobExists = errors.New("the update Job already exists")
 // finds it by name.
 var errUpdateJobNoAnswer = errors.New("the cluster did not answer the create within its bound")
 
+// errUpdateJobPanicked is the create's outcome when the create panicked. The
+// launch returns it at once rather than waiting out the bound (gt-p3x107).
+var errUpdateJobPanicked = errors.New("the update job create panicked")
+
 // errUpdateJobOutstanding refuses an attempt while an earlier abandoned create
 // has not returned, so a hung cluster holds one goroutine, not one per attempt.
 var errUpdateJobOutstanding = errors.New("an earlier create of the update Job has not returned")
@@ -387,12 +391,25 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 
 	done := make(chan error, 1)
 	go func() {
-		err := d.launchUpdateJob(ctx, settings, sha)
+		defer d.recoverPatrolPanic("update")
+		// A panic in the create answers the caller here, ahead of the guard, so the
+		// launch does not wait out the bound (gt-p3x107).
+		completed := false
+		defer func() {
+			if !completed {
+				done <- errUpdateJobPanicked
+			}
+		}()
+		var err error
 		// The create has returned, so it is no longer outstanding. This comes before
 		// the send: the caller can take the answer and attempt the next launch at
 		// once, and a close that waited for the goroutine to finish would let that
-		// attempt find this create still outstanding.
-		close(returned)
+		// attempt find this create still outstanding. A panic closes it too.
+		func() {
+			defer close(returned)
+			err = d.launchUpdateJob(ctx, settings, sha)
+		}()
+		completed = true
 		done <- err
 	}()
 	select {

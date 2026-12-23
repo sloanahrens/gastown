@@ -749,6 +749,7 @@ func (d *Daemon) runOverrunGuardPass(cycle func()) {
 	defer func() {
 		d.recordPatrolRun(&d.overrunGuardRun, "overrun_guard", d.clk().Now())
 	}()
+	defer d.recoverPatrolPanic("overrun_guard")
 	d.recordPatrolStart(&d.overrunGuardRun, "overrun_guard", d.clk().Now())
 	cycle()
 }
