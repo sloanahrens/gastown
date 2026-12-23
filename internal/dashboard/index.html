@@ -489,6 +489,7 @@ a.dhrow:hover{background:#19212b}
     <section data-fold="attention"><h2>Attention <span class="chips" id="attentionchips"></span> <span class="r" id="attentionnote"></span></h2><div class="body" id="attention"></div></section>
     <section id="eventssec" data-fold="events" data-default-collapsed><h2>EVENTS <span class="chips" id="eventschips"></span> <span class="r" id="eventsnote"></span></h2><div class="body"><div class="evkept" id="eventskept"></div><div id="events"></div></div></section>
     <section id="activitysec" data-fold="activity" data-default-collapsed><h2>Town activity <span class="r" id="activitynote"></span></h2><div class="body" id="activity"></div></section>
+    <section id="reportssec" data-fold="reports" data-default-collapsed><h2>Reports <span class="r" id="reportsnote"></span></h2><div class="body" id="reports"></div></section>
     <section data-fold="rigs"><h2>Rigs <span class="r" id="rigsnote"></span></h2><div class="body" id="rigs"></div></section>
     <section data-fold="jobs"><h2><span class="suico" id="jobsico"></span>Maintenance jobs <span class="r" id="jobsnote"></span></h2><div class="body" id="jobs"></div></section>
     <section data-fold="systemupdates"><h2><span class="suico" id="systemupdatesico"></span>System updates <span class="r" id="systemupdatesnote"></span></h2><div class="body" id="systemupdates"></div></section>
@@ -5169,6 +5170,24 @@ function renderJev(s) {
 // table. A section with no rows says the window held nothing rather than
 // drawing an empty table, and a panel the hub kept across a failed read says so
 // above its sections instead of passing for current.
+// renderReports draws each bird's name as a link to its daily page, then a
+// yesterday link when it has one. A name outside reportdir's shape is plain text
+// (gt-xkl44z).
+function renderReports(s) {
+  if (pushSkip("reports", s)) return;
+  const box = $("reports"), rows = s.birds || [];
+  const pages = rows.reduce((n, b) => n + (b.has_page ? 1 : 0) + (b.has_prev ? 1 : 0), 0);
+  box.replaceChildren();
+  $("reportsnote").textContent = rows.length ? rows.length + " birds · " + pages + " pages" : "no reports";
+  const link = (text, path) => { const a = el("a", null, text); a.href = path; a.target = "_blank"; a.rel = "noopener"; return a; };
+  for (const b of rows) {
+    const shaped = typeof b.bird === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(b.bird);
+    const line = el("div");
+    line.append(shaped && b.has_page ? link(b.bird, "/birds/" + b.bird + "/daily.html") : el("span", null, b.bird));
+    if (shaped && b.has_prev) line.append(document.createTextNode(" "), link("yesterday", "/birds/" + b.bird + "/daily.prev.html"));
+    box.append(line);
+  }
+}
 function renderDolt(s) {
   if (pushSkip("dolt", s)) return;
   const sec = $("doltsec"), box = $("dolt"), note = $("doltnote");
@@ -6474,6 +6493,7 @@ const PANES = {
   jobs: {sec: "jobs", body: ["jobs"], read: s => [s.jobs, readInput(s, "jobs")], draw: s => renderJobs(s)},
   jev: {sec: "jev", body: ["jev"], read: s => [s.jev_scorecard, s.jev_summary, s.jev_spend, readInput(s, "jev_scorecard")], draw: s => renderJev(s)},
   dolt: {sec: "dolt", body: ["dolt"], read: s => [s.dolt, readInput(s, "dolt")], draw: s => renderDolt(s)},
+  reports: {sec: "reports", body: ["reports"], read: s => [s.birds, readInput(s, "birds")], draw: s => renderReports(s)},
   // The om note and its rework fold both carry the review log's figures, so a
   // rework reading that moves draws the pane even when the om read has not
   // changed (gt-bz0pn, gt-ddxrq). The body's weekly trend reads the Mango
@@ -6540,7 +6560,7 @@ function openSection(key) {
 function renderAll() {
   if (!state) return;
   pushBegin(state);
-  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderExecutive(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderOM(state); renderEvents(state); pushCommit(); }
+  try { renderHealth(state.health); renderStrip(state); renderModelsPanel(state); renderHold(state); renderUpdate(state); renderAttention(state); renderCost(state); renderRigs(state); renderPolecats(state); renderBeads(state); renderTrend(state); renderNews(state); renderMachine(state); renderDisk(state); renderCloud(state); renderExecutive(state); renderDeploys(state); renderHealthMark(state); renderForgejo(state); renderSystemUpdates(state); renderJobs(state); renderJev(state); renderDolt(state); renderReports(state); renderOM(state); renderEvents(state); pushCommit(); }
   finally { pushEnd(); }
   paintFolds(state);
 }
