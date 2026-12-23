@@ -4983,6 +4983,20 @@ func tierSweepRunnerTimingNote(stageStart, started, finished, now time.Time) str
 		lag.Round(time.Second), finished.Sub(started).Round(time.Second), tail.Round(time.Second))
 }
 
+// tierSweepSweepSpan is the span a swept line's total covers: from the earliest
+// of cycleStart and the non-zero workStarts before it, to end. A stage that
+// adopts a finished result ran its tests before the cycle began, so its start
+// widens the span. A zero start is no start; one at or after cycleStart does not.
+func tierSweepSweepSpan(cycleStart, end time.Time, workStarts []time.Time) time.Duration {
+	from := cycleStart
+	for _, start := range workStarts {
+		if !start.IsZero() && start.Before(from) {
+			from = start
+		}
+	}
+	return end.Sub(from)
+}
+
 // tierSweepCacheNote is the finished line's note for the cache trim record the
 // run left beside its result (gt-fa3pkl): how far the sweep cache ended over
 // its cap, and the cap itself, so a trim that could not reach the cap says so
