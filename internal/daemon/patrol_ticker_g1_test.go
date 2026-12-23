@@ -124,6 +124,9 @@ func TestPatrolTickerReloadGroup1(t *testing.T) {
 					t.Fatalf("a tick after the reload to on reached the %s effect %d time(s)", row.patrol, *effects)
 				}
 
+				// Advance the fake clock past every default interval (15m, 1h, 1h), so the off tick is due and an empty effect cannot mean "not due".
+				time.Sleep(2 * time.Hour) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock only; there is no wall-clock wait
+
 				before := *effects
 				reload(false)
 				row.trigger(d)
