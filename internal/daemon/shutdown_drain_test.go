@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -258,6 +259,10 @@ func TestShutdownDrainSeamRunsAfterTheInFlightReads(t *testing.T) {
 // run, so the next daemon's first trigger still owes the sweep.
 func TestShutdownDrainTierSweepStartsNoCycle(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testShutdownDrainTierSweepStartsNoCycle)
+}
+
+func testShutdownDrainTierSweepStartsNoCycle(t *testing.T) {
 	d, rec, _, _ := newTierSweepDaemon(t, atHour(time.Now(), 15), "gastown")
 	rec.green()
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "abc123", nil }
@@ -265,7 +270,7 @@ func TestShutdownDrainTierSweepStartsNoCycle(t *testing.T) {
 	d.draining.Store(true)
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if len(rec.stages) != 0 {
 		t.Errorf("%s: stages = %+v, want none while the daemon drains", t.Name(), rec.stages)
 	}

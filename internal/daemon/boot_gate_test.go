@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -74,6 +75,10 @@ func awaitBootPollEnd(t *testing.T, done <-chan struct{}) {
 // starts no cycle.
 func TestBootGateStandbyNamesTheUnanswering(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testBootGateStandbyNamesTheUnanswering)
+}
+
+func testBootGateStandbyNamesTheUnanswering(t *testing.T) {
 	now := standbyTestNow
 	forgejo := &fakeProbe{}
 	forgejo.up.Store(true)
@@ -101,7 +106,7 @@ func TestBootGateStandbyNamesTheUnanswering(t *testing.T) {
 	started := tierCycleStarts(td)
 	td.bootGate = gate
 	td.triggerTierSweep()
-	waitTierSweepIdle(t, td)
+	synctest.Wait()
 	if *started != 0 {
 		t.Errorf("a tier sweep cycle started under the boot hold: origin/main read %d time(s)", *started)
 	}

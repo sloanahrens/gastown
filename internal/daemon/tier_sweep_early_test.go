@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -107,18 +108,22 @@ func TestTriggerTierSweep_EarlyReRunAfterRedBeadsLand(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			d, rec, _, logs := setupEarly(t, c)
+			// t.Run panics inside a bubble, so each case's subtest is out of it and
+			// the case itself runs in its own bubble.
+			synctest.Test(t, func(t *testing.T) {
+				d, rec, _, logs := setupEarly(t, c)
 
-			d.triggerTierSweep()
-			waitTierSweepIdle(t, d)
+				d.triggerTierSweep()
+				synctest.Wait()
 
-			ran := len(rec.stages) > 0
-			if ran != c.wantRun {
-				t.Fatalf("ran = %v, want %v\n%s", ran, c.wantRun, logs.String())
-			}
-			if logged := strings.Contains(logs.String(), tierSweepEarlyLine); logged != c.wantRun {
-				t.Fatalf("early line logged = %v, want %v\n%s", logged, c.wantRun, logs.String())
-			}
+				ran := len(rec.stages) > 0
+				if ran != c.wantRun {
+					t.Fatalf("ran = %v, want %v\n%s", ran, c.wantRun, logs.String())
+				}
+				if logged := strings.Contains(logs.String(), tierSweepEarlyLine); logged != c.wantRun {
+					t.Fatalf("early line logged = %v, want %v\n%s", logged, c.wantRun, logs.String())
+				}
+			})
 		})
 	}
 }
@@ -127,6 +132,10 @@ func TestTriggerTierSweep_EarlyReRunAfterRedBeadsLand(t *testing.T) {
 // result files a fresh bead. It leaves the patrol's hourly clock where it was.
 func TestTriggerTierSweep_EarlyReRunRecordsTheCycleAndKeepsTheHourlyClock(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerTierSweep_EarlyReRunRecordsTheCycleAndKeepsTheHourlyClock)
+}
+
+func testTriggerTierSweep_EarlyReRunRecordsTheCycleAndKeepsTheHourlyClock(t *testing.T) {
 	d, rec, bd, _ := setupEarly(t, earlyCase{
 		lastSHA: "red1", lastGreenSHA: "green0", mainSHA: "new2", sinceLastRun: 15 * time.Minute,
 	})
@@ -137,7 +146,7 @@ func TestTriggerTierSweep_EarlyReRunRecordsTheCycleAndKeepsTheHourlyClock(t *tes
 	}
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 
 	st := tierSweepTestState(t, d, "gastown")
 	if st.LastSHA != "new2" || st.LastGreenSHA != "green0" {
@@ -160,7 +169,7 @@ func TestTriggerTierSweep_EarlyReRunRecordsTheCycleAndKeepsTheHourlyClock(t *tes
 	bd.open = nil
 	d.tierSweepSeams.mainSHA = func(context.Context, string) (string, error) { return "newer3", nil }
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if len(rec.stages) != 0 {
 		t.Fatalf("stages = %+v, want none inside the retry gap", rec.stages)
 	}
