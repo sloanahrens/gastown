@@ -6,13 +6,12 @@ import (
 	"strings"
 )
 
-// tokKind tells the parts of a shape apart: placeholders take part in the
-// IN-list reduction, and a space is a run of whitespace.
+// tokKind tells the placeholders apart, since they take part in the IN-list
+// reduction.
 type tokKind int
 
 const (
-	tokWord  tokKind = iota // a word, a punctuation byte or a kept run of text
-	tokSpace                // a run of whitespace, shown as one space
+	tokWord  tokKind = iota // a word, lowercased, or a punctuation or operator byte
 	tokLit                  // a literal, shown as ?
 	tokIdent                // a backtick identifier, shown as ?id
 )
@@ -22,27 +21,19 @@ type token struct {
 	text string
 }
 
-// Shape returns stmt with each value reduced to a placeholder and its case and
-// whitespace normalized, or an error for a comment, a bare ? or an unterminated
-// quote.
+// Shape returns the tokens of stmt joined by single spaces, with each value a
+// placeholder, or an error for a comment, a bare ? or an unterminated quote.
 func Shape(stmt string) (string, error) {
 	toks, err := scan(stmt)
 	if err != nil {
 		return "", err
 	}
 	toks = collapseLists(toks)
-	lo, hi := 0, len(toks)
-	for lo < hi && toks[lo].kind == tokSpace {
-		lo++
+	texts := make([]string, len(toks))
+	for i, t := range toks {
+		texts[i] = t.text
 	}
-	for hi > lo && toks[hi-1].kind == tokSpace {
-		hi--
-	}
-	var b strings.Builder
-	for _, t := range toks[lo:hi] {
-		b.WriteString(t.text)
-	}
-	return b.String(), nil
+	return strings.Join(texts, " "), nil
 }
 
 // scan makes one left-to-right pass over s and returns its tokens.
@@ -57,14 +48,7 @@ func scan(s string) ([]token, error) {
 		c := s[i]
 		switch {
 		case isSpace(c):
-			// Spacing is kept as written: a run is one space, and no space is
-			// added or removed, since the catalog spells "= ?" with its spaces.
-			j := i
-			for j < len(s) && isSpace(s[j]) {
-				j++
-			}
-			toks = append(toks, token{kind: tokSpace, text: " "})
-			i = j
+			i = skipSpaces(s, i)
 		case c == '/' && at(s, i+1) == '*':
 			return nil, commentError("block comment", i)
 		case c == '#':
@@ -122,9 +106,11 @@ func closeQuote(s string, open int) (int, error) {
 
 // literalEnd returns the index just past the literal that starts at s[i], with
 // a unary sign before it if one is there, or 0 when no literal starts at i.
+// Whitespace between a unary sign and its digits does not stop the sign from
+// being read as part of the literal.
 func literalEnd(s string, i int, toks []token) int {
 	if (s[i] == '-' || s[i] == '+') && unaryAt(toks) {
-		return unsignedLiteralEnd(s, i+1)
+		return unsignedLiteralEnd(s, skipSpaces(s, i+1))
 	}
 	return unsignedLiteralEnd(s, i)
 }
@@ -195,17 +181,14 @@ func digitRunEnd(s string, i int, digit func(byte) bool) int {
 // opens, or the sign follows an operator, an opening parenthesis, a comma or a
 // keyword that a value can follow.
 func unaryAt(toks []token) bool {
-	for k := len(toks) - 1; k >= 0; k-- {
-		prev := toks[k]
-		if prev.kind == tokSpace {
-			continue
-		}
-		if prev.kind != tokWord {
-			return false
-		}
-		return signKeywords[prev.text] || (len(prev.text) == 1 && strings.Contains(signContext, prev.text))
+	if len(toks) == 0 {
+		return true
 	}
-	return true
+	prev := toks[len(toks)-1]
+	if prev.kind != tokWord {
+		return false
+	}
+	return signKeywords[prev.text] || (len(prev.text) == 1 && strings.Contains(signContext, prev.text))
 }
 
 // signContext holds the single-byte tokens after which a sign is unary.
@@ -224,12 +207,15 @@ func wordSet(words string) map[string]bool {
 }
 
 // collapseLists reduces each parenthesized run of placeholders, separated by
-// commas, to (?...), so an IN list of any length has one shape.
+// commas, to ( ?... ), so an IN list of any length has one shape.
 func collapseLists(toks []token) []token {
 	out := make([]token, 0, len(toks))
 	for i := 0; i < len(toks); {
 		if end, ok := placeholderList(toks, i); ok {
-			out = append(out, token{kind: tokWord, text: "(?...)"})
+			out = append(out,
+				token{kind: tokWord, text: "("},
+				token{kind: tokWord, text: "?..."},
+				token{kind: tokWord, text: ")"})
 			i = end
 			continue
 		}
@@ -245,17 +231,17 @@ func placeholderList(toks []token, i int) (int, bool) {
 	if !isText(toks, i, "(") {
 		return 0, false
 	}
-	j := skipSpace(toks, i+1)
+	j := i + 1
 	for {
 		if !isPlaceholder(toks, j) {
 			return 0, false
 		}
-		j = skipSpace(toks, j+1)
+		j++
 		switch {
 		case isText(toks, j, ")"):
 			return j + 1, true
 		case isText(toks, j, ","):
-			j = skipSpace(toks, j+1)
+			j++
 		default:
 			return 0, false
 		}
@@ -268,13 +254,6 @@ func isText(toks []token, i int, text string) bool {
 
 func isPlaceholder(toks []token, i int) bool {
 	return i < len(toks) && (toks[i].kind == tokLit || toks[i].kind == tokIdent)
-}
-
-func skipSpace(toks []token, i int) int {
-	for i < len(toks) && toks[i].kind == tokSpace {
-		i++
-	}
-	return i
 }
 
 func commentError(form string, i int) error {
@@ -295,6 +274,15 @@ func at(s string, i int) byte {
 func lineCommentAt(s string, i int) bool {
 	c := at(s, i)
 	return i >= len(s) || c <= 0x20 || c == 0x7f
+}
+
+// skipSpaces returns the index of the first byte at or after s[i] that is not
+// whitespace.
+func skipSpaces(s string, i int) int {
+	for i < len(s) && isSpace(s[i]) {
+		i++
+	}
+	return i
 }
 
 // startsNumber reports whether a number starts at s[i]: a digit, or a dot
