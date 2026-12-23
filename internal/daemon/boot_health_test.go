@@ -266,3 +266,32 @@ func TestBootHealthConcurrentCallersAgree(t *testing.T) {
 		t.Fatalf("final Unhealthy = %q, want \"\"", got)
 	}
 }
+
+// The boot gate's health reports a panic through the daemon; both rows are synchronous.
+func TestBootHealthOnPanic(t *testing.T) {
+	t.Parallel()
+	t.Run("the hook records one patrol:boot_health panic", func(t *testing.T) {
+		t.Parallel()
+		d, _ := newTestDaemon(t.TempDir())
+		d.bootGate = newBootGate(t.TempDir(), nil)
+		d.wireBootHealthPanic()
+		hb, ok := d.bootGate.health.(*bootHealth)
+		if !ok {
+			t.Fatalf("gate health is %T, want *bootHealth", d.bootGate.health)
+		}
+		hb.onPanic("boot probe boom")
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:boot_health" || recs[0].value != "boot probe boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:boot_health record for the boot probe panic", recs)
+		}
+	})
+	t.Run("a health that is not a *bootHealth logs one line", func(t *testing.T) {
+		t.Parallel()
+		d, logs := newTestDaemon(t.TempDir())
+		d.bootGate = &bootGate{health: &guardHealth{}}
+		d.wireBootHealthPanic()
+		if got := logs.String(); strings.Count(got, "\n") != 1 || !strings.Contains(got, "not a *bootHealth") {
+			t.Errorf("log = %q, want one line saying the panic hook is not wired", got)
+		}
+	})
+}
