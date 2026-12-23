@@ -384,10 +384,10 @@ empty string, so the string itself is never read, printed or logged.
 
 With --check the command exits 1 when any account has an empty password, when
 the server holds the gateway's bdgw@% account and a served database has
-no grant for bdgw@%, when the sql account bdgwsql@% has no grants, or when
-it holds more than SELECT; the error names the accounts, the databases or
-the grant lines. Use it before exposing the server, or after a change to
-its accounts or grants.
+no grant for bdgw@%, when the sql account bdgwsql@% has no grants, when a
+served database has no grant for bdgwsql@%, or when it holds more than SELECT;
+the error names the accounts, the databases or the grant lines. Use it before
+exposing the server, or after a change to its accounts or grants.
 
 The command only reads. It never changes an account, a password or a grant.
 
@@ -400,5 +400,5 @@ Example:
 }
 
 func init() {
-	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password, a served database has no grant for bdgw@%, bdgwsql@% has no grants, or bdgwsql@% holds more than SELECT")
+	doltUsersCmd.Flags().BoolVar(&doltUsersCheck, "check", false, "exit 1 when any account has an empty password, a served database has no grant for bdgw@%, bdgwsql@% has no grants, a served database has no grant for bdgwsql@%, or bdgwsql@% holds more than SELECT")
 }
