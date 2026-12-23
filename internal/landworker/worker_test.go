@@ -1677,6 +1677,30 @@ func TestPatrolGuardLandOnePollPanic(t *testing.T) {
 	}
 }
 
+// A panic in the poll at the end of a pass, with no ready bead, runs OnPanic once,
+// and the sweep and the backoff snapshot after it still run (gt-s2y46j).
+func TestPatrolGuardPassEndPollPanic(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.w.PostLand, h.w.WatchTarget = &pollPanic{}, "main"
+	backoff := &fakeBackoff{}
+	h.w.Backoff = backoff
+	h.w.state = map[string]*beadState{"gt-abc": {failures: 1, until: h.now.Add(time.Hour), stage: "push", lastErr: "refused"}}
+	var panics, logs []string
+	h.w.OnPanic = func(r any) { panics = append(panics, fmt.Sprint(r)) }
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+	h.w.Pass(context.Background())
+	if len(panics) != 1 || panics[0] != pollBoom || strings.Count(strings.Join(logs, "\n"), "pending-verdict poll panicked: "+pollBoom) != 1 {
+		t.Fatalf("OnPanic %q, logs %q; want the poll's panic once and one log line", panics, logs)
+	}
+	if h.remote.listCalls != 1 {
+		t.Fatalf("leftover listings = %d; want the sweep after the poll to run once", h.remote.listCalls)
+	}
+	if snap := backoff.last(t); len(snap.Beads) != 1 || snap.Beads[0].BeadID != "gt-abc" || !snap.Beads[0].NextTry.Equal(h.now.Add(time.Hour)) {
+		t.Fatalf("snapshot %+v; want gt-abc's backoff written after the poll", snap)
+	}
+}
+
 // No restart pending: passes land back to back.
 func TestPassWithoutDrainLandsEverything(t *testing.T) {
 	t.Parallel()

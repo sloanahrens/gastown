@@ -577,7 +577,7 @@ func (w *Worker) Pass(ctx context.Context) Report {
 		// by PostLandStatusReadTimeout), so a stalled remote cannot hold the
 		// pass either (gt-gg9hv.7.1).
 		if w.PostLand != nil || w.PostLandIntegration != nil {
-			w.pollPending(ctx)
+			w.guardedPollPending(ctx)
 		}
 		// Last, so a slow or failing sweep never holds up a landing this
 		// pass.
