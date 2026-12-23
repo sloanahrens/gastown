@@ -22,14 +22,15 @@ import (
 // some of its ids but not all exits 0 (plan section 11, X4). A caller that
 // scripts around bd reads the same code from the shim.
 
-// The flag set each write verb answers: the flags its golden rows cover. A
-// flag outside the set is refused by name, never ignored, so a write the shim
-// cannot make in full never happens in part.
+// The flag set each write verb answers. A flag outside the set is refused by
+// name, never ignored, so a write the shim cannot make in full never happens in
+// part.
 var (
 	createFlags = readFlagSpec{"--json": {}, "--title": {}, "--type": {}, "--priority": {}}
 	updateFlags = readFlagSpec{
-		"--json": {}, "--status": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
-		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {},
+		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
+		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {}, "--assignee": {}, "-a": {},
+		"--add-label": {}, "--remove-label": {}, "--set-labels": {},
 	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
@@ -168,9 +169,10 @@ func readPriority(fl parsedRead) (int, error) {
 	return n, nil
 }
 
-// updateHandler answers bd update for a tracker rig: --status, --title,
-// --description (or -d), --body-file, --acceptance, --append-notes and
-// --priority (or -p), each setting its own field.
+// updateHandler answers bd update for a tracker rig: --status (or -s), --title,
+// --description (or -d), --body-file, --acceptance, --append-notes,
+// --priority (or -p), --assignee (or -a), --add-label, --remove-label and
+// --set-labels, each setting its own field.
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -237,7 +239,8 @@ func emptyDescriptionError(ids []string) error {
 // updateFieldFlags are the flags that name a field an update changes. An update
 // that names none is refused, since bd would change nothing.
 var updateFieldFlags = []string{
-	"--status", "--title", "--description", "-d", "--acceptance", "--body-file", "--append-notes", "--priority", "-p",
+	"--status", "-s", "--title", "--description", "-d", "--acceptance", "--body-file", "--append-notes", "--priority", "-p",
+	"--assignee", "-a", "--add-label", "--remove-label", "--set-labels",
 }
 
 // updateOptions maps the flags an update names to the fields it writes, each set
@@ -250,9 +253,36 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
 		return opts, errors.New("update needs a field to change")
 	}
-	if fl.has("--status") {
+	if fl.has("--status") || fl.has("-s") {
 		status := fl.last("--status")
+		if !fl.has("--status") {
+			status = fl.last("-s")
+		}
 		opts.Status = &status
+	}
+	if fl.has("--assignee") || fl.has("-a") {
+		assignee := fl.last("--assignee")
+		if !fl.has("--assignee") {
+			assignee = fl.last("-a")
+		}
+		opts.Assignee = &assignee
+	}
+	if fl.has("--set-labels") && (fl.has("--add-label") || fl.has("--remove-label")) {
+		return opts, errors.New("--set-labels cannot be given with --add-label or --remove-label: bd's order for that combination is not recorded")
+	}
+	labelFlags := []struct {
+		name string
+		dst  *[]string
+	}{{"--add-label", &opts.AddLabels}, {"--remove-label", &opts.RemoveLabels}, {"--set-labels", &opts.SetLabels}}
+	for _, lf := range labelFlags {
+		if !fl.has(lf.name) {
+			continue
+		}
+		labels, err := labelList(fl, lf.name)
+		if err != nil {
+			return opts, err
+		}
+		*lf.dst = labels
 	}
 	if fl.has("--title") {
 		title := strings.TrimSpace(fl.last("--title"))
@@ -304,6 +334,30 @@ func readUpdatePriority(fl parsedRead) (*int, error) {
 	}
 	priority := int(digits[0] - '0')
 	return &priority, nil
+}
+
+// labelList reads the values a repeatable label flag was given, as bd reads them:
+// a value may carry a comma list, each label is trimmed of whitespace, an empty
+// label is dropped and a label already seen is dropped, so each label keeps the
+// place of its first occurrence in argv order. A flag whose labels are all empty
+// names none, and is refused rather than sent as an update that changes nothing.
+func labelList(fl parsedRead, name string) ([]string, error) {
+	var labels []string
+	seen := map[string]bool{}
+	for _, value := range fl.values(name) {
+		for _, label := range strings.Split(value, ",") {
+			label = strings.TrimSpace(label)
+			if label == "" || seen[label] {
+				continue
+			}
+			seen[label] = true
+			labels = append(labels, label)
+		}
+	}
+	if len(labels) == 0 {
+		return nil, fmt.Errorf("%s names no label", name)
+	}
+	return labels, nil
 }
 
 // updateIssues writes opts to ids one at a time, as bd does: a refused id is
