@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -478,6 +479,13 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	// answer and the line carry the fixed text and only the refusal is used.
 	if g.reservedRefused(ident.Class, req.Env, req.Argv) {
 		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		return
+	}
+	// The held-edit check reads the bead through the gateway's runner, so it runs
+	// after the reserved check and before bd does. Its failed reads are logged.
+	logf := func(format string, args ...any) { fmt.Fprintf(os.Stderr, format+"\n", args...) }
+	if message := heldEditCheck(verb.Name(), req.Argv, ident.Class, actor, g.heldBeadReader(r.Context(), req), logf); message != "" {
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, message)
 		return
 	}
 	req.TimeoutMS = CapTimeout(req.TimeoutMS, verb)
