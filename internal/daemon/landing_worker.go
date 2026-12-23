@@ -296,23 +296,29 @@ func (d *Daemon) runLandingWorkerManager(lw *landingWorkers) {
 	defer ticker.Stop()
 	announced := false
 	for {
-		// Every step of the tick body is guarded alone (gt-esg3u7) so a failing step
-		// cannot stop the rig workers: a panic is recorded for this tick and the
-		// steps after it still run. Only the ticker, the `if active` test on a local
-		// bool and the select are unguarded: a panic there is a crash and a restart,
-		// as before.
+		// Every step of the tick body is guarded alone (gt-esg3u7) so a failing monitor
+		// or rig start cannot stop the rig workers: a panic is recorded for this tick
+		// and the steps after it still run. The exception is the patrol-active check
+		// and the patrol read: a panic there leaves active false, so the tick starts
+		// nothing and the next tick reads again. Only the ticker, the `if active` test
+		// on a local bool and the select are unguarded: a panic there is a crash and a
+		// restart, as before.
 		var active bool
 		var pc *DaemonPatrolConfig
 		d.guardIteration("landing_worker_manager", func() {
-			active = d.isPatrolActive("landing_worker")
-			if active {
-				// Each pass takes its own snapshot: the rig list follows a reload
-				// (gt-6frjqf), while the interval above keeps its start-time value.
-				pc = d.patrol()
-				if !announced {
-					d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
-					announced = true
-				}
+			on := d.isPatrolActive("landing_worker")
+			if !on {
+				return
+			}
+			// Each pass takes its own snapshot: the rig list follows a reload
+			// (gt-6frjqf), while the interval above keeps its start-time value.
+			snap := d.patrol()
+			// Published before the announce, so a panic in the log line leaves the
+			// rig workers their snapshot.
+			pc, active = snap, true
+			if !announced {
+				d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
+				announced = true
 			}
 		})
 		if active {
