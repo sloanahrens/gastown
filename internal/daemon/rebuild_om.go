@@ -114,6 +114,7 @@ func (d *Daemon) triggerRebuildOM() {
 		// Registered first so it runs last, after the guard clears (gt-v0t6k).
 		defer d.noteRebuildOMCycleDone()
 		defer d.rebuildOMRunning.Store(false)
+		defer d.recoverPatrolPanic("rebuild_om")
 		if !d.runRebuildOM() {
 			return
 		}
