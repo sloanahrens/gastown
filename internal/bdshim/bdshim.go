@@ -67,6 +67,10 @@ type Env struct {
 	// that tells a future deferral from a past one is not answering differently
 	// on the day it runs.
 	Now func() time.Time
+	// ReadFile reads the file a comments add takes its text from with --file or
+	// -f; nil is os.ReadFile. A test injects its own, so a row reads no file it
+	// did not script.
+	ReadFile func(string) ([]byte, error)
 	// Handlers is the tracker verb registry.
 	Handlers map[string]Handler
 	// Stdout takes a tracker handler's answer, in bd's shape; a command a
@@ -75,6 +79,14 @@ type Env struct {
 	Stdout io.Writer
 	// Stderr takes the shim's own messages, never bd's.
 	Stderr io.Writer
+}
+
+// readFile reads path through the file seam, os.ReadFile when Env sets none.
+func (env Env) readFile(path string) ([]byte, error) {
+	if env.ReadFile == nil {
+		return os.ReadFile(path) //nolint:gosec // the path is the one the caller named
+	}
+	return env.ReadFile(path)
 }
 
 // Main routes one bd command and returns the process exit code.

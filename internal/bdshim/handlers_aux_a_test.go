@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -235,8 +237,6 @@ func TestCommentsAddRefusesBeforeAnyWrite(t *testing.T) {
 		{name: "-a names another actor", argv: []string{"comments", "add", "-a", "alice", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "bot"}, want: "comments add --author must name the caller for tracker rig fx-"},
 		{name: "--author with no caller", argv: []string{"comments", "add", "--author", "alice", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "", "BEADS_ACTOR": ""}, want: "comments add --author must name the caller for tracker rig fx-"},
 		{name: "refuses --json", argv: []string{"comments", "add", "--json", "--author", "fixture", "fx-1", "hello"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --json is not implemented"},
-		{name: "refuses --file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --file is not implemented"},
-		{name: "refuses -f", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag -f is not implemented"},
 		{name: "refuses --stdin", argv: []string{"comments", "add", "--author", "fixture", "--stdin", "fx-1"}, actors: map[string]string{"BD_ACTOR": "fixture"}, want: "flag --stdin is not implemented"},
 	}
 	for _, tc := range tests {
@@ -464,6 +464,175 @@ func TestCommentsAddWritesTheJoinedWordsAsTheNamedAuthor(t *testing.T) {
 				t.Errorf("last comment = author %q text %q, want author %q text %q", last.Author, last.Text, tc.author, want)
 			}
 		})
+	}
+}
+
+// commentTexts reads the comments on id back through comments --json, oldest
+// first, so a row counts what the store holds after its write or its refusal.
+func commentTexts(t *testing.T, env Env, id string) []bdComment {
+	t.Helper()
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	read := env
+	read.Args = []string{"comments", "--json", id}
+	read.Stdout = stdout
+	read.Stderr = stderr
+	if code := Main(read); code != 0 {
+		t.Fatalf("comments %s: exit code is %d, want 0 (stderr %q)", id, code, stderr.String())
+	}
+	var answer bdCommentsAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("reading comments --json: %v", err)
+	}
+	return answer.Data
+}
+
+// fileReader returns a ReadFile seam that answers every path with contents.
+func fileReader(contents string) func(string) ([]byte, error) {
+	return func(string) ([]byte, error) { return []byte(contents), nil }
+}
+
+// TestCommentsAddReadsItsTextFromTheFileAndWritesItOnce: --file and -f are one
+// flag. The comment is the file's contents, read through Env.ReadFile, and it
+// is written once as the caller.
+func TestCommentsAddReadsItsTextFromTheFileAndWritesItOnce(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	const contents = "hello from the file\n"
+	for _, flag := range []string{"--file", "-f"} {
+		t.Run(flag, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"comments", "add", "--author", "fixture", flag, "notes.txt", "fx-2"})
+			env = withActors(env, map[string]string{"BD_ACTOR": "fixture"})
+			var paths []string
+			env.ReadFile = func(path string) ([]byte, error) {
+				paths = append(paths, path)
+				return []byte(contents), nil
+			}
+			before := commentTexts(t, env, "fx-2")
+			if code := Main(env); code != 0 {
+				t.Fatalf("%s: exit code is %d, want 0 (stderr %q)", flag, code, stderr.String())
+			}
+			if want := []string{"notes.txt"}; !slices.Equal(paths, want) {
+				t.Errorf("%s: read %v, want %v", flag, paths, want)
+			}
+			if want := "Comment added to fx-2\n"; stdout.String() != want {
+				t.Errorf("%s: stdout = %q, want %q", flag, stdout.String(), want)
+			}
+			after := commentTexts(t, env, "fx-2")
+			if n := len(after) - len(before); n != 1 {
+				t.Fatalf("%s: comments on fx-2 grew by %d, want one write", flag, n)
+			}
+			if last := after[len(after)-1]; last.Author != "fixture" || last.Text != contents {
+				t.Errorf("%s: last comment = author %q text %q, want author fixture text %q", flag, last.Author, last.Text, contents)
+			}
+		})
+	}
+}
+
+// TestCommentsAddRefusesAFileBeforeAnyWrite: a --file that comes with positional
+// text, a second file flag, a file that cannot be read, or a file that is blank
+// is refused by name before any comment is written. A row with no read scripted
+// fails if the file is read at all.
+func TestCommentsAddRefusesAFileBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	tests := []struct {
+		name string
+		argv []string
+		read func(string) ([]byte, error)
+		want string
+	}{
+		{name: "--file with positional text", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-2", "hello"}, want: "comments add takes text or --file, not both"},
+		{name: "-f with positional text", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-2", "hello"}, want: "comments add takes text or --file, not both"},
+		{name: "--file and -f together", argv: []string{"comments", "add", "--author", "fixture", "--file", "a.txt", "-f", "b.txt", "fx-2"}, want: "comments add takes one --file or -f"},
+		{name: "an unreadable file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-2"}, read: func(string) ([]byte, error) { return nil, errors.New("permission denied") }, want: "reading the comment file notes.txt: permission denied"},
+		{name: "a blank file", argv: []string{"comments", "add", "--author", "fixture", "--file", "notes.txt", "fx-2"}, read: fileReader("  \n\t\n"), want: "comment text cannot be empty"},
+		{name: "an empty file", argv: []string{"comments", "add", "--author", "fixture", "-f", "notes.txt", "fx-2"}, read: fileReader(""), want: "comment text cannot be empty"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			env = withActors(env, map[string]string{"BD_ACTOR": "fixture"})
+			env.ReadFile = func(path string) ([]byte, error) {
+				if tc.read == nil {
+					t.Errorf("%v: %s was read before the refusal", tc.argv, path)
+					return nil, errors.New("no read was scripted")
+				}
+				return tc.read(path)
+			}
+			before := commentTexts(t, env, "fx-2")
+			if code := Main(env); code != 1 {
+				t.Errorf("%v: exit code is %d, want 1", tc.argv, code)
+			}
+			if !strings.Contains(stderr.String(), tc.want) {
+				t.Errorf("%v: stderr = %q, want it to hold %q", tc.argv, stderr.String(), tc.want)
+			}
+			if stdout.Len() != 0 {
+				t.Errorf("%v: wrote %q, want nothing before a refusal", tc.argv, stdout.String())
+			}
+			if after := commentTexts(t, env, "fx-2"); len(after) != len(before) {
+				t.Errorf("%v: a refused write left %d new comments, want none", tc.argv, len(after)-len(before))
+			}
+		})
+	}
+}
+
+// TestCommentsAddWithNoReadFileReadsTheDisk: the zero Env has no ReadFile, so
+// --file and -f read the path through os.ReadFile, and a real file under the
+// test's own directory is the comment written.
+func TestCommentsAddWithNoReadFileReadsTheDisk(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	const contents = "from the disk"
+	path := filepath.Join(t.TempDir(), "comment.txt")
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatalf("writing the comment file: %v", err)
+	}
+	for _, flag := range []string{"--file", "-f"} {
+		t.Run(flag, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"comments", "add", "--author", "fixture", flag, path, "fx-2"})
+			env = withActors(env, map[string]string{"BD_ACTOR": "fixture"})
+			if env.ReadFile != nil {
+				t.Fatal("fixtureEnv set ReadFile, so this row would not reach os.ReadFile")
+			}
+			if code := Main(env); code != 0 {
+				t.Fatalf("%s %s: exit code is %d, want 0 (stderr %q)", flag, path, code, stderr.String())
+			}
+			if want := "Comment added to fx-2\n"; stdout.String() != want {
+				t.Errorf("%s: stdout = %q, want %q", flag, stdout.String(), want)
+			}
+			after := commentTexts(t, env, "fx-2")
+			if len(after) == 0 {
+				t.Fatalf("%s: fx-2 holds no comment after the write", flag)
+			}
+			if last := after[len(after)-1]; last.Text != contents {
+				t.Errorf("%s: last comment text = %q, want %q", flag, last.Text, contents)
+			}
+		})
+	}
+}
+
+// TestProcessEnvWiresTheFileSeam: the production wiring hands the caller's
+// reader to Env.ReadFile, so osEnv's os.ReadFile and a test's own reader reach
+// the handler through the same field.
+func TestProcessEnvWiresTheFileSeam(t *testing.T) {
+	t.Parallel()
+	var read []string
+	env := processEnv(nil, nil, nil, nil, nil, func(path string) ([]byte, error) {
+		read = append(read, path)
+		return []byte("scripted"), nil
+	}, &bytes.Buffer{}, &bytes.Buffer{})
+	got, err := env.ReadFile("notes.txt")
+	if err != nil || string(got) != "scripted" {
+		t.Errorf("ReadFile = %q, %v; want the scripted reader's answer", got, err)
+	}
+	if want := []string{"notes.txt"}; !slices.Equal(read, want) {
+		t.Errorf("the scripted reader saw %v, want %v", read, want)
 	}
 }
 

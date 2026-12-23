@@ -3,6 +3,7 @@ package bdshim
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -19,11 +20,12 @@ import (
 // before it does anything.
 
 // The flag set each auxiliary verb answers: the flags its golden rows cover.
-// comments add answers only the author it writes as; the file forms are the
-// next bead, so --file and -f are refused by name with the rest.
+// comments add answers the author it writes as, and --file or -f, which are one
+// flag naming the file the comment's text is read from; --stdin and --json are
+// refused by name with the rest.
 var (
 	commentsFlags    = readFlagSpec{"--json": {}}
-	commentsAddFlags = readFlagSpec{"--author": {}, "-a": {}}
+	commentsAddFlags = readFlagSpec{"--author": {}, "-a": {}, "--file": {}, "-f": {}}
 	labelListFlags   = readFlagSpec{"--json": {}}
 	labelAddFlags    = readFlagSpec{}
 )
@@ -117,11 +119,41 @@ func commentsRead(env Env, d Decision) int {
 
 // ACCEPTED-RISK: the join (one space) and blank-text rules and the two refusal texts mirror bd 1.2.2 textFromSources and requireTextFromSources; this repo holds no bd source, so the overseer read them in the beads rig and recorded them on gt-ozycsj (HELP hq-wisp-mfaw2). A recorded write golden for comments add would replace this note.
 //
-// commentsAddHandler answers bd comments add for a tracker rig: the positional
-// words after the id, joined and refused when blank as the marker above says.
-// The author is the caller only, by decision and not pending anything: a
-// comment written as another name is out of scope, though the gateway reads
-// --author (gt-ef17j0).
+// commentText is the text a comments add writes: the positional words after the
+// id joined with one space, or the whole contents of the file --file or -f
+// names. The two do not combine, and a file is read only once the call names
+// exactly one, so a refused call reads nothing it would not write. Blank text is
+// refused the same way from either source, judged on the whole text.
+func commentText(env Env, fl parsedRead, words []string) (string, error) {
+	files := slices.Concat(fl.values("--file"), fl.values("-f"))
+	switch {
+	case len(files) > 1:
+		return "", errors.New("comments add takes one --file or -f")
+	case len(files) == 1 && len(words) > 0:
+		return "", errors.New("comments add takes text or --file, not both")
+	case len(files) == 1:
+		data, err := env.readFile(files[0])
+		if err != nil {
+			return "", fmt.Errorf("reading the comment file %s: %w", files[0], err)
+		}
+		if strings.TrimSpace(string(data)) == "" {
+			return "", errors.New("comment text cannot be empty")
+		}
+		return string(data), nil
+	case len(words) == 0:
+		return "", errors.New("no comment text provided (use positional args or -f to read from file)")
+	}
+	text := strings.Join(words, " ")
+	if strings.TrimSpace(text) == "" {
+		return "", errors.New("comment text cannot be empty")
+	}
+	return text, nil
+}
+
+// commentsAddHandler answers bd comments add for a tracker rig: the text from
+// commentText, written as the caller. The author is the caller only, by decision
+// and not pending anything: a comment written as another name is out of scope,
+// though the gateway reads --author (gt-ef17j0).
 func commentsAddHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("comments add", env.Args)
 	if err != nil {
@@ -134,12 +166,9 @@ func commentsAddHandler(env Env, d Decision) int {
 		return shimError(env, errors.New("comments add needs an issue id"))
 	}
 	id, words := fl.operands[0], fl.operands[1:]
-	if len(words) == 0 {
-		return shimError(env, errors.New("no comment text provided (use positional args or -f to read from file)"))
-	}
-	text := strings.Join(words, " ")
-	if strings.TrimSpace(text) == "" {
-		return shimError(env, errors.New("comment text cannot be empty"))
+	text, err := commentText(env, fl, words)
+	if err != nil {
+		return shimError(env, err)
 	}
 	author, err := commentAuthor(env, fl, d.Route.Prefix)
 	if err != nil {
