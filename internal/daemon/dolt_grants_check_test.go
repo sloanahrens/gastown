@@ -233,6 +233,44 @@ func TestDoltGrantsCheckItemWaitsForDueRun(t *testing.T) {
 	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
 }
 
+// TestDoltGrantsCheckScheduleSkipsBeforeDue: the first run reads once; a run 59
+// minutes later makes no read and leaves the held item as it was.
+func TestDoltGrantsCheckScheduleSkipsBeforeDue(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	if fake.calls != 1 {
+		t.Fatalf("read called %d times after the first run, want 1", fake.calls)
+	}
+	fake.read = doltGrantsClean()
+	check.run(context.Background(), now.Add(59*time.Minute), func(string, ...any) {})
+	if fake.calls != 1 {
+		t.Errorf("read called %d times after a run 59 minutes later, want 1", fake.calls)
+	}
+	wantDoltGrantsItem(t, check, "Dolt databases with no SELECT grant: bdgwsql@%: pe")
+}
+
+// TestDoltGrantsCheckScheduleReadsAtDue: a run at the first run's now plus
+// doltGrantsCheckEvery reads again, and the read it makes clears the held item.
+func TestDoltGrantsCheckScheduleReadsAtDue(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 23, 13, 0, 0, 0, time.UTC)
+	fake := &doltGrantsFakeRead{read: doltGrantsMissingPE()}
+	check := &doltGrantsCheck{read: fake.Read}
+	check.run(context.Background(), now, func(string, ...any) {})
+	fake.read = doltGrantsClean()
+	check.run(context.Background(), now.Add(59*time.Minute), func(string, ...any) {})
+	check.run(context.Background(), now.Add(doltGrantsCheckEvery), func(string, ...any) {})
+	if fake.calls != 2 {
+		t.Errorf("read called %d times after a run at the due time, want 2", fake.calls)
+	}
+	if got := check.observed(); len(got) != 0 {
+		t.Errorf("observed = %+v after the due run's clean read, want none", got)
+	}
+}
+
 // TestDoltGrantsCheckItemReadErrorReplacesHeldItem: a failed read while a
 // missing-grants item is held replaces it with one that says the grants are
 // unreadable, and logs once.
