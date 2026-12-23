@@ -11,7 +11,8 @@ func usageHeader() []string {
 }
 
 // usageWork is a work record as the usage table reads it. Only these keys reach
-// a cell, so no free text does; an absent number is nil.
+// a cell. Rig, class and seat pass plainCell and start and end pass timeCell, so
+// a sentence in any of them is an empty cell; an absent number is nil.
 type usageWork struct {
 	Rig      string                 `json:"rig"`
 	Class    string                 `json:"class"`
@@ -63,8 +64,9 @@ func usageRow(bead string, data []byte) (Row, bool) {
 	if w.Sessions != nil {
 		sessions = strconv.Itoa(len(w.Sessions))
 	}
-	return Row{"bead": bead, "rig": w.Rig, "class": w.Class, "seat": w.Seat, "start": w.Start, "end": w.End,
-		"wall_s": numCell(w.WallS), "model": dominantModel(models), "calls": numCell(calls),
+	return Row{"bead": bead, "rig": plainCell(w.Rig), "class": plainCell(w.Class), "seat": plainCell(w.Seat),
+		"start": timeCell(w.Start), "end": timeCell(w.End),
+		"wall_s": numCell(w.WallS), "model": plainCell(dominantModel(models)), "calls": numCell(calls),
 		"input_tokens": numCell(input), "output_tokens": numCell(output), "cache_read_tokens": numCell(cacheRead),
 		"cache_creation_tokens": numCell(cacheCreation), "est_cost_usd": numCell(w.EstCost),
 		"edits": numCell(w.Activity.Edits), "test_runs": numCell(w.Activity.TestRuns),
