@@ -736,6 +736,9 @@ func jobReadingsFromJobs(list []jobs.Job) []daemon.JobReading {
 			Outcome: string(j.Outcome),
 			Cadence: j.Cadence,
 		}
+		if j.Cadence > 0 {
+			r.Grace = jobs.Grace(j.Cadence)
+		}
 		if j.LastRun != nil {
 			r.LastRun = *j.LastRun
 		}
