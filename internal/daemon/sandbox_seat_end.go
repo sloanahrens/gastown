@@ -1031,6 +1031,12 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		h.d.logger.Printf("sandbox seat end %s/%s: bead %s is held by %s, so its status is kept", rig, name, beadID, holder)
 		toApply.Status = outbox.StatusDone
 	}
+	// A bead the landing worker already closed keeps its closed status: a deferred
+	// result or a release would reopen it (gt-90mm19).
+	if beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal() {
+		h.d.logger.Printf("sandbox seat end %s/%s: bead %s is already closed, so its status is kept", rig, name, beadID)
+		toApply.Status = outbox.StatusDone
+	}
 	// The host's refusal of a submission is raised from the seat's address
 	// before its ready write, so a first pass files it too; a failed escalation
 	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).

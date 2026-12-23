@@ -85,6 +85,14 @@ func TestNoBeadAccessSeatEndReleasesADeferredBead(t *testing.T) {
 			writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town),
 				intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitDeferred, LastWorkBead: endBead})
 		}},
+		// Red on base: the deferred result releases the closed bead to open (gt-90mm19).
+		{"a closed bead, deferred result", deferred, seat, seat, string(beads.StatusClosed), seat, func(t *testing.T, f *seatEndFake) {
+			setStatus(t, f, beads.StatusClosed)
+		}},
+		// Red on base: the escalation's deferred status is written over the closed bead (gt-90mm19).
+		{"a closed bead, escalated result", escalated, seat, seat, string(beads.StatusClosed), seat, func(t *testing.T, f *seatEndFake) {
+			setStatus(t, f, beads.StatusClosed)
+		}},
 	} {
 		f := slungSeatEnd(t, tc.result)
 		writeSeatOutbox(t, f.town, tc.result, "the seat's note\n")
