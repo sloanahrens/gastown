@@ -387,12 +387,16 @@ func (d *Daemon) launchUpdateJobBounded(settings config.UpdateSettings, sha stri
 
 	done := make(chan error, 1)
 	go func() {
-		err := d.launchUpdateJob(ctx, settings, sha)
+		defer d.recoverPatrolPanic("update")
+		var err error
 		// The create has returned, so it is no longer outstanding. This comes before
 		// the send: the caller can take the answer and attempt the next launch at
 		// once, and a close that waited for the goroutine to finish would let that
-		// attempt find this create still outstanding.
-		close(returned)
+		// attempt find this create still outstanding. A panic closes it too (gt-p3x107).
+		func() {
+			defer close(returned)
+			err = d.launchUpdateJob(ctx, settings, sha)
+		}()
 		done <- err
 	}()
 	select {

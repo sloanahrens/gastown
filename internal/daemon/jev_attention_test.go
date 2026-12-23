@@ -391,3 +391,19 @@ func TestJevAttentionPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 		t.Errorf("log = %q, want the pass to say it stopped for the E-stop", logs)
 	}
 }
+
+// TestPatrolGuard3JevAttentionPanicSurvives: a panicking pass on the goroutine
+// is recovered, clears the flag and is recorded (gt-p3x107).
+func TestPatrolGuard3JevAttentionPanicSurvives(t *testing.T) {
+	t.Parallel()
+	d, _, _ := failedSaveDaemon(t, &PatrolsConfig{JevAttention: &JevAttentionConfig{Enabled: true}})
+	ran := make(chan struct{})
+	d.jevAttentionOpen = func(string, jevattention.Settings, io.Writer) (*jevattention.Pass, error) {
+		defer close(ran)
+		panic("jev boom")
+	}
+	d.triggerJevAttention()
+	<-ran
+	waitFlagClear(t, &d.jevAttentionRunning)
+	assertPatrolPanicRecorded(t, d, time.Time{}, "jev_attention", "jev boom")
+}

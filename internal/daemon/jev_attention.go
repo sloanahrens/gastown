@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevAttention() {
 	}
 	go func() {
 		defer d.jevAttentionRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_attention")
 		d.runJevAttention()
 		d.recordPatrolRun(&d.jevAttentionRun, "jev_attention", d.clk().Now())
 	}()
