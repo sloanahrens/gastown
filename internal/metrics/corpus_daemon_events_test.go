@@ -25,6 +25,17 @@ func TestCorpusDaemonEventRowOneRowPerForm(t *testing.T) {
 	}
 }
 
+// TestCorpusDaemonEventRowCellsDropStrayToken asserts a slung line whose seat token holds a quote and a semicolon keeps its clean rig and bead and empties the detail cell.
+func TestCorpusDaemonEventRowCellsDropStrayToken(t *testing.T) {
+	t.Parallel()
+	loc := time.FixedZone("test", -6*3600)
+	const line = "2026/12/23 07:12:00 spec_dispatch: dispatched: gt-abc123: slung to gastown/furiosa on seat'3;"
+	want := Row{"ts": "2026-12-23T13:12:00Z", "kind": "slung", "rig": "gastown", "bead": "gt-abc123", "detail": ""}
+	if got, ok := daemonEventRow(line, loc); !ok || !maps.Equal(got, want) {
+		t.Fatalf("daemonEventRow(%q) = %v, %v; want %v, true", line, got, ok, want)
+	}
+}
+
 // TestCorpusDaemonEventRowRefusesUnrecognized asserts a line matching no form, or with no leading timestamp, is no row.
 func TestCorpusDaemonEventRowRefusesUnrecognized(t *testing.T) {
 	t.Parallel()
