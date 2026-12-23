@@ -14,22 +14,25 @@ import (
 // max-concurrent total and heap-profile bytes (0 when the flag is absent), its
 // token Secret (empty for the default), its Dolt credential Secret (empty when it
 // mounts none), its tracker token Secret (empty when it mounts none), its
-// reserved-actors Secret (empty when it mounts none), and the daemon's gateway
-// URL, which the daemon half of liveGateway fills.
+// reserved-actors Secret (empty when it mounts none), its sql credential Secret
+// (empty when it mounts none), whether its serve command requires that credential,
+// and the daemon's gateway URL, which the daemon half of liveGateway fills.
 type liveGatewayFlags struct {
-	bdGatewayReplicas             int
-	bdGatewayCPURequest           string
-	bdGatewayMemoryRequest        string
-	bdGatewayMemoryLimit          string
-	bdGatewayGoMemLimit           string
-	bdGatewayChildMemoryLimit     string
-	bdGatewayMaxConcurrent        int
-	bdGatewayHeapProfileBytes     int
-	bdGatewayTokenSecret          string
-	bdGatewayDoltCredentialSecret string
-	bdGatewayTrackerTokenSecret   string
-	bdGatewayReservedActorsSecret string
-	daemonBdGatewayURL            string
+	bdGatewayReplicas                 int
+	bdGatewayCPURequest               string
+	bdGatewayMemoryRequest            string
+	bdGatewayMemoryLimit              string
+	bdGatewayGoMemLimit               string
+	bdGatewayChildMemoryLimit         string
+	bdGatewayMaxConcurrent            int
+	bdGatewayHeapProfileBytes         int
+	bdGatewayTokenSecret              string
+	bdGatewayDoltCredentialSecret     string
+	bdGatewayTrackerTokenSecret       string
+	bdGatewayReservedActorsSecret     string
+	bdGatewayDoltSQLCredentialSecret  string
+	bdGatewayRequireDoltSQLCredential bool
+	daemonBdGatewayURL                string
 }
 
 // liveGateway reads the bd gateway Deployment's flags from the decoded obj and the
@@ -79,6 +82,14 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 	if err != nil {
 		return liveGatewayFlags{}, err
 	}
+	doltSQLCredentialSecret, err := liveGatewayDoltSQLCredentialSecret(obj)
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
+	requireDoltSQLCredential, err := liveGatewayFlagPresent(container, "--require-dolt-sql-credential")
+	if err != nil {
+		return liveGatewayFlags{}, err
+	}
 	// An absent request or limit reads as "", so the presence flag is not needed.
 	cpu, _ := liveResource(container, "requests", "cpu")
 	memoryRequest, _ := liveResource(container, "requests", "memory")
@@ -89,19 +100,21 @@ func liveGateway(obj, daemonObj map[string]any, namespace string) (liveGatewayFl
 		return liveGatewayFlags{}, err
 	}
 	return liveGatewayFlags{
-		bdGatewayReplicas:             replicas,
-		bdGatewayCPURequest:           cpu,
-		bdGatewayMemoryRequest:        memoryRequest,
-		bdGatewayMemoryLimit:          memoryLimit,
-		bdGatewayGoMemLimit:           goMemLimit,
-		bdGatewayChildMemoryLimit:     childMemoryLimit,
-		bdGatewayMaxConcurrent:        maxConcurrent,
-		bdGatewayHeapProfileBytes:     heapProfileBytes,
-		bdGatewayTokenSecret:          tokenSecret,
-		bdGatewayDoltCredentialSecret: doltCredentialSecret,
-		bdGatewayTrackerTokenSecret:   trackerTokenSecret,
-		bdGatewayReservedActorsSecret: reservedActorsSecret,
-		daemonBdGatewayURL:            daemonURL,
+		bdGatewayReplicas:                 replicas,
+		bdGatewayCPURequest:               cpu,
+		bdGatewayMemoryRequest:            memoryRequest,
+		bdGatewayMemoryLimit:              memoryLimit,
+		bdGatewayGoMemLimit:               goMemLimit,
+		bdGatewayChildMemoryLimit:         childMemoryLimit,
+		bdGatewayMaxConcurrent:            maxConcurrent,
+		bdGatewayHeapProfileBytes:         heapProfileBytes,
+		bdGatewayTokenSecret:              tokenSecret,
+		bdGatewayDoltCredentialSecret:     doltCredentialSecret,
+		bdGatewayTrackerTokenSecret:       trackerTokenSecret,
+		bdGatewayReservedActorsSecret:     reservedActorsSecret,
+		bdGatewayDoltSQLCredentialSecret:  doltSQLCredentialSecret,
+		bdGatewayRequireDoltSQLCredential: requireDoltSQLCredential,
+		daemonBdGatewayURL:                daemonURL,
 	}, nil
 }
 
@@ -177,41 +190,81 @@ func liveGatewayReservedActorsSecret(obj map[string]any) (string, error) {
 	return name, nil
 }
 
-// liveGatewayFlagValue is the string after flag in the bdgw container's command,
-// and whether the flag is present. It refuses a malformed command rather than
-// reading it as absent or as a value: a command that is not a list, a non-string
-// entry, the "=" form, a duplicate flag, and a flag with no value.
-func liveGatewayFlagValue(container map[string]any, flag string) (string, bool, error) {
+// liveGatewayDoltSQLCredentialSecret is the sql credential Secret the live gateway
+// mounts, read from the name of its bd-gateway-dolt-sql-credential-secret volume and
+// never from a value. An absent volume answers "". A volume of that name with no
+// secretName is an error, since the render would unmount the sql credential it
+// cannot name.
+func liveGatewayDoltSQLCredentialSecret(obj map[string]any) (string, error) {
+	volume, present, err := liveVolume(obj, k8sdaemon.BdGatewayDoltSQLCredentialSecretVolume)
+	if err != nil {
+		return "", err
+	}
+	if !present {
+		return "", nil
+	}
+	name := liveSecretName(volume)
+	if name == "" {
+		return "", fmt.Errorf("the %q volume has no secretName, so the gateway sql credential Secret is not read", k8sdaemon.BdGatewayDoltSQLCredentialSecretVolume)
+	}
+	return name, nil
+}
+
+// liveGatewayFlagAt is the bdgw container's command and the index of flag in it,
+// -1 when the flag is absent. It refuses a malformed command rather than reading it
+// as absent: a command that is not a list, a non-string entry, the "=" form, and a
+// duplicate flag.
+func liveGatewayFlagAt(container map[string]any, flag string) ([]any, int, error) {
 	raw, present := container["command"]
 	if !present || raw == nil {
-		return "", false, nil
+		return nil, -1, nil
 	}
 	command, ok := raw.([]any)
 	if !ok {
-		return "", false, fmt.Errorf("the %q container's command is not a list, so the %s flag is not read", k8sdaemon.BdGatewayName, flag)
+		return nil, -1, fmt.Errorf("the %q container's command is not a list, so the %s flag is not read", k8sdaemon.BdGatewayName, flag)
 	}
 	flagAt := -1
 	for index, rawArg := range command {
 		arg, ok := rawArg.(string)
 		switch {
 		case !ok:
-			return "", false, fmt.Errorf("the %q container's command[%d] is not a string", k8sdaemon.BdGatewayName, index)
+			return nil, -1, fmt.Errorf("the %q container's command[%d] is not a string", k8sdaemon.BdGatewayName, index)
 		case strings.HasPrefix(arg, flag+"="):
-			return "", false, fmt.Errorf("the %q container's command writes %s in one entry; the flag and its value are two", k8sdaemon.BdGatewayName, flag)
+			return nil, -1, fmt.Errorf("the %q container's command writes %s in one entry; the flag and its value are two", k8sdaemon.BdGatewayName, flag)
 		case arg == flag && flagAt >= 0:
-			return "", false, fmt.Errorf("the %q container's command carries %s more than once", k8sdaemon.BdGatewayName, flag)
+			return nil, -1, fmt.Errorf("the %q container's command carries %s more than once", k8sdaemon.BdGatewayName, flag)
 		case arg == flag:
 			flagAt = index
 		}
 	}
-	if flagAt < 0 {
-		return "", false, nil
+	return command, flagAt, nil
+}
+
+// liveGatewayFlagValue is the string after flag in the bdgw container's command,
+// and whether the flag is present. It refuses a malformed command as
+// liveGatewayFlagAt does, and a flag with no value after it.
+func liveGatewayFlagValue(container map[string]any, flag string) (string, bool, error) {
+	command, flagAt, err := liveGatewayFlagAt(container, flag)
+	if err != nil || flagAt < 0 {
+		return "", false, err
 	}
 	if flagAt+1 == len(command) {
 		return "", false, fmt.Errorf("the %q container's command has no value after %s", k8sdaemon.BdGatewayName, flag)
 	}
 	value, _ := command[flagAt+1].(string)
 	return value, true, nil
+}
+
+// liveGatewayFlagPresent is whether flag is an entry of the bdgw container's
+// command. It refuses a malformed command as liveGatewayFlagAt does. Unlike
+// liveGatewayFlagValue, a flag with nothing after it is present, not refused: the
+// bare flag takes no value.
+func liveGatewayFlagPresent(container map[string]any, flag string) (bool, error) {
+	_, flagAt, err := liveGatewayFlagAt(container, flag)
+	if err != nil {
+		return false, err
+	}
+	return flagAt >= 0, nil
 }
 
 // liveGatewayChildMemoryLimit is the --child-memory-limit value as written, empty
