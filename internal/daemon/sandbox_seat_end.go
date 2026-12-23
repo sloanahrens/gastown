@@ -986,6 +986,17 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 			ReleaseHolder:  applied.ReleaseHolder,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
+			// The refusal, if any, was raised by the pass that applied this outbox, which
+			// may have failed to record its turn end: judge it again and record it here (gt-spa805).
+			if decoded.Submission != nil {
+				issue, err := h.recoveryBeads().Show(beadID)
+				if err != nil {
+					return outboxNotReadReason + ": cannot read its bead: " + err.Error()
+				}
+				if h.seatSubmissionOrigin(rig, issue, decoded).Refusal != "" {
+					h.recordRefusedSeatTurn(rig, name, beadID)
+				}
+			}
 			return "" // this outbox was applied whole on an earlier pass
 		}
 		return h.finishSeatOutbox(rig, name, beadID, seat, decoded, rec)
@@ -1026,6 +1037,9 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
 	if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
 		return outboxReadyReason + ": " + err.Error()
+	}
+	if tip.Refusal != "" && decoded.Submission != nil {
+		h.recordRefusedSeatTurn(rig, name, beadID)
 	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {
@@ -1073,6 +1087,16 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxApplyReason + ": " + applyErr.Error()
 	}
 	return ""
+}
+
+// recordRefusedSeatTurn records the turn end of a seat whose submission the host
+// refused, through recordLandedTurn: the refusal proves the seat reached gt done
+// and pushed for this bead, as a landing does. A failed write is logged, and the
+// apply keeps its result (gt-spa805).
+func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) {
+	if err := h.recordLandedTurn(rig, name, beadID); err != nil {
+		h.d.logger.Printf("sandbox seat end %s/%s: the turn end of its refused submission is not recorded: %v", rig, name, err)
+	}
 }
 
 // firstPassReadyErr is the ready error a first pass reads from an outbox

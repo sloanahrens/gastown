@@ -1565,3 +1565,81 @@ func TestNoBeadAccessSeatEndMarksTheSeatSubmitted(t *testing.T) {
 		})
 	}
 }
+
+// refusedSeatFake is a seat that was slung endBead and wrote result, with endBead
+// closed when closed is set, so a submission for it is refused.
+func refusedSeatFake(t *testing.T, closed bool, result string) *seatEndFake {
+	t.Helper()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	if closed {
+		require.NoError(t, f.agentDB.Close(endBead))
+	}
+	writeSeatOutbox(t, f.town, result, "")
+	_, err := intent.Update(f.town, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}, func(r *intent.Record) error {
+		r.Agent, r.Desired = endSandboxIn, intent.DesiredStop
+		r.SlungBead, r.SlungAt = endBead, testEpoch
+		return nil
+	})
+	require.NoError(t, err)
+	return f
+}
+
+// A submission the host refuses records the seat's turn end for its bead, as a
+// landing does; an accepted submission and a HELP stop record none here, and a
+// failed write is logged while the apply keeps its result. A pass after a failed
+// write records the turn end again (gt-spa805).
+func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name            string
+		closed          bool
+		result          string
+		endErr          error
+		wantCalls       int
+		wantEscalations int
+		wantLog         string
+	}{
+		{"a submission for a closed bead records its turn end once", true, seatOutboxSubmission(), nil, 1, 1, ""},
+		{"an accepted submission records none here", false, seatOutboxSubmission(), nil, 0, 0, ""},
+		{"an outbox with no submission records none", false, seatOutboxEscalation(), nil, 0, 1, ""},
+		{"a failed write is logged and the apply keeps its result", true, seatOutboxSubmission(), errors.New("not writable"), 1, 1,
+			"the turn end of its refused submission is not recorded: not writable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := refusedSeatFake(t, tt.closed, tt.result)
+			var calls []string
+			f.host.landedTurnEnd = func(_ string, _ intent.Seat, beadID string, _ time.Time) error {
+				calls = append(calls, beadID)
+				return tt.endErr
+			}
+			var logs strings.Builder
+			f.host.d.logger = log.New(&logs, "", 0)
+			require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead), "the apply keeps its usual result")
+			require.Len(t, calls, tt.wantCalls)
+			if tt.wantCalls > 0 {
+				require.Equal(t, endBead, calls[0])
+			}
+			escalations, err := beads.ListEscalations(f.agentDB)
+			require.NoError(t, err)
+			require.Len(t, escalations, tt.wantEscalations)
+			if tt.wantLog != "" {
+				require.Contains(t, logs.String(), tt.wantLog)
+			}
+		})
+	}
+	t.Run("a pass after a failed write records the turn end again", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { return errors.New("not writable") }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		f.host.landedTurnEnd = nil // the record is writable on the next pass
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		rec, err := intent.Read(f.town, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat})
+		require.NoError(t, err)
+		require.Equal(t, string(beads.AgentStateDone), rec.TurnState, "the pass that finds the outbox applied records the turn end")
+	})
+}
