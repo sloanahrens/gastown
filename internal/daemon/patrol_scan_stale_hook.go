@@ -20,7 +20,12 @@ func (h *patrolScanHost) ClearStaleHook(rig, name string) (bool, error) {
 	if !staleHookOfferable(rec, h.d.clk().Now()) {
 		return false, nil
 	}
-	return h.reapStaleSandboxHook(rig, name, h.sessionName(rig, name), rec.HookBead), nil
+	released := h.reapStaleSandboxHook(rig, name, h.sessionName(rig, name), rec.HookBead)
+	if released {
+		// A released seat is dealt with, so its outbox-apply failure ends (gt-c5m8bu).
+		h.d.clearOutboxApplyFailed(rig + "/" + name)
+	}
+	return released, nil
 }
 
 // ClearReleasedClaim clears a live sandbox seat's claim on a work bead the town
@@ -55,6 +60,10 @@ func (h *patrolScanHost) ClearReleasedClaim(rig, name string) (bool, error) {
 	}
 	if released && h.d.logger != nil {
 		h.d.logger.Printf("Released claim of %s/%s on %s: %s", rig, name, rec.HookBead, reason)
+	}
+	if released {
+		// A released seat is dealt with, so its outbox-apply failure ends (gt-c5m8bu).
+		h.d.clearOutboxApplyFailed(rig + "/" + name)
 	}
 	return released, nil
 }
