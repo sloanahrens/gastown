@@ -22,6 +22,8 @@ type RigWorkerPool struct {
 	concurrency int
 	timeout     time.Duration
 	logger      *log.Logger
+	// onPanic records a panic from one rig's work; nil records nothing.
+	onPanic func(r any)
 }
 
 // newRigWorkerPool creates a RigWorkerPool.
@@ -96,4 +98,9 @@ func (p *RigWorkerPool) runPerRig(
 	if count > 0 && p.logger != nil {
 		p.logger.Printf("rig_worker: %d/%d rig(s) had errors", count, len(rigs))
 	}
+}
+
+// wireRigPoolPanic sends the rig pool's panics to heartbeat step panics under patrol:rig_worker_pool.
+func (d *Daemon) wireRigPoolPanic() {
+	d.rigPool.onPanic = func(r any) { d.noteHeartbeatStepPanic("patrol:rig_worker_pool", r) }
 }
