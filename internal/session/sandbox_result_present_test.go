@@ -86,17 +86,64 @@ func TestSandboxOutboxMoveAside(t *testing.T) {
 					t.Errorf("script %q does not contain %q", scripts[0], want)
 				}
 			}
-			// Each outbox file is skipped when absent and refused, not replaced, when its aside file exists.
+			// Each outbox file is refused, not replaced, when its aside file exists, and moved only when present.
 			for _, f := range sandboxOutboxFiles {
 				from, to := sandboxOutboxDir+"/"+f, sandboxOutboxAsideDir+"/"+f+"."+tt.tag
-				guard := `if test -f "` + from + `"; then if test -e "` + to + `"; then echo "aside file exists" >&2; exit 1; fi; mv "` + from + `" "` + to + `" || exit 1; fi;`
-				if !strings.Contains(scripts[0], guard) {
-					t.Errorf("script %q does not refuse to replace %s with the guard %q", scripts[0], to, guard)
+				check := `if test -f "` + from + `" && test -e "` + to + `"; then echo "aside file exists" >&2; exit 1; fi;`
+				move := `if test -f "` + from + `"; then mv "` + from + `" "` + to + `" || exit 1; fi;`
+				for _, line := range []string{check, move} {
+					if !strings.Contains(scripts[0], line) {
+						t.Errorf("script %q does not contain %q", scripts[0], line)
+					}
 				}
 			}
 			if strings.Contains(scripts[0], "rm ") {
 				t.Errorf("script %q deletes with rm", scripts[0])
 			}
 		})
+	}
+}
+
+// TestSandboxOutboxMoveAsideNamesCause: the script's aside-file marker on stderr names that
+// cause; any other stderr is exec failed, and its text reaches no error.
+func TestSandboxOutboxMoveAsideNamesCause(t *testing.T) {
+	t.Parallel()
+	const execFailed = "moving sandbox gt-capable outbox files aside: exec failed"
+	tests := []struct {
+		name, stderr, wantErr string
+	}{
+		{name: "aside_file_exists_is_named", stderr: "aside file exists\n", wantErr: "moving sandbox gt-capable outbox files aside: an aside file for this tag already exists"},
+		{name: "other_stderr_is_exec_failed", stderr: "STDERR-MARKER", wantErr: execFailed},
+		{name: "marker_inside_longer_line_is_exec_failed", stderr: "note: aside file exists, STDERR-MARKER", wantErr: execFailed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cli := &sandbox.CLI{Run: func(_ context.Context, _ []string, _ []byte, _ []string) ([]byte, []byte, error) {
+				return nil, []byte(tt.stderr), errors.New("exit status 1")
+			}}
+			err := sandboxOutboxMoveAsideWith(cli, "gt-capable", "hq-wisp-ovzpf")
+			if err == nil || err.Error() != tt.wantErr {
+				t.Fatalf("error = %v, want %q", err, tt.wantErr)
+			}
+		})
+	}
+}
+
+// TestSandboxOutboxMoveAsideChecksBeforeMoving: every aside-file check comes before the first
+// mv, so a refusal on any file moves nothing.
+func TestSandboxOutboxMoveAsideChecksBeforeMoving(t *testing.T) {
+	t.Parallel()
+	var script string
+	cli := &sandbox.CLI{Run: func(_ context.Context, argv []string, _ []byte, _ []string) ([]byte, []byte, error) {
+		script = argv[len(argv)-1]
+		return nil, nil, nil
+	}}
+	if err := sandboxOutboxMoveAsideWith(cli, "gt-capable", "hq-wisp-ovzpf"); err != nil {
+		t.Fatalf("move aside: %v", err)
+	}
+	lastTest, firstMv := strings.LastIndex(script, `test -e "`), strings.Index(script, `mv "`)
+	if lastTest < 0 || firstMv < 0 || lastTest > firstMv {
+		t.Errorf("script %q runs a destination test after its first mv (last test -e at %d, first mv at %d)", script, lastTest, firstMv)
 	}
 }
