@@ -2927,19 +2927,11 @@ func (d *Daemon) Run() (err error) {
 		d.runBirdReports()
 	}
 
-	// Start the findings_filer tick if enabled (default off, gt-rws9m): it
-	// files one Found bead per FINDING: comment on a bead that changed in the
-	// last day. The first tick is one interval out; a pass missed by a restart
-	// is picked up because the window, not a cursor, decides what is read.
-	var findingsFilerTicker *time.Ticker
-	var findingsFilerChan <-chan time.Time
-	if d.isPatrolActive("findings_filer") {
-		interval := findingsFilerInterval(pc)
-		findingsFilerTicker = time.NewTicker(interval)
-		findingsFilerChan = findingsFilerTicker.C
-		defer findingsFilerTicker.Stop()
-		d.logger.Printf("Findings filer ticker started (interval %v)", interval)
-	}
+	// Start the findings_filer ticker (default off, gt-rws9m). It always exists,
+	// so a reload that switches the patrol on needs no restart; a tick while the
+	// patrol is off does nothing (gt-7ve1ld).
+	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerInterval(pc))
+	defer stopFindingsFiler()
 
 	// Start the patrol_scan tick if enabled (default off, gt-4k3fj.6): the
 	// deterministic replacement for the witness LLM's patrol. Same check-cadence
