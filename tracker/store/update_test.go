@@ -81,7 +81,7 @@ func TestAppendNote(t *testing.T) {
 
 func TestBuiltinStatuses(t *testing.T) {
 	t.Parallel()
-	for _, s := range []string{"open", "in_progress", "closed", "deferred", "hooked"} {
+	for _, s := range []string{"open", "in_progress", "blocked", "closed", "deferred", "hooked"} {
 		if !isBuiltinStatus(s) {
 			t.Errorf("%q should be a built-in status", s)
 		}
