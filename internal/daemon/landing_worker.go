@@ -296,13 +296,13 @@ func (d *Daemon) runLandingWorkerManager(lw *landingWorkers) {
 	defer ticker.Stop()
 	announced := false
 	for {
-		// Every step of the tick body is guarded alone (gt-esg3u7) so a failing monitor
-		// or rig start cannot stop the rig workers: a panic is recorded for this tick
-		// and the steps after it still run. The exception is the patrol-active check
-		// and the patrol read: a panic there leaves active false, so the tick starts
-		// nothing and the next tick reads again. Only the ticker, the `if active` test
-		// on a local bool and the select are unguarded: a panic there is a crash and a
-		// restart, as before.
+		// Every step of the tick body is guarded alone (gt-esg3u7), so a failing step
+		// cannot stop the rig workers: a panic is recorded for this tick and the steps
+		// after it still run. The patrol-active check and the patrol read share the
+		// first step, and publish active and pc only once patrol() has returned, so a
+		// panic there leaves active false: the tick starts nothing, and the next tick
+		// reads again. Only the ticker, the `if active` test on a local bool and the
+		// select are unguarded: a panic there is a crash and a restart, as before.
 		var active bool
 		var pc *DaemonPatrolConfig
 		d.guardIteration("landing_worker_manager", func() {
