@@ -232,6 +232,35 @@ func TestFakeStatusWriteObeysOnlyTheFencesPostgresAppliesToIt(t *testing.T) {
 	}
 }
 
+// TestFakeStatusWriteNamesOnlyBuiltinStatuses pins the built-in list the fake
+// keeps equal to Postgres's: bd counts blocked among its built-in statuses, so a
+// write of it lands, while a name no custom_statuses row supplies is refused as
+// the Postgres store refuses it.
+func TestFakeStatusWriteNamesOnlyBuiltinStatuses(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		status  string
+		wantErr error
+		want    string // status after the call
+	}{
+		{name: "blocked is a built-in status", status: "blocked", want: "blocked"},
+		{name: "a name no custom status supplies is refused", status: "staged_ready", wantErr: api.ErrInvalid, want: "open"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := NewFake()
+			mustFakeCreate(t, f, api.CreateParams{ID: "gt-1", Title: "work"})
+			err := f.UpdateIssue(t.Context(), "gt-1", api.UpdatePatch{Status: &tc.status}, api.Guard{})
+			if !errors.Is(err, tc.wantErr) {
+				t.Errorf("UpdateIssue(gt-1, status %s) = %v, want %v", tc.status, err, tc.wantErr)
+			}
+			if got := mustFakeGet(t, f, "gt-1").Status; got != tc.want {
+				t.Errorf("gt-1 after the status write = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // Tests use these four helpers to lay a state down without asserting on the
 // setup itself; a setup the fake refuses fails the test at once.
 func mustFakeCreate(t *testing.T, f *Fake, p api.CreateParams) {

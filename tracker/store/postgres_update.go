@@ -18,7 +18,7 @@ import (
 
 // builtinStatuses are the statuses every database has; others come from
 // tracker.custom_statuses.
-var builtinStatuses = []string{"open", "in_progress", "closed", "deferred", "hooked", "pinned"}
+var builtinStatuses = []string{"open", "in_progress", "blocked", "closed", "deferred", "hooked", "pinned"}
 
 func isBuiltinStatus(s string) bool { return slices.Contains(builtinStatuses, s) }
 

@@ -273,7 +273,7 @@ func (*Fake) Assigned(context.Context, api.AssignedRequest) (api.AssignedPage, e
 // as the Postgres store's isBuiltinStatus decides it. The fake keeps no
 // custom_statuses table, so a name outside this list is refused rather than
 // stored.
-var builtinStatuses = []string{"open", "in_progress", "closed", "deferred", "hooked", "pinned"}
+var builtinStatuses = []string{"open", "in_progress", "blocked", "closed", "deferred", "hooked", "pinned"}
 
 // UpdateIssue applies the fields of patch the fake models while g holds: the
 // status the bd shim's update, close and reopen handlers write (gt-p85pw.96),
