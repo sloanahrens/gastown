@@ -950,9 +950,18 @@ func (d *Daemon) cacheTrimWaitJob(ctx context.Context, kubeconfig, namespace, jo
 	wg.Add(2)
 	for _, condition := range []string{"complete", "failed"} {
 		go func(condition string) {
+			defer d.recoverPatrolPanic("cache_trim")
 			defer wg.Done()
+			completed := false
+			defer func() {
+				// A panic in the run skips the answer: answer this leg as failed, so both receives return.
+				if !completed {
+					outcomes <- outcome{condition, nil, errors.New("kubectl wait " + condition + " did not finish")}
+				}
+			}()
 			_, stderr, err := d.cacheTrimKubectlRun(legs, kubeconfig, nil, "wait", "--for=condition="+condition, "job/"+jobName, "-n", namespace, "--timeout="+timeout)
 			outcomes <- outcome{condition, stderr, err}
+			completed = true
 		}(condition)
 	}
 	// The first successful leg decides; the other's outcome stays buffered.

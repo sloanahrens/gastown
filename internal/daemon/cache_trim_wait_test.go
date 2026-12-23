@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -64,4 +67,36 @@ func TestCacheTrimClaimJobWaitZeroIsRefused(t *testing.T) {
 			t.Errorf("cacheTrimWaitJob with wait %s made cluster calls %v; want none", wait, calls)
 		}
 	}
+}
+
+// TestPatrolGuardCacheTrimWaitSurvivesAPanic: a panic in the complete leg's run
+// is recorded as patrol:cache_trim, and the wait answers its caller as failed (gt-q72pdr).
+func TestPatrolGuardCacheTrimWaitSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		f := newCacheTrimFixture(t, "", nil)
+		f.d.cacheTrimCtxSeen = func(_ context.Context, args string) {
+			if strings.HasPrefix(args, "wait --for=condition=complete ") {
+				panic("complete boom")
+			}
+		}
+		var finished bool
+		var err error
+		var returned atomic.Bool
+		go func() {
+			finished, err = f.d.cacheTrimWaitJob(context.Background(), "/kubeconfig", cacheTrimNamespace, cacheTrimJob, cacheTrimWaitTimeout)
+			returned.Store(true)
+		}()
+		synctest.Wait()
+		if !returned.Load() {
+			t.Fatal("cacheTrimWaitJob never returned: its caller was not answered")
+		}
+		if finished || err != nil {
+			t.Errorf("cacheTrimWaitJob = %v, %v; want not finished and no error", finished, err)
+		}
+		recs := f.d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:cache_trim" || recs[0].value != "complete boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:cache_trim record for the complete panic", recs)
+		}
+	})
 }
