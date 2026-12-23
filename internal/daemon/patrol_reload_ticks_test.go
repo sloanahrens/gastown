@@ -34,6 +34,8 @@ func TestPatrolTickChanges(t *testing.T) {
 		{"hm_sync cadence equals running", map[string]time.Duration{"hm_sync": 5 * time.Minute}, cfg(&PatrolsConfig{HMSync: &HMSyncConfig{Enabled: true, Interval: "30m"}}), nil},
 		{"hm_sync refused interval reads as the one-minute floor the ticker got", map[string]time.Duration{"hm_sync": 5 * time.Minute}, cfg(&PatrolsConfig{HMSync: &HMSyncConfig{Enabled: true, Interval: "soon"}}), []string{"patrol hm_sync: ticker check cadence is 1m0s in the config; the running ticker keeps 5m0s until the next daemon start"}},
 		{"findings_filer cadence differs from its default", map[string]time.Duration{"findings_filer": 5 * time.Minute}, cfg(&PatrolsConfig{}), []string{"patrol findings_filer: ticker check cadence is 10m0s in the config; the running ticker keeps 5m0s until the next daemon start"}},
+		{"findings_filer cadence equals running", map[string]time.Duration{"findings_filer": 10 * time.Minute}, cfg(&PatrolsConfig{}), nil},
+		{"spec_dispatch cadence differs, the idle gap keeps too", map[string]time.Duration{"spec_dispatch": time.Minute}, cfg(&PatrolsConfig{SpecDispatch: &SpecDispatchConfig{IntervalStr: "2m"}}), []string{"patrol spec_dispatch: ticker check cadence is 2m0s in the config; the ticker and the idle gap keep 1m0s until the next daemon start"}},
 		{"no running ticker for the patrol", map[string]time.Duration{}, cfg(overrun("20m")), nil},
 	}
 	for _, row := range rows {
@@ -100,6 +102,29 @@ func TestPatrolReloadLogsTickChanges(t *testing.T) {
 	step(d)
 	if n := strings.Count(logs.String(), "ticker check cadence"); n != before {
 		t.Errorf("reload back to the start cadence logged %d cadence lines, want none", n-before)
+	}
+}
+
+// A reload that changes the spec_dispatch interval logs that the ticker and the idle gap keep the old cadence (gt-rgy2xo).
+func TestPatrolReloadLogsSpecDispatchKeeps(t *testing.T) {
+	t.Parallel()
+	townRoot := t.TempDir()
+	spec := func(iv string) {
+		writeJSONFile(t, filepath.Join(townRoot, "settings", "config.json"), map[string]any{"type": "town-settings", "version": 1, "daemon": map[string]any{"type": "daemon-patrol-config", "version": 1, "patrols": map[string]any{"spec_dispatch": map[string]any{"interval": iv}}}})
+	}
+	spec("1m") // start: the ticker is built at 60s
+	cfg, err := ReadPatrolConfig(townRoot)
+	if err != nil || cfg == nil {
+		t.Fatalf("start-up read: cfg=%v err=%v", cfg, err)
+	}
+	logs := &lockedBuffer{}
+	d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(logs, "", 0), patrolConfig: cfg, patrolStamp: takePatrolStamp(townRoot)}
+	_, stop := d.patrolTicker("spec_dispatch", specDispatchCheckTick(cfg))
+	defer stop()
+	spec("2m")
+	patrolConfigStep(t)(d)
+	if want := "patrol spec_dispatch: ticker check cadence is 2m0s in the config; the ticker and the idle gap keep 1m0s until the next daemon start"; !strings.Contains(logs.String(), want) {
+		t.Errorf("the reload log lacks %q:\n%s", want, logs.String())
 	}
 }
 

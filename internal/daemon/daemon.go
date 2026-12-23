@@ -2674,7 +2674,7 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 	}
 
 	// On by default (gt-1gnq9). The idle gap follows this cadence (gt-icmdq).
-	specInterval := specDispatchInterval(pc)
+	specInterval := specDispatchCheckTick(pc)
 	d.dispatchIdle.setInterval(specInterval)
 	chans.specDispatch, stopSpec = d.patrolTicker("spec_dispatch", specInterval)
 
