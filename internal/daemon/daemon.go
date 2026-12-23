@@ -2662,6 +2662,47 @@ func (d *Daemon) startTickerGroup5(pc *DaemonPatrolConfig) (startTickerGroup5Cha
 	}
 }
 
+// startTickerGroup6Chans are the channels startTickerGroup6 makes.
+type startTickerGroup6Chans struct {
+	birdReports     <-chan time.Time
+	patrolScan      <-chan time.Time
+	resourceSampler <-chan time.Time
+}
+
+// startTickerGroup6 makes the tickers of bird_reports, patrol_scan and
+// resource_sampler whether or not each is on, so a reload that switches one on
+// runs it from the next tick. A tick while the patrol is off does nothing: each
+// run checks isPatrolActive. The bird_reports start-up pass and the patrol_scan
+// start-up log stay gated on the patrol being on. The patrol_scan ticker is a
+// check cadence, not a run cadence: a scan runs when the persisted last run says
+// it is due (gt-gd6qh6, gt-l5r6ht). The returned stop func stops all three.
+func (d *Daemon) startTickerGroup6(pc *DaemonPatrolConfig) (startTickerGroup6Chans, func()) {
+	var chans startTickerGroup6Chans
+	var stopBirdReports, stopPatrolScan, stopResourceSampler func()
+
+	// bird_reports checks once at startup so a daemon that restarts after
+	// start_hour does not leave the morning's lapse unnoticed (gt-cbsat).
+	chans.birdReports, stopBirdReports = d.patrolTicker("bird_reports", birdReportsCheckEvery)
+	if d.isPatrolActive("bird_reports") {
+		d.runBirdReports()
+	}
+
+	chans.patrolScan, stopPatrolScan = d.patrolTicker("patrol_scan", patrolScanCheckTick(pc))
+	if d.isPatrolActive("patrol_scan") {
+		d.logger.Printf("Patrol scan run interval %v", patrolScanInterval(pc))
+	}
+
+	// resource_sampler is its own ticker, not the heartbeat: a row's cpu_pct is
+	// the delta over the interval since the previous row (gt-qqwey).
+	chans.resourceSampler, stopResourceSampler = d.patrolTicker("resource_sampler", resourceSamplerInterval(pc))
+
+	return chans, func() {
+		stopBirdReports()
+		stopPatrolScan()
+		stopResourceSampler()
+	}
+}
+
 // startSandboxSamplerTicker starts the sandbox_sampler patrol's own ticker
 // when the patrol is active, and returns a nil channel and stop func when it is
 // not: the seat rows are a 60 s series and the heartbeat is minutes apart
@@ -2948,43 +2989,16 @@ func (d *Daemon) Run() (err error) {
 		d.logger.Printf("Spec dispatch ticker started (interval %v)", interval)
 	}
 
-	// Start the bird_reports ticker if enabled (default off, gt-cbsat). It
-	// checks once at startup so a daemon that restarts after start_hour does
-	// not leave the morning's lapse unnoticed until the next tick.
-	var birdReportsTicker *time.Ticker
-	var birdReportsChan <-chan time.Time
-	if d.isPatrolActive("bird_reports") {
-		birdReportsTicker = time.NewTicker(birdReportsCheckEvery)
-		birdReportsChan = birdReportsTicker.C
-		defer birdReportsTicker.Stop()
-		d.logger.Printf("Bird reports ticker started (check every %v)", birdReportsCheckEvery)
-		d.runBirdReports()
-	}
+	// The tickers of bird_reports, patrol_scan and resource_sampler are made
+	// whether or not each is on (startTickerGroup6).
+	tickerGroup6, stopTickerGroup6 := d.startTickerGroup6(pc)
+	defer stopTickerGroup6()
 
 	// Start the findings_filer ticker (default off, gt-rws9m). It always exists,
 	// so a reload that switches the patrol on needs no restart; a tick while the
 	// patrol is off does nothing (gt-7ve1ld).
 	findingsFilerChan, stopFindingsFiler := d.patrolTicker("findings_filer", findingsFilerInterval(pc))
 	defer stopFindingsFiler()
-
-	// Start the patrol_scan tick if enabled (default off, gt-4k3fj.6): the
-	// deterministic replacement for the witness LLM's patrol. Same check-cadence
-	// shape as jsonl_git_backup (gt-21gba2): the ticker wakes on the shorter
-	// check cadence while the select case scans on the first check after a boot
-	// and otherwise only when the persisted last run says it is due
-	// (gt-gd6qh6, gt-l5r6ht), so a scan due at a restart is picked up soon
-	// after it instead of a full interval late, and the shorter cadence does
-	// not run scans more often than the run interval.
-	var patrolScanTicker *time.Ticker
-	var patrolScanChan <-chan time.Time
-	if d.isPatrolActive("patrol_scan") {
-		interval := patrolScanInterval(pc)
-		patrolScanTicker = time.NewTicker(patrolScanCheckTick(pc))
-		patrolScanChan = patrolScanTicker.C
-		defer patrolScanTicker.Stop()
-		d.logger.Printf("Patrol scan ticker started (check every %v, run interval %v)",
-			patrolScanCheckTick(pc), interval)
-	}
 
 	// Start the escalation-close ticker (gt-bba7kq): a seat whose escalation
 	// was answered but has no session otherwise waits for the next patrol_scan
@@ -2993,19 +3007,6 @@ func (d *Daemon) Run() (err error) {
 	// pass there (gt-7o6wyb).
 	escalationCloseChan, stopEscalationClose := d.openEscalationCloseTicker()
 	defer stopEscalationClose()
-
-	// Start the resource sampler ticker if enabled (default on, gt-qqwey). Its
-	// own ticker, not the heartbeat: the heartbeat is minutes apart and a row's
-	// cpu_pct is the delta over the interval since the previous row.
-	var resourceSamplerTicker *time.Ticker
-	var resourceSamplerChan <-chan time.Time
-	if d.isPatrolActive("resource_sampler") {
-		interval := resourceSamplerInterval(pc)
-		resourceSamplerTicker = time.NewTicker(interval)
-		resourceSamplerChan = resourceSamplerTicker.C
-		defer resourceSamplerTicker.Stop()
-		d.logger.Printf("Resource sampler ticker started (interval %v)", interval)
-	}
 
 	// Start the sandbox sampler ticker if enabled (default off, gt-7d7jvn):
 	// it pays one exec per live seat through the gateway, so a town turns it
@@ -3243,14 +3244,14 @@ func (d *Daemon) Run() (err error) {
 				d.triggerOverseerReport()
 			}
 
-		case <-birdReportsChan:
+		case <-tickerGroup6.birdReports:
 			// Bird reports tick — re-reads the expected daily reports and
 			// updates the attention items that describe them (gt-cbsat).
 			if !d.isShutdownInProgress() {
 				d.runBirdReports()
 			}
 
-		case <-resourceSamplerChan:
+		case <-tickerGroup6.resourceSampler:
 			// Resource sampler — appends the host's CPU and memory rows for
 			// the metrics snapshot (gt-qqwey).
 			if !d.isShutdownInProgress() {
@@ -3326,7 +3327,7 @@ func (d *Daemon) Run() (err error) {
 				d.triggerFindingsFiler()
 			}
 
-		case <-patrolScanChan:
+		case <-tickerGroup6.patrolScan:
 			// Patrol scan tick — restarts confirmed-dead polecats through the
 			// supervisor, closes orphaned work molecules and reports stranded
 			// work, per rig, on its own goroutine (gt-4k3fj.6). The first check
