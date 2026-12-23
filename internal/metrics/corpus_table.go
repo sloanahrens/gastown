@@ -27,3 +27,23 @@ func publishCorpusTable(dir, name string, header []string, rows []Row) error {
 	}
 	return err
 }
+
+// corpusPublisher is one corpus table: Name labels its report line.
+type corpusPublisher struct {
+	Name    string
+	Publish func(env Env, dir string) error
+}
+
+// corpusPublishers lists the corpus tables RunAnalysis publishes, in order.
+func corpusPublishers() []corpusPublisher {
+	return []corpusPublisher{}
+}
+
+// publishCorpus publishes each table in order; a failed one is one report line.
+func publishCorpus(env Env, dir string, reportf func(string, ...any), list []corpusPublisher) {
+	for _, p := range list {
+		if err := p.Publish(env, dir); err != nil {
+			reportf("analyse: %s not published, the other outputs are: %v", p.Name, err)
+		}
+	}
+}

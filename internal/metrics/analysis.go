@@ -175,6 +175,9 @@ type AnalysisOptions struct {
 	// sp_minutes is below it. The joined table and the panel's other figures keep
 	// every landing; zero keeps every landing in the split too.
 	UnderMinutes float64
+	// CorpusPublishers lists the corpus tables RunAnalysis publishes, in order,
+	// after the landings table and before the stamp. Nil is corpusPublishers.
+	CorpusPublishers func() []corpusPublisher
 }
 
 // withDefaults fills the zero fields with the daily run's values.
@@ -210,6 +213,9 @@ func (o AnalysisOptions) withDefaults() AnalysisOptions {
 	}
 	if o.EraCuts == nil {
 		o.EraCuts = readEraCuts
+	}
+	if o.CorpusPublishers == nil {
+		o.CorpusPublishers = corpusPublishers
 	}
 	return o
 }
@@ -479,6 +485,8 @@ func RunAnalysis(ctx context.Context, env Env, opts AnalysisOptions) (AnalysisRe
 	if err := publishLandingsScrubbed(dir, joinHeader, joined); err != nil {
 		o.Reportf("analyse: %s not published, the other outputs are: %v", landingsScrubbedName, err)
 	}
+	// A corpus table that fails is one line on report; the stamp still publishes.
+	publishCorpus(env, dir, o.Reportf, o.CorpusPublishers())
 	// The stamp goes last: everything the run publishes is in place by the time
 	// it says the analysis is current.
 	if err := PublishAtomic(dir, stampName, []byte(now.Format(time.RFC3339)+"\n")); err != nil {

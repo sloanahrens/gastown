@@ -1,10 +1,13 @@
 package metrics
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -68,5 +71,87 @@ func TestCorpusTableJoinsOnlyAFailedRemoval(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "could not be removed") != tc.joined {
 			t.Errorf("publishCorpusTable in %s = %v, want the removal error joined: %t", tc.dir, err, tc.joined)
 		}
+	}
+}
+
+// publishCorpus calls each table once, in list order, with the env and dir given.
+func TestCorpusTableCallsEachPublisherInOrder(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var calls []string
+	list := []corpusPublisher{
+		{Name: "first", Publish: func(env Env, d string) error { calls = append(calls, "first "+env.Town+" "+d); return nil }},
+		{Name: "second", Publish: func(env Env, d string) error { calls = append(calls, "second "+env.Town+" "+d); return nil }},
+	}
+	publishCorpus(Env{Town: "town-a"}, dir, func(string, ...any) {}, list)
+	if want := []string{"first town-a " + dir, "second town-a " + dir}; !slices.Equal(calls, want) {
+		t.Errorf("publishers called %q, want %q", calls, want)
+	}
+}
+
+// A failed table is one report line naming it, and the table after it still runs.
+func TestCorpusTableFailureIsOneLineAndTheNextStillRuns(t *testing.T) {
+	t.Parallel()
+	ran := false
+	var reported []string
+	list := []corpusPublisher{
+		{Name: "bad", Publish: func(Env, string) error { return errors.New("disk full") }},
+		{Name: "good", Publish: func(Env, string) error { ran = true; return nil }},
+	}
+	publishCorpus(Env{}, t.TempDir(), func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }, list)
+	want := "analyse: bad not published, the other outputs are: disk full"
+	if !ran || !slices.Equal(reported, []string{want}) {
+		t.Errorf("ran = %t, report = %q; want the next table run and one line %q", ran, reported, want)
+	}
+}
+
+// RunAnalysis with the real empty list publishes the stamp.
+func TestCorpusTableRunAnalysisWithNoTablesPublishesTheStamp(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(res.Dir, stampName)); err != nil {
+		t.Errorf("stamp: %v", err)
+	}
+}
+
+// RunAnalysis calls each AnalysisOptions.CorpusPublishers table once, in order, before the
+// stamp exists; a failed one is one line naming it and the stamp still publishes.
+func TestCorpusTableRunAnalysisPublishesTheListBeforeTheStamp(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	opts := analysisOptions(town)
+	var reported, calls []string
+	opts.Reportf = func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }
+	fake := func(name string, err error) corpusPublisher {
+		return corpusPublisher{Name: name, Publish: func(_ Env, d string) error {
+			calls = append(calls, name+" "+d)
+			if _, statErr := os.Stat(filepath.Join(d, stampName)); statErr == nil {
+				t.Errorf("%s ran after the stamp was published", name)
+			}
+			return err
+		}}
+	}
+	opts.CorpusPublishers = func() []corpusPublisher {
+		return []corpusPublisher{fake("fake-ok", nil), fake("fake-bad", errors.New("disk full"))}
+	}
+	res, err := RunAnalysis(context.Background(), env, opts)
+	if err != nil {
+		t.Fatalf("RunAnalysis: %v", err)
+	}
+	if want := []string{"fake-ok " + res.Dir, "fake-bad " + res.Dir}; !slices.Equal(calls, want) {
+		t.Errorf("publishers called %q, want %q", calls, want)
+	}
+	fakeLines := slices.DeleteFunc(reported, func(l string) bool { return !strings.Contains(l, "fake-") })
+	if want := []string{"analyse: fake-bad not published, the other outputs are: disk full"}; !slices.Equal(fakeLines, want) {
+		t.Errorf("report lines naming the fake tables = %q, want %q", fakeLines, want)
+	}
+	if _, err := os.Stat(filepath.Join(res.Dir, stampName)); err != nil {
+		t.Errorf("stamp: %v", err)
 	}
 }
