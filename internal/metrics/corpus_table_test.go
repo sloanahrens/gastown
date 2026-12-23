@@ -202,3 +202,79 @@ func TestCorpusTableRunAnalysisPublishesTheListBeforeTheStamp(t *testing.T) {
 		t.Errorf("stamp: %v", err)
 	}
 }
+
+// The marker lists each failed table as its name, a tab and the first line of its error, in list order.
+func TestCorpusTableMarkerListsEachFailedTableWithItsFirstErrorLine(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	list := []corpusPublisher{
+		{Name: "first.csv", Publish: func(Env, string) error { return errors.New("disk full\nsee the log") }},
+		{Name: "good.csv", Publish: func(Env, string) error { return nil }},
+		{Name: "last.csv", Publish: func(Env, string) error { return errors.New("bad row") }},
+	}
+	publishCorpus(Env{}, dir, func(string, ...any) {}, list)
+	got, err := os.ReadFile(filepath.Join(dir, corpusFailedName))
+	if want := "first.csv\tdisk full\nlast.csv\tbad row\n"; err != nil || string(got) != want {
+		t.Errorf("%s = %q, %v; want %q", corpusFailedName, got, err, want)
+	}
+}
+
+// A marker a previous run left is removed once every table publishes.
+func TestCorpusTableMarkerIsRemovedWhenEveryTableSucceeds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, corpusFailedName)
+	if err := os.WriteFile(stale, []byte("old.csv\tdisk full\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list := []corpusPublisher{{Name: "good.csv", Publish: func(Env, string) error { return nil }}}
+	publishCorpus(Env{}, dir, func(string, ...any) {}, list)
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("%s: %v; want the stale marker removed", corpusFailedName, err)
+	}
+}
+
+// When every table fails, the marker names all of them in list order.
+func TestCorpusTableMarkerNamesEveryTableWhenEveryTableFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	list := []corpusPublisher{
+		{Name: "a.csv", Publish: func(Env, string) error { return errors.New("no") }},
+		{Name: "b.csv", Publish: func(Env, string) error { return errors.New("also no") }},
+	}
+	publishCorpus(Env{}, dir, func(string, ...any) {}, list)
+	got, err := os.ReadFile(filepath.Join(dir, corpusFailedName))
+	if want := "a.csv\tno\nb.csv\talso no\n"; err != nil || string(got) != want {
+		t.Errorf("%s = %q, %v; want %q", corpusFailedName, got, err, want)
+	}
+}
+
+// A marker that cannot be written is one report line, and publishCorpus still returns.
+func TestCorpusTableMarkerReportsAnUnwritableMarkerAndReturns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, corpusFailedName, "held"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	list := []corpusPublisher{{Name: "bad.csv", Publish: func(Env, string) error { return errors.New("disk full") }}}
+	var reported []string
+	publishCorpus(Env{}, dir, func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }, list)
+	if n := strings.Count(strings.Join(reported, "\n"), "analyse: corpus-failed.txt not written, "); n != 1 {
+		t.Errorf("report lines = %q, want one line that %s was not written", reported, corpusFailedName)
+	}
+}
+
+// A marker that cannot be removed, with every table publishing, is one report line.
+func TestCorpusTableMarkerReportsAnUnremovableMarkerWhenEveryTableSucceeds(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, corpusFailedName, "held"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	list := []corpusPublisher{{Name: "good.csv", Publish: func(Env, string) error { return nil }}}
+	var reported []string
+	publishCorpus(Env{}, dir, func(f string, a ...any) { reported = append(reported, fmt.Sprintf(f, a...)) }, list)
+	if len(reported) != 1 || !strings.HasPrefix(reported[0], "analyse: corpus-failed.txt not written, ") {
+		t.Errorf("report lines = %q, want one line that %s was not written", reported, corpusFailedName)
+	}
+}

@@ -7,7 +7,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
+
+// corpusFailedName is the record of failed corpus tables the daemon reads; it is not in corpusPublishers.
+const corpusFailedName = "corpus-failed.txt"
 
 // publishCorpusTable publishes a table into dir as name without the ScrubbedColumn
 // names, so the pod never holds them. A failure removes the file a previous run
@@ -51,11 +55,27 @@ func corpusPublishers() []corpusPublisher {
 	return []corpusPublisher{{Name: "snapshots.csv", Publish: publishCorpusSnapshots}, {Name: "reviews.csv", Publish: publishCorpusReviews}, {Name: "usage.csv", Publish: publishCorpusUsage}, {Name: "attention-events.csv", Publish: publishCorpusAttention}, {Name: "spans.csv", Publish: publishCorpusSpans}}
 }
 
-// publishCorpus publishes each table in order; a failed one is one report line.
+// publishCorpus publishes each table in order; a failed one is one report line and one line of corpusFailedName.
 func publishCorpus(env Env, dir string, reportf func(string, ...any), list []corpusPublisher) {
+	var failed bytes.Buffer
 	for _, p := range list {
 		if err := p.Publish(env, dir); err != nil {
 			reportf("analyse: %s not published, the other outputs are: %v", p.Name, err)
+			fmt.Fprintf(&failed, "%s\t%s\n", p.Name, strings.TrimSpace(firstLine(err.Error())))
 		}
 	}
+	if err := writeCorpusFailed(dir, failed.Bytes()); err != nil {
+		reportf("analyse: corpus-failed.txt not written, the other outputs are: %v", err)
+	}
+}
+
+// writeCorpusFailed publishes data as corpusFailedName, or removes it when data is empty.
+func writeCorpusFailed(dir string, data []byte) error {
+	if len(data) > 0 {
+		return PublishAtomic(dir, corpusFailedName, data)
+	}
+	if err := os.Remove(filepath.Join(dir, corpusFailedName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
