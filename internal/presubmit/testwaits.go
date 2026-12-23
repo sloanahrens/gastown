@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io"
 	"slices"
 	"strconv"
@@ -45,7 +46,7 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
-// no key or value over anything but an integer literal, each outside a select statement with a second clause; a line
+// no key or value over anything but an integer literal, each outside a bounding select (selectBounds); a line
 // already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
 // synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
 // literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
@@ -134,7 +135,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 			}
 		}
 		sel, isSelect := n.(*ast.SelectStmt)
-		stack = append(stack, isSelect && sel.Body != nil && len(sel.Body.List) >= 2)
+		stack = append(stack, isSelect && selectBounds(sel))
 		bubble = append(bubble, inBubble)
 		return true
 	})
@@ -210,4 +211,49 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble boo
 func isIntLiteral(x ast.Expr) bool {
 	lit, ok := x.(*ast.BasicLit)
 	return ok && lit.Kind == token.INT
+}
+
+// selectBounds reports whether sel bounds the waits inside it: two or more clauses, one a default, a send, or a receive
+// from anything but a bare identifier or the test's context Done. Two bare receives bound each other (gt-ofac1h).
+func selectBounds(sel *ast.SelectStmt) bool {
+	if sel.Body == nil || len(sel.Body.List) < 2 {
+		return false
+	}
+	plain := 0
+	for _, s := range sel.Body.List {
+		comm := s.(*ast.CommClause).Comm
+		if comm == nil {
+			return true
+		}
+		if isTestContextDone(comm) {
+			continue
+		}
+		if _, bare := receiveChan(comm).(*ast.Ident); !bare {
+			return true
+		}
+		plain++
+	}
+	return plain >= 2
+}
+
+// isTestContextDone reports whether comm receives from `<recv>.Context().Done()`, the test's own context, which ends
+// only when the test does. The judge reads syntax alone, so `ctx := t.Context()` then `<-ctx.Done()` is not recognized.
+func isTestContextDone(comm ast.Stmt) bool {
+	ch := receiveChan(comm)
+	return ch != nil && strings.HasSuffix(types.ExprString(ch), ".Context().Done()")
+}
+
+// receiveChan returns the channel a receive clause reads (`<-ch`, `x := <-ch`, `x, ok := <-ch`), or nil for a send.
+func receiveChan(comm ast.Stmt) ast.Expr {
+	var x ast.Expr
+	switch s := comm.(type) {
+	case *ast.ExprStmt:
+		x = s.X
+	case *ast.AssignStmt:
+		x = s.Rhs[0]
+	}
+	if un, ok := x.(*ast.UnaryExpr); ok && un.Op == token.ARROW {
+		return un.X
+	}
+	return nil
 }

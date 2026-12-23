@@ -86,6 +86,12 @@ func TestJudgeTestWaits(t *testing.T) {
 		{"a Wait inside synctest.Test's literal under another import name is a finding", "", srcImport("st", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\treq.Wait()", "\t})"), []int{7}, []int{7}},
 		{"a bare receive inside the bubble is still a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\t<-ch", "\t})"), []int{7}, []int{7}},
 		{"a for loop inside the bubble is still a finding", "", srcImport("", "testing/synctest", "\tsynctest.Test(t, func(t *testing.T) {", "\t\tfor {", "\t\t}", "\t})"), []int{7}, []int{7}},
+		{"a bare receive beside the test context's Done is a finding on both lines", "", src("\tselect {", "\tcase <-ch:", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, []int{5, 6}},
+		{"a bare receive beside the test context's Done and a deadline case is not", "", src("\tselect {", "\tcase <-ch:", "\tcase <-t.Context().Done():", "\tcase <-after():", "\t}"), []int{5, 6, 7}, nil},
+		{"a bare receive beside a default clause is not", "", src("\tselect {", "\tcase <-ch:", "\tdefault:", "\t}"), []int{5}, nil},
+		{"a bare receive beside a receive from a context variable's Done is not", "", src("\tselect {", "\tcase <-ch:", "\tcase <-ctx.Done():", "\t}"), []int{5}, nil},
+		{"a bound receive beside the test context's Done is a finding on both lines", "", src("\tselect {", "\tcase v := <-ch:", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, []int{5, 6}},
+		{"a select whose only clauses are test context Done receives is a finding", "", src("\tselect {", "\tcase <-t.Context().Done():", "\tcase <-t.Context().Done():", "\t}"), []int{5, 6}, []int{5, 6}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
