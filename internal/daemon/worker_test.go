@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"log"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -124,5 +125,20 @@ func TestRigWorkerPoolSlowRigDoesNotBlockOthers(t *testing.T) {
 	}
 	if !slowSawFast.Load() {
 		t.Error("the fast rigs did not finish while the slow rig was still running")
+	}
+}
+
+// TestRigWorkerPoolOnPanic: the daemon's wiring records a pool panic once, under patrol:rig_worker_pool.
+func TestRigWorkerPoolOnPanic(t *testing.T) {
+	t.Parallel()
+	d := &Daemon{
+		logger:  log.New(&lockedBuffer{}, "", 0),
+		rigPool: newRigWorkerPool(1, time.Second, nil),
+	}
+	d.wireRigPoolPanic()
+	d.rigPool.onPanic("pool boom")
+
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:rig_worker_pool" || recs[0].value != "pool boom" {
+		t.Fatalf("%s: records = %+v, want one patrol:rig_worker_pool record holding %q", t.Name(), recs, "pool boom")
 	}
 }

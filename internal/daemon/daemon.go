@@ -2282,6 +2282,7 @@ func New(config *Config) (*Daemon, error) {
 		podMode:       sweeprunner.InClusterHost(os.Getenv),
 		envShadowed:   envShadowed,
 	}
+	d.wireRigPoolPanic()
 	// Only this constructor wires the close nudge's TASK.md refresh (gt-qgqtwt).
 	d.escalationCloseRefresh = func(rigName, name, beadID string) (session.SandboxTaskRefreshResult, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
