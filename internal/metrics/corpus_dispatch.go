@@ -63,11 +63,16 @@ type overrunDispatch struct {
 	PushedAt       string `json:"pushed_at"`
 }
 
-// dispatchRow is one bead's guard state file as a table row. Data that is not
-// an object, or has a value of the wrong type, returns false. Absent keys and
-// the zero stamp are empty cells, and so is a rig or polecat that is not a plain
-// id, or a stamp that is not RFC 3339.
+// dispatchRow is one bead's guard state file as a table row. A bead that is not
+// a plain id returns false before the data is read, since the row cannot be
+// joined to anything. Data that is not an object, or has a value of the wrong
+// type, returns false. Absent keys and the zero stamp are empty cells, and so
+// is a rig or polecat that is not a plain id, or a stamp that is not RFC 3339.
 func dispatchRow(bead string, data []byte) (Row, bool) {
+	beadCell := plainCell(bead)
+	if beadCell == "" {
+		return nil, false
+	}
 	var st *overrunDispatch
 	if json.Unmarshal(data, &st) != nil || st == nil {
 		return nil, false
@@ -77,7 +82,7 @@ func dispatchRow(bead string, data []byte) (Row, bool) {
 		elapsed = strconv.FormatFloat(time.Duration(*st.Elapsed).Seconds(), 'f', -1, 64)
 	}
 	return Row{
-		"bead":            bead,
+		"bead":            beadCell,
 		"rig":             plainCell(st.Rig),
 		"polecat":         plainCell(st.Polecat),
 		"nudged_at":       timeCell(dispatchStamp(st.NudgedAt)),
