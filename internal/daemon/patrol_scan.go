@@ -157,6 +157,7 @@ func (d *Daemon) triggerPatrolScan() bool {
 	go func() {
 		defer d.patrolScanCycles.Done()
 		defer d.patrolScanRunning.Store(false)
+		defer d.recoverPatrolPanic("patrol_scan")
 		d.runPatrolScan()
 	}()
 	return true
