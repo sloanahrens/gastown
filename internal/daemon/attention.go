@@ -265,6 +265,9 @@ type attentionSources struct {
 	// outboxUnfiled is the outbox poll's failure counts for the
 	// outbox-unfiled collector; nil raises nothing (gt-zulw5c).
 	outboxUnfiled func() []attention.OutboxUnfiled
+	// outboxApplyFailed is the seats whose ended-seat outbox apply failed for
+	// the outbox-apply-failed collector; nil raises nothing (gt-eduqxx).
+	outboxApplyFailed func() []attention.OutboxApplyFailed
 	// notifyContacts is the escalation settings' contact check for the
 	// notify-email-unconfigured collector; nil raises nothing (gt-iw8i0d).
 	notifyContacts func() attention.NotifyContacts
@@ -835,6 +838,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindMainUnknown, collect: s.collectMainUnknown},
 		{kind: attention.KindEscalation, collect: s.collectEscalations},
 		{kind: attention.KindOutboxUnfiled, collect: s.collectOutboxUnfiled},
+		{kind: attention.KindOutboxApplyFailed, collect: s.collectOutboxApplyFailed},
 		{kind: attention.KindNotifyEmailUnconfigured, collect: s.collectNotifyEmailUnconfigured},
 		{kind: attention.KindRejectedTwice, collect: s.collectRejectedTwice},
 		{kind: attention.KindReviewRejected, collect: s.collectReviewRejected},
@@ -1361,6 +1365,7 @@ func (d *Daemon) attentionSources(now time.Time) *attentionSources {
 	}
 	s.schedulerStore = d.schedulerStoreFor()
 	s.outboxUnfiled = d.productionOutboxUnfiled()
+	s.outboxApplyFailed = d.outboxApplyFailures
 	s.notifyContacts = d.productionNotifyContacts()
 	// The start time comes from the state file the running daemon writes at
 	// startup, the same source townhealth reads; a missing or unreadable state
