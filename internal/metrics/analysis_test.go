@@ -1793,6 +1793,82 @@ func TestPublishLandingsScrubbedJoinsARemovalError(t *testing.T) {
 	}
 }
 
+// runWideSnapshotAnalysis runs the analysis over a snapshot log with wide-family cells.
+func runWideSnapshotAnalysis(t *testing.T) string {
+	t.Helper()
+	town, dayDir := analysisTown(t)
+	writeTownFile(t, filepath.Join(town, ".runtime", "metrics", "snapshots.jsonl"),
+		`{"v":1,"ts":"2026-10-24T10:00:00Z","placement":null,"errors":[],"config":{"seat_models":"opus"},"host":{"cpu_idle_pct":41.5},"queue":{"open":3},"resources":{"res_ci_ci-engine_cpu_max":1.5},"attention":{"open_bd_slow":2}}
+`)
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	res, err := RunAnalysis(context.Background(), env, analysisOptions(town))
+	if err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want a run", res, err)
+	}
+	return res.Dir
+}
+
+// NarrowColumns drops the wide-family columns and leaves its inputs unchanged.
+func TestNarrowColumnsDropsTheWideSnapshotFamilies(t *testing.T) {
+	t.Parallel()
+	header := []string{"bead", "snap_resources_res_ci_ci-engine_cpu_max", "snap_queue_ready", "snap_attention_open_bd_slow"}
+	row := Row{"bead": "gt-1", "snap_resources_res_ci_ci-engine_cpu_max": "0.5", "snap_queue_ready": "3", "snap_attention_open_bd_slow": "2"}
+	kept, clean := NarrowColumns(header, []Row{row})
+	want := Row{"bead": "gt-1", "snap_queue_ready": "3"}
+	if !slices.Equal(kept, []string{"bead", "snap_queue_ready"}) || !reflect.DeepEqual(clean[0], want) || len(header) != 4 || len(row) != 4 {
+		t.Errorf("NarrowColumns = %v, %v, inputs %v, %v; want the bead and snap_queue_ready kept, inputs unchanged", kept, clean, header, row)
+	}
+}
+
+// The bead table and the scrubbed landings hold neither wide family.
+func TestNarrowPublishedTablesHoldNeitherWideFamily(t *testing.T) {
+	t.Parallel()
+	dir := runWideSnapshotAnalysis(t)
+	for _, name := range []string{beadTableName, landingsScrubbedName} {
+		header, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(dir, name))))
+		if err != nil || !slices.Contains(header, "snap_queue_open") || !slices.Contains(header, "snap_host_cpu_idle_pct") || slices.ContainsFunc(header, WideSnapshotColumn) {
+			t.Errorf("%s header = %v, %v; want snap_queue_open and snap_host_cpu_idle_pct, no wide snapshot column", name, header, err)
+		}
+	}
+}
+
+// landings.joined.csv from the same run keeps both wide families whole.
+func TestNarrowJoinedLandingsKeepBothWideFamilies(t *testing.T) {
+	t.Parallel()
+	dir := runWideSnapshotAnalysis(t)
+	header, _, err := ReadLandings(strings.NewReader(readFile(t, filepath.Join(dir, joinedName))))
+	if err != nil || !slices.Contains(header, "snap_resources_res_ci_ci-engine_cpu_max") || !slices.Contains(header, "snap_attention_open_bd_slow") {
+		t.Errorf("%s header = %v, %v; want both wide families kept", joinedName, header, err)
+	}
+}
+
+// Both tables blocked: each is one report line naming it, and the stamp still publishes.
+func TestNarrowFailedPublishIsOneReportLineAndKeepsTheStamp(t *testing.T) {
+	t.Parallel()
+	town, dayDir := analysisTown(t)
+	var reported []string
+	opts := analysisOptions(town)
+	opts.Reportf = func(format string, args ...any) { reported = append(reported, fmt.Sprintf(format, args...)) }
+	dir := filepath.Join(town, ".runtime", "metrics", analysisDirName)
+	for _, name := range []string{beadTableName, landingsScrubbedName} {
+		if err := os.MkdirAll(filepath.Join(dir, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env, _ := analysisEnv(t, town, dayDir, nil)
+	if res, err := RunAnalysis(context.Background(), env, opts); err != nil || !res.Ran {
+		t.Fatalf("RunAnalysis = %+v, %v; want the run to publish", res, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, stampName)); err != nil {
+		t.Errorf("stamp: %v; a failed table must not cost it", err)
+	}
+	for _, name := range []string{beadTableName, landingsScrubbedName} {
+		if n := strings.Count(strings.Join(reported, "\n"), name+" not published"); n != 1 {
+			t.Errorf("report = %q, want one line naming %s", reported, name)
+		}
+	}
+}
+
 // A failed bead-change table costs that file and nothing else: the panel, the
 // landings and the stamp still publish, a stale table is removed, and the run
 // reports one line that names the failure.

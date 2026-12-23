@@ -17,15 +17,30 @@ func ScrubbedColumn(name string) bool {
 		(strings.HasPrefix(name, scrubHostPrefix) && strings.HasSuffix(name, scrubHostSuffix))
 }
 
+// WideSnapshotColumn reports whether the named column is in a wide, mostly empty snapshot family.
+func WideSnapshotColumn(name string) bool {
+	return strings.HasPrefix(name, "snap_resources_res_") || strings.HasPrefix(name, "snap_attention_open_")
+}
+
 // ScrubColumns returns the header without the ScrubbedColumn names, in order,
 // and copies of the rows without those keys. A row key the header does not
 // name is kept, and the inputs are not modified.
 func ScrubColumns(header []string, rows []Row) ([]string, []Row) {
+	return withoutColumns(header, rows, ScrubbedColumn)
+}
+
+// NarrowColumns is ScrubColumns for the WideSnapshotColumn names: narrowing keeps
+// a table small, and ScrubbedColumn stays the only rule of what leaves the pod.
+func NarrowColumns(header []string, rows []Row) ([]string, []Row) {
+	return withoutColumns(header, rows, WideSnapshotColumn)
+}
+
+func withoutColumns(header []string, rows []Row, drop func(string) bool) ([]string, []Row) {
 	kept := make([]string, 0, len(header))
-	scrubbed := make(map[string]bool)
+	dropped := make(map[string]bool)
 	for _, name := range header {
-		if ScrubbedColumn(name) {
-			scrubbed[name] = true
+		if drop(name) {
+			dropped[name] = true
 		} else {
 			kept = append(kept, name)
 		}
@@ -34,7 +49,7 @@ func ScrubColumns(header []string, rows []Row) ([]string, []Row) {
 	for _, row := range rows {
 		clean := make(Row, len(row))
 		for key, value := range row {
-			if !scrubbed[key] {
+			if !dropped[key] {
 				clean[key] = value
 			}
 		}
