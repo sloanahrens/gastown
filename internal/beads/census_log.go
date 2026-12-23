@@ -44,7 +44,11 @@ func censusLogWindowSafe(tick, last time.Time, logf func(format string, args ...
 	next = last
 	defer func() {
 		if r := recover(); r != nil {
-			logf("bd census: window panicked: %v", r)
+			// logf is the loop's only sink, so a panic in this log call is swallowed.
+			func() {
+				defer func() { recover() }()
+				logf("bd census: window panicked: %v", r)
+			}()
 		}
 	}()
 	return censusLogWindow(tick, last, logf)
