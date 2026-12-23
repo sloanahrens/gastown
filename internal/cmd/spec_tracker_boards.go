@@ -24,7 +24,9 @@ func NewSpecTrackerBoards(townRoot string, open func(townRoot, beadsDir string) 
 }
 
 // Ready returns rigPath's ready beads. A store without DispatchBoard is a Dolt
-// rig and returns fallback(rigPath); open and board errors are returned as is.
+// rig and returns fallback(rigPath). A tracker board also holds the rig's open
+// split-label beads (specMergeSplitHeld); open and board errors are returned as
+// is, and a failed split read returns the board with its specPartialBoardError.
 func (s *SpecTrackerBoards) Ready(rigPath string, fallback func(rigPath string) ([]*beads.Issue, error)) ([]*beads.Issue, error) {
 	if kept, ok := s.boards[rigPath]; ok {
 		return kept.ready, kept.err
@@ -42,6 +44,8 @@ func (s *SpecTrackerBoards) Ready(rigPath string, fallback func(rigPath string) 
 	board, err := tracker.DispatchBoard(specReadyOptions())
 	if err != nil {
 		board.Ready = nil
+	} else {
+		board.Ready, err = specMergeSplitHeld(store, board.Ready)
 	}
 	s.boards[rigPath] = trackerBoard{ready: board.Ready, err: err}
 	return board.Ready, err

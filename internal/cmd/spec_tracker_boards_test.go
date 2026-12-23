@@ -12,16 +12,23 @@ import (
 // fakeTrackerBoardStore is a tracker rig's store; it records each DispatchBoard call.
 type fakeTrackerBoardStore struct {
 	beads.Client
-	board trackerclient.Board
-	err   error
-	opts  beads.ReadyOptions
-	calls int
+	board   trackerclient.Board
+	err     error
+	opts    beads.ReadyOptions
+	calls   int
+	held    []*beads.Issue
+	listErr error
 }
 
 func (f *fakeTrackerBoardStore) DispatchBoard(opts beads.ReadyOptions) (trackerclient.Board, error) {
 	f.calls++
 	f.opts = opts
 	return f.board, f.err
+}
+
+// List is the split-label read: it returns the held beads or listErr.
+func (f *fakeTrackerBoardStore) List(beads.ListOptions) ([]*beads.Issue, error) {
+	return f.held, f.listErr
 }
 
 func trackerBoardsOpening(store beads.Client, openErr error) *SpecTrackerBoards {
@@ -41,6 +48,30 @@ func TestSpecTrackerBoardsReadsTheBoardOncePerRig(t *testing.T) {
 	}
 	if store.calls != 1 || !reflect.DeepEqual(store.opts, specReadyOptions()) || fallbacks != 0 {
 		t.Errorf("DispatchBoard calls = %d, opts = %+v, fallback calls = %d; want 1 call with specReadyOptions() and 0", store.calls, store.opts, fallbacks)
+	}
+}
+
+func TestSpecTrackerBoardsHoldsTheSplitHeldBeadsOnce(t *testing.T) {
+	t.Parallel()
+	store := &fakeTrackerBoardStore{
+		board: trackerclient.Board{Ready: []*beads.Issue{{ID: "gt-a"}}},
+		held:  []*beads.Issue{{ID: "gt-a"}, {ID: "gt-b"}},
+	}
+	want := []*beads.Issue{{ID: "gt-a"}, {ID: "gt-b"}}
+	if got, err := trackerBoardsOpening(store, nil).Ready(t.TempDir(), nil); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("Ready = %v, %v; want %v with no error", got, err, want)
+	}
+}
+
+func TestSpecTrackerBoardsReturnsTheSplitReadErrorWithTheBoard(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("split list failed")
+	want := []*beads.Issue{{ID: "gt-a"}}
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{Ready: want}, listErr: boom}
+	got, err := trackerBoardsOpening(store, nil).Ready(t.TempDir(), nil)
+	var partial *specPartialBoardError
+	if !errors.As(err, &partial) || !errors.Is(err, boom) || !reflect.DeepEqual(got, want) {
+		t.Errorf("Ready = %v, %v; want the board %v with a specPartialBoardError wrapping %v", got, err, want, boom)
 	}
 }
 
