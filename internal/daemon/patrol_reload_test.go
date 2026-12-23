@@ -6,8 +6,10 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
@@ -322,4 +324,39 @@ func TestPatrolTickerAlwaysNames(t *testing.T) {
 	if got["rebuild_gt"] {
 		t.Error("patrolTickerAlways() names rebuild_gt, which is not a converted patrol")
 	}
+}
+
+// Readers of the patrol config keep running while the heartbeat reloads it: every
+// read sees a whole config, one of the two lists written, never nil and never a
+// half-swapped one. Under the race tier this checks the patrolMu locking in patrol
+// and reloadPatrolConfig, since the readers and the reloads run at the same time.
+func TestPatrolReloadReadersSeeAWholeConfig(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		first, second := []string{"hm-sync"}, []string{"hm-sync", "landing_worker"}
+		d, _, _ := patrolReloadTown(t, first...)
+		step := patrolConfigStep(t)
+		settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
+
+		for i := 0; i < 8; i++ {
+			go func() {
+				for j := 0; j < 200; j++ {
+					cfg := d.patrol()
+					if cfg == nil || (!slices.Equal(cfg.ContainerOff(), first) && !slices.Equal(cfg.ContainerOff(), second)) {
+						t.Errorf("reader saw patrol config %+v, want one of the two written lists", cfg)
+					}
+				}
+			}()
+		}
+
+		for _, off := range [][]string{second, first, second, first} {
+			writePatrolSettings(t, settings, off)
+			step(d)
+		}
+		synctest.Wait()
+
+		if got := d.patrol().ContainerOff(); !slices.Equal(got, first) {
+			t.Errorf("container_off after four reloads = %v, want %v, the last list written", got, first)
+		}
+	})
 }
