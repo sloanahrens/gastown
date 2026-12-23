@@ -57,8 +57,10 @@ var (
 	// optional trailing comment. The value is the body below it, so the header
 	// alone is never a verdict (gt-ultan3).
 	blockScalarHeader = regexp.MustCompile(`^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?:[ \t]+#.*)?$`)
-	// tokensSegment: the plural word as a whole name segment; countOrFlag: a number or a switch.
+	// tokensSegment: the plural word as a whole name segment; camelTokens: the camel-case
+	// word Tokens after a lower-case letter or digit (inputTokens); countOrFlag: a number or a switch.
 	tokensSegment = regexp.MustCompile(`(?i)(^|[^a-z0-9])tokens([^a-z0-9]|$)`)
+	camelTokens   = regexp.MustCompile(`([a-z0-9])Tokens([^A-Za-z0-9]|$)`)
 	countOrFlag   = regexp.MustCompile(`(?i)^(\d+|on|off|true|false)$`)
 	// envRefOnly: the whole value is one environment reference, the form the town
 	// config uses to name where a token lives instead of holding it. The name
@@ -352,7 +354,7 @@ func urlCarriesPassword(s string) bool {
 // exactly keys lists names, not a credential, unless its value is token-shaped
 // by config.LooksLikeSecret; a longer name (api_keys) gets no such exemption.
 // The one shape exemption is a setting that counts or switches tokens: the
-// plural word "tokens" as a whole name segment (MAX_OUTPUT_TOKENS) with a
+// plural word "tokens" as a whole name segment (MAX_OUTPUT_TOKENS) or camel-case (inputTokens) with a
 // number or on/off/true/false, and no other credential word in the name
 // (API_KEY_TOKENS is not exempt). Under key, secret, password or the singular
 // token, no value is exempt by shape.
@@ -366,8 +368,16 @@ func isSecret(name, value string) bool {
 	if strings.EqualFold(name, "keys") && !config.LooksLikeSecret("", value) {
 		return false
 	}
-	return !(tokensSegment.MatchString(name) && countOrFlag.MatchString(value) &&
-		!credentialName(tokensSegment.ReplaceAllString(name, "_")))
+	rest, ok := tokenCountName(name)
+	return !(ok && countOrFlag.MatchString(value) && !credentialName(rest))
+}
+
+// tokenCountName reports a token-count name, and the name with its Tokens word replaced by _, so apiKeyTokens is apiKey_.
+func tokenCountName(name string) (string, bool) {
+	if tokensSegment.MatchString(name) {
+		return tokensSegment.ReplaceAllString(name, "_"), true
+	}
+	return camelTokens.ReplaceAllString(name, "${1}_${2}"), camelTokens.MatchString(name)
 }
 
 // nameRuleExempt reports whether the string value held under top's current key
