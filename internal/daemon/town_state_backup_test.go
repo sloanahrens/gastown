@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	gtgit "github.com/steveyegge/gastown/internal/git"
@@ -736,4 +737,27 @@ func sortedFileKeys(m map[string][]byte) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// TestPatrolGuard2TownStateBackupSurvivesAPanic: a panic in the file read ends the cycle, not the daemon, and releases both guards (gt-5s29no).
+func TestPatrolGuard2TownStateBackupSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := townStateDaemon(t)
+		reached := make(chan struct{})
+		d.townStateFS = func(string) fs.FS {
+			defer close(reached)
+			panic("files boom")
+		}
+		d.triggerTownStateBackup()
+		synctest.Wait()
+		select {
+		case <-reached:
+		default:
+			t.Fatal("the cycle never reached the file seam")
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); d.townStateBackupRunning.Load() || d.jsonlGitBackupRunning.Load() || len(recs) != 1 || recs[0].step != "patrol:town_state_backup" {
+			t.Errorf("running = %v, jsonl running = %v, panics = %+v, want both flags clear and one patrol:town_state_backup record", d.townStateBackupRunning.Load(), d.jsonlGitBackupRunning.Load(), recs)
+		}
+	})
 }

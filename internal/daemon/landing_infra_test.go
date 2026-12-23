@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -710,4 +711,27 @@ func infraVerdictOf(t *testing.T, d *Daemon, name string, now time.Time) townhea
 		return townhealth.InfraRunnerVerdict(rep.Rigs[0].Runner, now)
 	}
 	return townhealth.InfraVerdict(rep.Rigs[0].Forgejo, now)
+}
+
+// TestPatrolGuard2LandingInfraSurvivesAPanic: a panic in the rig read ends the pass, not the daemon (gt-5s29no).
+func TestPatrolGuard2LandingInfraSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _ := daemonWithRecorder(t)
+		reached := make(chan struct{})
+		d.landingInfraRigs = func() []landingInfraTarget {
+			defer close(reached)
+			panic("rigs boom")
+		}
+		d.triggerLandingInfraProbe()
+		synctest.Wait()
+		select {
+		case <-reached:
+		default:
+			t.Fatal("the pass never reached the rig seam")
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); d.landingInfraRunning.Load() || len(recs) != 1 || recs[0].step != "patrol:landing_infra" {
+			t.Errorf("running = %v, panics = %+v, want the flag clear and one patrol:landing_infra record", d.landingInfraRunning.Load(), recs)
+		}
+	})
 }

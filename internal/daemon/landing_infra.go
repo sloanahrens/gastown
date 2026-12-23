@@ -365,6 +365,7 @@ func (d *Daemon) triggerLandingInfraProbe() {
 	}
 	go func() {
 		defer d.landingInfraRunning.Store(false)
+		defer d.recoverPatrolPanic("landing_infra")
 		d.runLandingInfraProbe(d.clk().Now())
 	}()
 }
