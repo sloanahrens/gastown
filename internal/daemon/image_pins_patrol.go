@@ -220,6 +220,7 @@ func (d *Daemon) startImagePinsTick() {
 	go func() {
 		defer d.imagePinsCycles.Done()
 		defer d.imagePinsRunning.Store(false)
+		defer d.recoverPatrolPanic("image_pins")
 		d.triggerImagePins()
 	}()
 }

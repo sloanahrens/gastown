@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -2691,4 +2692,31 @@ func TestImagePinsReadDoesNotHoldARefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPatrolGuardImagePins: a panic at the image_pins tick's seam ends the pass,
+// not the daemon. The pass goroutine defers the guard, so the panic is recorded as
+// patrol:image_pins and the running flag resets (gt-5s29no). Without the guard the
+// panic is unrecovered in the pass goroutine and the test binary crashes. The seam
+// panics before any read, so the bubble sees no I/O.
+func TestPatrolGuardImagePins(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var logged bytes.Buffer
+		d := imagePinsTestDaemon(t, &logged)
+		d.newImagePinsSeams = func(context.Context) imagePinsTickSeams {
+			panic("seam boom")
+		}
+
+		d.startImagePinsTick()
+		synctest.Wait()
+
+		if d.imagePinsRunning.Load() {
+			t.Error("imagePinsRunning is still true after the pass ended")
+		}
+		recs := d.heartbeatPanics.since(d.clk().Now().Add(-time.Hour))
+		if len(recs) != 1 || recs[0].step != "patrol:image_pins" || recs[0].value != "seam boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:image_pins record for the seam panic", recs)
+		}
+	})
 }
