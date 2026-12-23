@@ -54,12 +54,14 @@ func (d *Daemon) handlePlugins() {
 		d.logger.Printf("Handler: failed to load rigs config, dispatching town plugins only: %v", err)
 		rigsConfig = nil
 	}
-	d.dispatchPlugins(rigsConfig)
+	if d.dispatchPlugins(rigsConfig) {
+		d.recordPatrolRun(&patrolLastRunMemory{}, "handler", d.clk().Now())
+	}
 }
 
 // dispatchPlugins scans for plugins, evaluates cooldown gates, and starts
-// each eligible script plugin.
-func (d *Daemon) dispatchPlugins(rigsConfig *config.RigsConfig) {
+// each eligible script plugin. It returns false only when discovery fails.
+func (d *Daemon) dispatchPlugins(rigsConfig *config.RigsConfig) bool {
 	// Get rig names for scanner
 	var rigNames []string
 	if rigsConfig != nil {
@@ -72,11 +74,11 @@ func (d *Daemon) dispatchPlugins(rigsConfig *config.RigsConfig) {
 	plugins, err := scanner.DiscoverAll()
 	if err != nil {
 		d.logger.Printf("Handler: failed to discover plugins: %v", err)
-		return
+		return false
 	}
 
 	if len(plugins) == 0 {
-		return
+		return true
 	}
 
 	runs := d.pluginRuns
@@ -144,6 +146,7 @@ func (d *Daemon) dispatchPlugins(rigsConfig *config.RigsConfig) {
 		}
 		d.startScriptPlugin(p, runs)
 	}
+	return true
 }
 
 // ledgerLookback is the span one tick's read of the run ledger must cover: the

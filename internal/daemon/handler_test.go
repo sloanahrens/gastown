@@ -83,6 +83,50 @@ func TestHandlePlugins_MissingRigsConfigStillDispatchesTownPlugins(t *testing.T)
 	}
 }
 
+// Records "handler" at the clock's time after a scan; a failed discovery records nothing.
+func TestHandlePluginsRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		setup      func(t *testing.T, townRoot string)
+		wantRecord bool
+	}{
+		{"finds a town script plugin", func(t *testing.T, town string) { writeTestScriptPlugin(t, town, "town-script") }, true},
+		{"finds no plugin", func(*testing.T, string) {}, true},
+		{"discovery fails", func(t *testing.T, town string) {
+			p := filepath.Join(town, "plugins")
+			if err := os.Symlink(p, p); err != nil {
+				t.Fatalf("Symlink: %v", err)
+			}
+		}, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			bash := newFakeCLIFor(func(cliCall) cliReply { cancel(); return cliReply{code: 1} })
+			d := &Daemon{config: &Config{TownRoot: townRoot}, logger: log.New(&lockedBuffer{}, "", 0), ctx: ctx, execCmd: bash.run, clock: clockwork.NewFakeClockAt(time.Now().UTC())}
+			tc.setup(t, townRoot)
+			d.handlePlugins()
+			d.scripts.wait()
+
+			runs, err := ReadPatrolLastRuns(townRoot)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			got, ok := runs["handler"]
+			if ok != tc.wantRecord {
+				t.Fatalf("handler recorded = %v, want %v: %+v", ok, tc.wantRecord, runs)
+			}
+			if ok && !got.Equal(d.clk().Now()) {
+				t.Errorf("handler recorded at %v, want the clock's time %v", got, d.clk().Now())
+			}
+		})
+	}
+}
+
 // writeTestScriptPlugin writes a town-level cooldown plugin with a run.sh, the
 // shape the daemon executes itself.
 func writeTestScriptPlugin(t *testing.T, townRoot, name string) {
