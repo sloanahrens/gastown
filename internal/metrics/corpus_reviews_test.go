@@ -128,7 +128,7 @@ func TestCorpusReviewsRefusesWhatItCannotRead(t *testing.T) {
 	}
 }
 
-// publishCorpusReviews writes the header and rows buildReviewsTable builds as reviews.csv.
+// TestCorpusPublishReviewsWritesTheBuiltTable checks that reviews.csv holds the header and rows buildReviewsTable builds.
 func TestCorpusPublishReviewsWritesTheBuiltTable(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
