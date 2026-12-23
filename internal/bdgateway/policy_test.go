@@ -523,15 +523,19 @@ func TestAuthorizeRootHelpDoesNotWiden(t *testing.T) {
 		t.Fatal(`deploy/bd/verbs.json lists "help": the probe must be the policy's own row`)
 	}
 
+	schemaLevel, err := beadsql.SchemaLevel().Inline()
+	if err != nil {
+		t.Fatalf("beadsql.SchemaLevel().Inline: %v", err)
+	}
 	classes := []TokenClass{TokenRead, TokenDaemon, TokenOperator}
 	for _, class := range classes {
 		for name, verb := range p.verbs {
 			// sql carries its own rule on the operand (checkSQLStatement), so
-			// the argv that exercises its class is a read-only statement, not
+			// the argv that exercises its class is a catalog statement, not
 			// the bare path: the class check is what this loop holds.
 			argv := append([]string(nil), verb.Path...)
 			if name == sqlVerb {
-				argv = append(argv, "SELECT 1")
+				argv = append(argv, schemaLevel)
 			}
 			v, err := p.Authorize(class, argv)
 			if !Allowed(class, verb.Class) {
@@ -621,6 +625,10 @@ func TestAuthorizeSQLReadOnly(t *testing.T) {
 	if err != nil {
 		t.Fatalf("beadsql.SchemaLevel().BdArgs: %v", err)
 	}
+	schemaLevel, err := beadsql.SchemaLevel().Inline()
+	if err != nil {
+		t.Fatalf("beadsql.SchemaLevel().Inline: %v", err)
+	}
 	cases := []struct {
 		name    string
 		class   TokenClass
@@ -630,14 +638,16 @@ func TestAuthorizeSQLReadOnly(t *testing.T) {
 		{"daemon token runs the schema-level read", TokenDaemon, handshake, nil},
 		{"operator token runs the schema-level read", TokenOperator, handshake, nil},
 		{"read token cannot run sql", TokenRead, handshake, ErrClassDenied},
-		{"daemon token runs a plain SELECT", TokenDaemon, []string{"sql", "SELECT 1"}, nil},
-		{"operator token runs a SELECT behind bd's flags", TokenOperator, []string{"sql", "--json", "SELECT 1"}, nil},
-		{"a trailing semicolon is one statement", TokenDaemon, []string{"sql", "--csv", "SELECT 1;"}, nil},
+		{"daemon token runs a catalog read", TokenDaemon, []string{"sql", schemaLevel}, nil},
+		{"operator token runs a catalog read behind bd's flags", TokenOperator, []string{"sql", "--json", schemaLevel}, nil},
+		// The catalog's shape keeps the ";", so a statement with a trailing one
+		// is outside the catalog even though ReadOnly takes it as one statement.
+		{"a trailing semicolon is outside the catalog", TokenDaemon, []string{"sql", "--csv", schemaLevel + ";"}, ErrSQLNotCataloged},
 		// sql's only own flag is the bool --csv, so it consumes no operand
-		// whichever side of the statement it is written: the SELECT stays the
-		// one argument bd runs.
-		{"--csv before the statement", TokenDaemon, []string{"sql", "--csv", "SELECT 1"}, nil},
-		{"--csv after the statement", TokenDaemon, []string{"sql", "SELECT 1", "--csv"}, nil},
+		// whichever side of the statement it is written: the catalog read stays
+		// the one argument bd runs.
+		{"--csv before the statement", TokenDaemon, []string{"sql", "--csv", schemaLevel}, nil},
+		{"--csv after the statement", TokenDaemon, []string{"sql", schemaLevel, "--csv"}, nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -656,6 +666,61 @@ func TestAuthorizeSQLReadOnly(t *testing.T) {
 				t.Errorf("Authorize(%q, %q) matched %q (%s), want sql (write)", tc.class, tc.argv, v.Name(), v.Class)
 			}
 		})
+	}
+}
+
+// TestSQLAdmitsOnlyCatalog: after ReadOnly, a sql statement is admitted only when
+// one catalog constructor builds its shape. The schema-level read, and the same
+// shape with other literals, are admitted for the daemon and operator tokens. A
+// read-only statement outside the catalog is refused with ErrSQLNotCataloged,
+// returned unwrapped so its text is the fixed sentinel and names no part of the
+// statement. A statement ReadOnly refuses keeps ErrSQLNotReadOnly, since ReadOnly
+// runs first.
+func TestSQLAdmitsOnlyCatalog(t *testing.T) {
+	t.Parallel()
+	p := loadDeployPolicy(t)
+	schemaLevel, err := beadsql.SchemaLevel().Inline()
+	if err != nil {
+		t.Fatalf("beadsql.SchemaLevel().Inline: %v", err)
+	}
+	otherLiterals, err := beadsql.LabelPresent("gt-9", "gate").Inline()
+	if err != nil {
+		t.Fatalf("beadsql.LabelPresent(gt-9, gate).Inline: %v", err)
+	}
+	cases := []struct {
+		name    string
+		argv    []string
+		wantErr error
+	}{
+		{"the schema-level read", []string{"sql", schemaLevel}, nil},
+		{"a catalog shape with other literals", []string{"sql", otherLiterals}, nil},
+		{"a plain SELECT outside the catalog", []string{"sql", "SELECT id FROM issues"}, ErrSQLNotCataloged},
+		{"SELECT 1 outside the catalog", []string{"sql", "SELECT 1"}, ErrSQLNotCataloged},
+		{"SHOW TABLES outside the catalog", []string{"sql", "SHOW TABLES"}, ErrSQLNotCataloged},
+		{"a write outside the catalog keeps the read-only refusal", []string{"sql", "DELETE FROM issues"}, ErrSQLNotReadOnly},
+	}
+	for _, class := range []TokenClass{TokenDaemon, TokenOperator} {
+		for _, tc := range cases {
+			t.Run(string(class)+" token, "+tc.name, func(t *testing.T) {
+				t.Parallel()
+				v, err := p.Authorize(class, tc.argv)
+				if tc.wantErr == nil {
+					if err != nil {
+						t.Fatalf("Authorize(%s, %q) = %v, want it admitted", class, tc.argv, err)
+					}
+					if v.Name() != "sql" {
+						t.Errorf("Authorize(%s, %q) matched %q, want sql", class, tc.argv, v.Name())
+					}
+					return
+				}
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("Authorize(%s, %q) = %v, want %v", class, tc.argv, err, tc.wantErr)
+				}
+				if tc.wantErr == ErrSQLNotCataloged && err != ErrSQLNotCataloged {
+					t.Errorf("Authorize(%s, %q) = %q, want the fixed %v unwrapped", class, tc.argv, err, ErrSQLNotCataloged)
+				}
+			})
+		}
 	}
 }
 
@@ -705,13 +770,17 @@ func TestSQLRefusesWrites(t *testing.T) {
 		})
 	}
 
+	schemaLevel, err := beadsql.SchemaLevel().Inline()
+	if err != nil {
+		t.Fatalf("beadsql.SchemaLevel().Inline: %v", err)
+	}
 	gatewayCases := []struct {
 		name    string
 		argv    []string
 		want    int
 		wantRan bool
 	}{
-		{"a read is served", []string{"sql", "--json", "SELECT 1"}, http.StatusOK, true},
+		{"a catalog read is served", []string{"sql", "--json", schemaLevel}, http.StatusOK, true},
 		{"an INSERT is refused", []string{"sql", "INSERT INTO beads (id) VALUES ('gt-x')"}, http.StatusForbidden, false},
 		{"DDL is refused", []string{"sql", "DROP TABLE beads"}, http.StatusForbidden, false},
 		{"a multi-statement string is refused", []string{"sql", "SELECT 1; DROP TABLE beads"}, http.StatusForbidden, false},
