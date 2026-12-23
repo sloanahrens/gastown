@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -328,8 +327,6 @@ type Worker struct {
 	// memo holds the beads this run judged already, so a held bead whose row
 	// has not moved is not read again before its hold is due (gt-r9pj9).
 	memo *outcomeMemos
-	// escWG lets a test wait for Escalate goroutines.
-	escWG sync.WaitGroup
 	// pendingRepair holds landings whose record was left incomplete; the
 	// next pass finishes them before landing anything new.
 	pendingRepair map[string]land.Work
@@ -2057,9 +2054,7 @@ func (w *Worker) escalate(beadID, lane, message string) {
 // alertAsync runs one alert call — a raise or a clear — off the pass's
 // goroutine, which a slow alert path must never hold up.
 func (w *Worker) alertAsync(beadID string, call func()) {
-	w.escWG.Add(1)
 	go func() {
-		defer w.escWG.Done()
 		defer func() {
 			if r := recover(); r != nil {
 				w.logf("%s: escalation panicked: %v", beadID, r)
