@@ -228,7 +228,8 @@ func newDoltSQLCredentialExecutor(t *testing.T, runner processRunner, general, s
 // so its user and password reach bd and no value of the general credential does.
 // A call that is not sql runs on the general credential and no value of the sql
 // one. The sql verb is found past bd's root flags, so a root flag with a value
-// cannot move the verb out of the check.
+// cannot move the verb out of the check. An argv the policy's scan cannot place
+// is read as sql, so a doubtful call takes the narrower credential.
 func TestExecutorDoltSQLCredentialVerb(t *testing.T) {
 	t.Parallel()
 	general := writeDoltCredential(t, "user=dolt-writer\npassword=writer-pass\n")
@@ -248,6 +249,12 @@ func TestExecutorDoltSQLCredentialVerb(t *testing.T) {
 		{
 			name:      "sql call after a root flag with a value",
 			argv:      []string{"--db", "gastown", "sql", "SELECT 1"},
+			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-reader", "BEADS_DOLT_PASSWORD": "reader-pass"},
+			forbidden: []string{"dolt-writer", "writer-pass"},
+		},
+		{
+			name:      "argv the scan cannot place",
+			argv:      []string{"--zzz", "list"},
 			want:      map[string]string{"BEADS_DOLT_SERVER_USER": "dolt-reader", "BEADS_DOLT_PASSWORD": "reader-pass"},
 			forbidden: []string{"dolt-writer", "writer-pass"},
 		},
@@ -281,6 +288,16 @@ func TestExecutorDoltSQLCredentialVerb(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestIsSQLCallPolicyLoadFails: a policy that fails to load reads every argv as
+// sql, so a doubtful call takes the narrower credential rather than the general one.
+func TestIsSQLCallPolicyLoadFails(t *testing.T) {
+	t.Parallel()
+	failed := func() (*Policy, error) { return nil, errors.New("verbs file does not parse") }
+	if !isSQLCall(failed, []string{"list"}) {
+		t.Errorf("isSQLCall(list) with the policy unloaded = false, want true")
 	}
 }
 

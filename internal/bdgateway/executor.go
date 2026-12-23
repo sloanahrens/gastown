@@ -934,27 +934,25 @@ func noSymlinkBelow(root, path string) error {
 var errDoltSQLRequired = errors.New("the Dolt sql credential is required and not configured")
 
 // sqlCall reports whether argv runs bd's sql verb. The executor holds no Policy,
-// so it reads the verb the way the policy's scanner does: "--" ends the options,
-// "" and "-" are skipped, a root flag without an attached value takes the next
-// argument, and the first other word is the verb. The policy refuses an unknown
-// flag ahead of a verb word, so an argv the policy authorized cannot hide the
-// sql verb behind one.
-func sqlCall(argv []string) bool {
-	for i := 0; i < len(argv); i++ {
-		arg := argv[i]
-		switch {
-		case arg == "--":
-			return false
-		case arg == "" || arg == "-":
-			continue
-		case !strings.HasPrefix(arg, "-"):
-			return arg == sqlVerb
-		}
-		if kind, known, attached := rootFlag(arg); known && kind == flagValue && !attached {
-			i++
-		}
+// so it reads the verb with the embedded policy the gateway ships, through the
+// policy's own scanArgs and verbName: the executor and the policy name a call's
+// verb the same way. An argv the scan cannot place, or a policy that fails to
+// load, counts as sql: the sql credential is the narrower one, so a doubtful
+// call never reaches the general credential by that doubt.
+func sqlCall(argv []string) bool { return isSQLCall(DefaultPolicy, argv) }
+
+// isSQLCall is sqlCall with the policy load injected, as isReadCall is: only the
+// failed-load answer needs the seam, since the embedded file always parses.
+func isSQLCall(load func() (*Policy, error), argv []string) bool {
+	p, err := load()
+	if err != nil {
+		return true
 	}
-	return false
+	scan, err := p.scanArgs(argv)
+	if err != nil {
+		return true
+	}
+	return p.verbName(scan.words) == sqlVerb
 }
 
 // buildEnv is bd's environment: the computed values first, then the caller's
@@ -999,15 +997,20 @@ func (e *Executor) buildEnv(beadsDir string, fromCaller map[string]string, sqlVe
 	if e.childMemoryLimit > 0 {
 		env = append(env, fmt.Sprintf("GOMEMLIMIT=%d", e.childMemoryLimit))
 	}
-	credFile, label := e.doltCredentialFile, "the Dolt credential file"
-	if sqlVerb && e.doltSQLCredentialFile != "" {
-		credFile, label = e.doltSQLCredentialFile, "the Dolt sql credential file"
-	} else if sqlVerb && e.requireDoltSQLCredential {
+	useSQL := sqlVerb && e.doltSQLCredentialFile != ""
+	if sqlVerb && !useSQL && e.requireDoltSQLCredential {
 		return nil, errDoltSQLRequired
 	}
-	cred, err := doltcred.Read(credFile)
+	file := e.doltCredentialFile
+	if useSQL {
+		file = e.doltSQLCredentialFile
+	}
+	cred, err := doltcred.Read(file)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", label, err)
+		if useSQL {
+			return nil, fmt.Errorf("the Dolt sql credential file: %w", err)
+		}
+		return nil, fmt.Errorf("the Dolt credential file: %w", err)
 	}
 	if cred.User != "" {
 		env = append(env, "BEADS_DOLT_SERVER_USER="+cred.User)
