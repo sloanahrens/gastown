@@ -309,3 +309,20 @@ func TestOMClassRunLogsTheStartAndTheCap(t *testing.T) {
 		})
 	}
 }
+
+// A panic in the pass's goroutine is recorded as patrol:jev_omclass by the guard.
+func TestPatrolGuard6JevOMClassPassPanic(t *testing.T) {
+	t.Parallel()
+	done := make(chan struct{})
+	d := &Daemon{
+		config:       &Config{TownRoot: t.TempDir()},
+		logger:       log.New(io.Discard, "", 0),
+		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevOMClass: &JevOMClassConfig{Enabled: true, USDPerBillionTokens: 4}}},
+		jevOMClassOpen: func(string, omclass.Settings, io.Writer) (*omclass.Pass, error) {
+			defer close(done)
+			panic("jev_omclass boom")
+		},
+	}
+	d.triggerJevOMClass()
+	waitPatrolPanic(t, d, done, &d.jevOMClassRunning, "patrol:jev_omclass", "jev_omclass boom")
+}

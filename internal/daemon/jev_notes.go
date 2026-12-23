@@ -44,6 +44,7 @@ func (d *Daemon) triggerJevNotes() {
 	}
 	go func() {
 		defer d.jevNotesRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_notes")
 		if !d.runJevNotes() {
 			return
 		}
