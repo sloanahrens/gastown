@@ -382,7 +382,12 @@ func (d *Daemon) startQueuedSpecSlings(limit int) {
 func (d *Daemon) runSpecSlingChain(f specSlingFlight, limit int) {
 	defer d.specDispatchCycles.Done()
 	for {
-		d.runSpecSling(f)
+		// One sling is guarded, so a panic in it ends that sling and not the
+		// daemon (gt-op6hw6). The claim, the shutdown check and the release of
+		// queued slings stay unguarded: a crash and restart is right there.
+		if d.guardIteration("spec_sling", func() { d.runSpecSling(f) }) {
+			d.logger.Printf("spec_dispatch: %s: the sling panicked", f.Bead)
+		}
 		d.specSlings.end(f.Bead)
 		if d.ctx != nil && d.ctx.Err() != nil {
 			d.releaseQueuedSpecSlings()
