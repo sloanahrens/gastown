@@ -282,8 +282,15 @@ func (d *Daemon) triggerDeepSeekBalance() {
 		d.logger.Printf("deepseek_balance: %v", err)
 		return
 	}
+	_, before := d.deepSeekBalancePrevious()
 	if err := d.runDeepSeekBalanceTick(ctx, d.deepSeekBalanceSeamsOf(), keyFile); err != nil {
 		d.logger.Printf("deepseek_balance: %v", err)
+		return
+	}
+	// An unconfigured town returns no error too, so record only a good reading
+	// this tick stored: a tick that took a reading, not a completed pass.
+	if _, at := d.deepSeekBalancePrevious(); at.After(before) {
+		d.recordPatrolRun(&patrolLastRunMemory{}, deepSeekBalancePatrol, at)
 	}
 }
 
