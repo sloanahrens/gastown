@@ -109,6 +109,7 @@ func Table() []Row {
 		// bd closes past a blocker with --force; the shim does not answer the flag
 		// (gt-jbetd), so the differential test pins that difference.
 		{Verb: "close", Flags: []string{"--force", "--reason", "fixture-close"}, Operands: []string{fixtureID}, Mutates: true},
+		{Verb: "comments add", Operands: []string{fixtureID, "fixture-comment"}, Mutates: true},
 		{Verb: "reopen", Operands: []string{fixtureID}, Mutates: true},
 		{Verb: "delete", Flags: []string{"--force"}, Operands: []string{fixtureID}, Mutates: true},
 		{Verb: "defer", Flags: []string{"--reason", "fixture-defer"}, Operands: []string{fixtureID}, Mutates: true},

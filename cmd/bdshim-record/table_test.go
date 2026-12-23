@@ -126,3 +126,29 @@ func TestTableHoldsTheCloseForceRowUnderItsOwnName(t *testing.T) {
 		t.Errorf("%s: the forced and plain close rows share the golden %q", t.Name(), GoldenName(*plain))
 	}
 }
+
+// TestTableHoldsAMutatingCommentsAddRow: the write golden for comments add is recorded from a mutating
+// row on the fixture bead, with one text word as the comment, so the shim's comments add answer is
+// compared with bd's rather than rest on a recorded note (gt-0zuvhs).
+func TestTableHoldsAMutatingCommentsAddRow(t *testing.T) {
+	t.Parallel()
+	var added []Row
+	for _, row := range Table() {
+		if row.Verb == "comments add" {
+			added = append(added, row)
+		}
+	}
+	if len(added) != 1 {
+		t.Fatalf("%s: the table holds %d comments add rows, want 1", t.Name(), len(added))
+	}
+	row := added[0]
+	if !row.Mutates {
+		t.Errorf("%s: the comments add row does not mutate, so it would share the read copy", t.Name())
+	}
+	if len(row.Operands) != 2 || row.Operands[0] != fixtureID || len(strings.Fields(row.Operands[1])) != 1 {
+		t.Errorf("%s: comments add operands %v, want the fixture bead %s and one text word", t.Name(), row.Operands, fixtureID)
+	}
+	if got, want := GoldenName(row), "comments-add"; got != want {
+		t.Errorf("%s: comments add golden name %q, want %q", t.Name(), got, want)
+	}
+}
