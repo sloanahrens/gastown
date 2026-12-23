@@ -41,6 +41,7 @@ func (d *Daemon) triggerJevRules() {
 	}
 	go func() {
 		defer d.jevRulesRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_rules")
 		d.runJevRules()
 		d.recordPatrolRun(&d.jevRulesRun, "jev_rules", d.clk().Now())
 	}()

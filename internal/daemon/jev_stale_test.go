@@ -341,6 +341,17 @@ func TestJevStaleTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 	}
 }
 
+func TestPatrolGuard7JevStale(t *testing.T) {
+	t.Parallel()
+	r := newJevStaleRig(t)
+	reached := make(chan struct{})
+	r.d.jevStaleOpen = func(string, []string, stale.Settings, io.Writer) (*stale.Pass, error) {
+		defer close(reached)
+		panic("stale boom")
+	}
+	patrolPanicPass(t, r.d, r.d.triggerJevStale, &r.d.jevStaleRunning, reached, "jev_stale", "stale boom")
+}
+
 // An E-stop raised while a pass runs ends it after the call in flight: no
 // further bead is asked.
 func TestJevStalePassStopsBetweenCallsWhenEstopped(t *testing.T) {

@@ -41,6 +41,7 @@ func (d *Daemon) triggerJevStale() {
 	}
 	go func() {
 		defer d.jevStaleRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_stale")
 		if !d.runJevStale() {
 			return
 		}

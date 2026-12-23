@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -207,6 +208,33 @@ func newJevReworkRig(t *testing.T) *jevReworkRig {
 		t.Fatal(err)
 	}
 	return r
+}
+
+// patrolPanicPass waits for a panicking pass: on its seam, then on the flag the
+// guard clears after recording patrol:<name> (gt-5sg1d0).
+func patrolPanicPass(t *testing.T, d *Daemon, trigger func(), running *atomic.Bool, reached <-chan struct{}, name, value string) {
+	t.Helper()
+	trigger()
+	select {
+	case <-reached:
+	case <-t.Context().Done():
+		t.Fatal("the pass never reached its seam")
+	}
+	waitFlagClear(t, running)
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:"+name || recs[0].value != value {
+		t.Fatalf("%s: records = %+v, want one patrol:%s record holding %q", t.Name(), recs, name, value)
+	}
+}
+
+func TestPatrolGuard7JevRework(t *testing.T) {
+	t.Parallel()
+	r := newJevReworkRig(t)
+	reached := make(chan struct{})
+	r.d.jevReworkOpen = func(string, rework.Settings, io.Writer) (*rework.Pass, error) {
+		defer close(reached)
+		panic("rework boom")
+	}
+	patrolPanicPass(t, r.d, r.d.triggerJevRework, &r.d.jevReworkRunning, reached, "jev_rework", "rework boom")
 }
 
 // stubReworkReviews lists the review records a test hands the pass.

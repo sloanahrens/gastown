@@ -35,6 +35,16 @@ func newRulesDaemon(t *testing.T, enabled bool, open func(string, jevrules.Setti
 	}
 }
 
+func TestPatrolGuard7JevRules(t *testing.T) {
+	t.Parallel()
+	reached := make(chan struct{})
+	d := newRulesDaemon(t, true, func(string, jevrules.Settings, io.Writer) (*jevrules.Pass, error) {
+		defer close(reached)
+		panic("rules boom")
+	})
+	patrolPanicPass(t, d, d.triggerJevRules, &d.jevRulesRunning, reached, "jev_rules", "rules boom")
+}
+
 // TestJevRulesOffDoesNotOpenThePass checks a town that has not opted in opens
 // no pass and reads nothing.
 func TestJevRulesOffDoesNotOpenThePass(t *testing.T) {
