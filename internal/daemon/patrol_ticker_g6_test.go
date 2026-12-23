@@ -134,4 +134,43 @@ func TestPatrolTickerReloadGroup6(t *testing.T) {
 			}
 		})
 	})
+
+	t.Run("resource_sampler", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ResourceSampler: &PatrolConfig{Enabled: on}}}
+			}
+			// A nil clock makes d.clk() the bubble clock, which the sampler's due check reads with its in-memory last sample.
+			d, fake, _ := newSamplerDaemon(t, t.TempDir(), nil, cfg(false))
+			d.diskMaint.dispatch = func(func()) {} // no runner tick starts
+			reload := group3Reload(t, d)
+			pass := func() { d.triggerResourceSampler(); synctest.Wait() } // one tick, joined
+			// A fresh sampler has no last sample, so the tick while off is due: no sample is read, and that is the patrol being off.
+			pass()
+			out := reload(cfg(true))
+			if !strings.Contains(out, "patrol resource_sampler is switched on by this reload: its ticker exists, so it runs from the next tick") {
+				t.Error("reload to on logged no resource_sampler next-tick line")
+			}
+			if fake.ticks != 0 {
+				t.Fatalf("a tick while off sampled %d times before the reload to on", fake.ticks)
+			}
+			pass() // the next tick after the reload to on
+			if fake.ticks != 1 {
+				t.Fatalf("a tick after the reload to on sampled %d times, want once", fake.ticks)
+			}
+			reload(cfg(false))
+			// The due check reads the bubble clock and the last sample, so advance past the interval: a tick still on would sample.
+			time.Sleep(resourceSamplerInterval(d.patrol()) + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+			pass()                                                        // a tick after the reload to off
+			if fake.ticks != 1 {
+				t.Errorf("a tick after the reload to off sampled: %d samples, want still 1", fake.ticks)
+			}
+			reload(cfg(true))
+			pass() // the on-again control: one more tick samples
+			if fake.ticks != 2 {
+				t.Errorf("a tick after the reload on again sampled %d times, want 2", fake.ticks)
+			}
+		})
+	})
 }
