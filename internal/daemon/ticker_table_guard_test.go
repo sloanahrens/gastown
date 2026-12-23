@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -77,6 +78,12 @@ func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
 	names := append(tickerPatrolNames(t, "."), patrolTickerAlways()...)
 	slices.Sort(names)
 	names = slices.Compact(names)
+	if len(names) < 25 {
+		t.Fatalf("the ticker patrol walk found %d names, want at least 25: %q", len(names), names)
+	}
+	for _, name := range staleGuardEntries(names, tickerGuardExempt, tickerGuardUnclassified) {
+		t.Errorf("tickerGuardExempt names %q, which starts no ticker patrol the walk found; remove it", name)
+	}
 	exempt := map[string]bool{}
 	for name := range tickerGuardExempt {
 		exempt[name] = true
@@ -86,5 +93,28 @@ func TestEveryTickerPatrolIsInTheTableOrPersisted(t *testing.T) {
 	}
 	for _, msg := range tickerGuardFailures(missingTickerPatrols(names, jobOverdueTickerJobs, persistedDueNames(t, "."), exempt)) {
 		t.Error(msg)
+	}
+}
+
+func staleGuardEntries(names []string, exempt map[string]string, unclassified []string) []string {
+	stale := append(slices.Sorted(maps.Keys(exempt)), unclassified...)
+	slices.Sort(stale)
+	return slices.Compact(slices.DeleteFunc(stale, func(n string) bool { return slices.Contains(names, n) }))
+}
+
+func TestStaleGuardEntries(t *testing.T) {
+	t.Parallel()
+	rows := []struct {
+		exempt             map[string]string
+		unclassified, want []string
+	}{
+		{map[string]string{"kept": "why"}, []string{"also_kept"}, nil},
+		{map[string]string{"gone_b": "why", "gone_a": "why"}, []string{"gone_c", "kept"}, []string{"gone_a", "gone_b", "gone_c"}},
+		{nil, nil, nil},
+	}
+	for _, r := range rows {
+		if got := staleGuardEntries([]string{"kept", "also_kept"}, r.exempt, r.unclassified); !slices.Equal(got, r.want) {
+			t.Errorf("staleGuardEntries(%v, %v) = %v, want %v", r.exempt, r.unclassified, got, r.want)
+		}
 	}
 }
