@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/beads/trackerclient"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -6231,6 +6232,77 @@ func quietWiringTown(t *testing.T) string {
 		}
 	}
 	return town
+}
+
+// A tick over a tracker rig reads its candidates and their children through the
+// tracker board: the ready read feeds specTickBoard, the children read feeds
+// specCandidateChildren, and both reads take the forms the tick passes, the rig
+// root and the rig's beads directory. The holder keys the rig by its name, so
+// the board is requested once for both forms, and no Dolt fallback (a bd read)
+// is reached (gt-kmhms5, gt-xo9xrv).
+func TestSpecTickReadsATrackerRigThroughTheBoard(t *testing.T) {
+	t.Parallel()
+	town := specTownWithRigs(t, "gastown")
+	writeRoutes(t, town, `{"prefix":"gt-","path":"gastown/mayor/rig","backend":"tracker"}`+"\n", false)
+	now := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	memory := loadSpecAnnotated(filepath.Join(t.TempDir(), "spec_annotated.json"), "daemon-1")
+	store := &fakeTrackerBoardStore{board: trackerclient.Board{
+		Ready:    []*beads.Issue{{ID: "gt-a", Type: "task", Status: "open", Priority: 2}},
+		Children: map[string][]*beads.Issue{"gt-a": {{ID: "gt-a.1", Status: "open"}}},
+	}}
+	ready, childrenRead := specTickReadersFor(town, func(string, string) (beads.Client, error) { return store, nil })
+	var readyArgs, childrenDirs []string
+	readyDep := func(rigPath string) ([]*beads.Issue, error) {
+		readyArgs = append(readyArgs, rigPath)
+		return ready(rigPath)
+	}
+	children := func(dir string, ids []string) (map[string][]*beads.Issue, error) {
+		childrenDirs = append(childrenDirs, dir)
+		return childrenRead(dir, ids)
+	}
+	reads := newSpecTickReads()
+	board := specTickBoard(specTickBoardDeps{
+		townRoot:    town,
+		maxPriority: 2,
+		reads:       reads,
+		ready:       readyDep,
+		rigStatus:   func(string, string) (bool, string) { return false, "" },
+		heads: func() map[string]beadsql.RigHash {
+			return map[string]beadsql.RigHash{"gastown": {Head: "g1", Working: "g2"}}
+		},
+		memory: memory,
+		now:    func() time.Time { return now },
+		detailStore: func(string) beads.Client {
+			return blockedWiringStore{issues: map[string]*beads.Issue{"gt-a": {ID: "gt-a", Type: "task", Status: "open", Priority: 2}}}
+		},
+		rigs:    []string{"gastown"},
+		blocked: func(string) ([]*beads.Issue, error) { return nil, nil },
+	})
+	read := board(nil, nil, nil)
+	if len(read.Errors) != 0 {
+		t.Fatalf("board Errors = %v, want none", read.Errors)
+	}
+	if len(read.Candidates) != 1 || read.Candidates[0].Spec.ID != "gt-a" {
+		t.Fatalf("candidates = %+v, want the ready bead gt-a", read.Candidates)
+	}
+	rig := filepath.Join(town, "gastown")
+	if want := []string{rig}; !reflect.DeepEqual(readyArgs, want) {
+		t.Errorf("ready read args = %v, want the rig root %v", readyArgs, want)
+	}
+	beadsDir := filepath.Join(rig, "mayor", "rig")
+	if got := resolveBeadDirFromTownRoot(town, "gt-a"); got != beadsDir {
+		t.Fatalf("resolveBeadDirFromTownRoot(gt-a) = %q, want %q", got, beadsDir)
+	}
+	kids, err := specCandidateChildren(town, reads, read.Candidates, nil, children)("gt-a")
+	if err != nil || len(kids) != 1 || kids[0].ID != "gt-a.1" {
+		t.Errorf("children of gt-a = %v, %v; want gt-a.1 from the board", kids, err)
+	}
+	if want := []string{beadsDir}; !reflect.DeepEqual(childrenDirs, want) {
+		t.Errorf("children read dirs = %v, want the candidate's beads directory %v", childrenDirs, want)
+	}
+	if store.calls != 1 || len(store.childrenOfCalls) != 0 {
+		t.Errorf("DispatchBoard calls = %d, unkeyed ChildrenOf calls = %v; want 1 board call and none", store.calls, store.childrenOfCalls)
+	}
 }
 
 // TestTickEffQuietWiringHashFailure: over a failing hashes read the tick holds no
