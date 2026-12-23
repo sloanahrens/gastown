@@ -2,13 +2,11 @@ package daemon
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"io"
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -136,6 +134,10 @@ func TestJevLogtriageConfigDecodesFromDaemonJSON(t *testing.T) {
 // its own goroutine, the pass runs to its end, and the last-run time is saved.
 func TestJevLogtriageTriggerRunsThePassWhenOn(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevLogtriageTriggerRunsThePassWhenOn)
+}
+
+func testJevLogtriageTriggerRunsThePassWhenOn(t *testing.T) {
 	town := t.TempDir()
 	logs := &bytes.Buffer{}
 	var opened atomic.Bool
@@ -152,7 +154,7 @@ func TestJevLogtriageTriggerRunsThePassWhenOn(t *testing.T) {
 	}
 
 	d.triggerJevLogtriage()
-	waitJevLogtriageIdle(t, d)
+	synctest.Wait()
 
 	if !opened.Load() {
 		t.Fatal("the due pass was never opened")
@@ -202,21 +204,6 @@ func TestJevLogtriageIntervalIsFifteenMinutes(t *testing.T) {
 	}
 	if jevLogtriageRunBudget <= 0 || jevLogtriageRunBudget >= jevLogtriageInterval {
 		t.Errorf("run budget = %v, want a positive budget under the interval", jevLogtriageRunBudget)
-	}
-}
-
-// waitJevLogtriageIdle waits for the single-flight guard to be released. The
-// guard is released last, after the last-run time is saved, so a released guard
-// means the pass is over.
-func waitJevLogtriageIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevLogtriageRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_logtriage pass did not finish")
-		}
-		runtime.Gosched()
 	}
 }
 

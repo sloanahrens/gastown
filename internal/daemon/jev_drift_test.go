@@ -9,7 +9,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -142,6 +141,10 @@ func TestJevDriftConfigDecodesFromDaemonJSON(t *testing.T) {
 // its own goroutine, the pass runs to its end, and the last-run time is saved.
 func TestJevDriftTriggerRunsThePassWhenOn(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDriftTriggerRunsThePassWhenOn)
+}
+
+func testJevDriftTriggerRunsThePassWhenOn(t *testing.T) {
 	town := t.TempDir()
 	logs := &bytes.Buffer{}
 	var opened atomic.Bool
@@ -158,7 +161,7 @@ func TestJevDriftTriggerRunsThePassWhenOn(t *testing.T) {
 	}
 
 	d.triggerJevDrift()
-	waitJevDriftIdle(t, d)
+	synctest.Wait()
 
 	if !opened.Load() {
 		t.Fatal("the due pass was never opened")
@@ -171,21 +174,6 @@ func TestJevDriftTriggerRunsThePassWhenOn(t *testing.T) {
 	}
 }
 
-// waitJevDriftIdle waits for the single-flight guard to be released. The guard
-// is released last, after the last-run time is saved, so a released guard
-// means the pass is over.
-func waitJevDriftIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevDriftRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_drift pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // A last-run save that fails still suppresses the next heartbeat's rerun for
 // the interval. With no record on disk every check read the patrol as due, so a
 // town whose daemon directory cannot be written opened a pass per heartbeat —
@@ -193,6 +181,10 @@ func waitJevDriftIdle(t *testing.T, d *Daemon) {
 // yet (gt-4nqej, gt-th2am).
 func TestJevDriftFailedSaveSuppressesTheRerun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevDriftFailedSaveSuppressesTheRerun)
+}
+
+func testJevDriftFailedSaveSuppressesTheRerun(t *testing.T) {
 	town := t.TempDir()
 	logs := &bytes.Buffer{}
 	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC))
@@ -215,9 +207,9 @@ func TestJevDriftFailedSaveSuppressesTheRerun(t *testing.T) {
 	}
 
 	d.triggerJevDrift()
-	waitJevDriftIdle(t, d)
+	synctest.Wait()
 	d.triggerJevDrift()
-	waitJevDriftIdle(t, d)
+	synctest.Wait()
 
 	if got := opened.Load(); got != 1 {
 		t.Errorf("pass opened %d times inside one interval after a failed save, want 1", got)
@@ -228,7 +220,7 @@ func TestJevDriftFailedSaveSuppressesTheRerun(t *testing.T) {
 
 	clock.Advance(jevDriftInterval)
 	d.triggerJevDrift()
-	waitJevDriftIdle(t, d)
+	synctest.Wait()
 	if got := opened.Load(); got != 2 {
 		t.Errorf("pass opened %d times after the interval, want 2", got)
 	}

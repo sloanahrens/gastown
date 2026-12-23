@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"reflect"
-	"runtime"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -74,11 +73,15 @@ func TestJevConflictTriggerRunsNothingWhenOff(t *testing.T) {
 // which asks the pairs and records the completion time when it is done.
 func TestJevConflictTriggerRunsDuePass(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevConflictTriggerRunsDuePass)
+}
+
+func testJevConflictTriggerRunsDuePass(t *testing.T) {
 	r := newConflictRig(t)
 	now := r.d.clk().Now()
 
 	r.d.triggerJevConflict()
-	waitJevConflictIdle(t, r.d)
+	synctest.Wait()
 
 	if r.opened != 1 {
 		t.Errorf("pass opened %d times, want 1", r.opened)
@@ -144,22 +147,6 @@ func TestPatrolGuard4JevConflictRecoversAPanic(t *testing.T) {
 			t.Errorf("heartbeat panics = %+v, want one patrol:jev_conflict record holding the panic", recs)
 		}
 	})
-}
-
-// waitJevConflictIdle waits for the trigger's pass goroutine to finish. The
-// deferred clear of the single-flight guard runs on both paths: after the run
-// is recorded when the pass returns, and after the guard records the panic when
-// the pass panics, so the flag is clear once either happens.
-func waitJevConflictIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevConflictRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_conflict pass did not finish")
-		}
-		runtime.Gosched()
-	}
 }
 
 // An enabled patrol with no price refuses to run and says why.
