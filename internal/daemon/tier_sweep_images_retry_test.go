@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -490,15 +491,14 @@ func TestTierSweepImagesRetryEarlyReRun(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
+		t.Run(c.name, bubbledSubtest(func(t *testing.T) {
 			d, rec, _, logs := setupImagesRetry(t, c)
 			if listed := slices.Contains(d.tierSweepEarlyCandidates(d.clk().Now()), "gastown"); listed != c.wantListed {
 				t.Fatalf("listed = %v, want %v", listed, c.wantListed)
 			}
 
 			d.triggerTierSweep()
-			waitTierSweepIdle(t, d)
+			synctest.Wait()
 
 			ran := len(rec.stages) > 0
 			if ran != c.wantRun {
@@ -514,7 +514,7 @@ func TestTierSweepImagesRetryEarlyReRun(t *testing.T) {
 			if !c.wantListed && !strings.Contains(logs.String(), "no early re-run candidate") {
 				t.Fatalf("a rig that was not listed did not say so\n%s", logs.String())
 			}
-		})
+		}))
 	}
 }
 
@@ -522,6 +522,10 @@ func TestTierSweepImagesRetryEarlyReRun(t *testing.T) {
 // the patrol's hourly clock where it was, like the red reason's re-run.
 func TestTierSweepImagesRetryEarlyReRunRecordsTheCycle(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepImagesRetryEarlyReRunRecordsTheCycle)
+}
+
+func testTierSweepImagesRetryEarlyReRunRecordsTheCycle(t *testing.T) {
 	d, rec, _, _ := setupImagesRetry(t, imagesRetryTriggerCase{
 		lastSHA: imagesRetryGreen, lastGreenSHA: imagesRetryGreen, sinceLastRun: tierSweepImagesRetryGap,
 		imagesFailed: true, mainSHA: imagesRetryTIP,
@@ -532,7 +536,7 @@ func TestTierSweepImagesRetryEarlyReRunRecordsTheCycle(t *testing.T) {
 	}
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 
 	if len(rec.stages) == 0 {
 		t.Fatal("no stage ran for a failed images build whose tip moved")
@@ -570,7 +574,7 @@ func imagesRetryTrigger(t *testing.T, d *Daemon) {
 		t.Fatal(err)
 	}
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 }
 
 // imagesRetryRecording is one record and cycle outcome the recording rule is
@@ -715,6 +719,10 @@ func TestTierSweepImagesRetryRecorded(t *testing.T) {
 // keeps the sha it belongs to.
 func TestTierSweepImagesRetryCountsEachEarlyReRun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepImagesRetryCountsEachEarlyReRun)
+}
+
+func testTierSweepImagesRetryCountsEachEarlyReRun(t *testing.T) {
 	d, rec, _, logs := setupImagesRetry(t, imagesRetryTriggerCase{
 		lastSHA: imagesRetryGreen, lastGreenSHA: imagesRetryGreen, sinceLastRun: tierSweepImagesRetryGap,
 		imagesFailed: true, mainSHA: imagesRetryTIP,
@@ -754,6 +762,10 @@ func TestTierSweepImagesRetryCountsEachEarlyReRun(t *testing.T) {
 // has passed.
 func TestTierSweepImagesRetryGreenSweepResetsTheCount(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepImagesRetryGreenSweepResetsTheCount)
+}
+
+func testTierSweepImagesRetryGreenSweepResetsTheCount(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	rec.green()
@@ -789,6 +801,10 @@ func TestTierSweepImagesRetryGreenSweepResetsTheCount(t *testing.T) {
 // to belong to.
 func TestTierSweepImagesRetryImagesSuccessClearsTheCount(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepImagesRetryImagesSuccessClearsTheCount)
+}
+
+func testTierSweepImagesRetryImagesSuccessClearsTheCount(t *testing.T) {
 	now := atHour(time.Now(), 15)
 	d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 	rec.result = nil
@@ -824,6 +840,10 @@ func TestTierSweepImagesRetryImagesSuccessClearsTheCount(t *testing.T) {
 // keeps the count rather than clearing a cap it cannot see a failure behind.
 func TestTierSweepImagesRetryCountReadByAFreshDaemon(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTierSweepImagesRetryCountReadByAFreshDaemon)
+}
+
+func testTierSweepImagesRetryCountReadByAFreshDaemon(t *testing.T) {
 	d, rec, _, logs := setupImagesRetry(t, imagesRetryTriggerCase{
 		lastSHA: imagesRetryGreen, lastGreenSHA: imagesRetryGreen, sinceLastRun: tierSweepImagesRetryGap,
 		imagesFailed: true, mainSHA: imagesRetryTIP,
@@ -879,7 +899,7 @@ func TestTierSweepImagesRetryCountReadByAFreshDaemon(t *testing.T) {
 	}
 	ranBefore := len(rec.stages)
 	fresh.triggerTierSweep()
-	waitTierSweepIdle(t, fresh)
+	synctest.Wait()
 	if len(rec.stages) == ranBefore {
 		t.Fatalf("the restarted daemon ran no cycle, so nothing wrote the record\n%s", logs.String())
 	}
