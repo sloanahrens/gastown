@@ -470,12 +470,14 @@ rm -f ~/gt/seat-refill.hold
 
 ## Accounts
 
-The server has three accounts, each reachable from any host (`@'%'`):
+The server has four accounts, each reachable from any host (`@'%'`):
 
 - `root@%`: has a password, and no client connects as root.
 - `gtdaemon@%`: the daemon, the dashboard and `gt dolt`, through
   `operational.dolt`.
 - `bdgw@%`: the bd gateway, through its Secret, granted per database.
+- `bdgwsql@%`: the bd gateway's sql verb, through its own Secret, granted
+  `SELECT ON *.*` and nothing else.
 
 Password files are mode 0600 in `~/.config/gt/dolt/` and are never printed.
 `gt dolt users` reports whether each password is set, never the password.
@@ -489,6 +491,19 @@ GRANT SELECT,INSERT,UPDATE,DELETE,CREATE,ALTER,DROP,INDEX,REFERENCES,EXECUTE ON 
 
 `bdgw` cannot create the database itself, so the database exists before the
 grant.
+
+The sql account is `bdgwsql@%`, the account the gateway's sql verb connects as.
+An account that may grant creates it with `CREATE USER 'bdgwsql'@'%' IDENTIFIED
+BY '<password>'` and then runs `GRANT SELECT ON *.* TO 'bdgwsql'@'%'`; that one
+grant is all the account holds. Its password is a mode 0600 file in
+`~/.config/gt/dolt/` and is never printed. The credential file the gateway reads
+holds two lines, `user=bdgwsql` and `password=<password>`, and the render's
+Secret carries that file as its `credentials` key. `bd sql` runs with
+`--readonly`, so bd attempts no schema migration and no auto-commit on this
+account; bd's strict `--readonly` flag is what skips them. `gt dolt users
+--check` does not check this account yet. It reports empty passwords and the
+`bdgw@%` grants only, so after any change to `bdgwsql` run `SHOW GRANTS FOR
+'bdgwsql'@'%'` by hand and confirm it lists only `SELECT ON *.*`.
 
 ## The database containers
 
