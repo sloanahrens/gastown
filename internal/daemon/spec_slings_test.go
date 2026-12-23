@@ -988,6 +988,7 @@ func TestPatrolGuardSpecSlingChainSurvivesAPanic(t *testing.T) {
 		logger, lines := lineLogger()
 		d := specDispatchFake(t, fake, logger)
 		d.clock = newSlingClock()
+		d.openWorkBeads = newWorkBD(t).open
 		for _, bead := range []string{"gt-a", "gt-b"} {
 			f := specSlingFlight{Bead: bead, Rig: "gastown", Agent: "claude-sonnet", job: json.RawMessage(`{"bead":"` + bead + `"}`)}
 			if err := d.specSlings.enqueue(f); err != nil {
@@ -1010,6 +1011,51 @@ func TestPatrolGuardSpecSlingChainSurvivesAPanic(t *testing.T) {
 		recs := d.heartbeatPanics.since(time.Time{})
 		if len(recs) != 1 || recs[0].step != "patrol:spec_sling" || recs[0].value != "sling boom" {
 			t.Errorf("heartbeat panics = %+v, want one patrol:spec_sling record for the sling panic", recs)
+		}
+	})
+}
+
+// TestPatrolGuardSpecSlingFailure: a panicked sling is fed to its tick as lost, its
+// bead is read once by failSpecSling, and the queued sling still runs (gt-jo0gvw).
+// The panic comes before any I/O, and bead reads go to a workBD, so no bd runs.
+func TestPatrolGuardSpecSlingFailure(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		fake := newFakeCLI(func(args []string) cliReply {
+			if len(args) < 2 || args[0] != "spec" || args[1] != "sling" {
+				return cliReply{stdout: string(wireOut(plannedTick(slingJob("gt-a", "claude-sonnet"), slingJob("gt-b", "claude-sonnet"))))}
+			}
+			if calls.Add(1) == 1 {
+				panic("sling boom")
+			}
+			return cliReply{stdout: string(wireOut(`{"dispatched":[{"bead":"gt-b","line":"gt-b: slung to gastown/p on claude-sonnet"}]}`))}
+		})
+		logger, _ := lineLogger()
+		d := specDispatchFake(t, fake, logger)
+		bd := newWorkBD(t)
+		bd.seed("gt-a", "hooked", time.Now())
+		d.openWorkBeads = bd.open
+		cfg := &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{MaxInFlight: 1}}}
+		if err := SavePatrolConfig(d.config.TownRoot, cfg); err != nil {
+			t.Fatal(err)
+		}
+
+		d.runSpecDispatch()
+		synctest.Wait()
+
+		if tick := d.dispatchTickRecords(); len(tick) != 1 || tick[0].Dispatched != 1 || tick[0].Failed != 1 {
+			t.Errorf("tick = %+v, want the panicked sling counted lost and the queued one dispatched", tick)
+		}
+		if n := strings.Count(bd.calls(t), "show gt-a"); n != 1 {
+			t.Errorf("reads of gt-a = %d, want failSpecSling's one", n)
+		}
+		if n := len(fake.argvs("spec", "sling")); n != 2 || len(d.specSlings.list()) != 0 {
+			t.Errorf("slings run = %d, in flight = %+v, want the queued sling run and the slot freed", n, d.specSlings.list())
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:spec_sling" || recs[0].value != "sling boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:spec_sling record", recs)
 		}
 	})
 }
