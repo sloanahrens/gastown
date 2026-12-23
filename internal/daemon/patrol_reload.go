@@ -144,7 +144,7 @@ func (d *Daemon) reloadPatrolConfig() {
 func patrolTickerAlways() []string {
 	return []string{"findings_filer", "jsonl_git_backup", "town_state_backup", "wisp_reaper",
 		"doctor_dog", "compactor_dog", "checkpoint_dog", "overrun_guard", "landing_infra",
-		"scheduled_maintenance"}
+		"scheduled_maintenance", "disk_maintenance", "hm_sync"}
 }
 
 // patrolFailureSource names the file a reload failure is about. A parse error
