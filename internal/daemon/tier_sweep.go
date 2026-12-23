@@ -2869,6 +2869,16 @@ func (d *Daemon) tierSweepLoadRunnerImage(ctx context.Context, spec sweeprunner.
 	}
 	saveDone := make(chan saveResult, 1)
 	go func() {
+		completed := false
+		defer d.recoverPatrolPanic("tier_sweep")
+		defer func() {
+			// A panic in runCmd or the stream write skips the answer the caller
+			// waits for: answer it, and close the pipe so the load does not block.
+			if !completed {
+				_ = pw.Close()
+				saveDone <- saveResult{err: errors.New("docker save did not finish")}
+			}
+		}()
 		cmd := exec.CommandContext(ctx, "docker", "save", spec.Image) //nolint:gosec // G204: fixed program, argv built from a validated Spec, run directly and never through a shell
 		cmd.Stdout = stream
 		_, stderr, err := d.runCmd(cmd)
@@ -2878,6 +2888,7 @@ func (d *Daemon) tierSweepLoadRunnerImage(ctx context.Context, spec sweeprunner.
 		// failed too, whose error then came from that truncated input.
 		_ = pw.Close()
 		saveDone <- saveResult{stderr: stderr, err: err}
+		completed = true
 	}()
 
 	var out strings.Builder
