@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -925,4 +926,51 @@ func TestRebuildOMDrainBoundFitsTheCycleBudget(t *testing.T) {
 	if rebuildOMDrainBound > postLandRestartCap {
 		t.Errorf("drain bound %s is longer than the upgrade restart's %s", rebuildOMDrainBound, postLandRestartCap)
 	}
+}
+
+// A panic in the install ends the cycle, not the daemon: the pass is recorded
+// as patrol:rebuild_om, the running flag clears, and the cycle-done seam sees
+// that record already written (gt-s1serw). The install seam panics; the git
+// reads go through the fake CLI and the install lock is an uncontended flock on
+// the town's temp dir, so nothing in the bubble blocks outside it.
+func TestPatrolGuard9RebuildOMSurvivesAPanic(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d, _, _ := rebuildOMTown(t)
+		rebuildOMCli(t, d, rebuildOMHeadSHA)
+		d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{RebuildOM: &PatrolConfig{Enabled: true}}}
+		installed := make(chan struct{})
+		d.rebuildOMInstallFn = func(context.Context, ominstaller.Config) (ominstaller.Result, ominstaller.Exit) {
+			defer close(installed)
+			panic("install boom")
+		}
+		cycleDone := make(chan int, 1)
+		d.rebuildOMCycleDoneFn = func() {
+			cycleDone <- len(d.heartbeatPanics.since(time.Time{}))
+		}
+
+		d.triggerRebuildOM()
+		synctest.Wait()
+
+		select {
+		case <-installed:
+		default:
+			t.Fatal("the pass never reached the install seam")
+		}
+		if d.rebuildOMRunning.Load() {
+			t.Error("rebuildOMRunning is still true after the pass ended")
+		}
+		select {
+		case n := <-cycleDone:
+			if n != 1 {
+				t.Errorf("the cycle-done seam saw %d panic records, want the record written before it", n)
+			}
+		default:
+			t.Fatal("the cycle-done seam never ran")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:rebuild_om" || recs[0].value != "install boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:rebuild_om record for the install panic", recs)
+		}
+	})
 }
