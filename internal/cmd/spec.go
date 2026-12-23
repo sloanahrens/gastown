@@ -22,6 +22,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/atomicfile"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/beads/backend"
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/constants"
@@ -4828,6 +4829,16 @@ func specHeldRigHold(townRoot string) func(rig string) string {
 	}
 }
 
+// specTickReadersFor returns the tick's ready and children reads over one
+// SpecTrackerBoards holder that lives for this tick alone. open opens a rig's
+// store: the tick passes the backend.Open closure, and a test passes its own, so
+// the wiring is driven without a town or a tracker. A Dolt rig reads through
+// specReadyBoard and specChildrenReader (gt-kmhms5).
+func specTickReadersFor(townRoot string, open func(townRoot, beadsDir string) (beads.Client, error)) (func(rigPath string) ([]*beads.Issue, error), func(dir string, ids []string) (map[string][]*beads.Issue, error)) {
+	boards := NewSpecTrackerBoards(townRoot, open)
+	return specTickReaders(boards, specReadyBoard, specChildrenReader(slingStores{}))
+}
+
 // runSpecDispatchAtWith is runSpecDispatchAt with the daemon that started the
 // tick and the dry-run flag given, so a test drives the census wiring without
 // the process environment (gt-139dp).
@@ -4932,6 +4943,12 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 	// kept across the daemon's ticks beside the annotations (gt-km9jt).
 	verdicts := newSpecCandidateVerdicts(annotations.memory,
 		specCandidateInputsFor(template, ts.PolecatPool.GetShapeGate(), maxPriority, sd.StoryPointsLintOver(), targetOf, townRigs))
+	// The tick's ready and children reads: a tracker rig is read once per tick,
+	// and a Dolt rig reads as before (gt-kmhms5).
+	ready, childrenRead := specTickReadersFor(townRoot, func(root, beadsDir string) (beads.Client, error) {
+		// Store is an interface, so a nil Store converts to a nil Client.
+		return backend.Open(root, beadsDir, backend.FromEnv(os.Getenv))
+	})
 	// The tick's children read, grouped per rig once the board is known.
 	var children func(beadID string) ([]specdispatch.Child, error)
 	// The split route's trigger, read once: the board read drops a split label
@@ -4945,7 +4962,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 		townRoot:    townRoot,
 		maxPriority: maxPriority,
 		reads:       reads,
-		ready:       specReadyBoard,
+		ready:       ready,
 		rigStatus:   docked.parkedOrDocked,
 		heads: specTickHeadsHold(townRoot, townRigs, slingStores{}, func(format string, args ...any) {
 			fmt.Fprintf(os.Stderr, "spec dispatch: "+format+"\n", args...)
@@ -4992,7 +5009,7 @@ func runSpecDispatchAtWith(townRoot, owner string, dryRun bool) (specDispatchRep
 			}
 			read := board(retry, verdicts, drop)
 			annotations.observe(read)
-			children = specCandidateChildren(townRoot, reads, read.Candidates, verdicts, nil)
+			children = specCandidateChildren(townRoot, reads, read.Candidates, verdicts, childrenRead)
 			return read
 		},
 		// A held tick reads the same board with no retry to clear, no memo to

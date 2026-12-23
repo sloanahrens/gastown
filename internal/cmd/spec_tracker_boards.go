@@ -124,13 +124,14 @@ func (s *SpecTrackerBoards) Children(dir string, ids []string, fallback func(dir
 // Dolt rig, and so is an error reading the route table. A tracker-routed open
 // error is remembered in failed, so the rig is not opened or routed again.
 func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
-	if kept, ok := s.boards[rigPath]; ok {
+	key := s.rigKey(rigPath)
+	if kept, ok := s.boards[key]; ok {
 		return kept, true, nil
 	}
-	if openErr, ok := s.dolt[rigPath]; ok {
+	if openErr, ok := s.dolt[key]; ok {
 		return trackerBoard{}, false, doltFallback(openErr)
 	}
-	if openErr, ok := s.failed[rigPath]; ok {
+	if openErr, ok := s.failed[key]; ok {
 		return trackerBoard{}, false, openErr
 	}
 	store, err := s.open(s.townRoot, beads.ResolveBeadsDir(rigPath))
@@ -140,10 +141,10 @@ func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 			return trackerBoard{}, false, errors.Join(err, routeErr)
 		}
 		if routed {
-			s.failed[rigPath] = err
+			s.failed[key] = err
 			return trackerBoard{}, false, err
 		}
-		s.dolt[rigPath] = err
+		s.dolt[key] = err
 		s.logf("rig %s store did not open, reading through its fallbacks: %v", rigPath, err)
 		return trackerBoard{}, false, doltFallback(err)
 	}
@@ -151,7 +152,7 @@ func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 		DispatchBoard(beads.ReadyOptions) (trackerclient.Board, error)
 	})
 	if !ok {
-		s.dolt[rigPath] = nil
+		s.dolt[key] = nil
 		return trackerBoard{}, false, nil
 	}
 	board, err := tracker.DispatchBoard(specReadyOptions())
@@ -159,7 +160,7 @@ func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 	if err == nil {
 		kept.ready, kept.err = specMergeSplitHeld(store, board.Ready)
 	}
-	s.boards[rigPath] = kept
+	s.boards[key] = kept
 	return kept, true, nil
 }
 
@@ -170,6 +171,21 @@ func doltFallback(openErr error) error {
 		return nil
 	}
 	return fmt.Errorf("%w: %w", errDoltFallback, openErr)
+}
+
+// rigKey is the name the holder keeps rigPath's rig under: the first element of
+// rigPath below the town root. The tick's ready read passes the rig's root and
+// its children read the rig's beads directory (<rig>/mayor/rig), so keying by
+// the path would request one rig's board twice in a tick. A path outside the
+// town root is its own key.
+func (s *SpecTrackerBoards) rigKey(rigPath string) string {
+	root := filepath.Clean(s.townRoot) + string(filepath.Separator)
+	rest, ok := strings.CutPrefix(filepath.Clean(rigPath), root)
+	if !ok {
+		return rigPath
+	}
+	rigName, _, _ := strings.Cut(rest, string(filepath.Separator))
+	return rigName
 }
 
 // routedToTracker asks the route table whether rigPath's rig is on the tracker.
