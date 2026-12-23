@@ -39,6 +39,9 @@ func TestLiveGatewayFlags(t *testing.T) {
 	reservedVolume := func(name string) string {
 		return `{"name":"` + k8sdaemon.BdGatewayReservedActorsSecretVolume + `","secret":{"secretName":"` + name + `"}}`
 	}
+	sqlVolume := func(name string) string {
+		return `{"name":"` + k8sdaemon.BdGatewayDoltSQLCredentialSecretVolume + `","secret":{"secretName":"` + name + `"}}`
+	}
 	cases := []struct {
 		name, live, wantErr string
 		want                liveGatewayFlags
@@ -57,6 +60,10 @@ func TestLiveGatewayFlags(t *testing.T) {
 		{name: "a gateway without the reserved-actors volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
 		{name: "a reserved-actors volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayReservedActorsSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-reserved-actors-secret" volume has no secretName`},
 		{name: "a reserved-actors volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+reservedVolume("reserved-actors")+","+reservedVolume("reserved-actors")), wantErr: `volumes names "bd-gateway-reserved-actors-secret" twice`},
+		{name: "a gateway that mounts the sql credential Secret records its name", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+sqlVolume("dolt-sql-cred")), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32, bdGatewayDoltSQLCredentialSecret: "dolt-sql-cred"}},
+		{name: "a gateway without the sql credential volume records empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
+		{name: "a sql credential volume with no secretName is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+`,{"name":"`+k8sdaemon.BdGatewayDoltSQLCredentialSecretVolume+`","secret":{}}`), wantErr: `the "bd-gateway-dolt-sql-credential-secret" volume has no secretName`},
+		{name: "a sql credential volume listed twice is refused", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)+","+sqlVolume("dolt-sql-cred")+","+sqlVolume("dolt-sql-cred")), wantErr: `volumes names "bd-gateway-dolt-sql-credential-secret" twice`},
 		{name: "no cpu request answers empty", live: deployment("1", gateway(serve, `{}`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayMaxConcurrent: 32}},
 		{name: "the memory request, limit and GOMEMLIMIT are read", live: deployment("1", gatewayWithEnv(serve, `{"requests":{"cpu":"750m","memory":"2Gi"},"limits":{"memory":"8Gi"}}`, `[{"name":"GOMEMLIMIT","value":"7GiB"}]`), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMemoryRequest: "2Gi", bdGatewayMemoryLimit: "8Gi", bdGatewayGoMemLimit: "7GiB", bdGatewayMaxConcurrent: 32}},
 		{name: "a gateway with no memory settings records all three empty", live: deployment("1", gateway(serve, cpu), secretVolume(defaultBdGatewayTokenSecret)), want: liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayCPURequest: "750m", bdGatewayMaxConcurrent: 32}},
@@ -158,6 +165,42 @@ func TestLiveGatewayChildMemoryLimit(t *testing.T) {
 				return
 			}
 			if want := (liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayChildMemoryLimit: tc.want}); err != nil || got != want {
+				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, want)
+			}
+		})
+	}
+}
+
+// TestLiveGatewayDoltSQLRequirement holds liveGateway to whether the serve command
+// carries --require-dolt-sql-credential: true for the bare flag, false when it is
+// absent, and each refused shape, so a record made from the live cluster keeps the
+// requirement on.
+func TestLiveGatewayDoltSQLRequirement(t *testing.T) {
+	t.Parallel()
+	daemonObj := liveDecoded(t, `{"spec":{"template":{"spec":{"containers":[{"name":"daemon"}]}}}}`)
+	deployment := func(command string) string {
+		return `{"spec":{"replicas":1,"template":{"spec":{"containers":[{"name":"` + k8sdaemon.BdGatewayName + `","command":` + command + `}],"volumes":[{"name":"` + liveBdGatewayTokenSecretVolume + `","secret":{"secretName":"` + defaultBdGatewayTokenSecret + `"}}]}}}}`
+	}
+	cases := []struct {
+		name, command, wantErr string
+		want                   bool
+	}{
+		{name: "the bare flag in the serve command is read as required", command: `["bdgw","serve","--require-dolt-sql-credential"]`, want: true},
+		{name: "a serve command without the flag is read as not required", command: `["bdgw","serve"]`},
+		{name: "the equals form is refused", command: `["bdgw","serve","--require-dolt-sql-credential=true"]`, wantErr: "writes --require-dolt-sql-credential in one entry"},
+		{name: "a duplicate flag is refused", command: `["bdgw","--require-dolt-sql-credential","--require-dolt-sql-credential"]`, wantErr: "carries --require-dolt-sql-credential more than once"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := liveGateway(liveDecoded(t, deployment(tc.command)), daemonObj, "gt")
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) || got != (liveGatewayFlags{}) {
+					t.Fatalf("liveGateway() = %+v, %v; want an error containing %q and no flags", got, err, tc.wantErr)
+				}
+				return
+			}
+			if want := (liveGatewayFlags{bdGatewayReplicas: 1, bdGatewayRequireDoltSQLCredential: tc.want}); err != nil || got != want {
 				t.Fatalf("liveGateway() = %+v, %v; want %+v, no error", got, err, want)
 			}
 		})
