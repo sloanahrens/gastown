@@ -22,6 +22,7 @@ func TestMetricsExtractRules(t *testing.T) {
 		"metrics-extract:gaps",
 		"metrics-extract:unreadable",
 		"metrics-extract:no-estimates",
+		"metrics-extract:corpus:spans.csv",
 	} {
 		t.Run(key, func(t *testing.T) {
 			it := Item{Kind: KindMetricsExtract, Key: key}
