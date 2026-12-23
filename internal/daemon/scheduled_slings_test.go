@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -981,6 +980,10 @@ func TestRunScheduledSlings_InvalidEntryIsSkippedNotFatal(t *testing.T) {
 
 func TestTriggerScheduledSlings_SingleFlight(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerScheduledSlingsSingleFlight)
+}
+
+func testTriggerScheduledSlingsSingleFlight(t *testing.T) {
 	var logs strings.Builder
 	d := &Daemon{logger: log.New(&logs, "", 0)} // patrol inactive: a started cycle returns at once
 	const skipped = "previous cycle still running"
@@ -992,7 +995,7 @@ func TestTriggerScheduledSlings_SingleFlight(t *testing.T) {
 	logs.Reset()
 	d.scheduledSlingsRunning.Store(false)
 	d.triggerScheduledSlings()
-	awaitScheduledSlingsIdle(t, d)
+	synctest.Wait()
 	if strings.Contains(logs.String(), skipped) {
 		t.Error("a trigger with no cycle running should start one")
 	}
@@ -1173,36 +1176,26 @@ func TestSlingErrorLineFallsBackToFirstLine(t *testing.T) {
 	}
 }
 
-// awaitScheduledSlingsIdle waits for the goroutine triggerScheduledSlings
-// starts; the atomic flag's release orders the fake runner's writes before the
-// test reads them.
-func awaitScheduledSlingsIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for d.scheduledSlingsRunning.Load() {
-		if time.Now().After(deadline) {
-			t.Fatal("scheduled_slings cycle did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 // The startup catch-up is one triggerScheduledSlings call with no tick before
 // it: a due schedule dispatches then, and the tick that follows reads the run
 // bead the startup call created and does not dispatch a second time (gt-jok8h).
 func TestTriggerScheduledSlings_StartupCatchUpDispatchesDueOnce(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerScheduledSlingsStartupCatchUpDispatchesDueOnce)
+}
+
+func testTriggerScheduledSlingsStartupCatchUpDispatchesDueOnce(t *testing.T) {
 	f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
 	d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
 
 	d.triggerScheduledSlings()
-	awaitScheduledSlingsIdle(t, d)
+	synctest.Wait()
 	if len(f.slungIDs) != 1 || f.slungIDs[0] != "gt-run1" {
 		t.Fatalf("startup trigger sling calls = %v, want one dispatch of gt-run1", f.slungIDs)
 	}
 
 	d.triggerScheduledSlings() // the first tick, after the startup call
-	awaitScheduledSlingsIdle(t, d)
+	synctest.Wait()
 	if len(f.slungIDs) != 1 || len(f.created) != 1 {
 		t.Errorf("tick after startup dispatched again: created=%v sling=%v", f.created, f.slungIDs)
 	}
@@ -1222,24 +1215,27 @@ func TestCatchUpScheduledSlings_HonorsTheShutdownLock(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-			d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-			if tc.holdLock {
-				lockPath := filepath.Join(d.config.TownRoot, "daemon", "shutdown.lock")
-				if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
-					t.Fatal(err)
+			// t.Run and t.Parallel panic inside a bubble, so the subtest opens one.
+			synctest.Test(t, func(t *testing.T) {
+				f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
+				d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
+				if tc.holdLock {
+					lockPath := filepath.Join(d.config.TownRoot, "daemon", "shutdown.lock")
+					if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					lock := flock.New(lockPath)
+					if locked, err := lock.TryLock(); err != nil || !locked {
+						t.Fatalf("TryLock = %v, %v", locked, err)
+					}
+					t.Cleanup(func() { _ = lock.Unlock() })
 				}
-				lock := flock.New(lockPath)
-				if locked, err := lock.TryLock(); err != nil || !locked {
-					t.Fatalf("TryLock = %v, %v", locked, err)
+				d.catchUpScheduledSlings()
+				synctest.Wait()
+				if dispatched := len(f.slungIDs) == 1; dispatched != tc.wantDispatch {
+					t.Errorf("dispatched = %v, want %v (created %v, slung %v)", dispatched, tc.wantDispatch, f.created, f.slungIDs)
 				}
-				t.Cleanup(func() { _ = lock.Unlock() })
-			}
-			d.catchUpScheduledSlings()
-			awaitScheduledSlingsIdle(t, d)
-			if dispatched := len(f.slungIDs) == 1; dispatched != tc.wantDispatch {
-				t.Errorf("dispatched = %v, want %v (created %v, slung %v)", dispatched, tc.wantDispatch, f.created, f.slungIDs)
-			}
+			})
 		})
 	}
 }
@@ -1259,26 +1255,29 @@ func TestTriggerScheduledSlings_SkipsThePassWhenDoltBringUpIsSkipped(t *testing.
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var starts atomic.Int32
-			var logs strings.Builder
-			f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-			d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-			d.logger = log.New(&logs, "", 0)
-			ctx, cancel := context.WithCancel(context.Background())
-			t.Cleanup(cancel)
-			d.ctx, d.cancel = ctx, cancel
-			d.doltServer = shuttingDownTestManager(t, d, &starts)
-			if tc.shuttingDown {
-				cancel()
-			}
-			d.triggerScheduledSlings()
-			awaitScheduledSlingsIdle(t, d)
-			if dispatched := len(f.slungIDs) == 1; dispatched != tc.wantDispatch {
-				t.Errorf("dispatched = %v, want %v", dispatched, tc.wantDispatch)
-			}
-			if strings.Contains(logs.String(), "Dolt server unavailable") {
-				t.Errorf("a shutdown skip is not an unavailable server; log:\n%s", logs.String())
-			}
+			// t.Run and t.Parallel panic inside a bubble, so the subtest opens one.
+			synctest.Test(t, func(t *testing.T) {
+				var starts atomic.Int32
+				var logs strings.Builder
+				f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
+				d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
+				d.logger = log.New(&logs, "", 0)
+				ctx, cancel := context.WithCancel(context.Background())
+				t.Cleanup(cancel)
+				d.ctx, d.cancel = ctx, cancel
+				d.doltServer = shuttingDownTestManager(t, d, &starts)
+				if tc.shuttingDown {
+					cancel()
+				}
+				d.triggerScheduledSlings()
+				synctest.Wait()
+				if dispatched := len(f.slungIDs) == 1; dispatched != tc.wantDispatch {
+					t.Errorf("dispatched = %v, want %v", dispatched, tc.wantDispatch)
+				}
+				if strings.Contains(logs.String(), "Dolt server unavailable") {
+					t.Errorf("a shutdown skip is not an unavailable server; log:\n%s", logs.String())
+				}
+			})
 		})
 	}
 }
@@ -1314,11 +1313,15 @@ func TestTriggerScheduledSlingsWhileOff(t *testing.T) {
 
 func TestTriggerScheduledSlings_StartupCatchUpSkipsRecentRun(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testTriggerScheduledSlingsStartupCatchUpSkipsRecentRun)
+}
+
+func testTriggerScheduledSlingsStartupCatchUpSkipsRecentRun(t *testing.T) {
 	f := &fakeScheduledRunner{beads: []scheduledBead{{ID: "gt-old", Status: "closed", CreatedAt: time.Now().Add(-time.Hour)}}}
 	d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
 
 	d.triggerScheduledSlings()
-	awaitScheduledSlingsIdle(t, d)
+	synctest.Wait()
 	if len(f.created) != 0 || len(f.slungIDs) != 0 {
 		t.Errorf("recent run bead must suppress the startup dispatch, got create=%v sling=%v", f.created, f.slungIDs)
 	}
