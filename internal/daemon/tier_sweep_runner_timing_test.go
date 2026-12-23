@@ -39,3 +39,51 @@ func TestTierSweepRunnerTimingNote(t *testing.T) {
 		})
 	}
 }
+
+// TestTierSweepSweepSpan pins the span a swept line's total covers: from the
+// earliest work start that falls before the cycle began, or the cycle's start
+// when none does, to the end of the cycle (gt-gkase3).
+func TestTierSweepSweepSpan(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) time.Time { return t0.Add(d) }
+	t.Run("a start before the cycle widens the span", func(t *testing.T) {
+		t.Parallel()
+		cycleStart, end := t0, at(10*time.Minute)
+		// A result that began 15 minutes before the cycle: its tests ran
+		// before the cycle, so the span starts there.
+		workStarts := []time.Time{at(-15 * time.Minute)}
+		const want = 25 * time.Minute
+		got := tierSweepSweepSpan(cycleStart, end, workStarts)
+		if got != want {
+			t.Fatalf("tierSweepSweepSpan(cycleStart %s, end %s, workStarts %s) = %s, want %s",
+				cycleStart, end, workStarts, got, want)
+		}
+	})
+	t.Run("a start after the cycle start leaves the span", func(t *testing.T) {
+		t.Parallel()
+		cycleStart, end := t0, at(10*time.Minute)
+		// A work start 20 seconds into the cycle is inside it, so the span
+		// stays from the cycle's start.
+		workStarts := []time.Time{at(20 * time.Second)}
+		const want = 10 * time.Minute
+		got := tierSweepSweepSpan(cycleStart, end, workStarts)
+		if got != want {
+			t.Fatalf("tierSweepSweepSpan(cycleStart %s, end %s, workStarts %s) = %s, want %s",
+				cycleStart, end, workStarts, got, want)
+		}
+	})
+	t.Run("a zero start is ignored and the earliest of several wins", func(t *testing.T) {
+		t.Parallel()
+		cycleStart, end := t0, at(10*time.Minute)
+		// The zero time is no start. Of the two real starts before the cycle,
+		// the one 9 minutes before it sets the span.
+		workStarts := []time.Time{{}, at(-5 * time.Minute), at(-9 * time.Minute)}
+		const want = 19 * time.Minute
+		got := tierSweepSweepSpan(cycleStart, end, workStarts)
+		if got != want {
+			t.Fatalf("tierSweepSweepSpan(cycleStart %s, end %s, workStarts %s) = %s, want %s",
+				cycleStart, end, workStarts, got, want)
+		}
+	})
+}
