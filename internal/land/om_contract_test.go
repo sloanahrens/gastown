@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 )
 
 // This file pins the whole interface gastown depends on om for: the argv it
@@ -41,6 +40,9 @@ type fakeOMSpec struct {
 	hang    bool   // the review blocks instead of answering
 	chatter string // printed to stdout, one line, before the hang sleep
 	signal  string // a FIFO the fake writes one byte to once the chatter is out
+	// noSignal makes the fake skip the signal write, so it exits with the FIFO
+	// still set (gt-e4nr6l).
+	noSignal bool
 }
 
 // fakeOMCall is one invocation of the fake om, its argv without the program.
@@ -90,7 +92,7 @@ func newFakeOM(t *testing.T, spec fakeOMSpec) *fakeOMRun {
 	if spec.chatter != "" {
 		fmt.Fprintf(&b, "printf '%%s\\n' %s\n", shQuote(spec.chatter))
 	}
-	if spec.signal != "" {
+	if spec.signal != "" && !spec.noSignal {
 		fmt.Fprintf(&b, "printf x > %s\n", shQuote(spec.signal))
 	}
 	if spec.hang {
@@ -384,41 +386,6 @@ func TestOMContractMissingBinary(t *testing.T) {
 	v, err := r.ReviewBead(context.Background(), ReviewInput{Repo: baseRepo{}, Dir: t.TempDir(), Base: "a", Head: "b"})
 	if err == nil {
 		t.Fatalf("ReviewBead = %+v, nil; want an error", v)
-	}
-	assertNoApproval(t, v)
-}
-
-// TestOMContractTimeout pins that an om that outlives the reviewer's Timeout
-// is stopped and reported as ErrOMTimeout, with no verdict.
-func TestOMContractTimeout(t *testing.T) {
-	t.Parallel()
-	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
-	f.reviewer.Timeout = 150 * time.Millisecond
-	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
-	if !errors.Is(err, ErrOMTimeout) {
-		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
-	}
-	if errors.Is(err, ErrOMExecution) {
-		t.Fatalf("error = %v; a timeout is not an execution error", err)
-	}
-	assertNoApproval(t, v)
-}
-
-// TestOMTimeoutTailSilent pins that a timed-out om that printed nothing says so
-// in the error, rather than trailing off after the timeout duration (gt-6n3amo).
-func TestOMTimeoutTailSilent(t *testing.T) {
-	t.Parallel()
-	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
-	f.reviewer.Timeout = 150 * time.Millisecond
-	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
-	if !errors.Is(err, ErrOMTimeout) {
-		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
-	}
-	if errors.Is(err, ErrOMExecution) {
-		t.Fatalf("error = %v; a timeout is not an execution error", err)
-	}
-	if err == nil || !strings.Contains(err.Error(), "om printed nothing") {
-		t.Fatalf("error = %v, want it to say om printed nothing", err)
 	}
 	assertNoApproval(t, v)
 }

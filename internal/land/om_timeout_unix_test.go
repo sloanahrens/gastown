@@ -112,3 +112,65 @@ func TestOMTimeoutTailNamesLastOutput(t *testing.T) {
 	}
 	assertNoApproval(t, v)
 }
+
+// TestOMContractTimeout pins that an om that outlives the reviewer's Timeout
+// is stopped and reported as ErrOMTimeout, with no verdict. The attempt ends on
+// the fake's signal, not the wall clock (gt-e4nr6l).
+func TestOMContractTimeout(t *testing.T) {
+	t.Parallel()
+	signal, printed, stop := signalFIFO(t)
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, signal: signal, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
+	f.reviewer.attemptCtx = timeoutOnSignal(printed)
+	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	stop()
+	if !errors.Is(err, ErrOMTimeout) {
+		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
+	}
+	if errors.Is(err, ErrOMExecution) {
+		t.Fatalf("error = %v; a timeout is not an execution error", err)
+	}
+	assertNoApproval(t, v)
+}
+
+// TestOMTimeoutTailSilent pins that a timed-out om that printed nothing says so
+// in the error, rather than trailing off after the timeout duration (gt-6n3amo).
+// The attempt ends on the fake's signal, not the wall clock (gt-e4nr6l).
+func TestOMTimeoutTailSilent(t *testing.T) {
+	t.Parallel()
+	signal, printed, stop := signalFIFO(t)
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, hang: true, signal: signal, verdict: `{"score":0.9,"verdict":"approve","findings":[]}`})
+	f.reviewer.attemptCtx = timeoutOnSignal(printed)
+	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	stop()
+	if !errors.Is(err, ErrOMTimeout) {
+		t.Fatalf("error = %v, want it to wrap ErrOMTimeout", err)
+	}
+	if errors.Is(err, ErrOMExecution) {
+		t.Fatalf("error = %v; a timeout is not an execution error", err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "om printed nothing") {
+		t.Fatalf("error = %v, want it to say om printed nothing", err)
+	}
+	assertNoApproval(t, v)
+}
+
+// TestOMTimeoutNeverSignaledReturnsOnTheAnswerPath pins that an om which exits
+// without ever signalling answers through the answer path, not as a timeout,
+// and that stop closes the test's descriptor and the reader's done arrives, so a
+// fake that dies before it signals leaves no goroutine stuck in open or read
+// (gt-e4nr6l).
+func TestOMTimeoutNeverSignaledReturnsOnTheAnswerPath(t *testing.T) {
+	t.Parallel()
+	signal, printed, stop := signalFIFO(t)
+	f := newFakeOM(t, fakeOMSpec{help: helpBoth, silent: true, exit: 2, signal: signal, noSignal: true})
+	f.reviewer.attemptCtx = timeoutOnSignal(printed)
+	v, err := f.reviewer.ReviewBead(context.Background(), contractInput(t, f))
+	stop()
+	if !errors.Is(err, ErrOMExecution) {
+		t.Fatalf("error = %v, want it to wrap ErrOMExecution", err)
+	}
+	if errors.Is(err, ErrOMTimeout) {
+		t.Fatalf("error = %v; an om that exits without signalling is not a timeout", err)
+	}
+	assertNoApproval(t, v)
+}
