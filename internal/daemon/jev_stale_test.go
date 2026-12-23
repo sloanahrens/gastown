@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -341,15 +342,22 @@ func TestJevStaleTriggerSkipsWhileAPassIsRunning(t *testing.T) {
 	}
 }
 
+// A panic in the pass is recovered by the guard (gt-5sg1d0): the process
+// survives, the single-flight guard is released, and the panic is recorded as
+// patrol:jev_stale. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard7JevStale(t *testing.T) {
 	t.Parallel()
-	r := newJevStaleRig(t)
-	reached := make(chan struct{})
-	r.d.jevStaleOpen = func(string, []string, stale.Settings, io.Writer) (*stale.Pass, error) {
-		defer close(reached)
-		panic("stale boom")
-	}
-	patrolPanicPass(t, r.d, r.d.triggerJevStale, &r.d.jevStaleRunning, reached, "jev_stale", "stale boom")
+	synctest.Test(t, func(t *testing.T) {
+		r := newJevStaleRig(t)
+		r.d.jevStaleOpen = func(string, []string, stale.Settings, io.Writer) (*stale.Pass, error) {
+			panic("stale boom")
+		}
+		r.d.triggerJevStale()
+		synctest.Wait()
+		if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_stale" || recs[0].value != "stale boom" || r.d.jevStaleRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_stale record holding %q and the guard released", recs, r.d.jevStaleRunning.Load(), "stale boom")
+		}
+	})
 }
 
 // An E-stop raised while a pass runs ends it after the call in flight: no

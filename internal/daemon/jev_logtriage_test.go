@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/constants"
@@ -343,24 +344,19 @@ func TestJevLogtriageSummaryNamesEveryCount(t *testing.T) {
 // patrol:jev_logtriage. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard5JevLogtriage(t *testing.T) {
 	t.Parallel()
-	boom := make(chan struct{})
-	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(&bytes.Buffer{}, "", 0),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevLogtriage: &JevLogtriageConfig{Enabled: true}}},
-		jevLogtriageOpen: func(string, logtriage.Settings, io.Writer) (*logtriage.Pass, error) {
-			defer close(boom)
-			panic("logtriage boom")
-		},
-	}
-	d.triggerJevLogtriage()
-	select {
-	case <-boom:
-	case <-t.Context().Done():
-		t.Fatal("the pass was never opened")
-	}
-	waitJevLogtriageIdle(t, d)
-	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_logtriage" || d.jevLogtriageRunning.Load() {
-		t.Errorf("records = %+v, running = %v, want one patrol:jev_logtriage record and the guard released", recs, d.jevLogtriageRunning.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			config:       &Config{TownRoot: t.TempDir()},
+			logger:       log.New(&bytes.Buffer{}, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevLogtriage: &JevLogtriageConfig{Enabled: true}}},
+			jevLogtriageOpen: func(string, logtriage.Settings, io.Writer) (*logtriage.Pass, error) {
+				panic("logtriage boom")
+			},
+		}
+		d.triggerJevLogtriage()
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_logtriage" || recs[0].value != "logtriage boom" || d.jevLogtriageRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_logtriage record holding %q and the guard released", recs, d.jevLogtriageRunning.Load(), "logtriage boom")
+		}
+	})
 }

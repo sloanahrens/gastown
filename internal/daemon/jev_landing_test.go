@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -438,24 +439,19 @@ func TestJevLandingPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 // patrol:jev_landing. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard5JevLanding(t *testing.T) {
 	t.Parallel()
-	boom := make(chan struct{})
-	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(&bytes.Buffer{}, "", 0),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevLanding: &JevLandingConfig{Enabled: true}}},
-		jevLandingOpen: func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
-			defer close(boom)
-			panic("landing boom")
-		},
-	}
-	d.triggerJevLanding()
-	select {
-	case <-boom:
-	case <-t.Context().Done():
-		t.Fatal("the pass was never opened")
-	}
-	waitJevLandingIdle(t, d)
-	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_landing" || d.jevLandingRunning.Load() {
-		t.Errorf("records = %+v, running = %v, want one patrol:jev_landing record and the guard released", recs, d.jevLandingRunning.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			config:       &Config{TownRoot: t.TempDir()},
+			logger:       log.New(&bytes.Buffer{}, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevLanding: &JevLandingConfig{Enabled: true}}},
+			jevLandingOpen: func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
+				panic("landing boom")
+			},
+		}
+		d.triggerJevLanding()
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_landing" || recs[0].value != "landing boom" || d.jevLandingRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_landing record holding %q and the guard released", recs, d.jevLandingRunning.Load(), "landing boom")
+		}
+	})
 }
