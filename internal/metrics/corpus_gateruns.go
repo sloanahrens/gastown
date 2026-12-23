@@ -49,3 +49,8 @@ func buildGateRunsTable(env Env) ([]string, []Row, error) {
 	}
 	return nil, nil, fmt.Errorf("gate runs: no day under %s holds %s", root, gateRunsName)
 }
+
+// publishCorpusGateRuns publishes the gate runs as gate-runs.csv; a failed build removes the stale file.
+func publishCorpusGateRuns(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "gate-runs.csv", func() ([]string, []Row, error) { return buildGateRunsTable(env) })
+}

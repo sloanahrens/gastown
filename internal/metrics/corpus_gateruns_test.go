@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -107,5 +108,51 @@ func TestCorpusGateRunsTableRefusesAFailedRead(t *testing.T) {
 				t.Fatalf("buildGateRunsTable(%s) err = nil; want a refusal", name)
 			}
 		})
+	}
+}
+
+// publishCorpusGateRuns publishes the header and rows of the newest day's gate_runs.csv as gate-runs.csv.
+func TestCorpusGateRunsPublishWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	env := gateRunsTown(t, map[string]string{
+		".runtime/metrics/2026-12-23/gate_runs.csv": "ts,rig,bead,queue_s\r\n2026-12-23T09:00:00Z,gastown,gt-a,1.5\r\n",
+	})
+	dir := t.TempDir()
+	if err := publishCorpusGateRuns(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "gate-runs.csv"))
+	if want := "ts,rig,bead,queue_s\r\n2026-12-23T09:00:00Z,gastown,gt-a,1.5\r\n"; err != nil || string(got) != want {
+		t.Errorf("gate-runs.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A town with no day holding gate_runs.csv fails the build, so the stale file is removed.
+func TestCorpusGateRunsPublishRemovesAStaleFileWhenThereIsNoDay(t *testing.T) {
+	t.Parallel()
+	env := gateRunsTown(t, map[string]string{".runtime/metrics/cache/x.json": "{}"})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "gate-runs.csv"), []byte("ts\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishCorpusGateRuns(env, dir); err == nil {
+		t.Fatal("publishCorpusGateRuns = nil, want an error for the town with no day")
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "gate-runs.csv")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("gate-runs.csv: %v; want the stale file removed", err)
+	}
+}
+
+// corpusPublishers holds exactly one gate-runs.csv entry, so RunAnalysis publishes the table once.
+func TestCorpusGateRunsPublishIsOneCorpusPublisherEntry(t *testing.T) {
+	t.Parallel()
+	n := 0
+	for _, p := range corpusPublishers() {
+		if p.Name == "gate-runs.csv" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Errorf("corpusPublishers() has %d gate-runs.csv entries, want 1", n)
 	}
 }
