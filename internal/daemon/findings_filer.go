@@ -559,4 +559,8 @@ func (d *Daemon) runFindingsFiler() {
 	if result.Failed > 0 {
 		d.logger.Printf("findings_filer: %d read(s) or write(s) failed; those findings are retried next interval", result.Failed)
 	}
+	if result.Failed == 0 {
+		// A pass that found nothing to file still did its work.
+		d.recordPatrolRun(&patrolLastRunMemory{}, "findings_filer", d.clk().Now())
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -663,6 +664,61 @@ func TestFindingsFilerFailureIsNotAnEmptyPass(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "failed") {
 		t.Errorf("a pass that filed nothing because its create failed logged %q, want the failure named", logs.String())
+	}
+}
+
+// TestRunFindingsFilerRecordsTheLastRun pins the record a pass leaves for the
+// jobs pane: a pass that failed no read or write records its run, filed or
+// not. A failed read, a template error and an inactive patrol record nothing.
+func TestRunFindingsFilerRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		enabled bool
+		finding bool
+		readErr error
+		tmplErr error
+		records bool
+	}{
+		{name: "a pass that files a bead", enabled: true, finding: true, records: true},
+		{name: "a pass with nothing to file", enabled: true, records: true},
+		{name: "a pass with a failed read", enabled: true, finding: true, readErr: errors.New("dolt is unreachable")},
+		{name: "a pass with a template error", enabled: true, finding: true, tmplErr: errors.New("the template is unreadable")},
+		{name: "an inactive patrol", finding: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town := newFindingsFilerTown(t, "gastown")
+			if tt.finding {
+				town.sourceBead(t, "gastown", "closed", "the widget drops a byte")
+			}
+			town.stores["gastown"].listErr = tt.readErr
+			d := findingsFilerEntryDaemon(t, town, tt.enabled)
+			if tt.tmplErr != nil {
+				d.findingsFilerSeams.template = func(string) (specdispatch.Template, error) {
+					return specdispatch.Template{}, tt.tmplErr
+				}
+			}
+			d.runFindingsFiler()
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			got, ok := runs["findings_filer"]
+			if !tt.records {
+				if ok {
+					t.Errorf("recorded a run at %v; the pass did no work to record", got)
+				}
+				return
+			}
+			if !ok {
+				t.Fatal("findings_filer recorded no run; the jobs pane reads it as never_run")
+			}
+			if want := findingsFilerNow(); !got.Equal(want) {
+				t.Errorf("last run = %v, want the daemon clock's %v", got, want)
+			}
+		})
 	}
 }
 
