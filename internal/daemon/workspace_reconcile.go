@@ -62,6 +62,15 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 		}
 		d.logger.Printf("Workspace reconcile: pushing the workspace to the bd gateway at %s", workspaceLogTarget(target))
 	}
+	// Only a push the gateway accepts records the patrol's last run.
+	realPush := push
+	push = func(ctx context.Context, townRoot string) (string, error) {
+		hash, err := realPush(ctx, townRoot)
+		if err == nil {
+			d.recordPatrolRun(&patrolLastRunMemory{}, "workspace_reconcile", d.clk().Now())
+		}
+		return hash, err
+	}
 	go runWorkspaceReconcile(d.ctx, d.clk(), d.reconcileInterval, push, probe, d.config.TownRoot, d.logger.Printf, drift)
 	return true
 }

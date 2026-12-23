@@ -115,7 +115,7 @@ func newWorkspaceDaemon(t *testing.T, env map[string]string, clk clockwork.Clock
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return &Daemon{
-		config:          &Config{TownRoot: "/town"},
+		config:          &Config{TownRoot: t.TempDir()},
 		logger:          log.New(logs, "", 0),
 		ctx:             ctx,
 		clock:           clk,
@@ -582,5 +582,48 @@ func TestWorkspaceReconcilePushURLRoutesPush(t *testing.T) {
 	}
 	if !strings.HasPrefix(reqs[1].url, url+"/") {
 		t.Errorf("the probe went to %s, want the gateway %s", reqs[1].url, url)
+	}
+}
+
+// TestWorkspaceReconcileRecordsTheLastRun: a push the gateway accepts records the
+// patrol's last run at the daemon clock's time; a refused push and a town with no
+// gateway URL record nothing.
+func TestWorkspaceReconcileRecordsTheLastRun(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name       string
+		env        map[string]string
+		fail       func(call int) error
+		wantRecord bool
+	}{
+		{name: "a push the gateway accepts is recorded", env: gatewayEnv(), wantRecord: true},
+		{name: "a push the gateway refuses is not recorded", env: gatewayEnv(), fail: func(int) error { return errors.New("refused") }},
+		{name: "a town with no gateway URL records nothing", env: map[string]string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			clk := newFixedClock()
+			pusher := &fakeWorkspacePusher{calls: make(chan int, 10), fail: tt.fail}
+			d := newWorkspaceDaemon(t, tt.env, clk, pusher, &lockedBuffer{}, nil)
+
+			if d.startWorkspaceReconcile() {
+				awaitPush(t, pusher.calls)
+				// The loop arms its tick after recording the push, so the wait for the
+				// tick means the record is written.
+				advanceToTick(t, clk, 0)
+			}
+			runs, err := ReadPatrolLastRuns(d.config.TownRoot)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("ReadPatrolLastRuns: %v", err)
+			}
+			at, ok := runs["workspace_reconcile"]
+			if ok != tt.wantRecord {
+				t.Fatalf("workspace_reconcile recorded = %v, want %v: %v", ok, tt.wantRecord, runs)
+			}
+			if ok && !at.Equal(clk.Now()) {
+				t.Errorf("last run = %v, want the daemon clock's %v", at, clk.Now())
+			}
+		})
 	}
 }
