@@ -1,6 +1,8 @@
 package bdgateway
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -64,4 +66,50 @@ func isHeldTextFlag(tok string) bool {
 		return true
 	}
 	return false
+}
+
+// parseHeldBead reads the status and assignee from bd show --json output. bd
+// prints a JSON array whose first element is the bead, a bare bead object, or a
+// schema_version envelope whose data is either of those. A missing or null
+// assignee is empty.
+func parseHeldBead(stdout []byte) (heldBead, error) {
+	var v any
+	if err := json.Unmarshal(stdout, &v); err != nil {
+		return heldBead{}, errors.New("bd show output: not valid JSON")
+	}
+	if env, ok := v.(map[string]any); ok {
+		if _, ok := env["schema_version"]; ok {
+			v = env["data"]
+		}
+	}
+	if list, ok := v.([]any); ok {
+		if len(list) == 0 {
+			return heldBead{}, errors.New("bd show output: empty array, no bead")
+		}
+		v = list[0]
+	}
+	bead, ok := v.(map[string]any)
+	if !ok {
+		return heldBead{}, errors.New("bd show output: not a bead, an array of beads or a schema_version envelope around one")
+	}
+	status, err := beadString(bead, "status")
+	if err != nil {
+		return heldBead{}, err
+	}
+	assignee, err := beadString(bead, "assignee")
+	if err != nil {
+		return heldBead{}, err
+	}
+	return heldBead{Status: status, Assignee: assignee}, nil
+}
+
+// beadString reads a string field of a bead; a missing or null field is empty.
+func beadString(bead map[string]any, key string) (string, error) {
+	switch s := bead[key].(type) {
+	case nil:
+		return "", nil
+	case string:
+		return s, nil
+	}
+	return "", fmt.Errorf("bd show output: field %s is not a string", key)
 }
