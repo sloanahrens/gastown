@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1827,7 +1826,14 @@ func TestEndingFramesWaitForALivePump(t *testing.T) {
 	t.Parallel()
 	release := make(chan struct{})
 	w := &firstWriteBlocks{entered: make(chan struct{}, 1), release: release}
+	sig := make(chan struct{}, 1)
 	fw := &frameWriter{w: w}
+	fw.onWrite = func() {
+		select {
+		case sig <- struct{}{}:
+		default:
+		}
+	}
 	ctx := waitCtx(t)
 	pumpDone := make(chan error, 1)
 	go func() { pumpDone <- fw.write(FrameStdout, []byte("live")) }()
@@ -1845,10 +1851,9 @@ func TestEndingFramesWaitForALivePump(t *testing.T) {
 	// an ending that bypassed the lock would never raise the count to two.
 	for fw.writesInProgress() < 2 {
 		select {
+		case <-sig:
 		case <-ctx.Done():
 			t.Fatal("the ending did not queue behind the pump's write: it does not share the writer")
-		default:
-			runtime.Gosched()
 		}
 	}
 	close(release)
@@ -1863,6 +1868,27 @@ func TestEndingFramesWaitForALivePump(t *testing.T) {
 	frames := readFrames(t, w.written())
 	if len(frames) != 3 || frames[0].Kind != FrameStdout || frames[1].Kind != FrameError || frames[2].Kind != FrameExit {
 		t.Fatalf("the stream is %+v, want stdout, error, exit in order", frames)
+	}
+}
+
+// TestFrameWriterOnWriteFiresWhenAWriteIsCounted: onWrite fires once per counted write.
+func TestFrameWriterOnWriteFiresWhenAWriteIsCounted(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	calls := 0
+	fw := &frameWriter{w: &out, onWrite: func() { calls++ }}
+	err := fw.send(Frame{Kind: FrameStdout, Payload: []byte("counted")})
+	if err != nil || calls != 1 {
+		t.Fatalf("a counted send = %v with %d onWrite calls, want nil and 1", err, calls)
+	}
+	fw.discard.Store(true)
+	err = fw.send(Frame{Kind: FrameStdout, Payload: []byte("discarded")})
+	if err != nil || calls != 1 {
+		t.Fatalf("a discarded send = %v with %d onWrite calls, want nil and still 1", err, calls)
+	}
+	err = (&frameWriter{w: &out}).send(Frame{Kind: FrameStdout, Payload: []byte("plain")})
+	if err != nil {
+		t.Fatalf("a send with a nil seam = %v, want nil", err)
 	}
 }
 
