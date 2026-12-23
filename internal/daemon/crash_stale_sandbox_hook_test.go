@@ -55,6 +55,9 @@ type staleHookOpts struct {
 	record       bool     // a sandbox registry record exists
 	exists       bool     // the gateway has the sandbox
 	existsErr    error    // the gateway cannot be asked
+	outbox       string   // result.json of the host's outbox copy, "" for none
+	unreadable   bool     // the outbox copy's result.json cannot be read
+	cleanup      string   // the cleanup status recorded before the reap
 }
 
 func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
@@ -71,6 +74,24 @@ func newStaleHook(t *testing.T, o staleHookOpts) *staleHook {
 	seatrecord.Write(t, town, staleHookRig, staleHookPolecat, seatrecord.Fields{Agent: o.agent})
 	if o.hook != "" {
 		if err := intent.RecordSlungBead(town, staleHookClaimSeat, o.hook, "gt sling", beadsfake.Epoch); err != nil {
+			t.Fatal(err)
+		}
+		if o.cleanup != "" {
+			if err := intent.SetCleanupStatus(town, staleHookClaimSeat, o.cleanup, "test", beadsfake.Epoch); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if dir := session.SandboxOutboxCopyDir(town, staleHookRig, staleHookPolecat); o.unreadable {
+		// a directory where result.json belongs cannot be read
+		if err := os.MkdirAll(filepath.Join(dir, seatOutboxResultFile), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	} else if o.outbox != "" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, seatOutboxResultFile), []byte(o.outbox), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -437,10 +458,12 @@ func TestReapStaleSandboxHookWithoutSettingsReapsNothing(t *testing.T) {
 // A released claim on a rejected bead, one that wears the rework or needs-overseer
 // label and is not closed, leaves the seat's cleanup status clean, so the rework
 // is not refused its resume (gt-gw4l9o). A released claim on any other bead, and
-// a claim the reap does not release, record no status.
+// a claim the reap does not release, record no status. A closed bead records it
+// only when the host's outbox copy shows the seat submitted that bead (gt-qmxmpa).
 func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 	t.Parallel()
 	const sandboxAgent = "deepseek-flash-sandbox"
+	const submittedResult = `{"bead_id":"gt-nad3h","status":"done","submission":{"branch":"polecat/capable/gt-nad3h","head":"0123abcd","target":"main"}}`
 	tests := []struct {
 		name       string
 		opts       staleHookOpts
@@ -452,6 +475,12 @@ func TestReapStaleSandboxHookRecordsCleanStatusForRejectedWork(t *testing.T) {
 		{"unlabelled_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open"}, true, ""},
 		{"closed_rework_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", labels: []string{land.LabelRework}}, true, ""},
 		{"not_released_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "open", labels: []string{land.LabelRework}, exists: true}, false, ""},
+		{"closed_submitted_copy_records_clean", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", outbox: submittedResult}, true, string(polecat.CleanupClean)},
+		{"closed_no_copy_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed"}, true, ""},
+		{"closed_copy_without_submission_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", outbox: `{"bead_id":"gt-nad3h","status":"done"}`}, true, ""},
+		{"closed_unreadable_copy_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", unreadable: true}, true, ""},
+		{"closed_copy_for_another_bead_records_nothing", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", outbox: strings.Replace(submittedResult, staleHookWork, "gt-other", 1)}, true, ""},
+		{"closed_recorded_status_is_kept", staleHookOpts{agent: sandboxAgent, hook: staleHookWork, workStatus: "closed", outbox: submittedResult, cleanup: string(polecat.CleanupUncommitted)}, true, string(polecat.CleanupUncommitted)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
