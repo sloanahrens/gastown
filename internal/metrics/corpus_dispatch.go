@@ -65,7 +65,8 @@ type overrunDispatch struct {
 
 // dispatchRow is one bead's guard state file as a table row. Data that is not
 // an object, or has a value of the wrong type, returns false. Absent keys and
-// the zero stamp are empty cells.
+// the zero stamp are empty cells, and so is a rig or polecat that is not a plain
+// id, or a stamp that is not RFC 3339.
 func dispatchRow(bead string, data []byte) (Row, bool) {
 	var st *overrunDispatch
 	if json.Unmarshal(data, &st) != nil || st == nil {
@@ -77,15 +78,15 @@ func dispatchRow(bead string, data []byte) (Row, bool) {
 	}
 	return Row{
 		"bead":            bead,
-		"rig":             st.Rig,
-		"polecat":         st.Polecat,
-		"nudged_at":       dispatchStamp(st.NudgedAt),
-		"gate_sling_at":   dispatchStamp(st.GateSlingAt),
-		"stop_began_at":   dispatchStamp(st.StopBeganAt),
-		"stopped_at":      dispatchStamp(st.StoppedAt),
+		"rig":             plainCell(st.Rig),
+		"polecat":         plainCell(st.Polecat),
+		"nudged_at":       timeCell(dispatchStamp(st.NudgedAt)),
+		"gate_sling_at":   timeCell(dispatchStamp(st.GateSlingAt)),
+		"stop_began_at":   timeCell(dispatchStamp(st.StopBeganAt)),
+		"stopped_at":      timeCell(dispatchStamp(st.StoppedAt)),
 		"elapsed_s":       elapsed,
-		"checkpointed_at": dispatchStamp(st.CheckpointedAt),
-		"pushed_at":       dispatchStamp(st.PushedAt),
+		"checkpointed_at": timeCell(dispatchStamp(st.CheckpointedAt)),
+		"pushed_at":       timeCell(dispatchStamp(st.PushedAt)),
 	}, true
 }
 

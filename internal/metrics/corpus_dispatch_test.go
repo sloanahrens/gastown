@@ -40,6 +40,16 @@ func TestCorpusDispatchRowZeroStopIsEmptyAndElapsedIsSeconds(t *testing.T) {
 	}
 }
 
+func TestCorpusDispatchRowCellsEmptyANonIdPolecatAndNonTimePushedAt(t *testing.T) {
+	t.Parallel()
+	data := []byte(`{"rig":"gastown","polecat":"nux is a sentence","nudged_at":"2026-12-23T10:00:00Z","pushed_at":"not a time"}`)
+	row, ok := dispatchRow("gt-x", data)
+	want := Row{"bead": "gt-x", "rig": "gastown", "polecat": "", "nudged_at": "2026-12-23T10:00:00Z", "gate_sling_at": "", "stop_began_at": "", "stopped_at": "", "elapsed_s": "", "checkpointed_at": "", "pushed_at": ""}
+	if !ok || !maps.Equal(row, want) {
+		t.Errorf("dispatchRow = %v, %v; want %v, true: polecat with spaces and pushed_at that is not a time are empty", row, ok, want)
+	}
+}
+
 func TestCorpusDispatchRowNeverCarriesTheBranch(t *testing.T) {
 	t.Parallel()
 	const branch = "polecat/nux/gt-branch-marker"
