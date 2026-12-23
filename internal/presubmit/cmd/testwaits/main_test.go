@@ -67,14 +67,14 @@ func TestRun(t *testing.T) {
 		wantGit   bool
 	}{
 		{"an added wait with no bound fails and names the wait", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}, 1,
-			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, nil, true},
+			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:4: added wait with no bound: <-ch", "bound each wait", "synctest.Wait", "no-sleep"}, nil, true},
 		{"a wait beside a test context's Done names the arm and the two accepted bounds", nil, fakeGit{diff: diffAdding("x_test.go", "\tcase <-ch:", 5), files: map[string]string{"x_test.go": ctxSrc}}, 1,
 			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:5: added wait with no bound: case <-ch:",
 				"x_test.go:5: the test context's Done (t.Context().Done(), or a context derived from it) is not a bound: it is canceled only after the test ends, and inside t.Cleanup it is already canceled",
 				"testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble",
 				"bound each wait"}, nil, true},
 		{"a plain unbounded receive prints no test-context line and still ends on the closing line", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}, 1,
-			[]string{"x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, []string{"is not a bound", "synctest.Wait"}, true},
+			[]string{"x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, []string{"is not a bound", "inside a synctest bubble"}, true},
 		{"an added test line with no wait passes and says what it judged", nil, fakeGit{diff: diffAdding("x_test.go", "\tx := 1", 4), files: map[string]string{"x_test.go": cleanSrc}}, 0,
 			[]string{"judged 1 added test line(s), 0 with a wait with no bound"}, nil, true},
 		{"a branch that adds no test line passes and says nothing was judged", nil, fakeGit{diff: diffAdding("x.go", "\t<-ch", 4)}, 0,
