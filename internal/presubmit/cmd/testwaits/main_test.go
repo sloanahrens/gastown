@@ -70,7 +70,7 @@ func TestRun(t *testing.T) {
 			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:4: added wait with no bound: <-ch", "bound each wait"}, "", true},
 		{"a wait beside a test context's Done names the arm and the two accepted bounds", nil, fakeGit{diff: diffAdding("x_test.go", "\tcase <-ch:", 5), files: map[string]string{"x_test.go": ctxSrc}}, 1,
 			[]string{"judged 1 added test line(s), 1 with a wait with no bound", "x_test.go:5: added wait with no bound: case <-ch:",
-				"x_test.go:5: t.Context().Done() is not a bound: it is cancelled only after the test ends, and inside t.Cleanup it is already cancelled",
+				"x_test.go:5: t.Context().Done() is not a bound: it is canceled only after the test ends, and inside t.Cleanup it is already canceled",
 				"testwaits: a bound is a case on a timer or a clock (a time.After hang guard annotated //testpolicy:allow no-sleep, as in buildsrc_test.go), or synctest.Wait inside a synctest bubble",
 				"bound each wait"}, "", true},
 		{"a plain unbounded receive prints no test-context line and still ends on the closing line", nil, fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}, 1,
@@ -109,17 +109,5 @@ func TestRun(t *testing.T) {
 				t.Errorf("report = %q, want it not to contain %q", out.String(), tt.wantNoOut)
 			}
 		})
-	}
-}
-
-// TestRunOmitsTheBoundHintForAPlainWait: a wait that no test-context Done arm holds gets the closing line alone, not the
-// hint that names the two accepted bounds (gt-13rkmi).
-func TestRunOmitsTheBoundHintForAPlainWait(t *testing.T) {
-	t.Parallel()
-	git := fakeGit{diff: diffAdding("x_test.go", "\t<-ch", 4), files: map[string]string{"x_test.go": testSrc}}
-	var out bytes.Buffer
-	code := run(nil, &out, git.run)
-	if code != 1 || strings.Contains(out.String(), "a bound is a case on a timer") {
-		t.Errorf("run = %d, report = %q; want exit 1 and no bound hint", code, out.String())
 	}
 }

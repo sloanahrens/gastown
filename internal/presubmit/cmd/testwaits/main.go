@@ -51,7 +51,7 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 	for _, f := range res.Findings {
 		fmt.Fprintf(w, "%s:%d: added wait with no bound: %s\n", f.Path, f.Line, f.Text)
 		if f.TestContextDone {
-			fmt.Fprintf(w, "%s:%d: t.Context().Done() is not a bound: it is cancelled only after the test ends, and inside t.Cleanup it is already cancelled\n", f.Path, f.Line)
+			fmt.Fprintf(w, "%s:%d: t.Context().Done() is not a bound: it is canceled only after the test ends, and inside t.Cleanup it is already canceled\n", f.Path, f.Line)
 		}
 	}
 	if len(res.Findings) == 0 {
