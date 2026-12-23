@@ -81,13 +81,13 @@ func familyFixture(t *testing.T) (string, Options) {
 		StartedAt: testNow.Add(-2 * time.Hour), EndedAt: testNow.Add(-time.Hour), Outcome: "ok"})
 	fsys := fstest.MapFS{daemon.DiskMaintLedgerRelPath: {Data: ledgerBytes(t,
 		diskmaint.LedgerEntry{TS: lastGood, Target: "registry", Mode: "apply", Done: 2, BytesFreed: 20})}}
-	return root, Options{diskmaintFS: fsys}
+	return root, Options{diskmaintFS: fsys, Getenv: containerEnv(false)}
 }
 
 // TestJobsFamily: every name in the table has its literal family, every audit
-// step has an entry, the names outside the table read Other, and every row of a
+// step has an entry, the names outside the table read Other, every row of a
 // full-collector List carries its literal family and the rows cover the five named
-// families.
+// families, and an undecodable patrol config's row sits with the reporters.
 func TestJobsFamily(t *testing.T) {
 	t.Parallel()
 	for name, want := range wantFamily {
@@ -139,5 +139,21 @@ func TestJobsFamily(t *testing.T) {
 	}
 	if got := len(nodeDiskRowsNamed(rows, "node_disk:")); got != 2 {
 		t.Errorf("got %d node_disk: rows, want the sandbox and control rows", got)
+	}
+
+	// An undeclared key under patrols is a config the daemon cannot decode: its
+	// one failed patrol_config row sits with the reporters.
+	bad := t.TempDir()
+	writeMayorDaemon(t, bad, `{"polecat-image":{"interval":"1h"},"findings_filer":{"interval":"1h","enabled":true}}`)
+	badRows, err := List(bad, Options{Getenv: containerEnv(false)}, testNow)
+	if err != nil {
+		t.Fatalf("List over an undecodable patrol config: %v", err)
+	}
+	row, ok := findJob(badRows, patrolConfigRow)
+	if !ok {
+		t.Fatalf("no %s row for an undecodable patrol config", patrolConfigRow)
+	}
+	if row.Family != wantFamily[patrolConfigRow] {
+		t.Errorf("%s Family = %q, want %q", patrolConfigRow, row.Family, wantFamily[patrolConfigRow])
 	}
 }
