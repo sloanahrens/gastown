@@ -643,6 +643,11 @@ type Daemon struct {
 	// production (the pusher's own client); a test sets it to stand in for the gateway.
 	workspaceHTTP bdgateway.HTTPDoer
 
+	// workspaceReconcileDone closes when the reconcile loop started by
+	// startWorkspaceReconcile returns, so a test can wait out the loop's last push
+	// before it removes the town. Nil when no loop was started.
+	workspaceReconcileDone chan struct{}
+
 	// maint replaces scheduled maintenance's side effects in tests (see
 	// maintenanceSeams); the zero value is production.
 	maint maintenanceSeams

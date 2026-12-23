@@ -71,7 +71,12 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 		}
 		return hash, err
 	}
-	go runWorkspaceReconcile(d.ctx, d.clk(), d.reconcileInterval, push, probe, d.config.TownRoot, d.logger.Printf, drift)
+	done := make(chan struct{})
+	d.workspaceReconcileDone = done
+	go func() {
+		defer close(done)
+		runWorkspaceReconcile(d.ctx, d.clk(), d.reconcileInterval, push, probe, d.config.TownRoot, d.logger.Printf, drift)
+	}()
 	return true
 }
 

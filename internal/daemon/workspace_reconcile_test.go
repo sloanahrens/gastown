@@ -112,10 +112,10 @@ func setPatrolConfig(d *Daemon, cfg *config.DaemonPatrolConfig) {
 // interval.
 func newWorkspaceDaemon(t *testing.T, env map[string]string, clk clockwork.Clock, p bdgateway.WorkspacePusher, logs *lockedBuffer, patrols *config.DaemonPatrolConfig) *Daemon {
 	t.Helper()
+	townRoot := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	return &Daemon{
-		config:          &Config{TownRoot: t.TempDir()},
+	d := &Daemon{
+		config:          &Config{TownRoot: townRoot},
 		logger:          log.New(logs, "", 0),
 		ctx:             ctx,
 		clock:           clk,
@@ -123,6 +123,22 @@ func newWorkspaceDaemon(t *testing.T, env map[string]string, clk clockwork.Clock
 		patrolConfig:    patrols,
 		workspacePusher: p,
 	}
+	// Cleanups run last-in first-out, so this one runs before the TempDir removal:
+	// it cancels the loop and waits for its last push, which records into the town.
+	t.Cleanup(func() {
+		cancel()
+		if d.workspaceReconcileDone == nil {
+			return
+		}
+		waitCtx, stop := context.WithTimeout(context.Background(), workspaceHangGuard)
+		defer stop()
+		select {
+		case <-d.workspaceReconcileDone:
+		case <-waitCtx.Done():
+			t.Errorf("the reconcile loop did not return within %s of cancel", workspaceHangGuard)
+		}
+	})
+	return d
 }
 
 // TestWorkspaceReconcile: with a gateway named, the daemon pushes at start and at
