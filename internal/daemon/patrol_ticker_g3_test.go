@@ -1,7 +1,11 @@
 package daemon
 
 import (
+	"log"
+	"path/filepath"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -37,4 +41,112 @@ func TestPatrolTickerGroup3(t *testing.T) {
 			}
 		})
 	}
+}
+
+// group3Reload runs a reload the way TestPatrolTickerReloadFindingsFiler does and returns the log so far.
+func group3Reload(t *testing.T, d *Daemon) func(*DaemonPatrolConfig) string {
+	logs := &lockedBuffer{}
+	d.logger = log.New(logs, "", 0)
+	var next *DaemonPatrolConfig
+	d.seams.readPatrolConfig = func(string) (*DaemonPatrolConfig, error) { return next, nil }
+	settings := filepath.Join(d.config.TownRoot, "settings", "config.json")
+	return func(cfg *DaemonPatrolConfig) string {
+		next = cfg
+		writeJSONFile(t, settings, cfg)
+		patrolConfigStep(t)(d)
+		return logs.String()
+	}
+}
+
+// Each row starts with its patrol off. A reload to on logs the next-tick line, the next tick reaches the patrol once, and a reload back to off leaves the next tick with no effect (gt-6pctls).
+func TestPatrolTickerReloadGroup3(t *testing.T) {
+	t.Parallel()
+	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
+
+	t.Run("overrun_guard", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d := passDaemon(t)
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{OverrunGuard: &OverrunGuardConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol overrun_guard"+onLine) {
+				t.Error("reload to on logged no overrun_guard line")
+			}
+			d.triggerOverrunGuard()
+			synctest.Wait()
+			ranAt := d.overrunGuardRun.last()
+			if ranAt.IsZero() {
+				t.Fatal("a tick after the reload to on ran no overrun_guard pass")
+			}
+			reload(cfg(false))
+			// The due check reads the bubble clock, so advance it past the interval: a tick still finding the patrol on would run a pass.
+			time.Sleep(overrunGuardInterval(d.patrol()) + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+			d.triggerOverrunGuard()
+			synctest.Wait()
+			if got := d.overrunGuardRun.last(); !got.Equal(ranAt) {
+				t.Errorf("a tick after the reload to off ran a pass: last run %v, want still %v", got, ranAt)
+			}
+		})
+	})
+
+	t.Run("landing_infra", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d, fp, _ := infraDaemon(t, infraTargets(t), &fakeProber{versions: map[string]error{}})
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{LandingInfra: &LandingInfraConfig{Enabled: &on}}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(cfg(true)), "patrol landing_infra"+onLine) {
+				t.Error("reload to on logged no landing_infra line")
+			}
+			d.triggerLandingInfraProbe()
+			synctest.Wait()
+			if len(fp.bases) != 1 {
+				t.Fatalf("a tick after the reload to on asked the version probe %d times, want one pass", len(fp.bases))
+			}
+			reload(cfg(false))
+			d.triggerLandingInfraProbe()
+			synctest.Wait()
+			if len(fp.bases) != 1 {
+				t.Errorf("a tick after the reload to off probed again: %d version probes, want still 1", len(fp.bases))
+			}
+		})
+	})
+
+	t.Run("scheduled_maintenance", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d, rec := staleGCTestDaemon(t, t.TempDir())
+			f := withGCFakes(t, d)
+			f.sizes = map[string]gcMeasure{"gt": {633 * mib, 300 * mib}}
+			recordRun(t, d, "gt", 12, 300*mib)
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ScheduledMaintenance: &ScheduledMaintenanceConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			if !strings.Contains(reload(gcModeConfig()), "patrol scheduled_maintenance"+onLine) {
+				t.Error("reload to on logged no scheduled_maintenance line")
+			}
+			d.runScheduledMaintenance()
+			synctest.Wait()
+			if n := len(rec.Escalations()); n != 1 {
+				t.Fatalf("a tick after the reload to on raised %d alerts, want the stale gt alert alone", n)
+			}
+			reload(cfg(false))
+			// hq goes stale only now: a tick that still ran the patrol would alert it.
+			f.sizes["hq"] = gcMeasure{631 * mib, 500 * mib}
+			recordRun(t, d, "hq", 12, 500*mib)
+			d.runScheduledMaintenance()
+			synctest.Wait()
+			if n := len(rec.Escalations()); n != 1 {
+				t.Errorf("a tick after the reload to off raised an alert: %d alerts, want still 1", n)
+			}
+		})
+	})
 }
