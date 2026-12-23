@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // maxFindings and maxFindingBytes repeat the outbox's unexported caps, so an
@@ -28,6 +30,12 @@ func WriteSubmittedResult(read func() ([]byte, error), write func([]byte) error,
 // or one past the count cap is dropped with a warning on warn, and one over the
 // byte cap is cut on a rune boundary. A finding never blocks the submission.
 func WriteSubmittedResultWithFindings(read func() ([]byte, error), write func([]byte) error, beadID string, sub outbox.Submission, findings []string, warn io.Writer) error {
+	return WriteSubmittedResultWithTicks(read, write, beadID, sub, findings, "", warn)
+}
+
+// WriteSubmittedResultWithTicks is WriteSubmittedResultWithFindings with the boxes
+// taskText shows ticked added to the ticked boxes already held.
+func WriteSubmittedResultWithTicks(read func() ([]byte, error), write func([]byte) error, beadID string, sub outbox.Submission, findings []string, taskText string, warn io.Writer) error {
 	raw, err := read()
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("the outbox result cannot be read, so no submission is written: %w", err)
@@ -40,6 +48,8 @@ func WriteSubmittedResultWithFindings(read func() ([]byte, error), write func([]
 	}
 	next := submittedAfterPush(existing, sub.Branch, sub.Head, sub.Target, sub.SubmittedAt)
 	next.Findings = appendFindings(next.Findings, findings, warn)
+	// The union is sorted and de-duplicated, since the host refuses a repeated index.
+	next.Ticked = slices.Compact(slices.Sorted(slices.Values(slices.Concat(next.Ticked, TaskTicks(taskText)))))
 	encoded := outbox.Encode(beadID, next)
 	// The host validates the whole outbox at seat end, so a result it would
 	// refuse is refused here, while the seat can still report the failure.
@@ -50,6 +60,21 @@ func WriteSubmittedResultWithFindings(read func() ([]byte, error), write func([]
 		return fmt.Errorf("the submitted result cannot be written: %w", err)
 	}
 	return nil
+}
+
+// TaskTicks returns the zero-based indexes of the boxes taskText shows ticked, or
+// nil when it shows none or does not parse, since the box check refuses that text.
+func TaskTicks(taskText string) (ticks []int) {
+	boxes, err := taskfile.ParseBoxes(taskText)
+	if err != nil {
+		return nil
+	}
+	for i, box := range boxes {
+		if box.Ticked {
+			ticks = append(ticks, i)
+		}
+	}
+	return ticks
 }
 
 // appendFindings returns held followed by the findings the caps allow, warning
