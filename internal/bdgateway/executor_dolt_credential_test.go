@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -361,6 +362,48 @@ func TestExecutorDoltSQLCredentialRequired(t *testing.T) {
 			}
 			if got := len(runner.records()); got != tc.calls {
 				t.Errorf("bd started %d times, want %d", got, tc.calls)
+			}
+		})
+	}
+}
+
+// TestExecutorReadonlyFlagForSQLVerb: bd starts with --readonly as its first
+// word for a sql call, ahead of any root flag the caller sent, so the store opens
+// read-only and skips the writable open's migrations and maintenance. The flag
+// does not depend on the sql credential: with none configured and the requirement
+// off, the call still gets it. No other verb gets the flag, and the request's
+// own argv is never changed; the flag goes into the copy bd is started with.
+func TestExecutorReadonlyFlagForSQLVerb(t *testing.T) {
+	t.Parallel()
+	general := writeDoltCredential(t, "user=dolt-writer\npassword=writer-pass\n")
+	cases := []struct {
+		name string
+		argv []string
+		want []string
+	}{
+		{name: "sql with no sql credential configured", argv: []string{"sql", "SELECT 1"}, want: []string{"--readonly", "sql", "SELECT 1"}},
+		{name: "sql after a root flag with a value", argv: []string{"--actor", "x", "sql", "SELECT 1"}, want: []string{"--readonly", "--actor", "x", "sql", "SELECT 1"}},
+		// An unknown flag ahead of the verb makes sqlCall true: the scan cannot
+		// place the verb past it, so the call takes the sql flag.
+		{name: "sql after an unknown flag", argv: []string{"--unknown", "gastown", "sql"}, want: []string{"--readonly", "--unknown", "gastown", "sql"}},
+		{name: "show", argv: []string{"show", "gt-abc"}, want: []string{"show", "gt-abc"}},
+		{name: "comments add", argv: []string{"comments", "add", "gt-abc", "hi"}, want: []string{"comments", "add", "gt-abc", "hi"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			runner := &fakeRunner{}
+			e := newDoltSQLCredentialExecutor(t, runner, general, "", false)
+			req := Request{Argv: tc.argv, Rig: "gastown"}
+			before := slices.Clone(req.Argv)
+			if err := e.Exec(context.Background(), req, nil, io.Discard); err != nil {
+				t.Fatalf("Exec: %v", err)
+			}
+			if got := runner.only(t).argv; !slices.Equal(got, tc.want) {
+				t.Errorf("bd started with argv %q, want %q", got, tc.want)
+			}
+			if !slices.Equal(req.Argv, before) {
+				t.Errorf("Exec changed the request's argv to %q, want %q", req.Argv, before)
 			}
 		})
 	}

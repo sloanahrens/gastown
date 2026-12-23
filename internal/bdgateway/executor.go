@@ -412,7 +412,8 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 	if err != nil {
 		return err
 	}
-	env, err := e.buildEnv(beadsDir, req.Env, sqlCall(req.Argv))
+	sqlVerb := sqlCall(req.Argv)
+	env, err := e.buildEnv(beadsDir, req.Env, sqlVerb)
 	if err != nil {
 		return err
 	}
@@ -443,7 +444,7 @@ func (e *Executor) Exec(ctx context.Context, req Request, stdin io.Reader, frame
 	// gave up on, or one that outlived the call, writes nothing after the ending
 	// frames. The defer runs after the ending is written.
 	defer fw.discard.Store(true)
-	proc, err := e.runner.Start(e.binary, req.Argv, env, dir)
+	proc, err := e.runner.Start(e.binary, startArgv(req.Argv, sqlVerb), env, dir)
 	if err != nil {
 		writeEnding(fw, CodeStartFailed, ExitRefused, messageStartFailed)
 		return fmt.Errorf("bdgateway: starting bd: %w", err)
@@ -940,6 +941,22 @@ var errDoltSQLRequired = errors.New("the Dolt sql credential is required and not
 // load, counts as sql: the sql credential is the narrower one, so a doubtful
 // call never reaches the general credential by that doubt.
 func sqlCall(argv []string) bool { return isSQLCall(DefaultPolicy, argv) }
+
+// readonlyFlag is bd's strict read-only root flag. A writable open of bd's store
+// runs schema migrations and post-command maintenance that a SELECT-only Dolt
+// account refuses; the flag opens the store read-only and turns both off.
+const readonlyFlag = "--readonly"
+
+// startArgv is the argv bd starts with. A sql call gets readonlyFlag as its
+// first word, ahead of any root flag the caller sent; every other call gets argv
+// as sent. The flag goes into a fresh slice, so the request's argv is never
+// changed.
+func startArgv(argv []string, sqlVerb bool) []string {
+	if !sqlVerb {
+		return argv
+	}
+	return append([]string{readonlyFlag}, argv...)
+}
 
 // isSQLCall is sqlCall with the policy load injected, as isReadCall is: only the
 // failed-load answer needs the seam, since the embedded file always parses.

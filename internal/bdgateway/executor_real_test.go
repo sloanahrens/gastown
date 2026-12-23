@@ -84,6 +84,24 @@ func TestExecutorRealProcess(t *testing.T) {
 		}
 	})
 
+	// sqlCall fails closed on the stand-in's leading -test.run flag, so the
+	// executor prepends --readonly. The child reports the flag it received, which
+	// shows the prepend reached a real process, not only the argv a fake runner
+	// records.
+	t.Run("readonly flag reaches the child", func(t *testing.T) {
+		t.Parallel()
+		var out resultFrames
+		if err := runBounded(t, func() error {
+			return e.Exec(context.Background(), Request{Argv: bdArgv("readonly"), Rig: "gastown"}, nil, &out)
+		}); err != nil {
+			t.Fatalf("Exec: %v", err)
+		}
+		frames := readFrames(t, out.Bytes())
+		if got := streamOf(frames, FrameStdout); got != "true\n" {
+			t.Errorf("stdout frames = %q, want %q: the child did not receive --readonly", got, "true\n")
+		}
+	})
+
 	t.Run("a pipe pair that fails", func(t *testing.T) {
 		boom := errors.New("out of file descriptors")
 		calls := 0
@@ -129,6 +147,11 @@ func TestExecutorRealProcess(t *testing.T) {
 	})
 }
 
+// standInReadonly is set when the executor prepends --readonly to the stand-in's
+// argv. Only TestBDStandIn reads it; the flag is defined here so the testing
+// package accepts the word the executor adds.
+var standInReadonly = flag.Bool("readonly", false, "set when the executor prepends --readonly; read only by TestBDStandIn")
+
 // TestBDStandIn is the bd stand-in TestExecutorRealProcess runs. It does
 // nothing in an ordinary run, and when the executor starts this binary with
 // bdArgv it acts as bd. The exit is syscall.Exit rather than os.Exit: a test
@@ -142,6 +165,10 @@ func TestBDStandIn(t *testing.T) {
 	}
 	if flag.Arg(0) == "hold" {
 		holdUntilKilled()
+	}
+	if flag.Arg(0) == "readonly" {
+		fmt.Fprintln(os.Stdout, strconv.FormatBool(*standInReadonly))
+		syscall.Exit(0)
 	}
 	status, err := strconv.Atoi(flag.Arg(0))
 	if err != nil {
