@@ -51,7 +51,7 @@ func TestCorpusSpansTableOneRowPerAttemptInBeadThenAttemptOrder(t *testing.T) {
 	}
 }
 
-func TestCorpusSpansTableSkipsUnreadableAndSpacedLogsAndBlanksASentenceSeat(t *testing.T) {
+func TestCorpusSpansTableSkipsSpacedLogsAndBlanksASentenceSeat(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	dir := spans.DefaultDir(town)
@@ -59,10 +59,6 @@ func TestCorpusSpansTableSkipsUnreadableAndSpacedLogsAndBlanksASentenceSeat(t *t
 	recordAttempt(t, dir, "gt-good", "keeper", at(10, 0), at(10, 5))
 	// The space makes the name an unplain bead, so its readable log is left out.
 	recordAttempt(t, dir, "my bead", "keeper", at(10, 0), at(10, 5))
-	// A directory named as a log cannot be summarized, so its bead is skipped.
-	if err := os.Mkdir(filepath.Join(dir, "gt-dir.jsonl"), 0o755); err != nil {
-		t.Fatal(err)
-	}
 	// The store refuses a seat with a space, so an older writer's log is written by hand.
 	legacy := `{"bead":"gt-words","seat":"a sentence with spaces","event":"start","at":"2026-12-23T13:00:00Z"}
 {"bead":"gt-words","seat":"a sentence with spaces","event":"end","at":"2026-12-23T13:00:30Z"}
@@ -78,6 +74,23 @@ func TestCorpusSpansTableSkipsUnreadableAndSpacedLogsAndBlanksASentenceSeat(t *t
 	}
 	if err != nil || !reflect.DeepEqual(rows, want) {
 		t.Fatalf("rows %v, err %v; want %v", rows, err, want)
+	}
+}
+
+func TestCorpusSpansTableUnreadableLogFailsNamingTheBead(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	dir := spans.DefaultDir(town)
+	at := func(h, m int) time.Time { return time.Date(2026, 12, 23, h, m, 0, 0, time.UTC) }
+	recordAttempt(t, dir, "gt-good", "keeper", at(10, 0), at(10, 5))
+	// A directory named as a log cannot be summarized, so the table fails naming its bead.
+	if err := os.Mkdir(filepath.Join(dir, "gt-dir.jsonl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	_, rows, err := buildSpansTable(Env{Town: town, ReadDir: hostDir})
+	if err == nil || !strings.HasPrefix(err.Error(), "spans table: summarize gt-dir: ") || rows != nil {
+		t.Fatalf("rows %v, err %v; want no rows and an error naming gt-dir", rows, err)
 	}
 }
 
