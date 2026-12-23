@@ -183,6 +183,15 @@ func (d *Daemon) pendingSandboxRead(ctx context.Context, kubeconfig, namespace s
 	}
 	done := make(chan reply, 1)
 	go func() {
+		completed := false
+		defer d.recoverPatrolPanic("sandbox_pending_attention")
+		defer func() {
+			// A panic skips the answer the caller waits for: close returned and answer it.
+			if !completed {
+				close(returned)
+				done <- reply{err: fmt.Errorf("reading the pod list for namespace %s: the read panicked", namespace)}
+			}
+		}()
 		out, err := d.cacheTrimKubectl(readCtx, kubeconfig, "get", "pods", "-n", namespace, "-o", "json", fmt.Sprintf("--request-timeout=%s", sandboxPendingRequestTimeout))
 		// The runner has returned, so the namespace's read is no longer
 		// outstanding. This comes before the send: the caller can receive the reply
@@ -190,6 +199,7 @@ func (d *Daemon) pendingSandboxRead(ctx context.Context, kubeconfig, namespace s
 		// goroutine to finish would let that read find this one still outstanding.
 		close(returned)
 		done <- reply{out, err}
+		completed = true
 	}()
 	select {
 	case r := <-done:
