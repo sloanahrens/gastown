@@ -134,6 +134,14 @@ func TestPatrolTickerReloadGroup1(t *testing.T) {
 				if *effects != before {
 					t.Errorf("a tick after the reload to off reached the %s effect %d more time(s), want none", row.patrol, *effects-before)
 				}
+
+				// The clock is still past every default interval, so a tick after the reload back to on is due and must reach the effect again.
+				reload(true)
+				row.trigger(d)
+				synctest.Wait()
+				if *effects <= before {
+					t.Errorf("a tick after the reload back to on must reach the %s effect again (effects %d, want more than %d)", row.patrol, *effects, before)
+				}
 			})
 		})
 	}
