@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 	"unicode/utf8"
 
@@ -746,4 +747,28 @@ func TestNodeImagePruneKubeWaitNamesBothStatuses(t *testing.T) {
 	assert.Contains(t, err.Error(), job)
 	assert.Contains(t, err.Error(), "complete: exited 1")
 	assert.Contains(t, err.Error(), "failed: exited 1")
+}
+
+// TestPatrolGuardNodeImagePruneWait: a panic in the failed leg reaches onPanic once,
+// and WaitComplete returns without a hang, with the error naming the panic (gt-9pljt3).
+func TestPatrolGuardNodeImagePruneWait(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		var panics []any
+		kube := kubectlNodePrune{
+			run: func(_ context.Context, _ string, _ []string, _ string, args ...string) (string, int, error) {
+				if waitConditionArgv(args) == "failed" {
+					panic("boom")
+				}
+				return "not yet", 1, nil
+			},
+			onPanic: func(r any) { panics = append(panics, r) },
+		}
+
+		err := kube.WaitComplete(context.Background(), "node-prune-abc123")
+
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "kubectl wait: the node-prune wait panicked: boom")
+		assert.Equal(t, []any{"boom"}, panics)
+	})
 }
