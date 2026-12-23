@@ -2,7 +2,10 @@ package metrics
 
 import (
 	"encoding/json"
+	"fmt"
+	"path/filepath"
 	"strconv"
+	"strings"
 )
 
 // attentionHeader is the attention table's columns; text and key are not among them.
@@ -43,4 +46,22 @@ func attentionRow(line string) (Row, bool) {
 		}
 	}
 	return row, true
+}
+
+// publishCorpusAttention publishes the events as attention-events.csv; a line attentionRow refuses is skipped.
+func publishCorpusAttention(env Env, dir string) error {
+	return publishCorpusBuilt(dir, "attention-events.csv", func() ([]string, []Row, error) {
+		path := filepath.Join(env.Town, ".runtime", "attention", "events.jsonl")
+		data, err := env.ReadFile(path)
+		if err != nil {
+			return nil, nil, fmt.Errorf("attention %s: %w", path, err)
+		}
+		var rows []Row
+		for _, line := range strings.Split(string(data), "\n") {
+			if row, ok := attentionRow(line); ok {
+				rows = append(rows, row)
+			}
+		}
+		return attentionHeader(), rows, nil
+	})
 }
