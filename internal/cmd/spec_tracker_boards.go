@@ -26,6 +26,8 @@ type SpecTrackerBoards struct {
 	boards map[string]trackerBoard
 	// dolt holds each rig known to read through its fallbacks, keyed to its open error (nil when its store opened without a DispatchBoard).
 	dolt map[string]error
+	// failed holds each tracker-routed rig whose store failed to open, keyed to that open error, so a later read neither reopens nor reads the route table.
+	failed map[string]error
 }
 
 // trackerBoard is the kept DispatchBoard answer, or its error, for one rig.
@@ -41,7 +43,7 @@ type trackerBoard struct {
 // NewSpecTrackerBoards returns an empty holder for one tick.
 func NewSpecTrackerBoards(townRoot string, open func(townRoot, beadsDir string) (beads.Client, error)) *SpecTrackerBoards {
 	logf := func(format string, args ...any) { fmt.Fprintf(os.Stderr, "spec dispatch: "+format+"\n", args...) }
-	return &SpecTrackerBoards{townRoot: townRoot, open: open, onTracker: beads.RigOnTracker, logf: logf, boards: map[string]trackerBoard{}, dolt: map[string]error{}}
+	return &SpecTrackerBoards{townRoot: townRoot, open: open, onTracker: beads.RigOnTracker, logf: logf, boards: map[string]trackerBoard{}, dolt: map[string]error{}, failed: map[string]error{}}
 }
 
 // Ready returns rigPath's ready beads. A rig that reads through its fallbacks
@@ -91,13 +93,17 @@ func (s *SpecTrackerBoards) Children(dir string, ids []string, fallback func(dir
 // store fails to open while it is not routed to the tracker. That rig is
 // remembered in dolt, and its open error is logged once, when it is first
 // remembered. An open error on a tracker-routed rig is returned, never read as a
-// Dolt rig, and so is an error reading the route table.
+// Dolt rig, and so is an error reading the route table. A tracker-routed open
+// error is remembered in failed, so the rig is not opened or routed again.
 func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 	if kept, ok := s.boards[rigPath]; ok {
 		return kept, true, nil
 	}
 	if openErr, ok := s.dolt[rigPath]; ok {
 		return trackerBoard{}, false, doltFallback(openErr)
+	}
+	if openErr, ok := s.failed[rigPath]; ok {
+		return trackerBoard{}, false, openErr
 	}
 	store, err := s.open(s.townRoot, beads.ResolveBeadsDir(rigPath))
 	if err != nil {
@@ -106,6 +112,7 @@ func (s *SpecTrackerBoards) load(rigPath string) (trackerBoard, bool, error) {
 			return trackerBoard{}, false, errors.Join(err, routeErr)
 		}
 		if routed {
+			s.failed[rigPath] = err
 			return trackerBoard{}, false, err
 		}
 		s.dolt[rigPath] = err

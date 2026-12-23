@@ -270,3 +270,51 @@ func TestSpecTrackerBoardsChildrenReturnTheOpenErrorOfATrackerRigWithNoFallback(
 		t.Errorf("Children error = %v after %d board calls; want %v and 0", err, store.calls, boom)
 	}
 }
+
+func TestSpecTrackerBoardsDoltTrackerRoutedOpenErrorIsRemembered(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	opens, routes := 0, 0
+	boards := NewSpecTrackerBoards("/town", func(string, string) (beads.Client, error) {
+		opens++
+		return nil, boom
+	})
+	boards.onTracker = func(string, string) (bool, error) {
+		routes++
+		return true, nil
+	}
+	rig := "/town/gastown/polecats/furiosa"
+	for range 2 {
+		if _, err := boards.Ready(rig, nil); !errors.Is(err, boom) {
+			t.Errorf("Ready error = %v; want the open error %v", err, boom)
+		}
+	}
+	if opens != 1 || routes != 1 {
+		t.Errorf("opens = %d, route reads = %d; want 1 open and 1 route read", opens, routes)
+	}
+}
+
+func TestSpecTrackerBoardsDoltRelativeTownRootIsAnError(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards := NewSpecTrackerBoards("town", func(string, string) (beads.Client, error) { return nil, boom })
+	boards.onTracker = func(string, string) (bool, error) {
+		t.Error("route table read for a rig path that filepath.Rel cannot relate to the town root")
+		return false, nil
+	}
+	fallback := func(string) ([]*beads.Issue, error) {
+		t.Error("Ready fallback called after a relative-path error")
+		return nil, nil
+	}
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) {
+		t.Error("Children fallback called after a relative-path error")
+		return nil, nil
+	}
+	rig := t.TempDir()
+	if _, err := boards.Ready(rig, fallback); !errors.Is(err, boom) {
+		t.Errorf("Ready error = %v; want the open error %v", err, boom)
+	}
+	if _, err := boards.Children(rig, []string{"gt-a"}, childrenFallback); !errors.Is(err, boom) {
+		t.Errorf("Children error = %v; want the open error %v", err, boom)
+	}
+}
