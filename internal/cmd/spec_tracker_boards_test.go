@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -146,6 +148,37 @@ func TestSpecTrackerBoardsDoltRigRouteErrorIsReturnedWithNoFallback(t *testing.T
 	}
 	if _, err := boards.Children(t.TempDir(), []string{"gt-a"}, childrenFallback); !errors.Is(err, routeErr) {
 		t.Errorf("Children error = %v; want the route-table error %v", err, routeErr)
+	}
+}
+
+func TestSpecTrackerBoardsDoltOpenErrorIsLoggedOnceAcrossReads(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards, rig, fallbacks := trackerBoardsOpening(nil, boom), t.TempDir(), 0
+	var logged []string
+	boards.logf = func(format string, args ...any) { logged = append(logged, fmt.Sprintf(format, args...)) }
+	readyFallback := func(string) ([]*beads.Issue, error) { fallbacks++; return nil, nil }
+	childrenFallback := func(string, []string) (map[string][]*beads.Issue, error) { fallbacks++; return nil, nil }
+	if _, err := boards.Ready(rig, readyFallback); err != nil {
+		t.Errorf("Ready error = %v; want the fallback's nil", err)
+	}
+	if _, err := boards.Children(rig, []string{"gt-a"}, childrenFallback); err != nil {
+		t.Errorf("Children error = %v; want the fallback's nil", err)
+	}
+	if fallbacks != 2 || len(logged) != 1 || !strings.Contains(logged[0], boom.Error()) {
+		t.Errorf("fallback calls = %d, log lines = %q; want 2 fallback calls and the open error logged once", fallbacks, logged)
+	}
+}
+
+func TestSpecTrackerBoardsDoltOpenErrorIsWrappedAsDoltFallback(t *testing.T) {
+	t.Parallel()
+	boom := errors.New("open failed")
+	boards, rig := trackerBoardsOpening(nil, boom), t.TempDir()
+	for range 2 {
+		_, tracker, err := boards.load(rig)
+		if tracker || !errors.Is(err, errDoltFallback) || !errors.Is(err, boom) {
+			t.Errorf("load = tracker %v, error %v; want not tracker and errDoltFallback wrapping %v", tracker, err, boom)
+		}
 	}
 }
 
