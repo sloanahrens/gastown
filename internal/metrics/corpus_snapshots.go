@@ -9,9 +9,11 @@ import (
 )
 
 // buildSnapshotsTable is the snapshots table: one row per snapshot, ts first
-// and then every flattened column sorted, empty where a snapshot lacks one. A
-// line that does not decode is skipped; a missing log, or one with no
-// decodable line, is an error naming the file.
+// and then every flattened column sorted, empty where a snapshot lacks one. ts
+// goes through timeCell and every column through plainCell, so a cell that is
+// not an id, number, bool, hash or time is empty. A line that does not decode
+// is skipped; a missing log, or one with no decodable line, is an error naming
+// the file.
 func buildSnapshotsTable(env Env) ([]string, []Row, error) {
 	path := SnapshotPath(env.Town)
 	data, err := env.ReadFile(path)
@@ -36,9 +38,9 @@ func buildSnapshotsTable(env Env) ([]string, []Row, error) {
 	rows := make([]Row, len(recs))
 	for i, rec := range recs {
 		cells := flattenCells(rec)
-		rows[i] = Row{"ts": rec.TS}
+		rows[i] = Row{"ts": timeCell(rec.TS)}
 		for _, name := range header[1:] {
-			rows[i][name] = cells[name]
+			rows[i][name] = plainCell(cells[name])
 		}
 	}
 	return header, rows, nil

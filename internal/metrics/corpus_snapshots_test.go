@@ -43,6 +43,18 @@ func TestCorpusSnapshotsOneRowPerRecordOverTheSortedUnionOfColumns(t *testing.T)
 	}
 }
 
+// A ts that is not a time and a sentence in a string column are emptied; a number, a bool and a hash pass.
+func TestCorpusSnapshotsCellsEmptyTheSentenceAndTheBadTimeOnly(t *testing.T) {
+	t.Parallel()
+	_, rows, err := buildSnapshotsTable(snapshotsEnv(
+		`{"v":1,"ts":"not a time","placement":{"dolt":"a sentence with spaces"},"host":{"cpu_idle_pct":12.5,"ok":true,"commit":"9f3c2ab"}}`,
+	))
+	want := Row{"ts": "", "snap_place_dolt": "", "snap_host_cpu_idle_pct": "12.5", "snap_host_ok": "true", "snap_host_commit": "9f3c2ab"}
+	if err != nil || len(rows) != 1 || !maps.Equal(rows[0], want) {
+		t.Fatalf("rows = %v, err = %v; want one row %v", rows, err, want)
+	}
+}
+
 func TestCorpusSnapshotsSkipsALineThatDoesNotDecode(t *testing.T) {
 	t.Parallel()
 	_, rows, err := buildSnapshotsTable(snapshotsEnv(
