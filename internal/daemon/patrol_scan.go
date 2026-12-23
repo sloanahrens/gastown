@@ -563,6 +563,21 @@ func (h *patrolScanHost) sessionName(rig, name string) string {
 	return session.PolecatSessionName(h.d.prefixRegistry().PrefixForRig(rig), name)
 }
 
+// OutboxResultPending answers whether the seat's sandbox holds an unapplied outbox result (gt-nsn0is).
+func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
+	sessionName := h.sessionName(rig, name)
+	rec, sandboxed, err := h.d.readSandboxRecordFor(h.town(), sessionName)
+	if err != nil || !sandboxed {
+		return false, err
+	}
+	probe := h.d.sandboxOutboxResultPresent
+	if probe == nil {
+		probe = session.SandboxOutboxResultPresent
+	}
+	present, err := probe(rec.Gateway, sessionName)
+	return present && err == nil, err
+}
+
 func (h *patrolScanHost) Polecats(rig string) ([]string, error) {
 	names, err := listPolecatWorktrees(filepath.Join(h.town(), rig, "polecats"))
 	if errors.Is(err, os.ErrNotExist) {
