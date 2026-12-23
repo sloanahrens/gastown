@@ -55,14 +55,9 @@ func (d *Daemon) checkLandingHoldFile() {
 		open = openLandingHoldFile
 	}
 	present, reason, err := readLandingHoldFile(d.config.TownRoot, open)
-	switch {
-	case err != nil:
-		// An unreadable file holds: the pause the overseer wrote cannot be
-		// ruled out, so landings wait for the file to be readable again.
-		reason = fmt.Sprintf("%s unreadable (%v); treating as paused", landingHoldFileName, err)
-	case present && reason == "":
-		reason = landingHoldFileName + " names no reason"
-	}
+	// An unreadable file holds: the pause the overseer wrote cannot be ruled
+	// out, so landings wait for the file to be readable again.
+	reason = landingHoldFileReasonText(present, reason, err)
 	if !present {
 		// Only a file that is absent releases the hold: an error reads as present.
 		d.releaseLandingHoldFile()
@@ -181,24 +176,37 @@ func (d *Daemon) landingPausedReason() string {
 	return d.landingHoldFile.reason
 }
 
+// landingHoldNoConfigReason is what landingHoldFileReason answers for a daemon
+// with no config. That is a wiring fault, not a town with no hold, so the answer
+// is not "".
+const landingHoldNoConfigReason = "landing hold unknown: no config"
+
+// landingHoldFileReasonText is the reason a landing.hold file gives, as
+// checkLandingHoldFile logs it and landingHoldFileReason returns it: the read
+// error, a present file with no reason, or the reason. An absent file with no
+// error gives "".
+func landingHoldFileReasonText(present bool, reason string, err error) string {
+	switch {
+	case err != nil:
+		return fmt.Sprintf("%s unreadable (%v); treating as paused", landingHoldFileName, err)
+	case present && reason == "":
+		return landingHoldFileName + " names no reason"
+	}
+	return reason
+}
+
 // landingHoldFileReason is why the attention patrol says landing.hold stands, or
-// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile.
+// "" when none does. It reads the file afresh, not the heartbeat's landingHoldFile,
+// so the patrol shares no state with the heartbeat step. A non-empty answer means
+// a hold stands. A daemon with no config answers landingHoldNoConfigReason, not "".
 func (d *Daemon) landingHoldFileReason() string {
 	if d.config == nil {
-		return ""
+		return landingHoldNoConfigReason
 	}
 	open := d.landingHoldOpen
 	if open == nil {
 		open = openLandingHoldFile
 	}
 	present, reason, err := readLandingHoldFile(d.config.TownRoot, open)
-	switch {
-	case err != nil:
-		return fmt.Sprintf("%s unreadable (%v)", landingHoldFileName, err)
-	case !present:
-		return ""
-	case reason == "":
-		return landingHoldFileName + " names no reason"
-	}
-	return reason
+	return landingHoldFileReasonText(present, reason, err)
 }
