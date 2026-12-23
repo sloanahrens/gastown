@@ -70,6 +70,9 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "update refuses --type", argv: []string{"update", "--type", "bug", "fx-1"}, want: "--type"},
 		{name: "update refuses --allow-empty-description", argv: []string{"update", "--allow-empty-description", "-d", " ", "fx-1"}, want: "--allow-empty-description"},
 		{name: "update refuses --acceptance-criteria", argv: []string{"update", "--acceptance-criteria", "- [x] a", "fx-1"}, want: "--acceptance-criteria"},
+		{name: "update refuses --claim", argv: []string{"update", "--claim", "--status", "open", "fx-1"}, want: "--claim"},
+		{name: "update refuses --assignee", argv: []string{"update", "--assignee", "me", "--status", "open", "fx-1"}, want: "--assignee"},
+		{name: "update refuses --add-label", argv: []string{"update", "--add-label", "x", "--status", "open", "fx-1"}, want: "--add-label"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
 		{name: "close refuses --force", argv: []string{"close", "--force", "fx-1"}, want: "--force"},
 		{name: "reopen with no id", argv: []string{"reopen"}, want: "reopen needs an issue id"},
@@ -427,6 +430,9 @@ func TestUpdateWritesOnlyTheFieldsItsFlagsName(t *testing.T) {
 		{name: "--description", argv: []string{"update", "--description", "new body", "fx-1"}, want: beads.UpdateOptions{Description: stringPtr("new body")}},
 		{name: "-d is --description", argv: []string{"update", "-d", "new body", "fx-1"}, want: beads.UpdateOptions{Description: stringPtr("new body")}},
 		{name: "--acceptance replaces the block", argv: []string{"update", "--acceptance", "- [x] done", "fx-1"}, want: beads.UpdateOptions{Acceptance: stringPtr("- [x] done")}},
+		{name: "--append-notes", argv: []string{"update", "--append-notes", "new note", "fx-1"}, want: beads.UpdateOptions{AppendNotes: "new note"}},
+		{name: "--priority 1", argv: []string{"update", "--priority", "1", "fx-1"}, want: beads.UpdateOptions{Priority: intPtr(1)}},
+		{name: "-p P2", argv: []string{"update", "-p", "P2", "fx-1"}, want: beads.UpdateOptions{Priority: intPtr(2)}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -543,6 +549,10 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 		{name: "a blank description names every id", argv: []string{"update", "--description", "  ", "fx-1", "fx-2"}, want: "refusing an empty --description for fx-1, fx-2: the value"},
 		{name: "no field named", argv: []string{"update", "fx-1"}, want: "update needs a field to change"},
 		{name: "--json names no field", argv: []string{"update", "--json", "fx-1"}, want: "update needs a field to change"},
+		{name: "a priority outside 0-4", argv: []string{"update", "--priority", "5", "fx-1"}, want: `invalid priority "5" (expected 0-4 or P0-P4, not words like high/medium/low)`},
+		{name: "a priority word", argv: []string{"update", "--priority", "high", "fx-1"}, want: `invalid priority "high" (expected`},
+		{name: "-p outside P0-P4", argv: []string{"update", "-p", "P5", "fx-1"}, want: `invalid priority "P5" (expected`},
+		{name: "a lowercase -p is refused", argv: []string{"update", "-p", "p2", "fx-1"}, want: `invalid priority "p2" (expected`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -555,6 +565,132 @@ func TestUpdateOptionsRefusesBeforeAnyWrite(t *testing.T) {
 				t.Errorf("updateOptions(%v) = %v, want a refusal naming %q", tc.argv, err, tc.want)
 			}
 		})
+	}
+}
+
+// TestUpdateBodyFileSetsTheDescription: --body-file reads the description from
+// the file through the injected seam, and the text is the description as
+// written, newlines and all.
+func TestUpdateBodyFileSetsTheDescription(t *testing.T) {
+	t.Parallel()
+	fl, err := parseReadArgs("update", []string{"update", "--body-file", "body.md", "fx-1"})
+	if err != nil {
+		t.Fatalf("parseReadArgs: %v", err)
+	}
+	var read []string
+	env := Env{ReadFile: func(path string) ([]byte, error) {
+		read = append(read, path)
+		return []byte("line one\nline two\n"), nil
+	}}
+	body, err := updateBody(env, fl)
+	if err != nil {
+		t.Fatalf("updateBody: %v", err)
+	}
+	if body == nil {
+		t.Fatal("updateBody returned no description for a --body-file")
+	}
+	if *body != "line one\nline two\n" {
+		t.Errorf("updateBody = %q, want the file text as the description", *body)
+	}
+	if !slices.Equal(read, []string{"body.md"}) {
+		t.Errorf("files read = %q, want body.md once", read)
+	}
+}
+
+// TestUpdateBodyFileRefusesBeforeAnyWrite: a --body-file that names a second
+// description, stdin, an unreadable file or a blank file is refused with its
+// own message. The conflict and stdin refusals read no file at all.
+func TestUpdateBodyFileRefusesBeforeAnyWrite(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		argv  []string
+		data  string
+		err   error
+		reads bool
+		want  string
+	}{
+		{
+			name: "--description with --body-file",
+			argv: []string{"update", "--body-file", "body.md", "--description", "x", "fx-1"},
+			want: "cannot specify both --body-file and --description/--body/--message",
+		},
+		{
+			name: "-d with --body-file",
+			argv: []string{"update", "--body-file", "body.md", "-d", "x", "fx-1"},
+			want: "cannot specify both --body-file and --description/--body/--message",
+		},
+		{
+			name: "stdin is refused by name",
+			argv: []string{"update", "--body-file", "-", "fx-1"},
+			want: "--body-file - reads stdin",
+		},
+		{
+			name:  "an unreadable file names its path",
+			argv:  []string{"update", "--body-file", "body.md", "fx-1"},
+			err:   errors.New("permission denied"),
+			reads: true,
+			want:  "reading the description file body.md: permission denied",
+		},
+		{
+			name:  "a blank file",
+			argv:  []string{"update", "--body-file", "body.md", "fx-1"},
+			data:  " \n\t",
+			reads: true,
+			want:  "refusing an empty --description for fx-1: the value is empty or whitespace-only",
+		},
+		{
+			name:  "a blank file names every id",
+			argv:  []string{"update", "--body-file", "body.md", "fx-1", "fx-2"},
+			data:  "  ",
+			reads: true,
+			want:  "refusing an empty --description for fx-1, fx-2: the value",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fl, err := parseReadArgs("update", tc.argv)
+			if err != nil {
+				t.Fatalf("parseReadArgs(%v): %v", tc.argv, err)
+			}
+			read := false
+			env := Env{ReadFile: func(string) ([]byte, error) {
+				read = true
+				return []byte(tc.data), tc.err
+			}}
+			body, err := updateBody(env, fl)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("updateBody(%v) = %v, want a refusal naming %q", tc.argv, err, tc.want)
+			}
+			if body != nil {
+				t.Errorf("updateBody(%v) returned description %q with its refusal", tc.argv, *body)
+			}
+			if read != tc.reads {
+				t.Errorf("updateBody(%v) read a file = %v, want %v", tc.argv, read, tc.reads)
+			}
+		})
+	}
+}
+
+// TestHandlersUpdateReadsTheBodyFileThroughTheSeam: update --body-file writes the
+// description read through Env.ReadFile, and the store's read-back carries it,
+// so the handler's call site is what sets the description.
+func TestHandlersUpdateReadsTheBodyFileThroughTheSeam(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"update", "--json", "--body-file", "body.md", "fx-1"})
+	env.ReadFile = func(string) ([]byte, error) { return []byte("from the file"), nil }
+	if code := Main(env); code != 0 {
+		t.Fatalf("update --body-file: exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	var answer bdShowAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("update --body-file: stdout %q is not an envelope: %v", stdout.String(), err)
+	}
+	if len(answer.Data) != 1 || answer.Data[0].Description != "from the file" {
+		t.Errorf("update --body-file: data = %+v, want fx-1 read back with the file's description", answer.Data)
 	}
 }
 
@@ -740,6 +876,9 @@ func statusUpdate(status string) beads.UpdateOptions {
 
 // stringPtr returns a pointer to s, for the UpdateOptions fields that take one.
 func stringPtr(s string) *string { return &s }
+
+// intPtr returns a pointer to n, for the UpdateOptions fields that take one.
+func intPtr(n int) *int { return &n }
 
 // allowsUpdate is a write the store accepts.
 func allowsUpdate(string, beads.UpdateOptions) error { return nil }

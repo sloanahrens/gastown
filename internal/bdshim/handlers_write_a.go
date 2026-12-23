@@ -29,6 +29,7 @@ var (
 	createFlags = readFlagSpec{"--json": {}, "--title": {}, "--type": {}, "--priority": {}}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
+		"--body-file": {}, "--append-notes": {}, "--priority": {}, "-p": {},
 	}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
@@ -168,7 +169,8 @@ func readPriority(fl parsedRead) (int, error) {
 }
 
 // updateHandler answers bd update for a tracker rig: --status, --title,
-// --description (or -d) and --acceptance, each setting its own field.
+// --description (or -d), --body-file, --acceptance, --append-notes and
+// --priority (or -p), each setting its own field.
 func updateHandler(env Env, d Decision) int {
 	fl, err := parseReadArgs("update", env.Args)
 	if err != nil {
@@ -180,9 +182,16 @@ func updateHandler(env Env, d Decision) int {
 	if len(fl.operands) == 0 {
 		return shimError(env, errors.New("update needs an issue id"))
 	}
+	body, err := updateBody(env, fl)
+	if err != nil {
+		return shimError(env, err)
+	}
 	opts, err := updateOptions(fl)
 	if err != nil {
 		return shimError(env, err)
+	}
+	if body != nil {
+		opts.Description = body
 	}
 	st, err := openTrackerStore(env, d)
 	if err != nil {
@@ -191,14 +200,51 @@ func updateHandler(env Env, d Decision) int {
 	return updateIssues(env, st, fl.operands, opts, fl.has("--json"))
 }
 
+// updateBody reads the description --body-file names through the file seam, so
+// a long description can come from a file rather than a flag. It refuses a call
+// that also names --description, stdin (-), a file that cannot be read, and a
+// file that holds only blank text (refused the way a blank --description is).
+// All of these are refused before any write. A nil description means the update
+// names no body file.
+func updateBody(env Env, fl parsedRead) (*string, error) {
+	if !fl.has("--body-file") {
+		return nil, nil
+	}
+	if fl.has("--description") || fl.has("-d") {
+		return nil, errors.New("cannot specify both --body-file and --description/--body/--message")
+	}
+	path := fl.last("--body-file")
+	if path == "-" {
+		return nil, errors.New("--body-file - reads stdin, which the shim does not answer; pass a file path")
+	}
+	data, err := env.readFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading the description file %s: %w", path, err)
+	}
+	description := string(data)
+	if strings.TrimSpace(description) == "" {
+		return nil, emptyDescriptionError(fl.operands)
+	}
+	return &description, nil
+}
+
+// emptyDescriptionError is the refusal for a blank description. --description and
+// a blank --body-file share it, so a caller reads one refusal for either source.
+func emptyDescriptionError(ids []string) error {
+	return fmt.Errorf("refusing an empty --description for %s: the value is empty or whitespace-only (pass --allow-empty-description if a blank description is intended)", strings.Join(ids, ", "))
+}
+
 // updateFieldFlags are the flags that name a field an update changes. An update
 // that names none is refused, since bd would change nothing.
-var updateFieldFlags = []string{"--status", "--title", "--description", "-d", "--acceptance"}
+var updateFieldFlags = []string{
+	"--status", "--title", "--description", "-d", "--acceptance", "--body-file", "--append-notes", "--priority", "-p",
+}
 
 // updateOptions maps the flags an update names to the fields it writes, each set
 // only when its flag was given. A title that is blank after trimming, a blank
-// description and an update that names no field are refused here, before the
-// store is opened, so none of them reaches a write.
+// description, a priority outside 0-4 and an update that names no field are
+// refused here, before the store is opened, so none of them reaches a write. The
+// description from --body-file is set by updateHandler, not here.
 func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 	var opts beads.UpdateOptions
 	if !slices.ContainsFunc(updateFieldFlags, fl.has) {
@@ -221,7 +267,7 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 			description = fl.last("-d")
 		}
 		if strings.TrimSpace(description) == "" {
-			return opts, fmt.Errorf("refusing an empty --description for %s: the value is empty or whitespace-only (pass --allow-empty-description if a blank description is intended)", strings.Join(fl.operands, ", "))
+			return opts, emptyDescriptionError(fl.operands)
 		}
 		opts.Description = &description
 	}
@@ -229,7 +275,35 @@ func updateOptions(fl parsedRead) (beads.UpdateOptions, error) {
 		acceptance := fl.last("--acceptance")
 		opts.Acceptance = &acceptance
 	}
+	if fl.has("--append-notes") {
+		opts.AppendNotes = fl.last("--append-notes")
+	}
+	priority, err := readUpdatePriority(fl)
+	if err != nil {
+		return opts, err
+	}
+	opts.Priority = priority
 	return opts, nil
+}
+
+// readUpdatePriority reads update's --priority or -p, spelled 0-4 or P0-P4. It is
+// separate from create's readPriority because bd words the two refusals
+// differently. A value outside the spelling is refused, never clamped. A nil
+// priority means the update names none.
+func readUpdatePriority(fl parsedRead) (*int, error) {
+	text, given := fl.last("--priority"), fl.has("--priority")
+	if !given {
+		text, given = fl.last("-p"), fl.has("-p")
+	}
+	if !given {
+		return nil, nil
+	}
+	digits := strings.TrimPrefix(text, "P")
+	if len(digits) != 1 || digits[0] < '0' || digits[0] > '4' {
+		return nil, fmt.Errorf("invalid priority %q (expected 0-4 or P0-P4, not words like high/medium/low)", text)
+	}
+	priority := int(digits[0] - '0')
+	return &priority, nil
 }
 
 // updateIssues writes opts to ids one at a time, as bd does: a refused id is
