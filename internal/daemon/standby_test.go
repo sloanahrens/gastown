@@ -6,11 +6,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -96,6 +96,17 @@ func standbyStepNames(lifecycle bool) []string {
 		}
 	}
 	return names
+}
+
+// bubbleSubtest runs a t.Run body in its own synctest bubble. It calls
+// t.Parallel before the bubble, since synctest.Test forbids T.Parallel and T.Run
+// on the *testing.T it is given; the body keeps its indentation and joins its
+// passes with synctest.Wait.
+func bubbleSubtest(body func(t *testing.T)) func(t *testing.T) {
+	return func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, body)
+	}
 }
 
 // A Waned Ring and the town ESTOP skip the lifecycle steps and run the rest; a
@@ -186,6 +197,10 @@ func TestStandbyHeartbeatLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 // lifts, over a Ring that wanes and is then renewed (gt-6mlik.6).
 func TestStandbyTierSweepLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testStandbyTierSweepLogsOnceAsTheRingWanesAndRenews)
+}
+
+func testStandbyTierSweepLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	now := standbyTestNow
 	d, rec, _, logs := newTierSweepDaemon(t, now, "gastown")
 	rec.green()
@@ -204,7 +219,7 @@ func TestStandbyTierSweepLogsOnceAsTheRingWanesAndRenews(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		d.triggerTierSweep()
 	}
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 	if n := strings.Count(logs.String(), "tier_sweep: standby lifted"); n != 1 {
 		t.Errorf("standby lift logged %d times over 3 triggers, want once; log: %s", n, logs.String())
 	}
@@ -229,15 +244,14 @@ func TestStandbyTierSweep(t *testing.T) {
 	t.Parallel()
 	now := standbyTestNow
 	for _, c := range standbyConditions {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
+		t.Run(c.name, bubbleSubtest(func(t *testing.T) {
 			d, rec, bd, _ := newTierSweepDaemon(t, now, "gastown")
 			rec.green()
 			started := tierCycleStarts(d)
 			c.set(t, d, now)
 
 			d.triggerTierSweep()
-			waitTierSweepIdle(t, d)
+			synctest.Wait()
 
 			if *started != 0 {
 				t.Errorf("a cycle started under %s: origin/main read %d time(s)", c.name, *started)
@@ -248,22 +262,21 @@ func TestStandbyTierSweep(t *testing.T) {
 			if len(bd.created) != 0 {
 				t.Errorf("beads created under %s: %+v", c.name, bd.created)
 			}
-		})
+		}))
 	}
 
-	t.Run("no standby starts a due cycle", func(t *testing.T) {
-		t.Parallel()
+	t.Run("no standby starts a due cycle", bubbleSubtest(func(t *testing.T) {
 		d, rec, _, _ := newTierSweepDaemon(t, now, "gastown")
 		rec.green()
 		started := tierCycleStarts(d)
 
 		d.triggerTierSweep()
-		waitTierSweepIdle(t, d)
+		synctest.Wait()
 
 		if *started == 0 {
 			t.Fatal("a due cycle with no standby did not start")
 		}
-	})
+	}))
 }
 
 // The lifecycle flags are pinned to today's set, and the Dolt step and the
@@ -295,8 +308,7 @@ func TestStandbyExceptions(t *testing.T) {
 		}
 	})
 
-	t.Run("landing worker passes run under a waned Ring", func(t *testing.T) {
-		t.Parallel()
+	t.Run("landing worker passes run under a waned Ring", bubbleSubtest(func(t *testing.T) {
 		now := standbyTestNow
 		d, _, _ := landingDrainDaemon(t)
 		d.clock = clockwork.NewFakeClockAt(now)
@@ -307,9 +319,6 @@ func TestStandbyExceptions(t *testing.T) {
 			passes.Add(1)
 			return landworker.Report{}
 		}
-
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		defer cancel()
 
 		// The loop stops when d.ctx is canceled, so the test owns that context
 		// and joins the goroutine it started instead of leaving it running past
@@ -323,20 +332,19 @@ func TestStandbyExceptions(t *testing.T) {
 		}()
 		defer func() {
 			stopLoop()
+			synctest.Wait()
 			select {
 			case <-loopDone:
-			case <-ctx.Done():
+			default:
 				t.Error("the landing worker loop did not stop after its context was canceled")
 			}
 		}()
 
-		for passes.Load() == 0 {
-			if ctx.Err() != nil {
-				t.Fatal("the landing worker ran no pass under a waned Ring")
-			}
-			runtime.Gosched()
+		synctest.Wait()
+		if passes.Load() == 0 {
+			t.Fatal("the landing worker ran no pass under a waned Ring")
 		}
-	})
+	}))
 }
 
 // The operator's dispatch hold file parks dispatch only: the tier sweep starts
@@ -344,7 +352,7 @@ func TestStandbyExceptions(t *testing.T) {
 // town ESTOP still stand it by (TestStandbyTierSweep).
 func TestTierSweepIgnoresTheDispatchHoldFile(t *testing.T) {
 	t.Parallel()
-	tierSweepRunsUnderTheDispatchHoldFile(t)
+	synctest.Test(t, tierSweepRunsUnderTheDispatchHoldFile)
 }
 
 // The operator's dispatch hold file parks dispatch only: a due maintenance
@@ -377,10 +385,7 @@ func TestStandbyDaemonJobsIgnoreTheDispatchHoldFile(t *testing.T) {
 			t.Errorf("the dispatch hold file held heartbeat steps: %v", *ran)
 		}
 	})
-	t.Run("the tier sweep runs", func(t *testing.T) {
-		t.Parallel()
-		tierSweepRunsUnderTheDispatchHoldFile(t)
-	})
+	t.Run("the tier sweep runs", bubbleSubtest(tierSweepRunsUnderTheDispatchHoldFile))
 	t.Run("the due cycle runs", func(t *testing.T) {
 		t.Parallel()
 		maintenanceCycleRunsUnderTheDispatchHoldFile(t)
@@ -397,7 +402,7 @@ func tierSweepRunsUnderTheDispatchHoldFile(t *testing.T) {
 	writeOperatorHold(t, d.config.TownRoot)
 
 	d.triggerTierSweep()
-	waitTierSweepIdle(t, d)
+	synctest.Wait()
 
 	if *started == 0 {
 		t.Fatal("the dispatch hold file stood the tier sweep by: no cycle started")
