@@ -1,7 +1,6 @@
 package metrics
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -15,9 +14,6 @@ import (
 // name, sorted by bead then attempt. A bead whose log cannot be summarized is
 // skipped; a missing spans directory is an error naming it.
 func buildSpansTable(env Env) ([]string, []Row, error) {
-	if env.ReadDir == nil {
-		return nil, nil, errors.New("spans table: Env.ReadDir is unset")
-	}
 	dir := spans.DefaultDir(env.Town)
 	entries, err := env.ReadDir(dir)
 	if err != nil {
