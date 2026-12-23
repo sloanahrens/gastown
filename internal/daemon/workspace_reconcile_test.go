@@ -645,7 +645,7 @@ func TestWorkspaceReconcileRecordsTheLastRun(t *testing.T) {
 	}
 }
 
-// TestPatrolGuardWorkspaceReconcile: a panicking push is recovered, counted as failed, and the next tick stores (gt-twnt2c).
+// TestPatrolGuardWorkspaceReconcile: a panicking push is recovered, counted as failed, and the next tick pushes again and stores (gt-twnt2c).
 func TestPatrolGuardWorkspaceReconcile(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -674,8 +674,61 @@ func TestPatrolGuardWorkspaceReconcile(t *testing.T) {
 		}
 		clk.Advance(config.DefaultWorkspaceReconcileInterval)
 		synctest.Wait()
+		if pusher.n != 2 {
+			t.Fatalf("push calls = %d, want 2: the second tick pushes again", pusher.n)
+		}
 		if failed() != 0 {
 			t.Fatalf("failed pushes after the next tick = %d, want 0: the next push did not store", failed())
+		}
+	})
+}
+
+// panicProbeGateway panics on its first request and refuses every later one.
+type panicProbeGateway struct{ calls int }
+
+func (g *panicProbeGateway) Do(*http.Request) (*http.Response, error) {
+	g.calls++
+	if g.calls == 1 {
+		panic("probe boom")
+	}
+	return nil, errors.New("connection refused")
+}
+
+// TestPatrolGuardWorkspaceReconcileProbe: a panicking probe is recovered as a
+// failure that is not a no-answer: the probe-down line is logged once, the probe
+// does not count toward the probe-fails push, and the probe timer re-arms (gt-twnt2c).
+func TestPatrolGuardWorkspaceReconcileProbe(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("s3cret\n"), 0o600); err != nil {
+			t.Fatalf("writing the token file: %v", err)
+		}
+		env := gatewayEnv()
+		env[bdgateway.WorkspaceTokenEnv] = token
+		clk := newDriftSpyClock() // counts timers: a push adds a tick timer
+		logs := &lockedBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel() // Not newWorkspaceDaemon: the loop must end inside the bubble.
+		gw := &panicProbeGateway{}
+		d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(logs, "", 0), ctx: ctx, clock: clk, getenv: func(key string) string { return env[key] }, workspaceHTTP: gw}
+		d.installWorkspacePusher = func(bdgateway.WorkspacePusher) {} // keeps the process-wide pusher unset
+		down := "the bd gateway did not answer the workspace probe; probing again every " + workspaceProbeInterval.String() + ": workspace probe panicked"
+		d.startWorkspaceReconcile()
+		synctest.Wait()
+		clk.Advance(workspaceProbeInterval)
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:workspace_reconcile" || recs[0].value != "probe boom" {
+			t.Fatalf("heartbeat panics = %+v, want one patrol:workspace_reconcile record for the probe panic", recs)
+		}
+		if n := strings.Count(logs.String(), down); n != 1 || clk.timers.Load() != 3 {
+			t.Fatalf("probe-down lines = %d, timers = %d, want 1 and 3: the probe timer re-arms", n, clk.timers.Load())
+		}
+		// Past the absent floor, so a counted panic would push and add a tick timer (5, not 4).
+		clk.Advance(workspaceAbsentFloor)
+		synctest.Wait()
+		if n := strings.Count(logs.String(), down); n != 1 || gw.calls != 2 || clk.timers.Load() != 4 {
+			t.Fatalf("second probe: calls = %d, probe-down lines = %d, timers = %d, want 2, 1 and 4", gw.calls, n, clk.timers.Load())
 		}
 	})
 }

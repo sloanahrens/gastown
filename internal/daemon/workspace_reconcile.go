@@ -88,7 +88,7 @@ func (d *Daemon) startWorkspaceReconcile() bool {
 }
 
 // guardWorkspaceIteration runs one push or probe under the iteration guard (gt-twnt2c).
-// A panic is returned as a failed one; the loop, its select and timers stay unguarded, so a panic there ends the daemon.
+// A panic is returned as a failed one; the loop, its select, drift.take and the timer stops stay unguarded, so a panic there ends the daemon.
 func (d *Daemon) guardWorkspaceIteration(what string, run func() error) error {
 	var err error
 	if d.guardIteration("workspace_reconcile", func() { err = run() }) {
