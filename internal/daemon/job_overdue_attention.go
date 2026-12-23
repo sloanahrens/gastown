@@ -70,6 +70,9 @@ const JobOverdueDutyGCPrefix = "duty:" + config.ReconcilerDutyGC + ":"
 // specDispatchJobName is the job list's row for the spec dispatcher patrol.
 const specDispatchJobName = "spec_dispatch"
 
+// landingWorkerJobName is the job list's row for the landing worker.
+const landingWorkerJobName = "landing_worker"
+
 // updatePatrolJobName is the job list's row for the update patrol.
 const updatePatrolJobName = "update"
 
@@ -115,6 +118,7 @@ func (d *Daemon) jobListFrom(list func(townRoot string, now time.Time) ([]JobRea
 // a fault (gt-yqd94y). An update reading raises nothing while the update
 // patrol's latest decision is a fresh nothing due (updateNothingDueFresh): an
 // idle town has nothing to roll (gt-bvr0cq). With no source wired it raises nothing.
+// A landing_worker reading that has not failed is quiet under landing.hold (gt-7zmvjo).
 func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item, error) {
 	if s.jobList == nil {
 		return nil, nil
@@ -134,6 +138,9 @@ func (s *attentionSources) collectJobOverdue(context.Context) ([]attention.Item,
 			continue
 		}
 		if jobOverdueHeldDispatch(r, s.dispatchHold) {
+			continue
+		}
+		if jobOverdueHeldLanding(r, s.landingHold) {
 			continue
 		}
 		if jobOverdueUpdateIdle(r, s.updateIdle, s.now) {
@@ -192,6 +199,12 @@ func jobOverdueHeldDispatch(r JobReading, hold func() string) bool {
 		return false
 	}
 	return hold != nil && hold() != ""
+}
+
+// jobOverdueHeldLanding is the landing worker's reading while landing.hold stands:
+// its lapsed cadence is the hold, not a fault (gt-7zmvjo). A failed reading still raises.
+func jobOverdueHeldLanding(r JobReading, hold func() string) bool {
+	return r.Name == landingWorkerJobName && r.Outcome != jobOutcomeFailed && hold != nil && hold() != ""
 }
 
 // jobOverdueUpdateIdle reports whether one reading is the update patrol's while

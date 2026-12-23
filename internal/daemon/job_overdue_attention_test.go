@@ -395,6 +395,45 @@ func TestJobOverdueHeldDispatch(t *testing.T) {
 	}
 }
 
+// A paused landing worker records no run, so its lapsed cadence is the hold (gt-7zmvjo).
+func TestJobOverdueHeldLanding(t *testing.T) {
+	t.Parallel()
+	held := func() string { return "overseer: drain the queue" }
+	landing := JobReading{Name: landingWorkerJobName, State: jobStateOverdue, LastRun: jobOverdueNow.Add(-12 * time.Minute), Cadence: time.Minute}
+	for _, tc := range []struct {
+		name    string
+		hold    func() string
+		reading JobReading
+		want    []string
+	}{
+		{"held landing worker stays quiet", held, landing, nil},
+		{"held other job still raises", held, JobReading{Name: "cache_trim", State: jobStateOverdue, LastRun: jobOverdueNow.Add(-3 * time.Hour), Cadence: time.Hour}, []string{"job-overdue:cache_trim"}},
+		{"held failed landing worker still raises", held, JobReading{Name: landingWorkerJobName, State: jobStateOverdue, Outcome: jobOutcomeFailed, LastRun: jobOverdueNow.Add(-12 * time.Minute), Cadence: time.Minute}, []string{"job-overdue:" + landingWorkerJobName}},
+		{"empty hold reason raises", func() string { return "" }, landing, []string{"job-overdue:" + landingWorkerJobName}},
+		{"nil hold raises", nil, landing, []string{"job-overdue:" + landingWorkerJobName}},
+	} {
+		f := newAttentionFixture(t, jobOverdueNow)
+		f.src.landingHold = tc.hold
+		var keys []string
+		for _, it := range jobOverdueItems(t, f, []JobReading{tc.reading}) {
+			keys = append(keys, it.Key)
+		}
+		if !slices.Equal(keys, tc.want) {
+			t.Errorf("%s: keys = %q, want %q", tc.name, keys, tc.want)
+		}
+	}
+}
+
+func TestAttentionSourcesCarryTheLandingHold(t *testing.T) {
+	t.Parallel()
+	f := newAttentionFixture(t, jobOverdueNow)
+	writeLandingHoldFile(t, f.d, "overseer: drain the queue\n")
+	src := f.d.attentionSources(jobOverdueNow)
+	if src.landingHold == nil || src.landingHold() != "overseer: drain the queue" {
+		t.Fatal("landingHold does not return landing.hold's reason")
+	}
+}
+
 // An idle town has nothing to roll, so a fresh nothing-due decision leaves an
 // overdue update reading quiet; a failed reading, a stale decision, another job
 // and a nil updateIdle raise (gt-bvr0cq).
