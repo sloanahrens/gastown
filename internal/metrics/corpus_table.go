@@ -48,7 +48,7 @@ type corpusPublisher struct {
 
 // corpusPublishers lists the corpus tables RunAnalysis publishes, in order.
 func corpusPublishers() []corpusPublisher {
-	return []corpusPublisher{{Name: "snapshots.csv", Publish: publishCorpusSnapshots}}
+	return []corpusPublisher{{Name: "snapshots.csv", Publish: publishCorpusSnapshots}, {Name: "reviews.csv", Publish: publishCorpusReviews}}
 }
 
 // publishCorpus publishes each table in order; a failed one is one report line.
