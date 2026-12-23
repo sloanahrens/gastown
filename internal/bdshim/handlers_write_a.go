@@ -551,22 +551,21 @@ func updateClaim(env Env, d Decision, fl parsedRead) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	return claimIssues(env, st, d.Route.Prefix, fl.operands, caller)
+	return claimIssues(env, st, fl.operands, caller)
 }
 
 // claimIssues takes each id for caller, as bd's update --claim does: the bead
-// goes to in_progress and is assigned to caller, but only while it is still
-// unassigned. A bead that has an assignee is refused by name and nothing is
-// written for it. The write carries the status the bead was read with and an
-// empty assignee guard, so two claimants of one bead cannot both win: the loser's
-// guard does not hold, and bd's exit 13 is its answer. An empty caller is refused
-// before any read.
-func claimIssues(env Env, st writeStore, prefix string, ids []string, caller string) int {
+// goes to in_progress and is assigned to caller. A bead the caller already holds
+// in progress is bd's idempotent success and nothing is written. A bead another
+// actor holds is refused by name, and a closed bead is not claimable. Any other
+// bead is claimed by a write that carries the status and the assignee it was read
+// with, so two claimants of one bead cannot both win: the loser's guard does not
+// hold, and bd's exit 13 is its answer. An empty caller is refused before any read.
+func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 	if caller == "" {
 		return shimError(env, errors.New("--claim needs an actor"))
 	}
 	inProgress := "in_progress"
-	unassigned := ""
 	failures, guards := 0, 0
 	for _, id := range ids {
 		is, err := st.Show(id)
@@ -575,9 +574,21 @@ func claimIssues(env Env, st writeStore, prefix string, ids []string, caller str
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
-		if is.Assignee != "" {
+		if is.Assignee == caller && is.Status == inProgress {
+			if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, is.Title); err != nil {
+				return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
+			}
+			continue
+		}
+		if is.Assignee != "" && is.Assignee != caller {
 			failures++
-			fmt.Fprintf(env.Stderr, "bdshim: update %s: --claim of an assigned bead is not implemented for tracker rig %s\n", id, prefix)
+			guards++
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: %s\n", id, heldClaimMessage(is))
+			continue
+		}
+		if is.Status == "closed" {
+			failures++
+			fmt.Fprintf(env.Stderr, "bdshim: update %s: issue not claimable: status %s\n", id, is.Status)
 			continue
 		}
 		// An empty status would leave the status guard absent, so it is refused
@@ -587,8 +598,9 @@ func claimIssues(env Env, st writeStore, prefix string, ids []string, caller str
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: the bead has no status to guard the claim on\n", id)
 			continue
 		}
+		holder := is.Assignee
 		err = st.Update(id, beads.UpdateOptions{
-			Status: &inProgress, Assignee: &caller, IfStatus: is.Status, IfAssignee: &unassigned,
+			Status: &inProgress, Assignee: &caller, IfStatus: is.Status, IfAssignee: &holder,
 		})
 		if err != nil {
 			failures++
@@ -609,6 +621,16 @@ func claimIssues(env Env, st writeStore, prefix string, ids []string, caller str
 		return bdGuardExit
 	}
 	return bdFailureExit
+}
+
+// heldClaimMessage is bd's refusal of a bead another actor holds: a bead that is
+// still open says how to reach the holder, and one that is not open names the
+// holder only.
+func heldClaimMessage(is *beads.Issue) string {
+	if is.Status == "open" {
+		return fmt.Sprintf(`issue already claimed: already assigned to "%s" — coordinate with the holder; if their claim is abandoned (crashed agent), lease expiry will surface it for bd reclaim`, is.Assignee)
+	}
+	return "issue already claimed by " + is.Assignee
 }
 
 // readBackRow reads id back after its write and answers it as bd's update --json

@@ -1431,7 +1431,7 @@ func TestClaimIssuesTakesAnUnassignedBead(t *testing.T) {
 			}
 			stdout := &bytes.Buffer{}
 			env, stderr := writeEnv(stdout)
-			if code := claimIssues(env, st, "fx", []string{"fx-1"}, caller); code != 0 {
+			if code := claimIssues(env, st, []string{"fx-1"}, caller); code != 0 {
 				t.Errorf("exit code is %d, want 0; stderr = %q", code, stderr.String())
 			}
 			if writes != 1 {
@@ -1456,30 +1456,83 @@ func TestClaimIssuesTakesAnUnassignedBead(t *testing.T) {
 	}
 }
 
-// TestClaimIssuesRefusesAnAssignedBead: a bead with an assignee, whoever it is,
-// is refused by name and nothing is written for it, so the claim never takes a
-// bead another actor holds.
-func TestClaimIssuesRefusesAnAssignedBead(t *testing.T) {
+// TestClaimIssuesAnswersAnAssignedBead: a bead that has an assignee is answered
+// by who holds it and the status it is in. The caller again on a bead it holds
+// in progress is bd's idempotent success and writes nothing; the caller on an
+// open bead it holds is one guarded write; another actor's bead is refused with
+// bd's wording and the guard exit, and nothing is written; a closed bead is not
+// claimable, whoever holds it.
+func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	t.Parallel()
-	st := stubWriteStore{
-		show: func(id string) (*beads.Issue, error) {
-			return &beads.Issue{ID: id, Title: "fixture bead one", Status: "in_progress", Assignee: "bob"}, nil
-		},
-		update: func(id string, _ beads.UpdateOptions) error {
-			t.Errorf("the store was written for %s, which bob holds", id)
-			return nil
-		},
+	const caller = "town/crew/dipper"
+	const success = "✓ Updated issue: fx-1 — fixture bead one\n"
+	const heldOpen = `issue already claimed: already assigned to "bob" — coordinate with the holder; if their claim is abandoned (crashed agent), lease expiry will surface it for bd reclaim`
+	const notClaimable = "issue not claimable: status closed"
+	tests := []struct {
+		name     string
+		assignee string
+		status   string
+		code     int
+		writes   int
+		stdout   string
+		stderr   string
+	}{
+		{name: "the same caller again writes nothing", assignee: caller, status: "in_progress", code: 0, stdout: success},
+		{name: "the same caller on an open bead it holds is one guarded write", assignee: caller, status: "open", code: 0, writes: 1, stdout: success},
+		{name: "another actor's bead in progress is refused by name", assignee: "bob", status: "in_progress", code: bdGuardExit, stderr: "issue already claimed by bob"},
+		{name: "another actor's open bead is refused with the holder named", assignee: "bob", status: "open", code: bdGuardExit, stderr: heldOpen},
+		{name: "another actor's closed bead is refused as held", assignee: "bob", status: "closed", code: bdGuardExit, stderr: "issue already claimed by bob"},
+		{name: "a closed bead the caller holds is not claimable", assignee: caller, status: "closed", code: bdFailureExit, stderr: notClaimable},
+		{name: "a closed bead nobody holds is not claimable", status: "closed", code: bdFailureExit, stderr: notClaimable},
 	}
-	stdout := &bytes.Buffer{}
-	env, stderr := writeEnv(stdout)
-	if code := claimIssues(env, st, "fx", []string{"fx-1"}, "town/crew/dipper"); code != bdFailureExit {
-		t.Errorf("exit code is %d, want %d", code, bdFailureExit)
-	}
-	if !strings.Contains(stderr.String(), "--claim of an assigned bead is not implemented for tracker rig fx") {
-		t.Errorf("stderr = %q, want the assigned-bead refusal naming rig fx", stderr.String())
-	}
-	if stdout.Len() != 0 {
-		t.Errorf("stdout = %q, want no answer for the refused bead", stdout.String())
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var writes int
+			var got beads.UpdateOptions
+			st := stubWriteStore{
+				show: func(id string) (*beads.Issue, error) {
+					return &beads.Issue{ID: id, Title: "fixture bead one", Status: tc.status, Assignee: tc.assignee}, nil
+				},
+				update: func(_ string, opts beads.UpdateOptions) error {
+					writes++
+					got = opts
+					return nil
+				},
+			}
+			stdout := &bytes.Buffer{}
+			env, stderr := writeEnv(stdout)
+			if code := claimIssues(env, st, []string{"fx-1"}, caller); code != tc.code {
+				t.Errorf("exit code is %d, want %d; stderr = %q", code, tc.code, stderr.String())
+			}
+			if writes != tc.writes {
+				t.Fatalf("the store was written %d times, want %d", writes, tc.writes)
+			}
+			if writes == 1 {
+				if got.Status == nil || *got.Status != "in_progress" {
+					t.Errorf("Status = %v, want in_progress", got.Status)
+				}
+				if got.Assignee == nil || *got.Assignee != caller {
+					t.Errorf("Assignee = %v, want %s", got.Assignee, caller)
+				}
+				if got.IfStatus != tc.status {
+					t.Errorf("IfStatus = %q, want the status read, %q", got.IfStatus, tc.status)
+				}
+				if got.IfAssignee == nil || *got.IfAssignee != caller {
+					t.Errorf("IfAssignee = %v, want a pointer to %s: the bead was held by the caller when read", got.IfAssignee, caller)
+				}
+			}
+			if stdout.String() != tc.stdout {
+				t.Errorf("stdout = %q, want %q", stdout.String(), tc.stdout)
+			}
+			if tc.stderr == "" {
+				if stderr.Len() != 0 {
+					t.Errorf("stderr = %q, want none", stderr.String())
+				}
+			} else if !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("stderr = %q, want it to hold %q", stderr.String(), tc.stderr)
+			}
+		})
 	}
 }
 
@@ -1494,7 +1547,7 @@ func TestClaimIssuesExitsThirteenOnALostRace(t *testing.T) {
 	}
 	stdout := &bytes.Buffer{}
 	env, stderr := writeEnv(stdout)
-	if code := claimIssues(env, st, "fx", []string{"fx-1"}, "town/crew/dipper"); code != bdGuardExit {
+	if code := claimIssues(env, st, []string{"fx-1"}, "town/crew/dipper"); code != bdGuardExit {
 		t.Errorf("exit code is %d, want bd's guard exit %d", code, bdGuardExit)
 	}
 	if !strings.Contains(stderr.String(), "guard_failed") {
@@ -1521,7 +1574,7 @@ func TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead(t *testing.T) {
 		},
 	}
 	env, stderr := writeEnv(&bytes.Buffer{})
-	if code := claimIssues(env, st, "fx", []string{"fx-1"}, ""); code != bdFailureExit {
+	if code := claimIssues(env, st, []string{"fx-1"}, ""); code != bdFailureExit {
 		t.Errorf("exit code is %d, want %d", code, bdFailureExit)
 	}
 	if !strings.Contains(stderr.String(), "--claim needs an actor") {
