@@ -766,17 +766,19 @@ func TestPatrolGuard2TownStateBackupSurvivesAPanic(t *testing.T) {
 func TestTickWhileOffT1TownStateBackup(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {
-		d, _, _ := townStateDaemon(t)
-		d.patrolConfig.Patrols.TownStateBackup.Enabled = on
-		reads := 0
-		d.townStateFS = func(string) fs.FS {
-			reads++
-			return fstest.MapFS{}
-		}
-		d.triggerTownStateBackup()
-		waitFlagClear(t, &d.townStateBackupRunning)
-		if got := reads > 0; got != on {
-			t.Errorf("town_state_backup on=%v read the town files = %v, want %v (%d read(s))", on, got, on, reads)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			d, _, _ := townStateDaemon(t)
+			d.patrolConfig.Patrols.TownStateBackup.Enabled = on
+			reads := 0
+			d.townStateFS = func(string) fs.FS {
+				reads++
+				return fstest.MapFS{}
+			}
+			d.triggerTownStateBackup()
+			synctest.Wait()
+			if got := reads > 0; got != on {
+				t.Errorf("town_state_backup on=%v read the town files = %v, want %v (%d read(s))", on, got, on, reads)
+			}
+		})
 	}
 }

@@ -29,24 +29,26 @@ import (
 func TestTickWhileOffT1WispReaper(t *testing.T) {
 	t.Parallel()
 	for _, on := range []bool{false, true} {
-		opened := 0
-		d := &Daemon{
-			config:    &Config{TownRoot: t.TempDir()},
-			logger:    discardLogger,
-			dogFeedFn: noFeed,
-			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
-				WispReaper: &WispReaperConfig{Enabled: on, Databases: []string{"beads_db"}},
-			}},
-		}
-		d.reaperOpenDBFn = func(string, time.Duration, time.Duration) (*beadsql.DB, error) {
-			opened++
-			return nil, errors.New("open skipped by the test")
-		}
-		d.triggerWispReaper()
-		waitFlagClear(t, &d.wispReaperRunning)
-		if got := opened > 0; got != on {
-			t.Errorf("wisp_reaper on=%v opened a database = %v, want %v (%d open(s))", on, got, on, opened)
-		}
+		synctest.Test(t, func(t *testing.T) {
+			opened := 0
+			d := &Daemon{
+				config:    &Config{TownRoot: t.TempDir()},
+				logger:    discardLogger,
+				dogFeedFn: noFeed,
+				patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+					WispReaper: &WispReaperConfig{Enabled: on, Databases: []string{"beads_db"}},
+				}},
+			}
+			d.reaperOpenDBFn = func(string, time.Duration, time.Duration) (*beadsql.DB, error) {
+				opened++
+				return nil, errors.New("open skipped by the test")
+			}
+			d.triggerWispReaper()
+			synctest.Wait()
+			if got := opened > 0; got != on {
+				t.Errorf("wisp_reaper on=%v opened a database = %v, want %v (%d open(s))", on, got, on, opened)
+			}
+		})
 	}
 }
 
