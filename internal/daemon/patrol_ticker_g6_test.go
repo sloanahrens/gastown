@@ -173,4 +173,48 @@ func TestPatrolTickerReloadGroup6(t *testing.T) {
 			}
 		})
 	})
+
+	// A due tick calls the gate seam for the town's timer check, then for its gh
+	// check: no gh record exists, so that check is due on its first run too, and
+	// the seam's answer records the hour (ghGateInterval). So the first on-tick
+	// calls the seam twice. The on-again tick is due by the clock, but its gh check
+	// waits out that hour, so it calls the seam once.
+	t.Run("patrol_scan_due", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: discardLogger}
+			// No rig is registered and no last run is recorded, so every tick is due.
+			calls := 0
+			d.patrolScanGateRunner = func(string, string) (string, error) {
+				calls++
+				return "", nil
+			}
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			pass := func() { d.triggerPatrolScanIfDue(); synctest.Wait() } // one tick, joined
+			pass()                                                         // a due tick while off: the seam is not called
+			if calls != 0 {
+				t.Fatalf("a due tick while off called the gate seam %d times, want 0", calls)
+			}
+			reload(cfg(true))
+			pass() // a due tick while on: the timer check, then the first gh check
+			if calls != 2 {
+				t.Fatalf("a due tick after the reload to on called the gate seam %d times, want 2", calls)
+			}
+			reload(cfg(false))
+			time.Sleep(patrolScanInterval(cfg(true)) + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
+			pass()                                                  // due by the clock, but off: the seam is not called
+			if calls != 2 {
+				t.Errorf("a due tick while off, past the interval, called the gate seam: %d calls, want still 2", calls)
+			}
+			reload(cfg(true))
+			pass() // on again: the timer check runs; the gh check waits out its hour
+			if calls != 3 {
+				t.Errorf("a due tick after the reload on again called the gate seam %d times, want 3", calls)
+			}
+		})
+	})
 }
