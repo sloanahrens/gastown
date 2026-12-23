@@ -520,6 +520,7 @@ func (d *Daemon) triggerFindingsFiler() bool {
 	}
 	go func() {
 		defer d.findingsFilerRunning.Store(false)
+		defer d.recoverPatrolPanic("findings_filer")
 		d.runFindingsFiler()
 	}()
 	return true
