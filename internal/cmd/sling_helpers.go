@@ -583,7 +583,9 @@ func storeFieldsInBeadFromTownRoot(stores slingStores, townRoot, beadID string, 
 	if townRoot != "" {
 		updateDir = resolveBeadDirFromTownRoot(townRoot, beadID)
 	}
-	if err := stores.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc}); err != nil {
+	// Write only while the holder read above still holds the bead (gt-l0jqwx).
+	assignee := issue.Assignee
+	if err := stores.pinnedAt(updateDir).Update(beadID, beads.UpdateOptions{Description: &newDesc, IfAssignee: &assignee}); err != nil {
 		return fmt.Errorf("updating bead description: %w", err)
 	}
 

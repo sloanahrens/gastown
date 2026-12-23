@@ -442,6 +442,59 @@ func TestRestoreRollbackRawWorkflowFieldsRestoresOriginalValues(t *testing.T) {
 	}
 }
 
+// updateRecordingStore is a slingFake that keeps each UpdateOptions it is given.
+type updateRecordingStore struct {
+	slingFake
+	updates *[]beads.UpdateOptions
+}
+
+func (s updateRecordingStore) Update(id string, opts beads.UpdateOptions) error {
+	*s.updates = append(*s.updates, opts)
+	return s.slingFake.Update(id, opts)
+}
+
+// TestSlingRawWorkflowRestoreGuardsOnTheHolder: the rollback names the holder it
+// read as --if-assignee, or "" for an unassigned bead (gt-l0jqwx).
+func TestSlingRawWorkflowRestoreGuardsOnTheHolder(t *testing.T) {
+	t.Parallel()
+	current := strings.Join([]string{"no_merge: true", "review_only: true", "", "Keep this body."}, "\n")
+	original := &beadInfo{Description: "no_merge: true\n\nOriginal body."}
+	for _, row := range []struct{ status, holder string }{{"hooked", "gastown/polecats/dementus"}, {"open", ""}} {
+		work := beadsfake.New()
+		work.Seed(beads.Issue{ID: "gt-rawguard", Status: row.status, Assignee: row.holder, Description: current})
+		var updates []beads.UpdateOptions
+		store := updateRecordingStore{slingFake{work}, &updates}
+		stores := slingStores{pinned: func(string) slingStore { return store }, routed: func(string) slingStore { return store }}
+		townRoot := t.TempDir()
+		restored, err := stores.restoreRawWorkflowFields("gt-rawguard", townRoot, filepath.Join(townRoot, "gastown", "polecats", "toast"), &beadInfo{Description: current, Assignee: row.holder}, original)
+		if err != nil || !restored {
+			t.Fatalf("restoreRawWorkflowFields(holder %q) = %v, %v; want restored", row.holder, restored, err)
+		}
+		if len(updates) != 1 || updates[0].IfAssignee == nil || *updates[0].IfAssignee != row.holder {
+			t.Fatalf("holder %q: recorded %d updates, want one guarded on that holder", row.holder, len(updates))
+		}
+	}
+}
+
+// TestSlingStoreFieldsGuardsOnTheHolder: the description write names the holder
+// it read as --if-assignee, or "" for an unassigned bead (gt-l0jqwx).
+func TestSlingStoreFieldsGuardsOnTheHolder(t *testing.T) {
+	t.Parallel()
+	for _, row := range []struct{ status, holder string }{{"hooked", "gastown/polecats/dementus"}, {"open", ""}} {
+		work := beadsfake.New()
+		work.Seed(beads.Issue{ID: "gt-storeguard", Status: row.status, Assignee: row.holder, Description: "Body."})
+		var updates []beads.UpdateOptions
+		store := updateRecordingStore{slingFake{work}, &updates}
+		stores := slingStores{pinned: func(string) slingStore { return store }, routed: func(string) slingStore { return store }}
+		if err := storeFieldsInBeadFromTownRoot(stores, t.TempDir(), "gt-storeguard", beadFieldUpdates{AttachedFormula: "mol-dog-reaper"}); err != nil {
+			t.Fatalf("storeFieldsInBeadFromTownRoot(holder %q): %v", row.holder, err)
+		}
+		if len(updates) != 1 || updates[0].IfAssignee == nil || *updates[0].IfAssignee != row.holder {
+			t.Fatalf("holder %q: recorded %d updates, want one guarded on that holder", row.holder, len(updates))
+		}
+	}
+}
+
 // TestSlingFormulaRollsBackSpawnedPolecatOnWispFailure: a formula slung to a
 // rig spawns its polecat before the wisp exists, so a failed wisp create
 // rolls the polecat back, naming no bead and using the polecat's clone as the
