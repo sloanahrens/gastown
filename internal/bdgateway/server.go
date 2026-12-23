@@ -308,12 +308,15 @@ func CallActor(env map[string]string, argv []string) string {
 // reservedNames is every actor name a call could resolve in bd: each non-empty
 // --actor value in argv, then BEADS_ACTOR and BD_ACTOR, then the author a call
 // writes a comment as: each non-empty --author value, and on comments add each
-// non-empty -a value, its short form. The reserved check reads all of them rather
-// than CallActor's one pick, since the name bd acts or writes as may come from
-// any of them. -a is no author outside comments add, where it names an assignee.
+// non-empty -a value, its short form. It also reads each non-empty --event-actor
+// value, the entity an event is recorded as caused by. The reserved check reads
+// all of them rather than CallActor's one pick, since the name bd acts or writes
+// as may come from any of them. -a is no author outside comments add, where it
+// names an assignee.
 func reservedNames(env map[string]string, argv []string) []string {
 	names := append(flagActors(argv), env["BEADS_ACTOR"], env["BD_ACTOR"])
 	names = append(names, flagValues(argv, "--author")...)
+	names = append(names, flagValues(argv, "--event-actor")...)
 	if commentsAdd(argv) {
 		names = append(names, flagValues(argv, "-a")...)
 	}
