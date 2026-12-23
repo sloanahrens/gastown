@@ -49,7 +49,7 @@ func TestPatrolTickerGroup9(t *testing.T) {
 	}
 }
 
-// TestPatrolTickerReloadGroup9: a reload switches outbox_poll and rework_numbers on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q).
+// TestPatrolTickerReloadGroup9: a reload switches outbox_poll, rework_numbers and image_pin_layers on, off and on again, and the next tick reaches its effect only while it is on (gt-3kvf8q, gt-77l73b).
 func TestPatrolTickerReloadGroup9(t *testing.T) {
 	t.Parallel()
 	const onLine = " is switched on by this reload: its ticker exists, so it runs from the next tick"
@@ -131,6 +131,54 @@ func TestPatrolTickerReloadGroup9(t *testing.T) {
 			synctest.Wait()
 			if reads != 2 {
 				t.Errorf("a tick after the reload on again read the ledgers %d times, want 2", reads)
+			}
+		})
+	})
+
+	t.Run("image_pin_layers", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			clk := clockwork.NewFakeClockAt(imagePinDurabilityNoon(t, "2026-12-01"))
+			d := imagePinDurabilityTestDaemon(t, t.TempDir(), io.Discard)
+			d.clock = clk
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePinLayers: &agentconfig.ImagePinLayersConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			var calls atomic.Int32
+			d.imagePinLayersRun = func(context.Context, time.Time) error {
+				calls.Add(1)
+				return nil
+			}
+			reload := group3Reload(t, d)
+			// Off with no last-run record, so this tick is due: only the patrol being off keeps the check from running.
+			d.triggerImagePinLayers()
+			synctest.Wait()
+			if n := calls.Load(); n != 0 {
+				t.Fatalf("a tick before the reload to on ran the check %d times, want 0", n)
+			}
+			if !strings.Contains(reload(cfg(true)), "patrol image_pin_layers"+onLine) {
+				t.Error("reload to on logged no image_pin_layers line")
+			}
+			d.triggerImagePinLayers()
+			synctest.Wait()
+			if n := calls.Load(); n != 1 {
+				t.Fatalf("a tick after the reload to on ran the check %d times, want 1", n)
+			}
+			// The day record names the run's day, so advance the fake clock a day: the next tick falls on a day the record does not name.
+			reload(cfg(false))
+			clk.Advance(24*time.Hour + time.Second)
+			d.triggerImagePinLayers()
+			synctest.Wait()
+			if n := calls.Load(); n != 1 {
+				t.Errorf("a tick after the reload to off ran the check: %d times, want still 1", n)
+			}
+			// No further advance: the off tick was due, so this one runs only because the patrol is on again.
+			reload(cfg(true))
+			d.triggerImagePinLayers()
+			synctest.Wait()
+			if n := calls.Load(); n != 2 {
+				t.Errorf("a tick after the reload on again ran the check %d times, want 2", n)
 			}
 		})
 	})
