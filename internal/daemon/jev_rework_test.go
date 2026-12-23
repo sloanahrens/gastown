@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -210,31 +210,22 @@ func newJevReworkRig(t *testing.T) *jevReworkRig {
 	return r
 }
 
-// patrolPanicPass waits for a panicking pass: on its seam, then on the flag the
-// guard clears after recording patrol:<name> (gt-5sg1d0).
-func patrolPanicPass(t *testing.T, d *Daemon, trigger func(), running *atomic.Bool, reached <-chan struct{}, name, value string) {
-	t.Helper()
-	trigger()
-	select {
-	case <-reached:
-	case <-t.Context().Done():
-		t.Fatal("the pass never reached its seam")
-	}
-	waitFlagClear(t, running)
-	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:"+name || recs[0].value != value {
-		t.Fatalf("%s: records = %+v, want one patrol:%s record holding %q", t.Name(), recs, name, value)
-	}
-}
-
+// A panic in the pass is recovered by the guard (gt-5sg1d0): the process
+// survives, the single-flight guard is released, and the panic is recorded as
+// patrol:jev_rework. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard7JevRework(t *testing.T) {
 	t.Parallel()
-	r := newJevReworkRig(t)
-	reached := make(chan struct{})
-	r.d.jevReworkOpen = func(string, rework.Settings, io.Writer) (*rework.Pass, error) {
-		defer close(reached)
-		panic("rework boom")
-	}
-	patrolPanicPass(t, r.d, r.d.triggerJevRework, &r.d.jevReworkRunning, reached, "jev_rework", "rework boom")
+	synctest.Test(t, func(t *testing.T) {
+		r := newJevReworkRig(t)
+		r.d.jevReworkOpen = func(string, rework.Settings, io.Writer) (*rework.Pass, error) {
+			panic("rework boom")
+		}
+		r.d.triggerJevRework()
+		synctest.Wait()
+		if recs := r.d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_rework" || recs[0].value != "rework boom" || r.d.jevReworkRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_rework record holding %q and the guard released", recs, r.d.jevReworkRunning.Load(), "rework boom")
+		}
+	})
 }
 
 // stubReworkReviews lists the review records a test hands the pass.

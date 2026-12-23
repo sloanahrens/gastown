@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -484,24 +485,19 @@ func TestJevDriftPassStopsBetweenCallsWhenEstopped(t *testing.T) {
 // patrol:jev_drift. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard5JevDrift(t *testing.T) {
 	t.Parallel()
-	boom := make(chan struct{})
-	d := &Daemon{
-		config:       &Config{TownRoot: t.TempDir()},
-		logger:       log.New(&bytes.Buffer{}, "", 0),
-		patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDrift: &JevDriftConfig{Enabled: true}}},
-		jevDriftOpen: func(string, drift.Settings, io.Writer) (*drift.Pass, error) {
-			defer close(boom)
-			panic("drift boom")
-		},
-	}
-	d.triggerJevDrift()
-	select {
-	case <-boom:
-	case <-t.Context().Done():
-		t.Fatal("the pass was never opened")
-	}
-	waitJevDriftIdle(t, d)
-	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_drift" || d.jevDriftRunning.Load() {
-		t.Errorf("records = %+v, running = %v, want one patrol:jev_drift record and the guard released", recs, d.jevDriftRunning.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			config:       &Config{TownRoot: t.TempDir()},
+			logger:       log.New(&bytes.Buffer{}, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDrift: &JevDriftConfig{Enabled: true}}},
+			jevDriftOpen: func(string, drift.Settings, io.Writer) (*drift.Pass, error) {
+				panic("drift boom")
+			},
+		}
+		d.triggerJevDrift()
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_drift" || recs[0].value != "drift boom" || d.jevDriftRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_drift record holding %q and the guard released", recs, d.jevDriftRunning.Load(), "drift boom")
+		}
+	})
 }

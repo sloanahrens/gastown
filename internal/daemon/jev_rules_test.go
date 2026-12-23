@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -35,14 +36,21 @@ func newRulesDaemon(t *testing.T, enabled bool, open func(string, jevrules.Setti
 	}
 }
 
+// A panic in the pass is recovered by the guard (gt-5sg1d0): the process
+// survives, the single-flight guard is released, and the panic is recorded as
+// patrol:jev_rules. Without the guard line the goroutine panic ends the binary.
 func TestPatrolGuard7JevRules(t *testing.T) {
 	t.Parallel()
-	reached := make(chan struct{})
-	d := newRulesDaemon(t, true, func(string, jevrules.Settings, io.Writer) (*jevrules.Pass, error) {
-		defer close(reached)
-		panic("rules boom")
+	synctest.Test(t, func(t *testing.T) {
+		d := newRulesDaemon(t, true, func(string, jevrules.Settings, io.Writer) (*jevrules.Pass, error) {
+			panic("rules boom")
+		})
+		d.triggerJevRules()
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:jev_rules" || recs[0].value != "rules boom" || d.jevRulesRunning.Load() {
+			t.Errorf("records = %+v, running = %v, want one patrol:jev_rules record holding %q and the guard released", recs, d.jevRulesRunning.Load(), "rules boom")
+		}
 	})
-	patrolPanicPass(t, d, d.triggerJevRules, &d.jevRulesRunning, reached, "jev_rules", "rules boom")
 }
 
 // TestJevRulesOffDoesNotOpenThePass checks a town that has not opted in opens
