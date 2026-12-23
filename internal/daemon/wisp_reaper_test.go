@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	_ "embed"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -23,6 +24,31 @@ import (
 	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/reaper"
 )
+
+// TestTickWhileOffT1WispReaper: a tick while wisp_reaper is off opens no database; the same tick with the patrol on opens one (gt-d1v12f).
+func TestTickWhileOffT1WispReaper(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		opened := 0
+		d := &Daemon{
+			config:    &Config{TownRoot: t.TempDir()},
+			logger:    discardLogger,
+			dogFeedFn: noFeed,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				WispReaper: &WispReaperConfig{Enabled: on, Databases: []string{"beads_db"}},
+			}},
+		}
+		d.reaperOpenDBFn = func(string, time.Duration, time.Duration) (*beadsql.DB, error) {
+			opened++
+			return nil, errors.New("open skipped by the test")
+		}
+		d.triggerWispReaper()
+		waitFlagClear(t, &d.wispReaperRunning)
+		if got := opened > 0; got != on {
+			t.Errorf("wisp_reaper on=%v opened a database = %v, want %v (%d open(s))", on, got, on, opened)
+		}
+	}
+}
 
 func TestWispReaperInterval(t *testing.T) {
 	t.Parallel()
