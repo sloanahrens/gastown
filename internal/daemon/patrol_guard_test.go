@@ -38,7 +38,11 @@ func TestPatrolGuardAlertSenders(t *testing.T) {
 			d := &Daemon{logger: log.New(&out, "", 0), notifier: alertSenderPanicNotifier{}}
 			d.escalateAlert("jsonl:remote", "jsonl_git_backup", "message")
 			synctest.Wait()
-			assertOneAlertSenderPanicLine(t, out.String(), "jsonl:remote")
+			assertOneAlertSenderPanicLine(t, escalateLogLines(out.String()), "jsonl:remote")
+			recs := d.heartbeatPanics.since(time.Time{})
+			if len(recs) != 1 || recs[0].step != "patrol:alert_sender" || recs[0].value != "send boom" {
+				t.Fatalf("%s: records = %+v, want one patrol:alert_sender record holding the panic", t.Name(), recs)
+			}
 		})
 	})
 }
@@ -49,6 +53,18 @@ func assertOneAlertSenderPanicLine(t *testing.T, got, key string) {
 	if len(lines) != 1 || !strings.Contains(lines[0], key) || !strings.Contains(lines[0], "send boom") {
 		t.Fatalf("%s: log = %q, want one line naming %q and the panic value", t.Name(), got, key)
 	}
+}
+
+// escalateLogLines keeps the escalate(<source>) lines of a log: the heartbeat
+// step line that recording the panic adds is checked through the records.
+func escalateLogLines(got string) string {
+	var keep []string
+	for _, line := range strings.Split(strings.TrimSuffix(got, "\n"), "\n") {
+		if strings.HasPrefix(line, "escalate(") {
+			keep = append(keep, line)
+		}
+	}
+	return strings.Join(keep, "\n") + "\n"
 }
 
 // A panic under the guard is recovered, not re-raised, and recorded once as
