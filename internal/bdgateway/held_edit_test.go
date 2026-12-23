@@ -1,8 +1,11 @@
 package bdgateway
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"reflect"
 	"slices"
 	"testing"
 )
@@ -99,6 +102,56 @@ func TestParseHeldBead(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Fatalf("parseHeldBead(%s) = %+v; want %+v", tt.in, got, tt.want)
+			}
+		})
+	}
+}
+
+// framesRunner is a CallRunner stand-in: it records each request and writes the
+// frames reply returns, or returns reply's error.
+type framesRunner struct {
+	calls []Request
+	reply func(Request) ([]Frame, error)
+}
+
+func (r *framesRunner) Exec(_ context.Context, req Request, _ io.Reader, frames io.Writer) error {
+	r.calls = append(r.calls, req)
+	fs, err := r.reply(req)
+	for _, f := range fs {
+		if werr := WriteFrame(frames, f); werr != nil {
+			return werr
+		}
+	}
+	return err
+}
+
+// TestHeldBeadReader: the read sends show <id> --json with the call's env, rig and cwd,
+// and returns the bead only for a clean exit; the other rows are errors.
+func TestHeldBeadReader(t *testing.T) {
+	t.Parallel()
+	env := map[string]string{"BD_ACTOR": "a"}
+	tests := []struct {
+		name    string
+		frames  []Frame
+		err     error
+		want    heldBead
+		wantErr bool
+	}{
+		{"a clean read", []Frame{{Kind: FrameStdout, Payload: []byte(`[{"status":"hooked","assignee":"a"}]`)}, ExitFrame(0)}, nil, heldBead{"hooked", "a"}, false},
+		{"a non-zero exit", []Frame{{Kind: FrameStdout, Payload: []byte(`[{"status":"hooked"}]`)}, ExitFrame(1)}, nil, heldBead{}, true},
+		{"a gateway error frame", []Frame{{Kind: FrameError, Payload: []byte(`{"code":"held","message":"no"}`)}, ExitFrame(1)}, nil, heldBead{}, true},
+		{"no exit frame", []Frame{{Kind: FrameStdout, Payload: []byte(`[]`)}}, nil, heldBead{}, true},
+		{"stdout that is not a bead", []Frame{{Kind: FrameStdout, Payload: []byte("x")}, ExitFrame(0)}, nil, heldBead{}, true},
+		{"a runner error", nil, errors.New("runner down"), heldBead{}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r := &framesRunner{reply: func(Request) ([]Frame, error) { return tt.frames, tt.err }}
+			got, err := (&Gateway{runner: r}).heldBeadReader(context.Background(), Request{Env: env, Rig: "gastown", Cwd: "gastown"})("gt-abc1")
+			want := []Request{{Argv: []string{"show", "gt-abc1", "--json"}, Env: env, Rig: "gastown", Cwd: "gastown", TimeoutMS: 10000}}
+			if !reflect.DeepEqual(r.calls, want) || got != tt.want || (err != nil) != tt.wantErr {
+				t.Fatalf("calls %+v, heldBeadReader = %+v, %v; want calls %+v, %+v, error %t", r.calls, got, err, want, tt.want, tt.wantErr)
 			}
 		})
 	}

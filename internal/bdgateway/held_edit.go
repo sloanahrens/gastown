@@ -1,6 +1,9 @@
 package bdgateway
 
 import (
+	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -115,4 +118,36 @@ func beadString(bead map[string]any, key string) (string, error) {
 		return s, nil
 	}
 	return "", fmt.Errorf("bd show output: field %s is not a string", key)
+}
+
+// heldBeadReader returns the read the held-edit check uses: one bd show <id> --json
+// through the gateway's runner, its stdout frames parsed. It is not logged as a call.
+func (g *Gateway) heldBeadReader(ctx context.Context, req Request) func(id string) (heldBead, error) {
+	return func(id string) (heldBead, error) {
+		var buf bytes.Buffer
+		show := Request{Argv: []string{"show", id, "--json"}, Env: req.Env, Rig: req.Rig, Cwd: req.Cwd, TimeoutMS: 10000}
+		if err := g.runner.Exec(ctx, show, nil, &buf); err != nil {
+			return heldBead{}, err
+		}
+		var stdout []byte
+		for {
+			f, err := ReadFrame(&buf)
+			if err != nil {
+				return heldBead{}, fmt.Errorf("bd show %s: %w", id, err)
+			}
+			switch f.Kind {
+			case FrameStdout:
+				stdout = append(stdout, f.Payload...)
+			case FrameError:
+				p, err := f.GatewayError()
+				return heldBead{}, cmp.Or(err, fmt.Errorf("bd show %s: %s", id, p.Message))
+			case FrameExit:
+				status, err := f.ExitStatus()
+				if err == nil && status == 0 {
+					return parseHeldBead(stdout)
+				}
+				return heldBead{}, cmp.Or(err, fmt.Errorf("bd show %s: exit status %d", id, status))
+			}
+		}
+	}
 }
