@@ -28,7 +28,7 @@ import (
 var (
 	createFlags = readFlagSpec{
 		"--json": {}, "--title": {}, "--type": {}, "--priority": {},
-		"--description": {}, "-d": {}, "--acceptance": {},
+		"--description": {}, "-d": {}, "--acceptance": {}, "--body-file": {},
 	}
 	updateFlags = readFlagSpec{
 		"--json": {}, "--status": {}, "-s": {}, "--title": {}, "--description": {}, "-d": {}, "--acceptance": {},
@@ -116,11 +116,25 @@ func bdCreateRow(is *beads.Issue, owner string) bdCreateIssue {
 }
 
 // createDescription reads the description bd's create takes as --description or
-// -d. A caller who gives both spellings is refused, so neither value is dropped
-// without a word, as updateOptions does for the same pair.
-func createDescription(fl parsedRead) (string, error) {
+// -d, or from the file --body-file names. A caller who gives both spellings is
+// refused, so neither value is dropped without a word, as updateOptions does for
+// the same pair. --body-file with either spelling is refused for the same reason.
+func createDescription(env Env, fl parsedRead) (string, error) {
 	if fl.has("--description") && fl.has("-d") {
 		return "", errors.New("create takes --description or -d, not both")
+	}
+	if fl.has("--body-file") {
+		if fl.has("--description") || fl.has("-d") {
+			return "", errBodyFileConflict
+		}
+		description, err := readBodyFile(env, fl.last("--body-file"))
+		if err != nil {
+			return "", err
+		}
+		if strings.TrimSpace(description) == "" {
+			return "", errors.New("refusing an empty --body-file description: the file is empty or whitespace-only")
+		}
+		return description, nil
 	}
 	if fl.has("-d") {
 		return fl.last("-d"), nil
@@ -157,7 +171,7 @@ func createHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	description, err := createDescription(fl)
+	description, err := createDescription(env, fl)
 	if err != nil {
 		return shimError(env, err)
 	}
@@ -227,28 +241,41 @@ func updateHandler(env Env, d Decision) int {
 	return updateIssues(env, st, fl.operands, opts, fl.has("--json"))
 }
 
-// updateBody reads the description --body-file names through the file seam, so
-// a long description can come from a file rather than a flag. It refuses a call
-// that also names --description, stdin (-), a file that cannot be read, and a
-// file that holds only blank text (refused the way a blank --description is).
-// All of these are refused before any write. A nil description means the update
-// names no body file.
+// errBodyFileConflict refuses a call that names --body-file and a description
+// flag too: one description is written, so the other would be dropped.
+var errBodyFileConflict = errors.New("cannot specify both --body-file and --description/--body/--message")
+
+// readBodyFile reads the description --body-file names through the file seam,
+// so a long description can come from a file rather than a flag. It refuses
+// stdin (-), which the shim does not answer, and a file that cannot be read,
+// naming the path. The text is returned as written.
+func readBodyFile(env Env, path string) (string, error) {
+	if path == "-" {
+		return "", errors.New("--body-file - reads stdin, which the shim does not answer; pass a file path")
+	}
+	data, err := env.readFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading the description file %s: %w", path, err)
+	}
+	return string(data), nil
+}
+
+// updateBody reads the description an update takes from --body-file. It refuses
+// a call that also names --description, and a file that holds only blank text
+// (refused the way a blank --description is), as readBodyFile refuses stdin and
+// an unreadable file. All of these are refused before any write. A nil
+// description means the update names no body file.
 func updateBody(env Env, fl parsedRead) (*string, error) {
 	if !fl.has("--body-file") {
 		return nil, nil
 	}
 	if fl.has("--description") || fl.has("-d") {
-		return nil, errors.New("cannot specify both --body-file and --description/--body/--message")
+		return nil, errBodyFileConflict
 	}
-	path := fl.last("--body-file")
-	if path == "-" {
-		return nil, errors.New("--body-file - reads stdin, which the shim does not answer; pass a file path")
-	}
-	data, err := env.readFile(path)
+	description, err := readBodyFile(env, fl.last("--body-file"))
 	if err != nil {
-		return nil, fmt.Errorf("reading the description file %s: %w", path, err)
+		return nil, err
 	}
-	description := string(data)
 	if strings.TrimSpace(description) == "" {
 		return nil, emptyDescriptionError(fl.operands)
 	}
