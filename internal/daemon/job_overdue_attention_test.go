@@ -512,6 +512,31 @@ func TestJobOverdueAfterStart(t *testing.T) {
 	}
 }
 
+// A table ticker job last run before the start raises nothing until its first run is late (gt-65583t).
+func TestJobOverdueTickerAfterStart(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, job        string
+		start, last, now time.Time
+		want             bool
+	}{
+		{"22:22 case, not yet late", "image_pins", jobOverdueNow.Add(-17 * time.Minute), jobOverdueNow.Add(-40 * time.Minute), jobOverdueNow, false},
+		{"past start plus cadence plus grace", "image_pins", jobOverdueNow.Add(-17 * time.Minute), jobOverdueNow.Add(-40 * time.Minute), jobOverdueNow.Add(24 * time.Minute), true},
+		{"restart loop, recent start", "image_pins", jobOverdueNow.Add(-5 * time.Minute), jobOverdueNow.Add(-71 * time.Minute), jobOverdueNow, true},
+		{"not in the table", "cache_trim", jobOverdueNow.Add(-17 * time.Minute), jobOverdueNow.Add(-40 * time.Minute), jobOverdueNow, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newAttentionFixture(t, tc.now)
+			f.src.daemonStartedAt = func() time.Time { return tc.start }
+			items := jobOverdueItems(t, f, []JobReading{{Name: tc.job, State: jobStateOverdue, LastRun: tc.last, Cadence: 30 * time.Minute, Grace: 10 * time.Minute}})
+			if (len(items) == 1) != tc.want || (tc.want && items[0].Key != "job-overdue:"+tc.job) {
+				t.Fatalf("items = %+v, want raise=%v under job-overdue:%s", items, tc.want, tc.job)
+			}
+		})
+	}
+}
+
 // The attention sources are built with the daemon's start time read from the
 // state file it writes at startup, the same source townhealth reads: a saved
 // start is answered, and a missing or unparsable state is the zero time, which
