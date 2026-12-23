@@ -285,3 +285,28 @@ func ticked(acceptance string, ticks []int) (string, error) {
 	}
 	return strings.Join(lines, "\n"), nil
 }
+
+// UncheckedAfterTicks returns the trimmed text of each boxed item that is still
+// unchecked once r's replacement block and ticks are applied, in order. It
+// judges the block Apply would write: r.Acceptance when set, else acceptance,
+// the block the host read. A tick index outside the boxes returns nil, because
+// Apply reports that error itself. A block with no box returns nil. A host
+// reads it before it marks a submitted bead ready to land, so a seat that left
+// a box unticked is refused rather than handed to the landing worker.
+func UncheckedAfterTicks(acceptance string, r Result) []string {
+	block := acceptance
+	if r.Acceptance != nil {
+		block = *r.Acceptance
+	}
+	updated, err := ticked(block, r.Ticked)
+	if err != nil {
+		return nil
+	}
+	var unchecked []string
+	for _, item := range beads.AcceptanceItems(updated) {
+		if item.Boxed && !item.Checked {
+			unchecked = append(unchecked, item.Line)
+		}
+	}
+	return unchecked
+}
