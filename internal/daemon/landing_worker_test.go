@@ -2958,3 +2958,71 @@ func TestPatrolGuardLandingWorkerManager(t *testing.T) {
 		}
 	})
 }
+
+// panicOnceWriter is a daemon log writer that panics on the first write whose
+// text holds marker and passes every other write to w.
+type panicOnceWriter struct {
+	w      *syncBuffer
+	marker string
+	spent  atomic.Bool
+}
+
+func (p *panicOnceWriter) Write(b []byte) (int, error) {
+	if strings.Contains(string(b), p.marker) && p.spent.CompareAndSwap(false, true) {
+		panic("announce boom")
+	}
+	return p.w.Write(b)
+}
+
+// TestPatrolGuardLandingWorkerManagerAnnounce pins the snapshot-and-announce
+// step (gt-esg3u7): a panic in the enabled log is recorded for its tick, the rig
+// worker still starts in that same tick, and the announce is retried on the next
+// tick because it was not logged. The monitors are marked started and the deploy
+// watch build returns a hold, so no om, hm, deploy or git I/O runs.
+func TestPatrolGuardLandingWorkerManagerAnnounce(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		townRoot := t.TempDir()
+		registerTestRigs(t, townRoot, map[string]string{"gastown": "ga"})
+		clock := clockwork.NewFakeClockAt(time.Date(2026, 12, 23, 8, 0, 0, 0, time.UTC))
+		logs := &syncBuffer{}
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		d := &Daemon{
+			config: &Config{TownRoot: townRoot},
+			logger: log.New(&panicOnceWriter{w: logs, marker: "landing_worker: enabled"}, "", 0),
+			ctx:    ctx,
+			clock:  clock,
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{
+				LandingWorker: &LandingWorkerConfig{Enabled: true, IntervalStr: "1m"},
+			}},
+		}
+		d.omSkew.start.Do(func() {})
+		d.hmSkew.start.Do(func() {})
+		d.deployWatchBuild = func() (*deployWatch, string) {
+			return nil, "test hold"
+		}
+		lw := &landingWorkers{running: map[string]bool{}}
+		go d.runLandingWorkerManager(lw)
+
+		synctest.Wait()
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:landing_worker_manager" || recs[0].value != "announce boom" {
+			t.Fatalf("heartbeat panics = %+v, want one patrol:landing_worker_manager record holding the announce panic", recs)
+		}
+		if !strings.Contains(logs.String(), "landing_worker: gastown: not starting") {
+			t.Fatalf("log = %q, want the rig worker started on the tick whose announce panicked", logs.String())
+		}
+		if strings.Contains(logs.String(), "landing_worker: enabled") {
+			t.Fatalf("log = %q, want no announce logged on the tick whose announce panicked", logs.String())
+		}
+
+		clock.Advance(time.Minute)
+		synctest.Wait()
+		if n := strings.Count(logs.String(), "landing_worker: enabled"); n != 1 {
+			t.Errorf("announce logged %d times after the next tick, want once: the announce is retried", n)
+		}
+		if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 {
+			t.Errorf("heartbeat panics = %+v after the next tick, want still one record", recs)
+		}
+	})
+}

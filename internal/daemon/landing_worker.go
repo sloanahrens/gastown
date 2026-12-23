@@ -296,18 +296,26 @@ func (d *Daemon) runLandingWorkerManager(lw *landingWorkers) {
 	defer ticker.Stop()
 	announced := false
 	for {
-		if d.isPatrolActive("landing_worker") {
-			// Each pass takes its own snapshot: the rig list follows a reload
-			// (gt-6frjqf), while the interval above keeps its start-time value.
-			pc := d.patrol()
-			if !announced {
-				d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
-				announced = true
+		// Every step of the tick body is guarded alone (gt-esg3u7) so a failing step
+		// cannot stop the rig workers: a panic is recorded for this tick and the
+		// steps after it still run. Only the ticker, the `if active` test on a local
+		// bool and the select are unguarded: a panic there is a crash and a restart,
+		// as before.
+		var active bool
+		var pc *DaemonPatrolConfig
+		d.guardIteration("landing_worker_manager", func() {
+			active = d.isPatrolActive("landing_worker")
+			if active {
+				// Each pass takes its own snapshot: the rig list follows a reload
+				// (gt-6frjqf), while the interval above keeps its start-time value.
+				pc = d.patrol()
+				if !announced {
+					d.logger.Printf("landing_worker: enabled (pass interval %v, land timeout %v)", interval, landingRigLandTimeout(pc))
+					announced = true
+				}
 			}
-			// Each step is guarded alone (gt-esg3u7) so a failing monitor cannot stop
-			// the rig workers: a panic is recorded for the tick and the steps after it
-			// still run. The ticker and the select stay unguarded: a panic there is a
-			// crash and a restart, as before.
+		})
+		if active {
 			// The om the workers review with is a per-daemon reading, not a
 			// per-rig one, and it lives off this loop's goroutine (om_skew.go).
 			d.guardIteration("landing_worker_manager", d.startOMSkewMonitor)
