@@ -559,14 +559,14 @@ func updateClaim(env Env, d Decision, fl parsedRead) int {
 // in progress is bd's idempotent success and nothing is written. A bead another
 // actor holds is refused by name, and a closed bead is not claimable. Any other
 // bead is claimed by a write that carries the status and the assignee it was read
-// with, so two claimants of one bead cannot both win: the loser's guard does not
-// hold, and bd's exit 13 is its answer. An empty caller is refused before any read.
+// with, so two claimants of one bead cannot both win: the loser's write is
+// refused, and bd's exit 1 is its answer. An empty caller is refused before any read.
 func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 	if caller == "" {
 		return shimError(env, errors.New("--claim needs an actor"))
 	}
 	inProgress := "in_progress"
-	failures, guards := 0, 0
+	failures := 0
 	for _, id := range ids {
 		is, err := st.Show(id)
 		if err != nil {
@@ -582,7 +582,6 @@ func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 		}
 		if is.Assignee != "" && is.Assignee != caller {
 			failures++
-			guards++
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %s\n", id, heldClaimMessage(is))
 			continue
 		}
@@ -604,9 +603,6 @@ func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 		})
 		if err != nil {
 			failures++
-			if isGuardFailure(err) {
-				guards++
-			}
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
@@ -614,11 +610,8 @@ func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 			return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
 		}
 	}
-	switch {
-	case failures == 0:
+	if failures == 0 {
 		return 0
-	case guards == failures:
-		return bdGuardExit
 	}
 	return bdFailureExit
 }

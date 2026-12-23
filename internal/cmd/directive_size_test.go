@@ -274,6 +274,22 @@ func TestDirectiveSizeCommittedPolecatNamesLintRule(t *testing.T) {
 	}
 }
 
+// TestDirectiveSizeCommittedPolecatNamesFakeClock checks the committed polecat
+// directive, as a seat is shown it, names the banned fake clock and its
+// replacement, points at docs/testing.md for the rest of the banned helpers, and
+// says presubmit runs the scan on the committed diff, so a test is committed
+// before it is run.
+func TestDirectiveSizeCommittedPolecatNamesFakeClock(t *testing.T) {
+	t.Parallel()
+
+	text := strings.Join(strings.Fields(committedPolecatDirectiveText(t)), " ")
+	for _, want := range []string{"clockwork.NewFakeClock()", "NewFakeClockAt", "docs/testing.md", "commit the test before you run it"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("committed polecat directive does not name %q: a seat cannot learn the banned helper before the gate refuses its test", want)
+		}
+	}
+}
+
 // checkDirectiveCeiling returns the failure message for a rendered polecat
 // directive of size bytes against ceiling, or "" when it fits. The ceiling only
 // moves down, so the message sends the editor back to cut first and lower the

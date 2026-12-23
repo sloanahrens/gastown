@@ -164,6 +164,47 @@ func TestRedBaseRunCheck(t *testing.T) {
 	}
 }
 
+// TestRedBaseRunCheckReportsAHang: a base run that hits its timeout writes one hung-on-base line naming the package, and the check stays ok because the hung test is red on base (gt-8clymx).
+func TestRedBaseRunCheckReportsAHang(t *testing.T) {
+	t.Parallel()
+	g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
+	a := RedBaseAdapters{
+		Git:   g.run,
+		Read:  func(string) ([]byte, error) { return []byte(wireHeadSrc), nil },
+		Mkdir: func(string) error { return nil },
+		Write: func(string, []byte) error { return nil },
+		GoTest: func(string, []string) ([]byte, error) {
+			return []byte(`{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}` + "\n"), nil
+		},
+	}
+	var buf bytes.Buffer
+	ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &buf)
+	wantReport := "redbase: package ./pkg hung on base: go test timed out after 120s; its new tests count as red\nredbase: 1 new or changed test(s) in 1 package(s), 0 passing without the change\n"
+	if !ok || err != nil || buf.String() != wantReport {
+		t.Errorf("ok = %v, error = %v, report = %q; want ok, nil and %q", ok, err, buf.String(), wantReport)
+	}
+}
+
+// TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten: a hung-on-base line that cannot be written is the check's error, not a clean run (gt-8clymx).
+func TestRedBaseRunCheckFailsWhenTheHangLineCannotBeWritten(t *testing.T) {
+	t.Parallel()
+	g := wireGit{planGit: planGit{fakeGit: fakeGit{diff: "M\tpkg/a_test.go\n", mergeBase: "abc", atBase: map[string]string{"pkg/a_test.go": wireBaseSrc}}}}
+	a := RedBaseAdapters{
+		Git:   g.run,
+		Read:  func(string) ([]byte, error) { return []byte(wireHeadSrc), nil },
+		Mkdir: func(string) error { return nil },
+		Write: func(string, []byte) error { return nil },
+		GoTest: func(string, []string) ([]byte, error) {
+			return []byte(`{"Action":"output","Package":"p","Output":"panic: test timed out after 2m0s\n"}` + "\n" + `{"Action":"fail","Package":"p"}` + "\n"), nil
+		},
+	}
+	broken := errors.New("disk full")
+	ok, err := RedBaseRunCheck(a, "main", t.TempDir(), &failNth{n: 1, err: broken})
+	if ok || !errors.Is(err, broken) {
+		t.Errorf("ok = %v, error = %v; want not ok and an error wrapping %v", ok, err, broken)
+	}
+}
+
 // TestRedBaseRunCheckRefusesNilAdapter: each nil adapter field returns an error naming it before any adapter or the report runs (gt-o9cxm4).
 func TestRedBaseRunCheckRefusesNilAdapter(t *testing.T) {
 	t.Parallel()

@@ -2,7 +2,10 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
 )
@@ -24,7 +28,8 @@ const staleSandboxHookTimeout = 15 * time.Second
 // clear is what frees the seat. It reports whether the clear released the
 // claim. A condition it cannot answer leaves the claim alone. A released claim
 // on an open rejected bead also records the seat's clean cleanup status, so a
-// lost rejection end does not leave the rework's resume refused (gt-gw4l9o).
+// lost rejection end does not leave the rework's resume refused (gt-gw4l9o). A
+// closed bead's claim records it on a submission in the outbox copy (gt-qmxmpa).
 func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead string) bool {
 	log := func(format string, args ...any) {
 		h.d.logger.Printf("Stale sandbox hook of %s/%s (%s): "+format, append([]any{rig, name, hookBead}, args...)...)
@@ -74,11 +79,37 @@ func (h *patrolScanHost) reapStaleSandboxHook(rig, name, sessionName, hookBead s
 	}
 	if released {
 		log("claim on %s released: the sandbox is gone and %s", hookBead, reason)
-		if issue.Status != "closed" && (beads.HasLabel(issue, land.LabelRework) || beads.HasLabel(issue, land.LabelNeedsOverseer)) {
+		if issue.Status != "closed" && (beads.HasLabel(issue, land.LabelRework) || beads.HasLabel(issue, land.LabelNeedsOverseer)) ||
+			issue.Status == "closed" && h.outboxProvesSubmission(rig, name, hookBead, log) {
 			h.recordRejectedCleanStatus(rig, name)
 		}
 	}
 	return released
+}
+
+// outboxProvesSubmission reports whether the host's copy of the seat's outbox
+// shows a submission for hookBead. A missing copy is silent; an unreadable or
+// refused one is logged by reason, never by content (gt-qmxmpa).
+func (h *patrolScanHost) outboxProvesSubmission(rig, name, hookBead string, log func(string, ...any)) bool {
+	dir := session.SandboxOutboxCopyDir(h.town(), rig, name)
+	result, err := os.ReadFile(filepath.Join(dir, seatOutboxResultFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	notes, notesErr := os.ReadFile(filepath.Join(dir, seatOutboxNotesFile))
+	if errors.Is(notesErr, os.ErrNotExist) {
+		notes, notesErr = nil, nil // notes.md is optional
+	}
+	if errors.Join(err, notesErr) != nil {
+		log("not recording its cleanup status: its outbox copy cannot be read")
+		return false
+	}
+	decoded, err := outbox.Validate(result, notes, hookBead)
+	if err != nil {
+		log("not recording its cleanup status: its outbox copy is refused by the validator")
+		return false
+	}
+	return decoded.Submission != nil
 }
 
 // handedBackReason names why the work bead no longer belongs to the seat rig/name,

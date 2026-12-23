@@ -86,6 +86,14 @@ func TestSandboxOutboxMoveAside(t *testing.T) {
 					t.Errorf("script %q does not contain %q", scripts[0], want)
 				}
 			}
+			// Each outbox file is skipped when absent and refused, not replaced, when its aside file exists.
+			for _, f := range sandboxOutboxFiles {
+				from, to := sandboxOutboxDir+"/"+f, sandboxOutboxAsideDir+"/"+f+"."+tt.tag
+				guard := `if test -f "` + from + `"; then if test -e "` + to + `"; then echo "aside file exists" >&2; exit 1; fi; mv "` + from + `" "` + to + `" || exit 1; fi;`
+				if !strings.Contains(scripts[0], guard) {
+					t.Errorf("script %q does not refuse to replace %s with the guard %q", scripts[0], to, guard)
+				}
+			}
 			if strings.Contains(scripts[0], "rm ") {
 				t.Errorf("script %q deletes with rm", scripts[0])
 			}
