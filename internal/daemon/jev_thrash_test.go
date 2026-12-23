@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"runtime"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -75,18 +74,6 @@ func newThrashDaemon(t *testing.T, enabled bool) (*Daemon, *thrashAsker, *jevthr
 	return d, asker, &got, &opened, fakeClock
 }
 
-func waitJevThrashIdle(t *testing.T, d *Daemon) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	for d.jevThrashRunning.Load() {
-		if ctx.Err() != nil {
-			t.Fatal("jev_thrash pass did not finish")
-		}
-		runtime.Gosched()
-	}
-}
-
 func TestJevThrashPatrolIsOptIn(t *testing.T) {
 	t.Parallel()
 	if IsPatrolEnabled(nil, "jev_thrash") {
@@ -108,10 +95,14 @@ func TestJevThrashPatrolIsOptIn(t *testing.T) {
 // With the patrol off the trigger opens no pass and makes no call.
 func TestJevThrashTriggerRunsNothingWhenOff(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevThrashTriggerRunsNothingWhenOff)
+}
+
+func testJevThrashTriggerRunsNothingWhenOff(t *testing.T) {
 	d, asker, _, opened, _ := newThrashDaemon(t, false)
 
 	d.triggerJevThrash()
-	waitJevThrashIdle(t, d)
+	synctest.Wait()
 
 	if *opened != 0 || asker.calls != 0 {
 		t.Errorf("opened %d passes and made %d calls with the patrol off", *opened, asker.calls)
@@ -122,6 +113,10 @@ func TestJevThrashTriggerRunsNothingWhenOff(t *testing.T) {
 // settings, logs the placement, and is not due again for fifteen minutes.
 func TestJevThrashTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, testJevThrashTriggerRunsOnePassWhenEnabledAndDue)
+}
+
+func testJevThrashTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	d, asker, got, opened, clock := newThrashDaemon(t, true)
 	// The first pass only sets a cursor, so seed one before the placement at
 	// 11:00, as the dispatch battery's test does.
@@ -131,7 +126,7 @@ func TestJevThrashTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 	}
 
 	d.triggerJevThrash()
-	waitJevThrashIdle(t, d)
+	synctest.Wait()
 
 	if *opened != 1 {
 		t.Fatalf("pass opened %d times, want 1", *opened)
@@ -151,7 +146,7 @@ func TestJevThrashTriggerRunsOnePassWhenEnabledAndDue(t *testing.T) {
 
 	clock.Advance(14 * time.Minute)
 	d.triggerJevThrash()
-	waitJevThrashIdle(t, d)
+	synctest.Wait()
 	if *opened != 1 {
 		t.Errorf("a trigger 14 minutes on opened a pass (%d opens)", *opened)
 	}
