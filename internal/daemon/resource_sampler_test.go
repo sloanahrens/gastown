@@ -245,3 +245,43 @@ func TestTriggerRunnerSampler(t *testing.T) {
 		}
 	})
 }
+
+func TestTickWhileOffT6(t *testing.T) {
+	t.Parallel()
+	for name, effect := range map[string]func(*testing.T, bool) int{
+		"resource_sampler": func(t *testing.T, enabled bool) int {
+			d, fake, _ := newSamplerDaemon(t, t.TempDir(), clockwork.NewFakeClock(), &DaemonPatrolConfig{Patrols: &PatrolsConfig{ResourceSampler: &PatrolConfig{Enabled: enabled}}})
+			d.diskMaint.dispatch = func(func()) {}
+			d.triggerResourceSampler()
+			return fake.ticks
+		},
+		"image_pins": func(t *testing.T, enabled bool) int {
+			d := imagePinsTestDaemon(t, io.Discard)
+			d.patrolConfig = &DaemonPatrolConfig{Patrols: &PatrolsConfig{ImagePins: &PatrolConfig{Enabled: enabled}}}
+			counts := &tickCounts{}
+			d.newImagePinsSeams = func(context.Context) imagePinsTickSeams {
+				return tickSeams(counts, d.clk().Now(), []ImagePinState{refreshPin("bd", pinBD, tipBD, 20)}, nil, &refreshStore{})
+			}
+			d.triggerImagePins()
+			return counts.pins
+		},
+		"sandbox_sampler": func(t *testing.T, enabled bool) int {
+			d, source, _ := newSandboxPatrolDaemon(t, t.TempDir(), clockwork.NewFakeClock(), &DaemonPatrolConfig{Patrols: &PatrolsConfig{SandboxSampler: &PatrolConfig{Enabled: enabled}}})
+			d.triggerSandboxSampler()
+			return source.ticks
+		},
+	} {
+		t.Run(name+" off does nothing", func(t *testing.T) {
+			t.Parallel()
+			if got := effect(t, false); got != 0 {
+				t.Errorf("effect with the patrol off = %d, want 0", got)
+			}
+		})
+		t.Run(name+" on does its work", func(t *testing.T) {
+			t.Parallel()
+			if got := effect(t, true); got != 1 {
+				t.Errorf("effect with the patrol on = %d, want 1", got)
+			}
+		})
+	}
+}
