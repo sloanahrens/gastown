@@ -1645,6 +1645,72 @@ func TestClaimIssuesRefusesAnEmptyCallerBeforeAnyRead(t *testing.T) {
 	}
 }
 
+// TestClaimTakesItsCallerFromTheEnvironment: update --claim through Main takes
+// its caller from BD_ACTOR, else BEADS_ACTOR, and with neither set refuses by
+// name and writes nothing. Each row sets the two names as it says and answers
+// every other name through the fixture's environment, so no real variable is read.
+// fx-1 is open and unassigned in the fixture, so each row reads it back as it was.
+func TestClaimTakesItsCallerFromTheEnvironment(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	argv := []string{"update", "--claim", "fx-1"}
+	tests := []struct {
+		name       string
+		bdActor    string
+		beadsActor string
+		code       int
+		stderr     string
+		status     string
+		assignee   string
+	}{
+		{name: "BEADS_ACTOR alone is the caller", beadsActor: "town/crew/beads", code: 0, status: "in_progress", assignee: "town/crew/beads"},
+		{name: "BD_ACTOR wins when both are set", bdActor: "town/crew/dipper", beadsActor: "town/crew/beads", code: 0, status: "in_progress", assignee: "town/crew/dipper"},
+		{name: "neither set is refused and writes nothing", code: bdFailureExit, stderr: "--claim needs an actor", status: "open"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr, st := fixtureEnvWithStore(t, town, fixture, argv)
+			inner := env.Getenv
+			env.Getenv = func(name string) string {
+				switch name {
+				case "BD_ACTOR":
+					return tc.bdActor
+				case "BEADS_ACTOR":
+					return tc.beadsActor
+				}
+				return inner(name)
+			}
+			if code := Main(env); code != tc.code {
+				t.Fatalf("%v: exit code is %d, want %d (stderr %q)", argv, code, tc.code, stderr.String())
+			}
+			if tc.code != 0 {
+				if !strings.Contains(stderr.String(), tc.stderr) {
+					t.Errorf("%v: stderr = %q, want it to name %q", argv, stderr.String(), tc.stderr)
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("%v: wrote %q, want nothing", argv, stdout.String())
+				}
+			}
+			got, err := st.GetIssues(t.Context(), []string{"fx-1"})
+			if err != nil {
+				t.Fatalf("%v: reading fx-1 back: %v", argv, err)
+			}
+			is, ok := got["fx-1"]
+			if !ok {
+				t.Fatalf("%v: the store holds no bead fx-1", argv)
+			}
+			if is.Status != tc.status {
+				t.Errorf("%v: status = %q, want %q", argv, is.Status, tc.status)
+			}
+			if is.Assignee != tc.assignee {
+				t.Errorf("%v: assignee = %q, want %q", argv, is.Assignee, tc.assignee)
+			}
+		})
+	}
+}
+
 // stubWriteStore is a writeStore whose every method is the test's choice, so a
 // refusal is driven without a tracker server. A method the test never expected
 // to run fails the test rather than answering.
