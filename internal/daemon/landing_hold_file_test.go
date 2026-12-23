@@ -245,9 +245,7 @@ func TestLandingHoldFileReasonIsCleaned(t *testing.T) {
 	}
 }
 
-// TestLandingHoldFileReasonForAttention: the attention reason is "" when no hold
-// stands and says why when one does, a read error included; a nil config is a
-// wiring fault, so it is not "".
+// TestLandingHoldFileReasonForAttention: the reason is "" only when no hold stands; a nil config is not "".
 func TestLandingHoldFileReasonForAttention(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
