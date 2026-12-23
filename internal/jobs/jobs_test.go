@@ -415,6 +415,39 @@ func TestStateOfSwitchedOffPatrol(t *testing.T) {
 	}
 }
 
+// TestJobsNotRunByTheDaemonReadsOff is bead gt-iarp2q: a step the daemon would
+// not run reads off and keeps its last run, whether its patrol is opt-in with
+// no block or off in its config, or container_off lists its name.
+func TestJobsNotRunByTheDaemonReadsOff(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, patrols, containerOff, step string
+		kind                              config.DaemonStepKind
+		want                              State
+	}{
+		{"opt-in patrol with no block", `{}`, "", "findings_filer", config.DaemonStepPatrol, StateOff},
+		{"opt-in patrol enabled true", `{"findings_filer":{"interval":"1h","enabled":true}}`, "", "findings_filer", config.DaemonStepPatrol, StateOverdue},
+		{"default-on patrol with no block", `{}`, "", "landing_infra", config.DaemonStepPatrol, StateNoCadence},
+		{"enabled false", `{"findings_filer":{"interval":"1h","enabled":false}}`, "", "findings_filer", config.DaemonStepPatrol, StateOff},
+		{"plugin in container_off", `{"polecat-image":{"interval":"1h"}}`, `"polecat-image"`, "polecat-image", config.DaemonStepPlugin, StateOff},
+		{"plugin not in container_off", `{"hm-sync":{"interval":"1h"}}`, `"polecat-image"`, "hm-sync", config.DaemonStepPlugin, StateOverdue},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			root := t.TempDir()
+			writeFile(t, filepath.Join(root, "mayor", "daemon.json"),
+				`{"type":"daemon-patrol-config","version":1,"container_off":[`+c.containerOff+`],"patrols":`+c.patrols+`}`)
+			lastRun := testNow.Add(-19 * 24 * time.Hour)
+			writeLastRun(t, root, map[string]time.Time{c.step: lastRun})
+			job := jobsRow(t, root, Options{}, []config.DaemonStep{{Name: c.step, Kind: c.kind}}, c.step)
+			if job.State != c.want || job.LastRun == nil || !job.LastRun.Equal(lastRun) {
+				t.Errorf("State = %q, LastRun = %v, want %q with the run %v kept", job.State, job.LastRun, c.want, lastRun)
+			}
+		})
+	}
+}
+
 // TestJobsClusterDriftHasTheBuiltInCadence is bead gt-sik4mh: the cluster_drift
 // row takes the drift patrol's 15 minute cadence when the config names no
 // interval, so a stopped patrol reads overdue instead of no_cadence. A config
@@ -576,7 +609,7 @@ func TestJobsCadenceDailyWord(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			root := t.TempDir()
-			writeMayorDaemon(t, root, `{"disk_maintenance":{"interval":"daily"}}`)
+			writeMayorDaemon(t, root, `{"disk_maintenance":{"interval":"daily","enabled":true}}`)
 			if c.lastRun != nil {
 				writeLastRun(t, root, map[string]time.Time{diskMaintenanceName: *c.lastRun})
 			}
@@ -931,8 +964,12 @@ func TestJobsNoPatrolConfig(t *testing.T) {
 			// last-run record and a built-in cadence and asserts its own row.
 			continue
 		}
-		if j.State != StateNoCadence {
-			t.Errorf("%s: State = %q, want no_cadence", s.Name, j.State)
+		want := StateNoCadence
+		if s.Kind == config.DaemonStepPatrol && !daemon.IsPatrolEnabled(nil, s.Name) {
+			want = StateOff // an opt-in patrol with no block
+		}
+		if j.State != want {
+			t.Errorf("%s: State = %q, want %q", s.Name, j.State, want)
 		}
 	}
 }
@@ -1347,7 +1384,7 @@ func TestJobsTierSweepAllowance(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			root := t.TempDir()
-			writeMayorDaemon(t, root, `{"tier_sweep":{"interval":"30m"}}`)
+			writeMayorDaemon(t, root, `{"tier_sweep":{"interval":"30m","enabled":true}}`)
 			appendLedgerRuns(t, root, jobledger.Run{
 				Job:       "tier_sweep",
 				StartedAt: end.Add(-run),

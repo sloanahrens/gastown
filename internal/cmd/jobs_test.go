@@ -38,7 +38,7 @@ func jobsTestTown(t *testing.T) (townRoot string) {
 	t.Helper()
 	townRoot = t.TempDir()
 	jobsWriteFile(t, filepath.Join(townRoot, "mayor", "daemon.json"),
-		`{"type":"daemon-patrol-config","version":1,"patrols":{"`+jobsTestJob+`":{"interval":"24h"}}}`)
+		`{"type":"daemon-patrol-config","version":1,"patrols":{"`+jobsTestJob+`":{"interval":"24h","enabled":true}}}`)
 	jobsWriteFile(t, filepath.Join(townRoot, "daemon", "patrol_last_run.json"),
 		`{"last_run":{"`+jobsTestJob+`":"2026-11-19T09:00:00Z"}}`)
 	// A reading inside nodeDiskStaleAfter, so the node disk row is ok rather
