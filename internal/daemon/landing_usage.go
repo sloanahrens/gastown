@@ -72,8 +72,7 @@ type omUsageSink struct {
 // omUsageSinkFor is the sink a rig's landing worker records om usage through:
 // the town's usage_records store its row is filed in beside the record file.
 func (d *Daemon) omUsageSinkFor(townRoot string) *omUsageSink {
-	return &omUsageSink{townRoot: townRoot, store: d.usageRecords(), logf: d.logger.Printf,
-		onPanic: func(r any) { d.noteHeartbeatStepPanic("patrol:landing_usage", r) }}
+	return &omUsageSink{townRoot: townRoot, store: d.usageRecords(), logf: d.logger.Printf, onPanic: func(r any) { d.noteHeartbeatStepPanic("patrol:landing_usage", r) }}
 }
 
 // record writes the usage record of one om review. It returns nothing: a
