@@ -1530,3 +1530,54 @@ func TestPatrolScanOutboxPending(t *testing.T) {
 		})
 	}
 }
+
+// TestPatrolScanMoveOutboxAside covers gt-w13oi1: a failed move is raised for the seat until a later move clears it.
+func TestPatrolScanMoveOutboxAside(t *testing.T) {
+	t.Parallel()
+	errBoom := errors.New("sandbox exec failed")
+	tests := []struct {
+		name       string
+		sandboxed  bool
+		moves      []error // the seam's answer to each call, in order
+		wantAsked  []string
+		wantFailed bool
+	}{
+		{"moved_through_seam", true, []error{nil}, []string{"gw1|myr-mycat|esc-7"}, false},
+		{"no_sandbox_record_moves_nothing", false, []error{nil}, nil, false},
+		{"failed_move_is_raised", true, []error{errBoom}, []string{"gw1|myr-mycat|esc-7"}, true},
+		{"later_move_clears_failure", true, []error{errBoom, nil}, []string{"gw1|myr-mycat|esc-7", "gw1|myr-mycat|esc-7"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var asked []string
+			d := &Daemon{
+				config:           &Config{TownRoot: t.TempDir()},
+				prefixRegistryFn: myrPrefixes,
+				readSandboxRecord: func(string, string) (session.SandboxRecord, bool, error) {
+					return session.SandboxRecord{Gateway: "gw1"}, tt.sandboxed, nil
+				},
+				sandboxOutboxMoveAside: func(gw, name, tag string) error {
+					asked = append(asked, gw+"|"+name+"|"+tag)
+					return tt.moves[len(asked)-1]
+				},
+			}
+			h := &patrolScanHost{d: d}
+			for _, want := range tt.moves {
+				if err := h.MoveOutboxAside("myr", "mycat", "esc-7"); !errors.Is(err, want) {
+					t.Errorf("MoveOutboxAside = %v, want %v", err, want)
+				}
+			}
+			if !reflect.DeepEqual(asked, tt.wantAsked) {
+				t.Errorf("seam asked %v, want %v", asked, tt.wantAsked)
+			}
+			got := d.outboxApplyFailures()
+			if tt.wantFailed && (len(got) != 1 || got[0].Seat != "myr/mycat" || got[0].Bead != "esc-7" || !strings.Contains(got[0].Cause, "moved aside")) {
+				t.Errorf("outbox-apply failures = %+v, want one for myr/mycat on esc-7 naming the move", got)
+			}
+			if !tt.wantFailed && len(got) != 0 {
+				t.Errorf("outbox-apply failures = %+v, want none", got)
+			}
+		})
+	}
+}

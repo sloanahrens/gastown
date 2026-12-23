@@ -578,6 +578,26 @@ func (h *patrolScanHost) OutboxResultPending(rig, name string) (bool, error) {
 	return present && err == nil, err
 }
 
+// MoveOutboxAside moves the seat's leftover sandbox outbox aside under tag, raising a failed move (gt-w13oi1).
+func (h *patrolScanHost) MoveOutboxAside(rig, name, tag string) error {
+	sessionName := h.sessionName(rig, name)
+	rec, sandboxed, err := h.d.readSandboxRecordFor(h.town(), sessionName)
+	if err != nil || !sandboxed {
+		return err
+	}
+	move := h.d.sandboxOutboxMoveAside
+	if move == nil {
+		move = session.SandboxOutboxMoveAside
+	}
+	seat := rig + "/" + name
+	if err := move(rec.Gateway, sessionName, tag); err != nil {
+		h.d.noteOutboxApplyFailed(rig, seat, tag, "the leftover outbox result could not be moved aside before the seat's resume: "+err.Error())
+		return err
+	}
+	h.d.clearOutboxApplyFailed(seat)
+	return nil
+}
+
 func (h *patrolScanHost) Polecats(rig string) ([]string, error) {
 	names, err := listPolecatWorktrees(filepath.Join(h.town(), rig, "polecats"))
 	if errors.Is(err, os.ErrNotExist) {
