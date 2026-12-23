@@ -2002,6 +2002,15 @@ func hostSeatRevoker(ctx context.Context, townRoot, actor string) error {
 // route names are all errors. The caller then says it could not tell instead of
 // leaving a tracker seat's live token in place in silence (gt-p85pw.85). A
 // route that names no backend is on Dolt, the default backend.Open applies.
+//
+// It matches in two passes, as beads' onTrackerRoute does. The first is the
+// route whose path, with .beads, is the rig's store. The second applies only
+// when no route names that store and the store is the rig root's own .beads:
+// a rig whose route names its worktree (rig/mayor/rig, redirect from mayor/rig)
+// keeps its store at the rig root. Then the first route of the rig (its first
+// path element is the rig's name) decides, so two routes of one rig that name
+// different backends are answered by whichever the table lists first. A store
+// nested below the rig root, or the town's own store, matches no route.
 func (m *Manager) rigBackend() (string, error) {
 	beadsDir := filepath.Join(m.townRoot, ".beads")
 	routes, err := beads.LoadRoutes(beadsDir)
@@ -2010,18 +2019,30 @@ func (m *Manager) rigBackend() (string, error) {
 	}
 	want := beads.ResolveBeadsDir(m.rig.Path)
 	for _, r := range routes {
-		if !sameBeadsDir(filepath.Join(m.townRoot, r.Path, ".beads"), want) {
-			continue
+		if sameBeadsDir(filepath.Join(m.townRoot, r.Path, ".beads"), want) {
+			return routeBackend(r)
 		}
-		switch name := r.BackendName(); name {
-		case beads.BackendDolt, beads.BackendTracker:
-			return name, nil
-		default:
-			return "", fmt.Errorf("the route for %s names the backend %q, which is neither %q nor %q",
-				r.Prefix, name, beads.BackendDolt, beads.BackendTracker)
+	}
+	if m.rig.Name != "" && sameBeadsDir(filepath.Join(m.townRoot, m.rig.Name, ".beads"), want) {
+		for _, r := range routes {
+			if first, _, _ := strings.Cut(r.Path, "/"); r.Path != "." && first == m.rig.Name {
+				return routeBackend(r)
+			}
 		}
 	}
 	return "", fmt.Errorf("no route in %s names the beads of rig %s", filepath.Join(beadsDir, beads.RoutesFileName), m.rig.Name)
+}
+
+// routeBackend reads the backend a route names. A backend neither Dolt nor the
+// tracker is an error, never a Dolt read.
+func routeBackend(r beads.Route) (string, error) {
+	switch name := r.BackendName(); name {
+	case beads.BackendDolt, beads.BackendTracker:
+		return name, nil
+	default:
+		return "", fmt.Errorf("the route for %s names the backend %q, which is neither %q nor %q",
+			r.Prefix, name, beads.BackendDolt, beads.BackendTracker)
+	}
 }
 
 // sameBeadsDir reports whether a and b name the same beads directory. Symlinks

@@ -3533,6 +3533,26 @@ func putRigOnBackend(t *testing.T, townRoot, backend string) {
 	writeRoutes(t, townRoot, routeLine("rig/mayor/rig", "rig-", backend))
 }
 
+// putRigStoreAtRigRoot puts the production layout of the canonical rig with its
+// store at the rig root: <rig>/.beads is the store, mayor/rig/.beads redirects
+// to it, and the route names the worktree, rig/mayor/rig. The fixture has the
+// redirect the other way round, so this replaces it.
+func putRigStoreAtRigRoot(t *testing.T, townRoot, backend string) {
+	t.Helper()
+	rigRoot := filepath.Join(townRoot, "rig")
+	if err := os.Remove(filepath.Join(rigRoot, ".beads", "redirect")); err != nil {
+		t.Fatal(err)
+	}
+	mayorBeads := filepath.Join(rigRoot, "mayor", "rig", ".beads")
+	if err := os.MkdirAll(mayorBeads, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mayorBeads, "redirect"), []byte("../../.beads\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeRoutes(t, townRoot, routeLine("rig/mayor/rig", "rig-", backend))
+}
+
 // writeSeatToken puts a token where seattoken keeps the seat's, and returns
 // the path.
 func writeSeatToken(t *testing.T, townRoot string, seat intent.Seat) string {
@@ -3633,6 +3653,81 @@ func TestRemoveOnADoltRigCallsNoRevoker(t *testing.T) {
 	}
 	if len(warned) != 0 {
 		t.Errorf("warnings = %q, want none for a rig the route table puts on Dolt", warned)
+	}
+}
+
+// A tracker rig whose store is its rig root is found through its worktree's
+// route, so a removed seat's tokens are revoked once and nothing is warned.
+func TestRemoveRevokesTheSeatTokenOnATrackerRigWhoseStoreIsItsRigRoot(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	putRigStoreAtRigRoot(t, mgr.townRoot, beads.BackendTracker)
+	var revoked []string
+	mgr.seatRevoker = func(_ context.Context, _, actor string) error {
+		revoked = append(revoked, actor)
+		return nil
+	}
+	var warned []string
+	mgr.warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
+
+	if err := mgr.RemoveWithOptions("toast", RemoveOptions{Force: true}); err != nil {
+		t.Fatalf("RemoveWithOptions: %v", err)
+	}
+
+	if !slices.Equal(revoked, []string{"rig/polecats/toast"}) {
+		t.Errorf("revoked %v, want exactly one revoke for rig/polecats/toast", revoked)
+	}
+	if len(warned) != 0 {
+		t.Errorf("warnings = %q, want none for a rig the route table puts on the tracker", warned)
+	}
+}
+
+// The same layout on Dolt has issued no tracker token: no revoke, no warning.
+func TestRemoveOnADoltRigWhoseStoreIsItsRigRootCallsNoRevoker(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	putRigStoreAtRigRoot(t, mgr.townRoot, beads.BackendDolt)
+	mgr.seatRevoker = func(_ context.Context, _, actor string) error {
+		t.Errorf("revoked %q for a Dolt rig", actor)
+		return nil
+	}
+	var warned []string
+	mgr.warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
+
+	if err := mgr.RemoveWithOptions("toast", RemoveOptions{Force: true}); err != nil {
+		t.Fatalf("RemoveWithOptions: %v", err)
+	}
+	if len(warned) != 0 {
+		t.Errorf("warnings = %q, want none for a rig the route table puts on Dolt", warned)
+	}
+}
+
+// A store nested below the rig root is not the rig's store, so a route of the
+// rig does not place it: the removal says it could not tell and revokes nothing.
+func TestRemoveWarnsWhenTheRigStoreIsNestedBelowTheRigRoot(t *testing.T) {
+	t.Parallel()
+	mgr, _, _, _, _ := canonicalWithPolecats(t, true, "toast")
+	rigRoot := filepath.Join(mgr.townRoot, "rig")
+	if err := os.MkdirAll(filepath.Join(rigRoot, "nested", ".beads"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rigRoot, ".beads", "redirect"), []byte("nested/.beads\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeRoutes(t, mgr.townRoot, routeLine("rig/mayor/rig", "rig-", beads.BackendTracker))
+	mgr.seatRevoker = func(_ context.Context, _, actor string) error {
+		t.Errorf("revoked %q for a store nested below the rig root", actor)
+		return nil
+	}
+	var warned []string
+	mgr.warn = func(format string, args ...any) { warned = append(warned, fmt.Sprintf(format, args...)) }
+
+	if err := mgr.RemoveWithOptions("toast", RemoveOptions{Force: true}); err != nil {
+		t.Fatalf("RemoveWithOptions: %v", err)
+	}
+
+	if len(warned) != 1 || !strings.Contains(warned[0], "could not tell") || !strings.Contains(warned[0], "rig/polecats/toast") {
+		t.Fatalf("warnings = %q, want one saying it could not tell which store holds the rig's beads", warned)
 	}
 }
 
