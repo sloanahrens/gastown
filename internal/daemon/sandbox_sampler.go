@@ -245,7 +245,10 @@ func (d *Daemon) triggerSandboxSampler() {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	d.sandboxSampler().Tick(ctx)
+	// Only a tick that wrote its rows is a run (gt-ggj10w).
+	if d.sandboxSampler().Tick(ctx) {
+		d.recordPatrolRun(&patrolLastRunMemory{}, "sandbox_sampler", d.clk().Now())
+	}
 }
 
 // sandboxSampler returns the patrol's sampler, building it on first use. It
