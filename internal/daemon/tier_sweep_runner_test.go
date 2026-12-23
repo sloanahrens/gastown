@@ -226,6 +226,33 @@ func TestTierSweepLogsRunnerTimingNote(t *testing.T) {
 	}
 }
 
+// TestTierSweepSweptLineCoversACollectedResult: the swept total runs from the
+// start of a result an earlier cycle collected, and the log names that start
+// (gt-8eusd6).
+func TestTierSweepSweptLineCoversACollectedResult(t *testing.T) {
+	t.Parallel()
+	now := atHour(time.Now(), 15)
+	d, _ := runnerCycleDaemon(t, now, runnerTestConfig(t), "tier-sweep: shell GREEN passed=3 failed=0 skipped=0\n")
+	var logs bytes.Buffer
+	d.logger = log.New(&logs, "", 0)
+	d.tierSweepSeams.launch = func(_ context.Context, _ tierSweepStage, spec sweeprunner.Spec) tierSweepLaunch {
+		if err := sweeprunner.Write(spec.OutDir, runnerTestResult(spec, now)); err != nil {
+			t.Fatalf("the fake launch writing a result: %v", err)
+		}
+		return tierSweepLaunch{exitCode: 0}
+	}
+	if !d.runTierSweep() {
+		t.Fatal("runTierSweep deferred; want a verdict")
+	}
+	if want := "tier_sweep: gastown: integration: the result is from a run that started 10m0s before this stage; the swept total counts it"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log missing %q; got:\n%s", want, logs.String())
+	}
+	// The swept line closes its total after the shell tier list: ") in <total>".
+	if want := ") in 10m0s\n"; !strings.Contains(logs.String(), want) {
+		t.Errorf("swept line does not end in %q, so its total does not run from the result's start; got:\n%s", want, logs.String())
+	}
+}
+
 // TestTierSweepNoteWritesTheStageLogLine: a tier's note is its own line in the stage output, and the tier keeps its failed names (gt-nl4xwr).
 func TestTierSweepNoteWritesTheStageLogLine(t *testing.T) {
 	t.Parallel()
