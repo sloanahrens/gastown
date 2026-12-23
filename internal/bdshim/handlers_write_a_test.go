@@ -1471,6 +1471,7 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	tests := []struct {
 		name     string
 		assignee string
+		caller   string
 		status   string
 		code     int
 		writes   int
@@ -1479,6 +1480,14 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	}{
 		{name: "the same caller again writes nothing", assignee: caller, status: "in_progress", code: 0, stdout: success},
 		{name: "the same caller on an open bead it holds is one guarded write", assignee: caller, status: "open", code: 0, writes: 1, stdout: success},
+		{name: "a dot-spelled holder re-claimed with a hyphen writes nothing", assignee: "gastown.mayor", caller: "gastown-mayor", status: "in_progress", code: 0, stdout: success},
+		{name: "a hyphen-spelled holder re-claimed with an underscore writes nothing", assignee: "gastown-mayor", caller: "gastown_mayor", status: "in_progress", code: 0, stdout: success},
+		{name: "a slash holder re-claimed as -- writes nothing", assignee: "gastown/mayor", caller: "gastown--mayor", status: "in_progress", code: 0, stdout: success},
+		{name: "a collapsed run of dots re-claimed with an underscore writes nothing", assignee: "gastown..mayor", caller: "gastown_mayor", status: "in_progress", code: 0, stdout: success},
+		{name: "an underscore-spelled holder re-claimed with a dot writes nothing", assignee: "gastown_mayor", caller: "gastown.mayor", status: "in_progress", code: 0, stdout: success},
+		{name: "a dot-spelled holder's open bead is one guarded write on the stored spelling", assignee: "gastown.mayor", caller: "gastown-mayor", status: "open", code: 0, writes: 1, stdout: success},
+		{name: "-- against __ is another actor, refused by name", assignee: "gastown--mayor", caller: "gastown__mayor", status: "in_progress", code: bdFailureExit, stderr: "issue already claimed by gastown--mayor"},
+		{name: "a bare name is not its path form, refused by name", assignee: "seagull", caller: "town/crew/seagull", status: "in_progress", code: bdFailureExit, stderr: "issue already claimed by seagull"},
 		{name: "another actor's bead in progress is refused by name", assignee: "bob", status: "in_progress", code: bdFailureExit, stderr: "issue already claimed by bob"},
 		{name: "another actor's open bead is refused with the holder named", assignee: "bob", status: "open", code: bdFailureExit, stderr: heldOpen},
 		{name: "another actor's closed bead is refused as held", assignee: "bob", status: "closed", code: bdFailureExit, stderr: "issue already claimed by bob"},
@@ -1488,6 +1497,10 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			who := caller
+			if tc.caller != "" {
+				who = tc.caller
+			}
 			var writes int
 			var got beads.UpdateOptions
 			st := stubWriteStore{
@@ -1502,7 +1515,7 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 			}
 			stdout := &bytes.Buffer{}
 			env, stderr := writeEnv(stdout)
-			if code := claimIssues(env, st, []string{"fx-1"}, caller); code != tc.code {
+			if code := claimIssues(env, st, []string{"fx-1"}, who); code != tc.code {
 				t.Errorf("exit code is %d, want %d; stderr = %q", code, tc.code, stderr.String())
 			}
 			if writes != tc.writes {
@@ -1512,14 +1525,14 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 				if got.Status == nil || *got.Status != "in_progress" {
 					t.Errorf("Status = %v, want in_progress", got.Status)
 				}
-				if got.Assignee == nil || *got.Assignee != caller {
-					t.Errorf("Assignee = %v, want %s", got.Assignee, caller)
+				if got.Assignee == nil || *got.Assignee != who {
+					t.Errorf("Assignee = %v, want the caller's spelling %s", got.Assignee, who)
 				}
 				if got.IfStatus != tc.status {
 					t.Errorf("IfStatus = %q, want the status read, %q", got.IfStatus, tc.status)
 				}
-				if got.IfAssignee == nil || *got.IfAssignee != caller {
-					t.Errorf("IfAssignee = %v, want a pointer to %s: the bead was held by the caller when read", got.IfAssignee, caller)
+				if got.IfAssignee == nil || *got.IfAssignee != tc.assignee {
+					t.Errorf("IfAssignee = %v, want a pointer to the stored %q: the store guards on the text it was read with", got.IfAssignee, tc.assignee)
 				}
 			}
 			if stdout.String() != tc.stdout {
@@ -1531,6 +1544,56 @@ func TestClaimIssuesAnswersAnAssignedBead(t *testing.T) {
 				}
 			} else if !strings.Contains(stderr.String(), tc.stderr) {
 				t.Errorf("stderr = %q, want it to hold %q", stderr.String(), tc.stderr)
+			}
+		})
+	}
+}
+
+// TestSameActor pins bd's actorMatches as sameActor: the spellings bd treats as
+// one actor match, the pairs it keeps apart do not match, and an empty name
+// matches nothing but itself. canonicalActor is the form that decides it: a run of '.',
+// '_' and '-' is one '_', except the run "--", which is '/'.
+func TestSameActor(t *testing.T) {
+	t.Parallel()
+	pairs := []struct {
+		a, b string
+		want bool
+	}{
+		{"gastown.mayor", "gastown-mayor", true},
+		{"gastown-mayor", "gastown_mayor", true},
+		{"gastown/mayor", "gastown--mayor", true},
+		{"gastown..mayor", "gastown_mayor", true},
+		{"gastown--mayor", "gastown__mayor", false},
+		{"gastown.mayor", "gastown.dog-3", false},
+		{"seagull", "town/crew/seagull", false},
+		{"", "x", false},
+		{"x", "x", true},
+	}
+	for _, tc := range pairs {
+		t.Run(tc.a+" against "+tc.b, func(t *testing.T) {
+			t.Parallel()
+			if got := sameActor(tc.a, tc.b); got != tc.want {
+				t.Errorf("sameActor(%q, %q) = %t, want %t", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+	canon := []struct {
+		in, want string
+	}{
+		{"", ""},
+		{"gastown.mayor", "gastown_mayor"},
+		{"gastown__mayor", "gastown_mayor"},
+		{"gastown--mayor", "gastown/mayor"},
+		{"a--b--c", "a/b/c"},
+		{"a---b", "a_b"},
+		{"a-._b", "a_b"},
+		{"seagull", "seagull"},
+	}
+	for _, tc := range canon {
+		t.Run("canonical form of "+tc.in, func(t *testing.T) {
+			t.Parallel()
+			if got := canonicalActor(tc.in); got != tc.want {
+				t.Errorf("canonicalActor(%q) = %q, want %q", tc.in, got, tc.want)
 			}
 		})
 	}

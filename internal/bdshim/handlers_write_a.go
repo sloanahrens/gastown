@@ -556,11 +556,12 @@ func updateClaim(env Env, d Decision, fl parsedRead) int {
 
 // claimIssues takes each id for caller, as bd's update --claim does: the bead
 // goes to in_progress and is assigned to caller. A bead the caller already holds
-// in progress is bd's idempotent success and nothing is written. A bead another
-// actor holds is refused by name, and a closed bead is not claimable. Any other
-// bead is claimed by a write that carries the status and the assignee it was read
-// with, so two claimants of one bead cannot both win: the loser's write is
-// refused, and bd's exit 1 is its answer. An empty caller is refused before any read.
+// in progress is bd's idempotent success and nothing is written; the holder is
+// the caller under any spelling sameActor accepts. A bead another actor holds is
+// refused by name, and a closed bead is not claimable. Any other bead is claimed
+// by a write that carries the status and the assignee it was read with, so two
+// claimants of one bead cannot both win: the loser's write is refused, and bd's
+// exit 1 is its answer. An empty caller is refused before any read.
 func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 	if caller == "" {
 		return shimError(env, errors.New("--claim needs an actor"))
@@ -574,13 +575,13 @@ func claimIssues(env Env, st writeStore, ids []string, caller string) int {
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
-		if is.Assignee == caller && is.Status == inProgress {
+		if sameActor(is.Assignee, caller) && is.Status == inProgress {
 			if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, is.Title); err != nil {
 				return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
 			}
 			continue
 		}
-		if is.Assignee != "" && is.Assignee != caller {
+		if is.Assignee != "" && !sameActor(is.Assignee, caller) {
 			failures++
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %s\n", id, heldClaimMessage(is))
 			continue
@@ -624,6 +625,41 @@ func heldClaimMessage(is *beads.Issue) string {
 		return fmt.Sprintf(`issue already claimed: already assigned to "%s" — coordinate with the holder; if their claim is abandoned (crashed agent), lease expiry will surface it for bd reclaim`, is.Assignee)
 	}
 	return "issue already claimed by " + is.Assignee
+}
+
+// sameActor reports whether a and b name one actor. bd's actorMatches does: an
+// actor written with a dot, a hyphen or an underscore for its separator is the
+// same actor as one written with another of them, so a claim cannot be refused
+// as held by a second actor when the holder is the caller in another spelling.
+func sameActor(a, b string) bool {
+	return a == b || canonicalActor(a) == canonicalActor(b)
+}
+
+// canonicalActor is the form sameActor compares. Each maximal run of '.', '_' and
+// '-' becomes one '_', except the two-byte run "--", which becomes '/', so that
+// gastown--mayor and gastown/mayor are one actor while gastown__mayor is not.
+// The empty name stays empty, so an absent actor never matches a present one.
+func canonicalActor(s string) string {
+	isSeparator := func(c byte) bool { return c == '.' || c == '_' || c == '-' }
+	var b strings.Builder
+	for i := 0; i < len(s); {
+		if !isSeparator(s[i]) {
+			b.WriteByte(s[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && isSeparator(s[j]) {
+			j++
+		}
+		if j-i == 2 && s[i] == '-' && s[i+1] == '-' {
+			b.WriteByte('/')
+		} else {
+			b.WriteByte('_')
+		}
+		i = j
+	}
+	return b.String()
 }
 
 // readBackRow reads id back after its write and answers it as bd's update --json
