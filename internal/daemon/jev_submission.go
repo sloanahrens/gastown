@@ -39,6 +39,7 @@ func (d *Daemon) triggerJevSubmission() {
 	}
 	go func() {
 		defer d.jevSubmissionRunning.Store(false)
+		defer d.recoverPatrolPanic("jev_submission")
 		d.runJevSubmission()
 		d.recordPatrolRun(&d.jevSubmissionRun, "jev_submission", d.clk().Now())
 	}()
