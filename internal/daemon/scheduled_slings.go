@@ -422,11 +422,8 @@ func (d *Daemon) catchUpScheduledSlings() {
 }
 
 // triggerScheduledSlings starts a cycle on its own goroutine; an overlapping
-// tick is skipped.
+// tick is skipped, and a switched-off patrol's cycle starts no Dolt (gt-ommgft).
 func (d *Daemon) triggerScheduledSlings() {
-	if !d.isPatrolActive("scheduled_slings") {
-		return
-	}
 	if !d.scheduledSlingsRunning.CompareAndSwap(false, true) {
 		d.logger.Printf("scheduled_slings: previous cycle still running, skipping this tick")
 		return
@@ -434,6 +431,9 @@ func (d *Daemon) triggerScheduledSlings() {
 	go func() {
 		defer d.scheduledSlingsRunning.Store(false)
 		defer d.recoverPatrolPanic("scheduled_slings")
+		if !d.isPatrolActive("scheduled_slings") {
+			return
+		}
 		// The startup catch-up dispatches before the first heartbeat has
 		// started Dolt, and every entry reads bead history through it, so the
 		// cycle brings the server up itself rather than counting a cold start

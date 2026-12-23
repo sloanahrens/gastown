@@ -1283,29 +1283,31 @@ func TestTriggerScheduledSlings_SkipsThePassWhenDoltBringUpIsSkipped(t *testing.
 	}
 }
 
-// A switched-off patrol's tick neither brings Dolt up nor slings (gt-ommgft).
+// An off patrol's tick neither brings Dolt up nor slings; on, it does both (gt-ommgft).
 func TestTriggerScheduledSlingsWhileOff(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		off  bool
-		want int32 // Dolt starts; one sling follows exactly when the patrol is on
+		want int32 // Dolt starts, and sling calls, one each when the patrol is on
 	}{{"patrol off", true, 0}, {"patrol on", false, 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			var starts atomic.Int32
-			f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
-			d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
-			d.doltServer = shuttingDownTestManager(t, d, &starts)
-			d.disabledPatrols = map[string]bool{"scheduled_slings": tc.off}
-			d.triggerScheduledSlings()
-			if tc.off && d.scheduledSlingsRunning.Load() {
-				t.Error("a tick the switched-off patrol refused set scheduledSlingsRunning")
-			}
-			awaitScheduledSlingsIdle(t, d)
-			if got, slings := starts.Load(), len(f.slungIDs); got != tc.want || slings != int(tc.want) {
-				t.Errorf("Dolt starts = %d, sling calls = %d, want %d each", got, slings, tc.want)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				var starts atomic.Int32
+				f := &fakeScheduledRunner{createID: "gt-run1", now: time.Now()}
+				d, _ := newScheduledTestDaemon(t, []ScheduledSlingEntry{docAuditEntry}, f)
+				d.doltServer = shuttingDownTestManager(t, d, &starts)
+				d.disabledPatrols = map[string]bool{"scheduled_slings": tc.off}
+				d.triggerScheduledSlings()
+				synctest.Wait()
+				if d.scheduledSlingsRunning.Load() {
+					t.Error("scheduledSlingsRunning is still set after the cycle's goroutine returned")
+				}
+				if got, slings := starts.Load(), len(f.slungIDs); got != tc.want || slings != int(tc.want) {
+					t.Errorf("Dolt starts = %d, sling calls = %d, want %d each", got, slings, tc.want)
+				}
+			})
 		})
 	}
 }
