@@ -2,8 +2,10 @@ package bdshim
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,7 +62,7 @@ func TestHandlersRefuseAWriteTheyCannotMake(t *testing.T) {
 		{name: "create refuses a priority outside 0-4", argv: []string{"create", "--json", "--title", "x", "--priority", "9"}, want: "--priority"},
 		{name: "update with no id", argv: []string{"update", "--status", "open"}, want: "update needs an issue id"},
 		{name: "update without --status", argv: []string{"update", "fx-1"}, want: "update without --status"},
-		{name: "update refuses --json", argv: []string{"update", "--json", "--status", "open", "fx-1"}, want: "--json"},
+		{name: "update refuses --reason", argv: []string{"update", "--reason", "x", "--status", "open", "fx-1"}, want: "--reason"},
 		{name: "close with no id", argv: []string{"close", "--reason", "done"}, want: "close needs an issue id"},
 		{name: "close refuses --force", argv: []string{"close", "--force", "fx-1"}, want: "--force"},
 		{name: "reopen with no id", argv: []string{"reopen"}, want: "reopen needs an issue id"},
@@ -154,7 +156,7 @@ func TestWriteAnswersReportAStreamTheyCannotWrite(t *testing.T) {
 		{
 			name:    "update",
 			st:      stubWriteStore{show: showIssue("fx-1", "open"), update: allowsUpdate},
-			handler: func(env Env, st writeStore) int { return updateIssues(env, st, []string{"fx-1"}, "in_progress") },
+			handler: func(env Env, st writeStore) int { return updateIssues(env, st, []string{"fx-1"}, "in_progress", false) },
 		},
 		{
 			name:    "close",
@@ -233,7 +235,7 @@ func TestUpdateIssuesAnswersBdsGuardExitCode(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			env, stderr := writeEnv(&bytes.Buffer{})
-			if code := updateIssues(env, tc.st, tc.ids, "in_progress"); code != tc.code {
+			if code := updateIssues(env, tc.st, tc.ids, "in_progress", false); code != tc.code {
 				t.Errorf("exit code is %d, want bd's %d", code, tc.code)
 			}
 			if !strings.Contains(stderr.String(), tc.want) {
@@ -258,7 +260,7 @@ func TestUpdateIssuesPrintsBdsLinePerUpdatedBead(t *testing.T) {
 	}
 	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
 	env := Env{Args: []string{"update"}, Stdout: stdout, Stderr: stderr}
-	if code := updateIssues(env, st, []string{"fx-1", "fx-2"}, "in_progress"); code != bdFailureExit {
+	if code := updateIssues(env, st, []string{"fx-1", "fx-2"}, "in_progress", false); code != bdFailureExit {
 		t.Errorf("a batch with one refusal: exit code is %d, want %d", code, bdFailureExit)
 	}
 	if want := "✓ Updated issue: fx-1 — fixture bead one\n"; stdout.String() != want {
@@ -266,6 +268,139 @@ func TestUpdateIssuesPrintsBdsLinePerUpdatedBead(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "fx-2") {
 		t.Errorf("stderr = %q, want it to name the refused bead", stderr.String())
+	}
+}
+
+// TestUpdateIssuesJSONPrintsTheBeadsItUpdated: with --json bd prints no line per
+// bead. Each updated bead is read back with its dependency list dropped, and the
+// beads print once, as one envelope, in argv order.
+func TestUpdateIssuesJSONPrintsTheBeadsItUpdated(t *testing.T) {
+	t.Parallel()
+	stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+	env := Env{Args: []string{"update", "--json"}, Stdout: stdout, Stderr: stderr}
+	if code := updateIssues(env, everyBead(allowsUpdate, noComments), []string{"fx-1", "fx-2"}, "in_progress", true); code != 0 {
+		t.Fatalf("update --json of two beads: exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "✓") {
+		t.Errorf("update --json: stdout = %q, want no line per bead", stdout.String())
+	}
+	if !strings.HasPrefix(stdout.String(), "{\n  \"data\": [") {
+		t.Errorf("update --json: stdout = %q, want bd's envelope with data first", stdout.String())
+	}
+	var answer bdShowAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("update --json: stdout %q is not an envelope: %v", stdout.String(), err)
+	}
+	if answer.SchemaVersion != bdSchemaVersion {
+		t.Errorf("update --json: schema_version is %d, want %d", answer.SchemaVersion, bdSchemaVersion)
+	}
+	var got []string
+	for _, row := range answer.Data {
+		got = append(got, row.ID)
+		if row.Status != "in_progress" {
+			t.Errorf("update --json: row %s has status %q, want the read-back status", row.ID, row.Status)
+		}
+		if row.Dependencies != nil {
+			t.Errorf("update --json: row %s has dependencies %+v, want the list dropped", row.ID, row.Dependencies)
+		}
+	}
+	if want := []string{"fx-1", "fx-2"}; !slices.Equal(got, want) {
+		t.Errorf("update --json: rows = %v, want %v in argv order", got, want)
+	}
+}
+
+// TestUpdateIssuesJSONPrintsOnlyTheBeadsItKept: a bead whose write or read-back
+// fails is left out of bd's array and reported on stderr, and the exit code is
+// the one a plain update gives. When no bead was kept nothing is printed.
+func TestUpdateIssuesJSONPrintsOnlyTheBeadsItKept(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		st     writeStore
+		ids    []string
+		want   []string // the rows bd prints, in argv order; none prints nothing
+		code   int
+		stderr string
+	}{
+		{
+			name:   "a refused write",
+			st:     everyBead(refusesID("fx-2", api.Conflict("fx-2 is pinned")), noComments),
+			ids:    []string{"fx-1", "fx-2", "fx-3"},
+			want:   []string{"fx-1", "fx-3"},
+			code:   bdFailureExit,
+			stderr: "fx-2 is pinned",
+		},
+		{
+			name:   "a read-back that fails",
+			st:     everyBead(allowsUpdate, commentsRefuse("fx-2", "comments refused")),
+			ids:    []string{"fx-1", "fx-2", "fx-3"},
+			want:   []string{"fx-1", "fx-3"},
+			code:   bdFailureExit,
+			stderr: "comments refused",
+		},
+		{
+			name:   "a guard that did not hold leaves nothing to print",
+			st:     everyBead(refusesID("fx-2", api.GuardFailed("fx-2 has status open")), noComments),
+			ids:    []string{"fx-2"},
+			code:   bdGuardExit,
+			stderr: "guard_failed",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stdout, stderr := &bytes.Buffer{}, &bytes.Buffer{}
+			env := Env{Args: []string{"update", "--json"}, Stdout: stdout, Stderr: stderr}
+			if code := updateIssues(env, tc.st, tc.ids, "in_progress", true); code != tc.code {
+				t.Errorf("exit code is %d, want bd's %d", code, tc.code)
+			}
+			if !strings.Contains(stderr.String(), tc.stderr) {
+				t.Errorf("stderr = %q, want it to hold %q", stderr.String(), tc.stderr)
+			}
+			if len(tc.want) == 0 {
+				if stdout.Len() != 0 {
+					t.Errorf("stdout = %q, want nothing when no bead was kept", stdout.String())
+				}
+				return
+			}
+			var answer bdShowAnswer
+			if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+				t.Fatalf("stdout %q is not an envelope: %v", stdout.String(), err)
+			}
+			var got []string
+			for _, row := range answer.Data {
+				got = append(got, row.ID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("rows = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestHandlersUpdateAnswersJSONWithTheBeadReadBack: update <id> --status <s>
+// --json prints bd's envelope with the bead as the store reads it back, its
+// dependency list dropped, and no line per bead.
+func TestHandlersUpdateAnswersJSONWithTheBeadReadBack(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	env, stdout, stderr := fixtureEnv(t, town, fixture, []string{"update", "--json", "--status", "in_progress", "fx-1"})
+	if code := Main(env); code != 0 {
+		t.Fatalf("update --json: exit code is %d, want 0; stderr = %q", code, stderr.String())
+	}
+	if strings.Contains(stdout.String(), "✓") {
+		t.Errorf("update --json: stdout = %q, want no line per bead", stdout.String())
+	}
+	var answer bdShowAnswer
+	if err := json.Unmarshal(stdout.Bytes(), &answer); err != nil {
+		t.Fatalf("update --json: stdout %q is not an envelope: %v", stdout.String(), err)
+	}
+	if len(answer.Data) != 1 || answer.Data[0].ID != "fx-1" || answer.Data[0].Status != "in_progress" {
+		t.Fatalf("update --json: data = %+v, want fx-1 read back as in_progress", answer.Data)
+	}
+	if answer.Data[0].Dependencies != nil {
+		t.Errorf("update --json: fx-1 has dependencies %+v, want the list dropped", answer.Data[0].Dependencies)
 	}
 }
 
@@ -399,6 +534,7 @@ func writeEnv(stdout io.Writer) (Env, *bytes.Buffer) {
 // refusal is driven without a tracker server. A method the test never expected
 // to run fails the test rather than answering.
 type stubWriteStore struct {
+	stubReadStore
 	create func(beads.CreateOptions) (*beads.Issue, error)
 	show   func(string) (*beads.Issue, error)
 	update func(string, beads.UpdateOptions) error
@@ -452,4 +588,52 @@ func allowsClose(string, ...string) error { return nil }
 // failsUpdate is a write the store refuses with err.
 func failsUpdate(err error) func(string, beads.UpdateOptions) error {
 	return func(string, beads.UpdateOptions) error { return err }
+}
+
+// refusesID is a write the store accepts except for id, which it refuses with err.
+func refusesID(id string, err error) func(string, beads.UpdateOptions) error {
+	return func(got string, _ beads.UpdateOptions) error {
+		if got == id {
+			return err
+		}
+		return nil
+	}
+}
+
+// noComments is the comment read of a bead that has none.
+func noComments(string) ([]beads.Comment, error) { return nil, nil }
+
+// commentsRefuse is a comment read the store refuses for id with msg.
+func commentsRefuse(id, msg string) func(string) ([]beads.Comment, error) {
+	return func(got string) ([]beads.Comment, error) {
+		if got == id {
+			return nil, errors.New(msg)
+		}
+		return nil, nil
+	}
+}
+
+// everyBead is a store that holds every bead it is asked for, each depending on
+// fx-dep, so an update reads its bead before the write and reads it back after.
+// update is the write and comments the comment read the read-back makes.
+func everyBead(update func(string, beads.UpdateOptions) error, comments func(string) ([]beads.Comment, error)) stubWriteStore {
+	return stubWriteStore{
+		show: func(id string) (*beads.Issue, error) {
+			return &beads.Issue{ID: id, Title: "fixture bead " + id, Status: "open"}, nil
+		},
+		update: update,
+		stubReadStore: stubReadStore{
+			showMultiple: func(ids []string) (map[string]*beads.Issue, error) {
+				out := make(map[string]*beads.Issue, len(ids))
+				for _, id := range ids {
+					out[id] = &beads.Issue{
+						ID: id, Title: "fixture bead " + id, Status: "in_progress",
+						Dependencies: []beads.IssueDep{{ID: "fx-dep", DependencyType: "blocks"}},
+					}
+				}
+				return out, nil
+			},
+			comments: comments,
+		},
+	}
 }

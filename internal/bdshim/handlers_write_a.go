@@ -26,7 +26,7 @@ import (
 // cannot make in full never happens in part.
 var (
 	createFlags = readFlagSpec{"--json": {}, "--title": {}, "--type": {}, "--priority": {}}
-	updateFlags = readFlagSpec{"--status": {}}
+	updateFlags = readFlagSpec{"--json": {}, "--status": {}}
 	closeFlags  = readFlagSpec{"--reason": {}}
 	reopenFlags = readFlagSpec{}
 )
@@ -55,6 +55,9 @@ const (
 // open the full backend.Store; the narrow interface lets a test drive each
 // refusal without a tracker server.
 type writeStore interface {
+	// readStore is the read an update --json answers with: each bead it wrote,
+	// read back.
+	readStore
 	Create(opts beads.CreateOptions) (*beads.Issue, error)
 	Show(id string) (*beads.Issue, error)
 	Update(id string, opts beads.UpdateOptions) error
@@ -181,14 +184,20 @@ func updateHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	return updateIssues(env, st, fl.operands, status)
+	return updateIssues(env, st, fl.operands, status, fl.has("--json"))
 }
 
 // updateIssues sets status on ids one at a time, as bd does: a refused id is
 // reported and the rest still run. bd exits 13 only when every failure was a
 // guard that did not hold, and 1 when any failure was another kind.
-func updateIssues(env Env, st writeStore, ids []string, status string) int {
+//
+// With jsonOut, bd prints no line per bead. Each updated bead is read back, and
+// once every id has been tried the beads kept print as one envelope, in argv
+// order. A bead whose write or read-back fails is left out and reported on
+// stderr, and when no bead was kept nothing is printed.
+func updateIssues(env Env, st writeStore, ids []string, status string, jsonOut bool) int {
 	failures, guards := 0, 0
+	var kept []bdShowIssue
 	for _, id := range ids {
 		// bd's line names the bead, so the title is read before the write: a
 		// row the shim cannot name is a row it would have to guess at.
@@ -198,7 +207,12 @@ func updateIssues(env Env, st writeStore, ids []string, status string) int {
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
-		if err := st.Update(id, beads.UpdateOptions{Status: &status}); err != nil {
+		var row bdShowIssue
+		err = st.Update(id, beads.UpdateOptions{Status: &status})
+		if err == nil && jsonOut {
+			row, err = readBackRow(st, id)
+		}
+		if err != nil {
 			failures++
 			if isGuardFailure(err) {
 				guards++
@@ -206,8 +220,17 @@ func updateIssues(env Env, st writeStore, ids []string, status string) int {
 			fmt.Fprintf(env.Stderr, "bdshim: update %s: %v\n", id, err)
 			continue
 		}
+		if jsonOut {
+			kept = append(kept, row)
+			continue
+		}
 		if _, err := fmt.Fprintf(env.Stdout, "✓ Updated issue: %s — %s\n", id, is.Title); err != nil {
 			return shimError(env, fmt.Errorf("writing bd's answer: %w", err))
+		}
+	}
+	if jsonOut && len(kept) > 0 {
+		if err := printBDAnswer(env.Stdout, bdShowAnswer{Data: kept, SchemaVersion: bdSchemaVersion}); err != nil {
+			return shimError(env, err)
 		}
 	}
 	switch {
@@ -217,6 +240,18 @@ func updateIssues(env Env, st writeStore, ids []string, status string) int {
 		return bdGuardExit
 	}
 	return bdFailureExit
+}
+
+// readBackRow reads id back after its write and answers it as bd's update --json
+// does: a show row with the dependency list dropped.
+func readBackRow(st readStore, id string) (bdShowIssue, error) {
+	rows, err := showRows(st, []string{id})
+	if err != nil {
+		return bdShowIssue{}, err
+	}
+	row := rows[0]
+	row.Dependencies = nil
+	return row, nil
 }
 
 // closeHandler answers bd close for a tracker rig.
