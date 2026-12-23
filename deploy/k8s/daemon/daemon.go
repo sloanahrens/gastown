@@ -941,6 +941,15 @@ type Values struct {
 	// byte. The Secret is named, never created, and it is read only with
 	// BdGatewayImage, which renders the gateway pod.
 	BdGatewayDoltCredentialSecret string
+	// BdGatewayDoltSQLCredentialSecret names the Secret whose key `credentials` holds the
+	// Dolt user and password the gateway runs the sql verb as. The render names it and never
+	// creates or reads it. It needs BdGatewayImage, which renders the gateway pod that
+	// carries it, and a rehearsal refuses it. Empty renders as before.
+	BdGatewayDoltSQLCredentialSecret string
+	// BdGatewayRequireDoltSQLCredential makes a sql call refuse when no credential is
+	// configured. It needs BdGatewayDoltSQLCredentialSecret, since a gateway that could
+	// never run sql would refuse every sql call. False renders as before.
+	BdGatewayRequireDoltSQLCredential bool
 	// BdGatewayTrackerTokenSecret names the Secret of the token the gateway's shim presents
 	// to trackerd. Set, the gateway carries the three TRACKER_ settings; empty renders as before.
 	BdGatewayTrackerTokenSecret string
