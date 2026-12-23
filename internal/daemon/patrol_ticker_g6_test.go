@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/beads"
 )
 
 // With bird_reports, patrol_scan and resource_sampler off at start,
@@ -82,6 +85,49 @@ func TestPatrolTickerReloadGroup6(t *testing.T) {
 			pass() // the on-again control: one more tick reaches the check
 			if n := strings.Count(reload(cfg(false)), checkLine); n != 2 {
 				t.Errorf("a tick after the reload on again ran the check %d times, want 2", n)
+			}
+		})
+	})
+
+	t.Run("patrol_scan", func(t *testing.T) {
+		t.Parallel()
+		synctest.Test(t, func(t *testing.T) {
+			town := t.TempDir()
+			registerTestRigs(t, town, map[string]string{"alpha": "al"})
+			// alpha's polecats path is a file, so the cut sweep logs a listing error.
+			mustMkdirAll(t, filepath.Join(town, "alpha"))
+			writeFile(t, filepath.Join(town, "alpha", "polecats"), "")
+			// The last run is now, so every tick is not due and only the cut sweep runs.
+			// The sweep is not due-gated, so "no line" with the patrol off comes only from it being off.
+			savePatrolLastRunForTest(t, town, time.Now())
+			d := &Daemon{config: &Config{TownRoot: town}, logger: discardLogger}
+			d.rigBeadShowFn = func(_, id string) (*beads.Issue, error) { return &beads.Issue{ID: id}, nil }
+			cfg := func(on bool) *DaemonPatrolConfig {
+				return &DaemonPatrolConfig{Patrols: &PatrolsConfig{PatrolScan: &PatrolScanConfig{Enabled: on}}}
+			}
+			d.patrolConfig = cfg(false)
+			reload := group3Reload(t, d)
+			const cutLine = "patrol_scan: alpha: error: listing polecats:"
+			pass := func() { d.triggerPatrolScanCheckDue(); synctest.Wait() } // one tick, joined
+			pass()                                                            // a tick while off: no cut sweep runs
+			out := reload(cfg(true))
+			if !strings.Contains(out, "patrol patrol_scan is switched on by this reload: its ticker exists, so it runs from the next tick") {
+				t.Error("reload to on logged no patrol_scan next-tick line")
+			}
+			if n := strings.Count(out, cutLine); n != 0 {
+				t.Fatalf("a tick while off ran the cut sweep %d times before the reload to on", n)
+			}
+			pass() // the next tick after the reload to on
+			if n := strings.Count(reload(cfg(false)), cutLine); n != 1 {
+				t.Fatalf("a tick after the reload to on ran the cut sweep %d times, want once", n)
+			}
+			pass() // a tick after the reload to off
+			if n := strings.Count(reload(cfg(true)), cutLine); n != 1 {
+				t.Errorf("a tick after the reload to off ran the cut sweep: %d runs, want still 1", n)
+			}
+			pass() // the on-again control: one more tick runs the sweep
+			if n := strings.Count(reload(cfg(false)), cutLine); n != 2 {
+				t.Errorf("a tick after the reload on again ran the cut sweep %d times, want 2", n)
 			}
 		})
 	})
