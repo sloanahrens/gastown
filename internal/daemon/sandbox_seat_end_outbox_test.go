@@ -15,6 +15,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
@@ -1665,5 +1666,116 @@ func TestApplySeatOutboxRefusedSubmission(t *testing.T) {
 		require.Equal(t, 0, writes, "the refusal cannot be judged without its bead, so no turn end is recorded")
 		require.Equal(t, 1, strings.Count(logs.String(), "\n"), "log = %q, want one line", logs.String())
 		require.Contains(t, logs.String(), "cannot be read")
+	})
+}
+
+// showCount counts the bead reads a pass makes, through the store it wraps.
+type showCount struct {
+	beads.Client
+	n *int
+}
+
+func (c showCount) Show(id string) (*beads.Issue, error) { *c.n++; return c.Client.Show(id) }
+
+// originReadCount counts the origin reads a pass makes, through the git seam it wraps.
+type originReadCount struct {
+	daemonGit
+	n *int
+}
+
+func (g originReadCount) ListRemoteRefsWithHashes(remote, prefix string) ([]git.RemoteRef, error) {
+	*g.n++
+	return g.daemonGit.ListRemoteRefsWithHashes(remote, prefix)
+}
+
+// A refused submission applied whole is judged by the first pass that finds it
+// applied: that pass reads the bead and origin, records the turn end and sets
+// RefusalJudged, so later passes read nothing. A judgment that fails leaves the
+// flag unset for the next pass (gt-4bevqu).
+func TestApplySeatOutboxRefusalJudgedOnce(t *testing.T) {
+	t.Parallel()
+	judged := func(t *testing.T, f *seatEndFake) bool {
+		t.Helper()
+		rec, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+		require.NoError(t, err)
+		return rec.RefusalJudged
+	}
+	t.Run("a pass after the judging one reads no bead or origin and records no turn end", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead)) // the first pass
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead)) // the judging pass
+		require.True(t, judged(t, f))
+		shows, reads := 0, 0
+		f.host.openRecoveryBeads = func([]string) beads.Client { return showCount{Client: f.agentDB, n: &shows} }
+		f.host.d.openGitFn = func(string) daemonGit { return originReadCount{daemonGit: f.origin, n: &reads} }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.Zero(t, shows, "a judged outbox reads no bead")
+		require.Zero(t, reads, "a judged outbox reads no origin")
+		require.Equal(t, 2, ends, "the first pass and the judging pass each record a turn end")
+	})
+	t.Run("a failed bead read leaves the flag unset for the next pass", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		f.host.openRecoveryBeads = func([]string) beads.Client {
+			return failingShowClient{Client: f.agentDB, err: errors.New("dolt unavailable")}
+		}
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.False(t, judged(t, f))
+		f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.True(t, judged(t, f))
+		require.Equal(t, 2, ends, "the failed read records no turn end, the next pass records one")
+	})
+	t.Run("a failed origin read leaves the flag unset for the next pass", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		f.origin.originErr = errors.New("origin unreachable")
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.False(t, judged(t, f))
+		f.origin.originErr = nil
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.True(t, judged(t, f))
+		require.Equal(t, 2, ends, "the failed read records no turn end, the next pass records one")
+	})
+	t.Run("a failed turn-end write leaves the flag unset for the next pass", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, true, seatOutboxSubmission())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		writes := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { writes++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { writes++; return errors.New("not writable") }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.False(t, judged(t, f))
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { writes++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.True(t, judged(t, f))
+		require.Equal(t, 3, writes, "the next pass records the turn end once, after the failed write")
+	})
+	t.Run("an applied outbox with no submission never judges and writes no flag", func(t *testing.T) {
+		t.Parallel()
+		f := refusedSeatFake(t, false, seatOutboxEscalation())
+		f.host.d.logger = log.New(io.Discard, "", 0)
+		ends := 0
+		f.host.landedTurnEnd = func(string, intent.Seat, string, time.Time) error { ends++; return nil }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		shows := 0
+		f.host.openRecoveryBeads = func([]string) beads.Client { return showCount{Client: f.agentDB, n: &shows} }
+		require.Empty(t, f.host.applySeatOutbox(endRig, endPolecat, endBead))
+		require.Zero(t, shows)
+		require.Zero(t, ends)
+		require.False(t, judged(t, f))
 	})
 }
