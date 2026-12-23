@@ -262,6 +262,9 @@ func (d *Daemon) triggerSpecDispatch() bool {
 			d.specDispatchRunning.Store(false)
 			d.specDispatchTick.CompareAndSwap(run, nil)
 		}()
+		// Registered last, so it runs first: the panic's record exists before
+		// either clear above releases a waiter (gt-85jcfi).
+		defer d.recoverPatrolPanic("spec_dispatch")
 		d.runSpecDispatchUnder(run.bound)
 	}()
 	return true

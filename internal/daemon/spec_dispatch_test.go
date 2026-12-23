@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jonboulle/clockwork"
@@ -600,6 +601,35 @@ func TestTriggerSpecDispatchPublishesAndClearsItsClock(t *testing.T) {
 	if got := d.specDispatchTick.Load(); got != nil {
 		t.Fatalf("the tick's start outlived the tick: %+v", got)
 	}
+}
+
+// gt-85jcfi: a panic in the tick's goroutine is recovered and recorded under
+// patrol:spec_dispatch, and the running flag clears, so the daemon survives it.
+// The census seam panics before the tick execs anything.
+func TestPatrolGuardSpecDispatch(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		d := &Daemon{
+			config:       &Config{TownRoot: t.TempDir()},
+			ctx:          context.Background(),
+			logger:       log.New(io.Discard, "", 0),
+			patrolConfig: &DaemonPatrolConfig{Patrols: &PatrolsConfig{SpecDispatch: &SpecDispatchConfig{Enabled: boolPtr(true)}}},
+		}
+		d.specCensusRemove = func(string) error { panic("census boom") }
+
+		if !d.triggerSpecDispatch() {
+			t.Fatal("triggerSpecDispatch started no tick")
+		}
+		synctest.Wait()
+
+		if d.specDispatchRunning.Load() {
+			t.Error("specDispatchRunning is still true after the panicking tick ended")
+		}
+		recs := d.heartbeatPanics.since(time.Time{})
+		if len(recs) != 1 || recs[0].step != "patrol:spec_dispatch" || recs[0].value != "census boom" {
+			t.Errorf("heartbeat panics = %+v, want one patrol:spec_dispatch record for the census panic", recs)
+		}
+	})
 }
 
 // gt-32j1y: the deferral follows the flag checkUpgradeRestart sets, not one a
