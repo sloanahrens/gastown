@@ -1,8 +1,11 @@
 package metrics
 
 import (
+	"errors"
 	"io/fs"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -67,5 +70,49 @@ func TestCorpusSnapshotsMissingLogIsAnErrorNamingTheFile(t *testing.T) {
 	_, _, err := buildSnapshotsTable(missing)
 	if path := SnapshotPath("/town"); err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("err = %v, want an error naming %s", err, path)
+	}
+}
+
+// A town with a snapshot log publishes the built header and rows as snapshots.csv.
+func TestCorpusPublishSnapshotsWritesTheBuiltTable(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	env := snapshotsEnv(`{"v":1,"ts":"2026-12-23T10:00:00Z","queue":{"open":3}}`)
+	if err := publishCorpusSnapshots(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "snapshots.csv"))
+	if want := "ts,snap_queue_open\r\n2026-12-23T10:00:00Z,3\r\n"; err != nil || string(got) != want {
+		t.Errorf("snapshots.csv = %q, %v; want %q", got, err, want)
+	}
+}
+
+// A failed build returns its error and removes the snapshots.csv a previous run left.
+func TestCorpusPublishSnapshotsRemovesAStaleFileWhenTheBuildFails(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	stale := filepath.Join(dir, "snapshots.csv")
+	if err := os.WriteFile(stale, []byte("ts\r\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishCorpusSnapshots(snapshotsEnv(), dir); err == nil {
+		t.Fatal("publishCorpusSnapshots = nil, want the build error")
+	}
+	if _, err := os.Lstat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("snapshots.csv: %v; want the stale file removed", err)
+	}
+}
+
+// The config and host name columns never reach the published file.
+func TestCorpusPublishSnapshotsDropsTheScrubbedColumns(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	env := snapshotsEnv(`{"v":1,"ts":"2026-12-23T10:00:00Z","config":{"x":"c"},"host":{"cpu_a_name":"p","cpu_idle_pct":12.5}}`)
+	if err := publishCorpusSnapshots(env, dir); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "snapshots.csv"))
+	if want := "ts,snap_host_cpu_idle_pct\r\n2026-12-23T10:00:00Z,12.5\r\n"; err != nil || string(got) != want {
+		t.Errorf("snapshots.csv = %q, %v; want %q", got, err, want)
 	}
 }
