@@ -1361,3 +1361,22 @@ func TestImagePinLayersProductionRunReadsTheTownRegistryOverHTTP(t *testing.T) {
 		})
 	}
 }
+
+// TestTickWhileOffT5ImagePinLayers: a tick runs the day's check only while the patrol is on (gt-vpsiq0).
+func TestTickWhileOffT5ImagePinLayers(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		d := imagePinDurabilityTestDaemon(t, t.TempDir(), io.Discard)
+		d.patrolConfig.Patrols.ImagePinLayers.Enabled = enabled
+		d.clock = clockwork.NewFakeClockAt(imagePinDurabilityNoon(t, "2026-12-01"))
+		var calls atomic.Int32
+		d.imagePinLayersRun = func(context.Context, time.Time) error {
+			calls.Add(1)
+			return nil
+		}
+		d.triggerImagePinLayers()
+		if ran := calls.Load() > 0; ran != enabled {
+			t.Errorf("enabled=%t: the check ran = %t, want %t", enabled, ran, enabled)
+		}
+	}
+}

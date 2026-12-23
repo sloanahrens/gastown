@@ -1363,3 +1363,27 @@ func TestPatrolGuardReworkNumbersSurvivesAPanic(t *testing.T) {
 		assertPatrolPanicRecorded(t, d, "rework_numbers")
 	})
 }
+
+// TestTickWhileOffT5ReworkNumbers: a tick reads the ledgers only while the patrol is on (gt-vpsiq0).
+func TestTickWhileOffT5ReworkNumbers(t *testing.T) {
+	t.Parallel()
+	recs, reviews := reworkProgramFigureWeek(t)
+	for _, enabled := range []bool{false, true} {
+		d := reworkNumbersTestDaemon(t, t.TempDir(), io.Discard)
+		d.patrolConfig.Patrols.ReworkNumbers.Enabled = enabled
+		d.clock = clockwork.NewFakeClockAt(reworkProgramNow())
+		var reads atomic.Int32
+		d.reworkNumbersStepFor = func(root string, clock func() time.Time) *reworkNumbersStep {
+			step := newReworkNumbersStep(root, clock)
+			step.read = func() (reworkNumbersRecord, error) {
+				reads.Add(1)
+				return reworkNumbersRecord{Landings: recs, Reviews: reviews}, nil
+			}
+			return step
+		}
+		d.triggerReworkNumbers()
+		if ran := reads.Load() > 0; ran != enabled {
+			t.Errorf("enabled=%t: the tick read the ledgers = %t, want %t", enabled, ran, enabled)
+		}
+	}
+}

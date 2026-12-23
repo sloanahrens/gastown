@@ -1856,3 +1856,21 @@ func TestOmLessonsDigestTickWindowErrorFilesNoDigest(t *testing.T) {
 		})
 	}
 }
+
+// TestTickWhileOffT5OmLessons: a tick runs the pass only while the patrol is on (gt-vpsiq0).
+func TestTickWhileOffT5OmLessons(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		d := omLessonsTestDaemon(t, io.Discard)
+		d.patrolConfig.Patrols.OmLessons.Enabled = enabled
+		var calls atomic.Int32
+		d.omLessonsRun = func(context.Context, time.Time) ([]omlessons.Proposal, error) {
+			calls.Add(1)
+			return nil, nil
+		}
+		d.triggerOmLessons()
+		if ran := calls.Load() > 0; ran != enabled {
+			t.Errorf("enabled=%t: the pass ran = %t, want %t", enabled, ran, enabled)
+		}
+	}
+}

@@ -1943,3 +1943,20 @@ func TestPatrolGuardOutboxPoll(t *testing.T) {
 
 // ptrText returns a pointer to text, for a read's file contents.
 func ptrText(text string) *string { return &text }
+
+// TestTickWhileOffT5OutboxPoll: a tick reads only while the patrol is on (gt-vpsiq0).
+func TestTickWhileOffT5OutboxPoll(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{false, true} {
+		d := outboxPollTestDaemon(t, enabled, io.Discard)
+		var calls atomic.Int32
+		d.outboxPollTick = func(context.Context) error {
+			calls.Add(1)
+			return nil
+		}
+		d.triggerOutboxPoll()
+		if ran := calls.Load() > 0; ran != enabled {
+			t.Errorf("enabled=%t: the tick reached the seam = %t, want %t", enabled, ran, enabled)
+		}
+	}
+}
