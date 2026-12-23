@@ -1,8 +1,13 @@
 package daemon
 
 import (
+	"context"
+	"errors"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
@@ -35,4 +40,100 @@ func doltGrantsMissing(read doltGrantsRead) string {
 		return ""
 	}
 	return "Dolt databases with no SELECT grant: " + strings.Join(accounts, "; ")
+}
+
+// The Dolt grants check: once an hour the daemon reads the grants of the two
+// gateway accounts, and holds one low attention item while a served database
+// has no SELECT grant for one of them. The item clears when none is missing.
+// A read that fails, or is not wired, raises one item that says so: a check
+// that cannot read the grants must not look clean.
+const (
+	// doltGrantsCheckEvery is how often the check reads the grants. A grant is
+	// changed by hand, so an hourly look is prompt without being a poll.
+	doltGrantsCheckEvery = time.Hour
+	// doltGrantsCheckBudget bounds one check's read. The check runs on the
+	// heartbeat, so a server that will not answer holds it for at most this long,
+	// once an hour.
+	doltGrantsCheckBudget = time.Minute
+	// doltGrantsKey is the one item the check holds.
+	doltGrantsKey = "dolt-grants-missing"
+)
+
+// doltGrantsCheck is the Dolt grants check's state: the one item it holds and
+// when it next reads. The item is written on the heartbeat goroutine and read
+// by the attention tick, so a mutex guards it; next is touched by run alone.
+//
+// read is the seam. Nil is an unwired read: the check holds an unreadable item
+// rather than passing as clean.
+type doltGrantsCheck struct {
+	mu   sync.Mutex
+	item *attention.Item
+	next time.Time
+
+	// read reads the databases the server serves and each gateway account's
+	// grant lines.
+	read func(ctx context.Context) (doltGrantsRead, error)
+}
+
+// run makes the check when it is due at now, and does nothing otherwise. It
+// reports a failed read through logf, once per run.
+//
+// The grants are read with the seam; a nil seam is a failed read, so the item
+// says the read is not wired. A read that fails replaces the held item, even
+// one that names missing grants: a permission gap must not end the check unseen.
+func (c *doltGrantsCheck) run(ctx context.Context, now time.Time, logf func(string, ...any)) {
+	if now.Before(c.next) {
+		return
+	}
+	c.next = now.Add(doltGrantsCheckEvery)
+	grants, err := c.readGrants(ctx)
+	if err != nil {
+		logf("dolt grants check: reading the grants: %v", err)
+		c.set(&attention.Item{
+			Key:      doltGrantsKey,
+			Kind:     attention.KindDoltGrantsMissing,
+			Severity: attention.SeverityLow,
+			Summary:  "grants unreadable: " + err.Error(),
+		})
+		return
+	}
+	text := doltGrantsMissing(grants)
+	if text == "" {
+		c.set(nil)
+		return
+	}
+	c.set(&attention.Item{
+		Key:      doltGrantsKey,
+		Kind:     attention.KindDoltGrantsMissing,
+		Severity: attention.SeverityLow,
+		Summary:  text,
+	})
+}
+
+// readGrants calls the read seam within doltGrantsCheckBudget. A nil seam is an
+// error, not a panic.
+func (c *doltGrantsCheck) readGrants(ctx context.Context) (doltGrantsRead, error) {
+	if c.read == nil {
+		return doltGrantsRead{}, errors.New("the Dolt grants read is not wired")
+	}
+	ctx, cancel := context.WithTimeout(ctx, doltGrantsCheckBudget)
+	defer cancel()
+	return c.read(ctx)
+}
+
+// set replaces the held item; nil clears it.
+func (c *doltGrantsCheck) set(it *attention.Item) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.item = it
+}
+
+// observed is the item the check holds, for the attention queue.
+func (c *doltGrantsCheck) observed() []attention.Item {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.item == nil {
+		return nil
+	}
+	return []attention.Item{*c.item}
 }
