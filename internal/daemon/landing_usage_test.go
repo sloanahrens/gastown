@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/agentlog"
@@ -715,6 +716,26 @@ func TestLandingUsageRefusesUnsafeBeadID(t *testing.T) {
 			t.Errorf("record calls = %d, want 1", rec.Totals.Calls)
 		}
 	})
+}
+
+// A panic in the transcript read goes to onPanic, and the caller gets the read's error at once (gt-e7s1yj).
+func TestPatrolGuardLandingUsageAnswersAPanic(t *testing.T) {
+	t.Parallel()
+	var panics []any
+	synctest.Test(t, func(t *testing.T) {
+		sink := &omUsageSink{townRoot: t.TempDir(), logf: func(string, ...any) {}}
+		sink.onPanic = func(r any) { panics = append(panics, r) }
+		sink.list = func(context.Context, string, string) ([]string, error) { panic("read boom") }
+
+		_, err := sink.readRun(context.Background(), land.ReviewUsage{BeadID: "gt-abc", Rig: "gastown", Dir: t.TempDir()})
+		if err == nil || errors.Is(err, errReadTimedOut) {
+			t.Errorf("readRun error = %v, want the read's error, not a timeout", err)
+		}
+	})
+	// synctest.Test returns only once the read goroutine has exited, so onPanic has run.
+	if len(panics) != 1 || panics[0] != "read boom" {
+		t.Errorf("onPanic got %v, want once with the panic value", panics)
+	}
 }
 
 // loggedLinesWith counts the lines that hold sub.
