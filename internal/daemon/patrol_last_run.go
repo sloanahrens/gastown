@@ -284,6 +284,12 @@ func shortPatrolCheckTick(interval time.Duration) time.Duration {
 // updatePatrolLastRunState applies change to the on-disk record and writes it
 // back, preserving the entries of other patrols.
 func updatePatrolLastRunState(townRoot string, change func(state *patrolLastRunState)) error {
+	// An empty root would resolve the record to a relative path, written under
+	// whatever directory the process runs from. Refuse before any path is taken.
+	if townRoot == "" {
+		return errors.New("patrol last-run state: no town root")
+	}
+
 	patrolLastRunWriteMu.Lock()
 	defer patrolLastRunWriteMu.Unlock()
 
