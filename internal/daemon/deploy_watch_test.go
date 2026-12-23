@@ -1731,3 +1731,30 @@ func TestPatrolGuardDeployWatch(t *testing.T) {
 		}
 	})
 }
+
+// TestDeployWatchPanicHookRecords: the hook wireDeployWatchPanic sets records a poll panic as patrol:deploy_watch (gt-7h7g7l).
+func TestDeployWatchPanicHookRecords(t *testing.T) {
+	t.Parallel()
+	d, _ := daemonWithRecorder(t)
+	w := newDeployWatch()
+	d.wireDeployWatchPanic(w)
+	w.onPanic("wiring boom")
+	if recs := d.heartbeatPanics.since(time.Time{}); len(recs) != 1 || recs[0].step != "patrol:deploy_watch" || recs[0].value != "wiring boom" {
+		t.Errorf("heartbeat panics = %+v, want one patrol:deploy_watch record with the wiring boom value", recs)
+	}
+}
+
+// TestDeployWatchPanicHookNilSafe: with no hook set, a poll panic is recovered and does not panic again (gt-7h7g7l).
+func TestDeployWatchPanicHookNilSafe(t *testing.T) {
+	t.Parallel()
+	w := newDeployWatch()
+	var polled bool
+	w.Repos = func() []deployRepo {
+		polled = true
+		panic("poll boom")
+	}
+	w.guardPoll(t.Context())
+	if !polled {
+		t.Errorf("Repos was not called, so the poll never panicked")
+	}
+}
