@@ -710,6 +710,7 @@ func (d *Daemon) startOutboxPollTick() {
 	go func() {
 		defer d.outboxPollCycles.Done()
 		defer d.outboxPollRunning.Store(false)
+		defer d.recoverPatrolPanic("outbox_poll")
 		d.triggerOutboxPoll()
 	}()
 }
