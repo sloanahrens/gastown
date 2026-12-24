@@ -40,6 +40,17 @@ func seatNameRoomPerSeat(root string) (bool, error) {
 	return false, nil
 }
 
+// newSeatNameRoomCheck wires the seat-name-room check to the town the process
+// runs in: whether any profile asks for per-seat accounts, the pool total, and
+// each registered rig's seat-name room.
+func newSeatNameRoomCheck(findTown func() (string, error)) *doctor.SeatNameRoomCheck {
+	return doctor.NewSeatNameRoomCheck(
+		townSeam(findTown, seatNameRoomPerSeat),
+		townSeam(findTown, seatNameRoomPoolTotal),
+		townSeam(findTown, seatNameRoomRooms),
+	)
+}
+
 // seatNameRoomPoolTotal is how many seats the pool can run: the town's max_total
 // when it sets one above zero, else the seat caps summed. A sum of 0 is returned
 // as 0 with no error; the caller reports that as unverified.
