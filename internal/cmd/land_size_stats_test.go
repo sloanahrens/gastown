@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/landings"
+	"github.com/steveyegge/gastown/internal/reworkstats"
 )
 
 // landSizeStatsNow is the instant every case runs at: a Friday in the week
@@ -436,5 +438,46 @@ func TestRunawayBeadSizeStatsUnwritableOutput(t *testing.T) {
 				t.Fatalf("error = %v, want the write's error", err)
 			}
 		})
+	}
+}
+
+// TestRunawayBeadSeatStatsTable: the table prints one line per seat row with
+// its landings, one-round share and median minutes, "-" for a missing record.
+func TestRunawayBeadSeatStatsTable(t *testing.T) {
+	t.Parallel()
+	median := 12.5
+	rows := []reworkstats.SeatRow{
+		{Agent: "alice", Landings: 4, Reviewed: 3, OneRound: 2, Timed: 2, MedianPolecatMinutes: &median},
+		{Agent: "bob", Landings: 2, Timed: 1, MedianPolecatMinutes: &median},
+		{Agent: "carol", Landings: 3, Reviewed: 2, OneRound: 1},
+	}
+	var out bytes.Buffer
+	if err := writeLandSeatStatsTable(&out, rows); err != nil {
+		t.Fatalf("writing the table: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != len(rows)+1 {
+		t.Fatalf("table has %d lines, want %d:\n%s", len(lines), len(rows)+1, out.String())
+	}
+	want := [][]string{
+		{"alice", "4", "66.7%", "12.5"},
+		{"bob", "2", "-", "12.5"},
+		{"carol", "3", "50.0%", "-"},
+	}
+	for i, w := range want {
+		if got := strings.Fields(lines[i+1]); !slices.Equal(got, w) {
+			t.Errorf("row %d = %v, want %v", i, got, w)
+		}
+	}
+}
+
+// TestRunawayBeadSeatStatsUnwritableOutput: a refused write is returned as the
+// run's error, not a silent success.
+func TestRunawayBeadSeatStatsUnwritableOutput(t *testing.T) {
+	t.Parallel()
+	errDiskFull := errors.New("disk full")
+	rows := []reworkstats.SeatRow{{Agent: "alice", Landings: 1}}
+	if err := writeLandSeatStatsTable(refusingWriter{err: errDiskFull}, rows); !errors.Is(err, errDiskFull) {
+		t.Fatalf("error = %v, want the write's error", err)
 	}
 }
