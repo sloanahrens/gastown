@@ -634,7 +634,7 @@ func TestCompactKeepsLatestCutoffAndUndecodableInOrder(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			town := writeLog(t, tt.in...)
-			if err := Compact(town, cutoff); err != nil {
+			if _, err := Compact(town, cutoff, time.Time{}); err != nil {
 				t.Fatalf("Compact: %v", err)
 			}
 			assertLog(t, town, tt.want)
@@ -649,34 +649,34 @@ func TestCompactFailedTempWriteOrRenameLeavesLogAsItWas(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(filepath.Dir(Path(town)), ".estimates.jsonl.tmp"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Compact(town, cutoff); err == nil || !strings.Contains(err.Error(), Path(town)) {
+	if _, err := Compact(town, cutoff, time.Time{}); err == nil || !strings.Contains(err.Error(), Path(town)) {
 		t.Fatalf("Compact = %v, want error naming %s", err, Path(town))
 	}
 	assertLog(t, town, lines)
 	town = writeLog(t, lines...)
 	errRename := errors.New("rename refused")
-	if err := compactLog(osLogFS{}, town, cutoff, func(string, string) error { return errRename }); !errors.Is(err, errRename) {
+	if _, err := compactLog(faultFS{rename: func(string, string) error { return errRename }}, town, cutoff, time.Time{}); !errors.Is(err, errRename) {
 		t.Fatalf("compactLog = %v, want %v", err, errRename)
 	}
 	assertLog(t, town, lines)
 }
 func TestCompactRefusals(t *testing.T) {
 	t.Parallel()
-	if err := Compact("", time.Time{}); !errors.Is(err, ErrNoTownRoot) {
+	if _, err := Compact("", time.Time{}, time.Time{}); !errors.Is(err, ErrNoTownRoot) {
 		t.Errorf("no town root = %v, want ErrNoTownRoot", err)
 	}
-	if err := Compact(t.TempDir(), time.Time{}); err != nil {
+	if _, err := Compact(t.TempDir(), time.Time{}, time.Time{}); err != nil {
 		t.Errorf("missing log = %v, want nil", err)
 	}
 	town := writeLog(t, logLine(t, sampleRecord("gt-a")))
-	if err := compactLog(&fakeLogFS{lockErr: errors.New("lock refused")}, town, time.Time{}, os.Rename); err == nil || !strings.Contains(err.Error(), "locking") {
+	if _, err := compactLog(faultFS{lockErr: errors.New("lock refused")}, town, time.Time{}, time.Time{}); err == nil || !strings.Contains(err.Error(), "locking") {
 		t.Errorf("lock refusal = %v, want a locking error", err)
 	}
 	dir := t.TempDir()
 	if err := os.MkdirAll(Path(dir), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Compact(dir, time.Time{}); err == nil || !strings.Contains(err.Error(), Path(dir)) {
+	if _, err := Compact(dir, time.Time{}, time.Time{}); err == nil || !strings.Contains(err.Error(), Path(dir)) {
 		t.Errorf("read refusal = %v, want error naming %s", err, Path(dir))
 	}
 }
