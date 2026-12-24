@@ -44,7 +44,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/jev/landing"
-	"github.com/steveyegge/gastown/internal/jev/logtriage"
 	"github.com/steveyegge/gastown/internal/jev/omclass"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/rework"
@@ -1418,15 +1417,9 @@ type Daemon struct {
 	jevDriftOpen    func(townRoot string, s drift.Settings, warnings io.Writer) (*drift.Pass, error)
 	jevDriftRun     patrolLastRunMemory
 
-	// jevLogtriageRunning and jevLogtriageOpen are the jev_logtriage pass's
-	// single-flight guard and test seam (jev_logtriage.go), as jevDriftRunning
-	// and jevDriftOpen are for jev_drift.
-	jevLogtriageRunning atomic.Bool
-	jevLogtriageOpen    func(townRoot string, s logtriage.Settings, warnings io.Writer) (*logtriage.Pass, error)
-
 	// jevReworkRunning and jevReworkOpen are the jev_rework pass's
 	// single-flight guard and test seam (jev_rework.go), as
-	// jevLogtriageRunning and jevLogtriageOpen are for jev_logtriage.
+	// jevDriftRunning and jevDriftOpen are for jev_drift.
 	jevReworkRunning atomic.Bool
 	jevReworkOpen    func(townRoot string, s rework.Settings, warnings io.Writer) (*rework.Pass, error)
 
@@ -1517,7 +1510,6 @@ type Daemon struct {
 	// heartbeat (gt-th2am, gt-cekkh).
 	jevAttentionRun    patrolLastRunMemory
 	jevLandingRun      patrolLastRunMemory
-	jevLogtriageRun    patrolLastRunMemory
 	jevReworkRun       patrolLastRunMemory
 	jevOMClassRun      patrolLastRunMemory
 	jevConflictRun     patrolLastRunMemory
@@ -3476,11 +3468,6 @@ var heartbeatSteps = []heartbeatStep{
 	// stale, and log every answer (internal/jev/drift). Opt-in and lifecycle,
 	// like jev-dedupe.
 	{name: "jev-drift", lifecycle: true, run: (*Daemon).triggerJevDrift},
-
-	// Ask Jev about each group of the daemon log's warning and error lines
-	// every fifteen minutes, and log every answer (internal/jev/logtriage).
-	// Opt-in and lifecycle, like jev-dedupe.
-	{name: "jev-logtriage", lifecycle: true, run: (*Daemon).triggerJevLogtriage},
 
 	// Ask Jev, for each om review that refused a landing, why it failed and
 	// whether the landing will need a rework commit, and log both answers

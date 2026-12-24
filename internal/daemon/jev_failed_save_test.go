@@ -19,7 +19,6 @@ import (
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/landing"
-	"github.com/steveyegge/gastown/internal/jev/logtriage"
 	jevnotes "github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/rework"
 	jevrules "github.com/steveyegge/gastown/internal/jev/rules"
@@ -107,21 +106,6 @@ func testJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevLanding, &d.jevLandingRunning, &opens, clk, logs, jevLandingInterval)
-}
-
-func TestJevLogtriageFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevLogtriageFailedSaveSuppressesTheRerun)
-}
-
-func testJevLogtriageFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevLogtriage: &JevLogtriageConfig{Enabled: true}})
-	opens := 0
-	d.jevLogtriageOpen = func(string, logtriage.Settings, io.Writer) (*logtriage.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevLogtriage, &d.jevLogtriageRunning, &opens, clk, logs, jevLogtriageInterval)
 }
 
 func TestJevReworkFailedSaveSuppressesTheRerun(t *testing.T) {

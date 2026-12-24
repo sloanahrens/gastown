@@ -182,7 +182,6 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 		{&d.jevRulesRunning, "jev_rules"},
 		{&d.jevConflictRunning, "jev_conflict"},
 		{&d.jevDriftRunning, "jev_drift"},
-		{&d.jevLogtriageRunning, "jev_logtriage"},
 		{&d.jevReworkRunning, "jev_rework"},
 		{&d.jevOMClassRunning, "jev_omclass"},
 		{&d.jevProgressRunning, "jev_progress"},
