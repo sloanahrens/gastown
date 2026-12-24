@@ -483,6 +483,73 @@ func TestCloseReportsPartialRefusalsMissingAndAllRefused(t *testing.T) {
 	}
 }
 
+// TestCloseAs checks the actor on each close request, that an empty actor
+// names none, and that a refused id gives CloseWithReason's partial error.
+func TestCloseAs(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var calls []map[string]any
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var raw map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			t.Errorf("close body is not JSON: %v", err)
+		}
+		mu.Lock()
+		calls = append(calls, raw)
+		mu.Unlock()
+		if ids, _ := raw["ids"].([]any); len(ids) == 1 && ids[0] == "gt-refused" {
+			w.WriteHeader(409)
+			_, _ = w.Write([]byte(`{"kind":"conflict","message":"has open children"}`))
+			return
+		}
+		w.WriteHeader(204)
+	})
+	tc, err := client.New(client.Config{BaseURL: "http://127.0.0.1:1", Token: "t", SchemaLevel: api.SchemaLevel, MaxRetries: -1, HTTP: &http.Client{Transport: roundTrip(handler)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := New(tc, "gt")
+	take := func() []map[string]any {
+		mu.Lock()
+		defer mu.Unlock()
+		out := calls
+		calls = nil
+		return out
+	}
+	if err := c.CloseAs("town/crew/overseer", "", "gt-a", "gt-b"); err != nil {
+		t.Fatalf("CloseAs = %v, want nil", err)
+	}
+	if got := take(); len(got) != 2 {
+		t.Fatalf("CloseAs sent %d requests, want one per id", len(got))
+	} else {
+		for i, raw := range got {
+			if raw["actor"] != "town/crew/overseer" || raw["reason"] != defaultCloseReason {
+				t.Errorf("request %d = %v, want actor town/crew/overseer and reason %q", i, raw, defaultCloseReason)
+			}
+		}
+	}
+	if err := c.CloseAs("", "done", "gt-a"); err != nil {
+		t.Fatalf("CloseAs with empty actor = %v, want nil", err)
+	}
+	if got := take(); len(got) != 1 {
+		t.Fatalf("CloseAs with empty actor sent %d requests, want 1", len(got))
+	} else if _, ok := got[0]["actor"]; ok {
+		t.Errorf("CloseAs with empty actor sent %v, want no actor", got[0])
+	}
+	err = c.CloseAs("town/crew/overseer", "done", "gt-a", "gt-refused")
+	if err == nil {
+		t.Fatal("CloseAs with one refused = nil, want a PartialCloseError")
+	}
+	var pe *beads.PartialCloseError
+	if !errors.As(err, &pe) || strings.Join(pe.Closed, ",") != "gt-a" || strings.Join(pe.NotClosed, ",") != "gt-refused" {
+		t.Errorf("CloseAs with one refused = %v, want PartialCloseError closing gt-a and not gt-refused", err)
+	}
+	want := c.CloseWithReason("done", "gt-a", "gt-refused")
+	if want == nil || err.Error() != want.Error() {
+		t.Errorf("CloseAs error %v differs from CloseWithReason's %v", err, want)
+	}
+}
+
 func TestCreateRefusesAFlagLikeTitleBeforeAnyRequest(t *testing.T) {
 	t.Parallel()
 	c, asked := closeServer(t, nil)

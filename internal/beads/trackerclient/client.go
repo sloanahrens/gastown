@@ -166,11 +166,17 @@ func patch(o beads.UpdateOptions) (api.UpdatePatch, error) {
 }
 
 // Close closes issues.
-func (c *Client) Close(ids ...string) error { return c.closeIDs("", false, ids) }
+func (c *Client) Close(ids ...string) error { return c.closeIDs("", "", false, ids) }
 
 // CloseWithReason closes issues and records reason.
 func (c *Client) CloseWithReason(reason string, ids ...string) error {
-	return c.closeIDs(reason, false, ids)
+	return c.closeIDs("", reason, false, ids)
+}
+
+// CloseAs closes issues recorded under actor, for the shim. An empty actor
+// names none, as CloseWithReason does.
+func (c *Client) CloseAs(actor, reason string, ids ...string) error {
+	return c.closeIDs(actor, reason, false, ids)
 }
 
 // ForceCloseWithReason is CloseWithReason past the close fences, so it needs a
@@ -178,7 +184,7 @@ func (c *Client) CloseWithReason(reason string, ids ...string) error {
 // a seat token (gt-gk7ga). The town-side callers move onto the admin
 // credential in gt-1m0kb.
 func (c *Client) ForceCloseWithReason(reason string, ids ...string) error {
-	return c.closeIDs(reason, true, ids)
+	return c.closeIDs("", reason, true, ids)
 }
 
 // defaultCloseReason is what bd records when a close names none.
@@ -191,14 +197,14 @@ const defaultCloseReason = "Closed"
 //   - an id that does not exist: beads.ErrNotFound, after the others are closed;
 //   - some closed, some refused: a *beads.PartialCloseError;
 //   - every issue refused: the first refusal, as bd fails it.
-func (c *Client) closeIDs(reason string, force bool, ids []string) error {
+func (c *Client) closeIDs(actor, reason string, force bool, ids []string) error {
 	if reason == "" {
 		reason = defaultCloseReason
 	}
 	var closed, notClosed, missing []string
 	var firstRefusal error
 	for _, id := range ids {
-		err := c.tc.Close(ctx(), []string{id}, reason, force)
+		err := c.tc.CloseAs(ctx(), actor, []string{id}, reason, force)
 		switch {
 		case err == nil:
 			closed = append(closed, id)
