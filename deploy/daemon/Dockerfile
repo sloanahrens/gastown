@@ -73,6 +73,12 @@ COPY --chmod=0755 release-reporter /usr/local/bin/release-reporter
 COPY --chmod=0755 cloudcheck /usr/local/bin/cloudcheck
 COPY --chmod=0644 cloud-check.apps /usr/local/bin/cloud-check.apps
 
+# The devops repository's ops/plugins at the same pin as the devops binaries
+# above, staged by BuildTools as devops-plugins. There is no --chmod: each file
+# keeps the mode it has at the pin (0755 for an executable, 0644 otherwise),
+# which the build context carries, so the executable bits are not flattened.
+COPY devops-plugins /usr/local/lib/gt/devops-plugins
+
 # mango and the commit it was built from. mango's go-api links DuckDB through
 # cgo, so BuildMango compiles it for linux/arm64 in a golang:1.27-bookworm
 # container rather than cross-compiling it on the host. Its place in the town's

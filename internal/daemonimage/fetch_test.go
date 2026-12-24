@@ -230,6 +230,8 @@ func guardGit(run *fakeRunner, inner bdbuild.Git, g *staleGuard) bdbuild.Git {
 			return nil, nil
 		case args[0] == "rev-list":
 			return []byte(strconv.Itoa(g.behind) + "\n"), nil
+		case args[0] == "ls-tree" && args[len(args)-1] == DevopsPluginsPath+"/":
+			return []byte("100644 blob 0000000000000000000000000000000000000000\t" + DevopsPluginsPath + "/sweep/plugin.md\x00"), nil
 		case args[0] == "ls-tree":
 			return []byte(args[len(args)-1] + "main.go\n"), nil
 		case args[0] == "show" && strings.HasSuffix(args[len(args)-1], ".go"):

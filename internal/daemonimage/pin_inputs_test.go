@@ -6,14 +6,16 @@ import (
 )
 
 // devopsBuildPaths are the devops paths tools.go names, which the image build
-// reads: the three command packages and the cloud-check app list. build.go names
-// no devops path of its own; it reaches these through tools.go and DevopsSrc.
+// reads: the three command packages, the cloud-check app list and the plugin
+// tree. build.go names no devops path of its own; it reaches these through
+// tools.go and DevopsSrc.
 func devopsBuildPaths() []string {
 	return []string{
 		strings.TrimPrefix(DevopsReporterPackage, "./"),
 		strings.TrimPrefix(ReleaseReporterPackage, "./"),
 		strings.TrimPrefix(DevopsCloudCheckPackage, "./"),
 		CloudCheckAppsPath,
+		DevopsPluginsPath,
 	}
 }
 
@@ -50,7 +52,8 @@ func TestDevopsInputPaths(t *testing.T) {
 		{"the real list names nothing", devopsInputPaths, nil},
 		{"a list without cmd/cloudcheck names it", without("cmd/cloudcheck"), []string{"cmd/cloudcheck"}},
 		{"a list without the app list names it", without("ops/cloud-check.apps"), []string{"ops/cloud-check.apps"}},
-		{"an empty list names every path in order", nil, []string{"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "ops/cloud-check.apps"}},
+		{"a list without the plugin tree names it", without("ops/plugins"), []string{"ops/plugins"}},
+		{"an empty list names every path in order", nil, []string{"cmd/reporter", "cmd/release-reporter", "cmd/cloudcheck", "ops/cloud-check.apps", "ops/plugins"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			wantDirs(t, unlistedDevopsPaths(tc.list), tc.want)

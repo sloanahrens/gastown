@@ -531,15 +531,17 @@ func gitConfigGlobal(in dockerfileInstruction) (key, value string, ok bool) {
 // Each of the image binaries (imageBinaryNames) is copied from the build context
 // by its bare name, once each, to the path installPath gives it; each plugin
 // binary is copied from its plugin directory to the image's plugin directory,
-// once each; and each of mangoNames is copied from mango/ to
-// /usr/local/lib/gt/mango, once each. A COPY from any other source, or a second
-// copy of a name, fails, so the image cannot ship a binary the deployer did not
-// build or fetch, or miss one it did. The one extra copy allowed is gt as
-// /usr/local/bin/openshell, the image's openshell wrapper (gt-1j4sds); it is
-// counted on its own and required once, so a second gt copy still fails.
+// once each; each of mangoNames is copied from mango/ to
+// /usr/local/lib/gt/mango, once each; and the devops plugin tree is copied from
+// the build context once to /usr/local/lib/gt/devops-plugins. A COPY from any
+// other source, or a second copy of a name, fails, so the image cannot ship a
+// binary the deployer did not build or fetch, or miss one it did. The one extra
+// copy allowed is gt as /usr/local/bin/openshell, the image's openshell wrapper
+// (gt-1j4sds); it is counted on its own and required once, so a second gt copy
+// still fails.
 func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 	t.Parallel()
-	wantOther := map[string]string{}
+	wantOther := map[string]string{DevopsPluginsName: "/usr/local/lib/gt/devops-plugins"}
 	for _, p := range append(pluginCopies(), mangoCopies()...) {
 		wantOther[p.src] = p.dst
 	}
@@ -601,6 +603,9 @@ func TestDaemonDockerfileCopiesOnlyTheBinariesAndDolt(t *testing.T) {
 		if otherCopied[p.src] != 1 {
 			t.Errorf("%s COPYs %s from the build context %d times, want once", DockerfilePath, p.src, otherCopied[p.src])
 		}
+	}
+	if otherCopied[DevopsPluginsName] != 1 {
+		t.Errorf("%s COPYs %s from the build context %d times, want once", DockerfilePath, DevopsPluginsName, otherCopied[DevopsPluginsName])
 	}
 }
 
@@ -695,6 +700,7 @@ var imageSlimPinnedCopies = append(append([]string{
 	"bd",
 	"om",
 	CloudCheckAppsName,
+	DevopsPluginsName,
 }, toolNames...), ClientToolNames()...)
 
 // imageSlimBuiltCopies are the Dockerfile's COPY sources built from the gastown
@@ -797,6 +803,7 @@ func TestDaemonDockerfileCopyTriples(t *testing.T) {
 		{"0755", "release-reporter", "/usr/local/bin/release-reporter"},
 		{"0755", "cloudcheck", "/usr/local/bin/cloudcheck"},
 		{"0644", CloudCheckAppsName, "/usr/local/bin/cloud-check.apps"},
+		{"", DevopsPluginsName, "/usr/local/lib/gt/devops-plugins"},
 		{"0755", "gt", "/usr/local/bin/gt"},
 		{"0755", "gt", "/usr/local/bin/openshell"},
 		{"0755", "gt-wrap", "/usr/local/bin/bd"},

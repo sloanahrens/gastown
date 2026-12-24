@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 const (
@@ -16,6 +17,8 @@ const (
 	testDevopsCommit = "1234567890abcdef1234567890abcdef12345678"
 	// testOtherCommit is a commit neither checkout is pinned to.
 	testOtherCommit = "9999999999999999999999999999999999999999"
+	// testPluginObject is the object id the fake listing gives every plugin entry.
+	testPluginObject = "2222222222222222222222222222222222222222"
 	// testHMVersionVar is the -X target the tools fixture stamps hm with, a
 	// made-up path: no file here spells hm's own module path (gt-q81f1j).
 	testHMVersionVar = "example.test/hm/internal/cli.Version"
@@ -35,6 +38,26 @@ type checkout struct {
 	fail  string
 }
 
+// pluginEntry is one entry the fake commit lists under ops/plugins: the mode and
+// type ls-tree prints, its path in the commit, and the bytes git show reads from
+// it. unreadable makes git show fail for it; raw, when set, is the listing entry
+// printed in place of the usual fields.
+type pluginEntry struct {
+	mode, kind, path, body string
+	unreadable             bool
+	raw                    string
+}
+
+// testPlugins is the plugin tree the fake commit holds: an executable and a data
+// file in one plugin's directory, and a README at the top of ops/plugins.
+func testPlugins() []pluginEntry {
+	return []pluginEntry{
+		{mode: "100755", kind: "blob", path: "ops/plugins/sweep/sweep", body: "echo sweep\n"},
+		{mode: "100644", kind: "blob", path: "ops/plugins/sweep/sweep.toml", body: "name = \"sweep\"\n"},
+		{mode: "100644", kind: "blob", path: "ops/plugins/README.md", body: "plugins\n"},
+	}
+}
+
 // toolsGit is a bdbuild.Git over checkouts keyed by directory. It answers the
 // commands BuildTools and its builds run, records each worktree a build adds,
 // and touches no file.
@@ -45,6 +68,10 @@ type toolsGit struct {
 	// first, so a test can change the build context before the list is staged.
 	showErr error
 	onShow  func()
+	// plugins is the listing the fake commit gives ops/plugins; lsErr is what its
+	// ls-tree returns instead.
+	plugins []pluginEntry
+	lsErr   error
 }
 
 func (g *toolsGit) git(dir string, args ...string) ([]byte, error) {
@@ -68,7 +95,32 @@ func (g *toolsGit) git(dir string, args ...string) ([]byte, error) {
 		if strings.HasSuffix(args[1], ":"+CloudCheckAppsPath) {
 			return []byte("fractals-prod=https://example.test app=fractals\n"), nil
 		}
+		for _, e := range g.plugins {
+			if args[1] != testDevopsCommit+":"+e.path {
+				continue
+			}
+			if e.unreadable {
+				return nil, errors.New("fatal: unable to read blob")
+			}
+			return []byte(e.body), nil
+		}
 		return nil, errors.New("fake git: unexpected show " + args[1])
+	case args[0] == "ls-tree":
+		if g.lsErr != nil {
+			return nil, g.lsErr
+		}
+		if len(args) != 6 || args[1] != "-r" || args[2] != "-z" || args[3] != testDevopsCommit || args[4] != "--" || args[5] != DevopsPluginsPath+"/" {
+			return nil, errors.New("fake git: unexpected ls-tree " + strings.Join(args, " "))
+		}
+		var listing string
+		for _, e := range g.plugins {
+			if e.raw != "" {
+				listing += e.raw + "\x00"
+				continue
+			}
+			listing += e.mode + " " + e.kind + " " + testPluginObject + "\t" + e.path + "\x00"
+		}
+		return []byte(listing), nil
 	case args[0] == "rev-parse" && args[1] == "--verify":
 		rev := strings.TrimSuffix(args[2], "^{commit}")
 		if rev == "HEAD" {
@@ -124,7 +176,7 @@ func toolsBuilder(t *testing.T) (Builder, *fakeRunner, *toolsGit) {
 	g := &toolsGit{checkouts: map[string]checkout{
 		"/src/hm":     {holds: []string{testHMCommit}, head: testHMCommit},
 		"/src/devops": {holds: []string{testDevopsCommit}, head: testDevopsCommit},
-	}}
+	}, plugins: testPlugins()}
 	return Builder{
 		Run:          run.run,
 		Git:          g.git,
@@ -181,8 +233,8 @@ func TestDeployBuildsHMAndReporters(t *testing.T) {
 	}
 	got := outEntries(t, b.Out)
 	slices.Sort(got)
-	if !reflect.DeepEqual(got, []string{"cloud-check.apps", "cloudcheck", "devops-reporter", "hm", "release-reporter"}) {
-		t.Errorf("the build context holds %v after a build, want the four tools and their app list only", got)
+	if !reflect.DeepEqual(got, []string{"cloud-check.apps", "cloudcheck", "devops-plugins", "devops-reporter", "hm", "release-reporter"}) {
+		t.Errorf("the build context holds %v after a build, want the four tools, their app list and the plugin tree only", got)
 	}
 	apps, err := os.ReadFile(filepath.Join(b.Out, CloudCheckAppsName))
 	if err != nil {
@@ -506,6 +558,174 @@ func TestDeployNamesAnAppListItCannotMoveIntoTheContext(t *testing.T) {
 	}
 	if paths != nil {
 		t.Errorf("a failed move returned paths %q", paths)
+	}
+}
+
+// atStageOnce returns a git show hook that runs do once, against the build's
+// staging directory. The app list is the build's first show, before any plugin
+// is read, so the change is in place before the plugin tree is staged.
+func atStageOnce(t *testing.T, out string, do func(stage string) error) func() {
+	done := false
+	return func() {
+		if done {
+			return
+		}
+		done = true
+		stages, err := filepath.Glob(filepath.Join(out, ".daemonimage-tools-*"))
+		if err != nil || len(stages) != 1 {
+			t.Fatalf("staging directories = %q, %v; want the one build stage", stages, err)
+		}
+		if err := do(stages[0]); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestDeployStagesTheDevopsPlugins: each file under ops/plugins lands under
+// devops-plugins with the mode git records for it (0755 or 0644), its bytes and
+// the fixed modification time, and the directories it is staged in carry the
+// fixed time too.
+func TestDeployStagesTheDevopsPlugins(t *testing.T) {
+	t.Parallel()
+	b, _, _ := toolsBuilder(t)
+	if _, err := b.BuildTools(context.Background()); err != nil {
+		t.Fatalf("BuildTools: %v", err)
+	}
+	root := filepath.Join(b.Out, DevopsPluginsName)
+	for _, e := range testPlugins() {
+		path := filepath.Join(root, strings.TrimPrefix(e.path, DevopsPluginsPath+"/"))
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatalf("staged %s: %v", e.path, err)
+		}
+		want := os.FileMode(0o644)
+		if e.mode == "100755" {
+			want = 0o755
+		}
+		if info.Mode().Perm() != want {
+			t.Errorf("%s has mode %v, want %v", e.path, info.Mode().Perm(), want)
+		}
+		if !info.ModTime().Equal(pinnedInputMtime()) {
+			t.Errorf("%s has modification time %v, want the fixed %v", e.path, info.ModTime(), pinnedInputMtime())
+		}
+		if body, err := os.ReadFile(path); err != nil || string(body) != e.body {
+			t.Errorf("%s = %q, %v; want the file at the pin %q", e.path, body, err, e.body)
+		}
+	}
+	for _, dir := range []string{root, filepath.Join(root, "sweep")} {
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatalf("staged directory %s: %v", dir, err)
+		}
+		if !info.IsDir() {
+			t.Errorf("staged %s is not a directory", dir)
+		}
+		if !info.ModTime().Equal(pinnedInputMtime()) {
+			t.Errorf("directory %s has modification time %v, want the fixed %v", dir, info.ModTime(), pinnedInputMtime())
+		}
+	}
+}
+
+// TestDeployRefusesADevopsPluginTree: a plugin tree that cannot be read whole is
+// refused, the error names what failed, and the build context is left empty. The
+// rows are a tree with no file, a listing git cannot print, each entry the image
+// cannot copy, and a file git cannot read.
+func TestDeployRefusesADevopsPluginTree(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		plugins []pluginEntry
+		lsErr   error
+		wantErr string
+	}{
+		{"no file", nil, nil, "no files under ops/plugins"},
+		{"a listing git cannot read", nil, errors.New("fatal: bad tree"), "cannot list ops/plugins"},
+		{"a symlink", []pluginEntry{{mode: "120000", kind: "blob", path: "ops/plugins/link"}}, nil, "ops/plugins/link at " + testDevopsCommit + " is a blob of mode 120000"},
+		{"a submodule", []pluginEntry{{mode: "160000", kind: "commit", path: "ops/plugins/vendor"}}, nil, "ops/plugins/vendor at " + testDevopsCommit + " is a commit of mode 160000"},
+		{"a path outside the directory", []pluginEntry{{mode: "100644", kind: "blob", path: "ops/cloud-check.apps"}}, nil, "lists ops/cloud-check.apps, outside ops/plugins"},
+		{"a listing with no tab", []pluginEntry{{raw: "100644 blob"}}, nil, "cannot read the listing of ops/plugins"},
+		{"a file git cannot read", []pluginEntry{{mode: "100644", kind: "blob", path: "ops/plugins/README.md", unreadable: true}}, nil, "cannot read ops/plugins/README.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b, _, g := toolsBuilder(t)
+			g.plugins, g.lsErr = tc.plugins, tc.lsErr
+			paths, err := b.BuildTools(context.Background())
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || paths != nil {
+				t.Fatalf("BuildTools = %q, %v; want an error containing %q and no paths", paths, err, tc.wantErr)
+			}
+			if got := outEntries(t, b.Out); len(got) != 0 {
+				t.Errorf("a refused plugin tree left %v in the build context", got)
+			}
+		})
+	}
+}
+
+// TestDeployRefusesADevopsPluginFileItCannotStage: a plugin file whose staging
+// step fails is refused and named, and the build context is left empty. The first
+// two rows block the file's path in the staging directory; the last three fail
+// the mode, the file's fixed modification time and a directory's.
+func TestDeployRefusesADevopsPluginFileItCannotStage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		setup   func(t *testing.T, b *Builder, g *toolsGit)
+		wantErr string
+	}{
+		{"a file where a plugin's directory belongs", func(t *testing.T, b *Builder, g *toolsGit) {
+			g.onShow = atStageOnce(t, b.Out, func(stage string) error {
+				return os.WriteFile(filepath.Join(stage, DevopsPluginsName), nil, 0o644)
+			})
+		}, "devops-plugins/sweep/sweep: "},
+		{"a plugin file the write refuses", func(t *testing.T, b *Builder, _ *toolsGit) {
+			b.writeFile = func(string, []byte, os.FileMode) error { return errors.New("write refused") }
+		}, "cannot stage "},
+		{"a mode that cannot be set", func(t *testing.T, b *Builder, _ *toolsGit) {
+			b.chmod = func(string, os.FileMode) error { return errors.New("chmod refused") }
+		}, "cannot set the mode of "},
+		{"a modification time that cannot be set", func(t *testing.T, b *Builder, _ *toolsGit) {
+			b.chtimes = func(name string, _, _ time.Time) error {
+				if strings.Contains(name, DevopsPluginsName) {
+					return errors.New("chtimes refused")
+				}
+				return nil
+			}
+		}, "cannot give "},
+		{"a directory modification time that cannot be set", func(t *testing.T, b *Builder, _ *toolsGit) {
+			b.chtimes = func(name string, _, _ time.Time) error {
+				if strings.HasSuffix(name, DevopsPluginsName+"/sweep") {
+					return errors.New("chtimes refused")
+				}
+				return nil
+			}
+		}, "devops-plugins/sweep the fixed modification time"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			b, _, g := toolsBuilder(t)
+			tc.setup(t, &b, g)
+			paths, err := b.BuildTools(context.Background())
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) || paths != nil {
+				t.Fatalf("BuildTools = %q, %v; want an error containing %q and no paths", paths, err, tc.wantErr)
+			}
+			if got := outEntries(t, b.Out); len(got) != 0 {
+				t.Errorf("a refused plugin file left %v in the build context", got)
+			}
+		})
+	}
+}
+
+// TestDeployNamesThePluginTreeItCannotMoveIntoTheContext: a non-empty directory
+// already at the destination cannot take the plugin tree, and the error names it.
+func TestDeployNamesThePluginTreeItCannotMoveIntoTheContext(t *testing.T) {
+	t.Parallel()
+	b, _, _ := toolsBuilder(t)
+	if err := os.MkdirAll(filepath.Join(b.Out, DevopsPluginsName, "stale"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	paths, err := b.BuildTools(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "cannot move "+DevopsPluginsName+" into") || paths != nil {
+		t.Fatalf("BuildTools = %q, %v; want an error naming the plugin tree's move and no paths", paths, err)
 	}
 }
 

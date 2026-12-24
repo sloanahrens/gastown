@@ -117,6 +117,7 @@ func TestPlanNamesEachStepAndRunsNothing(t *testing.T) {
 		{"build cloudcheck: ", "go build -trimpath -ldflags -s -w -o " + filepath.Join(b.Out, "cloudcheck") + " " + DevopsCloudCheckPackage + "   (clean worktree of /src/devops at " + testDevopsCommit + ")"},
 		{"check release-reporter: ", "go version -m " + filepath.Join(b.Out, "release-reporter") + "   (refused unless vMAJOR.MINOR.PATCH[-pre])"},
 		{"stage cloud-check.apps: ", "git show " + testDevopsCommit + ":" + CloudCheckAppsPath + " -> " + filepath.Join(b.Out, CloudCheckAppsName)},
+		{"stage devops-plugins: ", "git ls-tree -r " + testDevopsCommit + " -- " + DevopsPluginsPath + "/, then git show each file -> " + filepath.Join(b.Out, DevopsPluginsName)},
 		{"build mango: ", "docker --context " + DockerContext + " run --rm --platform linux/arm64 -v " + planMangoWorktree + ":/src -v " + planMangoStage + ":/out -w /src/go-api golang:1.27-bookworm sh -c apt-get update && apt-get install -y --no-install-recommends gcc g++ && CGO_ENABLED=1 GOOS=linux go build -trimpath -buildvcs=false -ldflags=\"-w -s\" -o /out/mango ./cmd/mango   (clean worktree of /src/mango at " + testMangoCommit + ")"},
 		{"fetch claude: ", "GET " + fetched + " -> " + filepath.Join(b.Out, claudeCLIName) + "   (sha256 " + templates.ClaudeCLISHA256 + ")"},
 		{"fetch openshell: ", "GET " + templates.DaemonClientTools[0].URL + " -> " + filepath.Join(b.Out, "openshell") + "   (sha256 " + templates.DaemonClientTools[0].SHA256 + ")"},
