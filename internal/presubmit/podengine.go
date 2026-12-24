@@ -20,7 +20,7 @@ const (
 	// podEngineCells is the cell count of an inventory row (File through Evidence).
 	podEngineCells = 7
 	// PodEngineRecovery is the one-line recovery printed when the pins moved.
-	PodEngineRecovery = "presubmit: a file docs/design/pod-engine.md pins moved; if ./internal/podengine failed, run `go test ./internal/podengine -update-lines`, then renumber the prose line refs by hand, then re-run"
+	PodEngineRecovery = "presubmit: a file docs/design/pod-engine.md lists moved; if ./internal/podengine failed, run `go test ./internal/podengine -update-lines`, then re-run"
 )
 
 // podEngineRef matches a repo-relative Go file cited with a line, such as

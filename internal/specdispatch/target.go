@@ -47,7 +47,7 @@ type TargetTree struct {
 	// path, or the error that read them. The caller binds it to Files' ref; nil
 	// is an unbound check that raises no warning.
 	ReadersOf func(path string) ([]string, error)
-	// PinnedBy maps each Go file a document pins by line to that document. The
+	// PinnedBy maps each Go file a document lists call lines from to that document. The
 	// caller reads it at the same ref as Files, so the warning checks the
 	// inventory the landing reads (gt-g3axjd.1). Today only
 	// docs/design/pod-engine.md fills it. Empty is a ref where the document is

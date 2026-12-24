@@ -19,7 +19,7 @@ const (
 
 // recordTierSweepCacheFigures records a finished run's cache figures in the job ledger: the trim
 // figures (gt-oh2ywo) and the cache program's (gt-hvs5gd). It is the one call the stage result
-// makes, so tier_sweep.go keeps its line count and the line citations in docs/design/pod-engine.md hold.
+// makes, so the call lines docs/design/pod-engine.md lists from tier_sweep.go stay unchanged.
 func (d *Daemon) recordTierSweepCacheFigures(rig, outDir string) {
 	d.recordTierSweepCacheTrimRun(rig, outDir)
 	d.recordTierSweepCacheProgRun(rig, outDir)

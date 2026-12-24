@@ -720,10 +720,10 @@ func followupEditsNote(key string) string {
 }
 
 // followupPinnedNote is the Constraints sentence a group whose file the
-// pod-engine doc pins carries: the doc is a third file the fix edits, and its
-// pinned line numbers are rewritten from the quoted text rather than by hand
-// (gt-w1dc6n). An unpinned group carries no sentence.
-const followupPinnedNote = "\n" + podEngineDocFile + " pins this file by line: edit it too, line numbers only, " +
+// pod-engine doc lists carries: the doc is a third file the fix edits, and its
+// rows match by function and line text rather than line number (gt-w1dc6n). An
+// unpinned group carries no sentence.
+const followupPinnedNote = "\n" + podEngineDocFile + " lists this file's call lines: edit it too when a call's function or line text changes, " +
 	"by running go test ./internal/podengine -update-lines; it is the third file this bead may touch, " +
 	"with the source file and its test file\n\n"
 
