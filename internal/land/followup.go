@@ -133,22 +133,25 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	if err != nil {
 		l.logf("%s: could not read %s at %s to see which files it pins (%v); no follow-up group is marked pinned", w.BeadID, podEngineDocFile, base, err)
 	}
-	// The feed runs on its own goroutine so its timeout can abandon it. The
-	// context carries the limit in: past it the feed writes no bead and logs the
-	// findings it leaves unfiled (gt-nrsxhf). Its other lines are handed back,
-	// so they cannot interleave with the next landing's log (gt-s01pn).
+	// The feed runs on its own goroutine so its limit can abandon it. The context
+	// carries the limit in: past it the feed writes no bead (gt-nrsxhf). Its lines
+	// are handed back and read only before the limit, so a feed that outlives it
+	// cannot interleave with the next landing's log (gt-s01pn).
 	ctx, cancel := context.WithTimeout(context.Background(), followUpTimeout)
 	defer cancel()
 	done := make(chan []string, 1)
 	go func() { done <- l.followupFeed(ctx, w, res, findings, pinDoc) }()
 	select {
 	case lines := <-done:
-		for _, line := range lines {
-			l.logf("%s: %s", w.BeadID, line)
+		if ctx.Err() == nil {
+			for _, line := range lines {
+				l.logf("%s: %s", w.BeadID, line)
+			}
+			return
 		}
-	case <-time.After(followUpTimeout):
-		l.logf("%s: the follow-up feed did not finish in %s; the landing is unaffected", w.BeadID, followUpTimeout)
+	case <-ctx.Done():
 	}
+	l.logf("%s: the follow-up feed did not finish in %s; the landing is unaffected; landing %s has %d finding(s), and any without a follow-up bead remain in the verdict record", w.BeadID, followUpTimeout, shortSHA(res.LandedCommit), len(findings))
 }
 
 // followupFeed is the feed's I/O for one landing: the de-duplication read, the
@@ -187,11 +190,8 @@ func (l *Lander) followupFeed(ctx context.Context, w Work, res Result, findings 
 		case DedupeComment:
 			// The finding is already filed: the repeat goes on that bead's
 			// history, and nothing new is filed for it.
-			if own[d.Target] {
-				continue
-			}
-			// Past the limit the comment is skipped; the finding has its bead (gt-nrsxhf).
-			if ctx.Err() != nil {
+			// Past the limit no comment is written; the finding has its bead (gt-nrsxhf).
+			if own[d.Target] || ctx.Err() != nil {
 				continue
 			}
 			if err := l.Beads.AddComment(d.Target, followupComment(w, res, c)); err != nil {
@@ -217,7 +217,7 @@ func (l *Lander) followupFeed(ctx context.Context, w Work, res Result, findings 
 // way: a plan that would carry the feed past its share of the week's landings
 // is held back with the findings below it (gt-y5wvum). It returns the beads it
 // filed and the lines it wants logged, which name how many findings the bound
-// held back.
+// held back. Past ctx's limit it writes nothing more and names no unfiled finding.
 func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fresh []FollowupCandidate, existing []ExistingFollowup, pinDoc string) (filed []ExistingFollowup, lines []string) {
 	day := l.now().UTC()
 	plans := FollowupPlans(w, res, day, fresh)
@@ -255,9 +255,6 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 	}
 	var ids, appended []string
 	var held []FollowupCandidate
-	// unfiled is what the limit leaves with no bead. The lines are not read past
-	// the limit, so each is logged here (gt-nrsxhf).
-	var unfiled []FollowupCandidate
 	// stop is the line that says why the feed stopped creating beads, once it has:
 	// an append never counts against the bound or the budget, so the plans below
 	// the stop that have an open bundle still append (gt-n9v7r7).
@@ -266,8 +263,8 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 	markPinnedGroups(groups, pinDoc)
 	for i, p := range plans {
 		g := groups[i]
+		// Past the limit the plan files nothing; fileFollowups logs the run (gt-nrsxhf).
 		if ctx.Err() != nil {
-			unfiled = append(unfiled, p.Findings...)
 			continue
 		}
 		// A bundle that refuses an append (ErrBundleFull: no room, or a body
@@ -295,7 +292,6 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 			add := bundleAddition(w, res, take)
 			// Past the limit the append is not made (gt-nrsxhf).
 			if ctx.Err() != nil {
-				unfiled = append(unfiled, remaining...)
 				done = true
 				break lookup
 			}
@@ -359,7 +355,6 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 				break
 			}
 			if ctx.Err() != nil {
-				unfiled = append(unfiled, remaining[from:]...)
 				break
 			}
 			spec := bundleSpec(w, res, day, followupGroup{Key: g.Key, Package: g.Package, Pinned: g.Pinned, Findings: chunk})
@@ -384,10 +379,7 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 	if stop != nil {
 		lines = append(lines, stop(len(held)))
 	}
-	for _, c := range unfiled {
-		l.logf("%s: no follow-up bead for finding %s of landing %s: the feed passed its time limit; the finding remains in the verdict record", w.BeadID, c.ID, shortSHA(res.LandedCommit))
-	}
-	if len(ids)+len(appended) == 0 || ctx.Err() != nil {
+	if len(ids)+len(appended) == 0 {
 		return filed, lines
 	}
 	// The work bead is where a reader of the landing finds what its minors
