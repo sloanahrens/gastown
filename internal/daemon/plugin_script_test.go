@@ -776,7 +776,7 @@ func TestStartScriptPlugin_HMSyncRunChecksHealth(t *testing.T) {
 			}
 			d.hmSyncAlerts.clearFn = func(string, ...string) error { return nil }
 
-			d.startScriptPlugin(scriptPlugin(t, tt.plugin, "exit 0\n"), &fakeRecorder{})
+			d.startScriptPlugin(scriptPlugin(t, tt.plugin, fmt.Sprintf("exit %d\n", tt.code)), &fakeRecorder{})
 			d.scripts.wait()
 			if reads != tt.reads {
 				t.Errorf("read hm status %d times, want %d", reads, tt.reads)
