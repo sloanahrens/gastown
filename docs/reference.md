@@ -2056,32 +2056,6 @@ It is off unless `daemon.json` enables it, and it reads the same three keys as
 }
 ```
 
-### Review-targeting battery (`jev_targets`)
-
-The review-targeting battery (`internal/jev/targets`) asks Jev about each file
-in a deep-review rotation slice and appends one line per file to
-`.runtime/jev/targets.jsonl`. It reads the ranked slice rows
-`scripts/deep-review.sh` writes (tier, last review date, risk score, bytes,
-path, highest risk first) and the history that ranked them
-(`git log --name-only --format=@%s`, which tells each file its recent commit
-subjects). At most 60 files are asked about, in rank order. The battery is
-advisory and log-only: it never reorders, drops or holds up the slice, and the
-log is the only thing it writes.
-
-The log line is `{ts, run, path, tier, risk_score, bytes, model, answers,
-question_version}`. `run` is the deep-review run bead whose slice held the
-file, so the scorecard labels the answers from that run's findings. `answers`
-maps each question id to its answer: `likely_defect`, `logic_churn` and
-`under_tested` each hold a `noul` probability, and `review_priority` holds a
-`score` (0 skip this run, 1 review when the slice has room, 2 review first)
-with its `confidence`. `question_version` is `targets.Version`.
-
-The state Jev reads is the file's path, tier, last review date, risk score,
-line count, its last ten commit subjects and its exported function, method and
-type names (at most 40). Each value is JSON-quoted. The body is read from the
-repository at the ranked ref for the line count and the names, and never
-sent.
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels
@@ -2232,23 +2206,6 @@ matches none of these leaves the four questions unlabeled.
 A line's `rule` names every rule that set a label, space-separated. The report's
 context counts the reviews that labeled submissions and the findings those
 reviews carried.
-
-The `targets` battery reads `.runtime/jev/targets.jsonl`. Its labels come from
-the deep-review run bead each line names. Before changing a ledger line shape,
-read the ledger comment at the top of `scripts/deep-review.sh`: it defines the
-`reviewed:`, `finding:`, `queued:` and `p3:` lines, and the adapter parses them
-by hand.
-
-A closed run labels the files its ledger names: a `finding:`, `queued:` or
-`p3:` line sets `likely_defect` and `review_priority` true (`targets:ledger`),
-and a `reviewed:` line with no such line sets both false (`targets:clean`). The
-file a line names is the first token of its fingerprint; a line whose fields do
-not parse is skipped, as the script skips it. A file the ledger does not name
-stays unlabeled, because a missing or unreadable ledger is not evidence that the
-file is clean. A run bead still open, or no longer in the store, labels nothing.
-Each run adds a context line naming the files it scored, the files with
-findings, the files the ledger does not name, and where its first finding ranks
-by Jev's `review_priority` beside its rank in the slice's risk order.
 
 The `finding` battery is described next.
 

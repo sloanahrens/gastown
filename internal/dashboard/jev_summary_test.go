@@ -138,7 +138,7 @@ func TestJevSummaryNamesReusedBlocksAndDoesNotCallThemOld(t *testing.T) {
 	sc := jevSummaryScored(now,
 		JevBattery{Name: "finding", Items: 5, ScoredAt: ago(2 * time.Hour)},
 		JevBattery{Name: "notes", Items: 5, ScoredAt: ago(30 * time.Minute)},
-		JevBattery{Name: "targets", Items: 5, ScoredAt: ago(time.Hour)},
+		JevBattery{Name: "progress", Items: 5, ScoredAt: ago(time.Hour)},
 		JevBattery{Name: "rules", Items: 5, ScoredAt: ago(61 * time.Minute)},
 		JevBattery{Name: "landing", Items: 5, ScoredAt: ago(3 * time.Hour), Failed: true, Kept: true},
 		JevBattery{Name: "drift", Items: 5, Failed: true},

@@ -410,7 +410,7 @@ func TestJevPanelNamesTheBatteriesTheReadLost(t *testing.T) {
 }
 
 // jevScorecardState is the JEV panel's read of three batteries: finding, with
-// an earning and a not-yet question; landing, with no log; and targets, with
+// an earning and a not-yet question; landing, with no log; and notes, with
 // one no-signal question. The totals are what Tally makes of them, which
 // TestJevScorecardTallyCountsTheTitleLine pins.
 func jevScorecardState(now time.Time, read map[string]any) map[string]any {
@@ -422,7 +422,7 @@ func jevScorecardState(now time.Time, read map[string]any) map[string]any {
 				map[string]any{"id": "fix_worthy", "verdict": "earning", "labeled": 140, "base_rate": 0.5, "precision": 0.75},
 				map[string]any{"id": "any_duplicate", "verdict": "not-yet", "labeled": 40}}},
 			map[string]any{"name": "landing", "items": 0, "labeled": 0, "scored_at": scored},
-			map[string]any{"name": "targets", "items": 9, "labeled": 0, "scored_at": scored, "questions": []any{
+			map[string]any{"name": "notes", "items": 9, "labeled": 0, "scored_at": scored, "questions": []any{
 				map[string]any{"id": "needs_review", "verdict": "no-signal", "labeled": 9, "base_rate": 0.111}}},
 		}, "totals": map[string]any{"batteries": 3, "items": 221, "labeled": 140, "earning": 1, "no_signal": 1, "not_yet": 1}},
 	}
@@ -611,7 +611,7 @@ func TestJevPanelDrawsOneRowPerBatteryInNameOrder(t *testing.T) {
 	now := time.Now()
 	s := jevScorecardState(now, nil)
 	s["jev_scorecard"].(map[string]any)["batteries"] = []any{
-		map[string]any{"name": "targets", "items": 9, "questions": []any{
+		map[string]any{"name": "notes", "items": 9, "questions": []any{
 			map[string]any{"id": "needs_review", "verdict": "no-signal"}}},
 		map[string]any{"name": "finding", "items": 212, "labeled": 140, "questions": []any{
 			map[string]any{"id": "fix_worthy", "verdict": "earning"},
@@ -626,7 +626,7 @@ func TestJevPanelDrawsOneRowPerBatteryInNameOrder(t *testing.T) {
 	if len(rows) != 3 {
 		t.Fatalf("the panel drew %d rows, want one per battery", len(rows))
 	}
-	for i, want := range []string{"finding", "landing", "targets"} {
+	for i, want := range []string{"finding", "landing", "notes"} {
 		if got := rows[i].Cells[0].Text; got != want {
 			t.Errorf("row %d is %q, want %q: the rows are not in name order", i, got, want)
 		}
@@ -649,8 +649,8 @@ func TestJevPanelDrawsOneRowPerBatteryInNameOrder(t *testing.T) {
 		t.Errorf("a battery with no log drew %+v, want a dash row", landing)
 	}
 
-	if got, want := (jevRowTexts(rows))[2], "targets90needs_review"; got != want {
-		t.Errorf("targets' row = %q, want %q", got, want)
+	if got, want := (jevRowTexts(rows))[2], "notes90needs_review"; got != want {
+		t.Errorf("notes' row = %q, want %q", got, want)
 	}
 	if wantNote := "3 batteries · 221 items · 140 labeled · last 7d"; note.Text != wantNote {
 		t.Errorf("JEV title line = %q, want %q", note.Text, wantNote)
@@ -847,7 +847,7 @@ const jevFindClassJS = `function jevFindClass(n, cls) {
 
 // jevSummaryState is the three-battery panel with the server's summary over it:
 // finding's earning question and its watching question, three stuck questions
-// under their causes, targets' no-signal question for retirement, and a battery
+// under their causes, notes' no-signal question for retirement, and a battery
 // the summary lists as off. Today's spend is 55 cents of a dollar cap, and the
 // scores were computed five hours ago.
 func jevSummaryState(now time.Time) map[string]any {
@@ -868,7 +868,7 @@ func jevSummaryState(now time.Time) map[string]any {
 			"only_positive":  map[string]any{"count": 0},
 			"zero_positives": map[string]any{"count": 2, "names": []any{"rework.all_no", "rework.dup"}},
 		},
-		"retire": []any{map[string]any{"battery": "targets", "questions": []any{"needs_review"}}},
+		"retire": []any{map[string]any{"battery": "notes", "questions": []any{"needs_review"}}},
 		"spend":  map[string]any{"window": "24h", "calls": 14, "window_usd": 1.75, "today_usd": 0.55, "cap_usd": 1.0},
 	}
 	return s
@@ -1402,7 +1402,7 @@ func TestJevPanelShowsEachBatterysScoreAge(t *testing.T) {
 		}
 		names[r.Cells[0].Kids[0].Text] = r.Cells[0].Kids[1].Text
 	}
-	for _, name := range []string{"finding", "landing", "targets"} {
+	for _, name := range []string{"finding", "landing", "notes"} {
 		if got := names[name]; got != "scored 5h00m ago" {
 			t.Errorf("%s's score age = %q, want %q", name, got, "scored 5h00m ago")
 		}
@@ -1518,7 +1518,7 @@ func TestJevScorecardTallyCountsTheTitleLine(t *testing.T) {
 	sc := JevScorecard{Batteries: []JevBattery{
 		{Name: "finding", Items: 212, Labeled: 140, Questions: []JevQuestion{{ID: "fix_worthy", Verdict: "earning"}, {ID: "any_duplicate", Verdict: "not-yet"}}},
 		{Name: "landing"},
-		{Name: "targets", Items: 9, Questions: []JevQuestion{{ID: "needs_review", Verdict: "no-signal"}, {ID: "noise", Verdict: "not-yet"}}},
+		{Name: "notes", Items: 9, Questions: []JevQuestion{{ID: "needs_review", Verdict: "no-signal"}, {ID: "noise", Verdict: "not-yet"}}},
 	}}
 	sc.Tally()
 	if want := (JevTotals{Batteries: 3, Items: 221, Labeled: 140, Earning: 1, NoSignal: 1, NotYet: 2}); sc.Totals != want {
