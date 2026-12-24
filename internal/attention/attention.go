@@ -219,9 +219,8 @@ const (
 	// heartbeat reload, so the daemon runs on the config it had before the
 	// edit (gt-6frjqf).
 	KindConfigParseFailed Kind = "config-parse-failed"
-	// KindSandboxSeatKept: the daemon has kept a sandbox seat for a reason other
-	// than the jev_rules ask for longer than the window, so the seat holds its
-	// pool slot and worktree while the reason stands (gt-l38v7r).
+	// KindSandboxSeatKept: the daemon has kept a sandbox seat past the window, so it
+	// holds its pool slot and worktree while the reason stands (gt-l38v7r).
 	KindSandboxSeatKept Kind = "sandbox-seat-kept"
 	// KindUpdateRolledBack: the update's last run put the daemon back on its
 	// previous image after a check failed, so the daemon runs the pair from before

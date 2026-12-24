@@ -17,7 +17,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/progress"
-	"github.com/steveyegge/gastown/internal/jev/rules"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
@@ -115,13 +114,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"progress", func(town string, check bool) (any, error) {
 			p, err := progress.Open(town, new(progress.Queue), progress.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"rules", func(town string, check bool) (any, error) {
-			p, err := rules.Open(town, rules.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

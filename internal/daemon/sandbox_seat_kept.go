@@ -15,17 +15,16 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// A sandbox seat the daemon keeps for any reason but the jev_rules ask leaves a
+// A sandbox seat the daemon keeps leaves a
 // durable record of the keep: the seat, its bead, the reason the end gave, when
 // that reason began, and the landing facts the end decided with, so the patrol
 // can offer the seat's end again once it has deleted the sandbox that kept it.
 // One file per seat under the town's runtime directory. The record is removed
-// when the end decides the seat is no longer kept. The jev_rules keep has its
+// when the end decides the seat is no longer kept. A pending seat end has its
 // own record (sandbox_seat_end_pending.go) and is not written here (gt-464nw6).
 
-// KeptSandboxSeat is one seat the daemon keeps for a reason other than the
-// jev_rules ask: its rig and polecat name, the bead it finished, the keep reason
-// the end gave, and when that reason began.
+// KeptSandboxSeat is one seat the daemon keeps: its rig and polecat name, the
+// bead it finished, the keep reason the end gave, and when that reason began.
 type KeptSandboxSeat struct {
 	Rig    string
 	Name   string
@@ -128,8 +127,8 @@ func badKeptSeatKey(townRoot, path string) string {
 	return gatewayTallyKey(rig, name)
 }
 
-// KeptSandboxSeats is the seats the daemon keeps for a reason other than the
-// jev_rules ask under town, read from their records. A record that cannot be
+// KeptSandboxSeats is the seats the daemon keeps, by rig/name, read from their
+// records. A record that cannot be
 // read or decoded is returned in bad, by path, never skipped, and so is a rig
 // directory that cannot be listed. The store's own directory that cannot be
 // listed is the error. A town with no records is an empty result, not an error.

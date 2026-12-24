@@ -15,10 +15,10 @@ import (
 	"github.com/steveyegge/gastown/internal/polecat"
 )
 
-// A finished seat the daemon keeps for the jev_rules battery reads kept (jev),
-// not the recovery its stale host worktree would read as. The daemon's kept fact
-// decides only for a seat holding no bead, and a person label or a queued bead
-// still applies first (gt-ddg96x).
+// A finished seat the daemon keeps reads kept (jev), not the recovery its stale
+// host worktree would read as. The daemon's kept fact decides only for a seat
+// holding no bead, and a person label or a queued bead still applies first
+// (gt-ddg96x).
 func TestDashPolecatStateKeepsAFinishedSeatTheDaemonKeeps(t *testing.T) {
 	t.Parallel()
 	recovery := polecat.WorkstateDisposition{NeedsRecovery: true, Reason: "git-check-failed"}

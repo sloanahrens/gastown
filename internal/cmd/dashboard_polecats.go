@@ -136,9 +136,8 @@ type dashSeat struct {
 	// Sandbox is the seat's liveness where the host tmux cannot see it: a
 	// sandboxed seat's session lives inside its sandbox (gt-43k7c).
 	Sandbox dashSandboxSeat
-	// Kept is the submitted time of the bead the daemon keeps this seat for,
-	// until the jev_rules battery has asked about it; nil when the daemon keeps
-	// nothing for the seat (gt-ddg96x).
+	// Kept is the submitted time of the bead the daemon keeps this seat for; nil
+	// when the daemon keeps nothing for the seat (gt-ddg96x).
 	Kept *time.Time
 }
 
@@ -176,10 +175,9 @@ type dashPolecatInputs struct {
 }
 
 // dashPolecatState maps the town's inventory state to the dashboard's and adds
-// one rule of its own: a seat the daemon keeps for the jev_rules battery reads
-// kept (jev) when it holds no bead, so a seat slung again reads as the
-// inventory has it. Where that rule falls among the others is the order of the
-// switch below.
+// one rule of its own: a seat the daemon keeps reads kept (jev) when it holds
+// no bead, so a seat slung again reads as the inventory has it. Where that rule
+// falls among the others is the order of the switch below.
 func dashPolecatState(item polecatInventoryItem, hasWork, ready, kept bool, labels []string) (state, reason string) {
 	d := item.Disposition
 	switch {
@@ -188,7 +186,7 @@ func dashPolecatState(item polecatInventoryItem, hasWork, ready, kept bool, labe
 	case hasWork && ready:
 		return dashboard.StateQueued, "submitted for landing"
 	case kept && !hasWork:
-		return dashboard.StateKept, "the daemon keeps this seat until the jev_rules battery has asked about its submission"
+		return dashboard.StateKept, "the daemon keeps this seat past its submission"
 	}
 	switch item.State {
 	case polecat.StateWorking:
@@ -573,7 +571,7 @@ func dashHookTime(townRoot string, bead *beads.Issue, dispatched map[string]time
 // by the caller, plus the sandbox registry's, which the host tmux cannot see
 // (gt-43k7c). A rig whose beads cannot be read is an error, not a rig of
 // idle polecats: a store that is down must not read as a quiet town. kept is
-// the seats the daemon keeps for the jev_rules battery, by rig/name, read by
+// the seats the daemon keeps, by rig/name, read by
 // dashKeptSeats; a seat in it carries its submitted time (gt-ddg96x).
 func dashSeats(townRoot string, sessionNames []string, sessionsKnown bool, cache *dashSeatCache, dispatches *events.DispatchReader, lister sessionLister, kept map[string]time.Time) ([]dashSeat, error) {
 	return dashSeatsWith(townRoot, sessionNames, sessionsKnown, cache, dispatches, lister, kept, cache.openBeads)
@@ -717,8 +715,8 @@ func dashSeatsWith(townRoot string, sessionNames []string, sessionsKnown bool, c
 	return seats, nil
 }
 
-// dashKeptSeats is the seats the daemon keeps for the jev_rules battery, by
-// rig/name, each at the submitted time its record holds (gt-ddg96x). The record
+// dashKeptSeats is the seats the daemon keeps, by rig/name, each at the
+// submitted time its record holds (gt-ddg96x). The record
 // is the daemon's own fact that it is keeping the seat, so the dashboard reads
 // it rather than guessing from git. A record that cannot be read, or a store
 // that cannot be listed, is an error: a seat whose record is unread would read

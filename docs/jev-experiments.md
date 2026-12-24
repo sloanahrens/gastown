@@ -38,19 +38,19 @@ Every state goes to the hosted service (`api.typesafe.ai`). The vendor states it
 | Battery | Sends |
 |---|---|
 | hm reranker | query and 30 passages, each cut to 800 characters |
-| rules, progress | a tail of the seat's session transcript |
+| progress | a tail of the seat's session transcript |
 | submission, landing, dispatch, conflict, stale | bead title, goal, acceptance, MR notes, commit subjects, file stat (diff stat, not diff text) |
 | drift | doc sections and diff hunks |
 | attention | item summaries |
 
-**Decision (operator, 2026-10-31, relayed by the overseer):** the rules and progress batteries keep sending session-transcript tails to the hosted service, unscrubbed, until the 2026-11-20 read. This is an exception to the scrub program below for these two senders: the scrub scope still covers every sender, but neither of the two is switched to scrubbed input before that read, even if S4 reads `free` earlier. The read revisits it together with the keep-or-retire call on each battery.
+**Decision (operator, 2026-10-31, relayed by the overseer):** the progress battery keeps sending session-transcript tails to the hosted service, unscrubbed, until the 2026-11-20 read. This is an exception to the scrub program below for this sender: the scrub scope still covers every sender, but it is not switched to scrubbed input before that read, even if S4 reads `free` earlier. The read revisits it together with the keep-or-retire call on the battery.
 
 Transcripts and log tails can hold a path, an id or a secret that a scrub would remove. On 2026-10-30 the operator widened the scrub scope to every sender above. The program has a measurement step before any battery is switched over, so we know the signal cost:
 
 1. S1 builds the scrubber (a pure package). S2 adds a per-caller client switch, default off, after the request log (`gt-s0tsg`).
 2. S3 sends a deterministic 2% sample of a caller's requests twice, unscrubbed and scrubbed, and logs both answer sets (answers and rule counts only). S4 reports, per question, how often the answer changes, against the repeat noise from I2.
 3. A caller is switched to scrubbed input when S4 says `free` for it (at least 30 pairs, crossing share within two points of the repeat baseline). `borderline` (above two and up to five points) is the overseer's call per caller, reported to the operator: switch, or tighten the rules and measure again. `costly` (above five) goes to the operator: keep unscrubbed, or tighten the rules.
-4. Order: rules and progress (transcripts) first, then drift, then the batteries that send bead text. hm uses its own eval comparison (S5).
+4. Order: progress (transcripts) first, then drift, then the batteries that send bead text. hm uses its own eval comparison (S5).
 5. Until a sender class is scrubbed, no idea adds a new kind of text to the list: I8, I9 and N1 stay blocked on it. The dataset export below sends nothing to Jev: it reads logs the town already holds and writes ids and features only.
 
 ## Dataset for mango

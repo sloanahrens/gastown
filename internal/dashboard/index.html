@@ -644,10 +644,10 @@ let state = null;
 // is dropped: one in neither table is counted as a state this page does not
 // know, and which of them alarm is the reader's own verdict (StripAlarms).
 // KEPT_MEANING is what the page says of the "kept (jev)" state, the one the
-// daemon keeps a finished sandbox seat in until the jev_rules battery has asked
-// about its submission: one sentence, used wherever the page explains it
-// (gt-ddg96x). The state tables keep the literal key: the strip test reads them.
-const KEPT_MEANING = "finished, and the daemon keeps its seat until the jev_rules battery has asked about its submission";
+// daemon keeps a finished sandbox seat in after its submission: one sentence,
+// used wherever the page explains it (gt-ddg96x). The state tables keep the
+// literal key: the strip test reads them.
+const KEPT_MEANING = "finished, and the daemon keeps its seat past its submission";
 const POLE_WORKING = {working: 1, quiet: 1, gating: 1, queued: 0, spawning: 0, stalled: 0, "review-needed": 0, recovery: 0, "kept (jev)": 0, "needs-human": 0, "needs-overseer": 0, "needs-operator": 0, parked: 0, idle: 0, unknown: 0};
 const POLE_WORD = {queued: "queued", spawning: "spawning", stalled: "stalled", "review-needed": "need review", recovery: "recovering", "kept (jev)": "kept (jev)", "needs-human": "need a human", "needs-overseer": "need the overseer", "needs-operator": "need the operator", parked: "parked", unknown: "unknown (tmux unreadable)", quiet: "quiet"};
 // polecatsWorking is the strip's working count and the Work section's summary:
