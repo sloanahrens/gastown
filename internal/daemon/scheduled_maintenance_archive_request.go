@@ -156,14 +156,15 @@ func (d *Daemon) serveArchiveRequest(req update.RequestFile) {
 		d.answerArchive(req, "failed", err.Error())
 		return
 	}
-	if external, why := d.maintenance().gcExternal(d); external {
-		d.answerArchive(req, "failed", "no local server can run the archive: "+why)
-		return
-	}
-	dataDir := d.maintenanceDataDir()
-	databases, err := d.maintenance().gcDatabases(dataDir)
-	if err != nil || len(databases) == 0 {
-		detail := fmt.Sprintf("no databases discovered in %s", dataDir)
+	external, _ := d.maintenance().gcExternal(d)
+	databases, err := d.backupDatabases(external)
+	if external {
+		if listErr := externalDatabasesError(databases, err); listErr != nil {
+			d.answerArchive(req, "failed", listErr.Error())
+			return
+		}
+	} else if err != nil || len(databases) == 0 {
+		detail := fmt.Sprintf("no databases discovered in %s", d.maintenanceDataDir())
 		if err != nil {
 			detail = fmt.Sprintf("%s: %v", detail, err)
 		}

@@ -592,21 +592,6 @@ func TestArchiveRequestRefusals(t *testing.T) {
 		mustNotExist(t, path, "the answered archive request")
 	})
 
-	t.Run("a remote server is answered failed", func(t *testing.T) {
-		t.Parallel()
-		d, _, _ := archiveRequestDaemon(t, outsideRequestNow, "hq")
-		d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
-		path := writeArchiveRequestFile(t, d, "run-remote", outsideRequestNow)
-
-		d.runScheduledMaintenance()
-
-		res := readArchiveAnswer(t, d)
-		if res.Outcome != "failed" || !strings.Contains(res.Detail, "local server") {
-			t.Errorf("result = %+v, want failed naming the local-server requirement", res)
-		}
-		mustNotExist(t, path, "the answered archive request")
-	})
-
 	// A write that keeps failing must not run the whole archive on every tick:
 	// the pass has already run, so the unanswered request is dropped and the
 	// next tick has nothing to serve.
@@ -635,4 +620,55 @@ func TestArchiveRequestRefusals(t *testing.T) {
 			t.Errorf("archive reads = %d on the next tick, want %d: the pass repeated without a request", cf.reads, reads)
 		}
 	})
+}
+
+// A remote server's archive request lists its databases over SQL and runs neither the gc nor the backup.
+func TestArchiveRequestRemoteServerUsesServerDatabases(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, outcome string
+		serverDBs     []string
+		serverErr     error
+		commits       map[string][]archiveCommit
+		want          []string
+		files         int
+	}{
+		{
+			name: "archives the server's databases", outcome: "completed",
+			serverDBs: []string{"gt", "hq"},
+			commits: map[string][]archiveCommit{
+				"gt": requestArchiveCommits(1, outsideRequestNow.Add(-time.Hour)),
+				"hq": requestArchiveCommits(1, outsideRequestNow.Add(-time.Hour)),
+			},
+			want:  []string{"gt: commits archived 1 (caught up)", "hq: commits archived 1 (caught up)"},
+			files: 2,
+		},
+		{name: "a failed list answers failed", outcome: "failed", serverErr: errors.New("connection refused"), want: []string{"connection refused"}},
+		{name: "an empty list answers failed", outcome: "failed", want: []string{"serves no databases"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			d, f, cf := archiveRequestDaemon(t, outsideRequestNow, "local")
+			d.maint.gcExternal = func(*Daemon) (bool, string) { return true, "Dolt server is externally managed" }
+			f.serverDBs, f.serverErr, cf.commits = c.serverDBs, c.serverErr, c.commits
+			writeArchiveRequestFile(t, d, "run-remote", outsideRequestNow)
+			d.runScheduledMaintenance()
+			res := readArchiveAnswer(t, d)
+			if res.RunID != "run-remote" || res.Outcome != c.outcome {
+				t.Fatalf("result = %+v, want run-remote %s", res, c.outcome)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(res.Detail, want) {
+					t.Errorf("detail = %q, want it to hold %q", res.Detail, want)
+				}
+			}
+			if files := archiveFiles(t, d); len(files) != c.files {
+				t.Errorf("archive files = %v, want %d files", files, c.files)
+			}
+			if len(f.gcCalls)+len(f.backupCalls) != 0 {
+				t.Errorf("gc/backup calls = %v/%v: an archive request runs neither", f.gcCalls, f.backupCalls)
+			}
+		})
+	}
 }
