@@ -461,3 +461,34 @@ func TestHMSyncHealthShutdownRaisesNothing(t *testing.T) {
 		t.Errorf("log = %q, want no unreadable line for a read cut short by shutdown", got)
 	}
 }
+
+// TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit: hm exits 1 after a report
+// that names a down source, so that run raises with the source named. A
+// non-zero run with no down source stays unreadable.
+func TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ name, out, want string }{
+		{name: "a failing source is named",
+			out: `{"sources":[{"source":"github","rig":"alpha","configured":true},` +
+				`{"source":"gitlab","rig":"beta","configured":true,"failing":true}]}`,
+			want: "0 stale, 1 failing, 1 fresh of 2 configured hm sources: beta/gitlab"},
+		{name: "no down source stays unreadable", out: hmSyncHealthFresh,
+			want: "hm status unreadable: exit status"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, f := hmSyncHealthTestDaemon(t)
+			f.statusOut, f.statusErr = []byte(tt.out), exitErr(1)
+
+			d.runHMSync()
+
+			if len(f.raised) != 1 {
+				t.Fatalf("raised %+v, want one alert", f.raised)
+			}
+			if got := f.raised[0].message; !strings.HasPrefix(got, tt.want) {
+				t.Errorf("raised %q, want it to start %q", got, tt.want)
+			}
+		})
+	}
+}

@@ -121,7 +121,7 @@ func (d *Daemon) checkHMSyncHealth() {
 // returns the change the evaluator calls for, with whether the status was
 // unreadable at all. A run that fails or output that does not parse raises
 // unless the alert is already open, so an unreadable status is reported once
-// rather than every interval.
+// rather than every interval. A non-zero run naming a down source is clean.
 func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 	state := d.hmSyncAlerts.current()
 
@@ -135,11 +135,12 @@ func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 		// now would report a status the patrol never read.
 		return hmsync.Verdict{}, false
 	}
+	sources, perr := hmsync.ParseStatus(out)
+	if perr == nil && (err == nil || hmSyncHasDownSource(sources)) {
+		return hmSyncEvaluate(sources, state), false
+	}
 	if err == nil {
-		var sources []hmsync.Source
-		if sources, err = hmsync.ParseStatus(out); err == nil {
-			return hmSyncEvaluate(sources, state), false
-		}
+		err = perr
 	}
 	// The detail names the failure and never the command's output, which can
 	// hold a path only the operator owns.
@@ -147,6 +148,16 @@ func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 		Raise:  state != hmSyncAlertOpen,
 		Detail: fmt.Sprintf("hm status unreadable: %v", err),
 	}, true
+}
+
+// hmSyncHasDownSource reports whether a configured source is stale or failing.
+func hmSyncHasDownSource(sources []hmsync.Source) bool {
+	for _, s := range sources {
+		if s.Configured && (s.Stale || s.Failing) {
+			return true
+		}
+	}
+	return false
 }
 
 // hmSyncEvaluate applies the evaluator to a readable status. The evaluator
