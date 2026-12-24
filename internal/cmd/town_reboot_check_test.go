@@ -125,8 +125,9 @@ func TestTownRebootCheckErrors(t *testing.T) {
 }
 
 // TestTownRebootCheckListOrder: the host's list is the doc's five lists in order: the host's VM
-// checks, the network's, the cluster's, the image gateway's and the sandbox gateway's last, built
-// over one runner and the registry base (gt-9lciim, gt-mgukqm).
+// checks, the network's, the cluster's, the image gateway's and the sandbox gateway's, then the
+// gt-native staleness row last, built over one runner and the registry base (gt-9lciim, gt-mgukqm,
+// gt-80ekg1).
 func TestTownRebootCheckListOrder(t *testing.T) {
 	t.Parallel()
 	var run townreboot.Runner = func(context.Context, string, ...string) ([]byte, error) { return nil, nil }
@@ -139,7 +140,7 @@ func TestTownRebootCheckListOrder(t *testing.T) {
 		rebootCheckNames(townreboot.NetworkChecks(run)),
 		rebootCheckNames(townreboot.ClusterChecks(run)),
 		rebootCheckNames(townreboot.ImageGatewayChecks(run, base)),
-		[]string{townreboot.SandboxGatewayCheck(run).Name},
+		[]string{townreboot.SandboxGatewayCheck(run).Name, "11 native gt"},
 	)
 	if !slices.Equal(got, want) || len(got) == 0 {
 		t.Errorf("checks = %v, want %v", got, want)
@@ -433,8 +434,8 @@ func TestTownRebootCheckContextFlag(t *testing.T) {
 				}
 			}
 		}
-		if kubectl != 5 {
-			t.Errorf("%s: kubectl calls = %d, want 5", tc.name, kubectl)
+		if kubectl != 6 {
+			t.Errorf("%s: kubectl calls = %d, want 6", tc.name, kubectl)
 		}
 	}
 	var got []string
