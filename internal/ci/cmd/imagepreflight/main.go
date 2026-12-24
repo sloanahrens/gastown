@@ -128,7 +128,7 @@ func upstreamWarning(ctx context.Context, reg pincheck.Registry) string {
 	case err != nil:
 		return fmt.Sprintf("%s %s cannot be checked: %v", templates.SweepDockerUpstreamWarningMarker, templates.SweepDockerUpstreamImage, err)
 	case len(res.Dead) > 0:
-		return fmt.Sprintf("%s %s has layers the registry no longer serves: %s", templates.SweepDockerUpstreamWarningMarker, templates.SweepDockerUpstreamImage, strings.Join(res.Dead, ", "))
+		return fmt.Sprintf("%s %s %s: %s", templates.SweepDockerUpstreamWarningMarker, templates.SweepDockerUpstreamImage, templates.SweepDockerUpstreamNotServed, strings.Join(res.Dead, ", "))
 	}
 	return ""
 }

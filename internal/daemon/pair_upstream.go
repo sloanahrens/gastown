@@ -37,11 +37,16 @@ func upstreamWarnItems(ctx context.Context, r pairReadyRig, prev []attention.Ite
 	if i < 0 {
 		return nil
 	}
-	line, _, _ := strings.Cut(log[i:], "\n")
+	full, _, _ := strings.Cut(log[i:], "\n")
+	key := "deploy-pair-upstream-warn:" + r.Rig + ":cannot-check"
+	if strings.HasPrefix(full, templates.SweepDockerUpstreamWarningMarker+" "+templates.SweepDockerUpstreamImage+" "+templates.SweepDockerUpstreamNotServed) {
+		key = "deploy-pair-upstream-warn:" + r.Rig + ":not-served"
+	}
+	line := full
 	// The 300-byte cut may split a rune; ToValidUTF8 drops that partial rune.
 	line = strings.ToValidUTF8(line[:min(len(line), 300)], "")
 	return []attention.Item{{
-		Key: "deploy-pair-upstream-warn:" + r.Rig, Kind: attention.KindDeployPairUpstreamWarn, Severity: attention.SeverityLow, Rig: r.Rig, SHA: run.CommitSHA,
+		Key: key, Kind: attention.KindDeployPairUpstreamWarn, Severity: attention.SeverityLow, Rig: r.Rig, SHA: run.CommitSHA,
 		Summary: fmt.Sprintf("images build %s: %s", run.CommitSHA[:min(12, len(run.CommitSHA))], line),
 	}}
 }
