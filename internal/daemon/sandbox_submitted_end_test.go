@@ -21,7 +21,9 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/supervisor"
 	"github.com/steveyegge/gastown/internal/usageattrib"
+	"github.com/stretchr/testify/require"
 )
 
 // TestSubmittedSeatEnd: only a bead wearing gt:ready-to-land with a deleter
@@ -270,6 +272,40 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 			}
 			if tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {
 				t.Errorf("log %q does not name %q", logs.String(), tc.wantLog)
+			}
+		})
+	}
+}
+
+// TestDeleteMovedOffBranchWaitsForRestart: a start in flight for the seat, a kill recorded during it, or an unreadable intent record keeps the branch and logs; a finished start or a refused restart deletes it (gt-g443yk).
+func TestDeleteMovedOffBranchWaitsForRestart(t *testing.T) {
+	t.Parallel()
+	const oldBranch, newBranch, rejected = "polecat/toast/gt-hook+x1", "polecat/toast/gt-hook+x2", "1111111"
+	now := time.Date(2026, time.December, 24, 10, 0, 0, 0, time.UTC)
+	const inFlight = `"starting":["2026-12-24T09:55:00Z"]`
+	both := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Reason: "om requested changes", Branch: oldBranch, Target: "main", Head: rejected}) +
+		"\n" + land.FormatReadyNote(land.Work{Branch: newBranch, Head: "3333333", Target: "main", Worker: "toast"})
+	for _, tc := range []struct {
+		name, record, wantLog string
+		wantDeletes           []string
+	}{
+		{name: "start in flight: nothing deleted, logged", record: `{` + inFlight + `}`, wantLog: "a restart of its seat is in flight"},
+		{name: "kill during a start: nothing deleted, logged", record: `{` + inFlight + `,"last_action":{"verb":"kill","outcome":"done"}}`, wantLog: "a restart of its seat is in flight"},
+		{name: "unreadable record: nothing deleted, logged", record: `{`, wantLog: "cannot read its intent record"},
+		{name: "finished start: deleted", record: `{"last_action":{"verb":"restart","outcome":"done"}}`, wantLog: "deleted origin/" + oldBranch, wantDeletes: []string{oldBranch + "@" + rejected}},
+		{name: "refused restart: deleted", record: `{"last_action":{"verb":"restart","outcome":"refused"}}`, wantLog: "deleted origin/" + oldBranch, wantDeletes: []string{oldBranch + "@" + rejected}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			origin := &movedOffGit{pushStubGit: &pushStubGit{originRefs: []git.RemoteRef{{Name: "refs/heads/" + oldBranch, Hash: rejected}}}}
+			var logs bytes.Buffer
+			h := &patrolScanHost{d: &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logs, "", 0), clock: clockwork.NewFakeClockAt(now), openGitFn: func(string) daemonGit { return origin }}}
+			path := supervisor.IntentSeat(h.seat("gastown", "toast")).Path(h.town())
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+			require.NoError(t, os.WriteFile(path, []byte(tc.record), 0o600))
+			h.deleteMovedOffBranch(session.SandboxRecord{Rig: "gastown", Polecat: "toast", Branch: oldBranch}, "gt-hook", both)
+			if !slices.Equal(origin.deletes, tc.wantDeletes) || !strings.Contains(logs.String(), tc.wantLog) {
+				t.Errorf("deletes = %v, log %q: want deletes %v, and a line naming %q", origin.deletes, logs.String(), tc.wantDeletes, tc.wantLog)
 			}
 		})
 	}
