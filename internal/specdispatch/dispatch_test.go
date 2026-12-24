@@ -160,6 +160,24 @@ func TestDispatchHoldLabelPrefixEligible(t *testing.T) {
 	}
 }
 
+// TestUnvettedFollowupIsExcluded: a follow-up bead the landing feed filed wears
+// gt:unvetted until vetted, and the dispatcher refuses it, filters it from the
+// ready query, and does not carry it on the board (gt-m6ocj9).
+func TestUnvettedFollowupIsExcluded(t *testing.T) {
+	t.Parallel()
+	s := goodSpec()
+	s.Labels = []string{constants.LabelUnvetted}
+	if ok, why := Eligible(s, 2); ok || why != "label "+constants.LabelUnvetted {
+		t.Fatalf("Eligible with %s = %v %q, want a refusal naming the label", constants.LabelUnvetted, ok, why)
+	}
+	if !hasLabel(ReadyQueryLabels(), constants.LabelUnvetted) {
+		t.Errorf("ReadyQueryLabels = %v, want %s filtered server-side", ReadyQueryLabels(), constants.LabelUnvetted)
+	}
+	if hasLabel(BoardCarriedLabels(), constants.LabelUnvetted) {
+		t.Errorf("BoardCarriedLabels = %v, want %s not carried", BoardCarriedLabels(), constants.LabelUnvetted)
+	}
+}
+
 // The ready query filters the excluded labels the tick does not have to
 // report, and carries the rest: a board-carried label's bead reaches the tick
 // so its skip line names the label, and every other excluded label is filtered

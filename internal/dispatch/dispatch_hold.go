@@ -52,13 +52,13 @@ const (
 // gt-hpca9, gt-28ibg), the hand-applied needs-split — a polecat stopped on the
 // bead for running past its time, and the bead is cut smaller before anyone
 // takes it again (polecat.HandBack) — HumanOnlyLabel, and the overseer-first
-// labels that replace it and needs-human, plus LabelQuestionHeld. No seat claims them, so they hold
-// wherever they are read.
+// labels that replace it and needs-human, plus LabelQuestionHeld and LabelUnvetted: a follow-up the landing feed filed that no person has vetted
+// yet. No seat claims them, so they hold wherever they are read.
 //
 // Both are matched case-insensitively, since a label is typed by hand.
 var (
 	routingHoldLabels = []string{"needs-pro"}
-	humanHoldLabels   = []string{"gt:needs-human", "needs-human", "needs-overseer", "needs-operator", "needs-split", HumanOnlyLabel, NeedsOverseerLabel, NeedsOperatorLabel, OverseerOnlyLabel, OperatorOnlyLabel, constants.LabelQuestionHeld}
+	humanHoldLabels   = []string{"gt:needs-human", "needs-human", "needs-overseer", "needs-operator", "needs-split", HumanOnlyLabel, NeedsOverseerLabel, NeedsOperatorLabel, OverseerOnlyLabel, OperatorOnlyLabel, constants.LabelQuestionHeld, constants.LabelUnvetted}
 	// dispatchHoldLabels is the two lists in the order the rule reports them,
 	// the second read through HumanHoldLabels so the list a reader outside this
 	// package sees and the one the rule weighs cannot part. The operator

@@ -11,6 +11,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
 
@@ -215,6 +216,7 @@ func TestFollowupFeedBeadShape(t *testing.T) {
 		Fingerprint("internal/land/note.go", "swap the nil check"),
 		Fingerprint("internal/land/note.go", "name the error")}
 	want = append(want, BundleLabels(followupDay, "internal/land/note.go")...)
+	want = append(want, constants.LabelUnvetted)
 	if !slices.Equal(spec.Labels, want) {
 		t.Errorf("labels = %v, want %v", spec.Labels, want)
 	}
@@ -362,6 +364,7 @@ func TestFollowupFeedSplitsAFullLandingByCutKey(t *testing.T) {
 			wantLabels = append(wantLabels, Fingerprint(fd.Path, fd.Title))
 		}
 		wantLabels = append(wantLabels, BundleLabels(followupDay, tc.key)...)
+		wantLabels = append(wantLabels, constants.LabelUnvetted)
 		if !slices.Equal(spec.Labels, wantLabels) {
 			t.Errorf("bead %d labels = %v, want %v", i, spec.Labels, wantLabels)
 		}
@@ -438,6 +441,7 @@ func TestFollowupFeedFilesLabelsEachBeadByItsSourceFile(t *testing.T) {
 	// Files are filed in sorted key order: hook.go, then note.go.
 	for i, fd := range []Finding{hook, note} {
 		want := append([]string{FollowUpLabel, Fingerprint(fd.Path, fd.Title)}, BundleLabels(followupDay, fd.Path)...)
+		want = append(want, constants.LabelUnvetted)
 		if got := f.fake.created[i].Labels; !slices.Equal(got, want) {
 			t.Errorf("bead %d labels = %v, want %v", i, got, want)
 		}
@@ -732,6 +736,7 @@ func TestFollowupFeedKeepsFilingTheFreshFindingsOfARepeatLanding(t *testing.T) {
 		t.Fatalf("filed %d beads, want one for the fresh finding", len(f.fake.created))
 	}
 	want := append([]string{FollowUpLabel, Fingerprint("internal/land/note.go", "name the error")}, BundleLabels(followupDay, "internal/land/note.go")...)
+	want = append(want, constants.LabelUnvetted)
 	if got := f.fake.created[0].Labels; !slices.Equal(got, want) {
 		t.Errorf("labels = %v, want only the filed finding's fingerprint", got)
 	}

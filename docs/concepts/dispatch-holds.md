@@ -13,7 +13,7 @@ which automatic path reads which marker.
 | `deferred`, `pinned` | status |
 | `operator` | label |
 | a person's handle (`operator`, `Test Operator`, `overseer`) | assignee |
-| `needs-pro`, `overseer-only`, `operator-only`, `needs-overseer`, `needs-operator`, `gt:needs-overseer`, `gt:needs-operator`, `needs-split` | label |
+| `needs-pro`, `overseer-only`, `operator-only`, `needs-overseer`, `needs-operator`, `gt:needs-overseer`, `gt:needs-operator`, `needs-split`, `gt:unvetted` | label |
 | `hold:<ruling>` (`hold:decision`, `hold:vet`, `hold:order`) | exact lower-case label prefix; holds only an open, unassigned bead |
 | `do not redispatch` | design or notes |
 
