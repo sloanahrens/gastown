@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	gtdispatch "github.com/steveyegge/gastown/internal/dispatch"
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
@@ -381,12 +385,53 @@ func (a *dispatchAdapter) showBead(id string) (*beads.Issue, error) {
 	return issue, nil
 }
 
-// readOverrun reads the overrun guard's record for bead through the rule
-// thrash.go's reader states: a stop in progress is stop_began_at set and
-// stopped_at not. A missing record, or one carrying only sling bookkeeping, is
-// overrunNone; a stop that began and has not finished is overrunPending; a
-// record with stopped_at is overrunStopped. A record that cannot be read is an
-// error.
+// overrunStop is how far the overrun guard got with a bead's stop.
+type overrunStop int
+
+const (
+	// stopAbsent: the bead has no record.
+	stopAbsent overrunStop = iota
+	// stopNone: a record that carries neither stop stamp.
+	stopNone
+	// stopInProgress: stop_began_at is set and stopped_at is not. The guard
+	// writes stopped_at last and retries its checkpoint and push steps across
+	// ticks, so this is its normal form while a stop runs.
+	stopInProgress
+	// stopDone: a record with stopped_at.
+	stopDone
+)
+
+// overrunGuardRecord reads the overrun guard's record for bead and says how far
+// its stop got. An error means the record exists and cannot be read or parsed.
+func overrunGuardRecord(town, bead string) (overrunStop, error) {
+	data, err := os.ReadFile(filepath.Join(constants.TownRuntimePath(town), "overrun-guard", bead+".json")) //nolint:gosec // G304: bead id is checked by Parse
+	if errors.Is(err, fs.ErrNotExist) {
+		return stopAbsent, nil
+	}
+	if err != nil {
+		return stopAbsent, fmt.Errorf("reading the overrun record for %s: %w", bead, err)
+	}
+	var rec struct {
+		StopBeganAt time.Time `json:"stop_began_at"`
+		StoppedAt   time.Time `json:"stopped_at"`
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return stopAbsent, fmt.Errorf("parsing the overrun record for %s: %w", bead, err)
+	}
+	switch {
+	case !rec.StoppedAt.IsZero():
+		return stopDone, nil
+	case !rec.StopBeganAt.IsZero():
+		return stopInProgress, nil
+	}
+	return stopNone, nil
+}
+
+// readOverrun reads the overrun guard's record for bead: a stop in progress is
+// stop_began_at set and stopped_at not. A missing record, or one carrying only
+// sling bookkeeping, is overrunNone; a stop that began and has not finished is
+// overrunPending; a record with stopped_at is overrunStopped. A record that
+// cannot be read is an error.
 func readOverrun(town, bead string) (overrunRecord, error) {
 	stop, err := overrunGuardRecord(town, bead)
 	if err != nil {
