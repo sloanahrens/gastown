@@ -1924,6 +1924,7 @@ type followupClient interface {
 	Create(opts beads.CreateOptions) (*beads.Issue, error)
 	Show(id string) (*beads.Issue, error)
 	Update(id string, opts beads.UpdateOptions) error
+	CloseWithReason(reason string, ids ...string) error
 }
 
 var _ land.FollowupBeads = followupBeads{}
@@ -1984,6 +1985,10 @@ func (b followupBeads) SourceSections(beadID string) (string, string, error) {
 	return sections["constraints"], sections["gate"], nil
 }
 
+func (b followupBeads) CloseFollowup(id, reason string) error {
+	return b.client.CloseWithReason(reason, id)
+}
+
 func (b followupBeads) ListFollowups(label string) ([]land.ExistingFollowup, error) {
 	issues, err := b.client.List(beads.ListOptions{Status: "all", Label: label, Limit: land.FollowUpListLimit})
 	if err != nil {
@@ -1999,7 +2004,7 @@ func (b followupBeads) ListFollowups(label string) ([]land.ExistingFollowup, err
 		}
 		out = append(out, land.ExistingFollowup{
 			ID: issue.ID, Title: issue.Title, Description: issue.Description,
-			Status: issue.Status, Labels: issue.Labels, CreatedAt: createdAt,
+			Status: issue.Status, Assignee: issue.Assignee, Labels: issue.Labels, CreatedAt: createdAt,
 		})
 	}
 	return out, nil
