@@ -1,13 +1,14 @@
-# The certificate renewal approver CronJob (gt-7oq6qw), applied suspended by the
-# overseer in the setup sitting after the three proofs on gt-xxpur6, then switched
-# on. The first apply writes the current daemon digest once; a roll does not re-pin
-# this CronJob, and it is re-pinned by hand when `gt town deployer approve` changes.
+# The certificate renewal approver CronJob (gt-7oq6qw) runs switched on: the
+# setup sitting (gt-ouk816) switched it on after its proofs passed, and a re-apply
+# of this file keeps it on. The first apply writes the current daemon digest once;
+# a roll does not re-pin this CronJob, and it is re-pinned by hand when
+# `gt town deployer approve` changes.
 apiVersion: batch/v1
 kind: CronJob
 metadata: {name: gt-csr-approver, namespace: gt}
 spec:
   schedule: '*/5 * * * *'
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 120
   successfulJobsHistoryLimit: 1
@@ -26,6 +27,6 @@ spec:
               image: forgejo:3000/bot-registry/gastown-daemon@sha256:REPLACE-WITH-DAEMON-DIGEST
               command: [gt]
               args: [town, deployer, approve]
-              env: [{name: HOME, value: /tmp}, {name: XDG_CONFIG_HOME, value: /tmp}]  # /tmp is UNPROVEN outside a town: the setup sitting proves it with one manual Job.
+              env: [{name: HOME, value: /tmp}, {name: XDG_CONFIG_HOME, value: /tmp}]  # /tmp works for HOME outside a town, proven by proof E of gt-ouk816.
               securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
               resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}
