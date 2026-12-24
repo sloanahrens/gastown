@@ -952,15 +952,20 @@ func TestTrimPlanLine(t *testing.T) {
 		wantLine string
 		wantCode int
 		wantErr  string
+		// linuxOnly marks the rows whose run reaches the Linux free-space read.
+		linuxOnly bool
 	}{
-		{"a plan with removals", plantAction, false, "0", "plan files=1 total_bytes=175 planned_bytes=175 protected_bytes=0 young_bytes=0 over_bytes=0 headers=1 walk_ms=150 header_ms=1050", 0, ""},
-		{"under the cap", plantFile(testTime), false, "1000", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=0 young_bytes=0 over_bytes=0 headers=0 walk_ms=150 header_ms=1050", 3, "nothing to trim"},
-		{"over the cap with nothing removable", plantFile(trimListNow()), false, "50", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=100 young_bytes=100 over_bytes=50 headers=0 walk_ms=150 header_ms=1050", 3, "no removal the rules allow"},
-		{"a claim it cannot list", nil, true, "0", "", 3, "the claim at"},
+		{"a plan with removals", plantAction, false, "0", "plan files=1 total_bytes=175 planned_bytes=175 protected_bytes=0 young_bytes=0 over_bytes=0 headers=1 walk_ms=150 header_ms=1050", 0, "", true},
+		{"under the cap", plantFile(testTime), false, "1000", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=0 young_bytes=0 over_bytes=0 headers=0 walk_ms=150 header_ms=1050", 3, "nothing to trim", false},
+		{"over the cap with nothing removable", plantFile(trimListNow()), false, "50", "plan files=1 total_bytes=100 planned_bytes=0 protected_bytes=100 young_bytes=100 over_bytes=50 headers=0 walk_ms=150 header_ms=1050", 3, "no removal the rules allow", false},
+		{"a claim it cannot list", nil, true, "0", "", 3, "the claim at", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
+			if tc.linuxOnly {
+				requireLinuxStat(t)
+			}
 			root := t.TempDir()
 			if tc.missing {
 				root = filepath.Join(root, "no-claim")
