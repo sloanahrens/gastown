@@ -1640,17 +1640,9 @@ ids, `stub: <title>`, or `none`) and `## Facts` are optional. A held bead is mad
 to depend on the question, so it leaves `bd ready` until the question is closed.
 Nothing closes a question automatically.
 
-An answer without `--overseer` also writes `answered_at` into the question
-bead's metadata as an RFC 3339 UTC time, which the answered rule reads instead
-of guessing from comment text; `--overseer` records nothing, so the overseer's
-own note never marks a question answered. Because the comment is authored by an
-agent either way, `gt answer` without `--overseer` refuses before any write when
-`BD_ACTOR` names an agent other than `town/crew/overseer` — a value containing
-`/` — and names `--overseer` in the error; a person's shell and the overseer
-pass. That check trusts the `BD_ACTOR` the caller sets: it guards against a
-misrouted agent answer, not a caller that changes the variable. If writing the
-record fails after the comment is added, the error says the comment was added
-and the answer is not recorded.
+A `gt answer` without `--overseer` also records `answered_at` on the question.
+It refuses an agent other than the overseer by the actor name the caller
+reports; it stops an accident, not a determined caller.
 
 A question is a bead like any other, so `gt ask --priority 0-4` (default 2) files
 one that can stop the town above one that can wait, and `--effort quick|session`

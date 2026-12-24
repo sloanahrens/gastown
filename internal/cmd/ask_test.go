@@ -499,20 +499,41 @@ func TestAnswerQuestionRecordsTheAnswer(t *testing.T) {
 }
 
 // Another agent's gt answer without --overseer is refused before any write,
-// naming --overseer.
+// naming --overseer and the limit of the guard.
 func TestAnswerQuestionRefusesAnAgentThatIsNotTheOverseer(t *testing.T) {
 	t.Parallel()
+	const sentence = "refuses by the actor name the caller reports; it stops an accident, not a determined caller"
 	for _, actor := range []string{"gastown/polecats/other", "gastown/crew/other"} {
 		store := newMemQuestionStore(askNow)
 		if err := askQuestion(strings.NewReader(askTestBody), &bytes.Buffer{}, "Retry policy", askDefault(), openMem(store), questionPush{}); err != nil {
 			t.Fatal(err)
 		}
 		err := answerQuestion(store, "hq-t1", "yes", false, actor, askNow)
-		if err == nil || !strings.Contains(err.Error(), "--overseer") {
-			t.Errorf("%s: err = %v, want a refusal naming --overseer", actor, err)
+		if err == nil || !strings.Contains(err.Error(), "--overseer") || !strings.HasSuffix(err.Error(), sentence) {
+			t.Errorf("%s: err = %v, want a refusal naming --overseer and ending with %q", actor, err, sentence)
 		}
 		if len(store.comments["hq-t1"]) != 0 || len(store.meta["hq-t1"]) != 0 {
 			t.Errorf("%s: refused answer wrote comments %v metadata %v", actor, store.comments["hq-t1"], store.meta["hq-t1"])
+		}
+	}
+}
+
+// answerActor reads the actor as bd does: BEADS_ACTOR, then BD_ACTOR when
+// BEADS_ACTOR is empty.
+func TestAnswerQuestionReadsBeadsActorBeforeBDActor(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"both set":    {map[string]string{"BEADS_ACTOR": "town/crew/overseer", "BD_ACTOR": "gastown/polecats/other"}, "town/crew/overseer"},
+		"only BEADS":  {map[string]string{"BEADS_ACTOR": "town/crew/overseer"}, "town/crew/overseer"},
+		"only BD":     {map[string]string{"BD_ACTOR": "gastown/polecats/other"}, "gastown/polecats/other"},
+		"blank BEADS": {map[string]string{"BEADS_ACTOR": "  ", "BD_ACTOR": "gastown/polecats/other"}, "gastown/polecats/other"},
+		"neither set": {map[string]string{}, ""},
+	} {
+		if got := answerActor(func(k string) string { return tc.env[k] }); got != tc.want {
+			t.Errorf("%s: answerActor = %q, want %q", name, got, tc.want)
 		}
 	}
 }
