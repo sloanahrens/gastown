@@ -1366,6 +1366,20 @@ func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, n
 			log("the escalation about origin/%s is not filed: %v", branch, err)
 		}
 	default:
+		// A restart stamps its start before it pushes the branch and clones it from origin outside
+		// the seat lock, so the branch stays while a start is in flight or its record is unreadable
+		// (gt-g443yk). The read is not atomic with the delete, on purpose: a start that stamps after
+		// this read can push before the delete lands; its clone then fails once, the host branch
+		// keeps the commits, and the next start pushes it again. No lock is added.
+		ir, err := h.Intent(rec.Rig, rec.Polecat)
+		switch {
+		case err != nil:
+			log("origin/%s is kept: cannot read its intent record: %v", branch, err)
+			return
+		case ir.StartInFlight(h.d.clk().Now()):
+			log("origin/%s is kept: a restart of its seat is in flight and clones it from origin", branch)
+			return
+		}
 		if err := g.DeleteRemoteBranchIfAt("origin", branch, tip); err != nil {
 			log("delete origin/%s: %v (the ready mark stands)", branch, err)
 			return
