@@ -15,6 +15,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
@@ -77,6 +78,9 @@ type fakeRemote struct {
 	// a test can move a branch after the reap read it.
 	localBeforeDelete func(branch string)
 	localDeleted      []string
+	// localMerged names the local branches the fetched target contains.
+	localMerged    map[string]bool
+	localMergedErr error
 
 	// ancestors names the commits IsAncestor answers true for, and ancestryErr
 	// fails every such read (gt-jczy2c).
@@ -198,6 +202,22 @@ func (r *fakeRemote) LocalBranchTip(branch string) (string, error) {
 		return "", err
 	}
 	return r.localBranches[branch], nil
+}
+
+// MergedPolecatBranches answers the local branches the target contains and no
+// worktree has checked out.
+func (r *fakeRemote) MergedPolecatBranches(string) ([]git.LocalBranchTip, error) {
+	if r.localMergedErr != nil {
+		return nil, r.localMergedErr
+	}
+	var out []git.LocalBranchTip
+	for name, tip := range r.localBranches {
+		if r.localMerged[name] && !r.checkedOut[name] {
+			out = append(out, git.LocalBranchTip{Name: name, Tip: tip})
+		}
+	}
+	slices.SortFunc(out, func(a, b git.LocalBranchTip) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
 }
 
 type fakeLander struct {

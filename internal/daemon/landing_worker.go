@@ -2256,6 +2256,7 @@ type landingRemoteGit interface {
 	WorktreeList() ([]git.Worktree, error)
 	Rev(ref string) (string, error)
 	DeleteLocalBranchIfAt(branch, expectedHash string) error
+	MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error)
 }
 
 var _ landingRemoteGit = (*git.Git)(nil)
@@ -2367,6 +2368,12 @@ func (r gitRemote) LocalBranchTip(branch string) (string, error) {
 		return "", err
 	}
 	return r.g.Rev(ref)
+}
+
+// MergedPolecatBranches lists the rig repository's local polecat branches
+// contained in the fetched target and checked out nowhere.
+func (r gitRemote) MergedPolecatBranches(target string) ([]git.LocalBranchTip, error) {
+	return r.g.MergedPolecatBranches("refs/remotes/" + r.remote + "/" + target)
 }
 
 // IsAncestor reads the rig repository's own history: whether ancestor is

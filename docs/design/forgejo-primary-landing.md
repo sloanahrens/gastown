@@ -132,6 +132,8 @@ The landing worker writes a rejection on the bead with the findings. For a polec
 
 After the merge, two workflows run on `main`, `post-land` (the shell tier) and `post-land-integration`, and each posts a status. A green verdict also promotes GitHub `main` for a rig the tier sweep does not cover. The landing worker reads it as the rig's verdict on its own `main`. A red verdict raises a *red main* item in the attention queue, and a red run whose sole landing since the last green commit can have moved what failed is reverted through the landing worker. That revert's commit and its push of `revert/<bead>-<sha>` run with every git hook off, a push's pre-push included, since the pod refuses the tracked pre-push's `bd` call and the hook can never pass there (`land.RevertGit`). A landing whose bookkeeping is deferred stores its revert call to run at the next pass, on the worker's own goroutine.
 
+The landing worker also sweeps leftover polecat branches. Each time it lists origin's leftovers it first deletes the rig repository's local `polecat/` branches that the freshly fetched `main` contains and no worktree has checked out, then works through origin's list five a pass. A failed fetch skips both until the next interval.
+
 The sections below keep the design as it was written; the note at the top of this page says which parts the landing path has since replaced.
 
 ## The landing record
