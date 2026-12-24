@@ -49,7 +49,7 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 	target := "refs/remotes/origin/" + r.Submission.Target
 	tip.Refusal = seatRevertRecheck(func() (git.RevertReport, error) {
 		return git.DetectRevertedMergesFrom(g, target, head, head)
-	}, issue, g, target)
+	}, issue, g, target, func(note string) { h.d.logger.Printf("seat_submission: %s: revert check of %s: %s", rig, target, note) })
 	if tip.Refusal == "" {
 		tip.Refusal = seatFollowupBudget(g, filepath.Join(h.town(), rig), issue, target, head)
 	}

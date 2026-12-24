@@ -18,10 +18,14 @@ type seatRevertGit interface {
 // seatRevertRecheck judges a file-mode seat's branch against the bead the host
 // holds (gt-btubsc). A detection error refuses: a check that cannot run is not clean.
 // A revert on target that names the bead is re-landed and not judged (gt-dkufgx).
-func seatRevertRecheck(detect func() (git.RevertReport, error), issue *beads.Issue, g seatRevertGit, target string) string {
+// A bounded scan's Note goes to logNote; it never changes the answer (gt-nsdfjq).
+func seatRevertRecheck(detect func() (git.RevertReport, error), issue *beads.Issue, g seatRevertGit, target string, logNote func(note string)) string {
 	report, err := detect()
 	if err != nil {
 		return fmt.Sprintf("the revert check could not run, so the branch is refused: %v", err)
+	}
+	if report.Note != "" {
+		logNote(report.Note)
 	}
 	bead := ""
 	if issue != nil {

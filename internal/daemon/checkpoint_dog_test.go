@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"log"
@@ -1245,6 +1246,55 @@ func (g secondWriteTreeFails) WriteTree() (string, error) {
 		return "", errors.New("index.lock held")
 	}
 	return g.daemonGit.WriteTree()
+}
+
+// commitCountFails fails the revert scan's commit count, so the scan returns a Note (gt-nsdfjq).
+type commitCountFails struct {
+	daemonGit
+}
+
+func (g commitCountFails) CommitsSinceCut(target, head, mergeBase string) (int, error) {
+	return 0, errors.New("rev-list failed")
+}
+
+// revertNoteFixture stages keep.txt's revert; it returns the daemon, its log, git and target.
+func revertNoteFixture(t *testing.T) (*Daemon, *bytes.Buffer, daemonGit, string) {
+	t.Helper()
+	var logs bytes.Buffer
+	d := &Daemon{logger: log.New(&logs, "", 0)}
+	polecat, w := newCheckpointRevertScenario(t, d)
+	writeWorkFiles(t, polecat, map[string]string{"keep.txt": "keep\n"})
+	if err := w.Add("keep.txt"); err != nil {
+		t.Fatal(err)
+	}
+	g := d.gitAt(polecat)
+	return d, &logs, g, d.checkpointRevertTarget(g, "rig")
+}
+
+// TestCheckpointRevertGuardRevertNote (gt-nsdfjq): the Note is logged and blocks what a full read blocks.
+func TestCheckpointRevertGuardRevertNote(t *testing.T) {
+	t.Parallel()
+	d, logs, g, target := revertNoteFixture(t)
+	wantBlocked, wantReason := d.checkpointRevertGuard(g, "rig", "polecat")
+	blocked, reason := d.checkpointRevertGuard(commitCountFails{g}, "rig", "polecat")
+	if !wantBlocked || blocked != wantBlocked || reason != wantReason {
+		t.Errorf("checkpointRevertGuard with a Note = (%v, %q), want the full read's (%v, %q)", blocked, reason, wantBlocked, wantReason)
+	}
+	if prefix := "checkpoint_dog: rig/polecat: revert check of " + target + ": "; !strings.HasPrefix(logs.String(), prefix) {
+		t.Errorf("log = %q, want the Note under %q", logs.String(), prefix)
+	}
+}
+
+// TestRevertsNowRevertNote (gt-nsdfjq): revertsNow logs a bounded scan's Note.
+func TestRevertsNowRevertNote(t *testing.T) {
+	t.Parallel()
+	d, logs, g, target := revertNoteFixture(t)
+	if _, err := d.revertsNow(commitCountFails{g}, target); err != nil {
+		t.Fatal(err)
+	}
+	if prefix := "checkpoint_dog: revert check of " + target + ": "; !strings.HasPrefix(logs.String(), prefix) {
+		t.Errorf("log = %q, want the Note under %q", logs.String(), prefix)
+	}
 }
 
 // TestCheckpointRevertGuardJudgesTheWaiverAgainstTheTreeAfterTheBeadRead covers
