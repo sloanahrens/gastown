@@ -59,7 +59,8 @@ type Digest struct {
 }
 
 // Build keeps, per rig, the open work beads (task, bug or feature; not a crew
-// seat's bead) last updated more than days ago, and counts them by priority.
+// seat's bead or an agent bead) last updated more than days ago, and counts
+// them by priority.
 // Each rig lists at most maxListed of them, the oldest first; the count and the
 // count by priority cover every stale bead. now is a parameter: Build reads no
 // clock. A bead with no update time is listed as the oldest, never skipped.
@@ -68,7 +69,7 @@ func Build(rigs []RigBeads, now time.Time, days int) Digest {
 	for _, r := range rigs {
 		rd := RigDigest{Rig: r.Rig, ByPriority: map[int]int{}}
 		for _, b := range r.Beads {
-			if b == nil || !stale.IsWorkType(b.Type) || isCrewSeat(b.ID) {
+			if b == nil || !stale.IsWorkType(b.Type) || isCrewSeat(b.ID) || beads.IsAgentBead(b) {
 				continue
 			}
 			e := Entry{ID: b.ID, Priority: b.Priority, Assignee: b.Assignee, Title: b.Title}
