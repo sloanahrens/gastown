@@ -81,7 +81,7 @@ func TestJevRequestsCommand(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	writeJevRequestsLog(t, town,
 		jevRequestLine(now.Add(-3*time.Minute), "dispatch", "aaa"),
-		jevRequestLine(now.Add(-2*time.Minute), "landing", "bbb"),
+		jevRequestLine(now.Add(-2*time.Minute), "progress", "bbb"),
 		jevRequestLine(now.Add(-time.Minute), "dispatch", "ccc"),
 	)
 

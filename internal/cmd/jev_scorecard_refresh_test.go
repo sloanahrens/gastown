@@ -87,14 +87,14 @@ func TestJevScorecardRefreshReusesAnUnchangedLogsBlock(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
-	writeBatteryLog(t, town, "landing", "one\ntwo\n")
+	writeBatteryLog(t, town, "progress", "one\ntwo\n")
 	scored := now.Add(-24 * time.Hour)
 	prev := scorecard.CacheDoc{
 		ScoredAt: now.Add(-25 * time.Hour),
 		Since:    "7d",
 		Batteries: []scorecard.BatteryBlock{{
-			Name: "landing", ScoredAt: scored, LogLines: 2, LogBytes: 8,
-			Report: &scorecard.Report{Battery: "landing", Items: 2, Labeled: 1},
+			Name: "progress", ScoredAt: scored, LogLines: 2, LogBytes: 8,
+			Report: &scorecard.Report{Battery: "progress", Items: 2, Labeled: 1},
 		}},
 	}
 	if err := (scorecard.Cache{}).Write(scorecard.CachePath(town), prev); err != nil {
@@ -106,10 +106,10 @@ func TestJevScorecardRefreshReusesAnUnchangedLogsBlock(t *testing.T) {
 		jevScorecardOptions{Refresh: true}, now, scorer.score, scorecard.Cache{}); err != nil {
 		t.Fatalf("refreshing: %v", err)
 	}
-	if scorer.calledFor("landing") {
-		t.Error("landing was scored, want the unchanged log's block reused")
+	if scorer.calledFor("progress") {
+		t.Error("progress was scored, want the unchanged log's block reused")
 	}
-	b := blockFor(t, readJevCache(t, town), "landing")
+	b := blockFor(t, readJevCache(t, town), "progress")
 	if !b.ScoredAt.Equal(scored) {
 		t.Errorf("scored_at = %v, want the reused block's %v", b.ScoredAt, scored)
 	}
@@ -148,14 +148,14 @@ func TestJevScorecardRefreshScoresWhenTheBlockIsNotReusable(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
 			if tc.log != "" {
-				writeBatteryLog(t, town, "landing", tc.log)
+				writeBatteryLog(t, town, "progress", tc.log)
 			}
 			prev := scorecard.CacheDoc{
 				ScoredAt: now.Add(-25 * time.Hour),
 				Since:    tc.since,
 				Batteries: []scorecard.BatteryBlock{{
-					Name: "landing", ScoredAt: now.Add(-tc.age), LogLines: tc.lines, LogBytes: tc.bytes,
-					Report: &scorecard.Report{Battery: "landing", Items: 9},
+					Name: "progress", ScoredAt: now.Add(-tc.age), LogLines: tc.lines, LogBytes: tc.bytes,
+					Report: &scorecard.Report{Battery: "progress", Items: 9},
 				}},
 			}
 			if err := (scorecard.Cache{}).Write(scorecard.CachePath(town), prev); err != nil {
@@ -167,10 +167,10 @@ func TestJevScorecardRefreshScoresWhenTheBlockIsNotReusable(t *testing.T) {
 				jevScorecardOptions{Refresh: true}, now, scorer.score, scorecard.Cache{}); err != nil {
 				t.Fatalf("refreshing: %v", err)
 			}
-			if !scorer.calledFor("landing") {
-				t.Error("landing was not scored, want the block re-scored")
+			if !scorer.calledFor("progress") {
+				t.Error("progress was not scored, want the block re-scored")
 			}
-			b := blockFor(t, readJevCache(t, town), "landing")
+			b := blockFor(t, readJevCache(t, town), "progress")
 			if !b.ScoredAt.Equal(now) {
 				t.Errorf("scored_at = %v, want this refresh's %v", b.ScoredAt, now)
 			}
@@ -190,13 +190,13 @@ func TestJevScorecardRefreshDoesNotReuseABlockScoredOverAnUnmeasurableLog(t *tes
 	now := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
 	scorer := &jevRefreshScorer{}
 
-	// landing has no log yet, so its fingerprint cannot be measured while the
+	// progress has no log yet, so its fingerprint cannot be measured while the
 	// scorer still produces a report for it.
 	if err := jevScorecardRun(context.Background(), io.Discard, town,
 		jevScorecardOptions{Refresh: true}, now, scorer.score, scorecard.Cache{}); err != nil {
 		t.Fatalf("refreshing with no log: %v", err)
 	}
-	unmeasured := blockFor(t, readJevCache(t, town), "landing")
+	unmeasured := blockFor(t, readJevCache(t, town), "progress")
 	if unmeasured.LogLines >= 0 || unmeasured.LogBytes >= 0 {
 		t.Fatalf("unmeasurable log recorded as %d lines %d bytes, want a fingerprint no measurement can equal",
 			unmeasured.LogLines, unmeasured.LogBytes)
@@ -204,14 +204,14 @@ func TestJevScorecardRefreshDoesNotReuseABlockScoredOverAnUnmeasurableLog(t *tes
 
 	// That log now exists and is empty, which measures as no lines and no
 	// bytes.
-	writeBatteryLog(t, town, "landing", "")
+	writeBatteryLog(t, town, "progress", "")
 	scorer.calls = nil
 	if err := jevScorecardRun(context.Background(), io.Discard, town,
 		jevScorecardOptions{Refresh: true}, now.Add(time.Hour), scorer.score, scorecard.Cache{}); err != nil {
 		t.Fatalf("refreshing over an empty log: %v", err)
 	}
-	if !scorer.calledFor("landing") {
-		t.Error("landing was not scored, want the block measured over an unreadable log scored over the empty one")
+	if !scorer.calledFor("progress") {
+		t.Error("progress was not scored, want the block measured over an unreadable log scored over the empty one")
 	}
 }
 
@@ -299,23 +299,23 @@ func TestJevScorecardRefreshKeepsTheLastGoodBlock(t *testing.T) {
 		ScoredAt: now.Add(-4 * time.Hour),
 		Since:    "7d",
 		Batteries: []scorecard.BatteryBlock{{
-			Name:     "landing",
+			Name:     "progress",
 			ScoredAt: scored,
-			Report:   &scorecard.Report{Battery: "landing", Items: 11, Labeled: 8},
+			Report:   &scorecard.Report{Battery: "progress", Items: 11, Labeled: 8},
 		}},
 	}
 	if err := (scorecard.Cache{}).Write(scorecard.CachePath(town), good); err != nil {
 		t.Fatal(err)
 	}
-	scorer := &jevRefreshScorer{fail: map[string]error{"landing": errors.New("reading the landing log")}}
+	scorer := &jevRefreshScorer{fail: map[string]error{"progress": errors.New("reading the progress log")}}
 
 	err := jevScorecardRun(context.Background(), io.Discard, town,
 		jevScorecardOptions{Refresh: true}, now, scorer.score, scorecard.Cache{})
-	if err == nil || !strings.Contains(err.Error(), "landing") {
-		t.Fatalf("refresh error = %v, want one naming landing", err)
+	if err == nil || !strings.Contains(err.Error(), "progress") {
+		t.Fatalf("refresh error = %v, want one naming progress", err)
 	}
 
-	b := blockFor(t, readJevCache(t, town), "landing")
+	b := blockFor(t, readJevCache(t, town), "progress")
 	if !b.Failed || !b.Kept {
 		t.Errorf("block failed %v kept %v, want both set", b.Failed, b.Kept)
 	}
@@ -328,7 +328,7 @@ func TestJevScorecardRefreshKeepsTheLastGoodBlock(t *testing.T) {
 	if b.Report == nil || b.Report.Items != 11 || b.Report.Labeled != 8 {
 		t.Errorf("kept report = %+v, want the previous report", b.Report)
 	}
-	if !strings.Contains(b.Error, "reading the landing log") {
+	if !strings.Contains(b.Error, "reading the progress log") {
 		t.Errorf("block error %q does not name this refresh's failure", b.Error)
 	}
 }
@@ -367,7 +367,7 @@ func TestJevScorecardRefreshRefusesTheSingleBatteryFlags(t *testing.T) {
 		name string
 		o    jevScorecardOptions
 	}{
-		{"battery", jevScorecardOptions{Refresh: true, Battery: "landing"}},
+		{"battery", jevScorecardOptions{Refresh: true, Battery: "progress"}},
 		{"json", jevScorecardOptions{Refresh: true, JSON: true}},
 		{"lines", jevScorecardOptions{Refresh: true, Lines: true}},
 	}

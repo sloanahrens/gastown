@@ -1860,32 +1860,6 @@ again. The pass summary and the daemon log count answered items, null-answer
 lines and held calls apart, so a pass where Jev was down does not read like one
 where it answered.
 
-### Landing battery (`jev_landing`)
-
-The pass reads the landings in
-`.runtime/landings/gastown.jsonl` past its cursor and appends one line per
-landing to `.runtime/jev/landing.jsonl`.
-
-The log line is `{ts, bead, rig, head, landed_at, agent, answers,
-question_version, model}`. `answers` maps each question id to its answer:
-`needs_review_now`, `touches_town_machinery`, `beyond_goal` and
-`tests_cover_change` each hold a `noul` probability, and `risk` holds a `score`
-(0 docs or text only, 1 one package with tests, 2 across packages or without
-tests, 3 town machinery or what other agents read) with its `confidence`.
-`question_version` is `landing.Version` and changes whenever a question or a
-rubric level does; `model` is the model ID the API returned. The log holds ids,
-numbers and answers, never prompt or diff text.
-
-The state Jev reads is the bead's title and `## Goal` section (cut to 1200
-runes), `risk_paths`, `om_verdict`, `om_score`, `gate_result`, `agent`, and the
-changed files from `git diff --numstat base..head` as paths with added and
-removed counts (first 60 files). Each value is JSON-quoted. No diff content is
-sent.
-
-A landing whose bead or diff cannot be read, or that Jev returns an unusable
-response for, is skipped with no line and counted as skipped in the daemon log;
-any other failure stops the pass, leaves the cursor, and is retried next pass.
-
 ### Submission battery (`jev_submission`)
 
 `gt jev submission` asks Jev about each gastown work bead submitted for landing.
@@ -1904,7 +1878,8 @@ question_version, model}`. `answers` maps each question id to its answer:
 `tests_cover_change`, `beyond_goal`, `commits_match_change`,
 `touches_town_machinery`, `will_pass_review`, `claims_verified` and
 `verification_applies` each hold a `noul` probability, and `risk` holds a `score`
-(the landing battery's four levels) with its `confidence`. Lines at
+from 0 to 3 (the levels are in `internal/jev/submission/questions.go`) with its
+`confidence`. Lines at
 `question_version` 3 do not carry `will_pass_review`: the battery stopped asking
 it at version 3 and asks it on every submission again from version 4. Lines at
 `question_version` 2 or lower also carry `boxes_credible` and `outcome`, a
@@ -2051,17 +2026,6 @@ inside it. The window is read against the daemon's last tick in `state.json`, no
 the clock at scoring; a `state.json` with no tick leaves the item unlabeled. One
 whose life the queue files no longer hold is unlabeled. A bead read that fails for
 any reason other than not-found fails the report.
-
-The `landing` battery reads `.runtime/jev/landing.jsonl`. A landing's labels come
-from the om verdict on its bead's first attempt in
-`.runtime/landings/reviews.jsonl`, read as `firstAttemptRejected` in
-`internal/jev/scorecard/landing.go` reads it. A rejection sets
-`needs_review_now` and `risk` true (`landing:first-attempt-rejected`), and an
-approval sets both false (`landing:first-attempt-approved`). A landing logged at
-or after that first verdict, a bead with no first attempt in the log, and a
-first attempt that is neither an approval nor a rejection are unlabeled. A
-review log that exists but cannot be read fails the report; a log that does not
-exist yet has no records.
 
 The `submission` battery reads `.runtime/jev/submission.jsonl`, the submission
 battery's log. Each line is joined to the om review that judged it: the first
@@ -2220,7 +2184,7 @@ cache fresh. It is off unless `daemon.json` enables it:
 ```json
 {"patrols": {"jev_scorecard": {
   "enabled": true, "hour": "04:30", "interval": "24h",
-  "batteries": ["attention", "landing", "submission"]}}}
+  "batteries": ["attention", "progress", "submission"]}}}
 ```
 
 `hour` is the local time of day the refresh runs, default `04:30`. `interval`
