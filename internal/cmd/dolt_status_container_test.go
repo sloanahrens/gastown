@@ -1087,6 +1087,19 @@ func TestDoltStatusNoArchiveCheckRefusedOnHost(t *testing.T) {
 	}
 }
 
+// TestDoltStatusRefusesUnregisteredNoArchiveCheck: runDoltStatus returns the
+// flag-reading error from noArchiveCheckRequested, so a command without the
+// flag fails by name before any town, docker or SQL read (gt-w4zl0r).
+func TestDoltStatusRefusesUnregisteredNoArchiveCheck(t *testing.T) {
+	t.Parallel()
+	cmd := &cobra.Command{Use: "dolt status"}
+	addComposeUnitFlag(cmd)
+	err := runDoltStatus(cmd, nil)
+	if err == nil || !strings.Contains(err.Error(), "--"+noArchiveCheckFlag) {
+		t.Fatalf("runDoltStatus without --%s registered: error = %v, want a refusal naming --%s", noArchiveCheckFlag, err, noArchiveCheckFlag)
+	}
+}
+
 // TestNoArchiveCheckRequestedReadsTheFlag: the flag reads set true, unset
 // false, and a command without it refuses by name rather than defaulting to
 // false (gt-w4zl0r).
