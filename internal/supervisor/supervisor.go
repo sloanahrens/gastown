@@ -403,9 +403,10 @@ const (
 // seat's hold, an e-stop and a gt down in progress (an e-stop means no
 // restarts); it spends no restart budget, since an operator or agent asking
 // for a fresh session is not a crash loop. The record (desired=run, a new
-// incarnation) and a "started" action line are written before run, because
-// run may end the calling process (a self-handoff respawns its own pane); a
-// failed run is logged again as failed.
+// incarnation, a start stamp in flight) and a "started" action line are
+// written before run, because run may end the calling process (a self-handoff
+// respawns its own pane); a failed run is logged again as failed. The start
+// stamp is removed once run returns, whatever its outcome.
 func (s *Supervisor) Respawn(seat Seat, reason, actor string, run func() error) error {
 	name := seat.SessionName()
 	l := ActionLine{Verb: verbRespawn, Seat: IntentSeat(seat).String(), Session: name, Reason: reason, Actor: actor}
@@ -422,6 +423,7 @@ func (s *Supervisor) Respawn(seat Seat, reason, actor string, run func() error) 
 			held = r.HoldReason()
 			return errHeld
 		}
+		r.Starting = append(pruneBefore(r.Starting, now.Add(-intent.StartWindow)), now)
 		r.Desired = intent.DesiredRun
 		r.IncarnationID = newIncarnationID()
 		r.Progress = nil
@@ -438,7 +440,16 @@ func (s *Supervisor) Respawn(seat Seat, reason, actor string, run func() error) 
 	l.Outcome = outcomeStarted
 	s.record(l)
 	s.mirror(seat, rec, nil)
-	if runErr := run(); runErr != nil {
+	runErr := run()
+	// The start is over, whatever its outcome; a failed removal does not
+	// change what Respawn returns.
+	if _, err := intent.Update(s.o.TownRoot, IntentSeat(seat), func(r *intent.Record) error {
+		r.Starting = withoutStamp(r.Starting, now)
+		return nil
+	}); err != nil {
+		s.o.Logf("supervisor: clearing the start stamp for %s failed: %v", IntentSeat(seat), err)
+	}
+	if runErr != nil {
 		l.Outcome, l.Detail = outcomeFailed, runErr.Error()
 		s.record(l)
 		return fmt.Errorf("respawning %s: %w", name, runErr)
