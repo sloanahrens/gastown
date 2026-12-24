@@ -138,6 +138,19 @@ func TestReadRejections(t *testing.T) {
 			wantBad: 1,
 		},
 		{
+			name: "an over-long line is counted between two records",
+			path: func(t *testing.T) string {
+				second := `{"bead":"gt-b","rig":"gastown","kind":"conflict","agent":"sbx-haiku","branch":"b","head":"h2"}` + "\n"
+				return writeReadFile(t, t.TempDir(), "rejections.jsonl",
+					valid+strings.Repeat("x", (1<<20)+1)+"\n"+second)
+			},
+			want: []land.RejectionRecord{
+				{BeadID: "gt-a", Rig: "gastown", Kind: "gate", Agent: "sbx-flash", Branch: "b", Head: "h1"},
+				{BeadID: "gt-b", Rig: "gastown", Kind: "conflict", Agent: "sbx-haiku", Branch: "b", Head: "h2"},
+			},
+			wantBad: 1,
+		},
+		{
 			name: "a path that cannot be opened is an error",
 			path: func(t *testing.T) string {
 				return filepath.Join(writeReadFile(t, t.TempDir(), "file", "x"), "rejections.jsonl")

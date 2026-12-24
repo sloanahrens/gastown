@@ -83,9 +83,10 @@ func ReadReviews(path string) ([]land.ReviewRecord, int, error) {
 }
 
 // ReadRejections reads the town's landing rejection ledger through the review
-// log's line scanner, counting the lines it cannot use, because a lost record
-// reads as fewer rejections. A ledger that does not exist is a town that has
-// not rejected a landing, and no records.
+// log's line scanner, counting the lines it cannot use, a line past the
+// scanner's cap included, because a lost record reads as fewer rejections. A
+// ledger that does not exist is a town that has not rejected a landing, and no
+// records.
 func ReadRejections(path string) ([]land.RejectionRecord, int, error) {
 	fh, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -97,7 +98,7 @@ func ReadRejections(path string) ([]land.RejectionRecord, int, error) {
 	defer func() { _ = fh.Close() }()
 	var recs []land.RejectionRecord
 	unreadable := 0
-	_, err = land.ScanReviewLines(fh, func(raw []byte) {
+	tooLong, err := land.ScanReviewLines(fh, func(raw []byte) {
 		// A blank final line is no record, not an unreadable one.
 		if len(raw) == 0 {
 			return
@@ -112,5 +113,5 @@ func ReadRejections(path string) ([]land.RejectionRecord, int, error) {
 	if err != nil {
 		return nil, 0, fmt.Errorf("reading the rejection records %s: %w", path, err)
 	}
-	return recs, unreadable, nil
+	return recs, unreadable + tooLong, nil
 }

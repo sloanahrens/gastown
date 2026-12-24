@@ -1,7 +1,9 @@
 package reworkstats
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/land"
@@ -78,5 +80,21 @@ func TestSeatStatsVerdicts(t *testing.T) {
 	want := []SeatRow{{Agent: "sbx-flash", Landings: 1, Verdicts: 3, Rejected: 2}, {Agent: "sbx-haiku", Verdicts: 1}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("SeatStats = %+v, want %+v", got, want)
+	}
+}
+
+// TestSeatRowJSONHasNoRejectionFields: until a caller reads the rejection
+// ledger, the seat report's JSON leaves out gate_rejected and conflict_rejected
+// so a printed 0 never reads as no rejections.
+func TestSeatRowJSONHasNoRejectionFields(t *testing.T) {
+	t.Parallel()
+	raw, err := json.Marshal(SeatRow{Agent: "sbx-flash", GateRejected: 2, ConflictRejected: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"gate_rejected", "conflict_rejected"} {
+		if strings.Contains(string(raw), key) {
+			t.Errorf("SeatRow JSON = %s, want no %q field", raw, key)
+		}
 	}
 }
