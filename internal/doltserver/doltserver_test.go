@@ -491,7 +491,7 @@ func TestGetHealthMetrics_NoServer(t *testing.T) {
 	}
 }
 
-func TestGetHealthMetrics_EmptyDataDir(t *testing.T) {
+func TestGetHealthMetrics_NoDataDir(t *testing.T) {
 	t.Parallel()
 	h := newFakeHost().host()
 	townRoot := t.TempDir()
@@ -500,6 +500,25 @@ func TestGetHealthMetrics_EmptyDataDir(t *testing.T) {
 
 	if metrics.DiskUsageBytes != 0 {
 		t.Errorf("DiskUsageBytes = %d, want 0 (no data dir)", metrics.DiskUsageBytes)
+	}
+	want := "unavailable (no data directory on this host)"
+	if metrics.DiskUsageHuman != want {
+		t.Errorf("DiskUsageHuman = %q, want %q", metrics.DiskUsageHuman, want)
+	}
+}
+
+func TestGetHealthMetrics_EmptyDataDirExists(t *testing.T) {
+	t.Parallel()
+	h := newFakeHost().host()
+	townRoot := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(townRoot, ".dolt-data"), 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	metrics := h.GetHealthMetrics(townRoot)
+
+	if metrics.DiskUsageBytes != 0 {
+		t.Errorf("DiskUsageBytes = %d, want 0 (empty data dir)", metrics.DiskUsageBytes)
 	}
 	if metrics.DiskUsageHuman != "0 B" {
 		t.Errorf("DiskUsageHuman = %q, want %q", metrics.DiskUsageHuman, "0 B")

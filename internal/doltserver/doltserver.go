@@ -5329,10 +5329,15 @@ func (h *host) GetHealthMetrics(townRoot string) *HealthMetrics {
 		}
 	}
 
-	// 3. Disk usage
-	diskBytes := dirSize(config.DataDir)
-	metrics.DiskUsageBytes = diskBytes
-	metrics.DiskUsageHuman = formatBytes(diskBytes)
+	// 3. Disk usage. A host with no data directory (a pod has none) reads
+	// as unavailable, not as 0 B: dirSize swallows the stat error.
+	if _, err := os.Stat(config.DataDir); err != nil {
+		metrics.DiskUsageHuman = "unavailable (no data directory on this host)"
+	} else {
+		diskBytes := dirSize(config.DataDir)
+		metrics.DiskUsageBytes = diskBytes
+		metrics.DiskUsageHuman = formatBytes(diskBytes)
+	}
 
 	// 4. Physical memory footprint. RSS overstates what the server holds, so
 	// the footprint vmmap reports is the number the status shows. It is
