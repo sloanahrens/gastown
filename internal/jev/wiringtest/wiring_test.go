@@ -12,7 +12,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev"
 	"github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/conflict"
-	"github.com/steveyegge/gastown/internal/jev/dedupe"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
@@ -39,6 +38,9 @@ func writeKey(t *testing.T) {
 	require.NoError(t, os.Chmod(path, 0o600))
 }
 
+// rigName is the rig the synthetic town names, the rig stale reads.
+const rigName = "gastown"
+
 // newTown lays out what a battery's Open reads from the town: the rig registry
 // naming the rig, and the rig's beads directory and repository directory. The
 // files are only checked for existence, so the contents stay minimal.
@@ -46,10 +48,10 @@ func newTown(t *testing.T) string {
 	t.Helper()
 	town := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Dir(constants.MayorRigsPath(town)), 0o700))
-	registry := `{"version":1,"rigs":{"` + dedupe.RigName + `":{"git_url":"https://example.invalid/gastown.git"}}}`
+	registry := `{"version":1,"rigs":{"` + rigName + `":{"git_url":"https://example.invalid/gastown.git"}}}`
 	require.NoError(t, os.WriteFile(constants.MayorRigsPath(town), []byte(registry), 0o600))
 	for _, dir := range []string{".beads", filepath.Join("mayor", "rig"), ".repo.git"} {
-		require.NoError(t, os.MkdirAll(filepath.Join(town, dedupe.RigName, dir), 0o700))
+		require.NoError(t, os.MkdirAll(filepath.Join(town, rigName, dir), 0o700))
 	}
 	return town
 }
@@ -80,13 +82,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"conflict", func(town string, check bool) (any, error) {
 			p, err := conflict.Open(town, conflict.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"dedupe", func(town string, check bool) (any, error) {
-			p, err := dedupe.Open(town, dedupe.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}
@@ -142,7 +137,7 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 			return p.Asker, nil
 		}},
 		{"stale", func(town string, check bool) (any, error) {
-			p, err := stale.Open(town, []string{dedupe.RigName}, stale.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
+			p, err := stale.Open(town, []string{rigName}, stale.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

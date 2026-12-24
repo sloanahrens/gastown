@@ -36,7 +36,7 @@ func TestJevScorecardHistoryViewReportsNoGrowthAfterThreeEqualRows(t *testing.T)
 	for i := 0; i < 3; i++ {
 		at := jevHistoryNow.Add(time.Duration(i-2) * time.Hour)
 		row := scorecard.HistoryRow{At: at, Since: "7d", Batteries: []scorecard.HistoryBattery{{
-			Name:      "dedupe",
+			Name:      "progress",
 			Questions: []scorecard.HistoryQuestion{{ID: "severity", Labeled: 14, Positives: 2, Verdict: scorecard.VerdictNotYet}},
 		}}}
 		(scorecard.Cache{}).AppendHistory(path, row, at, nil)
@@ -44,7 +44,7 @@ func TestJevScorecardHistoryViewReportsNoGrowthAfterThreeEqualRows(t *testing.T)
 	var out bytes.Buffer
 
 	err := jevScorecardRun(context.Background(), &out, town,
-		jevScorecardOptions{History: true, Battery: "dedupe", Question: "severity"},
+		jevScorecardOptions{History: true, Battery: "progress", Question: "severity"},
 		jevHistoryNow, nil, scorecard.Cache{})
 	if err != nil {
 		t.Fatalf("viewing the history: %v", err)
@@ -59,13 +59,13 @@ func TestJevScorecardHistoryViewReportsNoGrowthAfterThreeEqualRows(t *testing.T)
 func TestJevScorecardRefreshHistoryOmitsReusedBattery(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
-	writeBatteryLog(t, town, "finding", "one\ntwo\n")
+	writeBatteryLog(t, town, "notes", "one\ntwo\n")
 	prev := scorecard.CacheDoc{
 		ScoredAt: jevHistoryNow.Add(-24 * time.Hour),
 		Since:    "7d",
 		Batteries: []scorecard.BatteryBlock{{
-			Name: "finding", ScoredAt: jevHistoryNow.Add(-24 * time.Hour), LogLines: 2, LogBytes: 8,
-			Report: &scorecard.Report{Battery: "finding", Labeled: 1},
+			Name: "notes", ScoredAt: jevHistoryNow.Add(-24 * time.Hour), LogLines: 2, LogBytes: 8,
+			Report: &scorecard.Report{Battery: "notes", Labeled: 1},
 		}},
 	}
 	if err := (scorecard.Cache{}).Write(scorecard.CachePath(town), prev); err != nil {
@@ -86,13 +86,13 @@ func TestJevScorecardRefreshHistoryOmitsReusedBattery(t *testing.T) {
 	}
 	var names []string
 	for _, b := range rows[0].Batteries {
-		if b.Name == "finding" {
-			t.Errorf("row names the reused battery finding: %+v", rows[0].Batteries)
+		if b.Name == "notes" {
+			t.Errorf("row names the reused battery notes: %+v", rows[0].Batteries)
 		}
 		names = append(names, b.Name)
 	}
 	if len(names) != len(scorecard.Registered())-1 {
-		t.Errorf("row names %d batteries, want every scored battery but finding", len(names))
+		t.Errorf("row names %d batteries, want every scored battery but notes", len(names))
 	}
 }
 
@@ -172,7 +172,7 @@ func TestJevScorecardHistoryRefusesScoringFlags(t *testing.T) {
 		{"json", jevScorecardOptions{History: true, JSON: true}},
 		{"lines", jevScorecardOptions{History: true, Lines: true}},
 		{"since", jevScorecardOptions{History: true, Since: "7d"}},
-		{"question without history", jevScorecardOptions{Battery: "finding", Question: "fix_worthy"}},
+		{"question without history", jevScorecardOptions{Battery: "notes", Question: "still_describes_the_town"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

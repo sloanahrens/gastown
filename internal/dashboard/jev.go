@@ -259,7 +259,7 @@ type JevQuestion struct {
 // jevPatrolBatteries is the patrol's list. A battery with a report of no items
 // that is not on it is off; one that is on it keeps its row while its log is
 // empty, so the page shows it as quiet rather than as off.
-var jevPatrolBatteries = map[string]bool{"finding": true, "notes": true}
+var jevPatrolBatteries = map[string]bool{"notes": true}
 
 // jevUsedBy names what reads a question's answer, keyed battery.question. A
 // question not named here is read by none.

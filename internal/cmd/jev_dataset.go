@@ -77,7 +77,7 @@ the command exits 1 when any failed.
 
 Examples:
   gt jev dataset --battery progress --question looping --since 30d
-  gt jev dataset --battery finding --question any_duplicate --out ./scratch
+  gt jev dataset --battery attention --question needs_human --out ./scratch
   gt jev dataset --all`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {

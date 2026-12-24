@@ -263,24 +263,6 @@ func TestAttentionPrefetchGoneBeadsLeaveTheReportAsItWas(t *testing.T) {
 	}
 }
 
-// The finding adapter says the count once too, and caches what it read.
-func TestFindingPrefetchSaysGoneBeadsOnce(t *testing.T) {
-	t.Parallel()
-	store := &goneShowBeads{
-		issues: map[string]*beads.Issue{"gt-f1": {ID: "gt-f1", Status: "open"}},
-		gone:   map[string]bool{"gt-f2": true},
-	}
-	f := NewFinding(t.TempDir(), store, &countingDiffs{lines: map[string]int{}}).(*finding)
-	var warnings []string
-	f.warn = warnLines(&warnings)
-
-	f.Prefetch(context.Background(), []Item{{ID: "gt-f1"}, {ID: "gt-f2"}})
-
-	if !reflect.DeepEqual(warnings, []string{"1 beads gone"}) {
-		t.Fatalf("warned %q, want one line %q", warnings, "1 beads gone")
-	}
-}
-
 // The dispatch adapter says the count once too, and keeps the bead it read.
 func TestDispatchPrefetchSaysGoneBeadsOnce(t *testing.T) {
 	t.Parallel()

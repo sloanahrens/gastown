@@ -39,7 +39,7 @@ Every state goes to the hosted service (`api.typesafe.ai`). The vendor states it
 |---|---|
 | hm reranker | query and 30 passages, each cut to 800 characters |
 | rules, progress | a tail of the seat's session transcript |
-| submission, landing, dispatch, thrash, conflict, stale, dedupe | bead title, goal, acceptance, MR notes, commit subjects, file stat (diff stat, not diff text) |
+| submission, landing, dispatch, thrash, conflict, stale | bead title, goal, acceptance, MR notes, commit subjects, file stat (diff stat, not diff text) |
 | drift | doc sections and diff hunks |
 | attention | item summaries |
 

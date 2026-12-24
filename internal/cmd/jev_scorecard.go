@@ -98,7 +98,7 @@ Examples:
   gt jev scorecard --battery fixture
   gt jev scorecard --battery fixture --since 14d --json
   gt jev scorecard --refresh
-  gt jev scorecard --history --battery dedupe --question severity`,
+  gt jev scorecard --history --battery landing --question risk`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return jevScorecardCommand(cmd, d, jevScorecardOptions{
