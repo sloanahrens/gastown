@@ -67,6 +67,9 @@ func TestPolicy(t *testing.T) {
 	}
 	var dirty []string
 	var collected []Violation
+	// The deferred report also runs when a later t.Fatal stops the test, so
+	// the violations collected before it still reach the store.
+	defer func() { reportViolations(t.Errorf, &policyFindings, collected) }()
 	violations := map[string]int{}
 	for _, dir := range dirs {
 		rel := filepath.ToSlash(strings.TrimPrefix(dir, root+string(filepath.Separator)))
@@ -85,10 +88,7 @@ func TestPolicy(t *testing.T) {
 		case listed && len(vs) == 0 && !realGitPkgs[rel]:
 			t.Errorf("%s is in unconverted.txt but passes every rule: delete its line (if it still exceeds the time budget, list it in overbudget.txt with the bead tracking that)", rel)
 		case !listed:
-			for _, v := range vs {
-				t.Error(v.String())
-				collected = append(collected, v)
-			}
+			collected = append(collected, vs...)
 			// The test logs every exemption (spec §4), but only for
 			// packages the ratchet already covers: an unconverted
 			// package's allow comments (if any) aren't policy yet.
@@ -131,8 +131,6 @@ func TestPolicy(t *testing.T) {
 				continue
 			}
 		}
-		t.Error(v.String())
 		collected = append(collected, v)
 	}
-	writeFindings(os.Stdout, collected)
 }
