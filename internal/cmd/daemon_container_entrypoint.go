@@ -20,6 +20,7 @@ import (
 	"github.com/steveyegge/gastown/internal/doltserver"
 	"github.com/steveyegge/gastown/internal/formula"
 	"github.com/steveyegge/gastown/internal/metrics"
+	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/version"
 )
@@ -51,6 +52,10 @@ const (
 	// The town's plugin directories live on the shared town volume, so the
 	// entrypoint copies each binary into the town at start (gt-gg9hv.10).
 	containerImagePluginsDir = "/usr/local/lib/gt/plugins"
+
+	// containerImageDevopsPluginsDir is where the image carries the devops
+	// repository's ops/plugins tree, which the daemon start syncs into the town.
+	containerImageDevopsPluginsDir = "/usr/local/lib/gt/devops-plugins"
 
 	// containerImageMangoDir is where the image carries the mango build for the
 	// platform the daemon runs on, with the commit it was built from
@@ -215,6 +220,10 @@ type containerEntrypoint struct {
 	// syncFormulas writes the image's formulas into the town before the daemon
 	// is exec'd; a failure refuses the start.
 	syncFormulas func(townRoot string) error
+	// devopsPluginsDir is the image's devops plugin source; raisePluginFailure
+	// raises a failed sync the way the daemon raises a failed plugin.
+	devopsPluginsDir   string
+	raisePluginFailure func(townRoot, message string) error
 	// logf writes one line of start-up progress to the container's log.
 	logf      func(format string, args ...any)
 	scratch   bool // --scratch-town: the scratch project asked for a scratch town
@@ -280,6 +289,10 @@ func runDaemonContainerEntrypoint(flags entrypointFlags) error {
 		},
 		syncFormulas: func(townRoot string) error {
 			return syncDaemonFormulas(formula.UpdateFormulas, townRoot, entrypointLogf)
+		},
+		devopsPluginsDir: containerImageDevopsPluginsDir,
+		raisePluginFailure: func(townRoot, message string) error {
+			return raiseDevopsPluginsFailure(townRoot, message, notify.Raise)
 		},
 		logf:        entrypointLogf,
 		scratch:     flags.scratch,
@@ -463,6 +476,9 @@ func runContainerEntrypoint(e containerEntrypoint) error {
 	if err := e.deployRigDirectives(townRoot); err != nil {
 		return fmt.Errorf("deploy the rigs' directives under %s: %w; the daemon was not started", townRoot, err)
 	}
+	// The image's devops plugins are synced on every start; a missing source or
+	// a failed sync is logged and raised, and the daemon still starts (gt-87vt87).
+	syncDevopsPluginsAtStart(e.devopsPluginsDir, townRoot, e.logf, e.raisePluginFailure)
 	// A pod roll runs no update job, so the start writes the image's formulas
 	// into the town, which the workspace reconcile carries to the bd gateway
 	// (gt-qgh0t4).

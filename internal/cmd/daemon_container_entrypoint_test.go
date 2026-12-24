@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/notify"
 )
 
 const (
@@ -89,11 +90,12 @@ type entrypointRig struct {
 	// syncTownRoots is the town root each formula sync was given, syncRanAt is
 	// len(calls) when the last one ran (so a test sees its place in the command
 	// sequence without adding to the recorded commands), and syncErr fails it.
-	syncTownRoots []string
-	syncRanAt     int
-	syncErr       error
-	logs          []string
-	calls         [][]string
+	syncTownRoots    []string
+	syncRanAt        int
+	syncErr          error
+	devopsPluginsDir string
+	logs             []string
+	calls            [][]string
 	// rigDirectiveTownRoots is the town root each rig directive deploy was
 	// given, installsBeforeRigDirectives is the installer order when it ran,
 	// and rigDirectivesErr fails it.
@@ -112,11 +114,12 @@ func scratchRig() *entrypointRig {
 			containerGitUserEnv:     "daemon",
 			containerGitEmailEnv:    "daemon@example.invalid",
 		},
-		mountinfo: entrypointGtMount,
-		exists:    map[string]bool{entrypointMarker: true},
-		kind:      map[string]entryKind{},
-		dir:       []string{config.ScratchTownMarker},
-		scratch:   true,
+		mountinfo:        entrypointGtMount,
+		exists:           map[string]bool{entrypointMarker: true},
+		kind:             map[string]entryKind{},
+		dir:              []string{config.ScratchTownMarker},
+		scratch:          true,
+		devopsPluginsDir: "/gt/devops-plugins",
 	}
 }
 
@@ -208,6 +211,8 @@ func (r *entrypointRig) entrypoint() containerEntrypoint {
 			r.syncRanAt = len(r.calls)
 			return r.syncErr
 		},
+		devopsPluginsDir:   r.devopsPluginsDir,
+		raisePluginFailure: func(string, string) error { return nil },
 		logf: func(format string, args ...any) {
 			r.logs = append(r.logs, fmt.Sprintf(format, args...))
 		},
@@ -2766,8 +2771,8 @@ func TestEntrypointDirectivesSkipATownWithNoGastownRig(t *testing.T) {
 	if len(r.deployTownRoots) != 0 {
 		t.Errorf("directive deploy ran for %v, want none without a gastown rig", r.deployTownRoots)
 	}
-	if len(r.logs) != 1 {
-		t.Errorf("logs = %q, want exactly one skip line", r.logs)
+	if len(r.logs) != 2 {
+		t.Errorf("logs = %q, want the directives skip line and the devops plugins line", r.logs)
 	}
 	if n := r.execCalls(); n != 1 {
 		t.Errorf("recorded %d daemon exec argv, want one", n)
@@ -2807,5 +2812,110 @@ func TestEntrypointRigDirectivesRefuseOnAnError(t *testing.T) {
 	}
 	if n := r.execCalls(); n != 0 {
 		t.Errorf("the daemon was exec'd %d times after a failed rig directive step, want none", n)
+	}
+}
+
+// The devops plugins step logs one line, raises a failed sync like a failed plugin.
+func TestEntrypointDevopsPluginsAtStart(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		setup     func(t *testing.T, sourceDir, townRoot string)
+		raiseErr  error
+		want      string // holds "SRC" for the source directory
+		wantRaise string
+	}{
+		{
+			name: "a source installs its plugins and logs the count and names",
+			setup: func(t *testing.T, sourceDir, townRoot string) {
+				writeDevopsPlugin(t, sourceDir, "app-promote", "from the image")
+				writeDevopsPlugin(t, sourceDir, "devops-reporter", "from the image")
+				writeDevopsPlugin(t, filepath.Join(townRoot, "devops", "plugins"), "devops-reporter", "from the image")
+			},
+			want: "devops plugins: 1 installed (app-promote); 1 already up to date",
+		},
+		{
+			name: "no source directory logs one line naming the path",
+			want: "devops plugins not installed: image source directory SRC is absent",
+		},
+		{
+			name:      "a returned error is logged and raised",
+			setup:     func(t *testing.T, sourceDir, _ string) { writeEntrypointFile(t, sourceDir, []byte("a file"), 0o644) },
+			want:      "devops plugins install failed: ",
+			wantRaise: "not a directory",
+		},
+		{
+			name: "a result with Errors and no error is logged and raised",
+			setup: func(t *testing.T, sourceDir, _ string) {
+				writeDevopsPlugin(t, sourceDir, "broken", "from the image")
+				if err := os.Symlink(filepath.Join(sourceDir, "missing"), filepath.Join(sourceDir, "broken", "dangling")); err != nil {
+					t.Fatalf("symlink the dangling file: %v", err)
+				}
+			},
+			raiseErr:  errors.New("dolt unreachable"),
+			want:      "devops plugins install failed: ",
+			wantRaise: "broken",
+		},
+		{
+			name: "an unreadable escalation config is logged and the start goes on",
+			setup: func(t *testing.T, sourceDir, townRoot string) {
+				writeEntrypointFile(t, sourceDir, []byte("a file"), 0o644)
+				writeEntrypointFile(t, config.EscalationConfigPath(townRoot), []byte("{not json"), 0o644)
+			},
+			want: "raising the failure did not land: load the escalation config:",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			sourceDir, townRoot := filepath.Join(t.TempDir(), "devops-plugins"), t.TempDir()
+			if tc.setup != nil {
+				tc.setup(t, sourceDir, townRoot)
+			}
+			r := townRig()
+			r.env[containerTownRootEnv] = townRoot
+			r.kind[filepath.Join(townRoot, "mayor", "town.json")] = entryRegular
+			r.devopsPluginsDir = sourceDir
+			var raised []notify.EscalationRequest
+			e := r.entrypoint()
+			e.raisePluginFailure = func(townRoot, message string) error {
+				return raiseDevopsPluginsFailure(townRoot, message, func(req notify.EscalationRequest, _ *config.EscalationConfig) (*notify.RaiseResult, error) {
+					raised = append(raised, req)
+					return &notify.RaiseResult{}, tc.raiseErr
+				})
+			}
+			if err := runContainerEntrypoint(e); err != nil {
+				t.Fatalf("runContainerEntrypoint: %v", err)
+			}
+			devopsLogs, line := 0, ""
+			for _, l := range r.logs {
+				if strings.Contains(l, "devops plugins") {
+					devopsLogs++
+					line = l
+				}
+			}
+			want := strings.ReplaceAll(tc.want, "SRC", sourceDir)
+			if devopsLogs != 1 || !strings.Contains(line, want) {
+				t.Errorf("devops logs = %q, want one line holding %q", r.logs, want)
+			}
+			if tc.raiseErr != nil && !strings.Contains(line, tc.raiseErr.Error()) {
+				t.Errorf("devops log = %q, want it to name the raise error %v", line, tc.raiseErr)
+			}
+			if tc.wantRaise == "" {
+				if len(raised) != 0 {
+					t.Errorf("raises = %+v, want none", raised)
+				}
+			} else {
+				if len(raised) != 1 || !strings.Contains(raised[0].Reason, tc.wantRaise) {
+					t.Errorf("raises = %+v, want one holding %q", raised, tc.wantRaise)
+				} else if raised[0].Severity != config.SeverityHigh || raised[0].Source != "plugin:devops-plugins" ||
+					raised[0].Fingerprint != "plugin:devops-plugins:failed" || raised[0].EscalatedBy != "daemon" {
+					t.Errorf("escalation = %+v, want HIGH plugin:devops-plugins:failed from plugin:devops-plugins as daemon", raised[0])
+				}
+			}
+			if n := r.execCalls(); n != 1 {
+				t.Errorf("the daemon was exec'd %d times after the devops plugins step, want one", n)
+			}
+		})
 	}
 }
