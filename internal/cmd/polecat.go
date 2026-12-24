@@ -3404,6 +3404,9 @@ type nukeDeps struct {
 	SupersededHead func(worktreePath, branch string) (string, land.WorkLandedVerdict, error)
 	// WriteRef points a ref at a commit in the rig's bare repo.
 	WriteRef func(ref, commit string) error
+	// BranchTip reads a local branch's sha for a kept superseded head (gt-6fnjsr).
+	// nil: the rig's bare repo, where a rig with none is a failed read.
+	BranchTip func(branch string) (string, error)
 	// SeatOrigin says where the seat's work is: whether it is a sandbox seat
 	// and, if so, the tip of its branch on origin. nil: the production read,
 	// wired where the preserve step runs.
@@ -3478,11 +3481,12 @@ func preserveBranchBeforeNuke(g branchPreserver, branch, remote, workRoot string
 // keepSupersededHead writes refs/superseded/<bead>/<first 12 of head> at the
 // worktree's HEAD when the landing judged it superseded (gt-5qp3ps). A bead id
 // that is not a safe ref component writes nothing, and a failed judgment logs
-// one line and writes nothing.
-func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, branch string) {
+// one line and writes nothing. It returns the ref it wrote and the head that ref
+// names, or two empty strings when it wrote none (gt-6fnjsr).
+func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, branch string) (ref, head string) {
 	bead := polecat.SeatBeadID("", branch)
 	if worktreePath == "" || !beads.IsBeadIDToken(bead) || strings.Contains(bead, "..") {
-		return
+		return "", ""
 	}
 	judge, write := deps.SupersededHead, deps.WriteRef
 	if judge == nil {
@@ -3500,17 +3504,35 @@ func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, br
 	head, verdict, err := judge(worktreePath, branch)
 	if err != nil {
 		fmt.Fprintf(out, "  %s could not judge the head of %s: %v\n", style.Warning.Render("⚠"), branch, err)
-		return
+		return "", ""
 	}
 	if verdict.Reason != land.WorkLandedSuperseded || len(head) < 12 {
-		return
+		return "", ""
 	}
-	ref := fmt.Sprintf("refs/superseded/%s/%s", bead, head[:12])
+	ref = fmt.Sprintf("refs/superseded/%s/%s", bead, head[:12])
 	if err := write(ref, head); err != nil {
 		fmt.Fprintf(out, "  %s could not keep superseded head at %s: %v\n", style.Warning.Render("⚠"), ref, err)
-		return
+		return "", ""
 	}
 	fmt.Fprintf(out, "  %s superseded head kept at %s\n", style.Success.Render("✓"), ref)
+	return ref, head
+}
+
+// supersededKeepsTip reports whether head, a kept superseded head, is the local
+// branch's tip (gt-6fnjsr). A failed read is no match, so the caller pushes.
+func supersededKeepsTip(deps *nukeDeps, rigPath, branch, head string) bool {
+	tip := deps.BranchTip
+	if tip == nil {
+		tip = func(name string) (string, error) {
+			bare := filepath.Join(rigPath, ".repo.git")
+			if _, err := os.Stat(bare); err != nil {
+				return "", err
+			}
+			return git.NewGitWithDir(bare, "").Rev("refs/heads/" + name)
+		}
+	}
+	got, err := tip(branch)
+	return err == nil && strings.TrimSpace(got) == head
 }
 
 // judgeSupersededHead reads the worktree's HEAD and its ApplyWorkLanded verdict.
@@ -3731,6 +3753,8 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 	// this is the last chance to get unpushed commits onto the remote. A failed
 	// push stops the nuke instead of being reported as "preserved".
 	var preservedRef string
+	// supersededLocal is the ref kept in place of a push (gt-6fnjsr).
+	var supersededLocal string
 	// alreadyOnRemote distinguishes "this run pushed the branch" from "the work
 	// was already reachable", which Step 4 reports differently: a merged branch
 	// is not waiting on the refinery.
@@ -3787,8 +3811,9 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		}
 
 		// A host seat's superseded head is kept in a ref before the push (gt-5qp3ps).
+		var keptRef, keptHead string
 		if !sandboxed && seatErr == nil {
-			keepSupersededHead(out, deps, r.Path, polecatInfo.ClonePath, branchToDelete)
+			keptRef, keptHead = keepSupersededHead(out, deps, r.Path, polecatInfo.ClonePath, branchToDelete)
 		}
 
 		switch {
@@ -3818,6 +3843,12 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 			// worktree is what the safety gates above are for.
 			fmt.Fprintf(out, "  %s branch %s has no local ref — nothing to preserve\n",
 				style.Dim.Render("○"), branchToDelete)
+		case keptRef != "" && supersededKeepsTip(deps, r.Path, branchToDelete, keptHead):
+			// The kept ref holds the branch's tip. A push would put the superseded head
+			// back on origin under the name the daemon deletes (gt-rj521s), so skip it.
+			supersededLocal = keptRef
+			fmt.Fprintf(out, "  %s skipping the push of %s: its superseded head is kept at %s\n",
+				style.Success.Render("✓"), branchToDelete, keptRef)
 		default:
 			outcome, preserveErr := preserve(branchToDelete)
 			if preserveErr == nil {
@@ -3933,6 +3964,9 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		// override let an unpreserved branch through, say so — silence here is
 		// how a nuke reports success after destroying the only copy (gt-yxys).
 		switch {
+		case supersededLocal != "":
+			fmt.Fprintf(out, "  %s %s is kept locally at %s; the nuke did not push it to origin\n",
+				style.Dim.Render("○"), branchToDelete, supersededLocal)
 		case preservedRef != "" && onOriginUnmerged:
 			fmt.Fprintf(out, "  %s %s is on origin at %s; the landing worker takes it from there\n",
 				style.Dim.Render("○"), branchToDelete, sha7(seatTip))
