@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -212,6 +213,9 @@ func TestCollectParentCancellationIsNotATimeout(t *testing.T) {
 	if len(rec.Errors) != 1 || rec.Errors[0].Group != "bad" {
 		t.Fatalf("Errors = %v, want the one bad entry", rec.Errors)
 	}
+	if _, ok := rec.Durations["bad"]; ok {
+		t.Errorf("Durations = %v, want no entry for the dropped source", rec.Durations)
+	}
 	got := rec.Errors[0].Error
 	if !strings.Contains(got, "context canceled") {
 		t.Errorf("Errors[bad].Error = %q, want it to name the cancellation", got)
@@ -368,4 +372,74 @@ func TestCollectReservedGroupNameIsAnError(t *testing.T) {
 	if len(rec.Errors) != 1 || !strings.Contains(rec.Errors[0].Error, "reserved") {
 		t.Errorf("Errors = %v, want one entry naming the reserved group", rec.Errors)
 	}
+	if _, ok := rec.Durations["ts"]; ok {
+		t.Errorf("Durations = %v, want no entry for the reserved group", rec.Durations)
+	}
+}
+
+// steppingClock moves step forward on every read, from the source's goroutine
+// as well as Collect's, so it is guarded.
+type steppingClock struct {
+	mu   sync.Mutex
+	at   time.Time
+	step time.Duration
+}
+
+func (c *steppingClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	at := c.at
+	c.at = c.at.Add(c.step)
+	return at
+}
+
+// One step when a source returns, errors or panics: one source per Collect, so
+// no other read lands between the start and end reads.
+func TestCollectRecordsEachSourceDuration(t *testing.T) {
+	t.Parallel()
+	const step = 250 * time.Millisecond
+	returns := func(context.Context, Env) (map[string]any, error) { return map[string]any{"open": 3}, nil }
+	fails := func(context.Context, Env) (map[string]any, error) { return nil, errors.New("no reading") }
+	panics := func(context.Context, Env) (map[string]any, error) { panic("no reading") }
+	tests := []struct {
+		name     string
+		group    string
+		fn       func(context.Context, Env) (map[string]any, error)
+		deadline time.Duration
+		want     int64
+	}{
+		{"returns", "queue", returns, noDeadline, step.Milliseconds()},
+		{"errors", "bad", fails, noDeadline, step.Milliseconds()},
+		{"panics", "bad", panics, noDeadline, step.Milliseconds()},
+		{"is the placement source", PlacementGroup, returns, noDeadline, step.Milliseconds()},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			clock := &steppingClock{at: fixedNow(), step: step}
+			src := sourceFunc{group: tc.group, fn: tc.fn}
+			rec := Collect(context.Background(), Env{Now: clock.Now}, []Source{src}, tc.deadline)
+			if got, ok := rec.Durations[tc.group]; !ok || got != tc.want {
+				t.Errorf("Durations[%s] = %d, %v; want %d ms", tc.group, got, ok, tc.want)
+			}
+		})
+	}
+}
+
+func TestCollectRecordsTheDeadlineForAnAbandonedSource(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const budget = 3 * time.Second
+		var release sync.WaitGroup
+		release.Add(1)
+		defer release.Done()
+		ignores := sourceFunc{group: "bad", fn: func(context.Context, Env) (map[string]any, error) {
+			release.Wait()
+			return nil, nil
+		}}
+		rec := Collect(context.Background(), envAt(fixedNow()), []Source{ignores}, budget)
+		if got, ok := rec.Durations["bad"]; !ok || got != budget.Milliseconds() {
+			t.Errorf("Durations[bad] = %d, %v; want %d ms, the deadline", got, ok, budget.Milliseconds())
+		}
+	})
 }

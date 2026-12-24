@@ -3,10 +3,10 @@
 // the join that puts the snapshot in force beside every landing in
 // landings.csv.
 //
-// A record is one JSON line: the fixed keys v, ts, placement and errors, then
-// one top-level key per source group. Keys and columns are additive within
-// Version and a column is never renamed, so a reader of an older record keeps
-// working on a newer one (gt-pkrmg).
+// A record is one JSON line: the fixed keys v, ts, placement, errors and
+// durations, then one top-level key per source group. Keys and columns are
+// additive within Version and a column is never renamed, so a reader of an
+// older record keeps working on a newer one (gt-pkrmg).
 package metrics
 
 import (
@@ -24,8 +24,8 @@ const Version = 1
 // of reading every other group.
 const PlacementGroup = "placement"
 
-// Record is one snapshot line: the fixed keys v, ts, placement and errors, and
-// one top-level key per source group.
+// Record is one snapshot line: the fixed keys v, ts, placement, errors and
+// durations, and one top-level key per source group.
 type Record struct {
 	// V is the schema version, Version.
 	V int
@@ -39,6 +39,8 @@ type Record struct {
 	Groups map[string]map[string]any
 	// Errors names each group Collect could not fill, in source order.
 	Errors []Error
+	// Durations maps each group to its source's whole milliseconds; nil is omitted.
+	Durations map[string]int64
 }
 
 // Error is one source a record could not collect: the group it left null and
@@ -81,7 +83,7 @@ func ReadSnapshots(r io.Reader) ([]Record, error) {
 // source may not claim as its group.
 func fixedKey(name string) bool {
 	switch name {
-	case "v", "ts", PlacementGroup, "errors":
+	case "v", "ts", PlacementGroup, "errors", "durations":
 		return true
 	}
 	return false
@@ -102,6 +104,9 @@ func (r Record) MarshalJSON() ([]byte, error) {
 		errs = []Error{}
 	}
 	out["errors"] = errs
+	if r.Durations != nil {
+		out["durations"] = r.Durations
+	}
 	for name, cols := range r.Groups {
 		if fixedKey(name) {
 			continue
@@ -131,6 +136,8 @@ func (r *Record) UnmarshalJSON(data []byte) error {
 			err = json.Unmarshal(raw, &r.Placement)
 		case "errors":
 			err = json.Unmarshal(raw, &r.Errors)
+		case "durations":
+			err = json.Unmarshal(raw, &r.Durations)
 		default:
 			var cols map[string]any
 			if err := json.Unmarshal(raw, &cols); err != nil {
