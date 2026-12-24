@@ -200,8 +200,55 @@ func TestKeepEventsFromALandingRejection(t *testing.T) {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Fatalf("a rejection with no bead left %s behind: stat returned %v", path, err)
 		}
+		if _, err := os.Stat(land.TownRejectionsFile(d.config.TownRoot).Path); !os.IsNotExist(err) {
+			t.Fatalf("a rejection with no bead wrote the ledger: stat returned %v", err)
+		}
 		if !strings.Contains(logs.String(), "no bead id") {
 			t.Fatalf("a rejection with no bead was not logged: %q", logs.String())
+		}
+	})
+
+	t.Run("gate and conflict rejections each add a ledger line", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d, lander := rejectionFixture(t, &logs)
+		// The ledger's at is UTC whatever zone the daemon's clock reads in.
+		d.clock = clockwork.NewFakeClockAt(now.In(time.FixedZone("plus-one", 3600)))
+		w := land.Work{BeadID: bead, Rig: "gastown", Agent: "polecat", Branch: "polecat/nux/gt-abc", Head: "h1"}
+
+		lander.Rejected(w, land.Rejection{Kind: land.RejectGate, Reason: "gate red"})
+		lander.Rejected(w, land.Rejection{Kind: land.RejectConflict, Reason: "conflict"})
+		// The hook can run again for one refusal, and each run writes its line.
+		lander.Rejected(w, land.Rejection{Kind: land.RejectGate, Reason: "gate red"})
+
+		gate := `{"bead":"gt-abc","rig":"gastown","kind":"gate","agent":"polecat","branch":"polecat/nux/gt-abc","head":"h1","at":"2026-12-03T06:00:00Z"}` + "\n"
+		conflict := strings.Replace(gate, `"kind":"gate"`, `"kind":"conflict"`, 1)
+		raw, err := os.ReadFile(land.TownRejectionsFile(d.config.TownRoot).Path)
+		if err != nil || string(raw) != gate+conflict+gate {
+			t.Fatalf("ledger = %q, err %v, want the gate, conflict and repeated gate lines at 06:00 UTC", raw, err)
+		}
+	})
+
+	t.Run("a ledger write that fails is logged and the alert is still kept", func(t *testing.T) {
+		t.Parallel()
+		var logs bytes.Buffer
+		d, lander := rejectionFixture(t, &logs)
+		// A regular file where the ledger's landings directory belongs makes the append fail.
+		if err := os.MkdirAll(filepath.Join(d.config.TownRoot, ".runtime"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.config.TownRoot, ".runtime", "landings"), []byte("x"), 0o644); err != nil {
+			t.Fatalf("plant a file at landings: %v", err)
+		}
+
+		lander.Rejected(land.Work{BeadID: bead, Rig: "gastown"}, land.Rejection{Kind: land.RejectGate, Reason: "gate red"})
+
+		if !strings.Contains(logs.String(), "rejections.jsonl") {
+			t.Fatalf("a failed ledger append was not logged with the ledger file: %q", logs.String())
+		}
+		got := keptEventsAt(t, d.config.TownRoot)
+		if len(got) != 1 || got[0].Key != "reject:gt-abc:gate" {
+			t.Fatalf("events file = %+v, want the one rejection alert", got)
 		}
 	})
 
