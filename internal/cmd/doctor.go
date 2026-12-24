@@ -61,6 +61,7 @@ Infrastructure checks:
   - tracker                  Check the town tracker answers ready (database ping and write probe)
   - census-budget            Check every bd caller stays within its calls-per-minute budget
   - seat-providers           Report seat names with no provider on each per-seat profile's gateway
+  - seat-name-room           Report rigs with fewer seat names than the pool can seat, when per-seat accounts are on
 
 Cleanup checks (fixable):
   - orphan-sessions          Detect orphaned tmux sessions
@@ -474,6 +475,7 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	// Seat providers: every seat name the town may hand out must have a
 	// provider on each per-seat sandbox profile's gateway (gt-rbpuzs).
 	d.Register(newSeatProvidersCheck(workspace.FindFromCwdOrError, doctor.NewSeatProvidersCheck))
+	d.Register(newSeatNameRoomCheck(workspace.FindFromCwdOrError))
 	d.Register(doctor.NewSessionHookCheck())
 	d.Register(doctor.NewRuntimeGitignoreCheck())
 	d.Register(doctor.NewBeadsExposureCheck())
