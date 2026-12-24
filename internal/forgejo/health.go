@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"path"
+	"slices"
 	"time"
 )
 
@@ -43,6 +44,20 @@ const (
 	JobStatusRunning = "running"
 )
 
+// The statuses of a run that has stopped, whatever it concluded (gt-akmp9r).
+const (
+	RunStatusSuccess   = "success"
+	RunStatusFailure   = "failure"
+	RunStatusCancelled = "cancelled" //nolint:misspell // the status the Forgejo API reports
+	RunStatusSkipped   = "skipped"
+)
+
+// finishedRunStatuses are the statuses finishedRun accepts.
+var finishedRunStatuses = []string{RunStatusSuccess, RunStatusFailure, RunStatusCancelled, RunStatusSkipped}
+
+// finishedRun reports whether run has stopped.
+func finishedRun(run ActionRun) bool { return slices.Contains(finishedRunStatuses, run.Status) }
+
 // RunPickup is the oldest workflow run waiting to be picked up: the run queue
 // read that answers whether CI is taking work.
 //
@@ -55,7 +70,7 @@ const (
 type RunPickup struct {
 	// Waiting reports whether a run is waiting to be picked up at all.
 	Waiting bool
-	// Since is the oldest waiting run's creation time: when it began waiting.
+	// Since is when the oldest waiting run began waiting (see WaitingRun).
 	Since time.Time
 	// ID is that run's id, for the health line's detail.
 	ID int64
@@ -81,14 +96,12 @@ func healthNow(ctx context.Context) time.Time {
 	return time.Now()
 }
 
-// deployGroupWorkflow reports whether workflowID is one of the workflows in
-// the deploy-<repo> concurrency group, matched on its base name.
+// deployGroupWorkflows are the deploy-<repo> concurrency group's workflows, by base name.
+var deployGroupWorkflows = []string{"deploy.yml", "staging.yml", "teardown.yml", "up.yml", "health.yml"}
+
+// deployGroupWorkflow reports whether workflowID is one of deployGroupWorkflows.
 func deployGroupWorkflow(workflowID string) bool {
-	switch path.Base(workflowID) {
-	case "deploy.yml", "staging.yml", "teardown.yml", "up.yml", "health.yml":
-		return true
-	}
-	return false
+	return slices.Contains(deployGroupWorkflows, path.Base(workflowID))
 }
 
 // freshDeployRun reports whether a deploy-group run is running that started
@@ -108,6 +121,70 @@ func freshDeployRun(runs []ActionRun, now time.Time) bool {
 	return false
 }
 
+// finishedRunPage bounds the finished runs read of each deploy workflow. The
+// group runs one at a time, so a full page is expected; only its newest stop is used.
+const finishedRunPage = 10
+
+// newestDeployStop is the newest stopped time of a finished deploy-group run in
+// runs, zero when there is none. An unreadable stopped time is an error, as an
+// unreadable created time is in WaitingRun; the run's age is not guessed past it.
+func newestDeployStop(runs []ActionRun) (time.Time, error) {
+	var newest time.Time
+	for _, run := range runs {
+		if !deployGroupWorkflow(run.WorkflowID) || !finishedRun(run) {
+			continue
+		}
+		stopped, err := time.Parse(time.RFC3339, run.Stopped)
+		if err != nil {
+			return time.Time{}, fmt.Errorf("run %d has an unreadable stopped time %q", run.ID, run.Stopped)
+		}
+		if stopped.After(newest) {
+			newest = stopped
+		}
+	}
+	return newest, nil
+}
+
+// finishedPageNewestFirst returns an error when runs are not in strictly
+// descending run id order. Forgejo's run list does not document its order (its
+// API spec has no sort parameter), and only the first page is read, so an older
+// run listed ahead of newer ones could hide the newest stop.
+func finishedPageNewestFirst(runs []ActionRun) error {
+	for i := 1; i < len(runs); i++ {
+		if runs[i].ID >= runs[i-1].ID {
+			return fmt.Errorf("finished runs are not newest first: run %d listed after run %d", runs[i].ID, runs[i-1].ID)
+		}
+	}
+	return nil
+}
+
+// finishedDeployStop is the newest stopped time of a finished deploy-group run,
+// read one workflow at a time so one workflow's page never hides another's. It
+// is five list calls, one per deploy workflow, made only when a queued
+// deploy-group run is counted; each returns at most finishedRunPage runs.
+func (c *Client) finishedDeployStop(ctx context.Context, owner, repo string) (time.Time, error) {
+	var newest time.Time
+	for _, workflow := range deployGroupWorkflows {
+		list, err := c.ListRuns(ctx, owner, repo, RunFilter{
+			WorkflowID: workflow, Status: finishedRunStatuses, Page: 1, Limit: finishedRunPage,
+		})
+		if err != nil {
+			return time.Time{}, err
+		}
+		if err := finishedPageNewestFirst(list.Runs); err != nil {
+			return time.Time{}, err
+		}
+		stop, err := newestDeployStop(list.Runs)
+		if err != nil {
+			return time.Time{}, err
+		}
+		if stop.After(newest) {
+			newest = stop
+		}
+	}
+	return newest, nil
+}
+
 // WaitingRun reads the oldest run waiting to be picked up in owner/repo.
 //
 // A run is waiting while its status is waiting or blocked and it carries no
@@ -117,7 +194,8 @@ func freshDeployRun(runs []ActionRun, now time.Time) bool {
 // group) queued behind a deploy-group run that is running and started under
 // 30 minutes ago is not counted as waiting: it is taking its turn in that
 // group. A running run 30 minutes or older hides nothing, so runs behind a
-// hung one age from creation; other workflows are counted as before.
+// hung one age from creation. A queued deploy-group run ages from the newest
+// stop of a finished deploy-group run when that is later (the group last freed).
 func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup, error) {
 	list, err := c.ListRuns(ctx, owner, repo, RunFilter{
 		Status: []string{RunStatusWaiting, RunStatusBlocked},
@@ -128,6 +206,7 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 		return RunPickup{}, err
 	}
 	hideDeploy := false
+	var deployStop time.Time
 	for _, run := range list.Runs {
 		if !waitingRun(run) || !deployGroupWorkflow(run.WorkflowID) {
 			continue
@@ -140,7 +219,17 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 		if err != nil {
 			return RunPickup{}, err
 		}
+		// A full page may hold a deploy run past it: refuse, never read a shorter list.
+		if len(running.Runs) >= holdRunPage {
+			return RunPickup{}, fmt.Errorf("%d runs in flight fill the page", len(running.Runs))
+		}
 		hideDeploy = freshDeployRun(running.Runs, healthNow(ctx))
+		if !hideDeploy {
+			deployStop, err = c.finishedDeployStop(ctx, owner, repo)
+			if err != nil {
+				return RunPickup{}, err
+			}
+		}
 		break
 	}
 	var oldest RunPickup
@@ -155,8 +244,12 @@ func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup,
 		if err != nil {
 			return RunPickup{}, fmt.Errorf("run %d has an unreadable created time %q", run.ID, run.Created)
 		}
-		if !oldest.Waiting || created.Before(oldest.Since) {
-			oldest = RunPickup{Waiting: true, Since: created, ID: run.ID}
+		since := created
+		if deployGroupWorkflow(run.WorkflowID) && deployStop.After(created) {
+			since = deployStop
+		}
+		if !oldest.Waiting || since.Before(oldest.Since) {
+			oldest = RunPickup{Waiting: true, Since: since, ID: run.ID}
 		}
 	}
 	return oldest, nil

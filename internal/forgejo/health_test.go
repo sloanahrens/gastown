@@ -2,9 +2,14 @@ package forgejo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -103,26 +108,84 @@ func TestWaitingRunForbiddenIsAnError(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
-// queueClient answers WaitingRun's two run-list calls: running for the running
-// filter, queued for the waiting/blocked filter.
+// queueClient answers a run list the way Forgejo does: the runs in its queued and
+// running bodies that the query's status and workflow name, in list order, cut
+// to its limit. runningStatus and finishedStatus, when set, fail the read of the
+// runs in flight and the read of the finished runs.
 type queueClient struct {
-	queued        string
-	running       string
-	runningStatus int
-	queries       []url.Values
+	queued         string
+	running        string
+	runningStatus  int
+	finishedStatus int
+	queries        []url.Values
+	finished       []url.Values
 }
 
 func (q *queueClient) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	query := req.URL.Query()
-	q.queries = append(q.queries, query)
-	if len(query["status"]) == 1 && query["status"][0] == RunStatusRunning {
-		if q.runningStatus != 0 {
-			w.WriteHeader(q.runningStatus)
-		}
-		_, _ = w.Write([]byte(q.running))
+	if query.Get("workflow_id") != "" {
+		q.finished = append(q.finished, query)
+	} else {
+		q.queries = append(q.queries, query)
+	}
+	statuses := query["status"]
+	switch {
+	case slices.Equal(statuses, []string{RunStatusRunning}) && q.runningStatus != 0:
+		w.WriteHeader(q.runningStatus)
+		return
+	case slices.Equal(statuses, finishedRunStatuses) && q.finishedStatus != 0:
+		w.WriteHeader(q.finishedStatus)
 		return
 	}
-	_, _ = w.Write([]byte(q.queued))
+	limit, _ := strconv.Atoi(query.Get("limit"))
+	workflow := query.Get("workflow_id")
+	out := []ActionRun{}
+	for _, body := range []string{q.queued, q.running} {
+		if body == "" {
+			continue
+		}
+		var list RunList
+		if err := json.Unmarshal([]byte(body), &list); err != nil {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		for _, run := range list.Runs {
+			if limit > 0 && len(out) == limit {
+				break
+			}
+			if (len(statuses) == 0 || slices.Contains(statuses, run.Status)) &&
+				(workflow == "" || path.Base(workflow) == path.Base(run.WorkflowID)) {
+				out = append(out, run)
+			}
+		}
+	}
+	body, err := json.Marshal(RunList{Runs: out})
+	if err != nil {
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	_, _ = w.Write(body)
+}
+
+// deployQueued and gateQueued are the queued runs the deploy-group tests share.
+const (
+	deployQueued = `{"id":37937,"status":"waiting","workflow_id":".forgejo/workflows/deploy.yml","created":"2026-10-05T11:50:00Z","started":"0001-01-01T00:00:00Z"}`
+	gateQueued   = `{"id":37935,"status":"waiting","workflow_id":"gate.yml","created":"2026-10-05T11:55:00Z","started":"0001-01-01T00:00:00Z"}`
+)
+
+// runList is a run list body holding runs.
+func runList(runs ...string) string {
+	return `{"workflow_runs":[` + strings.Join(runs, ",") + `]}`
+}
+
+// pageOf is n runs of one status and workflow, started and stopped long before
+// the deploy window: the page a busy repository lists, ids newest first.
+func pageOf(n int, status, workflow string) []string {
+	runs := make([]string, 0, n)
+	for i := range n {
+		runs = append(runs, fmt.Sprintf(`{"id":%d,"status":%q,"workflow_id":%q,"created":"2026-10-05T10:00:00Z","started":"2026-10-05T10:00:00Z","stopped":"2026-10-05T10:05:00Z"}`, 1000+n-1-i, status, workflow))
+	}
+	return runs
 }
 
 // deployQueueCtx carries a fixed clock for the deploy-group queue tests.
@@ -137,8 +200,6 @@ func deployQueueCtx() context.Context {
 // and a queued gate.yml run is still counted (gt-mr8n4n).
 func TestWaitingRunDeployGroupQueue(t *testing.T) {
 	t.Parallel()
-	deployQueued := `{"id":37937,"status":"waiting","workflow_id":".forgejo/workflows/deploy.yml","created":"2026-10-05T11:50:00Z","started":"0001-01-01T00:00:00Z"}`
-	gateQueued := `{"id":37935,"status":"waiting","workflow_id":"gate.yml","created":"2026-10-05T11:55:00Z","started":"0001-01-01T00:00:00Z"}`
 	for _, tc := range []struct {
 		name      string
 		queued    []string
@@ -162,6 +223,21 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 		{"deploy queued behind a gate run started 15 minutes ago", []string{deployQueued},
 			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
 			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued after a cancelled deploy run stopped later than it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"cancelled","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
+			true, 37937, "2026-10-05T11:58:00Z"},
+		{"deploy queued after a success deploy run stopped before it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:40:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued after a failed gate run stopped later than it was created", []string{deployQueued},
+			`{"workflow_runs":[{"id":37912,"status":"failure","workflow_id":"gate.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"a queued gate run behind a deploy run in flight keeps its creation time", []string{deployQueued, gateQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"},{"id":37912,"status":"failure","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
+			true, 37935, "2026-10-05T11:55:00Z"},
+		{"a queued gate run is older than a queued deploy run aged to a finished deploy run's stop", []string{deployQueued, gateQueued},
+			`{"workflow_runs":[{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}]}`,
+			true, 37935, "2026-10-05T11:55:00Z"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -178,10 +254,36 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 			} else {
 				assert.True(t, got.Since.IsZero())
 			}
+			// The waiting read and the runs in flight; the finished reads are in h.finished.
 			require.Len(t, h.queries, 2)
-			for _, q := range h.queries {
+			for _, q := range slices.Concat(h.queries, h.finished) {
 				assert.Equal(t, "1", q.Get("page"), "every run list carries a page parameter")
 			}
+		})
+	}
+}
+
+// TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted: five finished-run reads
+// (one per deploy workflow) only when a queued deploy-group run is counted (gt-akmp9r).
+func TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		queued       string
+		running      string
+		wantFinished int
+	}{
+		{"a queued deploy run is counted", runList(deployQueued), "", 5},
+		{"a queued deploy run is hidden by a deploy run started 15 minutes ago", runList(deployQueued),
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"}]}`, 0},
+		{"no deploy run is queued", runList(gateQueued), "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &queueClient{queued: tc.queued, running: tc.running}
+			_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+			require.NoError(t, err)
+			assert.Len(t, h.finished, tc.wantFinished)
 		})
 	}
 }
@@ -199,6 +301,77 @@ func TestWaitingRunRunningReadFailureIsAnError(t *testing.T) {
 	require.Error(t, err)
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+}
+
+// TestWaitingRunFinishedRunsErrorsAreErrors: a failed finished-runs read or an
+// unreadable stop is an error, not a queue aged from creation (gt-akmp9r).
+func TestWaitingRunFinishedRunsErrorsAreErrors(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, running  string
+		finishedStatus int
+	}{
+		{"a failed read", "", http.StatusInternalServerError},
+		{"an unreadable stop", runList(`{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"yesterday"}`), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &queueClient{queued: runList(deployQueued), running: tc.running, finishedStatus: tc.finishedStatus}
+			_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+			require.Error(t, err)
+		})
+	}
+}
+
+// TestWaitingRunFinishedPageNotNewestFirstIsAnError: Forgejo's run list does not
+// document an order, so a finished page whose run ids are not strictly descending
+// may hide a newer stop behind an older run and is refused (gt-akmp9r).
+func TestWaitingRunFinishedPageNotNewestFirstIsAnError(t *testing.T) {
+	t.Parallel()
+	h := &queueClient{queued: runList(deployQueued), running: runList(
+		`{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}`,
+		`{"id":37913,"status":"failure","workflow_id":"deploy.yml","stopped":"2026-10-05T11:57:00Z"}`,
+	)}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.Error(t, err)
+	assert.ErrorContains(t, err, "not newest first")
+}
+
+// TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun: a page of finished
+// gate runs ahead of a deploy run running 15 minutes does not push that run off
+// the runs-in-flight read, so the queued deploy run is not counted (gt-akmp9r).
+func TestWaitingRunFinishedGateRunsDoNotHideTheRunningDeployRun(t *testing.T) {
+	t.Parallel()
+	running := append(pageOf(holdRunPage, RunStatusSuccess, "gate.yml"),
+		`{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"}`)
+	h := &queueClient{queued: runList(deployQueued), running: runList(running...)}
+	got, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.NoError(t, err)
+	assert.False(t, got.Waiting, "a queued deploy run behind a deploy run started 15 minutes ago is not waiting")
+}
+
+// TestWaitingRunFullInFlightPageIsAnError: a full page of runs in flight may hold
+// a deploy run past it, so WaitingRun refuses it rather than read a shorter list
+// (gt-akmp9r).
+func TestWaitingRunFullInFlightPageIsAnError(t *testing.T) {
+	t.Parallel()
+	h := &queueClient{queued: runList(deployQueued), running: runList(pageOf(holdRunPage, RunStatusRunning, "gate.yml")...)}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.Error(t, err)
+}
+
+// TestWaitingRunFullFinishedPageIsNotAnError: the group runs one run at a time, so
+// a full page of one deploy workflow's finished runs is expected, and only its
+// newest stop is used (gt-akmp9r).
+func TestWaitingRunFullFinishedPageIsNotAnError(t *testing.T) {
+	t.Parallel()
+	finished := append([]string{`{"id":37912,"status":"success","workflow_id":"deploy.yml","stopped":"2026-10-05T11:58:00Z"}`},
+		pageOf(finishedRunPage-1, RunStatusSuccess, "deploy.yml")...)
+	h := &queueClient{queued: runList(deployQueued), running: runList(finished...)}
+	got, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	require.NoError(t, err)
+	assert.True(t, got.Waiting)
+	assert.Equal(t, "2026-10-05T11:58:00Z", got.Since.UTC().Format(time.RFC3339))
 }
 
 // holdClient answers a run-holder read's two calls, the run list and that
