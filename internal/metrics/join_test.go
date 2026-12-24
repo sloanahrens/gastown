@@ -330,3 +330,43 @@ func TestJoinRendersSnapshotValuesAsCells(t *testing.T) {
 		}
 	}
 }
+
+// Each group's wall time joins as snap_durations_<group> in ms; no durations adds no cell.
+func TestJoinCarriesEachGroupWallTimeInMilliseconds(t *testing.T) {
+	t.Parallel()
+	withDurations := Record{V: Version, TS: "2026-10-24T12:00:00Z",
+		Groups:    map[string]map[string]any{"queue": {"open": float64(2)}},
+		Durations: map[string]int64{"queue": 340, "host": 1205},
+	}
+	withoutDurations := atQueue("2026-10-24T12:30:00Z", 3)
+	header, joined, _ := Join(landingColumns,
+		[]Row{landing("2026-10-24T12:10:00Z"), landing("2026-10-24T12:40:00Z")},
+		[]Record{withDurations, withoutDurations}, joinMaxAge)
+	if !slices.Contains(header, "snap_durations_queue") || !slices.Contains(header, "snap_durations_host") {
+		t.Fatalf("header = %v, want snap_durations_queue and snap_durations_host", header)
+	}
+	tests := []struct {
+		name, queue, host string
+		row               int
+	}{
+		{"a record with durations fills each group's cell", "340", "1205", 0},
+		{"a record without durations leaves the cells empty", "", "", 1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := joined[tc.row]["snap_durations_queue"]; got != tc.queue {
+				t.Errorf("snap_durations_queue = %q, want %q", got, tc.queue)
+			}
+			if got := joined[tc.row]["snap_durations_host"]; got != tc.host {
+				t.Errorf("snap_durations_host = %q, want %q", got, tc.host)
+			}
+		})
+	}
+	header, _, _ = Join(landingColumns, []Row{landing("2026-10-24T12:40:00Z")}, []Record{withoutDurations}, joinMaxAge)
+	for _, name := range header {
+		if strings.HasPrefix(name, "snap_durations_") {
+			t.Errorf("header = %v, want no snap_durations_ column for a record without durations", header)
+		}
+	}
+}
