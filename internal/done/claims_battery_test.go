@@ -3,7 +3,10 @@ package done
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -199,6 +202,56 @@ func TestShowClaimsFlagsSkipsWithoutAnIssueOrGitReads(t *testing.T) {
 			}
 			if !strings.Contains(errOut.String(), "not checked") {
 				t.Errorf("error stream %q, want the skip named", errOut.String())
+			}
+		})
+	}
+}
+
+// claimsRoundTripFunc serves each request in process, so the test drives the
+// real client with no listener.
+type claimsRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f claimsRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The claims client built by gt done's constructor sends the state scrubbed:
+// a token is replaced and a clean state is unchanged. The token is split so
+// the secret scan misses it. The stub answers 500, so Ask's status error shows
+// the handler ran (gt-pr7n31).
+func TestClaimsClientScrubsTheStateBeforeItLeaves(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct{ state, want string }{
+		"token is removed":         {"fix the landing tick " + "gh" + "p_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", "fix the landing tick [REDACTED:vendor-key]"},
+		"clean state is unchanged": {"fix the landing tick\n3\t1\tdone.go\n", "fix the landing tick\n3\t1\tdone.go\n"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			serve := claimsRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+				var body struct{ State string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if body.State != tc.want {
+					t.Errorf("state reached the server as %q, want %q", body.State, tc.want)
+				}
+				rec := httptest.NewRecorder()
+				rec.WriteHeader(http.StatusInternalServerError)
+				return rec.Result(), nil
+			})
+			c, err := newJevClaimsAsker(
+				jev.WithHTTPClient(&http.Client{Transport: serve}),
+				jev.WithBaseURL("http://jev.test/v1/systemone"),
+				jev.WithKey("test-key"),
+			)
+			if err != nil {
+				t.Fatalf("newJevClaimsAsker: %v", err)
+			}
+			var status *jev.StatusError
+			_, err = c.Ask(context.Background(), tc.state, map[string]jev.Question{
+				submission.QClaimsVerified: submission.Questions()[submission.QClaimsVerified],
+			})
+			if !errors.As(err, &status) {
+				t.Fatalf("Ask error = %v, want the stub's 500 status", err)
 			}
 		})
 	}
