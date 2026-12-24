@@ -2409,7 +2409,6 @@ Each plugin is a directory containing:
 		// Existing patterns
 		"plugins/",
 		".repo.git/",
-		".land-worktree/",
 		// GT infrastructure directories
 		".beads/",
 		".claude/",
