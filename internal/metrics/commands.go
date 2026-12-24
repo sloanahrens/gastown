@@ -652,22 +652,32 @@ func (c Commands) writeStoryPointsWeeklyProgress(cachePath string, cached *story
 // compactStoryPointsLog compacts the estimate log once the week's decision is
 // recorded, dropping the superseded records older than 14 days, and prints the
 // result to Progress. A compaction that fails is printed, not returned: the
-// decision stands. Only a Progress write that fails is returned.
+// decision stands. Each run appends a record to the compactions log, and an append
+// that fails is printed too. Only a Progress write that fails is returned.
 func (c Commands) compactStoryPointsLog(town string, trained trainCounts, now time.Time) error {
+	start := c.now()
 	res, err := estlog.Compact(town, now.Add(-14*24*time.Hour), now)
+	rec := storyPointsCompaction{At: now, Milliseconds: c.now().Sub(start).Milliseconds()}
 	if err != nil {
-		return c.progressLine("story points weekly: estimate log not compacted: %v", err)
+		rec.Error = err.Error()
+	} else {
+		rec.BytesBefore, rec.BytesAfter, rec.LinesBefore, rec.LinesAfter = res.BytesBefore, res.BytesAfter, res.LinesBefore, res.LinesAfter
+		rec.Dropped, rec.HeapPeak = len(res.Dropped), res.HeapPeak
 	}
-	summary := fmt.Sprintf("story points weekly: estimate log compacted: bytes %d -> %d, lines %d -> %d, dropped %d",
-		res.BytesBefore, res.BytesAfter, res.LinesBefore, res.LinesAfter, len(res.Dropped))
+	appended := c.appendStoryPointsCompaction(town, rec)
+	if err != nil {
+		return errors.Join(appended, c.progressLine("story points weekly: estimate log not compacted: %v", err))
+	}
+	summary := fmt.Sprintf("story points weekly: estimate log compacted: bytes %d -> %d, lines %d -> %d, dropped %d, took %d ms, heap peak %d",
+		res.BytesBefore, res.BytesAfter, res.LinesBefore, res.LinesAfter, len(res.Dropped), rec.Milliseconds, res.HeapPeak)
 	if len(res.Dropped) == 0 {
-		return c.progressLine("%s, no pre-compact file", summary)
+		return errors.Join(appended, c.progressLine("%s, no pre-compact file", summary))
 	}
 	// estlog keeps the replaced log as <log>.pre-compact-<UTC stamp of the run>.
 	pre := filepath.Base(estlog.Path(town)) + ".pre-compact-" + now.UTC().Format("20060102T150405")
 	logged, _, err := estlog.Read(town)
 	if err != nil {
-		return c.progressLine("%s, pre-compact file %s, the current-text count is not known: %v", summary, pre, err)
+		return errors.Join(appended, c.progressLine("%s, pre-compact file %s, the current-text count is not known: %v", summary, pre, err))
 	}
 	latest := make(map[string]string, len(logged))
 	for _, r := range logged {
@@ -679,7 +689,43 @@ func (c Commands) compactStoryPointsLog(town string, trained trainCounts, now ti
 			current++
 		}
 	}
-	return c.progressLine("%s, pre-compact file %s, dropped with the current text %d", summary, pre, current)
+	return errors.Join(appended, c.progressLine("%s, pre-compact file %s, dropped with the current text %d", summary, pre, current))
+}
+
+// storyPointsCompaction is one line of compactions.jsonl: a run's compaction, or its error.
+type storyPointsCompaction struct {
+	At           time.Time `json:"at"`
+	Milliseconds int64     `json:"ms"`
+	BytesBefore  int       `json:"bytes_before"`
+	BytesAfter   int       `json:"bytes_after"`
+	LinesBefore  int       `json:"lines_before"`
+	LinesAfter   int       `json:"lines_after"`
+	Dropped      int       `json:"dropped"`
+	HeapPeak     uint64    `json:"heap_peak"`
+	Error        string    `json:"error,omitempty"`
+}
+
+// appendStoryPointsCompaction appends rec to the compactions log; a failure is printed, not returned.
+func (c Commands) appendStoryPointsCompaction(town string, rec storyPointsCompaction) error {
+	path := filepath.Join(filepath.Dir(storypoints.RuntimeWeightsPath(town)), "compactions.jsonl")
+	if err := appendJSONLine(path, rec); err != nil {
+		return c.progressLine("story points weekly: compaction record not written: %v", err)
+	}
+	return nil
+}
+
+// appendJSONLine appends v as one JSON line to the file at path, creating the file.
+func appendJSONLine(path string, v any) error {
+	line, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(line, '\n'))
+	return errors.Join(err, f.Close())
 }
 
 // progressLine writes one line to Progress, as receipt writes one to Out.

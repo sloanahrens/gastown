@@ -70,6 +70,10 @@ func TestCompactKeepsTheOldLogAndReportsWhatItDropped(t *testing.T) {
 		BytesBefore: len(oldBody), BytesAfter: len(keptBody), LinesBefore: 3, LinesAfter: 2,
 		Dropped: []DroppedRecord{{BeadID: "gt-a", DescriptionHash: "hash-stale"}},
 	}
+	if res.HeapPeak == 0 {
+		t.Errorf("Compact HeapPeak = 0, want the heap in use while the rewrite was checked")
+	}
+	want.HeapPeak = res.HeapPeak // a measured figure, checked above
 	if !reflect.DeepEqual(res, want) {
 		t.Errorf("Compact result = %+v, want %+v", res, want)
 	}
@@ -84,7 +88,7 @@ func TestCompactWithNothingToDropWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Compact: %v", err)
 	}
-	if res.BytesAfter != res.BytesBefore || res.LinesBefore != 2 || res.LinesAfter != 2 || res.Dropped != nil {
+	if res.BytesAfter != res.BytesBefore || res.LinesBefore != 2 || res.LinesAfter != 2 || res.Dropped != nil || res.HeapPeak != 0 {
 		t.Errorf("Compact result = %+v, want the log unchanged with nothing dropped", res)
 	}
 	if got, _ := filepath.Glob(Path(town) + ".pre-compact-*"); len(got) != 0 {
