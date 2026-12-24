@@ -3,6 +3,7 @@
 package session
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -103,6 +104,28 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 		}
 		if tip := pushReplayRemoteTip(t, host, "b"); tip != remoteTip {
 			t.Errorf("remote b = %s, want the sandbox's %s: the move must not push", tip, remoteTip)
+		}
+	})
+	t.Run("a deleted published branch is recreated by the push and warned", func(t *testing.T) {
+		t.Parallel()
+		remote := cloneReplayRemote(t, []string{"main", "b"})
+		host := pushReplayHost(t, remote, "b")
+		commitReplayFile(t, host, "seat.txt", "seat work\n", "seat work")
+		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "b"); err != nil {
+			t.Fatalf("first push: %v", err)
+		}
+		cloneReplayGit(t, host, "push", "-q", "origin", "--delete", "b")
+		commitReplayFile(t, host, "restart.txt", "restart work\n", "restart work")
+		head := cloneReplayGit(t, host, "rev-parse", "HEAD")
+		var warn bytes.Buffer
+		if err := pushOrAcceptRemoteAheadTo(pushReplayGit(host), host, "b", &warn); err != nil {
+			t.Fatalf("restart push: %v", err)
+		}
+		if tip := pushReplayRemoteTip(t, host, "b"); tip != head {
+			t.Errorf("remote b = %s, want the recreated branch at host head %s", tip, head)
+		}
+		if w := warn.String(); !strings.Contains(w, "branch b:") || !strings.Contains(w, "recreated the deleted remote branch") || !strings.Contains(w, head[:12]) {
+			t.Errorf("warning = %q, want branch b and the recreated head %s named", w, head[:12])
 		}
 	})
 }

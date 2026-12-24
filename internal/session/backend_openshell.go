@@ -768,6 +768,7 @@ type pushGit interface {
 	CommitsAhead(base, branch string) (int, error)
 	Cherry(upstream, head string) (string, error)
 	UpdateRef(ref, commit string) error
+	RefExists(ref string) (bool, error)
 	PushRemoteBranchExists(remote, branch string) (bool, error)
 }
 
@@ -811,13 +812,12 @@ func pushOrAcceptRemoteAhead(g pushGit, workDir, branch string) error {
 // lines are reported to, so a test reads them instead of replacing the
 // process's os.Stderr.
 func pushOrAcceptRemoteAheadTo(g pushGit, workDir, branch string, warn io.Writer) error {
-	head, recreated := originBranchDeleted(g, branch)
+	head, recreated := deletedBranchCheck(g, branch, warn)
 	if err := pushAfterRefusal(g, hostWorktree(workDir), branch, g.Push("origin", branch, false), true, warn); err != nil {
 		return err
 	}
 	if recreated {
-		fmt.Fprintf(warn, "branch %s: origin had no branch before the push and %s records it published; the push recreated the deleted remote branch at %s\n",
-			branch, publishedRef(branch), shortSHA(head))
+		fmt.Fprintf(warn, "branch %s: origin had no branch before the push and %s records it published; the push recreated the deleted remote branch at %s\n", branch, publishedRef(branch), shortSHA(head))
 	}
 	if err := markPublished(g, branch); err != nil {
 		// markPublished names the branch already; report the cause it wraps so
@@ -954,20 +954,32 @@ func markPublished(g publishedGit, branch string) error {
 	return nil
 }
 
-// originBranchDeleted reports the host head to name when branch was published
-// and origin holds no such branch before the push: the remote branch was
-// deleted and this push recreates it. A missing published ref or a failed read
-// of origin reports false, so a branch never published warns nothing and a
-// failed read does not stop the push.
-func originBranchDeleted(g pushGit, branch string) (string, bool) {
-	if _, err := g.Rev(publishedRef(branch)); err != nil {
+// deletedBranchCheck reports the host head to warn about when branch was
+// published and origin no longer holds it, so the push recreates a deleted
+// remote branch. It reads the published marker at refs/gt/published/<branch>,
+// then origin, then the host head. A marker that is absent prints nothing; a
+// failed read of the marker, of origin or of the host head writes one warning
+// line naming the branch and error and never stops the push (gt-gjbcu2).
+func deletedBranchCheck(g pushGit, branch string, warn io.Writer) (string, bool) {
+	published, err := g.RefExists(publishedRef(branch))
+	if err != nil {
+		fmt.Fprintf(warn, "branch %s: could not check whether the remote branch was deleted: reading %s failed: %v\n", branch, publishedRef(branch), err)
 		return "", false
 	}
-	if exists, err := g.PushRemoteBranchExists("origin", branch); err != nil || exists {
+	if !published {
+		return "", false
+	}
+	exists, err := g.PushRemoteBranchExists("origin", branch)
+	if err != nil {
+		fmt.Fprintf(warn, "branch %s: could not check whether the remote branch was deleted: %v\n", branch, err)
+		return "", false
+	}
+	if exists {
 		return "", false
 	}
 	head, err := g.Rev("refs/heads/" + branch)
 	if err != nil {
+		fmt.Fprintf(warn, "branch %s: could not read the host head for the deleted-branch warning: %v\n", branch, err)
 		return "", false
 	}
 	return head, true
