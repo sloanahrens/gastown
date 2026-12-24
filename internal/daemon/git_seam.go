@@ -46,6 +46,9 @@ type daemonGit interface {
 	// a sandbox clone as well as a host worktree (gt-m5mwdv).
 	OperationInProgress() (string, error)
 	git.RevertReader
+	// DiffNumstat reads the numstat diff of base..head, which the follow-up
+	// diff budget counts for a seat's submission (gt-teuqaf).
+	DiffNumstat(base, head string) (string, error)
 
 	// The JSONL backup repository.
 	InitRepo(branch string) error

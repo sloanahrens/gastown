@@ -10,6 +10,7 @@ import (
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/rig"
 )
 
 // seatSubmissionOrigin is origin's answer for a seat's submitted branch, with
@@ -49,7 +50,25 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 	tip.Refusal = seatRevertRecheck(func() (git.RevertReport, error) {
 		return git.DetectRevertedMergesFrom(g, target, head, head)
 	}, issue, g, target)
+	if tip.Refusal == "" {
+		tip.Refusal = seatFollowupBudget(g, filepath.Join(h.town(), rig), issue, target, head)
+	}
 	return tip
+}
+
+// seatFollowupBudget refuses a follow-up bead's seat submission over the rig's
+// diff budget (gt-teuqaf). It reads the fetched head as the host's gt done
+// reads HEAD, and loads the rig's config the way the host does: a config that
+// does not decode is warned about once and the budget falls back as it does there.
+func seatFollowupBudget(g done.FollowupBudgetGit, rigPath string, issue *beads.Issue, target, head string) string {
+	cfg, cfgErr := rig.LoadRigConfigIfPresent(rigPath)
+	if cfgErr != nil {
+		rig.WarnRigConfigOnce(rigPath, cfgErr)
+	}
+	if err := done.FollowupBudgetCheck(g, issue, target, head, cfg); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // seatFetch fetches the submission's refs under the rig's lander lock (gt-a6l4dc).
