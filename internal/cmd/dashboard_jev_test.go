@@ -352,16 +352,16 @@ func writeJevPatrolConfig(t *testing.T, town, body string) {
 }
 
 // A battery is off in the payload when its patrol key is not enabled: a config
-// that turns attention on leaves conflict off and attention on.
+// that turns conflict on leaves submission off and conflict on.
 func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	t.Parallel()
 
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "attention", ScoredAt: scored, Report: &scorecard.Report{Battery: "attention", Items: 1}},
+		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
 	}})
-	writeJevPatrolConfig(t, town, `{"patrols":{"jev_attention":{"enabled":true}}}`)
+	writeJevPatrolConfig(t, town, `{"patrols":{"jev_conflict":{"enabled":true}}}`)
 
 	sc := dashboardJevScorecard(town)()
 	if sc == nil {
@@ -370,11 +370,11 @@ func TestDashboardJevScorecardMarksDisabledPatrols(t *testing.T) {
 	if sc.ConfigUnreadable {
 		t.Error("a readable patrol config reads as unreadable")
 	}
-	if !slices.Contains(sc.Disabled, "conflict") {
-		t.Errorf("Disabled = %q, want conflict: its patrol is unset", sc.Disabled)
+	if !slices.Contains(sc.Disabled, "submission") {
+		t.Errorf("Disabled = %q, want submission: its patrol is unset", sc.Disabled)
 	}
-	if slices.Contains(sc.Disabled, "attention") {
-		t.Errorf("Disabled = %q, want no attention: its patrol is enabled", sc.Disabled)
+	if slices.Contains(sc.Disabled, "conflict") {
+		t.Errorf("Disabled = %q, want no conflict: its patrol is enabled", sc.Disabled)
 	}
 }
 
@@ -386,7 +386,7 @@ func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "attention", ScoredAt: scored, Report: &scorecard.Report{Battery: "attention", Items: 1}},
+		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
 	}})
 
 	sc := dashboardJevScorecard(town)()
@@ -396,7 +396,7 @@ func TestDashboardJevScorecardNoPatrolConfigIsAllOff(t *testing.T) {
 	if sc.ConfigUnreadable {
 		t.Error("a town with no patrol config reads as unreadable")
 	}
-	if !slices.Contains(sc.Disabled, "attention") || !slices.Contains(sc.Disabled, "conflict") {
+	if !slices.Contains(sc.Disabled, "conflict") || !slices.Contains(sc.Disabled, "submission") {
 		t.Errorf("Disabled = %q, want every battery off", sc.Disabled)
 	}
 }
@@ -409,7 +409,7 @@ func TestDashboardJevScorecardConfigUnreadable(t *testing.T) {
 	town := t.TempDir()
 	scored := time.Date(2026, 11, 6, 7, 0, 0, 0, time.UTC)
 	writeJevCache(t, town, scorecard.CacheDoc{ScoredAt: scored, Since: "7d", Batteries: []scorecard.BatteryBlock{
-		{Name: "attention", ScoredAt: scored, Report: &scorecard.Report{Battery: "attention", Items: 1}},
+		{Name: "conflict", ScoredAt: scored, Report: &scorecard.Report{Battery: "conflict", Items: 1}},
 	}})
 	writeJevPatrolConfig(t, town, "{")
 

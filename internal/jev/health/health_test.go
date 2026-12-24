@@ -913,3 +913,15 @@ func TestReportHasNoLandingRow(t *testing.T) {
 		}
 	}
 }
+
+// TestReportHasNoAttentionRow: a report over an empty config judges every
+// battery in the table, and none of its rows is the attention battery.
+func TestReportHasNoAttentionRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "attention" {
+			t.Fatalf("Report row %+v: the attention battery has no health row", r)
+		}
+	}
+}
