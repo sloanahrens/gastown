@@ -53,7 +53,9 @@ dashboard's Service and Deployment are written too, in the same order. With
 names the Secret holding its DSN and never reads the DSN. With --tracker-backup
 too, the nightly dump's claim and CronJob follow them, and the render names the
 image the dump runs in. The dump's reader Pod, which mounts the claim read-only
-for a copy-out, is written last and is not applied with the rest.
+for a copy-out, is written last and is not applied with the rest. With
+--tracker-backup-host-path the dumps land in a host directory and no reader Pod
+is written.
 
 With --include-static the render writes the static control-cluster set too:
 the admission policies, the priority classes and the Roles and bindings beside
@@ -195,6 +197,10 @@ type clusterRenderFlags struct {
 	trackerBackup       bool
 	trackerBackupImage  string
 	daemonBdGatewayURL  string
+
+	// trackerBackupHostPath is the host directory the dump pod mounts in place
+	// of the tracker-backup claim; empty mounts the claim and writes the reader.
+	trackerBackupHostPath string
 	// noDaemonTrackerURL keeps TRACKER_URL off the daemon container while trackerd
 	// renders; it needs tracker.
 	noDaemonTrackerURL bool
@@ -417,6 +423,8 @@ func init() {
 		"also write the nightly tracker dump beside trackerd: the tracker-backup claim and its CronJob, after trackerd's Deployment; it needs --tracker and --tracker-backup-image")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.trackerBackupImage, "tracker-backup-image", "",
 		"the postgres image the nightly dump runs in, by digest; its pg_dump must match the server's major version; it needs --tracker-backup")
+	townClusterRenderCmd.Flags().StringVar(&clusterRender.trackerBackupHostPath, "tracker-backup-host-path", "",
+		"the host directory the dump pod mounts at "+k8sdaemon.TrackerBackupPath+" in place of the tracker-backup claim, so no reader Pod renders; it needs --tracker-backup, a live render only, and must be an absolute path")
 	townClusterRenderCmd.Flags().StringVar(&clusterRender.daemonBdGatewayURL, "daemon-bd-gateway-url", "",
 		"the bd gateway's base URL, http or https with a host, for the daemon's bd forwarder; the render names the "+k8sdaemon.BdGatewayDaemonSecretName+" Secret and never creates it; a live render only; without it, a values file with a bd image points the daemon at the in-cluster gateway")
 	townClusterRenderCmd.Flags().BoolVar(&clusterRender.bdGatewayServicePolicyApplied, "bd-gateway-service-policy-applied", false,
@@ -574,6 +582,14 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--daemon-tracker-token-secret is set with --no-daemon-tracker-url: the token rides on TRACKER_URL, which that flag keeps off the daemon; drop --no-daemon-tracker-url or the flag")
 	case f.daemonTrackerTokenSecret != "" && strings.TrimSpace(f.daemonTrackerTokenSecret) == "":
 		return errors.New("--daemon-tracker-token-secret is empty: name the Secret, or drop the flag")
+	case f.rehearsal && strings.TrimSpace(f.trackerBackupHostPath) != "":
+		return errors.New("--tracker-backup-host-path is for a live render: a rehearsal writes no tracker dump to a host directory")
+	case f.trackerBackupHostPath != "" && strings.TrimSpace(f.trackerBackupHostPath) == "":
+		return errors.New("--tracker-backup-host-path is empty: name the host directory, or drop the flag")
+	case strings.TrimSpace(f.trackerBackupHostPath) != "" && !f.trackerBackup:
+		return errors.New("--tracker-backup-host-path needs --tracker-backup: the host directory receives the nightly dump, so name --tracker-backup with it, or drop the flag")
+	case strings.TrimSpace(f.trackerBackupHostPath) != "" && !filepath.IsAbs(strings.TrimSpace(f.trackerBackupHostPath)):
+		return fmt.Errorf("--tracker-backup-host-path %q must be an absolute path", f.trackerBackupHostPath)
 	case f.rehearsal && f.tracker:
 		return errors.New("--tracker is for a live render: a rehearsal never runs trackerd, so drop --rehearsal or --tracker")
 	case f.tracker && strings.TrimSpace(f.trackerDSNSecret) == "":
@@ -644,6 +660,7 @@ func (f clusterRenderFlags) withRecorded(r clusterRenderFlags, named func(flag s
 		{"daemon-tracker-token-secret", &f.daemonTrackerTokenSecret, r.daemonTrackerTokenSecret},
 		{"tracker-dsn-secret", &f.trackerDSNSecret, r.trackerDSNSecret},
 		{"tracker-backup-image", &f.trackerBackupImage, r.trackerBackupImage},
+		{"tracker-backup-host-path", &f.trackerBackupHostPath, r.trackerBackupHostPath},
 		{"daemon-bd-gateway-url", &f.daemonBdGatewayURL, r.daemonBdGatewayURL},
 		{"bd-gateway-cpu-request", &f.bdGatewayCPURequest, r.bdGatewayCPURequest},
 		{"bd-gateway-memory-request", &f.bdGatewayMemoryRequest, r.bdGatewayMemoryRequest},
@@ -949,8 +966,9 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 		}
 	}
 	// The reader ranks past the CronJob, so it is the last file written. It is
-	// not applied with the rest: trackerBackupReaderLine says so.
-	if f.trackerBackup {
+	// not applied with the rest: trackerBackupReaderLine says so. A host
+	// directory replaces the claim, so there is no claim for a reader to mount.
+	if f.trackerBackup && f.trackerBackupHostPath == "" {
 		reader, err := d.buildTrackerBackupReader(v)
 		if err != nil {
 			return fmt.Errorf("cannot render the tracker dump's reader, and no file was written: %w", err)
@@ -1010,7 +1028,9 @@ func runClusterRender(d clusterRenderDeps, f clusterRenderFlags) error {
 	}
 	if f.trackerBackup {
 		fmt.Fprintf(d.out, "  %s\n", trackerBackupLine(strings.TrimSpace(f.trackerBackupImage), strings.TrimSpace(f.trackerDSNSecret)))
-		fmt.Fprintf(d.out, "  %s\n", trackerBackupReaderLine())
+		if f.trackerBackupHostPath == "" {
+			fmt.Fprintf(d.out, "  %s\n", trackerBackupReaderLine())
+		}
 	}
 	// The daemon's gateway Secret is operator-created and skipped by secretCreateLines,
 	// so this note names it in its place. The render never reads the token. The
@@ -1180,6 +1200,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		TrackerDSNSecret:        strings.TrimSpace(f.trackerDSNSecret),
 		TrackerBackup:           f.trackerBackup,
 		TrackerBackupImage:      strings.TrimSpace(f.trackerBackupImage),
+		TrackerBackupHostPath:   strings.TrimSpace(f.trackerBackupHostPath),
 		DaemonBdGatewayURL:      strings.TrimSpace(f.daemonBdGatewayURL),
 		BdGatewayCPURequest:     strings.TrimSpace(f.bdGatewayCPURequest),
 		BdGatewayMemoryRequest:  strings.TrimSpace(f.bdGatewayMemoryRequest),

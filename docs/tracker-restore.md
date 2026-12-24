@@ -2,6 +2,17 @@
 
 > Status: current
 
+`colima ssh --profile gt-control -- test -d "$HOME/gt-backups/tracker"` must
+exit 0: the control VM must see the directory, and the overseer runs this check
+before the apply. The profile name `gt-control` is read from the kube context
+`colima-gt-control`, not run by this page.
+
+Make the directory on the Mac with `mkdir -p "$HOME/gt-backups/tracker"`, check
+it with the line above, and pass the same string to the render as
+`--tracker-backup-host-path "$HOME/gt-backups/tracker"`. The three must be the
+same string: the dump pod mounts the directory the flag names, and the control
+VM sees it only at the path the check uses.
+
 The nightly `trackerbackup` run writes one `pg_dump` of the tracker database
 into the `tracker-backup` claim in the control cluster (gt-p85pw.48). This page
 copies one of those files out and restores it.
@@ -11,12 +22,16 @@ hope, not a backup.
 
 ## What is on disk
 
-The nightly dump is written in the control cluster, not on the Mac. The
-`tracker-backup` CronJob in namespace `gt` runs `trackerbackup` nightly, and the
-job's pod mounts the `tracker-backup` claim at `/backups`. The job keeps the
-newest seven dumps. The nightly run writes nothing to
-`~/gt-backups/tracker`; the copy-out below places the dump you pick there, where
-steps 1 and 2 read it.
+By default, the nightly dump is written in the control cluster, not on the Mac.
+The `tracker-backup` CronJob in namespace `gt` runs `trackerbackup` nightly, and
+the job's pod mounts the `tracker-backup` claim at `/backups`. The job keeps the
+newest seven dumps. With a host directory, the render takes the flag
+`--tracker-backup-host-path "$HOME/gt-backups/tracker"`, and the dump pod
+mounts that host directory at `/backups` instead of the claim, so the dumps are
+written straight into that host directory and no reader Pod is needed; steps 1
+and 2 read them there. Without the flag, the nightly run writes nothing to
+`"$HOME/gt-backups/tracker"`; the copy-out below places the dump you pick there,
+where steps 1 and 2 read it.
 
 ```
 /backups/ (the tracker-backup claim)
@@ -29,8 +44,8 @@ database. The runner publishes a night by renaming `<date>.dump.partial` to
 `<date>.dump`, so a name that still ends in `.partial` is never restorable.
 
 A job's pod mounts the claim for its run and exits when the run ends, so
-between nights nothing is running to copy from. The render writes a reader Pod
-for that,
+between nights nothing is running to copy from. Without
+`--tracker-backup-host-path`, the render writes a reader Pod for that,
 `15-pod-tracker-backup-reader.yaml`, beside the CronJob. It mounts the claim
 read-only at `/backups` on the image `--tracker-backup-image` names, and it is
 never restarted. The render does not apply it. The reader runs `sleep` and the

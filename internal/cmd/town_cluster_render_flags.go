@@ -127,10 +127,12 @@ type renderFlagsRecord struct {
 	TrackerDSNSecret          string `json:"tracker_dsn_secret"`
 	TrackerBackup             bool   `json:"tracker_backup"`
 	TrackerBackupImage        string `json:"tracker_backup_image"`
-	NoDaemonTrackerURL        bool   `json:"no_daemon_tracker_url,omitempty"`
-	DaemonTrackerTokenSecret  string `json:"daemon_tracker_token_secret,omitempty"`
-	DaemonBdGatewayURL        string `json:"daemon_bd_gateway_url"`
-	IncludeStatic             bool   `json:"include_static"`
+	// omitempty: a record without the key still loads in a build that predates the flag.
+	TrackerBackupHostPath    string `json:"tracker_backup_host_path,omitempty"`
+	NoDaemonTrackerURL       bool   `json:"no_daemon_tracker_url,omitempty"`
+	DaemonTrackerTokenSecret string `json:"daemon_tracker_token_secret,omitempty"`
+	DaemonBdGatewayURL       string `json:"daemon_bd_gateway_url"`
+	IncludeStatic            bool   `json:"include_static"`
 	// Cluster is the cluster the render was for. A record written before it was
 	// recorded has no key here and reads as the control render (renderFlagsFile).
 	Cluster string `json:"cluster"`
@@ -214,6 +216,7 @@ func (f clusterRenderFlags) record() renderFlagsRecord {
 		TrackerDSNSecret:                  f.trackerDSNSecret,
 		TrackerBackup:                     f.trackerBackup,
 		TrackerBackupImage:                f.trackerBackupImage,
+		TrackerBackupHostPath:             f.trackerBackupHostPath,
 		NoDaemonTrackerURL:                f.noDaemonTrackerURL,
 		DaemonTrackerTokenSecret:          f.daemonTrackerTokenSecret,
 		DaemonBdGatewayURL:                f.daemonBdGatewayURL,
@@ -276,6 +279,7 @@ func (r renderFlagsRecord) flags() clusterRenderFlags {
 		trackerDSNSecret:                  r.TrackerDSNSecret,
 		trackerBackup:                     r.TrackerBackup,
 		trackerBackupImage:                r.TrackerBackupImage,
+		trackerBackupHostPath:             r.TrackerBackupHostPath,
 		noDaemonTrackerURL:                r.NoDaemonTrackerURL,
 		daemonTrackerTokenSecret:          r.DaemonTrackerTokenSecret,
 		daemonBdGatewayURL:                r.DaemonBdGatewayURL,
