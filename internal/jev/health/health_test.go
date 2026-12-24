@@ -88,12 +88,11 @@ func TestHealthStatuses(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 
 	cases := []struct {
-		name            string
-		enabled         []string
-		scheduledSlings bool
-		inputs          map[string]health.Input
-		want            map[string]health.Status
-		fails           bool
+		name    string
+		enabled []string
+		inputs  map[string]health.Input
+		want    map[string]health.Status
+		fails   bool
 	}{
 		{
 			name:    "ok",
@@ -144,18 +143,6 @@ func TestHealthStatuses(t *testing.T) {
 			name:    "idle by design, failcause",
 			enabled: []string{"jev_failcause"},
 			want:    map[string]health.Status{"failcause": health.Idle},
-		},
-		{
-			name:    "idle by design, targets while scheduled_slings is off",
-			enabled: []string{"jev_targets"},
-			want:    map[string]health.Status{"targets": health.Idle},
-		},
-		{
-			name:            "targets is judged once scheduled_slings is on",
-			enabled:         []string{"jev_targets"},
-			scheduledSlings: true,
-			inputs:          map[string]health.Input{"targets": logInput(answered(now, time.Hour))},
-			want:            map[string]health.Status{"targets": health.OK},
 		},
 		{
 			name:    "stale wins over low",
@@ -213,8 +200,7 @@ func TestHealthStatuses(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			rows := health.Report(health.Config{
-				Enabled:         enabled(tc.enabled...),
-				ScheduledSlings: tc.scheduledSlings,
+				Enabled: enabled(tc.enabled...),
 			}, tc.inputs, nil, now)
 
 			byName := make(map[string]health.Row, len(rows))
@@ -226,6 +212,17 @@ func TestHealthStatuses(t *testing.T) {
 			}
 			assert.Equal(t, tc.fails, health.ExitFails(rows), "exit decision")
 		})
+	}
+}
+
+// TestReportHasNoTargetsRow: the targets battery is deleted, so no row names it
+// even when the town turns on every patrol key that was ever read.
+func TestReportHasNoTargetsRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	rows := health.Report(health.Config{}, nil, nil, now)
+	for _, r := range rows {
+		assert.NotEqual(t, "targets", r.Name, "a row named targets came back (status %s)", r.Status)
 	}
 }
 

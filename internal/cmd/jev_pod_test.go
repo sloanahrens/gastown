@@ -68,12 +68,11 @@ var jevGuardedCommands = []struct {
 // not guarded. A new writer added to gt jev must be listed here, and a new
 // reader must be in jevGuardedCommands, or the enumeration test fails.
 var jevPatrolWriters = map[string]bool{
-	"attention":      true,
-	"dedupe":         true,
-	"dispatch":       true,
-	"landing":        true,
-	"submission":     true,
-	"review-targets": true,
+	"attention":  true,
+	"dedupe":     true,
+	"dispatch":   true,
+	"landing":    true,
+	"submission": true,
 }
 
 // jevPodTestTown is a town root a command's tests resolve through their town
