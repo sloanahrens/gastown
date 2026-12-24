@@ -1,6 +1,6 @@
 // Package estimate combines the story-point inputs into one estimate and the
 // note that carries it on a bead (gt-5d9k2f.12). It is separate from the core
-// storypoints package because it reaches hm and the Jev client, which code that
+// storypoints package because it reaches hm and the beads package, which code that
 // only needs the core must not pull into the daemon's import closure.
 package estimate
 
@@ -132,8 +132,7 @@ type Result struct {
 	Inputs []string
 	// Skipped names each input that was not built, and why, in build order.
 	Skipped []Skip
-	// Rung names the inputs of this estimate: all, shape-jev, shape-embed or
-	// shape.
+	// Rung names the inputs of this estimate: all, shape-embed or shape.
 	Rung string
 	// Neighbors are the past beads hm ranked closest. Empty when hm answered
 	// with none or was skipped.
@@ -219,9 +218,6 @@ func estimateWith(ctx context.Context, deps Deps, issue *beads.Issue, blend func
 	if err != nil {
 		return Result{}, fmt.Errorf("storypoints/estimate: %w", err)
 	}
-	// The log records the minutes the blend mapped the probability to, so the
-	// line cannot disagree with the number the average used.
-	componentMinutes.Jev = blended.JevMinutes
 	// A declared count with no embedding input is not averaged (storypoints.Blend
 	// needs both), so it is recorded only when the blend's inputs name it.
 	if declaredMinutes != nil && slices.Contains(blended.Inputs, "declared") {
@@ -342,8 +338,6 @@ func minutesForInput(c ComponentMinutes, input string) *float64 {
 		return c.Embed
 	case "declared":
 		return c.Declared
-	case "jev":
-		return c.Jev
 	default:
 		return nil
 	}

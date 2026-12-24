@@ -294,34 +294,6 @@ func TestEstimateComponentsResult(t *testing.T) {
 	}
 }
 
-// TestEstimateComponentJevIsTheBlendMapping: the minutes the log records for
-// the Jev input are the ones the blend mapped, not a second mapping of the
-// probability. The blend answers a number the weights do not map 0.5 to, so a
-// separate mapping in the estimate fails here.
-func TestEstimateComponentJevIsTheBlendMapping(t *testing.T) {
-	t.Parallel()
-	blendJev := 42.0
-	blend := func(storypoints.Inputs) (storypoints.Blended, error) {
-		return storypoints.Blended{
-			Minutes:    6,
-			Points:     3,
-			Inputs:     []string{"shape", "jev"},
-			Rung:       "shape-jev",
-			JevMinutes: &blendJev,
-		}, nil
-	}
-	got, err := estimateWith(context.Background(), workingDeps(), sampleBead(), blend)
-	if err != nil {
-		t.Fatalf("estimateWith: %v", err)
-	}
-	if got.ComponentMinutes.Jev == nil {
-		t.Fatal("component jev minutes are nil; the estimate had a Jev input")
-	}
-	if *got.ComponentMinutes.Jev != blendJev {
-		t.Fatalf("component jev minutes = %v, want the blend's %v", *got.ComponentMinutes.Jev, blendJev)
-	}
-}
-
 // embedCounter is an embedder that answers vec and counts its calls.
 type embedCounter struct {
 	vec   []float32
@@ -1260,7 +1232,7 @@ func TestNoteSkippedInputLines(t *testing.T) {
 		Points:  5,
 		Minutes: 6.2,
 		Inputs:  []string{"shape"},
-		Skipped: []Skip{{Input: "embed", Reason: "no embedder"}, {Input: "jev", Reason: "no Jev asker"}},
+		Skipped: []Skip{{Input: "embed", Reason: "no embedder"}, {Input: "declared", Reason: "no Change line"}},
 		Rung:    "shape",
 		Hash:    "abc",
 	}
@@ -1270,7 +1242,7 @@ func TestNoteSkippedInputLines(t *testing.T) {
 		"minutes: 6.2",
 		"inputs: shape",
 		"skipped embed: no embedder",
-		"skipped jev: no Jev asker",
+		"skipped declared: no Change line",
 		"nearest beads: none",
 	} {
 		if !strings.Contains(note, line) {
