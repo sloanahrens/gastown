@@ -1702,3 +1702,75 @@ func TestUpdateImagesPruneDeferredRunDoesNotPark(t *testing.T) {
 		}
 	})
 }
+
+// TestUpdateImagesPrunePlanErrorRecordsErrored: under --if-older-than a plan
+// error other than a changed listing records one errored run due the last ok
+// run's due plus an hour and returns the error; a failed append joins both
+// errors; without --if-older-than nothing is appended; a changed listing still
+// records deferred; and an errored newest run does not park the next run.
+func TestUpdateImagesPrunePlanErrorRecordsErrored(t *testing.T) {
+	t.Parallel()
+	due, wantDue, now := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 23, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 22, 35, 4, 0, time.UTC)
+	lastGood := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, EndedAt: time.Date(2026, 12, 7, 20, 30, 12, 0, time.UTC), NextDue: &due}
+	planErr, appendErr := errors.New("planner failed"), errors.New("ledger append refused")
+	cases := []struct {
+		name           string
+		args           []string
+		runs           []jobledger.Run
+		planErr        error
+		appendErr      error
+		listingChanged bool
+		wantErrs       []error
+		wantAppends    int
+		wantDeletes    bool
+		wantOutcome    string
+	}{
+		{"a plan error records one errored run", []string{"--apply", "--if-older-than=1h"}, []jobledger.Run{lastGood}, planErr, nil, false, []error{planErr}, 1, false, updateImagesPruneOutcomeErrored},
+		{"a failed append joins both errors", []string{"--apply", "--if-older-than=1h"}, []jobledger.Run{lastGood}, planErr, appendErr, false, []error{planErr, appendErr}, 0, false, ""},
+		{"without --if-older-than nothing is appended", []string{"--apply"}, []jobledger.Run{lastGood}, planErr, nil, false, []error{planErr}, 0, false, ""},
+		{"a changed listing under --if-older-than still records deferred", []string{"--apply", "--if-older-than=1h"}, []jobledger.Run{lastGood}, nil, nil, true, []error{update.ErrListingChanged}, 1, false, updateImagesPruneOutcomeDeferred},
+		{"an errored newest run does not park", []string{"--apply", "--if-older-than=1h"}, []jobledger.Run{lastGood, {Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeErrored, EndedAt: now, NextDue: &wantDue}}, nil, nil, false, nil, 1, true, updateImagesPruneOutcomeOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reg := pruneTestApplyPopulated(25)
+			reg.listingChanged = tc.listingChanged
+			seams, ledger := pruneTestDeferredSeams(reg, tc.runs, now)
+			ledger.appendErr = tc.appendErr
+			if tc.planErr != nil {
+				seams.PlanPrune = func(update.PruneInput) (update.PrunePlan, error) {
+					return update.PrunePlan{}, tc.planErr
+				}
+			}
+			out, err := runUpdateImagesPruneCmd(t, seams, tc.args...)
+			if len(tc.wantErrs) == 0 && err != nil {
+				t.Fatalf("prune %v: %v", tc.args, err)
+			}
+			for _, want := range tc.wantErrs {
+				if !errors.Is(err, want) {
+					t.Fatalf("prune %v error = %v, want it to wrap %v", tc.args, err, want)
+				}
+			}
+			if len(tc.wantErrs) > 0 && out != "" {
+				t.Fatalf("prune %v printed output over an error: %q", tc.args, out)
+			}
+			if len(ledger.appended) != tc.wantAppends {
+				t.Fatalf("prune %v recorded %d runs, want %d: %+v", tc.args, len(ledger.appended), tc.wantAppends, ledger.appended)
+			}
+			if (len(reg.deletes) > 0) != tc.wantDeletes {
+				t.Fatalf("prune %v made %d deletes, want any %v", tc.args, len(reg.deletes), tc.wantDeletes)
+			}
+			if tc.wantOutcome == "" {
+				return
+			}
+			run := ledger.appended[0]
+			if run.Outcome != tc.wantOutcome {
+				t.Errorf("recorded outcome = %q, want %q", run.Outcome, tc.wantOutcome)
+			}
+			if tc.wantOutcome == updateImagesPruneOutcomeErrored && (run.NextDue == nil || !run.NextDue.Equal(wantDue) || run.Stats["deleted"] != 0 || run.Stats["skipped"] != 0) {
+				t.Errorf("errored run = %+v, want zero counts and due %v", run, wantDue)
+			}
+		})
+	}
+}
