@@ -394,6 +394,11 @@ const (
 
 	// RuleBirdDirectives is a bird that has not read the build rules (gt-0r15s5).
 	RuleBirdDirectives = "bird.directives"
+
+	// RuleBeadEventsHeavy is a bead that wrote over 5 MB of events rows in the
+	// last 24 hours, so its notes should be overwritten and appending stopped
+	// (gt-0ark2i).
+	RuleBeadEventsHeavy = "bead.events_heavy"
 )
 
 var (
@@ -719,6 +724,9 @@ var ruleFlags = map[string]RuleFlags{
 	RuleHeartbeatStepPanic: flagsWake,
 	RuleBirdRejections:     flagsAsk,
 	RuleBirdDirectives:     flagsAsk,
+	// A heavy bead is the town's own note to rewrite on the overseer's next
+	// look, not a page, so it queues without waking (gt-0ark2i).
+	RuleBeadEventsHeavy: flagsAsk,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -855,6 +863,7 @@ var kindRules = map[Kind]string{
 	KindHeartbeatStepPanic:            RuleHeartbeatStepPanic,
 	KindBirdRejections:                RuleBirdRejections,
 	KindBirdDirectives:                RuleBirdDirectives,
+	KindBeadEventsHeavy:               RuleBeadEventsHeavy,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

@@ -1060,6 +1060,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindHeartbeatStepPanic, collect: s.collectHeartbeatStepPanic},
 		// A landing rig whose repo .om.json rubric omits an om default (gt-qhk1ri).
 		{kind: attention.KindOMRubric, collect: s.collectOMRubric},
+		// A bead that wrote over 5 MB of events in the last 24 hours, read from
+		// the events-weight records (gt-0ark2i).
+		{kind: attention.KindBeadEventsHeavy, collect: s.collectBeadEventsHeavy},
 	}, s.questionCollectors()...)
 }
 
