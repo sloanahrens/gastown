@@ -61,7 +61,8 @@
 // vet actions of a go -debug-actiongraph file, longest first, with start and end
 // in seconds from its first start, so the gate log shows what fills the time
 // before the packages' tests start (gt-9i86t3). A graph that is missing,
-// unreadable or malformed prints one line and changes nothing else.
+// unreadable or malformed prints one line and changes nothing else. A package
+// over 10s also gets a line with its build, link (and ready) and vet actions.
 //
 // A package over 40 percent of the tier wall gets a WARNING line after the tier
 // line (gt-3k1qoy). It changes no exit code.
@@ -177,7 +178,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 	runID := fs.String("run", "", "the run id each -jsonl line carries")
 	slowTests := fs.Bool("slow-tests", false, "list each test of 5s or more under its package, and tag them in -jsonl")
 	probe := fs.Bool("probe", false, "print the host line at=start and exit without reading stdin")
-	graphFile := fs.String("actiongraph", "", "after the report, print the five longest build, link and vet actions of this go -debug-actiongraph file")
+	graphFile := fs.String("actiongraph", "", "after the report, print the five longest build, link and vet actions of this go -debug-actiongraph file, and those of each package over 10s")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -251,7 +252,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 		return 2
 	}
 	if *graphFile != "" {
-		printActionGraph(stdout, h.readFile, *graphFile)
+		printActionGraph(stdout, h.readFile, *graphFile, r.elapsed)
 	}
 	if slowErr != nil {
 		fmt.Fprintln(stderr, "tierwall: slow tests:", slowErr)
@@ -1000,15 +1001,20 @@ const actionGraphTop = 5
 // file that -actiongraph reads; the file is a JSON array of these. A zero
 // TimeStart is an action that never ran, such as a cache hit.
 type graphAction struct {
-	Mode, Package       string
-	TimeStart, TimeDone time.Time
+	Mode, Package                  string
+	TimeReady, TimeStart, TimeDone time.Time
 }
+
+// actionGraphWall is the test wall over which -actiongraph names a package's
+// build, link and vet actions: the wait before its tests start.
+const actionGraphWall = 10 * time.Second
 
 // printActionGraph prints the longest build, link and vet actions of a graph
 // file, longest first, each with its start and end in seconds from the first
-// start of any action that ran. A graph that is missing, unreadable or
+// start of any action that ran, then a line for each package in walls whose
+// wall is over actionGraphWall. A graph that is missing, unreadable or
 // malformed prints one line and nothing else: the exit code never depends on it.
-func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path string) {
+func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path string, walls map[string]float64) {
 	data, err := readFile(path)
 	if err != nil {
 		what := "unreadable"
@@ -1038,11 +1044,64 @@ func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path
 	}
 	took := func(a graphAction) time.Duration { return a.TimeDone.Sub(a.TimeStart) }
 	sort.SliceStable(timed, func(i, j int) bool { return took(timed[i]) > took(timed[j]) })
-	if len(timed) > actionGraphTop {
-		timed = timed[:actionGraphTop]
+	top := timed
+	if len(top) > actionGraphTop {
+		top = top[:actionGraphTop]
 	}
-	for _, a := range timed {
+	for _, a := range top {
 		fmt.Fprintf(out, "tierwall: actiongraph: %s %s start=%s end=%s took=%s\n",
 			a.Mode, a.Package, secs(a.TimeStart.Sub(first)), secs(a.TimeDone.Sub(first)), secs(took(a)))
 	}
+	printPackageActions(out, timed, first, walls)
+}
+
+// printPackageActions prints, for each package over actionGraphWall, its build,
+// link and vet actions, from the one that finished last per mode, in seconds
+// from first. A mode the graph does not hold is left out of the line.
+func printPackageActions(out io.Writer, acts []graphAction, first time.Time, walls map[string]float64) {
+	last := map[string]map[string]graphAction{}
+	for _, a := range acts {
+		pkg := testPackageOf(a.Package)
+		if seconds(walls[pkg]) <= actionGraphWall {
+			continue
+		}
+		if last[pkg] == nil {
+			last[pkg] = map[string]graphAction{}
+		}
+		if prev, ok := last[pkg][a.Mode]; !ok || a.TimeDone.After(prev.TimeDone) {
+			last[pkg][a.Mode] = a
+		}
+	}
+	var pkgs []string
+	for pkg := range last {
+		pkgs = append(pkgs, pkg)
+	}
+	sort.Slice(pkgs, func(i, j int) bool {
+		if walls[pkgs[i]] != walls[pkgs[j]] {
+			return walls[pkgs[i]] > walls[pkgs[j]]
+		}
+		return pkgs[i] < pkgs[j]
+	})
+	for _, pkg := range pkgs {
+		line := "tierwall: actiongraph: " + pkg
+		for _, mode := range []string{"build", "link", "vet"} {
+			a, ok := last[pkg][mode]
+			if !ok {
+				continue
+			}
+			ready := ""
+			if mode == "link" && !a.TimeReady.IsZero() {
+				ready = " ready=" + secs(a.TimeReady.Sub(first))
+			}
+			line += fmt.Sprintf(" %s%s start=%s end=%s", mode, ready,
+				secs(a.TimeStart.Sub(first)), secs(a.TimeDone.Sub(first)))
+		}
+		fmt.Fprintln(out, line)
+	}
+}
+
+// testPackageOf maps a graph action's package to its wall's key: the test
+// binary p.test and the external tests p_test both report under p.
+func testPackageOf(importPath string) string {
+	return strings.TrimSuffix(strings.TrimSuffix(importPath, ".test"), "_test")
 }

@@ -1051,6 +1051,61 @@ func TestActionGraph_BadGraphPrintsOneLineAndKeepsTheExitCode(t *testing.T) {
 	}
 }
 
+// slowPackageLines runs -actiongraph over a stream and a graph and returns the
+// per-package lines, which start with the package path, not a mode.
+func slowPackageLines(t *testing.T, stream, graph string) []string {
+	t.Helper()
+	h := fixedHost()
+	h.readFile = func(string) ([]byte, error) { return []byte(graph), nil }
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-actiongraph", "g.json"}, strings.NewReader(stream), &out, &errOut, h); code != 0 {
+		t.Fatalf("exit code = %d, want 0", code)
+	}
+	var lines []string
+	for _, line := range actionGraphLines(out.String()) {
+		if strings.HasPrefix(line, "tierwall: actiongraph: example.com/") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// -actiongraph names the build, link and vet actions of a package whose test
+// wall is over 10s, with the link's ready time, and prints no line for a shorter
+// package. The link is the test binary p.test, which go test reports under p.
+func TestActionGraph_NamesTheActionsOfAPackageOverTenSeconds(t *testing.T) {
+	t.Parallel()
+	const stream = `{"Action":"pass","Package":"example.com/slow","Elapsed":12}
+{"Action":"pass","Package":"example.com/quick","Elapsed":4}
+`
+	const graph = `[
+{"Mode":"vet","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:06Z"},
+{"Mode":"build","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:01Z","TimeDone":"2026-12-24T10:00:09Z"},
+{"Mode":"link","Package":"example.com/slow.test","TimeReady":"2026-12-24T10:00:09Z","TimeStart":"2026-12-24T10:00:10Z","TimeDone":"2026-12-24T10:00:14Z"},
+{"Mode":"build","Package":"example.com/quick","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:03Z"},
+{"Mode":"link","Package":"example.com/quick.test","TimeReady":"2026-12-24T10:00:03Z","TimeStart":"2026-12-24T10:00:03Z","TimeDone":"2026-12-24T10:00:05Z"}
+]`
+	const want = "tierwall: actiongraph: example.com/slow build start=1s end=9s link ready=9s start=10s end=14s vet start=0s end=6s"
+	if got := strings.Join(slowPackageLines(t, stream, graph), "\n"); got != want {
+		t.Errorf("package lines:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// A package over 10s whose graph holds no vet action prints its line without a
+// vet segment, and a link with no ready time prints no ready.
+func TestActionGraph_PackageWithNoVetPrintsItsLineWithoutOne(t *testing.T) {
+	t.Parallel()
+	const stream = `{"Action":"pass","Package":"example.com/slow","Elapsed":12}` + "\n"
+	const graph = `[
+{"Mode":"build","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:08Z"},
+{"Mode":"link","Package":"example.com/slow.test","TimeStart":"2026-12-24T10:00:08Z","TimeDone":"2026-12-24T10:00:11Z"}
+]`
+	const want = "tierwall: actiongraph: example.com/slow build start=0s end=8s link start=8s end=11s"
+	if got := strings.Join(slowPackageLines(t, stream, graph), "\n"); got != want {
+		t.Errorf("package lines:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // A series failure never hides a verdict: a failed package still exits 1, and
 // an over-wall tier still exits 3, with the series unwritable as well.
 func TestJSONLSeriesFailureDoesNotMaskTheVerdict(t *testing.T) {
