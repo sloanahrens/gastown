@@ -1440,8 +1440,18 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 // assigned to that holder. Another actor who took the bead since is left alone,
 // and that is not a failure. A bead nobody held is opened directly, since there
 // is no assignee to clear.
+//
+// The bead is read at the write: a terminal status writes nothing and returns
+// nil, and a failed read returns its error so the write stays pending (gt-mo86jg).
 func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 	return s.write(seatOutboxStatusWrite, func() error {
+		issue, err := s.bd.Show(beadID)
+		if err != nil {
+			return err
+		}
+		if beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal() {
+			return nil
+		}
 		if status == string(outbox.StatusDeferred) && s.releaseOnDefer {
 			if s.releaseHolder != "" {
 				_, err := s.bd.ReleaseIfAssignee(beadID, s.releaseHolder)
