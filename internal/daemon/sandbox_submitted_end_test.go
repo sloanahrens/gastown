@@ -199,19 +199,24 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 	both := rejection + "\n" + ready
 	for _, tc := range []struct {
 		name, recBranch, tip, notes, wantLog string
-		deleteErr                            string
+		deleteErr, tipErr, escalateErr       string
 		wantDeletes                          []string
 		wantEscalations                      int
+		wantGitRepo                          bool
 	}{
-		{name: "tip is the rejected head: deleted at it", recBranch: oldBranch, tip: rejected, notes: both,
+		{name: "tip is the rejected head: deleted at it", recBranch: oldBranch, tip: rejected, notes: both, wantGitRepo: true,
 			wantDeletes: []string{oldBranch + "@" + rejected}, wantLog: "deleted origin/" + oldBranch + " at " + rejected + ": the submitted head is " + submitted},
-		{name: "tip is not the rejected head: kept, both shas logged, one escalation", recBranch: oldBranch, tip: other, notes: both,
+		{name: "tip is not the rejected head: kept, both shas logged, one escalation", recBranch: oldBranch, tip: other, notes: both, wantGitRepo: true,
 			wantEscalations: 1, wantLog: "its tip " + other + " is not the rejected head " + rejected},
 		{name: "submission on the record's own branch deletes nothing", recBranch: newBranch, tip: rejected, notes: both},
 		{name: "no rejection head deletes nothing and logs", recBranch: oldBranch, tip: rejected, notes: ready, wantLog: "names no rejected head"},
-		{name: "origin without the branch deletes nothing", recBranch: oldBranch, notes: both, wantLog: "is already gone"},
-		{name: "failed delete is logged and the ready mark stands", recBranch: oldBranch, tip: rejected, notes: both, deleteErr: "stale",
+		{name: "origin without the branch deletes nothing", recBranch: oldBranch, notes: both, wantGitRepo: true, wantLog: "is already gone"},
+		{name: "failed delete is logged and the ready mark stands", recBranch: oldBranch, tip: rejected, notes: both, wantGitRepo: true, deleteErr: "stale",
 			wantDeletes: []string{oldBranch + "@" + rejected}, wantLog: "delete origin/" + oldBranch + ": stale (the ready mark stands)"},
+		{name: "failed tip read keeps the branch and logs", recBranch: oldBranch, tip: rejected, notes: both, wantGitRepo: true, tipErr: "listing failed",
+			wantLog: "cannot read its tip"},
+		{name: "failed escalation filing keeps the branch and logs", recBranch: oldBranch, tip: other, notes: both, wantGitRepo: true,
+			escalateErr: "notifier refused", wantEscalations: 1, wantLog: "is not filed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -230,11 +235,19 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 			if tc.deleteErr != "" {
 				origin.deleteErr = errors.New(tc.deleteErr)
 			}
+			if tc.tipErr != "" {
+				origin.originErr = errors.New(tc.tipErr)
+			}
 			escalations := notifyfake.New()
+			if tc.escalateErr != "" {
+				escalations.Fail(notifyfake.KindEscalate, errors.New(tc.escalateErr))
+			}
 			var logs bytes.Buffer
+			var gitPaths []string
+			town := t.TempDir()
 			h := &patrolScanHost{
-				d: &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logs, "", 0), notifier: escalations,
-					openGitFn: func(string) daemonGit { return origin }},
+				d: &Daemon{config: &Config{TownRoot: town}, logger: log.New(&logs, "", 0), notifier: escalations,
+					openGitFn: func(dir string) daemonGit { gitPaths = append(gitPaths, dir); return origin }},
 				openRecoveryBeads: func([]string) beads.Client { return db },
 				seatUsage:         seatUsageHook{list: func(string, string) ([]string, error) { return nil, nil }},
 			}
@@ -247,6 +260,13 @@ func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
 			}
 			if n := len(escalations.Escalations()); n != tc.wantEscalations {
 				t.Errorf("escalations = %d, want %d", n, tc.wantEscalations)
+			}
+			var wantPaths []string
+			if tc.wantGitRepo {
+				wantPaths = []string{constants.RigBareRepoPath(filepath.Join(town, "gastown"))}
+			}
+			if !slices.Equal(gitPaths, wantPaths) {
+				t.Errorf("git repositories opened = %v, want %v", gitPaths, wantPaths)
 			}
 			if tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {
 				t.Errorf("log %q does not name %q", logs.String(), tc.wantLog)

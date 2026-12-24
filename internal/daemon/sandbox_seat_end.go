@@ -1340,7 +1340,8 @@ func (h *patrolScanHost) submissionOrigin(rig string, r outbox.Result) outbox.Or
 func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, notes string) {
 	branch := strings.TrimSpace(rec.Branch)
 	ready, ok := land.ParseReadyNote(notes)
-	if branch == "" || !ok || strings.TrimSpace(ready.Branch) == "" || ready.Branch == branch {
+	readyBranch := strings.TrimSpace(ready.Branch)
+	if branch == "" || !ok || readyBranch == "" || readyBranch == branch {
 		return
 	}
 	log := func(format string, args ...any) {
