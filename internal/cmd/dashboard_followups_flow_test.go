@@ -3,10 +3,13 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/land"
 )
 
@@ -23,6 +26,11 @@ func landingsOf(n int, err error, asked ...*time.Time) func(time.Time) ([]land.L
 		}
 		return make([]land.LandingRecord, n), err
 	}
+}
+
+// feedingOf is a fake count of the rigs feeding the flow, or a failed read.
+func feedingOf(n int, err error) func() (int, error) {
+	return func() (int, error) { return n, err }
 }
 
 // followupNine is 9 fake issues: 3 open, 5 created within the week.
@@ -71,7 +79,7 @@ func TestDashFollowupsOpenAndFiled(t *testing.T) {
 	for _, row := range rows {
 		t.Run(row.name, func(t *testing.T) {
 			t.Parallel()
-			r := &dashFollowupReader{list: func() ([]*beads.Issue, error) { return row.issues, row.err }, since: landingsOf(0, nil)}
+			r := &dashFollowupReader{list: func() ([]*beads.Issue, error) { return row.issues, row.err }, since: landingsOf(0, nil), feeding: feedingOf(0, nil)}
 			got := r.read(now)
 			if row.wantNil {
 				if got != nil {
@@ -93,8 +101,9 @@ func TestDashFollowupsCounts(t *testing.T) {
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 	var asked time.Time
 	r := &dashFollowupReader{
-		list:  func() ([]*beads.Issue, error) { return followupNine(now), nil },
-		since: landingsOf(20, nil, &asked),
+		list:    func() ([]*beads.Issue, error) { return followupNine(now), nil },
+		since:   landingsOf(20, nil, &asked),
+		feeding: feedingOf(0, nil),
 	}
 	got := r.read(now)
 	if got == nil || got.Open != 3 || got.FiledWeek != 5 || got.LandedWeek != 20 || got.SharePct != 25 {
@@ -110,11 +119,55 @@ func TestDashFollowupsZeroAndFailure(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
 	list := func() ([]*beads.Issue, error) { return followupNine(now), nil }
-	zero := (&dashFollowupReader{list: list, since: landingsOf(0, nil)}).read(now)
+	zero := (&dashFollowupReader{list: list, since: landingsOf(0, nil), feeding: feedingOf(0, nil)}).read(now)
 	if zero == nil || zero.LandedWeek != 0 || zero.SharePct != 0 || zero.FiledWeek != 5 {
 		t.Errorf("zero landings read = %+v, want LandedWeek 0, SharePct 0, FiledWeek 5", zero)
 	}
-	if failed := (&dashFollowupReader{list: list, since: landingsOf(20, errors.New("read failed"))}).read(now); failed != nil {
+	if failed := (&dashFollowupReader{list: list, since: landingsOf(20, errors.New("read failed")), feeding: feedingOf(0, nil)}).read(now); failed != nil {
 		t.Errorf("a failed landings read = %+v, want nil", failed)
+	}
+}
+
+// The flow carries how many rigs feed it: a rig counts when its settings turn
+// landing.followups on, and one with no settings file is off. A settings file
+// that does not load makes the flow nil (gt-my7eh0).
+func TestDashFollowupsFeedingRigs(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	on := `{"type":"rig-settings","version":1,"landing":{"followups":true}}`
+	off := `{"type":"rig-settings","version":1,"landing":{"followups":false}}`
+	rows := []struct {
+		name     string
+		settings map[string]string // a rig missing here has no settings file
+		want     int
+		wantNil  bool
+	}{
+		{name: "one of two rigs on", settings: map[string]string{"alpha": on, "beta": off}, want: 1},
+		{name: "none on", settings: map[string]string{"alpha": off, "beta": off}, want: 0},
+		{name: "no settings files", settings: map[string]string{}, want: 0},
+		{name: "settings file that does not load", settings: map[string]string{"alpha": on, "beta": "{not json"}, wantNil: true},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			for rig, body := range row.settings {
+				if err := os.MkdirAll(filepath.Join(town, rig, "settings"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(config.RigSettingsPath(filepath.Join(town, rig)), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := &dashFollowupReader{
+				list:    func() ([]*beads.Issue, error) { return followupNine(now), nil },
+				since:   landingsOf(0, nil),
+				feeding: func() (int, error) { return countFeedingRigs(town, []string{"alpha", "beta"}) },
+			}
+			got := r.read(now)
+			if row.wantNil != (got == nil) || (got != nil && got.FeedingRigs != row.want) {
+				t.Fatalf("read = %+v, want FeedingRigs %d (nil %t)", got, row.want, row.wantNil)
+			}
+		})
 	}
 }

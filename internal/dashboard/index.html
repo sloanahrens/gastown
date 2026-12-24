@@ -2109,10 +2109,13 @@ function renderTrend(s) {
   // The follow-up flow in one line: the open follow-up beads, those filed this
   // week, and their share of the week's landings. The operator reads the
   // all-time count as a backlog; this line shows what is open and moving (Q37,
-  // gt-eguody). A state with no flow draws no line, never a zero flow.
+  // gt-eguody). A state with no flow draws no line, never a zero flow. With no
+  // rig feeding the flow the line says filing is off, not zeros that read as no
+  // follow-up debt (gt-my7eh0).
   if (s.followups) {
     const fl = s.followups;
-    lhbody.append(el("div", "k title", "follow-ups: " + fl.open + " open, " + fl.filed_week + " filed this week, " + fl.share_pct + "% of landings"));
+    if (fl.feeding_rigs === 0) lhbody.append(el("div", "k title", "follow-ups: filing is off in every rig, " + fl.open + " open"));
+    else lhbody.append(el("div", "k title", "follow-ups: " + fl.open + " open, " + fl.filed_week + " filed this week, " + fl.share_pct + "% of landings"));
   }
 
   box.prepend(...figs);
