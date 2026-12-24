@@ -1837,7 +1837,7 @@ func TestPodDaemonSwapKeepDigestArgs(t *testing.T) {
 func TestPodDaemonSwapCronJobPatch(t *testing.T) {
 	t.Parallel()
 	args := []string{"prune", "--keep-digest", "sha256:new"}
-	raw, err := json.Marshal(cronJobPatch("registry.example/gt:new", args))
+	raw, err := json.Marshal(cronJobPatch("registry.example/gt:new", args, ""))
 	if err != nil {
 		t.Fatalf("encoding the patch: %v", err)
 	}
@@ -1937,6 +1937,8 @@ func TestPodDaemonSwapPruneCronJob(t *testing.T) {
 // the prune container's image and args.
 type podSwapCronJobBody struct {
 	Spec struct {
+		Schedule    string
+		Suspend     *bool
 		JobTemplate struct {
 			Spec struct {
 				Template struct {
@@ -2007,6 +2009,101 @@ func TestPodDaemonSwapPruneCronJobArgsRefusals(t *testing.T) {
 			}
 			if move.present || move.patch != "" {
 				t.Errorf("move = %+v with an error, want none", move)
+			}
+		})
+	}
+}
+
+// TestPodDaemonSwapPruneCronJobTakesManifestArgsAndSchedule holds the committed-pair
+// patch and line: with no template difference the patch carries the manifest's args
+// and schedule with the pair's keep-digest and no suspend, and the line names the
+// changed values or says both are unchanged; with a template difference the patch
+// stays today's and the roll succeeds (gt-0rc0hx).
+func TestPodDaemonSwapPruneCronJobTakesManifestArgsAndSchedule(t *testing.T) {
+	t.Parallel()
+	oldArgs := []string{"update", "images", "prune", "--if-older-than", "120m", "--keep-digest", "sha256:" + strings.Repeat("d", 64)}
+	manifestArgs := []string{"update", "images", "prune", "--if-older-than", "55m", "--keep-digest", "sha256:REPLACE-WITH-DAEMON-DIGEST"}
+	appliedArgs := []string{"update", "images", "prune", "--if-older-than", "55m", "--keep-digest", "sha256:" + strings.Repeat("e", 64)}
+	oldPatchArgs := []string{"update", "images", "prune", "--if-older-than", "120m", "--keep-digest", "sha256:" + strings.Repeat("e", 64)}
+	argsJSON := func(args []string) string {
+		raw, err := json.Marshal(args)
+		if err != nil {
+			t.Fatalf("encoding args: %v", err)
+		}
+		return string(raw)
+	}
+	liveJSON := func(args []string, schedule string) string {
+		return strings.Replace(strings.Replace(podSwapPruneLiveJSON, `["update","images","prune","--keep-digest","sha256:old"]`, argsJSON(args), 1), `"schedule":"30 * * * *"`, `"schedule":"`+schedule+`"`, 1)
+	}
+	manifestJSON := func(args []string, schedule string) string {
+		return strings.Replace(strings.Replace(podSwapPruneManifestJSON, `["update","images","prune","--keep-digest","sha256:old"]`, argsJSON(args), 1), `"schedule":"30 * * * *"`, `"schedule":"`+schedule+`"`, 1)
+	}
+	tests := []struct {
+		name, live, manifest, argsOut string
+		wantArgs                      []string
+		wantSchedule, wantOut         string
+		wantDrift                     string
+	}{
+		{
+			name:         "args and schedule differ",
+			live:         liveJSON(oldArgs, "10 * * * *"),
+			manifest:     manifestJSON(manifestArgs, "45 * * * *"),
+			argsOut:      strings.Join(oldArgs, "\n") + "\n",
+			wantArgs:     appliedArgs,
+			wantSchedule: "45 * * * *",
+			wantOut: "registry prune CronJob takes args and schedule from " + registryPruneManifestRelPath + " at " + podSwapPruneCommit +
+				": args " + strings.Join(oldArgs, " ") + " -> " + strings.Join(appliedArgs, " ") + "; schedule 10 * * * * -> 45 * * * *",
+		},
+		{
+			name:         "args and schedule unchanged",
+			live:         liveJSON(appliedArgs, "30 * * * *"),
+			manifest:     manifestJSON(manifestArgs, "30 * * * *"),
+			argsOut:      strings.Join(appliedArgs, "\n") + "\n",
+			wantArgs:     appliedArgs,
+			wantSchedule: "30 * * * *",
+			wantOut:      "registry prune CronJob args and schedule unchanged from " + registryPruneManifestRelPath + " at " + podSwapPruneCommit,
+		},
+		{
+			name:      "pod template differs",
+			live:      strings.Replace(liveJSON(oldArgs, "30 * * * *"), `"serviceAccountName":"gt-registry-prune"`, `"serviceAccountName":"other"`, 1),
+			manifest:  manifestJSON(manifestArgs, "45 * * * *"),
+			argsOut:   strings.Join(oldArgs, "\n") + "\n",
+			wantArgs:  oldPatchArgs,
+			wantDrift: "spec.serviceAccountName",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &podSwapFake{cronJob: "cronjob.batch/" + registryPruneCronJob + "\n", cronJobJSONOut: tt.live, cronJobArgsOut: tt.argsOut}
+			swap := podSwapFor(fake)
+			swap.readPruneManifest = func(string) ([]byte, error) { return []byte(tt.manifest), nil }
+			out := &bytes.Buffer{}
+			swap.Out = out
+			if err := swap.Apply(context.Background(), podSwapPrunePair); err != nil {
+				t.Fatalf("Apply: %v", err)
+			}
+			bodyJSON := ""
+			for _, c := range fake.calls {
+				if containsArg(c.args, "patch") && !containsArg(c.args, "--dry-run=server") && containsArg(c.args, "cronjob/"+registryPruneCronJob) {
+					bodyJSON = c.args[len(c.args)-1]
+				}
+			}
+			var body podSwapCronJobBody
+			if err := json.Unmarshal([]byte(bodyJSON), &body); err != nil {
+				t.Fatalf("CronJob patch body %q is not JSON: %v", bodyJSON, err)
+			}
+			containers := body.Spec.JobTemplate.Spec.Template.Spec.Containers
+			if len(containers) != 1 || containers[0].Image != podSwapPrunePair.Daemon || !slices.Equal(containers[0].Args, tt.wantArgs) || body.Spec.Schedule != tt.wantSchedule || body.Spec.Suspend != nil {
+				t.Errorf("patch = %+v, want image %q, args %q, schedule %q and no suspend", body, podSwapPrunePair.Daemon, tt.wantArgs, tt.wantSchedule)
+			}
+			got := out.String()
+			if tt.wantDrift != "" {
+				if strings.Count(got, "\n") != 1 || !strings.Contains(got, tt.wantDrift) || !strings.Contains(got, "needs a hand apply of "+registryPruneManifestRelPath) || strings.Contains(got, "takes args and schedule") {
+					t.Errorf("output = %q, want one drift line naming %q alone", got, tt.wantDrift)
+				}
+			} else if got != tt.wantOut+"\n" {
+				t.Errorf("output = %q, want %q", got, tt.wantOut+"\n")
 			}
 		})
 	}
@@ -2577,12 +2674,15 @@ const podSwapPruneCommit = "0123456789abcdef0123456789abcdef01234567"
 var podSwapPrunePair = func() update.ImagePair { p := podSwapPair; p.Commit = podSwapPruneCommit; return p }()
 
 const podSwapPruneSpec = `"serviceAccountName":"gt-registry-prune","containers":[{"name":"prune","image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old","command":["gt"],"args":["update","images","prune","--keep-digest","sha256:old"],"env":[{"name":"XDG_CONFIG_HOME","value":"/run/gt/xdg"},{"name":"GIT_CONFIG_COUNT","value":"1"}],"volumeMounts":[{"name":"town-state","mountPath":"/gt","readOnly":true},{"name":"viewer-token","mountPath":"/run/gt/viewer.env","subPath":"viewer.env"}]}],"volumes":[{"name":"town-state","persistentVolumeClaim":{"claimName":"town-state"}},{"name":"viewer-token","secret":{"secretName":"daemon-forgejo-viewer.env"}}]`
-const podSwapPruneManifestJSON = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt"},"spec":{"jobTemplate":{"spec":{"template":{"spec":{` + podSwapPruneSpec + `}}}}}}`
+const podSwapPruneManifestJSON = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt"},"spec":{"schedule":"30 * * * *","jobTemplate":{"spec":{"template":{"spec":{` + podSwapPruneSpec + `}}}}}}`
 const podSwapPruneLiveJSON = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt","resourceVersion":"7"},"spec":{"schedule":"30 * * * *","suspend":false,"jobTemplate":{"spec":{"template":{"spec":{` + podSwapPruneSpec + `,"restartPolicy":"Never"}}}}}}`
 
 func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
 	t.Parallel()
-	tests := []struct{ name, old, new, want string }{
+	tests := []struct {
+		name, old, new, want string
+		applies              bool
+	}{
 		{"a changed env value", `"value":"/run/gt/xdg"`, `"value":"/other"`, "env[name=XDG_CONFIG_HOME]"},
 		{"a removed env entry", `,{"name":"GIT_CONFIG_COUNT","value":"1"}`, ``, "env[name=GIT_CONFIG_COUNT]"},
 		{"a live-only env entry", `"env":[`, `"env":[{"name":"LIVE_ONLY","value":"x"},`, "env[name=LIVE_ONLY]: rendered absent"},
@@ -2593,10 +2693,10 @@ func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
 		{"a changed command", `"command":["gt"]`, `"command":["other"]`, "containers[name=prune].command[0]: rendered "},
 		{"an added command entry", `"command":["gt"]`, `"command":["gt","extra"]`, "containers[name=prune].command: rendered "},
 		{"a changed service account", `"serviceAccountName":"gt-registry-prune"`, `"serviceAccountName":"other"`, "spec.serviceAccountName"},
-		{"args alone", `"args":["update","images","prune","--keep-digest","sha256:old"]`, `"args":["update","images","prune","--keep-digest","sha256:new","--extra"]`, ""},
-		{"image alone", `"image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old"`, `"image":"other:1"`, ""},
-		{"schedule alone", `"schedule":"30 * * * *"`, `"schedule":"0 0 * * *"`, ""},
-		{"suspend alone", `"suspend":false`, `"suspend":true`, ""},
+		{"args alone", `"args":["update","images","prune","--keep-digest","sha256:old"]`, `"args":["update","images","prune","--keep-digest","sha256:new","--extra"]`, "", true},
+		{"image alone", `"image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old"`, `"image":"other:1"`, "", true},
+		{"schedule alone", `"schedule":"30 * * * *"`, `"schedule":"0 0 * * *"`, "schedule 0 0 * * * -> 30 * * * *", true},
+		{"suspend alone", `"suspend":false`, `"suspend":true`, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2605,7 +2705,7 @@ func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
 			if tt.old != "" && live == podSwapPruneLiveJSON {
 				t.Fatalf("mutation %q matched nothing", tt.old)
 			}
-			swap := podSwapFor(&podSwapFake{cronJob: "cronjob.batch/" + registryPruneCronJob + "\n", cronJobJSONOut: live})
+			swap := podSwapFor(&podSwapFake{cronJob: "cronjob.batch/" + registryPruneCronJob + "\n", cronJobJSONOut: live, cronJobArgsOut: "update\nimages\nprune\n--keep-digest\nsha256:" + strings.Repeat("e", 64) + "\n"})
 			swap.readPruneManifest = func(commit string) ([]byte, error) {
 				return map[string][]byte{podSwapPruneCommit: []byte(podSwapPruneManifestJSON)}[commit], nil
 			}
@@ -2616,11 +2716,15 @@ func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
 				t.Fatalf("pruneCronJob = %+v, %v, want the patch built as before", move, err)
 			}
 			got := out.String()
-			if tt.want == "" && got != "" {
-				t.Errorf("output = %q, want nothing", got)
+			want := tt.want
+			if tt.applies && want == "" {
+				want = "args and schedule unchanged from " + registryPruneManifestRelPath + " at " + podSwapPruneCommit
 			}
-			if tt.want != "" && (strings.Count(got, "\n") != 1 || !strings.Contains(got, tt.want) || !strings.Contains(got, "needs a hand apply of "+registryPruneManifestRelPath) || strings.Contains(got, "restartPolicy")) {
-				t.Errorf("output = %q, want one line naming %q with server defaults ignored", got, tt.want)
+			if strings.Count(got, "\n") != 1 || !strings.Contains(got, want) || strings.Contains(got, "restartPolicy") {
+				t.Errorf("output = %q, want one line naming %q with server defaults ignored", got, want)
+			}
+			if handApply := strings.Contains(got, "needs a hand apply of "+registryPruneManifestRelPath); handApply == tt.applies {
+				t.Errorf("output = %q, hand apply = %v, want applies = %v", got, handApply, tt.applies)
 			}
 		})
 	}
@@ -2650,6 +2754,12 @@ func TestPodDaemonSwapPruneCronJobTemplateRefusesBeforeAnyPatch(t *testing.T) {
 		{"the manifest does not parse", podSwapFake{}, []byte("kind: ["), nil, "parsing deploy/k8s/registry-prune.yaml at " + podSwapPruneCommit},
 		{"the manifest holds no prune CronJob", podSwapFake{}, []byte(`{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"other","namespace":"gt"},"spec":{}}`), nil, "holds no CronJob " + registryPruneCronJob},
 		{"the manifest CronJob has no pod template", podSwapFake{}, []byte(`{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt"},"spec":{}}`), nil, "has no spec.jobTemplate.spec.template"},
+		{"the manifest has no schedule", podSwapFake{}, []byte(strings.Replace(podSwapPruneManifestJSON, `"schedule":"30 * * * *",`, ``, 1)), nil, "has no spec.schedule"},
+		{"the manifest has no prune container", podSwapFake{}, []byte(strings.Replace(podSwapPruneManifestJSON, `"name":"prune"`, `"name":"other"`, 1)), nil, "has no prune container"},
+		{"the manifest prune container has no args list", podSwapFake{}, []byte(strings.Replace(podSwapPruneManifestJSON, `"args":["update","images","prune","--keep-digest","sha256:old"]`, `"args":"none"`, 1)), nil, "has no args list"},
+		{"the manifest prune args hold a non-string", podSwapFake{}, []byte(strings.Replace(podSwapPruneManifestJSON, `"--keep-digest"`, `7`, 1)), nil, "args[3] is not a string"},
+		{"the manifest args have no --keep-digest", podSwapFake{}, []byte(strings.Replace(podSwapPruneManifestJSON, `["update","images","prune","--keep-digest","sha256:old"]`, `["update","images","prune"]`, 1)), nil, "the list has no --keep-digest"},
+		{"the live CronJob has no schedule", podSwapFake{cronJobJSONOut: strings.Replace(podSwapPruneLiveJSON, `"schedule":"30 * * * *",`, ``, 1)}, []byte(podSwapPruneManifestJSON), nil, "the CronJob has no spec.schedule"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

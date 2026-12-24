@@ -516,6 +516,11 @@ type cronJobMove struct {
 // daemon image and the element after --keep-digest to the pair's digest, keeping the
 // other args in order. A failed args read, or a list with no --keep-digest or one
 // that ends on it, is an error naming the args read.
+//
+// When the pair names a commit and the live pod template matches the manifest at
+// that commit, the patch also takes the manifest's args and spec.schedule, with the
+// element after --keep-digest still the pair's digest and spec.suspend never set.
+// A manifest with no --keep-digest is refused before any patch (gt-0rc0hx).
 func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) (cronJobMove, error) {
 	const step = "the registry prune CronJob's existence read"
 	out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "name", "--ignore-not-found")
@@ -532,77 +537,146 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 	if !imagevalues.ValidRef(pair.Daemon) {
 		return cronJobMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
+	// ValidRef above guarantees the @ that starts the digest.
+	_, digest, _ := strings.Cut(pair.Daemon, "@")
 	// Only a CronJob the existence read named gets here: an absent one returned above, unread and unpatched.
-	if err := s.checkPruneCronJobTemplate(ctx, pair); err != nil {
-		return cronJobMove{}, err
+	var manifest pruneManifest
+	var manifestArgs []string
+	var liveSchedule string
+	differs, committed := false, pair.Commit != ""
+	if !committed {
+		fmt.Fprintln(s.out(), registryPruneNoCommitLine)
+	} else {
+		var err error
+		if manifest, err = pruneManifestAt(pair.Commit, s.readPruneManifest); err != nil {
+			return cronJobMove{}, err
+		}
+		if manifestArgs, err = keepDigestArgs(manifest.args, digest); err != nil {
+			return cronJobMove{}, fmt.Errorf("%s at %s: %w", registryPruneManifestRelPath, pair.Commit, err)
+		}
+		if differs, liveSchedule, err = s.checkPruneCronJobTemplate(ctx, pair, manifest.template); err != nil {
+			return cronJobMove{}, err
+		}
 	}
 	const argsStep = "the registry prune CronJob's args read"
 	out, err = s.kubectlOutput(ctx, argsStep, "get", "cronjob/"+registryPruneCronJob, "-o", registryPruneArgsJSONPath)
 	if err != nil {
 		return cronJobMove{}, err
 	}
-	// ValidRef above guarantees the @ that starts the digest.
-	_, digest, _ := strings.Cut(pair.Daemon, "@")
-	args, err := keepDigestArgs(registryPruneArgs(out), digest)
+	liveArgs := registryPruneArgs(out)
+	args, err := keepDigestArgs(liveArgs, digest)
 	if err != nil {
 		return cronJobMove{}, fmt.Errorf("%s: %w", argsStep, err)
 	}
-	patch, err := s.encode(cronJobPatch(pair.Daemon, args))
+	schedule := ""
+	if committed && !differs {
+		args, schedule = manifestArgs, manifest.schedule
+		fmt.Fprintln(s.out(), registryPruneApplyLine(pair.Commit, liveArgs, args, liveSchedule, schedule))
+	}
+	patch, err := s.encode(cronJobPatch(pair.Daemon, args, schedule))
 	if err != nil {
 		return cronJobMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
 	}
 	return cronJobMove{present: true, patch: patch}, nil
 }
 
-// checkPruneCronJobTemplate compares the live prune pod template with the manifest, refusing before any patch (gt-6010kr).
-func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair update.ImagePair) error {
-	if pair.Commit == "" {
-		fmt.Fprintln(s.out(), registryPruneNoCommitLine)
-		return nil
-	}
-	rolled, err := pruneManifestTemplate(pair.Commit, s.readPruneManifest)
-	if err != nil {
-		return err
-	}
+// checkPruneCronJobTemplate compares the live prune pod template with rolled at
+// pair.Commit, printing the drift line when it differs, and returns whether it
+// differed and the live schedule (gt-6010kr). A live CronJob with no spec.schedule
+// is refused before any patch (gt-0rc0hx).
+func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair update.ImagePair, rolled map[string]any) (bool, string, error) {
 	const step = "the registry prune CronJob's pod template read"
 	var live map[string]any
 	if out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "json"); err != nil {
-		return err
+		return false, "", err
 	} else if json.Unmarshal([]byte(out), &live) != nil || len(live) == 0 {
-		return fmt.Errorf("%s: the answer is not a JSON object", step)
+		return false, "", fmt.Errorf("%s: the answer is not a JSON object", step)
 	}
 	liveTemplate, err := prunePodTemplate(live)
 	if err != nil {
-		return fmt.Errorf("%s: %w", step, err)
+		return false, "", fmt.Errorf("%s: %w", step, err)
+	}
+	spec, _ := live["spec"].(map[string]any)
+	liveSchedule, ok := spec["schedule"].(string)
+	if !ok || liveSchedule == "" {
+		return false, "", fmt.Errorf("%s: the CronJob has no spec.schedule", step)
 	}
 	w := &driftWalk{templateCompare: true}
 	w.object("", rolled, liveTemplate)
 	if w.err != nil {
-		return fmt.Errorf("comparing the registry prune CronJob's pod template with %s at %s: %w", registryPruneManifestRelPath, pair.Commit, w.err)
+		return false, "", fmt.Errorf("comparing the registry prune CronJob's pod template with %s at %s: %w", registryPruneManifestRelPath, pair.Commit, w.err)
 	}
 	slices.Sort(w.drift)
 	if len(w.drift) != 0 {
 		fmt.Fprintf(s.out(), "registry prune CronJob pod template differs from %s at %s: %s; needs a hand apply of %s\n", registryPruneManifestRelPath, pair.Commit, strings.Join(w.drift, "; "), registryPruneManifestRelPath)
+		return true, liveSchedule, nil
 	}
-	return nil
+	return false, liveSchedule, nil
 }
 
-func pruneManifestTemplate(commit string, read func(string) ([]byte, error)) (map[string]any, error) {
+// pruneManifest is what the roll reads from deploy/k8s/registry-prune.yaml at the
+// rolled commit: the pod template it compares, and the args and schedule the patch
+// takes when the compare finds no difference (gt-0rc0hx).
+type pruneManifest struct {
+	template map[string]any
+	args     []string
+	schedule string
+}
+
+func pruneManifestAt(commit string, read func(string) ([]byte, error)) (pruneManifest, error) {
 	if read == nil {
-		return nil, errors.New("no registry prune manifest read is wired")
+		return pruneManifest{}, errors.New("no registry prune manifest read is wired")
 	}
 	data, err := read(commit)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s at %s: %w", registryPruneManifestRelPath, commit, err)
+		return pruneManifest{}, fmt.Errorf("reading %s at %s: %w", registryPruneManifestRelPath, commit, err)
 	}
 	docs, err := parsePolicyFile(registryPruneManifestRelPath, data)
 	var doc staticPolicyDoc
 	if err == nil {
 		if doc, err = findPolicyDoc(docs, registryPruneManifestRelPath, "CronJob", registryPruneCronJob); err == nil {
-			return prunePodTemplate(doc.body)
+			m, mErr := manifestPruneFields(doc.body)
+			if mErr != nil {
+				return pruneManifest{}, fmt.Errorf("%s at %s: %w", registryPruneManifestRelPath, commit, mErr)
+			}
+			return m, nil
 		}
 	}
-	return nil, fmt.Errorf("parsing %s at %s: %w", registryPruneManifestRelPath, commit, err)
+	return pruneManifest{}, fmt.Errorf("parsing %s at %s: %w", registryPruneManifestRelPath, commit, err)
+}
+
+// manifestPruneFields reads the pod template, the prune container's args and
+// spec.schedule from a registry prune CronJob document.
+func manifestPruneFields(body map[string]any) (pruneManifest, error) {
+	template, err := prunePodTemplate(body)
+	if err != nil {
+		return pruneManifest{}, err
+	}
+	spec, _ := body["spec"].(map[string]any)
+	schedule, ok := spec["schedule"].(string)
+	if !ok || schedule == "" {
+		return pruneManifest{}, fmt.Errorf("the %s document has no spec.schedule", registryPruneCronJob)
+	}
+	podSpec, _ := template["spec"].(map[string]any)
+	containers, _ := podSpec["containers"].([]any)
+	for _, c := range containers {
+		container, _ := c.(map[string]any)
+		if container["name"] != registryPruneContainer {
+			continue
+		}
+		raw, ok := container["args"].([]any)
+		if !ok {
+			return pruneManifest{}, fmt.Errorf("the %s container has no args list", registryPruneContainer)
+		}
+		args := make([]string, len(raw))
+		for i, v := range raw {
+			if args[i], ok = v.(string); !ok {
+				return pruneManifest{}, fmt.Errorf("the %s container's args[%d] is not a string", registryPruneContainer, i)
+			}
+		}
+		return pruneManifest{template: template, args: args, schedule: schedule}, nil
+	}
+	return pruneManifest{}, fmt.Errorf("the pod template has no %s container", registryPruneContainer)
 }
 
 func prunePodTemplate(body map[string]any) (map[string]any, error) {
@@ -1084,12 +1158,28 @@ func registryPruneArgs(out string) []string {
 	return strings.Split(strings.TrimSuffix(out, "\n"), "\n")
 }
 
+// registryPruneApplyLine is the one line the roll prints when it takes the prune
+// CronJob's args and schedule from the manifest: the old and new values when either
+// differs, or that both are unchanged (gt-0rc0hx).
+func registryPruneApplyLine(commit string, oldArgs, newArgs []string, oldSchedule, newSchedule string) string {
+	if slices.Equal(oldArgs, newArgs) && oldSchedule == newSchedule {
+		return fmt.Sprintf("registry prune CronJob args and schedule unchanged from %s at %s", registryPruneManifestRelPath, commit)
+	}
+	return fmt.Sprintf("registry prune CronJob takes args and schedule from %s at %s: args %s -> %s; schedule %s -> %s",
+		registryPruneManifestRelPath, commit, strings.Join(oldArgs, " "), strings.Join(newArgs, " "), oldSchedule, newSchedule)
+}
+
 // cronJobPatch is the strategic-merge patch that sets the image and the args of the
 // registry prune CronJob's prune container in its job template. A strategic merge
-// replaces a container's args as one list, so args is the whole list.
-func cronJobPatch(image string, args []string) map[string]any {
+// replaces a container's args as one list, so args is the whole list. A non-empty
+// schedule also sets spec.schedule; spec.suspend is never set (gt-0rc0hx).
+func cronJobPatch(image string, args []string, schedule string) map[string]any {
 	container := map[string]any{"name": registryPruneContainer, "image": image, "args": args}
 	podSpec := map[string]any{"containers": []map[string]any{container}}
 	job := map[string]any{"spec": map[string]any{"template": map[string]any{"spec": podSpec}}}
-	return map[string]any{"spec": map[string]any{"jobTemplate": job}}
+	spec := map[string]any{"jobTemplate": job}
+	if schedule != "" {
+		spec["schedule"] = schedule
+	}
+	return map[string]any{"spec": spec}
 }
