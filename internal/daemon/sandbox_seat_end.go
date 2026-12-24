@@ -1489,7 +1489,8 @@ func (s *seatOutboxStore) resumeBranch(beadID, branch string) (bool, string, err
 // (gt-xz5oi2): from the holder the host read, and only while the bead is still
 // assigned to that holder. Another actor who took the bead since is left alone,
 // and that is not a failure. A bead nobody held is opened directly, since there
-// is no assignee to clear.
+// is no assignee to clear. A closeReason closes the seat's own or an unassigned
+// bead with ForceCloseWithReason; another holder is left alone and logged.
 //
 // The bead is read at the write: a terminal status writes nothing and returns
 // nil, and a failed read returns its error so the write stays pending (gt-mo86jg).
@@ -1503,7 +1504,16 @@ func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 			return nil
 		}
 		if status == string(outbox.StatusDeferred) && s.closeReason != "" {
-			if err := s.bd.CloseWithReason(s.closeReason, beadID); err != nil {
+			// Force only the seat's own bead or an unassigned one: a retry can
+			// read the bead long after the first read, and another actor's claim
+			// is kept (gt-r6beu6).
+			if holder := strings.TrimSpace(issue.Assignee); holder != "" && holder != s.actor {
+				if s.logf != nil {
+					s.logf("sandbox seat end: bead %s is held by %s, so it is not closed", beadID, holder)
+				}
+				return nil
+			}
+			if err := s.bd.ForceCloseWithReason(s.closeReason, beadID); err != nil {
 				return err
 			}
 			endNoChangeMolecule(s.bd, issue, s.logf)
