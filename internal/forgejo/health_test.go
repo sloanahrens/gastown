@@ -118,11 +118,16 @@ type queueClient struct {
 	runningStatus  int
 	finishedStatus int
 	queries        []url.Values
+	finished       []url.Values
 }
 
 func (q *queueClient) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	query := req.URL.Query()
-	q.queries = append(q.queries, query)
+	if query.Get("workflow_id") != "" {
+		q.finished = append(q.finished, query)
+	} else {
+		q.queries = append(q.queries, query)
+	}
 	statuses := query["status"]
 	switch {
 	case slices.Equal(statuses, []string{RunStatusRunning}) && q.runningStatus != 0:
@@ -246,11 +251,36 @@ func TestWaitingRunDeployGroupQueue(t *testing.T) {
 			} else {
 				assert.True(t, got.Since.IsZero())
 			}
-			// The waiting read and the runs in flight; a counted queue adds the finished reads.
-			require.GreaterOrEqual(t, len(h.queries), 2)
-			for _, q := range h.queries {
+			// The waiting read and the runs in flight; the finished reads are in h.finished.
+			require.Len(t, h.queries, 2)
+			for _, q := range slices.Concat(h.queries, h.finished) {
 				assert.Equal(t, "1", q.Get("page"), "every run list carries a page parameter")
 			}
+		})
+	}
+}
+
+// TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted: five finished-run reads
+// (one per deploy workflow) only when a queued deploy-group run is counted (gt-akmp9r).
+func TestWaitingRunFinishedReadsOnlyWhenADeployRunIsCounted(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		queued       string
+		running      string
+		wantFinished int
+	}{
+		{"a queued deploy run is counted", runList(deployQueued), "", 5},
+		{"a queued deploy run is hidden by a deploy run started 15 minutes ago", runList(deployQueued),
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"}]}`, 0},
+		{"no deploy run is queued", runList(gateQueued), "", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &queueClient{queued: tc.queued, running: tc.running}
+			_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+			require.NoError(t, err)
+			assert.Len(t, h.finished, tc.wantFinished)
 		})
 	}
 }

@@ -146,7 +146,9 @@ func newestDeployStop(runs []ActionRun) (time.Time, error) {
 }
 
 // finishedDeployStop is the newest stopped time of a finished deploy-group run,
-// read one workflow at a time so one workflow's page never hides another's.
+// read one workflow at a time so one workflow's page never hides another's. It
+// is five list calls, one per deploy workflow, made only when a queued
+// deploy-group run is counted; each returns at most finishedRunPage runs.
 func (c *Client) finishedDeployStop(ctx context.Context, owner, repo string) (time.Time, error) {
 	var newest time.Time
 	for _, workflow := range deployGroupWorkflows {
