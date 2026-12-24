@@ -14,12 +14,6 @@
 # no landings, no cursor moved) and landings (the risky landings, no slice).
 # The default, both, is the original single run.
 #
-# In slice mode, once the slice is built, plan runs the review-targeting
-# battery when daemon.patrols.jev_targets.enabled is true: it runs
-# `gt jev review-targets`, which scores each slice file and logs the answers
-# beside the rank. Its output goes to stderr and its exit status is ignored, so
-# the slice is the same whether the battery runs, fails or is off.
-#
 # docs-audit scores every living doc at a ref (README.md, CLAUDE.md, AGENTS.md,
 # .beads/PRIME.md, docs/*.md, docs/concepts, docs/guides, internal/**/README.md;
 # the plans, design, adr and research records are point-in-time and never
@@ -134,23 +128,6 @@ def pathok:
 '
 
 valid_ts() { jq -n -e --arg t "$1" "$JQ_TS"'($t | tsok) != null' >/dev/null; }
-
-# jev_targets_enabled: true when daemon.patrols.jev_targets.enabled is true.
-# The key lives in settings/config.json's "daemon" section on a two-file town
-# and at the top level of the legacy mayor/daemon.json. Any other state,
-# including a config that does not parse, leaves the battery off: it is
-# opt-in, because every scored file is a paid Jev call.
-jev_targets_enabled() {
-  local town="${GT_TOWN_ROOT:-$HOME/gt}"
-  local host="$town/settings/config.json" legacy="$town/mayor/daemon.json"
-  if [ -f "$host" ] && jq -e 'has("daemon")' "$host" >/dev/null 2>&1; then
-    jq -e '.daemon.patrols.jev_targets.enabled == true' "$host" >/dev/null 2>&1
-  elif [ -f "$legacy" ]; then
-    jq -e '.patrols.jev_targets.enabled == true' "$legacy" >/dev/null 2>&1
-  else
-    return 1
-  fi
-}
 
 cmd_seen() {
   local notes=""
@@ -644,6 +621,7 @@ cmd_plan() {
       --now) now="${2:-}"; shift 2 || usage ;;
       --out) out="${2:-}"; shift 2 || usage ;;
       --mode) mode="${2:-}"; shift 2 || usage ;;
+      # --run is still passed by deep-review-run's plan step; plan reads no run bead.
       --run) run="${2:-}"; shift 2 || usage ;;
       *) usage ;;
     esac
@@ -701,14 +679,6 @@ cmd_plan() {
   echo "slice_files=$(awk 'END { print NR }' "$out/slice.txt")"
   echo "slice_bytes=$(awk -F'\t' '{ s += $4 } END { print s + 0 }' "$out/slice-rows.txt")"
   echo "out=$out"
-
-  # Review-targeting battery. It reads the slice that was just built and the
-  # history that ranked it, writes its own log, and prints to stderr, so plan's
-  # stdout and the slice files do not depend on it.
-  if [ "$mode" = slice ] && [ -n "$run" ] && jev_targets_enabled; then
-    gt jev review-targets --run "$run" --ranked "$out/slice-rows.txt" \
-      --history "$out/history.txt" --repo "$repo" --ref "$ref" >&2 || true
-  fi
 }
 
 # docs-audit: the audit alone. --prev-notes is accepted so a caller can pass
