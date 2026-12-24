@@ -76,8 +76,8 @@ func csrApproverProblem(doc map[string]any) string {
 	switch {
 	case doc["kind"] != "CronJob" || m(doc["metadata"])["name"] != "gt-csr-approver" || m(doc["metadata"])["namespace"] != "gt":
 		return "kind or metadata is not CronJob gt-csr-approver in namespace gt"
-	case spec["suspend"] != true:
-		return "spec.suspend is not true"
+	case spec["suspend"] != false:
+		return "spec.suspend is not false"
 	case spec["schedule"] != "*/5 * * * *" || spec["startingDeadlineSeconds"] != 120 || js["activeDeadlineSeconds"] != 120 || js["backoffLimit"] != 0:
 		return "schedule, startingDeadlineSeconds, activeDeadlineSeconds or backoffLimit is wrong"
 	case spec["concurrencyPolicy"] != "Forbid":
@@ -136,7 +136,7 @@ func TestCSRApproverCronJob(t *testing.T) {
 	}
 	for _, tc := range []struct{ name, mut, want any }{
 		{"shipped file has no fault", func(map[string]any) {}, ""},
-		{"not suspended", func(d map[string]any) { d["spec"].(map[string]any)["suspend"] = false }, "spec.suspend is not true"},
+		{"suspended", func(d map[string]any) { d["spec"].(map[string]any)["suspend"] = true }, "spec.suspend is not false"},
 		{"concurrency allowed", func(d map[string]any) { d["spec"].(map[string]any)["concurrencyPolicy"] = "Allow" }, "concurrencyPolicy is not Forbid"},
 		{"no activeDeadlineSeconds", func(d map[string]any) {
 			delete(d["spec"].(map[string]any)["jobTemplate"].(map[string]any)["spec"].(map[string]any), "activeDeadlineSeconds")
