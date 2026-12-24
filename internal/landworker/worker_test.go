@@ -77,6 +77,20 @@ type fakeRemote struct {
 	// a test can move a branch after the reap read it.
 	localBeforeDelete func(branch string)
 	localDeleted      []string
+
+	// ancestors names the commits IsAncestor answers true for, and ancestryErr
+	// fails every such read (gt-jczy2c).
+	ancestors   map[string]bool
+	ancestryErr error
+}
+
+// IsAncestor answers from ancestors, the commits a test names as behind the
+// landed head; the descendant is the head the test lands and is not read.
+func (r *fakeRemote) IsAncestor(ancestor, _ string) (bool, error) {
+	if r.ancestryErr != nil {
+		return false, r.ancestryErr
+	}
+	return r.ancestors[ancestor], nil
 }
 
 func (r *fakeRemote) BranchTip(branch string) (string, error) {
