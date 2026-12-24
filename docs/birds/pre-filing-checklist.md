@@ -8,7 +8,7 @@ Read it before `bd create`, and again before releasing a rejected bead. The loop
 - A new setting chain ends at the real consumer; trace every returned field to a reader. (runner_cpu_request, dv-5ekyn)
 - A bead that bans real processes gives the seam: a runner parameter and the timeout as a parameter. (gt-r31xgm)
 - A bead that widens an interface names the fake interface that must grow too. (gt-rmm4u2)
-- A test wait is specified as a synctest bubble, never just a channel receive. (gt-wrefmz)
+- A test wait is specified as a Wait call on a local WaitGroup inside the synctest.Test literal; a bare receive there is refused. (gt-f5bkea)
 - A text-checker bead gives one failing row per refusal, with the exact guarded forms. (three om rejections, 11-27)
 - A bead that moves code lands the error-return tests first, because the errbranch check reads moved returns as added. (gt-cfb02g)
 - A deletion bead reads every reference, allowlists and count-exact rows included, and never cuts the search with head. (dv-kxcgk)
