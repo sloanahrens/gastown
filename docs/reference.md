@@ -2644,42 +2644,6 @@ line, with no further reads. The rules are in `internal/jev/scorecard/notes.go`:
   (`notes:all-tokens-resolve`). `kind` is true only when Jev picked `none`.
 - no label: the file is logged and unlabeled.
 
-### Failing-test cause battery (`jev_failcause`)
-
-When a landing's candidate gate goes red on a Go test, the battery reads the
-gate's failure excerpt (the same excerpt the rework note carries, cut to 3000
-characters) and asks Jev once per failing test: the noul `will_recur`, whether
-the test will fail again on another landing within 14 days, and the choice
-`cause` over `shared_state`, `timing_assumption`, `host_environment`,
-`test_bug`, `product_regression` and `unclear`. It appends one line per failing
-test to `.runtime/jev/failcause.jsonl`: `{ts, rig, bead, package, test, answers,
-model, question_version}`. The excerpt is never logged. A Jev call that gets no
-usable reply writes no line, so the next red verdict is judged afresh.
-
-The battery is shadow only. It wraps the rig's candidate gate, returns the
-gate's result untouched, and judges in the background, so a landing never waits
-on Jev. Nothing is retried, skipped or excused, and no answer feeds back into
-the landing.
-
-`gt jev scorecard --battery failcause` labels `will_recur` from
-`.runtime/ci-failures.jsonl`, the ledger the landing worker writes, in the
-scorecard's `internal/jev/scorecard/failcause.go`:
-
-- the same test failed on a different bead within 14 days of the judging:
-  `will_recur` true (`failcause:recurred-within-14d`). This label does not wait
-  for the window to close.
-- the window has closed with no such failure, and the ledger's last write came
-  strictly before the judging plus the ledger's 7-day retention, the shortest
-  it has ever kept: `will_recur` false (`failcause:quiet-14d`). A later write
-  prunes records older than the retention it was written under, and the ledger
-  kept 7 days before it kept the full window, so a longer gap can hide a
-  repeat. A write recorded exactly at
-  the boundary stays unlabeled too: that time is the file's mtime, which the
-  filesystem can floor, not the clock the daemon pruned by.
-- otherwise unlabeled: the window is open, or the ledger is missing.
-
-`cause` has no mechanical label. It is logged for a person to read.
-
 ### Refused-review cause battery (`jev_rework`)
 
 When a landing's om review refuses the work, the battery reads the refusal's
