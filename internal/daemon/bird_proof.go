@@ -14,8 +14,8 @@ var birdProofLine = regexp.MustCompile(`Directives: sha256 (\w+)`)
 const birdProofWindow = 7 * 24 * time.Hour
 
 // staleBirdProofs returns, in list order, the in-progress birds updated within
-// birdProofWindow of now whose last proof line is missing or not in current, or
-// whose updated_at is empty or unparseable (named "<name> (updated_at unreadable)").
+// birdProofWindow of now with no proof line in current, or whose updated_at is
+// empty or unparseable (named "<name> (updated_at unreadable)").
 func staleBirdProofs(list []*beads.Issue, current map[string]bool, now time.Time) []string {
 	var stale []string
 	for _, issue := range list {
@@ -37,8 +37,14 @@ func staleBirdProofs(list []*beads.Issue, current map[string]bool, now time.Time
 		if now.Sub(updated) > birdProofWindow {
 			continue
 		}
-		matches := birdProofLine.FindAllStringSubmatch(issue.Notes, -1)
-		if len(matches) == 0 || !current[matches[len(matches)-1][1]] {
+		proved := false
+		for _, m := range birdProofLine.FindAllStringSubmatch(issue.Notes, -1) {
+			if current[m[1]] {
+				proved = true
+				break
+			}
+		}
+		if !proved {
 			stale = append(stale, name)
 		}
 	}

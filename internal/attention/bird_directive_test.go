@@ -11,9 +11,10 @@ func TestBirdDirectiveItem(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct{ bird, key, summary string }{
-		{"owl", "bird-directives:owl", "owl has not proved it read the current build rules"},
+		{"owl", "bird-directives:owl",
+			"owl has not proved it read the current build rules; record the sha256 of gt directive show polecat --rig gastown"},
 		{"bat (updated_at unreadable)", "bird-directives:bat:unreadable",
-			"bat has not proved it read the current build rules: its updated_at is unreadable"},
+			"bat has not proved it read the current build rules: its updated_at is unreadable; record the sha256 of gt directive show polecat --rig gastown"},
 	} {
 		if item := BirdDirectiveItem(tc.bird); item.Key != tc.key || item.Summary != tc.summary {
 			t.Errorf("BirdDirectiveItem(%q) = key %q summary %q, want key %q summary %q",

@@ -23,7 +23,8 @@ func TestStaleBirdProofs(t *testing.T) {
 		want []string
 	}{
 		{"current last line is not named", []*beads.Issue{raw("gt-capable", "town/crew/capable", "in_progress", at(hour), line(current))}, nil},
-		{"old last line after a current one is named", []*beads.Issue{raw("gt-toast", "town/crew/toast", "in_progress", at(hour), line(current)+"\n"+line(old))}, []string{"toast"}},
+		{"old last line after a current one is not named", []*beads.Issue{raw("gt-toast", "town/crew/toast", "in_progress", at(hour), line(current)+"\n"+line(old))}, nil},
+		{"other digests only is named", []*beads.Issue{raw("gt-wren", "town/crew/wren", "in_progress", at(hour), line(old)+"\n"+line(old+"9"))}, []string{"wren"}},
 		{"no proof line is named", []*beads.Issue{raw("gt-fox", "town/crew/fox", "in_progress", at(hour), "handed off")}, []string{"fox"}},
 		{"one char past a current hash is named", []*beads.Issue{raw("gt-jay", "town/crew/jay", "in_progress", at(hour), line(current+"c"))}, []string{"jay"}},
 		{"empty updated_at is named unreadable", []*beads.Issue{raw("gt-elm", "town/crew/elm", "in_progress", "", line(current))}, []string{"elm (updated_at unreadable)"}},

@@ -7,39 +7,28 @@ import (
 	"os"
 
 	"github.com/steveyegge/gastown/internal/config"
-	"github.com/steveyegge/gastown/internal/constants"
 )
 
-// currentDirectiveHashes returns the proof hash of the polecat directive for the
-// town layer ("") and for every rig in the registry. A bird's line does not say
-// which layer it read, so each one counts. An input that cannot be read is an
-// error, never a shorter set, and so is a town where nothing renders.
+// birdDirectiveRig is the rig whose polecat directive a bird must prove it read:
+// every bird's handoff bead is a gastown bead, and a rig layer's rendered text
+// holds the town text too.
+const birdDirectiveRig = "gastown"
+
+// currentDirectiveHashes returns the proof hash of the polecat directive rendered
+// for rig gastown. A town with no gastown layer renders the town text. An input
+// that cannot be read is an error, never an empty set, and so is a town where
+// nothing renders.
 func currentDirectiveHashes(townRoot string) (map[string]bool, error) {
-	rigs, err := config.LoadRigsConfig(constants.MayorRigsPath(townRoot))
-	if err != nil {
-		return nil, fmt.Errorf("reading rigs registry: %w", err)
+	// RenderRoleDirective drops an unreadable file, so the read comes first and
+	// its error is returned; only a file that does not exist is absent.
+	if _, _, err := config.ReadRoleDirectiveFrom("polecat", townRoot, birdDirectiveRig, os.ReadFile); err != nil {
+		return nil, fmt.Errorf("reading polecat directive for rig %q: %w", birdDirectiveRig, err)
 	}
-	layers := []string{""}
-	for rig := range rigs.Rigs {
-		layers = append(layers, rig)
-	}
-	hashes := make(map[string]bool, len(layers))
-	for _, rig := range layers {
-		// RenderRoleDirective drops an unreadable file, so the read comes first and
-		// its error is returned; only a file that does not exist is absent.
-		if _, _, err := config.ReadRoleDirectiveFrom("polecat", townRoot, rig, os.ReadFile); err != nil {
-			return nil, fmt.Errorf("reading polecat directive for layer %q: %w", rig, err)
-		}
-		text, ok := config.RenderRoleDirective("polecat", townRoot, rig)
-		if !ok {
-			continue
-		}
-		hashes[directiveProofHash(text)] = true
-	}
-	if len(hashes) == 0 {
+	text, ok := config.RenderRoleDirective("polecat", townRoot, birdDirectiveRig)
+	if !ok {
 		return nil, fmt.Errorf("no polecat directive renders in %s", townRoot)
 	}
-	return hashes, nil
+	return map[string]bool{directiveProofHash(text): true}, nil
 }
 
 // directiveProofHash is the proof a directive line carries: the first 12 hex
