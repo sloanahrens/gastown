@@ -2587,14 +2587,6 @@ was checked and all resolved, and empty otherwise. A config key found nowhere is
 listed in `unresolved`; it keeps the file from `current` but does not make it
 `stale`.
 
-The patrol is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_notes": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required.
-
 `gt jev scorecard --battery notes` scores the log against the `label` on each
 line, with no further reads. The rules are in `internal/jev/scorecard/notes.go`:
 

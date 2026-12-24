@@ -180,7 +180,6 @@ func (d *Daemon) daemonWorkHolds() []*daemonWork {
 		{&d.jevConflictRunning, "jev_conflict"},
 		{&d.jevDriftRunning, "jev_drift"},
 		{&d.jevProgressRunning, "jev_progress"},
-		{&d.jevNotesRunning, "jev_notes"},
 		{&d.jevStaleRunning, "jev_stale"},
 	} {
 		if pass.running.Load() {

@@ -306,20 +306,20 @@ func TestJevHealthJSON(t *testing.T) {
 	assert.WithinDuration(t, now.Add(-3*time.Minute), *conflict.LastPass, time.Second)
 }
 
-// TestJevHealthWeeklyReadsPatrolRecord judges the weekly notes battery by its
+// TestJevHealthWeeklyReadsPatrolRecord judges the weekly stale battery by its
 // patrol's last run: its newest log line is nine days old, but the daemon
 // recorded the patrol's last run a day ago, so the row reads ok.
 func TestJevHealthWeeklyReadsPatrolRecord(t *testing.T) {
 	t.Parallel()
 	now := jevHealthFixedNow()
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_stale":{"enabled":true}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 	old := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-9*24*time.Hour).UTC().Format(time.RFC3339))
-	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "notes.jsonl"), []byte(old+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "stale.jsonl"), []byte(old+"\n"), 0o600))
 	writeJevPatrolRuns(t, town, map[string]time.Time{
 		"jev_conflict": now.Add(-5 * time.Minute),
-		"jev_notes":    now.Add(-24 * time.Hour),
+		"jev_stale":    now.Add(-24 * time.Hour),
 	})
 
 	out, err := runJevHealthCommand(t, town, now, true)
@@ -327,25 +327,25 @@ func TestJevHealthWeeklyReadsPatrolRecord(t *testing.T) {
 
 	var doc jevHealthDoc
 	require.NoError(t, json.Unmarshal([]byte(out), &doc))
-	notes := jevHealthRow(t, doc.Batteries, "notes")
-	assert.Equal(t, health.OK, notes.Status, "reason %q", notes.Reason)
-	require.NotNil(t, notes.LastPass)
-	assert.WithinDuration(t, now.Add(-24*time.Hour), *notes.LastPass, time.Second)
+	stale := jevHealthRow(t, doc.Batteries, "stale")
+	assert.Equal(t, health.OK, stale.Status, "reason %q", stale.Reason)
+	require.NotNil(t, stale.LastPass)
+	assert.WithinDuration(t, now.Add(-24*time.Hour), *stale.LastPass, time.Second)
 }
 
 // TestJevHealthWeeklyUnreadablePatrolRecord judges a weekly battery when the
-// daemon's last-run record cannot be read: the command hands notes the read
-// error, so notes falls back to its log, reads unknown rather than ok, names the
-// file, and the command exits 1. The record is a directory, so the read fails
-// without being mistaken for a missing record.
+// daemon's last-run record cannot be read: the command hands stale the read
+// error, so stale falls back to its log, reads unknown rather than ok, names
+// the file, and the command exits 1. The record is a directory, so the read
+// fails without being mistaken for a missing record.
 func TestJevHealthWeeklyUnreadablePatrolRecord(t *testing.T) {
 	t.Parallel()
 	now := jevHealthFixedNow()
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_stale":{"enabled":true}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-24*time.Hour).UTC().Format(time.RFC3339))
-	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "notes.jsonl"), []byte(line+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "stale.jsonl"), []byte(line+"\n"), 0o600))
 	record := filepath.Join(town, "daemon", patrolLastRunFile)
 	require.NoError(t, os.Remove(record))
 	require.NoError(t, os.MkdirAll(record, 0o755))
@@ -357,11 +357,11 @@ func TestJevHealthWeeklyUnreadablePatrolRecord(t *testing.T) {
 
 	var doc jevHealthDoc
 	require.NoError(t, json.Unmarshal([]byte(out), &doc))
-	notes := jevHealthRow(t, doc.Batteries, "notes")
-	assert.Equal(t, health.Unknown, notes.Status, "reason %q", notes.Reason)
-	assert.Contains(t, notes.Reason, "last-run file unreadable: reading patrol_last_run.json")
-	require.NotNil(t, notes.LastPass)
-	assert.WithinDuration(t, now.Add(-24*time.Hour), *notes.LastPass, time.Second)
+	stale := jevHealthRow(t, doc.Batteries, "stale")
+	assert.Equal(t, health.Unknown, stale.Status, "reason %q", stale.Reason)
+	assert.Contains(t, stale.Reason, "last-run file unreadable: reading patrol_last_run.json")
+	require.NotNil(t, stale.LastPass)
+	assert.WithinDuration(t, now.Add(-24*time.Hour), *stale.LastPass, time.Second)
 }
 
 // TestJevHealthMissingPatrolRecordIsNotOK removes the daemon's last-run record
@@ -492,7 +492,7 @@ func TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := t.TempDir()
-	writeJevSpendLedger(t, town, jevSpendLine(now.Add(-3*time.Hour), "jev-notes", 10, 5))
+	writeJevSpendLedger(t, town, jevSpendLine(now.Add(-3*time.Hour), "jev-stale", 10, 5))
 	ledger := jev.UsageLedgerPath(town)
 	jevSetModTime(t, ledger, now.Add(-2*time.Hour))
 
