@@ -221,6 +221,12 @@ type Lander struct {
 	// lander holds no state between landings, so how often the loss reaches a
 	// human is the sink's own business (gt-4ty22). Nil reports nothing.
 	FollowupAlert func(message string)
+	// SourceSections, when set, reads the Constraints and Gate text of the work bead
+	// a landing files follow-up beads for, so each bead it files carries them for
+	// reference. It is read once per landing that files a bead; a failed read is
+	// logged and the bead is filed with today's body. Nil means today's body
+	// (gt-m0pfuq).
+	SourceSections func(beadID string) (constraints, gate string, err error)
 	// AcceptedRiskAlert, when set, raises the attention item the overseer sees
 	// for a review that was given an accepted risk (gt-tvhg8): key names the
 	// work bead and the head reviewed, so a repeat of the same review keeps
