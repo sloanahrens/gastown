@@ -57,6 +57,51 @@ func inputGapDirs(log string) ([]string, bool) {
 	return dirs, true
 }
 
+// newestImagesBuildLog reads the newest successful images build's run and log.
+// what ends each message. empty reports a listing that answered no run at all:
+// it returns the no-build error with the flag, so a caller keeps a held item and
+// raises none for a rig that never built.
+func newestImagesBuildLog(ctx context.Context, r pairReadyRig, what string) (run *forgejo.ActionRun, log string, empty bool, err error) {
+	list, err := r.API.ListRuns(ctx, r.Owner, r.Repo, forgejo.RunFilter{
+		WorkflowID: pairReadyImagesWorkflow, Status: []string{deployRunSucceeded}, Limit: 1,
+	})
+	if err != nil {
+		return nil, "", false, fmt.Errorf("listing %s's images builds %s: %w", r.Rig, what, err)
+	}
+	if list == nil {
+		return nil, "", false, fmt.Errorf("listing %s's images builds %s: no answer", r.Rig, what)
+	}
+	// The filter asks for a successful images run and the run's own status and
+	// workflow are checked too: a server that ignores the filter must not have a
+	// failed or another workflow's run read as the newest clean build.
+	for i := range list.Runs {
+		if list.Runs[i].Status == deployRunSucceeded && list.Runs[i].WorkflowID == pairReadyImagesWorkflow {
+			run = &list.Runs[i]
+			break
+		}
+	}
+	if run == nil {
+		return nil, "", len(list.Runs) == 0, fmt.Errorf("listing %s's images builds %s: the answer holds no successful images build", r.Rig, what)
+	}
+	jobs, err := r.API.ListRunJobs(ctx, r.Owner, r.Repo, run.ID)
+	if err != nil {
+		return run, "", false, fmt.Errorf("reading %s's images build jobs %s: %w", r.Rig, what, err)
+	}
+	if len(jobs) == 0 {
+		return run, "", false, fmt.Errorf("reading %s's images build jobs %s: the run lists none", r.Rig, what)
+	}
+	log, err = r.API.JobLogs(ctx, r.Owner, r.Repo, jobs[0].ID)
+	if err != nil {
+		return run, "", false, fmt.Errorf("reading %s's images build log %s: %w", r.Rig, what, err)
+	}
+	// A built run always prints output, so an empty log carries no evidence
+	// either way: it is an unread log, never a clean build (gt-mm7otm).
+	if strings.TrimSpace(log) == "" {
+		return run, log, false, fmt.Errorf("reading %s's images build log %s: the log is empty", r.Rig, what)
+	}
+	return run, log, false, nil
+}
+
 // inputGapItems is the rig's input-list-gap item: raised when the newest
 // successful images build's log holds the pin-drift guard's note, naming every
 // directory the devops input list lacks and the file to update, and gone only
@@ -74,31 +119,12 @@ func inputGapItems(ctx context.Context, r pairReadyRig, prev []attention.Item) [
 	unread := func(err error) []attention.Item {
 		return append(inputGapHeld(prev, r.Rig), pairReadyUnreadableItem(r.Rig, err))
 	}
-	list, err := r.API.ListRuns(ctx, r.Owner, r.Repo, forgejo.RunFilter{
-		WorkflowID: pairReadyImagesWorkflow, Status: []string{deployRunSucceeded}, Limit: 1,
-	})
+	run, log, empty, err := newestImagesBuildLog(ctx, r, "for the input list gap")
 	if err != nil {
-		return unread(fmt.Errorf("listing %s's images builds for the input list gap: %w", r.Rig, err))
-	}
-	if list == nil {
-		return unread(fmt.Errorf("listing %s's images builds for the input list gap: no answer", r.Rig))
-	}
-	// The filter asks for a successful images run and the run's own status and
-	// workflow are checked too: a server that ignores the filter must not have a
-	// failed or another workflow's run read as the newest clean build.
-	var run *forgejo.ActionRun
-	for i := range list.Runs {
-		if list.Runs[i].Status == deployRunSucceeded && list.Runs[i].WorkflowID == pairReadyImagesWorkflow {
-			run = &list.Runs[i]
-			break
-		}
-	}
-	if run == nil {
-		err := fmt.Errorf("listing %s's images builds for the input list gap: the answer holds no successful images build", r.Rig)
 		// An empty answer is indistinguishable from a failed read, an ignored
 		// filter or a swallowed server error, so it never clears a held item; a
 		// rig that has never built holds nothing, so there is nothing to raise.
-		if len(list.Runs) == 0 {
+		if empty {
 			if held := inputGapHeld(prev, r.Rig); len(held) > 0 {
 				return append(held, pairReadyUnreadableItem(r.Rig, err))
 			}
@@ -107,22 +133,6 @@ func inputGapItems(ctx context.Context, r pairReadyRig, prev []attention.Item) [
 		// An answer that holds runs none of which is the build may have had the
 		// build truncated out by an ignored filter, so it is unread, never clean.
 		return unread(err)
-	}
-	jobs, err := r.API.ListRunJobs(ctx, r.Owner, r.Repo, run.ID)
-	if err != nil {
-		return unread(fmt.Errorf("reading %s's images build jobs for the input list gap: %w", r.Rig, err))
-	}
-	if len(jobs) == 0 {
-		return unread(fmt.Errorf("reading %s's images build jobs for the input list gap: the run lists none", r.Rig))
-	}
-	log, err := r.API.JobLogs(ctx, r.Owner, r.Repo, jobs[0].ID)
-	if err != nil {
-		return unread(fmt.Errorf("reading %s's images build log for the input list gap: %w", r.Rig, err))
-	}
-	// A built run always prints output, so an empty log carries no evidence
-	// either way: it is an unread log, never a clean build (gt-mm7otm).
-	if strings.TrimSpace(log) == "" {
-		return unread(fmt.Errorf("reading %s's images build log for the input list gap: the log is empty", r.Rig))
 	}
 	if !strings.Contains(log, daemonimage.InputListGapNoteMarker) {
 		return nil
