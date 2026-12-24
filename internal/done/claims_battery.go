@@ -9,6 +9,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/jev"
+	"github.com/steveyegge/gastown/internal/jev/scrub"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 )
 
@@ -44,9 +45,14 @@ type jevClaimsBattery struct {
 	newAsker func() (claimsAsker, error)
 }
 
+// claimsClientOptions scrubs the state before it leaves the host, always.
+func claimsClientOptions() []jev.Option {
+	return []jev.Option{jev.WithScrub(scrub.Default()), jev.WithCaller("gt-done-claims")}
+}
+
 // newJevClaimsAsker builds the hosted Jev client from its key files.
 func newJevClaimsAsker() (claimsAsker, error) {
-	return jev.NewClient()
+	return jev.NewClient(claimsClientOptions()...)
 }
 
 // Answer asks the claims question under claimsBatteryTimeout. The timeout

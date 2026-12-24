@@ -3,7 +3,10 @@ package done
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -199,6 +202,45 @@ func TestShowClaimsFlagsSkipsWithoutAnIssueOrGitReads(t *testing.T) {
 			}
 			if !strings.Contains(errOut.String(), "not checked") {
 				t.Errorf("error stream %q, want the skip named", errOut.String())
+			}
+		})
+	}
+}
+
+// The claims client sends the state scrubbed: a token is replaced and a clean
+// state is unchanged. The token is split so the secret scan misses it. The
+// server answers 500, so Ask's status error shows the handler ran (gt-pr7n31).
+func TestClaimsClientScrubsTheStateBeforeItLeaves(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct{ state, want string }{
+		"token is removed":         {"fix the landing tick " + "gh" + "p_" + "ABCDEFGHIJKLMNOPQRSTUVWXYZ012345", "fix the landing tick [REDACTED:vendor-key]"},
+		"clean state is unchanged": {"fix the landing tick\n3\t1\tdone.go\n", "fix the landing tick\n3\t1\tdone.go\n"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var body struct{ State string }
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				if body.State != tc.want {
+					t.Errorf("state reached the server as %q, want %q", body.State, tc.want)
+				}
+				http.Error(w, "test server", http.StatusInternalServerError)
+			}))
+			t.Cleanup(srv.Close)
+
+			c, err := jev.NewClient(append(claimsClientOptions(), jev.WithBaseURL(srv.URL), jev.WithKey("test-key"))...)
+			if err != nil {
+				t.Fatalf("NewClient: %v", err)
+			}
+			var status *jev.StatusError
+			_, err = c.Ask(context.Background(), tc.state, map[string]jev.Question{
+				submission.QClaimsVerified: submission.Questions()[submission.QClaimsVerified],
+			})
+			if !errors.As(err, &status) {
+				t.Fatalf("Ask error = %v, want the test server's 500 status", err)
 			}
 		})
 	}
