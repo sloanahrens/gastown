@@ -33,7 +33,7 @@ func (d *Daemon) hmSyncSeamsOf() hmSyncSeams {
 // carries the program's exit status, never its output: hm prints the repository
 // it indexed, which an error line has no use for.
 func (d *Daemon) hmSyncRun(ctx context.Context, name string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the program is the operator's hm
+	cmd := exec.CommandContext(ctx, name, args...) //nolint:gosec // G204: the program is hm, the fixed command from hmSyncCommand, never a shell
 	stdout, _, err := d.runCmd(cmd)
 	if err != nil {
 		return stdout, fmt.Errorf("%s: %w", name, err)

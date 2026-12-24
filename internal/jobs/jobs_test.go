@@ -1728,7 +1728,7 @@ func TestJobsTickerQuietAfterStart(t *testing.T) {
 		{name: "a failed run reads overdue", job: "image_pins", outcome: "failed", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOverdue},
 		{name: "a zero start reads overdue", job: "image_pins", lastRun: testNow.Add(-45 * time.Minute), now: testNow, want: StateOverdue},
 		{name: "a restart loop reads overdue", job: "image_pins", lastRun: testNow.Add(-71 * time.Minute), start: testNow.Add(-5 * time.Minute), now: testNow, want: StateOverdue},
-		{name: "a job outside the table reads overdue", job: "hm_sync", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOverdue},
+		{name: "a job outside the table reads overdue", job: "unlisted_patrol", lastRun: testNow.Add(-45 * time.Minute), start: testNow.Add(-17 * time.Minute), now: testNow, want: StateOverdue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

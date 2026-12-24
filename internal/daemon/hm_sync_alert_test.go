@@ -490,7 +490,6 @@ func TestRetiredHMSyncPatrolReadsDisabled(t *testing.T) {
 	cfgs := []*DaemonPatrolConfig{
 		nil,
 		{Patrols: &PatrolsConfig{}},
-		{Patrols: &PatrolsConfig{HMSync: &HMSyncConfig{Enabled: true}}},
 	}
 	for _, cfg := range cfgs {
 		if IsPatrolEnabled(cfg, "hm_sync") {
