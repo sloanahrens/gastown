@@ -186,3 +186,47 @@ func TestLineLimitFloorWording(t *testing.T) {
 		}
 	}
 }
+
+// TestLineLimitSeatVerdict: the seat's check refuses past twice the larger of
+// declared and floor, and refuses bad input or a count error (gt-sun0fl).
+func TestLineLimitSeatVerdict(t *testing.T) {
+	t.Parallel()
+	countErr := errors.New("numstat failed")
+	tests := []struct {
+		name                   string
+		declared, floor, added int
+		countErr               error
+		wantCalled, refuse     bool
+		wantLine, wantErr      string
+	}{
+		{"past the limit warns", 70, 0, 71, nil, true, false, "the 70-added-line constraint: 71 added lines", ""},
+		{"at twice the limit warns", 70, 0, 140, nil, true, false, "the 70-added-line constraint: 140 added lines", ""},
+		{"past twice the limit refuses", 70, 0, 141, nil, true, true, "the 70-added-line constraint: 141 added lines", overLimitLine},
+		{"floor over declared, at twice warns", 40, 109, 218, nil, true, false, "the 109-added-line constraint: 218 added lines", ""},
+		{"floor over declared, past twice refuses", 40, 109, 219, nil, true, true, "the 109-added-line constraint: 219 added lines", overLimitLine},
+		{"declared 0 prints no-limit without counting", 0, 109, 500, nil, false, false, noLimitLine, ""},
+		{"count error is returned wrapped", 70, 0, 0, countErr, true, false, "", "numstat failed"},
+		{"negative declared limit is refused", -70, 0, 0, nil, false, false, "", "declared limit -70"},
+		{"negative band floor is refused", 70, -109, 0, nil, false, false, "", "band floor -109"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var out bytes.Buffer
+			called := false
+			count := func() (int, error) { called = true; return tc.added, tc.countErr }
+			err := SeatLineLimit(&out, count, tc.declared, tc.floor)
+			var refusal sizeRefusalError
+			if (err == nil) != (tc.wantErr == "") || err != nil && !strings.Contains(err.Error(), tc.wantErr) ||
+				tc.countErr != nil && !errors.Is(err, tc.countErr) || tc.refuse && !errors.As(err, &refusal) {
+				t.Errorf("err = %v, want an error holding %q", err, tc.wantErr)
+			}
+			if got := out.String(); (tc.wantLine == "") != (got == "") || !strings.Contains(got, tc.wantLine) {
+				t.Errorf("out = %q, want it to hold %q", got, tc.wantLine)
+			}
+			if called != tc.wantCalled {
+				t.Errorf("count called = %v, want %v", called, tc.wantCalled)
+			}
+		})
+	}
+}
