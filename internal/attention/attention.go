@@ -191,6 +191,9 @@ const (
 	// directory and the file to update (gt-l5ysx3). It has no caller until the
 	// daemon's collector lands two beads after this one.
 	KindDeployPairInputListGap Kind = "deploy-pair-input-list-gap"
+	// KindDeployPairUpstreamWarn: the recovery source of docker-mirror did not
+	// check out in the last images build (gt-89sxw5).
+	KindDeployPairUpstreamWarn Kind = "deploy-pair-upstream-warn"
 	// KindDeployPairSkew: the bd commit a green commit's deploy image pins
 	// carries a schema level the live database does not, so the daemon the roll
 	// starts would be refused at its startup handshake (gt-qnjuqp).
@@ -379,7 +382,7 @@ func Kinds() []Kind {
 		KindBirdReportStale, KindPostLandUnknown, KindGreenRef, KindDoltImageBehind,
 		KindDoltGrantsMissing,
 		KindDeployPairReady, KindDeployPairUnreadable, KindDeployPairStuck,
-		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairInputListGap, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
+		KindDeployPairRefused, KindDeployPairGoListDegraded, KindDeployPairInputListGap, KindDeployPairUpstreamWarn, KindDeployPairSkew, KindImagesFailed, KindImagesUnknown,
 		KindTierSweepImagesRetryExhausted,
 		KindConfigEnvShadowed, KindConfigParseFailed, KindSandboxSeatKept,
 		KindHoldStale, KindStoryPoints, KindOverrunBlind, KindJobOverdue, KindMetricsExtract, KindSandboxPending, KindSandboxSilent, KindSeatOOM, KindSeatSandboxStale, KindSeatUnreachable,

@@ -28,6 +28,7 @@ func TestDeployPairStuckKindIsInTheKindsListAndOverseers(t *testing.T) {
 		{"skew", KindDeployPairSkew, RuleDeployPairSkew},
 		{"golist degraded", KindDeployPairGoListDegraded, RuleDeployPairGoListDegraded},
 		{"input list gap", KindDeployPairInputListGap, RuleDeployPairInputListGap},
+		{"upstream warn", KindDeployPairUpstreamWarn, RuleDeployPairUpstreamWarn},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if !listed[tc.kind] {
@@ -77,6 +78,7 @@ func TestDeployPairStuckRaisesTheWakingRule(t *testing.T) {
 		{"skew", RuleDeployPairSkew, true, HandledOperatorAction},
 		{"golist degraded", RuleDeployPairGoListDegraded, false, HandledInfo},
 		{"input list gap", RuleDeployPairInputListGap, false, HandledInfo},
+		{"upstream warn", RuleDeployPairUpstreamWarn, false, HandledInfo},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f, ok := Flags(tc.rule)
