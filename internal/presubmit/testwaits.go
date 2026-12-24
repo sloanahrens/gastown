@@ -48,13 +48,15 @@ func ReadDiff(run Runner, base string) ([]byte, error) {
 
 // JudgeTestWaits reports the lines base...HEAD adds to _test.go files that wait with no bound: a channel receive,
 // a call to a method named Wait on any receiver, a `for` loop with no condition, or a `for range x` loop that names
-// no key or value over anything but an integer literal, each outside a bounding select (selectBounds); a line
+// no key or value other than an integer literal or counted field, each outside a bounding select (selectBounds); a line
 // already on the base is not judged (gt-4ndz7z, gt-whjd81). In a file that imports testing/synctest as synctest,
 // synctest.Wait is the bubble barrier and is not a wait (gt-10cacr), and a Wait on any receiver inside the func
 // literal of a synctest.Test call, at any nesting depth, is bounded too: a wait that never returns there is a deadlock
 // in the bubble, which panics. The bubble exemption covers Wait calls only; a channel receive or a loop inside the
 // literal is judged exactly as outside it. `for range 3` is a count loop that ends on its own, so it is not a finding
-// (gt-20kl5n).
+// (gt-20kl5n). `for range x.f` is too when the parser's identifier links resolve x to the value variable of a
+// range over a composite-literal table whose element struct, written there or declared in the same function,
+// has f as a built-in integer (gt-uq8wrt); an unresolved receiver, a channel field and an outside struct are not.
 func JudgeTestWaits(diff io.Reader, read FileReader) (TestWaitResult, error) {
 	var res TestWaitResult
 	added, err := addedLines(diff)
@@ -106,6 +108,8 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 	synctestBounded := importsSynctest(file)
 	// derivedAt maps each select to the contexts its top-level declaration derives from the test (derivedContexts).
 	derivedAt := map[*ast.SelectStmt]map[string]bool{}
+	// counted holds the `for range x.f` loops that count to a bound the table sets (addCountedRanges).
+	counted := map[*ast.RangeStmt]bool{}
 	for _, decl := range file.Decls {
 		derived := derivedContexts(decl)
 		ast.Inspect(decl, func(n ast.Node) bool {
@@ -114,6 +118,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 			}
 			return true
 		})
+		addCountedRanges(decl, counted)
 	}
 	// stack says, for each node being walked, whether it is a select that bounds the waits inside it.
 	var stack []bool
@@ -143,7 +148,7 @@ func judgeTestFile(src []byte, path string, added []addedLine) ([]TestWaitFindin
 			}
 		}
 		if !bounded() {
-			if line, ok := waitNodeLine(fset, n, synctestBounded, inBubble); ok {
+			if line, ok := waitNodeLine(fset, n, synctestBounded, inBubble, counted); ok {
 				if lineText, wanted := text[line]; wanted && !reported[line] {
 					reported[line] = true
 					out = append(out, TestWaitFinding{Path: path, Line: line, Text: strings.TrimSpace(lineText),
@@ -191,13 +196,14 @@ func isSynctestTest(call *ast.CallExpr) bool {
 // integer literal. The judge reads syntax alone, so it judges any method named Wait whatever its receiver, since it
 // cannot tell a sync.WaitGroup or exec.Cmd from a type with a Wait that never returns. A range loop that binds the
 // element is left alone: syntax cannot tell a channel, which ends only on close, from a table, which ends on its own,
-// and table loops are the common case. `for range 3` counts to a literal bound, so it is left alone too (gt-20kl5n).
+// and table loops are the common case. `for range 3` and a counted `for range tt.ticks` (addCountedRanges) count to a
+// bound, so both are left alone (gt-20kl5n, gt-uq8wrt).
 // In a file that imports the package, synctest.Wait is the exception: that barrier returns once every goroutine in
 // the bubble is blocked, or panics on deadlock, so it is always bounded (gt-10cacr). A Wait on any receiver inside
 // the func literal of a synctest.Test call is bounded the same way: a wait that never returns there is a deadlock the
 // bubble panics on, whatever its type (gt-nhbeeb). A channel receive and a loop inside that literal are still judged:
 // the exemption names Wait calls only.
-func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble bool) (int, bool) {
+func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble bool, counted map[*ast.RangeStmt]bool) (int, bool) {
 	switch n := n.(type) {
 	case *ast.UnaryExpr:
 		if n.Op == token.ARROW {
@@ -218,7 +224,7 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble boo
 			return fset.Position(n.For).Line, true
 		}
 	case *ast.RangeStmt:
-		if n.Key == nil && n.Value == nil && !isIntLiteral(n.X) {
+		if n.Key == nil && n.Value == nil && !isIntLiteral(n.X) && !counted[n] {
 			return fset.Position(n.For).Line, true
 		}
 	}
@@ -229,6 +235,115 @@ func waitNodeLine(fset *token.FileSet, n ast.Node, synctestBounded, inBubble boo
 func isIntLiteral(x ast.Expr) bool {
 	lit, ok := x.(*ast.BasicLit)
 	return ok && lit.Kind == token.INT
+}
+
+// builtinIntegers are the predeclared integer types; byte and rune are the aliases of uint8 and int32.
+var builtinIntegers = []string{
+	"int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte", "rune",
+}
+
+// addCountedRanges marks in counted each `for range x.f` loop in decl that counts to a bound the table sets.
+// It reads the parser's identifier links alone (ast.Ident.Obj, no type checking). x must be the value variable of
+// `for _, x := range table`; table must be a composite literal written there or reached by := or var; its element
+// struct, written there or a type declared in decl, must have f as a built-in integer. An unresolved receiver, a
+// channel field and a struct declared outside the function are not counted.
+func addCountedRanges(decl ast.Decl, counted map[*ast.RangeStmt]bool) {
+	ast.Inspect(decl, func(n ast.Node) bool {
+		rs, ok := n.(*ast.RangeStmt)
+		if !ok || rs.Key != nil || rs.Value != nil {
+			return true
+		}
+		if sel, ok := rs.X.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && countedField(id, sel.Sel.Name, decl) {
+				counted[rs] = true
+			}
+		}
+		return true
+	})
+}
+
+// countedField reports whether id in `for _, id := range table` ranges a composite literal in decl whose slice,
+// array or map element struct declares f as a built-in integer.
+func countedField(id *ast.Ident, f string, decl ast.Decl) bool {
+	if id.Obj == nil {
+		return false
+	}
+	as, ok := id.Obj.Decl.(*ast.AssignStmt)
+	if !ok || len(as.Lhs) < 2 || len(as.Rhs) != 1 {
+		return false
+	}
+	val, isIdent := as.Lhs[1].(*ast.Ident)
+	un, isRange := as.Rhs[0].(*ast.UnaryExpr)
+	if !isIdent || val.Obj != id.Obj || !isRange || un.Op != token.RANGE {
+		return false
+	}
+	x := un.X
+	if tid, ok := x.(*ast.Ident); ok {
+		if tid.Obj == nil {
+			return false
+		}
+		switch d := tid.Obj.Decl.(type) {
+		case *ast.AssignStmt:
+			if len(d.Rhs) != 1 {
+				return false
+			}
+			x = d.Rhs[0]
+		case *ast.ValueSpec:
+			if len(d.Values) != len(d.Names) {
+				return false
+			}
+			x = nil
+			for i, name := range d.Names {
+				if name.Obj == tid.Obj {
+					x = d.Values[i]
+				}
+			}
+		default:
+			return false
+		}
+	}
+	lit, ok := x.(*ast.CompositeLit)
+	return ok && lit != nil && tableDeclaresInt(lit, decl, f)
+}
+
+// tableDeclaresInt reports whether lit is a slice, array or map composite literal whose element struct, written
+// there or a type name declared in decl, declares f as a built-in integer.
+func tableDeclaresInt(lit *ast.CompositeLit, decl ast.Decl, f string) bool {
+	var elem ast.Expr
+	switch t := lit.Type.(type) {
+	case *ast.ArrayType:
+		elem = t.Elt
+	case *ast.MapType:
+		elem = t.Value
+	default:
+		return false
+	}
+	st, ok := elem.(*ast.StructType)
+	if !ok {
+		id, isIdent := elem.(*ast.Ident)
+		if !isIdent || id.Obj == nil {
+			return false
+		}
+		ts, isSpec := id.Obj.Decl.(*ast.TypeSpec)
+		if !isSpec || ts.Pos() < decl.Pos() || ts.End() > decl.End() {
+			return false
+		}
+		if st, ok = ts.Type.(*ast.StructType); !ok {
+			return false
+		}
+	}
+	for _, field := range st.Fields.List {
+		typ, isIdent := field.Type.(*ast.Ident)
+		if !isIdent || !slices.Contains(builtinIntegers, typ.Name) {
+			continue
+		}
+		for _, name := range field.Names {
+			if name.Name == f {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // selectBounds reports whether sel bounds the waits inside it: two or more clauses, one of them a bound (boundClause).
