@@ -3395,6 +3395,11 @@ type nukeDeps struct {
 	// test that has no git to push from. nil: preserveBranchBeforeNuke on the
 	// worktree or bare repo that holds the branch.
 	Preserve func(branch string) (preserveOutcome, error)
+	// SupersededHead is the worktree HEAD, its landed verdict, and any read
+	// that failed, for a host seat (gt-5qp3ps).
+	SupersededHead func(worktreePath, branch string) (string, land.WorkLandedVerdict, error)
+	// WriteRef points a ref at a commit in the rig's bare repo.
+	WriteRef func(ref, commit string) error
 	// SeatOrigin says where the seat's work is: whether it is a sandbox seat
 	// and, if so, the tip of its branch on origin. nil: the production read,
 	// wired where the preserve step runs.
@@ -3464,6 +3469,65 @@ func preserveBranchBeforeNuke(g branchPreserver, branch, remote, workRoot string
 		return preserveOutcome{}, err
 	}
 	return preserveOutcome{RemoteRef: result.RemoteRef, AlreadyThere: result.AlreadyThere}, nil
+}
+
+// keepSupersededHead writes refs/superseded/<bead>/<first 12 of head> at the
+// worktree's HEAD when the landing judged it superseded (gt-5qp3ps). A bead id
+// that is not a safe ref component writes nothing, and a failed judgment logs
+// one line and writes nothing.
+func keepSupersededHead(out io.Writer, deps *nukeDeps, rigPath, worktreePath, branch string) {
+	bead := polecat.SeatBeadID("", branch)
+	if worktreePath == "" || !beads.IsBeadIDToken(bead) || strings.Contains(bead, "..") {
+		return
+	}
+	judge, write := deps.SupersededHead, deps.WriteRef
+	if judge == nil {
+		judge = func(path, br string) (string, land.WorkLandedVerdict, error) {
+			state := func() (*GitState, error) { return getGitState(path) }
+			return judgeSupersededHead(state, git.NewGit(path), beads.New(rigPath), rigPath, br)
+		}
+	}
+	if write == nil {
+		// Production only: the unit tier starts no git, so this write is not run there.
+		write = func(ref, commit string) error {
+			return git.NewGitWithDir(filepath.Join(rigPath, ".repo.git"), "").UpdateRef(ref, commit)
+		}
+	}
+	head, verdict, err := judge(worktreePath, branch)
+	if err != nil {
+		fmt.Fprintf(out, "  %s could not judge the head of %s: %v\n", style.Warning.Render("⚠"), branch, err)
+		return
+	}
+	if verdict.Reason != land.WorkLandedSuperseded || len(head) < 12 {
+		return
+	}
+	ref := fmt.Sprintf("refs/superseded/%s/%s", bead, head[:12])
+	if err := write(ref, head); err != nil {
+		fmt.Fprintf(out, "  %s could not keep superseded head at %s: %v\n", style.Warning.Render("⚠"), ref, err)
+		return
+	}
+	fmt.Fprintf(out, "  %s superseded head kept at %s\n", style.Success.Render("✓"), ref)
+}
+
+// judgeSupersededHead reads the worktree's HEAD and its ApplyWorkLanded verdict.
+// A failed state or HEAD read, and an unreadable bead (a probe failure), return
+// their error with no head: the caller logs it and keeps nothing.
+func judgeSupersededHead(state func() (*GitState, error), repo land.WorkLandedRepo, store polecat.IssueReader, rigPath, branch string) (head string, verdict land.WorkLandedVerdict, err error) {
+	gs, err := state()
+	if err != nil {
+		return "", land.WorkLandedVerdict{}, fmt.Errorf("read git state of %s: %w", branch, err)
+	}
+	rev, err := repo.Rev("HEAD")
+	if err != nil {
+		return "", land.WorkLandedVerdict{}, fmt.Errorf("read HEAD of %s: %w", branch, err)
+	}
+	facts := polecat.WorkstateFacts{UnpushedCommits: gs.UnpushedCommits}
+	polecat.ApplyWorkLanded(&facts, repo, store, rigPath, "", branch)
+	verdict = land.WorkLandedVerdict{Landed: facts.WorkLanded, Reason: facts.WorkLandedReason, Detail: facts.WorkLandedDetail}
+	if verdict.Reason == land.WorkProbeFailed {
+		return "", verdict, fmt.Errorf("judge the landing of %s: %s", branch, verdict.Detail)
+	}
+	return strings.TrimSpace(rev), verdict, nil
 }
 
 // branchPreserver is the part of *git.Git the preserve step drives: a unit test
@@ -3712,6 +3776,11 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 			preserve = func(branch string) (preserveOutcome, error) {
 				return preserveBranchBeforeNuke(pushGit, branch, "origin", preserveWorkRoot(r.Path))
 			}
+		}
+
+		// A host seat's superseded head is kept in a ref before the push (gt-5qp3ps).
+		if !sandboxed && seatErr == nil {
+			keepSupersededHead(out, deps, r.Path, polecatInfo.ClonePath, branchToDelete)
 		}
 
 		switch {
