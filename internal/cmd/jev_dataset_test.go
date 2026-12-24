@@ -497,7 +497,6 @@ func TestEnabledJevBatteriesFollowsThePatrolConfig(t *testing.T) {
 	}
 	cfg := &daemon.DaemonPatrolConfig{Patrols: &daemon.PatrolsConfig{
 		JevAttention: &daemon.JevAttentionConfig{Enabled: true},
-		JevLanding:   &daemon.JevLandingConfig{Enabled: true},
 	}}
 	got := enabledJevBatteries(cfg)
 	want := []string{"attention"}
