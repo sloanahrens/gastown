@@ -1546,6 +1546,12 @@ read `?`, so an unread answers log never looks like a queue Jev declined to
 score. A failed read has one cause to look for — the file's mode, or a
 directory where the log should be.
 
+With `patrols.jev_attention` off, no new item gets an answer: its `NEEDS` cell
+reads `-` and it sorts after every answered item, the unanswered ones in arrival
+order. With `patrols.jev_landing` off, a new risk-path item gets no risk answer,
+so it sorts after the answered risk-path items and the other kinds keep their
+order.
+
 An ack must say what the item needed: `needed-human`, `fixed-by-overseer` or
 `noise`. `gt attention ack` records it in `acks-history.jsonl`. `--disposition`
 is required: a call without it, or with another value, exits 1 and acks

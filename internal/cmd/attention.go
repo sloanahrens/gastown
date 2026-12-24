@@ -61,6 +61,11 @@ highest first, read from <town>/.runtime/jev/landing.jsonl. An item with no
 answer there sorts after the answered ones, and the risk keeps each item in the
 place the needs_human score gave it, so every other kind keeps its order.
 
+With patrols.jev_attention off, no new item gets an answer: its NEEDS cell reads
+"-" and it sorts after every answered item, the unanswered ones in arrival order.
+With patrols.jev_landing off, a new risk-path item gets no risk answer, so it
+sorts after the answered risk-path items and the other kinds keep their order.
+
 The queue is four files under <town>/.runtime/attention/:
 
   state.json     the current set, rewritten atomically by the daemon every
