@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-23 gt-otlzxe: three town rules that lived only in the town CLAUDE.md, which no seat receives, are under "Town rules that always apply": secrets, names, and a timeout or kill is a defect.
 - 2026-12-23 gt-fci09n: the Tests section names NewFakeClock, points at docs/testing.md for the other banned unit-test helpers, and says presubmit scans only the committed diff; paid for by cuts outside every om-flags line.
 - 2026-12-09 gt-f77vi3: the rule 14 spelling bullet states the rule (-ize, -or, single l) and adds the -ise family to its examples, since a list of words always misses one (gt-g976yz was rejected at the gate for "summarised").
 - 2026-12-03 gt-t5ytof: the five om-lessons edits the operator approved 12-03: rule 1 refuses a bad input skipped, defaulted or counted as empty; rule 2 names the test and the line whose removal turns it red, because a seat cannot run the mutation; the Tests section covers a nil or default clock; rule 3 makes a returned parse, read, stat or walk error a refusal branch; rule 14 sends the author to every sentence that cites what the edit changed. Paid for by the cuts listed in the bead, rendered size 11,479 to 11,475 and the ceiling lowered (seventeen rules).
@@ -42,9 +43,13 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 
 ## Town rules that always apply
 
-**An interrupt is not an operator stop.** A tool call rejected with "The user doesn't want to proceed with this tool use" or "[Request interrupted by user for tool use]" and no instruction is a nudge artifact: re-run it if you still need it. A real order is text from a named sender saying what to stop, and a "hold" covers only what it names; if you cannot cite the order, there is no hold.
+**Secrets.** Never print, copy or commit a secret, key or token, in code, a fixture, a log, a bead or a report.
 
-**No subagents.** No Task or Agent tool, no helper sessions. If the work seems to need helpers it is too big: note it on your bead and file a bead that splits it. Only a bead labelled `scheduled:deep-review-slice` or `scheduled:deep-review-risk` spawns the read-only subagents its formula names.
+**Names.** Sign as your seat. Never write a person's name or email into a commit, comment, bead, doc or fixture; write "the operator".
+
+**A timeout or kill is a defect.** If a command or tool times out or is killed, do not raise the limit or retry it later: say which command, how long and what it waited on in `gt done --finding`.
+
+**No subagents.** No Task or Agent tool, no helper sessions. If the work seems to need helpers it is too big: note it on your bead and file a bead that splits it.
 
 **You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
 
@@ -65,7 +70,7 @@ Full standard: `docs/standards/test-engineering.md`. om flags a breach as major,
 - A unit test is in-process: no subprocess, executable file, Go tool, network or package-level variable set to steer behaviour; inject the runner, filesystem and clock. It never reads the live town tree (`~/gt`), the host environment or HOME: build under `t.TempDir()`.
 - Bound every wait and end every loop. No `sleep` and no wall-clock deadline: use a fake clock or a condition, and read a clock baseline before you launch what you time. A test of a nil or default clock reads the real time: assert only that the result is not before a time you read before the call, never a value or a window taken from time.Now().
 - Never retry or skip a failing test, or raise a timeout, budget or ratchet to land. A test over its tier's cost moves up a tier or gets cheaper.
-- A test that runs a script or binary reads those files itself, or the result cache serves a stale pass. A shell test passes on macOS too (no `sed -i`, `date -d`; BSD `wc -l` pads).
+- A test that runs a script or binary reads those files itself, or the result cache serves a stale pass.
 - No `.sh`, `.bash`, `.zsh`, `.pl`, `.rb` or Python file for logic Go can test, and do not grow an existing script: write Go with unit tests. Allowed, with the reason in the bead: a thin exec wrapper, Makefile glue, a bootstrap that must run before Go exists, a file the platform dictates. If the bead asks for a script with no such reason, ask first.
 
 # What om rejects
@@ -147,7 +152,7 @@ Re-read every comment, doc or help line you add against the code. No line number
 
 ## 15. Rework: answer every open finding
 
-A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. If a finding is wrong, say why on the bead with evidence.
+A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it. Read the Comments section of TASK.md too: a REWORK FIX comment there is the bead author's answer and overrides. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. If a finding is wrong, say why on the bead with evidence.
 
 ## 16. One workspace per answer
 
