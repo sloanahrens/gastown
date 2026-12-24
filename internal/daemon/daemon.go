@@ -40,7 +40,6 @@ import (
 	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
-	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/stale"
@@ -1372,18 +1371,10 @@ type Daemon struct {
 	// jevSubmissionRunning and jevSubmissionOpen are the jev_submission
 	// pass's single-flight guard and test seam (jev_submission.go), as
 	// jevLandingRunning and jevLandingOpen are for jev_landing. jevSubmissionRun
-	// is its in-memory last-run time, as jevDriftRun is jev_drift's.
+	// is its in-memory last-run time, as jevLandingRun is jev_landing's.
 	jevSubmissionRunning atomic.Bool
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
-
-	// jevDriftRunning and jevDriftOpen are the jev_drift pass's single-flight
-	// guard and test seam (jev_drift.go), as jevLandingRunning and
-	// jevLandingOpen are for jev_landing. jevDriftRun is its in-memory last-run
-	// time, as jevSubmissionRun is jev_submission's.
-	jevDriftRunning atomic.Bool
-	jevDriftOpen    func(townRoot string, s drift.Settings, warnings io.Writer) (*drift.Pass, error)
-	jevDriftRun     patrolLastRunMemory
 
 	// jevDispatchRunning is the jev_dispatch pass's single-flight guard
 	// (jev_dispatch.go), for the same reason as jevAttentionRunning.
@@ -1413,7 +1404,7 @@ type Daemon struct {
 	// jevStaleRunning is the jev_stale read's single-flight guard
 	// (jev_stale.go). jevStaleOpen builds the pass a run executes; nil means
 	// stale.Open, and a test sets it to use fakes. jevStaleRun is its in-memory
-	// last-run time, as jevDriftRun is jev_drift's.
+	// last-run time, as jevSubmissionRun is jev_submission's.
 	jevStaleRunning atomic.Bool
 	jevStaleOpen    func(townRoot string, rigs []string, s stale.Settings, warnings io.Writer) (*stale.Pass, error)
 	jevStaleRun     patrolLastRunMemory
@@ -3363,11 +3354,6 @@ var heartbeatSteps = []heartbeatStep{
 	// Ask Jev about each branch submitted for landing and log every answer
 	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.
 	{name: "jev-submission", lifecycle: true, run: (*Daemon).triggerJevSubmission},
-
-	// Ask Jev whether each landing left the doc sections closest to its diff
-	// stale, and log every answer (internal/jev/drift). Opt-in and lifecycle,
-	// like jev-dedupe.
-	{name: "jev-drift", lifecycle: true, run: (*Daemon).triggerJevDrift},
 
 	// Predict, for each bead just placed on a seat, how it will land, and log
 	// every prediction (internal/jev/dispatch). Opt-in and lifecycle, like

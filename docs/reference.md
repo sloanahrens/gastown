@@ -2042,20 +2042,6 @@ returns an unusable response, is skipped with no line. A spend cap reached
 mid-landing stops the pass without writing that landing, so the next pass asks
 it again in full.
 
-The daemon patrol `jev_drift` runs the pass every 15 minutes, off the heartbeat.
-It is off unless `daemon.json` enables it, and it reads the same three keys as
-`jev_submission` above, under `jev_drift`:
-
-```json
-"patrols": {
-  "jev_drift": {
-    "enabled": true,
-    "max_usd_per_day": 1.0,
-    "usd_per_billion_tokens": 3.0
-  }
-}
-```
-
 ### Scorecard (`gt jev scorecard`)
 
 `gt jev scorecard --battery <name>` scores a battery's log against the labels

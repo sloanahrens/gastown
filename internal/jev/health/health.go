@@ -17,7 +17,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/conflict"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
-	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/stale"
@@ -137,10 +136,6 @@ var Batteries = []Battery{
 	{
 		Name: "dispatch", ConfigKey: "jev_dispatch", Cadence: QuarterHour,
 		Caller: dispatch.Caller, LogPath: dispatch.LogPath, CursorPath: dispatch.CursorPath,
-	},
-	{
-		Name: "drift", ConfigKey: "jev_drift", Cadence: QuarterHour,
-		Caller: drift.Caller, LogPath: drift.LogPath, CursorPath: drift.CursorPath,
 	},
 	{
 		Name: "landing", ConfigKey: "jev_landing", Cadence: QuarterHour,
@@ -537,9 +532,9 @@ func carriesAnswers(raw json.RawMessage) bool {
 
 // sectionsCarryAnswers reports whether a log line's sections field holds an
 // answer. Any battery's line may nest one answers object per section it asked
-// about instead of writing a top-level answers field, and drift is the one that
-// does today, so the rule is read for every battery. A line whose sections are
-// empty, all null or all empty carries none.
+// about instead of writing a top-level answers field, so the rule is read for
+// every battery. A line whose sections are empty, all null or all empty
+// carries none.
 func sectionsCarryAnswers(raw json.RawMessage) bool {
 	trimmed := bytes.TrimSpace(raw)
 	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {

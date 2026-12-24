@@ -473,10 +473,11 @@ type PatrolsConfig struct {
 	// JevDedupe.
 	JevSubmission *JevSubmissionConfig `json:"jev_submission,omitempty"`
 
-	// JevDrift asks Jev whether each landing left the doc sections closest to
-	// its diff stale, and logs the answers (internal/jev/drift). Opt-in for the
-	// same reason as JevDedupe.
-	JevDrift *JevDriftConfig `json:"jev_drift,omitempty"`
+	// JevDrift is retired: no code reads the block now that the drift patrol
+	// is gone. It is declared, like the other retired keys, so a daemon.json
+	// or settings/config.json that still carries it keeps loading under strict
+	// decoding and is kept verbatim through a rewrite. Delete the key by hand.
+	JevDrift json.RawMessage `json:"jev_drift,omitempty"`
 	// JevTestsel is retired: no code reads the block now that the
 	// test-selection battery's patrol is gone. It is declared, like the
 	// other retired keys, so a daemon.json or settings/config.json that
@@ -2887,22 +2888,6 @@ type JevLandingConfig struct {
 // spend. The pass is off unless Enabled is true, and an enabled pass needs
 // USDPerBillionTokens: the usage ledger stores tokens, not dollars.
 type JevSubmissionConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevDriftConfig switches on the drift battery and prices its Jev spend. The
-// pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevDriftConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
