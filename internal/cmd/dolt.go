@@ -314,7 +314,7 @@ func init() {
 	for _, c := range []*cobra.Command{doltStartCmd, doltStopCmd, doltStatusCmd} {
 		addComposeUnitFlag(c)
 	}
-	doltStatusCmd.Flags().Bool(noArchiveCheckFlag, false, "Skip the container archive check: list server state and database names without reading any commit log or events history (refused on a host server)")
+	doltStatusCmd.Flags().Bool(noArchiveCheckFlag, false, "Skip the archive check: list server state and database names without reading any commit log or events history")
 
 	rootCmd.AddCommand(doltCmd)
 }
@@ -645,8 +645,8 @@ type doltStatusReads struct {
 	composeUnit bool
 	// composeDeps are the compose unit's docker and path reads, used when composeUnit is set.
 	composeDeps doltComposeDeps
-	// noArchiveCheck is set by --no-archive-check: the container branch lists
-	// the served databases without building an archive reader or opening any archive.
+	// noArchiveCheck is set by --no-archive-check: the status lists the
+	// databases without building an archive reader or opening any archive.
 	noArchiveCheck bool
 }
 
@@ -698,11 +698,6 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 	container, err := config.ExternalContainerSetting()
 	if err != nil {
 		return err
-	}
-	// --no-archive-check skips the archive check for a container server only;
-	// on a host server it is refused rather than silently ignored (gt-w4zl0r).
-	if reads.noArchiveCheck && container == "" && !config.IsRemote() {
-		return fmt.Errorf("--%s is only supported for a container Dolt server, not a host server", noArchiveCheckFlag)
 	}
 
 	running, pid, err := reads.isRunning(townRoot)
@@ -812,8 +807,12 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 			fmt.Fprintf(w, "  Port: %d\n", state.Port)
 			fmt.Fprintf(w, "  Data dir: %s\n", state.DataDir)
 			databases, dbLabel := statusDatabases(served, verifyErr, state.Databases)
-			printDatabaseArchiveBlock(w, townRoot,
-				reads.archiveReader(townRoot, config, databases), databases, dbLabel)
+			if reads.noArchiveCheck {
+				printDatabaseListSkippingArchive(w, townRoot, databases, dbLabel)
+			} else {
+				printDatabaseArchiveBlock(w, townRoot,
+					reads.archiveReader(townRoot, config, databases), databases, dbLabel)
+			}
 			fmt.Fprintf(w, "  Connection: %s\n", doltserver.GetConnectionString(townRoot))
 			reads.beadsRuntimeConfig(w, townRoot)
 		} else {
