@@ -1007,7 +1007,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
+	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
 	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
 	toApply := decoded
@@ -1183,7 +1183,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		if err != nil {
 			pendingReason = outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		} else {
-			store := &seatOutboxStore{bd: bd, escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
+			store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
 			// The first pass's holder, not this read's: a claim made since is kept.
 			store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
 			who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
@@ -1353,6 +1353,7 @@ func (h *patrolScanHost) recordAppliedSeatOutbox(rig, name string, rec appliedSe
 // keeps the seat for them (gt-kj60e4).
 type seatOutboxStore struct {
 	bd            beads.Client
+	actor         string // the seat's address, author of its needs-split comment
 	escalate      func(beadID, actor, text string) error
 	escalationErr error
 	readyErr      error
@@ -1384,6 +1385,7 @@ const (
 	seatOutboxTitleWrite      = "title"
 	seatOutboxNotesWrite      = "notes"
 	seatOutboxAcceptanceWrite = "acceptance"
+	seatOutboxSplitWrite      = "split"
 	seatOutboxStatusWrite     = "status"
 	// seatOutboxFindingWrite is suffixed with the finding's index in the
 	// result, since each finding is a write of its own.
@@ -1432,6 +1434,20 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 	return s.write(fmt.Sprintf("%s:%d", seatOutboxFindingWrite, i), func() error {
 		return s.bd.AddCommentAs(beadID, author, text)
 	})
+}
+
+// MarkNeedsSplit adds the needs-split label and comments reason as the seat, keeping status pending on failure.
+func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
+	err := s.write(seatOutboxSplitWrite, func() error {
+		if err := s.bd.Update(beadID, beads.UpdateOptions{AddLabels: []string{polecat.NeedsSplitLabel}}); err != nil {
+			return err
+		}
+		return s.bd.AddCommentAs(beadID, s.actor, reason)
+	})
+	if err != nil {
+		s.pending = append(s.pending, seatOutboxStatusWrite)
+	}
+	return err
 }
 
 // SetStatus sets the bead's status, the seat's deferred result. A deferred
