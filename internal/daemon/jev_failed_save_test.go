@@ -18,7 +18,6 @@ import (
 	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
-	"github.com/steveyegge/gastown/internal/jev/landing"
 )
 
 // A patrol whose last-run save fails must still not be due on the next
@@ -87,21 +86,6 @@ func testJevAttentionFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevAttention, &d.jevAttentionRunning, &opens, clk, logs, jevAttentionInterval)
-}
-
-func TestJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevLandingFailedSaveSuppressesTheRerun)
-}
-
-func testJevLandingFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevLanding: &JevLandingConfig{Enabled: true}})
-	opens := 0
-	d.jevLandingOpen = func(string, landing.Settings, io.Writer) (*landing.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevLanding, &d.jevLandingRunning, &opens, clk, logs, jevLandingInterval)
 }
 
 func TestJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {

@@ -40,7 +40,6 @@ import (
 	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
-	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
@@ -1362,16 +1361,10 @@ type Daemon struct {
 	// jevattention.Open; a test sets it to hand the run a pass over fakes.
 	jevAttentionOpen func(townRoot string, s jevattention.Settings, warnings io.Writer) (*jevattention.Pass, error)
 
-	// jevLandingRunning and jevLandingOpen are the jev_landing pass's
-	// single-flight guard and test seam (jev_landing.go), as
-	// jevAttentionRunning and jevAttentionOpen are for jev_attention.
-	jevLandingRunning atomic.Bool
-	jevLandingOpen    func(townRoot string, s landing.Settings, warnings io.Writer) (*landing.Pass, error)
-
 	// jevSubmissionRunning and jevSubmissionOpen are the jev_submission
 	// pass's single-flight guard and test seam (jev_submission.go), as
-	// jevLandingRunning and jevLandingOpen are for jev_landing. jevSubmissionRun
-	// is its in-memory last-run time, as jevLandingRun is jev_landing's.
+	// jevAttentionRunning and jevAttentionOpen are for jev_attention.
+	// jevSubmissionRun is its in-memory last-run time.
 	jevSubmissionRunning atomic.Bool
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
@@ -1426,12 +1419,10 @@ type Daemon struct {
 	jevScorecardStartedAt time.Time
 	jevScorecardLogs      jevScorecardThrottle
 
-	// The in-memory last-run times of the patrols below, as jevLandingRun is
-	// jev_landing's: each outranks the persisted record when a save failed, so
-	// an unwritable daemon directory cannot make the patrol due on every
-	// heartbeat (gt-th2am, gt-cekkh).
+	// The in-memory last-run times of the patrols below: each outranks the
+	// persisted record when a save failed, so an unwritable daemon directory
+	// cannot make the patrol due on every heartbeat (gt-th2am, gt-cekkh).
 	jevAttentionRun    patrolLastRunMemory
-	jevLandingRun      patrolLastRunMemory
 	jevConflictRun     patrolLastRunMemory
 	jevDispatchRun     patrolLastRunMemory
 	wispReaperRun      patrolLastRunMemory
@@ -3346,10 +3337,6 @@ var heartbeatSteps = []heartbeatStep{
 	// pass spends on Jev, so the town E-stop holds it along with the other
 	// paid work.
 	{name: "jev-attention", lifecycle: true, run: (*Daemon).triggerJevAttention},
-
-	// Ask Jev a second opinion on each risk-path landing and log it
-	// (internal/jev/landing). Opt-in and lifecycle, like jev-dedupe.
-	{name: "jev-landing", lifecycle: true, run: (*Daemon).triggerJevLanding},
 
 	// Ask Jev about each branch submitted for landing and log every answer
 	// (internal/jev/submission). Opt-in and lifecycle, like jev-dedupe.

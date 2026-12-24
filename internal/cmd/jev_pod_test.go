@@ -70,7 +70,6 @@ var jevGuardedCommands = []struct {
 var jevPatrolWriters = map[string]bool{
 	"attention":  true,
 	"dispatch":   true,
-	"landing":    true,
 	"submission": true,
 }
 
