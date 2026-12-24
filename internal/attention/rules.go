@@ -399,6 +399,11 @@ const (
 	// last 24 hours, so its notes should be overwritten and appending stopped
 	// (gt-0ark2i).
 	RuleBeadEventsHeavy = "bead.events_heavy"
+
+	// RuleEventsWeightUnreadable is an events-weight record that cannot be read
+	// or is over an hour stale, or no record while the export patrol runs, so
+	// the heavy-writer count cannot be trusted (gt-ic48c4).
+	RuleEventsWeightUnreadable = "bead.events_weight_unreadable"
 )
 
 var (
@@ -727,6 +732,9 @@ var ruleFlags = map[string]RuleFlags{
 	// A heavy bead is the town's own note to rewrite on the overseer's next
 	// look, not a page, so it queues without waking (gt-0ark2i).
 	RuleBeadEventsHeavy: flagsAsk,
+	// An untrusted heavy-writer count is the town's own record to repair, queued
+	// for the overseer's next look (gt-ic48c4).
+	RuleEventsWeightUnreadable: flagsAsk,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -864,6 +872,7 @@ var kindRules = map[Kind]string{
 	KindBirdRejections:                RuleBirdRejections,
 	KindBirdDirectives:                RuleBirdDirectives,
 	KindBeadEventsHeavy:               RuleBeadEventsHeavy,
+	KindEventsWeightUnreadable:        RuleEventsWeightUnreadable,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

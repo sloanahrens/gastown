@@ -55,25 +55,115 @@ func TestBeadEventsHeavyCollector(t *testing.T) {
 			}
 		})
 	}
+	t.Run("one unreadable record leaves the other database's heavy item raised", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		write(t, town, "gt", "{")
+		write(t, town, "hq", fmt.Sprintf(`{"hours":{%q:{"hq-1":6000000}}}`, recent))
+		items, err := collect(t, town)
+		if err != nil || len(items) != 1 || items[0].Kind != attention.KindBeadEventsHeavy || items[0].Key != "hq/hq-1" {
+			t.Fatalf("collect = %+v, %v; want the hq/hq-1 heavy item and no error (gt-ic48c4)", items, err)
+		}
+	})
 	t.Run("no daemon raises none", func(t *testing.T) {
 		t.Parallel()
 		if items, err := (&attentionSources{}).collectBeadEventsHeavy(context.Background()); err != nil || len(items) != 0 {
 			t.Fatalf("collect = %+v, %v; want no items and no error", items, err)
 		}
 	})
-	for _, tc := range []struct{ name, seed string }{
-		{"unreadable record returns an error naming its file", filepath.Join(".runtime", "events-weight", "gt.json")},
-		{"unreadable record directory returns an error naming it", filepath.Join(".runtime", "events-weight")},
+	t.Run("unreadable record directory returns an error naming it", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		seed := filepath.Join(".runtime", "events-weight")
+		writeEventsWeight(t, filepath.Join(town, seed), "{")
+		want := filepath.Join(town, seed)
+		items, err := collect(t, town)
+		if items != nil || err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("collect = %+v, %v; want error naming %s", items, err, want)
+		}
+	})
+}
+
+// TestEventsWeightUnreadableCollector drives the registered kind's collector:
+// an unreadable record, a stale counted_at, a missing record and an unreadable
+// record directory with the export patrol on each raise it, and with the patrol
+// off nothing does, one row each (gt-ic48c4).
+func TestEventsWeightUnreadableCollector(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 12, 30, 0, 0, time.UTC)
+	stamp := func(d time.Duration) string { return now.Add(d).UTC().Format(time.RFC3339) }
+	neverOff := func(string) bool { return false }
+	off := func(string) bool { return true }
+	collect := func(t *testing.T, town string, patrolOff func(string) bool) ([]attention.Item, error) {
+		s := &attentionSources{d: &Daemon{config: &Config{TownRoot: town}}, now: now, patrolOff: patrolOff}
+		return collectorFor(t, s, attention.KindEventsWeightUnreadable).collect(context.Background())
+	}
+	write := func(t *testing.T, town, db, body string) {
+		writeEventsWeight(t, filepath.Join(town, ".runtime", "events-weight", db+".json"), body)
+	}
+	for _, tc := range []struct {
+		name, body, wantKey, wantSummary string
+		patrolOff                        func(string) bool
+	}{
+		{"unreadable record raises one item keyed by database", "{", "events-weight-unreadable:gt", "could not be read", neverOff},
+		{"counted_at over one hour old raises one item keyed by database", fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(-time.Hour-time.Second)), "events-weight-unreadable:gt", "counted_at", neverOff},
+		{"counted_at exactly one hour old raises none", fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(-time.Hour)), "", "", neverOff},
+		{"fresh counted_at raises none", fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(-time.Minute)), "", "", neverOff},
+		{"no record with export patrol on raises one item", "", "events-weight-unreadable:no-record", "no events-weight record", neverOff},
+		{"no record with export patrol off raises none", "", "", "", off},
+		{"unreadable record with export patrol off raises none", "{", "", "", off},
+		{"stale record with export patrol off raises none", fmt.Sprintf(`{"counted_at":%q,"hours":{}}`, stamp(-time.Hour-time.Second)), "", "", off},
+		{"no record with no patrol wiring raises none", "", "", "", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			town := t.TempDir()
-			writeEventsWeight(t, filepath.Join(town, tc.seed), "{")
-			want := filepath.Join(town, tc.seed)
-			items, err := collect(t, town)
-			if items != nil || err == nil || !strings.Contains(err.Error(), want) {
-				t.Fatalf("collect = %+v, %v; want error naming %s", items, err, want)
+			if tc.body != "" {
+				write(t, town, "gt", tc.body)
+			}
+			items, err := collect(t, town, tc.patrolOff)
+			want := 0
+			if tc.wantKey != "" {
+				want = 1
+			}
+			if err != nil || len(items) != want {
+				t.Fatalf("collect = %+v, %v; want %d items and no error", items, err, want)
+			}
+			if want == 1 {
+				it := items[0]
+				if it.Kind != attention.KindEventsWeightUnreadable || it.Key != tc.wantKey || it.Severity != attention.SeverityMedium || !strings.Contains(it.Summary, tc.wantSummary) {
+					t.Errorf("item = %+v, want a medium %q item keyed %q with %q in its summary", it, attention.KindEventsWeightUnreadable, tc.wantKey, tc.wantSummary)
+				}
 			}
 		})
 	}
+	t.Run("unreadable record directory raises one item naming its path", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		seed := filepath.Join(".runtime", "events-weight")
+		writeEventsWeight(t, filepath.Join(town, seed), "{")
+		want := filepath.Join(town, seed)
+		items, err := collect(t, town, neverOff)
+		if err != nil || len(items) != 1 {
+			t.Fatalf("collect = %+v, %v; want one item and no error", items, err)
+		}
+		it := items[0]
+		if it.Kind != attention.KindEventsWeightUnreadable || it.Key != "events-weight-unreadable:directory" || !strings.Contains(it.Summary, want) {
+			t.Errorf("item = %+v, want a %q item keyed events-weight-unreadable:directory naming %s", it, attention.KindEventsWeightUnreadable, want)
+		}
+	})
+	t.Run("unreadable record directory with export patrol off raises none", func(t *testing.T) {
+		t.Parallel()
+		town := t.TempDir()
+		writeEventsWeight(t, filepath.Join(town, ".runtime", "events-weight"), "{")
+		if items, err := collect(t, town, off); err != nil || len(items) != 0 {
+			t.Fatalf("collect = %+v, %v; want no items and no error", items, err)
+		}
+	})
+	t.Run("no daemon raises none", func(t *testing.T) {
+		t.Parallel()
+		if items, err := (&attentionSources{}).collectEventsWeightUnreadable(context.Background()); err != nil || len(items) != 0 {
+			t.Fatalf("collect = %+v, %v; want no items and no error", items, err)
+		}
+	})
 }

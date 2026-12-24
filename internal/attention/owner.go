@@ -330,6 +330,9 @@ var ruleOwners = map[string]Owner{
 	// A bead writing over 5 MB of events a day is the town's own note to
 	// rewrite, so the overseer fixes it before a person is woken (gt-0ark2i).
 	RuleBeadEventsHeavy: OwnerOverseer,
+	// An untrusted events-weight count is the town's own record to repair, so
+	// the overseer fixes it before a person is woken (gt-ic48c4).
+	RuleEventsWeightUnreadable: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:

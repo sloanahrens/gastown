@@ -371,6 +371,10 @@ const (
 	// KindBeadEventsHeavy: a bead wrote over 5 MB of events in the last 24 hours,
 	// so it is pushing the Dolt database toward its cap (gt-0ark2i).
 	KindBeadEventsHeavy Kind = "bead-events-heavy"
+	// KindEventsWeightUnreadable: a database's events-weight record is unreadable
+	// or over an hour stale, or the export patrol is on with no record at all, so
+	// the bead-events-heavy count cannot be trusted (gt-ic48c4).
+	KindEventsWeightUnreadable Kind = "events-weight-unreadable"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -414,6 +418,7 @@ func Kinds() []Kind {
 		KindBirdRejections,
 		KindBirdDirectives,
 		KindBeadEventsHeavy,
+		KindEventsWeightUnreadable,
 	}
 }
 

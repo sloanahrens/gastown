@@ -19,11 +19,17 @@ const (
 	// window before it raises an item; beadEventsHeavyWindow is the window summed.
 	beadEventsHeavyBytes  = 5_000_000
 	beadEventsHeavyWindow = 24 * time.Hour
+	// eventsWeightStaleAfter is how old a record's counted_at may be before its
+	// count is no longer trusted; eventsExportPatrol is the patrol that writes it.
+	eventsWeightStaleAfter    = time.Hour
+	eventsExportPatrol        = "jsonl_git_backup"
+	eventsWeightUnreadableKey = "events-weight-unreadable"
 )
 
 // collectBeadEventsHeavy raises one item per bead whose events-weight buckets
 // inside the last 24 hours sum to more than 5 MB, keyed <db>/<bead>. A record
-// that cannot be read is an error naming its file, never skipped.
+// that cannot be read is skipped so it leaves the other databases' items raised
+// (gt-ic48c4).
 func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.d.config == nil {
 		return nil, nil
@@ -43,10 +49,11 @@ func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		path, db := filepath.Join(dir, name), strings.TrimSuffix(name, ".json")
+		db := strings.TrimSuffix(name, ".json")
 		w, err := LoadEventsWeight(s.d.config.TownRoot, db)
 		if err != nil {
-			return nil, fmt.Errorf("events weight record %s: %w", path, err)
+			// collectEventsWeightUnreadable raises the record as its own item.
+			continue
 		}
 		totals := map[string]int64{}
 		for hour, beads := range w.Hours {
@@ -70,4 +77,77 @@ func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.
 	}
 	slices.SortFunc(items, func(a, b attention.Item) int { return strings.Compare(a.Key, b.Key) })
 	return items, nil
+}
+
+// collectEventsWeightUnreadable raises one item keyed by database when its
+// events-weight record cannot be read or its counted_at is over an hour old,
+// one item keyed no-record when there is no record at all, and one item keyed
+// directory when the record directory cannot be read; all only while the
+// export patrol is on, so a stopped or failing count is never silent (gt-ic48c4).
+func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]attention.Item, error) {
+	if s.d == nil || s.d.config == nil {
+		return nil, nil
+	}
+	// A patrol that is switched off counts nothing, and a source built without
+	// patrol wiring holds it off, so hand-built sources in tests raise nothing.
+	if s.patrolOff == nil || s.patrolOff(eventsExportPatrol) {
+		return nil, nil
+	}
+	dir := filepath.Join(s.d.config.TownRoot, ".runtime", "events-weight")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		entries = nil
+	} else if err != nil {
+		return []attention.Item{eventsWeightDirectoryItem(dir, err)}, nil
+	}
+	records := 0
+	var items []attention.Item
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasSuffix(name, ".json") {
+			continue
+		}
+		records++
+		db := strings.TrimSuffix(name, ".json")
+		w, err := LoadEventsWeight(s.d.config.TownRoot, db)
+		switch {
+		case err != nil:
+			items = append(items, eventsWeightUnreadableItem(db,
+				fmt.Sprintf("its record %s could not be read: %v", filepath.Join(dir, name), err)))
+		case s.now.Sub(w.CountedAt) > eventsWeightStaleAfter:
+			items = append(items, eventsWeightUnreadableItem(db,
+				fmt.Sprintf("its counted_at %s is over %s old", w.CountedAt.UTC().Format(time.RFC3339), eventsWeightStaleAfter)))
+		}
+	}
+	if records == 0 {
+		items = append(items, attention.Item{
+			Key:      eventsWeightUnreadableKey + ":no-record",
+			Kind:     attention.KindEventsWeightUnreadable,
+			Severity: attention.SeverityMedium,
+			Summary:  fmt.Sprintf("the events export patrol (%s) is on and no events-weight record exists, so the heavy-bead count has never run", eventsExportPatrol),
+		})
+	}
+	return items, nil
+}
+
+// eventsWeightDirectoryItem is the item for a record directory that cannot be
+// read, keyed events-weight-unreadable:directory (gt-ic48c4).
+func eventsWeightDirectoryItem(dir string, err error) attention.Item {
+	return attention.Item{
+		Key:      eventsWeightUnreadableKey + ":directory",
+		Kind:     attention.KindEventsWeightUnreadable,
+		Severity: attention.SeverityMedium,
+		Summary:  "events-weight records in " + dir + " could not be read: " + err.Error(),
+	}
+}
+
+// eventsWeightUnreadableItem is one database's events-weight-unreadable item,
+// keyed by the database so each database reconciles apart (gt-ic48c4).
+func eventsWeightUnreadableItem(db, why string) attention.Item {
+	return attention.Item{
+		Key:      eventsWeightUnreadableKey + ":" + db,
+		Kind:     attention.KindEventsWeightUnreadable,
+		Severity: attention.SeverityMedium,
+		Summary:  "events weight for database " + db + " cannot be trusted: " + why,
+	}
 }
