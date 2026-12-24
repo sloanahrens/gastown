@@ -2620,15 +2620,7 @@ submission that could not be asked gets a line with null `answers` and a
 `reason`: `no_transcript`, `transcript_unreadable`, `other_session` (the seat's
 newest transcript began after the submission), `bad_response` or
 `request_refused`. A transcript the containment check refuses to open gets no
-line. The pass blocks, punishes and labels no seat or bead. It is off unless
-`daemon.json` enables it:
-
-```json
-{"patrols": {"jev_rules": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required; the daily cap is the town-wide one
-described under Jev Batteries.
+line. The pass blocks, punishes and labels no seat or bead.
 
 `gt jev scorecard --battery rules` labels `broke_standing_rule` in the
 scorecard's `internal/jev/scorecard/rules.go`. A line younger than 20 minutes is
