@@ -69,7 +69,7 @@ func TestUpdateAcceptanceGuard(t *testing.T) {
 	}
 }
 
-// TestUpdateMayRewriteDescription: a seat-scope polecat or a malformed seat path may not change a description; unchanged, absent, crew, proxy and admin pass.
+// TestUpdateMayRewriteDescription: a seat-scope polecat or malformed seat path may not change a description; unchanged, absent, crew, empty scope, proxy and admin pass.
 func TestUpdateMayRewriteDescription(t *testing.T) {
 	t.Parallel() // unit tier: pure
 	str := func(s string) *string { return &s }
@@ -82,13 +82,14 @@ func TestUpdateMayRewriteDescription(t *testing.T) {
 		want    bool
 	}{
 		{"a polecat seat changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeSeat, false},
-		{"a polecat seat with two path segments", str("after"), "before", "gastown/polecats", api.ScopeSeat, false},
-		{"a polecat seat with four path segments", str("after"), "before", "gastown/polecats/furiosa/extra", api.ScopeSeat, false},
-		{"a polecat seat with a leading polecats segment", str("after"), "before", "polecats/furiosa", api.ScopeSeat, false},
 		{"a seat actor whose path is not three segments", str("after"), "before", "town/crew", api.ScopeSeat, false},
+		{"a polecat seat with four path segments", str("after"), "before", "gastown/polecats/furiosa/extra", api.ScopeSeat, false},
+		{"a seat actor with an empty middle segment", str("after"), "before", "a//b", api.ScopeSeat, false},
+		{"a seat actor with an empty last segment", str("after"), "before", "town/crew/", api.ScopeSeat, false},
 		{"a polecat seat sending the unchanged description", str("before"), "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
 		{"a patch with no description", nil, "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
 		{"a crew seat changing the description", str("after"), "before", "town/crew/seagull", api.ScopeSeat, true},
+		{"an empty scope changing the description", str("after"), "before", "gastown/polecats/furiosa", "", true},
 		{"a proxy changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeProxy, true},
 		{"an admin changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeAdmin, true},
 	} {
