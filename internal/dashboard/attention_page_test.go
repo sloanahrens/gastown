@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http/httptest"
 	"slices"
 	"strconv"
@@ -391,140 +390,6 @@ func TestThePanelDrawsTheThreeKindsOfRow(t *testing.T) {
 		if !strings.Contains(i.Text, want) {
 			t.Errorf("the queue item row reads %q, with no %q", i.Text, want)
 		}
-	}
-}
-
-// A queue item draws Jev's needs_human answer beside it, and an item no answer
-// names draws a dash rather than a made-up zero: the reader sees the number the
-// row is ranked by, and an unanswered item still stands in the list.
-func TestThePanelDrawsTheNeedsHumanScore(t *testing.T) {
-	t.Parallel()
-
-	dom := newPageDOM(t)
-	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{
-		map[string]any{"kind": "item", "owner": "overseer", "id": "stall:gastown/opal", "title": "opal is stalled",
-			"level": "warn", "rule": "polecat.stalled", "age_sec": 60, "needs_human": 0.87},
-		map[string]any{"kind": "item", "owner": "overseer", "id": "red-main:gastown", "title": "main is red",
-			"level": "crit", "rule": "red-main", "age_sec": 30},
-	}}))
-	switchOwner(t, dom, "overseer")
-
-	rows := panelRows(t, dom)
-	if len(rows) != 2 {
-		t.Fatalf("the panel drew %d rows (%+v), want both queue items", len(rows), rows)
-	}
-	if !strings.Contains(rows[0].Text, "needs 0.87") || !panelCells(rows[0], "span nh") {
-		t.Errorf("the scored row reads %q with cells %v, want its 0.87 drawn", rows[0].Text, rows[0].Cells)
-	}
-	if !strings.Contains(rows[1].Text, "needs –") {
-		t.Errorf("the unanswered row reads %q, want a dash rather than a score", rows[1].Text)
-	}
-
-	// An answers log nobody could read is not a dash: the panel says the read
-	// failed and the rows read "?" instead, so the two states stay apart
-	// (gt-b9j3o.2). The owner chip is already on the overseer's rows.
-	dom.call(t, "renderAttention", attentionState(map[string]any{
-		"scores_failed": true,
-		"rows": []any{
-			map[string]any{"kind": "item", "owner": "overseer", "id": "red-main:gastown", "title": "main is red",
-				"level": "crit", "rule": "red-main", "age_sec": 30},
-		}}))
-	rows = panelRows(t, dom)
-	var item *panelDrawn
-	for i := range rows {
-		if rows[i].Owner == "overseer" {
-			item = &rows[i]
-		}
-	}
-	if item == nil {
-		t.Fatalf("the panel drew %+v, want the one item", rows)
-	}
-	if !strings.Contains(item.Text, "needs ?") {
-		t.Errorf("a row of an unreadable answers log reads %q, want needs ?", item.Text)
-	}
-	if body := dom.element(t, "attention").Text; !strings.Contains(body, "needs_human answers could not be read") {
-		t.Errorf("the panel does not say the answers log could not be read: %q", body)
-	}
-}
-
-// A landing log nobody could read is said beside the rows: the risk-path rows
-// keep the order of the last good answers, and the panel does not present that
-// order as this read's (gt-n8tmf).
-func TestThePanelSaysALandingRiskLogItCannotRead(t *testing.T) {
-	t.Parallel()
-
-	riskRow := map[string]any{"kind": "item", "owner": "overseer", "class": "pipeline", "id": "risk:gt-7:deadbeef",
-		"title": "gt-7 landed touching internal/cmd", "level": "warn", "rule": "landing.risk_path", "age_sec": 180}
-
-	dom := newPageDOM(t)
-	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{riskRow}}))
-	if body := dom.element(t, "attention").Text; strings.Contains(body, "landing risk answers") {
-		t.Fatalf("the panel says the landing answers could not be read on a read that succeeded: %q", body)
-	}
-
-	dom.call(t, "renderAttention", attentionState(map[string]any{"landing_risk_failed": true, "rows": []any{riskRow}}))
-	if body := dom.element(t, "attention").Text; !strings.Contains(body, "landing risk answers could not be read") {
-		t.Errorf("the panel does not say the landing log could not be read: %q", body)
-	}
-}
-
-// The panel draws the landing risk level beside each risk-path row, so a reader
-// can see why the row sits where it does. A row the landing log did not answer
-// draws no level at all: only risk-path rows carry one.
-func TestThePanelDrawsTheLandingRiskLevel(t *testing.T) {
-	t.Parallel()
-
-	dom := newPageDOM(t)
-	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{
-		map[string]any{"kind": "item", "owner": "overseer", "id": "risk:gt-7:deadbeef", "title": "gt-7 landed touching internal/cmd",
-			"level": "warn", "rule": "landing.risk_path", "age_sec": 180, "landing_risk": 2},
-		map[string]any{"kind": "item", "owner": "overseer", "id": "red-main:gastown", "title": "main is red",
-			"level": "crit", "rule": "red-main", "age_sec": 30},
-	}}))
-	switchOwner(t, dom, "overseer")
-
-	rows := panelRows(t, dom)
-	if len(rows) != 2 {
-		t.Fatalf("the panel drew %d rows (%+v), want both queue items", len(rows), rows)
-	}
-	if !strings.Contains(rows[0].Text, "risk 2") || !panelCells(rows[0], "span lrisk") {
-		t.Errorf("the risk-path row reads %q with cells %v, want its level 2 drawn", rows[0].Text, rows[0].Cells)
-	}
-	if strings.Contains(rows[1].Text, "risk") || panelCells(rows[1], "span lrisk") {
-		t.Errorf("the row with no landing risk reads %q with cells %v, want no level drawn", rows[1].Text, rows[1].Cells)
-	}
-
-	// Level 0 is a real answer (docs or text only), so it is drawn, not dropped
-	// as an empty value.
-	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{
-		map[string]any{"kind": "item", "owner": "overseer", "id": "risk:gt-8:cafef00d", "title": "gt-8 landed touching docs",
-			"level": "info", "rule": "landing.risk_path", "age_sec": 90, "landing_risk": 0},
-	}}))
-	rows = panelRows(t, dom)
-	if len(rows) != 1 || !strings.Contains(rows[0].Text, "risk 0") || !panelCells(rows[0], "span lrisk") {
-		t.Errorf("the level-0 row drew %+v, want its level 0 drawn", rows)
-	}
-}
-
-// A risk-path row the landing log did not answer draws no level: the row keeps
-// its place, but the panel does not invent a level (or print "risk undefined")
-// for an answer it does not have.
-func TestThePanelDrawsNoLandingRiskLevelWithoutAnAnswer(t *testing.T) {
-	t.Parallel()
-
-	dom := newPageDOM(t)
-	dom.call(t, "renderAttention", attentionState(map[string]any{"rows": []any{
-		map[string]any{"kind": "item", "owner": "overseer", "id": "risk:gt-9:feedface", "title": "gt-9 landed touching internal/cmd",
-			"level": "warn", "rule": "landing.risk_path", "age_sec": 120},
-	}}))
-	switchOwner(t, dom, "overseer")
-
-	rows := panelRows(t, dom)
-	if len(rows) != 1 {
-		t.Fatalf("the panel drew %d rows (%+v), want the risk-path row", len(rows), rows)
-	}
-	if strings.Contains(rows[0].Text, "risk ") || panelCells(rows[0], "span lrisk") {
-		t.Errorf("the risk-path row with no landing answer reads %q with cells %v, want no level drawn", rows[0].Text, rows[0].Cells)
 	}
 }
 
@@ -1562,58 +1427,6 @@ func itemAge(t *testing.T, h *Hub) int64 {
 	}
 	t.Fatal("the list holds no queue item")
 	return 0
-}
-
-// The hub draws the panel's rows from the answers reader it was given, and names
-// the read when the log could not be read: the rows keep standing either way,
-// and an unread log never reads as a queue Jev answered nothing about
-// (gt-b9j3o.2).
-func TestTheHubScoresThePanelFromTheAnswersReader(t *testing.T) {
-	t.Parallel()
-
-	town := t.TempDir()
-	f := NewAttentionFollower(town)
-	fail := false
-	scores := attention.Scores{attention.LifeKey("host:disk", alertBase): 0.87}
-	h := NewHub(Config{
-		Now:       func() time.Time { return alertBase },
-		Attention: f.Read,
-		NeedsHuman: func() (attention.Scores, error) {
-			if fail {
-				return nil, errors.New("reading attention.jsonl: permission denied")
-			}
-			return scores, nil
-		},
-	})
-	writeAttentionEvents(t, town, attention.Event{TS: alertBase, Class: attention.KindRiskPath, Severity: attention.SeverityLow,
-		Text: "record", Key: "risk:x", State: attention.EventNew, Rule: attention.RuleRiskPath, Handled: attention.HandledInfo})
-	h.pollAttention() // opens the tail; the file held only an info line
-
-	writeAttentionEvents(t, town, wakeEvent(attention.RuleHostDiskCrit, "host:disk", "the volume is 96% full", attention.SeverityHigh))
-	h.pollAttention()
-	rows := h.State().Attention.Rows
-	if len(rows) != 1 {
-		t.Fatalf("the panel holds %+v, want the host reading alone", rows)
-	}
-	if rows[0].NeedsHuman == nil || *rows[0].NeedsHuman != 0.87 {
-		t.Errorf("the row carries the score %v, want the reader's 0.87", rows[0].NeedsHuman)
-	}
-
-	// The log becomes unreadable, and the next raise redraws the panel.
-	fail = true
-	writeAttentionEvents(t, town, wakeEvent(attention.RuleRedMain, "red-main:gastown", "main is red", attention.SeverityHigh))
-	h.pollAttention()
-	at := h.State().Attention
-	if len(at.Rows) != 2 {
-		t.Fatalf("an unreadable answers log dropped a row: %+v", at.Rows)
-	}
-	if !at.ScoresFailed {
-		t.Error("an unreadable answers log left the panel saying the scores were read")
-	}
-	if at.NeedsYou.Count != 2 || len(at.Failed) != 0 {
-		t.Errorf("an unreadable answers log left %d needs-you rows and failed %v, want the rows read and no failed reader",
-			at.NeedsYou.Count, at.Failed)
-	}
 }
 
 // /api/state carries the panel's two groups with their counts and with the

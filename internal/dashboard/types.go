@@ -1265,18 +1265,6 @@ type Config struct {
 	// KeptEvents returns the alerts the town's events file keeps, read once as
 	// the hub starts so the feed opens with them rather than watching them.
 	KeptEvents func() ([]Alert, error)
-	// NeedsHuman returns Jev's needs_human answers by item life, keyed as
-	// attention.LifeKey names them (jev/attention.NewScoreReader), and the
-	// error of a log that exists but could not be read: the panel then says
-	// the scores are unreadable rather than drawing them as unanswered. A nil
-	// function, or a nil error with no answers, leaves every item unscored.
-	NeedsHuman func() (attention.Scores, error)
-	// LandingRisk returns the landing battery's risk level per risk-path item
-	// key (attention.NewLandingRiskReader), and the error of a log that exists
-	// but could not be read: the panel then keeps the last good answers, marks
-	// them stale and names the failed read. A nil function leaves every row
-	// without a landing risk.
-	LandingRisk func() (attention.LandingRisks, error)
 	// Models reads the header strip's models from the configs the town keeps.
 	Models func() *Models
 	// Hold reads the operator's dispatch hold file at the town root, for the

@@ -25,7 +25,6 @@ import (
 	"github.com/google/shlex"
 	"github.com/spf13/cobra"
 
-	"github.com/steveyegge/gastown/internal/attention"
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/cloudledger"
 	"github.com/steveyegge/gastown/internal/config"
@@ -557,11 +556,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 	rework := newDashReworkReader(townRoot).withStages(om.stagesSince)
 	loads := newDashLoads(townRoot, time.Now)
 	mango := dashboardMangoPath(townRoot, mangoDir)
-	// One reader for the panel's whole life: it reads only what Jev appended
-	// since the last publish, and it is read from the shared attention package
-	// so the dashboard does not reach into the battery's own (gt-b9j3o.2).
-	attentionScoreReader := attention.NewScoreReader(attention.AnswersPath(townRoot))
-	landingRiskReader := attention.NewLandingRiskReader(attention.LandingRiskPath(townRoot))
 	spend, spendReason := resolveSpend(spendCmd, beadReads.costSamples, whyLog)
 	// The System updates section joins the pipeline runs through the same
 	// cadence the Deploys reader uses (Config.DeploysEvery is set from the same
@@ -638,8 +632,6 @@ func newDashboardHub(townRoot string, cutoff time.Time, loc *time.Location, spen
 		Attention:      dashboard.NewAttentionFollower(townRoot).Read,
 		AttentionItems: dashboard.NewAttentionFollower(townRoot).Items,
 		KeptEvents:     dashboardKeptEvents(townRoot),
-		NeedsHuman:     attentionScoreReader.Scores,
-		LandingRisk:    landingRiskReader.Risks,
 		Models:         models.read,
 		Hold:           func() *dashboard.Hold { return hold.Read(time.Now()) },
 		SeatRoster:     func() dashboard.SeatRoster { return dashboardSeatRoster(poolLiveFor(townRoot)) },
