@@ -274,8 +274,7 @@ func TestDriftNotRegistered(t *testing.T) {
 	}
 }
 
-// The landing battery is deleted (gt-ux4wq0): no adapter registers it, so
-// neither a refresh nor the unknown-battery error lists it.
+// The landing battery is deleted (gt-ux4wq0): no adapter registers it.
 func TestLandingNotRegistered(t *testing.T) {
 	t.Parallel()
 	for _, name := range Registered() {

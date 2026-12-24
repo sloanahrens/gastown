@@ -103,6 +103,9 @@ func phraseRE(phrases []string) *regexp.Regexp {
 // refSubmitted is the Item ref that holds a submission's submitted time.
 const refSubmitted = "submitted"
 
+// A ref in Item.Refs the adapter keeps.
+const refHead = "head"
+
 func init() {
 	Register(SubmissionBattery, func(townRoot string) Adapter {
 		return &submissionAdapter{
@@ -426,4 +429,41 @@ func (a *submissionAdapter) Context() []string {
 		return nil
 	}
 	return []string{fmt.Sprintf("om reviews joined %d submission(s), carrying %d finding(s)", joined, findings)}
+}
+
+// reviewsByBead reads the whole review log, grouped by bead in log order.
+func reviewsByBead(reviews *land.ReviewsFile) (map[string][]land.ReviewRecord, error) {
+	recs, err := reviews.Since(time.Time{})
+	if err != nil {
+		return nil, fmt.Errorf("reading the om reviews: %w", err)
+	}
+	rows := make(map[string][]land.ReviewRecord, len(recs))
+	for _, rec := range recs {
+		rows[rec.BeadID] = append(rows[rec.BeadID], rec)
+	}
+	return rows, nil
+}
+
+// firstAttemptRejected reports whether the bead's first attempt rejected the
+// work, for a line logged at logged. rows are the bead's review records in log
+// order. ok is false when the line is unlabeled: the bead has no first attempt,
+// the line was logged at or after that verdict (so the line cannot have been
+// judged on it), or the verdict is neither an approval nor a rejection.
+func firstAttemptRejected(rows []land.ReviewRecord, logged time.Time) (rejected, ok bool) {
+	for _, r := range rows {
+		if r.Attempt != 1 {
+			continue
+		}
+		if !logged.Before(r.At) {
+			return false, false
+		}
+		if r.IsRejection() {
+			return true, true
+		}
+		if r.Verdict == land.VerdictApprove {
+			return false, true
+		}
+		return false, false
+	}
+	return false, false
 }

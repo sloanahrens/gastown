@@ -1878,8 +1878,8 @@ question_version, model}`. `answers` maps each question id to its answer:
 `tests_cover_change`, `beyond_goal`, `commits_match_change`,
 `touches_town_machinery`, `will_pass_review`, `claims_verified` and
 `verification_applies` each hold a `noul` probability, and `risk` holds a `score`
-(0 docs or text only, 1 one package with tests, 2 across packages or without
-tests, 3 town machinery or what other agents read) with its `confidence`. Lines at
+from 0 to 3 (the levels are in `internal/jev/submission/questions.go`) with its
+`confidence`. Lines at
 `question_version` 3 do not carry `will_pass_review`: the battery stopped asking
 it at version 3 and asks it on every submission again from version 4. Lines at
 `question_version` 2 or lower also carry `boxes_credible` and `outcome`, a
