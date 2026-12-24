@@ -62,12 +62,6 @@ const (
 	// lookup opens a new one beside it. Six findings never fit the budget gt done
 	// enforces (gt-hp9ce8).
 	followupFindingsPerBead = 3
-
-	// followupQueueAlertOver is the queued-finding count the feed's alert is
-	// raised over: the backpressure bound counts open beads, so a queue longer
-	// than this is the signal that held findings are piling up with no bead
-	// (gt-7nbxgw, gt-rkew3w).
-	followupQueueAlertOver = 40
 )
 
 // FollowupSpec is one follow-up bead to file.
@@ -107,12 +101,12 @@ type FollowupBeads interface {
 var ErrBundleFull = errors.New("follow-up bundle has no room for the addition")
 
 // fileFollowups files the follow-up beads this landing earns, or comments on
-// the bead an earlier landing already filed for one of its findings, and files
-// what an earlier landing's backpressure bound held back (gt-s01pn, gt-3arxj).
+// the bead an earlier landing already filed for one of its findings (gt-s01pn);
+// a finding the backpressure bound holds back is logged and dropped (gt-ls7r1o).
 //
 // It runs once the landing is recorded and every failure is logged and dropped:
 // the record is written, and nothing here may change the result or hold the
-// queue past followUpTimeout.
+// landing past followUpTimeout.
 func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	if l.Followups == nil {
 		return // the feed is off for this rig
@@ -128,9 +122,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	// minors as one that barely passes, and the review stays strictest when every
 	// finding of a passing landing is written down (gt-4ty22).
 	findings := followupCandidates(followupFindings(res.Verdict.Findings))
-	// The feed runs for a landing with nothing of its own to file too, because
-	// that landing is the room a held landing was waiting for (gt-3arxj).
-	if len(findings) == 0 && l.Reviews == nil {
+	if len(findings) == 0 {
 		return
 	}
 	// The pod-engine doc is read once for the whole feed run, at base, and every
@@ -145,7 +137,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	// outlives the timeout cannot interleave with the next landing's log
 	// (gt-s01pn).
 	done := make(chan []string, 1)
-	go func() { done <- l.followupFeed(w, res, findings, pinDoc, base) }()
+	go func() { done <- l.followupFeed(w, res, findings, pinDoc) }()
 	select {
 	case lines := <-done:
 		for _, line := range lines {
@@ -160,17 +152,7 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 // comments a repeat earns, and the beads the new findings earn. It returns the
 // lines it wants logged and never returns an error — every failure is a line
 // the caller logs and the landing does not see.
-func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, pinDoc, base string) (lines []string) {
-	// The queue is read first, so a landing with nothing of its own to file and
-	// no queue behind it costs one read of the review log and nothing else
-	// (gt-3arxj).
-	queued, err := l.queuedForRig(w.Rig)
-	if err != nil {
-		lines = append(lines, fmt.Sprintf("could not read the %s queue the reviews log keeps (%v); filing nothing from it for this landing", FollowUpLabel, err))
-	}
-	if len(findings) == 0 && len(queued) == 0 {
-		return lines
-	}
+func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, pinDoc string) (lines []string) {
 	issue, err := l.Beads.Show(w.BeadID)
 	if err != nil {
 		// Only a read work bead can rule out that this landing is itself a
@@ -188,25 +170,6 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 		// files nothing.
 		return append(lines, fmt.Sprintf("could not list the %s beads (%v); filing nothing for this landing", FollowUpLabel, err))
 	}
-	// What an earlier landing's bound held back is older work than this
-	// landing's findings, so it goes out first, while the bound leaves it room
-	// (gt-3arxj).
-	var waiting []QueuedFollowup
-	lines, existing, waiting = l.drainQueue(queued, existing, lines, pinDoc, base)
-	if len(waiting) < len(queued) {
-		lines = append(lines, l.compactQueue(w.Rig, existing, base)...)
-	}
-	// The bead bound counts beads, so it can hold at 40 while held findings pile
-	// up behind it with no bead of their own: a queue longer than
-	// followupQueueAlertOver findings after this landing's drain is that, and one
-	// alert per landing names it (gt-rkew3w). The count is over the lines the
-	// drain left waiting, not the lines after the consumed ones: the drain skips
-	// past a held line and still consumes a line behind it, so the two are not
-	// the same (gt-rkew3w). A nil sink reports nothing, and a queue the feed
-	// could not read is empty here, its line already logged.
-	if n := queuedFindingCount(waiting); n > followupQueueAlertOver && l.FollowupAlert != nil {
-		l.FollowupAlert(fmt.Sprintf("%d follow-up findings are queued with no bead, at the %d-bead bound", n, l.followupBackpressure()))
-	}
 	// The beads an earlier attempt at this landing filed. They are this
 	// landing's own work, so a retry says nothing to them — the "seen again"
 	// comment is for a finding another landing raised (gt-4ty22).
@@ -214,7 +177,7 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	// The backpressure bound is not checked here. A finding that repeats an
 	// existing bead earns its "seen again" comment however many beads are open,
 	// so only the fresh findings meet the bound, in fileFollowupBeads, which
-	// holds back what it cannot file (gt-qaelo).
+	// logs and drops what it cannot file (gt-qaelo).
 	var fresh []FollowupCandidate
 	for _, c := range findings {
 		switch d := Decide(c, existing, 0); d.Action {
@@ -234,128 +197,8 @@ func (l *Lander) followupFeed(w Work, res Result, findings []FollowupCandidate, 
 	if len(fresh) == 0 {
 		return lines
 	}
-	_, held, filed := l.fileFollowupBeads(w, res, fresh, existing, pinDoc)
-	lines = append(lines, filed...)
-	return append(lines, l.queueHeld(w, res, held)...)
-}
-
-// queuedForRig is the queue lines this rig's landings left, oldest first.
-func (l *Lander) queuedForRig(rig string) ([]QueuedFollowup, error) {
-	if l.Reviews == nil {
-		return nil, nil
-	}
-	queued, err := l.Reviews.Queued()
-	if err != nil {
-		return nil, err
-	}
-	out := make([]QueuedFollowup, 0, len(queued))
-	for _, q := range queued {
-		if q.Rig == rig {
-			out = append(out, q)
-		}
-	}
-	return out, nil
-}
-
-// queuedFindingCount is how many findings the rig's queue still holds, each
-// finding once however many queue lines name it: a line is read more than once
-// while the feed decides whether it is covered, so the count is of findings, not
-// of reads (gt-7nbxgw). A finding om gave no id cannot be matched to another, so
-// each such finding counts on its own.
-func queuedFindingCount(queued []QueuedFollowup) int {
-	seen := make(map[string]bool)
-	n := 0
-	for _, q := range queued {
-		for _, f := range q.Findings {
-			if id := strings.TrimSpace(f.ID); id != "" {
-				if seen[id] {
-					continue
-				}
-				seen[id] = true
-			}
-			n++
-		}
-	}
-	return n
-}
-
-// drainQueue files the findings earlier landings held back in the queue, oldest
-// line first, while the bound leaves room. A line whose findings a bead
-// already carries — filed by an earlier drain or by the landing that raised
-// them, and whether that bead is open or closed — is left alone: the queue line
-// is the feed's own bookkeeping, so there is nothing to comment and nothing to
-// file again (gt-3arxj). A line the feed holds back again — by the bound, the
-// week's budget, or a write — stays where it is rather than being queued twice.
-// It returns the lines it wants logged, the beads the drain filed so the caller
-// de-duplicates against them too, and the queue lines the feed is not done with:
-// a line every finding of which is covered may be compacted away, while a line
-// still waiting stays for a landing with room. The waiting lines need not be a
-// tail of the queue — a held line can sit ahead of a consumed one — so the alert
-// counts them rather than the lines after the consumed ones (gt-3arxj,
-// gt-rkew3w).
-func (l *Lander) drainQueue(queued []QueuedFollowup, existing []ExistingFollowup, lines []string, pinDoc, base string) ([]string, []ExistingFollowup, []QueuedFollowup) {
-	bound := l.followupBackpressure()
-	var waiting []QueuedFollowup
-	for i, q := range queued {
-		if openFollowups(existing) >= bound {
-			// A landing with no room files nothing from the queue, and the queue
-			// waits for the count to fall.
-			return lines, existing, append(waiting, queued[i:]...)
-		}
-		fresh := l.queuedCandidates(q, base, existing)
-		if len(fresh) == 0 {
-			continue
-		}
-		w := Work{BeadID: q.Bead, Rig: q.Rig}
-		res := Result{LandedCommit: q.Landed, Verdict: Verdict{Verdict: VerdictApprove, Score: q.Score}}
-		filed, held, more := l.fileFollowupBeads(w, res, fresh, existing, pinDoc)
-		lines = append(lines, more...)
-		existing = append(existing, filed...)
-		if len(held) > 0 {
-			// fileFollowupBeads logged the actual hold above: the bound, the
-			// week's budget, or a failed write, so the line names no cause
-			// (gt-9r0owg).
-			lines = append(lines, fmt.Sprintf("the feed held %s of the queue on %s back again; the queue line stays for a landing with room", findingsPhrase(len(held)), q.Bead))
-		}
-		// A line is consumed only once every finding on it is covered: a bead
-		// that could not be filed leaves its line waiting, whatever the feed
-		// logged about it (gt-3arxj).
-		if len(l.queuedCandidates(q, base, existing)) > 0 {
-			waiting = append(waiting, q)
-		}
-	}
-	return lines, existing, waiting
-}
-
-// compactQueue drops the queue lines the feed is done with from the review log,
-// so a town's log does not carry every queue line it ever wrote and every
-// landing does not rescan them (gt-3arxj). A line still waiting, and every
-// verdict, is left exactly as it was. A log that cannot be compacted is a feed
-// line and nothing more: the findings it names are already covered, so the
-// queue still drains, just slower.
-//
-// The log is the town's and existing is this rig's beads, so only this rig's
-// lines can be judged covered: another rig's line whose findings read like one
-// of this rig's beads is still waiting to be filed in its own rig, and
-// dropping it would lose the finding (gt-3arxj).
-func (l *Lander) compactQueue(rig string, existing []ExistingFollowup, base string) []string {
-	if l.Reviews == nil {
-		return nil
-	}
-	res, err := l.Reviews.Compact(func(q QueuedFollowup) bool {
-		return q.Rig == rig && len(l.queuedCandidates(q, base, existing)) == 0
-	})
-	if err != nil {
-		return []string{fmt.Sprintf("could not compact the %s of its consumed queue lines (%v)", ReviewsFileName, err)}
-	}
-	var lines []string
-	if res.Unread > 0 {
-		lines = append(lines, fmt.Sprintf("skipped %d line(s) too long to examine in the %s; compaction kept them as they were", res.Unread, ReviewsFileName))
-	}
-	if res.Dropped > 0 {
-		lines = append(lines, fmt.Sprintf("dropped %d consumed queue line(s) from the %s", res.Dropped, ReviewsFileName))
-	}
-	return lines
+	_, filed := l.fileFollowupBeads(w, res, fresh, existing, pinDoc)
+	return append(lines, filed...)
 }
 
 // fileFollowupBeads files the beads the fresh findings of one landing earn —
@@ -363,11 +206,12 @@ func (l *Lander) compactQueue(rig string, existing []ExistingFollowup, base stri
 // bead naming them. existing is the de-duplication read, so the backpressure
 // bound is applied to every bead the landing files rather than once to the
 // landing: a landing that splits into three beads stops at the bound instead of
-// carrying the queue past it (gt-4ty22). The week's budget is applied the same
+// carrying the open count past it (gt-4ty22). The week's budget is applied the same
 // way: a plan that would carry the feed past its share of the week's landings
 // is held back with the findings below it (gt-y5wvum). It returns the beads it
-// filed, the findings the bound held back, and the lines it wants logged.
-func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate, existing []ExistingFollowup, pinDoc string) (filed []ExistingFollowup, held []FollowupCandidate, lines []string) {
+// filed and the lines it wants logged, which name how many findings the bound
+// held back.
+func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate, existing []ExistingFollowup, pinDoc string) (filed []ExistingFollowup, lines []string) {
 	day := l.now().UTC()
 	plans := FollowupPlans(w, res, day, fresh)
 	bound := l.followupBackpressure()
@@ -403,6 +247,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 		budget = DefaultFollowupBudgetPercent
 	}
 	var ids, appended []string
+	var held []FollowupCandidate
 	// stop is the line that says why the feed stopped creating beads, once it has:
 	// an append never counts against the bound or the budget, so the plans below
 	// the stop that have an open bundle still append (gt-n9v7r7).
@@ -446,9 +291,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 				lines = append(lines, fmt.Sprintf("the follow-up bead %s refused an append (%s); trying the next open bundle", bundle.ID, why))
 				candidates = slices.DeleteFunc(slices.Clone(candidates), func(e ExistingFollowup) bool { return e.ID == bundle.ID })
 			case err != nil:
-				// The group is held, not dropped: the feed's queue keeps held
-				// findings for a later landing (gt-ntkwh0 queues a failed write
-				// itself and supersedes this).
+				// The group is dropped after the failure is logged; no queue keeps it.
 				held = append(held, p.Findings...)
 				lines = append(lines, fmt.Sprintf("could not append %s to the follow-up bead %s (%v)", findingsPhrase(len(p.Findings)), bundle.ID, err))
 				done = true
@@ -476,9 +319,8 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 		// followupFindingsPerBead findings each, the cap an open bundle fills
 		// to, so a group of seven files 3, 3 and 1 and no bundle is born over
 		// the cap. Each bundle counts against the bound and the budget; one
-		// that cannot be filed holds its findings and every later one's, which
-		// the feed's queue keeps for a later landing, and the appended part is
-		// never queued again.
+		// that cannot be filed drops its findings and every later one's, and
+		// the appended part is never dropped again.
 		for from := 0; from < len(remaining); from += followupFindingsPerBead {
 			chunk := remaining[from:min(from+followupFindingsPerBead, len(remaining))]
 			if stop == nil && open+len(ids) >= bound {
@@ -488,7 +330,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 			if stop == nil && !BudgetAllows(filedThisWeek+len(ids), landedThisWeek, budget) {
 				at := filedThisWeek + len(ids)
 				stop = func(held int) string {
-					return fmt.Sprintf("%d %s beads for %d landings in the last 7 days, at the %d-percent weekly budget; held back %s for this landing",
+					return fmt.Sprintf("%d %s beads for %d landings in the last 7 days, at the %d-percent weekly budget; dropped %s for this landing",
 						at, FollowUpLabel, landedThisWeek, budget, findingsPhrase(held))
 				}
 			}
@@ -519,7 +361,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 		lines = append(lines, stop(len(held)))
 	}
 	if len(ids)+len(appended) == 0 {
-		return filed, held, lines
+		return filed, lines
 	}
 	// The work bead is where a reader of the landing finds what its minors
 	// became, so the beads filed or appended to are named there and nowhere else
@@ -527,93 +369,7 @@ func (l *Lander) fileFollowupBeads(w Work, res Result, fresh []FollowupCandidate
 	if err := l.Beads.AddComment(w.BeadID, followupFiledComment(ids, appended, res)); err != nil {
 		lines = append(lines, fmt.Sprintf("could not comment the filed follow-up onto %s (%v)", w.BeadID, err))
 	}
-	return filed, held, lines
-}
-
-// queueHeld records the findings the bound held back in the reviews log, so the
-// landing's own record keeps them whole and a later landing with room files
-// them (gt-3arxj). A log that cannot be written is named in the feed's lines:
-// the findings are as lost as they were before, and the landing is unaffected.
-func (l *Lander) queueHeld(w Work, res Result, held []FollowupCandidate) []string {
-	if len(held) == 0 {
-		return nil
-	}
-	if l.Reviews == nil {
-		return []string{fmt.Sprintf("no reviews log to queue the %s the bound held back", findingsPhrase(len(held)))}
-	}
-	q := QueuedFollowup{Bead: w.BeadID, Rig: w.Rig, At: l.now().UTC(),
-		Landed: res.LandedCommit, Score: res.Verdict.Score, Findings: heldFindingTexts(held)}
-	if err := l.Reviews.AppendQueue(q); err != nil {
-		return []string{fmt.Sprintf("could not queue the %s the bound held back (%v)", findingsPhrase(len(held)), err)}
-	}
-	return []string{fmt.Sprintf("queued the %s the bound held back in the %s, to file when the open count falls", findingsPhrase(len(held)), ReviewsFileName)}
-}
-
-// queuedCandidates is a queue line's findings the feed files: behavior minors
-// no bead already carries (gt-3arxj, gt-3v8jno, gt-u643bb, gt-wjtfzj).
-//
-// base is this landing's base: each finding the queue would file is marked with
-// the short commits that touched its file in the queue line's landing..base, so
-// a body says the file changed since the landing (gt-vn8dhf).
-func (l *Lander) queuedCandidates(q QueuedFollowup, base string, existing []ExistingFollowup) []FollowupCandidate {
-	// The queue line keeps the landing's bead and rig, not its branch or head.
-	filed := followupFindings(queuedFindings(q.Findings))
-	cands := followupCandidates(filed)
-	var fresh []FollowupCandidate
-	for _, c := range cands {
-		if Decide(c, existing, 0).Action == DedupeComment {
-			continue
-		}
-		// The mark is set after the decision, so the decision never reads it.
-		c.Touched = l.pathTouched(q.Landed, base, c.Path)
-		fresh = append(fresh, c)
-	}
-	return fresh
-}
-
-// pathTouched is the short commits that touched path in landed..base: the mark a
-// replayed finding carries when its file changed since the landing (gt-vn8dhf).
-// The hook is a function the daemon sets, and the feed goroutine has no recover
-// of its own, so a panic gives the empty answer rather than ending the landing
-// worker with the landing it was filing for. No hook, an empty range, a finding
-// om named no file for, or an answer of nothing but blanks leave the finding
-// unmarked.
-func (l *Lander) pathTouched(landed, base, path string) (touched []string) {
-	if l.PathTouched == nil || landed == "" || base == "" || strings.TrimSpace(path) == "" {
-		return nil
-	}
-	defer func() {
-		if v := recover(); v != nil {
-			touched = nil
-		}
-	}()
-	for _, sha := range l.PathTouched(landed, base, path) {
-		if sha = strings.TrimSpace(sha); sha != "" {
-			touched = append(touched, sha)
-		}
-	}
-	return touched
-}
-
-// heldFindingTexts is the findings the bound held back, as the queue line keeps
-// them: scrubbed like a verdict's findings, because the queue line is the same
-// review log (gt-uxbi5y).
-func heldFindingTexts(held []FollowupCandidate) []ReviewFindingText {
-	out := make([]ReviewFindingText, 0, len(held))
-	for _, c := range held {
-		out = append(out, ReviewFindingText{ID: c.ID, Severity: c.Severity, File: scrubClaim(c.Path), Line: c.Line, Title: scrubClaim(c.Title), Claim: boundedClaim(scrubClaim(c.Claim)), Class: c.Class})
-	}
-	return out
-}
-
-// queuedFindings reads a queue line's findings back as om's own shape, so a
-// held finding is filed by the same code that files a fresh one (gt-3arxj).
-func queuedFindings(texts []ReviewFindingText) []Finding {
-	out := make([]Finding, 0, len(texts))
-	for _, t := range texts {
-		out = append(out, Finding{ID: t.ID, Severity: t.Severity, Path: t.File, Line: t.Line, Title: t.Title, Detail: t.Claim, Class: t.Class})
-	}
-	return out
+	return filed, lines
 }
 
 // holdBack is what the feed says and does when the backpressure bound keeps
@@ -624,7 +380,7 @@ func (l *Lander) holdBack(open, bound, held int) string {
 		l.FollowupAlert(fmt.Sprintf("%d %s beads are open, at the %d-bead backpressure bound: %s of this landing got no bead, and the feed files nothing more until the open count falls back",
 			open, FollowUpLabel, bound, findingsPhrase(held)))
 	}
-	return fmt.Sprintf("%d %s beads are open, at the %d-bead backpressure bound; held back %s for this landing",
+	return fmt.Sprintf("%d %s beads are open, at the %d-bead backpressure bound; dropped %s for this landing",
 		open, FollowUpLabel, bound, findingsPhrase(held))
 }
 
@@ -916,12 +672,6 @@ const followupRevertNote = "If the fix removes or rewrites a line an earlier lan
 // grammar (gt-twr9x).
 const findingResolved = "Finding resolved: "
 
-// findingResolvedOrFixed opens the box of a finding whose file changed since its
-// landing (Touched): the change may already be the fix, so the box accepts the
-// finding as already fixed on origin/main and gives the commits that changed the
-// file (gt-vn8dhf). Nothing is closed on it: the worker still decides.
-const findingResolvedOrFixed = "Finding resolved, or already fixed on origin/main (the file changed in %s): "
-
 // acceptanceItems is the filed bead's acceptance list: one item per finding,
 // with the ones past specdispatch.MaxAcceptance folded into the last item,
 // which is the most one worker's landing can carry.
@@ -935,33 +685,17 @@ func acceptanceItems(findings []FollowupCandidate) []string {
 }
 
 // findingItems is one acceptance item per finding: "Finding resolved: <title>",
-// and the location when om named one. A finding replayed after its file changed
-// since the landing opens its item by accepting it as already fixed
-// (gt-vn8dhf).
+// and the location when om named one.
 func findingItems(findings []FollowupCandidate) []string {
 	out := make([]string, 0, len(findings))
 	for _, c := range findings {
 		item := findingResolved + NoteField(c.Title)
-		if len(c.Touched) > 0 {
-			item = fmt.Sprintf(findingResolvedOrFixed, strings.Join(c.Touched, ", ")) + NoteField(c.Title)
-		}
 		if loc := location(c.Path, c.Line); loc != "" {
 			item += " (" + loc + ")"
 		}
 		out = append(out, item)
 	}
 	return out
-}
-
-// findingTouchedNote closes a bundle's Goal bullet with the short commits that
-// touched the finding's file since its landing, and is empty for a finding whose
-// file is not known to have changed (gt-vn8dhf). It sits beside the box wording
-// so the two read as one sentence about the same commits.
-func findingTouchedNote(c FollowupCandidate) string {
-	if len(c.Touched) == 0 {
-		return ""
-	}
-	return "; the file changed since the landing in " + strings.Join(c.Touched, ", ")
 }
 
 // findingLine renders one finding as the body lists it: the title, the location

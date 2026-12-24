@@ -170,32 +170,19 @@ func TestFollowupFeedRoomStopsAtTheFindingsPerBeadCap(t *testing.T) {
 	}
 }
 
-// TestFeedQueuesWhenTheBundleWriteFails: a write that fails drops nothing, and the
-// queue holds WHICH findings the failed write was to file: a create that fails
-// queues all five; with a full bundle open nothing is appended, so the create of
-// all five fails and queues all five; and a second chunk that fails leaves the
-// first bundle filed and queues the findings of the second and third chunks
-// (gt-hp9ce8).
-func TestFeedQueuesWhenTheBundleWriteFails(t *testing.T) {
+// TestFeedStopsAtAFailedBundleWrite: a failed create files nothing more and is logged (gt-hp9ce8).
+func TestFeedStopsAtAFailedBundleWrite(t *testing.T) {
 	t.Parallel()
-	titles := func(from, to int) []string {
-		var out []string
-		for i := from; i <= to; i++ {
-			out = append(out, fmt.Sprintf("finding %d", i))
-		}
-		return out
-	}
 	for _, tc := range []struct {
 		name        string
 		n           int
 		existing    []ExistingFollowup
 		failFrom    int
 		wantCreated int
-		wantQueued  []string
 	}{
-		{"a create that fails", 5, nil, 0, 0, titles(1, 5)},
-		{"a full bundle open and a create that fails", 5, []ExistingFollowup{bundleWithFindings(3)}, 0, 0, titles(1, 5)},
-		{"a second chunk that fails", 2*feedChunkCap + 1, nil, 2, 1, titles(feedChunkCap+1, 2*feedChunkCap+1)},
+		{"a create that fails", 5, nil, 0, 0},
+		{"a full bundle open and a create that fails", 5, []ExistingFollowup{bundleWithFindings(3)}, 0, 0},
+		{"a second chunk that fails", 2*feedChunkCap + 1, nil, 2, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -205,17 +192,6 @@ func TestFeedQueuesWhenTheBundleWriteFails(t *testing.T) {
 			log := f.run()
 			if !strings.Contains(log, "could not file the follow-up bead") || len(f.fake.created) != tc.wantCreated {
 				t.Errorf("created %d beads, want %d, and the log naming the failed create:\n%s", len(f.fake.created), tc.wantCreated, log)
-			}
-			queued, err := f.reviews.Queued()
-			if err != nil || len(queued) != 1 {
-				t.Fatalf("queued = %+v (%v), want one line", queued, err)
-			}
-			var got []string
-			for _, q := range queued[0].Findings {
-				got = append(got, q.Title)
-			}
-			if !slices.Equal(got, tc.wantQueued) {
-				t.Errorf("queued findings %v, want %v", got, tc.wantQueued)
 			}
 		})
 	}

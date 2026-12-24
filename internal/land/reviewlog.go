@@ -26,7 +26,7 @@ const ReviewsFileName = "reviews.jsonl"
 const (
 	// maxReviewLineBytes bounds one line of the review log, for the reader and
 	// the writer both. A reader skips a longer line rather than failing the
-	// read: one line past the bound would otherwise stop the queue for its rig
+	// read: one line past the bound would otherwise stop a reader for its rig
 	// for good, since every later read would fail on the same line (gt-3arxj).
 	maxReviewLineBytes = 1 << 20
 
@@ -36,15 +36,8 @@ const (
 	// maxReviewLineBytes (gt-3arxj).
 	maxRecordedClaimBytes = 8 << 10
 
-	// maxQueueLineFindings bounds the findings one queue line carries, beside
-	// the byte bound, so no landing's held findings make an oversized line
-	// however short its claims are (gt-3arxj).
-	maxQueueLineFindings = 64
-
-	// maxCompactLineBytes is the longest line compaction examines. A longer line
-	// is copied through unexamined and counted in CompactResult.Unread: on a
-	// log this writer only appends verdicts to, dropping it could lose one
-	// (gt-3arxj).
+	// maxCompactLineBytes is the longest line the scrub examines. A longer line
+	// is only raw-scanned (gt-3arxj).
 	maxCompactLineBytes = 16 << 20
 )
 
@@ -53,9 +46,8 @@ const (
 const truncatedClaim = "…[truncated]"
 
 // reviewsMu serializes this process's writes to the review log: the daemon
-// gives the log to one landing worker per rig, and a compaction that ran
-// beside another rig's append would replace the file under it and lose the
-// line (gt-3arxj). The daemon is the log's only writer.
+// gives the log to one landing worker per rig, and a scrub beside another rig's
+// append would replace the file under it and lose the line (gt-3arxj, gt-9h1asy).
 var reviewsMu sync.Mutex
 
 // ReviewRecord is one om verdict the landing worker reached: the line the
@@ -116,10 +108,7 @@ type ReviewRecord struct {
 	// finding cannot make the line unreadable. A count-only line written before
 	// the field carries none, and still reads (gt-3arxj).
 	FindingText []ReviewFindingText `json:"finding_text,omitempty"`
-	// Queue is set on a queue line, which the follow-up feed appends in place of
-	// a verdict: findings an earlier landing's backpressure bound held back. It
-	// is a line about the feed's own work rather than a verdict, so the readers
-	// that count verdicts skip it (gt-3arxj).
+	// Queue is set on an old queue line; verdict-counting readers skip it (gt-3arxj, gt-ls7r1o).
 	Queue *FollowupQueue `json:"followup_queue,omitempty"`
 	// Bar is the review threshold in the reviewed tree's .om.json, 0 when the
 	// tree names none.
@@ -142,8 +131,9 @@ type ReviewFindingText struct {
 }
 
 // IsQueueLine reports whether raw is a bookkeeping line rather than a verdict:
-// a queue line (followup_queue, gt-3arxj) or a skips line (followup_skips,
-// gt-plcst6). Every reader decides here, so none drifts.
+// an old queue line (followup_queue, gt-3arxj) or an old skips line
+// (followup_skips, gt-plcst6), kept readable after their writers were deleted (gt-ls7r1o, gt-wjcj00).
+// Every reader decides here, so none drifts.
 //
 // A null payload names neither line: it carries no findings, and the readers
 // that decode the record read it the same way. The loaders therefore report such
@@ -385,9 +375,7 @@ func isAlnum(c byte) bool {
 	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// FollowupQueue is a queue line's payload: the findings one landing's
-// backpressure bound held back, with what a later bead needs to name the
-// landing that raised them (gt-3arxj).
+// FollowupQueue is an old queue line's payload, kept so old lines still read (gt-3arxj, gt-ls7r1o).
 type FollowupQueue struct {
 	// Landed is the commit the held landing merged.
 	Landed string `json:"landed,omitempty"`
@@ -396,32 +384,18 @@ type FollowupQueue struct {
 	Findings []ReviewFindingText `json:"findings"`
 }
 
-// QueuedFollowup is one queue line as the feed reads it: the landing whose
-// findings were held, and the findings themselves.
-type QueuedFollowup struct {
-	Bead     string
-	Rig      string
-	At       time.Time
-	Landed   string
-	Score    float64
-	Findings []ReviewFindingText
-}
-
 // IsRejection reports whether the landing refused the work on this verdict:
 // om asked for changes, or the worker turned an approval away on its findings.
 func (r ReviewRecord) IsRejection() bool {
 	return r.Rejected || r.Verdict == VerdictRequestChanges
 }
 
-// ReviewsFile is the town's om review log, one ReviewRecord per line. Verdicts
-// are only ever appended; the feed's queue lines are the one thing a later
-// landing may take out again (Compact), because they are the feed's own
-// bookkeeping and not a record. The landing worker writes it; the dashboard
-// reads it, because the daemon's own log is not a source it may parse.
+// ReviewsFile is the town's om review log, one ReviewRecord per line. The
+// landing worker writes it; the dashboard reads it.
 type ReviewsFile struct {
 	Path string
 
-	// replace writes a compacted or scrubbed log over Path; nil means
+	// replace writes a scrubbed log over Path; nil means
 	// config.ReplaceFile, which writes beside the log and renames it into place.
 	// It is a seam: the write's failure path is a filesystem error a test cannot
 	// provoke.
@@ -432,9 +406,9 @@ type ReviewsFile struct {
 	// window a second process's append would fall in.
 	beforeReplace func()
 
-	// lineLimit overrides maxCompactLineBytes; a test sets a small bound here
-	// rather than write a 16 MiB line to drive the oversize path. Zero means
-	// maxCompactLineBytes.
+	// lineLimit overrides the longest line the scrub examines
+	// (maxCompactLineBytes); a test sets a small bound here rather than write a
+	// 16 MiB line to drive the raw-scan path. Zero means maxCompactLineBytes.
 	lineLimit int
 }
 
@@ -456,93 +430,13 @@ func (f *ReviewsFile) Append(rec ReviewRecord) error {
 	return appendJSONLine(f.Path, append(line, '\n'), nil)
 }
 
-// AppendQueue appends this landing's held findings as queue lines: findings a
-// landing's backpressure bound held back, kept in the log until the feed has
-// room to file them (gt-3arxj). A landing whose held findings do not fit one
-// line gets one line per chunk, each under the reader's bound, so the feed can
-// always read the queue back.
-func (f *ReviewsFile) AppendQueue(q QueuedFollowup) error {
-	chunks := queueChunks(q)
-	reviewsMu.Lock()
-	defer reviewsMu.Unlock()
-	for _, chunk := range chunks {
-		rec := ReviewRecord{BeadID: q.Bead, Rig: q.Rig, At: q.At,
-			Queue: &FollowupQueue{Landed: q.Landed, Score: q.Score, Findings: chunk}}
-		line, err := json.Marshal(rec)
-		if err != nil {
-			return fmt.Errorf("encoding review record: %w", err)
-		}
-		if err := appendJSONLine(f.Path, append(line, '\n'), nil); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// queueChunks splits a landing's held findings into the lines the queue keeps:
-// as many findings as fit under maxReviewLineBytes, at most
-// maxQueueLineFindings of them, with each claim bounded first.
-func queueChunks(q QueuedFollowup) [][]ReviewFindingText {
-	var chunks [][]ReviewFindingText
-	var cur []ReviewFindingText
-	size := 0
-	for _, rt := range q.Findings {
-		rt.Claim = boundedClaim(rt.Claim)
-		raw, err := json.Marshal(rt)
-		if err != nil {
-			raw = nil // an unmarshalable field cannot be measured; the byte count below still counts it
-		}
-		if len(cur) > 0 && (size+len(raw) > maxReviewLineBytes-maxReviewLineBytes/4 || len(cur) >= maxQueueLineFindings) {
-			chunks = append(chunks, cur)
-			cur, size = nil, 0
-		}
-		cur = append(cur, rt)
-		size += len(raw) + 1
-	}
-	if len(cur) > 0 {
-		chunks = append(chunks, cur)
-	}
-	return chunks
-}
-
-// Queued returns the queue lines, oldest first. A torn or unparsable line is
-// skipped, and so is one longer than maxReviewLineBytes: the lines around it
-// are still the queue, and one line the feed cannot read must not stop it
-// draining every line after that one (gt-3arxj).
-func (f *ReviewsFile) Queued() ([]QueuedFollowup, error) {
-	fh, err := os.Open(f.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("opening reviews file: %w", err)
-	}
-	defer func() { _ = fh.Close() }()
-	var queued []QueuedFollowup
-	_, err = ScanReviewLines(fh, func(raw []byte) {
-		if !IsQueueLine(raw) {
-			return
-		}
-		var rec ReviewRecord
-		if json.Unmarshal(raw, &rec) != nil || rec.Queue == nil { // a skips line passes IsQueueLine with no queue
-			return
-		}
-		queued = append(queued, QueuedFollowup{Bead: rec.BeadID, Rig: rec.Rig, At: rec.At,
-			Landed: rec.Queue.Landed, Score: rec.Queue.Score, Findings: rec.Queue.Findings})
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reading reviews file %s: %w", f.Path, err)
-	}
-	return queued, nil
-}
-
 // ScanReviewLines calls fn with each trimmed line of r, counts a line longer
 // than maxReviewLineBytes in tooLong instead of failing the read, and returns
 // only an I/O error.
 func ScanReviewLines(r io.Reader, fn func(line []byte)) (tooLong int, err error) {
 	// A line past the cap is skipped and counted rather than returned as an
 	// error: the same read would fail on every later one, so one bad line would
-	// stop a rig's queue for good, and the lines around it are still the log
+	// stop a rig's reader for good, and the lines around it are still the log
 	// (gt-3arxj).
 	br := bufio.NewReaderSize(r, 64*1024)
 	buf := make([]byte, 0, 64*1024)
@@ -611,97 +505,6 @@ func (f *ReviewsFile) Since(t time.Time) ([]ReviewRecord, error) {
 		return nil, fmt.Errorf("reading reviews file %s: %w", f.Path, err)
 	}
 	return recs, nil
-}
-
-// CompactResult is what one compaction did.
-type CompactResult struct {
-	// Dropped counts the consumed queue lines it left out of the new log.
-	Dropped int
-	// Unread counts the lines past the compaction's byte bound. They are copied
-	// through as they were: a line that long is not one this writer makes — a
-	// queue line is chunked well under it — so it may be a verdict, and the log
-	// only ever appends verdicts (gt-3arxj).
-	Unread int
-}
-
-// Compact rewrites the log without the queue lines the feed is done with:
-// consumed reports whether a queue line's findings are all covered, and such a
-// line is dropped. Every other line — a verdict, a queue line still waiting,
-// even a line no reader can parse — is copied byte for byte, so no record is
-// rewritten and a count-only record survives as it was. A line past
-// maxCompactLineBytes is copied unexamined and counted in Unread rather than
-// failing the compaction, so the lines around it still compact (gt-3arxj).
-//
-// The new file is written beside the log and renamed over it, so a reader sees
-// the log before or after the compaction and never a half-written one. Every
-// write to the log in this process holds reviewsMu, so no other rig's landing
-// worker can append into the file that is being replaced.
-func (f *ReviewsFile) Compact(consumed func(QueuedFollowup) bool) (CompactResult, error) {
-	reviewsMu.Lock()
-	defer reviewsMu.Unlock()
-	dir := filepath.Dir(f.Path)
-	if err := ensureLandingsDir(dir); err != nil {
-		return CompactResult{}, err
-	}
-	fh, err := os.OpenFile(f.Path, os.O_RDONLY|oNoFollow, 0)
-	if errors.Is(err, os.ErrNotExist) {
-		return CompactResult{}, nil
-	}
-	if err != nil {
-		return CompactResult{}, fmt.Errorf("opening reviews file: %w", err)
-	}
-	limit := f.lineLimit
-	if limit <= 0 {
-		limit = maxCompactLineBytes
-	}
-	var res CompactResult
-	var kept [][]byte
-	err = scanLogLines(fh, func(line []byte) {
-		raw := bytes.TrimSpace(line)
-		if len(raw) == 0 {
-			return
-		}
-		if len(raw) > limit {
-			res.Unread++
-			kept = append(kept, raw)
-			return
-		}
-		if !IsQueueLine(raw) {
-			kept = append(kept, raw)
-			return
-		}
-		var rec ReviewRecord
-		if json.Unmarshal(raw, &rec) != nil || rec.Queue == nil || !consumed(QueuedFollowup{
-			Bead: rec.BeadID, Rig: rec.Rig, At: rec.At,
-			Landed: rec.Queue.Landed, Score: rec.Queue.Score, Findings: rec.Queue.Findings,
-		}) {
-			kept = append(kept, raw)
-			return
-		}
-		res.Dropped++
-	})
-	if cerr := fh.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return CompactResult{}, fmt.Errorf("reading reviews file %s: %w", f.Path, err)
-	}
-	if res.Dropped == 0 {
-		return res, nil
-	}
-	var buf bytes.Buffer
-	for _, line := range kept {
-		buf.Write(line)
-		buf.WriteByte('\n')
-	}
-	replace := f.replace
-	if replace == nil {
-		replace = config.ReplaceFile
-	}
-	if err := replace(f.Path, buf.Bytes(), 0o600); err != nil {
-		return CompactResult{}, fmt.Errorf("replacing reviews file: %w", err)
-	}
-	return res, nil
 }
 
 // scanLogLines calls fn for each line of r without its line break. It reads
