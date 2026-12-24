@@ -26,6 +26,8 @@ services:
       - "${GT_DOLT_CONFIG}:${GT_DOLT_CONFIG}:ro"
     mem_limit: 8g
     memswap_limit: 8g
+    environment:
+      GOMEMLIMIT: "6GiB"
     healthcheck:
       test: ["CMD", "dolt", "--host", "127.0.0.1", "--port", "3306", "-u", "root", "sql", "-q", "select 1"]
       interval: 10s

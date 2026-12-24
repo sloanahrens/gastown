@@ -40,6 +40,7 @@ func TestContainerPlanArgv(t *testing.T) {
 		"-v", "/town/.dolt-data:/town/.dolt-data",
 		"-v", "/home/u/gt-backups/dolt:/home/u/gt-backups/dolt",
 		"-v", "/town/.dolt-data/config.yaml:/town/.dolt-data/config.yaml:ro",
+		"--env", "GOMEMLIMIT=6GiB",
 		"--label", "org.gastown.keep=true",
 		"dolt:test",
 		"--config", "/town/.dolt-data/config.yaml",

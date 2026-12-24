@@ -43,6 +43,9 @@ func expectedUnit() map[string]any {
 				},
 				"mem_limit":     "8g",
 				"memswap_limit": "8g",
+				"environment": map[string]any{
+					"GOMEMLIMIT": "6GiB",
+				},
 				"healthcheck": map[string]any{
 					"test":     []any{"CMD", "dolt", "--host", "127.0.0.1", "--port", "3306", "-u", "root", "sql", "-q", "select 1"},
 					"interval": "10s",
@@ -212,6 +215,14 @@ func TestComposeLoopbackPorts(t *testing.T) {
 	}
 }
 
+func TestComposeDoltEnvironment(t *testing.T) {
+	t.Parallel()
+	err := checkSections(readCompose(t), "services.dolt.environment")
+	if err != nil {
+		t.Errorf("%s environment:\n%v", composeFile, err)
+	}
+}
+
 func TestComposeHealthChecks(t *testing.T) {
 	t.Parallel()
 	err := checkSections(readCompose(t), "services.dolt.healthcheck")
@@ -229,8 +240,8 @@ func TestComposeKeepLabel(t *testing.T) {
 }
 
 // TestComposeNoSecrets compares the two places a literal secret can sit in the
-// dolt service: its command array and an environment map, which the expected
-// document leaves unnamed, so adding one fails.
+// dolt service: its command array and its environment map, whose only entry is
+// GOMEMLIMIT, so another variable fails.
 func TestComposeNoSecrets(t *testing.T) {
 	t.Parallel()
 	err := checkSections(readCompose(t),

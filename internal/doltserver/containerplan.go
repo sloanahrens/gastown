@@ -100,6 +100,8 @@ func ContainerPlan(s ContainerSpec) ([]string, error) {
 		"-v", dataMount,
 		"-v", backupMount,
 		"-v", configMount,
+		// GOMEMLIMIT is a soft Go memory limit under the 8 GiB cap (gt-dcbjzd).
+		"--env", "GOMEMLIMIT=6GiB",
 		"--label", keepLabel,
 		s.Image,
 		"--config", s.ConfigPath,
