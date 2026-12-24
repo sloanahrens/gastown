@@ -874,6 +874,7 @@ type appliedSeatOutbox struct {
 	// them predates the fields and writes the plain deferred status (gt-xz5oi2).
 	ReleaseOnDefer bool   `json:"release_on_defer,omitempty"`
 	ReleaseHolder  string `json:"release_holder,omitempty"`
+	CloseReason    string `json:"close_reason,omitempty"` // closes the bead in place of a deferred status (gt-wdbas4)
 
 	// RefusalJudged says a pass judged this outbox's submission and settled it:
 	// a later pass reads nothing for it (gt-4bevqu).
@@ -989,6 +990,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 
 			ReleaseOnDefer: applied.ReleaseOnDefer,
 			ReleaseHolder:  applied.ReleaseHolder,
+			CloseReason:    applied.CloseReason,
 		}
 		if rec.Escalated && rec.Ready && len(rec.Pending) == 0 {
 			// The pass that applied this outbox may have failed to record a refusal's
@@ -1049,6 +1051,10 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	if tip.Refusal != "" && decoded.Submission != nil {
 		_ = h.recordRefusedSeatTurn(rig, name, beadID) // logged there; the apply keeps its result
 	}
+	// Decided from the status the pass applies, so a bead another actor holds is not closed (gt-wdbas4).
+	if toApply.Status == outbox.StatusDeferred {
+		store.closeReason = seatEndNoChangeReason(issue, decoded)
+	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {
 		// Never swallowed: the copy on the host is where an operator finds what
@@ -1073,6 +1079,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 
 		ReleaseOnDefer: store.releaseOnDefer,
 		ReleaseHolder:  store.releaseHolder,
+		CloseReason:    store.closeReason,
 	}
 	switch {
 	case readErr != nil:
@@ -1200,6 +1207,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 				logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 			// The first pass's holder, not this read's: a claim made since is kept.
 			store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
+			store.closeReason = rec.CloseReason
 			who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
 			rest := decoded
 			rest.Submission = nil // the ready write is made above or settled, never pending
@@ -1460,6 +1468,8 @@ type seatOutboxStore struct {
 	// deferred whether or not anyone holds it (gt-xz5oi2).
 	releaseOnDefer bool
 	releaseHolder  string
+	// closeReason, when set, closes the bead in place of a deferred status (gt-wdbas4).
+	closeReason string
 }
 
 // The writes an outbox application makes, as the applied record names the ones
@@ -1605,6 +1615,13 @@ func (s *seatOutboxStore) SetStatus(beadID, status string) error {
 		if beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal() {
 			return nil
 		}
+		if status == string(outbox.StatusDeferred) && s.closeReason != "" {
+			if err := s.bd.CloseWithReason(s.closeReason, beadID); err != nil {
+				return err
+			}
+			endNoChangeMolecule(s.bd, issue, s.logf)
+			return nil
+		}
 		if status == string(outbox.StatusDeferred) && s.releaseOnDefer {
 			if s.releaseHolder != "" {
 				_, err := s.bd.ReleaseIfAssignee(beadID, s.releaseHolder)
@@ -1627,6 +1644,36 @@ func seatEndRelease(issue *beads.Issue, decoded outbox.Result) (release bool, ho
 		return false, ""
 	}
 	return true, issue.Assignee
+}
+
+// seatEndNoChangeReason is the close reason of a follow-up seat that needs no
+// change: deferred with no submission, escalating "NO CHANGE NEEDED" (gt-wdbas4).
+func seatEndNoChangeReason(issue *beads.Issue, decoded outbox.Result) string {
+	if decoded.Status != outbox.StatusDeferred || decoded.Submission != nil || decoded.Escalation == nil || !beads.HasLabel(issue, land.FollowUpLabel) {
+		return ""
+	}
+	text := strings.TrimSpace(decoded.Escalation.Text)
+	if !strings.HasPrefix(text, "NO CHANGE NEEDED") {
+		return ""
+	}
+	return "no-changes: " + text
+}
+
+// endNoChangeMolecule ends the molecule issue is attached to, as gt bead close
+// does: its open steps, then the root, unforced. The bead is closed already, so
+// a failure is logged rather than returned (gt-wdbas4).
+func endNoChangeMolecule(b beads.Client, issue *beads.Issue, logf func(string, ...any)) {
+	att := beads.ParseAttachmentFields(issue)
+	if att == nil || att.AttachedMolecule == "" {
+		return
+	}
+	steps, err := openMoleculeDescendants(b, att.AttachedMolecule)
+	if err == nil {
+		err = b.CloseWithReason("work bead closed", append(steps, att.AttachedMolecule)...)
+	}
+	if err != nil && logf != nil {
+		logf("sandbox seat end: bead %s is closed, but its molecule %s is left open: %v", issue.ID, att.AttachedMolecule, err)
+	}
 }
 
 // Escalate files the seat's HELP request as an escalation bead, remembering a
