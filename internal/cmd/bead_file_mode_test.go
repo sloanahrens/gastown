@@ -23,6 +23,7 @@ import (
 
 // newNoteSeat returns the root of a seat in file mode whose TASK.md names
 // beadID, with the runtime archive's marker and task file written under it.
+// TASK.md has no acceptance boxes; writeSeatTaskBoxes adds them.
 func newNoteSeat(t *testing.T, beadID string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -37,6 +38,15 @@ func newNoteSeat(t *testing.T, beadID string) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+// writeSeatTaskBoxes writes TASK.md for beadID with these unticked boxes.
+func writeSeatTaskBoxes(t *testing.T, root, beadID string, boxes ...string) {
+	t.Helper()
+	task := "# TASK " + beadID + ": a task\n\n## Acceptance\n\n- [ ] " + strings.Join(boxes, "\n- [ ] ") + "\n"
+	if err := os.WriteFile(filepath.Join(root, seatTaskFilePath), []byte(task), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // seatVerbs returns verbs acting on root as a sandbox seat, and the store they
