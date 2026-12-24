@@ -171,6 +171,53 @@ func TestTrackerBackupDSNOnlyFromTheSecret(t *testing.T) {
 	}
 }
 
+// TestTrackerBackupHostPath holds the opt-in host directory: the dump pod mounts
+// it at TrackerBackupPath in place of the claim, the render writes no
+// tracker-backup claim and no reader Pod, and a path that is not absolute is
+// refused with the value named.
+func TestTrackerBackupHostPath(t *testing.T) {
+	t.Parallel()
+	const hostPath = "/var/lib/gt/tracker-backups"
+	v := trackerBackupValues(t)
+	v.TrackerBackupHostPath = hostPath
+	m := mustBuild(t, v)
+	pod := m.TrackerBackupCronJob.Spec.JobTemplate.Spec.Template.Spec
+	if len(pod.Volumes) != 2 {
+		t.Fatalf("the tracker backup pod mounts %d volumes (%+v), want the host directory and the binary's emptyDir", len(pod.Volumes), pod.Volumes)
+	}
+	dumpVol := pod.Volumes[0]
+	if dumpVol.HostPath == nil || dumpVol.HostPath.Path != hostPath || dumpVol.HostPath.Type != hostPathDirectory || dumpVol.PersistentVolumeClaim != nil {
+		t.Errorf("the first volume = %+v, want a hostPath at %s of type %s and no claim", dumpVol, hostPath, hostPathDirectory)
+	}
+	if vol := pod.Volumes[1]; vol.EmptyDir == nil || vol.Name != TrackerBackupBinVolume {
+		t.Errorf("the second volume = %+v, want the %s emptyDir", vol, TrackerBackupBinVolume)
+	}
+	if len(pod.Containers) != 1 {
+		t.Fatalf("the tracker backup pod has %d containers, want the dump container alone", len(pod.Containers))
+	}
+	if mounts := pod.Containers[0].VolumeMounts; len(mounts) != 2 || mounts[0].Name != dumpVol.Name || mounts[0].MountPath != TrackerBackupPath || mounts[0].ReadOnly {
+		t.Errorf("the dump container mounts %+v, want %s writable at %s", mounts, dumpVol.Name, TrackerBackupPath)
+	}
+	if m.TrackerBackupClaim.Kind != "" {
+		t.Errorf("Values.TrackerBackupHostPath is set but the render carries a %s %s", m.TrackerBackupClaim.Kind, m.TrackerBackupClaim.Metadata.Name)
+	}
+	var out bytes.Buffer
+	if err := Render(&out, m); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if strings.Contains(out.String(), "claimName: "+TrackerBackupClaim) || strings.Contains(out.String(), "kind: Pod") {
+		t.Errorf("Render wrote a claim volume or Pod with a host path")
+	}
+	if reader, err := BuildTrackerBackupReader(v); err == nil {
+		t.Errorf("BuildTrackerBackupReader rendered a reader Pod %s with a host path, want a refusal", reader.Metadata.Name)
+	}
+	rel := trackerBackupValues(t)
+	rel.TrackerBackupHostPath = "var/lib/gt/tracker-backups"
+	if _, err := Build(rel); err == nil || !strings.Contains(err.Error(), "Values.TrackerBackupHostPath") || !strings.Contains(err.Error(), rel.TrackerBackupHostPath) {
+		t.Errorf("Build with the relative path = %v, want a refusal naming Values.TrackerBackupHostPath and %q", err, rel.TrackerBackupHostPath)
+	}
+}
+
 // TestTrackerBackupVolumesHoldNoHostPath holds the pod to the claim and the emptyDir
 // alone: no host path reaches the Mac, and the claim is the dumps' only durable
 // volume.

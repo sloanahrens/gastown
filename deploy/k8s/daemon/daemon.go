@@ -376,15 +376,16 @@ func trackerResourceLimits() map[string]string {
 // The tracker's nightly dump is a CronJob beside the tracker (gt-a6dyl2). Its pod
 // has an init container that copies trackerbackup out of the daemon image into an
 // emptyDir, and a main container from the postgres image, whose pg_dump is the one
-// the caller's image names. The dumps land on TrackerBackupClaim.
+// the caller's image names. The dumps land on TrackerBackupClaim, or on the host
+// directory Values.TrackerBackupHostPath names.
 const (
 	// TrackerBackupName names the CronJob and labels its pods.
 	TrackerBackupName = "tracker-backup"
 	// TrackerBackupClaim is the claim the dumps land on, and the volume name the
-	// main container mounts it by.
+	// main container mounts the dump directory by.
 	TrackerBackupClaim = "tracker-backup"
-	// TrackerBackupPath is where the main container mounts the claim: the -dir
-	// trackerbackup writes its dumps to.
+	// TrackerBackupPath is where the main container mounts the dump directory:
+	// the -dir trackerbackup writes its dumps to.
 	TrackerBackupPath = "/backups"
 	// TrackerBackupBinVolume is the emptyDir the init container fills and the main
 	// container reads, mounted at TrackerBackupBinPath.
@@ -913,6 +914,11 @@ type Values struct {
 	// DefaultTrackerBackupSchedule when empty. The render does not check it: the
 	// API server refuses a malformed one at apply.
 	TrackerBackupSchedule string
+	// TrackerBackupHostPath is the host directory the dump pod mounts at
+	// TrackerBackupPath in place of the tracker-backup claim. Set with
+	// TrackerBackup, the render writes no tracker-backup claim and no reader Pod;
+	// the path must be absolute.
+	TrackerBackupHostPath string
 	// DaemonBdGatewayURL is the bd gateway's base URL the daemon's forwarder calls.
 	// Empty renders no gateway. It is for the live pod only, since a rehearsal
 	// mounts no token. The dashboard's Values.BdGatewayURL is separate.
@@ -1022,7 +1028,8 @@ type Values struct {
 // Manifests is what Build returns, in the order Render writes it. The dashboard,
 // tracker, tracker-backup and bd gateway objects are zero unless Values.Dashboard,
 // Values.Tracker, Values.TrackerBackup or Values.BdGatewayImage is set. The
-// dolt-backup claim is nil when Values.DoltBackupHostPath replaces it.
+// dolt-backup claim is nil when Values.DoltBackupHostPath replaces it, and the
+// tracker-backup claim is zero when Values.TrackerBackupHostPath replaces it.
 type Manifests struct {
 	Namespace      Namespace
 	ServiceAccount ServiceAccount
@@ -1138,7 +1145,10 @@ func Build(v Values) (Manifests, error) {
 		m.TrackerDeployment = tracker
 	}
 	if v.TrackerBackup {
-		m.TrackerBackupClaim = claim(TrackerBackupClaim, namespace, v.TrackerBackupStorage, v.StorageClass)
+		// A host path replaces the claim, so none is rendered.
+		if v.TrackerBackupHostPath == "" {
+			m.TrackerBackupClaim = claim(TrackerBackupClaim, namespace, v.TrackerBackupStorage, v.StorageClass)
+		}
 		m.TrackerBackupCronJob = trackerBackupCronJob(v, namespace)
 	}
 	// The gateway is rendered only when its image is set; validateBdGatewayWorkload
@@ -2166,13 +2176,15 @@ func trackerLabels() map[string]string {
 // trackerBackupCronJob renders the nightly tracker dump: an init container copies
 // trackerbackup out of the daemon image into an emptyDir, and the main container
 // runs it in the postgres image, so the dump uses that image's pg_dump. The dump
-// lands on the tracker-backup claim, the only volume besides that emptyDir.
+// lands on the tracker-backup claim or the host directory
+// Values.TrackerBackupHostPath names, the only volume besides that emptyDir.
 //
-// The pod takes no ServiceAccount token and mounts no host path.
-// ConcurrencyPolicy Forbid and the Job's deadline stop two dumps overlapping and
-// end a hung pg_dump. The postgres image runs as root and reads the claim as root,
-// so the pod sets no runAsNonRoot. The DSN reaches trackerbackup only through the
-// Secret's dsn key, in an environment variable, never in an argument.
+// The pod takes no ServiceAccount token and mounts no host path unless
+// Values.TrackerBackupHostPath names one. ConcurrencyPolicy Forbid and the Job's
+// deadline stop two dumps overlapping and end a hung pg_dump. The postgres image
+// runs as root and reads the dump volume as root, so it sets no runAsNonRoot. The
+// DSN reaches trackerbackup only through the Secret's dsn key, in an environment
+// variable, never in an argument.
 func trackerBackupCronJob(v Values, namespace string) CronJob {
 	automount := false
 	return CronJob{
@@ -2194,7 +2206,7 @@ func trackerBackupCronJob(v Values, namespace string) CronJob {
 						InitContainers:               []Container{trackerBackupCopy(v)},
 						Containers:                   []Container{trackerBackupDump(v)},
 						Volumes: []Volume{
-							{Name: TrackerBackupClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: TrackerBackupClaim}},
+							trackerBackupVolume(v),
 							{Name: TrackerBackupBinVolume, EmptyDir: &EmptyDirVolumeSource{}},
 						},
 					},
@@ -2202,6 +2214,16 @@ func trackerBackupCronJob(v Values, namespace string) CronJob {
 			}},
 		},
 	}
+}
+
+// trackerBackupVolume is the volume the dumps land on: the host directory
+// Values.TrackerBackupHostPath names, when it is set, else the tracker-backup
+// claim. Either way it keeps the claim's name.
+func trackerBackupVolume(v Values) Volume {
+	if v.TrackerBackupHostPath != "" {
+		return Volume{Name: TrackerBackupClaim, HostPath: &HostPathVolumeSource{Path: v.TrackerBackupHostPath, Type: hostPathDirectory}}
+	}
+	return Volume{Name: TrackerBackupClaim, PersistentVolumeClaim: &PVCVolumeSource{ClaimName: TrackerBackupClaim}}
 }
 
 // trackerBackupCopy is the init container that copies trackerbackup from the daemon
@@ -2783,9 +2805,9 @@ func (v Values) validateTracker() error {
 
 // validateTrackerBackup refuses the backup values its CronJob cannot render: a
 // backup with no tracker, since the dump reads the DSN trackerd reads, an empty
-// postgres image, which has nothing to run, and a claim size outside the grammar
-// the other claims take. A missing DSN Secret is validateTracker's refusal: the
-// backup needs Tracker, so that check runs first.
+// postgres image, which has nothing to run, a claim size outside the grammar the
+// other claims take, and a host path that is not absolute. A missing DSN Secret
+// is validateTracker's refusal: the backup needs Tracker, so that check runs first.
 func (v Values) validateTrackerBackup() error {
 	if !v.TrackerBackup {
 		return nil
@@ -2797,6 +2819,8 @@ func (v Values) validateTrackerBackup() error {
 		return errors.New("Values.TrackerBackupImage is empty: name the postgres image the dump runs in, whose pg_dump must match the server's major version")
 	case !storageRE.MatchString(v.TrackerBackupStorage):
 		return fmt.Errorf("Values.TrackerBackupStorage %q: want a non-zero whole number and one of Ki, Mi, Gi or Ti, such as 5Gi", v.TrackerBackupStorage)
+	case v.TrackerBackupHostPath != "" && !filepath.IsAbs(v.TrackerBackupHostPath):
+		return fmt.Errorf("Values.TrackerBackupHostPath %q: want an absolute path, since the pod mounts the host directory", v.TrackerBackupHostPath)
 	}
 	return nil
 }

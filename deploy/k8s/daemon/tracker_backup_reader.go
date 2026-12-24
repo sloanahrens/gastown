@@ -1,6 +1,9 @@
 package daemon
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+)
 
 // TrackerBackupReaderName names the reader Pod, the pod `kubectl exec` runs in to
 // list the dumps and copy one out of the claim.
@@ -17,10 +20,14 @@ type TrackerBackupReader struct {
 }
 
 // BuildTrackerBackupReader returns the reader Pod for v, or the reason v cannot
-// render one: a v without the dump, or one Build would refuse.
+// render one: a v without the dump, a v whose dumps land on a host directory and
+// so have no claim to mount, or one Build would refuse.
 func BuildTrackerBackupReader(v Values) (TrackerBackupReader, error) {
 	if !v.TrackerBackup {
 		return TrackerBackupReader{}, errors.New("Values.TrackerBackup is not set: the reader mounts the dump claim, which renders only with it")
+	}
+	if v.TrackerBackupHostPath != "" {
+		return TrackerBackupReader{}, fmt.Errorf("Values.TrackerBackupHostPath %q: the dumps land on the host directory, so there is no tracker-backup claim for the reader Pod to mount", v.TrackerBackupHostPath)
 	}
 	v = v.withDefaults()
 	if err := v.validate(); err != nil {
