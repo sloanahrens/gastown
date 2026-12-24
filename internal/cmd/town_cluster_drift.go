@@ -35,7 +35,7 @@ ConfigMap from its checked-in values. The Services, the claims, the
 ServiceAccount and the tracker backup CronJob are compared beside the
 Deployments, each one the flags render. The people-eater objects are compared when the
 flags name its image, its NetworkPolicies included; a NetworkPolicy the cluster refuses as
-Forbidden is named as not compared until deploy/k8s/drift-people-eater-rbac.yaml is applied. Read each live
+Forbidden is named as not compared until the read grant is applied by gt town cluster plan and apply. Read each live
 object through kubectl and print every field the render names and the live object carries
 differently.
 
@@ -516,7 +516,7 @@ func peopleEaterDriftTargets(f clusterRenderFlags) ([]driftTarget, error) {
 		target := namespacedDriftTarget(doc.Kind, doc.Name, namespace, doc.Value)
 		target.absentIsDrift = true
 		if doc.Kind == "NetworkPolicy" {
-			target.forbiddenLine = "NetworkPolicy/" + doc.Name + ": not compared: apply deploy/k8s/drift-people-eater-rbac.yaml"
+			target.forbiddenLine = "NetworkPolicy/" + doc.Name + ": not compared: the read grant is not applied; run gt town cluster plan and apply (docs/guides/cluster-deploy.md, Plan)"
 		}
 		targets = append(targets, target)
 	}
