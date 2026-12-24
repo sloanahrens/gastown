@@ -25,13 +25,15 @@ type memQuestionStore struct {
 	deps     [][2]string // {issue, dependsOn}
 	labels   [][2]string // {id, label}
 	prio     map[string]int
+	meta     map[string][]string
 	depErr   error
 	labelErr error
+	updErr   error
 	nextID   int
 }
 
 func newMemQuestionStore(now time.Time) *memQuestionStore {
-	return &memQuestionStore{now: now, comments: map[string][]beads.Comment{}, prio: map[string]int{}}
+	return &memQuestionStore{now: now, comments: map[string][]beads.Comment{}, prio: map[string]int{}, meta: map[string][]string{}}
 }
 
 func (m *memQuestionStore) find(id string) *beads.Issue {
@@ -63,6 +65,9 @@ func (m *memQuestionStore) Show(id string) (*beads.Issue, error) {
 }
 
 func (m *memQuestionStore) Update(id string, o beads.UpdateOptions) error {
+	if m.updErr != nil {
+		return m.updErr
+	}
 	is := m.find(id)
 	if is == nil {
 		return errors.New("not found: " + id)
@@ -70,6 +75,7 @@ func (m *memQuestionStore) Update(id string, o beads.UpdateOptions) error {
 	if o.Description != nil {
 		is.Description = *o.Description
 	}
+	m.meta[id] = append(m.meta[id], o.SetMetadata...)
 	return nil
 }
 
@@ -382,7 +388,7 @@ func TestAnswerAddsTheCommentTheConventionReads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := answerQuestion(store, "hq-t1", " yes, once ", false); err != nil {
+	if err := answerQuestion(store, "hq-t1", " yes, once ", false, "", askNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.comments["hq-t1"]; len(got) != 1 || got[0].Text != "yes, once" {
@@ -392,13 +398,13 @@ func TestAnswerAddsTheCommentTheConventionReads(t *testing.T) {
 		t.Errorf("state = %q, want answered", state)
 	}
 
-	if err := answerQuestion(store, "hq-t1", "acting on it", true); err != nil {
+	if err := answerQuestion(store, "hq-t1", "acting on it", true, "", askNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.comments["hq-t1"][1].Text; got != "[overseer] acting on it" {
 		t.Errorf("overseer comment = %q, want the [overseer] prefix", got)
 	}
-	if err := answerQuestion(store, "hq-t1", "[overseer] already prefixed", true); err != nil {
+	if err := answerQuestion(store, "hq-t1", "[overseer] already prefixed", true, "", askNow); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.comments["hq-t1"][2].Text; got != "[overseer] already prefixed" {
@@ -427,13 +433,87 @@ func TestAnswerRefusesWhatItCannotMarkCorrectly(t *testing.T) {
 		"not a question":                {other.ID, "yes", false, "not an overseer question"},
 		"answer that looks like a note": {"hq-t1", "[overseer] yes", false, "use --overseer"},
 	} {
-		err := answerQuestion(store, tc.id, tc.text, tc.overseer)
+		err := answerQuestion(store, tc.id, tc.text, tc.overseer, "", askNow)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want one containing %q", name, err, tc.want)
 		}
 	}
 	if n := len(store.comments); n != 0 {
 		t.Errorf("a refused answer commented: %v", store.comments)
+	}
+}
+
+// gt answer records the operator's answer time under the bead's answered_at
+// metadata: the overseer session and a person's shell both record it, the
+// overseer's own note records nothing, and a record that fails keeps the
+// comment and says the answer is not recorded.
+func TestAnswerQuestionRecordsTheAnswer(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		actor      string
+		overseer   bool
+		failRecord bool
+	}{
+		"the overseer's answer": {actor: overseerActor},
+		"a person's shell":      {},
+		"the overseer's note":   {actor: overseerActor, overseer: true},
+		"a record that fails":   {failRecord: true},
+	} {
+		store := newMemQuestionStore(askNow)
+		if err := askQuestion(strings.NewReader(askTestBody), &bytes.Buffer{}, "Retry policy", askDefault(), openMem(store), questionPush{}); err != nil {
+			t.Fatal(err)
+		}
+		if tc.failRecord {
+			store.updErr = errors.New("bd update failed")
+		}
+		now := askNow.In(time.FixedZone("UTC+2", 2*60*60))
+		err := answerQuestion(store, "hq-t1", "yes, once", tc.overseer, tc.actor, now)
+		if tc.failRecord {
+			if err == nil || !strings.Contains(err.Error(), "comment was added") || !strings.Contains(err.Error(), "not recorded") {
+				t.Errorf("%s: err = %v, want one saying the comment was added and the answer is not recorded", name, err)
+			}
+			if len(store.comments["hq-t1"]) != 1 {
+				t.Errorf("%s: comments = %+v, want the comment kept", name, store.comments["hq-t1"])
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		wantText := "yes, once"
+		if tc.overseer {
+			wantText = question.OverseerPrefix + " yes, once"
+		}
+		if got := store.comments["hq-t1"]; len(got) != 1 || got[0].Text != wantText {
+			t.Errorf("%s: comments = %+v, want one %q", name, got, wantText)
+		}
+		meta := store.meta["hq-t1"]
+		if tc.overseer {
+			if len(meta) != 0 {
+				t.Errorf("%s: wrote metadata %v, want no record", name, meta)
+			}
+		} else if want := question.AnsweredAtKey + "=" + askNow.Format(time.RFC3339); len(meta) != 1 || meta[0] != want {
+			t.Errorf("%s: SetMetadata = %v, want [%q]", name, meta, want)
+		}
+	}
+}
+
+// Another agent's gt answer without --overseer is refused before any write,
+// naming --overseer.
+func TestAnswerQuestionRefusesAnAgentThatIsNotTheOverseer(t *testing.T) {
+	t.Parallel()
+	for _, actor := range []string{"gastown/polecats/slit", "gastown/crew/max"} {
+		store := newMemQuestionStore(askNow)
+		if err := askQuestion(strings.NewReader(askTestBody), &bytes.Buffer{}, "Retry policy", askDefault(), openMem(store), questionPush{}); err != nil {
+			t.Fatal(err)
+		}
+		err := answerQuestion(store, "hq-t1", "yes", false, actor, askNow)
+		if err == nil || !strings.Contains(err.Error(), "--overseer") {
+			t.Errorf("%s: err = %v, want a refusal naming --overseer", actor, err)
+		}
+		if len(store.comments["hq-t1"]) != 0 || len(store.meta["hq-t1"]) != 0 {
+			t.Errorf("%s: refused answer wrote comments %v metadata %v", actor, store.comments["hq-t1"], store.meta["hq-t1"])
+		}
 	}
 }
 
@@ -451,7 +531,7 @@ func TestQuestionsListsOpenQuestionsWithAgeAndHeldWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	store.now = askNow
-	if err := answerQuestion(store, "hq-t1", "go", false); err != nil {
+	if err := answerQuestion(store, "hq-t1", "go", false, "", askNow); err != nil {
 		t.Fatal(err)
 	}
 

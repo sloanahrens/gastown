@@ -89,9 +89,12 @@ var answerCmd = &cobra.Command{
 	GroupID: GroupComm,
 	Short:   "Answer an overseer question with a comment on its bead",
 	Long: `Comment on an overseer question. Without a flag the comment is the
-operator's answer, and the daemon wakes the overseer to act on it. With
+operator's answer, and the daemon wakes the overseer to act on it. The answer
+also records when it was given under the bead's answered_at metadata; with
 --overseer the comment carries the "[overseer]" prefix: the overseer's own
-note, which is how a question goes back to waiting on the operator.
+note, which is how a question goes back to waiting on the operator, and writes
+no record. Only the operator's shell and the overseer session may answer
+without --overseer; another agent is refused.
 
 The text is the second argument, or stdin when there is none. gt answer does
 not close the question; the overseer does, once it has acted.
@@ -318,7 +321,8 @@ func runAnswer(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := answerQuestion(store, args[0], text, answerOverseer); err != nil {
+	actor := strings.TrimSpace(os.Getenv("BD_ACTOR"))
+	if err := answerQuestion(store, args[0], text, answerOverseer, actor, time.Now()); err != nil {
 		return err
 	}
 	who := "answer"
@@ -331,11 +335,17 @@ func runAnswer(cmd *cobra.Command, args []string) error {
 
 // answerQuestion comments on a question: the operator's answer, or with
 // asOverseer the overseer's own note. The comment's prefix is the whole
-// difference, since both are authored by the same committer.
-func answerQuestion(s questionStore, id, text string, asOverseer bool) error {
+// difference, since both are authored by the same committer. Without
+// asOverseer it records the answer time on the bead; only the operator's shell
+// and the overseer session may do that, since an agent's comment could
+// otherwise pass for an answer the operator gave in chat.
+func answerQuestion(s questionStore, id, text string, asOverseer bool, actor string, now time.Time) error {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return fmt.Errorf("gt answer: empty comment")
+	}
+	if !asOverseer && strings.Contains(actor, "/") && actor != overseerActor {
+		return fmt.Errorf("gt answer: %s is another agent; only the operator's shell or the overseer may record an answer (use --overseer for the overseer's note)", actor)
 	}
 	issue, err := s.Show(id)
 	if err != nil {
@@ -355,6 +365,13 @@ func answerQuestion(s questionStore, id, text string, asOverseer bool) error {
 	}
 	if err := s.AddComment(id, text); err != nil {
 		return fmt.Errorf("gt answer: commenting on %s: %w", id, err)
+	}
+	if asOverseer {
+		return nil
+	}
+	record := fmt.Sprintf("%s=%s", question.AnsweredAtKey, now.UTC().Format(time.RFC3339))
+	if err := s.Update(id, beads.UpdateOptions{SetMetadata: []string{record}}); err != nil {
+		return fmt.Errorf("gt answer: the comment was added to %s, but the answer is not recorded: %w", id, err)
 	}
 	return nil
 }
