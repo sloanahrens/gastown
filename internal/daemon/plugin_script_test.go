@@ -16,6 +16,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/hmsync"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/plugin"
 	"github.com/steveyegge/gastown/internal/tmux"
@@ -735,6 +736,55 @@ func TestStartScriptPlugin_FailureEscalatesAndRecoveryClears(t *testing.T) {
 	}
 	if n := len(rec.records()); n != 4 {
 		t.Errorf("in-flight guard failed: %d records for two overlapping starts, want 4", n)
+	}
+}
+
+// With the hm_sync patrol off (no patrol config), the hm-sync plugin's run is
+// the only sync, so the daemon reads hm status after each of its runs, failed
+// or not. Any other plugin's run reads no status (gt-teo3n1).
+func TestStartScriptPlugin_HMSyncRunChecksHealth(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		plugin string
+		code   int
+		reads  int
+		raised []string
+	}{
+		{name: "hm-sync success", plugin: hmSyncPlugin, code: 0, reads: 1, raised: []string{hmsync.AlertKey}},
+		{name: "hm-sync failure", plugin: hmSyncPlugin, code: 7, reads: 1, raised: []string{hmsync.AlertKey}},
+		{name: "other plugin success", plugin: "passing", code: 0},
+		{name: "other plugin failure", plugin: "flaky", code: 7},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			bash := newFakeCLIFor(func(cliCall) cliReply { return cliReply{code: tt.code} })
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&lockedBuffer{}, "", 0), ctx: context.Background(), execCmd: bash.run, notifier: notifyfake.New()}
+			var reads int
+			var raised []string
+			d.hmSync.run = func(_ context.Context, name string, args ...string) ([]byte, error) {
+				if len(args) != 2 || args[0] != hmSyncStatusArg || args[1] != hmSyncStatusJSON {
+					t.Errorf("ran %s %v: the health check may only read the status", name, args)
+				}
+				reads++
+				return []byte(hmSyncHealthStale), errors.New("exit status 1")
+			}
+			d.hmSyncAlerts.raise = func(key, _, _ string) error {
+				raised = append(raised, key)
+				return nil
+			}
+			d.hmSyncAlerts.clearFn = func(string, ...string) error { return nil }
+
+			d.startScriptPlugin(scriptPlugin(t, tt.plugin, "exit 0\n"), &fakeRecorder{})
+			d.scripts.wait()
+			if reads != tt.reads {
+				t.Errorf("read hm status %d times, want %d", reads, tt.reads)
+			}
+			if !slices.Equal(raised, tt.raised) {
+				t.Errorf("raised %v, want %v", raised, tt.raised)
+			}
+		})
 	}
 }
 
