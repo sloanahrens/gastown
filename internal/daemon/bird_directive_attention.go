@@ -7,8 +7,8 @@ import (
 	"github.com/steveyegge/gastown/internal/attention"
 )
 
-// collectBirdDirectives raises one item per in-progress bird whose latest proof
-// line is not a live polecat directive. A failed read keeps the previous bird
+// collectBirdDirectives raises one item per in-progress bird with no proof line
+// naming a live polecat directive. A failed read keeps the previous bird
 // items; an empty list reads no hashes.
 func (s *attentionSources) collectBirdDirectives(ctx context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.holdBeads == nil {
