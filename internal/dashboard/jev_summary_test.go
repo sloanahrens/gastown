@@ -274,16 +274,16 @@ func TestJevOffComesFromDisabledList(t *testing.T) {
 	scored := now.Add(-5 * time.Hour)
 	sc := jevSummaryScored(now,
 		JevBattery{Name: "drift", Items: 12, ScoredAt: &scored},
-		JevBattery{Name: "logtriage", Items: 4, ScoredAt: &scored},
+		JevBattery{Name: "notes", Items: 4, ScoredAt: &scored},
 		JevBattery{Name: "attention", Items: 7, ScoredAt: &scored},
 		JevBattery{Name: "dedupe", Items: 3, ScoredAt: &scored},
 	)
-	sc.Disabled = []string{"drift", "logtriage", "drift"}
+	sc.Disabled = []string{"drift", "notes", "drift"}
 	s := BuildJevSummary(sc, nil, nil)
 	if s == nil {
 		t.Fatal("a scorecard built no summary")
 	}
-	if want := []string{"drift", "logtriage"}; !reflect.DeepEqual(s.Off, want) {
+	if want := []string{"drift", "notes"}; !reflect.DeepEqual(s.Off, want) {
 		t.Errorf("Off = %q, want %q: the config's names, each once", s.Off, want)
 	}
 

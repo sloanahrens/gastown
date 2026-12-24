@@ -894,7 +894,7 @@ func TestMetricsHourLogsADatasetFailureOnceAndAnalysesStill(t *testing.T) {
 	town := t.TempDir()
 	var calls []string
 	var out bytes.Buffer
-	failure := errors.New("logtriage.needs_action: battery \"logtriage\" has no labeled rows")
+	failure := errors.New("progress.looping: battery \"progress\" has no labeled rows")
 	if err := runMetricsHourWith(context.Background(), &out, town, fakeHourSteps(&calls, true, []error{failure})); err != nil {
 		t.Fatalf("a dataset failure failed the hour: %v", err)
 	}
@@ -918,7 +918,7 @@ func TestMetricsHourRetriesTheDatasetRefreshAfterAFailure(t *testing.T) {
 	t.Parallel()
 	town := t.TempDir()
 	var calls []string
-	failure := errors.New("logtriage.needs_action: battery \"logtriage\" has no labeled rows")
+	failure := errors.New("progress.looping: battery \"progress\" has no labeled rows")
 	steps := fakeHourSteps(&calls, true, []error{failure})
 	for hour := 1; hour <= 2; hour++ {
 		var out bytes.Buffer

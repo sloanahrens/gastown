@@ -145,11 +145,22 @@ func TestScorecardOpenUnknownBatteryListsRegistered(t *testing.T) {
 	if err == nil {
 		t.Fatal("Open of an unknown battery succeeded")
 	}
-	if !strings.Contains(err.Error(), "registered batteries: attention, conflict, dispatch, drift, failcause, finding, landing, logtriage, notes, omclass, progress, rework, rules, stale, submission, targets, testsel, thrash") {
+	if !strings.Contains(err.Error(), "registered batteries: attention, conflict, dispatch, drift, failcause, finding, landing, notes, omclass, progress, rework, rules, stale, submission, targets, testsel, thrash") {
 		t.Errorf("error %q does not list the registered batteries", err)
 	}
 	if strings.Contains(err.Error(), FixtureBattery) {
 		t.Errorf("error %q lists the test-only %q battery", err, FixtureBattery)
+	}
+}
+
+// The logtriage battery is deleted (gt-k35n69): no adapter registers it, so
+// neither a refresh nor the unknown-battery error lists it.
+func TestLogtriageNotRegistered(t *testing.T) {
+	t.Parallel()
+	for _, name := range Registered() {
+		if name == "logtriage" {
+			t.Fatalf("Registered() lists the deleted logtriage battery: %v", Registered())
+		}
 	}
 }
 
@@ -293,9 +304,9 @@ func TestVerdictFlagAllIsNotEarning(t *testing.T) {
 }
 
 // A rare question earns on a multiple of its base, not on the margin.
-// logtriage.auto_remediable had 139 positives in 12,816 lines (base 0.011) and
-// precision 0.261 at 88 flagged on 2026-11-11: 24 times its base, which earns,
-// though the old absolute floor of 0.3 read it no-signal.
+// A deleted battery's question had 139 positives in 12,816 lines (base 0.011)
+// and precision 0.261 at 88 flagged on 2026-11-11: 24 times its base, which
+// earns, though the old absolute floor of 0.3 read it no-signal.
 func TestVerdictRareHighLiftEarnsUnderTheOldPrecisionFloor(t *testing.T) {
 	t.Parallel()
 	const (
@@ -684,8 +695,8 @@ func TestCalibrationMetrics(t *testing.T) {
 	for i := range 10 {
 		inverted = append(inverted, obs{value: 0.2, label: i < 8}, obs{value: 0.8, label: i < 2})
 	}
-	// logtriage needs_action's bands as read on 2026-10-29: the 0.6 to 0.8 band
-	// had a label rate of 0.46, the 0.8 to 1.0 band 0.35.
+	// A question's bands as read on 2026-10-29: the 0.6 to 0.8 band had a
+	// label rate of 0.46, the 0.8 to 1.0 band 0.35.
 	var headline []obs
 	for i := range 50 {
 		headline = append(headline, obs{value: 0.7, label: i < 23})
@@ -703,7 +714,7 @@ func TestCalibrationMetrics(t *testing.T) {
 	}{
 		{"a calibrated question has no calibration error and a rising rate", calibrated, 0, 0.09, true},
 		{"an inverted question has a falling rate", inverted, 0.60, 0.52, false},
-		{"logtriage needs_action on 29 October has a falling rate", headline, 0.44666666666666666, 0.45533333333333333, false},
+		{"a question on 29 October has a falling rate", headline, 0.44666666666666666, 0.45533333333333333, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -76,7 +76,7 @@ the command exits 1 when any failed.
 ` + jevPodHelp + `
 
 Examples:
-  gt jev dataset --battery logtriage --question needs_action --since 30d
+  gt jev dataset --battery progress --question looping --since 30d
   gt jev dataset --battery finding --question any_duplicate --out ./scratch
   gt jev dataset --all`,
 		Args: cobra.NoArgs,
