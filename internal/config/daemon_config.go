@@ -463,10 +463,12 @@ type PatrolsConfig struct {
 	// as JevDedupe.
 	JevAttention *JevAttentionConfig `json:"jev_attention,omitempty"`
 
-	// JevLanding asks Jev a second opinion on each risk-path landing and logs
-	// the answers (internal/jev/landing). Opt-in for the same reason as
-	// JevDedupe.
-	JevLanding *JevLandingConfig `json:"jev_landing,omitempty"`
+	// JevLanding is retired: no code reads the block now that the landing
+	// patrol is gone. It is declared, like the other retired keys, so a
+	// daemon.json or settings/config.json that still carries it keeps
+	// loading under strict decoding and is kept verbatim through a rewrite.
+	// Delete the key by hand.
+	JevLanding json.RawMessage `json:"jev_landing,omitempty"`
 
 	// JevSubmission asks Jev about each branch submitted for landing and logs
 	// the answers (internal/jev/submission). Opt-in for the same reason as
@@ -2860,22 +2862,6 @@ type JevAttentionConfig struct {
 
 	// MaxUSDPerDay stops the pass for the day once the job's spend reaches
 	// it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevLandingConfig switches on the landing battery and prices its Jev spend.
-// The pass is off unless Enabled is true, and an enabled pass needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevLandingConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
 	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
 
 	// USDPerBillionTokens prices input and output tokens alike.

@@ -1862,9 +1862,7 @@ where it answered.
 
 ### Landing battery (`jev_landing`)
 
-Before running or changing the pass, read `gt jev landing --help`: it states
-what the five questions cover, that the first pass only starts the cursor, and
-what `--recent` does. The pass reads the landings in
+The pass reads the landings in
 `.runtime/landings/gastown.jsonl` past its cursor and appends one line per
 landing to `.runtime/jev/landing.jsonl`.
 
@@ -1887,10 +1885,6 @@ sent.
 A landing whose bead or diff cannot be read, or that Jev returns an unusable
 response for, is skipped with no line and counted as skipped in the daemon log;
 any other failure stops the pass, leaves the cursor, and is retried next pass.
-
-The daemon patrol `jev_landing` runs the pass every 15 minutes, off the
-heartbeat. It is off unless `patrols.jev_landing.enabled` is true in
-`daemon.json`.
 
 ### Submission battery (`jev_submission`)
 
