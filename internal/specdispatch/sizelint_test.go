@@ -192,6 +192,24 @@ func TestStoryPointsLintGateIsNotAskedOfLintShape(t *testing.T) {
 	}
 }
 
+// size-ok waives a bead only with rework; either label alone does not (gt-530mb8).
+func TestSizeWaivedNeedsTheReworkLabel(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		labels []string
+		want   bool
+	}{
+		{[]string{"size-ok", "rework"}, true},
+		{[]string{" SIZE-OK ", "Rework"}, true},
+		{[]string{"size-ok"}, false},
+		{[]string{"rework"}, false},
+	} {
+		if got := SizeWaived(tt.labels); got != tt.want {
+			t.Errorf("SizeWaived(%q) = %t, want %t", tt.labels, got, tt.want)
+		}
+	}
+}
+
 // A bead whose shape already fails still lists the size refusal, so one gt
 // spec lint --json prints everything the filer has to fix at once
 // (gt-mtzx6s).

@@ -1283,13 +1283,18 @@ func StoryPointsSizeGateWarning(s Spec, overMinutes float64) string {
 	return ""
 }
 
+// SizeWaived reports whether labels carry the overseer's size waiver (gt-530mb8).
+func SizeWaived(labels []string) bool {
+	s := Spec{Labels: labels}
+	return s.HasLabel(sizeOkLabel) && s.HasLabel(reworkLabel)
+}
+
 // sizeGateApplies reports whether the size gate reads s at all: it is off at
 // zero or below, and a bead with no estimate (sp-rung:none) is never judged by
 // a label. A bead the overseer waived (size-ok) is exempt only when it is also
 // a rework (gt-530mb8): size-ok on any other bead does not waive the gate.
 func sizeGateApplies(s Spec, overMinutes float64) bool {
-	waived := s.HasLabel(sizeOkLabel) && s.HasLabel(reworkLabel)
-	return overMinutes > 0 && !waived && !s.HasLabel(noneRungLabel)
+	return overMinutes > 0 && !SizeWaived(s.Labels) && !s.HasLabel(noneRungLabel)
 }
 
 // storyPointsMinutes reads the one sp-minutes:<n> label among labels. A label

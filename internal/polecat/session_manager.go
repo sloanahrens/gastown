@@ -1654,10 +1654,13 @@ func (m *SessionManager) renderTaskFile(issue *beads.Issue, workDir string, sinc
 		}
 	}
 	// The limit and floor are the values the host's line check holds the landing to.
-	for _, n := range specdispatch.DeclaredLineLimits(issue.Description) {
-		in.DeclaredLines = max(in.DeclaredLines, n)
+	// A waived rework (size-ok with rework, gt-530mb8) states no limit.
+	if !specdispatch.SizeWaived(issue.Labels) {
+		for _, n := range specdispatch.DeclaredLineLimits(issue.Description) {
+			in.DeclaredLines = max(in.DeclaredLines, n)
+		}
+		in.FloorLines, _ = specdispatch.LineFloor(issue.Labels)
 	}
-	in.FloorLines, _ = specdispatch.LineFloor(issue.Labels)
 	return []byte(taskfile.Assemble(in))
 }
 

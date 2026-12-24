@@ -236,6 +236,35 @@ func TestSessionManagerTaskFileStatesTheLineLimit(t *testing.T) {
 	}
 }
 
+// A waived rework (size-ok with rework) states no added-line limit in its
+// TASK.md; either label alone states the usual one (gt-530mb8).
+func TestSessionManagerTaskFileStatesNoLimitForAWaivedRework(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name   string
+		labels []string
+		wantOK bool
+	}{
+		{name: "both labels", labels: []string{"sp-minutes:9.6", "size-ok", "rework"}},
+		{name: "size-ok alone", labels: []string{"sp-minutes:9.6", "size-ok"}, wantOK: true},
+		{name: "rework alone", labels: []string{"sp-minutes:9.6", "rework"}, wantOK: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			opts := spawnBead()
+			opts.Description += "\n\nChange: at most 45 added lines in 2 files."
+			opts.Labels = tt.labels
+			db := beadsfake.New()
+			text := string(preparedSpawnSpec(t, launchForTaskFile(t, db, slungBead(t, db, opts).ID)).TaskFile)
+			declared, floor, ok := taskfile.LineLimit(text)
+			if ok != tt.wantOK || (ok && (declared != 45 || floor != 99)) || strings.Contains(text, "Added-line limit") != tt.wantOK {
+				t.Errorf("LineLimit(SpawnSpec.TaskFile) = %d, %d, %v; want 45, 99, %v with no stray limit line", declared, floor, ok, tt.wantOK)
+			}
+		})
+	}
+}
+
 // A sandbox spawn hands the seat the work bead's deletes-by-spec waiver only
 // when the bead claims one: the spec carries the bead's description as its
 // WaiverFile for a labeled bead and nothing for any other bead (gt-btubsc).
