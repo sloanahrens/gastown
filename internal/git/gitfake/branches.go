@@ -116,6 +116,29 @@ func (h *handle) ListBranches(pattern string) ([]string, error) {
 	return names, nil
 }
 
+// MergedPolecatBranches is (*git.Git).MergedPolecatBranches over the fake.
+func (h *handle) MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error) {
+	h.f.mu.Lock()
+	defer h.f.mu.Unlock()
+	r, wt, err := h.locate("for-each-ref", "--merged="+ref, "refs/heads/polecat/")
+	if err != nil {
+		return nil, err
+	}
+	into, ok := h.resolve(r, wt, ref)
+	if !ok {
+		return nil, unknownRevision(ref)
+	}
+	var tips []git.LocalBranchTip
+	for name, tip := range r.refs {
+		branch := strings.TrimPrefix(name, "refs/heads/")
+		if strings.HasPrefix(name, "refs/heads/polecat/") && h.f.isAncestor(tip, into) && checkedOutAt(r, branch) == "" {
+			tips = append(tips, git.LocalBranchTip{Name: branch, Tip: tip})
+		}
+	}
+	sort.Slice(tips, func(i, j int) bool { return tips[i].Name < tips[j].Name })
+	return tips, nil
+}
+
 func (h *handle) DeleteBranch(name string, force bool) error {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()

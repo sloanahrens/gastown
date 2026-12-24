@@ -34,6 +34,7 @@ type BranchRepo interface {
 	CountCommitsBehind(ref string) (int, error)
 	CurrentBranch() (string, error)
 	ListBranches(pattern string) ([]string, error)
+	MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error)
 	DeleteBranch(name string, force bool) error
 	DeleteLocalBranchIfAt(branch, expectedHash string) error
 	RemoteDefaultBranch() string
@@ -276,6 +277,38 @@ func RunBranchContract(t *testing.T, newEnv func(t *testing.T) BranchEnv) {
 		}
 		if err := g.DeleteBranch("gone", true); err == nil {
 			t.Error("deleting a missing branch succeeded")
+		}
+	})
+
+	t.Run("merged polecat branches with no worktree checkout", func(t *testing.T) {
+		t.Parallel()
+		fx, g := newWtFixture(t, newEnv(t))
+		env := fx.env.(BranchEnv)
+		for _, b := range []string{"polecat/zeta", "polecat/alpha", "polecat/ahead"} {
+			if err := g.CheckoutNewBranch(b, "main"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeFile(t, filepath.Join(fx.clone, "ahead.txt"), "ahead\n")
+		env.CommitWorktree(t, fx.clone, "ahead")
+		if err := g.CheckoutNewBranch("other/x", "main"); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.Checkout("main"); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.WorktreeAddFromRef(filepath.Join(fx.root, "wts", "busy"), "polecat/busy", "main"); err != nil {
+			t.Fatal(err)
+		}
+		want := []git.LocalBranchTip{{Name: "polecat/alpha", Tip: fx.base}, {Name: "polecat/zeta", Tip: fx.base}}
+		if got, err := g.MergedPolecatBranches("refs/heads/main"); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("MergedPolecatBranches = %+v, %v; want %+v", got, err, want)
+		}
+		if got, err := g.MergedPolecatBranches("refs/heads/nosuch"); err == nil {
+			t.Errorf("MergedPolecatBranches of a missing ref = %+v, want an error", got)
+		}
+		if got, err := env.OpenBranchRepo(t.TempDir()).MergedPolecatBranches("refs/heads/main"); err == nil {
+			t.Errorf("MergedPolecatBranches outside a repository = %+v, want an error", got)
 		}
 	})
 
