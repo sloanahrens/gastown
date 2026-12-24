@@ -1069,21 +1069,41 @@ func TestDoltStatusNoArchiveCheckReadsNoHistory(t *testing.T) {
 	}
 }
 
-// TestDoltStatusNoArchiveCheckRefusedOnHost: with --no-archive-check a
-// host-server status returns an error naming the flag, never silently ignoring
-// it, because only the container branch skips the archive check yet
-// (gt-w4zl0r).
-func TestDoltStatusNoArchiveCheckRefusedOnHost(t *testing.T) {
+// TestDoltStatusNoArchiveCheckHostBranch: with --no-archive-check a host-server
+// status lists the served databases without an archive reader and names the skipped check (gt-8bulrv).
+func TestDoltStatusNoArchiveCheckHostBranch(t *testing.T) {
 	t.Parallel()
-	reads := stubStatusReads(plainTownRoot(t, "2026-11-02T09:30:00Z"))
+	townRoot := plainTownRoot(t, "2026-11-02T09:30:00Z")
+	// An unreadable watermark file would raise an alarm if the archive were opened.
+	writeStatusFile(t, townRoot, "maintenance_state.json", "{not json")
+	reads := stubStatusReads(townRoot)
 	reads.noArchiveCheck = true
+	reads.verifyDatabases = func(string) ([]string, []string, error) { return []string{"gt", "hq"}, nil, nil }
+	built := false
+	reads.archiveReader = func(string, *doltserver.Config, []string) archiveBehindReader {
+		built = true
+		return stubArchiveBehindReader{}
+	}
 
 	out, err := runStatusIntoBuffer(t, reads)
-	if err == nil {
-		t.Fatalf("gt dolt status --%s on a host server = nil, want a refusal naming the flag\n%s", noArchiveCheckFlag, out)
+	if err != nil {
+		t.Fatalf("gt dolt status --%s on a host server: %v", noArchiveCheckFlag, err)
 	}
-	if !strings.Contains(err.Error(), "--"+noArchiveCheckFlag) {
-		t.Errorf("error = %v, want it to name --%s", err, noArchiveCheckFlag)
+	if built {
+		t.Errorf("host status with --%s built an archive reader; want no reader built and no history counted", noArchiveCheckFlag)
+	}
+	for _, want := range []string{
+		"Databases (live):",
+		"    - gt",
+		"    - hq",
+		"ARCHIVE CHECK UNAVAILABLE: archive check skipped",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status output does not carry %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Archive watermarks unreadable") || strings.Contains(out, "commits behind") {
+		t.Errorf("status output read archive history although --%s was set:\n%s", noArchiveCheckFlag, out)
 	}
 }
 
