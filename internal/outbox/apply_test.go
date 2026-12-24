@@ -95,12 +95,119 @@ func (s storeWithoutReady) Escalate(beadID, actor, text string) error {
 	return s.f.Escalate(beadID, actor, text)
 }
 
+func (f *fakeStore) MarkNeedsSplit(beadID, reason string) error {
+	return f.record(storeCall{op: "MarkNeedsSplit", beadID: beadID, text: reason})
+}
+
+// splitStoreWithout embeds only the Store writes, so it has no MarkNeedsSplit: the
+// store of a host that cannot record a needs-split reason.
+type splitStoreWithout struct{ Store }
+
 // acceptance is the bead's acceptance text the ticks index into. Its second box
 // is already ticked.
 const acceptance = `## Acceptance
 - [ ] the first criterion
 - [x] the second criterion
 - [ ] the third criterion`
+
+// TestNeedsSplitValidate: result.json takes a needs_split reason on a deferred
+// result alone, and refuses each case the Constraints list names (gt-i7hg5j).
+func TestNeedsSplitValidate(t *testing.T) {
+	t.Parallel()
+	withSplit := func(status, split, extra string) string {
+		return `{"bead_id": "gt-swfo9e", "status": "` + status + `", "needs_split": ` + split + extra + `}`
+	}
+	tests := []struct {
+		name    string
+		raw     string
+		want    string
+		wantErr string
+	}{
+		{name: "a deferred result carries the reason", raw: withSplit("deferred", `"two packages"`, ""), want: "two packages"},
+		{name: "a reason of exactly the cap is accepted", raw: withSplit("deferred", `"`+strings.Repeat("x", maxSplitBytes)+`"`, ""), want: strings.Repeat("x", maxSplitBytes)},
+		{name: "an empty reason is absent, as today", raw: withSplit("done", `""`, "")},
+		{name: "a done result refuses the reason", raw: withSplit("done", `"two packages"`, ""), wantErr: "not deferred"},
+		{name: "a reason of only spaces is refused", raw: withSplit("deferred", `"   "`, ""), wantErr: "only spaces"},
+		{name: "a reason over the cap is refused", raw: withSplit("deferred", `"`+strings.Repeat("x", maxSplitBytes+1)+`"`, ""), wantErr: "more than the"},
+		{name: "a reason with an escalation is refused", raw: withSplit("deferred", `"two packages"`, `, "escalation": {"text": "HELP: split"}`), wantErr: "escalation or a submission"},
+		{name: "a reason with a submission is refused", raw: withSplit("deferred", `"two packages"`, `, "submission": {"branch": "polecat/capable/gt-swfo9e", "head": "0123456789abcdef", "target": "main"}`), wantErr: "escalation or a submission"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			r, err := Validate([]byte(tt.raw), nil, testBead)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("Validate() error = %v, want one naming %q", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Validate() error = %v, want nil", err)
+			}
+			if r.NeedsSplit != tt.want {
+				t.Errorf("Validate() NeedsSplit = %q, want %q", r.NeedsSplit, tt.want)
+			}
+		})
+	}
+}
+
+// TestNeedsSplitApplyWritesBeforeStatus: Apply records the reason before it
+// sets the status, and a store that fails or cannot take the reason gets no
+// status write (gt-i7hg5j).
+func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
+	t.Parallel()
+	r := Result{Status: StatusDeferred, NeedsSplit: "two packages"}
+	tests := []struct {
+		name    string
+		store   func(*fakeStore) Store
+		fail    func(storeCall) error
+		wantErr string
+		want    []storeCall
+	}{
+		{
+			name:  "the reason is recorded, then the status is set",
+			store: func(f *fakeStore) Store { return f },
+			want: []storeCall{
+				{op: "MarkNeedsSplit", beadID: testBead, text: "two packages"},
+				{op: "SetStatus", beadID: testBead, status: "deferred"},
+			},
+		},
+		{
+			name:  "a failing reason write is returned and no status is written",
+			store: func(f *fakeStore) Store { return f },
+			fail: func(c storeCall) error {
+				if c.op == "MarkNeedsSplit" {
+					return errors.New("bead store is down")
+				}
+				return nil
+			},
+			wantErr: "bead store is down",
+			want:    []storeCall{{op: "MarkNeedsSplit", beadID: testBead, text: "two packages"}},
+		},
+		{
+			name:    "a store that cannot record the reason is refused and no status is written",
+			store:   func(f *fakeStore) Store { return splitStoreWithout{f} },
+			wantErr: "cannot record a needs_split reason",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			f := &fakeStore{fail: tt.fail}
+			err := Apply(tt.store(f), testBead, testSeat, acceptance, r, OriginTip{})
+			if tt.wantErr == "" && err != nil {
+				t.Fatalf("Apply() error = %v, want nil", err)
+			}
+			if tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
+				t.Errorf("Apply() error = %v, want one naming %q", err, tt.wantErr)
+			}
+			if !reflect.DeepEqual(f.calls, tt.want) {
+				t.Errorf("Apply() calls = %#v, want %#v", f.calls, tt.want)
+			}
+		})
+	}
+}
 
 func TestApply(t *testing.T) {
 	t.Parallel()
