@@ -89,6 +89,10 @@ type podDaemonSwap struct {
 	// marshal encodes the patch. Nil means json.Marshal; a test replaces it, since
 	// the patch holds only strings and no value of it fails to encode.
 	marshal func(any) ([]byte, error)
+
+	// readPruneManifest reads deploy/k8s/registry-prune.yaml at commit. Nil
+	// refuses a committed pair (gt-6010kr).
+	readPruneManifest func(commit string) ([]byte, error)
 }
 
 var _ update.ImageSwap = podDaemonSwap{}
@@ -101,6 +105,14 @@ const dashboardAbsentLine = "dashboard Deployment not found; not moved"
 // registryPruneAbsentLine is what Apply prints when the cluster has no registry
 // prune CronJob, so the operator can see the CronJob was not moved.
 const registryPruneAbsentLine = "registry prune CronJob not found; not moved"
+
+// registryPruneManifestRelPath is the manifest the roll compares the live prune
+// pod template with, read at the rolled commit (gt-6010kr).
+const registryPruneManifestRelPath = "deploy/k8s/registry-prune.yaml"
+
+// registryPruneNoCommitLine is what Apply prints when the pair names no commit,
+// so the pod template compare is skipped (gt-6010kr).
+const registryPruneNoCommitLine = "registry prune CronJob pod template compare skipped: the pair names no commit"
 
 // gatewayRolloutTimeout is the bound a digest install wires for the bd gateway's
 // rollout, the wait between the gateway's patch and the daemon's. The gateway
@@ -520,6 +532,10 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 	if !imagevalues.ValidRef(pair.Daemon) {
 		return cronJobMove{}, fmt.Errorf("the daemon image %q is not one the registry prune CronJob takes, so the CronJob is not moved", pair.Daemon)
 	}
+	// Only a CronJob the existence read named gets here: an absent one returned above, unread and unpatched.
+	if err := s.checkPruneCronJobTemplate(ctx, pair); err != nil {
+		return cronJobMove{}, err
+	}
 	const argsStep = "the registry prune CronJob's args read"
 	out, err = s.kubectlOutput(ctx, argsStep, "get", "cronjob/"+registryPruneCronJob, "-o", registryPruneArgsJSONPath)
 	if err != nil {
@@ -536,6 +552,68 @@ func (s podDaemonSwap) pruneCronJob(ctx context.Context, pair update.ImagePair) 
 		return cronJobMove{}, fmt.Errorf("encoding the registry prune CronJob's pod patch: %w", err)
 	}
 	return cronJobMove{present: true, patch: patch}, nil
+}
+
+// checkPruneCronJobTemplate compares the live prune pod template with the manifest, refusing before any patch (gt-6010kr).
+func (s podDaemonSwap) checkPruneCronJobTemplate(ctx context.Context, pair update.ImagePair) error {
+	if pair.Commit == "" {
+		fmt.Fprintln(s.out(), registryPruneNoCommitLine)
+		return nil
+	}
+	rolled, err := pruneManifestTemplate(pair.Commit, s.readPruneManifest)
+	if err != nil {
+		return err
+	}
+	const step = "the registry prune CronJob's pod template read"
+	var live map[string]any
+	if out, err := s.kubectlOutput(ctx, step, "get", "cronjob/"+registryPruneCronJob, "-o", "json"); err != nil {
+		return err
+	} else if json.Unmarshal([]byte(out), &live) != nil || len(live) == 0 {
+		return fmt.Errorf("%s: the answer is not a JSON object", step)
+	}
+	liveTemplate, err := prunePodTemplate(live)
+	if err != nil {
+		return fmt.Errorf("%s: %w", step, err)
+	}
+	w := &driftWalk{templateCompare: true}
+	w.object("", rolled, liveTemplate)
+	if w.err != nil {
+		return fmt.Errorf("comparing the registry prune CronJob's pod template with %s at %s: %w", registryPruneManifestRelPath, pair.Commit, w.err)
+	}
+	slices.Sort(w.drift)
+	if len(w.drift) != 0 {
+		fmt.Fprintf(s.out(), "registry prune CronJob pod template differs from %s at %s: %s; needs a hand apply of %s\n", registryPruneManifestRelPath, pair.Commit, strings.Join(w.drift, "; "), registryPruneManifestRelPath)
+	}
+	return nil
+}
+
+func pruneManifestTemplate(commit string, read func(string) ([]byte, error)) (map[string]any, error) {
+	if read == nil {
+		return nil, errors.New("no registry prune manifest read is wired")
+	}
+	data, err := read(commit)
+	if err != nil {
+		return nil, fmt.Errorf("reading %s at %s: %w", registryPruneManifestRelPath, commit, err)
+	}
+	docs, err := parsePolicyFile(registryPruneManifestRelPath, data)
+	var doc staticPolicyDoc
+	if err == nil {
+		if doc, err = findPolicyDoc(docs, registryPruneManifestRelPath, "CronJob", registryPruneCronJob); err == nil {
+			return prunePodTemplate(doc.body)
+		}
+	}
+	return nil, fmt.Errorf("parsing %s at %s: %w", registryPruneManifestRelPath, commit, err)
+}
+
+func prunePodTemplate(body map[string]any) (map[string]any, error) {
+	spec, _ := body["spec"].(map[string]any)
+	job, _ := spec["jobTemplate"].(map[string]any)
+	jobSpec, _ := job["spec"].(map[string]any)
+	template, _ := jobSpec["template"].(map[string]any)
+	if len(template) == 0 {
+		return nil, fmt.Errorf("the %s document has no spec.jobTemplate.spec.template", registryPruneCronJob)
+	}
+	return template, nil
 }
 
 // trackerBackupCronJob reads whether the tracker-backup CronJob exists and builds its patch.

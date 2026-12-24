@@ -104,6 +104,10 @@ type driftWalk struct {
 	// runnerConfig marks the gate runner's ConfigMap; text holds its changed lines.
 	runnerConfig bool
 	text         []string
+	// templateCompare marks the roll's registry prune pod-template compare: it
+	// ignores container args and reports env, volumes and volumeMounts entries
+	// only one side has (gt-6010kr).
+	templateCompare bool
 }
 
 // object compares the rendered object at path against the live object and walks
@@ -111,7 +115,7 @@ type driftWalk struct {
 // server default, is not drift.
 func (w *driftWalk) object(path string, rendered, live map[string]any) {
 	for _, key := range slices.Sorted(maps.Keys(rendered)) {
-		if driftIgnoresKey(path, key) {
+		if driftIgnoresKey(path, key) || (w.templateCompare && key == "args" && containerEntryPath(path)) {
 			continue
 		}
 		childPath := joinPath(path, key)
@@ -270,7 +274,7 @@ func (w *driftWalk) keyedList(path, keyField string, rendered, live []any) bool 
 		}
 		w.value(entryPath, entry, liveEntry)
 	}
-	if lastPathField(path) == "env" {
+	if field := lastPathField(path); field == "env" || (w.templateCompare && (field == "volumes" || field == "volumeMounts")) {
 		named := make(map[string]bool, len(renderedKeys))
 		for _, key := range renderedKeys {
 			named[key] = true
@@ -284,7 +288,7 @@ func (w *driftWalk) keyedList(path, keyField string, rendered, live []any) bool 
 	return true
 }
 
-// liveOnly records an env entry the live object carries and the render does not
+// liveOnly records an entry the live object carries and the render does not
 // name, as absent from the render. Its live side follows lineSides, so no env value prints.
 func (w *driftWalk) liveOnly(entryPath string, entry any) {
 	texts, marker, ok := w.lineSides(entryPath, entry)

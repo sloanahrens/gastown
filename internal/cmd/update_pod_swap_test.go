@@ -83,6 +83,9 @@ type podSwapFake struct {
 	// answer, else podSwapCronJobArgs. cronJobArgsExit fails it.
 	cronJobArgsOut  string
 	cronJobArgsExit int
+	// The live CronJob JSON read: cronJobJSONOut answers it and cronJobJSONExit fails it.
+	cronJobJSONOut  string
+	cronJobJSONExit int
 	// The CronJob's patch: cronJobPatchExit and cronJobPatchErr fail that last
 	// step, so a test holds Apply's failure there.
 	cronJobPatchExit int
@@ -193,6 +196,12 @@ func (f *podSwapFake) run(_ context.Context, _ string, _ []string, name string, 
 			return f.cronJobArgsOut, 0, nil
 		}
 		return podSwapCronJobArgs, 0, nil
+	}
+	if containsArg(args, "cronjob/"+registryPruneCronJob) && containsArg(args, "json") {
+		if f.cronJobJSONExit != 0 {
+			return podSwapOutput, f.cronJobJSONExit, nil
+		}
+		return f.cronJobJSONOut, 0, nil
 	}
 	if containsArg(args, "patch") && containsArg(args, "cronjob/"+registryPruneCronJob) {
 		if f.cronJobPatchErr != nil || f.cronJobPatchExit != 0 {
@@ -672,6 +681,24 @@ func TestDaemonImageSwapRequiresTheDrainWaitSeams(t *testing.T) {
 	}
 }
 
+// TestDaemonImageSwapWiresThePruneManifestRead holds the pod swap's wiring: a
+// pod-target run gets the prune manifest read, so a committed pair compares the
+// rolled manifest with the live pod template. The closure is not called here: it
+// starts git.
+func TestDaemonImageSwapWiresThePruneManifestRead(t *testing.T) {
+	t.Parallel()
+	pod := &podDaemonTarget{Context: podSwapContext, Namespace: podSwapNamespace}
+	seams := updateSeams{PodRun: (&podSwapFake{}).run}
+	deps := update.Deps{Clock: updateClock{}, Sleep: func(context.Context, time.Duration) error { return nil }}
+	swap, _, err := daemonImageSwap(seams, t.TempDir(), deps, pod, io.Discard)
+	if err != nil {
+		t.Fatalf("daemonImageSwap: %v", err)
+	}
+	if swap.(podDaemonSwap).readPruneManifest == nil {
+		t.Error("daemonImageSwap left readPruneManifest nil; a committed pair would be refused")
+	}
+}
+
 // gatewayPresentArgs is the argv of the bd gateway existence read Apply makes: the
 // Deployment's name, or nothing when the cluster has no gateway.
 func gatewayPresentArgs(prefix []string) []string {
@@ -683,8 +710,8 @@ func gatewayPresentArgs(prefix []string) []string {
 
 // TestPodDaemonSwapSkipsAnAbsentDashboard holds the town with no dashboard: after
 // the reads, only the daemon's patch and rollout wait and the CronJob's patch
-// run, no command names the dashboard, and one line says the dashboard was not
-// moved.
+// run, no command names the dashboard, and a line after the prune skip says the
+// dashboard was not moved.
 func TestPodDaemonSwapSkipsAnAbsentDashboard(t *testing.T) {
 	t.Parallel()
 	fake := &podSwapFake{absent: true}
@@ -709,14 +736,15 @@ func TestPodDaemonSwapSkipsAnAbsentDashboard(t *testing.T) {
 			t.Errorf("command %q names the dashboard, want none once the dashboard is absent", c.args)
 		}
 	}
-	if got, want := out.String(), dashboardAbsentLine+"\n"; got != want {
+	if got, want := out.String(), registryPruneNoCommitLine+"\n"+dashboardAbsentLine+"\n"; got != want {
 		t.Errorf("output = %q, want exactly %q", got, want)
 	}
 }
 
-// TestPodDaemonSwapPrintsNothingWhenTheDashboardIsMoved holds the line to the
-// absent town: a present dashboard is moved and says nothing about it.
-func TestPodDaemonSwapPrintsNothingWhenTheDashboardIsMoved(t *testing.T) {
+// TestPodDaemonSwapPrintsNoDashboardLineWhenTheDashboardIsMoved holds the line to
+// the absent town: a present dashboard is moved and says nothing about it, so
+// the prune compare's no-commit line is the only line.
+func TestPodDaemonSwapPrintsNoDashboardLineWhenTheDashboardIsMoved(t *testing.T) {
 	t.Parallel()
 	fake := &podSwapFake{}
 	var out bytes.Buffer
@@ -726,8 +754,8 @@ func TestPodDaemonSwapPrintsNothingWhenTheDashboardIsMoved(t *testing.T) {
 	if err := swap.Apply(context.Background(), podSwapPair); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	if got := out.String(); got != "" {
-		t.Errorf("output = %q, want none when the dashboard is moved", got)
+	if got, want := out.String(), registryPruneNoCommitLine+"\n"; got != want {
+		t.Errorf("output = %q, want exactly %q", got, want)
 	}
 }
 
@@ -2323,7 +2351,7 @@ func indexOfPodSwapCall(calls []podSwapCall, args ...string) int {
 
 // TestPodDaemonSwapSkipsAnAbsentTrackerd holds the town with no trackerd: the
 // existence read answers absent, Apply runs no trackerd patch or wait, and prints
-// nothing extra.
+// only the prune compare's no-commit line.
 func TestPodDaemonSwapSkipsAnAbsentTrackerd(t *testing.T) {
 	t.Parallel()
 	fake := &podSwapFake{}
@@ -2345,8 +2373,8 @@ func TestPodDaemonSwapSkipsAnAbsentTrackerd(t *testing.T) {
 			t.Errorf("trackerd call %q moves the trackerd, want none when it is absent", c.args)
 		}
 	}
-	if got := out.String(); got != "" {
-		t.Errorf("output = %q, want nothing: an absent trackerd prints no line", got)
+	if got, want := out.String(), registryPruneNoCommitLine+"\n"; got != want {
+		t.Errorf("output = %q, want exactly %q", got, want)
 	}
 }
 
@@ -2527,8 +2555,8 @@ func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
 			swap.Out, swap.marshal = &out, tt.marshal
 			err := swap.Apply(context.Background(), podSwapPair)
 			if tt.wantErr == "" {
-				if err != nil || out.String() != "" {
-					t.Fatalf("Apply = %v, output %q; want success and no output: an absent tracker-backup CronJob prints nothing", err, out.String())
+				if err != nil || out.String() != registryPruneNoCommitLine+"\n" {
+					t.Fatalf("Apply = %v, output %q; want success and only the no-commit line: an absent tracker-backup CronJob prints nothing of its own", err, out.String())
 				}
 			} else {
 				var notStarted update.SwapNotStartedError
@@ -2541,5 +2569,124 @@ func TestPodDaemonSwapTrackerBackupCronJobOutcomes(t *testing.T) {
 				t.Errorf("calls = %+v, tracker-backup calls = %+v, want no patch", tt.fake.calls, tt.fake.trackerBackupCalls)
 			}
 		})
+	}
+}
+
+const podSwapPruneCommit = "0123456789abcdef0123456789abcdef01234567"
+
+var podSwapPrunePair = func() update.ImagePair { p := podSwapPair; p.Commit = podSwapPruneCommit; return p }()
+
+const podSwapPruneSpec = `"serviceAccountName":"gt-registry-prune","containers":[{"name":"prune","image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old","command":["gt"],"args":["update","images","prune","--keep-digest","sha256:old"],"env":[{"name":"XDG_CONFIG_HOME","value":"/run/gt/xdg"},{"name":"GIT_CONFIG_COUNT","value":"1"}],"volumeMounts":[{"name":"town-state","mountPath":"/gt","readOnly":true},{"name":"viewer-token","mountPath":"/run/gt/viewer.env","subPath":"viewer.env"}]}],"volumes":[{"name":"town-state","persistentVolumeClaim":{"claimName":"town-state"}},{"name":"viewer-token","secret":{"secretName":"daemon-forgejo-viewer.env"}}]`
+const podSwapPruneManifestJSON = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt"},"spec":{"jobTemplate":{"spec":{"template":{"spec":{` + podSwapPruneSpec + `}}}}}}`
+const podSwapPruneLiveJSON = `{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt","resourceVersion":"7"},"spec":{"schedule":"30 * * * *","suspend":false,"jobTemplate":{"spec":{"template":{"spec":{` + podSwapPruneSpec + `,"restartPolicy":"Never"}}}}}}`
+
+func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
+	t.Parallel()
+	tests := []struct{ name, old, new, want string }{
+		{"a changed env value", `"value":"/run/gt/xdg"`, `"value":"/other"`, "env[name=XDG_CONFIG_HOME]"},
+		{"a removed env entry", `,{"name":"GIT_CONFIG_COUNT","value":"1"}`, ``, "env[name=GIT_CONFIG_COUNT]"},
+		{"a live-only env entry", `"env":[`, `"env":[{"name":"LIVE_ONLY","value":"x"},`, "env[name=LIVE_ONLY]: rendered absent"},
+		{"a changed volume", `"secretName":"daemon-forgejo-viewer.env"`, `"secretName":"other"`, "volumes[name=viewer-token]"},
+		{"an added volume", `"volumes":[`, `"volumes":[{"name":"extra","emptyDir":{}},`, "volumes[name=extra]"},
+		{"a changed volumeMount", `"subPath":"viewer.env"`, `"subPath":"other.env"`, "volumeMounts[mountPath=/run/gt/viewer.env]"},
+		{"an added volumeMount", `"volumeMounts":[`, `"volumeMounts":[{"name":"extra","mountPath":"/extra"},`, "volumeMounts[mountPath=/extra]"},
+		{"a changed command", `"command":["gt"]`, `"command":["other"]`, "containers[name=prune].command[0]: rendered "},
+		{"an added command entry", `"command":["gt"]`, `"command":["gt","extra"]`, "containers[name=prune].command: rendered "},
+		{"a changed service account", `"serviceAccountName":"gt-registry-prune"`, `"serviceAccountName":"other"`, "spec.serviceAccountName"},
+		{"args alone", `"args":["update","images","prune","--keep-digest","sha256:old"]`, `"args":["update","images","prune","--keep-digest","sha256:new","--extra"]`, ""},
+		{"image alone", `"image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old"`, `"image":"other:1"`, ""},
+		{"schedule alone", `"schedule":"30 * * * *"`, `"schedule":"0 0 * * *"`, ""},
+		{"suspend alone", `"suspend":false`, `"suspend":true`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			live := strings.Replace(podSwapPruneLiveJSON, tt.old, tt.new, 1)
+			if tt.old != "" && live == podSwapPruneLiveJSON {
+				t.Fatalf("mutation %q matched nothing", tt.old)
+			}
+			swap := podSwapFor(&podSwapFake{cronJob: "cronjob.batch/" + registryPruneCronJob + "\n", cronJobJSONOut: live})
+			swap.readPruneManifest = func(commit string) ([]byte, error) {
+				return map[string][]byte{podSwapPruneCommit: []byte(podSwapPruneManifestJSON)}[commit], nil
+			}
+			out := &bytes.Buffer{}
+			swap.Out = out
+			move, err := swap.pruneCronJob(context.Background(), podSwapPrunePair)
+			if err != nil || !move.present || move.patch == "" {
+				t.Fatalf("pruneCronJob = %+v, %v, want the patch built as before", move, err)
+			}
+			got := out.String()
+			if tt.want == "" && got != "" {
+				t.Errorf("output = %q, want nothing", got)
+			}
+			if tt.want != "" && (strings.Count(got, "\n") != 1 || !strings.Contains(got, tt.want) || !strings.Contains(got, "needs a hand apply of "+registryPruneManifestRelPath) || strings.Contains(got, "restartPolicy")) {
+				t.Errorf("output = %q, want one line naming %q with server defaults ignored", got, tt.want)
+			}
+		})
+	}
+	fake, out := &podSwapFake{}, &bytes.Buffer{}
+	swap := podSwapFor(fake)
+	swap.Out = out
+	move, err := swap.pruneCronJob(context.Background(), podSwapPair)
+	if err != nil || !move.present || out.String() != registryPruneNoCommitLine+"\n" || slices.ContainsFunc(fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "json") }) {
+		t.Fatalf("pruneCronJob = %+v, %v, output %q, calls %+v, want the patch, the no-commit line and no JSON read", move, err, out.String(), fake.calls)
+	}
+}
+func TestPodDaemonSwapPruneCronJobTemplateRefusesBeforeAnyPatch(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		fake     podSwapFake
+		manifest []byte
+		readErr  error
+		want     string
+	}{
+		{"the live JSON read exits nonzero", podSwapFake{cronJobJSONExit: 1}, []byte(podSwapPruneManifestJSON), nil, "kubectl for the registry prune CronJob's pod template read exited 1"},
+		{"the live answer is not JSON", podSwapFake{cronJobJSONOut: podSwapOutput}, []byte(podSwapPruneManifestJSON), nil, "not a JSON object"},
+		{"the live CronJob has no pod template", podSwapFake{cronJobJSONOut: `{"spec":{}}`}, []byte(podSwapPruneManifestJSON), nil, "has no spec.jobTemplate.spec.template"},
+		{"the manifest read fails", podSwapFake{}, nil, errors.New("commit missing"), "reading deploy/k8s/registry-prune.yaml at " + podSwapPruneCommit},
+		{"the compare cannot print a value", podSwapFake{cronJobJSONOut: podSwapPruneLiveJSON}, []byte(strings.Replace(podSwapPruneManifestJSON, `"serviceAccountName"`, `"terminationGracePeriodSeconds":.nan,"serviceAccountName"`, 1)), nil, "comparing the registry prune CronJob's pod template with deploy/k8s/registry-prune.yaml at " + podSwapPruneCommit},
+		{"the manifest read is not wired", podSwapFake{}, nil, nil, "no registry prune manifest read is wired"},
+		{"the manifest does not parse", podSwapFake{}, []byte("kind: ["), nil, "parsing deploy/k8s/registry-prune.yaml at " + podSwapPruneCommit},
+		{"the manifest holds no prune CronJob", podSwapFake{}, []byte(`{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"other","namespace":"gt"},"spec":{}}`), nil, "holds no CronJob " + registryPruneCronJob},
+		{"the manifest CronJob has no pod template", podSwapFake{}, []byte(`{"apiVersion":"batch/v1","kind":"CronJob","metadata":{"name":"` + registryPruneCronJob + `","namespace":"gt"},"spec":{}}`), nil, "has no spec.jobTemplate.spec.template"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			swap := podSwapFor(&tt.fake)
+			if tt.manifest != nil || tt.readErr != nil {
+				swap.readPruneManifest = func(string) ([]byte, error) { return tt.manifest, tt.readErr }
+			}
+			err := swap.Apply(context.Background(), podSwapPrunePair)
+			if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), podSwapOutput) {
+				t.Fatalf("Apply error = %v, want one containing %q and not the output", err, tt.want)
+			}
+			if slices.ContainsFunc(tt.fake.calls, func(c podSwapCall) bool { return containsArg(c.args, "patch") }) || len(tt.fake.dryRuns) != 0 {
+				t.Errorf("calls = %+v, dryRuns = %+v, want no patch before the compare holds", tt.fake.calls, tt.fake.dryRuns)
+			}
+		})
+	}
+}
+
+// TestPodDaemonSwapAbsentPruneCronJobIsNotCompared holds the town whose cluster
+// has no prune CronJob: pruneCronJob returns an absent move from the existence
+// read, so no manifest or CronJob JSON is read and no patch is built.
+func TestPodDaemonSwapAbsentPruneCronJobIsNotCompared(t *testing.T) {
+	t.Parallel()
+	fake := &podSwapFake{cronJobAbsent: true}
+	swap := podSwapFor(fake)
+	swap.readPruneManifest = func(string) ([]byte, error) {
+		t.Error("readPruneManifest ran for an absent prune CronJob")
+		return nil, nil
+	}
+	move, err := swap.pruneCronJob(context.Background(), podSwapPrunePair)
+	if err != nil || move.present || move.patch != "" {
+		t.Fatalf("pruneCronJob = %+v, %v, want absent with no patch and no error", move, err)
+	}
+	for _, c := range fake.calls {
+		if containsArg(c.args, "json") || containsArg(c.args, "patch") {
+			t.Errorf("call %q for an absent CronJob, want no CronJob JSON read and no patch", c.args)
+		}
 	}
 }
