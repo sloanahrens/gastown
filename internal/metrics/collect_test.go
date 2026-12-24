@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -393,25 +394,13 @@ func (c *steppingClock) Now() time.Time {
 }
 
 // One step when a source returns, errors or panics: one source per Collect, so
-// no other read lands between the start and end reads. A source abandoned at
-// its deadline records the deadline.
+// no other read lands between the start and end reads.
 func TestCollectRecordsEachSourceDuration(t *testing.T) {
 	t.Parallel()
 	const step = 250 * time.Millisecond
-	// overdue is already spent and not zero, so a recorded duration is seen.
-	const overdue = -3 * time.Second
-	release := make(chan struct{})
-	t.Cleanup(func() { close(release) })
 	returns := func(context.Context, Env) (map[string]any, error) { return map[string]any{"open": 3}, nil }
 	fails := func(context.Context, Env) (map[string]any, error) { return nil, errors.New("no reading") }
 	panics := func(context.Context, Env) (map[string]any, error) { panic("no reading") }
-	ignores := func(context.Context, Env) (map[string]any, error) {
-		select {
-		case <-release:
-		case <-time.After(time.Minute): //testpolicy:allow no-sleep — a hang guard only: the deadline is already spent, so Collect abandons the source at once, and cleanup closes release, so this arm does not run
-		}
-		return nil, nil
-	}
 	tests := []struct {
 		name     string
 		group    string
@@ -422,7 +411,6 @@ func TestCollectRecordsEachSourceDuration(t *testing.T) {
 		{"returns", "queue", returns, noDeadline, step.Milliseconds()},
 		{"errors", "bad", fails, noDeadline, step.Milliseconds()},
 		{"panics", "bad", panics, noDeadline, step.Milliseconds()},
-		{"misses its deadline", "bad", ignores, overdue, overdue.Milliseconds()},
 		{"is the placement source", PlacementGroup, returns, noDeadline, step.Milliseconds()},
 	}
 	for _, tc := range tests {
@@ -436,4 +424,21 @@ func TestCollectRecordsEachSourceDuration(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCollectRecordsTheDeadlineForAnAbandonedSource(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		const budget = 3 * time.Second
+		release := make(chan struct{})
+		defer close(release)
+		ignores := sourceFunc{group: "bad", fn: func(context.Context, Env) (map[string]any, error) {
+			<-release
+			return nil, nil
+		}}
+		rec := Collect(context.Background(), envAt(fixedNow()), []Source{ignores}, budget)
+		if got, ok := rec.Durations["bad"]; !ok || got != budget.Milliseconds() {
+			t.Errorf("Durations[bad] = %d, %v; want %d ms, the deadline", got, ok, budget.Milliseconds())
+		}
+	})
 }
