@@ -19,6 +19,7 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/sandbox"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/stretchr/testify/require"
@@ -1778,4 +1779,54 @@ func TestApplySeatOutboxRefusalJudgedOnce(t *testing.T) {
 		require.Zero(t, ends)
 		require.False(t, judged(t, f))
 	})
+}
+
+// needsSplitRefusingClient refuses the needs-split label update while refuse is set.
+type needsSplitRefusingClient struct {
+	beads.Client
+	refuse bool
+}
+
+func (c *needsSplitRefusingClient) Update(id string, opts beads.UpdateOptions) error {
+	if c.refuse && len(opts.AddLabels) == 1 && opts.AddLabels[0] == polecat.NeedsSplitLabel {
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.Update(id, opts)
+}
+
+// A needs_split result labels and comments the bead then releases it; a failed label write keeps both pending.
+func TestNoBeadAccessSeatEndNeedsSplit(t *testing.T) {
+	t.Parallel()
+	const seat = endRig + "/polecats/" + endPolecat
+	const reason = "two packages"
+	names := []string{"labels, comments and releases", "failed label write releases nothing and keeps both pending"}
+	for i, name := range names {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fail := i == 1
+			f := slungSeatEnd(t, `{"bead_id":"`+endBead+`","status":"deferred","needs_split":"`+reason+`"}`)
+			setHolder(t, f, seat)
+			client := &needsSplitRefusingClient{Client: f.agentDB, refuse: fail}
+			f.host.openRecoveryBeads = func([]string) beads.Client { return client }
+			kept := f.host.applySeatOutbox(endRig, endPolecat, endBead)
+			if fail {
+				require.True(t, strings.HasPrefix(kept, outboxApplyReason), "first pass reason = %q, want %q", kept, outboxApplyReason)
+				rec, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat)
+				require.NoError(t, err)
+				require.Equal(t, []string{seatOutboxSplitWrite, seatOutboxStatusWrite}, rec.Pending)
+				issue, err := f.agentDB.Show(endBead)
+				require.NoError(t, err)
+				require.True(t, issue.Assignee == seat && !beads.HasLabel(issue, polecat.NeedsSplitLabel), "failed label write: assignee %q labels %v, want %q kept and no %s", issue.Assignee, issue.Labels, seat, polecat.NeedsSplitLabel)
+				client.refuse = false
+				kept = f.host.applySeatOutbox(endRig, endPolecat, endBead)
+			}
+			require.Empty(t, kept, "seat end kept its outbox: %s", kept)
+			issue, err := f.agentDB.Show(endBead)
+			require.NoError(t, err)
+			require.True(t, issue.Status == string(beads.StatusOpen) && issue.Assignee == "" && beads.HasLabel(issue, polecat.NeedsSplitLabel), "status %q assignee %q labels %v, want open, unassigned and %s", issue.Status, issue.Assignee, issue.Labels, polecat.NeedsSplitLabel)
+			comments, err := f.agentDB.Comments(endBead)
+			require.NoError(t, err)
+			require.True(t, len(comments) == 1 && comments[0].Author == seat && comments[0].Text == reason, "comments = %+v, want one from %s with %q", comments, seat, reason)
+		})
+	}
 }
