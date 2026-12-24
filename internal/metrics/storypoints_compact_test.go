@@ -53,14 +53,21 @@ func onlyCompactionRecord(t *testing.T, town string) storyPointsCompaction {
 	return r
 }
 
-// compactRun runs the weekly step on fix with auto-adopt on and returns its Progress.
-func compactRun(t *testing.T, fix trainTestFixture) string {
+// compactRun runs the weekly step on fix with auto-adopt on and returns its Progress; onNow hooks run on each c.Now reading.
+func compactRun(t *testing.T, fix trainTestFixture, onNow ...func(time.Time)) string {
 	t.Helper()
 	var out, progress strings.Builder
 	c := weeklyCommands(t, fix, &out, weeklyNow, weeklyBase(t), trainTestEmbedder{})
 	// Each read moves the clock 250 ms on, so the compaction's two reads are 250 ms apart.
 	at := weeklyNow
-	c.Now = func() time.Time { now := at; at = at.Add(250 * time.Millisecond); return now }
+	c.Now = func() time.Time {
+		now := at
+		at = at.Add(250 * time.Millisecond)
+		for _, hook := range onNow {
+			hook(now)
+		}
+		return now
+	}
 	c.Progress = &progress
 	c.StoryPointsAutoAdopt = true
 	if err := c.RunStoryPointsWeekly(context.Background()); err != nil {
@@ -157,5 +164,46 @@ func TestStoryPointsWeeklyCompactPrintsAnAppendFailureAndSucceeds(t *testing.T) 
 	if progress := compactRun(t, fix); !strings.Contains(progress, "story points weekly: compaction record not written: ") ||
 		!strings.Contains(progress, "estimate log compacted") {
 		t.Errorf("progress = %q, want the append failure printed beside the compaction", progress)
+	}
+}
+
+// TestStoryPointsWeeklyCompactPrintsAnUnreadableLogAndSucceeds: a 2 MiB line appended
+// after the compaction is past the reader's token ceiling, leaving the count unknown.
+func TestStoryPointsWeeklyCompactPrintsAnUnreadableLogAndSucceeds(t *testing.T) {
+	t.Parallel()
+	fix, before := compactFixture(t)
+	progress := compactRun(t, fix, func(time.Time) {
+		if _, err := os.Stat(estlog.Path(fix.town) + ".pre-compact-" + compactStamp); err != nil {
+			return
+		}
+		f, err := os.OpenFile(estlog.Path(fix.town), os.O_APPEND|os.O_WRONLY, 0o644)
+		if err != nil {
+			t.Fatalf("open the estimate log: %v", err)
+		}
+		_, werr := f.Write(append([]byte(strings.Repeat("x", 2<<20)), '\n'))
+		if cerr := f.Close(); werr != nil || cerr != nil {
+			t.Fatalf("append the 2 MiB line: write %v, close %v", werr, cerr)
+		}
+	})
+	if !strings.Contains(progress, "the current-text count is not known: ") || !strings.Contains(progress, "token too long") {
+		t.Errorf("progress = %q, want the current-text count unknown and the token error", progress)
+	}
+	after := readAt(t, estlog.Path(fix.town))
+	rec := onlyCompactionRecord(t, fix.town)
+	if !rec.At.Equal(weeklyNow) || rec.Milliseconds != 250 || rec.BytesBefore != len(before) || rec.BytesAfter != len(after)-(2<<20+1) ||
+		rec.LinesBefore != 10 || rec.LinesAfter != 7 || rec.Dropped != 3 || rec.Error != "" || rec.HeapPeak == 0 {
+		t.Errorf("compaction record = %+v, want the run's counts, 250 ms, a heap peak and no error", rec)
+	}
+}
+
+// TestAppendJSONLineReturnsTheEncodingErrorAndCreatesNoFile: JSON cannot encode the value, so no file is opened.
+func TestAppendJSONLineReturnsTheEncodingErrorAndCreatesNoFile(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "c.jsonl")
+	if err := appendJSONLine(path, make(chan int)); err == nil || !strings.Contains(err.Error(), "unsupported type") {
+		t.Fatalf("appendJSONLine error = %v, want an encoding error naming the unsupported type", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("stat %s after a failed encoding = %v, want no file created", path, err)
 	}
 }
