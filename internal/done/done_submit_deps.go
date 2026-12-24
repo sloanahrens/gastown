@@ -146,7 +146,7 @@ func (r *doneRun) useRealSubmitDeps(o Options) {
 
 	r.deps = doneSubmitDeps{
 		repo:   r.g,
-		claims: jevClaimsBattery{newAsker: newJevClaimsAsker},
+		claims: jevClaimsBattery{newAsker: func() (claimsAsker, error) { return newJevClaimsAsker() }},
 		source: func(issueID string) (*beads.Issue, beads.Client, error) {
 			info, err := resolveSubmitSourceIssue(r.cwd, issueID)
 			if err != nil {

@@ -50,9 +50,11 @@ func claimsClientOptions() []jev.Option {
 	return []jev.Option{jev.WithScrub(scrub.Default()), jev.WithCaller("gt-done-claims")}
 }
 
-// newJevClaimsAsker builds the hosted Jev client from its key files.
-func newJevClaimsAsker() (claimsAsker, error) {
-	return jev.NewClient(claimsClientOptions()...)
+// newJevClaimsAsker builds the hosted Jev client from its key files. extra
+// options are for a test to serve the request in process; the production call
+// passes none.
+func newJevClaimsAsker(extra ...jev.Option) (claimsAsker, error) {
+	return jev.NewClient(append(claimsClientOptions(), extra...)...)
 }
 
 // Answer asks the claims question under claimsBatteryTimeout. The timeout
