@@ -2101,18 +2101,7 @@ starts with the cap spent reads nothing.
 Rotation is detected by inode on Unix only. Elsewhere, a rotated log is caught
 only when it shrinks below the cursor's offset.
 
-The daemon patrol `jev_logtriage` is off unless `daemon.json` enables it. It
-reads the same keys as `jev_drift`, under `jev_logtriage`:
-
-```json
-"patrols": {
-  "jev_logtriage": {
-    "enabled": true,
-    "max_usd_per_day": 1.0,
-    "usd_per_billion_tokens": 3.0
-  }
-}
-```
+No daemon patrol runs this battery.
 
 `gt jev scorecard --battery logtriage` scores the log in `internal/jev/scorecard/logtriage.go`.
 Each line is one group, one item on the five questions. The labels come from what
