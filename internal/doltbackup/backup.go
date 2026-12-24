@@ -86,6 +86,19 @@ func PartialDir(root string, t time.Time) string {
 	return Dir(root, t) + partialSuffix
 }
 
+// RowCounts is the row count of a database's issues and events tables.
+type RowCounts struct {
+	Issues int64 `json:"issues"`
+	Events int64 `json:"events"`
+}
+
+// CopyCounts is one database's row counts as its copy started (Before) and
+// as it ended (After).
+type CopyCounts struct {
+	Before RowCounts `json:"before"`
+	After  RowCounts `json:"after"`
+}
+
 // Manifest records what a night's backup holds.
 type Manifest struct {
 	Started   time.Time `json:"started"`
@@ -93,6 +106,10 @@ type Manifest struct {
 	Databases []string  `json:"databases"`
 	// Method names how each database was copied, for the restore procedure.
 	Method string `json:"method"`
+	// Counts holds the row counts of each database that was counted, keyed by
+	// database name. A database with no entry was not counted: absent means
+	// unknown, never zero.
+	Counts map[string]CopyCounts `json:"counts,omitempty"`
 }
 
 // Backup is one complete night on disk.

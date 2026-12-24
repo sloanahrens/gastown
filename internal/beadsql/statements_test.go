@@ -47,6 +47,7 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 		"BackupEventsSince":           BackupEvents("hq", "2026-10-31 16:53:07"),
 		"BackupEventsPage":            BackupEventsPage("hq", "", "", 100),
 		"BackupEventsPageAfter":       BackupEventsPage("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
+		"BackupRowCounts":             BackupRowCounts("hq"),
 	} {
 		s, err := q.Inline()
 		if err != nil {
@@ -79,6 +80,7 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		"BackupEventBound": BackupEvents("hq", "2026-10-31' OR '1'='1"),
 		"BackupEventsPage": BackupEventsPage("hq; DROP TABLE events", "", "", 10),
 		"EventsPageBound":  BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
+		"BackupRowCounts":  BackupRowCounts("hq; DROP TABLE events"),
 		// An empty list would build `IN ()`, which is not a statement, so it is
 		// refused rather than sent.
 		"CommentsOfNoIDs": CommentsOf(nil),
