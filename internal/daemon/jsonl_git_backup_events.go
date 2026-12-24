@@ -55,6 +55,7 @@ type eventsExportOps struct {
 	remove    func(path string) error
 	removeAll func(path string) error
 	mkdirAll  func(path string, perm os.FileMode) error
+	saveFn    func(*EventsWeight) error
 }
 
 // osEventsExportOps is the export's real filesystem work.
@@ -65,6 +66,7 @@ func osEventsExportOps() eventsExportOps {
 		remove:    os.Remove,
 		removeAll: os.RemoveAll,
 		mkdirAll:  os.MkdirAll,
+		saveFn:    (*EventsWeight).Save,
 	}
 }
 
@@ -257,18 +259,46 @@ func (d *Daemon) appendNewEventsWith(ops eventsExportOps, db, dir, dataDir strin
 	if before, ok := eventsRowsBefore(rows, state.LastCreatedAt); ok {
 		return 0, fmt.Errorf("a row stamped %s is older than the boundary %s", before, state.LastCreatedAt)
 	}
+	fresh, err := freshEventRows(rows, state)
+	if err != nil {
+		return 0, err
+	}
 
 	appended, err := appendEventRowsWith(ops, dir, rows, state, jsonlEventsShardMaxBytes, jsonlShardHardLimit)
 	if err != nil {
 		return 0, err
 	}
-	if appended == 0 {
-		return state.Rows, nil
+	if appended > 0 {
+		if err := writeEventsExportStateWith(ops, dir, *state); err != nil {
+			return 0, fmt.Errorf("recording the events export boundary: %w", err)
+		}
 	}
-	if err := writeEventsExportStateWith(ops, dir, *state); err != nil {
-		return 0, fmt.Errorf("recording the events export boundary: %w", err)
-	}
+	d.recordEventsWeight(ops, db, fresh)
 	return state.Rows, nil
+}
+
+// recordEventsWeight adds an append's exported rows to db's events weight (moving counted_at even with none), replacing an unparsable record and logging failures (gt-t4h4l1).
+func (d *Daemon) recordEventsWeight(ops eventsExportOps, db string, rows []eventsRow) {
+	lines := make([]string, len(rows))
+	for i, row := range rows {
+		lines[i] = row.line
+	}
+	w, err := LoadEventsWeight(d.config.TownRoot, db)
+	if err != nil {
+		if !errors.As(err, new(*json.SyntaxError)) && !errors.As(err, new(*json.UnmarshalTypeError)) {
+			d.logger.Printf("jsonl_git_backup: %s/events: reading the events weight: %v", db, err)
+			return
+		}
+		d.logger.Printf("jsonl_git_backup: %s/events: replacing the unparsable events weight: %v", db, err)
+		w = &EventsWeight{TownRoot: d.config.TownRoot, DB: db, Hours: map[time.Time]map[string]int64{}}
+	}
+	if err := w.Add(d.clk().Now(), lines); err != nil {
+		d.logger.Printf("jsonl_git_backup: %s/events: adding to the events weight: %v", db, err)
+		return
+	}
+	if err := ops.saveFn(w); err != nil {
+		d.logger.Printf("jsonl_git_backup: %s/events: saving the events weight: %v", db, err)
+	}
 }
 
 // exportAllEventsToJsonl reads the whole events table into dir in pages,
