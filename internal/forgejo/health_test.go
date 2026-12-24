@@ -103,6 +103,104 @@ func TestWaitingRunForbiddenIsAnError(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
+// queueClient answers WaitingRun's two run-list calls: running for the running
+// filter, queued for the waiting/blocked filter.
+type queueClient struct {
+	queued        string
+	running       string
+	runningStatus int
+	queries       []url.Values
+}
+
+func (q *queueClient) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	query := req.URL.Query()
+	q.queries = append(q.queries, query)
+	if len(query["status"]) == 1 && query["status"][0] == RunStatusRunning {
+		if q.runningStatus != 0 {
+			w.WriteHeader(q.runningStatus)
+		}
+		_, _ = w.Write([]byte(q.running))
+		return
+	}
+	_, _ = w.Write([]byte(q.queued))
+}
+
+// deployQueueCtx carries a fixed clock for the deploy-group queue tests.
+func deployQueueCtx() context.Context {
+	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
+	return context.WithValue(context.Background(), healthNowKey{}, func() time.Time { return now })
+}
+
+// TestWaitingRunDeployGroupQueue: a queued deploy-group run behind a
+// deploy-group run that started under 30 minutes ago is not counted as waiting,
+// behind one that started 30 minutes or more ago it is counted from creation,
+// and a queued gate.yml run is still counted (gt-mr8n4n).
+func TestWaitingRunDeployGroupQueue(t *testing.T) {
+	t.Parallel()
+	deployQueued := `{"id":37937,"status":"waiting","workflow_id":".forgejo/workflows/deploy.yml","created":"2026-10-05T11:50:00Z","started":"0001-01-01T00:00:00Z"}`
+	gateQueued := `{"id":37935,"status":"waiting","workflow_id":"gate.yml","created":"2026-10-05T11:55:00Z","started":"0001-01-01T00:00:00Z"}`
+	for _, tc := range []struct {
+		name      string
+		queued    []string
+		running   string
+		wantWait  bool
+		wantID    int64
+		wantSince string
+	}{
+		{"deploy queued behind a deploy run started 15 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			false, 0, ""},
+		{"deploy queued behind a deploy run started exactly 30 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:30:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy queued behind a deploy run started 45 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"deploy.yml","started":"2026-10-05T11:15:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+		{"deploy and gate queued behind a deploy run started 15 minutes ago", []string{deployQueued, gateQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"staging.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			true, 37935, "2026-10-05T11:55:00Z"},
+		{"deploy queued behind a gate run started 15 minutes ago", []string{deployQueued},
+			`{"workflow_runs":[{"id":37913,"status":"running","workflow_id":"gate.yml","started":"2026-10-05T11:45:00Z"}]}`,
+			true, 37937, "2026-10-05T11:50:00Z"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &queueClient{
+				queued:  `{"workflow_runs":[` + strings.Join(tc.queued, ",") + `]}`,
+				running: tc.running,
+			}
+			got, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantWait, got.Waiting)
+			assert.Equal(t, tc.wantID, got.ID)
+			if tc.wantWait {
+				assert.Equal(t, tc.wantSince, got.Since.UTC().Format(time.RFC3339))
+			} else {
+				assert.True(t, got.Since.IsZero())
+			}
+			require.Len(t, h.queries, 2)
+			for _, q := range h.queries {
+				assert.Equal(t, "1", q.Get("page"), "every run list carries a page parameter")
+			}
+		})
+	}
+}
+
+// TestWaitingRunRunningReadFailureIsAnError: a failed read of the runs in
+// flight is an error, not a queue verdict (gt-mr8n4n).
+func TestWaitingRunRunningReadFailureIsAnError(t *testing.T) {
+	t.Parallel()
+	h := &queueClient{
+		queued:        `{"workflow_runs":[{"id":37937,"status":"waiting","workflow_id":"deploy.yml","created":"2026-10-05T11:50:00Z","started":"0001-01-01T00:00:00Z"}]}`,
+		runningStatus: http.StatusForbidden,
+	}
+	_, err := newTestClient(t, h).WaitingRun(deployQueueCtx(), "gastown", "gastown")
+	var apiErr *APIError
+	require.Error(t, err)
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+}
+
 // holdClient answers a run-holder read's two calls, the run list and that
 // run's jobs, each from its own body.
 type holdClient struct {

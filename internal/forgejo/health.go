@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path"
 	"time"
 )
 
@@ -65,22 +66,89 @@ type RunPickup struct {
 // long before its age crosses the red threshold.
 const waitRunPage = 50
 
+// deployHoldWindow is how long a running deploy-group run may hide the runs
+// queued behind it; at or over it they age from creation.
+const deployHoldWindow = 30 * time.Minute
+
+// healthNowKey carries the clock WaitingRun ages a running run by; unset, the
+// system clock is read.
+type healthNowKey struct{}
+
+func healthNow(ctx context.Context) time.Time {
+	if now, ok := ctx.Value(healthNowKey{}).(func() time.Time); ok && now != nil {
+		return now()
+	}
+	return time.Now()
+}
+
+// deployGroupWorkflow reports whether workflowID is one of the workflows in
+// the deploy-<repo> concurrency group, matched on its base name.
+func deployGroupWorkflow(workflowID string) bool {
+	switch path.Base(workflowID) {
+	case "deploy.yml", "staging.yml", "teardown.yml", "up.yml", "health.yml":
+		return true
+	}
+	return false
+}
+
+// freshDeployRun reports whether a deploy-group run is running that started
+// under deployHoldWindow ago; an unreadable start cannot show one is.
+func freshDeployRun(runs []ActionRun, now time.Time) bool {
+	for _, run := range runs {
+		if run.Status != RunStatusRunning || !deployGroupWorkflow(run.WorkflowID) {
+			continue
+		}
+		started, err := time.Parse(time.RFC3339, run.Started)
+		if err == nil && started.After(time.Unix(0, 0)) {
+			if age := now.Sub(started); age >= 0 && age < deployHoldWindow {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // WaitingRun reads the oldest run waiting to be picked up in owner/repo.
 //
 // A run is waiting while its status is waiting or blocked and it carries no
 // start time: a run a runner has started is not in the queue, whatever its
-// status says.
+// status says. A deploy-group run (deploy.yml, staging.yml, teardown.yml,
+// up.yml, health.yml — the workflows sharing the deploy-<repo> concurrency
+// group) queued behind a deploy-group run that is running and started under
+// 30 minutes ago is not counted as waiting: it is taking its turn in that
+// group. A running run 30 minutes or older hides nothing, so runs behind a
+// hung one age from creation; other workflows are counted as before.
 func (c *Client) WaitingRun(ctx context.Context, owner, repo string) (RunPickup, error) {
 	list, err := c.ListRuns(ctx, owner, repo, RunFilter{
 		Status: []string{RunStatusWaiting, RunStatusBlocked},
+		Page:   1,
 		Limit:  waitRunPage,
 	})
 	if err != nil {
 		return RunPickup{}, err
 	}
+	hideDeploy := false
+	for _, run := range list.Runs {
+		if !waitingRun(run) || !deployGroupWorkflow(run.WorkflowID) {
+			continue
+		}
+		running, err := c.ListRuns(ctx, owner, repo, RunFilter{
+			Status: []string{RunStatusRunning},
+			Page:   1,
+			Limit:  holdRunPage,
+		})
+		if err != nil {
+			return RunPickup{}, err
+		}
+		hideDeploy = freshDeployRun(running.Runs, healthNow(ctx))
+		break
+	}
 	var oldest RunPickup
 	for _, run := range list.Runs {
 		if !waitingRun(run) {
+			continue
+		}
+		if hideDeploy && deployGroupWorkflow(run.WorkflowID) {
 			continue
 		}
 		created, err := time.Parse(time.RFC3339, run.Created)
