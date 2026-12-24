@@ -1,7 +1,7 @@
 # Dolt Storage Architecture
 
 > **Status**: Current reference for Gas Town agents
-> **Updated**: 2026-02-28
+> **Updated**: 2026-12-24
 > **Context**: Dolt is the sole storage backend for Beads and Gas Town
 
 ---
@@ -23,16 +23,17 @@ every 30s, crash restart with exponential backoff).
 ```
 Dolt SQL Server (one per town, port 3307)
 ├── hq/       town-level beads  (hq-* prefix)
-├── gastown/  rig beads         (gt-* prefix)
-├── beads/    rig beads         (bd-* prefix)
-├── wyvern/   rig beads         (wy-* prefix)
-└── sky/      rig beads         (sky-* prefix)
+├── gt/       rig beads
+├── om/       rig beads
+├── hm/       rig beads
+└── ...       one database per rig
 ```
 
 **Data directory**: `~/gt/.dolt-data/` — each subdirectory is a database
 accessible via `USE <name>` in SQL.
 
-**Connection**: `root@tcp(<host>:3307)/<database>` (no password).
+**Connection**: `root@tcp(<host>:3307)/<database>` — before connecting, read
+[Accounts](../guides/dolt-container.md#accounts): every account has a password; no client connects as root.
 
 ## Endpoint
 
@@ -696,15 +697,15 @@ reclamation. Scheduled events add no value beyond what we already have.
 Pollution enters Dolt via four vectors:
 
 1. **Commit graph growth**: Every mutation = a commit. Rebase compacts.
-2. **Mail pollution**: Agents overuse `gt mail send` for routine comms.
-   Use `gt nudge` (ephemeral, zero Dolt cost) instead.
+2. **Mail pollution**: Agents overuse `gt mail send` for routine comms. Reach
+   the overseer with `gt escalate`, `gt ask` or a bead comment; sessions do not
+   send `gt mail` or `gt nudge` to each other.
 3. **Test artifacts**: Test code creating issues on production server.
    Firewall in store.go refuses test-prefixed CREATE DATABASE on port 3307.
 4. **Zombie processes**: Test dolt-server processes that outlive tests.
    Doctor patrol kills these. 45 zombies (7GB RAM) found and killed 2026-02-27.
 
 Prevention is layered:
-- **Prompting**: Agents prefer `gt nudge` over `gt mail send` (zero commits)
 - **Firewall** (store.go): refuses test-prefixed CREATE DATABASE on port 3307
 - **Reaper patrol**: DELETEs closed wisps, auto-closes stale issues
 - **Compactor patrol**: monitors commit growth, escalates when a DB crosses threshold
@@ -719,15 +720,8 @@ logic preserves explicitly configured entries.
 
 ### Communication Hygiene (Reducing Commit Volume)
 
-Every `gt mail send` creates a bead + Dolt commit. Every `gt nudge`
-creates nothing. The rule:
-
-**Default to `gt nudge`. Only use `gt mail send` when the message MUST
-survive the recipient's session death.**
-
-| Role | Mail budget | Nudge for everything else |
-|------|-------------|--------------------------|
-| Polecat | 0-1 per session (HELP only) | Status, questions, updates |
+Every `gt mail send` creates a bead and a Dolt commit. Reach the overseer with
+`gt escalate`, `gt ask` or a bead comment; sessions do not send `gt mail` or `gt nudge` to each other.
 
 ## Standalone Beads Note
 
@@ -853,13 +847,13 @@ Dolt server stays up throughout.
 ~/gt/                            Town root
 ├── .dolt-data/                  Centralized Dolt data directory
 │   ├── hq/                      Town beads (hq-*)
-│   ├── gastown/                 Gastown rig (gt-*)
-│   ├── beads/                   Beads rig (bd-*)
-│   ├── wyvern/                  Wyvern rig (wy-*)
-│   └── sky/                     Sky rig (sky-*)
+│   ├── gt/                      rig beads
+│   ├── om/                      rig beads
+│   ├── hm/                      rig beads
+│   └── ...                      one database per rig
 ├── daemon/
-│   ├── dolt.pid                 Server PID (daemon-managed)
-│   ├── dolt.log                 Server log
+│   ├── dolt.pid                 Server PID (local-server mode only)
+│   ├── dolt.log                 Server log (local-server mode only)
 │   └── dolt-state.json          Server state
 └── settings/
     └── config.json              Operator config (daemon.patrols.dolt_server)
