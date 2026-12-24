@@ -2683,20 +2683,20 @@ func TestPodDaemonSwapPruneCronJobTemplateDiff(t *testing.T) {
 		name, old, new, want string
 		applies              bool
 	}{
-		{"a changed env value", `"value":"/run/gt/xdg"`, `"value":"/other"`, "env[name=XDG_CONFIG_HOME]"},
-		{"a removed env entry", `,{"name":"GIT_CONFIG_COUNT","value":"1"}`, ``, "env[name=GIT_CONFIG_COUNT]"},
-		{"a live-only env entry", `"env":[`, `"env":[{"name":"LIVE_ONLY","value":"x"},`, "env[name=LIVE_ONLY]: rendered absent"},
-		{"a changed volume", `"secretName":"daemon-forgejo-viewer.env"`, `"secretName":"other"`, "volumes[name=viewer-token]"},
-		{"an added volume", `"volumes":[`, `"volumes":[{"name":"extra","emptyDir":{}},`, "volumes[name=extra]"},
-		{"a changed volumeMount", `"subPath":"viewer.env"`, `"subPath":"other.env"`, "volumeMounts[mountPath=/run/gt/viewer.env]"},
-		{"an added volumeMount", `"volumeMounts":[`, `"volumeMounts":[{"name":"extra","mountPath":"/extra"},`, "volumeMounts[mountPath=/extra]"},
-		{"a changed command", `"command":["gt"]`, `"command":["other"]`, "containers[name=prune].command[0]: rendered "},
-		{"an added command entry", `"command":["gt"]`, `"command":["gt","extra"]`, "containers[name=prune].command: rendered "},
-		{"a changed service account", `"serviceAccountName":"gt-registry-prune"`, `"serviceAccountName":"other"`, "spec.serviceAccountName"},
-		{"args alone", `"args":["update","images","prune","--keep-digest","sha256:old"]`, `"args":["update","images","prune","--keep-digest","sha256:new","--extra"]`, "", true},
-		{"image alone", `"image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old"`, `"image":"other:1"`, "", true},
-		{"schedule alone", `"schedule":"30 * * * *"`, `"schedule":"0 0 * * *"`, "schedule 0 0 * * * -> 30 * * * *", true},
-		{"suspend alone", `"suspend":false`, `"suspend":true`, "", true},
+		{name: "a changed env value", old: `"value":"/run/gt/xdg"`, new: `"value":"/other"`, want: "env[name=XDG_CONFIG_HOME]"},
+		{name: "a removed env entry", old: `,{"name":"GIT_CONFIG_COUNT","value":"1"}`, new: ``, want: "env[name=GIT_CONFIG_COUNT]"},
+		{name: "a live-only env entry", old: `"env":[`, new: `"env":[{"name":"LIVE_ONLY","value":"x"},`, want: "env[name=LIVE_ONLY]: rendered absent"},
+		{name: "a changed volume", old: `"secretName":"daemon-forgejo-viewer.env"`, new: `"secretName":"other"`, want: "volumes[name=viewer-token]"},
+		{name: "an added volume", old: `"volumes":[`, new: `"volumes":[{"name":"extra","emptyDir":{}},`, want: "volumes[name=extra]"},
+		{name: "a changed volumeMount", old: `"subPath":"viewer.env"`, new: `"subPath":"other.env"`, want: "volumeMounts[mountPath=/run/gt/viewer.env]"},
+		{name: "an added volumeMount", old: `"volumeMounts":[`, new: `"volumeMounts":[{"name":"extra","mountPath":"/extra"},`, want: "volumeMounts[mountPath=/extra]"},
+		{name: "a changed command", old: `"command":["gt"]`, new: `"command":["other"]`, want: "containers[name=prune].command[0]: rendered "},
+		{name: "an added command entry", old: `"command":["gt"]`, new: `"command":["gt","extra"]`, want: "containers[name=prune].command: rendered "},
+		{name: "a changed service account", old: `"serviceAccountName":"gt-registry-prune"`, new: `"serviceAccountName":"other"`, want: "spec.serviceAccountName"},
+		{name: "args alone", old: `"args":["update","images","prune","--keep-digest","sha256:old"]`, new: `"args":["update","images","prune","--keep-digest","sha256:new","--extra"]`, applies: true},
+		{name: "image alone", old: `"image":"forgejo:3000/bot-registry/gastown-daemon@sha256:old"`, new: `"image":"other:1"`, applies: true},
+		{name: "schedule alone", old: `"schedule":"30 * * * *"`, new: `"schedule":"0 0 * * *"`, want: "schedule 0 0 * * * -> 30 * * * *", applies: true},
+		{name: "suspend alone", old: `"suspend":false`, new: `"suspend":true`, applies: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
