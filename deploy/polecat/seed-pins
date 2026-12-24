@@ -2,5 +2,5 @@
 # Each commit must exist in that rig's canonical checkout under POLE_TOWN; make polecat-seed-pins rewrites this file.
 # gastown is seeded from the commit the image is built at, not from a line here (gt-1rz2r).
 gastown fb1fa4d818410b99cb01538802999480655f5d58
-devops c2d5ce86f20346139271cc7672358a29954f49ad
+devops 0fa5802dbe20aefeff3ab8434e5ffda383828865
 beads 6fb439519f886466af167b69c4bdc276d24d6737
