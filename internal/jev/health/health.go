@@ -19,7 +19,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/dedupe"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/drift"
-	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/jev/landing"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/omclass"
@@ -152,11 +151,6 @@ var Batteries = []Battery{
 	{
 		Name: "drift", ConfigKey: "jev_drift", Cadence: QuarterHour,
 		Caller: drift.Caller, LogPath: drift.LogPath, CursorPath: drift.CursorPath,
-	},
-	{
-		Name: "failcause", ConfigKey: "jev_failcause", Cadence: OnEvent,
-		Caller: failcause.Caller, LogPath: failcause.LogPath,
-		IdleReason: "only a gate that fails a Go test writes this",
 	},
 	{
 		Name: "landing", ConfigKey: "jev_landing", Cadence: QuarterHour,
