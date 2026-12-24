@@ -248,3 +248,20 @@ func TestIntegrationGateListsTheSlowTests(t *testing.T) {
 		t.Fatalf("gate's tierwall run does not pass -slow-tests, so the gate log does not list the slow tests\n%s", out)
 	}
 }
+
+// TestIntegrationGateProbesTheHostBeforeTheBackgroundJobs checks "gate probes
+// the host before redbase, integrationvet and go test start; a failed probe
+// never changes the verdict". Mutation: move or unguard it.
+func TestIntegrationGateProbesTheHostBeforeTheBackgroundJobs(t *testing.T) {
+	out := dryGate(t, RealMake(repoRoot(t)))
+	probe := lineOf(out, "cmd/tierwall -probe")
+	redbase := lineOf(out, "nice -n 19 go run ./internal/presubmit/cmd/redbase")
+	vet := lineOf(out, "cmd/integrationvet & vet=")
+	unit := lineOf(out, unitTierLine)
+	if probe == 0 || redbase == 0 || vet == 0 || unit == 0 || probe >= redbase || probe >= vet || probe >= unit {
+		t.Fatalf("gate's host probe is at line %d, redbase at %d, integrationvet at %d and the unit tier at %d, want the probe first\n%s", probe, redbase, vet, unit, out)
+	}
+	if line := strings.Split(out, "\n")[probe-1]; !strings.Contains(line, `|| echo "tierwall: host: at=start probe failed"`) {
+		t.Fatalf("gate's host probe is not guarded by the failed-probe marker: %q", line)
+	}
+}

@@ -47,6 +47,12 @@
 // gate's verdict is go test's alone. A series the tool cannot write, and a
 // no-town run outside CI, still exit 4, the gate's incomplete-series alarm.
 //
+// -probe prints `tierwall: host: at=start load1=<n> loop=<n>ms` and exits 0
+// without reading stdin; an unreadable load says load1=unavailable. Every
+// report prints the same line with at=end beside the report. The loop is one
+// fixed single-threaded CPU loop, so a slow loop says the host is slow and a
+// steady loop with slow packages says the code (gt-caf5pu).
+//
 // The last line of the report is the cpus line (cpuLine), which says what CPUs
 // the run had, so a gate log shows the limits it ran under (gt-50ujsx). It
 // prints on every run and fails nothing.
@@ -106,6 +112,7 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr, host{
 		now:      time.Now,
 		load1:    hostLoad1,
+		loop:     cpuLoop,
 		town:     townRoot,
 		mkdir:    mkdirAll,
 		open:     openAppend,
@@ -126,6 +133,8 @@ func main() {
 type host struct {
 	now   func() time.Time
 	load1 func() (float64, bool)
+	// loop times the host probe loop; main wires cpuLoop, a test injects one.
+	loop func() time.Duration
 	// town is the town root a relative -jsonl path is taken from; "" means no
 	// town was found.
 	town  func() string
@@ -161,11 +170,18 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 	jsonl := fs.String("jsonl", "", "append one JSON line per package, and one per slow test with -slow-tests, to this file (needs -run); a relative path is taken from the town root, or printed to the log in CI when there is none")
 	runID := fs.String("run", "", "the run id each -jsonl line carries")
 	slowTests := fs.Bool("slow-tests", false, "list each test of 5s or more under its package, and tag them in -jsonl")
+	probe := fs.Bool("probe", false, "print the host line at=start and exit without reading stdin")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
+	}
+	if *probe {
+		// The probe is advisory: a failed write to stdout has nowhere better
+		// to be reported and must not change anything.
+		_, _ = fmt.Fprint(stdout, hostLine("start", h))
+		return 0
 	}
 	if *jsonl != "" && *runID == "" {
 		fmt.Fprintln(stderr, "tierwall: -jsonl needs -run <id>: a series line with no run cannot be placed")
@@ -223,7 +239,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer, h host) int {
 			seriesFailed = true
 		}
 	}
-	if err := r.print(*bar, cpuLine(h), cpuTimeLine(h), seriesLog); err != nil {
+	if err := r.print(*bar, hostLine("end", h), cpuLine(h), cpuTimeLine(h), seriesLog); err != nil {
 		fmt.Fprintln(stderr, "tierwall:", err)
 		return 2
 	}
@@ -452,10 +468,11 @@ func (r *report) verdict(e event) {
 }
 
 // print writes the per-package lines, slowest first, then the tier line, then
-// seriesLog, then cpuTime, then cpus, the last line cpuLine renders. Ties go by
-// package name, so one stream always prints one report. seriesLog is empty for
-// every run whose series reached its file; the cpus line ends the report.
-func (r *report) print(bar time.Duration, cpus, cpuTime, seriesLog string) error {
+// seriesLog, hostLine, cpuTime, then cpus, the last line cpuLine renders. Ties
+// go by package name, so one stream always prints one report. seriesLog is
+// empty for every run whose series reached its file; the cpus line ends the
+// report.
+func (r *report) print(bar time.Duration, hostLn, cpus, cpuTime, seriesLog string) error {
 	pkgs := make([]string, 0, len(r.elapsed))
 	for pkg := range r.elapsed {
 		pkgs = append(pkgs, pkg)
@@ -490,6 +507,7 @@ func (r *report) print(bar time.Duration, cpus, cpuTime, seriesLog string) error
 	r.write(fmt.Sprintf("tierwall: tier %s bar %s %s\n", secs(r.tier()), secs(bar), verdict))
 	r.poleWarnings(pkgs)
 	r.write(seriesLog)
+	r.write(hostLn)
 	r.write(cpuTime)
 	r.write(cpus)
 	return r.err
@@ -529,6 +547,37 @@ const (
 func cpuLine(h host) string {
 	return fmt.Sprintf("tierwall: cpus: NumCPU=%d GOMAXPROCS=%d cgroup=%s\n",
 		h.numCPU(), h.maxProcs(), cgroupCPU(h.readFile))
+}
+
+// hostLine is one host probe reading: load1 and loop time at run point at. An
+// unreadable load says unavailable and fails nothing.
+func hostLine(at string, h host) string {
+	load := "unavailable"
+	if v, ok := h.load1(); ok {
+		load = strconv.FormatFloat(v, 'f', -1, 64)
+	}
+	return fmt.Sprintf("tierwall: host: at=%s load1=%s loop=%dms\n", at, load, h.loop().Milliseconds())
+}
+
+// cpuLoopIters fixes the host probe's single-threaded work at about 100 ms on
+// an idle core. The count is an estimate, not a measurement: it has not been
+// timed on any host, so read the start and end loop times against each other,
+// not against 100 ms.
+const cpuLoopIters = 40_000_000
+
+// cpuLoop times the fixed loop; main wires it into host.loop and tests inject
+// a duration instead.
+func cpuLoop() time.Duration {
+	start := time.Now()
+	x := uint64(0x9e3779b97f4a7c15)
+	for i := 0; i < cpuLoopIters; i++ {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		x += uint64(i)
+	}
+	runtime.KeepAlive(x)
+	return time.Since(start)
 }
 
 // cpuStatPath is the job container's cgroup v2 CPU accounting file.

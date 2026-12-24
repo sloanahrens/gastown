@@ -619,6 +619,12 @@ gate-test:
 	@# whether it is a direct child or behind the CPU-class wrapper. The
 	@# integration vet and the red-on-base check run in the background beside
 	@# it and the same trap stops them (gt-w3aby, gt-0h1w5j, gt-2x1etm).
+	@# The host probe (tierwall -probe, gt-caf5pu) runs before redbase and
+	@# integrationvet start, so its start reading is taken with no gate job
+	@# running. Its end reading is printed with the tierwall report after the
+	@# suite, and may share the CPU with integrationvet and redbase, which are
+	@# still running then. A failed probe prints
+	@# `tierwall: host: at=start probe failed` and never changes the verdict.
 	@# The JSON is written to a temp file and fed to tierwall once the suite
 	@# ends, not piped: a backgrounded pipeline reports only its last element,
 	@# so a pipe would hand back tierwall's status instead of go test's, and
@@ -644,6 +650,7 @@ gate-test:
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
+	go run ./internal/testpolicy/cmd/tierwall -probe || echo "tierwall: host: at=start probe failed"; \
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
 	{ ( rb0=$$(date +%s); nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; exit $$rc ) & rbpid=$$!; } >"$$rbout" 2>&1; \
 	trap 'if [ -n "$$rbpid" ]; then wait $$rbpid 2>/dev/null; fi; rm -f "$$rbout"' EXIT; \

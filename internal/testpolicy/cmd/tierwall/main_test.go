@@ -22,6 +22,7 @@ func fixedHost() host {
 	return host{
 		now:      func() time.Time { return time.Date(2026, 11, 1, 14, 42, 0, 0, time.UTC) },
 		load1:    func() (float64, bool) { return 0, false },
+		loop:     func() time.Duration { return 0 },
 		town:     func() string { return "" },
 		mkdir:    func(string) error { return nil },
 		open:     openAppend,
@@ -75,6 +76,7 @@ func TestReport_PrintsEveryPackageSlowestFirstThenTheTier(t *testing.T) {
 		"tierwall: github.com/steveyegge/gastown/internal/slot 0.1s",
 		"tierwall: tier 245.6s bar 90s OVER",
 		"tierwall: WARNING package github.com/steveyegge/gastown/internal/cmd is 82 percent of the tier wall (203.4s of 245.6s)",
+		"tierwall: host: at=end load1=unavailable loop=0ms",
 		"tierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable",
 		"",
 	}, "\n")
@@ -113,6 +115,7 @@ func TestReport_FailingStreamKeepsTheFailureAndExitsOne(t *testing.T) {
 		"tierwall: tier 40.6s bar 90s OK",
 		"tierwall: WARNING package github.com/steveyegge/gastown/internal/daemon is 98 percent of the tier wall (40s of 40.6s)",
 		"tierwall: WARNING package github.com/steveyegge/gastown/internal/notify is 96 percent of the tier wall (39.2s of 40.6s)",
+		"tierwall: host: at=end load1=unavailable loop=0ms",
 		"tierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable",
 		"",
 	}, "\n")
@@ -223,9 +226,50 @@ func TestReport_PassesUnknownLinesThrough(t *testing.T) {
 	if code != 0 {
 		t.Errorf("exit code = %d, want 0: no event failed", code)
 	}
-	want := "go: downloading something\nnot json at all\ntierwall: tier 0s bar 90s OK\ntierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable\n"
+	want := "go: downloading something\nnot json at all\ntierwall: tier 0s bar 90s OK\ntierwall: host: at=end load1=unavailable loop=0ms\ntierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable\n"
 	if out.String() != want {
 		t.Errorf("stdout = %q, want %q", out.String(), want)
+	}
+}
+
+// TestProbeLine pins -probe: it prints the host line at=start from the injected
+// load and loop time and reads no stdin. Mutation: read the stream before the
+// probe returns, or drop at=start, and the case goes red.
+func TestProbeLine(t *testing.T) {
+	t.Parallel()
+	h := fixedHost()
+	h.load1 = func() (float64, bool) { return 11.3, true }
+	h.loop = func() time.Duration { return 42 * time.Millisecond }
+	stdin := strings.NewReader("stream")
+	var out, errOut bytes.Buffer
+	code := run([]string{"-probe"}, stdin, &out, &errOut, h)
+	if want := "tierwall: host: at=start load1=11.3 loop=42ms\n"; code != 0 || errOut.String() != "" || stdin.Len() != len("stream") || out.String() != want {
+		t.Errorf("code = %d, stderr = %q, unread = %d, stdout = %q; want 0, no stderr, all input unread, %q", code, errOut.String(), stdin.Len(), out.String(), want)
+	}
+}
+
+// TestHostLineAtEnd pins the report's host line at=end, load1=unavailable when
+// the load cannot be read, and the exit code unchanged either way.
+func TestHostLineAtEnd(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, file, line string
+		ok               bool
+		code             int
+	}{
+		{"readable load", "pass.jsonl", "tierwall: host: at=end load1=11.3 loop=42ms\n", true, 0},
+		{"unreadable load", "pass.jsonl", "tierwall: host: at=end load1=unavailable loop=42ms\n", false, 0},
+		{"unreadable load keeps a failed verdict", "fail.jsonl", "tierwall: host: at=end load1=unavailable loop=42ms\n", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := fixedHost()
+			h.load1 = func() (float64, bool) { return 11.3, tc.ok }
+			h.loop = func() time.Duration { return 42 * time.Millisecond }
+			if code, out, errOut := runFileWith(t, tc.file, h); code != tc.code || errOut != "" || !strings.Contains(out, tc.line) {
+				t.Errorf("code = %d, stderr = %q, stdout = %q; want code %d, no stderr, and %q", code, errOut, out, tc.code, tc.line)
+			}
+		})
 	}
 }
 
@@ -951,6 +995,7 @@ func TestSlowTestsListedFromTheStream(t *testing.T) {
 		"tierwall:   github.com/steveyegge/gastown/internal/daemon TestFive 5s",
 		"tierwall: phases github.com/steveyegge/gastown/internal/daemon serial 37s parallel 0s",
 		"tierwall: tier 37s bar 90s OK",
+		"tierwall: host: at=end load1=unavailable loop=0ms",
 		"tierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable",
 		"",
 	}, "\n")
@@ -1141,6 +1186,7 @@ func TestSlowTestsTiesGoByPackageThenName(t *testing.T) {
 		"tierwall:   example.com/fx/a TestB 6s",
 		"tierwall:   example.com/fx/b TestZ 6s",
 		"tierwall: tier 0s bar 90s OK",
+		"tierwall: host: at=end load1=unavailable loop=0ms",
 		"tierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable",
 		"",
 	}, "\n")
@@ -1579,6 +1625,7 @@ func TestTierwallPoleWarning(t *testing.T) {
 		"tierwall: " + poleGit + " 20s",
 		"tierwall: tier 115s bar 90s OVER",
 		"tierwall: WARNING package " + poleDaemon + " is 71 percent of the tier wall (82s of 115s)",
+		"tierwall: host: at=end load1=unavailable loop=0ms",
 		"tierwall: cpus: NumCPU=16 GOMAXPROCS=16 cgroup=unreadable",
 		"",
 	}, "\n")
