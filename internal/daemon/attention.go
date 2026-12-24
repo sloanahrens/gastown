@@ -925,6 +925,7 @@ func (s *attentionSources) collectors() []attentionCollector {
 		{kind: attention.KindDeployFailed, collect: s.collectDeployFailures},
 		{kind: attention.KindBirdReportStale, collect: s.collectBirdReports},
 		{kind: attention.KindBirdDirectives, collect: s.collectBirdDirectives},
+		{kind: attention.KindBirdRejections, collect: s.collectBirdRejections},
 		{kind: attention.KindPostLandUnknown, collect: s.collectPostLandUnknown},
 		{kind: attention.KindCacheTrimNoOp, collect: s.collectCacheTrimNoOp},
 		{kind: attention.KindDoltImageBehind, collect: s.collectDoltImage},
