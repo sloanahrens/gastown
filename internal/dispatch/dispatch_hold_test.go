@@ -193,6 +193,16 @@ func TestSlingHoldFields_Verdicts(t *testing.T) {
 	}
 }
 
+// TestUnvettedFollowupHolds pins the shared hold rule against a follow-up the
+// landing feed filed: it stays off every seat until a person vets it
+// (gt-m6ocj9).
+func TestUnvettedFollowupHolds(t *testing.T) {
+	t.Parallel()
+	if got := DispatchHoldFields("open", []string{"gt:unvetted"}, "", "", "", nil); got != "label gt:unvetted" {
+		t.Errorf("DispatchHoldFields with gt:unvetted = %q, want %q", got, "label gt:unvetted")
+	}
+}
+
 // TestHasLabel pins the fold the hold rule and its callers share: a label typed
 // by hand matches whatever its case or padding (gt-qaelo).
 func TestHasLabel(t *testing.T) {
