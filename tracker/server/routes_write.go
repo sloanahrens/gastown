@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/steveyegge/gastown/tracker/api"
 )
@@ -13,7 +14,8 @@ import (
 // POST /v1/issues/{id}/claim, /release and /transfer.
 // Every write is attributed to the actor of the request's token; an actor
 // named in a body is ignored. A batch comment is the exception: it carries no
-// author field, so a batch body that names one is refused before the store.
+// author field, so a batch body that names one is refused before the store. A
+// close may name its actor, which only a proxy or admin token may do.
 func (s *Server) registerWriteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/issues", s.createIssue)
 	mux.HandleFunc("PATCH /v1/issues/{id}", s.updateIssue)
@@ -187,7 +189,19 @@ func (s *Server) closeIssues(w http.ResponseWriter, r *http.Request) {
 	if req.Force && forceCloseNeedsProxyOrAdmin(w, r) {
 		return
 	}
-	if err := s.cfg.Store.CloseIssues(r.Context(), req.IDs, req.Reason, req.Force); err != nil {
+	if req.Actor != "" && strings.TrimSpace(req.Actor) == "" {
+		writeError(w, api.Invalid("actor is blank; name the actor to close as, or leave it out"), s.cfg.Log)
+		return
+	}
+	ctx := r.Context()
+	if req.Actor != "" && req.Actor != api.ActorFrom(ctx) {
+		if !api.ScopeFrom(ctx).MayActForOthers() {
+			writeAPIError(w, http.StatusForbidden, api.Forbidden("naming another actor to close needs a proxy or admin token"))
+			return
+		}
+		ctx = api.WithActor(ctx, req.Actor)
+	}
+	if err := s.cfg.Store.CloseIssues(ctx, req.IDs, req.Reason, req.Force); err != nil {
 		writeError(w, err, s.cfg.Log)
 		return
 	}

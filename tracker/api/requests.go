@@ -78,6 +78,8 @@ type CloseRequest struct {
 	IDs    []string `json:"ids"`
 	Reason string   `json:"reason,omitempty"`
 	Force  bool     `json:"force,omitempty"`
+	// Actor is the actor the close is recorded under; a proxy or admin may name one.
+	Actor string `json:"actor,omitempty"`
 }
 
 // DeleteRequest deletes several issues together.
