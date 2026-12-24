@@ -119,6 +119,7 @@ func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.beh
 func (f *fakeDoneSeatGit) AddedLinesSince(base string) (int, error) {
 	f.addedCalls++
 	f.addedBases = append(f.addedBases, base)
+	f.order = append(f.order, "added")
 	return f.added, f.addedErr
 }
 
@@ -641,111 +642,114 @@ func TestRunDoneWork(t *testing.T) {
 	})
 }
 
-// fileModeLimitTask is a seat's TASK.md that states the added-line limit the way
-// the daemon writes it.
+// fileModeLimitTask is a seat's TASK.md stating the added-line limit the way the
+// daemon writes it.
 func fileModeLimitTask(declared, floor int) string {
 	return taskfile.Assemble(taskfile.Input{BeadID: doneFileSeatBead, Title: "a task", DeclaredLines: declared, FloorLines: floor})
 }
 
-// TestFileModeLineLimitReport: a file-mode submission counts the lines past the
-// limit its TASK.md states, after its push. A count past twice the limit prints
-// the verdict and still pushes and writes the submission; a count within it, or
-// a TASK.md with no limit line, does the same without a refusal. The count reads
-// origin/main, and a TASK.md with no limit line runs no count.
+// fileModeLimitRun seeds a seat whose TASK.md is task and runs one submission
+// against g, returning the root, handled and runDoneFileMode's error.
+func fileModeLimitRun(t *testing.T, task string, g *fakeDoneSeatGit, warn io.Writer) (string, bool, error) {
+	t.Helper()
+	root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
+	writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), task)
+	handled, err := runDoneFileMode(worktree, ExitCompleted, g, passingBranchCheck, warn, "", nil, time.Unix(1, 0).UTC())
+	return root, handled, err
+}
+
+// fileModeLimitGit is a fake seat git with an added-line count result on main.
+func fileModeLimitGit(added int, addedErr error) *fakeDoneSeatGit {
+	return &fakeDoneSeatGit{branch: "polecat/furiosa/gt-seat2+abc", head: strings.Repeat("ab", 20), defaultBranch: "main", added: added, addedErr: addedErr}
+}
+
+func assertNoResult(t *testing.T, root string) {
+	t.Helper()
+	if _, err := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile)); !os.IsNotExist(err) {
+		t.Errorf("outbox result.json stat = %v, want nothing written", err)
+	}
+}
+
+// TestFileModeLineLimitReport: a file-mode submission counts origin/main against
+// the limit its TASK.md states after its push. A count past twice the larger of
+// declared and floor prints the verdict and still writes the submission; a count
+// within the limit, or a TASK.md with no limit line, writes it with no verdict.
 func TestFileModeLineLimitReport(t *testing.T) {
 	t.Parallel()
-	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
 	for name, tc := range map[string]struct {
-		task        string
-		added       int
-		wantCounted bool
-		// wantPrint is a substring the verdict prints; "" means nothing is printed.
+		task      string
+		added     int
+		wantCount bool
+		// wantPrint is a substring the verdict prints; "" means no verdict.
 		wantPrint string
 	}{
-		"a count within the limit prints nothing and writes the submission":         {task: fileModeLimitTask(60, 0), added: 60, wantCounted: true},
-		"a count past the limit and within twice it prints the warning and writes":  {task: fileModeLimitTask(60, 0), added: 61, wantCounted: true, wantPrint: "61 added lines against 60 declared"},
-		"a count past twice the limit prints the verdict and writes the submission": {task: fileModeLimitTask(60, 0), added: 121, wantCounted: true, wantPrint: "121 added lines against 60 declared"},
-		"the band floor is the limit when it is larger than the declared one":       {task: fileModeLimitTask(60, 100), added: 150, wantCounted: true, wantPrint: "the 100-added-line constraint"},
-		"no limit line runs no count, and a quoted one is not read":                 {task: "# TASK " + doneFileSeatBead + ": a task\n\n## Description\n\nAdded-line limit: declared 60, floor 0. gt done refuses past twice the larger.\n", added: 121},
+		"a count within the limit prints no verdict and writes the submission":   {task: fileModeLimitTask(60, 0), added: 60, wantCount: true},
+		"a count past twice the larger of declared and floor prints the verdict": {task: fileModeLimitTask(60, 100), added: 250, wantCount: true, wantPrint: "the 100-added-line constraint: 250 added lines against 60 declared"},
+		"no limit line runs no count, and a quoted one is not read":              {task: "# TASK " + doneFileSeatBead + ": a task\n\n## Description\n\nAdded-line limit: declared 60, floor 0. gt done refuses past twice the larger.\n", added: 121},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
-			writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), tc.task)
-			g := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", added: tc.added}
+			g := fileModeLimitGit(tc.added, nil)
 			var warn strings.Builder
-			handled, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, &warn, "", nil, sub.SubmittedAt)
+			root, handled, err := fileModeLimitRun(t, tc.task, g, &warn)
 			if !handled || err != nil {
-				t.Fatalf("runDoneFileMode = (handled %v, %v), want the submission to stand with no error", handled, err)
+				t.Fatalf("runDoneFileMode = (handled %v, %v), want the submission to stand", handled, err)
 			}
-			if g.pushes != 1 {
-				t.Errorf("pushes = %d, want one push before the check", g.pushes)
+			if g.pushes != 1 || tc.wantCount != (g.addedCalls == 1) || (tc.wantCount && (!slices.Equal(g.addedBases, []string{"origin/main"}) || !slices.Equal(g.order, []string{"strip", "push", "added"}))) {
+				t.Errorf("pushes = %d, AddedLinesSince calls = %d over %q, order %q; want one push, counted %v after it", g.pushes, g.addedCalls, g.addedBases, g.order, tc.wantCount)
 			}
-			if tc.wantCounted != (g.addedCalls == 1) || (tc.wantCounted && !slices.Equal(g.addedBases, []string{"origin/main"})) {
-				t.Errorf("AddedLinesSince calls = %d over %q, want counted %v over origin/main", g.addedCalls, g.addedBases, tc.wantCounted)
+			// The submission prints its note to warn; the verdict adds a "Change exceeds" line.
+			if gotVerdict := strings.Contains(warn.String(), "Change exceeds the"); gotVerdict != (tc.wantPrint != "") || (tc.wantPrint != "" && !strings.Contains(warn.String(), tc.wantPrint)) {
+				t.Errorf("warn = %q, want verdict %q", warn.String(), tc.wantPrint)
 			}
-			if tc.wantPrint == "" && warn.Len() != 0 {
-				t.Errorf("verdict = %q, want nothing printed", warn.String())
+			raw, err := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+			if err != nil {
+				t.Fatalf("reading result.json: %v", err)
 			}
-			if tc.wantPrint != "" && !strings.Contains(warn.String(), tc.wantPrint) {
-				t.Errorf("verdict = %q, want it to contain %q", warn.String(), tc.wantPrint)
-			}
-			raw, readErr := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
-			if readErr != nil {
-				t.Fatalf("reading result.json: %v", readErr)
-			}
-			got, verr := outbox.Validate(raw, nil, doneFileSeatBead)
-			if verr != nil {
-				t.Fatalf("result.json does not validate: %v", verr)
-			}
-			if got.Status != outbox.StatusDone || got.Submission == nil || got.Submission.Branch != sub.Branch {
-				t.Errorf("result = status %q, submission %+v, want done on %q", got.Status, got.Submission, sub.Branch)
+			got, err := outbox.Validate(raw, nil, doneFileSeatBead)
+			if err != nil || got.Status != outbox.StatusDone || got.Submission == nil || got.Submission.Branch != "polecat/furiosa/gt-seat2+abc" {
+				t.Errorf("result = %+v, err %v; want done on the pushed branch", got, err)
 			}
 		})
 	}
 }
 
-// TestFileModeLineLimitCountError: a count that cannot be read is returned after
-// the push and writes no result.json, and so does a limit the check cannot
-// apply, which is refused before any count. The push still happens first.
+// TestFileModeLineLimitCountError: a count error after the push is returned and
+// writes no result.json. The push still happens first.
 func TestFileModeLineLimitCountError(t *testing.T) {
 	t.Parallel()
 	countErr := errors.New("diff against origin/main unreadable")
-	sub := outbox.Submission{Branch: "polecat/furiosa/gt-seat2+abc", Head: strings.Repeat("ab", 20), Target: "main", SubmittedAt: time.Unix(1, 0).UTC()}
-	for name, tc := range map[string]struct {
-		task        string
-		addedErr    error
-		wantCounted bool
-		wantErr     error
-		wantText    string
-	}{
-		"an unreadable count is returned and writes no result.json": {task: fileModeLimitTask(60, 0), addedErr: countErr, wantCounted: true, wantErr: countErr},
-		"a negative band floor is refused before any count":         {task: fileModeLimitTask(60, -1), wantText: "negative"},
+	g := fileModeLimitGit(0, countErr)
+	root, handled, err := fileModeLimitRun(t, fileModeLimitTask(60, 0), g, io.Discard)
+	if !handled || !errors.Is(err, countErr) {
+		t.Errorf("runDoneFileMode = (handled %v, %v), want handled with %v", handled, err, countErr)
+	}
+	if g.pushes != 1 || g.addedCalls != 1 || !slices.Equal(g.order, []string{"strip", "push", "added"}) {
+		t.Errorf("pushes = %d, AddedLinesSince calls = %d, order %q; want one push then the count", g.pushes, g.addedCalls, g.order)
+	}
+	assertNoResult(t, root)
+}
+
+// TestFileModeLineLimitMalformed: a limit TASK.md states but the check cannot
+// read, or a negative floor, is refused before the push: nothing is pushed and no
+// result.json is written.
+func TestFileModeLineLimitMalformed(t *testing.T) {
+	t.Parallel()
+	for name, task := range map[string]string{
+		"a limit line LineLimit cannot read": "# TASK " + doneFileSeatBead + ": a task\n\nAdded-line limit: declared sixty, floor 0. gt done refuses past twice the larger.\n",
+		"a negative band floor":              fileModeLimitTask(60, -1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			root, worktree := newDoneFileSeat(t, taskfile.ModeFiles)
-			writeDoneSeatFile(t, filepath.Join(root, taskfile.SeatTaskDir, seatTaskFile), tc.task)
-			g := fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", addedErr: tc.addedErr}
-			_, err := runDoneFileMode(worktree, ExitCompleted, &g, passingBranchCheck, io.Discard, "", nil, sub.SubmittedAt)
-			if g.pushes != 1 {
-				t.Errorf("pushes = %d, want the push before the check", g.pushes)
+			g := fileModeLimitGit(0, nil)
+			root, handled, err := fileModeLimitRun(t, task, g, io.Discard)
+			if handled || err == nil || !strings.Contains(err.Error(), "invalid added-line limit") {
+				t.Errorf("runDoneFileMode = (handled %v, %v), want a pre-push invalid-limit refusal", handled, err)
 			}
-			if tc.wantCounted != (g.addedCalls == 1) {
-				t.Errorf("AddedLinesSince calls = %d, want counted %v", g.addedCalls, tc.wantCounted)
+			if g.pushes != 0 || g.addedCalls != 0 {
+				t.Errorf("pushes = %d, AddedLinesSince calls = %d, want neither", g.pushes, g.addedCalls)
 			}
-			if tc.wantErr != nil && !errors.Is(err, tc.wantErr) {
-				t.Errorf("runDoneFileMode error = %v, want %v", err, tc.wantErr)
-			}
-			if tc.wantText != "" && (err == nil || !strings.Contains(err.Error(), tc.wantText)) {
-				t.Errorf("runDoneFileMode error = %v, want it to name %q", err, tc.wantText)
-			}
-			if err == nil {
-				t.Fatalf("runDoneFileMode returned no error, want one")
-			}
-			if _, statErr := os.Stat(filepath.Join(root, outbox.Dir, outbox.ResultFile)); !os.IsNotExist(statErr) {
-				t.Errorf("outbox result.json stat = %v, want nothing written", statErr)
-			}
+			assertNoResult(t, root)
 		})
 	}
 }

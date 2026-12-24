@@ -298,7 +298,9 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
 // A push that fails and cannot be recovered writes the deferred result, so the
 // host learns why the seat did not submit; every refusal before the push writes
-// nothing.
+// nothing. The added-line check runs after the push: a count error is returned
+// and writes no result.json, while a size refusal is printed and the submission
+// is still written. A malformed added-line limit refuses before the push.
 // findings are the --finding values, recorded in result.json by doneFileFindings.
 func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef string) error, warn io.Writer, target string, findings []string, now time.Time) (handled bool, err error) {
 	if s := strings.ToUpper(status); s != ExitCompleted && s != ExitDeferred {
@@ -337,6 +339,12 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	// and writes nothing, the same as the box check above.
 	if err := refuseUncommittedSeatWork(g); err != nil {
 		return false, err
+	}
+	// The added-line limit is read from the TASK.md already read and validated
+	// before the push: a malformed limit refuses here, pushing and writing nothing.
+	declared, floor, hasLimit, err := fileModeTaskLimit(string(data))
+	if err != nil {
+		return false, fmt.Errorf("cannot submit: %w", err)
 	}
 	seat := &seatOutbox{beadID: beadID, dir: filepath.Join(root, outbox.Dir)}
 	// SubmitAfterPush runs the push first and the write only after it returns
@@ -389,7 +397,7 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		// The added-line check runs after the push, so the sandbox never holds the
 		// only copy (gt-oq8lc). A count error returned here writes no result.json; a
 		// size refusal is printed and the submission is written as today.
-		return fileModeLineLimit(warn, g, base, string(data))
+		return fileModeLineLimit(warn, g, base, declared, floor, hasLimit)
 	}
 	// The findings are cleaned once here, so a warning for an empty one prints once.
 	recorded := doneFileFindings(warn, findings)
@@ -425,29 +433,46 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	})
 }
 
+// fileModeTaskLimit reads the added-line limit the seat's TASK.md states. A
+// TASK.md with no limit line reports hasLimit false; a limit line taskfile.LineLimit
+// cannot read, or a negative floor, is refused before the push.
+func fileModeTaskLimit(taskText string) (declared, floor int, hasLimit bool, err error) {
+	if lines := strings.Split(taskText, "\n"); len(lines) > 2 && strings.HasPrefix(lines[2], "Added-line limit:") {
+		d, f, ok := taskfile.LineLimit(taskText)
+		if !ok || f < 0 {
+			return 0, 0, false, errors.New("the seat's task file states an invalid added-line limit")
+		}
+		return d, f, true, nil
+	}
+	return 0, 0, false, nil
+}
+
+// errLineLimitCount marks the added-line count itself failing, apart from the size
+// refusal done.SeatLineLimit prints, so the caller tells one from the other.
+var errLineLimitCount = errors.New("added-line count failed")
+
 // fileModeLineLimit runs the added-line check of a file-mode submission against
-// the limit its TASK.md states, counting origin/<base> after the push. A TASK.md
-// with no limit line runs no count. A size refusal is printed by done.SeatLineLimit
-// and returns nil, so the submission is written as today; a count that cannot be
-// read is returned, and so is a failure before any count (a negative limit).
-func fileModeLineLimit(warn io.Writer, g doneSeatGit, base, taskText string) error {
-	declared, floor, ok := taskfile.LineLimit(taskText)
-	if !ok {
+// the limit its TASK.md states, counting origin/<base> after the push. No limit
+// runs no count. A size refusal is printed by done.SeatLineLimit and returns nil,
+// so the submission is written as today; a count that fails is returned so no
+// result.json is written.
+func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, floor int, hasLimit bool) error {
+	if !hasLimit {
 		return nil
 	}
-	counted := false
-	var countErr error
-	count := func() (int, error) {
-		counted = true
+	err := done.SeatLineLimit(warn, func() (int, error) {
 		added, err := g.AddedLinesSince("origin/" + base)
-		countErr = err
-		return added, err
+		if err != nil {
+			return 0, fmt.Errorf("%w: %w", errLineLimitCount, err)
+		}
+		return added, nil
+	}, declared, floor)
+	if errors.Is(err, errLineLimitCount) {
+		return err
 	}
-	err := done.SeatLineLimit(warn, count, declared, floor)
-	if err == nil || (counted && countErr == nil) {
-		return nil
-	}
-	return err
+	// The limit was validated before the push, so any other error is the size
+	// refusal done.SeatLineLimit printed.
+	return nil
 }
 
 // recoverRefusedPush returns nil when branch's non-fast-forward refusal was
