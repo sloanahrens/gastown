@@ -4601,6 +4601,7 @@ func (m *Manager) PlanStaleBranches() (*StaleBranchPlan, error) {
 
 	var survival *WorkSurvival
 	var survivalErr error
+	var contained map[string]bool
 	for _, branch := range branches {
 		if currentBranches[branch] {
 			plan.InUse = append(plan.InUse, branch)
@@ -4611,6 +4612,21 @@ func (m *Manager) PlanStaleBranches() (*StaleBranchPlan, error) {
 		}
 		if survivalErr != nil {
 			plan.Preserved = append(plan.Preserved, PreservedBranch{branch, fmt.Sprintf("could not check for unpushed commits: %v", survivalErr)})
+			continue
+		}
+		if contained == nil {
+			contained = map[string]bool{}
+			// One for-each-ref replaces a fetch and cherry per branch; a failed listing falls through to the per-branch check.
+			if bases, err := survival.baseRefs(); err == nil {
+				if tips, err := survival.g.MergedPolecatBranches(bases[0]); err == nil {
+					for _, tip := range tips {
+						contained[tip.Name] = true
+					}
+				}
+			}
+		}
+		if contained[branch] {
+			plan.Delete = append(plan.Delete, branch)
 			continue
 		}
 		holds, err := survival.LocalBranchHoldsUnpushedWork(branch)

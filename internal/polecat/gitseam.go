@@ -35,6 +35,7 @@ type gitRepo interface {
 	CountCommitsBehind(ref string) (int, error)
 	CurrentBranch() (string, error)
 	ListBranches(pattern string) ([]string, error)
+	MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error)
 	DeleteBranch(name string, force bool) error
 	RemoteDefaultBranch() string
 

@@ -4042,6 +4042,55 @@ func TestCleanupStaleBranches_KeepsBranchWhenOriginIsUnreachable(t *testing.T) {
 	}
 }
 
+type staleSpy struct {
+	gitRepo
+	fail string
+}
+
+func (s staleSpy) Cherry(u, h string) (string, error) {
+	if strings.Contains(s.fail, "cherry") {
+		return "", errors.New("cherry failed")
+	}
+	return s.gitRepo.Cherry(u, h)
+}
+
+func (s staleSpy) MergedPolecatBranches(ref string) ([]git.LocalBranchTip, error) {
+	if strings.Contains(s.fail, "list") {
+		return nil, errors.New("listing failed")
+	}
+	return s.gitRepo.MergedPolecatBranches(ref)
+}
+
+func stalePlan(t *testing.T, f *survivalFixture, fail string) *StaleBranchPlan {
+	m := newTestManager(&rig.Rig{Name: "gastown", Path: f.rigRoot}, f.w, nil, nil)
+	m.gits.openDir = func(g, w string) gitRepo { return staleSpy{f.w.OpenBranchRepo(g), fail} }
+	plan, err := m.PlanStaleBranches()
+	if err != nil {
+		t.Fatalf("PlanStaleBranches: %v", err)
+	}
+	return plan
+}
+
+func TestPlanStaleBranchesContainedFastPath(t *testing.T) {
+	t.Parallel()
+	const contained, other = "polecat/y/gt-2+def", "polecat/x/gt-1+abc"
+	f := newSurvivalFixture(t)
+	f.w.SetRef(t, f.bare, "refs/heads/"+contained, f.w.Ref(f.origin, "refs/heads/main"))
+	f.branchWithWork(t, other, "work.txt")
+	f.do(t, f.g().Push(f.bare, other+":refs/heads/"+other, false))
+	plan := stalePlan(t, f, "cherry")
+	if len(plan.Delete) != 1 || plan.Delete[0] != contained || len(plan.Preserved) != 1 ||
+		plan.Preserved[0].Name != other || !strings.Contains(plan.Preserved[0].Reason, "cherry failed") {
+		t.Errorf("plan = %+v, want %s deleted and %s kept by cherry", plan, contained, other)
+	}
+	fallback := stalePlan(t, f, "list+cherry")
+	if len(fallback.Delete) != 0 || len(fallback.Preserved) != 2 ||
+		!strings.Contains(fallback.Preserved[0].Reason, "cherry failed") ||
+		!strings.Contains(fallback.Preserved[1].Reason, "cherry failed") {
+		t.Errorf("plan = %+v, want today's plan with both kept by cherry", fallback)
+	}
+}
+
 // A removal refused because the operator's shell is inside the worktree must
 // change nothing: the hooked work bead is not released and the worktree stays
 // on disk, or the work could be redispatched while the worktree is still
