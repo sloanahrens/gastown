@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -70,7 +69,7 @@ func TestUpdateAcceptanceGuard(t *testing.T) {
 	}
 }
 
-// TestUpdateMayRewriteDescription: a seat-scope polecat may not change a description; unchanged, absent, crew, proxy and admin pass.
+// TestUpdateMayRewriteDescription: a seat-scope polecat or a malformed seat path may not change a description; unchanged, absent, crew, proxy and admin pass.
 func TestUpdateMayRewriteDescription(t *testing.T) {
 	t.Parallel() // unit tier: pure
 	str := func(s string) *string { return &s }
@@ -83,6 +82,10 @@ func TestUpdateMayRewriteDescription(t *testing.T) {
 		want    bool
 	}{
 		{"a polecat seat changing the description", str("after"), "before", "gastown/polecats/furiosa", api.ScopeSeat, false},
+		{"a polecat seat with two path segments", str("after"), "before", "gastown/polecats", api.ScopeSeat, false},
+		{"a polecat seat with four path segments", str("after"), "before", "gastown/polecats/furiosa/extra", api.ScopeSeat, false},
+		{"a polecat seat with a leading polecats segment", str("after"), "before", "polecats/furiosa", api.ScopeSeat, false},
+		{"a seat actor whose path is not three segments", str("after"), "before", "town/crew", api.ScopeSeat, false},
 		{"a polecat seat sending the unchanged description", str("before"), "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
 		{"a patch with no description", nil, "before", "gastown/polecats/furiosa", api.ScopeSeat, true},
 		{"a crew seat changing the description", str("after"), "before", "town/crew/seagull", api.ScopeSeat, true},
@@ -103,11 +106,9 @@ type guardTx struct {
 
 func (g *guardTx) QueryRow(context.Context, string, ...any) pgx.Row { return g }
 func (g *guardTx) Scan(dest ...any) error {
-	*dest[0].(*string), *dest[1].(*string) = "title", "before"
+	*dest[0].(*string), *dest[1].(*string), *dest[4].(*string) = "title", "before", "open"
 	*dest[2].(*string), *dest[3].(*string), *dest[5].(*string) = "", "", ""
-	*dest[4].(*string) = "open"
 	*dest[6].(*int), *dest[7].(*bool) = 0, false
-	*dest[8].(**time.Time) = nil
 	*dest[9].(*[]byte) = []byte("{}")
 	return nil
 }

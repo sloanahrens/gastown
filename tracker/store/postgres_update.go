@@ -131,14 +131,14 @@ func mayReassign(next *string, holder, actor string, scope api.Scope) bool {
 
 // mayRewriteDescription reports whether a write may set the description to
 // next (nil when the patch leaves it alone) over current, as actor with scope.
-// A seat-scope polecat actor may not rewrite it: the landing worker reads the
-// description live when it builds the review brief.
+// A seat-scope actor must be a three-segment address whose middle segment is
+// not "polecats": a polecat seat may not rewrite the text it is reviewed on.
 func mayRewriteDescription(next *string, current, actor string, scope api.Scope) bool {
 	if next == nil || *next == current || scope != api.ScopeSeat {
 		return true
 	}
 	parts := strings.Split(actor, "/")
-	return len(parts) != 3 || parts[1] != "polecats"
+	return len(parts) == 3 && parts[1] != "polecats"
 }
 
 // acceptanceGuard refuses a write whose if_acceptance digest is not the digest
