@@ -257,6 +257,22 @@ func TestModelShowPrintsTableOnlyRolesWithNoDrift(t *testing.T) {
 	}
 }
 
+// A null table-only role declares nothing: a matching town shows no row for it (gt-m9akjl).
+func TestModelShowDropsANullTableOnlyRole(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	modelWrite(t, modelSettingsPath(town), `{"type":"town-settings","version":1,"default_agent":"claude-sonnet","role_agents":{"crew":"claude-haiku"}}`)
+	modelPutTable(t, town, `{"default":"sonnet","roles":{"crew":"haiku","om-review":"sonnet","polecat":null}}`)
+	om := modelOMConfig(t, `{"backend":["/x/claude","-p","--model","sonnet"]}`)
+	var out bytes.Buffer
+	if err := runModelShow(&out, modelEnvFor(town, om)); err != nil {
+		t.Fatalf("show = %v, want no drift from a null table-only role:\n%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "\npolecat ") {
+		t.Errorf("show prints a polecat row for a null role:\n%s", out.String())
+	}
+}
+
 // A role_agents key left behind for a table-only role is a setting nothing reads,
 // so show reports it as drift rather than hiding the value behind the row
 // (gt-2ih67).
