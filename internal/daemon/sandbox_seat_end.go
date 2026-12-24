@@ -26,6 +26,7 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/seatship"
 	"github.com/steveyegge/gastown/internal/session"
@@ -1007,7 +1008,8 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 		return outboxNotReadReason + ": cannot read its bead: " + err.Error()
 	}
 	// The outbox poll may already have raised this request: seatEndEscalate skips it, and keeps the seat when the poll's record cannot be read (gt-4bg3oc).
-	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID)}
+	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID),
+		logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
 	toApply := decoded
@@ -1194,7 +1196,8 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		if err != nil {
 			pendingReason = outboxNotReadReason + ": cannot read its bead: " + err.Error()
 		} else {
-			store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending)}
+			store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.fileSeatEscalation, only: seatOutboxWriteSet(rec.Pending),
+				logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 			// The first pass's holder, not this read's: a claim made since is kept.
 			store.releaseOnDefer, store.releaseHolder = rec.ReleaseOnDefer, rec.ReleaseHolder
 			who := outbox.Seat{Actor: seat.Address(), Worker: seat.Name}
@@ -1309,6 +1312,15 @@ func (h *patrolScanHost) readyStampTouch(rig string) func() {
 		if err := land.TouchReadyStamp(h.town(), rig, time.Now()); err != nil {
 			h.d.logger.Printf("sandbox seat end %s: cannot touch its ready stamp, so the landing worker lists the bead at its ceiling: %v", rig, err)
 		}
+	}
+}
+
+// originBranchCheck answers whether origin holds a branch, for the resume_branch check.
+func (h *patrolScanHost) originBranchCheck(rig string) func(branch string) (bool, error) {
+	g := h.d.gitAt(constants.RigBareRepoPath(filepath.Join(h.town(), rig)))
+	return func(branch string) (bool, error) {
+		_, held, err := originBranchRead(g, branch)
+		return held, err
 	}
 }
 
@@ -1431,6 +1443,10 @@ type seatOutboxStore struct {
 	// stamp and marks the seat submitted (readyMarkedFor). A nil field calls
 	// nothing.
 	readyMarked func()
+	// logf logs why a needs-split reason's branch is not recorded; nil logs nothing.
+	logf func(format string, args ...any)
+	// branchOnOrigin answers whether origin holds a branch; a nil field refuses it.
+	branchOnOrigin func(branch string) (bool, error)
 	// pending names the writes that returned an error, in the order Apply made
 	// them.
 	pending []string
@@ -1503,11 +1519,39 @@ func (s *seatOutboxStore) AddComment(beadID, author, text string) error {
 	})
 }
 
-// MarkNeedsSplit adds the needs-split label and comments reason as the seat, keeping status pending on failure.
+// MarkNeedsSplit adds the needs-split label and comments reason as the seat,
+// keeping the split and status pending on failure. The rework label and
+// resume_branch note are added only when the reason's branch is this bead's
+// polecat branch and origin holds it; otherwise neither is written and the case
+// is logged, while a failed origin read stays pending (gt-cq2r9m).
 func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
 	err := s.write(seatOutboxSplitWrite, func() error {
-		if err := s.bd.Update(beadID, beads.UpdateOptions{AddLabels: []string{polecat.NeedsSplitLabel}}); err != nil {
+		branch := done.NeedsSplitBranch(reason)
+		held, why, err := s.resumeBranch(beadID, branch)
+		if err != nil {
 			return err
+		}
+		labels := []string{polecat.NeedsSplitLabel}
+		if held {
+			labels = append(labels, polecat.ReworkLabel)
+		} else if s.logf != nil {
+			s.logf("sandbox seat end: needs-split %s: branch %s: %s; no %s label and no %s note recorded", beadID, orMissingText(branch), why, polecat.ReworkLabel, patrolscan.ResumeBranchKey)
+		}
+		if err := s.bd.Update(beadID, beads.UpdateOptions{AddLabels: labels}); err != nil {
+			return err
+		}
+		if held {
+			issue, err := s.bd.Show(beadID)
+			if err != nil {
+				return err
+			}
+			// The note is appended unless the newest one already names branch,
+			// so a retry after a later failed write does not repeat it.
+			if patrolscan.ResumeBranchFromNotes(issue.Notes) != branch {
+				if err := s.bd.AppendNotes(beadID, patrolscan.ResumeBranchNote(branch)); err != nil {
+					return err
+				}
+			}
 		}
 		return s.bd.AddCommentAs(beadID, s.actor, reason)
 	})
@@ -1515,6 +1559,32 @@ func (s *seatOutboxStore) MarkNeedsSplit(beadID, reason string) error {
 		s.pending = append(s.pending, seatOutboxStatusWrite)
 	}
 	return err
+}
+
+// resumeBranch reports whether branch is this bead's polecat branch that origin
+// holds, or why not: "no branch named", "not this bead's polecat branch" or
+// "not on origin"; any other origin read error is returned.
+func (s *seatOutboxStore) resumeBranch(beadID, branch string) (bool, string, error) {
+	if branch == "" {
+		return false, "no branch named", nil
+	}
+	meta, ok := polecat.ParseBranchName(branch)
+	if !ok || meta.Polecat == "" || meta.Issue != beadID || !meta.Generated || meta.Suffix == "" {
+		return false, "not this bead's polecat branch", nil
+	}
+	if s.branchOnOrigin == nil {
+		return false, "", errors.New("the origin check is not wired, so branch " + branch + " cannot be confirmed on origin")
+	}
+	held, err := s.branchOnOrigin(branch)
+	switch {
+	case errors.Is(err, errOriginNoCommit):
+		return false, "not on origin", nil
+	case err != nil:
+		return false, "", err
+	case !held:
+		return false, "not on origin", nil
+	}
+	return true, "", nil
 }
 
 // SetStatus sets the bead's status, the seat's deferred result. A deferred

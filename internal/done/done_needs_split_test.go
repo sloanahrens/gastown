@@ -60,6 +60,38 @@ func TestNeedsSplitResult(t *testing.T) {
 	}
 }
 
+// TestNeedsSplitBranch: the branch comes back from the tail needsSplitReason
+// builds; a reason without that tail, or naming an invalid ref, gives nothing.
+func TestNeedsSplitBranch(t *testing.T) {
+	t.Parallel()
+	const branch, sha = "polecat/morsov/gt-kxwe5s", "0123abc"
+	built := func(refusal string) string {
+		reason, err := needsSplitReason(refusal, branch, sha)
+		if err != nil {
+			t.Fatalf("needsSplitReason = %v, want nil", err)
+		}
+		return reason
+	}
+	for name, tc := range map[string]struct{ reason, want string }{
+		"a refusal then the tail":                {built("the branch changes three packages"), branch},
+		"a blank refusal":                        {built(" "), branch},
+		"an over-cap refusal":                    {built(strings.Repeat("é", needsSplitCap)), branch},
+		"a refusal with no tail":                 {"two packages", ""},
+		"a tail with no sha":                     {"two packages\n\nbranch " + branch + " at ", ""},
+		"a tail with no branch":                  {"two packages\n\nbranch  at " + sha, ""},
+		"a branch with a space":                  {"two packages\n\nbranch polecat/a b at " + sha, ""},
+		"a branch with '..'":                     {"two packages\n\nbranch polecat/morsov/gt-kxwe5s+.. at " + sha, ""},
+		"a branch with a ref character":          {"two packages\n\nbranch polecat/morsov/gt-kxwe5s+x~1 at " + sha, ""},
+		"a branch part ending in .lock":          {"two packages\n\nbranch polecat/morsov/gt-kxwe5s.lock at " + sha, ""},
+		"a sha with a space":                     {"two packages\n\nbranch " + branch + " at 0123 abc", ""},
+		"a branch line above the last paragraph": {"branch " + branch + " at " + sha + "\n\nthe refusal ends here", ""},
+	} {
+		if got := NeedsSplitBranch(tc.reason); got != tc.want {
+			t.Errorf("%s: NeedsSplitBranch(%q) = %q, want %q", name, tc.reason, got, tc.want)
+		}
+	}
+}
+
 // TestNeedsSplitResultFitsTheCap: a refusal over the cap is cut from its end on a
 // rune boundary; the result still decodes and keeps the branch and sha whole.
 func TestNeedsSplitResultFitsTheCap(t *testing.T) {
