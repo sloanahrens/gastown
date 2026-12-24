@@ -22,10 +22,10 @@ const (
 		`{"source":"github","rig":"alpha","configured":true,"stale":true},` +
 		`{"source":"gitlab","rig":"beta","configured":true,"failing":true}]}`
 
-	// hmSyncHealthFresh is the same town with one source fresh again.
+	// hmSyncHealthFresh is the same town with every source fresh again.
 	hmSyncHealthFresh = `{"sources":[` +
 		`{"source":"github","rig":"alpha","configured":true},` +
-		`{"source":"gitlab","rig":"beta","configured":true,"stale":true}]}`
+		`{"source":"gitlab","rig":"beta","configured":true}]}`
 )
 
 // hmSyncAlertCall is one raise the patrol asked for.
@@ -103,8 +103,9 @@ func hmSyncHealthNextInterval(f *hmSyncHealthFakes) {
 
 // TestHMSyncHealthRaisesOnceWhenEverySourceIsStale: a sync whose every
 // configured source is stale or failing raises hmsync:stale once, from the
-// patrol, naming the counts; the next interval's identical verdict changes
-// nothing, so a source that stays down does not file an alert every interval.
+// patrol, naming the counts and the down sources; the next interval's
+// identical verdict changes nothing, so a source that stays down does not file
+// an alert every interval.
 func TestHMSyncHealthRaisesOnceWhenEverySourceIsStale(t *testing.T) {
 	t.Parallel()
 	d, logs, f := hmSyncHealthTestDaemon(t)
@@ -118,7 +119,7 @@ func TestHMSyncHealthRaisesOnceWhenEverySourceIsStale(t *testing.T) {
 	want := hmSyncAlertCall{
 		key:     hmsync.AlertKey,
 		source:  hmSyncAlertSource,
-		message: "1 stale, 1 failing, 0 fresh of 2 configured hm sources",
+		message: "1 stale, 1 failing, 0 fresh of 2 configured hm sources: alpha/github, beta/gitlab",
 	}
 	if f.raised[0] != want {
 		t.Errorf("raised %+v, want %+v", f.raised[0], want)
