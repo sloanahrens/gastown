@@ -409,6 +409,9 @@ func TestRunawayBeadSizeStatsWeekRefusals(t *testing.T) {
 	writeLandReworkStatsReviews(t, filepath.Join(dir, land.ReviewsFileName), []land.ReviewRecord{
 		{BeadID: "gt-a", Agent: "sbx-flash", Verdict: land.VerdictApprove, At: landSizeStatsNow},
 	})
+	writeLandRejectionLedger(t, town, []land.RejectionRecord{
+		{BeadID: "gt-r", Rig: "gastown", Kind: "gate", Agent: "sbx-flash", Head: "h1", At: landSizeStatsNow},
+	})
 	sinceNoon := "2026-11-12T12:00:00Z"
 	cases := []struct {
 		name    string
@@ -421,6 +424,7 @@ func TestRunawayBeadSizeStatsWeekRefusals(t *testing.T) {
 		{name: "the window's first day", weekOf: weekOfOnCall(2, "", errors.New("no clock")), wantErr: "the window's first day"},
 		{name: "a landing's week", weekOf: weekOfOnCall(3, "", errors.New("no ledger date")), wantErr: "the week of gt-a's landing"},
 		{name: "a review's week", weekOf: weekOfOnCall(4, "", errors.New("no review date")), bySeat: true, wantErr: "the week of gt-a's review"},
+		{name: "a rejection's week", weekOf: weekOfOnCall(5, "", errors.New("no rejection date")), bySeat: true, wantErr: "the week of gt-r's rejection"},
 		{name: "the since week", since: &sinceNoon, weekOf: weekOfOnCall(2, "", errors.New("no since date")), wantErr: "the week of --since"},
 	}
 	for _, tc := range cases {
@@ -459,9 +463,9 @@ func TestRunawayBeadSeatStatsTable(t *testing.T) {
 	t.Parallel()
 	median := 12.5
 	rows := []reworkstats.SeatRow{
-		{Agent: "alice", Landings: 4, Reviewed: 3, OneRound: 2, Timed: 2, MedianPolecatMinutes: &median, Verdicts: 7, Rejected: 2},
+		{Agent: "alice", Landings: 4, Reviewed: 3, OneRound: 2, Timed: 2, MedianPolecatMinutes: &median, Verdicts: 7, Rejected: 2, GateRejected: 1},
 		{Agent: "bob", Landings: 2, Timed: 1, MedianPolecatMinutes: &median},
-		{Agent: "carol", Landings: 3, Reviewed: 2, OneRound: 1, Verdicts: 3, Rejected: 3},
+		{Agent: "carol", Landings: 3, Reviewed: 2, OneRound: 1, Verdicts: 3, Rejected: 3, GateRejected: 2, ConflictRejected: 1},
 	}
 	var out bytes.Buffer
 	if err := writeLandSeatStatsTable(&out, rows); err != nil {
@@ -471,10 +475,13 @@ func TestRunawayBeadSeatStatsTable(t *testing.T) {
 	if len(lines) != len(rows)+1 {
 		t.Fatalf("table has %d lines, want %d:\n%s", len(lines), len(rows)+1, out.String())
 	}
+	if got, want := strings.Fields(lines[0]), []string{"Agent", "Landings", "One-round", "Median", "min", "Verdicts", "Rejected", "Gate", "Conflict"}; !slices.Equal(got, want) {
+		t.Errorf("header = %v, want %v", got, want)
+	}
 	want := [][]string{
-		{"alice", "4", "66.7%", "12.5", "7", "2"},
-		{"bob", "2", "-", "12.5", "0", "0"},
-		{"carol", "3", "50.0%", "-", "3", "3"},
+		{"alice", "4", "66.7%", "12.5", "7", "2", "1", "0"},
+		{"bob", "2", "-", "12.5", "0", "0", "0", "0"},
+		{"carol", "3", "50.0%", "-", "3", "3", "2", "1"},
 	}
 	for i, w := range want {
 		if got := strings.Fields(lines[i+1]); !slices.Equal(got, w) {
@@ -514,7 +521,7 @@ func TestRunawayBeadSeatStatsByFlag(t *testing.T) {
 			row = line
 		}
 	}
-	if got := strings.Fields(row); !slices.Equal(got, []string{"(none)", "15", "-", "20.0", "0", "0"}) {
+	if got := strings.Fields(row); !slices.Equal(got, []string{"(none)", "15", "-", "20.0", "0", "0", "0", "0"}) {
 		t.Errorf("seat row = %v:\n%s", got, table)
 	}
 	for _, note := range []string{"1 landing(s) outside the window", "1 record(s) with no landed_at", "1 unreadable record line(s) skipped"} {
@@ -695,10 +702,10 @@ func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
 		return fmt.Errorf("%s has no row, want %v:\n%s", agent, want, table)
 	}
 	noLog := report(false)
-	if err := seatRow(noLog, "sbx-flash", "1", "0.0%", "10.0", "0", "0"); err != nil {
+	if err := seatRow(noLog, "sbx-flash", "1", "0.0%", "10.0", "0", "0", "0", "0"); err != nil {
 		t.Error(err)
 	}
-	if err := seatRow(noLog, "sbx-haiku", "1", "0.0%", "20.0", "0", "0"); err != nil {
+	if err := seatRow(noLog, "sbx-haiku", "1", "0.0%", "20.0", "0", "0", "0", "0"); err != nil {
 		t.Error(err)
 	}
 	if err := seatRow(noLog, "(mixed)"); err != nil {
@@ -713,23 +720,23 @@ func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
 		{BeadID: "gt-old", Attempt: 1, Agent: "sbx-haiku", Verdict: land.VerdictRequestChanges, At: time.Date(2026, 10, 5, 10, 0, 0, 0, time.UTC)},
 	})
 	reviewed := report(false)
-	if err := seatRow(reviewed, "(mixed)", "1", "0.0%", "10.0", "0", "0"); err != nil {
+	if err := seatRow(reviewed, "(mixed)", "1", "0.0%", "10.0", "0", "0", "0", "0"); err != nil {
 		t.Error(err)
 	}
-	if err := seatRow(reviewed, "sbx-haiku", "1", "0.0%", "20.0", "3", "1"); err != nil {
+	if err := seatRow(reviewed, "sbx-haiku", "1", "0.0%", "20.0", "3", "1", "0", "0"); err != nil {
 		t.Error(err)
 	}
-	if err := seatRow(reviewed, "sbx-flash", "0", "-", "-", "1", "1"); err != nil {
+	if err := seatRow(reviewed, "sbx-flash", "0", "-", "-", "1", "1", "0", "0"); err != nil {
 		t.Error(err)
 	}
 	// The helper must fail on each mismatch it is meant to catch.
-	if seatRow(reviewed, "sbx-flash", "1", "0.0%", "10.0", "1", "1") == nil {
+	if seatRow(reviewed, "sbx-flash", "1", "0.0%", "10.0", "1", "1", "0", "0") == nil {
 		t.Error("seatRow accepted sbx-flash with the wrong landings")
 	}
 	if seatRow(reviewed, "(mixed)") == nil {
 		t.Error("seatRow accepted a (mixed) row when it wanted none")
 	}
-	if seatRow(reviewed, "sbx-haiku", "1", "0.0%", "20.0", "2", "1") == nil {
+	if seatRow(reviewed, "sbx-haiku", "1", "0.0%", "20.0", "2", "1", "0", "0") == nil {
 		t.Error("seatRow accepted sbx-haiku with the wrong verdict count")
 	}
 	var doc landSeatStatsReport
@@ -748,7 +755,7 @@ func TestRunawayBeadSeatStatsMixedAgents(t *testing.T) {
 		if got.Agent != want.agent || got.Landings != want.landings || got.Reviewed != want.reviewed || got.OneRound != want.oneRound || got.Verdicts != want.verdicts || got.Rejected != want.rej || landSizeStatsMinutesCell(got.MedianPolecatMinutes) != want.median {
 			t.Errorf("JSON row %d = %+v, want %+v", i, got, want)
 		}
-		if err := seatRow(reviewed, got.Agent, fmt.Sprint(got.Landings), landSeatStatsShareCell(got.OneRound, got.Reviewed), landSizeStatsMinutesCell(got.MedianPolecatMinutes), fmt.Sprint(got.Verdicts), fmt.Sprint(got.Rejected)); err != nil {
+		if err := seatRow(reviewed, got.Agent, fmt.Sprint(got.Landings), landSeatStatsShareCell(got.OneRound, got.Reviewed), landSizeStatsMinutesCell(got.MedianPolecatMinutes), fmt.Sprint(got.Verdicts), fmt.Sprint(got.Rejected), fmt.Sprint(got.GateRejected), fmt.Sprint(got.ConflictRejected)); err != nil {
 			t.Errorf("JSON and table disagree: %v", err)
 		}
 	}
@@ -908,6 +915,152 @@ func TestRunawayBeadSizeStatsSinceJSON(t *testing.T) {
 			if since != nil && doc["first_week"] != "2026-11-09" {
 				t.Errorf("bySeat=%t: first_week = %v, want the week of since, 2026-11-09", bySeat, doc["first_week"])
 			}
+		}
+	}
+}
+
+// writeLandRejectionLedger writes the town's rejection ledger: the records as
+// the landing worker appends them, then any extra raw lines.
+func writeLandRejectionLedger(t *testing.T, town string, recs []land.RejectionRecord, extra ...string) {
+	t.Helper()
+	path := land.TownRejectionsFile(town).Path
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, rec := range recs {
+		line, err := json.Marshal(rec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.Write(append(line, '\n'))
+	}
+	for _, s := range extra {
+		b.WriteString(s + "\n")
+	}
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// landSeatTableRow returns the cells of the table's row for agent; "Agent"
+// names the header. It returns nil when there is no such row.
+func landSeatTableRow(table, agent string) []string {
+	for _, line := range strings.Split(table, "\n") {
+		if cells := strings.Fields(line); len(cells) > 0 && cells[0] == agent {
+			return cells
+		}
+	}
+	return nil
+}
+
+// TestRunawayBeadSeatStatsRejectionColumns: --by-seat prints Gate and Conflict
+// after Rejected, and the JSON carries gate_rejected and conflict_rejected; both
+// count the ledger's rejections inside the window (by --weeks or --since) and none
+// before it, and an unreadable ledger line is counted.
+func TestRunawayBeadSeatStatsRejectionColumns(t *testing.T) {
+	t.Parallel()
+	town := t.TempDir()
+	writeLandReworkStatsLedger(t, filepath.Join(landReworkStatsTownDir(t, town), "gastown.jsonl"), []landings.Record{
+		{Bead: "gt-a", Rig: "gastown", Agent: "sbx-flash", PolecatSecs: 600, OMRounds: 1, LandedAt: landSizeStatsNow},
+	})
+	at := func(m time.Month, d int) time.Time { return time.Date(2026, m, d, 12, 0, 0, 0, time.UTC) }
+	rej := func(bead, kind string, when time.Time) land.RejectionRecord {
+		return land.RejectionRecord{BeadID: bead, Rig: "gastown", Kind: kind, Agent: "sbx-flash", Head: bead, At: when}
+	}
+	writeLandRejectionLedger(t, town, []land.RejectionRecord{
+		rej("gt-old1", "gate", at(time.October, 5)), rej("gt-old2", "conflict", at(time.October, 5)),
+		rej("gt-b", "gate", at(time.November, 2)), rej("gt-c", "conflict", at(time.November, 3)), rej("gt-d", "gate", at(time.November, 9)),
+	}, "not a rejection record")
+	since := "2026-11-03T00:00:00Z"
+	cases := []struct {
+		name           string
+		weeks          int
+		since          *string
+		gate, conflict int
+	}{
+		{"the weeks window", 4, nil, 2, 1},
+		{"the current week alone", 1, nil, 1, 0},
+		{"since keeps those at or after it", 4, &since, 1, 1},
+	}
+	header := []string{"Agent", "Landings", "One-round", "Median", "min", "Verdicts", "Rejected", "Gate", "Conflict"}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var table, js bytes.Buffer
+			if err := landSizeStatsRun(landReworkStatsTown(town), &table, landSizeStatsNow, tc.weeks, tc.since, false, true); err != nil {
+				t.Fatalf("the table failed: %v", err)
+			}
+			if err := landSizeStatsRun(landReworkStatsTown(town), &js, landSizeStatsNow, tc.weeks, tc.since, true, true); err != nil {
+				t.Fatalf("the JSON failed: %v", err)
+			}
+			if got := landSeatTableRow(table.String(), "Agent"); !slices.Equal(got, header) {
+				t.Errorf("header = %v, want %v", got, header)
+			}
+			want := []string{"sbx-flash", "1", "100.0%", "10.0", "0", "0", fmt.Sprint(tc.gate), fmt.Sprint(tc.conflict)}
+			if got := landSeatTableRow(table.String(), "sbx-flash"); !slices.Equal(got, want) {
+				t.Errorf("row = %v, want %v:\n%s", got, want, table.String())
+			}
+			var doc struct {
+				Seats      []map[string]any `json:"seats"`
+				Unreadable int              `json:"unreadable_lines"`
+			}
+			if err := json.Unmarshal(js.Bytes(), &doc); err != nil {
+				t.Fatalf("decoding the report: %v\n%s", err, js.String())
+			}
+			if len(doc.Seats) != 1 || doc.Seats[0]["gate_rejected"] != float64(tc.gate) || doc.Seats[0]["conflict_rejected"] != float64(tc.conflict) || doc.Unreadable != 1 {
+				t.Errorf("seats = %v, unreadable_lines = %d; want gate_rejected %d, conflict_rejected %d, 1 unreadable", doc.Seats, doc.Unreadable, tc.gate, tc.conflict)
+			}
+		})
+	}
+}
+
+// TestRunawayBeadSeatStatsRejectionLedgerUnreadable: a rejection ledger that cannot
+// be read fails the --by-seat run in both forms with no output; the size report,
+// which does not read the ledger, still runs.
+func TestRunawayBeadSeatStatsRejectionLedgerUnreadable(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		block func(ledger string) error
+	}{
+		{"a file where the ledger's directory is", func(ledger string) error {
+			return os.WriteFile(filepath.Dir(ledger), []byte("not a directory\n"), 0o600)
+		}},
+		{"a directory where the ledger is", func(ledger string) error { return os.MkdirAll(ledger, 0o700) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			town := t.TempDir()
+			ledger := land.TownRejectionsFile(town).Path
+			if err := os.MkdirAll(filepath.Dir(filepath.Dir(ledger)), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.block(ledger); err != nil {
+				t.Fatal(err)
+			}
+			for _, asJSON := range []bool{false, true} {
+				var out bytes.Buffer
+				err := landSizeStatsRun(landReworkStatsTown(town), &out, landSizeStatsNow, 4, nil, asJSON, true)
+				if err == nil || !strings.Contains(err.Error(), "rejection records") || out.Len() != 0 {
+					t.Errorf("json=%t: error = %v, output %q: want the rejection-ledger read error and no output", asJSON, err, out.String())
+				}
+			}
+			if err := landSizeStatsRun(landReworkStatsTown(town), new(bytes.Buffer), landSizeStatsNow, 4, nil, false, false); err != nil {
+				t.Errorf("the size report failed: %v", err)
+			}
+		})
+	}
+}
+
+// TestRunawayBeadSeatStatsHelpNamesTheLedger: the Long text and the --by-seat flag
+// name the rejection ledger as the source of Gate and Conflict, and no longer say
+// gate and conflict rejections are left out.
+func TestRunawayBeadSeatStatsHelpNamesTheLedger(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{"the Long text": landSizeStatsCmd.Long, "the --by-seat flag": landSizeStatsCmd.Flags().Lookup("by-seat").Usage} {
+		if !strings.Contains(text, "rejection ledger") || strings.Contains(text, "not in them") {
+			t.Errorf("%s = %q, want it to name the rejection ledger and not to leave gate and conflict rejections out", name, text)
 		}
 	}
 }

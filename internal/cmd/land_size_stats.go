@@ -45,14 +45,15 @@ a short sample as a complete one. The count left out is printed under the
 table, along with the landings outside the window and the record lines that
 would not read, so a reader can tell a thin table from a complete one.
 
---by-seat prints one row per agent, with a (mixed) row for beads reviewed under more than one seat type, in place of the buckets. Verdicts and Rejected count om verdicts only, so gate and conflict rejections are not in them.
+--by-seat prints one row per agent, with a (mixed) row for beads reviewed under more than one seat type, in place of the buckets. Verdicts and Rejected count om verdicts; Gate and Conflict count the landing rejections in the town's rejection ledger (.runtime/landings/rejections/rejections.jsonl) by kind. The ledger starts with the roll that added it, so a rejection before that roll is not counted.
 
 Reads the rig landing ledgers the other gt land commands read, keeping the
 landings in the last --weeks weeks ending with the current one, and writes no
 file. --json prints the same numbers.
 
 --since <time>, an RFC 3339 time no later than now, keeps the landings, and with
---by-seat the reviews, at or after it in place of --weeks; the boundary is kept.
+--by-seat the reviews and rejections, at or after it in place of --weeks; the
+boundary is kept.
 
 Examples:
   gt land size-stats
@@ -73,9 +74,9 @@ func init() {
 // binds them to its own variables, so no package-level flag state is shared.
 func landSizeStatsBindFlags(cmd *cobra.Command, weeks *int, since *string, asJSON, bySeat *bool) {
 	cmd.Flags().IntVar(weeks, "weeks", landSizeStatsDefaultWeeks, "weeks of landings to report, ending with the current one")
-	cmd.Flags().StringVar(since, "since", "", "report from this RFC 3339 time, in place of --weeks: the landings at or after it, and with --by-seat the reviews at or after it")
+	cmd.Flags().StringVar(since, "since", "", "report from this RFC 3339 time, in place of --weeks: the landings at or after it, and with --by-seat the reviews and rejections at or after it")
 	cmd.Flags().BoolVar(asJSON, "json", false, "print the report as JSON")
-	cmd.Flags().BoolVar(bySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected; Verdicts and Rejected are om verdicts only, so gate and conflict rejections are not in them")
+	cmd.Flags().BoolVar(bySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected; Verdicts and Rejected are om verdicts, and Gate and Conflict count the town's rejection ledger, which starts with the roll that added it")
 	cmd.MarkFlagsMutuallyExclusive("weeks", "since")
 }
 
@@ -151,7 +152,8 @@ func landSizeStatsFromTown(findTown func() (string, error), now time.Time, weeks
 }
 
 // landSizeStatsFromTownFor is landSizeStatsFromTown; with bySeat it reads the
-// review log and moves a bead reviewed under more than one seat type to (mixed).
+// review log and the rejection ledger and moves a bead reviewed under more than
+// one seat type to (mixed).
 // A non-nil since replaces the weeks window with the instant it names.
 func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, weeks int, since *string, weekOf func(string) (string, error), bySeat bool) (landSizeStatsReport, error) {
 	// The flags are refused before the town is resolved and its ledgers read, so
@@ -186,6 +188,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		return landSizeStatsReport{}, err
 	}
 	var seatReviews []land.ReviewRecord
+	var seatRejections []land.RejectionRecord
 	if bySeat {
 		// A missing review log reads as no reviews; a read error stops the run.
 		reviews, bad, err := reworkstats.ReadReviews(land.TownReviewsFile(town).Path)
@@ -201,12 +204,27 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 				}
 				agents[r.BeadID][r.Agent] = true
 			}
-			week, err := weekOf(r.At.Format(time.RFC3339Nano))
+			in, err := landSeatInWindow(r.At, firstWeek, lastWeek, sinceAt, weekOf)
 			if err != nil {
 				return landSizeStatsReport{}, fmt.Errorf("the week of %s's review: %w", r.BeadID, err)
 			}
-			if week >= firstWeek && week <= lastWeek && (sinceAt == nil || !r.At.Before(*sinceAt)) {
+			if in {
 				seatReviews = append(seatReviews, r)
+			}
+		}
+		// A missing rejection ledger reads as no rejections; a read error stops the run.
+		rejections, badRejections, err := reworkstats.ReadRejections(land.TownRejectionsFile(town).Path)
+		if err != nil {
+			return landSizeStatsReport{}, err
+		}
+		unreadable += badRejections
+		for _, r := range rejections {
+			in, err := landSeatInWindow(r.At, firstWeek, lastWeek, sinceAt, weekOf)
+			if err != nil {
+				return landSizeStatsReport{}, fmt.Errorf("the week of %s's rejection: %w", r.BeadID, err)
+			}
+			if in {
+				seatRejections = append(seatRejections, r)
 			}
 		}
 		for i := range kept {
@@ -224,7 +242,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		Outside:       outside,
 		NoLandingTime: noTime,
 		Unreadable:    unreadable,
-		Seats:         reworkstats.SeatStats(kept, seatReviews, nil),
+		Seats:         reworkstats.SeatStats(kept, seatReviews, seatRejections),
 	}
 	if sinceAt != nil {
 		report.Since = sinceAt.Format(time.RFC3339Nano)
@@ -253,6 +271,17 @@ func landSizeStatsWindow(now time.Time, weeks int, since *time.Time, weekOf func
 		return "", "", fmt.Errorf("the week of the window's first day: %w", err)
 	}
 	return first, last, nil
+}
+
+// landSeatInWindow reports whether a review or rejection at the instant at falls
+// in the window: its week between first and last, and at or after since when
+// --since names one.
+func landSeatInWindow(at time.Time, first, last string, since *time.Time, weekOf func(string) (string, error)) (bool, error) {
+	week, err := weekOf(at.Format(time.RFC3339Nano))
+	if err != nil {
+		return false, err
+	}
+	return week >= first && week <= last && (since == nil || !at.Before(*since)), nil
 }
 
 // landSizeStatsInWindow keeps the records landed in weeks first to last, both
@@ -422,16 +451,17 @@ func landSizeStatsShareCell(share *float64) string {
 
 // writeLandSeatStatsTable prints one row per seat, in the order given, with its
 // landings, one-round share and median polecat minutes; a missing reviewed or
-// timed record prints "-"; Verdicts and Rejected are om verdict counts.
+// timed record prints "-"; Verdicts and Rejected are om verdict counts, and Gate
+// and Conflict are the rejection ledger's counts.
 func writeLandSeatStatsTable(w io.Writer, rows []reworkstats.SeatRow) error {
 	var b strings.Builder
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "Agent\tLandings\tOne-round\tMedian min\tVerdicts\tRejected")
+	fmt.Fprintln(tw, "Agent\tLandings\tOne-round\tMedian min\tVerdicts\tRejected\tGate\tConflict")
 	for _, row := range rows {
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%d\t%d\n", row.Agent, row.Landings,
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%d\t%d\t%d\t%d\n", row.Agent, row.Landings,
 			landSeatStatsShareCell(row.OneRound, row.Reviewed),
 			landSizeStatsMinutesCell(row.MedianPolecatMinutes),
-			row.Verdicts, row.Rejected)
+			row.Verdicts, row.Rejected, row.GateRejected, row.ConflictRejected)
 	}
 	_ = tw.Flush()
 	_, err := io.WriteString(w, b.String())
