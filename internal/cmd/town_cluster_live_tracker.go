@@ -8,10 +8,11 @@ import (
 
 // liveTrackerFlags is trackerd's and its dump CronJob's recorded flags.
 type liveTrackerFlags struct {
-	tracker            bool
-	trackerDSNSecret   string
-	trackerBackup      bool
-	trackerBackupImage string
+	tracker               bool
+	trackerDSNSecret      string
+	trackerBackup         bool
+	trackerBackupImage    string
+	trackerBackupHostPath string
 	// noDaemonURL records that the daemon's env has no TRACKER_URL while
 	// trackerd renders; liveFlagsFromObjects sets it from liveDaemonTrackerURL.
 	noDaemonURL bool
@@ -20,7 +21,8 @@ type liveTrackerFlags struct {
 // liveTracker reads trackerd's flags from deploy and the dump CronJob's from
 // backup, each decoded as kubectl -o json answers it. A nil deploy answers the
 // zero flags; a backup with no trackerd, a TRACKER_DSN entry with no
-// secretKeyRef name, and a dump container with no image are refused.
+// secretKeyRef name, a dump container with no image, and a hostPath dump
+// volume with no path are refused.
 func liveTracker(deploy, backup map[string]any) (liveTrackerFlags, error) {
 	if deploy == nil {
 		if backup != nil {
@@ -59,8 +61,32 @@ func liveTracker(deploy, backup map[string]any) (liveTrackerFlags, error) {
 	if !ok || image == "" {
 		return liveTrackerFlags{}, fmt.Errorf("the backup CronJob has no %q container image", k8sdaemon.TrackerBackupDumpContainer)
 	}
-	flags.trackerBackup, flags.trackerBackupImage = true, image
+	hostPath, err := liveTrackerBackupHostPath(job)
+	if err != nil {
+		return liveTrackerFlags{}, err
+	}
+	flags.trackerBackup, flags.trackerBackupImage, flags.trackerBackupHostPath = true, image, hostPath
 	return flags, nil
+}
+
+// liveTrackerBackupHostPath is the dump CronJob's hostPath path for the claim's
+// volume name, empty when the volume is absent or a claim, and refused when a
+// hostPath volume has no path.
+func liveTrackerBackupHostPath(job map[string]any) (string, error) {
+	volume, present, err := liveVolume(job, k8sdaemon.TrackerBackupClaim)
+	if err != nil || !present {
+		return "", err
+	}
+	raw, isHostPath := volume["hostPath"]
+	if !isHostPath {
+		return "", nil
+	}
+	hostPath, _ := raw.(map[string]any)
+	path, ok := hostPath["path"].(string)
+	if !ok || path == "" {
+		return "", fmt.Errorf("the %q volume is a hostPath volume with no path, so the dump path is not read", k8sdaemon.TrackerBackupClaim)
+	}
+	return path, nil
 }
 
 // liveTrackerDSNSecret is the name on the trackerd container's TRACKER_DSN
