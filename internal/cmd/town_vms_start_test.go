@@ -23,6 +23,9 @@ const (
 	townVMsStartLimaList = `{"name":"colima-gt-control","status":"Running","sshLocalPort":45678}` + "\n"
 )
 
+// townVMsStartScaleLine is the scale command ScalePods runs under townVMsStartHome.
+var townVMsStartScaleLine = "kubectl --kubeconfig " + filepath.Join(townVMsStartHome, "gt", ".runtime", "overseer", "deployer-ops-current", "gt-deployer-ops.kubeconfig") + " --context gt-deployer-ops -n gt scale deploy/daemon deploy/dashboard --replicas=1"
+
 // townVMsStartNow is the clock the fake env returns, so the DNS backup stamp in
 // a repair is fixed.
 var townVMsStartNow = time.Date(2026, 11, 20, 3, 0, 0, 0, time.UTC)
@@ -138,6 +141,16 @@ type errorWriter struct{}
 
 func (errorWriter) Write([]byte) (int, error) { return 0, errors.New("pipe is closed") }
 
+// podsFailWriter passes every write through except the pods line, which fails.
+type podsFailWriter struct{}
+
+func (podsFailWriter) Write(p []byte) (int, error) {
+	if strings.TrimSpace(string(p)) == "pods" {
+		return 0, errors.New("pipe is closed")
+	}
+	return len(p), nil
+}
+
 // TestTownVMsStartOK: a host whose VMs and registry are healthy prints one
 // line per step Start ran and exits 0.
 func TestTownVMsStartOK(t *testing.T) {
@@ -150,10 +163,44 @@ func TestTownVMsStartOK(t *testing.T) {
 	want := "desktop-linux  docker --context desktop-linux start gt-dolt hm-postgres forgejo-db-1  ok\n" +
 		"gt-sbx  colima start -p gt-sbx --activate=false  ok\n" +
 		"gt-control  colima start -p gt-control --activate=false  ok\n" +
-		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  ok\n"
+		"gt-sbx  docker --context colima-gt-sbx start gt-sbx-control-plane gt-sbx-worker gt-sbx-worker2 gt-registry  ok\n" +
+		"gt-control  " + townVMsStartScaleLine + "  ok\n"
 	if stdout != want {
 		t.Errorf("stdout = %q, want %q", stdout, want)
 	}
+}
+
+// TestTownVMsStartScale: the pods step runs even when a start step failed (gt-62q0f7).
+func TestTownVMsStartScale(t *testing.T) {
+	t.Parallel()
+	t.Run("a failed scale exits 1", func(t *testing.T) {
+		t.Parallel()
+		host := newTownVMsStartHost()
+		host.fail = func(c townVMsStartCall) error {
+			if c.name == "kubectl" {
+				return townVMsStartExitError{code: 1}
+			}
+			return nil
+		}
+		_, _, err := execTownVMsStart(townVMsStartFakeEnv(host), nil, nil)
+		if err == nil || !strings.Contains(err.Error(), "scale deploy/daemon deploy/dashboard") || exitCodeForError(err) != 1 {
+			t.Fatalf("start with a failed scale = %v, want exit 1 naming the scale", err)
+		}
+	})
+	t.Run("a failed start step still runs the scale", func(t *testing.T) {
+		t.Parallel()
+		host := newTownVMsStartHost()
+		host.fail = func(c townVMsStartCall) error {
+			if c.name == "docker" {
+				return townVMsStartExitError{code: 1}
+			}
+			return nil
+		}
+		_, _, err := execTownVMsStart(townVMsStartFakeEnv(host), nil, nil)
+		if err == nil || !host.ran(townVMsStartScaleLine) {
+			t.Fatalf("start with a failed docker step = %v, ran %v; want the docker error and the scale", err, host.calls)
+		}
+	})
 }
 
 // TestTownVMsStartDryRun: --dry-run prints the step order in one line per
@@ -167,7 +214,7 @@ func TestTownVMsStartDryRun(t *testing.T) {
 		if err != nil {
 			t.Fatalf("start --dry-run = %v, want exits 0", err)
 		}
-		if want := "databases\ngt-sbx\ngt-control\ncontainers\nDNS\nregistry\ngt-kind\n"; stdout != want {
+		if want := "databases\ngt-sbx\ngt-control\ncontainers\nDNS\nregistry\ngt-kind\npods\n"; stdout != want {
 			t.Errorf("stdout = %q, want %q", stdout, want)
 		}
 		if len(host.calls) != 0 {
@@ -183,6 +230,13 @@ func TestTownVMsStartDryRun(t *testing.T) {
 		_, _, err := execTownVMsStart(townVMsStartFakeEnv(host), errorWriter{}, []string{"--dry-run"})
 		if err == nil || !strings.Contains(err.Error(), "printing the start step order") {
 			t.Fatalf("start --dry-run with a failing writer = %v, want the print error", err)
+		}
+	})
+	t.Run("pods write fails", func(t *testing.T) {
+		t.Parallel()
+		_, _, err := execTownVMsStart(townVMsStartFakeEnv(newTownVMsStartHost()), podsFailWriter{}, []string{"--dry-run"})
+		if err == nil || !strings.Contains(err.Error(), "printing the start step order") {
+			t.Fatalf("start --dry-run with a writer failing on the pods line = %v, want the print error", err)
 		}
 	})
 }
