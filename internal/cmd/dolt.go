@@ -119,6 +119,9 @@ Examples:
 
 var doltKillImpostersDry bool
 
+// noArchiveCheckFlag names the --no-archive-check flag on gt dolt status.
+const noArchiveCheckFlag = "no-archive-check"
+
 var doltStatusCmd = &cobra.Command{
 	Use:   "status",
 	Short: "Show Dolt server status",
@@ -311,6 +314,7 @@ func init() {
 	for _, c := range []*cobra.Command{doltStartCmd, doltStopCmd, doltStatusCmd} {
 		addComposeUnitFlag(c)
 	}
+	doltStatusCmd.Flags().Bool(noArchiveCheckFlag, false, "Skip the container archive check: list server state and database names without reading any commit log or events history (refused on a host server)")
 
 	rootCmd.AddCommand(doltCmd)
 }
@@ -351,6 +355,20 @@ func composeUnitRequested(c *cobra.Command) (bool, error) {
 	on, err := c.Flags().GetBool(composeUnitFlag)
 	if err != nil {
 		return false, fmt.Errorf("reading --%s: %w", composeUnitFlag, err)
+	}
+	return on, nil
+}
+
+// noArchiveCheckRequested reports whether c was run with --no-archive-check.
+// It reads the flag from the command that ran, not a package variable, so a
+// test sets it on a command of its own. A nil command has no flags set.
+func noArchiveCheckRequested(c *cobra.Command) (bool, error) {
+	if c == nil {
+		return false, nil
+	}
+	on, err := c.Flags().GetBool(noArchiveCheckFlag)
+	if err != nil {
+		return false, fmt.Errorf("reading --%s: %w", noArchiveCheckFlag, err)
 	}
 	return on, nil
 }
@@ -627,6 +645,9 @@ type doltStatusReads struct {
 	composeUnit bool
 	// composeDeps are the compose unit's docker and path reads, used when composeUnit is set.
 	composeDeps doltComposeDeps
+	// noArchiveCheck is set by --no-archive-check: the container branch lists
+	// the served databases without building an archive reader or opening any archive.
+	noArchiveCheck bool
 }
 
 // liveDoltStatusReads is the status command's production reads.
@@ -648,9 +669,14 @@ func runDoltStatus(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
+	noArchiveCheck, err := noArchiveCheckRequested(cmd)
+	if err != nil {
+		return err
+	}
 	reads := liveDoltStatusReads()
 	reads.composeUnit = compose
 	reads.composeDeps = doltComposeRealDeps()
+	reads.noArchiveCheck = noArchiveCheck
 	return runDoltStatusWith(os.Stdout, reads)
 }
 
@@ -672,6 +698,11 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 	container, err := config.ExternalContainerSetting()
 	if err != nil {
 		return err
+	}
+	// --no-archive-check skips the archive check for a container server only;
+	// on a host server it is refused rather than silently ignored (gt-w4zl0r).
+	if reads.noArchiveCheck && container == "" && !config.IsRemote() {
+		return fmt.Errorf("--%s is only supported for a container Dolt server, not a host server", noArchiveCheckFlag)
 	}
 
 	running, pid, err := reads.isRunning(townRoot)
@@ -713,9 +744,14 @@ func runDoltStatusWith(w io.Writer, reads doltStatusReads) error {
 				fmt.Fprintf(w, "  %s Listing the databases the container serves failed: %v\n",
 					style.Bold.Render("!"), listErr)
 			}
-			printDatabaseArchiveBlock(w, townRoot,
-				reads.archiveReader(townRoot, config, databases), databases,
-				"Databases (served by the container):")
+			if reads.noArchiveCheck {
+				printDatabaseListSkippingArchive(w, townRoot, databases,
+					"Databases (served by the container):")
+			} else {
+				printDatabaseArchiveBlock(w, townRoot,
+					reads.archiveReader(townRoot, config, databases), databases,
+					"Databases (served by the container):")
+			}
 		} else {
 			fmt.Fprintf(w, "%s Dolt server is %s (container %s)\n",
 				style.Dim.Render("○"), "not running", container)
@@ -958,15 +994,16 @@ func databaseStatusLine(db, owner, note string) string {
 	return fmt.Sprintf("    - %s%s", db, note)
 }
 
-// The reasons `gt dolt status` names when it can produce no database line at
-// all. Step 2 of the flatten runbook stops on that line, so an empty result has
-// to say why it is empty: silence would pass the pre-flatten check without
-// checking anything (gt-w1ekf).
+// The reasons `gt dolt status` passes to printArchiveCheckUnavailable. Step 2
+// of the flatten runbook stops on that line, so an empty result or a skipped
+// archive check has to say why: silence would pass the pre-flatten check
+// without checking anything (gt-w1ekf, gt-w4zl0r).
 const (
-	archiveUnavailableContainerPing    = "container ping failed"
-	archiveUnavailableContainerStopped = "container not running"
-	archiveUnavailableHostStopped      = "host server not running"
-	archiveUnavailableNoDatabases      = "no databases listed"
+	archiveUnavailableContainerPing       = "container ping failed"
+	archiveUnavailableContainerStopped    = "container not running"
+	archiveUnavailableHostStopped         = "host server not running"
+	archiveUnavailableNoDatabases         = "no databases listed"
+	archiveUnavailableArchiveCheckSkipped = "archive check skipped (--no-archive-check)"
 )
 
 // archiveCheckUnavailableLine is the status line that tells the flatten
@@ -975,8 +1012,8 @@ func archiveCheckUnavailableLine(reason string) string {
 	return "ARCHIVE CHECK UNAVAILABLE: " + reason
 }
 
-// printArchiveCheckUnavailable writes the line naming why the status could not
-// list any database.
+// printArchiveCheckUnavailable writes the line naming why the status proved
+// nothing about the archive.
 func printArchiveCheckUnavailable(w io.Writer, reason string) {
 	fmt.Fprintln(w, archiveCheckUnavailableLine(reason))
 }
@@ -1000,6 +1037,22 @@ func printDatabaseArchiveBlock(w io.Writer, townRoot string, reader archiveBehin
 	for _, db := range databases {
 		fmt.Fprintln(w, databaseStatusLine(db, owners[db], notes[db]))
 	}
+}
+
+// printDatabaseListSkippingArchive writes the status's database names without
+// their archive notes, then the unavailable line naming the skipped check, so
+// the output never reads as a clean pre-flatten check (gt-w4zl0r).
+func printDatabaseListSkippingArchive(w io.Writer, townRoot string, databases []string, dbLabel string) {
+	if len(databases) == 0 {
+		printArchiveCheckUnavailable(w, archiveUnavailableNoDatabases)
+		return
+	}
+	owners := doltserver.CollectDatabaseOwners(townRoot)
+	fmt.Fprintf(w, "  %s\n", dbLabel)
+	for _, db := range databases {
+		fmt.Fprintln(w, databaseStatusLine(db, owners[db], ""))
+	}
+	printArchiveCheckUnavailable(w, archiveUnavailableArchiveCheckSkipped)
 }
 
 // servedDatabasesOverSQL lists the databases the Dolt server serves, reading

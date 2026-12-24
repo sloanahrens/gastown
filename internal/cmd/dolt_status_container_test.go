@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/steveyegge/gastown/internal/doltserver"
 )
 
@@ -1010,5 +1011,99 @@ func TestDoltHistoryDocFlattenRestatesNoSize(t *testing.T) {
 		if strings.Contains(section, unit) {
 			t.Errorf("the flatten section restates a measured size (%q); point at the rehearsal section instead:\n%s", unit, section)
 		}
+	}
+}
+
+// TestDoltStatusNoArchiveCheckFlagDefaultsOff: --no-archive-check is
+// registered on gt dolt status and off by default (gt-w4zl0r).
+func TestDoltStatusNoArchiveCheckFlagDefaultsOff(t *testing.T) {
+	t.Parallel()
+	flag := doltStatusCmd.Flags().Lookup(noArchiveCheckFlag)
+	if flag == nil {
+		t.Fatalf("gt dolt status has no --%s flag", noArchiveCheckFlag)
+	}
+	if flag.DefValue != "false" {
+		t.Errorf("gt dolt status --%s default = %q, want false", noArchiveCheckFlag, flag.DefValue)
+	}
+}
+
+// TestDoltStatusNoArchiveCheckReadsNoHistory: with --no-archive-check a
+// container-mode status lists the served databases without building an archive
+// reader or counting history, and names the skipped check so the output never
+// reads as a clean pre-flatten check (gt-w4zl0r).
+func TestDoltStatusNoArchiveCheckReadsNoHistory(t *testing.T) {
+	t.Parallel()
+	townRoot := externalContainerTownRoot(t, "gt-dolt")
+	// An unreadable watermark file would raise an alarm if the archive were opened.
+	writeStatusFile(t, townRoot, "maintenance_state.json", "{not json")
+	reads := stubStatusReads(townRoot)
+	reads.noArchiveCheck = true
+	reads.servedDatabases = func(*doltserver.Config) ([]string, error) {
+		return []string{"gt", "hq"}, nil
+	}
+	built := false
+	reads.archiveReader = func(string, *doltserver.Config, []string) archiveBehindReader {
+		built = true
+		return stubArchiveBehindReader{}
+	}
+
+	out, err := runStatusIntoBuffer(t, reads)
+	if err != nil {
+		t.Fatalf("gt dolt status --%s in container mode: %v", noArchiveCheckFlag, err)
+	}
+	if built {
+		t.Errorf("status with --%s built an archive reader; want no reader built and no history counted", noArchiveCheckFlag)
+	}
+	for _, want := range []string{
+		"Databases (served by the container):",
+		"    - gt",
+		"    - hq",
+		"ARCHIVE CHECK UNAVAILABLE: archive check skipped",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("status output does not carry %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Archive watermarks unreadable") || strings.Contains(out, "commits behind") {
+		t.Errorf("status output read archive history although --%s was set:\n%s", noArchiveCheckFlag, out)
+	}
+}
+
+// TestDoltStatusNoArchiveCheckRefusedOnHost: with --no-archive-check a
+// host-server status returns an error naming the flag, never silently ignoring
+// it, because only the container branch skips the archive check yet
+// (gt-w4zl0r).
+func TestDoltStatusNoArchiveCheckRefusedOnHost(t *testing.T) {
+	t.Parallel()
+	reads := stubStatusReads(plainTownRoot(t, "2026-11-02T09:30:00Z"))
+	reads.noArchiveCheck = true
+
+	out, err := runStatusIntoBuffer(t, reads)
+	if err == nil {
+		t.Fatalf("gt dolt status --%s on a host server = nil, want a refusal naming the flag\n%s", noArchiveCheckFlag, out)
+	}
+	if !strings.Contains(err.Error(), "--"+noArchiveCheckFlag) {
+		t.Errorf("error = %v, want it to name --%s", err, noArchiveCheckFlag)
+	}
+}
+
+// TestNoArchiveCheckRequestedReadsTheFlag: the flag reads set true, unset
+// false, and a command without it refuses by name rather than defaulting to
+// false (gt-w4zl0r).
+func TestNoArchiveCheckRequestedReadsTheFlag(t *testing.T) {
+	t.Parallel()
+	if _, err := noArchiveCheckRequested(&cobra.Command{Use: "dolt status"}); err == nil || !strings.Contains(err.Error(), "--"+noArchiveCheckFlag) {
+		t.Fatalf("noArchiveCheckRequested without the flag: error = %v, want a refusal naming --%s", err, noArchiveCheckFlag)
+	}
+	cmd := &cobra.Command{Use: "dolt status"}
+	cmd.Flags().Bool(noArchiveCheckFlag, false, "")
+	if got, err := noArchiveCheckRequested(cmd); err != nil || got {
+		t.Fatalf("noArchiveCheckRequested(unset) = %v, %v, want false, nil", got, err)
+	}
+	if err := cmd.Flags().Parse([]string{"--" + noArchiveCheckFlag}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := noArchiveCheckRequested(cmd); err != nil || !got {
+		t.Fatalf("noArchiveCheckRequested(set) = %v, %v, want true, nil", got, err)
 	}
 }
