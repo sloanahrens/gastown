@@ -6,7 +6,21 @@ import (
 	"slices"
 )
 
-// cronJobDriftTargetsFrom builds each hand-applied CronJob target from kind, name, namespace, spec.schedule and spec.suspend only, never the image placeholder (gt-bx9c02).
+// pruneKeepDigestArgsPath is the registry prune container's args list in a
+// hand-applied CronJob. Its element after --keep-digest is the live digest a
+// roll writes, where the manifest holds a placeholder, so only that element is
+// not compared (gt-wattsi).
+const pruneKeepDigestArgsPath = "spec.jobTemplate.spec.template.spec.containers[name=" + registryPruneContainer + "].args"
+
+// keepDigestArgIgnored reports whether entry i of the rendered args list at path
+// is the value after --keep-digest in the registry prune CronJob (gt-wattsi).
+func keepDigestArgIgnored(path string, rendered []any, i int) bool {
+	return path == pruneKeepDigestArgsPath && i > 0 && rendered[i-1] == pruneKeepDigestFlag
+}
+
+// cronJobDriftTargetsFrom builds each hand-applied CronJob target from its whole
+// embedded document, whose container images the compare skips, except the
+// registry prune arg after --keep-digest that a roll writes (gt-bx9c02, gt-wattsi).
 func cronJobDriftTargetsFrom(docs map[string][]byte) ([]driftTarget, error) {
 	var targets []driftTarget
 	for _, file := range slices.Sorted(maps.Keys(docs)) {
@@ -19,13 +33,12 @@ func cronJobDriftTargetsFrom(docs map[string][]byte) ([]driftTarget, error) {
 			d = parsed[0]
 		}
 		spec, _ := d.body["spec"].(map[string]any)
-		schedule, scheduleOK := spec["schedule"].(string)
-		suspend, suspendOK := spec["suspend"].(bool)
+		_, scheduleOK := spec["schedule"].(string)
+		_, suspendOK := spec["suspend"].(bool)
 		if d.kind != "CronJob" || d.namespace == "" || !scheduleOK || !suspendOK {
 			return nil, fmt.Errorf("%s does not hold one namespaced CronJob with spec.schedule and spec.suspend", file)
 		}
-		object := map[string]any{"kind": d.kind, "metadata": map[string]any{"name": d.name, "namespace": d.namespace}, "spec": map[string]any{"schedule": schedule, "suspend": suspend}}
-		targets = append(targets, driftTarget{kind: d.kind, resource: "cronjob/" + d.name, namespace: d.namespace, absentIsDrift: true, object: object})
+		targets = append(targets, driftTarget{kind: d.kind, resource: "cronjob/" + d.name, namespace: d.namespace, absentIsDrift: true, object: d.body})
 	}
 	return targets, nil
 }

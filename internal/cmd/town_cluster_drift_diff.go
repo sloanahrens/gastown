@@ -203,6 +203,9 @@ func (w *driftWalk) list(path string, rendered, live []any) {
 		return
 	}
 	for i, entry := range rendered {
+		if keepDigestArgIgnored(path, rendered, i) {
+			continue
+		}
 		w.value(path+"["+strconv.Itoa(i)+"]", entry, live[i])
 	}
 }
