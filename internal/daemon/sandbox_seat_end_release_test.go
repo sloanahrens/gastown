@@ -9,6 +9,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/done"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 )
 
 // raceClient is the bead store of a race: a read answers with the holder seen,
@@ -260,5 +261,116 @@ func TestNoBeadAccessSeatEndKeepsABeadClosedMidPass(t *testing.T) {
 	}
 	if issue.Status != string(beads.StatusClosed) || issue.Assignee != seat {
 		t.Errorf("closed mid-pass: bead status %q, assignee %q; want both kept", issue.Status, issue.Assignee)
+	}
+}
+
+// A follow-up seat's escalation that needs no change, its result, and its molecule (gt-wdbas4).
+const (
+	noChangeText   = "NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"
+	noChangeResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"}}`
+	noChangeMol    = "gt-wisp-zea81"
+)
+
+// closeRefusingClient refuses its first close, as a store that fails a write does.
+type closeRefusingClient struct {
+	beads.Client
+	refuse bool
+}
+
+func (c *closeRefusingClient) CloseWithReason(reason string, ids ...string) error {
+	if c.refuse {
+		c.refuse = false
+		return errors.New("dolt unavailable")
+	}
+	return c.Client.CloseWithReason(reason, ids...)
+}
+
+func labelFollowup(t *testing.T, f *seatEndFake) {
+	t.Helper()
+	if err := f.agentDB.Update(endBead, beads.UpdateOptions{AddLabels: []string{land.FollowUpLabel}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// attachMolecule gives the seat's bead a molecule root, noChangeMol, with one step.
+func attachMolecule(t *testing.T, f *seatEndFake) {
+	t.Helper()
+	desc := "attached_molecule: " + noChangeMol
+	for _, c := range []beads.CreateOptions{{ID: noChangeMol, Title: "molecule"}, {ID: "gt-wisp-step", Title: "step", Parent: noChangeMol}} {
+		if _, err := f.agentDB.Create(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := f.agentDB.Update(endBead, beads.UpdateOptions{Description: &desc}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A follow-up seat that needs no change closes its bead with its NO CHANGE NEEDED
+// escalation as the reason, and ends its molecule. Without the label, or with
+// another escalation, the bead stays deferred (gt-wdbas4).
+func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
+	t.Parallel()
+	const helpResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: low"}}`
+	for _, tc := range []struct {
+		name, result, reason string
+		label, mol           bool
+		status               beads.IssueStatus
+	}{
+		{"needs no change", noChangeResult, "no-changes: " + noChangeText, true, true, beads.StatusClosed},
+		{"no follow-up label", noChangeResult, "", false, false, beads.StatusDeferred},
+		{"another escalation", helpResult, "", true, false, beads.StatusDeferred},
+	} {
+		f := slungSeatEnd(t, tc.result)
+		if tc.label {
+			labelFollowup(t, f)
+		}
+		if tc.mol {
+			attachMolecule(t, f)
+		}
+		f.host.applySeatOutbox(endRig, endPolecat, endBead) // a refused outbox leaves the state checked below unchanged
+		issue, err := f.agentDB.Show(endBead)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if issue.Status != string(tc.status) || issue.CloseReason != tc.reason {
+			t.Errorf("%s: status %q, close reason %q; want %q, %q", tc.name, issue.Status, issue.CloseReason, tc.status, tc.reason)
+		}
+		if tc.mol {
+			root, err := f.agentDB.Show(noChangeMol)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if root.Status != string(beads.StatusClosed) || root.CloseReason != "work bead closed" {
+				t.Errorf("%s: molecule %q status %q, close reason %q; want closed with the reason gt bead close records", tc.name, noChangeMol, root.Status, root.CloseReason)
+			}
+		}
+	}
+}
+
+// A refused close stays pending with its reason on the record, and the retry
+// closes the bead with that reason (gt-wdbas4).
+func TestNoBeadAccessSeatEndRetriesAFailedNoChangeClose(t *testing.T) {
+	t.Parallel()
+	const want = "no-changes: " + noChangeText
+	f := slungSeatEnd(t, noChangeResult)
+	labelFollowup(t, f)
+	f.host.openRecoveryBeads = func([]string) beads.Client { return &closeRefusingClient{Client: f.agentDB, refuse: true} }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxApplyReason)
+	}
+	if applied, _, err := readAppliedSeatOutbox(f.town, endRig, endPolecat); err != nil || applied.CloseReason != want {
+		t.Fatalf("applied close reason = %q (read %v); want %q", applied.CloseReason, err, want)
+	}
+	f.host.openRecoveryBeads = func([]string) beads.Client { return f.agentDB }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != string(beads.StatusClosed) || issue.CloseReason != want {
+		t.Errorf("status %q, close reason %q; want closed with %q", issue.Status, issue.CloseReason, want)
 	}
 }
