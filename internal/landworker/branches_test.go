@@ -373,6 +373,103 @@ func TestSweepDeletesTheRigReposCopyToo(t *testing.T) {
 	}
 }
 
+// TestSweepLocalPolecatBranches: the listing interval's local sweep deletes a
+// rig branch the fetched target contains and no worktree checks out, pinned
+// at its listed tip, and logs one line with the count deleted when it deletes
+// any; branches the listing does not answer are kept; a failed fetch or
+// listing deletes nothing and logs; a failed delete logs and the sweep goes
+// on to the next branch.
+func TestSweepLocalPolecatBranches(t *testing.T) {
+	t.Parallel()
+	const one, two = "polecat/opal/gt-abc+x1", "polecat/opal/gt-def+x1"
+	for _, tc := range []struct {
+		name    string
+		setup   func(*harness)
+		kept    []string
+		deleted []string
+		wantLog string
+	}{
+		{"contained branch deleted", func(*harness) {}, nil, []string{one, two}, "deleted 2 local polecat branch(es) contained in main"},
+		{"unmerged branch kept", func(h *harness) { delete(h.remote.localMerged, two) }, []string{two}, []string{one}, "deleted 1 local polecat branch(es) contained in main"},
+		{"checked out branch kept", func(h *harness) { h.remote.checkedOut = map[string]bool{two: true} }, []string{two}, []string{one}, "deleted 1 local polecat branch(es) contained in main"},
+		{"fetch fails", func(h *harness) { h.remote.fetchTargetErr = errors.New("remote unreachable") }, []string{one, two}, nil, "fetching main: remote unreachable"},
+		{"listing fails", func(h *harness) { h.remote.localMergedErr = errors.New("for-each-ref failed") }, []string{one, two}, nil, "for-each-ref failed"},
+		{"delete fails and the sweep goes on", func(h *harness) { h.remote.localErr = map[string]error{one: errors.New("lock refused")} }, []string{one}, []string{two}, "lock refused"},
+		{"tip moved since the listing", func(h *harness) {
+			h.remote.localBeforeDelete = func(b string) {
+				if b == one {
+					h.remote.localBranches[one] = strings.Repeat("9", 40)
+				}
+			}
+		}, []string{one}, []string{two}, "not at the proven"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			h.w.WatchTarget = "main"
+			h.remote.localBranches = map[string]string{one: headFor(one), two: headFor(two)}
+			h.remote.localMerged = map[string]bool{one: true, two: true}
+			tc.setup(h)
+			var logs []string
+			h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+
+			rep := h.w.Pass(context.Background())
+
+			if rep.Failed != 0 {
+				t.Fatalf("report %v; want no failure", rep)
+			}
+			for _, b := range tc.kept {
+				if _, ok := h.remote.localBranches[b]; !ok {
+					t.Errorf("%s was deleted; want it kept", b)
+				}
+			}
+			if !slices.Equal(h.remote.localDeleted, tc.deleted) {
+				t.Errorf("localDeleted %v; want %v", h.remote.localDeleted, tc.deleted)
+			}
+			if tc.wantLog != "" && !logged(logs, tc.wantLog) {
+				t.Fatalf("logs %q; want one naming %q", logs, tc.wantLog)
+			}
+		})
+	}
+}
+
+// TestSweepLocalRunsWithEveryOriginListing: the local sweep runs in the pass
+// that lists origin, and again at the next listing; passes that only work
+// through the queued origin leftovers leave local branches alone.
+func TestSweepLocalRunsWithEveryOriginListing(t *testing.T) {
+	t.Parallel()
+	const one, two = "polecat/opal/gt-local1+x1", "polecat/opal/gt-local2+x1"
+	h := sweepFixture(t, 7)
+	h.remote.localBranches = map[string]string{one: headFor(one)}
+	h.remote.localMerged = map[string]bool{one: true}
+
+	h.w.Pass(context.Background())
+
+	if _, ok := h.remote.localBranches[one]; ok {
+		t.Fatalf("%s was not deleted in the pass that listed origin", one)
+	}
+	if len(h.w.sweepQueue) != 2 {
+		t.Fatalf("queue %v; want a 5-branch slice taken and 2 left", h.w.sweepQueue)
+	}
+
+	h.remote.localBranches[two] = headFor(two)
+	h.remote.localMerged[two] = true
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if _, ok := h.remote.localBranches[two]; !ok {
+		t.Fatalf("%s was deleted while the pass only drained origin leftovers", two)
+	}
+	if len(h.w.sweepQueue) != 0 {
+		t.Fatalf("queue %v; want it drained", h.w.sweepQueue)
+	}
+
+	h.now = h.now.Add(2 * time.Hour)
+	h.w.Pass(context.Background())
+	if _, ok := h.remote.localBranches[two]; ok {
+		t.Fatalf("%s was not deleted at the next listing", two)
+	}
+}
+
 // TestSweepDeletesTheLocalCopyOfARecordedLanding: a landing record is proof
 // the bead's work is on the target whatever its tip's ancestry shows, so the
 // sweep's local half takes that branch too (gt-4j1pl).
@@ -1597,7 +1694,9 @@ func TestSweepSliceStopsOnDrain(t *testing.T) {
 }
 
 // TestSweepFetchesTheTargetOncePerSlice: the target is fetched once, before
-// the first merge test, and not at all when no branch reaches one (gt-mcs1uj).
+// the first merge test and shared with the local branch sweep; a slice with
+// no branch reaching a merge test still pays the local sweep's one fetch
+// (gt-mcs1uj).
 func TestSweepFetchesTheTargetOncePerSlice(t *testing.T) {
 	t.Parallel()
 	t.Run("a slice judged", func(t *testing.T) {
@@ -1617,8 +1716,8 @@ func TestSweepFetchesTheTargetOncePerSlice(t *testing.T) {
 			h.seedLeftover(t, "polecat/opal/"+bead+"+x1", bead, "open", true, 2*time.Hour)
 		}
 		h.w.Pass(context.Background())
-		if h.remote.fetchTargetN != 0 || len(h.remote.events) != 0 {
-			t.Fatalf("fetches %d, events %v; want no fetch when no branch reaches the merge test", h.remote.fetchTargetN, h.remote.events)
+		if h.remote.fetchTargetN != 1 || !slices.Equal(h.remote.events, []string{"fetch"}) {
+			t.Fatalf("fetches %d, events %v; want the local sweep's one fetch and no merge test", h.remote.fetchTargetN, h.remote.events)
 		}
 	})
 }
@@ -1656,6 +1755,35 @@ func TestSweepTargetFetchFailureJudgesNothing(t *testing.T) {
 
 	if len(h.remote.deleted) != 3 {
 		t.Fatalf("deleted %v after the fetch recovered; want the later sweep to judge all three", h.remote.deleted)
+	}
+}
+
+// TestSweepLocalFetchFailureSkipsBothSteps: a failed local fetch ends the pass.
+// The origin step needs the same fetch for every branch it judges, so it is
+// skipped too: one fetch, no merge test, and the origin branch stays queued
+// for the next interval.
+func TestSweepLocalFetchFailureSkipsBothSteps(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	const branch = "polecat/opal/gt-old+x1"
+	h.seedLeftover(t, branch, "gt-old", "closed", true, 2*time.Hour)
+	h.remote.fetchTargetErr = errors.New("remote unreachable")
+	var logs []string
+	h.w.Logf = func(format string, args ...any) { logs = append(logs, fmt.Sprintf(format, args...)) }
+
+	h.w.Pass(context.Background())
+
+	if h.remote.fetchTargetN != 1 || !slices.Equal(h.remote.events, []string{"fetch"}) {
+		t.Errorf("fetches %d, events %v; want the local sweep's one attempt and no origin step", h.remote.fetchTargetN, h.remote.events)
+	}
+	if !logged(logs, "local polecat branches: fetching main") {
+		t.Errorf("logs %q; want the local fetch failure named", logs)
+	}
+	if _, ok := h.remote.remoteRefs["refs/heads/"+branch]; !ok {
+		t.Errorf("%s left origin; want it kept when the fetch fails", branch)
+	}
+	if len(h.w.sweepQueue) != 0 {
+		t.Errorf("queue %v; want the origin step to have queued nothing", h.w.sweepQueue)
 	}
 }
 

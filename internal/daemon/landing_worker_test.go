@@ -1332,6 +1332,27 @@ func TestGitRemoteDeleteLocalBranch(t *testing.T) {
 	}
 }
 
+// gitRemote lists the rig repository's local polecat branches contained in the
+// fetched target, reading the remote-tracking ref FetchTarget wrote, and
+// passes the git read's error through.
+func TestGitRemoteMergedPolecatBranches(t *testing.T) {
+	t.Parallel()
+	f := gitfake.New()
+	bare := filepath.Join(t.TempDir(), "repo.git")
+	f.InitBare(t, bare)
+	seed := f.Commit(t, bare, "main", "seed", map[string]string{"a.txt": "a\n"})
+	f.SetRef(t, bare, "refs/remotes/origin/main", seed)
+	f.SetRef(t, bare, "refs/heads/polecat/opal/gt-abc+x1", seed)
+	r := gitRemote{g: f.OpenBranchRepo(bare), remote: "origin"}
+	want := []git.LocalBranchTip{{Name: "polecat/opal/gt-abc+x1", Tip: seed}}
+	if got, err := r.MergedPolecatBranches("main"); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("MergedPolecatBranches = %+v, %v; want %+v", got, err, want)
+	}
+	if got, err := r.MergedPolecatBranches("nosuch"); err == nil {
+		t.Errorf("MergedPolecatBranches(nosuch) = %+v, want an error", got)
+	}
+}
+
 // The worker's remote is built as production builds it, by the runner reaching
 // landingRemoteGitAtWith through newRigLandingWorkerWithExec rather than a
 // handle the test builds itself. A branch delete it sends is a push: the
@@ -1872,8 +1893,11 @@ func (seatRetireRemote) BranchLandedOn(string, string, string) (bool, error)   {
 func (seatRetireRemote) CommitTime(string) (time.Time, error)                  { return time.Time{}, nil }
 func (seatRetireRemote) DeleteRemoteBranchIfAt(string, string) error           { return nil }
 func (seatRetireRemote) LocalBranchTip(string) (string, error)                 { return "", nil }
-func (seatRetireRemote) IsAncestor(string, string) (bool, error)               { return false, nil }
-func (seatRetireRemote) DeleteLocalBranch(string, string) (bool, error)        { return false, nil }
+func (seatRetireRemote) MergedPolecatBranches(string) ([]git.LocalBranchTip, error) {
+	return nil, nil
+}
+func (seatRetireRemote) IsAncestor(string, string) (bool, error)        { return false, nil }
+func (seatRetireRemote) DeleteLocalBranch(string, string) (bool, error) { return false, nil }
 
 // seatRetireLander records the agent each landing request carries, so the test
 // reads what the landing would have recorded.

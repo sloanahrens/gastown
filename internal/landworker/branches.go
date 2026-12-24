@@ -332,11 +332,57 @@ func (w *Worker) sweepIfDue(ctx context.Context) {
 	if interval <= 0 {
 		interval = DefaultSweepInterval
 	}
-	if len(w.sweepQueue) == 0 && !w.sweptAt.IsZero() && w.now().Sub(w.sweptAt) < interval {
+	// The local sweep runs in each pass that is about to list origin, before the listing, so leftovers found there never stop it.
+	// Passes that only work through that list skip it; the list shrinks five a pass, and the next listing runs the local sweep again.
+	empty := len(w.sweepQueue) == 0
+	if empty && !w.sweptAt.IsZero() && w.now().Sub(w.sweptAt) < interval {
 		return
 	}
-	w.sweepLeftoverBranches(ctx)
+	prefetched := false
+	if empty {
+		// A failed fetch ends the pass: the origin step judges nothing without
+		// it, and a second try in the same pass only doubles a failing call.
+		if err := w.sweepLocalBranches(); err != nil {
+			w.sweptAt = w.now()
+			return
+		}
+		prefetched = true
+	}
+	w.sweepLeftoverBranches(ctx, prefetched)
 	w.sweptAt = w.now()
+}
+
+// sweepLocalBranches deletes the rig repository's local polecat branches that
+// are contained in the watch target and checked out nowhere, each pinned at
+// the tip the listing returned. It runs at the listing interval and returns
+// the target fetch's error, after logging it; on that error sweepIfDue skips
+// the origin step too, and both are retried next interval.
+func (w *Worker) sweepLocalBranches() error {
+	if err := w.Remote.FetchTarget(w.WatchTarget); err != nil {
+		w.logf("local polecat branches: fetching %s: %v", w.WatchTarget, err)
+		return err
+	}
+	tips, err := w.Remote.MergedPolecatBranches(w.WatchTarget)
+	if err != nil {
+		w.logf("local polecat branches: listing those contained in %s: %v", w.WatchTarget, err)
+		return nil
+	}
+	deleted := 0
+	for _, tip := range tips {
+		ok, err := w.Remote.DeleteLocalBranch(tip.Name, tip.Tip)
+		if err != nil {
+			w.logf("local polecat branch %s: deleting: %v", tip.Name, err)
+			continue
+		}
+		if ok {
+			deleted++
+		}
+	}
+	// A pass that deletes nothing logs nothing, on purpose.
+	if deleted > 0 {
+		w.logf("deleted %d local polecat branch(es) contained in %s", deleted, w.WatchTarget)
+	}
+	return nil
 }
 
 // sweepBatchSize is how many queued leftover branches one sweep pass answers.
@@ -399,11 +445,12 @@ func (w *Worker) sweepQueueDue() []RemoteRef {
 // rule. Best effort throughout, like reapBeadBranches: a failed list, fetch,
 // check or delete is logged and the pass goes on.
 //
-// The target is fetched once per slice, just before the first merge test, and
-// not at all when no branch reaches one: fetching it per branch made a slice of
-// hundreds pay for the same fetch over and over (gt-mcs1uj). A failed fetch
-// judges, deletes and remembers nothing of the slice, re-listed next sweep.
-func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
+// The target is fetched once per slice, just before the first merge test; a
+// listing that just ran the local sweep has already fetched it (prefetched),
+// and fetching per branch made a slice of hundreds pay for the same fetch over
+// and over (gt-mcs1uj). A failed fetch judges, deletes and remembers nothing
+// of the slice, re-listed next sweep.
+func (w *Worker) sweepLeftoverBranches(ctx context.Context, prefetched bool) {
 	slice := w.sweepQueueDue()
 	if len(slice) == 0 {
 		return
@@ -422,7 +469,7 @@ func (w *Worker) sweepLeftoverBranches(ctx context.Context) {
 	}
 	batch, _ := w.showMultiple(ids)
 	deleted := 0
-	fetched := false
+	fetched := prefetched
 	for i, ref := range slice {
 		// A draining worker is about to restart and a done context has no time
 		// left, so the branches after this one stay queued for the next pass.

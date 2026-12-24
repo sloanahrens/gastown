@@ -11,6 +11,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/constants"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/intent"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/storypoints"
@@ -61,6 +62,10 @@ type Remote interface {
 	// rig's own repository, the read that tells a local branch behind the
 	// landed head from one that has diverged (gt-jczy2c).
 	IsAncestor(ancestor, descendant string) (bool, error)
+	// MergedPolecatBranches lists the rig repository's local polecat branches
+	// contained in origin's fetched target that no worktree has checked out,
+	// each with the commit at its tip.
+	MergedPolecatBranches(target string) ([]git.LocalBranchTip, error)
 	// DeleteLocalBranch deletes branch from the rig's own repository — the
 	// local half of reaping it on origin — and reports whether a branch was
 	// there to delete, an absent one being (false, nil). The delete is pinned
