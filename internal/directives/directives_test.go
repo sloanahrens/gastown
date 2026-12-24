@@ -316,8 +316,9 @@ func TestPolecatDirectiveRule17HasItsBody(t *testing.T) {
 }
 
 // TestPolecatDirectiveLineLimitIsACap holds rule 9 to its line-limit bullet in
-// rule 9's own section, so the same words in another rule fail it. A refused
-// seat awaits the overseer (gt-82g9zr); the old "past twice" wait is gone.
+// rule 9's own section, so the same words in another rule fail it. A line limit
+// is a cap, and a branch gt done returns for a split ends the seat's work
+// (gt-yaf4rl).
 func TestPolecatDirectiveLineLimitIsACap(t *testing.T) {
 	t.Parallel()
 	text := readDirective(t, "polecat.md")
@@ -327,13 +328,15 @@ func TestPolecatDirectiveLineLimitIsACap(t *testing.T) {
 		t.Fatalf("polecat.md has no rule 9 section: heading at %d, rule 10 at %d", start, end)
 	}
 	rule := text[start : start+1+end]
-	for _, clause := range []string{"is a cap, not an estimate", "1.5 times", "await the overseer if refused"} {
+	for _, clause := range []string{"A line limit is a cap", "goes back for a split", "do not run `gt done` again"} {
 		if !strings.Contains(rule, clause) {
 			t.Errorf("rule 9 lacks the clause %q", clause)
 		}
 	}
-	if strings.Contains(rule, "await the overseer past twice") {
-		t.Errorf("rule 9 still says %q; a refused seat awaits the overseer if refused", "await the overseer past twice")
+	for _, old := range []string{"1.5 times", "await the overseer if refused"} {
+		if strings.Contains(rule, old) {
+			t.Errorf("rule 9 still says %q; a branch returned for a split ends the seat's work", old)
+		}
 	}
 }
 
