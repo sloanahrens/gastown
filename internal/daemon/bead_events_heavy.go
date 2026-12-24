@@ -81,10 +81,15 @@ func (s *attentionSources) collectBeadEventsHeavy(context.Context) ([]attention.
 
 // collectEventsWeightUnreadable raises one item keyed by database when its
 // events-weight record cannot be read or its counted_at is over an hour old,
-// and one item when the export patrol is on and no record exists at all, so a
-// stopped or failing count is never silent (gt-ic48c4).
+// one item keyed no-record when there is no record at all, and one item keyed
+// directory when the record directory cannot be read; all only while the
+// export patrol is on, so a stopped or failing count is never silent (gt-ic48c4).
 func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]attention.Item, error) {
 	if s.d == nil || s.d.config == nil {
+		return nil, nil
+	}
+	// A patrol that is switched off counts nothing, so a stale record is expected.
+	if s.patrolOff != nil && s.patrolOff(eventsExportPatrol) {
 		return nil, nil
 	}
 	dir := filepath.Join(s.d.config.TownRoot, ".runtime", "events-weight")
@@ -92,7 +97,7 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 	if errors.Is(err, fs.ErrNotExist) {
 		entries = nil
 	} else if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", dir, err)
+		return []attention.Item{eventsWeightDirectoryItem(dir, err)}, nil
 	}
 	records := 0
 	var items []attention.Item
@@ -113,8 +118,7 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 				fmt.Sprintf("its counted_at %s is over %s old", w.CountedAt.UTC().Format(time.RFC3339), eventsWeightStaleAfter)))
 		}
 	}
-	// A nil patrolOff means the same as everywhere else: no patrol is held off.
-	if records == 0 && (s.patrolOff == nil || !s.patrolOff(eventsExportPatrol)) {
+	if records == 0 {
 		items = append(items, attention.Item{
 			Key:      eventsWeightUnreadableKey + ":no-record",
 			Kind:     attention.KindEventsWeightUnreadable,
@@ -123,6 +127,17 @@ func (s *attentionSources) collectEventsWeightUnreadable(context.Context) ([]att
 		})
 	}
 	return items, nil
+}
+
+// eventsWeightDirectoryItem is the item for a record directory that cannot be
+// read, keyed events-weight-unreadable:directory (gt-ic48c4).
+func eventsWeightDirectoryItem(dir string, err error) attention.Item {
+	return attention.Item{
+		Key:      eventsWeightUnreadableKey + ":directory",
+		Kind:     attention.KindEventsWeightUnreadable,
+		Severity: attention.SeverityMedium,
+		Summary:  "events-weight records in " + dir + " could not be read: " + err.Error(),
+	}
 }
 
 // eventsWeightUnreadableItem is one database's events-weight-unreadable item,
