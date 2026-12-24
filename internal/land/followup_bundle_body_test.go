@@ -199,8 +199,8 @@ func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 }
 
 // TestFollowupBodyEndsANoChangeSeatWithoutCommit: the filed body's Goal tells a
-// seat with nothing to change to escalate and end ESCALATED, never DEFERRED,
-// which would release the bead (gt-c94fvn).
+// seat with nothing to change to escalate NO CHANGE NEEDED and end DEFERRED, so
+// the town closes the bead with its reason (gt-c94fvn, gt-4pxnje).
 func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
 	t.Parallel()
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
@@ -208,6 +208,29 @@ func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
 	body := bundleSpec(w, res, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), g).Body
 	if goal := specdispatch.Sections(body)["goal"]; !strings.Contains(goal, strings.TrimSuffix(followupNoChangeNote, "\n")) {
 		t.Errorf("the Goal does not say how a seat with nothing to change ends the bead:\n%s", body)
+	}
+}
+
+// TestFollowupBodyEndsANoChangeSeatWithDeferred: the filed body ends a no-change
+// seat DEFERRED after its escalation, never ESCALATED (gt-4pxnje).
+func TestFollowupBodyEndsANoChangeSeatWithDeferred(t *testing.T) {
+	t.Parallel()
+	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
+	g := bundleGroupAt("internal/land", minorAt("internal/land/note.go", 230, "swap the nil check"))
+	body := bundleSpec(w, res, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), g).Body
+	for _, tc := range []struct {
+		name  string
+		want  string
+		found bool
+	}{
+		{"names DEFERRED as the end", "then gt done --status DEFERRED. The town closes the bead with your reason.", true},
+		{"does not name ESCALATED", "--status ESCALATED", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := strings.Contains(body, tc.want); got != tc.found {
+				t.Errorf("body contains %q = %v, want %v:\n%s", tc.want, got, tc.found, body)
+			}
+		})
 	}
 }
 
