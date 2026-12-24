@@ -76,7 +76,7 @@ func run(args []string, stdout, stderr io.Writer, lookPath func(string) (string,
 	green, err := preflight.Check(preflight.Options{
 		LookPath:    lookPath,
 		Version:     version,
-		PinCheck:    pinCheck(newRegistry(hosts)),
+		PinCheck:    pinCheck(newRegistry(hosts), stderr),
 		SHA:         *sha,
 		MangoURL:    *mangoURL,
 		MangoCommit: *mangoCommit,
@@ -101,12 +101,36 @@ func run(args []string, stdout, stderr io.Writer, lookPath func(string) (string,
 // pinCheck is the preflight's pin check over reg, bounded by pinCheckTimeout.
 // It asks about every image templates pins by digest, at pinnedPlatform, so a
 // pin added to templates.DigestPinnedImages is checked without editing here.
-func pinCheck(registry pincheck.Registry) func() error {
+// Then it asks the recovery reference: a dead or unaskable one only warns.
+func pinCheck(registry pincheck.Registry, stderr io.Writer) func() error {
 	return func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), pinCheckTimeout)
 		defer cancel()
-		return checkPinnedImages(ctx, registry, templates.DigestPinnedImages(), time.Now)
+		if err := checkPinnedImages(ctx, registry, templates.DigestPinnedImages(), time.Now); err != nil {
+			return err
+		}
+		if warning := upstreamWarning(ctx, registry); warning != "" {
+			fmt.Fprintln(stderr, warning)
+		}
+		return nil
 	}
+}
+
+// upstreamWarning is the warning line for the recovery reference over reg, or ""
+// when every layer is served. docker.io/ is dropped: it redirects, and is refused.
+func upstreamWarning(ctx context.Context, reg pincheck.Registry) string {
+	ref, err := registryRef(strings.TrimPrefix(templates.SweepDockerUpstreamImage, "docker.io/"))
+	var res pincheck.Result
+	if err == nil {
+		res, err = pincheck.Check(ctx, reg, ref, []string{pinnedPlatform})
+	}
+	switch {
+	case err != nil:
+		return fmt.Sprintf("warning: the upstream source %s cannot be checked: %v", templates.SweepDockerUpstreamImage, err)
+	case len(res.Dead) > 0:
+		return fmt.Sprintf("warning: the upstream source %s has layers the registry no longer serves: %s", templates.SweepDockerUpstreamImage, strings.Join(res.Dead, ", "))
+	}
+	return ""
 }
 
 // checkPinnedImages refuses the build at the first pinned image in refs whose
