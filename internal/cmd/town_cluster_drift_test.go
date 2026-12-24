@@ -1193,17 +1193,24 @@ func driftPeopleEaterAnswering(t *testing.T, answer update.RunFunc, flags cluste
 		relabel := func(_ *testing.T, live map[string]any) {
 			driftObjectAt(live, "metadata", "labels")["app.kubernetes.io/managed-by"] = "someone-else"
 		}
+		if strings.HasPrefix(changed, "networkpolicy/") {
+			// A NetworkPolicy carries no labels; its pod selector is what changes.
+			relabel = func(_ *testing.T, live map[string]any) {
+				driftObjectAt(live, "spec", "podSelector", "matchLabels")["app.kubernetes.io/name"] = "someone-else"
+			}
+		}
 		return driftLiveAnswer(t, objects[args[1]], relabel), 0, nil
 	}
 }
 
 // TestTownClusterDriftComparesThePeopleEaterService: a recorded people-eater image
-// compares its Deployment and funnel CronJob, a difference or an absence exits 1, and
-// a cluster in step exits 0 with each NetworkPolicy named as not compared (gt-8j8584).
+// compares its Deployment, its NetworkPolicies and its funnel CronJob, and a difference
+// or an absence exits 1 (gt-8j8584, gt-f9cloj).
 func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
 	t.Parallel()
 	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
 	deployment, cronJob := "deployment/"+k8speopleeater.Name, "cronjob/"+k8speopleeater.FunnelName
+	policy := "networkpolicy/" + k8speopleeater.Name
 	rows := []struct {
 		name, resource string
 		absent         bool
@@ -1213,6 +1220,8 @@ func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
 		{name: "a differing Deployment", resource: deployment, want: 1},
 		{name: "an absent Deployment", resource: deployment, absent: true, want: 1},
 		{name: "a differing funnel CronJob", resource: cronJob, want: 1},
+		{name: "a differing NetworkPolicy", resource: policy, want: 1},
+		{name: "an absent NetworkPolicy", resource: policy, absent: true, want: 1},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1224,10 +1233,64 @@ func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
 			if got := driftExit(err); got != tc.want || (tc.resource != "" && !strings.Contains(out.String(), tc.resource+": ")) {
 				t.Fatalf("exit = %d (err: %v), want %d naming %s; printed:\n%s", got, err, tc.want, tc.resource, out.String())
 			}
-			if n := strings.Count(out.String(), "NetworkPolicy/"); n != 2 {
-				t.Errorf("printed %d NetworkPolicy lines, want 2 not-compared lines:\n%s", n, out.String())
+			if n := strings.Count(out.String(), "NetworkPolicy/"); n != 0 {
+				t.Errorf("printed %d NetworkPolicy not-compared lines, want none when the grant reads them:\n%s", n, out.String())
 			}
 		})
+	}
+}
+
+// TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared: a read the cluster
+// refuses as Forbidden names its policy as not compared and is no difference, and any
+// other failed read is an unreadable input (gt-f9cloj).
+func TestTownClusterDriftNamesAForbiddenPeopleEaterPolicyAsNotCompared(t *testing.T) {
+	t.Parallel()
+	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
+	policy := "networkpolicy/" + k8speopleeater.Name
+	line := "NetworkPolicy/" + k8speopleeater.Name + ": not compared: apply deploy/k8s/drift-people-eater-rbac.yaml"
+	rows := []struct {
+		name, output string
+		want         int
+		named        bool
+	}{
+		{"a Forbidden read", `Error from server (Forbidden): networkpolicies.networking.k8s.io "people-eater" is forbidden`, 0, true},
+		{"another failed read", `Error from server (InternalError): networkpolicies.networking.k8s.io "people-eater" is unavailable`, driftExitUnreadable, false},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, out, town := driftTestSeams(t, func(f *clusterRenderFlags) { f.peopleEaterImage = image })
+			flags := driftTestFlags(t, town)
+			answer := driftPeopleEaterAnswering(t, driftAnswering(t, driftTestRendered(t, d, flags), nil), flags, "", false)
+			d.kubectl = func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+				if len(args) > 1 && args[1] == policy {
+					return tc.output, 1, nil
+				}
+				return answer(ctx, dir, env, name, args...)
+			}
+			err := runClusterDrift(context.Background(), d)
+			if got := driftExit(err); got != tc.want {
+				t.Fatalf("exit = %d (err: %v), want %d; printed:\n%s", got, err, tc.want, out.String())
+			}
+			if got := strings.Contains(out.String(), line+"\n"); got != tc.named {
+				t.Errorf("printed the not-compared line %v, want %v:\n%s", got, tc.named, out.String())
+			}
+		})
+	}
+}
+
+// TestTownClusterDriftReadsNoPolicyWithoutAPeopleEaterImage: with no people-eater image
+// recorded, the compare reads no NetworkPolicy (gt-f9cloj).
+func TestTownClusterDriftReadsNoPolicyWithoutAPeopleEaterImage(t *testing.T) {
+	t.Parallel()
+	d, _, town := driftTestSeams(t, nil)
+	var calls []string
+	d.kubectl = driftRecordReads(driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), nil), &calls)
+	if err := runClusterDrift(context.Background(), d); err != nil {
+		t.Fatalf("comparing with no people-eater image: %v", err)
+	}
+	if slices.ContainsFunc(calls, func(c string) bool { return strings.HasPrefix(c, "networkpolicy/") }) {
+		t.Errorf("read a NetworkPolicy with no people-eater image recorded: %q", calls)
 	}
 }
 
@@ -1851,6 +1914,7 @@ var driftReadPlurals = map[string]string{
 	"persistentvolumeclaim":            "persistentvolumeclaims",
 	"serviceaccount":                   "serviceaccounts",
 	"cronjob":                          "cronjobs",
+	"networkpolicy":                    "networkpolicies",
 	"validatingadmissionpolicy":        "validatingadmissionpolicies",
 	"validatingadmissionpolicybinding": "validatingadmissionpolicybindings",
 	"clusterrole":                      "clusterroles",
@@ -1867,9 +1931,15 @@ var driftReadPlurals = map[string]string{
 // shows here whichever flag renders it.
 func TestTownClusterDriftReadsMatchTheGolden(t *testing.T) {
 	t.Parallel()
-	d, _, town := driftEveryObjectSeams(t)
+	// The people-eater image is recorded too, so the compare reads its NetworkPolicies (gt-f9cloj).
+	d, _, town := driftControlObjectSeams(t, func(f *clusterRenderFlags) {
+		f.trackerBackup = true
+		f.trackerBackupImage = "registry.example.test/postgres@sha256:" + strings.Repeat("4", 64)
+		f.peopleEaterImage = "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
+	})
+	flags := driftTestFlags(t, town)
 	var calls []string
-	d.kubectl = driftRecordReads(driftAnswering(t, driftTestRendered(t, d, driftTestFlags(t, town)), nil), &calls)
+	d.kubectl = driftRecordReads(driftPeopleEaterAnswering(t, driftAnswering(t, driftTestRendered(t, d, flags), nil), flags, "", false), &calls)
 	if err := compareClusterDrift(context.Background(), d); err != nil {
 		t.Fatalf("comparing the render with its live form: %v", err)
 	}
