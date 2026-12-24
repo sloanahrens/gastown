@@ -1,6 +1,6 @@
 # The read-only ServiceAccount the registry prune Job runs as (gt-3x5kja): it
 # lists the workloads whose images it keeps, so this grants get and list on four
-# kinds. The overseer applies it by hand, beside the suspended prune CronJob.
+# kinds. The overseer applies it by hand, beside the prune CronJob.
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: gt-registry-prune, namespace: gt}

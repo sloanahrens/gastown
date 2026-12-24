@@ -1,6 +1,7 @@
 # The Forgejo registry tag pruning CronJob (gt-gebkrh). Hand-applied: the overseer
-# applies it, with deploy/k8s/registry-prune-rbac.yaml beside it, and switches it on
-# after the operator has seen a dry-run listing.
+# applies it, with deploy/k8s/registry-prune-rbac.yaml beside it. It runs switched on,
+# not suspended; a first setup on a new cluster suspends it by hand until the operator
+# has seen a dry-run listing.
 #
 # REPLACE-WITH-DAEMON-DIGEST is the daemon image digest, written in the image and in
 # --keep-digest. The first apply writes the current digest, once; every later roll
@@ -21,7 +22,7 @@ spec:
   # Minute 30, not 0: Forgejo's @midnight cleanup starts at 00:00 UTC and deletes
   # package blobs, so a run at minute 0 gets HTTP 500 and parks the prune (gt-hhwre3).
   schedule: '30 * * * *'
-  suspend: true
+  suspend: false
   concurrencyPolicy: Forbid
   jobTemplate:
     spec:
