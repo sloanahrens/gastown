@@ -390,8 +390,10 @@ func (f DirectiveFile) Unused() bool {
 }
 
 // ScanDirectiveFiles lists the *.md files in the town directives directory and
-// in the named rig's. An empty rigName scans every rig directory that holds a
-// config.json, which is what the town-wide callers want.
+// in the named rig's. An empty rigName scans every rig directory: each town
+// subdirectory that is not a town-level directory and either holds a
+// config.json or has a directive layer (<dir>/.gastown/directives), which is
+// what the town-wide callers want.
 //
 // A missing directives directory yields no files and no error; any other read
 // failure is returned, so a caller that cannot inspect the layout can say so
@@ -458,8 +460,10 @@ func IsTownLevelDir(name string) bool {
 }
 
 // rigNamesToScan returns the single named rig, or every rig directory under
-// townRoot that carries a config.json and is not a town-level directory. A
-// named town-level directory is not a rig, so it yields no rigs.
+// townRoot that is not a town-level directory and either carries a config.json
+// or has a directive layer at RigDirectiveDir. A legacy <dir>/directives alone
+// does not make a rig. A named town-level directory is not a rig, so it yields
+// no rigs. A stat failure other than absence is returned, naming the path.
 func rigNamesToScan(townRoot, rigName string) ([]string, error) {
 	if rigName != "" {
 		if IsTownLevelDir(rigName) {
@@ -477,10 +481,18 @@ func rigNamesToScan(townRoot, rigName string) ([]string, error) {
 		if !d.IsDir() || IsTownLevelDir(d.Name()) {
 			continue
 		}
-		if _, err := os.Stat(filepath.Join(townRoot, d.Name(), "config.json")); err != nil {
-			continue
+		isRig := false
+		for _, marker := range []string{filepath.Join(townRoot, d.Name(), "config.json"), RigDirectiveDir(townRoot, d.Name())} {
+			if _, err := os.Stat(marker); err == nil {
+				isRig = true
+				break
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("stat %s: %w", marker, err)
+			}
 		}
-		rigs = append(rigs, d.Name())
+		if isRig {
+			rigs = append(rigs, d.Name())
+		}
 	}
 	return rigs, nil
 }
