@@ -439,33 +439,3 @@ func TestHMSyncConfigDecodes(t *testing.T) {
 		t.Errorf("decoded %+v, want the block as written", hc)
 	}
 }
-
-// TestStartTickerGroup4HMSyncLines: the hm_sync start-up line says what the patrol will do.
-func TestStartTickerGroup4HMSyncLines(t *testing.T) {
-	t.Parallel()
-	for _, tt := range []struct {
-		name, interval string
-		enabled        bool
-		lines          map[string]bool
-		cadence        time.Duration
-	}{
-		{"valid interval", "30m", true, map[string]bool{"HM sync check every 5m0s, run interval 30m0s": true, "HM sync patrol refused": false}, 5 * time.Minute},
-		{"refused interval", "half an hour", true, map[string]bool{"HM sync patrol refused:": true, "half an hour": true, "HM sync check every": false}, time.Minute},
-		{"patrol off", "30m", false, map[string]bool{"HM sync check every": false, "HM sync patrol refused": false}, 5 * time.Minute},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			d, logs, _ := hmSyncTestDaemon(t, hmSyncConfig(tt.enabled, tt.interval, "hm"))
-			chans, stop := d.startTickerGroup4(d.patrol())
-			defer stop()
-			for s, want := range tt.lines {
-				if got := logs.String(); strings.Contains(got, s) != want {
-					t.Errorf("logged %q, want contains(%q) = %v", got, s, want)
-				}
-			}
-			if c := d.runningTickerCadences()["hm_sync"]; chans.hmSync == nil || c != tt.cadence {
-				t.Errorf("hm_sync ticker nil = %v, cadence = %v, want %v", chans.hmSync == nil, c, tt.cadence)
-			}
-		})
-	}
-}

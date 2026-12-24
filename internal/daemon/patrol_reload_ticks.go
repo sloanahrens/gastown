@@ -31,13 +31,6 @@ func findingsFilerTick(pc *DaemonPatrolConfig) time.Duration {
 	return findingsFilerInterval(pc)
 }
 
-// hmSyncTick ignores the refusal, as startTickerGroup4 does: a refused interval
-// is zero, which shortPatrolCheckTick clamps to its one-minute floor.
-func hmSyncTick(pc *DaemonPatrolConfig) time.Duration {
-	every, _ := hmSyncInterval(pc)
-	return shortPatrolCheckTick(every)
-}
-
 func specDispatchCheckTick(pc *DaemonPatrolConfig) time.Duration {
 	return specDispatchInterval(pc)
 }
@@ -58,7 +51,6 @@ func patrolTickChanges(running map[string]time.Duration, cur *DaemonPatrolConfig
 		{"checkpoint_dog", checkpointDogTick, ""},
 		{"landing_infra", landingInfraInterval, ""},
 		{"findings_filer", findingsFilerTick, ""},
-		{"hm_sync", hmSyncTick, ""},
 		{"spec_dispatch", specDispatchCheckTick, "the ticker and the idle gap keep"},
 	}
 	var lines []string

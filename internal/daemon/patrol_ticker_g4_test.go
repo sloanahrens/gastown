@@ -9,10 +9,10 @@ import (
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 )
 
-// With disk_maintenance, hm_sync and cloud_check off at start, startTickerGroup4
-// still makes each ticker, so a reload that switches the patrol on runs it from
-// the next tick. All three are opt-in and have no section here, so all are off.
-// Each row reads only its own channel and waits on none of them.
+// With disk_maintenance and cloud_check off at start, startTickerGroup4 still
+// makes each ticker, so a reload that switches the patrol on runs it from the
+// next tick. Both are opt-in and have no section here, so both are off. Each row
+// reads only its own channel and waits on none of them.
 func TestPatrolTickerGroup4(t *testing.T) {
 	t.Parallel()
 	rows := []struct {
@@ -20,7 +20,6 @@ func TestPatrolTickerGroup4(t *testing.T) {
 		pick   func(startTickerGroup4Chans) <-chan time.Time
 	}{
 		{"disk_maintenance", func(c startTickerGroup4Chans) <-chan time.Time { return c.diskMaint }},
-		{"hm_sync", func(c startTickerGroup4Chans) <-chan time.Time { return c.hmSync }},
 		{"cloud_check", func(c startTickerGroup4Chans) <-chan time.Time { return c.cloudCheck }},
 	}
 	for _, row := range rows {
@@ -36,6 +35,18 @@ func TestPatrolTickerGroup4(t *testing.T) {
 				t.Fatalf("startTickerGroup4 made no %s ticker with the patrol off", row.patrol)
 			}
 		})
+	}
+}
+
+// The daemon makes no hm_sync ticker, even with the block on: the hm-sync plugin
+// runs the sync, so startTickerGroup4 never asks patrolTicker for one.
+func TestStartTickerGroup4MakesNoHMSyncTicker(t *testing.T) {
+	t.Parallel()
+	d, _, _ := hmSyncTestDaemon(t, hmSyncConfig(true, "30m", "hm"))
+	_, stop := d.startTickerGroup4(d.patrol())
+	defer stop()
+	if c, ok := d.runningTickerCadences()["hm_sync"]; ok {
+		t.Errorf("startTickerGroup4 made an hm_sync ticker at cadence %v, want none", c)
 	}
 }
 
@@ -82,40 +93,6 @@ func TestPatrolTickerReloadGroup4(t *testing.T) {
 			synctest.Wait()
 			if got := effects(); got != 2 {
 				t.Errorf("a tick after the reload on again reached the effect %d times, want 2", got)
-			}
-		})
-	})
-	t.Run("hm_sync", func(t *testing.T) {
-		t.Parallel()
-		synctest.Test(t, func(t *testing.T) {
-			d, _, f := hmSyncTestDaemon(t, hmSyncConfig(false, "30m", "hm"))
-			// The trigger reads the injected clock, so it follows the bubble's elapsed time and a Sleep moves it past the 30m interval since the last sync ended.
-			start := time.Now()
-			d.hmSync.now = func() time.Time { return hmSyncNow.Add(time.Since(start)) }
-			reload := group3Reload(t, d)
-			if !strings.Contains(reload(hmSyncConfig(true, "30m", "hm")), "patrol hm_sync is switched on by this reload: its ticker exists, so it runs from the next tick") {
-				t.Error("reload to on logged no hm_sync line")
-			}
-			d.runHMSync()
-			synctest.Wait()
-			if got := len(f.calls); got != 1 {
-				t.Fatalf("a tick after the reload to on ran %d syncs, want once", got)
-			}
-
-			reload(hmSyncConfig(false, "30m", "hm"))
-			// The sync is due once 30m has passed since the last one ended: advance past it, so a tick still finding the patrol on would sync.
-			time.Sleep(30*time.Minute + time.Second) //testpolicy:allow no-sleep — inside the synctest bubble this advances the fake clock
-			d.runHMSync()
-			synctest.Wait()
-			if got := len(f.calls); got != 1 {
-				t.Errorf("a tick after the reload to off ran a sync: %d syncs, want still 1", got)
-			}
-
-			reload(hmSyncConfig(true, "30m", "hm"))
-			d.runHMSync()
-			synctest.Wait()
-			if got := len(f.calls); got != 2 {
-				t.Errorf("a tick after the reload on again ran %d syncs, want 2", got)
 			}
 		})
 	})
