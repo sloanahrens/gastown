@@ -76,6 +76,27 @@ func TestGatewayStatsOptionalFieldsStayNilWhenAbsent(t *testing.T) {
 	}
 }
 
+// TestGatewayStatsWindowFieldsNilWhenAbsent: a body without window_seq,
+// window_peak and capacity leaves all three nil, never zero; a body that carries
+// window_seq 0 before the first close reads a non-nil zero.
+func TestGatewayStatsWindowFieldsNilWhenAbsent(t *testing.T) {
+	t.Parallel()
+	got, err := decodeGatewayStats([]byte(`{"calls":1,"peak_in_flight":2}`))
+	if err != nil {
+		t.Fatalf("decodeGatewayStats: %v", err)
+	}
+	if got.WindowSeq != nil || got.WindowPeak != nil || got.Capacity != nil {
+		t.Errorf("window fields = %v %v %v, want all nil", got.WindowSeq, got.WindowPeak, got.Capacity)
+	}
+	got, err = decodeGatewayStats([]byte(`{"window_seq":0,"window_peak":0,"capacity":4}`))
+	if err != nil {
+		t.Fatalf("decodeGatewayStats: %v", err)
+	}
+	if got.WindowSeq == nil || *got.WindowSeq != 0 || got.WindowPeak == nil || *got.WindowPeak != 0 || got.Capacity == nil || *got.Capacity != 4 {
+		t.Errorf("window fields = %v %v %v, want a non-nil 0, 0 and 4", got.WindowSeq, got.WindowPeak, got.Capacity)
+	}
+}
+
 // TestGatewayStatsReadsTheOptionalFields: a body that carries them reads each,
 // including a per-actor reads, writes and conflicts, and a zero value stays a
 // non-nil pointer.
