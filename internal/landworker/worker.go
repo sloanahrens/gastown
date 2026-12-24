@@ -1717,8 +1717,13 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 	// a green one read, about every interval. The poll is rate-limited here because
 	// PollPending's budget is per call and a read it cuts off learns nothing: a
 	// stalled remote would otherwise cost the whole budget at every landing start.
-	if (w.PostLand != nil || w.PostLandIntegration != nil) && !w.draining() && w.pollDue() {
-		w.guardedPollPending(ctx)
+	// The watch reads the tip before this landing moves lastSeen, so a direct push
+	// is seen here. No interval gate: a tip read is one git call.
+	if !w.draining() {
+		w.guardedWatchTarget(ctx)
+		if (w.PostLand != nil || w.PostLandIntegration != nil) && w.pollDue() {
+			w.guardedPollPending(ctx)
+		}
 	}
 	// Per bead: a panic fails this bead and the pass goes on. It calls panicFailure,
 	// not infraFailure, since the merge may already be on the target. It skips
@@ -2452,6 +2457,19 @@ func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Resu
 	if w.Reverts != nil && res.Deferred == nil {
 		w.Reverts.RevertLanded(ctx, work, res)
 	}
+}
+
+// guardedWatchTarget guards watchTarget as guardedPollPending guards the poll.
+func (w *Worker) guardedWatchTarget(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.logf("direct-push watch panicked: %v", r)
+			if w.OnPanic != nil {
+				w.OnPanic(r)
+			}
+		}
+	}()
+	w.watchTarget(ctx)
 }
 
 // watchTarget runs the post-landing command for a WatchTarget tip that no
