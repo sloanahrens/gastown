@@ -179,7 +179,7 @@ func (c *RuntimeGitignoreCheck) findRigs(townRoot string) []string {
 	return findAllRigs(townRoot)
 }
 
-// LegacyGastownCheck warns if old .gastown/ directories still exist.
+// LegacyGastownCheck warns if a legacy .gastown/ directory exists at the town root.
 type LegacyGastownCheck struct {
 	FixableCheck
 	legacyDirs []string // Cached during Run for use in Fix
@@ -198,10 +198,10 @@ func NewLegacyGastownCheck() *LegacyGastownCheck {
 	}
 }
 
-// DestructiveFix marks this repair as destructive (gt-638go.3): it removes legacy .gastown directories.
+// DestructiveFix marks this repair as destructive (gt-638go.3): it removes the legacy town-root .gastown/ directory.
 func (c *LegacyGastownCheck) DestructiveFix() bool { return true }
 
-// Run checks for legacy .gastown/ directories.
+// Run checks for a legacy .gastown/ directory at the town root.
 func (c *LegacyGastownCheck) Run(ctx *CheckContext) *CheckResult {
 	var found []string
 
@@ -211,26 +211,10 @@ func (c *LegacyGastownCheck) Run(ctx *CheckContext) *CheckResult {
 		found = append(found, ".gastown/ (town root)")
 	}
 
-	// Check each rig for .gastown/
-	rigs := c.findRigs(ctx.TownRoot)
-	for _, rig := range rigs {
-		rigGastown := filepath.Join(rig, ".gastown")
-		if info, err := os.Stat(rigGastown); err == nil && info.IsDir() {
-			relPath, _ := filepath.Rel(ctx.TownRoot, rig)
-			found = append(found, fmt.Sprintf("%s/.gastown/", relPath))
-		}
-	}
-
 	// Cache for Fix
 	c.legacyDirs = nil
 	if info, err := os.Stat(townGastown); err == nil && info.IsDir() {
 		c.legacyDirs = append(c.legacyDirs, townGastown)
-	}
-	for _, rig := range rigs {
-		rigGastown := filepath.Join(rig, ".gastown")
-		if info, err := os.Stat(rigGastown); err == nil && info.IsDir() {
-			c.legacyDirs = append(c.legacyDirs, rigGastown)
-		}
 	}
 
 	if len(found) == 0 {
@@ -246,11 +230,11 @@ func (c *LegacyGastownCheck) Run(ctx *CheckContext) *CheckResult {
 		Status:  StatusWarning,
 		Message: fmt.Sprintf("%d legacy .gastown/ directory(ies) found", len(found)),
 		Details: found,
-		FixHint: "Run 'gt doctor fix legacy-gastown' to remove after verifying migration is complete",
+		FixHint: "Run 'gt doctor fix legacy-gastown' to remove the town-root .gastown/ directory after verifying migration is complete",
 	}
 }
 
-// Fix removes legacy .gastown/ directories.
+// Fix removes the legacy town-root .gastown/ directory.
 func (c *LegacyGastownCheck) Fix(ctx *CheckContext) error {
 	for _, dir := range c.legacyDirs {
 		if err := os.RemoveAll(dir); err != nil {
@@ -258,11 +242,6 @@ func (c *LegacyGastownCheck) Fix(ctx *CheckContext) error {
 		}
 	}
 	return nil
-}
-
-// findRigs returns rig directories within the town.
-func (c *LegacyGastownCheck) findRigs(townRoot string) []string {
-	return findAllRigs(townRoot)
 }
 
 // findRigs returns rig directories within the town.
