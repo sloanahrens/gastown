@@ -7,8 +7,58 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/outbox"
 )
+
+// followupDiffGit answers the follow-up budget's numstat read and counts the reads; origin's other reads are seatOriginGit's.
+type followupDiffGit struct {
+	*seatOriginGit
+	numstat    string
+	numstatErr error
+	reads      int
+}
+
+func (g *followupDiffGit) DiffNumstat(base, head string) (string, error) {
+	g.reads++
+	return g.numstat, g.numstatErr
+}
+
+// TestFollowupBudgetSeatSubmission (gt-teuqaf): the daemon refuses a follow-up bead's seat submission over the diff budget or whose diff read fails, reads no diff for a bead without the label, and passes a submission within the budget.
+func TestFollowupBudgetSeatSubmission(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/keeper/gt-teuqaf+x1"
+	history, _, clean := seatOriginFixture(t)
+	held := []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: clean}}
+	result := outbox.Result{Status: outbox.StatusDone, Submission: &outbox.Submission{Branch: branch, Head: clean, Target: "main"}}
+	followup := &beads.Issue{ID: "gt-teuqaf", Status: "open", Labels: []string{land.FollowUpLabel}}
+	cases := []struct {
+		name, numstat, wantRefusal string
+		issue                      *beads.Issue
+		numstatErr                 error
+		wantReads                  int
+	}{
+		{"over the added-line budget", "81\t0\ta.go\n", "over the diff budget of a follow-up bead", followup, nil, 1},
+		{"within the budget", "80\t0\ta.go\n", "", followup, nil, 1},
+		{"unlabelled bead reads no diff", "81\t0\ta.go\n", "", &beads.Issue{ID: "gt-open", Status: "open"}, nil, 0},
+		{"failed diff read", "", "git diff --numstat: bad revision", followup, errors.New("bad revision"), 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &followupDiffGit{seatOriginGit: &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: held}}, numstat: tc.numstat, numstatErr: tc.numstatErr}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, result)
+			if tc.wantRefusal == "" && got.Refusal != "" || tc.wantRefusal != "" && !strings.Contains(got.Refusal, tc.wantRefusal) {
+				t.Errorf("Refusal = %q, want it to contain %q", got.Refusal, tc.wantRefusal)
+			}
+			if w.reads != tc.wantReads {
+				t.Errorf("diff reads = %d, want %d", w.reads, tc.wantReads)
+			}
+		})
+	}
+}
 
 // seatOriginGit scripts origin through pushStubGit and delegates the revert detector's history reads to the fake worktree.
 type seatOriginGit struct{ *pushStubGit }

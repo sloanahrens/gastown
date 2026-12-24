@@ -10,20 +10,29 @@ import (
 	"github.com/steveyegge/gastown/internal/rig"
 )
 
-// followupBudgetCheck reads the branch's numstat diff over the merge base —
-// `git diff --numstat <baseRef>...HEAD`, rename detection off so a rename
+// FollowupBudgetGit is the git FollowupBudgetCheck reads: the merge base of
+// two revs and the numstat diff between a base and a head. *git.Git holds both,
+// and so does the daemon's git seam (gt-teuqaf).
+type FollowupBudgetGit interface {
+	MergeBase(a, b string) (string, error)
+	DiffNumstat(base, head string) (string, error)
+}
+
+// FollowupBudgetCheck reads the numstat diff of head over the merge base —
+// `git diff --numstat <baseRef>...<head>`, rename detection off so a rename
 // counts both paths — and refuses a follow-up bead over the rig's budget
 // (gt-c9cp26); a bead without land.FollowUpLabel never runs the diff, and a
-// failed read refuses naming it. A binary file's "-" adds 0, still a file.
-func followupBudgetCheck(g *git.Git, issue *beads.Issue, baseRef string, cfg *rig.RigConfig) error {
+// failed read refuses naming it. A binary file's "-" adds 0, still a file. The
+// host's gt done passes HEAD and the daemon the fetched seat tip (gt-teuqaf).
+func FollowupBudgetCheck(g FollowupBudgetGit, issue *beads.Issue, baseRef, head string, cfg *rig.RigConfig) error {
 	if issue == nil || !beads.HasLabel(issue, land.FollowUpLabel) {
 		return nil
 	}
-	base, err := g.MergeBase(baseRef, "HEAD")
+	base, err := g.MergeBase(baseRef, head)
 	if err != nil {
-		return fmt.Errorf("cannot check the follow-up bead's diff budget: finding the merge base of %s and HEAD: %w", baseRef, err)
+		return fmt.Errorf("cannot check the follow-up bead's diff budget: finding the merge base of %s and %s: %w", baseRef, head, err)
 	}
-	out, err := g.DiffNumstat(base, "HEAD")
+	out, err := g.DiffNumstat(base, head)
 	if err != nil {
 		return fmt.Errorf("cannot check the follow-up bead's diff budget: git diff --numstat: %w", err)
 	}

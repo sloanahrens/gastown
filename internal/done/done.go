@@ -1597,7 +1597,7 @@ func checkBranchForSubmit(r *doneRun, sub doneSubmission, baseRef string) error 
 	// A follow-up bead fixes one finding from a passing review, so a branch
 	// past the rig's diff budget is a rework the finding did not ask for
 	// (gt-eyum7q, gt-3der6d, gt-c9cp26). Any other bead never reads the diff.
-	if err := followupBudgetCheck(r.g, sub.sourceIssue, baseRef, r.rigCfg); err != nil {
+	if err := FollowupBudgetCheck(r.g, sub.sourceIssue, baseRef, "HEAD", r.rigCfg); err != nil {
 		return err
 	}
 	// The Gate's -run patterns are checked here, where the branch holding the
