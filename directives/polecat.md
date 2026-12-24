@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-24 gt-yaf4rl: rule 9's line-limit bullet becomes the cap line: a branch `gt done` returns for a split ends the seat's work, pushed and taken by the host; paid for by cutting ", not only the lines a finding named" from rule 15, rendered size 11,395 to 11,386 and the ceiling lowered (seventeen rules).
 - 2026-12-24 gt-5swylf: rule 14 says a comment states the promise and the constraints a reader would otherwise break, and that history stays in the bead, which an id may name; paid for by shortening rule 14's cross-reference sentence and cutting the tap-guard clause from the bead text rule, rendered size 11,401 to 11,395 and the ceiling lowered (seventeen rules).
 - 2026-12-23 gt-otlzxe: three town rules that lived only in the town CLAUDE.md, which no seat receives, are under "Town rules that always apply": secrets, names, and a timeout or kill is a defect.
 - 2026-12-23 gt-fci09n: the Tests section names NewFakeClock, points at docs/testing.md for the other banned unit-test helpers, and says presubmit scans only the committed diff; paid for by cuts outside every om-flags line.
@@ -122,7 +123,7 @@ The Tests section is the rule. om flags: "shell script".
 
 Change only what the bead asks for.
 - If an acceptance box and a Constraint cannot both hold, STOP and `gt escalate` naming both; never add an exemption, allowlist row or special case to make both pass (mol-polecat-work item 10 is authoritative).
-- Constraints line limit is a cap, not an estimate: past 1.5 times, push your branch (never `--force`); comment sha and measured/declared lines; `gt done`; await the overseer if refused; no split.
+- A line limit is a cap. If `gt done` says the branch goes back for a split, you are finished: it is pushed and the host takes the bead. End your turn; do not run `gt done` again, trim tests or comments to fit, or escalate.
 - om flags: "existing test fixture edited to fit new behaviour"; "exported API signature changed without recording it"; "unexplained transitive dependency"; "outside the bead's Constraints"; "outside the stated scope" — say why.
 
 ## 10. Test the call site, not the helper
@@ -154,7 +155,7 @@ Re-read every comment, doc or help line you add against the code. No line number
 
 ## 15. Rework: answer every open finding
 
-A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it. Read the Comments section of TASK.md too: a REWORK FIX comment there is the bead author's answer and overrides. Rework adds new defects: after every edit re-read your added lines against every rule, not only the lines a finding named. If a finding is wrong, say why on the bead with evidence.
+A bead that comes back has a MERGE REJECTION block in its notes. Fix every finding in it. Read the Comments section of TASK.md too: a REWORK FIX comment there is the bead author's answer and overrides. Rework adds new defects: after every edit re-read your added lines against every rule. If a finding is wrong, say why on the bead with evidence.
 
 ## 16. One workspace per answer
 
