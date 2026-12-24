@@ -94,6 +94,33 @@ func TestPairInputGapItemEmptyListingKeepsTheHeldItem(t *testing.T) {
 	}
 }
 
+// TestNewestImagesBuildLog: the one reader answers a good log's run and log, and
+// an empty listing with the empty flag and an error.
+func TestNewestImagesBuildLog(t *testing.T) {
+	t.Parallel()
+	t.Run("a good log answers the run and log", func(t *testing.T) {
+		t.Parallel()
+		r, api := inputGapRig(t, inputGapNoteLog)
+
+		run, log, empty, err := newestImagesBuildLog(context.Background(), r, "for the test")
+
+		if err != nil || empty || run == nil || run.ID != api.runs[0].ID || log != inputGapNoteLog {
+			t.Errorf("newestImagesBuildLog = run %+v, log %q, empty %v, err %v; want run %d and the log", run, log, empty, err, api.runs[0].ID)
+		}
+	})
+	t.Run("an empty listing sets the flag and an error", func(t *testing.T) {
+		t.Parallel()
+		r, api := inputGapRig(t, inputGapNoteLog)
+		api.runs = nil
+
+		run, log, empty, err := newestImagesBuildLog(context.Background(), r, "for the test")
+
+		if run != nil || log != "" || !empty || err == nil {
+			t.Errorf("newestImagesBuildLog = run %+v, log %q, empty %v, err %v; want none, empty true and an error", run, log, empty, err)
+		}
+	})
+}
+
 // TestPairInputGapItemUnreadableKeepsTheHeldItem: every read that fails, an empty
 // log, a listing that holds runs but none of them the newest successful images
 // build (a failed run, another workflow's run), and a note whose list is empty,
