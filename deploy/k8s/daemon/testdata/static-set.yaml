@@ -657,7 +657,7 @@ rules:
   # the render binds it to gt-deployers.
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
-    resourceNames: ["bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
+    resourceNames: ["bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-drift-reader-people-eater", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
@@ -1258,3 +1258,32 @@ subjects:
   - kind: User
     name: gt-deployer-apply
     apiGroup: rbac.authorization.k8s.io
+---
+# The drift compare's read of people-eater's two NetworkPolicies: get on those
+# names and nothing else, for the daemon in gt. Its own file, because
+# drift-rbac.yaml also holds gt-update-drift-reader, which must not be applied.
+# TestDriftPeopleEaterRBACIsOnlyTheGrant holds this file to that grant.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: gt-drift-reader-people-eater
+  namespace: gt
+rules:
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    resourceNames: ["people-eater", "people-eater-funnel"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: gt-drift-reader-people-eater
+  namespace: gt
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: gt-drift-reader-people-eater
+subjects:
+  - kind: ServiceAccount
+    name: daemon
+    namespace: gt

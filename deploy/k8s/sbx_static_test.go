@@ -277,7 +277,7 @@ func TestSbxStaticEveryFileAccountedFor(t *testing.T) {
 }
 
 // The claim moved to SbxStatic: the control cluster's exclusion list no longer
-// names it, and Static still returns its eight files' documents in the order
+// names it, and Static still returns its nine files' documents in the order
 // staticFileNames names, with no PersistentVolumeClaim among them.
 func TestSbxStaticKeepsControlSet(t *testing.T) {
 	t.Parallel()
@@ -291,7 +291,7 @@ func TestSbxStaticKeepsControlSet(t *testing.T) {
 		}
 	})
 
-	t.Run("the eight control files are read in order", func(t *testing.T) {
+	t.Run("the nine control files are read in order", func(t *testing.T) {
 		t.Parallel()
 		want := []string{
 			"bd-gateway-service-admission.yaml",
@@ -302,6 +302,7 @@ func TestSbxStaticKeepsControlSet(t *testing.T) {
 			"priority-classes.yaml",
 			"drift-rbac.yaml",
 			"deployer-rbac.yaml",
+			"drift-people-eater-rbac.yaml",
 		}
 		if !slices.Equal(staticFileNames, want) {
 			t.Fatalf("staticFileNames = %q, want %q", staticFileNames, want)
@@ -327,11 +328,11 @@ func TestSbxStaticKeepsControlSet(t *testing.T) {
 			joined = append(joined, docs...)
 		}
 		if len(objects) != len(joined) {
-			t.Fatalf("Static() returned %d documents, want the %d the eight files hold", len(objects), len(joined))
+			t.Fatalf("Static() returned %d documents, want the %d the nine files hold", len(objects), len(joined))
 		}
 		for i := range objects {
 			if !bytes.Equal(objects[i].Doc, joined[i].Doc) {
-				t.Fatalf("document %d of Static() is not document %d of the eight files", i, i)
+				t.Fatalf("document %d of Static() is not document %d of the nine files", i, i)
 			}
 		}
 	})

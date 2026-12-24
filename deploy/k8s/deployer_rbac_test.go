@@ -110,7 +110,7 @@ var deployerPolicyAllowed = map[string]deployerGrant{
 // the daemon render's Role (daemon.SecretNamesRole), not one of deploy/k8s's
 // files. A role joins its list in the same change that adds it.
 var deployerEscalateAllowed = map[string][]string{
-	"roles":        {"bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
+	"roles":        {"bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-drift-reader-people-eater", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"},
 	"clusterroles": {"deployer-policy", "gt-deployer-reader-extra", "gt-drift-reader", "gt-sweep-reader", "gt-update-drift-reader"},
 }
 

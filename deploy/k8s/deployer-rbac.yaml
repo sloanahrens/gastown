@@ -82,7 +82,7 @@ rules:
   # the render binds it to gt-deployers.
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["roles"]
-    resourceNames: ["bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
+    resourceNames: ["bird-read", "deployer-apply", "deployer-apply-runner", "deployer-hook", "deployer-ops", "deployer-secret-names", "gt-ci-cache-trim", "gt-drift-reader-people-eater", "gt-update", "gt-update-launch", "mac-watch", "sweep-runner"]
     verbs: ["escalate", "bind"]
   - apiGroups: ["rbac.authorization.k8s.io"]
     resources: ["clusterroles"]
