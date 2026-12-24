@@ -142,6 +142,27 @@ func TestRecordUnmarshalCarriesUnknownKeysAsGroups(t *testing.T) {
 	}
 }
 
+// durations round-trips under its fixed key and is never read as a group.
+func TestRecordDurationsRoundTripAsAFixedKey(t *testing.T) {
+	t.Parallel()
+	rec := goldenRecord()
+	rec.Durations = map[string]int64{"host": 12, "queue": 340}
+	data, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatalf("marshal the record: %v", err)
+	}
+	var back Record
+	if err := json.Unmarshal(data, &back); err != nil {
+		t.Fatalf("unmarshal the record: %v", err)
+	}
+	if back.Durations["host"] != 12 || back.Durations["queue"] != 340 || len(back.Durations) != 2 {
+		t.Errorf("Durations = %v, want host 12 and queue 340", back.Durations)
+	}
+	if _, ok := back.Groups["durations"]; ok {
+		t.Errorf("Groups = %v, want durations read as the fixed key, not a group", back.Groups)
+	}
+}
+
 func TestRecordUnmarshalRejectsBrokenInput(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -151,6 +172,7 @@ func TestRecordUnmarshalRejectsBrokenInput(t *testing.T) {
 	}{
 		{"a group that is not an object", `{"v":1,"host":7}`, `"host"`},
 		{"a line that is not an object", `[]`, "snapshot record"},
+		{"durations that is not a map of milliseconds", `{"v":1,"durations":{"host":"slow"}}`, `"durations"`},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {

@@ -14,12 +14,17 @@ import (
 // holds one source's answer. The sources run at once, so a hung one costs
 // perSource once rather than once per source, and a log two groups read is
 // read once for the whole record (sharedTail).
+//
+// Durations holds each source's whole milliseconds under its group name: the
+// time it ran, or perSource if abandoned at its deadline. A source the caller's
+// context ended, and a reserved or duplicate name, has no entry.
 func Collect(ctx context.Context, env Env, sources []Source, perSource time.Duration) Record {
 	env = env.sharedTail()
 	rec := Record{
-		V:      Version,
-		TS:     env.now().UTC().Format(time.RFC3339),
-		Groups: make(map[string]map[string]any, len(sources)),
+		V:         Version,
+		TS:        env.now().UTC().Format(time.RFC3339),
+		Groups:    make(map[string]map[string]any, len(sources)),
+		Durations: make(map[string]int64, len(sources)),
 	}
 	done := make([]chan collectedGroup, len(sources))
 	deadlines := make([]context.Context, len(sources))
@@ -28,13 +33,16 @@ func Collect(ctx context.Context, env Env, sources []Source, perSource time.Dura
 		deadlines[i], cancels[i] = context.WithTimeout(ctx, perSource)
 		done[i] = make(chan collectedGroup, 1)
 		go func(i int, src Source) {
+			var got collectedGroup
+			start := env.now()
 			defer func() {
 				if p := recover(); p != nil {
-					done[i] <- collectedGroup{err: fmt.Errorf("panic: %v", p)}
+					got = collectedGroup{err: fmt.Errorf("panic: %v", p)}
 				}
+				got.elapsed = env.now().Sub(start)
+				done[i] <- got
 			}()
-			cols, err := src.Collect(deadlines[i], env)
-			done[i] <- collectedGroup{cols: cols, err: err}
+			got.cols, got.err = src.Collect(deadlines[i], env)
 		}(i, src)
 	}
 	seen := make(map[string]bool, len(sources))
@@ -57,8 +65,10 @@ func Collect(ctx context.Context, env Env, sources []Source, perSource time.Dura
 					// The snapshot's own context ended, so the caller gave up
 					// rather than the source missing its deadline.
 					got.err = fmt.Errorf("canceled before the group returned: %w", err)
+					got.dropped = true
 				} else {
 					got.err = fmt.Errorf("no result within %s: %w", perSource, deadlines[i].Err())
+					got.elapsed = perSource
 				}
 			}
 		}
@@ -72,6 +82,9 @@ func Collect(ctx context.Context, env Env, sources []Source, perSource time.Dura
 			continue
 		}
 		seen[group] = true
+		if !got.dropped {
+			rec.Durations[group] = got.elapsed.Milliseconds()
+		}
 		var cols map[string]any
 		if got.err != nil {
 			rec.Errors = append(rec.Errors, Error{Group: group, Error: got.err.Error()})
@@ -92,4 +105,7 @@ func Collect(ctx context.Context, env Env, sources []Source, perSource time.Dura
 type collectedGroup struct {
 	cols map[string]any
 	err  error
+
+	elapsed time.Duration
+	dropped bool
 }
