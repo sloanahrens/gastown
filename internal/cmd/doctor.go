@@ -482,7 +482,6 @@ func newDoctorForCommand(rig string) *doctor.Doctor {
 	d.Register(doctor.NewLegacyGastownCheck())
 	// NOTE: ClaudeSettingsCheck moved before DaemonCheck (gt-99u race fix)
 	d.Register(doctor.NewDeprecatedMergeQueueKeysCheck())
-	d.Register(doctor.NewLandWorktreeGitignoreCheck())
 	d.Register(doctor.NewHooksPathAllRigsCheck())
 
 	// Sparse checkout migration (runs across all rigs, not just --rig mode)
