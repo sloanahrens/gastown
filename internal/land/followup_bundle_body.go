@@ -40,12 +40,17 @@ func bundleBody(w Work, res Result, g followupGroup, acceptance string) string {
 	body := followupBody(w, res, g, acceptance)
 	// The Goal's bullets are the lines right after its prose paragraph, one per
 	// finding in order: rewrite them by position, never by finding the Detail
-	// text, which may appear elsewhere in the body.
+	// text, which may appear elsewhere in the body. Each bullet's om: line
+	// stays untouched under it.
 	head, rest, _ := strings.Cut(body, "\n\n")
 	lines := strings.SplitAfter(rest, "\n")
-	for i, c := range g.Findings {
-		if i < len(lines) && lines[i] == "- "+c.Detail+"\n" {
-			lines[i] = bundleGoalLine(w, res, c) + "\n"
+	next := 0
+	for i := 0; i < len(lines) && next < len(g.Findings) && !strings.HasPrefix(lines[i], "## "); i++ {
+		if strings.HasPrefix(lines[i], "- ") {
+			if lines[i] == "- "+g.Findings[next].Detail+"\n" {
+				lines[i] = bundleGoalLine(w, res, g.Findings[next]) + "\n"
+			}
+			next++
 		}
 	}
 	return head + "\n\n" + strings.Join(lines, "")
@@ -65,6 +70,9 @@ func bundleAddition(w Work, res Result, g followupGroup) FollowupAddition {
 	}
 	for _, c := range g.Findings {
 		add.Lines = append(add.Lines, bundleGoalLine(w, res, c))
+		if om := followupClaimLine(c.Claim); om != "" {
+			add.Lines = append(add.Lines, om)
+		}
 		add.Labels = append(add.Labels, Fingerprint(c.Path, c.Title))
 	}
 	return add

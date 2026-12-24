@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/git"
@@ -617,11 +618,19 @@ func followupBody(w Work, res Result, g followupGroup, acceptance string) string
 	fmt.Fprintf(&b, "## Goal\nFixed: the %s om raised on %s%s and did not block on, from the landing approved at %.2f (landed commit %s).\n",
 		findingsPhrase(len(g.Findings)), w.BeadID, in, res.Verdict.Score, res.LandedCommit)
 	b.WriteString("\n")
+	hasClaim := false
 	for _, c := range g.Findings {
 		fmt.Fprintf(&b, "- %s\n", c.Detail)
+		if line := followupClaimLine(c.Claim); line != "" {
+			b.WriteString(line + "\n")
+			hasClaim = true
+		}
 	}
 	b.WriteString("\n")
 	b.WriteString(followupCheckMainNote)
+	if hasClaim {
+		b.WriteString("\n" + followupClaimWarning + "\n")
+	}
 	b.WriteString("\n## Constraints\n")
 	b.WriteString(followupEditsNote(g.Key))
 	if g.Pinned {
@@ -636,6 +645,32 @@ func followupBody(w Work, res Result, g followupGroup, acceptance string) string
 	b.WriteString(acceptance)
 	b.WriteString("\n")
 	return b.String()
+}
+
+// followupClaimLimit caps the bytes of om's account shown under a Goal bullet;
+// longer text is cut on a rune boundary and the rest stays in the verdict record.
+const followupClaimLimit = 1200
+
+// followupClaimWarning warns a seat that om's notes are unverified, added once
+// to a Goal carrying any om: line.
+const followupClaimWarning = "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: " +
+	"check each against origin/main before you change anything, and keep the source bead's constraints."
+
+// followupClaimLine flattens om's account onto one indented line under its Goal
+// bullet, so it can add no section or box; an empty account has no line.
+func followupClaimLine(claim string) string {
+	text := NoteField(claim)
+	if text == "" {
+		return ""
+	}
+	if len(text) <= followupClaimLimit {
+		return "  om: " + text
+	}
+	cut := followupClaimLimit
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return fmt.Sprintf("  om: %s [cut: %d bytes not shown; the verdict record has the rest]", text[:cut], len(text)-cut)
 }
 
 // followupAcceptance is the box lines of a filed bead's Acceptance section, one

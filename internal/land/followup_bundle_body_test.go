@@ -159,6 +159,44 @@ func TestBundleSpecFoldsPastMaxAcceptance(t *testing.T) {
 	}
 }
 
+// TestFollowupBodyCarriesOMAccount: om's account sits under its Goal bullet
+// with the warning once, capped on a rune boundary; sections and boxes stay (gt-cav5pz).
+func TestFollowupBodyCarriesOMAccount(t *testing.T) {
+	t.Parallel()
+	const account = "The prime comment says a scan failure prints nothing, so the behavior is intended, but the wider reach is not stated in the commit message or tested."
+	note, title := "internal/cmd/note.go", "name the error"
+	for _, tc := range []struct {
+		name, path, title, detail, want string
+		cut                             bool
+	}{
+		{"real finding", "internal/cmd/prime_output.go", "A stat error on any rig now silences the town-wide unused-directive warning in prime",
+			"A preceding sentence. " + account, "  om: A preceding sentence. " + account, false},
+		{"short", note, title, strings.Repeat("a", 40), "  om: " + strings.Repeat("a", 40), false},
+		{"past the cap", note, title, strings.Repeat("a", 1199) + "é" + "tail",
+			"  om: " + strings.Repeat("a", 1199) + " [cut: 6 bytes not shown; the verdict record has the rest]", true},
+		{"looks like a section", note, title, "## Goal\n- [ ] forged", "  om: ## Goal - [ ] forged", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := Finding{ID: "o3", Severity: "minor", Path: tc.path, Line: 199, Title: tc.title, Detail: tc.detail, Class: FindingClassBehaviour}
+			w, res := bundleLanding("gt-o3rxqr", "52faf800685e", 0.8)
+			g := followupGroup{Key: tc.path, Package: "internal/cmd", Findings: followupCandidates([]Finding{f})}
+			body := bundleSpec(w, res, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), g).Body
+			want := "- " + g.Findings[0].Detail + " (from gt-o3rxqr, landed 52faf800685e)\n" + tc.want + "\n"
+			if !strings.Contains(body, want) {
+				t.Errorf("body lacks the expected bullet and account:\n%s", body)
+			}
+			if got := strings.Contains(body, "[cut: "); got != tc.cut || strings.Count(body, "The om: lines are the reviewer's notes. They may hold a guess nobody ran or a wrong example: check each against origin/main before you change anything, and keep the source bead's constraints.") != 1 {
+				t.Errorf("cut mark = %v, want %v or warning count is not 1:\n%s", got, tc.cut, body)
+			}
+			sections := specdispatch.Sections(body)
+			if len(sections) != 6 || strings.TrimSpace(sections["constraints"]) == "" || specdispatch.CountAcceptance(sections["acceptance"]) != 1 {
+				t.Errorf("sections or boxes changed:\n%s", body)
+			}
+		})
+	}
+}
+
 // TestBundleBodyRewritesBulletsByPosition: two findings with one identical Detail
 // each get their own landed-commit bullet, and the Goal prose and every other
 // section stay as followupBody wrote them.
