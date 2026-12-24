@@ -758,12 +758,12 @@ func TestSpecEstimateJSONReportsTheOutcome(t *testing.T) {
 func TestSpecEstimateComponentsJSON(t *testing.T) {
 	t.Parallel()
 	db := specEstimateSeed()
-	shape, embed, jev := 11.04, 7.46, 5.54
+	shape, embed := 11.04, 7.46
 	stub := &specEstimateStub{result: estimate.Result{
 		Points:           8,
 		Minutes:          10.8,
-		ComponentMinutes: estimate.ComponentMinutes{Shape: &shape, Embed: &embed, Jev: &jev},
-		Inputs:           []string{"shape", "embed", "jev"},
+		ComponentMinutes: estimate.ComponentMinutes{Shape: &shape, Embed: &embed},
+		Inputs:           []string{"shape", "embed"},
 		Rung:             "all",
 	}}
 	var out bytes.Buffer
@@ -784,7 +784,6 @@ func TestSpecEstimateComponentsJSON(t *testing.T) {
 	}{
 		{"shape", got.Components.Shape, shape},
 		{"embed", got.Components.Embed, embed},
-		{"jev", got.Components.Jev, jev},
 	} {
 		if c.got == nil || *c.got != c.want {
 			t.Errorf("components.%s = %v, want %v", c.name, c.got, c.want)
@@ -801,7 +800,7 @@ func TestSpecEstimateComponentsJSON(t *testing.T) {
 	for _, line := range []string{
 		"SP ESTIMATE v1 sp:8 rung:all hash:" + specEstimateHashOf(t, db),
 		"minutes: 10.8",
-		"inputs: shape 11.0, embed 7.5, jev 5.5",
+		"inputs: shape 11.0, embed 7.5",
 	} {
 		if !strings.Contains(got.Comment, line) {
 			t.Errorf("comment %q does not contain %q", got.Comment, line)
