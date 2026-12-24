@@ -1057,10 +1057,15 @@ func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path
 
 // printPackageActions prints, for each package over actionGraphWall, its build,
 // link and vet actions, from the one that finished last per mode, in seconds
-// from first. A mode the graph does not hold is left out of the line.
+// from first. A mode the graph does not hold is left out of the line. For
+// build, an action of a test main (a package ending in .test) is skipped: go
+// compiles p.test after p, and build names p's own compile.
 func printPackageActions(out io.Writer, acts []graphAction, first time.Time, walls map[string]float64) {
 	last := map[string]map[string]graphAction{}
 	for _, a := range acts {
+		if a.Mode == "build" && strings.HasSuffix(a.Package, ".test") {
+			continue
+		}
 		pkg := testPackageOf(a.Package)
 		if seconds(walls[pkg]) <= actionGraphWall {
 			continue
