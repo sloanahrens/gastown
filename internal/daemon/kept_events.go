@@ -37,8 +37,10 @@ func (d *Daemon) keepEvents(alerts []dashboard.Alert) {
 
 // keepRejection keeps the refusal a rig's landing worker records as one warn
 // alert, keyed by the bead and the refusal kind, so the EVENTS feed holds it
-// across restarts (gt-j8w2fk). A refusal with no bead id keeps nothing: the
-// alert would name no bead, so it is logged and dropped.
+// across restarts (gt-j8w2fk). It also appends one line to the town's rejections
+// ledger, each time the hook runs, so a reader can count the refusals by kind.
+// A refusal with no bead id keeps nothing: the alert would name no bead, so it
+// is logged and dropped.
 func (d *Daemon) keepRejection(w land.Work, rej land.Rejection) {
 	if w.BeadID == "" {
 		d.logger.Printf("daemon events: a landing rejection (%s) with no bead id is not kept", rej.Kind)
@@ -46,6 +48,19 @@ func (d *Daemon) keepRejection(w land.Work, rej land.Rejection) {
 	}
 	now := d.clk().Now()
 	kind := string(rej.Kind)
+	ledger := land.TownRejectionsFile(d.config.TownRoot)
+	rec := land.RejectionRecord{
+		BeadID: w.BeadID,
+		Rig:    w.Rig,
+		Kind:   kind,
+		Agent:  w.Agent,
+		Branch: w.Branch,
+		Head:   w.Head,
+		At:     now.UTC(),
+	}
+	if err := ledger.Append(rec); err != nil {
+		d.logger.Printf("daemon rejections: appending the %s rejection of %s to %s: %v", kind, w.BeadID, ledger.Path, err)
+	}
 	text := []rune(fmt.Sprintf("%s: rejected (%s): %s", w.BeadID, kind, rej.Reason))
 	if len(text) > keptRejectionTextMax {
 		text = text[:keptRejectionTextMax]
