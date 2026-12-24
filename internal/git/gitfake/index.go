@@ -690,9 +690,7 @@ func (h *handle) CommitFileChanges(rev string, limit int) ([]git.CommitFileChang
 }
 
 // CommitsSinceCut counts the commits reachable from target whose committer time
-// is no older than the cut less a day, as git.Git's rev-list --count --since
-// does. The cut is the earlier of mergeBase's time and the oldest commit of
-// target..head.
+// is no older than the cut less a day, as git.Git's CommitsSinceCut does.
 func (h *handle) CommitsSinceCut(target, head, mergeBase string) (int, error) {
 	h.f.mu.Lock()
 	defer h.f.mu.Unlock()

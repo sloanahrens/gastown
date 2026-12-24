@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// TestCommitsSinceCutCountsFromTheCut: the fake counts what rev-list --count
+// TestCommitsSinceCutCountsFromTheCut: the fake counts what log --format=%H
 // --since reaches back to the branch's cut less a day, and refuses unknown
 // target, head or merge-base revisions.
 func TestCommitsSinceCutCountsFromTheCut(t *testing.T) {

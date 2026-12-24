@@ -2,7 +2,6 @@ package git
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -35,13 +34,9 @@ func (g *Git) CommitsSinceCut(target, head, mergeBase string) (int, error) {
 		}
 	}
 	since := cut.Add(-revertWindowSlack).Format(time.RFC3339)
-	out, err = g.run("rev-list", "--count", "--since="+since, target)
+	out, err = g.run("log", "--format=%H", "--since="+since, target)
 	if err != nil {
-		return 0, fmt.Errorf("counting commits of %s since %s: %w", target, since, err)
+		return 0, fmt.Errorf("listing commits of %s since %s: %w", target, since, err)
 	}
-	n, err := strconv.Atoi(strings.TrimSpace(out))
-	if err != nil {
-		return 0, fmt.Errorf("parsing commit count of %s: %w", target, err)
-	}
-	return n, nil
+	return len(strings.Fields(out)), nil
 }

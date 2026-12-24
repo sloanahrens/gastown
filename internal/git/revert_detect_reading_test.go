@@ -78,7 +78,7 @@ func TestDetectRevertedMergesWindow(t *testing.T) {
 	}{
 		{"cut further back than the floor", 3000, nil, 3000, false},
 		{"young branch keeps the floor", 40, nil, 2000, false},
-		{"cut cannot be counted", 0, errors.New("rev-list failed"), 2000, true},
+		{"cut cannot be counted", 0, errors.New("log failed"), 2000, true},
 	} {
 		var limit int
 		g := fakeRevertTree{commits: tt.commits, commitsErr: tt.commitsErr, limit: &limit}
@@ -97,24 +97,24 @@ func TestDetectRevertedMergesWindow(t *testing.T) {
 
 // TestRevertWindow: the window reaches back from the older of mergeBase's
 // committer time and the oldest commit of target..head, less a day, and is
-// passed to rev-list --since (gt-3pmcxi).
+// passed to log --since, whose commit lines are counted (gt-3pmcxi).
 func TestRevertWindow(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {
-		name, mergeBase, commits, since, count string
-		want                                   int
+		name, mergeBase, commits, since, hashes string
+		want                                    int
 	}{
 		{"merge base is the older cut", "2026-09-30T13:36:05-05:00", "2026-10-01T09:00:00-05:00\n",
-			"2026-09-29T13:36:05-05:00", "2990\n", 2990},
+			"2026-09-29T13:36:05-05:00", "aaa\nbbb\n", 2},
 		{"oldest branch commit is the older cut", "2026-09-30T13:36:05-05:00",
-			"2026-09-28T08:00:00-05:00\n2026-10-01T09:00:00-05:00\n", "2026-09-27T08:00:00-05:00", "3001\n", 3001},
+			"2026-09-28T08:00:00-05:00\n2026-10-01T09:00:00-05:00\n", "2026-09-27T08:00:00-05:00", "aaa\nbbb\nccc\n", 3},
 		{"branch has no commits of its own", "2026-09-30T13:36:05-05:00", "",
-			"2026-09-29T13:36:05-05:00", "7\n", 7},
+			"2026-09-29T13:36:05-05:00", "aaa\n", 1},
 	} {
 		s := newScripted(map[string]reply{
-			"log -1 --format=%cI base":                       ok(tt.mergeBase + "\n"),
-			"log --format=%cI main..HEAD":                    ok(tt.commits),
-			"rev-list --count --since=" + tt.since + " main": ok(tt.count),
+			"log -1 --format=%cI base":                      ok(tt.mergeBase + "\n"),
+			"log --format=%cI main..HEAD":                   ok(tt.commits),
+			"log --format=%H --since=" + tt.since + " main": ok(tt.hashes),
 		})
 		got, err := newTestGit(t, s).CommitsSinceCut("main", "HEAD", "base")
 		if err != nil || got != tt.want {
@@ -128,7 +128,7 @@ func TestRevertWindow(t *testing.T) {
 func TestRevertWindowRefusesUnreadableHistory(t *testing.T) {
 	t.Parallel()
 	const mergeBase = "2026-09-30T13:36:05-05:00\n"
-	const count = "rev-list --count --since=2026-09-29T13:36:05-05:00 main"
+	const count = "log --format=%H --since=2026-09-29T13:36:05-05:00 main"
 	for _, tt := range []struct {
 		name    string
 		answers map[string]reply
@@ -140,8 +140,6 @@ func TestRevertWindowRefusesUnreadableHistory(t *testing.T) {
 			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": ok("not a time\n")}},
 		{"count fails", map[string]reply{
 			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": ok(""), count: fail(128, "bad count")}},
-		{"count garbled", map[string]reply{
-			"log -1 --format=%cI base": ok(mergeBase), "log --format=%cI main..HEAD": ok(""), count: ok("many\n")}},
 	} {
 		if got, err := newTestGit(t, newScripted(tt.answers)).CommitsSinceCut("main", "HEAD", "base"); err == nil {
 			t.Errorf("%s: CommitsSinceCut = %d, nil; want an error", tt.name, got)
