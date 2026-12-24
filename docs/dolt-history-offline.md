@@ -230,10 +230,10 @@ back to this runbook once the overseer's restart has run and the check passes.
 3. Stop the server, then take the backup: copy the database directory while
    the server is stopped. In a Mac terminal, stop the container with
    `docker stop gt-dolt`. A town whose Dolt runs on the host uses `gt dolt
-   stop`, `gt dolt start` and `gt dolt restart` instead. Take the copy only
-   after step 2's checks pass, so the copy and the archive describe the same
-   moment. The nightly backups under `~/gt-backups/dolt` are the other copy,
-   see `docs/dolt-restore.md`.
+   stop`, `gt dolt start` and `gt dolt restart` instead.
+   Take the copy only after step 2's checks pass, so the copy and the archive
+   describe the same moment. The nightly backups under `~/gt-backups/dolt` are
+   the other copy, see `docs/dolt-restore.md`.
 
    Then start the container again with `docker start gt-dolt`, and read `gt
    dolt status` until it shows the server running and lists every database. The
