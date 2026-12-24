@@ -44,7 +44,8 @@ func (h *patrolScanHost) escalateSeatRefusal(beadID, actor string, issue *beads.
 // failed note keeps it, so the same submission files nothing again. A later
 // submission's refusal opens an escalation a person answers, then is recorded. A
 // submission already judged files nothing. handBackMu is held throughout, so one
-// submission is never judged first by two passes.
+// submission is never judged first by two passes. A later submission's escalation
+// is logged once it is filed.
 func (h *patrolScanHost) handBackRefusal(beadID, actor, refusal string, boxes []string, s *outbox.Submission) error {
 	rec, err := h.openHandBack()
 	if err != nil {
@@ -63,6 +64,7 @@ func (h *patrolScanHost) handBackRefusal(beadID, actor, refusal string, boxes []
 		if err := h.fileSeatEscalation(beadID, actor, refusal); err != nil {
 			return err
 		}
+		h.d.logger.Printf("seat hand-back: %s: %d unchecked box(es) again, escalated and not handed back", beadID, len(boxes))
 		return rec.record(beadID, boxes, s.Head, s.SubmittedAt)
 	default:
 		if err := rec.record(beadID, boxes, s.Head, s.SubmittedAt); err != nil {

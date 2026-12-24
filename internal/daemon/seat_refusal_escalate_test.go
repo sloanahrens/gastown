@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"os"
 	"slices"
 	"strings"
@@ -258,16 +260,22 @@ func TestSeatHandBack(t *testing.T) {
 		require.Zero(t, open)
 		require.Equal(t, 1, closed)
 	})
+	// laterLine is the log line a later submission's escalation leaves (gt-hwszml).
+	laterLine := "seat hand-back: " + endBead + ": 1 unchecked box(es) again, escalated and not handed back\n"
 	t.Run("a later submission's refusal opens an escalation and leaves the first closed", func(t *testing.T) {
 		t.Parallel()
 		f, issue := fake(t)
+		var logs bytes.Buffer
+		f.host.d.logger = log.New(&logs, "", 0)
 		require.NoError(t, f.host.escalateSeatRefusal(endBead, seat, issue, refused(at), unchecked))
+		require.NotContains(t, logs.String(), "again, escalated and not handed back")
 		for range 2 {
 			require.NoError(t, f.host.escalateSeatRefusal(endBead, seat, issue, refused(at.Add(time.Minute)), unchecked))
 		}
 		open, closed := counts(t, f)
 		require.Equal(t, 1, open)
 		require.Equal(t, 1, closed)
+		require.Equal(t, 1, strings.Count(logs.String(), laterLine))
 	})
 	t.Run("another refusal and a seat HELP stay open", func(t *testing.T) {
 		t.Parallel()
@@ -328,11 +336,14 @@ func TestSeatHandBack(t *testing.T) {
 	t.Run("a later submission whose escalation fails is returned, and the record still reads it as later", func(t *testing.T) {
 		t.Parallel()
 		f, issue := fake(t)
+		var logs bytes.Buffer
+		f.host.d.logger = log.New(&logs, "", 0)
 		require.NoError(t, f.host.escalateSeatRefusal(endBead, seat, issue, refused(at), unchecked))
 		createErr := errors.New("bd create: database locked")
 		f.host.openRecoveryBeads = func([]string) beads.Client { return refusalCreateClient{Client: f.agentDB, err: createErr} }
 		later := at.Add(time.Minute)
 		require.ErrorIs(t, f.host.escalateSeatRefusal(endBead, seat, issue, refused(later), unchecked), createErr)
+		require.NotContains(t, logs.String(), "again, escalated and not handed back")
 		rec, err := handBackRecordFor(f.host.town())
 		require.NoError(t, err)
 		kind, err := rec.classify(endBead, handed, endSubmittedHead, later)
