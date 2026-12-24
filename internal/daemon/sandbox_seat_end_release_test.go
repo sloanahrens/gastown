@@ -223,3 +223,42 @@ func TestNoBeadAccessSeatEndRetryReadsTheBeadAtItsStatusWrite(t *testing.T) {
 		t.Errorf("closed between the passes: bead status %q, assignee %q; want both kept", issue.Status, issue.Assignee)
 	}
 }
+
+// closeOnReadClient closes its bead after the first Show answers (gt-5239w7).
+type closeOnReadClient struct {
+	beads.Client
+	beadID string
+	done   bool
+}
+
+func (c *closeOnReadClient) Show(id string) (*beads.Issue, error) {
+	issue, err := c.Client.Show(id)
+	if err != nil || c.done {
+		return issue, err
+	}
+	c.done = true
+	closed := string(beads.StatusClosed)
+	return issue, c.Client.Update(c.beadID, beads.UpdateOptions{Status: &closed})
+}
+
+// A bead closed during the first pass, after its opening read and before its
+// status write, stays closed with its assignee (gt-5239w7).
+func TestNoBeadAccessSeatEndKeepsABeadClosedMidPass(t *testing.T) {
+	t.Parallel()
+	f := newSeatEndFake(t)
+	seedSeatBead(t, f, "")
+	seat := endRig + "/polecats/" + endPolecat
+	setHolder(t, f, seat)
+	writeSeatOutbox(t, f.town, `{"bead_id":"`+endBead+`","status":"deferred"}`, "the seat's note\n")
+	f.host.openRecoveryBeads = func([]string) beads.Client { return &closeOnReadClient{Client: f.agentDB, beadID: endBead} }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("the seat end refused its outbox: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status != string(beads.StatusClosed) || issue.Assignee != seat {
+		t.Errorf("closed mid-pass: bead status %q, assignee %q; want both kept", issue.Status, issue.Assignee)
+	}
+}
