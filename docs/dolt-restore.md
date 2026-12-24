@@ -64,13 +64,28 @@ databases it holds and when it finished.
 
 ## 2. Restore into a scratch directory and check it
 
-This touches nothing live. Do it first, every time.
+This touches nothing live. Do it first, every time. The restoring `dolt`
+client must not be older than the server:
+
+```bash
+dolt version
+docker exec gt-dolt dolt version
+```
+
+Restore under `~/gt/.runtime/dolt-restore`; set a Dolt author under a scratch
+`DOLT_ROOT_PATH` for this run only, never on the live server.
 
 ```bash
 NIGHT=2026-10-01
 DB=hq
-SCRATCH=$(mktemp -d -t dolt-restore)
-cd "$SCRATCH"
+SCRATCH=$HOME/gt/.runtime/dolt-restore
+rm -rf "$SCRATCH"
+mkdir -p "$SCRATCH/data"
+cd "$SCRATCH/data"
+export DOLT_ROOT_PATH="$SCRATCH/doltroot"
+mkdir -p "$DOLT_ROOT_PATH"
+dolt config --global --add user.name "Dolt Restore"
+dolt config --global --add user.email "restore@localhost"
 dolt backup restore "file://$HOME/gt-backups/dolt/$NIGHT/$DB" "$DB"
 ```
 
@@ -78,18 +93,19 @@ Serve it on a free port (never 3307, the live server) and query it:
 
 ```bash
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
-dolt sql-server --host 127.0.0.1 --port "$PORT" --data-dir "$SCRATCH" &
+dolt sql-server --host 127.0.0.1 --port "$PORT" --data-dir "$SCRATCH/data" &
 SERVER_PID=$!
 
 dolt --host 127.0.0.1 --port "$PORT" --user root --password "" --no-tls \
   --use-db "$DB" sql -q "SELECT COUNT(*) FROM issues; SELECT * FROM dolt_log LIMIT 3"
 
 kill "$SERVER_PID"
+rm -rf "$SCRATCH"
 ```
 
 Check the rows you care about are there. To recover a few rows rather than a
-whole database, stop here: read them from this scratch server and write them
-back through `bd`.
+whole database, read them from the scratch server before the `kill` and
+`rm -rf` lines above and write them through `bd`.
 
 ## 3. Replace a live database (operator only)
 
@@ -115,8 +131,7 @@ dolt backup restore "file://$HOME/gt-backups/dolt/$NIGHT/$DB" "$DB"
 
 gt dolt start
 gt dolt status
-dolt --host 127.0.0.1 --port 3307 --user root --password "" --no-tls \
-  --use-db "$DB" sql -q "SELECT COUNT(*) FROM issues"
+(cd ~/gt && bd list --limit 1 --json)  # for hq; cd to the rig's repo for a rig database
 gt dolt unpause
 ```
 
@@ -130,7 +145,8 @@ trigger may gc the restored database in the next cycle, which is harmless.
   each repo, pushed to GitHub, is the off-host copy.
 - Writes made after a night's copy are only in the live database and the
   next night's backup.
-- The Dolt server's own config (`~/gt/.dolt-data/config.yaml`) and the town's
+- The Dolt server's own config (`~/gt/.dolt-data/config.yaml` on the host,
+  `~/gt/.runtime/dolt-container/config.yaml` for the container) and the town's
   files are not in it.
 
 ## Rehearsal
