@@ -1,6 +1,7 @@
 package land
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -218,13 +219,81 @@ func TestBundleBodyRewritesBulletsByPosition(t *testing.T) {
 	f := minorAt("internal/land/note.go", 230, "swap the nil check")
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
 	g := bundleGroupAt("internal/land", f, f)
-	plain := followupBody(w, res, g, followupAcceptance(g.Findings))
-	got := bundleBody(w, res, g, followupAcceptance(g.Findings))
+	plain := followupBody(w, res, g, followupAcceptance(g.Findings), "", "")
+	got := bundleBody(w, res, g, followupAcceptance(g.Findings), "", "")
 	want := "(from gt-abc, landed " + bundleFirst + ")"
 	if n := strings.Count(got, want); n != 2 {
 		t.Errorf("%d bullets carry the landed commit, want 2:\n%s", n, got)
 	}
 	if strings.Replace(got, " "+want, "", 2) != plain {
 		t.Errorf("bundleBody changed more than the two bullets:\n%s", got)
+	}
+}
+
+// TestFeedFilesTheSourceSections: the bead carries the source Constraints under
+// their heading and the source Gate, and keeps six sections; a failed read files
+// today's body and logs why; a long Constraints text is cut with the mark (gt-m0pfuq).
+func TestFeedFilesTheSourceSections(t *testing.T) {
+	t.Parallel()
+	const kept = "Keep the nil check in place.\n"
+	for _, tc := range []struct {
+		name, constraints, gate, logged string
+		read                            error
+		want, notWant                   []string
+	}{
+		{"both texts", kept, "go vet ./internal/land\n", "", nil,
+			[]string{"### Constraints of gt-abc, for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n" + kept,
+				"## Gate\ngo vet ./internal/land\ngt done presubmit; the landing runs make gate\n"}, nil},
+		{"a failed read", kept, "go vet ./internal/land\n",
+			"could not read the Constraints and Gate of gt-abc (beads unreachable)", errors.New("beads unreachable"),
+			[]string{"## Gate\ngt done presubmit; the landing runs make gate\n"}, []string{"### Constraints of", kept, "go vet"}},
+		{"past the cap", strings.Repeat("a", 2999) + "é" + "tail", "", "", nil,
+			[]string{strings.Repeat("a", 2999) + " [cut: 6 bytes not shown; read gt-abc]\n"}, []string{"tail"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check")})
+			f.lander.SourceSections = func(string) (string, string, error) { return tc.constraints, tc.gate, tc.read }
+			log := f.run()
+			if len(f.fake.created) != 1 {
+				t.Fatalf("created %d beads, want the one bead filed:\n%s", len(f.fake.created), log)
+			}
+			body := f.fake.created[0].Body
+			for _, s := range tc.want {
+				if !strings.Contains(body, s) {
+					t.Errorf("body lacks %q:\n%s", s, body)
+				}
+			}
+			for _, s := range tc.notWant {
+				if strings.Contains(body, s) {
+					t.Errorf("body holds %q:\n%s", s, body)
+				}
+			}
+			if tc.logged != "" && !strings.Contains(log, tc.logged) {
+				t.Errorf("log lacks %q:\n%s", tc.logged, log)
+			}
+			if n := len(specdispatch.Sections(body)); n != 6 {
+				t.Errorf("sections = %d, want 6:\n%s", n, body)
+			}
+		})
+	}
+}
+
+// TestFeedReadsTheSourceSectionsOnce: a landing that files two beads reads its
+// source bead once, and both beads carry the text (gt-m0pfuq).
+func TestFeedReadsTheSourceSectionsOnce(t *testing.T) {
+	t.Parallel()
+	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check"),
+		minorAt("internal/cmd/main.go", 9, "name the error")})
+	reads := 0
+	f.lander.SourceSections = func(string) (string, string, error) { reads++; return "Keep the nil check in place.\n", "", nil }
+	f.run()
+	if len(f.fake.created) != 2 || reads != 1 {
+		t.Fatalf("created %d beads with %d reads, want 2 beads and 1 read", len(f.fake.created), reads)
+	}
+	for _, spec := range f.fake.created {
+		if !strings.Contains(spec.Body, "Keep the nil check in place.\n") {
+			t.Errorf("bead %q lacks the source Constraints:\n%s", spec.Title, spec.Body)
+		}
 	}
 }

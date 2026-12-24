@@ -271,6 +271,9 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 	// an append never counts against the bound or the budget, so the plans below
 	// the stop that have an open bundle still append (gt-n9v7r7).
 	var stop func(held int) string
+	// The source bead's Constraints and Gate are read once, by the first bead filed (gt-m0pfuq).
+	var srcConstraints, srcGate string
+	sourced := false
 	groups := followupGroups(fresh)
 	markPinnedGroups(groups, pinDoc)
 	for i, p := range plans {
@@ -369,7 +372,15 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 			if ctx.Err() != nil {
 				break
 			}
-			spec := bundleSpec(w, res, day, followupGroup{Key: g.Key, Package: g.Package, Pinned: g.Pinned, Findings: chunk})
+			if !sourced && l.SourceSections != nil {
+				sourced = true
+				var err error
+				if srcConstraints, srcGate, err = l.SourceSections(w.BeadID); err != nil {
+					srcConstraints, srcGate = "", ""
+					lines = append(lines, fmt.Sprintf("could not read the Constraints and Gate of %s (%v); filing its follow-up with today's body", w.BeadID, err))
+				}
+			}
+			spec := bundleSpecFrom(w, res, day, followupGroup{Key: g.Key, Package: g.Package, Pinned: g.Pinned, Findings: chunk}, srcConstraints, srcGate)
 			id, err := l.Followups.CreateFollowup(spec)
 			if err != nil {
 				held = append(held, remaining[from:]...)
@@ -596,7 +607,7 @@ type FollowupPlan struct {
 // the group's package and the UTC day, the bead the feed creates when no open
 // bundle takes the group, so the plan and the bead the feed files are one value
 // (gt-4x669z), and the daemon test drives its findings through the same function
-// to the bead the store holds (gt-4unmqk).
+// to the bead the store holds (gt-4unmqk); its Spec has no source sections (gt-m0pfuq).
 func FollowupPlans(w Work, res Result, day time.Time, fresh []FollowupCandidate) []FollowupPlan {
 	groups := followupGroups(fresh)
 	plans := make([]FollowupPlan, 0, len(groups))
@@ -608,8 +619,9 @@ func FollowupPlans(w Work, res Result, day time.Time, fresh []FollowupCandidate)
 
 // followupBody is the filed bead's description in the shape the spec
 // dispatcher lints: the findings with their location and om's id, and the five
-// sections a bead must carry to be dispatchable at all.
-func followupBody(w Work, res Result, g followupGroup, acceptance string) string {
+// sections a bead must carry to be dispatchable at all; constraints and gate are
+// the source bead's text, and "" leaves a part as it is (gt-m0pfuq).
+func followupBody(w Work, res Result, g followupGroup, acceptance, constraints, gate string) string {
 	var b strings.Builder
 	in := ""
 	if g.Package != "" {
@@ -638,14 +650,39 @@ func followupBody(w Work, res Result, g followupGroup, acceptance string) string
 		b.WriteString(followupPinnedNote)
 	}
 	b.WriteString(followupRevertNote)
+	if constraints != "" {
+		fmt.Fprintf(&b, "\n### Constraints of %s, for reference\nThey bind where a fix touches what they cover. Work they ask for has already landed.\n%s", w.BeadID, followupSourceText(constraints, w.BeadID, followupSourceLimit))
+	}
 	b.WriteString("\n## Out of scope\nAnything the findings do not name.\n")
-	b.WriteString("\n## Gate\ngt done presubmit; the landing runs make gate\n")
+	b.WriteString("\n## Gate\n" + followupSourceText(gate, w.BeadID, 0) + "gt done presubmit; the landing runs make gate\n")
 	fmt.Fprintf(&b, "\n## Size\none worker, one landing\nChange: at most %d added lines in %d files.\n",
 		DefaultFollowupMaxAddedLines, DefaultFollowupMaxFiles)
 	b.WriteString("\n## Acceptance\n")
 	b.WriteString(acceptance)
 	b.WriteString("\n")
 	return b.String()
+}
+
+// followupSourceLimit caps the bytes of a source Constraints text a filed body
+// carries; the cut mark names the source bead (gt-m0pfuq).
+const followupSourceLimit = 3000
+
+// followupSourceText is a source bead's text as a filed body carries it: cut past
+// limit bytes (0 means none), each line that starts "## " indented two spaces, and
+// ended by a newline (gt-m0pfuq).
+func followupSourceText(text, id string, limit int) string {
+	if limit > 0 && len(text) > limit {
+		cut := limit
+		for cut > 0 && !utf8.RuneStart(text[cut]) {
+			cut--
+		}
+		text = fmt.Sprintf("%s [cut: %d bytes not shown; read %s]", text[:cut], len(text)-cut, id)
+	}
+	text = strings.TrimPrefix(strings.ReplaceAll("\n"+text, "\n## ", "\n  ## "), "\n")
+	if text != "" && !strings.HasSuffix(text, "\n") {
+		text += "\n"
+	}
+	return text
 }
 
 // followupClaimLimit caps the bytes of om's account shown under a Goal bullet;

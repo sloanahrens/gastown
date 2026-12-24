@@ -13,8 +13,15 @@ import (
 // FollowupAddition is one landing's append to an open bundle.
 type FollowupAddition struct{ Lines, Boxes, Labels []string }
 
-// bundleSpec is the bead a landing's group opens for its cut key and UTC day.
+// bundleSpec is the bead a landing's group opens for its cut key and UTC day,
+// with no source Constraints or Gate.
 func bundleSpec(w Work, res Result, day time.Time, g followupGroup) FollowupSpec {
+	return bundleSpecFrom(w, res, day, g, "", "")
+}
+
+// bundleSpecFrom is bundleSpec carrying the source bead's Constraints and Gate
+// text, which the feed reads once per landing (gt-m0pfuq).
+func bundleSpecFrom(w Work, res Result, day time.Time, g followupGroup, constraints, gate string) FollowupSpec {
 	labels := []string{FollowUpLabel}
 	for _, c := range g.Findings {
 		labels = append(labels, Fingerprint(c.Path, c.Title))
@@ -27,7 +34,7 @@ func bundleSpec(w Work, res Result, day time.Time, g followupGroup) FollowupSpec
 	}
 	return FollowupSpec{
 		Title:      fmt.Sprintf("Follow-ups in %s for %s", in, day.UTC().Format(time.DateOnly)),
-		Body:       bundleBody(w, res, g, acceptance),
+		Body:       bundleBody(w, res, g, acceptance, constraints, gate),
 		Acceptance: acceptance,
 		Labels:     labels,
 		Priority:   followUpPriority,
@@ -36,8 +43,8 @@ func bundleSpec(w Work, res Result, day time.Time, g followupGroup) FollowupSpec
 
 // bundleBody is followupBody's shaped sections with every Goal bullet naming
 // its landing, so followupIDsForCommit finds the landing in a later pass.
-func bundleBody(w Work, res Result, g followupGroup, acceptance string) string {
-	body := followupBody(w, res, g, acceptance)
+func bundleBody(w Work, res Result, g followupGroup, acceptance, constraints, gate string) string {
+	body := followupBody(w, res, g, acceptance, constraints, gate)
 	// The Goal's bullets are the lines right after its prose paragraph, one per
 	// finding in order: rewrite them by position, never by finding the Detail
 	// text, which may appear elsewhere in the body. Each bullet's om: line
