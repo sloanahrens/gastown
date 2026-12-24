@@ -648,12 +648,16 @@ gate-test:
 	@# -p and each test binary's GOMAXPROCS are the CPU quota, read once here
 	@# (gt-g9fnsa): a job sees NumCPU under a narrower cgroup quota and goes
 	@# throttled, so its wall must track the quota. A failed run stops the gate.
+	@# An EXIT trap set after the graph mktemp removes the cover, stream and
+	@# graph files (and rbout) if rbout's mktemp fails before the redbase trap
+	@# is set; that redbase trap replaces it once redbase has started (gt-0i6z2g).
 	@umask 022; trap 'killtree() { cs=$$(pgrep -P "$$1" 2>/dev/null); kill "$$1" 2>/dev/null; for c in $$cs; do killtree "$$c"; done; }; for c in $$(pgrep -P $$$$ 2>/dev/null); do killtree "$$c"; done; [ -n "$$stream" ] && rm -f "$$stream"; [ -n "$$graph" ] && rm -f "$$graph"; [ -n "$$cover" ] && rm -f "$$cover"; [ -n "$$rbout" ] && rm -f "$$rbout"; exit 130' INT TERM; \
 	q=$$(go run ./internal/testpolicy/cmd/cpuquota) || { echo "gate: FAILED at cpuquota" >&2; exit 1; }; \
 	case $$q in ''|*[!0-9]*) echo "gate: FAILED at cpuquota" >&2; exit 1;; esac; \
 	cover=$$(mktemp) || { echo "gate: FAILED at cover profile" >&2; exit 1; }; \
 	stream=$$(mktemp); \
 	graph=$$(mktemp) || graph=; \
+	trap 'rm -f $${cover:+"$$cover"} $${stream:+"$$stream"} $${graph:+"$$graph"} $${rbout:+"$$rbout"}' EXIT; \
 	go run ./internal/testpolicy/cmd/tierwall -probe || echo "tierwall: host: at=start probe failed"; \
 	rbout=$$(mktemp) || { echo "gate: FAILED at redbase" >&2; exit 1; }; \
 	{ ( rb0=$$(date +%s); nice -n 19 go run ./internal/presubmit/cmd/redbase -base $(PRESUBMIT_BASE); rc=$$?; echo "gate: check redbase $$(( $$(date +%s) - rb0 ))s" >&2; exit $$rc ) & rbpid=$$!; } >"$$rbout" 2>&1; \
