@@ -7,6 +7,7 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/git"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
@@ -156,6 +157,47 @@ func TestSeatSubmissionOriginUncheckedBoxes(t *testing.T) {
 				t.Errorf("tip = %+v, want head %q held %v with no err", got, tc.wantHead, tc.wantHeld)
 			}
 			if got.Refusal != tc.wantRefusal {
+				t.Errorf("Refusal = %q, want %q", got.Refusal, tc.wantRefusal)
+			}
+			if len(w.fetches) != tc.fetches {
+				t.Errorf("fetches = %v, want %d", w.fetches, tc.fetches)
+			}
+		})
+	}
+}
+
+// TestSeatSubmissionOriginUnchangedHead (gt-2308ik): a rework bead whose rejection names the submitted head is refused before the fetch, while a moved head and a rejection the diff did not cause pass to the fetch as before.
+func TestSeatSubmissionOriginUnchangedHead(t *testing.T) {
+	t.Parallel()
+	const branch = "polecat/slit/gt-2308ik+x1"
+	history, _, head := seatOriginFixture(t)
+	held := []git.RemoteRef{{Name: "refs/heads/" + branch, Hash: head}}
+	sub := &outbox.Submission{Branch: branch, Head: head, Target: "main"}
+	doneResult := outbox.Result{Status: outbox.StatusDone, Submission: sub}
+	rework := func(kind, rejected string) *beads.Issue {
+		note := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Kind: kind, Reason: "the gate refused it", Branch: branch, Target: "main", MR: "gt-2308ik", Head: rejected})
+		return &beads.Issue{ID: "gt-2308ik", Status: "open", Labels: []string{land.LabelRework}, Notes: note}
+	}
+	cases := []struct {
+		name, wantRefusal string
+		issue             *beads.Issue
+		fetches           int
+	}{
+		{"rejection names the submitted head", "head unchanged since the rejection", rework("gate", head), 0},
+		{"head moved past the rejection", "", rework("gate", "2222222222222222222222222222222222222222"), 2},
+		{"rejection the diff did not cause", "", rework("conflict", head), 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d := &Daemon{config: &Config{TownRoot: t.TempDir()}}
+			w := &seatOriginGit{&pushStubGit{daemonGit: history, originRefs: held}}
+			d.openGitFn = func(string) daemonGit { return w }
+			got := (&patrolScanHost{d: d}).seatSubmissionOrigin("gastown", tc.issue, doneResult)
+			if got.Head != head || !got.Held || got.Err != nil {
+				t.Errorf("tip = %+v, want head %q held with no err", got, head)
+			}
+			if (tc.wantRefusal == "" && got.Refusal != "") || (tc.wantRefusal != "" && !strings.Contains(got.Refusal, tc.wantRefusal)) {
 				t.Errorf("Refusal = %q, want %q", got.Refusal, tc.wantRefusal)
 			}
 			if len(w.fetches) != tc.fetches {
