@@ -473,7 +473,7 @@ func TestPruneRegistryRefusesWhatItCannotRead(t *testing.T) {
 
 // TestProgramCallsPruneRegistryAfterTrims pins the order the run's steps take:
 // the registry retention reads the registry only after the tag, build-cache and
-// cache-volume trims have run, still under the lock the trims took.
+// dangling-image trims have run, still under the lock the trims took.
 func TestProgramCallsPruneRegistryAfterTrims(t *testing.T) {
 	t.Parallel()
 	reg := newFakeRegistry(devTag(), registryTagAt(1), registryTagAt(2))
@@ -507,7 +507,7 @@ func TestProgramCallsPruneRegistryAfterTrims(t *testing.T) {
 	lastTrim, firstRegistry := -1, -1
 	for i, call := range *order {
 		switch {
-		case call == "docker volume ls --format {{.Name}} --filter name=^gt-cache-":
+		case call == "docker image prune -f":
 			lastTrim = i
 		case strings.HasPrefix(call, "GET /v2/"):
 			if firstRegistry < 0 {
@@ -516,13 +516,13 @@ func TestProgramCallsPruneRegistryAfterTrims(t *testing.T) {
 		}
 	}
 	if lastTrim < 0 {
-		t.Fatalf("the cache-volume trim never ran: %v", *order)
+		t.Fatalf("the dangling-image trim never ran: %v", *order)
 	}
 	if firstRegistry < 0 {
 		t.Fatalf("the registry retention read nothing: %v", *order)
 	}
 	if firstRegistry < lastTrim {
-		t.Fatalf("the registry was read at %d, before the cache trim at %d: %v", firstRegistry, lastTrim, *order)
+		t.Fatalf("the registry was read at %d, before the dangling-image trim at %d: %v", firstRegistry, lastTrim, *order)
 	}
 	tr.wantCall(t, "docker", "builder", "prune", "--keep-storage", "8GB", "-f")
 	tr.wantLogged(t, "deferred: sandbox gt-corpus has no registry record yet")

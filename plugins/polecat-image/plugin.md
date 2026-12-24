@@ -1,6 +1,6 @@
 +++
 name = "polecat-image"
-description = "Rebuild gastown-polecat:dev at the installed gt's and bd's commits; publish it to the configured registry; then trim the image tags, build cache and per-rig cache volumes a run grows"
+description = "Rebuild gastown-polecat:dev at the installed gt's and bd's commits; publish it to the configured registry; then trim the image tags and build cache a run grows"
 version = 1
 
 [gate]
@@ -141,29 +141,7 @@ another's lock, or whose lock was taken mid-build, skips with a logged line, so
 no trim overlaps a build. A down docker, a failed build or a failing prune trims
 nothing and does not fail the run.
 
-## Per-rig cache volumes
-
-Every sandbox of a rig mounts that rig's `gt-cache-<rig>` volume at
-`/sandbox/.cache`, and nothing trimmed it (gt-3g7p2). After the build cache trim
-the plugin brings each `gt-cache-<rig>` volume back under `POLECAT_CACHE_CAP`
-(default 10GB; a K, M, G, T or P suffix, so `512M` works):
-
-A volume with a container attached is skipped (`in use by N container(s);
-skipped`). A probe the plugin cannot read trims nothing and logs which one, so a
-failure never reads as "nothing to do".
-
-Over the cap, a short-lived container of the polecat image runs
-`bin/polecat-image trim-cache` and deletes files under `go-build`, least recently
-used first, until the volume fits. The trim runs in the image, since a docker
-volume has no host path. "Used" is the later of a
-file's atime and mtime, because Go touches the mtime of a cache entry it reuses
-and a noatime mount leaves atime stale. `go/pkg/mod` goes only when the build
-cache alone cannot reach the cap. The helper follows no symlink, so it never
-removes a path outside the volume. No volume is removed and no `docker volume
-prune` runs.
-
-A sandbox starting between the in-use check and the helper can lose a cache
-entry; Go rebuilds the miss, so the window is accepted, not locked.
+## Exit status
 
 Every failure exits non-zero with the tail of the failing command: a commit the
 rig repo does not know, a failed build, an image still carrying another commit,
@@ -172,6 +150,8 @@ unless `POLECAT_IMAGE_FAIL_CLOSED=1` makes it exit non-zero; read "Publishing to
 a registry" before setting that variable. A plugin whose receipts show
 `deferred:` run after run is stuck behind that reason, with the sandbox sling's
 refusal as the net.
+
+## Running it
 
 Run it directly; before building or syncing this plugin, read "Script entry
 point" in `plugins/README.md`:

@@ -16,7 +16,7 @@ import (
 )
 
 // Program runs one plugin run and then the trims that follow it: the old image
-// tags, the build cache, the dangling images and the per-rig cache volumes.
+// tags, the build cache, the dangling images and the registry's retention.
 //
 // The trims follow a run that finished, a deferral included, and never follow a
 // failure, whose answer Program returns (gt-tpg0p.7).
@@ -27,7 +27,6 @@ func (r *Run) Program() error {
 	r.PruneOldImages()
 	r.PruneBuildCache()
 	r.PruneDanglingImages()
-	r.TrimCacheVolumes()
 	r.PruneRegistry()
 	return nil
 }
@@ -88,7 +87,6 @@ func ConfigFromEnv(get func(string) string) (Config, error) {
 		Keep:               envOr(get, "POLECAT_IMAGE_KEEP", "3"),
 		TrimContext:        get("POLECAT_IMAGE_TRIM_CONTEXT"),
 		BuilderKeep:        envOr(get, "POLECAT_IMAGE_BUILDER_KEEP", "8GB"),
-		CacheCap:           envOr(get, "POLECAT_CACHE_CAP", "10GB"),
 		RegistryKeep:       envOr(get, "POLECAT_IMAGE_REGISTRY_KEEP", registryKeepDefault),
 		RegistryPrune:      envOr(get, "POLECAT_IMAGE_REGISTRY_PRUNE", registryPruneDefault),
 		RegistryKubeconfig: filepath.Join(town, ".runtime", "sbx-k8s", "kubeconfig"),
@@ -268,7 +266,7 @@ func trimCacheMain(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("trim-cache", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	capText := flags.String("cap-bytes", "", "the size to bring the cache tree back under, in bytes")
-	root := flags.String("root", cacheMount, "the cache tree to trim")
+	root := flags.String("root", "/cache", "the cache tree to trim")
 	if err := flags.Parse(args); err != nil {
 		return 3
 	}

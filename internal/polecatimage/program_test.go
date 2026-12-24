@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,7 +48,6 @@ func TestConfigFromEnvDefaults(t *testing.T) {
 		{cfg.Keep, "3", "keep"},
 		{cfg.TrimContext, "", "trim context"},
 		{cfg.BuilderKeep, "8GB", "builder keep"},
-		{cfg.CacheCap, "10GB", "cache cap"},
 		{cfg.Docker, "docker", "docker"},
 		{cfg.GT, "gt", "gt"},
 		{cfg.BD, "bd", "bd"},
@@ -82,7 +80,6 @@ func TestConfigFromEnvOverrides(t *testing.T) {
 		"POLECAT_IMAGE_KEEP":          "7",
 		"POLECAT_IMAGE_TRIM_CONTEXT":  "colima-gt-control",
 		"POLECAT_IMAGE_BUILDER_KEEP":  "2GB",
-		"POLECAT_CACHE_CAP":           "512M",
 		"POLECAT_IMAGE_DOCKER":        "docker-dev",
 		"POLECAT_IMAGE_BD":            "bd-dev",
 	}))
@@ -98,7 +95,6 @@ func TestConfigFromEnvOverrides(t *testing.T) {
 		{cfg.Keep, "7", "keep"},
 		{cfg.TrimContext, "colima-gt-control", "trim context"},
 		{cfg.BuilderKeep, "2GB", "builder keep"},
-		{cfg.CacheCap, "512M", "cache cap"},
 		{cfg.Docker, "docker-dev", "docker"},
 		{cfg.BD, "bd-dev", "bd"},
 	} {
@@ -366,8 +362,6 @@ func programAnswer(t *testing.T, tr *testRun, reply *runReply) func(command) res
 				return result{stdout: "dev\n"}
 			case "builder":
 				return result{stdout: "Total reclaimed space: 0B\n"}
-			case "volume":
-				return result{}
 			}
 		}
 		return base(c)
@@ -375,8 +369,10 @@ func programAnswer(t *testing.T, tr *testRun, reply *runReply) func(command) res
 }
 
 // TestProgramTrimsAfterAFinishedRun pins the trims a finished run ends with: the
-// tags, the build cache and the cache volumes, after it reported the image
-// current (gt-tpg0p.7).
+// tags and the build cache, after it reported the image current (gt-tpg0p.7).
+// A finished run asks docker for no volume and logs nothing about the retired
+// POLECAT_CACHE_CAP trim: the per-rig cache volume trim is gone, so a call to
+// `docker volume` or that log line here means it came back (gt-jqcgtz).
 func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -392,12 +388,18 @@ func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 	tr.wantCall(t, "docker", "images", "--format", imagesFormat, "gastown-polecat")
 	tr.wantCall(t, "docker", "builder", "prune", "--keep-storage", "8GB", "-f")
 	tr.wantCall(t, "docker", "image", "prune", "-f")
-	tr.wantCall(t, "docker", "volume", "ls", "--format", "{{.Name}}", "--filter", "name=^gt-cache-")
+	if anyCallNamed(tr.callsTo("docker"), "volume") {
+		t.Errorf("a finished run asked docker for a volume: %v", callLines(tr, "docker"))
+	}
+	if strings.Contains(tr.output(), "POLECAT_CACHE_CAP") {
+		t.Errorf("a finished run logged the retired cache-volume trim: %q", tr.output())
+	}
 }
 
 // TestProgramPrunesDanglingImagesAfterTheBuildCache pins where the dangling-image
-// prune sits in the trims: after the build-cache trim, before the cache volumes
-// (gt-n0tfr).
+// prune sits in the trims: after the build-cache trim (gt-n0tfr). The registry
+// retention's place is pinned by TestProgramCallsPruneRegistryAfterTrims, which
+// orders the recorded calls too.
 func TestProgramPrunesDanglingImagesAfterTheBuildCache(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -421,9 +423,8 @@ func TestProgramPrunesDanglingImagesAfterTheBuildCache(t *testing.T) {
 	}
 	builder := at("docker builder prune --keep-storage 8GB -f")
 	images := at("docker image prune -f")
-	volumes := at("docker volume ls --format {{.Name}} --filter name=^gt-cache-")
-	if !(builder < images && images < volumes) {
-		t.Errorf("trims ran builder=%d image=%d volume=%d, want builder < image < volume: %v", builder, images, volumes, callLines(tr, "docker"))
+	if !(builder < images) {
+		t.Errorf("trims ran builder=%d image=%d, want builder < image: %v", builder, images, callLines(tr, "docker"))
 	}
 }
 
@@ -668,9 +669,8 @@ func TestRunProgramKeepsTheKnownEntries(t *testing.T) {
 
 // TestEveryHelperCallerNamesAKnownVerb pins the callers the refusal exists for:
 // every argv the tree builds for the helper starts with a verb runProgram
-// dispatches. The callers are the rendered trim and seed Jobs, the container run
-// TrimCacheVolume starts, and the plugin definition, and the verbs are the
-// dispatcher's own table, so a Job that names
+// dispatches. The callers are the rendered trim and seed Jobs and the plugin
+// definition, and the verbs are the dispatcher's own table, so a Job that names
 // a verb no handler carries fails here before an image runs it (gt-gg9hv.47).
 func TestEveryHelperCallerNamesAKnownVerb(t *testing.T) {
 	t.Parallel()
@@ -695,26 +695,6 @@ func TestEveryHelperCallerNamesAKnownVerb(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no container ran the helper, so the pin checked nothing")
-	}
-
-	// The container-run route builds its own argv in TrimCacheVolume, so the
-	// rendered Jobs above never reach it. Drive it and read the verb after the
-	// helper path: a verb renamed there or a dropped helper path turns this red.
-	tr := newTestRun(t)
-	tr.reply = volumeReply{run: result{stdout: "under 1024\n"}}.answer
-	tr.TrimCacheVolume("gt-cache-gastown", 1024)
-	var ran []string
-	for _, c := range tr.callsTo("docker") {
-		if len(c.args) > 0 && c.args[0] == "run" {
-			ran = c.args
-		}
-	}
-	at := slices.Index(ran, cachevol.HelperPath)
-	if at < 0 || at+1 >= len(ran) {
-		t.Fatalf("the trim's container runs %v, want the image's helper %q then a verb", ran, cachevol.HelperPath)
-	}
-	if _, known := helperRunFor(ran[at+1]); !known {
-		t.Errorf("the trim's container names %q after the helper, which runProgram does not know", ran[at+1])
 	}
 
 	// The plugin definition starts the same binary with no arguments, which is
