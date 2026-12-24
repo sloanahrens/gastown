@@ -535,10 +535,10 @@ func TestApplyRefusedTick(t *testing.T) {
 }
 
 // TestUncheckedAfterTicks: the host refuses a submission whose boxes the seat
-// left unticked, so the function judges the block Apply would write, the
-// replacement when the result sets one, and returns nil wherever Apply would
-// write no unchecked box (a tick outside the boxes, a block with no box, a box
-// that is only example text).
+// left unticked, so the function judges the block the host read, refuses a
+// replacement that changes the criteria, and returns nil when no box is
+// unchecked and no criteria change was refused (a tick outside the boxes, a
+// block with no box, a box that is only example text).
 func TestUncheckedAfterTicks(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -574,6 +574,12 @@ func TestUncheckedAfterTicks(t *testing.T) {
 				Ticked:     []int{0, 1},
 			},
 			want: []string{"- [ ] the criterion the host read"},
+		},
+		{
+			name:       "a rewritten block over a fully ticked host is still refused",
+			acceptance: "- [x] the criterion the host read",
+			result:     Result{Status: StatusDone, Acceptance: strPtr("- [x] a rewritten criterion")},
+			want:       []string{replacedCriteria},
 		},
 		{
 			name:       "a tick index past the last box returns nil",

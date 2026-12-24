@@ -344,10 +344,8 @@ func ticked(acceptance string, ticks []int) (string, error) {
 	return strings.Join(lines, "\n"), nil
 }
 
-// seatAcceptance returns the block a seat result is judged on, the ticks to apply and whether a
-// replacement was refused: criteria match only when trimmed with checkbox marks blanked they
-// equal host (then host, r.Ticked and its checked boxes, never unticking a box); else host, no
-// ticks and refused true, or host and r.Ticked with no replacement.
+// seatAcceptance returns host and the seat's ticks when the replacement differs from host only
+// in checkbox marks, else host, no ticks and refused.
 func seatAcceptance(host string, r Result) (block string, ticks []int, refused bool) {
 	if r.Acceptance == nil {
 		return host, r.Ticked, false
@@ -375,13 +373,17 @@ func blankBoxes(text string) string {
 	return strings.Join(lines, "\n")
 }
 
+// replacedCriteria is the entry UncheckedAfterTicks returns for a refused replacement over a block with no unchecked box.
+const replacedCriteria = "the result's acceptance changes the criteria, which a seat may not do: they are unchanged, run gt escalate"
+
 // UncheckedAfterTicks returns the trimmed text of each boxed item that is still
-// unchecked once the seat's ticks are applied to the block the host read; a
-// replacement that changes the criteria is refused and its ticks ignored, and
-// an index outside the boxes or a block with no box returns nil. A host reads
-// it before marking a submitted bead ready to land.
+// unchecked once the seat's ticks are applied to the block the host read. A
+// replacement that changes the criteria is refused and its ticks ignored: it
+// returns the host's unchecked boxes or, when there are none, replacedCriteria.
+// An index outside the boxes or a block with no box returns nil otherwise. A
+// host reads it before marking a submitted bead ready to land.
 func UncheckedAfterTicks(acceptance string, r Result) []string {
-	block, ticks, _ := seatAcceptance(acceptance, r)
+	block, ticks, refused := seatAcceptance(acceptance, r)
 	updated, err := ticked(block, ticks)
 	if err != nil {
 		return nil
@@ -391,6 +393,9 @@ func UncheckedAfterTicks(acceptance string, r Result) []string {
 		if item.Boxed && !item.Checked {
 			unchecked = append(unchecked, item.Line)
 		}
+	}
+	if refused && len(unchecked) == 0 {
+		return []string{replacedCriteria}
 	}
 	return unchecked
 }
