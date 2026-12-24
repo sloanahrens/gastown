@@ -383,7 +383,7 @@ ServiceAccount in the render's namespace is phase W, whose certificate
 writes ServiceAccounts there; one in another namespace is left out of plan.json,
 the id, the phase counts and the dry runs, as a rendered Secret or Pod is. The
 plan prints one line per omitted object saying it is not planned and is applied
-by hand. A Secret or ServiceAccount outside the render's namespace is not read. A
+by hand. The plan then prints one not planned: line for each StaticExcluded file, with its owner and reason. A Secret or ServiceAccount outside the render's namespace is not read. A
 plan that fails before that leaves no plan.json.
 
 Each phase takes its kubeconfig from its own flag: phase P --policy-kubeconfig,
@@ -1155,6 +1155,10 @@ func runTownClusterPlan(ctx context.Context, d clusterRenderDeps, kube update.Ru
 	// One line per omitted object, after the phases and before the differences.
 	for _, line := range omitted {
 		fmt.Fprintln(out, line)
+	}
+	// One line per StaticExcluded row, in the list's order: the file, its owner and its reason.
+	for _, row := range k8s.StaticExcluded {
+		fmt.Fprintf(out, "not planned: %s (%s): %s\n", row.File, row.Owner, row.Reason)
 	}
 	// The kept images, so a preview never keeps one silently, then the daemon
 	// hold statement when a pod-template change was planned, then the differences.
