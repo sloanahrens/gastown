@@ -173,8 +173,44 @@ func TestReworkPushForRejectedSeat(t *testing.T) {
 		t.Parallel()
 		issue := reworkBead([]string{land.LabelRework}, reworkStandDownNote("gate", "polecat/rictus/gt-x+ab12", standDownHead))
 		got := reworkPushFor(issue, reworkTestSeat, reworkTestEmail, "", "")
-		if got.rejectedSeat != "rictus" || got.rejectedSeatEmail != "rictus@gastown.local" {
-			t.Errorf("rejected seat = %q <%q>, want rictus <rictus@gastown.local>", got.rejectedSeat, got.rejectedSeatEmail)
+		if len(got.rejectedSeats) != 1 || got.rejectedSeats[0] != "rictus" {
+			t.Errorf("rejected seats = %v, want [rictus]", got.rejectedSeats)
 		}
 	})
+}
+
+// TestSubmitReworkAdmitsEveryRejectedSeatsCommit: two rejections naming
+// capstan and halyard admit capstan's origin commit and refuse an unnamed seat.
+func TestSubmitReworkAdmitsEveryRejectedSeatsCommit(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, author, email string
+		wantErr             bool
+	}{
+		{name: "first attempt's seat admitted", author: "capstan", email: "capstan@gastown.local"},
+		{name: "seat no rejection names refused", author: "quill", email: "quill@gastown.local", wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := reworkWiringHarness(t, tc.author, tc.email)
+			h.r.polecatName = "rudder"
+			h.bd.Seed(beads.Issue{
+				ID: "bd-source", Title: "the work", Type: "task", Status: string(beads.StatusHooked),
+				Labels: []string{land.LabelRework},
+				Notes: reworkStandDownNote("gate", "polecat/capstan/gt-x+ab12", standDownHead) + "\n" +
+					reworkStandDownNote("gate", "polecat/halyard/gt-x+cd34", reworkWiringRejected),
+			})
+			if err := h.submit(); (err != nil) != tc.wantErr {
+				t.Fatalf("submit error = %v, wantErr %v", err, tc.wantErr)
+			}
+			want := reworkWiringLocal
+			if tc.wantErr {
+				want = reworkWiringRejected
+			}
+			if got := h.repo.origin[doneTestBranch]; got != want {
+				t.Errorf("origin %s = %s, want %s", doneTestBranch, got, want)
+			}
+		})
+	}
 }

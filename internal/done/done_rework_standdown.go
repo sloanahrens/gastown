@@ -2,6 +2,7 @@ package done
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/steveyegge/gastown/internal/beads"
@@ -93,11 +94,9 @@ type reworkPush struct {
 	// branches carry (the globalEmail seam). Empty adds nothing, so an unset
 	// global email never matches an empty author email.
 	legacyEmail string
-	// rejectedSeat is the seat the rejected branch belongs to, the <name> of its
-	// polecat/<name>/<rest> form (rejectedBranchSeat), and rejectedSeatEmail is
-	// that seat's own address, git.SeatLocalEmail(rejectedSeat). Both are empty
-	// when the note names no such seat.
-	rejectedSeat, rejectedSeatEmail string
+	// rejectedSeats are the <name> of each rejected branch's polecat/<name>/<rest>
+	// form, each admitted under its own git.SeatLocalEmail address.
+	rejectedSeats []string
 }
 
 // reworkPushFor reads the rework context off a work bead. It is empty unless
@@ -114,17 +113,19 @@ func reworkPushFor(issue *beads.Issue, seatAuthor, seatEmail, seatLocalEmail, le
 	if !ok {
 		return reworkPush{}
 	}
-	// RejectedHead above already required the note to parse.
-	note, _ := land.ParseRejectionNote(issue.Notes)
-	rejectedSeat := rejectedBranchSeat(note.Branch)
+	var rejectedSeats []string
+	for _, rej := range land.Rejections(issue.Notes) {
+		if name := rejectedBranchSeat(rej.Branch); name != "" {
+			rejectedSeats = append(rejectedSeats, name)
+		}
+	}
 	return reworkPush{
-		rejectedHead:      head,
-		seatAuthor:        seatAuthor,
-		seatEmail:         seatEmail,
-		seatLocalEmail:    strings.TrimSpace(seatLocalEmail),
-		legacyEmail:       strings.TrimSpace(legacyEmail),
-		rejectedSeat:      rejectedSeat,
-		rejectedSeatEmail: git.SeatLocalEmail(rejectedSeat),
+		rejectedHead:   head,
+		seatAuthor:     seatAuthor,
+		seatEmail:      seatEmail,
+		seatLocalEmail: strings.TrimSpace(seatLocalEmail),
+		legacyEmail:    strings.TrimSpace(legacyEmail),
+		rejectedSeats:  rejectedSeats,
 	}
 }
 
@@ -154,11 +155,11 @@ func (r reworkPush) ownEmail(email string) bool {
 
 // allows reports whether origin's tip may be overwritten under the lease: the
 // tip is the rejected head, and every commit in origin's range is this seat's
-// by name and by one of its addresses (see ownEmail), or the rejected seat's
-// (rejectedSeat). origin must list the full range, merged-in commits included;
-// a first-parent listing would miss another author's commit on a merge's second
-// parent. Origin's range must hold at least one commit, so an empty range is
-// never read as "all of it is this seat's".
+// by name and by one of its addresses (see ownEmail), or a rejected branch's
+// seat's (rejectedSeats). origin must list the full range, merged-in commits
+// included; a first-parent listing would miss another author's commit on a
+// merge's second parent. Origin's range must hold at least one commit, so an
+// empty range is never read as "all of it is this seat's".
 func (r reworkPush) allows(originSHA string, origin []git.CommitSummary) bool {
 	if r.rejectedHead == "" || r.seatAuthor == "" || r.seatEmail == "" || !land.HeadsEqual(originSHA, r.rejectedHead) {
 		return false
@@ -167,7 +168,9 @@ func (r reworkPush) allows(originSHA string, origin []git.CommitSummary) bool {
 		return false
 	}
 	for _, c := range origin {
-		rejected := r.rejectedSeat != "" && r.rejectedSeatEmail != "" && c.Author == r.rejectedSeat && c.Email == r.rejectedSeatEmail
+		rejected := slices.ContainsFunc(r.rejectedSeats, func(name string) bool {
+			return name != "" && c.Author == name && c.Email == git.SeatLocalEmail(name)
+		})
 		if (c.Author != r.seatAuthor || !r.ownEmail(c.Email)) && !rejected {
 			return false
 		}

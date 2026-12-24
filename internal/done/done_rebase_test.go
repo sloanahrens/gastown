@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -1140,7 +1141,7 @@ func TestReworkPushAllows(t *testing.T) {
 	seatOnly := []gitpkg.CommitSummary{{SHA: reworkTestRejected, Author: reworkTestSeat, Email: reworkTestEmail}}
 	seat := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail}
 	withLocal := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, seatLocalEmail: localAddr, legacyEmail: legacy}
-	withRejected := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, rejectedSeat: rejSeat, rejectedSeatEmail: rejAddr}
+	withRejected := reworkPush{rejectedHead: reworkTestRejected, seatAuthor: reworkTestSeat, seatEmail: reworkTestEmail, rejectedSeats: []string{rejSeat}}
 	tests := []struct {
 		name   string
 		rework reworkPush
@@ -1182,7 +1183,7 @@ func TestReworkPushAllows(t *testing.T) {
 
 func TestReworkPushForNilIssueIsEmpty(t *testing.T) {
 	t.Parallel()
-	if got := reworkPushFor(nil, reworkTestSeat, reworkTestEmail, "", ""); got != (reworkPush{}) {
+	if got := reworkPushFor(nil, reworkTestSeat, reworkTestEmail, "", ""); !reflect.DeepEqual(got, reworkPush{}) {
 		t.Errorf("reworkPushFor(nil) = %+v, want the zero value", got)
 	}
 }
@@ -1190,7 +1191,7 @@ func TestReworkPushForNilIssueIsEmpty(t *testing.T) {
 func TestReworkPushForNoSeatEmailIsEmpty(t *testing.T) {
 	t.Parallel()
 	issue := reworkBead([]string{land.LabelRework}, reworkStandDownNote("", "feature", reworkTestRejected))
-	if got := reworkPushFor(issue, reworkTestSeat, "", reworkTestSeat+"@gastown.local", "host@example.com"); got != (reworkPush{}) {
+	if got := reworkPushFor(issue, reworkTestSeat, "", reworkTestSeat+"@gastown.local", "host@example.com"); !reflect.DeepEqual(got, reworkPush{}) {
 		t.Errorf("reworkPushFor with no seat email = %+v, want the zero value", got)
 	}
 }
