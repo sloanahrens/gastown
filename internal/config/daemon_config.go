@@ -363,7 +363,6 @@ type PatrolsConfig struct {
 	OverrunGuard         *OverrunGuardConfig         `json:"overrun_guard,omitempty"`
 	ScheduledMaintenance *ScheduledMaintenanceConfig `json:"scheduled_maintenance,omitempty"`
 	DiskMaintenance      *DiskMaintenanceConfig      `json:"disk_maintenance,omitempty"`
-	HMSync               *HMSyncConfig               `json:"hm_sync,omitempty"`
 	CloudCheck           *CloudCheckConfig           `json:"cloud_check,omitempty"`
 	SpecDispatch         *SpecDispatchConfig         `json:"spec_dispatch,omitempty"`
 	OverseerReport       *OverseerReportConfig       `json:"overseer_report,omitempty"`
@@ -613,6 +612,13 @@ type PatrolsConfig struct {
 	// under strict decoding and is kept verbatim through a rewrite.
 	Steward     json.RawMessage `json:"steward,omitempty"`
 	StewardPlan json.RawMessage `json:"steward_plan,omitempty"`
+
+	// HMSyncRetired is the retired hm_sync patrol's key (gt-wvx115): the patrol
+	// is gone, the hm-sync plugin runs the sync, and nothing reads this block.
+	// It is raw so a town's patrols.hm_sync block, which the live town holds
+	// disabled, still decodes under strict decoding and is kept verbatim
+	// through a rewrite. Delete the key from daemon.json by hand.
+	HMSyncRetired json.RawMessage `json:"hm_sync,omitempty"`
 
 	// LandingInfra probes the Forgejo instance and CI runners a cut-over rig
 	// lands through, so an outage shows on the town health line instead of
@@ -2416,37 +2422,6 @@ func (c *DiskMaintenanceConfig) validate() error {
 	return nil
 }
 
-// HMSyncConfig configures the hm_sync patrol: the interval run of `hm sync`
-// that keeps history-man's index fresh (internal/daemon/hm_sync.go).
-//
-// The patrol is opt-in. It runs a program on a timer, so a town that has not
-// asked for it must not get it from a default.
-type HMSyncConfig struct {
-	Enabled  bool   `json:"enabled"`
-	Interval string `json:"interval"` // Go duration, default "30m"
-	Command  string `json:"command"`  // default "hm"
-}
-
-// The values HMSyncConfig accepts. An empty field means the default, so a town
-// that sets only enabled still gets an interval and a command.
-const (
-	HMSyncDefaultInterval = "30m"
-	HMSyncDefaultCommand  = "hm"
-)
-
-// IntervalDuration returns how often the patrol runs, or the refusal for a
-// value it cannot schedule: an empty setting is the default, and a value that
-// is not a positive Go duration is refused rather than read as the default.
-// The decoder and the daemon both read the setting through this method, so a
-// config built in code is judged the way a decoded file is.
-func (c *HMSyncConfig) IntervalDuration() (time.Duration, error) {
-	var raw string
-	if c != nil {
-		raw = c.Interval
-	}
-	return patrolInterval("patrols.hm_sync.interval", raw, HMSyncDefaultInterval)
-}
-
 // patrolInterval parses the interval a patrol's block spells, or the default
 // when the block names none, and refuses a value the patrol cannot schedule
 // rather than read it as the default.
@@ -2459,28 +2434,6 @@ func patrolInterval(key, raw, defaultText string) (time.Duration, error) {
 		return 0, fmt.Errorf("%s = %q: want a positive Go duration such as %q", key, raw, defaultText)
 	}
 	return every, nil
-}
-
-// UnmarshalJSON decodes the patrol's block strictly, refusing an interval the
-// patrol cannot schedule: a mistyped one must not read as the default, or the
-// town would run hm on a cadence it never asked for.
-//
-// The unknown-field check is repeated here because a type that decodes itself
-// is decoded by the config kernel's strict decoder opaquely.
-func (c *HMSyncConfig) UnmarshalJSON(data []byte) error {
-	type plain HMSyncConfig
-	var p plain
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&p); err != nil {
-		return fmt.Errorf("patrols.hm_sync: %w", err)
-	}
-	decoded := HMSyncConfig(p)
-	if _, err := decoded.IntervalDuration(); err != nil {
-		return err
-	}
-	*c = decoded
-	return nil
 }
 
 // CloudCheckConfig configures the cloud_check patrol: the interval run of the

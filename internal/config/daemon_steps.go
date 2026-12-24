@@ -75,7 +75,6 @@ var daemonSteps = []DaemonStep{
 	{"health_notify", DaemonStepPatrol, DaemonStepSeam, nil, "the macOS notify scripts (deferred by the operator)"},
 
 	{"dolt_server", DaemonStepPatrol, DaemonStepHost, nil, "starts and watches the Dolt server, which runs on the host; the container reaches it over host.docker.internal"},
-	{"hm_sync", DaemonStepPatrol, DaemonStepHost, nil, "off: the hm-sync plugin runs this in the container"},
 	{"landing_infra", DaemonStepPatrol, DaemonStepHost, nil, "the landing worker's companion: watches Forgejo and its run queue for a landing worker that runs on the host"},
 	{"resource_sampler", DaemonStepPatrol, DaemonStepSeam, nil, "ps rows for the host's components would describe the container"},
 	{"sandbox_sampler", DaemonStepPatrol, DaemonStepRuns, []string{"openshell"}, "in process, and its one exec per live seat is openshell sandbox exec, which the image carries (deploy/daemon/Dockerfile, gt-7d7jvn)"},

@@ -108,6 +108,8 @@ The guard in `internal/podengine` is the source of truth for these rows; this ta
 
 These runners are in the daemon's closure. Each runs the program its caller passes, which the scan does not read, so none has a row of its own. A caller that writes `"docker"` as a literal is already a row: the scan reads that literal as the program of a command, as an argument ahead of a call's subcommand, or as the first element of an argv list in a function, in any file under `internal/`. A docker program held in a name and passed in here is not read; the file check names every file that holds the literal, so such a file still needs a row or a named-file line. The guard holds this list to the scan: each runner here holds an unresolved program in the closure, and each unresolved program in the closure has a row or is listed here.
 
+The `hm-sync` plugin runs the sync, and the daemon reads `hm status` after each of its runs, failed or not (`checkHMSyncHealth`, `internal/daemon/plugin_script.go`).
+
 - `internal/bdgateway/process.go` `realRunner.Start` — the gateway's executor picks it (`internal/bdgateway/executor.go:235`) and runs the program in `Options.Binary`, its "bd program to run" (`internal/bdgateway/executor.go:101`), never docker
 - `internal/beads/beads.go` `probeAllowStale`
 - `internal/beads/exec.go` `CommandContextWithPath`

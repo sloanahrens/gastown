@@ -15,7 +15,6 @@ func TestDaemonStepsHostOnlyRowsSayWhy(t *testing.T) {
 		kind      DaemonStepKind
 		class     DaemonStepClass
 	}{
-		{"hm_sync", "hm-sync plugin runs this in the container", DaemonStepPatrol, DaemonStepHost},
 		{"cloud-check", "cloud_check patrol", DaemonStepPlugin, DaemonStepHost},
 		{"polecat-image", "a CI job", DaemonStepPlugin, DaemonStepHost},
 		{"hm-sync", "hq-wisp-8c6yl, 2026-11-19 23:41, 'exit 0 after 5m44s'", DaemonStepPlugin, DaemonStepRuns},
