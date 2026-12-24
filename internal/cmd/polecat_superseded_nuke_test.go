@@ -76,12 +76,10 @@ func TestNukeSupersededHeadRefThroughTheWholeNuke(t *testing.T) {
 	}
 }
 
-// A superseded head is kept locally, and its preserve push skipped, only when
-// the kept ref is the local branch's tip (gt-6fnjsr). Every other case pushes as
-// today: another verdict, a HEAD off the tip, a failed tip read, a failed write.
+// A superseded head is kept locally, and its preserve push skipped, only at the
+// local branch's tip (gt-6fnjsr). Every other case pushes as today.
 func TestNukeSupersededHeadSkipsThePushOnlyAtTheTip(t *testing.T) {
 	t.Parallel()
-	otherSHA := "fedcba9876543210fedcba9876543210fedcba98"
 	tests := []struct {
 		name                   string
 		reason, tip            string
@@ -90,7 +88,7 @@ func TestNukeSupersededHeadSkipsThePushOnlyAtTheTip(t *testing.T) {
 	}{
 		{name: "superseded at the tip is kept, not pushed", reason: land.WorkLandedSuperseded, tip: supersededSHA, wantWrites: 1},
 		{name: "another verdict pushes", reason: land.WorkLandedByRef, tip: supersededSHA, wantPushes: 1},
-		{name: "HEAD off the tip pushes", reason: land.WorkLandedSuperseded, tip: otherSHA, wantWrites: 1, wantPushes: 1},
+		{name: "HEAD off the tip pushes", reason: land.WorkLandedSuperseded, tip: "fedcba9876543210fedcba9876543210fedcba98", wantWrites: 1, wantPushes: 1},
 		{name: "failed tip read pushes", reason: land.WorkLandedSuperseded, tipErr: errors.New("rev-parse: unknown ref"), wantWrites: 1, wantPushes: 1},
 		{name: "failed ref write pushes", reason: land.WorkLandedSuperseded, tip: supersededSHA, writeErr: errors.New("update-ref: lock held"), wantWrites: 1, wantPushes: 1},
 	}
@@ -116,25 +114,20 @@ func TestNukeSupersededHeadSkipsThePushOnlyAtTheTip(t *testing.T) {
 			if err := runPreserveNuke(f, deps); err != nil {
 				t.Fatalf("nuke returned %v, want nil", err)
 			}
-			if len(wrote) != tt.wantWrites {
-				t.Errorf("ref writes = %q, want %d", wrote, tt.wantWrites)
-			}
-			if pushes != tt.wantPushes {
-				t.Errorf("preserve push ran %d time(s), want %d", pushes, tt.wantPushes)
+			if len(wrote) != tt.wantWrites || pushes != tt.wantPushes {
+				t.Fatalf("ref writes = %q, preserve push ran %d time(s); want %d and %d", wrote, pushes, tt.wantWrites, tt.wantPushes)
 			}
 			if tt.wantPushes > 0 {
 				return
 			}
-			// The closing line names the kept ref and claims neither a remote copy nor
-			// a landing-worker hand-off.
+			// The closing line names the kept ref and what the nuke left at origin,
+			// and claims neither a remote copy nor a landing-worker hand-off.
 			report := out.String()
-			if want := supersededSeatBranch + " is kept locally at " + supersededRef; !strings.Contains(report, want) {
+			if want := supersededSeatBranch + " is kept locally at " + supersededRef + "; the nuke left any origin copy as it was"; !strings.Contains(report, want) {
 				t.Errorf("report lacks the closing line %q:\n%s", want, report)
 			}
-			for _, banned := range []string{"had no remote copy to report", "preserved for the landing worker"} {
-				if strings.Contains(report, banned) {
-					t.Errorf("report says %q for a locally kept ref:\n%s", banned, report)
-				}
+			if strings.Contains(report, "had no remote copy to report") || strings.Contains(report, "preserved for the landing worker") {
+				t.Errorf("report claims a remote copy or a landing hand-off for a locally kept ref:\n%s", report)
 			}
 		})
 	}

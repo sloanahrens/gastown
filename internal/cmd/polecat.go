@@ -3965,7 +3965,7 @@ func nukePolecatFullWithOptions(polecatName, rigName string, mgr *polecat.Manage
 		// how a nuke reports success after destroying the only copy (gt-yxys).
 		switch {
 		case supersededLocal != "":
-			fmt.Fprintf(out, "  %s %s is kept locally at %s; the nuke did not push it to origin\n",
+			fmt.Fprintf(out, "  %s %s is kept locally at %s; the nuke left any origin copy as it was\n",
 				style.Dim.Render("○"), branchToDelete, supersededLocal)
 		case preservedRef != "" && onOriginUnmerged:
 			fmt.Fprintf(out, "  %s %s is on origin at %s; the landing worker takes it from there\n",
