@@ -1039,6 +1039,56 @@ func TestFollowupFeedIsOffWithoutABeadsSurface(t *testing.T) {
 	}
 }
 
+// TestFollowupSwitchOffAtTheSecondLanding: with the switch off at the second of
+// two landings, that landing files and comments nothing and logs one line naming
+// the bead, though its new finding would file with the switch on (gt-hqjr8a).
+func TestFollowupSwitchOffAtTheSecondLanding(t *testing.T) {
+	t.Parallel()
+	f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
+	on := true
+	f.lander.FollowupSwitch = func() (bool, error) { return on, nil }
+	f.run()
+	before, err := f.bd.Comments("gt-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on = false
+	f.result.LandedCommit = "fedcba9876543210fedcba9876543210fedcba98"
+	f.result.Verdict.Findings = []Finding{minorFinding("swap the nil check")}
+	log := f.run()
+	after, err := f.bd.Comments("gt-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.fake.created) != 1 || len(after) != len(before) || strings.Count(log, "\n") != 1 || !strings.Contains(log, "gt-abc: landing.followups is off") {
+		t.Errorf("beads %d, comments %d -> %d, log %q; want the first landing's one bead, comments unchanged, and one off line",
+			len(f.fake.created), len(before), len(after), log)
+	}
+}
+
+// TestFollowupSwitchReadErrorIsLoggedAndFollowed: a failed switch read is logged
+// with its error, and the landing acts on the value the read returned (gt-hqjr8a).
+func TestFollowupSwitchReadErrorIsLoggedAndFollowed(t *testing.T) {
+	t.Parallel()
+	readErr := errors.New("settings: unreadable")
+	for _, on := range []bool{true, false} {
+		t.Run(fmt.Sprint("on=", on), func(t *testing.T) {
+			t.Parallel()
+			f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
+			f.lander.FollowupSwitch = func() (bool, error) { return on, readErr }
+			log := f.run()
+			wantFiled := 0
+			if on {
+				wantFiled = 1
+			}
+			wantOff := !on
+			if got := len(f.fake.created); got != wantFiled || !strings.Contains(log, readErr.Error()) || strings.Contains(log, "is off") != wantOff {
+				t.Errorf("filed %d beads, want %d, and off line logged = %t; log = %q", got, wantFiled, wantOff, log)
+			}
+		})
+	}
+}
+
 // TestLandSurvivesAFollowupFeedFailure: the feed runs once the landing is
 // recorded, so a beads store that cannot list, file or comment costs a log line
 // and leaves the result exactly where it was (gt-s01pn).

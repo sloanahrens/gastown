@@ -204,6 +204,10 @@ type Lander struct {
 	// earlier landing filed for one (gt-s01pn, gt-wjtfzj). Nil
 	// means off, and off means nothing in the feed runs.
 	Followups FollowupBeads
+	// FollowupSwitch, when set, is read once per landing with findings to file; off
+	// files and comments nothing, and a read error is logged and acted on as
+	// returned (gt-hqjr8a). Nil means on whenever Followups is set.
+	FollowupSwitch func() (on bool, err error)
 	// FollowupBackpressure is the open om-followup count at which the feed
 	// stops filing. Zero means DefaultFollowupBackpressure (gt-4ty22).
 	FollowupBackpressure int

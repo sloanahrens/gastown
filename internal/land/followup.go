@@ -126,6 +126,17 @@ func (l *Lander) fileFollowups(repo Repo, base string, w Work, res Result) {
 	if len(findings) == 0 {
 		return
 	}
+	// The switch is read once per landing with findings to file (gt-hqjr8a).
+	if l.FollowupSwitch != nil {
+		on, err := l.FollowupSwitch()
+		if err != nil {
+			l.logf("%s: could not read landing.followups (%v); acting on the value it returned", w.BeadID, err)
+		}
+		if !on {
+			l.logf("%s: landing.followups is off; filing and commenting nothing for this landing", w.BeadID)
+			return
+		}
+	}
 	// The pod-engine doc is read once for the whole feed run, at base, and every
 	// group the run files is checked against that one read (gt-nlw44e). A doc that
 	// cannot be read pins nothing, and the line says so once.
