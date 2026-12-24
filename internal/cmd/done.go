@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/outbox"
+	"github.com/steveyegge/gastown/internal/polecat"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/taskfile"
 )
@@ -252,6 +254,9 @@ type doneSeatGit interface {
 	// RecoverRefusedPush replaces origin's tip for branch with local HEAD when
 	// a rebased rework's push was refused non-fast-forward (gt-1d9w09).
 	RecoverRefusedPush(branch, base string) (recovered bool, diagnosis string, err error)
+	// CheckoutNewBranch and ResetBranch move a refused rework push to a new branch.
+	CheckoutNewBranch(branch, startPoint string) error
+	ResetBranch(name, ref string) error
 	// AddedLinesSince counts the lines the worktree adds over base: the added-line
 	// check of a file-mode submission counts them after its push.
 	AddedLinesSince(base string) (int, error)
@@ -297,7 +302,8 @@ func refuseUncommittedSeatWork(g doneSeatGit) error {
 // refuses a branch that adds throwaway files or executables: it runs on the
 // fetched base (origin/<base>) before the push, and a refusal pushes nothing.
 // A push that fails and cannot be recovered writes the deferred result, so the
-// host learns why the seat did not submit; every refusal before the push writes
+// host learns why the seat did not submit; a rework whose refused non-fast-forward
+// push cannot be recovered moves to a fresh branch at HEAD without force. Every refusal before the push writes
 // nothing. The added-line check runs after the push: a count error is returned
 // and writes no result.json, while a size refusal is printed and the submission
 // is still written. A malformed added-line limit refuses before the push.
@@ -351,10 +357,12 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 	// nil, so the branch and base are set before the write reads them: each is
 	// read once.
 	var branch, base string
-	// pushFailed is set only when g.Push itself fails. SubmitAfterPush runs its
-	// deferred writer for any error of push, which also covers the base fetch,
-	// the branch check and the branch read, and those refusals write nothing.
+	// pushFailed is set when the submission's push fails, including a refused
+	// rework that cannot move to a new branch; SubmitAfterPush's deferred writer
+	// writes nothing for the base fetch, branch check and branch read refusals.
 	var pushFailed error
+	// A rework seat's TASK.md carries this heading line; prose mentioning it does not.
+	rework := strings.Contains("\n"+string(data)+"\n", "\n## Earlier rejections\n")
 	push := func() error {
 		// The base is the target the submission names, else the remote's default
 		// branch. It is fetched before the push so the submission is against the
@@ -382,13 +390,19 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		// A refusal is handed to RecoverRefusedPush, which leases local HEAD over
 		// origin only when origin's work is already in local history (a rebase,
-		// not real divergence); any other refusal keeps the push error.
+		// not real divergence); a rework that still does not recover goes to a new
+		// branch, and any other refusal keeps the push error.
 		pushed, err := g.CurrentBranch()
 		if err != nil {
 			return fmt.Errorf("reading the branch to push: %w", err)
 		}
 		if err := g.Push("origin", pushed, false); err != nil {
-			if err = recoverRefusedPush(g, pushed, base, err); err != nil {
+			refused := strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "fetch first")
+			err = recoverRefusedPush(g, pushed, base, err)
+			if err != nil && refused && rework {
+				pushed, err = pushReworkBranch(g, pushed, warn, now, err)
+			}
+			if err != nil {
 				pushFailed = err
 				return err
 			}
@@ -473,6 +487,27 @@ func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, flo
 	// The limit was validated before the push, so any other error is the size
 	// refusal done.SeatLineLimit printed.
 	return nil
+}
+
+// pushReworkBranch moves a refused rework push to a fresh branch at HEAD, pushes it without force, and resets the old branch to origin's tip.
+func pushReworkBranch(g doneSeatGit, old string, warn io.Writer, now time.Time, refused error) (string, error) {
+	meta, ok := polecat.ParseBranchName(old)
+	originTip, err := g.Rev("origin/" + old)
+	if !ok || meta.Polecat == "" || meta.Issue == "" || err != nil {
+		return "", refused
+	}
+	newBranch := polecat.FormatGeneratedBranchName(meta.Polecat, meta.Issue, strconv.FormatInt(now.UnixMilli(), 36))
+	if err := g.CheckoutNewBranch(newBranch, "HEAD"); err != nil {
+		return "", fmt.Errorf("%w; creating new branch %s: %w", refused, newBranch, err)
+	}
+	if err := g.ResetBranch(old, originTip); err != nil {
+		return "", fmt.Errorf("%w; moving %s back to origin's tip: %w", refused, old, err)
+	}
+	fmt.Fprintf(warn, "push of %s was refused non-fast-forward; this rework is pushed to new branch %s\n", old, newBranch)
+	if err := g.Push("origin", newBranch, false); err != nil {
+		return "", fmt.Errorf("%w; pushing new branch %s: %w", refused, newBranch, err)
+	}
+	return newBranch, nil
 }
 
 // recoverRefusedPush returns nil when branch's non-fast-forward refusal was

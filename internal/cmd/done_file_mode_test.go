@@ -67,6 +67,14 @@ type fakeDoneSeatGit struct {
 	diagnosis                  string
 	recoverErr                 error
 	recoverBranch, recoverBase string
+	// retryPushErr is returned by every Push after the first; pushed and forced
+	// record each Push, originTip is Rev("origin/<branch>"), and the two errors
+	// drive the rework branch move.
+	retryPushErr          error
+	pushed                []string
+	forced                []bool
+	originTip             string
+	checkoutErr, resetErr error
 	// work is the status CheckUncommittedWork reports; nil is a clean status, and
 	// workNil reports a nil status. workErr is the error it returns beside either.
 	work    *git.UncommittedWorkStatus
@@ -85,12 +93,31 @@ type fakeDoneSeatGit struct {
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
-func (f *fakeDoneSeatGit) Rev(string) (string, error)     { return f.head, f.headErr }
-func (f *fakeDoneSeatGit) RemoteDefaultBranch() string    { return f.defaultBranch }
-func (f *fakeDoneSeatGit) Push(string, string, bool) error {
+func (f *fakeDoneSeatGit) Rev(ref string) (string, error) {
+	if ref == "origin/"+f.branch && f.originTip != "" {
+		return f.originTip, f.headErr
+	}
+	return f.head, f.headErr
+}
+func (f *fakeDoneSeatGit) RemoteDefaultBranch() string { return f.defaultBranch }
+func (f *fakeDoneSeatGit) Push(_ string, branch string, force bool) error {
 	f.pushes++
+	f.pushed = append(f.pushed, branch)
+	f.forced = append(f.forced, force)
 	f.order = append(f.order, "push")
+	if f.pushes > 1 {
+		return f.retryPushErr
+	}
 	return f.pushErr
+}
+
+func (f *fakeDoneSeatGit) CheckoutNewBranch(branch, startPoint string) error {
+	f.order = append(f.order, "checkout "+branch+" "+startPoint)
+	return f.checkoutErr
+}
+func (f *fakeDoneSeatGit) ResetBranch(name, ref string) error {
+	f.order = append(f.order, "reset "+name+" "+ref)
+	return f.resetErr
 }
 
 func (f *fakeDoneSeatGit) StripAttribution(baseRef string) error {
@@ -161,6 +188,12 @@ type doneFileSeatCase struct {
 	wantDeferred bool
 	// wantTicked, when set, is the ticked_boxes the written submission must hold.
 	wantTicked []int
+	// taskText replaces the seat's TASK.md; wantBranch overrides the submitted
+	// branch; wantPushed and wantWarn assert the Push branches and a warning line.
+	taskText   string
+	wantBranch string
+	wantPushed []string
+	wantWarn   string
 }
 
 // TestNoBeadAccessFileModeSubmitPushesOnce: a file-mode COMPLETED exit pushes
@@ -181,6 +214,12 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 	stripErr := errors.New("refusing to submit: the subject of commit abcd1234 is an AI attribution line")
 	dirty := &git.UncommittedWorkStatus{HasUncommittedChanges: true, ModifiedFiles: []string{"internal/cmd/done.go"}}
 	runtimeOnly := &git.UncommittedWorkStatus{HasUncommittedChanges: true, UntrackedFiles: []string{".claude/settings.local.json"}}
+	reworkTask := "# TASK " + doneFileSeatBead + ": a task\n\n## Earlier rejections\n\n### Attempt 1\n"
+	newBranch := "polecat/furiosa/gt-seat2+rs"
+	tip := "1111111111111111111111111111111111111111"
+	checkoutErr, resetErr, retryErr := errors.New("checkout failed"), errors.New("reset failed"), errors.New("new branch push failed")
+	baseOrder := []string{"strip", "push"}
+	reworkOrder := []string{"strip", "push", "checkout " + newBranch + " HEAD", "reset " + sub.Branch + " " + tip, "push"}
 	for name, tc := range map[string]doneFileSeatCase{
 		"a successful submit pushes once and writes the submission":                 {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1},
 		"a successful submit strips attribution once before its one push":           {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, wantHandled: true, wantPush: 1, wantStripSet: true, wantStrip: 1, wantOrder: []string{"strip", "push"}, wantStripBases: []string{"origin/main"}},
@@ -189,9 +228,15 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 		"an unticked box refuses before the push and writes no submission":          {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, breakTask: "unticked", wantText: "- [ ] the first box"},
 		"a failed push writes the deferred result and returns the push error":       {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantDeferred: true},
 		"a non-fast-forward refusal that recovers writes the submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, recovered: true, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantRecover: 1},
-		"a non-fast-forward refusal that does not recover defers":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true},
+		"a refused push with no earlier rejection creates no branch":                {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true, wantOrder: baseOrder},
 		"a fetch-first refusal calls the recovery too":                              {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: fetchFirst, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantErr: fetchFirst, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true},
-		"another push error never calls the recovery":                               {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr, recovered: true}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantRecover: 0, wantDeferred: true},
+		"another push error never calls the recovery":                               {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, pushErr: pushErr, recovered: true}, wantHandled: true, wantPush: 1, wantErr: pushErr, wantRecover: 0, wantDeferred: true, wantOrder: baseOrder},
+		"a refused rework push goes to a new branch at HEAD without force":          {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", originTip: tip, pushErr: nonFastForward, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 2, wantRecover: 1, wantOrder: reworkOrder, wantPushed: []string{sub.Branch, newBranch}, wantBranch: newBranch, wantWarn: "push of " + sub.Branch + " was refused non-fast-forward; this rework is pushed to new branch " + newBranch},
+		"a failed push of the new branch is deferred":                               {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", originTip: tip, pushErr: nonFastForward, diagnosis: rebaseDiagnosis, retryPushErr: retryErr}, wantHandled: true, wantPush: 2, wantErr: retryErr, wantRecover: 1, wantOrder: reworkOrder, wantPushed: []string{sub.Branch, newBranch}, wantDeferred: true},
+		"a rework on a branch that is no seat bead branch keeps the refusal":        {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: "polecat/furiosa", head: sub.Head, defaultBranch: "main", originTip: tip, pushErr: nonFastForward, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true, wantOrder: baseOrder},
+		"a rework with an unreadable origin tip keeps the refusal":                  {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", originTip: tip, headErr: headErr, pushErr: nonFastForward, diagnosis: rebaseDiagnosis}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true, wantOrder: baseOrder},
+		"a rework branch checkout failure is deferred":                              {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", originTip: tip, pushErr: nonFastForward, diagnosis: rebaseDiagnosis, checkoutErr: checkoutErr}, wantHandled: true, wantPush: 1, wantErr: checkoutErr, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true, wantOrder: reworkOrder[:3]},
+		"a rework branch reset failure is deferred":                                 {marker: taskfile.ModeFiles, status: ExitCompleted, taskText: reworkTask, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", originTip: tip, pushErr: nonFastForward, diagnosis: rebaseDiagnosis, resetErr: resetErr}, wantHandled: true, wantPush: 1, wantErr: resetErr, wantDiagnosis: rebaseDiagnosis, wantRecover: 1, wantDeferred: true, wantOrder: reworkOrder[:4]},
 		"a refusal whose recovery fails names the recovery error":                   {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward, recoverErr: recoverErr}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantDiagnosis: recoverErr.Error(), wantRecover: 1, wantDeferred: true},
 		"a refusal with no diagnosis keeps the push error":                          {marker: taskfile.ModeFiles, status: ExitCompleted, git: fakeDoneSeatGit{branch: sub.Branch, head: sub.Head, defaultBranch: "main", pushErr: nonFastForward}, wantHandled: true, wantPush: 1, wantErr: nonFastForward, wantRecover: 1, wantDeferred: true},
 		"a refused branch check pushes nothing and writes no submission":            {marker: taskfile.ModeFiles, status: ExitCompleted, git: okGit, checkErr: refused, wantHandled: true, wantPush: 0, wantErr: refused, wantStripSet: true, wantStrip: 0},
@@ -238,6 +283,9 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.taskText != "" {
+				writeDoneSeatFile(t, filepath.Join(taskDir, seatTaskFile), tc.taskText)
+			}
 			if tc.olderRaw != nil {
 				dir := filepath.Join(root, outbox.Dir)
 				if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -247,16 +295,19 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 			}
 			g := tc.git // a copy: pushes is recorded under this subtest's parallel run
 			check := func(string) error { return tc.checkErr }
-			handled, err := runDoneFileMode(worktree, tc.status, &g, check, io.Discard, "", nil, sub.SubmittedAt)
+			var warn strings.Builder
+			handled, err := runDoneFileMode(worktree, tc.status, &g, check, &warn, "", nil, sub.SubmittedAt)
 			// wantText names a refusal; otherwise wantErr must match (nil = no error).
 			errOK := (tc.wantText != "" && err != nil && strings.Contains(err.Error(), tc.wantText)) || (tc.wantText == "" && errors.Is(err, tc.wantErr))
-			recoverOK := g.recoverCalls == tc.wantRecover && (tc.wantRecover == 0 || (g.recoverBranch == sub.Branch && g.recoverBase == "main"))
+			recoverOK := g.recoverCalls == tc.wantRecover && (tc.wantRecover == 0 || (g.recoverBranch == tc.git.branch && g.recoverBase == "main"))
 			diagOK := tc.wantDiagnosis == "" || (err != nil && strings.Contains(err.Error(), tc.wantDiagnosis))
 			stripOK := (!tc.wantStripSet || g.stripCalls == tc.wantStrip) &&
 				(tc.wantOrder == nil || slices.Equal(g.order, tc.wantOrder)) &&
 				(tc.wantStripBases == nil || slices.Equal(g.stripBases, tc.wantStripBases))
-			if handled != tc.wantHandled || g.pushes != tc.wantPush || !stripOK || !errOK || !recoverOK || !diagOK {
-				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, strips %d, order %q, bases %q, recovers %d, err %v), want (%v, %d, %d, %q, %q, %d, %v) naming %q", handled, g.pushes, g.stripCalls, g.order, g.stripBases, g.recoverCalls, err, tc.wantHandled, tc.wantPush, tc.wantStrip, tc.wantOrder, tc.wantStripBases, tc.wantRecover, tc.wantErr, tc.wantText)
+			pushedOK := (tc.wantPushed == nil || slices.Equal(g.pushed, tc.wantPushed)) && !slices.Contains(g.forced, true)
+			warnOK := tc.wantWarn == "" || strings.Contains(warn.String(), tc.wantWarn)
+			if handled != tc.wantHandled || g.pushes != tc.wantPush || !stripOK || !errOK || !recoverOK || !diagOK || !pushedOK || !warnOK {
+				t.Fatalf("runDoneFileMode = (handled %v, pushes %d, strips %d, order %q, bases %q, recovers %d, pushed %q, forced %v, warn %q, err %v), want (%v, %d, %d, %q, %q, %d, %q, no force, %q, %v) naming %q", handled, g.pushes, g.stripCalls, g.order, g.stripBases, g.recoverCalls, g.pushed, g.forced, warn.String(), err, tc.wantHandled, tc.wantPush, tc.wantStrip, tc.wantOrder, tc.wantStripBases, tc.wantRecover, tc.wantPushed, tc.wantWarn, tc.wantErr, tc.wantText)
 			}
 			resultPath := filepath.Join(root, outbox.Dir, outbox.ResultFile)
 			raw, readErr := os.ReadFile(resultPath)
@@ -271,8 +322,8 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				if verr != nil {
 					t.Fatalf("the deferred result.json does not validate: %v", verr)
 				}
-				if got.Status != outbox.StatusDeferred || got.Submission != nil || got.Escalation == nil || !strings.Contains(got.Escalation.Text, tc.git.pushErr.Error()) {
-					t.Errorf("the deferred result = %+v, want deferred with no submission and an escalation naming %q", got, tc.git.pushErr.Error())
+				if got.Status != outbox.StatusDeferred || got.Submission != nil || got.Escalation == nil || !strings.Contains(got.Escalation.Text, tc.git.pushErr.Error()) || (tc.wantErr != nil && !strings.Contains(got.Escalation.Text, tc.wantErr.Error())) {
+					t.Errorf("the deferred result = %+v, want deferred with no submission and an escalation naming %q and %v", got, tc.git.pushErr.Error(), tc.wantErr)
 				}
 				return
 			}
@@ -292,8 +343,12 @@ func TestNoBeadAccessFileModeSubmitPushesOnce(t *testing.T) {
 				}
 				return
 			}
-			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != sub.Branch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
-				t.Errorf("result = status %q, submission %+v, want done with %+v", got.Status, s, sub)
+			wantBranch := sub.Branch
+			if tc.wantBranch != "" {
+				wantBranch = tc.wantBranch
+			}
+			if s := got.Submission; got.Status != outbox.StatusDone || s == nil || s.Branch != wantBranch || s.Head != sub.Head || s.Target != sub.Target || !s.SubmittedAt.Equal(sub.SubmittedAt) {
+				t.Errorf("result = status %q, submission %+v, want done on %s with %+v", got.Status, s, wantBranch, sub)
 			}
 			if tc.wantTicked != nil && !slices.Equal(got.Ticked, tc.wantTicked) {
 				t.Errorf("result.json ticked boxes = %v, want %v", got.Ticked, tc.wantTicked)
