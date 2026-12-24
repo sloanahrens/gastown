@@ -127,7 +127,12 @@ func TestBDGWRecordWriteRefusals(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(dayDir, "bdgw", "2026-12-24.jsonl"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, dir := range []string{"", blocked, dayDir} {
+	ro := t.TempDir()
+	writeBDGWFile(t, filepath.Join(ro, "bdgw", "2026-12-24.jsonl"), "x\n{")
+	if err := os.Chmod(filepath.Join(ro, "bdgw", "2026-12-24.jsonl"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"", blocked, dayDir, ro} {
 		r := &bdgwRecorder{metricsDir: dir, read: read, now: func() time.Time { return at }}
 		if err := r.record(context.Background()); err == nil {
 			t.Errorf("record into %q returned no error", dir)
@@ -168,19 +173,64 @@ func TestBDGWRecordResumesAfterRestart(t *testing.T) {
 	}
 }
 
+func writeBDGWFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBDGWRecordTruncatesTornTail(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), ".runtime", "metrics")
+	first := `{"ts":"2026-12-24T12:00:00Z","window_seq":1,"window_peak":2,"capacity":4,"refused":1}` + "\n"
+	writeBDGWFile(t, filepath.Join(dir, "bdgw", "2026-12-24.jsonl"), first+`{"ts":"2026-12-24T12:00:00Z","win`)
+	r := &bdgwRecorder{metricsDir: dir, now: func() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC) },
+		read: func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(2, 3, 4, 6), nil }}
+	if err := r.record(context.Background()); err != nil {
+		t.Fatalf("record after torn tail: %v", err)
+	}
+	want := first + `{"ts":"2026-12-24T12:00:00Z","window_seq":2,"window_peak":3,"capacity":4,"refused":6}` + "\n"
+	if got, err := os.ReadFile(filepath.Join(dir, "bdgw", "2026-12-24.jsonl")); err != nil || string(got) != want {
+		t.Errorf("file = %q, err = %v, want %q", got, err, want)
+	}
+}
+
+func TestBDGWRecordSeedsYesterdayAcrossMidnight(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), ".runtime", "metrics")
+	writeBDGWFile(t, filepath.Join(dir, "bdgw", "2026-12-23.jsonl"), `{"ts":"2026-12-23T23:59:00Z","window_seq":7,"window_peak":2,"capacity":4,"refused":1}`+"\n")
+	r := &bdgwRecorder{metricsDir: dir, now: func() time.Time { return time.Date(2026, 12, 24, 0, 1, 0, 0, time.UTC) },
+		read: func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(7, 9, 4, 5), nil }}
+	if err := r.record(context.Background()); err != nil {
+		t.Fatalf("record seq 7: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "bdgw", "2026-12-24.jsonl")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("seq 7 wrote today's file: %v", err)
+	}
+	r.read = func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(8, 3, 4, 6), nil }
+	if err := r.record(context.Background()); err != nil {
+		t.Fatalf("record seq 8: %v", err)
+	}
+	want := `{"ts":"2026-12-24T00:01:00Z","window_seq":8,"window_peak":3,"capacity":4,"refused":6}` + "\n"
+	if got, err := os.ReadFile(filepath.Join(dir, "bdgw", "2026-12-24.jsonl")); err != nil || string(got) != want {
+		t.Errorf("today = %q, err = %v, want %q", got, err, want)
+	}
+}
+
 func TestBDGWRecordRefusesUnparsableDayFile(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), ".runtime", "metrics")
-	day := filepath.Join(dir, "bdgw", "2026-12-24.jsonl")
-	if err := os.MkdirAll(filepath.Dir(day), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(day, []byte(`{"ts":"2026-12-24T12:00:00Z","window_se`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeBDGWFile(t, filepath.Join(dir, "bdgw", "2026-12-24.jsonl"), "not json\n")
 	r := &bdgwRecorder{metricsDir: dir, now: func() time.Time { return time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC) },
 		read: func(context.Context) (bdgateway.GatewayStats, error) { return windowStats(1, 2, 4, 1), nil }}
 	if err := r.record(context.Background()); err == nil {
 		t.Error("a day file with an unparsable last line returned no error")
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "bdgw", "2026-12-24.jsonl")); err != nil || string(got) != "not json\n" {
+		t.Errorf("file = %q, err = %v, want the unparsable line unchanged", got, err)
 	}
 }
