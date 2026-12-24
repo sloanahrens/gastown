@@ -177,7 +177,9 @@ var doltSQLCmd = &cobra.Command{
 	Short: "Open Dolt SQL shell",
 	Long: `Open an interactive SQL shell to the Dolt database.
 
-Works in both embedded mode (no server) and server mode.
+Connects to the server when one is running. Embedded mode is used only when no
+server is running and the town's server is local to this host with no external
+container configured.
 For multi-client access, start the server first with 'gt dolt start'.`,
 	RunE: runDoltSQL,
 }
@@ -1751,7 +1753,7 @@ func runDoltSQLInTown(townRoot string) error {
 
 	// Check if server is running - if so, connect via Dolt SQL client
 	running, pid, isRunningErr := doltserver.IsRunning(townRoot)
-	mode, err := doltSQLModeFor(running, pid, isRunningErr)
+	mode, err := doltSQLModeFor(running, pid, isRunningErr, config)
 	if err != nil {
 		return err
 	}
