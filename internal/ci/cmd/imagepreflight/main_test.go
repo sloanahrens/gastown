@@ -526,6 +526,69 @@ func TestImagePinDurabilityCheckRefusesAListOfNothing(t *testing.T) {
 	}
 }
 
+// upstreamRegistry answers the upstream digest and its index child with its
+// embedded registry, the rest with a live fake, and records each repository asked.
+// The digest picks the upstream out: a required pin shares its repository.
+type upstreamRegistry struct {
+	pincheck.Registry
+	asked []string
+}
+
+func (u *upstreamRegistry) Manifest(ctx context.Context, repo, ref string) ([]byte, string, error) {
+	if ref != pinnedDigest(templates.SweepDockerUpstreamImage) && ref != indexChild {
+		return fakeRegistry{}.Manifest(ctx, repo, ref)
+	}
+	u.asked = append(u.asked, repo)
+	return u.Registry.Manifest(ctx, repo, ref)
+}
+
+// TestImagePreflightAsksTheUpstreamAtHubHost holds the host rule: asked at hubHost.
+func TestImagePreflightAsksTheUpstreamAtHubHost(t *testing.T) {
+	t.Parallel()
+	reg := &upstreamRegistry{Registry: fakeRegistry{}}
+	var stdout, stderr strings.Builder
+	run(jobArgs(filepath.Join(t.TempDir(), envFile)), &stdout, &stderr, installed, greenVersion, plainRegistry(reg))
+	if want := hubHost + "/library/docker"; !slices.Equal(slices.Compact(reg.asked), []string{want}) {
+		t.Errorf("the upstream reference was asked at %q, want only %q", reg.asked, want)
+	}
+}
+
+// TestImagePreflightWarnsOnTheUpstreamWithoutFailing holds the upstream rule: a
+// dead or unaskable recovery reference warns once and passes, a live one is silent.
+func TestImagePreflightWarnsOnTheUpstreamWithoutFailing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		reg     pincheck.Registry
+		refuse  bool
+		warning string // the reason the warning names; empty when none is printed
+	}{
+		{"the upstream reported dead", &upstreamRegistry{Registry: fakeRegistry{Index: true, Dead: deadLayer, In: "library/docker"}}, false, deadLayer},
+		{"the upstream that cannot be asked", &upstreamRegistry{Registry: fakeRegistry{ManifestErr: errors.New("connection refused")}}, false, "connection refused"},
+		{"a live upstream", &upstreamRegistry{Registry: fakeRegistry{Index: true}}, false, ""},
+		{"a dead required pin", fakeRegistry{Dead: deadLayer, In: "dolt-sql-server"}, true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var stdout, stderr strings.Builder
+			code := run(jobArgs(filepath.Join(t.TempDir(), envFile)), &stdout, &stderr, installed, greenVersion, plainRegistry(tc.reg))
+			got := stderr.String()
+			switch {
+			case tc.refuse && code == 0:
+				t.Fatalf("run passed with a dead required pin, stdout %q", stdout.String())
+			case tc.refuse:
+			case code != 0:
+				t.Fatalf("run exited %d, stderr %q", code, got)
+			case tc.warning == "" && got != "":
+				t.Errorf("stderr = %q, want no warning for a live upstream", got)
+			case tc.warning != "" && (strings.Count(got, "\n") != 1 || !strings.Contains(got, templates.SweepDockerUpstreamImage) || !strings.Contains(got, tc.warning)):
+				t.Errorf("stderr = %q, want one warning line naming %s and %q", got, templates.SweepDockerUpstreamImage, tc.warning)
+			}
+		})
+	}
+}
+
 // pinnedDigest is the digest part of a pinned reference, after its '@'.
 func pinnedDigest(pinned string) string {
 	i := strings.LastIndexByte(pinned, '@')
