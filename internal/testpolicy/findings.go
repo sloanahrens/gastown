@@ -7,8 +7,8 @@ import (
 	"sync"
 )
 
-// findingLineRE matches the path-and-line form isFailureMarker (internal/land) reads as a failure on its own.
-var findingLineRE = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:[0-9]+(?::[0-9]+)?:`)
+// FindingLineRE matches the path-and-line form isFailureMarker (internal/land) reads as a failure on its own, and TestFindingLinePatternMatchesTheExcerpt in internal/land holds it equal to the rejection excerpt's fileLineRE.
+var FindingLineRE = regexp.MustCompile(`^[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+:[0-9]+(?::[0-9]+)?:`)
 
 // writeFindings prints each violation and plain finding unindented and in order, so the gate excerpt names it.
 func writeFindings(w io.Writer, vs []Violation, lines ...string) {
@@ -16,7 +16,7 @@ func writeFindings(w io.Writer, vs []Violation, lines ...string) {
 		fmt.Fprintln(w, v.String())
 	}
 	for _, line := range lines {
-		if !findingLineRE.MatchString(line) {
+		if !FindingLineRE.MatchString(line) {
 			line = "FAIL: " + line
 		}
 		fmt.Fprintln(w, line)
