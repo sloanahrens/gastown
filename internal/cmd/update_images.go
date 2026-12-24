@@ -114,6 +114,10 @@ type updateImagesSeams struct {
 	// Now is the clock an apply run is timed by: it is read before the due
 	// check and again when the run is appended. Production is time.Now.
 	Now func() time.Time
+	// WaitRegistryDNS waits until cluster DNS answers the registry's host with
+	// a cluster address before the prune plans, so the first request never goes
+	// to a loopback address; production is waitForRegistryDNS. Nil skips the wait.
+	WaitRegistryDNS func(ctx context.Context, host string) error
 }
 
 // updateImagesPruneRuns is the job ledger as the prune uses it; production is
@@ -153,6 +157,9 @@ func updateImagesSeamsWithTokenPath(tokenPath func(role string) (string, error))
 			return jobledger.NewLedger(townRoot)
 		},
 		Now: time.Now,
+		// The prune waits for cluster DNS before its first request, since a pod
+		// just after boot can resolve forgejo to the host's loopback entry.
+		WaitRegistryDNS: waitForRegistryDNS,
 	}
 }
 
@@ -633,6 +640,11 @@ func planUpdateImagesPruneAt(ctx context.Context, seams updateImagesSeams, townR
 	}
 	if err := registry.Validate(); err != nil {
 		return update.PrunePlan{}, update.PruneRegistryReader{}, err
+	}
+	if seams.WaitRegistryDNS != nil {
+		if err := seams.WaitRegistryDNS(ctx, registry.Host); err != nil {
+			return update.PrunePlan{}, update.PruneRegistryReader{}, err
+		}
 	}
 	// The redirect rule is the one the image reads hold: a redirect that leaves
 	// the first endpoint is refused, so the credential never follows it.
