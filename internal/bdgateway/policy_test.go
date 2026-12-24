@@ -479,7 +479,7 @@ func TestAuthorizeRootHelp(t *testing.T) {
 
 	classes := []TokenClass{TokenRead, TokenDaemon, TokenOperator}
 	for _, class := range classes {
-		for _, argv := range [][]string{{"--help"}, {"help"}} {
+		for _, argv := range [][]string{{"--help"}, {"-h"}, {"help"}} {
 			v, err := p.Authorize(class, argv)
 			if err != nil {
 				t.Fatalf("Authorize(%q, %q) = %v, want the help probe allowed", class, argv, err)
@@ -497,8 +497,10 @@ func TestAuthorizeRootHelp(t *testing.T) {
 	}
 	for _, argv := range [][]string{
 		{"--help", "show"},
+		{"-h", "show"},
 		{"help", "show"},
 		{"--help", "--json"},
+		{"-h", "--json"},
 	} {
 		for _, class := range classes {
 			if _, err := p.Authorize(class, argv); !errors.Is(err, ErrVerbNotAllowed) {
