@@ -11,12 +11,14 @@ import (
 	"hash/crc32"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -2220,6 +2222,48 @@ func TestClusterShapePlanRunnerLiveRefusesUnknownAndWrongNamespace(t *testing.T)
 	}
 }
 
+// TestClusterShapePlanRunnerLiveRendersOnceAndFailsOnAnError: runner answers render once and an error fails every caller.
+func TestClusterShapePlanRunnerLiveRendersOnceAndFailsOnAnError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, body, want string }{
+		{"render error", "", "planted render failure"},
+		{"decode error", "a: [b", "decoding the rendered runner object bad.yaml"},
+		{"metadata not an object", "kind: ConfigMap\nmetadata: 5\n", "want an object"},
+		{"encode error", "kind: ConfigMap\nmetadata:\n  name: bad\nvalue: .nan\n", "encoding the live configmap/bad"},
+	} {
+		calls := 0
+		answers := sync.OnceValues(func() (map[string]string, error) {
+			calls++
+			if tc.body == "" {
+				return planRunnerAnswersLoad(func() ([]planRunnerFile, error) { return nil, errors.New("planted render failure") })
+			}
+			return planRunnerAnswersLoad(func() ([]planRunnerFile, error) {
+				return []planRunnerFile{{Name: "bad.yaml", Body: []byte(tc.body)}}, nil
+			})
+		})
+		for i := 0; i < 2; i++ {
+			rec := &planFatalRecorder{}
+			if live, ok := planRunnerLiveIn(answers, rec, "configmap/forgejo-runner-config", planRunnerNamespace); ok || live != "" || !strings.Contains(rec.msg, tc.want) {
+				t.Fatalf("%s call %d: live %q, ok %v, refusal %q; want a refusal naming %q", tc.name, i, live, ok, rec.msg, tc.want)
+			}
+		}
+		if calls != 1 {
+			t.Errorf("%s: rendered %d times, want once", tc.name, calls)
+		}
+	}
+}
+
+func TestClusterShapePlanRenderedLiveCopiesItsMap(t *testing.T) {
+	t.Parallel()
+	first := planRenderedLive(t)
+	key := slices.Sorted(maps.Keys(first))[0] // the fixture renders phase P documents
+	want := first[key]
+	first[key] = "changed"
+	if got := planRenderedLive(t)[key]; got != want {
+		t.Errorf("the next call answered %s as %q, want %q: a caller changed the cached map", key, got, want)
+	}
+}
+
 // TestClusterShapePlanRunnerReadAnswersOrRefuses: the fake answers a runner read in namespace forgejo and refuses any other ConfigMap, claim or runner name.
 func TestClusterShapePlanRunnerReadAnswersOrRefuses(t *testing.T) {
 	t.Parallel()
@@ -2576,11 +2620,26 @@ func planStaticLive(t *testing.T) map[string]string {
 	return live
 }
 
+var planRenderedOnce sync.Once
+var planRenderedLiveMap map[string]string
+var planRenderedErr = errors.New("the fixture render failed in an earlier call")
+
 // planRenderedLive is the answer the fake cluster gives each document of a phase P
 // kind the render writes itself, keyed as planStaticKey keys it: the fixture's
 // rendered document, so the compare finds nothing.
 func planRenderedLive(t *testing.T) map[string]string {
 	t.Helper()
+	planRenderedOnce.Do(func() {
+		planRenderedLiveMap = planRenderRenderedLive(t)
+		planRenderedErr = nil
+	})
+	if planRenderedErr != nil {
+		t.Fatalf("%v", planRenderedErr)
+	}
+	return maps.Clone(planRenderedLiveMap)
+}
+
+func planRenderRenderedLive(t *testing.T) map[string]string {
 	f := clusterRenderFixture(t)
 	if err := runClusterRender(clusterRenderTestDeps(t, io.Discard), f); err != nil {
 		t.Fatalf("rendering the fixture for the fake cluster: %v", err)
@@ -2690,23 +2749,42 @@ const planRunnerNamespace = "forgejo"
 // renders it, and a Deployment also at the revision and resourceVersion the plan
 // expects, so the compare finds no difference.
 func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
+	return planRunnerLiveIn(planRunnerAnswers, t, resource, namespace)
+}
+
+func planRunnerLiveIn(answers func() (map[string]string, error), t planFailer, resource, namespace string) (string, bool) {
 	t.Helper()
-	files, err := planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	live, err := answers()
 	if err != nil {
-		t.Fatalf("rendering the forgejo runners: %v", err)
+		t.Fatalf("%v", err)
 		return "", false
 	}
-	for _, f := range files {
+	body, ok := live[planStaticResourceKey(resource, namespace)]
+	return body, ok
+}
+
+var planRunnerAnswers = sync.OnceValues(func() (map[string]string, error) {
+	return planRunnerAnswersLoad(func() ([]planRunnerFile, error) {
+		return planRunnerFiles(forgejorunner.Build, forgejorunner.YAML)
+	})
+})
+
+func planRunnerAnswersLoad(files func() ([]planRunnerFile, error)) (map[string]string, error) {
+	rendered, err := files()
+	if err != nil {
+		return nil, fmt.Errorf("rendering the forgejo runners: %w", err)
+	}
+	live := map[string]string{}
+	for _, f := range rendered {
 		var doc map[string]any
 		if err := yaml.Unmarshal(f.Body, &doc); err != nil {
-			t.Fatalf("decoding the rendered runner object %s: %v", f.Name, err)
-			return "", false
+			return nil, fmt.Errorf("decoding the rendered runner object %s: %w", f.Name, err)
 		}
-		metadata := planObjectField(t, doc, "metadata")
+		metadata, ok := doc["metadata"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("%q is %T, want an object", "metadata", doc["metadata"])
+		}
 		kind, name := strings.ToLower(fmt.Sprint(doc["kind"])), fmt.Sprint(metadata["name"])
-		if namespace != planRunnerNamespace || kind+"/"+name != resource {
-			continue
-		}
 		if kind == "deployment" {
 			revision := planRevisionOf(name)
 			metadata["resourceVersion"] = "rv-" + revision
@@ -2714,12 +2792,11 @@ func planRunnerLive(t planFailer, resource, namespace string) (string, bool) {
 		}
 		body, err := json.Marshal(doc)
 		if err != nil {
-			t.Fatalf("encoding the live %s: %v", resource, err)
-			return "", false
+			return nil, fmt.Errorf("encoding the live %s: %w", kind+"/"+name, err)
 		}
-		return string(body), true
+		live[planStaticResourceKey(kind+"/"+name, planRunnerNamespace)] = string(body)
 	}
-	return "", false
+	return live, nil
 }
 
 // planWantDeployment is the resource a rendered file names when it is a Deployment,
