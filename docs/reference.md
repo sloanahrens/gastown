@@ -2659,14 +2659,7 @@ usable reply writes no line, so the next red verdict is judged afresh.
 The battery is shadow only. It wraps the rig's candidate gate, returns the
 gate's result untouched, and judges in the background, so a landing never waits
 on Jev. Nothing is retried, skipped or excused, and no answer feeds back into
-the landing. The patrol is off unless `daemon.json` enables it:
-
-```json
-{"patrols": {"jev_failcause": {"enabled": true, "max_usd_per_day": 1, "usd_per_billion_tokens": 4}}}
-```
-
-`usd_per_billion_tokens` is required. `max_usd_per_day` is optional and draws on
-the same town-wide cap as the other batteries.
+the landing.
 
 `gt jev scorecard --battery failcause` labels `will_recur` from
 `.runtime/ci-failures.jsonl`, the ledger the landing worker writes, in the
