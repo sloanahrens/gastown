@@ -86,8 +86,8 @@ func flagValue(args []string, flag string) (string, bool) {
 func checkRegistryPrune(d registryPruneDoc) error {
 	job := d.Spec.JobTemplate.Spec
 	pod := job.Template.Spec
-	if !d.Spec.Suspend {
-		return errors.New("spec.suspend is false, want true")
+	if d.Spec.Suspend {
+		return errors.New("spec.suspend is true, want false")
 	}
 	if d.Spec.ConcurrencyPolicy != "Forbid" {
 		return fmt.Errorf("concurrencyPolicy is %q, want Forbid", d.Spec.ConcurrencyPolicy)
@@ -173,14 +173,14 @@ func TestRegistryPruneIsCronJob(t *testing.T) {
 	}
 }
 
-func TestRegistryPruneIsSuspended(t *testing.T) {
+func TestRegistryPruneRunsUnsuspended(t *testing.T) {
 	t.Parallel()
 	var doc registryPruneDoc
 	if err := yaml.Unmarshal(readRegistryPrune(t), &doc); err != nil {
 		t.Fatalf("%s is not a YAML object: %v", registryPruneFile, err)
 	}
-	if !doc.Spec.Suspend {
-		t.Fatalf("%s spec.suspend is false, want true: the overseer switches it on after the dry run", registryPruneFile)
+	if doc.Spec.Suspend {
+		t.Fatalf("%s spec.suspend is true, want false: the prune runs switched on", registryPruneFile)
 	}
 }
 
@@ -201,7 +201,7 @@ func TestRegistryPruneRefusesUnsafeManifest(t *testing.T) {
 	t.Parallel()
 	raw := string(readRegistryPrune(t))
 	for _, tc := range []struct{ name, old, new, want string }{
-		{"suspend false", "suspend: true", "suspend: false", "spec.suspend"},
+		{"suspend true", "suspend: false", "suspend: true", "spec.suspend"},
 		{"concurrency Allow", "concurrencyPolicy: Forbid", "concurrencyPolicy: Allow", "concurrencyPolicy"},
 		{"backoffLimit 6", "backoffLimit: 0", "backoffLimit: 6", "backoffLimit"},
 		{"deadline 3600", "activeDeadlineSeconds: 900", "activeDeadlineSeconds: 3600", "activeDeadlineSeconds"},
