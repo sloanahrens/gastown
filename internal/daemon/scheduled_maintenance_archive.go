@@ -1428,10 +1428,11 @@ func (d *Daemon) doltArchiveLog(ctx context.Context, db string, archived map[str
 }
 
 // doltArchiveEvents reads db's events rows at or after the lookback window's
-// start, oldest first, and stops at the configured per-run bound's fresh rows
-// (the ones the recorded watermark does not already hold). It is the events
-// archive's only SQL, a read-only SELECT through the running server, and every
-// column is read in the table's own order.
+// start, oldest first, through keyset pages of eventsArchivePageSize rows, and
+// stops at the configured per-run bound's fresh rows (the ones the recorded
+// watermark does not already hold). It is the events archive's only SQL, a
+// read-only keyset SELECT through the running server, and every column is read
+// in the table's own order. One ctx timeout bounds the whole batch.
 //
 // It reads the archived ids from the recorded watermark itself, because the
 // read's bound has to count only rows this run would write: a window whose
@@ -1446,8 +1447,13 @@ func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archi
 	if err != nil {
 		return archiveEvents{}, err
 	}
-	query, err := eventsArchiveQuery(db, since)
-	if err != nil {
+	// The first page is the statement the read sends, so an unusable database
+	// name or window start is refused before a connection is opened.
+	at, id := "", ""
+	if since != "" {
+		at, id = since, eventsArchiveFirstID
+	}
+	if _, err := eventsArchivePageQuery(db, at, id); err != nil {
 		return archiveEvents{}, err
 	}
 	archived, err := d.eventsArchiveIDs(db)
@@ -1463,16 +1469,21 @@ func (d *Daemon) doltArchiveEvents(ctx context.Context, db, since string) (archi
 	defer conn.Close()
 	conn.SetMaxOpenConns(1)
 
-	rows, err := conn.QueryContext(ctx, query)
-	if err != nil {
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return archiveEvents{}, fmt.Errorf("events read: timeout: %w", err)
+	return eventsArchivePages(func(afterCreatedAt, afterID string) (archiveEvents, error) {
+		query, err := eventsArchivePageQuery(db, afterCreatedAt, afterID)
+		if err != nil {
+			return archiveEvents{}, err
 		}
-		return archiveEvents{}, fmt.Errorf("events read: %w", err)
-	}
-	defer rows.Close()
-
-	return eventsArchiveBatch(rows, archived, limit)
+		rows, err := conn.QueryContext(ctx, query)
+		if err != nil {
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				return archiveEvents{}, fmt.Errorf("events read: timeout: %w", err)
+			}
+			return archiveEvents{}, fmt.Errorf("events read: %w", err)
+		}
+		defer rows.Close()
+		return eventsArchiveBatch(rows, nil, eventsArchivePageSize)
+	}, since, archived, limit)
 }
 
 // eventsArchiveBatch reads the columns of an open events result set and the
@@ -1545,12 +1556,14 @@ func firstUnarchivedEvents(next func() ([]string, bool, error), archived map[str
 	return out, nil
 }
 
-// eventsArchiveQuery renders the events read's SELECT: every column of db's
-// rows at or after the lookback window's start, oldest first. The daemon sends
-// this exact text; naming it lets a test run it against an in-process MySQL
-// engine instead of a Go fake that would only repeat the WHERE clause.
-func eventsArchiveQuery(db, since string) (string, error) {
-	return beadsql.BackupEvents(db, since).Inline()
+// eventsArchivePageQuery renders one keyset page of the events read: every
+// column of db's rows after the cursor (at, id), oldest first, at most
+// eventsArchivePageSize rows. Both cursor values empty is the first page when
+// there is no window start, and that statement has no WHERE clause. The daemon
+// sends this exact text; naming it lets a test run it against an in-process
+// MySQL engine instead of a Go fake that would only repeat the WHERE clause.
+func eventsArchivePageQuery(db, at, id string) (string, error) {
+	return beadsql.BackupEventsPage(db, at, id, eventsArchivePageSize).Inline()
 }
 
 // UnarchivedEvents counts the rows an open events read returns whose id the

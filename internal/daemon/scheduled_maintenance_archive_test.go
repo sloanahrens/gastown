@@ -25,6 +25,7 @@ import (
 	gmssql "github.com/dolthub/go-mysql-server/sql"
 	"github.com/dolthub/go-mysql-server/sql/types"
 
+	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/config"
 )
 
@@ -1634,10 +1635,11 @@ func TestMaintenanceArchiveReportsAFailedRollback(t *testing.T) {
 }
 
 // TestEventsArchiveQueryReadsTheLookbackWindow runs the production query text
-// (eventsArchiveQuery) against an in-process MySQL engine, not a Go fake that
-// would only repeat its WHERE clause: the window's lower bound is inclusive,
-// a row before it is not read, rows come back in created_at then id order, and
-// an empty window start reads the whole table (gt-7nxj4, gt-98eug rework).
+// (eventsArchivePageQuery) against an in-process MySQL engine, not a Go fake
+// that would only repeat its WHERE clause: the window's lower bound is
+// inclusive, a row before it is not read, rows come back in created_at then id
+// order, and the first page with no window start has no WHERE and stops at
+// LIMIT 200 (gt-7nxj4, gt-98eug rework, gt-g7vt04).
 func TestEventsArchiveQueryReadsTheLookbackWindow(t *testing.T) {
 	t.Parallel()
 	ctx, engine := newEventsArchiveEngine(t)
@@ -1650,20 +1652,121 @@ func TestEventsArchiveQueryReadsTheLookbackWindow(t *testing.T) {
 	insert("inside-b", "2026-10-01 12:00:00")
 	insert("inside-a", "2026-10-01 12:00:00")
 
-	query, err := eventsArchiveQuery("gt", "2026-10-01 00:00:00")
+	query, err := eventsArchivePageQuery("gt", "2026-10-01 00:00:00", eventsArchiveFirstID)
 	if err != nil {
 		t.Fatalf("building the query: %v", err)
+	}
+	if !strings.HasSuffix(query, " LIMIT 200") {
+		t.Errorf("windowed page query = %q, want a LIMIT 200 tail", query)
 	}
 	if got, want := archiveEngineIDs(t, ctx, engine, query), []string{"at-start", "inside-a", "inside-b"}; !slices.Equal(got, want) {
 		t.Errorf("lookback window rows = %v, want %v (the inclusive bound, ordered by created_at then id)", got, want)
 	}
 
-	query, err = eventsArchiveQuery("gt", "")
+	query, err = eventsArchivePageQuery("gt", "", "")
 	if err != nil {
 		t.Fatalf("building the unbounded query: %v", err)
 	}
+	if strings.Contains(query, "WHERE") || !strings.HasSuffix(query, " LIMIT 200") {
+		t.Errorf("first page with no window start = %q, want no WHERE and a LIMIT 200 tail", query)
+	}
 	if got, want := archiveEngineIDs(t, ctx, engine, query), []string{"before", "at-start", "inside-a", "inside-b"}; !slices.Equal(got, want) {
-		t.Errorf("unbounded rows = %v, want the whole table %v", got, want)
+		t.Errorf("unbounded first page rows = %v, want the table's rows %v", got, want)
+	}
+}
+
+// TestDoltArchiveEventsSendsKeysetPages: the archive's events read sends
+// BackupEventsPage statements, each ending LIMIT 200, with the collector's
+// cursor passed as it is: empty at/id for the first page with no window start
+// (no WHERE), the window start and first id with one, and the last row of a
+// full page for the next page (gt-g7vt04).
+func TestDoltArchiveEventsSendsKeysetPages(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const since = "2026-10-01 00:00:00"
+	uuid := func(i int) string { return fmt.Sprintf("%08x-0000-0000-0000-000000000000", i) }
+	page := make([][]driver.Value, 0, eventsArchivePageSize)
+	for i := 1; i <= eventsArchivePageSize; i++ {
+		page = append(page, []driver.Value{uuid(i), gcTestNow.Add(time.Duration(i) * time.Second).Format("2006-01-02 15:04:05")})
+	}
+	lastAt, lastID := page[len(page)-1][1].(string), uuid(eventsArchivePageSize)
+	badCursor := append([][]driver.Value(nil), page[:len(page)-1]...)
+	badCursor = append(badCursor, []driver.Value{"bad-id", lastAt})
+	tests := []struct {
+		name      string
+		since     string
+		rows      [][]driver.Value
+		limit     int
+		wantAt    string
+		wantID    string
+		wantWhere bool
+		wantErr   string
+	}{
+		{"no since: the first page has no WHERE", "", [][]driver.Value{{uuid(1), "2026-10-01 00:00:00"}}, 10, "", "", false, ""},
+		{"since: the first page starts at the window start", since, [][]driver.Value{{uuid(1), since}}, 10, since, eventsArchiveFirstID, true, ""},
+		{"a full page advances the cursor", "", page, 2 * eventsArchivePageSize, lastAt, lastID, true, ""},
+		{"a cursor the page statement refuses is an error", "", badCursor, 2 * eventsArchivePageSize, "", "", false, "invalid events page id"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _ := gcTestDaemon(t)
+			d.patrolConfig = archiveConfig(t.TempDir())
+			limit := tt.limit
+			d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveEventsLimit = &limit
+			server := &archiveFakeServer{columns: []string{"id", "created_at"}, rows: tt.rows}
+			d.maint.archiveOpenDB = archiveFakeOpener(t, server)
+			got, err := d.doltArchiveEvents(ctx, "gt", tt.since)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) || len(got.Rows) != 0 {
+					t.Fatalf("read = %d rows, err %v; want no rows and error containing %q", len(got.Rows), err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("events read: %v", err)
+			}
+			want, err := beadsql.BackupEventsPage("gt", tt.wantAt, tt.wantID, eventsArchivePageSize).Inline()
+			if err != nil {
+				t.Fatalf("building the expected statement: %v", err)
+			}
+			if server.query != want {
+				t.Errorf("last statement = %q, want %q", server.query, want)
+			}
+			if !strings.HasSuffix(server.query, " LIMIT 200") {
+				t.Errorf("statement = %q, want a LIMIT 200 tail", server.query)
+			}
+			if strings.Contains(server.query, "WHERE") != tt.wantWhere {
+				t.Errorf("statement = %q, WHERE present = %v, want %v", server.query, strings.Contains(server.query, "WHERE"), tt.wantWhere)
+			}
+		})
+	}
+}
+
+// TestMaintenanceArchiveEventsPageFailureWritesNothing: a page query that
+// fails returns its error and writes no events file or watermark for that
+// database (gt-g7vt04).
+func TestMaintenanceArchiveEventsPageFailureWritesNothing(t *testing.T) {
+	t.Parallel()
+	d, _ := gcTestDaemon(t)
+	withGCFakes(t, d)
+	dir := t.TempDir()
+	d.patrolConfig = archiveConfig(dir)
+	d.maint.archiveOpenDB = archiveFakeOpener(t, &archiveFakeServer{queryErr: errors.New("page query failed")})
+
+	_, _, _, err := d.maintenanceArchiveEvents(context.Background(), dir, "gt", EventsArchiveWatermark{})
+	if err == nil || !strings.Contains(err.Error(), "page query failed") {
+		t.Fatalf("failed page query = %v, want its error", err)
+	}
+	if _, err := os.Stat(eventsArchiveFile(dir, "gt")); !os.IsNotExist(err) {
+		t.Errorf("failed page query left %s behind (stat err %v)", eventsArchiveFile(dir, "gt"), err)
+	}
+	st, err := loadMaintenanceGCState(d.config.TownRoot)
+	if err != nil {
+		t.Fatalf("loading state: %v", err)
+	}
+	if _, ok := st.ArchiveEventsWatermarks["gt"]; ok {
+		t.Errorf("failed page query advanced the events watermark: %+v", st.ArchiveEventsWatermarks["gt"])
 	}
 }
 
@@ -1849,9 +1952,12 @@ func TestEventsArchiveFirstReadIsBounded(t *testing.T) {
 	d, _ := gcTestDaemon(t)
 	withGCFakes(t, d)
 	dir := t.TempDir()
+	d.patrolConfig = archiveConfig(dir)
+	limit := 6
+	d.patrolConfig.Patrols.ScheduledMaintenance.ArchiveEventsLimit = &limit
 
 	columns := []string{"id", "created_at"}
-	total := config.DefaultArchiveEventsLimit + 2
+	total := 10
 	base := gcTestNow.Add(-3 * time.Hour)
 	rows := make([][]driver.Value, 0, total)
 	createdAt := func(i int) string {
@@ -1878,12 +1984,12 @@ func TestEventsArchiveFirstReadIsBounded(t *testing.T) {
 		return out
 	}
 	got := readArchiveCSV(t, eventsArchiveFile(dir, "gt"))
-	if len(got) != config.DefaultArchiveEventsLimit+1 {
-		t.Fatalf("first export wrote %d row(s), want the %d bound and one header", len(got)-1, config.DefaultArchiveEventsLimit)
+	if len(got) != limit+1 {
+		t.Fatalf("first export wrote %d row(s), want the %d bound and one header", len(got)-1, limit)
 	}
-	if want := wantRows(config.DefaultArchiveEventsLimit); !csvRowsEqual(got[1:], want) {
+	if want := wantRows(limit); !csvRowsEqual(got[1:], want) {
 		t.Errorf("first export = %s..%s, want the oldest %d rows h00001..h%05d",
-			got[1][0], got[len(got)-1][0], config.DefaultArchiveEventsLimit, config.DefaultArchiveEventsLimit)
+			got[1][0], got[len(got)-1][0], limit, limit)
 	}
 
 	st, err := loadMaintenanceGCState(d.config.TownRoot)
