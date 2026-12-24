@@ -23,6 +23,8 @@
 // bd's --acceptance means it. submission is the branch a file-mode `gt done`
 // pushed for landing, which the host writes as the READY TO LAND block once it
 // has read origin and found the branch tip is that head (OriginTip).
+// needs_split is the reason a deferred seat gives when its branch is too large
+// to land in one piece; it stands alone, with no escalation or submission.
 //
 // The package does no I/O: the host reads the two files and hands their contents
 // to Validate.
@@ -62,6 +64,8 @@ const (
 	maxResultBytes = 64 << 10
 	// maxNotesBytes caps notes.md; a longer file is refused.
 	maxNotesBytes = 256 << 10
+	// maxSplitBytes caps a needs_split reason; a longer one is refused.
+	maxSplitBytes = 2 << 10
 )
 
 // Status is how a seat finished the task it was given.
@@ -94,6 +98,9 @@ type Result struct {
 	// Submission is the branch the seat pushed for landing, or nil when it
 	// submitted none.
 	Submission *Submission
+	// NeedsSplit is why a deferred seat returned its bead as too large to land
+	// in one piece, or empty when it returned none.
+	NeedsSplit string
 	// Notes is the text of the seat's notes.md.
 	Notes string
 }
@@ -136,6 +143,9 @@ type wireResult struct {
 	Findings    []string        `json:"findings"`
 	Escalation  *Escalation     `json:"escalation"`
 	Submission  *wireSubmission `json:"submission"`
+	// NeedsSplit is omitted when empty, so a result with no reason encodes
+	// as it did before the field existed.
+	NeedsSplit string `json:"needs_split,omitempty"`
 }
 
 // Validate decodes the seat's result.json (raw) and notes.md (notes) into a
@@ -148,10 +158,12 @@ type wireResult struct {
 // other-bead field; a bead_id that is not beadID; a status other than StatusDone
 // or StatusDeferred; a title or acceptance that is empty or only spaces; more
 // than 5 findings; a finding over 2 KB; a negative or repeated ticked box; an
-// escalation whose text is empty; and a submission with a status other than
+// escalation whose text is empty; a submission with a status other than
 // StatusDone, an empty branch, head or target, a branch or target git would not
 // accept as a ref, a head that is not an abbreviated or full commit sha, or a
-// submitted_at that is not an RFC 3339 time.
+// submitted_at that is not an RFC 3339 time; and a needs_split that is only
+// spaces, over 2 KB, set on a result that is not deferred, or set with an
+// escalation or a submission.
 func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 	if beadID == "" {
 		return Result{}, errors.New("outbox: no bead id was given to validate against")
@@ -187,6 +199,18 @@ func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 	case StatusDone, StatusDeferred:
 	default:
 		return Result{}, fmt.Errorf("outbox: result.json status is neither %q nor %q", StatusDone, StatusDeferred)
+	}
+	if wire.NeedsSplit != "" && strings.TrimSpace(wire.NeedsSplit) == "" {
+		return Result{}, errors.New("outbox: result.json needs_split is only spaces")
+	}
+	if len(wire.NeedsSplit) > maxSplitBytes {
+		return Result{}, fmt.Errorf("outbox: result.json needs_split is %d bytes, more than the %d allowed", len(wire.NeedsSplit), maxSplitBytes)
+	}
+	if wire.NeedsSplit != "" && wire.Status != StatusDeferred {
+		return Result{}, errors.New("outbox: result.json needs_split is set on a result that is not deferred")
+	}
+	if wire.NeedsSplit != "" && (wire.Escalation != nil || wire.Submission != nil) {
+		return Result{}, errors.New("outbox: result.json needs_split is set with an escalation or a submission")
 	}
 	// A title of nothing leaves the bead unnamed, and an acceptance of nothing
 	// replaces the criteria with none, which gt done reads as every box
@@ -245,6 +269,7 @@ func Validate(raw []byte, notes []byte, beadID string) (Result, error) {
 		Findings:   wire.Findings,
 		Escalation: wire.Escalation,
 		Submission: submission,
+		NeedsSplit: wire.NeedsSplit,
 		Notes:      string(notes),
 	}, nil
 }
@@ -354,6 +379,7 @@ func Encode(beadID string, r Result) []byte {
 		TickedBoxes: r.Ticked,
 		Findings:    r.Findings,
 		Escalation:  r.Escalation,
+		NeedsSplit:  r.NeedsSplit,
 	}
 	if r.Submission != nil {
 		wire.Submission = &wireSubmission{

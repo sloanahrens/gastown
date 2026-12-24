@@ -39,6 +39,15 @@ type ReadyStore interface {
 	MarkReadyToLand(beadID, note string) error
 }
 
+// SplitStore is the part of the bead store that records why a deferred seat
+// returned its bead as too large to land in one piece. Only a result with a
+// needs_split reason writes it, so a store that cannot record one refuses that
+// result through Apply's error rather than dropping the reason.
+type SplitStore interface {
+	// MarkNeedsSplit records reason as beadID's needs-split reason.
+	MarkNeedsSplit(beadID, reason string) error
+}
+
 // Seat is the host's identity for the seat an outbox is applied for. Actor is
 // the address the seat's comments and escalation are written under. Worker is
 // the bare name the READY TO LAND block's Worker line carries: the host names
@@ -116,8 +125,10 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // one the escalation is raised from.
 //
 // A deferred result sets the bead's status to deferred, after the other writes.
-// A done result sets no status: the landing path owns the status of a task it
-// lands.
+// A needs_split reason is recorded through SplitStore before that status write,
+// and no status is written when recording it fails. A done result sets no
+// status: the landing path owns the status of a task it lands, and a done
+// result with a needs_split reason is refused.
 //
 // A done result that carries a submission marks the bead ready to land last,
 // after the escalation: Apply writes the READY TO LAND block with branch, head
@@ -189,8 +200,13 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 	switch r.Status {
 	case StatusDone:
 		// The landing path sets the status of a task it lands.
+		if r.NeedsSplit != "" {
+			errs = append(errs, fmt.Errorf("outbox: mark %s needs split: a needs_split reason is only for a %q result", beadID, StatusDeferred))
+		}
 	case StatusDeferred:
-		if err := store.SetStatus(beadID, string(StatusDeferred)); err != nil {
+		if err := markNeedsSplit(store, beadID, r.NeedsSplit); err != nil {
+			errs = append(errs, err)
+		} else if err := store.SetStatus(beadID, string(StatusDeferred)); err != nil {
 			errs = append(errs, fmt.Errorf("outbox: set status of %s: %w", beadID, err))
 		}
 	default:
@@ -216,6 +232,26 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// markNeedsSplit records reason as beadID's needs-split reason through store,
+// which must be a SplitStore. An empty reason writes nothing; one of only spaces
+// and a store that is not a SplitStore are errors.
+func markNeedsSplit(store Store, beadID, reason string) error {
+	if reason == "" {
+		return nil
+	}
+	if strings.TrimSpace(reason) == "" {
+		return fmt.Errorf("outbox: mark %s needs split: the needs_split reason is only spaces", beadID)
+	}
+	split, ok := store.(SplitStore)
+	if !ok {
+		return fmt.Errorf("outbox: mark %s needs split: the store cannot record a needs_split reason", beadID)
+	}
+	if err := split.MarkNeedsSplit(beadID, reason); err != nil {
+		return fmt.Errorf("outbox: mark %s needs split: %w", beadID, err)
+	}
+	return nil
 }
 
 // MarkReady marks beadID ready to land for r's submission. It refuses, with the
