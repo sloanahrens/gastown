@@ -81,6 +81,10 @@ const (
 	// this text alone.
 	SweepDockerUpstreamWarningMarker = "warning: the upstream source"
 
+	// SweepDockerUpstreamNotServed is the dead-layers warning's text, which
+	// follows the marker and image in the warning line.
+	SweepDockerUpstreamNotServed = "has layers the registry no longer serves"
+
 	// DindImage is the Docker engine the daemon's own compose service runs in
 	// every render, pinned by digest rather than tag so a restart runs the
 	// engine the ladder proved. It is the town's mirror of the dind tag's image
