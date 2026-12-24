@@ -482,11 +482,12 @@ type PatrolsConfig struct {
 	// verbatim through a rewrite. Delete the key by hand.
 	JevTestsel json.RawMessage `json:"jev_testsel,omitempty"`
 
-	// JevFailcause asks Jev, for each Go test a candidate gate fails, whether
-	// it will fail again within fourteen days and what cause fits its failure
-	// excerpt, and logs both answers (internal/jev/failcause). Shadow only: the
-	// verdict is untouched. Opt-in for the same reason as JevDedupe.
-	JevFailcause *JevFailcauseConfig `json:"jev_failcause,omitempty"`
+	// JevFailcause is retired: no code reads the block now that the
+	// failing-test cause battery's patrol is gone. It is declared, like the
+	// other retired keys, so a daemon.json or settings/config.json that
+	// still carries it keeps loading under strict decoding and is kept
+	// verbatim through a rewrite. Delete the key by hand.
+	JevFailcause json.RawMessage `json:"jev_failcause,omitempty"`
 
 	// JevTargets is retired: no code reads the block now that the
 	// review-targeting battery's patrol is gone. It is declared, like the
@@ -2916,22 +2917,6 @@ type JevDriftConfig struct {
 	Enabled bool `json:"enabled"`
 
 	// MaxUSDPerDay stops the pass for the day once the town's Jev spend
-	// reaches it. Zero takes the default of one dollar.
-	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
-
-	// USDPerBillionTokens prices input and output tokens alike.
-	USDPerBillionTokens float64 `json:"usd_per_billion_tokens,omitempty"`
-
-	JevScrub
-}
-
-// JevFailcauseConfig switches on the failing-test cause battery and prices its
-// Jev spend. The battery is off unless Enabled is true, and an enabled one needs
-// USDPerBillionTokens: the usage ledger stores tokens, not dollars.
-type JevFailcauseConfig struct {
-	Enabled bool `json:"enabled"`
-
-	// MaxUSDPerDay stops the battery for the day once the town's Jev spend
 	// reaches it. Zero takes the default of one dollar.
 	MaxUSDPerDay float64 `json:"max_usd_per_day,omitempty"`
 
