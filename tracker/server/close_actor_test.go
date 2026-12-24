@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -43,41 +44,40 @@ func statusOf(t *testing.T, st *closeRecorder, id string) string {
 	return got[id].Status
 }
 
-// A proxy naming the holder closes the held issue as that actor; every other
-// named close is refused, and gt-held stays open.
+// A proxy naming the holder and a seat naming itself close as that actor. A
+// seat naming another gets 403 and a blank name 400 before the store; the
+// holder check runs inside the store, so a proxy naming a non-holder gets its
+// 409 conflict. Every refused close leaves the issue open.
 func TestCloseIssuesNamedActor(t *testing.T) {
 	t.Parallel()
-	t.Run("proxy names the holder and the store is handed that name", func(t *testing.T) {
-		t.Parallel()
-		st := newCloseFake(t)
-		if code, body := writeCallAs(t, "proxy-token", "POST", writeServer(t, st).URL+"/v1/issues:close", `{"ids":["gt-held"],"actor":"`+holder+`"}`); code != 204 || body != "" {
-			t.Fatalf("proxy close as the holder = %d %q, want 204", code, body)
-		}
-		if got := statusOf(t, st, "gt-held"); got != "closed" {
-			t.Errorf("gt-held status = %q, want closed", got)
-		}
-		if want := (api.Identity{Actor: holder, Scope: api.ScopeProxy}); len(st.calls) != 1 || st.calls[0] != want {
-			t.Errorf("store saw closes %+v, want one as %+v", st.calls, want)
-		}
-	})
 	for _, tc := range []struct {
-		name, tok, body, msg string
-		code                 int
-		kind                 api.Kind
+		name, tok, id, body, msg, status string
+		code                             int
+		kind                             api.Kind
+		want                             []api.Identity
 	}{
-		{"a seat naming another actor is refused 403", "good-token", `{"ids":["gt-held"],"actor":"` + holder + `"}`, "", 403, api.KindForbidden},
-		{"a proxy naming a non-holder gets the assigned-to conflict", "proxy-token", `{"ids":["gt-held"],"actor":"town/crew/alice"}`, "not to town/crew/alice", 409, api.KindConflict},
-		{"a blank actor is refused as bad input", "proxy-token", `{"ids":["gt-free"],"actor":"  "}`, "", 400, api.KindInvalid},
+		{"a proxy naming the holder closes as that name", "proxy-token", "gt-held", `{"ids":["gt-held"],"actor":"` + holder + `"}`, "", "closed", 204, "", []api.Identity{{Actor: holder, Scope: api.ScopeProxy}}},
+		{"a seat naming its own actor closes as itself", "good-token", "gt-free", `{"ids":["gt-free"],"actor":"town/crew/dipper"}`, "", "closed", 204, "", []api.Identity{{Actor: "town/crew/dipper", Scope: api.ScopeSeat}}},
+		{"a seat naming another actor is refused 403", "good-token", "gt-held", `{"ids":["gt-held"],"actor":"` + holder + `"}`, "", "open", 403, api.KindForbidden, nil},
+		{"a proxy naming a non-holder gets the assigned-to conflict", "proxy-token", "gt-held", `{"ids":["gt-held"],"actor":"town/crew/alice"}`, "not to town/crew/alice", "open", 409, api.KindConflict, []api.Identity{{Actor: "town/crew/alice", Scope: api.ScopeProxy}}},
+		{"a blank actor is refused as bad input", "proxy-token", "gt-free", `{"ids":["gt-free"],"actor":"  "}`, "", "open", 400, api.KindInvalid, nil},
 	} {
-		t.Run(tc.name+" before the store", func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			st := newCloseFake(t)
 			code, body := writeCallAs(t, tc.tok, "POST", writeServer(t, st).URL+"/v1/issues:close", tc.body)
-			if e := decodeErr(t, body); code != tc.code || e.Kind != tc.kind || !strings.Contains(e.Message, tc.msg) || len(st.calls) != 0 {
-				t.Errorf("close = %d %q with %d store calls, want %d %s naming %q and none", code, body, len(st.calls), tc.code, tc.kind, tc.msg)
+			if tc.kind == "" {
+				if code != tc.code || body != "" {
+					t.Fatalf("close = %d %q, want %d", code, body, tc.code)
+				}
+			} else if e := decodeErr(t, body); code != tc.code || e.Kind != tc.kind || !strings.Contains(e.Message, tc.msg) {
+				t.Errorf("close = %d %q, want %d %s naming %q", code, body, tc.code, tc.kind, tc.msg)
 			}
-			if got := statusOf(t, st, "gt-held"); got != "open" {
-				t.Errorf("gt-held status = %q, want open", got)
+			if !slices.Equal(st.calls, tc.want) {
+				t.Errorf("store saw closes %+v, want %+v", st.calls, tc.want)
+			}
+			if got := statusOf(t, st, tc.id); got != tc.status {
+				t.Errorf("%s status = %q, want %q", tc.id, got, tc.status)
 			}
 		})
 	}
