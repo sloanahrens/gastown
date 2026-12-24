@@ -124,6 +124,9 @@ type Input struct {
 	Boxes       []Box
 	Notes       []Note
 	Comments    []Comment
+	// NewComments are the comments written after the seat started. Assemble puts
+	// them ahead of the description, where the size cap cannot cut them.
+	NewComments []Comment
 	Steps       []Step
 	Rework      *Rework
 
@@ -153,6 +156,9 @@ func Assemble(in Input) string {
 	if limit := assembleLineLimit(in); limit != "" {
 		chunks = append(chunks, limit)
 	}
+	if section := assembleComments(newCommentsHeading, in.NewComments); section != "" {
+		chunks = append(chunks, section)
+	}
 	if body := strings.TrimRight(in.Description, "\n"); body != "" {
 		chunks = append(chunks, "## Description\n\n"+body)
 	}
@@ -162,7 +168,7 @@ func Assemble(in Input) string {
 	if section := assembleNotes(in.Notes); section != "" {
 		chunks = append(chunks, section)
 	}
-	if section := assembleComments(in.Comments); section != "" {
+	if section := assembleComments("Comments", in.Comments); section != "" {
 		chunks = append(chunks, section)
 	}
 	if section := assembleRejections(in.Rework); section != "" {
@@ -249,6 +255,30 @@ func LineLimit(text string) (declared, floor int, ok bool) {
 	return declared, floor, true
 }
 
+// newCommentsHeading heads the comments written since the seat started.
+const newCommentsHeading = "Comments since this seat started"
+
+// NewComments reads the new-comments section Assemble writes directly after the
+// heading and the limit line. section is that heading and its items; ok is false
+// when that place holds none, so a heading quoted later in the text is not read.
+func NewComments(text string) (section string, ok bool) {
+	rest := text
+	if head, after, found := strings.Cut(rest, "\n\n"); found && strings.HasPrefix(head, "# TASK") {
+		rest = after
+	}
+	if head, after, found := strings.Cut(rest, "\n\n"); found && strings.HasPrefix(head, "Added-line limit: ") {
+		rest = after
+	}
+	if !strings.HasPrefix(rest, "## "+newCommentsHeading+"\n\n") {
+		return "", false
+	}
+	// Item text is indented, so only a section boundary starts a line with "## ".
+	if end := strings.Index(rest, "\n\n## "); end >= 0 {
+		rest = rest[:end]
+	}
+	return strings.TrimRight(rest, "\n"), true
+}
+
 func assembleBoxes(boxes []Box) string {
 	var sb strings.Builder
 	for _, box := range boxes {
@@ -271,12 +301,13 @@ func assembleNotes(notes []Note) string {
 	return section("Notes", sb.String())
 }
 
-func assembleComments(comments []Comment) string {
+// assembleComments renders comments as a list under heading.
+func assembleComments(heading string, comments []Comment) string {
 	var sb strings.Builder
 	for _, comment := range comments {
 		writeItem(&sb, "- ", commentItem(comment))
 	}
-	return section("Comments", sb.String())
+	return section(heading, sb.String())
 }
 
 // assembleRejections renders every earlier refusal with the findings it filed.

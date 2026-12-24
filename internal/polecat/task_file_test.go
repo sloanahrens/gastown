@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
@@ -569,5 +570,31 @@ func TestNoBeadAccessTaskFileSurvivesAnUnreadableHead(t *testing.T) {
 	}
 	if len(out.warnings) != 1 || !strings.Contains(out.warnings[0], issue.ID) || !strings.Contains(out.warnings[0], "head") {
 		t.Errorf("warnings = %q, want one naming the bead %s and the head read", out.warnings, issue.ID)
+	}
+}
+
+// taskFileSince's new-comments section holds only the comments written after the
+// given time; each stays in Comments, and an unreadable time stays out of the
+// section (gt-zbjl53).
+func TestTaskFileSinceNamesOnlyTheNewerComments(t *testing.T) {
+	t.Parallel()
+	db := beadsfake.New()
+	issue := slungBead(t, db, spawnBead())
+	reader := &steeringBeads{Client: db, comments: []beads.Comment{
+		{Author: "overseer", Text: "written before the seat", CreatedAt: "2026-12-24T00:30:00Z"},
+		{Author: "overseer", Text: "written after the seat", CreatedAt: "2026-12-24T01:10:00Z"},
+		{Author: "daemon", Text: "no readable time", CreatedAt: "not a time"},
+	}}
+	m := &SessionManager{rig: &rig.Rig{Name: "gastown", Path: filepath.Join(t.TempDir(), "gastown")},
+		beadsAt: func(string) beads.Client { return reader }}
+	text := string(m.taskFileSince(issue, t.TempDir(), time.Date(2026, 12, 24, 0, 45, 0, 0, time.UTC)))
+	const want = "## Comments since this seat started\n\n- 2026-12-24 01:10 overseer: written after the seat"
+	if section, ok := taskfile.NewComments(text); !ok || section != want {
+		t.Errorf("NewComments(TASK.md) = %q, %v; want %q, true", section, ok, want)
+	}
+	for _, kept := range []string{"- 2026-12-24 00:30 overseer: written before the seat", "- daemon: no readable time"} {
+		if !strings.Contains(text, kept) {
+			t.Errorf("TASK.md = %q, want %q in Comments", text, kept)
+		}
 	}
 }

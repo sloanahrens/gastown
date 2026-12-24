@@ -524,3 +524,32 @@ func TestLineLimitReadsOnlyTheLineAfterTheHeading(t *testing.T) {
 		})
 	}
 }
+
+// Assemble writes the new-comments section after the heading and the limit line,
+// and NewComments reads it back; a quoted heading later in the text is not read
+// (gt-zbjl53).
+func TestAssembleNewCommentsFollowTheLimitLine(t *testing.T) {
+	t.Parallel()
+	const quoted = "## Comments since this seat started\n\n- a quoted line"
+	const section = "## Comments since this seat started\n\n- 2026-12-24 01:10 overseer: after the seat"
+	comments := []Comment{{Author: "overseer", Time: time.Date(2026, 12, 24, 1, 10, 0, 0, time.UTC), Text: "after the seat"}}
+	in := Input{BeadID: "gt-abc1", Title: "Rework", Description: "A description.", DeclaredLines: 45, FloorLines: 99, NewComments: comments}
+	const want = "# TASK gt-abc1: Rework\n\nAdded-line limit: declared 45, floor 99. gt done refuses past twice the larger.\n\n" + section + "\n\n## Description\n\nA description.\n"
+	if got := Assemble(in); got != want {
+		t.Fatalf("Assemble = %q, want %q", got, want)
+	}
+	// wantSection is "" when NewComments must read no section.
+	tests := []struct{ name, text, wantSection string }{
+		{"the section Assemble writes", Assemble(in), section},
+		{"a description quoting the heading after the section", Assemble(Input{BeadID: "gt-abc1", Description: quoted, NewComments: comments}), section},
+		{"a description quoting the heading and no section", Assemble(Input{BeadID: "gt-abc1", Description: quoted}), ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got, ok := NewComments(tt.text); got != tt.wantSection || ok != (tt.wantSection != "") {
+				t.Errorf("NewComments = %q, %v; want %q", got, ok, tt.wantSection)
+			}
+		})
+	}
+}
