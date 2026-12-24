@@ -659,7 +659,7 @@ func (d *Daemon) exportDatabaseToJsonlFor(db, gitRepo, dataDir string, scrub boo
 	// A rig whose route names the tracker is read through the tracker's export
 	// route, never from the Dolt database it left behind (jsonl_tracker_export.go).
 	if rig, ok := routes.rigs[db]; ok {
-		return d.exportTrackerDatabaseToJsonl(rig, db, dbDir)
+		return d.exportTrackerDatabaseToJsonl(rig, db, dbDir, scrub)
 	}
 
 	total := 0

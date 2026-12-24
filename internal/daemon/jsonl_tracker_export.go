@@ -48,7 +48,9 @@ import (
 
 	"github.com/steveyegge/gastown/internal/beads"
 	"github.com/steveyegge/gastown/internal/beads/backend"
+	"github.com/steveyegge/gastown/internal/beadsql"
 	"github.com/steveyegge/gastown/internal/doltserver"
+	"github.com/steveyegge/gastown/internal/testdb"
 	"github.com/steveyegge/gastown/tracker/api"
 	"github.com/steveyegge/gastown/tracker/client"
 )
@@ -238,7 +240,8 @@ func trackerExporter(townRoot string, getenv func(string) string) trackerRigExpo
 
 // exportTrackerDatabaseToJsonl exports one tracker rig into dbDir, as
 // exportDatabaseToJsonl does for a Dolt database, and returns the number of
-// rows written across the tables.
+// rows written across the tables. With scrub, issues the Dolt backup's scrub
+// drops are left out of issues.jsonl.
 //
 // Records are staged as they arrive and nothing is published until the stream
 // ends, so a stream that breaks part way leaves the previous cycle's files in
@@ -246,7 +249,7 @@ func trackerExporter(townRoot string, getenv func(string) string) trackerRigExpo
 // export does. At publish, one table at a time is packed into that table's
 // shards in memory, so the daemon holds one table's rows at a time rather than
 // every table's.
-func (d *Daemon) exportTrackerDatabaseToJsonl(rig, db, dbDir string) (int, error) {
+func (d *Daemon) exportTrackerDatabaseToJsonl(rig, db, dbDir string, scrub bool) (int, error) {
 	export := d.jsonlTrackerExportFn
 	if export == nil {
 		townRoot := ""
@@ -260,6 +263,7 @@ func (d *Daemon) exportTrackerDatabaseToJsonl(rig, db, dbDir string) (int, error
 		export = trackerExporter(townRoot, getenv)
 	}
 	spool := newTrackerSpool(dbDir)
+	spool.scrub, spool.excludeIDPrefixes = scrub, testdb.Prefixes()
 	defer spool.discard()
 
 	ctx, cancel := context.WithTimeout(context.Background(), jsonlTrackerExportTimeout)
@@ -298,6 +302,9 @@ type trackerSpool struct {
 	// wisp tables out, so a wisp row written here would be a record kind the
 	// Dolt path never produced.
 	wisps map[string]bool
+	// scrub is the backup's scrub, applied over excludeIDPrefixes.
+	scrub             bool
+	excludeIDPrefixes []string
 }
 
 func newTrackerSpool(dir string) *trackerSpool {
@@ -312,6 +319,9 @@ func newTrackerSpool(dir string) *trackerSpool {
 func (s *trackerSpool) add(rec api.ExportRecord) error {
 	if rec.Type == api.RecordIssue && rec.Issue != nil && rec.Issue.Ephemeral {
 		s.wisps[rec.Issue.ID] = true
+		return nil
+	}
+	if rec.Type == api.RecordIssue && rec.Issue != nil && s.scrub && !beadsql.BackupKeepsRow(beadsql.ScrubRow{ID: rec.Issue.ID, Title: rec.Issue.Title, IssueType: rec.Issue.Type, Status: rec.Issue.Status, Ephemeral: rec.Issue.Ephemeral}, s.excludeIDPrefixes) {
 		return nil
 	}
 	table, row, err := trackerExportRow(rec)

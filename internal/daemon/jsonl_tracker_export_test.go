@@ -672,6 +672,50 @@ func TestExportDatabaseToJsonlTrackerDropsWispOwnedRows(t *testing.T) {
 	}
 }
 
+// TestTrackerExportAppliesTheBackupScrub: with scrub on only the task stays in
+// issues.jsonl; with scrub off all four issues stay.
+func TestTrackerExportAppliesTheBackupScrub(t *testing.T) {
+	t.Parallel()
+	issues := []api.Issue{
+		{ID: "al-1", Title: "fix the pager", Status: "open", Type: "task"},
+		{ID: "al-2", Title: "retired", Status: "tombstone", Type: "task"},
+		{ID: "al-3", Title: "hello", Status: "open", Type: "message"},
+		{ID: "test-4", Title: "scratch", Status: "open", Type: "task"},
+	}
+	for _, scrub := range []bool{true, false} {
+		want := []string{"al-1", "al-2", "al-3", "test-4"}
+		if scrub {
+			want = []string{"al-1"}
+		}
+		d, _ := backupTestDaemon(t)
+		d.jsonlTrackerExportFn = func(_ context.Context, _ string, emit func(api.ExportRecord) error) error {
+			for i := range issues {
+				if err := emit(api.ExportRecord{Type: api.RecordIssue, Issue: &issues[i]}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+		dbDir := t.TempDir()
+		if _, err := d.exportTrackerDatabaseToJsonl("al", "al", dbDir, scrub); err != nil {
+			t.Fatalf("scrub=%v: exportTrackerDatabaseToJsonl: %v", scrub, err)
+		}
+		lines, err := readLines(filepath.Join(dbDir, "issues.jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, id := range []string{"al-1", "al-2", "al-3", "test-4"} {
+			if slices.ContainsFunc(lines, func(l string) bool { return strings.Contains(l, `"id":"`+id+`"`) }) {
+				got = append(got, id)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("scrub=%v: issues.jsonl ids = %q, want %q", scrub, got, want)
+		}
+	}
+}
+
 // TestExportDatabaseToJsonlTrackerExportStreamFailureKeepsTheLastExport: a
 // stream that breaks part way publishes nothing, so the failed database keeps
 // the last verified export the way a failed Dolt export does, and leaves no
@@ -1104,7 +1148,7 @@ func TestTrackerExportReadsTheDaemonsOwnTownCredential(t *testing.T) {
 	d.config = &Config{TownRoot: townRoot}
 	d.trackerEnv = func(key string) string { return env[key] }
 
-	_, err := d.exportTrackerDatabaseToJsonl("al", "al", t.TempDir())
+	_, err := d.exportTrackerDatabaseToJsonl("al", "al", t.TempDir(), false)
 	want := config.DaemonEnvPath(townRoot)
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("exportTrackerDatabaseToJsonl error = %v, want a refusal naming %s", err, want)
