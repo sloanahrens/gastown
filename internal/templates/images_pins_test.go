@@ -226,7 +226,15 @@ func TestImagePinDurabilityListCoversEveryPinnedConstant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reading images.go: %v", err)
 	}
-	problems, err := imagePinProblemsIn(src, templates.DigestPinnedImages())
+	// SweepDockerUpstreamImage is the recovery reference for a lost town
+	// mirror, not a pin a build pulls: docker.io redirects and the pin check
+	// refuses a change of host, so DigestPinnedImages must leave it out. The
+	// scan still accounts for it, so no other digest constant can go unlisted.
+	if slices.Contains(templates.DigestPinnedImages(), templates.SweepDockerUpstreamImage) {
+		t.Errorf("DigestPinnedImages() lists %q: a docker.io reference is a recovery path, not a build pin", templates.SweepDockerUpstreamImage)
+	}
+	listed := append(slices.Clone(templates.DigestPinnedImages()), templates.SweepDockerUpstreamImage)
+	problems, err := imagePinProblemsIn(src, listed)
 	if err != nil {
 		t.Fatalf("scanning images.go: %v", err)
 	}

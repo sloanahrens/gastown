@@ -225,6 +225,10 @@ POLE_BUILD_SRC ?= $(CURDIR)
 # only the image registry unless the operator asks for the cluster too: set
 # POLE_NODE_PRUNE=1 to run polecat-node-prune after the build (gt-06ni7).
 POLE_NODE_PRUNE ?= 0
+# The Docker client image the polecat image copies its client from. Empty uses
+# the town mirror deploy/polecat/Dockerfile pins; when the town registry is
+# lost, set it to templates.SweepDockerUpstreamImage (gt-fqgg38).
+POLE_DOCKER_CLI_IMAGE ?=
 
 # Stage the build context from the pins, then build the image from it. The
 # command (internal/polecat/imagectx/cmd/build) fetches every source by URL,
@@ -243,7 +247,7 @@ polecat-image:
 	bd_commit=$$(printf '%s\n' "$$staged" | sed -n 's/^label: org.gastown.bd-commit=//p'); \
 	floor=$$(printf '%s\n' "$$staged" | sed -n 's/^label: go-floor=//p'); \
 	test -n "$$ctx" -a -n "$$gt_commit" -a -n "$$bd_commit" -a -n "$$floor" || { echo "polecat-image: the staged context names no context, gt commit, bd commit or Go floor, so the image cannot be built or labelled" >&2; exit 2; }; \
-	docker build --platform linux/arm64 --label org.gastown.gt-commit="$$gt_commit" --label org.gastown.bd-commit="$$bd_commit" --build-arg GO_FLOOR="$$floor" -t $(POLE_IMAGE):$(POLE_TAG) -t $(POLE_IMAGE):dev -f deploy/polecat/Dockerfile "$$ctx"
+	docker build --platform linux/arm64 $(if $(POLE_DOCKER_CLI_IMAGE),--build-arg DOCKER_CLI_IMAGE="$(POLE_DOCKER_CLI_IMAGE)") --label org.gastown.gt-commit="$$gt_commit" --label org.gastown.bd-commit="$$bd_commit" --build-arg GO_FLOOR="$$floor" -t $(POLE_IMAGE):$(POLE_TAG) -t $(POLE_IMAGE):dev -f deploy/polecat/Dockerfile "$$ctx"
 ifeq ($(POLE_NODE_PRUNE),1)
 	@$(MAKE) --no-print-directory polecat-node-prune
 endif

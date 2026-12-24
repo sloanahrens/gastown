@@ -66,6 +66,16 @@ const (
 	//	crane index filter --insecure <upstream>@<digest> --platform linux/amd64 --platform linux/arm64 -t forgejo:3000/bot-registry/docker-mirror:<first 8 of the upstream digest>
 	sweepDockerImageDigest = "sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc"
 
+	// SweepDockerUpstreamImage is the Docker Hub image index the town mirror
+	// (sweepDockerImageDigest) was copied from, read 2026-12-23, and the
+	// recovery path when the town registry, and with it docker-mirror, is lost:
+	// build with POLE_DOCKER_CLI_IMAGE set to this reference. Its linux/amd64
+	// and linux/arm64 entries are the mirror's two images. A re-pin of the
+	// mirror re-pins this too. It stays out of DigestPinnedImages: docker.io
+	// redirects to registry-1.docker.io and the pin check refuses a redirect to
+	// another host.
+	SweepDockerUpstreamImage = "docker.io/library/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c"
+
 	// DindImage is the Docker engine the daemon's own compose service runs in
 	// every render, pinned by digest rather than tag so a restart runs the
 	// engine the ladder proved. It is the town's mirror of the dind tag's image
