@@ -5,8 +5,52 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/steveyegge/gastown/internal/estop"
 	"github.com/steveyegge/gastown/internal/jev"
 )
+
+// batteryAsker answers every question asked, so a pass logs its line without
+// Jev.
+type batteryAsker struct{}
+
+func (batteryAsker) Ask(_ context.Context, _ any, qs map[string]jev.Question) (*jev.Answers, error) {
+	out := &jev.Answers{
+		Model:  "jev-1.13.0",
+		Choice: map[string]jev.ChoiceAnswer{},
+		Noul:   map[string]float64{},
+		Score:  map[string]jev.ScoreAnswer{},
+	}
+	for id, q := range qs {
+		switch q.Type {
+		case "choice":
+			out.Choice[id] = jev.ChoiceAnswer{Choice: "none", Confidence: 0.9}
+		case "noul":
+			out.Noul[id] = 0.5
+		case "score":
+			out.Score[id] = jev.ScoreAnswer{Score: 1, Confidence: 0.5}
+		}
+	}
+	return out, nil
+}
+
+// estoppingAsker answers every question and raises the town E-stop during its
+// first call, standing in for an operator hitting the switch while a pass is
+// billing findings.
+type estoppingAsker struct {
+	t     *testing.T
+	town  string
+	calls int
+}
+
+func (a *estoppingAsker) Ask(ctx context.Context, state any, qs map[string]jev.Question) (*jev.Answers, error) {
+	a.calls++
+	if a.calls == 1 {
+		if err := estop.Activate(a.town, estop.TriggerManual, "test E-stop mid-pass"); err != nil {
+			a.t.Fatalf("raise the E-stop: %v", err)
+		}
+	}
+	return (batteryAsker{}).Ask(ctx, state, qs)
+}
 
 // gateCountingAsker counts the calls that reach it.
 type gateCountingAsker struct{ calls int }
