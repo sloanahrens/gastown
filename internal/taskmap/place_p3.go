@@ -12,7 +12,6 @@ func init() {
 		Entry{Path: "jev dispatch", Group: "review", Use: "Use this to see how Jev predicts each bead placed on a seat will land, and read the latest predictions."},
 		Entry{Path: "jev health", Group: "orient", Use: "Use this when you need to know whether the Jev batteries are running and still writing their logs."},
 		Entry{Path: "jev landing", Group: "review", Use: "Use this to see Jev's second opinion on each landing that touched risk paths."},
-		Entry{Path: "jev noise", Group: "review", Use: "Use this to measure how much a battery's answers change when the same state is asked again, so you know its noise floor."},
 		Entry{Path: "jev requests", Group: "review", Use: "Use this when a Jev call failed or you need proof of what a battery sent, without its text."},
 		Entry{Path: "jev review-targets", Group: "review", Use: "Use this to have Jev score the files in a deep-review rotation slice so the riskiest are reviewed first."},
 		Entry{Path: "jev scorecard", Group: "review", Use: "Use this to see how well a battery's answers agree with its labels, with precision, recall and a verdict."},
