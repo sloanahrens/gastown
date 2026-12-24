@@ -318,7 +318,7 @@ entries:
     why: the seat-refill plugin's episode state, read by internal/report/hour.go refillEpisodes
   - path: .runtime/bead-respawn-counts.json
     owner: daemon
-    why: the per-bead respawn counts gt sling records (internal/polecat/respawn_count.go RecordBeadRespawnMark), read by the jev scorecard (internal/jev/scorecard/thrash.go)
+    why: the per-bead respawn counts gt sling records (internal/polecat/respawn_count.go RecordBeadRespawnMark), read by gt metrics (internal/metrics/respawn_read.go ReadRespawns)
   - path: .runtime/bead-respawn-counts.json.flock
     owner: daemon
     why: the flock internal/polecat/respawn_count.go takes beside bead-respawn-counts.json
