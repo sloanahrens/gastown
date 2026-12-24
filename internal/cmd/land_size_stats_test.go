@@ -481,3 +481,43 @@ func TestRunawayBeadSeatStatsUnwritableOutput(t *testing.T) {
 		t.Fatalf("error = %v, want the write's error", err)
 	}
 }
+
+// TestRunawayBeadSeatStatsByFlag: --by-seat prints the seat table over the
+// window's landings in place of the buckets, with the counts the rows leave out.
+func TestRunawayBeadSeatStatsByFlag(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	if err := landSizeStatsRun(landReworkStatsTown(landSizeStatsFixture(t)), &out, landSizeStatsNow, 4, false, true); err != nil {
+		t.Fatalf("the report failed: %v", err)
+	}
+	table := out.String()
+	lines := strings.Split(table, "\n")
+	if lines[0] != "seat stats: 2026-10-19 to 2026-11-09" || strings.Contains(table, "Bucket") {
+		t.Errorf("--by-seat does not print the seat table:\n%s", table)
+	}
+	// The window's 15 landings carry no agent: one "(none)" row, 13 of them
+	// timed, with a median of 20 minutes.
+	if got := strings.Fields(lines[2]); !slices.Equal(got, []string{"(none)", "15", "-", "20.0"}) {
+		t.Errorf("seat row = %v:\n%s", got, table)
+	}
+	for _, note := range []string{"1 landing(s) outside the window", "1 record(s) with no landed_at", "1 unreadable record line(s) skipped"} {
+		if !strings.Contains(table, note) {
+			t.Errorf("the table does not print %q:\n%s", note, table)
+		}
+	}
+}
+
+// TestRunawayBeadSeatStatsWithJSONRefused: --by-seat --json names both flags and
+// is refused before the town is read.
+func TestRunawayBeadSeatStatsWithJSONRefused(t *testing.T) {
+	t.Parallel()
+	town := func() (string, error) {
+		t.Error("--by-seat --json resolved the town")
+		return "", errors.New("not in a town")
+	}
+	var out bytes.Buffer
+	err := landSizeStatsRun(town, &out, landSizeStatsNow, 4, true, true)
+	if err == nil || !strings.Contains(err.Error(), "--by-seat") || !strings.Contains(err.Error(), "--json") || out.Len() != 0 {
+		t.Fatalf("error = %v, output %q: want a refusal naming --by-seat and --json, and no output", err, out.String())
+	}
+}
