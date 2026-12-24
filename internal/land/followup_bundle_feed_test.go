@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/steveyegge/gastown/internal/constants"
 )
 
 // openBundleFor is the bundle of day and cut key as the feed's list would return
@@ -15,7 +17,7 @@ import (
 func openBundleFor(day time.Time, key, status string) ExistingFollowup {
 	w, res := bundleLanding("gt-first", bundleFirst, 0.8)
 	g := followupGroup{Key: key, Package: followupPackage(key), Findings: followupCandidates([]Finding{minorAt(key, 5, "first finding")})}
-	spec := bundleSpec(w, res, day, g)
+	spec := heldFollowupSpec(bundleSpec(w, res, day, g))
 	return ExistingFollowup{ID: "gt-bundle", Title: spec.Title, Description: spec.Body, Status: status, Labels: spec.Labels, CreatedAt: day}
 }
 
@@ -40,6 +42,46 @@ func TestFeedAppendsToTheOpenBundle(t *testing.T) {
 	}
 	if want := "appended to the open follow-up for this landing: gt-bundle (om approved at 0.80)"; len(comments) != 1 || strings.TrimSpace(comments[0].Text) != want {
 		t.Errorf("comments = %v, want %q", commentTexts(comments), want)
+	}
+}
+
+// TestFeedVettedBundleIsLeftAlone: a landing appends only to an open bundle
+// that still wears LabelUnvetted. A bundle without it has been vetted and is
+// left alone, so the next held bundle or a new bead takes the findings
+// (gt-m6ocj9).
+func TestFeedVettedBundleIsLeftAlone(t *testing.T) {
+	t.Parallel()
+	held := openBundleFor(followupDay, "internal/land/note.go", "open")
+	vetted := held
+	vetted.ID = "gt-vetted"
+	vetted.CreatedAt = followupDay.Add(-time.Hour)
+	vetted.Labels = slices.DeleteFunc(slices.Clone(held.Labels), func(l string) bool { return l == constants.LabelUnvetted })
+	for _, tc := range []struct {
+		name         string
+		existing     []ExistingFollowup
+		wantAppended string
+		wantCreated  int
+	}{
+		{"a held bundle takes the append", []ExistingFollowup{held}, "gt-bundle", 0},
+		{"a vetted bundle is left alone and a new bead takes the findings", []ExistingFollowup{vetted}, "", 1},
+		{"the next held bundle takes the findings a vetted one cannot", []ExistingFollowup{vetted, held}, "gt-bundle", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check")})
+			f.fake.existing = tc.existing
+			log := f.run()
+			got := ""
+			if n := len(f.fake.appended); n > 0 {
+				got = f.fake.appended[n-1].ID
+			}
+			if got != tc.wantAppended || len(f.fake.created) != tc.wantCreated {
+				t.Fatalf("appended to %q, filed %d beads, want %q and %d:\n%s", got, len(f.fake.created), tc.wantAppended, tc.wantCreated, log)
+			}
+			if tc.wantCreated == 1 && !slices.Contains(f.fake.created[0].Labels, constants.LabelUnvetted) {
+				t.Errorf("filed labels = %v, want %s", f.fake.created[0].Labels, constants.LabelUnvetted)
+			}
+		})
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/specdispatch"
 )
@@ -290,7 +291,7 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 		// (gt-hx4s0j, gt-ntkwh0).
 		done, remaining := false, p.Findings
 	lookup:
-		for candidates := existing; ; {
+		for candidates := heldBundles(existing); ; {
 			bundle, ok := FindOpenBundle(candidates, day, g.Key)
 			if !ok {
 				break
@@ -380,7 +381,7 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 					lines = append(lines, fmt.Sprintf("could not read the Constraints and Gate of %s (%v); filing its follow-up with today's body", w.BeadID, err))
 				}
 			}
-			spec := bundleSpecFrom(w, res, day, followupGroup{Key: g.Key, Package: g.Package, Pinned: g.Pinned, Findings: chunk}, srcConstraints, srcGate)
+			spec := heldFollowupSpec(bundleSpecFrom(w, res, day, followupGroup{Key: g.Key, Package: g.Package, Pinned: g.Pinned, Findings: chunk}, srcConstraints, srcGate))
 			id, err := l.Followups.CreateFollowup(spec)
 			if err != nil {
 				held = append(held, remaining[from:]...)
@@ -412,6 +413,20 @@ func (l *Lander) fileFollowupBeads(ctx context.Context, w Work, res Result, fres
 		lines = append(lines, fmt.Sprintf("could not comment the filed follow-up onto %s (%v)", w.BeadID, err))
 	}
 	return filed, lines
+}
+
+// heldBundles filters the follow-ups the feed considers to those that still
+// wear LabelUnvetted: a bundle whose label was removed has been vetted and is
+// left alone, so FindOpenBundle picks the next held bundle, or the feed files
+// a new bead (gt-m6ocj9).
+func heldBundles(existing []ExistingFollowup) []ExistingFollowup {
+	held := make([]ExistingFollowup, 0, len(existing))
+	for _, e := range existing {
+		if slices.Contains(e.Labels, constants.LabelUnvetted) {
+			held = append(held, e)
+		}
+	}
+	return held
 }
 
 // holdBack is what the feed says and does when the backpressure bound keeps
@@ -604,17 +619,25 @@ type FollowupPlan struct {
 
 // FollowupPlans is the follow-up beads for the fresh findings of a landing, one
 // per group, in the order the feed visits them. A plan's Spec is bundleSpec for
-// the group's package and the UTC day, the bead the feed creates when no open
-// bundle takes the group, so the plan and the bead the feed files are one value
-// (gt-4x669z), and the daemon test drives its findings through the same function
-// to the bead the store holds (gt-4unmqk); its Spec has no source sections (gt-m0pfuq).
+// the group's package and the UTC day, held with LabelUnvetted like the bead the
+// feed files (gt-m6ocj9), the bead the feed creates when no open bundle takes the
+// group, so the plan and the bead the feed files are one value (gt-4x669z), and
+// the daemon test drives its findings through the same function to the bead the
+// store holds (gt-4unmqk); its Spec has no source sections (gt-m0pfuq).
 func FollowupPlans(w Work, res Result, day time.Time, fresh []FollowupCandidate) []FollowupPlan {
 	groups := followupGroups(fresh)
 	plans := make([]FollowupPlan, 0, len(groups))
 	for _, g := range groups {
-		plans = append(plans, FollowupPlan{Spec: bundleSpec(w, res, day, g), Findings: g.Findings})
+		plans = append(plans, FollowupPlan{Spec: heldFollowupSpec(bundleSpec(w, res, day, g)), Findings: g.Findings})
 	}
 	return plans
+}
+
+// heldFollowupSpec is spec carrying LabelUnvetted beside its labels, so a bead
+// the feed files is held until someone vets it (gt-m6ocj9).
+func heldFollowupSpec(spec FollowupSpec) FollowupSpec {
+	spec.Labels = append(slices.Clone(spec.Labels), constants.LabelUnvetted)
+	return spec
 }
 
 // followupBody is the filed bead's description in the shape the spec

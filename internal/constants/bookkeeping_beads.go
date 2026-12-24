@@ -73,6 +73,11 @@ const LabelSpecDispatchContention = "spec-dispatch-contention"
 // and internal/specdispatch both read it; internal/question imports neither.
 const LabelQuestionHeld = "question-held"
 
+// LabelUnvetted marks a follow-up bead the landing feed filed that no one has
+// vetted yet; the dispatcher's excludedLabels keeps it out of every seat's
+// queue until a person removes the label (gt-m6ocj9).
+const LabelUnvetted = "gt:unvetted"
+
 // NonDispatchableBeadLabels are the "gt:" labels that mark a bead as a member
 // of a runtime family, regardless of the issue_type it carries. An escalation
 // waits on the operator, a message on its recipient, an agent
