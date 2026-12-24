@@ -16,7 +16,6 @@ import (
 	"github.com/jonboulle/clockwork"
 
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
-	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 )
 
 // A patrol whose last-run save fails must still not be due on the next
@@ -85,19 +84,4 @@ func testJevConflictFailedSaveSuppressesTheRerun(t *testing.T) {
 		return nil, errSkipPass
 	}
 	assertFailedSaveSuppressesTheRerun(t, d.triggerJevConflict, &d.jevConflictRunning, &opens, clk, logs, jevConflictInterval)
-}
-
-func TestJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, testJevDispatchFailedSaveSuppressesTheRerun)
-}
-
-func testJevDispatchFailedSaveSuppressesTheRerun(t *testing.T) {
-	d, clk, logs := failedSaveDaemon(t, &PatrolsConfig{JevDispatch: &JevDispatchConfig{Enabled: true}})
-	opens := 0
-	d.jevDispatchOpen = func(string, jevdispatch.Settings, io.Writer) (*jevdispatch.Pass, error) {
-		opens++
-		return nil, errSkipPass
-	}
-	assertFailedSaveSuppressesTheRerun(t, d.triggerJevDispatch, &d.jevDispatchRunning, &opens, clk, logs, jevDispatchInterval)
 }

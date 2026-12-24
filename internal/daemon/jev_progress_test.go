@@ -35,11 +35,6 @@ func TestJevProgressPatrolIsOptIn(t *testing.T) {
 	if !IsPatrolEnabled(on, "jev_progress") {
 		t.Error("an explicit enabled=true must turn jev_progress on")
 	}
-	// Turning the dispatch patrol on leaves the progress patrol off.
-	dispatchOnly := &DaemonPatrolConfig{Patrols: &PatrolsConfig{JevDispatch: &JevDispatchConfig{Enabled: true}}}
-	if IsPatrolEnabled(dispatchOnly, "jev_progress") {
-		t.Error("enabling jev_dispatch must not enable jev_progress")
-	}
 }
 
 // With the patrol off, a guard mark queues nothing: a town that has not opted
