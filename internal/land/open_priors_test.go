@@ -4,6 +4,7 @@ import (
 	"context"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -107,4 +108,55 @@ func TestOpenPriorReusedVerdictCarriesMajor(t *testing.T) {
 // keeps neither Detail nor the path, so the match cannot require them.
 func isOpenPriorMajor(f Finding) bool {
 	return f.ID == "u-major" && f.Severity == "major"
+}
+
+// TestOpenPriorFormatsOpenSince: a carried finding names the round it is still open from (gt-hz4n3j).
+func TestOpenPriorFormatsOpenSince(t *testing.T) {
+	t.Parallel()
+	note := FormatRejectionNote(RejectionNote{Attempt: 3, Kind: string(RejectReview), Findings: []Finding{
+		{ID: "u-major", Severity: "major", Path: "a.go", Line: 4, Title: "unresolved major", OpenSince: 2},
+		{ID: "r-critical", Severity: "Critical", Path: "b.go", Line: 9, Title: "regressed critical", OpenSince: 2},
+		{ID: "n-major", Severity: "major", Path: "c.go", Line: 1, Title: "new major"},
+	}})
+	want := []string{
+		"- id:u-major sev:major a.go:4 — unresolved major (still open from round 2)",
+		"- id:r-critical sev:Critical b.go:9 — regressed critical (still open from round 2)",
+		"- id:n-major sev:major c.go:1 — new major",
+	}
+	if got := strings.Split(note, "\n")[4:]; !slices.Equal(got, want) {
+		t.Fatalf("finding lines = %q\nwant %q", got, want)
+	}
+}
+
+// TestOpenPriorCarriesOpenSinceAcrossRounds: a round-2 major still open in rounds 3 and 4 is named "round 2" once (gt-hz4n3j).
+func TestOpenPriorCarriesOpenSinceAcrossRounds(t *testing.T) {
+	t.Parallel()
+	notes := FormatRejectionNote(RejectionNote{Attempt: 2, Kind: string(RejectReview), Findings: []Finding{{ID: "u-major", Severity: "major", Title: "unresolved major"}}})
+	for attempt := 3; attempt <= 4; attempt++ {
+		v := openPriors(Verdict{Verdict: VerdictRequestChanges, PriorFindings: &PriorClassification{Unresolved: []string{"u-major"}}}, priorReviewFindings(notes))
+		note := FormatRejectionNote(RejectionNote{Attempt: attempt, Kind: string(RejectReview), Findings: v.Findings})
+		if n := strings.Count(note, "(still open from round 2)"); n != 1 {
+			t.Fatalf("attempt %d names round 2 %d times; want once:\n%s", attempt, n, note)
+		}
+		notes += "\n" + note
+	}
+}
+
+// TestOpenPriorVerdictHoldingPriorTakesOpenSince: a stored verdict holding the carried finding takes its OpenSince, with no second finding (gt-hz4n3j).
+func TestOpenPriorVerdictHoldingPriorTakesOpenSince(t *testing.T) {
+	t.Parallel()
+	v := openPriors(Verdict{Verdict: VerdictRequestChanges, Findings: []Finding{{ID: "u-major", Severity: "major"}}, PriorFindings: &PriorClassification{Unresolved: []string{"u-major"}}}, []Finding{{ID: "u-major", Severity: "major", OpenSince: 2}})
+	if len(v.Findings) != 1 || v.Findings[0].OpenSince != 2 {
+		t.Fatalf("findings = %+v; want the one stored finding at OpenSince 2", v.Findings)
+	}
+}
+
+// TestOpenPriorParseKeepsOverflowTitle: a round that overflows an int stays in the title, with no OpenSince (gt-hz4n3j).
+func TestOpenPriorParseKeepsOverflowTitle(t *testing.T) {
+	t.Parallel()
+	title := "unresolved major (still open from round 99999999999999999999)"
+	rej, ok := ParseRejectionNote(FormatRejectionNote(RejectionNote{Attempt: 2, Kind: string(RejectReview), Findings: []Finding{{ID: "u-major", Severity: "major", Title: title}}}))
+	if !ok || len(rej.Findings) != 1 || rej.Findings[0].Title != title || rej.Findings[0].OpenSince != 0 {
+		t.Fatalf("parsed = %+v ok = %v; want the title kept and OpenSince 0", rej.Findings, ok)
+	}
 }

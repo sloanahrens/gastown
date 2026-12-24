@@ -59,8 +59,8 @@ func TestBuildReviewInput(t *testing.T) {
 		followUp bool
 	}{
 		{"no notes", "", nil, 1, nil, false},
-		{"one MERGE REJECTION", oneRejection, []Finding{{ID: "f-1", Severity: "major", Path: "internal/land/a.go", Line: 7, Title: "the count runs twice"}}, 2, nil, false},
-		{"two MERGE REJECTIONS", twoRejections, []Finding{{ID: "f-2", Severity: "minor", Path: "internal/land/b.go", Line: 9, Title: "the label is stale"}}, 3, nil, false},
+		{"one MERGE REJECTION", oneRejection, []Finding{{ID: "f-1", Severity: "major", Path: "internal/land/a.go", Line: 7, Title: "the count runs twice", OpenSince: 1}}, 2, nil, false},
+		{"two MERGE REJECTIONS", twoRejections, []Finding{{ID: "f-2", Severity: "minor", Path: "internal/land/b.go", Line: 9, Title: "the label is stale", OpenSince: 2}}, 3, nil, false},
 		{"a follow-up fix", "", nil, 1, []string{FollowUpLabel}, true},
 		{"a follow-up fix beside other labels", "", nil, 1, []string{"sp:8", FollowUpLabel}, true},
 		{"a label that only resembles it", "", nil, 1, []string{FollowUpLabel + "-old"}, false},

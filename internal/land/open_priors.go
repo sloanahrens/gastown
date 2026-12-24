@@ -25,12 +25,16 @@ func openPriors(v Verdict, priors []Finding) Verdict {
 	open := slices.Concat(pc.Unresolved, pc.Regressed)
 	v.Findings = slices.Clone(v.Findings)
 	for _, p := range priors {
-		if !slices.Contains(open, p.ID) || blockingSeverity([]Finding{p}) == "" ||
-			slices.ContainsFunc(v.Findings, func(f Finding) bool { return f.ID == p.ID }) {
+		if !slices.Contains(open, p.ID) || blockingSeverity([]Finding{p}) == "" {
+			continue
+		}
+		// A stored verdict holds the finding without OpenSince, which is not stored (gt-hz4n3j).
+		if i := slices.IndexFunc(v.Findings, func(f Finding) bool { return f.ID == p.ID }); i >= 0 {
+			v.Findings[i].OpenSince = p.OpenSince
 			continue
 		}
 		v.Findings = append(v.Findings, Finding{ID: p.ID, Severity: p.Severity, Path: p.Path, Line: p.Line,
-			Title: p.Title, Detail: "still open from the previous round: " + p.Detail})
+			Title: p.Title, Detail: "still open from the previous round: " + p.Detail, OpenSince: p.OpenSince})
 	}
 	return v
 }

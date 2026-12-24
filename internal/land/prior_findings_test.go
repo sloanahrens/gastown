@@ -101,8 +101,8 @@ func TestLandPassesThePreviousRoundsFindingsOnAReworkRound(t *testing.T) {
 	// The refusal note is the record these come from, and it carries what om
 	// matches a prior finding on: the id, with path and title behind it.
 	want := []Finding{
-		{ID: "f-9z8y", Severity: "minor", Path: "internal/land/land.go", Line: 940, Title: "the retry runs on a canceled context"},
-		{ID: "f-7x6w", Severity: "minor", Path: "internal/land/note.go", Line: 12, Title: "the marker is spelled out twice"},
+		{ID: "f-9z8y", Severity: "minor", Path: "internal/land/land.go", Line: 940, Title: "the retry runs on a canceled context", OpenSince: 1},
+		{ID: "f-7x6w", Severity: "minor", Path: "internal/land/note.go", Line: 12, Title: "the marker is spelled out twice", OpenSince: 1},
 	}
 	if got := rev.inputs[1].PriorFindings; !reflect.DeepEqual(got, want) {
 		t.Errorf("the rework round carried %+v, want the previous round's findings %+v", got, want)
@@ -128,14 +128,14 @@ func TestPriorReviewFindings(t *testing.T) {
 		want  []Finding
 	}{
 		{name: "no refusal on the bead", notes: FormatReadyNote(Work{BeadID: "gt-abc", Branch: "b", Head: "h", Target: "main"})},
-		{name: "a review refusal", notes: review, want: []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear"}}},
+		{name: "a review refusal", notes: review, want: []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear", OpenSince: 1}}},
 		{name: "a gate refusal, which raised no findings", notes: gate},
 		{
 			// The gate refusal carries no verdict, so the review before it is
 			// still the round that sent the work back (gt-g8otg).
 			name:  "a review refusal, then a gate refusal",
 			notes: review + "\n" + FormatRejectionNote(RejectionNote{Attempt: 2, Kind: string(RejectGate), Reason: "gate failed", MR: "gt-abc"}),
-			want:  []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear"}},
+			want:  []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear", OpenSince: 1}},
 		},
 		{
 			// A conflict and a policy refusal in between are the same shape: a
@@ -144,7 +144,7 @@ func TestPriorReviewFindings(t *testing.T) {
 			notes: review +
 				"\n" + FormatRejectionNote(RejectionNote{Attempt: 1, Kind: string(RejectConflict), Reason: "the branch conflicts with main", MR: "gt-abc"}) +
 				"\n" + FormatRejectionNote(RejectionNote{Attempt: 1, Kind: string(RejectPolicy), Reason: "the root .om.json changed", MR: "gt-abc"}),
-			want: []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear"}},
+			want: []Finding{{ID: "f-9z8y", Severity: "minor", Path: "a.go", Line: 3, Title: "unclear", OpenSince: 1}},
 		},
 		{
 			// The gate refusal that followed an approve carries that approve's
@@ -194,7 +194,7 @@ func TestPriorReviewFindings(t *testing.T) {
 				MR:       "gt-abc",
 				Findings: []Finding{{ID: "f-5e6f", Severity: "minor", Path: "b.go", Line: 8, Title: "still unclear"}},
 			}),
-			want: []Finding{{ID: "f-5e6f", Severity: "minor", Path: "b.go", Line: 8, Title: "still unclear"}},
+			want: []Finding{{ID: "f-5e6f", Severity: "minor", Path: "b.go", Line: 8, Title: "still unclear", OpenSince: 2}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
