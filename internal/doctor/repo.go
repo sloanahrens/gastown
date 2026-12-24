@@ -56,6 +56,7 @@ type Repo interface {
 	UntrackedPaths(pathspec string) ([]string, error)
 	DisableSparseCheckout() error
 	ShowFileAtRev(ref, path string) (string, error)
+	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 
 	CloneBareWithBranch(url, dest, branch string) error
 	WorktreeAddExistingForce(path, branch string) error

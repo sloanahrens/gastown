@@ -12,9 +12,10 @@ import (
 
 // RepoFileReader is the part of *git.Git a rig's tracked-file read goes
 // through (docs/testing.md, "Seams for external tools"): *git.Git in
-// production, gitfake in the unit tier.
+// production, gitfake in the unit tier. It reads the exact bytes, since a copy
+// of a tracked file must keep its final newline.
 type RepoFileReader interface {
-	ShowFileAtRev(ref, path string) (string, error)
+	ShowFileBytesAtRev(ref, path string) ([]byte, error)
 }
 
 // RepoFileOpener opens the repository at a path as ReadRepoFile reads it.
@@ -73,11 +74,11 @@ func ReadRepoFile(open RepoFileOpener, townRoot, rigName, relPath string) (RepoF
 	unreadable := func(err error) (RepoFile, error) {
 		return RepoFile{}, fmt.Errorf("rig %s: reading %s at origin/%s in %s: %w", rigName, relPath, branch, repoDir, err)
 	}
-	data, err := repo.ShowFileAtRev(ref, relPath)
+	data, err := repo.ShowFileBytesAtRev(ref, relPath)
 	switch {
 	case err == nil:
 		return RepoFile{
-			Data:   []byte(data),
+			Data:   data,
 			Source: "origin/" + branch + " in " + repoDir,
 			Found:  true,
 		}, nil
@@ -86,7 +87,7 @@ func ReadRepoFile(open RepoFileOpener, townRoot, rigName, relPath string) (RepoF
 		// file.
 		return RepoFile{}, nil
 	case errors.Is(err, git.ErrRefNotFound):
-		// no fetched main: ShowFileAtRev names the unresolved ref itself, so the
+		// no fetched main: ShowFileBytesAtRev names the unresolved ref itself, so the
 		// reader asks no second question about it (gt-iuzcez).
 		return RepoFile{}, nil
 	default:

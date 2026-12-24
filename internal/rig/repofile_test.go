@@ -25,7 +25,9 @@ type stubRepo struct {
 	fileErr error
 }
 
-func (s stubRepo) ShowFileAtRev(string, string) (string, error) { return s.data, s.fileErr }
+func (s stubRepo) ShowFileBytesAtRev(string, string) ([]byte, error) {
+	return []byte(s.data), s.fileErr
+}
 
 // stubOpener is ReadRepoFile's opener over one stubRepo.
 func stubOpener(s RepoFileReader) RepoFileOpener {
@@ -239,7 +241,7 @@ func TestReadRepoFile_NoFetchedMainIsNotFound(t *testing.T) {
 	rigRepoDir(t, townRoot, "mango-unfetched")
 	cloneFile(t, townRoot, "mango-unfetched", ".om.json", `{"unfetched":true}`)
 
-	// ShowFileAtRev reports the unresolved ref as a typed error, so ReadRepoFile
+	// ShowFileBytesAtRev reports the unresolved ref as a typed error, so ReadRepoFile
 	// asks nothing else about it (gt-iuzcez).
 	unresolved := stubRepo{fileErr: fmt.Errorf("resolving refs/remotes/origin/main: %w", git.ErrRefNotFound)}
 	got, err := ReadRepoFile(stubOpener(unresolved), townRoot, "mango-unfetched", ".om.json")
