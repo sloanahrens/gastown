@@ -53,6 +53,7 @@ func renderFlagsFixture() clusterRenderFlags {
 		trackerDSNSecret:        "tracker-dsn",
 		trackerBackup:           true,
 		trackerBackupImage:      "pg@sha256:" + strings.Repeat("3", 64),
+		trackerBackupHostPath:   "/host/gt-backups/tracker",
 		daemonBdGatewayURL:      "http://127.0.0.1:8081",
 		daemonBdGatewayURLSet:   true,
 	}
@@ -694,6 +695,7 @@ var renderFlagRecordNames = map[string]string{
 	"trackerDSNSecret":                  "TrackerDSNSecret",
 	"trackerBackup":                     "TrackerBackup",
 	"trackerBackupImage":                "TrackerBackupImage",
+	"trackerBackupHostPath":             "TrackerBackupHostPath",
 	"noDaemonTrackerURL":                "NoDaemonTrackerURL",
 	"daemonTrackerTokenSecret":          "DaemonTrackerTokenSecret",
 	"daemonBdGatewayURL":                "DaemonBdGatewayURL",
