@@ -2,6 +2,7 @@ package bdshim
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/steveyegge/gastown/internal/bdshim/golden"
 	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/tracker/api"
+	"github.com/steveyegge/gastown/tracker/store"
 )
 
 // The read handlers' tests answer each verb through Main, against the fixture
@@ -34,6 +37,140 @@ func TestHandlersList(t *testing.T) {
 func TestHandlersChildren(t *testing.T) {
 	t.Parallel()
 	testHandlerRows(t, "children")
+}
+
+// TestShowPrintsDesignAcceptanceNotesAndAssignee: show --json prints a bead's
+// design, acceptance criteria, notes and assignee with their values, in bd's
+// member order (gt-6sv7vz).
+func TestShowPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
+	t.Parallel()
+	fields := specTestFields()
+	stdout := runSpecFieldRow(t, []string{"show", "--json", "fx-1"}, fields)
+	if want := wantSpecRowOrder(fields); !strings.Contains(stdout, want) {
+		t.Errorf("show: answer = %q, want it to hold %q", stdout, want)
+	}
+}
+
+// TestListPrintsDesignAcceptanceNotesAndAssignee: list --json prints the same
+// four members with their values, in bd's member order (gt-6sv7vz).
+func TestListPrintsDesignAcceptanceNotesAndAssignee(t *testing.T) {
+	t.Parallel()
+	fields := specTestFields()
+	stdout := runSpecFieldRow(t, []string{"list", "--json", "--id", "fx-1"}, fields)
+	if want := wantSpecRowOrder(fields); !strings.Contains(stdout, want) {
+		t.Errorf("list: answer = %q, want it to hold %q", stdout, want)
+	}
+}
+
+// TestShowAndListOmitEmptyDesignAcceptanceNotesAndAssignee: a bead with none of
+// the four prints none of those keys, in the show row and in the list row
+// (gt-6sv7vz).
+func TestShowAndListOmitEmptyDesignAcceptanceNotesAndAssignee(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		argv []string
+	}{
+		{name: "show", argv: []string{"show", "--json", "fx-1"}},
+		{name: "list", argv: []string{"list", "--json", "--id", "fx-1"}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			stdout := runSpecFieldRow(t, tc.argv, api.Issue{})
+			for _, member := range []string{`"design"`, `"acceptance_criteria"`, `"notes"`, `"assignee"`} {
+				if strings.Contains(stdout, member) {
+					t.Errorf("%s with none of the four: answer = %q, want no %s member", tc.name, stdout, member)
+				}
+			}
+		})
+	}
+}
+
+// specTestFields are the four values a show or list row prints.
+func specTestFields() api.Issue {
+	return api.Issue{
+		Design:             "the bead's design",
+		AcceptanceCriteria: "- [ ] the criterion",
+		Notes:              "the review verdict",
+		Assignee:           "town/crew/history-man",
+	}
+}
+
+// wantSpecRowOrder is the contiguous member lines a row prints for the four
+// fields, in bd's order: description first, then design, acceptance criteria
+// and notes, then status, priority, issue_type and assignee, then created_at
+// (gt-6sv7vz).
+func wantSpecRowOrder(fields api.Issue) string {
+	return strings.Join([]string{
+		`"description": "the bead's description",`,
+		fmt.Sprintf(`"design": %q,`, fields.Design),
+		fmt.Sprintf(`"acceptance_criteria": %q,`, fields.AcceptanceCriteria),
+		fmt.Sprintf(`"notes": %q,`, fields.Notes),
+		`"status": "open",`,
+		`"priority": 2,`,
+		`"issue_type": "task",`,
+		fmt.Sprintf(`"assignee": %q,`, fields.Assignee),
+		`"created_at": "2026-01-01T00:00:00Z",`,
+	}, "\n      ")
+}
+
+// runSpecFieldRow answers one show or list row for a one-bead fixture whose
+// tracker store carries fields on every issue it answers.
+func runSpecFieldRow(t *testing.T, argv []string, fields api.Issue) string {
+	t.Helper()
+	fixture := []fixtureBead{{
+		ID: "fx-1", Title: "spec bead", Description: "the bead's description",
+		IssueType: "task", Priority: 2,
+	}}
+	town := newTown(t, routeFixture)
+	env, stdout, stderr, _ := fixtureEnvWithStoreOf(t, town, fixture, argv, func(s *fixtureStore) store.Store {
+		return &specFieldStore{fixtureStore: s, fields: fields}
+	})
+	if code := Main(env); code != 0 {
+		t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", argv, code, stderr.String())
+	}
+	return stdout.String()
+}
+
+// specFieldStore is the fixture's tracker store with design, acceptance
+// criteria, notes and assignee on every issue it answers. The fixture is seeded
+// through CreateParams, which carries neither design nor notes, so a test that
+// checks show and list print them sets the four here (gt-6sv7vz).
+type specFieldStore struct {
+	*fixtureStore
+	fields api.Issue
+}
+
+// GetIssues answers the fixture's issues with the four fields set.
+func (s *specFieldStore) GetIssues(ctx context.Context, ids []string) (map[string]api.Issue, error) {
+	found, err := s.fixtureStore.GetIssues(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for id, is := range found {
+		found[id] = withSpecFields(is, s.fields)
+	}
+	return found, nil
+}
+
+// ListIssues answers the fixture's listed issues with the four fields set.
+func (s *specFieldStore) ListIssues(ctx context.Context, filter api.ListFilter) (api.IssuePage, error) {
+	page, err := s.fixtureStore.ListIssues(ctx, filter)
+	if err != nil {
+		return page, err
+	}
+	for i := range page.Issues {
+		page.Issues[i] = withSpecFields(page.Issues[i], s.fields)
+	}
+	return page, nil
+}
+
+// withSpecFields copies the four spec fields onto an issue the store answers.
+func withSpecFields(is, fields api.Issue) api.Issue {
+	is.Design, is.AcceptanceCriteria, is.Notes, is.Assignee =
+		fields.Design, fields.AcceptanceCriteria, fields.Notes, fields.Assignee
+	return is
 }
 
 // testHandlerRows runs every golden row of verb through the shim and compares
