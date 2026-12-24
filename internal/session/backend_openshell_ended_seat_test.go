@@ -71,10 +71,11 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 		t.Errorf("copied transcripts = %v, want the old seat's transcript saved before the delete", copied)
 	}
 
-	// The execs before the copy are the marker present check, the marker text
-	// the delete logs (gt-s76jzi) and the listing; the peak read (gt-wi50nw)
-	// follows the logs.
-	want := []string{"create", "get", "exec", "exec", "exec", "download", "logs", "exec", "delete", "create"}
+	// The two execs before the first create are the ended marker question and the
+	// push of the held sandbox's branch (gt-sqpy5w). The execs after the refused
+	// create are the marker present check, the marker text the delete logs
+	// (gt-s76jzi) and the listing; the peak read (gt-wi50nw) follows the logs.
+	want := []string{"exec", "exec", "create", "get", "exec", "exec", "exec", "download", "logs", "exec", "delete", "create"}
 	got := verbsOf(gw.calls)
 	if len(got) < len(want) || !slices.Equal(got[:len(want)], want) {
 		t.Fatalf("first calls = %q, want %q (the held sandbox must be saved and deleted before the second create)", got, want)
@@ -106,6 +107,103 @@ func TestOpenShellPrepareReplacesAnEndedSandboxHoldingTheName(t *testing.T) {
 	}
 	if len(names) != 1 {
 		t.Errorf("registry holds %d records, want one for the seat name", len(names))
+	}
+}
+
+// The ended sandbox's branch is pushed from inside it before the host push and the
+// delete, so commits origin lacks survive the replace (gt-sqpy5w).
+func TestOpenShellPrepareEndedSeatPushedBeforeTheHostPush(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	old := replacedSeatRecord()
+	must(t, WriteSandboxRecord(town, old))
+	gw := &replacedSeatGateway{held: true, marker: "present"}
+	b, _ := openshellTestBackend(town, openshellTestProfile, &sandbox.Fake{})
+	b.cli.Run = gw.run
+	hostPushAt := -1
+	b.push = func(string, string, string) error {
+		hostPushAt = len(gw.calls)
+		return nil
+	}
+	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
+	must(t, err)
+	pushAt := slices.IndexFunc(gw.calls, func(c []string) bool { return slices.Contains(c, "push") && slices.Contains(c, old.Branch) })
+	deleteAt := slices.IndexFunc(gw.calls, func(c []string) bool { return openshellTestVerb(c) == "delete" })
+	if pushAt < 0 || pushAt >= hostPushAt || deleteAt <= pushAt {
+		t.Errorf("push at call %d, host push after %d calls, delete at call %d: want the branch pushed before both", pushAt, hostPushAt, deleteAt)
+	}
+}
+
+// A refused push of the ended sandbox's branch ends Prepare with that error, and
+// nothing is deleted, created or pushed from the host (gt-sqpy5w).
+func TestOpenShellPrepareEndedSeatRefusedPushKeepsTheSandbox(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	old := replacedSeatRecord()
+	must(t, WriteSandboxRecord(town, old))
+	gw := &replacedSeatGateway{held: true, marker: "present", pushErr: errors.New("exit status 1")}
+	b, pushes := openshellTestBackend(town, openshellTestProfile, &sandbox.Fake{})
+	b.cli.Run = gw.run
+	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
+	if err == nil || !strings.Contains(err.Error(), "pushing "+old.Branch) {
+		t.Fatalf("Prepare = %v, want the refused push of the ended sandbox's branch", err)
+	}
+	if n := countOf(verbsOf(gw.calls), "delete"); n != 0 || gw.creates != 0 || len(*pushes) != 0 {
+		t.Errorf("deletes = %d, creates = %d, host pushes = %d, want none", n, gw.creates, len(*pushes))
+	}
+}
+
+// A push that finds the ended sandbox already gone is nothing to push, so Prepare
+// goes on to the host push and the replace (gt-sqpy5w).
+func TestOpenShellPrepareEndedSeatGonePushGoesOn(t *testing.T) {
+	t.Parallel()
+	town, work := openshellTown(t)
+	must(t, WriteSandboxRecord(town, replacedSeatRecord()))
+	gw := &replacedSeatGateway{held: true, marker: "present", pushErr: errors.New("sandbox not found")}
+	b, pushes := openshellTestBackend(town, openshellTestProfile, &sandbox.Fake{})
+	b.cli.Run = gw.run
+	_, err := b.Prepare(context.Background(), openshellSpawn(town, work))
+	must(t, err)
+	if len(*pushes) != 1 {
+		t.Errorf("host pushes = %d, want the host push to run after the gone push", len(*pushes))
+	}
+}
+
+// Nothing is pushed from inside a sandbox that is not an ended one on this
+// gateway: none holds the name, it has not ended, or its record names another
+// gateway (gt-sqpy5w).
+func TestOpenShellPrepareEndedSeatPushesOnlyAnEndedSandbox(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, gateway, marker string
+		held, record          bool
+		markerErr             error
+	}{
+		{name: "no sandbox holds the name"},
+		{name: "the held sandbox has not ended", held: true, record: true, marker: "absent"},
+		{name: "the record names another gateway", held: true, record: true, gateway: "elsewhere", marker: "present"},
+		{name: "the record's sandbox is gone", record: true, markerErr: errors.New("sandbox not found")},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			town, work := openshellTown(t)
+			if tt.record {
+				rec := replacedSeatRecord()
+				rec.Gateway = tt.gateway
+				must(t, WriteSandboxRecord(town, rec))
+			}
+			gw := &replacedSeatGateway{held: tt.held, marker: tt.marker, markerErr: tt.markerErr}
+			b, _ := openshellTestBackend(town, openshellTestProfile, &sandbox.Fake{})
+			b.cli.Run = gw.run
+			// The first create is refused in every row, so Prepare ends at the replace.
+			if _, err := b.Prepare(context.Background(), openshellSpawn(town, work)); err == nil || !strings.Contains(err.Error(), "creating sandbox") {
+				t.Fatalf("Prepare = %v, want the refused create", err)
+			}
+			if slices.ContainsFunc(gw.calls, func(c []string) bool { return slices.Contains(c, "push") }) {
+				t.Errorf("calls = %q, want no push", verbsOf(gw.calls))
+			}
+		})
 	}
 }
 
@@ -187,7 +285,7 @@ func TestOpenShellPrepareCreateOverAHeldSeatRefusals(t *testing.T) {
 			name:        "the ended marker question fails",
 			opts:        replacedSeatOpts{held: true, record: true, markerErr: errors.New("exec failed")},
 			wantErr:     "asking the sandbox holding the name for its ended marker",
-			wantCreates: 1,
+			wantCreates: 0,
 		},
 		{
 			name:        "the transcripts cannot be copied",
@@ -368,6 +466,7 @@ type replacedSeatGateway struct {
 	markerErr     error
 	listErr       error
 	deleteErr     error
+	pushErr       error // the push of the held sandbox's branch fails
 	secondRefused bool
 	onCreate      func(create int) // runs before a create is answered
 	creates       int
@@ -403,6 +502,8 @@ func (g *replacedSeatGateway) run(_ context.Context, argv []string, _ []byte, _ 
 			return []byte(g.marker + "\n"), nil, g.markerErr
 		case slices.Contains(argv, sandboxProjectsDir):
 			return []byte(g.listing), nil, g.listErr
+		case slices.Contains(argv, "push"):
+			return nil, []byte("fatal: refused"), g.pushErr
 		}
 		return []byte(openshellTestVersionReply), nil, nil
 	}
