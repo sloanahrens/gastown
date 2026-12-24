@@ -2,6 +2,7 @@ package land
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,7 @@ func TestVerdictReuseApplyBar(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got := applyBar(tc.in, tc.bar, false)
+			got := applyBar(tc.in, tc.bar, false, false)
 			if got.Verdict != tc.want || got.Summary != tc.wantSum {
 				t.Fatalf("applyBar = %q %q, want %q %q", got.Verdict, got.Summary, tc.want, tc.wantSum)
 			}
@@ -78,9 +79,82 @@ func TestVerdictReuseApplyBarMatchesReviewOnce(t *testing.T) {
 	if inline.Verdict != VerdictRequestChanges {
 		t.Fatalf("reviewOnce verdict = %q, want %q: the scenario is not below the bar", inline.Verdict, VerdictRequestChanges)
 	}
-	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8, false)
+	reused := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Summary: "looks fine"}, 0.8, false, false)
 	if reused.Verdict != inline.Verdict || reused.Summary != inline.Summary {
 		t.Fatalf("applyBar = %q %q, reviewOnce = %q %q", reused.Verdict, reused.Summary, inline.Verdict, inline.Summary)
+	}
+}
+
+// TestApplyBarRework: a rework round keeps an approve below the bar when every
+// finding is minor or info; a major, critical or unknown severity refuses it
+// (gt-fez0de).
+func TestApplyBarRework(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		rework   bool
+		findings []Finding
+		want     string
+	}{
+		{"rework, minors and info stay approve", true, []Finding{{Severity: "minor"}, {Severity: "info"}}, VerdictApprove},
+		{"rework, a major is request_changes", true, []Finding{{Severity: "minor"}, {Severity: "major"}}, VerdictRequestChanges},
+		{"rework, a critical is request_changes", true, []Finding{{Severity: "critical"}}, VerdictRequestChanges},
+		{"rework, an unknown severity is request_changes", true, []Finding{{Severity: "blocker"}}, VerdictRequestChanges},
+		{"first round, minors only is request_changes", false, []Finding{{Severity: "minor"}}, VerdictRequestChanges},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := applyBar(Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings}, 0.8, false, tc.rework).Verdict; got != tc.want {
+				t.Fatalf("applyBar verdict = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestVerdictReuseReworkBar: a rework round is judged the same fresh (reviewOnce)
+// and reused (reuseAhead) (gt-fez0de).
+func TestVerdictReuseReworkBar(t *testing.T) {
+	t.Parallel()
+	prior := []Finding{{ID: "f-3c4d", Severity: "major", Title: "the retry runs on a canceled context"}}
+	for _, tc := range []struct {
+		name     string
+		findings []Finding
+		want     string
+	}{
+		{"minors and info stay approve", []Finding{{Severity: "minor"}, {Severity: "info"}}, VerdictApprove},
+		{"a major is request_changes", []Finding{{Severity: "major"}}, VerdictRequestChanges},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body, err := json.Marshal(tc.findings)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := OMReviewer{OutDir: t.TempDir(), run: fakeOM(t, `{"score":0.5,"verdict":"approve","summary":"looks fine","findings":`+string(body)+`}`, 0, nil, new([]string))}
+			fresh, err := r.reviewOnce(context.Background(), ReviewInput{Dir: t.TempDir(), Base: "aaa", Head: "bbb",
+				PriorFindings: prior, Repo: baseRepo{omJSON: `{"threshold":0.8}`}})
+			if err != nil || fresh.Verdict != tc.want {
+				t.Fatalf("fresh verdict = %q, %v; want %q", fresh.Verdict, err, tc.want)
+			}
+			f, l, wt := keyFixture(t)
+			store := TownAheadStore(f.town, "gastown")
+			store.Now, l.Ahead = l.Now, store
+			in := ReviewInput{Dir: f.workRoot, PriorFindings: prior}
+			key, _, err := l.reviewKey(context.Background(), wt, wt, f.work, in, f.base, f.work.Head)
+			if err != nil {
+				t.Fatalf("reviewKey: %v", err)
+			}
+			rec := AheadRecord{Bead: key.Bead, Head: key.Head, PatchID: key.PatchID, OMVersion: key.OMVersion,
+				OMConfigHash: key.OMConfigHash, InputDigest: key.InputDigest, Base: f.base, Outcome: aheadOutcomeVerdict,
+				ReviewedAt: l.now().Add(-time.Minute), Verdict: Verdict{Verdict: VerdictApprove, Score: 0.5, Findings: tc.findings}}
+			if err := store.Put(rec); err != nil {
+				t.Fatalf("Put: %v", err)
+			}
+			reused, _, hit, err := l.reuseAhead(context.Background(), wt, wt, f.work, in, f.base, f.work.Head)
+			if err != nil || !hit || reused.Verdict.Verdict != tc.want {
+				t.Fatalf("reused verdict = %q (hit %v, err %v); want %q", reused.Verdict.Verdict, hit, err, tc.want)
+			}
+		})
 	}
 }
 

@@ -75,18 +75,16 @@ func (l *Lander) commentReused(w Work, v Verdict, rec AheadRecord) bool {
 
 // applyBar applies the rig's bar to v: an approve scored below bar becomes a
 // request for changes, with the summary prefix reviewOnce writes. Any other
-// verdict is returned unchanged. A follow-up review that om approved below the
-// bar is kept when every finding is minor or info: om approves a follow-up fix
-// on minors alone at any score, and the landing must not refuse what the
-// reviewer accepted (gt-rta88o). followup says the review carried --followup;
-// reviewOnce passes whether its argv did and reuseAhead passes in.FollowUp.
-// reviewOnce and reuseAhead both call this, so a reused verdict is judged the
-// way a fresh one is and TestVerdictReuseApplyBarMatchesReviewOnce pins them.
-func applyBar(v Verdict, bar float64, followup bool) Verdict {
+// verdict is returned unchanged. A follow-up or rework-round approve below the
+// bar is kept when every finding is minor or info (gt-rta88o, gt-fez0de).
+// followup and rework say the review was one of those; reviewOnce and
+// reuseAhead both call this, and TestVerdictReuseApplyBarMatchesReviewOnce pins
+// them.
+func applyBar(v Verdict, bar float64, followup, rework bool) Verdict {
 	if v.Verdict != VerdictApprove || v.Score >= bar {
 		return v
 	}
-	if followup && onlyMinorOrInfoFindings(v.Findings) {
+	if (followup || rework) && onlyMinorOrInfoFindings(v.Findings) {
 		return v
 	}
 	v.Verdict = VerdictRequestChanges

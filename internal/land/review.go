@@ -724,9 +724,10 @@ func (r OMReviewer) reviewOnce(ctx context.Context, in ReviewInput) (Verdict, er
 	v.Flags = slices.Sorted(slices.Values(flagNames(argv)))
 	// The rig's own threshold at base decides too: an approve scored below it is
 	// a request for changes, whatever om's exit code said, unless the review
-	// carried --followup and om found nothing above minor or info. The rule is
-	// applyBar's, which a reused verdict takes too (gt-rta88o).
-	v = applyBar(v, bar, followupFlag)
+	// carried --followup or was a rework round (--prior-findings) and om found
+	// nothing above minor or info. The rule is applyBar's, which a reused verdict
+	// takes too (gt-rta88o, gt-fez0de).
+	v = applyBar(v, bar, followupFlag, priorPath != "")
 	return v, nil
 }
 
