@@ -1072,7 +1072,8 @@ func slowPackageLines(t *testing.T, stream, graph string) []string {
 
 // -actiongraph names the build, link and vet actions of a package whose test
 // wall is over 10s, with the link's ready time, and prints no line for a shorter
-// package. The link is the test binary p.test, which go test reports under p.
+// package. The link is the test binary p.test, which go test reports under p; a
+// later build of that test main is skipped, so build is p's own compile.
 func TestActionGraph_NamesTheActionsOfAPackageOverTenSeconds(t *testing.T) {
 	t.Parallel()
 	const stream = `{"Action":"pass","Package":"example.com/slow","Elapsed":12}
@@ -1081,6 +1082,7 @@ func TestActionGraph_NamesTheActionsOfAPackageOverTenSeconds(t *testing.T) {
 	const graph = `[
 {"Mode":"vet","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:06Z"},
 {"Mode":"build","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:01Z","TimeDone":"2026-12-24T10:00:09Z"},
+{"Mode":"build","Package":"example.com/slow.test","TimeStart":"2026-12-24T10:00:09Z","TimeDone":"2026-12-24T10:00:10Z"},
 {"Mode":"link","Package":"example.com/slow.test","TimeReady":"2026-12-24T10:00:09Z","TimeStart":"2026-12-24T10:00:10Z","TimeDone":"2026-12-24T10:00:14Z"},
 {"Mode":"build","Package":"example.com/quick","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:03Z"},
 {"Mode":"link","Package":"example.com/quick.test","TimeReady":"2026-12-24T10:00:03Z","TimeStart":"2026-12-24T10:00:03Z","TimeDone":"2026-12-24T10:00:05Z"}
