@@ -52,6 +52,8 @@ Who does what:
 The JSONL export each repo commits (`.beads/issues.jsonl`) is the
 human-readable current state; the nightly backup is the full-fidelity copy.
 
+**STOP if your `dolt` client is older than the server:** section 2 gives the check; the upgrade is the operator's install (Q83, hq-2lgxl), and nothing below is restored until it is done.
+
 ## 1. Pick a night
 
 ```bash
@@ -71,6 +73,8 @@ client must not be older than the server:
 dolt version
 docker exec gt-dolt dolt version
 ```
+
+If the client is older than the server (its `dolt version` is lower than `docker exec gt-dolt dolt version`), STOP. Restore nothing, in this section or section 3. The upgrade is the operator's install: Q83 (hq-2lgxl).
 
 Restore under `~/gt/.runtime/dolt-restore`, in this run's own directory
 (`$SCRATCH` below): the `rm -rf` lines remove only that, never anything else
@@ -123,7 +127,7 @@ whole database, read them from the scratch server before the `kill` and
 Replacing a database under the live server loses every write since that
 night. Do it only with the operator's approval, with the town down. Collect
 diagnostics first if Dolt is misbehaving (`gt dolt status`, `gt dolt dump`;
-see `~/gt/CLAUDE.md`).
+see `~/gt/CLAUDE.md`). The `dolt backup restore` below is the Mac's own `dolt` writing into `~/gt/.dolt-data`.
 
 ```bash
 NIGHT=2026-10-01
@@ -138,6 +142,8 @@ mkdir -p "$ASIDE"
 mv ~/gt/.dolt-data/"$DB" "$ASIDE/"
 
 cd ~/gt/.dolt-data
+command -v dolt
+dolt version
 dolt backup restore "file://$HOME/gt-backups/dolt/$NIGHT/$DB" "$DB"
 
 gt dolt start
