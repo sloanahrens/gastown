@@ -182,55 +182,22 @@ func TestReviewLogScrubRecordedFindingTitleAndPath(t *testing.T) {
 	}
 }
 
-// TestReviewLogScrubHeldFindingTitleAndPath: a held finding's title and path
-// reach the queue line scrubbed, and the finding refiled from it keeps the raw
-// finding's fingerprint, so its bead is matched instead of filed twice (gt-kwx3vs).
-func TestReviewLogScrubHeldFindingTitleAndPath(t *testing.T) {
-	t.Parallel()
-	rawTitle := "it logs " + scrubTestFamilies["aws"] + " verbatim"
-	rawPath := "internal/land/" + scrubTestFamilies["slack"]
-	logf := &ReviewsFile{Path: filepath.Join(t.TempDir(), ReviewsFileName)}
-	queue := QueuedFollowup{Bead: "gt-x", Rig: "gastown", Findings: heldFindingTexts([]FollowupCandidate{{
-		ID: "f-1", Severity: omSeverityMinor, Path: rawPath, Title: rawTitle, Claim: "the key reaches the log", Class: FindingClassBehaviour,
-	}})}
-	if err := logf.AppendQueue(queue); err != nil {
-		t.Fatalf("AppendQueue: %v", err)
-	}
-	queued, err := logf.Queued()
-	if err != nil || len(queued) != 1 {
-		t.Fatalf("Queued = %d lines, %v, want one", len(queued), err)
-	}
-	if got := queued[0].Findings[0]; got.Title != "it logs <redacted> verbatim" || got.File != "internal/land/<redacted>" {
-		t.Errorf("queued title/path = %q/%q, want both scrubbed", got.Title, got.File)
-	}
-	refiled := (&Lander{}).queuedCandidates(queued[0], "base", nil)
-	if len(refiled) != 1 {
-		t.Fatalf("the queue line refiled %d findings, want one", len(refiled))
-	}
-	want := Fingerprint(rawPath, rawTitle)
-	if d := Decide(refiled[0], []ExistingFollowup{{ID: "gt-old", Labels: []string{want}}}, 0); d.Action != DedupeComment || d.Target != "gt-old" {
-		t.Errorf("Decide = %+v, want the bead the raw finding was filed as", d)
-	}
-	if spec := bundleSpec(Work{BeadID: "gt-x"}, Result{}, time.Time{}, followupGroup{Package: "internal/land", Findings: refiled}); !slices.Contains(spec.Labels, want) {
-		t.Errorf("filed labels = %v, want the raw finding's %s", spec.Labels, want)
-	}
-}
-
 // TestReviewLogScrubFingerprintKeepsItsIdentity pins what the scrub in
 // Fingerprint must keep (gt-kwx3vs): an ordinary title and path fingerprint
-// exactly as main does, and a finding refiled from the scrubbed queue line
+// exactly as main does, and a finding read from the scrubbed review-log text
 // fingerprints like the raw finding om raised. Without the scrub the raw and
-// refiled texts hash apart, so this fails.
+// recorded texts hash apart, so this fails.
 func TestReviewLogScrubFingerprintKeepsItsIdentity(t *testing.T) {
 	t.Parallel()
 	// Computed on origin/main from the same ordinary title and path.
 	if got, want := Fingerprint("internal/land/reviewlog.go", "the refusal has no test"), "om-fp:f4be1f1cde2a"; got != want {
 		t.Errorf("ordinary fingerprint = %s, want main's %s", got, want)
 	}
-	c := FollowupCandidate{Path: "internal/land/" + scrubTestFamilies["slack"], Title: "it logs " + scrubTestFamilies["aws"] + " verbatim"}
-	refiled := heldFindingTexts([]FollowupCandidate{c})[0]
-	if got, want := Fingerprint(refiled.File, refiled.Title), Fingerprint(c.Path, c.Title); got != want {
-		t.Errorf("refiled fingerprint = %s, want the raw finding's %s", got, want)
+	rawPath := "internal/land/" + scrubTestFamilies["slack"]
+	rawTitle := "it logs " + scrubTestFamilies["aws"] + " verbatim"
+	recorded := reviewFindingTexts([]Finding{{Path: rawPath, Title: rawTitle}})[0]
+	if got, want := Fingerprint(recorded.File, recorded.Title), Fingerprint(rawPath, rawTitle); got != want {
+		t.Errorf("recorded fingerprint = %s, want the raw finding's %s", got, want)
 	}
 }
 
@@ -248,18 +215,6 @@ func TestReviewLogScrubFingerprintReadsPastTheBound(t *testing.T) {
 	}
 	if Fingerprint("a.go", long+"one") != Fingerprint("a.go", long+"one") {
 		t.Error("the same long title fingerprints differently twice")
-	}
-}
-
-// TestReviewLogScrubHeldFinding: a held finding's claim reaches the log through a queue line.
-func TestReviewLogScrubHeldFinding(t *testing.T) {
-	t.Parallel()
-	held := heldFindingTexts([]FollowupCandidate{{Title: "name the error", Claim: "the token [" + scrubTestFamilies["slack"] + "] is logged"}})
-	if len(held) != 1 {
-		t.Fatalf("heldFindingTexts kept %d findings, want 1", len(held))
-	}
-	if want := "the token [<redacted>] is logged"; held[0].Claim != want {
-		t.Errorf("queued claim = %q, want %q", held[0].Claim, want)
 	}
 }
 

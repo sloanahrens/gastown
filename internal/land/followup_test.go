@@ -67,8 +67,7 @@ func (f *followupFake) CreateFollowup(spec FollowupSpec) (string, error) {
 }
 
 // followupFixture is one approved landing whose feed runs: a worktree carrying
-// the rig's om threshold, the beads store the beads live in, the reviews log the
-// feed queues held findings in, and the fake the feed files through.
+// the rig's om threshold, the beads store the beads live in, the reviews log, and the fake the feed files through.
 type followupFixture struct {
 	t       *testing.T
 	lander  *Lander
@@ -252,7 +251,7 @@ func TestFollowupFeedCommentsTheFiledBeadsOntoTheWorkBead(t *testing.T) {
 	}
 }
 
-// TestFeedFilesNoBeadOrNoteForACommentMinor: a comment minor files and queues
+// TestFeedFilesNoBeadOrNoteForACommentMinor: a comment minor files and logs
 // nothing, and leaves no note on the landing's bead (gt-wjtfzj).
 func TestFeedFilesNoBeadOrNoteForACommentMinor(t *testing.T) {
 	t.Parallel()
@@ -262,9 +261,6 @@ func TestFeedFilesNoBeadOrNoteForACommentMinor(t *testing.T) {
 	log := f.run()
 	if len(f.fake.created) != 0 {
 		t.Fatalf("filed %d beads for a comment minor:\n%s", len(f.fake.created), log)
-	}
-	if queued, err := f.reviews.Queued(); err != nil || len(queued) != 0 {
-		t.Fatalf("queue = %+v, %v; want the finding queued nowhere", queued, err)
 	}
 	if comments, err := f.bd.Comments("gt-abc"); err != nil || len(comments) != 0 {
 		t.Fatalf("comments on gt-abc = %v, %v; want no note", commentTexts(comments), err)
@@ -300,21 +296,6 @@ func TestFeedFilesOnlyABehaviorMinor(t *testing.T) {
 				t.Errorf("comments = %v, want no note for class %q", commentTexts(comments), tc.class)
 			}
 		})
-	}
-}
-
-// TestFollowupFeedQueueFilesNoBeadForANonBehaviorFinding: an old queue line of
-// a class other than behavior files no bead (gt-u643bb, gt-wjtfzj).
-func TestFollowupFeedQueueFilesNoBeadForANonBehaviorFinding(t *testing.T) {
-	t.Parallel()
-	f := newFollowupFixture(t, 0.9, nil) // nothing of its own to file
-	held := queuedFinding
-	held.Class = FindingClassComment
-	if err := f.reviews.AppendQueue(queueLine("gt-held", f.work.Rig, held)); err != nil {
-		t.Fatal(err)
-	}
-	if log := f.run(); len(f.fake.created) != 0 {
-		t.Fatalf("filed %d beads for a comment queue line:\n%s", len(f.fake.created), log)
 	}
 }
 
@@ -780,9 +761,9 @@ func TestFollowupFeedBackpressure(t *testing.T) {
 		if len(f.fake.created) != 0 {
 			t.Fatalf("filed %d beads at the backpressure bound", len(f.fake.created))
 		}
-		if !strings.Contains(log, fmt.Sprintf("%d %s beads are open, at the %d-bead backpressure bound; held back 2 findings for this landing",
+		if !strings.Contains(log, fmt.Sprintf("%d %s beads are open, at the %d-bead backpressure bound; dropped 2 findings for this landing",
 			DefaultFollowupBackpressure, FollowUpLabel, DefaultFollowupBackpressure)) {
-			t.Errorf("log = %q, want the bound and the held-back count named", log)
+			t.Errorf("log = %q, want the bound and the dropped count named", log)
 		}
 	})
 	t.Run("at a bound the rig configured", func(t *testing.T) {
@@ -805,6 +786,18 @@ func TestFollowupFeedBackpressure(t *testing.T) {
 		f.run()
 		if len(f.fake.created) != 1 {
 			t.Fatalf("filed %d beads under the backpressure bound, want one", len(f.fake.created))
+		}
+	})
+	t.Run("a later landing with room files only its own findings", func(t *testing.T) {
+		t.Parallel()
+		f := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
+		old := &FollowupQueue{Findings: []ReviewFindingText{{ID: "f-old", Severity: "minor", File: "internal/land/other.go", Title: "swap the nil check", Class: FindingClassBehaviour}}}
+		if err := f.reviews.Append(ReviewRecord{BeadID: "gt-held", Rig: f.work.Rig, At: followupDay, Queue: old}); err != nil {
+			t.Fatal(err)
+		}
+		log := f.run()
+		if len(f.fake.created) != 1 || strings.Contains(f.fake.created[0].Body, "swap the nil check") {
+			t.Fatalf("filed %d beads for a log holding an old queue line, want only this landing's:\n%s", len(f.fake.created), log)
 		}
 	})
 }
@@ -830,8 +823,8 @@ func TestFollowupBackpressureOrDefault(t *testing.T) {
 
 // TestFollowupFeedBackpressuresEveryBead: the bound counts beads, so a landing
 // that splits into one bead per package stops at it rather than carrying the
-// open count past it. The findings it never filed for are named as the ones the
-// bound held back (gt-4ty22).
+// open count past it. The findings it never filed for are named as dropped
+// (gt-4ty22).
 func TestFollowupFeedBackpressuresEveryBead(t *testing.T) {
 	t.Parallel()
 	findings := []Finding{
@@ -850,8 +843,8 @@ func TestFollowupFeedBackpressuresEveryBead(t *testing.T) {
 	if !strings.Contains(f.fake.created[0].Body, "in docs") {
 		t.Errorf("bead = %q, want the first package filed", f.fake.created[0].Body)
 	}
-	if !strings.Contains(log, "2 om-followup beads are open, at the 2-bead backpressure bound; held back 2 findings for this landing") {
-		t.Errorf("log = %q, want the bound, the open count and the held-back findings", log)
+	if !strings.Contains(log, "2 om-followup beads are open, at the 2-bead backpressure bound; dropped 2 findings for this landing") {
+		t.Errorf("log = %q, want the bound, the open count and the dropped findings", log)
 	}
 }
 
@@ -893,8 +886,8 @@ func TestFollowupFeedRaisesNoAlertWithoutBackpressure(t *testing.T) {
 	held := newFollowupFixture(t, 0.8, []Finding{minorFinding("name the error")})
 	held.fake.existing = openFollowupBeads(DefaultFollowupBackpressure)
 	log := held.run() // no FollowupAlert set: the line is still logged
-	if !strings.Contains(log, "held back 1 finding for this landing") {
-		t.Errorf("log = %q, want the held-back findings named", log)
+	if !strings.Contains(log, "dropped 1 finding for this landing") {
+		t.Errorf("log = %q, want the dropped findings named", log)
 	}
 }
 
@@ -1164,8 +1157,8 @@ func TestFollowupFeedRetryAtTheBackpressureBoundIsQuiet(t *testing.T) {
 		beads.Issue{ID: "gt-other", Title: "Found: swap the nil check", Status: "open", Type: "task"},
 	)
 	log := f.run()
-	if len(alerts) != 0 || strings.Contains(log, "held back") {
-		t.Errorf("alerts = %v, log = %q; want a retry with nothing to hold back to stay quiet", alerts, log)
+	if len(alerts) != 0 || strings.Contains(log, "dropped") {
+		t.Errorf("alerts = %v, log = %q; want a retry with nothing to drop to stay quiet", alerts, log)
 	}
 	if len(f.fake.created) != 0 {
 		t.Errorf("filed %d beads for findings that all have one", len(f.fake.created))

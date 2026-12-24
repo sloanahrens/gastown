@@ -77,11 +77,8 @@ func TestFeedFilesANewBundle(t *testing.T) {
 	}
 }
 
-// TestFeedHoldsAGroupWhenTheAppendFails: a bundle that cannot be written leaves
-// the group neither filed nor lost: nothing is created, no comment is written,
-// the log names the bundle and the error, and the findings are queued for a later
-// landing as held findings are (gt-n9v7r7, om finding 56bf2a21888f).
-func TestFeedHoldsAGroupWhenTheAppendFails(t *testing.T) {
+// TestFeedDropsAGroupWhenTheAppendFails: a failed append files and comments nothing (gt-n9v7r7, om finding 56bf2a21888f).
+func TestFeedDropsAGroupWhenTheAppendFails(t *testing.T) {
 	t.Parallel()
 	f := newFollowupFixture(t, 0.8, []Finding{minorAt("internal/land/note.go", 230, "swap the nil check")})
 	f.fake.existing = []ExistingFollowup{openBundleFor(followupDay, "internal/land/note.go", "open")}
@@ -95,9 +92,6 @@ func TestFeedHoldsAGroupWhenTheAppendFails(t *testing.T) {
 	}
 	if comments, err := f.bd.Comments("gt-abc"); err != nil || len(comments) != 0 {
 		t.Errorf("comments = %v (%v), want none for a landing that filed and appended nothing", commentTexts(comments), err)
-	}
-	if queued, err := f.reviews.Queued(); err != nil || len(queued) != 1 || len(queued[0].Findings) != 1 {
-		t.Errorf("queued = %+v (%v), want the group's one finding held for a later landing", queued, err)
 	}
 }
 
@@ -135,7 +129,7 @@ func TestFeedAppendsAfterTheFeedStopsCreating(t *testing.T) {
 	if len(f.fake.created) != 0 || len(f.fake.appended) != 1 || f.fake.appended[0].ID != "gt-bundle" {
 		t.Errorf("created %d, appended %+v, want the second group appended and nothing created:\n%s", len(f.fake.created), f.fake.appended, log)
 	}
-	if n := strings.Count(log, "2-bead backpressure bound; held back 1 finding"); n != 1 {
+	if n := strings.Count(log, "2-bead backpressure bound; dropped 1 finding"); n != 1 {
 		t.Errorf("the stop is logged %d times, want once:\n%s", n, log)
 	}
 }

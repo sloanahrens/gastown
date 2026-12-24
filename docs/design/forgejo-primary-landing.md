@@ -166,8 +166,7 @@ class `behaviour` go in one follow-up bead per source file and UTC day. A minor
 of any other class stays in the reviews log, with no bead and no note. An open
 bead takes more findings while it is open. The feed
 de-duplicates against earlier beads. It pauses while the open count is at
-`merge_queue.followup_backpressure` (40 by default). A follow-up's own landing
-files none.
+`merge_queue.followup_backpressure` (40 by default), dropping and logging the findings it would file; there is no queue or replay. A follow-up's own landing files none.
 
 ## What protects the workflow files
 

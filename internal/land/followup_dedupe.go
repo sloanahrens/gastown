@@ -51,7 +51,7 @@ var followupStopWords = map[string]bool{
 // normalized: path.Clean on the path, so "./x.go" and "x.go" agree, and
 // lowercasing on the title, because a path is case-sensitive on the filesystems
 // this runs on. Scrubbing first means a finding refiled from the review log's
-// scrubbed queue line fingerprints like the raw finding om raised and matches
+// scrubbed line fingerprints like the raw finding om raised and matches
 // its bead instead of filing a second one.
 func Fingerprint(fpath, title string) string {
 	sum := sha256.Sum256([]byte(normalizePath(fingerprintText(fpath)) + "\n" + normalizeTitle(fingerprintText(title))))
@@ -113,13 +113,9 @@ type ExistingFollowup struct {
 
 // FollowupCandidate is one finding awaiting a decision: an om finding, or a bead
 // the landing worker is about to file for it. Detail is the finding rendered as
-// a bead body lists it and Claim is om's own account of it, so a finding the
-// backpressure bound queues can be filed later from what it carries; the
-// decision itself needs only Path and Title. Touched is the short commits that
-// touched Path after a queued finding's landing, set by the feed on a replay and
-// read only by the body and box wording: the decision and the fingerprint never
-// read it (gt-vn8dhf). Candidate is already the gate interface in this package
-// (candidate.go), hence the longer name.
+// a bead body lists it and Claim is om's own account of it; the decision itself
+// needs only Path and Title. Candidate is already the gate interface in this
+// package (candidate.go), hence the longer name.
 type FollowupCandidate struct {
 	ID       string
 	Path     string
@@ -129,7 +125,6 @@ type FollowupCandidate struct {
 	Severity string
 	Line     int
 	Class    string
-	Touched  []string
 }
 
 // DedupeAction is what the landing worker does with a finding.
