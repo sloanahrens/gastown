@@ -1,7 +1,10 @@
 package daemon
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
+	"log"
 	"strings"
 	"testing"
 
@@ -282,18 +285,42 @@ func recordEscalatedStop(t *testing.T, f *seatEndFake) {
 		intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated, LastWorkBead: endBead})
 }
 
-// closeRefusingClient refuses its first close, as a store that fails a write does.
+// assigneeCloseClient refuses an unforced close of an assigned bead as bd does,
+// while ForceCloseWithReason goes through.
+type assigneeCloseClient struct {
+	beads.Client
+}
+
+func (c *assigneeCloseClient) CloseWithReason(reason string, ids ...string) error {
+	for _, id := range ids {
+		issue, err := c.Client.Show(id)
+		if err != nil {
+			return err
+		}
+		if holder := strings.TrimSpace(issue.Assignee); holder != "" {
+			return fmt.Errorf("cannot close %s: assignee is %q, actor is %q; reclaim or use --force to override", id, holder, "daemon")
+		}
+	}
+	return c.Client.CloseWithReason(reason, ids...)
+}
+
+func (c *assigneeCloseClient) ForceCloseWithReason(reason string, ids ...string) error {
+	return c.Client.ForceCloseWithReason(reason, ids...)
+}
+
+// closeRefusingClient refuses its first ForceCloseWithReason, as a store that
+// fails a write does.
 type closeRefusingClient struct {
 	beads.Client
 	refuse bool
 }
 
-func (c *closeRefusingClient) CloseWithReason(reason string, ids ...string) error {
+func (c *closeRefusingClient) ForceCloseWithReason(reason string, ids ...string) error {
 	if c.refuse {
 		c.refuse = false
 		return errors.New("dolt unavailable")
 	}
-	return c.Client.CloseWithReason(reason, ids...)
+	return c.Client.ForceCloseWithReason(reason, ids...)
 }
 
 func labelFollowup(t *testing.T, f *seatEndFake) {
@@ -330,6 +357,9 @@ func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 		before               func(*testing.T, *seatEndFake)
 	}{
 		{"needs no change", noChangeResult, "no-changes: " + noChangeText, true, true, beads.StatusClosed, nil},
+		{"needs no change, assigned to its seat", noChangeResult, "no-changes: " + noChangeText, true, true, beads.StatusClosed, func(t *testing.T, f *seatEndFake) {
+			setHolder(t, f, endRig+"/polecats/"+endPolecat)
+		}},
 		{"needs no change at medium severity", mediumNoChangeResult, "no-changes: " + mediumNoChangeText, true, true, beads.StatusClosed, nil},
 		{"the poll already recorded its stop", mediumNoChangeResult, "no-changes: " + mediumNoChangeText, true, false, beads.StatusClosed, recordEscalatedStop},
 		{"no follow-up label", noChangeResult, "", false, false, beads.StatusDeferred, nil},
@@ -346,7 +376,10 @@ func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 		if tc.before != nil {
 			tc.before(t, f)
 		}
-		f.host.applySeatOutbox(endRig, endPolecat, endBead) // a refused outbox leaves the state checked below unchanged
+		f.host.openRecoveryBeads = func([]string) beads.Client { return &assigneeCloseClient{Client: f.agentDB} }
+		if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+			t.Errorf("%s: the seat end kept the seat: %s", tc.name, reason)
+		}
 		issue, err := f.agentDB.Show(endBead)
 		if err != nil {
 			t.Fatal(err)
@@ -390,5 +423,36 @@ func TestNoBeadAccessSeatEndRetriesAFailedNoChangeClose(t *testing.T) {
 	}
 	if issue.Status != string(beads.StatusClosed) || issue.CloseReason != want {
 		t.Errorf("status %q, close reason %q; want closed with %q", issue.Status, issue.CloseReason, want)
+	}
+}
+
+// A retry that finds another actor holding the bead writes nothing and logs one line naming the holder (gt-r6beu6).
+func TestNoBeadAccessSeatEndRetryKeepsAnotherHoldersNoChangeBead(t *testing.T) {
+	t.Parallel()
+	f := slungSeatEnd(t, noChangeResult)
+	labelFollowup(t, f)
+	const other = "gastown/polecats/other"
+	setHolder(t, f, endRig+"/polecats/"+endPolecat)
+	f.host.openRecoveryBeads = func([]string) beads.Client { return &closeRefusingClient{Client: f.agentDB, refuse: true} }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); !strings.HasPrefix(reason, outboxApplyReason) {
+		t.Fatalf("first pass reason = %q, want it kept for %q", reason, outboxApplyReason)
+	}
+	setHolder(t, f, other)
+	var logs bytes.Buffer
+	f.host.d.logger = log.New(&logs, "", 0)
+	f.host.openRecoveryBeads = func([]string) beads.Client { return &assigneeCloseClient{Client: f.agentDB} }
+	if reason := f.host.applySeatOutbox(endRig, endPolecat, endBead); reason != "" {
+		t.Fatalf("retry pass kept the seat: %s", reason)
+	}
+	issue, err := f.agentDB.Show(endBead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issue.Status == string(beads.StatusClosed) || issue.CloseReason != "" || issue.Assignee != other {
+		t.Errorf("bead status %q, close reason %q, assignee %q; want it open and unclosed, held by %q",
+			issue.Status, issue.CloseReason, issue.Assignee, other)
+	}
+	if n := strings.Count(logs.String(), other); n != 1 {
+		t.Errorf("log lines naming the holder %q = %d, want one: %q", other, n, logs.String())
 	}
 }
