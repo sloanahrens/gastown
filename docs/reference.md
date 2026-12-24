@@ -2605,42 +2605,6 @@ line, with no further reads. The rules are in `internal/jev/scorecard/notes.go`:
   (`notes:all-tokens-resolve`). `kind` is true only when Jev picked `none`.
 - no label: the file is logged and unlabeled.
 
-### Refused-review cause battery (`jev_rework`)
-
-When a landing's om review refuses the work, the battery reads the refusal's
-findings from the work bead's MERGE REJECTION block for that attempt (cut to
-3000 characters) and the files the refused head changed against its target, and
-asks Jev one question: the choice `cause` over `tests_missing`, `scope_creep`,
-`logic_error`, `wrong_file`, `docs_stale`, `convention` and `unclear`. The noul
-`reworked_to_land` was dropped at question set 2 (gt-xu56u); the scorecard still
-labels it from the landings file for the older lines that carry its answer. It
-appends one line per refusal to `.runtime/jev/rework.jsonl`: `{ts, refused, rig,
-bead, attempt, head, verdict, score, answers, model, question_version}`.
-`refused` is when the landing logged the review, which is where the scorecard's
-label starts. The findings are never logged. A refusal whose bead or rejection
-block cannot be read is skipped for good, and so is one whose Jev call gets no
-usable reply. Any other Jev failure stops the pass, so the next one asks again.
-
-A refusal is a review the landing refused the work on: `request_changes`, or an
-approval whose findings blocked it. A pass reads refusals in order and moves its
-cursor past each one before the next, so a refusal is asked about once. The
-pass reads the logs, the beads and the rig's repository, and changes no landing.
-
-`gt jev scorecard --battery rework` labels `reworked_to_land` from the rig's
-landings file, in the scorecard's `internal/jev/scorecard/rework.go`, by the
-first landing of the bead after the refusal's own time. A line at question set
-2 or later carries no answer for it, so it is left unlabeled:
-
-- that landing is the refused head: `reworked_to_land` false, since the work
-  landed without a rework commit (`rework:same-head-landed`).
-- that landing is another head: `reworked_to_land` true, since the bead landed
-  only after a later submission (`rework:reworked-before-landing`).
-- the bead has not landed since the refusal, or the rejection block named no
-  head: unlabeled.
-
-`cause` has no mechanical label. It is logged so a person can read which kinds
-of work fail most.
-
 ### Standing-rules battery (`jev_rules`)
 
 After `gt done` submits a bead for landing, the battery reads the last 4000
