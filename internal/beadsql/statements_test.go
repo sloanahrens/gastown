@@ -45,6 +45,7 @@ func TestDeclaredQueriesAreReadOnlyBdReads(t *testing.T) {
 		"BackupTable":                 BackupTable("hq", "labels"),
 		"BackupEvents":                BackupEvents("hq", ""),
 		"BackupEventsSince":           BackupEvents("hq", "2026-10-31 16:53:07"),
+		"BackupEventIDs":              BackupEventIDs("hq", "2026-10-31 16:53:07"),
 		"BackupEventsPage":            BackupEventsPage("hq", "", "", 100),
 		"BackupEventsPageAfter":       BackupEventsPage("hq", "2026-10-31 16:53:07", "0f8fad5b-d9cb-469f-a165-70867728950e", 100),
 		"BackupRowCounts":             BackupRowCounts("hq"),
@@ -78,6 +79,8 @@ func TestQueriesRefuseBadIdentifiers(t *testing.T) {
 		"BackupTable":      BackupTable("hq", "labels;"),
 		"BackupEvents":     BackupEvents("hq; DROP TABLE events", ""),
 		"BackupEventBound": BackupEvents("hq", "2026-10-31' OR '1'='1"),
+		"EventIDsDB":       BackupEventIDs("hq; DROP TABLE events", "2026-10-31 16:53:07"),
+		"EventIDsBound":    BackupEventIDs("hq", "2026-10-31' OR '1'='1"),
 		"BackupEventsPage": BackupEventsPage("hq; DROP TABLE events", "", "", 10),
 		"EventsPageBound":  BackupEventsPage("hq", "2026-10-31' OR '1'='1", "0f8fad5b-d9cb-469f-a165-70867728950e", 10),
 		"BackupRowCounts":  BackupRowCounts("hq; DROP TABLE events"),
@@ -624,7 +627,7 @@ func TestBackupEventsReadsFromItsBoundary(t *testing.T) {
 		t.Fatalf("Inline: %v", err)
 	}
 	for _, want := range []string{
-		"FROM `hq`.events",
+		"SELECT * FROM `hq`.events",
 		"created_at >= '2026-10-31 16:53:07'",
 		"ORDER BY created_at, id",
 	} {
@@ -646,6 +649,35 @@ func TestBackupEventsReadsFromItsBoundary(t *testing.T) {
 
 	if _, err := BackupEvents("hq", "yesterday").Inline(); err == nil {
 		t.Error("a bound that is not a timestamp was sent to Dolt")
+	}
+}
+
+// TestBackupEventIDsPinsItsTextAndRefusals: the events-behind count selects
+// only id and created_at over BackupEvents's window, unsorted, and refuses a
+// bad database name and bound.
+func TestBackupEventIDsPinsItsTextAndRefusals(t *testing.T) {
+	t.Parallel()
+	text, err := BackupEventIDs("hq", "2026-10-31 16:53:07").Inline()
+	if err != nil {
+		t.Fatalf("Inline: %v", err)
+	}
+	if want := "SELECT id, created_at FROM `hq`.events WHERE created_at >= '2026-10-31 16:53:07'"; text != want {
+		t.Errorf("BackupEventIDs = %q; want %q", text, want)
+	}
+	for _, tc := range []struct {
+		name    string
+		q       Query
+		wantErr string
+	}{
+		{"bad database name", BackupEventIDs("hq; DROP TABLE events", "2026-10-31 16:53:07"), "invalid identifier"},
+		{"bad bound", BackupEventIDs("hq", "2026-10-31' OR '1'='1"), "invalid events bound"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := tc.q.Inline(); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Errorf("Inline = %v; want an error containing %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 

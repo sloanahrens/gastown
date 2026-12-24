@@ -1429,7 +1429,7 @@ func eventsBehindQuery(db string, wm daemon.EventsArchiveWatermark) (string, err
 	if err != nil {
 		return "", err
 	}
-	return beadsql.BackupEvents(db, since).Inline()
+	return beadsql.BackupEventIDs(db, since).Inline()
 }
 
 func currentBeadsRuntimeConfig() (doltserver.BeadsRuntimeConfig, bool) {
