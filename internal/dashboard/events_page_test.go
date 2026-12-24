@@ -234,10 +234,15 @@ func TestAStateRefreshAddsNoDuplicateAndKeepsTheLastHundred(t *testing.T) {
 
 	dom := newPageDOM(t)
 	stateAlerts(t, dom) // the first reading is the baseline, so nothing in it is news
+	// The hub's recent list carries the older alerts in one reading, newest first;
+	// only the last twenty come down the stream, one at a time as they are raised.
 	var all []Alert
 	for n := 1; n <= 150; n++ {
 		all = append(all, rejectedAlert(n, "gt-x"))
-		streamAlert(t, dom, all[n-1])
+	}
+	stateAlerts(t, dom, newestFirst(all[:130])...)
+	for _, a := range all[130:] {
+		streamAlert(t, dom, a)
 	}
 
 	lines := feedLines(t, dom)
