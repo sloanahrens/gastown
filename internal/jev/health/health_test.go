@@ -73,9 +73,6 @@ func logInput(lines ...string) health.Input {
 	return health.Input{Log: parsed, Unparsed: unparsed, LogPresent: true}
 }
 
-// absentInput is a battery whose log file does not exist.
-func absentInput() health.Input { return health.Input{} }
-
 func enabled(keys ...string) map[string]bool {
 	out := make(map[string]bool, len(keys))
 	for _, key := range keys {
@@ -185,51 +182,6 @@ func TestHealthStatuses(t *testing.T) {
 					append(baselineLines(now, 100), answeredLines(now, 25)...)...),
 			},
 			want: map[string]health.Status{"dedupe": health.OK},
-		},
-		{
-			name:    "landing battery ok when it logged the day's landing",
-			enabled: []string{"jev_testsel"},
-			inputs: map[string]health.Input{
-				"testsel": logInput(answered(now, time.Hour)),
-				"landing": logInput(answered(now, 2*time.Hour)),
-			},
-			want: map[string]health.Status{"testsel": health.OK},
-		},
-		{
-			name:    "landing battery stale when a landing went unlogged",
-			enabled: []string{"jev_testsel"},
-			inputs:  map[string]health.Input{"landing": logInput(answered(now, time.Hour))},
-			want:    map[string]health.Status{"testsel": health.Stale},
-			fails:   true,
-		},
-		{
-			name:    "landing battery quiet when no landing happened today",
-			enabled: []string{"jev_testsel"},
-			inputs: map[string]health.Input{
-				"landing": logInput(answered(now, 3*health.Window)),
-			},
-			want: map[string]health.Status{"testsel": health.OK},
-		},
-		{
-			name:    "landing battery unknown when no landing log exists",
-			enabled: []string{"jev_testsel"},
-			inputs:  map[string]health.Input{"landing": absentInput()},
-			want:    map[string]health.Status{"testsel": health.Unknown},
-			fails:   true,
-		},
-		{
-			name:    "landing battery unknown when the landing log holds no line",
-			enabled: []string{"jev_testsel"},
-			inputs:  map[string]health.Input{"landing": logInput()},
-			want:    map[string]health.Status{"testsel": health.Unknown},
-			fails:   true,
-		},
-		{
-			name:    "landing battery unknown when the landing log does not parse",
-			enabled: []string{"jev_testsel"},
-			inputs:  map[string]health.Input{"landing": logInput(`{"ts":`)},
-			want:    map[string]health.Status{"testsel": health.Unknown},
-			fails:   true,
 		},
 		{
 			name:    "unparseable when no log line parses",
@@ -894,6 +846,18 @@ func TestReportHasNoLogtriageRow(t *testing.T) {
 	for _, r := range health.Report(health.Config{}, nil, nil, now) {
 		if r.Name == "logtriage" {
 			t.Fatalf("Report row %+v: the logtriage battery has no health row", r)
+		}
+	}
+}
+
+// TestReportHasNoTestselRow: a report over an empty config judges every
+// battery in the table, and none of its rows is the testsel battery.
+func TestReportHasNoTestselRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "testsel" {
+			t.Fatalf("Report row %+v: the testsel battery has no health row", r)
 		}
 	}
 }

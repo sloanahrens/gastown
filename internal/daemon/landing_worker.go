@@ -823,7 +823,7 @@ func (d *Daemon) newRigLandingWorkerWithExec(rigName string, runGit git.ExecFunc
 	if err != nil {
 		return nil, err
 	}
-	lander.Candidate = d.jevFailcauseCandidate(rigName, d.jevTestselCandidate(rigName, candidate))
+	lander.Candidate = d.jevFailcauseCandidate(rigName, candidate)
 	lander.Merger = merger
 	// The follow-up feed files beads nobody is waiting on, so it runs only for
 	// a rig whose own settings turn it on (gt-s01pn). Its budget is read before

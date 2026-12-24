@@ -29,7 +29,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/stale"
 	"github.com/steveyegge/gastown/internal/jev/submission"
 	"github.com/steveyegge/gastown/internal/jev/targets"
-	"github.com/steveyegge/gastown/internal/jev/testsel"
 	"github.com/steveyegge/gastown/internal/jev/thrash"
 )
 
@@ -204,10 +203,6 @@ var Batteries = []Battery{
 	{
 		Name: "targets", ConfigKey: "jev_targets", Cadence: OnEvent,
 		Caller: targets.Caller, LogPath: targets.LogPath, DeepReviewIdle: true,
-	},
-	{
-		Name: "testsel", ConfigKey: "jev_testsel", Cadence: OnLanding,
-		Caller: testsel.Caller, LogPath: testsel.LogPath,
 	},
 	{
 		Name: "thrash", ConfigKey: "jev_thrash", Cadence: QuarterHour,
