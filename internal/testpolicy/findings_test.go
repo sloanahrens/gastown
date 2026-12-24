@@ -1,6 +1,7 @@
 package testpolicy
 
 import (
+	"fmt"
 	"go/token"
 	"strings"
 	"testing"
@@ -35,6 +36,38 @@ func TestWriteFindings(t *testing.T) {
 			writeFindings(&buf, tc.vs)
 			if got := buf.String(); got != tc.want {
 				t.Errorf("writeFindings = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestReportViolations(t *testing.T) {
+	t.Parallel() // unit tier: a recording fail and an in-memory store
+	v := Violation{Pos: token.Position{Filename: "d/d_test.go", Line: 3, Column: 1}, Rule: RuleNoEnv, Msg: "calls os.Setenv"}
+	cases := []struct {
+		name      string
+		vs        []Violation
+		wantStore int
+		wantFails []string
+	}{
+		{"no violations stores nothing and does not fail", nil, 0, nil},
+		{"one violation is stored and fails once with its count", []Violation{v}, 1, []string{"1 violation(s), listed after the package's tests"}},
+		{"two violations are stored and fail once with their count", []Violation{v, v}, 2, []string{"2 violation(s), listed after the package's tests"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var s findingStore
+			var fails []string
+			fail := func(format string, args ...any) {
+				fails = append(fails, fmt.Sprintf(format, args...))
+			}
+			reportViolations(fail, &s, tc.vs)
+			if len(s.vs) != tc.wantStore {
+				t.Errorf("stored %d violations, want %d", len(s.vs), tc.wantStore)
+			}
+			if strings.Join(fails, "|") != strings.Join(tc.wantFails, "|") {
+				t.Errorf("fails = %q, want %q", fails, tc.wantFails)
 			}
 		})
 	}
