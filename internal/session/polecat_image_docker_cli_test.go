@@ -13,12 +13,14 @@ import (
 // TestPolecatImageInstallsDockerCLIPinned pins the half of the tier-sweep
 // runner that internal/testutil needs: a Docker client on PATH, so its
 // `docker info` probe answers. The client is copied from the engine image the
-// sweep's Docker-in-Docker sidecar runs, pinned by that image's digest, and the
-// copy is the client alone: a daemon in the image every seat runs would be a
+// sweep's Docker-in-Docker sidecar runs (templates.SweepDindImage) by default,
+// selected through DOCKER_CLI_IMAGE so a lost town mirror can be bypassed with
+// the upstream index (templates.SweepDockerUpstreamImage), pinned by digest, and
+// the copy is the client alone: a daemon in the image every seat runs would be a
 // capability no seat has today (gt-9lmam).
 //
-// Mutation: drop the COPY, the digest ARG or the digest pin in FROM, or copy a
-// second binary out of the stage, and this goes red.
+// Mutation: drop the COPY, the digest ARG, DOCKER_CLI_IMAGE or its mirror
+// default, or copy a second binary out of the stage, and this goes red.
 func TestPolecatImageInstallsDockerCLIPinned(t *testing.T) {
 	t.Parallel()
 	ins := dockerfileInstructions(t)
@@ -43,7 +45,16 @@ func TestPolecatImageInstallsDockerCLIPinned(t *testing.T) {
 
 	// The client must come from the engine the sweep's sidecar runs: one image
 	// carries both halves, so an engine bump cannot silently leave a stale
-	// client behind.
+	// client behind. DOCKER_CLI_IMAGE lets an operator point the stage at the
+	// upstream index when the town mirror is lost; its default is the mirror.
+	mirror, ok := args["DOCKER_CLI_IMAGE"]
+	if !ok {
+		t.Fatal("the Dockerfile has no DOCKER_CLI_IMAGE ARG, so the client stage cannot be built from upstream when the town mirror is lost")
+	}
+	mirror = strings.ReplaceAll(mirror, "${DOCKER_CLI_DIGEST}", digest)
+	if mirror != templates.SweepDindImage {
+		t.Errorf("DOCKER_CLI_IMAGE defaults to %q, want %q (templates.SweepDindImage): the client and the sweep sidecar's engine are one image", mirror, templates.SweepDindImage)
+	}
 	var stage string
 	for _, in := range ins {
 		if rest, ok := strings.CutPrefix(in, "FROM "); ok && strings.HasSuffix(rest, " AS docker-cli") {
@@ -53,8 +64,19 @@ func TestPolecatImageInstallsDockerCLIPinned(t *testing.T) {
 	if stage == "" {
 		t.Fatal("the Dockerfile has no `FROM ... AS docker-cli` stage, so nothing offers the client to copy")
 	}
-	if got := strings.ReplaceAll(stage, "${DOCKER_CLI_DIGEST}", digest); got != templates.SweepDindImage {
-		t.Errorf("the docker client stage is FROM %q, want %q (templates.SweepDindImage): the client and the sweep sidecar's engine are one image", got, templates.SweepDindImage)
+	if stage != "${DOCKER_CLI_IMAGE}" {
+		t.Errorf("the docker client stage is FROM %q, want FROM ${DOCKER_CLI_IMAGE}: the image must be the build argument the mirror default fills", stage)
+	}
+	if got := strings.ReplaceAll(stage, "${DOCKER_CLI_IMAGE}", mirror); got != templates.SweepDindImage {
+		t.Errorf("the default docker client stage resolves to %q, want %q (templates.SweepDindImage)", got, templates.SweepDindImage)
+	}
+
+	const upstreamRE = `^docker\.io/library/docker@sha256:[0-9a-f]{64}$`
+	if !regexp.MustCompile(upstreamRE).MatchString(templates.SweepDockerUpstreamImage) {
+		t.Errorf("templates.SweepDockerUpstreamImage = %q, want a docker.io reference pinned by a full sha256 digest: the recovery path when the town mirror is lost", templates.SweepDockerUpstreamImage)
+	}
+	if slices.Contains(templates.DigestPinnedImages(), templates.SweepDockerUpstreamImage) {
+		t.Errorf("DigestPinnedImages() lists %q: the preflight refuses a docker.io host, so it is a recovery reference and not a build pin", templates.SweepDockerUpstreamImage)
 	}
 
 	var copies []string

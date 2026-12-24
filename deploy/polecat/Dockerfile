@@ -13,7 +13,7 @@
 # Every download is pinned to a version and checked against a digest recorded
 # here, and every external image stage is pinned by digest. Update a digest only
 # together with the version it belongs to.
-# The hosts the build reaches: registry-1.docker.io (ubuntu), forgejo:3000 (docker-cli), snapshot.ubuntu.com, apt.postgresql.org and www.postgresql.org, deb.nodesource.com, registry.npmjs.org, ftp.gnu.org, go.dev, github.com, proxy.golang.org and sum.golang.org.
+# The hosts the build reaches: registry-1.docker.io (ubuntu), forgejo:3000 (docker-cli, or docker.io when POLE_DOCKER_CLI_IMAGE overrides the mirror), snapshot.ubuntu.com, apt.postgresql.org and www.postgresql.org, deb.nodesource.com, registry.npmjs.org, ftp.gnu.org, go.dev, github.com, proxy.golang.org and sum.golang.org.
 
 # The Docker client, for the tier-sweep runner's container-backed packages:
 # internal/testutil decides Docker is available with `docker info`, and the
@@ -23,14 +23,19 @@
 # digest: a registry pull verifies every layer, where a tarball fetched in a
 # RUN is verified only if a sha256 is written out beside it and kept in step.
 # Only the client binary reaches the image below, so a sandbox gets a CLI and
-# no daemon (gt-9lmam). TestPolecatImageInstallsDockerCLIPinned keeps this digest
-# equal to SweepDindImage's.
+# no daemon (gt-9lmam). TestPolecatImageInstallsDockerCLIPinned keeps
+# DOCKER_CLI_IMAGE's default equal to SweepDindImage's. When the town registry,
+# and with it docker-mirror, is lost, build against the upstream index the
+# mirror was copied from (internal/templates/images.go SweepDockerUpstreamImage):
+#
+#	make polecat-image POLE_DOCKER_CLI_IMAGE=docker.io/library/docker@sha256:4bbc7223f81db790097c6dea42fb93e05b8fead4f0431fbe6ccaba6e8473201c
 ARG DOCKER_CLI_DIGEST=sha256:4841370c4591cb771614a7766d4a539ea0d36ea437a960f652e947c1b13962fc
+ARG DOCKER_CLI_IMAGE=forgejo:3000/bot-registry/docker-mirror@${DOCKER_CLI_DIGEST}
 # The index digest of ubuntu:24.04, read from registry-1.docker.io on 2026-12-16
 # (the image was created 2026-12-14T21:29Z). The final stage's FROM names it, so
 # the base cannot move under the dated apt snapshot UBUNTU_SNAPSHOT reads.
 ARG UBUNTU_BASE_DIGEST=sha256:71ce974fca8456629225ce15108a7d8907a5a24da3afc1d45936d043dbf0d8eb
-FROM forgejo:3000/bot-registry/docker-mirror@${DOCKER_CLI_DIGEST} AS docker-cli
+FROM ${DOCKER_CLI_IMAGE} AS docker-cli
 
 # GNU Make 4.4.1 built from source: Ubuntu's Make 4.3 fails inside OpenShell
 # sandboxes because its recipe child calls setresuid/setresgid with unchanged
