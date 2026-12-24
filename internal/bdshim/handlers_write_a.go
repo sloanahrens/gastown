@@ -665,7 +665,7 @@ func canonicalActor(s string) string {
 // readBackRow reads id back after its write and answers it as bd's update --json
 // does: a show row with the dependency list dropped.
 func readBackRow(st readStore, id string) (bdShowIssue, error) {
-	rows, err := showRows(st, []string{id})
+	rows, err := showRows(st, []string{id}, false)
 	if err != nil {
 		return bdShowIssue{}, err
 	}

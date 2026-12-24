@@ -11,17 +11,17 @@ import (
 )
 
 // The first read handlers: show, list and children for a tracker rig
-// (gt-p85pw.94). Each answers the flags its recorded goldens cover and refuses
-// any other flag by name, so a caller never reads a filtered answer as an
-// unfiltered one. The store is opened through the backend seam, from the route
-// the router chose, so this package holds no second tracker client.
+// (gt-p85pw.94). Each answers the flags in its spec and refuses any other flag
+// by name, so a caller never reads a filtered answer as an unfiltered one. The
+// store is opened through the backend seam, from the route the router chose, so
+// this package holds no second tracker client.
 
-// The flag set each read verb answers: the flags its golden rows cover.
-// --flat and --no-pager choose how bd renders a list; the shim always prints
-// the flat JSON shape the goldens hold, so they are accepted and change
-// nothing.
+// The flag set each read verb answers. show's --include-comments prints the
+// comments the row still counts; --flat and --no-pager choose how bd renders a
+// list; the shim always prints the flat JSON shape the goldens hold, so they
+// are accepted and change nothing.
 var (
-	showFlags     = readFlagSpec{"--json": {}}
+	showFlags     = readFlagSpec{"--json": {}, "--include-comments": {}}
 	childrenFlags = readFlagSpec{"--json": {}}
 	listFlags     = readFlagSpec{
 		"--json": {}, "--flat": {}, "--no-pager": {}, "--include-infra": {}, "--all": {},
@@ -122,8 +122,8 @@ func parseReadArgs(command string, args []string) (parsedRead, error) {
 	return out, nil
 }
 
-// refuseUnknownFlags refuses the first flag the verb's goldens do not cover,
-// naming it and the rig. A covered flag that takes a value may not be given
+// refuseUnknownFlags refuses the first flag outside the verb's flag spec,
+// naming it and the rig. A spec flag that takes a value may not be given
 // without one; parseReadArgs already refused that.
 func refuseUnknownFlags(fl parsedRead, spec readFlagSpec, prefix string) error {
 	for _, name := range fl.order {
@@ -211,7 +211,7 @@ func showHandler(env Env, d Decision) int {
 	if err != nil {
 		return shimError(env, err)
 	}
-	rows, err := showRows(st, fl.operands)
+	rows, err := showRows(st, fl.operands, fl.has("--include-comments"))
 	if err != nil {
 		return shimError(env, err)
 	}
@@ -233,9 +233,11 @@ type readStore interface {
 
 // showRows answers every issue a show command names. The named beads are read
 // in one call and the beads they depend on in a second, so the answer costs two
-// reads however many ids the command names; only the comment count, which the
-// store answers per issue, is read per id.
-func showRows(st readStore, ids []string) ([]bdShowIssue, error) {
+// reads however many ids the command names; only the comments, which the store
+// answers per issue, are read per id. includeComments prints those comments
+// instead of bd's comments_omitted marker; the read is made either way, so the
+// count and a failed read are the same with and without the flag.
+func showRows(st readStore, ids []string, includeComments bool) ([]bdShowIssue, error) {
 	issues, err := st.ShowMultiple(ids)
 	if err != nil {
 		return nil, fmt.Errorf("show %s: %w", strings.Join(ids, " "), err)
@@ -263,6 +265,10 @@ func showRows(st readStore, ids []string) ([]bdShowIssue, error) {
 		row, err := bdShowRow(issues[id], targets, len(comments))
 		if err != nil {
 			return nil, err
+		}
+		if includeComments {
+			row.Comments = comments
+			row.CommentsOmitted = false
 		}
 		rows = append(rows, row)
 	}

@@ -39,6 +39,83 @@ func TestHandlersChildren(t *testing.T) {
 	testHandlerRows(t, "children")
 }
 
+// TestShowIncludeCommentsPrintsTheComments: show --json --include-comments
+// prints the comments showRows read to count them, with beads.Comment's
+// members in order and without comments_omitted; a bead with no comment has
+// neither member. Without the flag the row still carries comments_omitted and
+// prints no comments.
+func TestShowIncludeCommentsPrintsTheComments(t *testing.T) {
+	t.Parallel()
+	fixture, _ := readFixture(t)
+	town := newTown(t, routeFixture)
+	commentBlock := strings.Join([]string{
+		`"comments": [`,
+		`  {`,
+		`    "id": "fx-1-comment",`,
+		`    "issue_id": "fx-1",`,
+		`    "author": "fixture",`,
+		`    "text": "fixture comment on fx-1",`,
+		`    "created_at": "2026-01-01T00:00:00Z"`,
+		`  }`,
+		`],`,
+	}, "\n      ")
+	tests := []struct {
+		name    string
+		argv    []string
+		want    []string
+		notWant []string
+		ordered []string
+	}{
+		{
+			name:    "with the flag prints the bead's comments",
+			argv:    []string{"show", "--json", "--include-comments", "fx-1"},
+			want:    []string{commentBlock, `"comment_count": 1,`},
+			notWant: []string{`"comments_omitted"`},
+			ordered: []string{`"dependencies": [`, `"comments": [`, `"dependent_count": 0`},
+		},
+		{
+			name:    "with the flag and no comments prints neither member",
+			argv:    []string{"show", "--json", "--include-comments", "fx-2"},
+			want:    []string{`"comment_count": 0,`},
+			notWant: []string{`"comments"`, `"comments_omitted"`},
+		},
+		{
+			name:    "without the flag still omits the comments",
+			argv:    []string{"show", "--json", "fx-1"},
+			want:    []string{`"comment_count": 1,`, `"comments_omitted": true,`},
+			notWant: []string{`"comments"`},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			env, stdout, stderr := fixtureEnv(t, town, fixture, tc.argv)
+			if code := Main(env); code != 0 {
+				t.Fatalf("%v: exit code is %d, want 0 (stderr %q)", tc.argv, code, stderr.String())
+			}
+			answer := stdout.String()
+			for _, want := range tc.want {
+				if !strings.Contains(answer, want) {
+					t.Errorf("%v: answer = %q, want it to hold %q", tc.argv, answer, want)
+				}
+			}
+			for _, notWant := range tc.notWant {
+				if strings.Contains(answer, notWant) {
+					t.Errorf("%v: answer = %q, want no %s member", tc.argv, answer, notWant)
+				}
+			}
+			previous := -1
+			for _, member := range tc.ordered {
+				at := strings.Index(answer, member)
+				if at <= previous {
+					t.Errorf("%v: answer = %q, want %s after the member before it", tc.argv, answer, member)
+				}
+				previous = at
+			}
+		})
+	}
+}
+
 // TestShowPrintsDesignAcceptanceNotesAndAssignee: show --json prints a bead's
 // design, acceptance criteria, notes and assignee with their values, in bd's
 // member order (gt-6sv7vz).
@@ -786,7 +863,7 @@ func TestShowRowsReportsEachStoreFailure(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := showRows(tc.store, []string{"fx-1"})
+			_, err := showRows(tc.store, []string{"fx-1"}, false)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Errorf("showRows = %v, want it to hold %q", err, tc.want)
 			}
