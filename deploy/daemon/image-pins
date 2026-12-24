@@ -6,6 +6,6 @@
 # A pin bump moves only the source revision a pin names. No docs/architecture.md
 # section records a pinned revision, so a bump changes no section.
 bd http://forgejo:3000/{owner}/beads.git 6fb439519f886466af167b69c4bdc276d24d6737
-om http://forgejo:3000/{owner}/organic-mechanic.git b38b76abe2b9a1b352f9f6d4590ef36d87fb96ea
+om http://forgejo:3000/{owner}/organic-mechanic.git 1aa0bc1651159ab52c92a841828a651b070c7b15
 hm http://forgejo:3000/{owner}/history-man.git 72a0af929a8f9695aeaba8b6acd6c1eab1d25a70
 devops http://forgejo:3000/{owner}/devops.git 49fe5f73b36315fd6a61fae9ecc5240878ad812f
