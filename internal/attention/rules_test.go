@@ -231,18 +231,30 @@ func TestSeatOOMKindIsTheOverseers(t *testing.T) {
 	}
 }
 
-// TestBeadEventsHeavyKind pins the heavy-writer kind in the kind, rule, owner
-// and flags tables (gt-0ark2i).
+// TestBeadEventsHeavyKind pins the heavy-writer and unreadable-count kinds in
+// the kind, rule, owner and flags tables (gt-0ark2i, gt-ic48c4).
 func TestBeadEventsHeavyKind(t *testing.T) {
 	t.Parallel()
-	listed := false
+	listed := map[Kind]bool{}
 	for _, k := range Kinds() {
-		listed = listed || k == KindBeadEventsHeavy
+		listed[k] = true
 	}
-	got := RuleFor(Item{Kind: KindBeadEventsHeavy, Key: "gt/gt-1"})
-	f, ok := Flags(got)
-	if !listed || got != RuleBeadEventsHeavy || !ok || f != flagsAsk || RuleOwner(got) != OwnerOverseer {
-		t.Fatalf("bead-events-heavy: listed %v, rule %q, flags %+v (%v), owner %q; want listed, %q, %+v, %q",
-			listed, got, f, ok, RuleOwner(got), RuleBeadEventsHeavy, flagsAsk, OwnerOverseer)
+	for _, tc := range []struct {
+		name     string
+		kind     Kind
+		wantRule string
+	}{
+		{"bead-events-heavy", KindBeadEventsHeavy, RuleBeadEventsHeavy},
+		{"events-weight-unreadable", KindEventsWeightUnreadable, RuleEventsWeightUnreadable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := RuleFor(Item{Kind: tc.kind, Key: "gt/gt-1"})
+			f, ok := Flags(got)
+			if !listed[tc.kind] || got != tc.wantRule || !ok || f != flagsAsk || RuleOwner(got) != OwnerOverseer {
+				t.Fatalf("%s: listed %v, rule %q, flags %+v (%v), owner %q; want listed, %q, %+v, %q",
+					tc.name, listed[tc.kind], got, f, ok, RuleOwner(got), tc.wantRule, flagsAsk, OwnerOverseer)
+			}
+		})
 	}
 }

@@ -1063,6 +1063,9 @@ func (s *attentionSources) collectors() []attentionCollector {
 		// A bead that wrote over 5 MB of events in the last 24 hours, read from
 		// the events-weight records (gt-0ark2i).
 		{kind: attention.KindBeadEventsHeavy, collect: s.collectBeadEventsHeavy},
+		// An events-weight record that is unreadable, stale or absent while the
+		// export patrol runs (gt-ic48c4).
+		{kind: attention.KindEventsWeightUnreadable, collect: s.collectEventsWeightUnreadable},
 	}, s.questionCollectors()...)
 }
 
