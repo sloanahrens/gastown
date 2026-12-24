@@ -1774,3 +1774,52 @@ func TestUpdateImagesPrunePlanErrorRecordsErrored(t *testing.T) {
 		})
 	}
 }
+
+// TestUpdateImagesPruneReadErrorRecordsErrored: under --apply --if-older-than a
+// credential, registry or validation error before the plan records one errored
+// run due the last ok run's due plus an hour; without the flag nothing is recorded.
+func TestUpdateImagesPruneReadErrorRecordsErrored(t *testing.T) {
+	t.Parallel()
+	due, wantDue, now := time.Date(2026, 12, 7, 22, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 23, 45, 12, 0, time.UTC), time.Date(2026, 12, 7, 22, 35, 4, 0, time.UTC)
+	lastGood := jobledger.Run{Job: updateImagesPruneJob, Outcome: updateImagesPruneOutcomeOK, EndedAt: time.Date(2026, 12, 7, 20, 30, 12, 0, time.UTC), NextDue: &due}
+	credErr, registryErr := errors.New("credential file unreadable"), errors.New("no registry rig")
+	cases := []struct {
+		name    string
+		mutate  func(*updateImagesSeams)
+		wantErr error
+	}{
+		{"a credential error", func(s *updateImagesSeams) {
+			s.PruneCredentials = func() (string, string, error) { return "", "", credErr }
+		}, credErr},
+		{"a registry error", func(s *updateImagesSeams) {
+			s.Registry = func(string) (imagevalues.Registry, error) { return imagevalues.Registry{}, registryErr }
+		}, registryErr},
+		{"a registry validation error", func(s *updateImagesSeams) {
+			s.Registry = func(string) (imagevalues.Registry, error) {
+				return imagevalues.Registry{Scheme: "https", Host: "forgejo.test", Owner: "Bad Owner"}, nil
+			}
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			run := func(args ...string) (*pruneTestRuns, error) {
+				seams, ledger := pruneTestDeferredSeams(pruneTestApplyPopulated(25), []jobledger.Run{lastGood}, now)
+				tc.mutate(&seams)
+				_, err := runUpdateImagesPruneCmd(t, seams, args...)
+				return ledger, err
+			}
+			ledger, err := run("--apply", "--if-older-than=1h")
+			if err == nil || (tc.wantErr != nil && !errors.Is(err, tc.wantErr)) {
+				t.Fatalf("prune error = %v, want it to wrap %v", err, tc.wantErr)
+			}
+			if len(ledger.appended) != 1 || ledger.appended[0].Outcome != updateImagesPruneOutcomeErrored || ledger.appended[0].NextDue == nil || !ledger.appended[0].NextDue.Equal(wantDue) {
+				t.Fatalf("recorded %+v, want one errored run due %v", ledger.appended, wantDue)
+			}
+			ledger, err = run("--apply")
+			if err == nil || len(ledger.appended) != 0 {
+				t.Fatalf("without --if-older-than: error %v, recorded %+v, want an error and no run", err, ledger.appended)
+			}
+		})
+	}
+}
