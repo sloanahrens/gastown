@@ -64,6 +64,9 @@ func gateRedbaseProblem(makefile string) string {
 	if !strings.Contains(sh, gateRedbaseBesideJob) {
 		return "the red-on-base duration is not timed and printed inside the background job"
 	}
+	if strings.Count(sh, gateRedbaseBesideEcho) != 1 {
+		return "the red-on-base duration is printed more than once"
+	}
 	return gateRedbaseBesideProblem(sh)
 }
 
@@ -162,14 +165,30 @@ func TestGateRedbaseBesideMakefileRefusesNoReap(t *testing.T) {
 	}
 }
 
-// TestGateRedbaseBesideMakefileRefusesLateTimer refuses a recipe that starts redbase beside the unit
-// tier but prints its duration after the wait, which times the whole gate and not redbase (gt-3azllg).
+// TestGateRedbaseBesideMakefileRefusesLateTimer refuses a recipe that prints the red-on-base duration
+// after the wait, which times the whole gate and not redbase, or prints it a second time (gt-3azllg).
 func TestGateRedbaseBesideMakefileRefusesLateTimer(t *testing.T) {
 	t.Parallel()
-	const late = "the red-on-base duration is not timed and printed inside the background job"
-	makefile := gateRedbaseRecipe(gateRedbaseBesideStart+" "+gateRedbaseBesideEnd, gateRedbaseBesideReap, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideEcho, gateRedbaseBesideExit, gateRedbaseVerdict)
-	if got := gateRedbaseProblem(makefile); got != late {
-		t.Errorf("gateRedbaseProblem = %q, want %q", got, late)
+	const (
+		late  = "the red-on-base duration is not timed and printed inside the background job"
+		twice = "the red-on-base duration is printed more than once"
+	)
+	for _, tc := range []struct{ name, want, makefile string }{
+		{"printed after the wait", late, gateRedbaseRecipe(gateRedbaseBesideStart+" "+gateRedbaseBesideEnd, gateRedbaseBesideReap, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideEcho, gateRedbaseBesideExit, gateRedbaseVerdict)},
+		{"a second, late echo", twice, gateRedbaseRecipe(gateRedbaseBesideJob, gateRedbaseBesideReap, gateRedbaseErrbranch, gateRedbaseBesideWait, gateRedbaseBesideEcho, gateRedbaseBesideExit, gateRedbaseVerdict)},
+	} {
+		if got := gateRedbaseProblem(tc.makefile); got != tc.want {
+			t.Errorf("%s: gateRedbaseProblem = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestGateRedbaseBesideMakefileTimesTheJob reads the Makefile's gate-test recipe and refuses it
+// unless the red-on-base duration is timed and printed once inside the background job (gt-3azllg).
+func TestGateRedbaseBesideMakefileTimesTheJob(t *testing.T) {
+	t.Parallel()
+	if p := gateRedbaseProblem(string(readMakefile(t))); p != "" {
+		t.Errorf("gate-test: %s, want the duration timed and printed once inside the job", p)
 	}
 }
 
