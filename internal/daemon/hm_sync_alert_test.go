@@ -464,7 +464,8 @@ func TestHMSyncHealthShutdownRaisesNothing(t *testing.T) {
 
 // TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit: hm exits 1 after a report
 // that names a down source, so that run raises with the source named. A
-// non-zero run with no down source stays unreadable.
+// readable report with no down source and no problem is unhealthy by its run's
+// error.
 func TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, out, want string }{
@@ -472,8 +473,8 @@ func TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit(t *testing.T) {
 			out: `{"sources":[{"source":"github","rig":"alpha","configured":true},` +
 				`{"source":"gitlab","rig":"beta","configured":true,"failing":true}]}`,
 			want: "0 stale, 1 failing, 1 fresh of 2 configured hm sources: beta/gitlab"},
-		{name: "no down source stays unreadable", out: hmSyncHealthFresh,
-			want: "hm status unreadable: exit status"},
+		{name: "no down source and no problem is unhealthy", out: hmSyncHealthFresh,
+			want: "hm status unhealthy: exit status"},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -488,6 +489,43 @@ func TestHMSyncHealthNamesTheSourcesOfAnUnhealthyExit(t *testing.T) {
 			}
 			if got := f.raised[0].message; !strings.HasPrefix(got, tt.want) {
 				t.Errorf("raised %q, want it to start %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestHMSyncHealthNamesTheProblemOfAnUnhealthyExit: hm exits 1 after a readable
+// report that names no down source but lists problems, so the alert names those
+// problems: at most three, one line each, cut to 200 characters. The rest of the
+// report, here its index path, never reaches the alert.
+func TestHMSyncHealthNamesTheProblemOfAnUnhealthyExit(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 250)
+	cases := []struct{ name, problems, want string }{
+		{name: "one problem is named",
+			problems: `["1445 chunks unembedded for 59m0s"]`,
+			want:     "hm status unhealthy: 1445 chunks unembedded for 59m0s"},
+		{name: "three named, each on one line and cut to 200 characters",
+			problems: `["a","b\nc","` + long + `","d"]`,
+			want:     "hm status unhealthy: a; b c; " + strings.Repeat("x", 200)},
+		{name: "no problem listed names the run's error", problems: `[]`,
+			want: "hm status unhealthy: exit status"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			d, _, f := hmSyncHealthTestDaemon(t)
+			f.statusOut = []byte(`{"index_path":"/srv/hm/index","sources":[` +
+				`{"source":"github","rig":"alpha","configured":true}],"problems":` + tt.problems + `}`)
+			f.statusErr = exitErr(1)
+
+			d.checkHMSyncHealth()
+
+			if len(f.raised) != 1 {
+				t.Fatalf("raised %+v, want one alert", f.raised)
+			}
+			if got := f.raised[0].message; got != tt.want {
+				t.Errorf("raised %q, want %q", got, tt.want)
 			}
 		})
 	}

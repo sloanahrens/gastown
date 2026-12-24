@@ -52,6 +52,19 @@ func ParseStatus(data []byte) ([]Source, error) {
 	return sources, nil
 }
 
+// Problems returns the problems strings a `hm status --json` document lists, in
+// the order it lists them. It returns none when the document lists none or does
+// not parse, so a caller names only what the report states.
+func Problems(data []byte) []string {
+	var doc struct {
+		Problems []string `json:"problems"`
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return nil
+	}
+	return doc.Problems
+}
+
 // Evaluate returns the change to apply to the alert: Raise when it is inactive
 // and any configured source is stale or failing, Clear when it is active and
 // every configured source is fresh, and neither otherwise. A status naming no

@@ -17,6 +17,7 @@ package daemon
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -40,6 +41,11 @@ const (
 	// command report its sources instead of syncing them.
 	hmSyncStatusArg  = "status"
 	hmSyncStatusJSON = "--json"
+
+	// hmSyncProblemsNamed and hmSyncProblemMaxRunes bound an unhealthy alert's
+	// problems: how many it names and how long each may be.
+	hmSyncProblemsNamed   = 3
+	hmSyncProblemMaxRunes = 200
 )
 
 // hmSyncAlertState is what the patrol knows of hmsync:stale. The zero value is
@@ -121,7 +127,8 @@ func (d *Daemon) checkHMSyncHealth() {
 // returns the change the evaluator calls for, with whether the status was
 // unreadable at all. A run that fails or output that does not parse raises
 // unless the alert is already open, so an unreadable status is reported once
-// rather than every interval. A non-zero run naming a down source is clean.
+// rather than every interval. A non-zero run naming a down source is clean; one
+// naming none is unhealthy, and its alert names the problems the report lists.
 func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 	state := d.hmSyncAlerts.current()
 
@@ -139,6 +146,14 @@ func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 	if perr == nil && (err == nil || hmSyncHasDownSource(sources)) {
 		return hmSyncEvaluate(sources, state), false
 	}
+	if perr == nil {
+		// The report reads and names no down source: hm exited non-zero for a
+		// problem it lists, which is the status, not an unreadable one.
+		return hmsync.Verdict{
+			Raise:  state != hmSyncAlertOpen,
+			Detail: hmSyncUnhealthyDetail(hmsync.Problems(out), err),
+		}, false
+	}
 	if err == nil {
 		err = perr
 	}
@@ -148,6 +163,24 @@ func (d *Daemon) hmSyncVerdict() (hmsync.Verdict, bool) {
 		Raise:  state != hmSyncAlertOpen,
 		Detail: fmt.Sprintf("hm status unreadable: %v", err),
 	}, true
+}
+
+// hmSyncUnhealthyDetail names the first problems of a readable report whose run
+// exited non-zero, each flattened onto one line and cut; with none it names the
+// run's error.
+func hmSyncUnhealthyDetail(problems []string, err error) string {
+	var named []string
+	for _, p := range problems {
+		r := []rune(strings.Join(strings.Fields(p), " "))
+		if len(r) == 0 || len(named) == hmSyncProblemsNamed {
+			continue
+		}
+		named = append(named, string(r[:min(len(r), hmSyncProblemMaxRunes)]))
+	}
+	if len(named) == 0 {
+		return fmt.Sprintf("hm status unhealthy: %v", err)
+	}
+	return "hm status unhealthy: " + strings.Join(named, "; ")
 }
 
 // hmSyncHasDownSource reports whether a configured source is stale or failing.
