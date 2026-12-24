@@ -42,7 +42,7 @@ func driftTestSeams(t *testing.T, adjust func(*clusterRenderFlags)) (clusterDrif
 		render:        clusterRenderDepsAt(t, town, io.Discard),
 		runner:        realRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
-		cronJobs:      func() ([]driftTarget, error) { return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs()) },
+		cronJobs:      handAppliedCronJobTargets,
 		staticObjects: k8s.Static,
 		forgejo:       func() ([]map[string]any, error) { return nil, nil },
 		exceptions:    func() []byte { return k8s.DriftExceptionsYAML },

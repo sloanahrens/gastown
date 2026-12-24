@@ -125,6 +125,12 @@ type clusterDriftDeps struct {
 	execVia string
 }
 
+// handAppliedCronJobTargets builds the two hand-applied CronJobs' drift targets
+// from their embedded documents (gt-bx9c02).
+func handAppliedCronJobTargets() ([]driftTarget, error) {
+	return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs())
+}
+
 // realClusterDriftDeps is the host's: the render's seams, the runner's render,
 // the embedded documents' targets, the embedded static set, the embedded
 // exceptions file, the run's clock, kubectl, and the command's output.
@@ -133,7 +139,7 @@ func realClusterDriftDeps(out io.Writer) clusterDriftDeps {
 		render:        realClusterRenderDeps(out),
 		runner:        realRunnerDriftTargets,
 		policyTargets: policyDriftTargets,
-		cronJobs:      func() ([]driftTarget, error) { return cronJobDriftTargetsFrom(k8s.HandAppliedCronJobDocs()) },
+		cronJobs:      handAppliedCronJobTargets,
 		staticObjects: k8s.Static,
 		forgejo:       func() ([]map[string]any, error) { return forgejoObjectsFrom(k8s.ControlHostsYAML) },
 		exceptions:    func() []byte { return k8s.DriftExceptionsYAML },

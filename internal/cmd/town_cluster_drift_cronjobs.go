@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-
-	"github.com/steveyegge/gastown/deploy/k8s"
 )
 
 // cronJobDriftTargetsFrom builds each hand-applied CronJob target from kind, name, namespace, spec.schedule and spec.suspend only, never the image placeholder (gt-bx9c02).

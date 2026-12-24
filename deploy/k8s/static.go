@@ -38,7 +38,9 @@ var csrApproverYAML []byte
 //go:embed registry-prune.yaml
 var registryPruneYAML []byte
 
-// HandAppliedCronJobDocs returns the two hand-applied CronJob manifests, path to text.
+// HandAppliedCronJobDocs returns the embedded manifests of the two hand-applied
+// CronJobs (csr-approver.yaml and registry-prune.yaml), keyed by each file's
+// path under deploy/k8s. Both stay in StaticExcluded, so Static returns no object for them.
 func HandAppliedCronJobDocs() map[string][]byte {
 	return map[string][]byte{staticPath("csr-approver.yaml"): csrApproverYAML, staticPath("registry-prune.yaml"): registryPruneYAML}
 }
