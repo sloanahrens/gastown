@@ -701,6 +701,42 @@ func TestControlNodeDiskRefusesAFailedListing(t *testing.T) {
 	}
 }
 
+// The control node names are listed once and the held names reused next; a failed listing or parse is returned.
+func TestControlNodeListHoldsNamesAndReturnsErrors(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 10, 15, 0, 0, 0, time.UTC)
+	for _, tt := range []struct {
+		name    string
+		reply   cliReply
+		want    string
+		wantErr string
+	}{
+		{"reuses held names", cliReply{stdout: "node/colima-gt-control\n"}, "colima-gt-control", ""},
+		{"returns the listing error", cliReply{code: 1}, "", "listing the control cluster's nodes"},
+		{"returns the parse error", cliReply{stdout: "pod/forgejo-0\n"}, "", "want a node/name"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			cli := newFakeCLIFor(func(cliCall) cliReply { return tt.reply })
+			d := nodeDiskDaemon(t, cli, nodeDiskPatrol(ciCacheTestContext))
+			got, err := d.controlNodeList(context.Background(), "", ciCacheTestContext, now)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("controlNodeList = %v, %v, want an error carrying %q", got, err, tt.wantErr)
+				}
+				return
+			}
+			second, err := d.controlNodeList(context.Background(), "", ciCacheTestContext, now.Add(time.Minute))
+			if err != nil || strings.Join(got, ",") != tt.want || strings.Join(second, ",") != tt.want {
+				t.Fatalf("controlNodeList = %v then %v, %v, want %q both times", got, second, err, tt.want)
+			}
+			if n := len(cli.recorded()); n != 1 {
+				t.Errorf("kubectl ran %d times over two calls, want the one listing", n)
+			}
+		})
+	}
+}
+
 // A town with no control cluster to read is not configured, and an empty
 // context the runner names is refused rather than read, so no kubectl runs in
 // either case.
