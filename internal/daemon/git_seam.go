@@ -20,6 +20,10 @@ type daemonGit interface {
 	HasObject(sha string) (bool, error)
 	CommitTime(rev string) (time.Time, error)
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
+	// FetchRefWithoutTracking fetches a ref and writes no remote-tracking ref,
+	// so a fetch of a submitted branch cannot lose a lock race with a sling's
+	// fetch of the same repository (gt-mjdmpk).
+	FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error
 	// RemoteBranchTip reads a branch's tip at a remote, which is how the
 	// attention tick reads a rig's landing target without fetching it.
 	RemoteBranchTip(remote, branch string) (string, error)

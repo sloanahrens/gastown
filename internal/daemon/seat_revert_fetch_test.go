@@ -11,8 +11,9 @@ import (
 	"github.com/steveyegge/gastown/internal/outbox"
 )
 
-// fetchRecorder is a daemonGit that answers only FetchRefspecWithTimeout: it
-// records each fetch as "remote refspec" and fails the one at index failAt.
+// fetchRecorder is a daemonGit that answers only the two fetch methods: it
+// records each fetch as "remote refspec", or "no-tracking remote ref" for
+// FetchRefWithoutTracking, and fails the one at index failAt.
 type fetchRecorder struct {
 	daemonGit
 	failAt int
@@ -21,7 +22,15 @@ type fetchRecorder struct {
 }
 
 func (f *fetchRecorder) FetchRefspecWithTimeout(remote, refspec string, _ time.Duration) error {
-	f.asked = append(f.asked, remote+" "+refspec)
+	return f.record(remote + " " + refspec)
+}
+
+func (f *fetchRecorder) FetchRefWithoutTracking(remote, ref string, _ time.Duration) error {
+	return f.record("no-tracking " + remote + " " + ref)
+}
+
+func (f *fetchRecorder) record(fetch string) error {
+	f.asked = append(f.asked, fetch)
 	if len(f.asked)-1 == f.failAt {
 		return f.err
 	}
@@ -34,7 +43,7 @@ func TestFetchSeatSubmission(t *testing.T) {
 	t.Parallel()
 	s := &outbox.Submission{Branch: "polecat/rictus/gt-729r0q", Head: "0123456789abcdef0123456789abcdef01234567", Target: "main"}
 	const targetFetch = "origin +refs/heads/main:refs/remotes/origin/main"
-	const branchFetch = "origin refs/heads/polecat/rictus/gt-729r0q"
+	const branchFetch = "no-tracking origin refs/heads/polecat/rictus/gt-729r0q"
 	errBoom := errors.New("fetch: boom")
 	tests := []struct {
 		name      string
@@ -103,7 +112,7 @@ func TestSeatSubmissionFetchWaitsForTheRigGitLock(t *testing.T) {
 		}
 		close(release)
 		synctest.Wait()
-		want := []string{"origin +refs/heads/main:refs/remotes/origin/main", "origin refs/heads/polecat/dementus/gt-a6l4dc"}
+		want := []string{"origin +refs/heads/main:refs/remotes/origin/main", "no-tracking origin refs/heads/polecat/dementus/gt-a6l4dc"}
 		if !returned || !slices.Equal(rec.asked, want) || err != nil {
 			t.Errorf("returned=%v, fetches=%q, err=%v; want true, %q, nil", returned, rec.asked, err, want)
 		}

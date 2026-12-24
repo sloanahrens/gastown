@@ -18,7 +18,7 @@ func fetchSeatSubmission(g daemonGit, s *outbox.Submission) error {
 		return fmt.Errorf("fetch %s from origin: %w", target, err)
 	}
 	branch := "refs/heads/" + s.Branch
-	if err := g.FetchRefspecWithTimeout("origin", branch, seatBranchFetchTimeout); err != nil {
+	if err := g.FetchRefWithoutTracking("origin", branch, seatBranchFetchTimeout); err != nil {
 		return fmt.Errorf("fetch %s from origin: %w", branch, err)
 	}
 	return nil

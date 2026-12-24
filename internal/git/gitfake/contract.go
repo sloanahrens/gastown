@@ -164,6 +164,24 @@ func RunRepoContract(t *testing.T, newEnv func(t *testing.T) Env) {
 		}
 	})
 
+	t.Run("FetchRefWithoutTracking copies the objects and writes no remote-tracking ref", func(t *testing.T) {
+		t.Parallel()
+		fx := newFixture(t, newEnv(t))
+		g := fx.env.Open(fx.clone)
+		later := fx.env.Commit(t, fx.origin, "later", "later", map[string]string{"c.txt": "c\n"})
+		if err := g.FetchRefWithoutTracking("origin", "refs/heads/later", time.Minute); err != nil {
+			t.Fatalf("FetchRefWithoutTracking: %v", err)
+		}
+		if id, err := g.Rev(later + "^{commit}"); err != nil || id != later {
+			t.Errorf("after the fetch, Rev(%s) = %q, %v; want the fetched commit", later, id, err)
+		}
+		// The clone maps refs/heads/* to refs/remotes/origin/*, so a fetch without
+		// --refmap= would write this ref.
+		if id, err := g.Rev("origin/later"); err == nil {
+			t.Errorf("FetchRefWithoutTracking wrote origin/later = %s; want no tracking ref", id)
+		}
+	})
+
 	t.Run("IsAncestor", func(t *testing.T) {
 		t.Parallel()
 		fx := newFixture(t, newEnv(t))

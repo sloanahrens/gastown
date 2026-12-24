@@ -116,6 +116,27 @@ func TestFetchPruneWithTimeoutRunsTheBoundedPruneFetch(t *testing.T) {
 	}
 }
 
+// FetchRefWithoutTracking runs the fetch with the refmap emptied, under the
+// timeout it was given, and returns git's failure. The argv is exact: an
+// unscripted call would also return a GitError, so noUnscripted is what catches
+// a wrong argv (gt-mjdmpk). This argv is the gate's proof that the fetch writes
+// no tracking ref: internal/git runs no git in the unit tier. git's effect of
+// the empty --refmap= is checked by the FetchRefWithoutTracking row of
+// gitfake.RunRepoContract, in the integration sweep.
+func TestFetchRefWithoutTrackingRunsEmptyRefmapUnderItsTimeout(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{"fetch --no-tags --refmap= origin refs/heads/x": fail(1, "boom\n")})
+	err := newTestGit(t, s).FetchRefWithoutTracking("origin", "refs/heads/x", 3*time.Second)
+	var ge *GitError
+	if !errors.As(err, &ge) || ge.Stderr != "boom" {
+		t.Fatalf("FetchRefWithoutTracking error = %v, want git's failure with stderr boom", err)
+	}
+	s.noUnscripted(t)
+	if c, found := s.sentCall("fetch --no-tags --refmap= origin refs/heads/x"); !found || c.timeout != 3*time.Second {
+		t.Fatalf("fetch call (found %v) timeout = %v, want 3s", found, c.timeout)
+	}
+}
+
 // WithEnv adds its environment to every call, beneath a call's own.
 func TestWithEnvAddsToEveryCall(t *testing.T) {
 	t.Parallel()

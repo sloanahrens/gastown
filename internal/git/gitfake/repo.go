@@ -37,6 +37,7 @@ type Repo interface {
 	PatchID(base, head string) (string, error)
 	PatchIDZeroContext(base, head string) (string, error)
 	FetchRefspecWithTimeout(remote, refspec string, timeout time.Duration) error
+	FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error
 	FetchRefspecWithEnv(remote, refspec string, env []string) error
 	RemoteBranchTip(remote, branch string) (string, error)
 	PushRemoteBranchTip(remote, branch string) (string, error)
@@ -548,6 +549,15 @@ func (h *handle) patchID(base, head string, ctx int) (string, error) {
 		}
 	}
 	return hex.EncodeToString(sum.Sum(nil)), nil
+}
+
+// FetchRefWithoutTracking copies ref's objects and writes no tracking ref. The
+// fake keeps no remote.<name>.fetch mapping, so a bare ref writes none here
+// either; the Contract row for this method checks that against git, where the
+// mapping writes one unless --refmap= empties it. The fake models no mapping on
+// purpose: daemon tests assert which method was called.
+func (h *handle) FetchRefWithoutTracking(remote, ref string, timeout time.Duration) error {
+	return h.FetchRefspecWithTimeout(remote, ref, timeout)
 }
 
 // FetchRefspecWithEnv is FetchRefspecWithTimeout; the fake models no process
