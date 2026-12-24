@@ -32,13 +32,15 @@ diagnostics:
 {{cmd}} escalate -s HIGH "Dolt: <describe symptom>"
 ```
 
+In container mode the server has no host pid file, and its log is read with
+`{{cmd}} dolt dump`.
+
 For Dolt outages and non-Dolt GT behavior mismatches, include the RCA capture checklist
 from `docs/dolt-health-guide.md` in the escalation or follow-up bead.
 
 **Do NOT just `{{cmd}} dolt stop && {{cmd}} dolt start` without steps 1-2.**
-**Do NOT use `kill -QUIT` for routine diagnostics.** Dolt 1.86.5 terminates
-`sql-server` after SIGQUIT; only use it if the current Dolt version has been
-verified not to exit on that signal.
+**Do NOT use `kill -QUIT` for routine diagnostics.** Never send SIGQUIT to the
+server: it exits.
 
 **Escalation path** (any agent can do this):
 ```bash
@@ -55,16 +57,16 @@ production server and degrade performance. This is a recurring problem.
 
 ```bash
 {{cmd}} dolt status              # Check server health + orphan count
-{{cmd}} dolt cleanup             # Remove orphan databases (safe — protects production DBs)
+{{cmd}} dolt cleanup             # Remove orphan databases (operator sessions only; a polecat reports the symptom instead)
 ```
 
-**NEVER use `rm -rf` on `~/.dolt-data/` directories.** NEVER remove, delete, or modify files inside Dolt's `.dolt/` directory — including `noms/LOCK` files. These are Dolt-internal files. Removing them WILL cause unrecoverable data corruption and data loss. Dolt manages these files itself; external interference is never safe.
+**NEVER use `rm -rf` on `.dolt-data/` under the town root.** NEVER remove, delete, or modify files inside Dolt's `.dolt/` directory — including `noms/LOCK` files. These are Dolt-internal files. Removing them WILL cause unrecoverable data corruption and data loss. Dolt manages these files itself; external interference is never safe.
 
 ### Key commands
 ```bash
 {{cmd}} dolt status              # Server health, latency, orphan count
 {{cmd}} dolt start / stop        # Manage server lifecycle
-{{cmd}} dolt cleanup             # Remove orphan test databases
+{{cmd}} dolt cleanup             # Remove orphan test databases (operator sessions only)
 ```
 
 ### Communication hygiene
