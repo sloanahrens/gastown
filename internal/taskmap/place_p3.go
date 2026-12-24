@@ -8,7 +8,6 @@ func init() {
 		Entry{Path: "jev attention", Group: "orient", Use: "Use this to have Jev triage each newly raised item: whether a person must act on it or it will clear on its own."},
 		Entry{Path: "jev conflict-report", Group: "review", Use: "Use this to see how many bead pairs Jev's same-files answers would have warned about, per day and cut."},
 		Entry{Path: "jev dataset", Group: "review", Use: "Use this when you need Jev's labeled answers as a file for the mango analysis, with no prompt or passage text in it."},
-		Entry{Path: "jev dedupe", Group: "review", Use: "Use this to check whether a newly filed finding repeats a bead that already exists."},
 		Entry{Path: "jev dispatch", Group: "review", Use: "Use this to see how Jev predicts each bead placed on a seat will land, and read the latest predictions."},
 		Entry{Path: "jev health", Group: "orient", Use: "Use this when you need to know whether the Jev batteries are running and still writing their logs."},
 		Entry{Path: "jev landing", Group: "review", Use: "Use this to see Jev's second opinion on each landing that touched risk paths."},

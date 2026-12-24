@@ -252,7 +252,7 @@ func TestPatrolLastRunMemoryKeepsNoMonotonicReading(t *testing.T) {
 // leaves no record at all: the file cannot be created, so the next check sees a
 // missing record rather than a stale one. A completion this process remembers
 // still stands in for it, or every check would read the patrol as due and run
-// it again — for jev_dedupe, a pass that reaches hm and Jev (gt-4nqej).
+// it again — for jev_attention, a pass that reaches Jev (gt-4nqej).
 func TestEvaluatePatrolDueUsesInMemoryWhenTheRecordIsMissing(t *testing.T) {
 	t.Parallel()
 	townRoot := t.TempDir()
@@ -262,7 +262,7 @@ func TestEvaluatePatrolDueUsesInMemoryWhenTheRecordIsMissing(t *testing.T) {
 	}
 	now := time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
 
-	dec := evaluatePatrolDue(townRoot, "jev_dedupe", now.Add(-time.Minute), now, 15*time.Minute)
+	dec := evaluatePatrolDue(townRoot, "jev_attention", now.Add(-time.Minute), now, 15*time.Minute)
 	if dec.due {
 		t.Errorf("due=true one minute into a 15m interval: the in-memory completion must stand in for the missing record (%s)", dec.note)
 	}
@@ -272,7 +272,7 @@ func TestEvaluatePatrolDueUsesInMemoryWhenTheRecordIsMissing(t *testing.T) {
 
 	// With no completion to remember there is nothing to go on, so the patrol
 	// still runs rather than going silent on state it cannot read.
-	if dec := evaluatePatrolDue(townRoot, "jev_dedupe", time.Time{}, now, 15*time.Minute); !dec.due {
+	if dec := evaluatePatrolDue(townRoot, "jev_attention", time.Time{}, now, 15*time.Minute); !dec.due {
 		t.Error("due=false with no record on disk and no in-memory completion")
 	}
 }
@@ -320,15 +320,15 @@ func TestReadPatrolLastRuns(t *testing.T) {
 	t.Run("valid record reads back per patrol", func(t *testing.T) {
 		t.Parallel()
 		townRoot := t.TempDir()
-		if err := savePatrolLastRun(townRoot, "jev_dedupe", at); err != nil {
+		if err := savePatrolLastRun(townRoot, "jev_attention", at); err != nil {
 			t.Fatalf("save: %v", err)
 		}
 		runs, err := ReadPatrolLastRuns(townRoot)
 		if err != nil {
 			t.Fatalf("ReadPatrolLastRuns: %v", err)
 		}
-		if got, ok := runs["jev_dedupe"]; !ok || !got.Equal(at) {
-			t.Errorf("jev_dedupe = %v (found %v), want %v", got, ok, at)
+		if got, ok := runs["jev_attention"]; !ok || !got.Equal(at) {
+			t.Errorf("jev_attention = %v (found %v), want %v", got, ok, at)
 		}
 	})
 

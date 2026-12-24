@@ -69,7 +69,6 @@ var jevGuardedCommands = []struct {
 // reader must be in jevGuardedCommands, or the enumeration test fails.
 var jevPatrolWriters = map[string]bool{
 	"attention":  true,
-	"dedupe":     true,
 	"dispatch":   true,
 	"landing":    true,
 	"submission": true,

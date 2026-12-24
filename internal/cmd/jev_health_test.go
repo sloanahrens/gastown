@@ -24,7 +24,7 @@ import (
 )
 
 // newJevHealthTown writes a fixture town whose only enabled battery is
-// dedupe: a cursor written cursorAge ago, one answered line a minute old and a
+// conflict: a cursor written cursorAge ago, one answered line a minute old and a
 // day of ledger calls from two callers.
 func newJevHealthTown(t *testing.T, now time.Time, cursorAge time.Duration) string {
 	t.Helper()
@@ -32,27 +32,27 @@ func newJevHealthTown(t *testing.T, now time.Time, cursorAge time.Duration) stri
 	require.NoError(t, os.MkdirAll(filepath.Join(town, "mayor"), 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(town, "mayor", "town.json"), []byte("{}\n"), 0o644))
 	require.NoError(t, os.MkdirAll(filepath.Join(town, "settings"), 0o755))
-	cfg := `{"daemon":{"patrols":{"jev_dedupe":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 
 	jevDir := filepath.Join(town, ".runtime", "jev")
 	require.NoError(t, os.MkdirAll(jevDir, 0o700))
-	cursor := filepath.Join(jevDir, "dedupe.cursor.json")
+	cursor := filepath.Join(jevDir, "conflict.cursor.json")
 	require.NoError(t, os.WriteFile(cursor, []byte(`{"time":"2026-10-30T11:00:00Z","id":"gt-x"}`), 0o600))
 	at := now.Add(-cursorAge)
 	require.NoError(t, os.Chtimes(cursor, at, at))
 
 	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-time.Minute).UTC().Format(time.RFC3339))
-	logPath := filepath.Join(jevDir, "dedupe.jsonl")
+	logPath := filepath.Join(jevDir, "conflict.jsonl")
 	require.NoError(t, os.WriteFile(logPath, []byte(line+"\n"), 0o600))
 	jevSetModTime(t, logPath, now.Add(-time.Minute))
 
-	// The daemon's last-run record: dedupe's patrol ran as often as the cursor
+	// The daemon's last-run record: conflict's patrol ran as often as the cursor
 	// was last written, so a stale cursor here is also a stale patrol.
-	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_dedupe": now.Add(-cursorAge)})
+	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_conflict": now.Add(-cursorAge)})
 
 	writeJevSpendLedger(t, town,
-		jevSpendLine(now.Add(-30*time.Minute), "jev-dedupe", 100, 50),
+		jevSpendLine(now.Add(-30*time.Minute), "jev-conflict", 100, 50),
 		jevSpendLine(now.Add(-20*time.Minute), "jev-thrash", 100, 50),
 	)
 	return town
@@ -151,7 +151,7 @@ func jevHealthRow(t *testing.T, rows []health.Row, name string) health.Row {
 }
 
 // TestJevHealthCommand runs gt jev health against a fixture town: a healthy
-// town prints an ok dedupe row and exits 0, and a town whose cursor is two
+// town prints an ok conflict row and exits 0, and a town whose cursor is two
 // hours old prints stale and exits 1. The command reads the fixed now the
 // fixture's timestamps are built from, so no wall clock reaches the verdict.
 func TestJevHealthCommand(t *testing.T) {
@@ -164,7 +164,7 @@ func TestJevHealthCommand(t *testing.T) {
 		out, err := runJevHealthCommand(t, healthy, now, false)
 		require.NoError(t, err)
 		assert.Contains(t, out, "BATTERY")
-		row := jevHealthTableRow(t, out, "dedupe")
+		row := jevHealthTableRow(t, out, "conflict")
 		assert.Contains(t, row, " ok")
 		assert.NotContains(t, row, "stale")
 	})
@@ -177,11 +177,11 @@ func TestJevHealthCommand(t *testing.T) {
 		require.NoError(t, json.Unmarshal([]byte(out), &doc))
 		require.Len(t, doc.Batteries, len(health.Batteries))
 
-		dedupe := jevHealthRow(t, doc.Batteries, "dedupe")
-		assert.True(t, dedupe.Enabled)
-		assert.Equal(t, health.OK, dedupe.Status)
-		assert.Equal(t, 1, dedupe.Lines24)
-		assert.Equal(t, 1, dedupe.LedgerCalls, "only the dedupe caller's call counts")
+		conflict := jevHealthRow(t, doc.Batteries, "conflict")
+		assert.True(t, conflict.Enabled)
+		assert.Equal(t, health.OK, conflict.Status)
+		assert.Equal(t, 1, conflict.Lines24)
+		assert.Equal(t, 1, conflict.LedgerCalls, "only the conflict caller's call counts")
 	})
 
 	t.Run("stale fixture exits 1", func(t *testing.T) {
@@ -190,7 +190,7 @@ func TestJevHealthCommand(t *testing.T) {
 		code, ok := IsSilentExit(err)
 		require.True(t, ok, "want a silent coded exit, got %v", err)
 		assert.Equal(t, 1, code)
-		assert.Contains(t, jevHealthTableRow(t, out, "dedupe"), " stale")
+		assert.Contains(t, jevHealthTableRow(t, out, "conflict"), " stale")
 	})
 }
 
@@ -288,7 +288,7 @@ func TestJevHealthJSON(t *testing.T) {
 	t.Parallel()
 	now := jevHealthFixedNow()
 	town := newJevHealthTown(t, now, 9*time.Hour)
-	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_dedupe": now.Add(-3 * time.Minute)})
+	writeJevPatrolRuns(t, town, map[string]time.Time{"jev_conflict": now.Add(-3 * time.Minute)})
 
 	out, err := runJevHealthCommand(t, town, now, true)
 	require.NoError(t, err)
@@ -297,13 +297,13 @@ func TestJevHealthJSON(t *testing.T) {
 
 	var doc jevHealthDoc
 	require.NoError(t, json.Unmarshal([]byte(out), &doc))
-	dedupe := jevHealthRow(t, doc.Batteries, "dedupe")
-	assert.Equal(t, health.OK, dedupe.Status, "reason %q", dedupe.Reason)
-	assert.Equal(t, "no events since 03:00Z; last pass 3m ago", dedupe.Reason)
-	require.NotNil(t, dedupe.LastEvent)
-	require.NotNil(t, dedupe.LastPass)
-	assert.WithinDuration(t, now.Add(-9*time.Hour), *dedupe.LastEvent, time.Second)
-	assert.WithinDuration(t, now.Add(-3*time.Minute), *dedupe.LastPass, time.Second)
+	conflict := jevHealthRow(t, doc.Batteries, "conflict")
+	assert.Equal(t, health.OK, conflict.Status, "reason %q", conflict.Reason)
+	assert.Equal(t, "no events since 03:00Z; last pass 3m ago", conflict.Reason)
+	require.NotNil(t, conflict.LastEvent)
+	require.NotNil(t, conflict.LastPass)
+	assert.WithinDuration(t, now.Add(-9*time.Hour), *conflict.LastEvent, time.Second)
+	assert.WithinDuration(t, now.Add(-3*time.Minute), *conflict.LastPass, time.Second)
 }
 
 // TestJevHealthWeeklyReadsPatrolRecord judges the weekly notes battery by its
@@ -313,13 +313,13 @@ func TestJevHealthWeeklyReadsPatrolRecord(t *testing.T) {
 	t.Parallel()
 	now := jevHealthFixedNow()
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	cfg := `{"daemon":{"patrols":{"jev_dedupe":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 	old := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-9*24*time.Hour).UTC().Format(time.RFC3339))
 	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "notes.jsonl"), []byte(old+"\n"), 0o600))
 	writeJevPatrolRuns(t, town, map[string]time.Time{
-		"jev_dedupe": now.Add(-5 * time.Minute),
-		"jev_notes":  now.Add(-24 * time.Hour),
+		"jev_conflict": now.Add(-5 * time.Minute),
+		"jev_notes":    now.Add(-24 * time.Hour),
 	})
 
 	out, err := runJevHealthCommand(t, town, now, true)
@@ -342,7 +342,7 @@ func TestJevHealthWeeklyUnreadablePatrolRecord(t *testing.T) {
 	t.Parallel()
 	now := jevHealthFixedNow()
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	cfg := `{"daemon":{"patrols":{"jev_dedupe":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
+	cfg := `{"daemon":{"patrols":{"jev_conflict":{"enabled":true,"max_usd_per_day":1,"usd_per_billion_tokens":42},"jev_notes":{"enabled":true}}}}`
 	require.NoError(t, os.WriteFile(filepath.Join(town, "settings", "config.json"), []byte(cfg), 0o644))
 	line := fmt.Sprintf(`{"ts":%q,"answers":{"q":"a"}}`, now.Add(-24*time.Hour).UTC().Format(time.RFC3339))
 	require.NoError(t, os.WriteFile(filepath.Join(town, ".runtime", "jev", "notes.jsonl"), []byte(line+"\n"), 0o600))
@@ -365,7 +365,7 @@ func TestJevHealthWeeklyUnreadablePatrolRecord(t *testing.T) {
 }
 
 // TestJevHealthMissingPatrolRecordIsNotOK removes the daemon's last-run record
-// from an otherwise healthy town: dedupe reads unknown, not ok, and the command
+// from an otherwise healthy town: conflict reads unknown, not ok, and the command
 // exits 1.
 func TestJevHealthMissingPatrolRecordIsNotOK(t *testing.T) {
 	t.Parallel()
@@ -377,7 +377,7 @@ func TestJevHealthMissingPatrolRecordIsNotOK(t *testing.T) {
 	code, ok := IsSilentExit(err)
 	require.True(t, ok, "want a silent coded exit, got %v", err)
 	assert.Equal(t, 1, code)
-	row := jevHealthTableRow(t, out, "dedupe")
+	row := jevHealthTableRow(t, out, "conflict")
 	assert.Contains(t, row, " unknown")
 	assert.Contains(t, row, "last-run file unreadable: patrol_last_run.json is missing")
 }
@@ -415,7 +415,7 @@ func TestJevHealthPatrolRuns(t *testing.T) {
 		{
 			name: "valid",
 			write: func(t *testing.T, town string) {
-				writeJevPatrolRuns(t, town, map[string]time.Time{"jev_dedupe": now.Add(-3 * time.Minute)})
+				writeJevPatrolRuns(t, town, map[string]time.Time{"jev_conflict": now.Add(-3 * time.Minute)})
 			},
 		},
 	}
@@ -435,7 +435,7 @@ func TestJevHealthPatrolRuns(t *testing.T) {
 				return
 			}
 			require.NoError(t, runs.err)
-			assert.WithinDuration(t, now.Add(-3*time.Minute), runs.at["jev_dedupe"], time.Second)
+			assert.WithinDuration(t, now.Add(-3*time.Minute), runs.at["jev_conflict"], time.Second)
 		})
 	}
 }
@@ -453,8 +453,8 @@ func TestJevHealthPrintsTheLogCopyAge(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	// The ledger's write is the newest, a minute after the dedupe log's.
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "dedupe.jsonl"), now.Add(-3*time.Minute))
+	// The ledger's write is the newest, a minute after the conflict log's.
+	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "conflict.jsonl"), now.Add(-3*time.Minute))
 	ledger := jev.UsageLedgerPath(town)
 	jevSetModTime(t, ledger, now.Add(-2*time.Minute))
 
@@ -474,14 +474,14 @@ func TestJevHealthWarnsWhenTheCopyHasGoneQuiet(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
 	quiet := now.Add(-26 * time.Hour)
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "dedupe.jsonl"), quiet)
+	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "conflict.jsonl"), quiet)
 	jevSetModTime(t, jev.UsageLedgerPath(town), quiet)
 
 	out, err := runJevHealthCommand(t, town, now, false)
 	require.NoError(t, err, "the copy's age is not a row's verdict")
 	assert.Contains(t, out, "log copy: WARNING: newest write 2026-10-29 10:00Z (26h ago)")
 	assert.Contains(t, out, "may not be the one the daemon writes")
-	assert.Contains(t, jevHealthTableRow(t, out, "dedupe"), " ok", "health keeps its rows as today")
+	assert.Contains(t, jevHealthTableRow(t, out, "conflict"), " ok", "health keeps its rows as today")
 }
 
 // TestJevHealthSaysWhenNoScheduledBatteryExistsToJudgeTheCopy covers the town
@@ -542,7 +542,7 @@ func TestJevJSONCarriesCopyFieldsAndKeepsTheOldOnes(t *testing.T) {
 	t.Run("health", func(t *testing.T) {
 		t.Parallel()
 		town := newJevHealthTown(t, now, 5*time.Minute)
-		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "dedupe.jsonl"), now.Add(-6*time.Minute))
+		jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "conflict.jsonl"), now.Add(-6*time.Minute))
 		ledger := jev.UsageLedgerPath(town)
 		jevSetModTime(t, ledger, now.Add(-2*time.Minute))
 
@@ -623,7 +623,7 @@ func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
-	logPath := filepath.Join(jevHealthDir(t, town), "dedupe.jsonl")
+	logPath := filepath.Join(jevHealthDir(t, town), "conflict.jsonl")
 	failing := func(name string) (fs.FileInfo, error) {
 		if name == logPath {
 			return nil, errors.New("the stat was refused")
@@ -634,7 +634,7 @@ func TestJevHealthStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	out, err := runJevHealthCommandWithStat(t, town, now, false, failing)
 	require.NoError(t, err, "the copy's read is not a row's verdict")
 	assert.Contains(t, out, "log copy: WARNING: cannot be read: reading "+logPath+": the stat was refused")
-	assert.Contains(t, jevHealthTableRow(t, out, "dedupe"), " ok", "health keeps its rows as today")
+	assert.Contains(t, jevHealthTableRow(t, out, "conflict"), " ok", "health keeps its rows as today")
 	assert.Contains(t, out, "BATTERY", "the table is printed")
 
 	js, err := runJevHealthCommandWithStat(t, town, now, true, failing)
@@ -658,8 +658,8 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 	t.Run("a disabled battery's log is left out of the copy", func(t *testing.T) {
 		t.Parallel()
 		town := newJevHealthTown(t, now, 5*time.Minute)
-		dedupe := filepath.Join(jevHealthDir(t, town), "dedupe.jsonl")
-		jevSetModTime(t, dedupe, now.Add(-3*time.Hour))
+		conflict := filepath.Join(jevHealthDir(t, town), "conflict.jsonl")
+		jevSetModTime(t, conflict, now.Add(-3*time.Hour))
 		// attention is not enabled in the fixture, so its fresh write is not the copy.
 		attention := filepath.Join(jevHealthDir(t, town), "attention.jsonl")
 		require.NoError(t, os.WriteFile(attention, nil, 0o600))
@@ -668,8 +668,8 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 
 		note := jevCopyAge(town, now, os.Stat, "")
 		require.NotNil(t, note.Doc)
-		assert.Equal(t, dedupe, note.Doc.Path, "the enabled dedupe log is the copy's newest write")
-		assert.True(t, note.Doc.At.Equal(now.Add(-3*time.Hour)), "the dedupe log's write, not the attention log's")
+		assert.Equal(t, conflict, note.Doc.Path, "the enabled conflict log is the copy's newest write")
+		assert.True(t, note.Doc.At.Equal(now.Add(-3*time.Hour)), "the conflict log's write, not the attention log's")
 		assert.True(t, note.Stale, "three hours old is past three passes")
 	})
 
@@ -689,13 +689,13 @@ func TestJevCopyAgeCountsOnlyEnabledBatteriesAndNeverReturnsAnError(t *testing.T
 	t.Run("a file that cannot be read is the warning, and the other files still count", func(t *testing.T) {
 		t.Parallel()
 		town := newJevHealthTown(t, now, 5*time.Minute)
-		dedupe := filepath.Join(jevHealthDir(t, town), "dedupe.jsonl")
-		require.NoError(t, os.Remove(dedupe))
+		conflict := filepath.Join(jevHealthDir(t, town), "conflict.jsonl")
+		require.NoError(t, os.Remove(conflict))
 		// A symlink to itself: the stat fails with ELOOP, not with "not there".
-		require.NoError(t, os.Symlink("dedupe.jsonl", dedupe))
+		require.NoError(t, os.Symlink("conflict.jsonl", conflict))
 
 		note := jevCopyAge(town, now, os.Stat, "")
-		assert.Contains(t, note.Warning, "dedupe.jsonl")
+		assert.Contains(t, note.Warning, "conflict.jsonl")
 		assert.Nil(t, note.Doc)
 		assert.True(t, note.Stale)
 	})

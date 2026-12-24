@@ -96,27 +96,27 @@ func TestHealthStatuses(t *testing.T) {
 	}{
 		{
 			name:    "ok",
-			enabled: []string{"jev_dedupe"},
-			inputs:  map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute)},
-			want:    map[string]health.Status{"dedupe": health.OK},
+			enabled: []string{"jev_conflict"},
+			inputs:  map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute)},
+			want:    map[string]health.Status{"conflict": health.OK},
 		},
 		{
 			name:    "ok at the stale bound",
-			enabled: []string{"jev_dedupe"},
-			inputs:  map[string]health.Input{"dedupe": cursorInput(now, health.StaleAfter)},
-			want:    map[string]health.Status{"dedupe": health.OK},
+			enabled: []string{"jev_conflict"},
+			inputs:  map[string]health.Input{"conflict": cursorInput(now, health.StaleAfter)},
+			want:    map[string]health.Status{"conflict": health.OK},
 		},
 		{
 			name:    "stale",
-			enabled: []string{"jev_dedupe"},
-			inputs:  map[string]health.Input{"dedupe": cursorInput(now, health.StaleAfter+time.Second)},
-			want:    map[string]health.Status{"dedupe": health.Stale},
+			enabled: []string{"jev_conflict"},
+			inputs:  map[string]health.Input{"conflict": cursorInput(now, health.StaleAfter+time.Second)},
+			want:    map[string]health.Status{"conflict": health.Stale},
 			fails:   true,
 		},
 		{
 			name:   "disabled",
-			inputs: map[string]health.Input{"dedupe": cursorInput(now, time.Minute)},
-			want:   map[string]health.Status{"dedupe": health.Disabled},
+			inputs: map[string]health.Input{"conflict": cursorInput(now, time.Minute)},
+			want:   map[string]health.Status{"conflict": health.Disabled},
 		},
 		{
 			name:    "late",
@@ -127,10 +127,10 @@ func TestHealthStatuses(t *testing.T) {
 		},
 		{
 			name:    "no pass recorded",
-			enabled: []string{"jev_dedupe", "jev_notes"},
+			enabled: []string{"jev_conflict", "jev_notes"},
 			want: map[string]health.Status{
-				"dedupe": health.Stale,
-				"notes":  health.Late,
+				"conflict": health.Stale,
+				"notes":    health.Late,
 			},
 			fails: true,
 		},
@@ -141,53 +141,53 @@ func TestHealthStatuses(t *testing.T) {
 		},
 		{
 			name:    "stale wins over low",
-			enabled: []string{"jev_dedupe"},
+			enabled: []string{"jev_conflict"},
 			inputs: map[string]health.Input{
-				"dedupe": cursorInput(now, 2*time.Hour, baselineLines(now, 100)...),
+				"conflict": cursorInput(now, 2*time.Hour, baselineLines(now, 100)...),
 			},
-			want:  map[string]health.Status{"dedupe": health.Stale},
+			want:  map[string]health.Status{"conflict": health.Stale},
 			fails: true,
 		},
 		{
 			name:    "low",
-			enabled: []string{"jev_dedupe"},
-			inputs: map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute,
+			enabled: []string{"jev_conflict"},
+			inputs: map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute,
 				append(baselineLines(now, 100), answered(now, time.Hour))...)},
-			want:  map[string]health.Status{"dedupe": health.Low},
+			want:  map[string]health.Status{"conflict": health.Low},
 			fails: true,
 		},
 		{
 			name:    "ok at a quarter of the median",
-			enabled: []string{"jev_dedupe"},
+			enabled: []string{"jev_conflict"},
 			inputs: map[string]health.Input{
-				"dedupe": cursorInput(now, 5*time.Minute,
+				"conflict": cursorInput(now, 5*time.Minute,
 					append(baselineLines(now, 100), answeredLines(now, 25)...)...),
 			},
-			want: map[string]health.Status{"dedupe": health.OK},
+			want: map[string]health.Status{"conflict": health.OK},
 		},
 		{
 			name:    "unparseable when no log line parses",
-			enabled: []string{"jev_dedupe"},
-			inputs:  map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute, `{"ts":`, `{"answers":{"q":"a"}}`)},
-			want:    map[string]health.Status{"dedupe": health.Unparseable},
+			enabled: []string{"jev_conflict"},
+			inputs:  map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute, `{"ts":`, `{"answers":{"q":"a"}}`)},
+			want:    map[string]health.Status{"conflict": health.Unparseable},
 			fails:   true,
 		},
 		{
 			name:    "unanswered",
-			enabled: []string{"jev_dedupe"},
-			inputs: map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute,
+			enabled: []string{"jev_conflict"},
+			inputs: map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute,
 				answered(now, time.Hour), logLine(now.Add(-2*time.Hour), "null"),
 				logLine(now.Add(-3*time.Hour), `{}`))},
-			want:  map[string]health.Status{"dedupe": health.Unanswered},
+			want:  map[string]health.Status{"conflict": health.Unanswered},
 			fails: true,
 		},
 		{
 			name:    "ok at half unanswered",
-			enabled: []string{"jev_dedupe"},
-			inputs: map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute,
+			enabled: []string{"jev_conflict"},
+			inputs: map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute,
 				answered(now, time.Hour), answered(now, 2*time.Hour),
 				logLine(now.Add(-3*time.Hour), "null"), logLine(now.Add(-4*time.Hour), "null"))},
-			want: map[string]health.Status{"dedupe": health.OK},
+			want: map[string]health.Status{"conflict": health.OK},
 		},
 	}
 
@@ -257,23 +257,23 @@ func TestHealthRowCounts(t *testing.T) {
 	lines = append(lines, dayLines(now, 6, 7)...)
 	lines = append(lines, dayLines(now, 7, 8)...)
 
-	inputs := map[string]health.Input{"dedupe": cursorInput(now, 5*time.Minute, lines...)}
-	ledger := map[string]int{"jev-dedupe": 2, "jev-thrash": 1}
+	inputs := map[string]health.Input{"conflict": cursorInput(now, 5*time.Minute, lines...)}
+	ledger := map[string]int{"jev-conflict": 2, "jev-thrash": 1}
 
-	rows := health.Report(health.Config{Enabled: enabled("jev_dedupe")}, inputs, ledger, now)
+	rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, inputs, ledger, now)
 
-	var dedupe health.Row
+	var conflict health.Row
 	for _, r := range rows {
-		if r.Name == "dedupe" {
-			dedupe = r
+		if r.Name == "conflict" {
+			conflict = r
 		}
 	}
 
-	assert.Equal(t, 4, dedupe.Lines24, "the four lines in the window count, the line just outside does not")
-	assert.Equal(t, 5, dedupe.Median7, "the median of [2 4 4 5 6 7 8] lines a day")
-	assert.Equal(t, 2, dedupe.LedgerCalls, "only the battery's own caller's calls count")
-	assert.InDelta(t, 0.25, dedupe.NoAnswerShare, 1e-9, "one of the four window lines carries no answers")
-	assert.Equal(t, health.OK, dedupe.Status, "reason %q", dedupe.Reason)
+	assert.Equal(t, 4, conflict.Lines24, "the four lines in the window count, the line just outside does not")
+	assert.Equal(t, 5, conflict.Median7, "the median of [2 4 4 5 6 7 8] lines a day")
+	assert.Equal(t, 2, conflict.LedgerCalls, "only the battery's own caller's calls count")
+	assert.InDelta(t, 0.25, conflict.NoAnswerShare, 1e-9, "one of the four window lines carries no answers")
+	assert.Equal(t, health.OK, conflict.Status, "reason %q", conflict.Reason)
 }
 
 // TestParseLogCountsAnsweredLines checks what makes a line answered: a
@@ -421,15 +421,15 @@ func TestSectionsAnswerForEveryBattery(t *testing.T) {
 	// nonDriftRow judges a battery that is not drift over the given log lines.
 	nonDriftRow := func(t *testing.T, lines ...string) health.Row {
 		t.Helper()
-		rows := health.Report(health.Config{Enabled: enabled("jev_dedupe")}, map[string]health.Input{
-			"dedupe": cursorInput(now, 5*time.Minute, lines...),
+		rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, map[string]health.Input{
+			"conflict": cursorInput(now, 5*time.Minute, lines...),
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "dedupe" {
+			if r.Name == "conflict" {
 				return r
 			}
 		}
-		t.Fatal("no dedupe row")
+		t.Fatal("no conflict row")
 		return health.Row{}
 	}
 
@@ -473,24 +473,24 @@ func TestUnparsedLinesAreReported(t *testing.T) {
 	assert.Len(t, lines, 1, "the one readable line")
 	assert.Equal(t, 2, unparsed, "the truncated line and the one with no stamp")
 
-	rows := health.Report(health.Config{Enabled: enabled("jev_dedupe")}, map[string]health.Input{
-		"dedupe": {
+	rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, map[string]health.Input{
+		"conflict": {
 			Cursor: now.Add(-5 * time.Minute), HasCursor: true,
 			Log: lines, Unparsed: unparsed, LogPresent: true,
 		},
 	}, nil, now)
 
-	var dedupe health.Row
+	var conflict health.Row
 	for _, r := range rows {
-		if r.Name == "dedupe" {
-			dedupe = r
+		if r.Name == "conflict" {
+			conflict = r
 		}
 	}
-	assert.Equal(t, 2, dedupe.Unparsed, "the count reaches the row")
-	assert.Contains(t, dedupe.Reason, "2 of 3 log lines did not parse", "a drifting log is named, not read as quiet")
-	assert.NotEqual(t, health.Unparseable, dedupe.Status, "a log with a readable line is still judged")
-	assert.Equal(t, health.Drifted, dedupe.Status, "two thirds of the log unreadable is a drift, not ok")
-	assert.True(t, dedupe.Status.Fails(), "a drifted battery fails the command's exit status")
+	assert.Equal(t, 2, conflict.Unparsed, "the count reaches the row")
+	assert.Contains(t, conflict.Reason, "2 of 3 log lines did not parse", "a drifting log is named, not read as quiet")
+	assert.NotEqual(t, health.Unparseable, conflict.Status, "a log with a readable line is still judged")
+	assert.Equal(t, health.Drifted, conflict.Status, "two thirds of the log unreadable is a drift, not ok")
+	assert.True(t, conflict.Status.Fails(), "a drifted battery fails the command's exit status")
 }
 
 // TestDriftShareSeparatesStrayLinesFromADrift checks the line DriftShare draws:
@@ -507,18 +507,18 @@ func TestDriftShareSeparatesStrayLinesFromADrift(t *testing.T) {
 			parsed, _ := health.ParseLog([]byte(answered(now, time.Duration(i+1)*time.Minute)))
 			lines = append(lines, parsed...)
 		}
-		rows := health.Report(health.Config{Enabled: enabled("jev_dedupe")}, map[string]health.Input{
-			"dedupe": {
+		rows := health.Report(health.Config{Enabled: enabled("jev_conflict")}, map[string]health.Input{
+			"conflict": {
 				Cursor: now.Add(-5 * time.Minute), HasCursor: true,
 				Log: lines, Unparsed: unreadable, LogPresent: true,
 			},
 		}, nil, now)
 		for _, r := range rows {
-			if r.Name == "dedupe" {
+			if r.Name == "conflict" {
 				return r
 			}
 		}
-		t.Fatal("no dedupe row")
+		t.Fatal("no conflict row")
 		return health.Row{}
 	}
 
@@ -674,7 +674,7 @@ func TestJudgeLastRun(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			row := judgeRow(t, now, "dedupe", "jev_dedupe", tc.in)
+			row := judgeRow(t, now, "conflict", "jev_conflict", tc.in)
 			assert.Equal(t, tc.want, row.Status, "reason %q", row.Reason)
 			if tc.reason != "" {
 				assert.Equal(t, tc.reason, row.Reason)
@@ -770,8 +770,8 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 	}{
 		{
 			name:       "a missing record with a fresh cursor is unknown, not ok",
-			battery:    "dedupe",
-			key:        "jev_dedupe",
+			battery:    "conflict",
+			key:        "jev_conflict",
 			in:         withRecordErr(cursorInput(now, 5*time.Minute), missing),
 			want:       health.Unknown,
 			reason:     "last pass 5m ago; last-run file unreadable: patrol_last_run.json is missing",
@@ -779,8 +779,8 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 		},
 		{
 			name:       "a corrupt record with a stale cursor is stale and names the record",
-			battery:    "dedupe",
-			key:        "jev_dedupe",
+			battery:    "conflict",
+			key:        "jev_conflict",
 			in:         withRecordErr(cursorInput(now, 2*time.Hour), corrupt),
 			want:       health.Stale,
 			reason:     "last pass 2h ago; last-run file unreadable: patrol_last_run.json is not valid JSON",
@@ -788,8 +788,8 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 		},
 		{
 			name:    "a corrupt record with no cursor and no lines is stale",
-			battery: "dedupe",
-			key:     "jev_dedupe",
+			battery: "conflict",
+			key:     "jev_conflict",
 			in:      withRecordErr(logInput(), corrupt),
 			want:    health.Stale,
 			reason:  "no pass recorded; last-run file unreadable: patrol_last_run.json is not valid JSON",
@@ -874,6 +874,18 @@ func TestReportHasNoOMClassRow(t *testing.T) {
 	for _, r := range health.Report(health.Config{}, nil, nil, now) {
 		if r.Name == "omclass" {
 			t.Fatalf("Report row %+v: the omclass battery has no health row", r)
+		}
+	}
+}
+
+// TestReportHasNoDedupeRow: a report over an empty config judges every battery
+// in the table, and none of its rows is the dedupe battery.
+func TestReportHasNoDedupeRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "dedupe" {
+			t.Fatalf("Report row %+v: the dedupe battery has no health row", r)
 		}
 	}
 }

@@ -39,7 +39,6 @@ import (
 	"github.com/steveyegge/gastown/internal/intent"
 	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
 	jevconflict "github.com/steveyegge/gastown/internal/jev/conflict"
-	"github.com/steveyegge/gastown/internal/jev/dedupe"
 	jevdispatch "github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
@@ -1365,22 +1364,8 @@ type Daemon struct {
 	// rebuildHMAlert is the job's failure alert state (rebuild_hm.go).
 	rebuildHMAlert rebuildHMAlertState
 
-	// jevDedupeRunning is the jev_dedupe pass's single-flight guard
-	// (jev_dedupe.go). A pass makes network calls, so it runs on its own
-	// goroutine and the heartbeat never waits for it.
-	jevDedupeRunning atomic.Bool
-	// jevDedupeOpen builds the pass a run executes. Nil means dedupe.Open,
-	// which wires the live Jev client, hm and the rig's beads; a test sets it
-	// to hand the run a pass over fakes.
-	jevDedupeOpen func(townRoot string, s dedupe.Settings, warnings io.Writer) (*dedupe.Pass, error)
-	// jevDedupeRun is the completion time of the last pass this process ran
-	// (jev_dedupe.go), which can be newer than the persisted record when the
-	// write failed, and stands in for it when the write left no record at all.
-	// Zero until the first pass completes.
-	jevDedupeRun patrolLastRunMemory
-
 	// jevAttentionRunning is the jev_attention pass's single-flight guard
-	// (jev_attention.go), kept apart from jev_dedupe's so the two passes run
+	// (jev_attention.go), kept apart from the other passes' so they run
 	// independently.
 	jevAttentionRunning atomic.Bool
 	// jevAttentionOpen builds the pass a run executes. Nil means
@@ -1388,15 +1373,15 @@ type Daemon struct {
 	jevAttentionOpen func(townRoot string, s jevattention.Settings, warnings io.Writer) (*jevattention.Pass, error)
 
 	// jevLandingRunning and jevLandingOpen are the jev_landing pass's
-	// single-flight guard and test seam (jev_landing.go), as jevDedupeRunning
-	// and jevDedupeOpen are for jev_dedupe.
+	// single-flight guard and test seam (jev_landing.go), as
+	// jevAttentionRunning and jevAttentionOpen are for jev_attention.
 	jevLandingRunning atomic.Bool
 	jevLandingOpen    func(townRoot string, s landing.Settings, warnings io.Writer) (*landing.Pass, error)
 
 	// jevSubmissionRunning and jevSubmissionOpen are the jev_submission
 	// pass's single-flight guard and test seam (jev_submission.go), as
 	// jevLandingRunning and jevLandingOpen are for jev_landing. jevSubmissionRun
-	// is its in-memory last-run time, as jevDedupeRun is jev_dedupe's.
+	// is its in-memory last-run time, as jevDriftRun is jev_drift's.
 	jevSubmissionRunning atomic.Bool
 	jevSubmissionOpen    func(townRoot string, s submission.Settings, warnings io.Writer) (*submission.Pass, error)
 	jevSubmissionRun     patrolLastRunMemory
@@ -1404,7 +1389,7 @@ type Daemon struct {
 	// jevDriftRunning and jevDriftOpen are the jev_drift pass's single-flight
 	// guard and test seam (jev_drift.go), as jevLandingRunning and
 	// jevLandingOpen are for jev_landing. jevDriftRun is its in-memory last-run
-	// time, as jevDedupeRun is jev_dedupe's.
+	// time, as jevSubmissionRun is jev_submission's.
 	jevDriftRunning atomic.Bool
 	jevDriftOpen    func(townRoot string, s drift.Settings, warnings io.Writer) (*drift.Pass, error)
 	jevDriftRun     patrolLastRunMemory
@@ -1416,7 +1401,7 @@ type Daemon struct {
 	jevReworkOpen    func(townRoot string, s rework.Settings, warnings io.Writer) (*rework.Pass, error)
 
 	// jevDispatchRunning is the jev_dispatch pass's single-flight guard
-	// (jev_dispatch.go), for the same reason as jevDedupeRunning.
+	// (jev_dispatch.go), for the same reason as jevAttentionRunning.
 	jevDispatchRunning atomic.Bool
 	// jevDispatchOpen builds the pass a run executes. Nil means jevdispatch.Open;
 	// a test sets it to hand the run a pass over fakes.
@@ -1457,7 +1442,7 @@ type Daemon struct {
 	// jevStaleRunning is the jev_stale read's single-flight guard
 	// (jev_stale.go). jevStaleOpen builds the pass a run executes; nil means
 	// stale.Open, and a test sets it to use fakes. jevStaleRun is its in-memory
-	// last-run time, as jevDedupeRun is jev_dedupe's.
+	// last-run time, as jevDriftRun is jev_drift's.
 	jevStaleRunning atomic.Bool
 	jevStaleOpen    func(townRoot string, rigs []string, s stale.Settings, warnings io.Writer) (*stale.Pass, error)
 	jevStaleRun     patrolLastRunMemory
@@ -1485,8 +1470,8 @@ type Daemon struct {
 	jevScorecardStartedAt time.Time
 	jevScorecardLogs      jevScorecardThrottle
 
-	// The in-memory last-run times of the patrols below, as jevDedupeRun is
-	// jev_dedupe's: each outranks the persisted record when a save failed, so
+	// The in-memory last-run times of the patrols below, as jevLandingRun is
+	// jev_landing's: each outranks the persisted record when a save failed, so
 	// an unwritable daemon directory cannot make the patrol due on every
 	// heartbeat (gt-th2am, gt-cekkh).
 	jevAttentionRun    patrolLastRunMemory
@@ -3404,14 +3389,10 @@ var heartbeatSteps = []heartbeatStep{
 	// on the machine, which the town E-stop holds.
 	{name: "rebuild-hm", lifecycle: true, run: (*Daemon).triggerRebuildHM},
 
-	// Suggest the bead each new finding duplicates, and log every suggestion
-	// (internal/jev/dedupe). Opt-in, and lifecycle: each pass spends on Jev, so
-	// the town E-stop holds it along with the other paid work.
-	{name: "jev-dedupe", lifecycle: true, run: (*Daemon).triggerJevDedupe},
-
 	// Ask Jev the attention question set about each new attention item and
-	// log every answer (internal/jev/attention). Opt-in, and lifecycle for the
-	// same reason as jev-dedupe: each pass spends on Jev.
+	// log every answer (internal/jev/attention). Opt-in, and lifecycle: each
+	// pass spends on Jev, so the town E-stop holds it along with the other
+	// paid work.
 	{name: "jev-attention", lifecycle: true, run: (*Daemon).triggerJevAttention},
 
 	// Ask Jev a second opinion on each risk-path landing and log it

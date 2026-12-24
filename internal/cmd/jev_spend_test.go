@@ -222,7 +222,7 @@ func TestJevSpendWarnsWhenTheCopyHasGoneQuiet(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	town := newJevHealthTown(t, now, 5*time.Minute)
 	quiet := now.Add(-26 * time.Hour)
-	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "dedupe.jsonl"), quiet)
+	jevSetModTime(t, filepath.Join(jevHealthDir(t, town), "conflict.jsonl"), quiet)
 	jevSetModTime(t, jev.UsageLedgerPath(town), quiet)
 
 	var out bytes.Buffer
@@ -258,7 +258,7 @@ func TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 		},
 		"enabled battery's log path is a directory": {
 			breakTown: func(t *testing.T, town string) {
-				logPath := filepath.Join(jevHealthDir(t, town), "dedupe.jsonl")
+				logPath := filepath.Join(jevHealthDir(t, town), "conflict.jsonl")
 				require.NoError(t, os.Remove(logPath))
 				require.NoError(t, os.MkdirAll(logPath, 0o700))
 			},
@@ -268,7 +268,7 @@ func TestJevSpendStillPrintsNormalOutputWhenTheAgeReadFails(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			// newJevHealthTown enables dedupe and writes two ledger calls in the window.
+			// newJevHealthTown enables conflict and writes two ledger calls in the window.
 			town := newJevHealthTown(t, now, 5*time.Minute)
 			tc.breakTown(t, town)
 

@@ -16,7 +16,6 @@ import (
 
 	"github.com/steveyegge/gastown/internal/jev/attention"
 	"github.com/steveyegge/gastown/internal/jev/conflict"
-	"github.com/steveyegge/gastown/internal/jev/dedupe"
 	"github.com/steveyegge/gastown/internal/jev/dispatch"
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/landing"
@@ -138,10 +137,6 @@ var Batteries = []Battery{
 	{
 		Name: "conflict", ConfigKey: "jev_conflict", Cadence: QuarterHour,
 		Caller: conflict.Caller, LogPath: conflict.LogPath, CursorPath: conflict.CursorPath,
-	},
-	{
-		Name: "dedupe", ConfigKey: "jev_dedupe", Cadence: QuarterHour,
-		Caller: dedupe.Caller, LogPath: dedupe.LogPath, CursorPath: dedupe.CursorPath,
 	},
 	{
 		Name: "dispatch", ConfigKey: "jev_dispatch", Cadence: QuarterHour,
