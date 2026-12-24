@@ -156,6 +156,7 @@ var callEnv = []string{
 	"AWS_SECRET_ACCESS_KEY=secret",
 	"GT_TOWN=" + testTown,
 	"TERM=xterm-256color",
+	"BD_ACTOR=town/crew/dipper",
 }
 
 func TestLadderExecsIntoTheRunningContainer(t *testing.T) {
@@ -177,6 +178,7 @@ func TestLadderExecsIntoTheRunningContainer(t *testing.T) {
 				"-w", testDir,
 				"-e", "GT_TOWN",
 				"-e", "TERM",
+				"-e", "BD_ACTOR",
 				"-e", testDolt,
 				"gt-daemon", "gt", "status", "--line",
 			)
@@ -293,6 +295,7 @@ func TestLadderRunsAThrowawayContainerWhenTheDaemonIsStopped(t *testing.T) {
 				"-w", testDir,
 				"-e", "GT_TOWN",
 				"-e", "TERM",
+				"-e", "BD_ACTOR",
 				"-e", testDolt,
 				"-v", testTown+":"+testTown,
 				"--entrypoint", "gt",

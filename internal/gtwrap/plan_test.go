@@ -185,6 +185,45 @@ func TestPlanForwardsGTBeadsAndBDNamesThatCarryACredentialWord(t *testing.T) {
 	}
 }
 
+// A hand-typed gt or bd call on a terminal carries BD_ACTOR=operator; the gate
+// variables are read from the unfiltered env, so CLAUDECODE blocks it too.
+func TestPlanDefaultsTheOperatorActor(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		tool  string
+		input []string
+		isTTY bool
+		want  []string
+	}{
+		{"gt on a terminal", "gt", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town", "BD_ACTOR=operator"}},
+		{"bd on a terminal", "bd", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town", "BD_ACTOR=operator"}},
+		{"gt with an empty BD_ACTOR", "gt", []string{"BD_ACTOR=", "GT_TOWN=/town"}, true, []string{"GT_TOWN=/town", "BD_ACTOR=operator"}},
+		{"bd with an empty BD_ACTOR", "bd", []string{"BD_ACTOR=", "GT_TOWN=/town"}, true, []string{"GT_TOWN=/town", "BD_ACTOR=operator"}},
+		{"gt with no terminal", "gt", []string{"GT_TOWN=/town"}, false, []string{"GT_TOWN=/town"}},
+		{"bd with no terminal", "bd", []string{"GT_TOWN=/town"}, false, []string{"GT_TOWN=/town"}},
+		{"om on a terminal", "om", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
+		{"hm on a terminal", "hm", []string{"GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
+		{"gt with CLAUDECODE set", "gt", []string{"CLAUDECODE=1", "GT_TOWN=/town"}, true, []string{"GT_TOWN=/town"}},
+		{"gt with CLAUDE_AGENT_NAME set", "gt", []string{"CLAUDE_AGENT_NAME=ace", "GT_TOWN=/town"}, true, []string{"CLAUDE_AGENT_NAME=ace", "GT_TOWN=/town"}},
+		{"gt with GT_ROLE set", "gt", []string{"GT_ROLE=polecat", "GT_TOWN=/town"}, true, []string{"GT_ROLE=polecat", "GT_TOWN=/town"}},
+		{"gt with a caller's BD_ACTOR", "gt", []string{"BD_ACTOR=town/crew/dipper", "GT_TOWN=/town"}, true, []string{"BD_ACTOR=town/crew/dipper", "GT_TOWN=/town"}},
+		{"gt with a caller's BEADS_ACTOR", "gt", []string{"BEADS_ACTOR=someone", "GT_TOWN=/town"}, true, []string{"BEADS_ACTOR=someone", "GT_TOWN=/town"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			call, err := Plan(tt.tool, []string{"status"}, tt.input, "/town", tt.isTTY)
+			if err != nil {
+				t.Fatalf("Plan(%q) returned an error: %v", tt.tool, err)
+			}
+			if !slices.Equal(call.Env, tt.want) {
+				t.Fatalf("Plan(%q) forwarded %d entries that differ from the %d wanted", tt.tool, len(call.Env), len(tt.want))
+			}
+		})
+	}
+}
+
 func TestPlanCarriesTheCallersDirectoryAndTerminal(t *testing.T) {
 	t.Parallel()
 	for _, isTTY := range []bool{false, true} {
