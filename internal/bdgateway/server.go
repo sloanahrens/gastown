@@ -445,6 +445,18 @@ func CallWrite(verb Verb) bool {
 	return verb.Class != ClassRead
 }
 
+// actorlessWrite reports whether a call is a write that names no actor: CallWrite
+// marks the verb a write, its root word is neither "sql" nor "sample", and
+// CallActor reads no actor from env or argv. It reads its arguments only and
+// changes nothing. gt-pajify wires the refusal that calls it.
+func actorlessWrite(verb Verb, env map[string]string, argv []string) bool {
+	if !CallWrite(verb) || CallActor(env, argv) != "" {
+		return false
+	}
+	root, _, _ := strings.Cut(verb.Name(), " ")
+	return root != sqlVerb && root != "sample"
+}
+
 // serveExec is POST /v1/exec: authenticate, apply the policy, run the call and
 // stream its frames. The HTTP status is decided before anything is written: a
 // refusal the executor makes before it starts bd is still an HTTP status, and

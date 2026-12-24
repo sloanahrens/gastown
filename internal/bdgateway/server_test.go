@@ -2133,6 +2133,57 @@ func TestCallWrite(t *testing.T) {
 	}
 }
 
+// TestActorlessWrite: a write verb that names no actor is actorless; naming one
+// through any of the three placements clears it, and sql, sample and a read verb
+// are never actorless writes.
+func TestActorlessWrite(t *testing.T) {
+	t.Parallel()
+	writes := []struct {
+		name string
+		verb Verb
+		argv []string
+	}{
+		{"update", Verb{Path: []string{"update"}, Class: ClassWrite}, []string{"update", "gt-abc"}},
+		{"create", Verb{Path: []string{"create"}, Class: ClassWrite}, []string{"create", "--title=x"}},
+		{"close", Verb{Path: []string{"close"}, Class: ClassWrite}, []string{"close", "gt-abc"}},
+		{"comments add", Verb{Path: []string{"comments", "add"}, Class: ClassWrite}, []string{"comments", "add", "gt-abc", "hi"}},
+	}
+	for _, tc := range writes {
+		t.Run(tc.name+"/no actor", func(t *testing.T) {
+			t.Parallel()
+			if !actorlessWrite(tc.verb, nil, tc.argv) {
+				t.Errorf("actorlessWrite(%s, no actor) = false, want true", tc.name)
+			}
+		})
+		for _, where := range actorPlacements {
+			t.Run(tc.name+"/"+where, func(t *testing.T) {
+				t.Parallel()
+				req := headAsActor(tc.argv, where, "gastown/polecats/nux")
+				if actorlessWrite(tc.verb, req.Env, req.Argv) {
+					t.Errorf("actorlessWrite(%s, %s) = true, want false", tc.name, where)
+				}
+			})
+		}
+	}
+	notActorless := []struct {
+		name string
+		verb Verb
+		argv []string
+	}{
+		{"sql", Verb{Path: []string{"sql"}, Class: ClassWrite}, []string{"sql", "SELECT 1"}},
+		{"sample", Verb{Path: []string{"sample", "add"}, Class: ClassWrite}, []string{"sample", "add"}},
+		{"read", Verb{Path: []string{"show"}, Class: ClassRead}, []string{"show", "gt-abc"}},
+	}
+	for _, tc := range notActorless {
+		t.Run(tc.name+"/no actor", func(t *testing.T) {
+			t.Parallel()
+			if actorlessWrite(tc.verb, nil, tc.argv) {
+				t.Errorf("actorlessWrite(%s, no actor) = true, want false", tc.name)
+			}
+		})
+	}
+}
+
 // actorPlacements are the three ways a call names its actor. CallActor reads each
 // one, so each gets its own row.
 var actorPlacements = []string{"BEADS_ACTOR", "BD_ACTOR", "--actor"}
