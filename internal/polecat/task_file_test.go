@@ -13,6 +13,7 @@ import (
 	"github.com/steveyegge/gastown/internal/revertwaiver"
 	"github.com/steveyegge/gastown/internal/rig"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/taskfile"
 )
 
 // steeringBeads is the spawn's bead reader as a test steers it: a real fake
@@ -215,6 +216,22 @@ func TestSessionManagerTaskFileCarriesTheBeadsFields(t *testing.T) {
 				t.Errorf("warnings = %q, want none for a readable bead", out.warnings)
 			}
 		})
+	}
+}
+
+// A sandbox seat reads its bead's added-line limit from TASK.md: the Change line's
+// count and the floor the sp-minutes estimate reads (gt-04hmb6).
+func TestSessionManagerTaskFileStatesTheLineLimit(t *testing.T) {
+	t.Parallel()
+	opts := spawnBead()
+	opts.Description += "\n\nChange: at most 45 added lines in 2 files."
+	opts.Labels = []string{"sp-minutes:9.6"}
+	db := beadsfake.New()
+	issue := slungBead(t, db, opts)
+	spec := preparedSpawnSpec(t, launchForTaskFile(t, db, issue.ID))
+	declared, floor, ok := taskfile.LineLimit(string(spec.TaskFile))
+	if !ok || declared != 45 || floor != 99 {
+		t.Errorf("LineLimit(SpawnSpec.TaskFile) = %d, %d, %v; want 45, 99, true", declared, floor, ok)
 	}
 }
 

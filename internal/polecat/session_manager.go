@@ -28,6 +28,7 @@ import (
 	"github.com/steveyegge/gastown/internal/seatfacts"
 	"github.com/steveyegge/gastown/internal/seattoken"
 	"github.com/steveyegge/gastown/internal/session"
+	"github.com/steveyegge/gastown/internal/specdispatch"
 	"github.com/steveyegge/gastown/internal/style"
 	"github.com/steveyegge/gastown/internal/taskfile"
 	"github.com/steveyegge/gastown/internal/tmux"
@@ -1630,7 +1631,13 @@ func (m *SessionManager) taskFileFor(issue *beads.Issue, workDir string) []byte 
 			fields.UnchangedRejection = unchangedRejectedHead(fields.Rejections, head)
 		}
 	}
-	return []byte(taskfile.Assemble(taskInputFromBead(fields)))
+	in := taskInputFromBead(fields)
+	// The limit and floor are the values the host's line check holds the landing to.
+	for _, n := range specdispatch.DeclaredLineLimits(issue.Description) {
+		in.DeclaredLines = max(in.DeclaredLines, n)
+	}
+	in.FloorLines, _ = specdispatch.LineFloor(issue.Labels)
+	return []byte(taskfile.Assemble(in))
 }
 
 // dependentOverseerComments is the OVERSEER records of the closed blocking beads

@@ -476,3 +476,51 @@ func TestNoBeadAccessAssembleRejectionUnchanged(t *testing.T) {
 		})
 	}
 }
+
+// Assemble writes the limit line directly after the heading when the bead declares
+// a limit, and nothing new when it declares none (gt-04hmb6).
+func TestLineLimitAssembleWritesTheLineAfterTheHeading(t *testing.T) {
+	t.Parallel()
+	const head, body = "# TASK gt-abc1: Limit\n\n", "## Description\n\nA description.\n"
+	const line = "Added-line limit: declared 45, floor 99. gt done refuses past twice the larger.\n\n"
+	in := Input{BeadID: "gt-abc1", Title: "Limit", Description: "A description.", FloorLines: 99}
+	if got := Assemble(in); got != head+body {
+		t.Errorf("Assemble with no declared limit = %q, want %q", got, head+body)
+	}
+	in.DeclaredLines = 45
+	if got := Assemble(in); got != head+line+body {
+		t.Errorf("Assemble with declared 45 = %q, want %q", got, head+line+body)
+	}
+}
+
+// LineLimit reads the line Assemble writes after the heading, and answers ok false
+// for a line quoted anywhere else or a line that is not a limit (gt-04hmb6).
+func TestLineLimitReadsOnlyTheLineAfterTheHeading(t *testing.T) {
+	t.Parallel()
+	const line = "Added-line limit: declared 45, floor 99. gt done refuses past twice the larger."
+	const head = "# TASK gt-abc1: Limit\n\n"
+	tests := []struct {
+		name     string
+		text     string
+		declared int
+		floor    int
+		wantOK   bool
+	}{
+		{name: "the line Assemble writes", text: Assemble(Input{BeadID: "gt-abc1", Title: "Limit", DeclaredLines: 45, FloorLines: 99}), declared: 45, floor: 99, wantOK: true},
+		{name: "a description quoting the line", text: Assemble(Input{BeadID: "gt-abc1", Title: "Limit", Description: line})},
+		{name: "a comment quoting the line", text: Assemble(Input{BeadID: "gt-abc1", Title: "Limit", Comments: []Comment{{Author: "overseer", Text: line}}})},
+		{name: "a declared limit of 0", text: head + strings.Replace(line, "45", "0", 1) + "\n"},
+		{name: "a count too large for an int", text: head + strings.Replace(line, "45", "99999999999999999999999", 1) + "\n"},
+		{name: "trailing text after the line", text: head + line + " extra\n"},
+		{name: "no heading above the line", text: line + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			declared, floor, ok := LineLimit(tt.text)
+			if ok != tt.wantOK || declared != tt.declared || floor != tt.floor {
+				t.Errorf("LineLimit(%q) = %d, %d, %v; want %d, %d, %v", tt.text, declared, floor, ok, tt.declared, tt.floor, tt.wantOK)
+			}
+		})
+	}
+}

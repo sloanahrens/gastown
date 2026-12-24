@@ -126,6 +126,11 @@ type Input struct {
 	Comments    []Comment
 	Steps       []Step
 	Rework      *Rework
+
+	// DeclaredLines is the added-line limit the bead declares, and FloorLines the
+	// floor its estimate reads. Assemble states them when DeclaredLines is above 0.
+	DeclaredLines int
+	FloorLines    int
 }
 
 // Assemble renders the TASK.md text for one seat. Sections appear in the order a
@@ -144,6 +149,9 @@ func Assemble(in Input) string {
 	var chunks []string
 	if head := heading(in); head != "" {
 		chunks = append(chunks, head)
+	}
+	if limit := assembleLineLimit(in); limit != "" {
+		chunks = append(chunks, limit)
 	}
 	if body := strings.TrimRight(in.Description, "\n"); body != "" {
 		chunks = append(chunks, "## Description\n\n"+body)
@@ -212,6 +220,33 @@ func heading(in Input) string {
 // text, so the heading is built from oneLine's result.
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// assembleLineLimit renders the added-line limit line, or nothing when the bead
+// declares no limit.
+func assembleLineLimit(in Input) string {
+	if in.DeclaredLines <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("Added-line limit: declared %d, floor %d. gt done refuses past twice the larger.", in.DeclaredLines, in.FloorLines)
+}
+
+// LineLimit reads the limit Assemble states on the line after the heading. It
+// reads only that line, so a description or comment quoting it is not read. ok is
+// false when that line is not a limit line that Assemble would write.
+func LineLimit(text string) (declared, floor int, ok bool) {
+	lines := strings.Split(text, "\n")
+	if len(lines) < 3 || !strings.HasPrefix(lines[0], "# TASK") || lines[1] != "" {
+		return 0, 0, false
+	}
+	if _, err := fmt.Sscanf(lines[2], "Added-line limit: declared %d, floor %d.", &declared, &floor); err != nil || declared <= 0 {
+		return 0, 0, false
+	}
+	// The line must read back exactly as Assemble writes it, so trailing text is refused.
+	if lines[2] != assembleLineLimit(Input{DeclaredLines: declared, FloorLines: floor}) {
+		return 0, 0, false
+	}
+	return declared, floor, true
 }
 
 func assembleBoxes(boxes []Box) string {
