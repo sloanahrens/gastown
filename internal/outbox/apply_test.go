@@ -157,9 +157,10 @@ func TestNeedsSplitValidate(t *testing.T) {
 // status write (gt-i7hg5j).
 func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 	t.Parallel()
-	r := Result{Status: StatusDeferred, NeedsSplit: "two packages"}
+	split := Result{Status: StatusDeferred, NeedsSplit: "two packages"}
 	tests := []struct {
 		name    string
+		r       Result
 		store   func(*fakeStore) Store
 		fail    func(storeCall) error
 		wantErr string
@@ -167,6 +168,7 @@ func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 	}{
 		{
 			name:  "the reason is recorded, then the status is set",
+			r:     split,
 			store: func(f *fakeStore) Store { return f },
 			want: []storeCall{
 				{op: "MarkNeedsSplit", beadID: testBead, text: "two packages"},
@@ -175,6 +177,7 @@ func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 		},
 		{
 			name:  "a failing reason write is returned and no status is written",
+			r:     split,
 			store: func(f *fakeStore) Store { return f },
 			fail: func(c storeCall) error {
 				if c.op == "MarkNeedsSplit" {
@@ -187,15 +190,28 @@ func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 		},
 		{
 			name:    "a store that cannot record the reason is refused and no status is written",
+			r:       split,
 			store:   func(f *fakeStore) Store { return splitStoreWithout{f} },
 			wantErr: "cannot record a needs_split reason",
+		},
+		{
+			name:    "a reason of only spaces is refused and no status is written",
+			r:       Result{Status: StatusDeferred, NeedsSplit: "   "},
+			store:   func(f *fakeStore) Store { return f },
+			wantErr: "only spaces",
+		},
+		{
+			name:    "a done result with a reason is refused and no reason or status is written",
+			r:       Result{Status: StatusDone, NeedsSplit: "two packages"},
+			store:   func(f *fakeStore) Store { return f },
+			wantErr: "is only for a \"deferred\" result",
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			f := &fakeStore{fail: tt.fail}
-			err := Apply(tt.store(f), testBead, testSeat, acceptance, r, OriginTip{})
+			err := Apply(tt.store(f), testBead, testSeat, acceptance, tt.r, OriginTip{})
 			if tt.wantErr == "" && err != nil {
 				t.Fatalf("Apply() error = %v, want nil", err)
 			}

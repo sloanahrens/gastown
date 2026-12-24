@@ -143,7 +143,9 @@ type wireResult struct {
 	Findings    []string        `json:"findings"`
 	Escalation  *Escalation     `json:"escalation"`
 	Submission  *wireSubmission `json:"submission"`
-	NeedsSplit  string          `json:"needs_split,omitempty"`
+	// NeedsSplit is omitted when empty, so a result with no reason encodes
+	// as it did before the field existed.
+	NeedsSplit string `json:"needs_split,omitempty"`
 }
 
 // Validate decodes the seat's result.json (raw) and notes.md (notes) into a
