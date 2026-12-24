@@ -14,8 +14,8 @@ var logBase = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
 // The logged line names the life both surfaces draw. The queue matches an item
 // on the key and first_seen in state.json, and the dashboard matches a row on
-// the raise event's key and ts in events.jsonl; either join silently shows a
-// dash if the daemon's raise, the pass's log line and the reader's timestamp
+// the raise event's key and ts in events.jsonl; the two logs stop naming one
+// life if the daemon's raise, the pass's log line and the reader's timestamp
 // shape disagree about that instant. This runs the production writers end to
 // end, so a disagreement fails here rather than in the panel (gt-b9j3o.2).
 func TestLogLineJoinsTheLifeTheQueueAndThePanelDraw(t *testing.T) {

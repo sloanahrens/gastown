@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/steveyegge/gastown/internal/attention"
+	jevattention "github.com/steveyegge/gastown/internal/jev/attention"
+	"github.com/steveyegge/gastown/internal/jev/landing"
 )
 
 // attentionTown is a fixture town root the workspace resolver accepts.
@@ -58,7 +60,7 @@ func writeAttentionLines(t *testing.T, town string, lines []attentionAnswer) {
 	for i, l := range lines {
 		out[i] = l.line()
 	}
-	appendJSONLines(t, filepath.Join(town, ".runtime", "jev", "attention.jsonl"), out)
+	appendJSONLines(t, jevattention.LogPath(town), out)
 }
 
 // appendJSONLines appends one JSON line per value to path, creating the log's
@@ -195,12 +197,12 @@ func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
 		ev(attention.RuleBDSlow, "bd-slow:gastown", attention.KindBDSlow, base.Add(-2*time.Minute)),
 		ev(attention.RuleRiskPath, "risk:gt-b:bbbbbbbbbbbb", attention.KindRiskPath, base.Add(-time.Minute)),
 	}
-	order := func(t *testing.T, file, content string) []string {
+	order := func(t *testing.T, logPath func(string) string, content string) []string {
 		t.Helper()
 		town := attentionTown(t)
 		appendAttention(t, town, events...)
-		if file != "" {
-			path := filepath.Join(town, ".runtime", "jev", file)
+		if logPath != nil {
+			path := logPath(town)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
@@ -231,18 +233,22 @@ func TestDashboardPublishedQueueIgnoresJevAnswers(t *testing.T) {
 		}
 		return string(b) + "\n"
 	}
-	want := order(t, "", "")
-	for _, tc := range []struct{ name, file, content string }{
-		{"needs_human answers", "attention.jsonl",
+	want := order(t, nil, "")
+	for _, tc := range []struct {
+		name    string
+		logPath func(string) string
+		content string
+	}{
+		{"needs_human answers", jevattention.LogPath,
 			raw(map[string]any{"key": "slot:gastown", "first_seen": events[0].TS, "answers": map[string]any{"needs_human": 0.1}}) +
 				raw(map[string]any{"key": "bd-slow:gastown", "first_seen": events[2].TS, "answers": map[string]any{"needs_human": 0.9}})},
-		{"landing risk answers", "landing.jsonl",
+		{"landing risk answers", landing.LogPath,
 			raw(map[string]any{"bead": "gt-a", "head": "aaaaaaaaaaaa", "answers": map[string]any{"risk": map[string]any{"score": 1}}}) +
 				raw(map[string]any{"bead": "gt-b", "head": "bbbbbbbbbbbb", "answers": map[string]any{"risk": map[string]any{"score": 3}}})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if got := order(t, tc.file, tc.content); strings.Join(got, ",") != strings.Join(want, ",") {
+			if got := order(t, tc.logPath, tc.content); strings.Join(got, ",") != strings.Join(want, ",") {
 				t.Errorf("the published queue is %v, want the no-answers queue %v", got, want)
 			}
 		})
