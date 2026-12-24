@@ -2449,6 +2449,13 @@ func (w *Worker) writeSPActual(beadID, landedCommit string) {
 // it must not run on the queue goroutine (gt-dci9k8).
 func (w *Worker) afterLanding(ctx context.Context, work land.Work, res land.Result) {
 	if res.LandedCommit != "" && work.Target == w.WatchTarget {
+		// A base the watch never saw is a direct push: its tip read failed, and
+		// lastSeen is about to move past it unflagged (gt-lbgsn8).
+		if (w.PostLand != nil || w.PostLandIntegration != nil) && w.lastSeen != "" && res.Base != "" && res.Base != w.lastSeen {
+			if _, ok := w.landingAt(res.Base); !ok {
+				w.runDirectPush(ctx, w.lastSeen, res.Base)
+			}
+		}
 		w.lastSeen = res.LandedCommit
 	}
 	if (w.PostLand != nil || w.PostLandIntegration != nil) && res.LandedCommit != "" {
@@ -2486,7 +2493,7 @@ func (w *Worker) watchTarget(ctx context.Context) {
 	}
 	tip, err := w.Remote.BranchTip(w.WatchTarget)
 	if err != nil || tip == "" {
-		w.logf("watching %s for direct pushes: tip %q: %v", w.WatchTarget, tip, err)
+		w.logf("%s: the direct-push watch did not run: tip %q: %v", w.WatchTarget, tip, err)
 		return
 	}
 	resume := false
@@ -2513,6 +2520,12 @@ func (w *Worker) watchTarget(ctx context.Context) {
 		}
 		return
 	}
+	w.runDirectPush(ctx, from, tip)
+}
+
+// runDirectPush names the range a direct push moved the target over and runs
+// the post-landing command at its tip. The red-main owner never reverts it.
+func (w *Worker) runDirectPush(ctx context.Context, from, tip string) {
 	w.logf("%s moved %s..%s without a landing (a direct push); running the post-landing command at %s", w.WatchTarget, short(from), short(tip), short(tip))
 	w.triggerPostLand(ctx, PostLand{Commit: tip, Target: w.WatchTarget, Direct: true, From: from})
 }
