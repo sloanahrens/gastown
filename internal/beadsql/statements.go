@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -648,6 +649,23 @@ const backupScrub = ` WHERE (ephemeral IS NULL OR ephemeral != 1)` +
 const backupScrubTail = ` AND id NOT LIKE 'offlinebrew-%'` +
 	` AND title NOT LIKE '--%'` +
 	` AND title NOT LIKE 'Usage: %'`
+
+// ScrubRow is the part of an issues row the backup scrub reads.
+type ScrubRow struct {
+	ID, Title, IssueType, Status string
+	Ephemeral                    bool
+}
+
+// BackupKeepsRow is the Go twin of backupScrub and backupScrubTail, clause for
+// clause, with the excludeIDPrefixes arm between them.
+func BackupKeepsRow(row ScrubRow, excludeIDPrefixes []string) bool {
+	excluded := slices.ContainsFunc(excludeIDPrefixes, func(p string) bool { return strings.HasPrefix(row.ID, p) })
+	return !row.Ephemeral && row.Status != "tombstone" &&
+		!slices.Contains([]string{"message", "event", "agent", "convoy", "molecule", "role", "merge-request", "rig"}, row.IssueType) &&
+		!strings.Contains(row.ID, "-wisp-") && !strings.Contains(row.ID, "-cv-") && !strings.Contains(row.ID, "-wf-") &&
+		!strings.HasPrefix(row.ID, "test") && !excluded &&
+		!strings.HasPrefix(row.ID, "offlinebrew-") && !strings.HasPrefix(row.Title, "--") && !strings.HasPrefix(row.Title, "Usage: ")
+}
 
 // BackupIssues reads every column of database's issues for the JSONL
 // backup, ordered by id. With scrub it keeps only durable work product,

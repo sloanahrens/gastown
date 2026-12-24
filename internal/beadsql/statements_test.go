@@ -718,3 +718,37 @@ func TestBackupEventsPageRefusals(t *testing.T) {
 		}
 	}
 }
+
+// TestBackupKeepsRowNamesEachScrubClause: each row is dropped by the clause it names.
+func TestBackupKeepsRowNamesEachScrubClause(t *testing.T) {
+	t.Parallel()
+	dropped := map[string]ScrubRow{
+		"ephemeral":        {ID: "gt-1", Ephemeral: true},
+		"tombstone status": {ID: "gt-1", Status: "tombstone"},
+		"type message":     {ID: "gt-1", IssueType: "message"},
+		"type event":       {ID: "gt-1", IssueType: "event"},
+		"type agent":       {ID: "gt-1", IssueType: "agent"},
+		"type convoy":      {ID: "gt-1", IssueType: "convoy"},
+		"type molecule":    {ID: "gt-1", IssueType: "molecule"},
+		"type role":        {ID: "gt-1", IssueType: "role"},
+		"type merge-req":   {ID: "gt-1", IssueType: "merge-request"},
+		"type rig":         {ID: "gt-1", IssueType: "rig"},
+		"id -wisp-":        {ID: "gt-wisp-1"},
+		"id -cv-":          {ID: "gt-cv-1"},
+		"id -wf-":          {ID: "gt-wf-1"},
+		"id test":          {ID: "test-1"},
+		"id offlinebrew-":  {ID: "offlinebrew-1"},
+		"id excluded":      {ID: "benchdb_1"},
+		"title --":         {ID: "gt-1", Title: "--help"},
+		"title Usage: ":    {ID: "gt-1", Title: "Usage: bd create"},
+	}
+	for name, row := range dropped {
+		if BackupKeepsRow(row, []string{"benchdb_"}) {
+			t.Errorf("%s: BackupKeepsRow(%+v) keeps the row, want it dropped", name, row)
+		}
+	}
+	// A task is kept, and so is an id only resembling the prefix (the underscore is literal).
+	if !BackupKeepsRow(ScrubRow{ID: "benchdb1", IssueType: "task"}, []string{"benchdb_"}) {
+		t.Error("BackupKeepsRow drops a task, want it kept")
+	}
+}
