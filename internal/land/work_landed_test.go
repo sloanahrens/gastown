@@ -371,6 +371,55 @@ func TestWorkLandedOnTargetWithoutARepositoryIsAFailedProbe(t *testing.T) {
 	}
 }
 
+// supersededWorld: origin's branch was reworked to other, which landed; the
+// worktree still sits on earlier.
+func supersededWorld(t *testing.T) (*landedWorld, string) {
+	t.Helper()
+	w := newLandedWorld(t)
+	w.git.SetRef(t, w.origin, "refs/heads/"+landedFixtureBranch, w.base)
+	other := w.git.Commit(t, w.origin, landedFixtureBranch, "feat: rework", map[string]string{"b.txt": "different\n"})
+	w.git.SetRef(t, w.repo, "refs/remotes/origin/"+landedFixtureBranch, other)
+	return w, other
+}
+
+func submittedNote(head string) string {
+	return FormatReadyNote(Work{Branch: landedFixtureBranch, Head: head, Target: "main", Worker: "furiosa"}) + "\n" +
+		FormatRejectionNote(RejectionNote{Attempt: 1, Kind: "review", Reason: "gate failed", Head: head}) + "\n"
+}
+
+// A submitted head the bead was reworked off is an earlier attempt: landed.
+func TestWorkLandedOnTargetSupersededRejectedHeadIsLanded(t *testing.T) {
+	t.Parallel()
+	w, other := supersededWorld(t)
+	issue := &beads.Issue{ID: "gt-abc", Status: "closed", Notes: submittedNote(w.earlier) + w.recordNote(other)}
+	v := WorkLandedOnTarget(w.worktree(), WorkLandedQuery{Head: w.earlier, BeadID: "gt-abc", Issue: issue})
+	if !v.Landed || v.Reason != WorkLandedSuperseded {
+		t.Fatalf("WorkLandedOnTarget(superseded head) = %+v; want landed %s", v, WorkLandedSuperseded)
+	}
+}
+
+// A head the notes do not name stays differing; a named head proves nothing
+// without a closed bead and its LANDING RECORD.
+func TestWorkLandedOnTargetSupersededNeedsANamedHeadOnAClosedRecordedBead(t *testing.T) {
+	t.Parallel()
+	w, other := supersededWorld(t)
+	record := w.recordNote(other)
+	for _, tt := range []struct{ name, status, notes, reason string }{
+		{"head the notes do not name", "closed", submittedNote(w.later) + record, WorkLandedDiffers},
+		{"named head on an open bead", "open", submittedNote(w.earlier) + record, WorkUnpushed},
+		{"named head with no landing record", "closed", submittedNote(w.earlier), WorkUnpushed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			issue := &beads.Issue{ID: "gt-abc", Status: tt.status, Notes: tt.notes}
+			v := WorkLandedOnTarget(w.worktree(), WorkLandedQuery{Head: w.earlier, BeadID: "gt-abc", Issue: issue})
+			if v.Landed || v.Reason != tt.reason {
+				t.Fatalf("WorkLandedOnTarget() = %+v; want not landed, %s", v, tt.reason)
+			}
+		})
+	}
+}
+
 // TestWorkLandedOnTargetUsesTheRigDefaultBranch is the disagreeing-resolver
 // case of gt-cmutl: the rig lands on its configured default branch, and its
 // remote's HEAD still points at main. An empty target resolved from git alone

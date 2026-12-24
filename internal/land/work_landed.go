@@ -21,6 +21,8 @@ const (
 	// WorkLandedByRecord: the closed bead's LANDING RECORD names content the
 	// worktree matches for every file its commits touched.
 	WorkLandedByRecord = "landed-record"
+	// WorkLandedSuperseded: HEAD is a submitted head the bead's notes name.
+	WorkLandedSuperseded = "landed-superseded"
 	// WorkLandedDiffers: the bead landed, but not as this worktree's content;
 	// Detail names the files to compare.
 	WorkLandedDiffers = "landed-differs"
@@ -259,8 +261,26 @@ func worktreeMatchesLandingRecord(g WorkLandedRepo, head, target string, issue *
 	if len(diff) == 0 {
 		return WorkLandedVerdict{Landed: true, Reason: WorkLandedByRecord}
 	}
+	if notedHead(issue.Notes, head) {
+		return WorkLandedVerdict{Landed: true, Reason: WorkLandedSuperseded}
+	}
 	return WorkLandedVerdict{
 		Reason: WorkLandedDiffers,
 		Detail: "landed from another head; worktree differs in " + strings.Join(diff, ", "),
 	}
+}
+
+// notedHead reports whether a Head: line of a READY TO LAND or MERGE REJECTION
+// block names head. The key is case-sensitive, so a LANDING RECORD's head: line
+// never counts.
+func notedHead(notes, head string) bool {
+	submitted := false
+	for _, line := range strings.Split(notes, "\n") {
+		if line == ReadyNoteMarker || rejectionBlockRE.MatchString(line) {
+			submitted = true
+		} else if submitted && strings.HasPrefix(line, "Head:") && HeadsEqual(strings.TrimPrefix(line, "Head:"), head) {
+			return true
+		}
+	}
+	return false
 }
