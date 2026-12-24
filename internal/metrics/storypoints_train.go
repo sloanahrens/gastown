@@ -75,6 +75,7 @@ type trainCounts struct {
 	logEmbedSize int // current text because the log line's embedding is not the weights' size
 	malformedLog int // log lines that did not decode as a record of a bead
 	skips        trainSkips
+	textHashes   map[string]string // each bead the retrain read: the hash of its text as it is now
 }
 
 // trainSkips counts the landed rows the retrain did not read, by reason. A row
@@ -129,12 +130,12 @@ type trainCandidate struct {
 // runStoryPointsTrain is main's storypoints-train step: the proposed weights and
 // the report written into the extract's output directory, and the report printed to
 // Out. It refuses a run with no landings table, and a table with too few measured
-// beads to fit.
-func (c Commands) runStoryPointsTrain(ctx context.Context, real RealTown, env Env) error {
+// beads to fit. It returns the counts of its reads even when the fit refuses.
+func (c Commands) runStoryPointsTrain(ctx context.Context, real RealTown, env Env) (trainCounts, error) {
 	// The outputs of an earlier run go first, so a run that refuses below leaves no
 	// proposed file and no report that describes the run before it.
 	if err := removeStoryPointsOutputs(real.Extract.OutDir, os.Remove); err != nil {
-		return err
+		return trainCounts{}, err
 	}
 	path := filepath.Join(real.Extract.OutDir, landingsName)
 	data, err := env.ReadFile(path)
@@ -142,16 +143,16 @@ func (c Commands) runStoryPointsTrain(ctx context.Context, real RealTown, env En
 		if errors.Is(err, fs.ErrNotExist) {
 			// The day's table the extract has not written yet: the weekly run
 			// leaves its week open for the next hour (errNoExtract).
-			return errNoExtract{msg: fmt.Sprintf("read %s (run %s first): %v", path, CommandExtract, err), err: err}
+			return trainCounts{}, errNoExtract{msg: fmt.Sprintf("read %s (run %s first): %v", path, CommandExtract, err), err: err}
 		}
-		return fmt.Errorf("read %s (run %s first): %w", path, CommandExtract, err)
+		return trainCounts{}, fmt.Errorf("read %s (run %s first): %w", path, CommandExtract, err)
 	}
 	header, rows, err := ReadLandings(bytes.NewReader(data))
 	if err != nil {
-		return err
+		return trainCounts{}, err
 	}
 	if !slices.Contains(header, "polecat_work") {
-		return fmt.Errorf("%s: no polecat_work column (run %s first): the table is from an older extract", path, CommandExtract)
+		return trainCounts{}, fmt.Errorf("%s: no polecat_work column (run %s first): the table is from an older extract", path, CommandExtract)
 	}
 	base := storypoints.Default()
 	if c.StoryPointsBase != nil {
@@ -163,25 +164,25 @@ func (c Commands) runStoryPointsTrain(ctx context.Context, real RealTown, env En
 	}
 	samples, counts, err := trainingSamples(ctx, env, real.Town, rows, base, embedder)
 	if err != nil {
-		return err
+		return trainCounts{}, err
 	}
 	model, err := storypoints.Retrain(base, samples)
 	if err != nil {
-		return err
+		return counts, err
 	}
 
 	score := holdoutRanks(model.Holdout)
 	name := score.fileName()
 	if err := writeAtomic(real.Extract.OutDir, name, model.Encode); err != nil {
-		return fmt.Errorf("%s: %w", name, err)
+		return counts, fmt.Errorf("%s: %w", name, err)
 	}
 
 	report := storyPointsTrainReport(model, counts, name, score)
 	if err := writeText(real.Extract.OutDir, storyPointsTrainReportName, strings.TrimSuffix(report, "\n")); err != nil {
-		return err
+		return counts, err
 	}
 	_, err = io.WriteString(c.Out, report)
-	return err
+	return counts, err
 }
 
 // trainingSamples reads the rows the retrain fits: trainingSamplesWith without the
@@ -277,6 +278,12 @@ func trainingSamplesWith(ctx context.Context, env Env, town string, rows []Row, 
 		}
 		for id, issue := range found {
 			issues[id] = issue
+		}
+	}
+	counts.textHashes = make(map[string]string, len(issues))
+	for id, issue := range issues {
+		if issue != nil {
+			counts.textHashes[id] = trainSectionHash(issue)
 		}
 	}
 
