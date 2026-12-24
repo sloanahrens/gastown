@@ -22,6 +22,7 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	agentconfig "github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/intent"
+	"github.com/steveyegge/gastown/internal/land"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/outbox"
 	"github.com/steveyegge/gastown/internal/session"
@@ -412,6 +413,13 @@ func outboxPollTestPoll(t *testing.T, town string, exec outboxPollExec, file out
 // red, which a hand-built patrolScanHost would not.
 func outboxPollTestFiling(t *testing.T, town string, bd *beadsfake.Fake, logged io.Writer) outboxPollFileFunc {
 	t.Helper()
+	return outboxPollTestFilingClient(t, town, bd, logged)
+}
+
+// outboxPollTestFilingClient is the same seam over bd, so a test can hand it a
+// store that fails a read.
+func outboxPollTestFilingClient(t *testing.T, town string, bd beads.Client, logged io.Writer) outboxPollFileFunc {
+	t.Helper()
 	d := &Daemon{
 		config:           &Config{TownRoot: town},
 		logger:           log.New(logged, "", 0),
@@ -423,6 +431,14 @@ func outboxPollTestFiling(t *testing.T, town string, bd *beadsfake.Fake, logged 
 	}
 	return d.outboxPollFiling()
 }
+
+// readErrClient refuses its bead reads, as a store that cannot be reached does.
+type readErrClient struct {
+	beads.Client
+	err error
+}
+
+func (c *readErrClient) Show(string) (*beads.Issue, error) { return nil, c.err }
 
 // outboxPollSeatRecord writes the sandbox record of one running seat: rig
 // gastown, the polecat the seat is named after, and the bead it was given.
@@ -1031,22 +1047,31 @@ func TestNoBeadAccessOutboxPollRecordsTheRaisedEscalation(t *testing.T) {
 // TestOutboxPollRecordsEscalationStop: an escalation above LOW records its seat's
 // stop, and one whose severity string the seat-end helper does not know is above
 // LOW too, filed as the helper's default of medium; a LOW escalation, a result
-// with none, and a refused stop record none. A refused stop is logged and the
-// escalation is filed once (gt-8a9g4q).
+// with none, and a refused stop record none. A NO CHANGE NEEDED escalation on an
+// om-followup bead records no stop, and one whose bead cannot be read records it
+// and logs the read (gt-8a9g4q, gt-yrohw3). A refused stop is logged and the
+// escalation is filed once.
 func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 	t.Parallel()
 	raise := func(severity string) string {
 		return fmt.Sprintf(`{"bead_id":"gt-able","status":"deferred","escalation":{"text":"HELP: x\n\nSeverity: %s"}}`, severity)
 	}
+	noChange := func(severity string) string {
+		return fmt.Sprintf(`{"bead_id":"gt-able","status":"deferred","escalation":{"text":"NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: %s"}}`, severity)
+	}
 	tests := []struct {
-		name      string
-		result    string
-		corrupt   bool   // the seat's intent record is not a record
-		ticks     int    // ticks the poll runs over the same outbox
-		wantStop  bool   // the record reads stuck after the ticks
-		wantFiled int    // escalation beads the ticks file in all
-		wantLog   string // a line the ticks log, if set
-		wantLogs  int    // the number of lines that name wantLog
+		name         string
+		result       string
+		corrupt      bool   // the seat's intent record is not a record
+		followup     bool   // gt-able is an om-followup bead
+		unlabeled    bool   // gt-able exists, without the om-followup label
+		readFails    bool   // the poll's read of gt-able fails
+		ticks        int    // ticks the poll runs over the same outbox
+		wantStop     bool   // the record reads stuck after the ticks
+		wantFiled    int    // escalation beads the ticks file in all
+		wantSeverity string // the filed escalation's severity, if set
+		wantLog      string // a line the ticks log, if set
+		wantLogs     int    // the number of lines that name wantLog
 	}{
 		{name: "a MEDIUM escalation records the stop", result: raise("medium"), ticks: 1, wantStop: true, wantFiled: 1},
 		{name: "a HIGH escalation records the stop", result: raise("high"), ticks: 1, wantStop: true, wantFiled: 1},
@@ -1054,6 +1079,9 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 		// (seatEscalationSeverity), so a seat that escalated at one is stopped too.
 		{name: "a severity the helper does not know is medium and records the stop", result: raise("bogus"), ticks: 1, wantStop: true, wantFiled: 1},
 		{name: "a LOW escalation records no stop", result: raise("low"), ticks: 1, wantStop: false, wantFiled: 1},
+		{name: "a NO CHANGE NEEDED follow-up records no stop", result: noChange("medium"), followup: true, ticks: 1, wantStop: false, wantFiled: 1, wantSeverity: "medium"},
+		{name: "a NO CHANGE NEEDED bead without the label records the stop", result: noChange("medium"), unlabeled: true, ticks: 1, wantStop: true, wantFiled: 1},
+		{name: "a failed bead read logs and records the stop", result: noChange("medium"), readFails: true, ticks: 1, wantStop: true, wantFiled: 1, wantLog: "its bead gt-able cannot be read, so the stop of its escalation is recorded", wantLogs: 1},
 		{name: "a result with no escalation records no stop", result: `{"bead_id":"gt-able","status":"deferred"}`, ticks: 1, wantStop: false, wantFiled: 0},
 		{name: "a refused stop is logged and the escalation is filed once", result: raise("high"), corrupt: true, ticks: 2, wantStop: false, wantFiled: 1, wantLog: "the escalation is filed, but the seat's stop is not recorded: read the intent record", wantLogs: 1},
 	}
@@ -1075,15 +1103,35 @@ func TestOutboxPollRecordsEscalationStop(t *testing.T) {
 			}
 			exec := &fakeOutboxPollExec{reads: map[string]string{"sbx-able": outboxPollReadText(&tc.result, nil)}}
 			bd := beadsfake.New()
+			if tc.followup || tc.unlabeled {
+				if _, err := bd.Create(beads.CreateOptions{ID: "gt-able", Title: "a follow-up bead"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.followup {
+				if err := bd.Update("gt-able", beads.UpdateOptions{AddLabels: []string{land.FollowUpLabel}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var client beads.Client = bd
+			if tc.readFails {
+				client = &readErrClient{Client: bd, err: errors.New("dolt unavailable")}
+			}
 			var logged bytes.Buffer
-			poll := outboxPollTestPoll(t, town, exec, outboxPollTestFiling(t, town, bd, &logged), &logged)
+			poll := outboxPollTestPoll(t, town, exec, outboxPollTestFilingClient(t, town, client, &logged), &logged)
 			for i := 0; i < tc.ticks; i++ {
 				if err := poll.tick(context.Background()); err != nil {
 					t.Fatalf("tick %d: %v", i+1, err)
 				}
 			}
-			if got := outboxPollEscalations(t, bd); len(got) != tc.wantFiled {
+			got := outboxPollEscalations(t, bd)
+			if len(got) != tc.wantFiled {
 				t.Errorf("the tick filed %d escalation beads, want %d", len(got), tc.wantFiled)
+			}
+			if tc.wantSeverity != "" {
+				if fields := beads.ParseEscalationFields(got[0].Description); fields.Severity != tc.wantSeverity {
+					t.Errorf("the escalation severity is %q, want %q", fields.Severity, tc.wantSeverity)
+				}
 			}
 			if tc.wantLog == "" {
 				if got := logged.String(); got != "" {
