@@ -151,7 +151,6 @@ type (
 	PatrolScanConfig           = agentconfig.PatrolScanConfig
 	EventsPruneConfig          = agentconfig.EventsPruneConfig
 	TownStateBackupConfig      = agentconfig.TownStateBackupConfig
-	JevAttentionConfig         = agentconfig.JevAttentionConfig
 	JevSubmissionConfig        = agentconfig.JevSubmissionConfig
 	JevDispatchConfig          = agentconfig.JevDispatchConfig
 	JevConflictConfig          = agentconfig.JevConflictConfig
@@ -403,13 +402,6 @@ func IsPatrolEnabled(config *DaemonPatrolConfig, patrol string) bool {
 			return true
 		}
 		return config.Patrols.EventsPrune.Enabled
-	}
-	// jev_attention is opt-in for the same reason: each pass pays for Jev calls.
-	if patrol == "jev_attention" {
-		if config == nil || config.Patrols == nil || config.Patrols.JevAttention == nil {
-			return false
-		}
-		return config.Patrols.JevAttention.Enabled
 	}
 	// jev_submission is opt-in for the same reason.
 	if patrol == "jev_submission" {
