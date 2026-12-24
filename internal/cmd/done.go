@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -330,6 +331,10 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		fmt.Fprintln(warn, "deferred: the result is in the outbox; the daemon applies it when it next reads the outbox, so a bead still showing hooked is expected and neither gt done nor an escalation should be repeated")
 		return true, nil
 	}
+	// Comments written since the seat started stop a submission before any push.
+	if err := stopOnNewComments(root, string(data)); err != nil {
+		return false, err
+	}
 	// The seat's acceptance boxes are in its own files, so they are judged before
 	// the push: a refusal here pushes nothing and leaves result.json as it was.
 	if err := done.RefuseUntickedSeatWork(cwd); err != nil {
@@ -431,6 +436,32 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		return (&beadVerbs{}).writeDeferredOutboxResult(seat, pushFailed)
 	})
+}
+
+// commentsShownDigestFile sits beside the outbox, which the host's copy leaves.
+const commentsShownDigestFile = "comments-shown.digest"
+
+// stopOnNewComments stops a file-mode COMPLETED submission once per
+// new-comments section, printing it; its digest beside the outbox keeps the
+// same section from stopping a second run. A digest read or write error refuses.
+func stopOnNewComments(root, taskText string) error {
+	section, ok := taskfile.NewComments(taskText)
+	if !ok {
+		return nil
+	}
+	want := fmt.Sprintf("%x", sha256.Sum256([]byte(section)))
+	digestPath := filepath.Join(root, filepath.Dir(outbox.Dir), commentsShownDigestFile)
+	seen, err := os.ReadFile(digestPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("cannot submit: reading the shown-comments digest: %w", err)
+	}
+	if err == nil && strings.TrimSpace(string(seen)) == want {
+		return nil
+	}
+	if err := os.WriteFile(digestPath, []byte(want+"\n"), 0o644); err != nil {
+		return fmt.Errorf("cannot submit: recording the shown-comments digest: %w", err)
+	}
+	return fmt.Errorf("cannot submit: comments were written since this seat started and have not been shown:\n\n%s\n\nAct on them, then run gt done again", section)
 }
 
 // fileModeTaskLimit reads the added-line limit the seat's TASK.md states. A
