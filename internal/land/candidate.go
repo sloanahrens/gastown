@@ -710,7 +710,7 @@ func (g *CandidateGate) redVerdict(ctx context.Context, wf GateWorkflow, res *Ca
 			ErrCISilence, wf.Context(), contextState, shortSHA(res.SHA), run.Status, sig.name)
 	}
 	if logErr == nil {
-		res.Tail = failureExcerpt(excerptSource(log), gateTailLines)
+		res.Tail = gateNoiseExcerpt(failureExcerpt(excerptSource(gateNoiseLog(log)), gateTailLines))
 		g.keepGateLog(res, log, whole)
 	}
 	return CandidateFailed, nil
