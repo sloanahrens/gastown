@@ -31,7 +31,7 @@ func historyDoc() CacheDoc {
 			{Name: "finding", ScoredAt: historyNow, Report: report("finding", 12, 3)},
 			{Name: "drift", ScoredAt: historyNow.Add(-24 * time.Hour), Report: report("drift", 9, 1)},
 			{Name: "stale", ScoredAt: kept, Failed: true, Kept: true, KeptSince: &kept, Report: report("stale", 5, 0)},
-			{Name: "logtriage", ScoredAt: historyNow, Failed: true, Error: "no log"},
+			{Name: "dedupe", ScoredAt: historyNow, Failed: true, Error: "no log"},
 		},
 	}
 }
@@ -64,9 +64,9 @@ func TestRefreshAppendsOneHistoryLinePerRefresh(t *testing.T) {
 func TestHistorySkipsAReusedOrKeptBlock(t *testing.T) {
 	t.Parallel()
 	row := HistoryRowFor(historyNow, "7d", historyDoc(), map[string]bool{
-		"finding":   true,
-		"stale":     true,
-		"logtriage": true,
+		"finding": true,
+		"stale":   true,
+		"dedupe":  true,
 	})
 	if len(row.Batteries) != 1 || row.Batteries[0].Name != "finding" {
 		t.Fatalf("row batteries = %+v, want only finding", row.Batteries)
@@ -433,7 +433,7 @@ func TestWriteHistoryPrintsChangeAndNoGrowthRun(t *testing.T) {
 	rowAt := func(i, labeled int) HistoryRow {
 		return HistoryRow{
 			At: historyNow.Add(time.Duration(i) * time.Hour),
-			Batteries: []HistoryBattery{{Name: "logtriage", Questions: []HistoryQuestion{
+			Batteries: []HistoryBattery{{Name: "dedupe", Questions: []HistoryQuestion{
 				{ID: "severity", Labeled: labeled, Positives: 2, Verdict: VerdictNotYet},
 			}}},
 		}
@@ -463,7 +463,7 @@ func TestWriteHistoryPrintsChangeAndNoGrowthRun(t *testing.T) {
 				rows = append(rows, rowAt(i, n))
 			}
 			var out bytes.Buffer
-			if err := WriteHistory(&out, rows, "logtriage", "severity"); err != nil {
+			if err := WriteHistory(&out, rows, "dedupe", "severity"); err != nil {
 				t.Fatal(err)
 			}
 			for _, w := range tc.want {
@@ -556,7 +556,7 @@ func TestReadHistoryRefusesALineWithoutAt(t *testing.T) {
 // was writing a series or the line that says there is no history to show.
 func TestWriteHistoryReportsAWriteFailure(t *testing.T) {
 	t.Parallel()
-	series := []HistoryRow{{At: historyNow, Batteries: []HistoryBattery{{Name: "logtriage", Questions: []HistoryQuestion{
+	series := []HistoryRow{{At: historyNow, Batteries: []HistoryBattery{{Name: "dedupe", Questions: []HistoryQuestion{
 		{ID: "severity", Labeled: 1, Verdict: VerdictNotYet},
 	}}}}}
 	cases := []struct {

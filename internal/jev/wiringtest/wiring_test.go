@@ -17,7 +17,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/jev/landing"
-	"github.com/steveyegge/gastown/internal/jev/logtriage"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/progress"
 	"github.com/steveyegge/gastown/internal/jev/rework"
@@ -119,13 +118,6 @@ func TestShadowScrubWiredInEveryBattery(t *testing.T) {
 		}},
 		{"landing", func(town string, check bool) (any, error) {
 			p, err := landing.Open(town, landing.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
-			if err != nil {
-				return nil, err
-			}
-			return p.Asker, nil
-		}},
-		{"logtriage", func(town string, check bool) (any, error) {
-			p, err := logtriage.Open(town, logtriage.Settings{USDPerBillionTokens: 3, ScrubCheck: check}, nil)
 			if err != nil {
 				return nil, err
 			}

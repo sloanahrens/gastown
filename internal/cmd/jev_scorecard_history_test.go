@@ -36,7 +36,7 @@ func TestJevScorecardHistoryViewReportsNoGrowthAfterThreeEqualRows(t *testing.T)
 	for i := 0; i < 3; i++ {
 		at := jevHistoryNow.Add(time.Duration(i-2) * time.Hour)
 		row := scorecard.HistoryRow{At: at, Since: "7d", Batteries: []scorecard.HistoryBattery{{
-			Name:      "logtriage",
+			Name:      "dedupe",
 			Questions: []scorecard.HistoryQuestion{{ID: "severity", Labeled: 14, Positives: 2, Verdict: scorecard.VerdictNotYet}},
 		}}}
 		(scorecard.Cache{}).AppendHistory(path, row, at, nil)
@@ -44,7 +44,7 @@ func TestJevScorecardHistoryViewReportsNoGrowthAfterThreeEqualRows(t *testing.T)
 	var out bytes.Buffer
 
 	err := jevScorecardRun(context.Background(), &out, town,
-		jevScorecardOptions{History: true, Battery: "logtriage", Question: "severity"},
+		jevScorecardOptions{History: true, Battery: "dedupe", Question: "severity"},
 		jevHistoryNow, nil, scorecard.Cache{})
 	if err != nil {
 		t.Fatalf("viewing the history: %v", err)

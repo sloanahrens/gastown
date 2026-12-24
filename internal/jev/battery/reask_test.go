@@ -49,8 +49,8 @@ func TestSampledIsDeterministicAndTwoPercent(t *testing.T) {
 func TestReaskPathSitsBesideTheBatteryLog(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		filepath.Join("/town/.runtime/jev", "logtriage.jsonl"): filepath.Join("/town/.runtime/jev", "logtriage.reask.jsonl"),
-		filepath.Join("/town/.runtime/jev", "dedupe.jsonl"):    filepath.Join("/town/.runtime/jev", "dedupe.reask.jsonl"),
+		filepath.Join("/town/.runtime/jev", "progress.jsonl"): filepath.Join("/town/.runtime/jev", "progress.reask.jsonl"),
+		filepath.Join("/town/.runtime/jev", "dedupe.jsonl"):   filepath.Join("/town/.runtime/jev", "dedupe.reask.jsonl"),
 	}
 	for logPath, want := range cases {
 		if got := ReaskPath(logPath); got != want {
