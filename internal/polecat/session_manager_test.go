@@ -1057,29 +1057,34 @@ func TestEnsureCanonicalSessionBranch_KeepsCurrentIssueBranch(t *testing.T) {
 	}
 }
 
-// TestEnsureCanonicalSessionBranch_DetachedWorktree covers a session that
-// starts on a detached HEAD with its bead bound: the one kept branch is resumed,
-// none cuts a fresh branch from origin's main, and every other case is refused
-// without moving the checkout or a local branch.
+// TestEnsureCanonicalSessionBranch_DetachedWorktree covers a detached HEAD
+// with its bead bound: a new own branch starts at the rejected branch another
+// seat's newest rejection names, the one kept branch resumes, none cuts a
+// fresh branch from origin's main, and every other case is refused.
 func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 	t.Parallel()
 	const kept, other = "polecat/toast/gt-9qb+kept", "polecat/toast/gt-9qb+other"
+	const otherSeat = "polecat/cheedo/gt-9qb+seed"
+	const otherBead = "polecat/cheedo/gt-other+seed"
 	rejected := func(attempt int, branch string) string {
 		return land.FormatRejectionNote(land.RejectionNote{Attempt: attempt, Reason: "gate", Branch: branch})
 	}
 	tests := []struct {
-		name       string
-		issue      string   // the bound bead; "" means gt-9qb
-		kept       []string // branches on origin under the seat's name
-		notes      string   // the bead's notes, read for the rejection that names a kept branch
-		localTip   bool     // a local branch of kept holds a commit origin lacks
-		strand     bool     // origin is gone, so the fetch fails
-		failList   bool     // origin's branch listing fails
-		failFetch  bool     // fetching the one kept branch fails
-		noGitCalls bool     // the issue is refused before any git call
-		wantFresh  bool     // no kept branch: a fresh polecat branch is cut from origin's main
-		wantBranch string
-		wantErr    string
+		name         string
+		issue        string   // the bound bead; "" means gt-9qb
+		kept         []string // branches on origin under the seat's name
+		other        string   // another seat's branch held on origin
+		notes        string   // the bead's notes, read for the rejection that names a kept branch
+		localTip     bool     // a local branch of kept holds a commit origin lacks
+		strand       bool     // origin is gone, so the fetch fails
+		failList     bool     // origin's branch listing fails
+		failFetch    bool     // fetching the one kept branch fails
+		failCheckout bool     // checking out the new own branch fails
+		noGitCalls   bool     // the issue is refused before any git call
+		wantFresh    bool     // no kept branch: a fresh polecat branch is cut from origin's main
+		wantOwnAt    string   // a new own branch starts at this origin branch's tip
+		wantBranch   string
+		wantErr      string
 	}{
 		{name: "one kept branch resumes", kept: []string{kept}, wantBranch: kept},
 		{name: "no kept branch cuts a fresh branch", wantFresh: true},
@@ -1092,6 +1097,14 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 		{name: "failed kept-branch fetch is refused", kept: []string{kept}, failFetch: true, wantErr: "fetch " + kept},
 		{name: "local branch of the kept name is never overwritten", kept: []string{kept}, localTip: true, wantErr: "check out " + kept},
 		{name: "issue that is not a bead id is refused before git", issue: "gt-9qb*", kept: []string{kept}, noGitCalls: true, wantErr: "gt-9qb*"},
+		{name: "newest rejection names another seat's branch: own branch starts at its tip", other: otherSeat, notes: rejected(1, otherSeat), wantOwnAt: otherSeat},
+		{name: "newest rejection names another seat's branch over own kept branch", kept: []string{kept}, other: otherSeat, notes: rejected(1, kept) + "\n" + rejected(2, otherSeat), wantOwnAt: otherSeat},
+		{name: "named another-seat branch origin no longer holds is ignored", kept: []string{kept}, notes: rejected(1, otherSeat), wantBranch: kept},
+		{name: "named another-seat branch for another bead is ignored", kept: []string{kept}, other: otherBead, notes: rejected(1, otherBead), wantBranch: kept},
+		{name: "older rejection naming another seat's branch is ignored", kept: []string{kept}, other: otherSeat, notes: rejected(1, otherSeat) + "\n" + rejected(2, kept), wantBranch: kept},
+		{name: "failed listing of named another-seat branch is refused", other: otherSeat, notes: rejected(1, otherSeat), failList: true, wantErr: "list rejected branch"},
+		{name: "failed fetch of named another-seat branch is refused", other: otherSeat, notes: rejected(1, otherSeat), failFetch: true, wantErr: "fetch " + otherSeat},
+		{name: "failed checkout of the new own branch is refused", other: otherSeat, notes: rejected(1, otherSeat), failCheckout: true, wantErr: "check out polecat/toast/gt-9qb"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1106,7 +1119,10 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 			w.InitBare(t, origin)
 			w.RemoveRemote(t, workDir, "origin")
 			w.AddRemote(t, workDir, "origin", origin)
-			var localTip string
+			var otherTip, localTip string
+			if tt.other != "" {
+				otherTip = w.branchAtNewCommit(t, origin, tt.other, base, "rejected work on "+tt.other)
+			}
 			if tt.localTip {
 				localTip = w.branchAtNewCommit(t, workDir, kept, base, "local work on the kept name")
 			}
@@ -1125,7 +1141,7 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 			if issue == "" {
 				issue = "gt-9qb"
 			}
-			counted := &countingGit{gitRepo: repoGit, failList: tt.failList, failFetch: tt.failFetch}
+			counted := &countingGit{gitRepo: repoGit, failList: tt.failList, failFetch: tt.failFetch, failCheckout: tt.failCheckout}
 			sm := newTestSessionManager(&rig.Rig{Name: "gastown", Path: workDir})
 			branch, err := sm.ensureCanonicalSessionBranch(counted, "toast", SessionStartOptions{Issue: issue, issueNotes: tt.notes})
 			if tt.wantErr != "" {
@@ -1154,6 +1170,19 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 				}
 				return
 			}
+			if tt.wantOwnAt != "" {
+				meta := parseFreshBranchName(branch)
+				if !meta.ok || meta.polecat != "toast" || meta.issue != "gt-9qb" || w.branch(t, workDir) != branch || w.rev(t, workDir, "HEAD") != otherTip {
+					t.Fatalf("branch = %q at %s, want a new toast/gt-9qb branch at the rejected tip %s", branch, w.rev(t, workDir, "HEAD"), otherTip)
+				}
+				if exists, err := repoGit.RefExists("refs/heads/" + tt.wantOwnAt); err != nil || exists {
+					t.Fatalf("local refs/heads/%s exists=%v err=%v, want the other seat's branch never checked out", tt.wantOwnAt, exists, err)
+				}
+				if got := w.rev(t, origin, "refs/heads/"+tt.wantOwnAt); got != otherTip {
+					t.Fatalf("origin %s moved to %s, want it still at %s", tt.wantOwnAt, got, otherTip)
+				}
+				return
+			}
 			if branch != tt.wantBranch || w.branch(t, workDir) != tt.wantBranch {
 				t.Fatalf("branch = %q, worktree on %q, want %q", branch, w.branch(t, workDir), tt.wantBranch)
 			}
@@ -1164,14 +1193,14 @@ func TestEnsureCanonicalSessionBranch_DetachedWorktree(t *testing.T) {
 	}
 }
 
-// countingGit is the production git seam with the origin and checkout calls
-// of resumeKeptBranch counted. failList and failFetch make the branch listing
-// and the kept-branch fetch fail.
+// countingGit counts resumeKeptBranch's origin calls; failList, failFetch and
+// failCheckout make the listing, the fetch and the checkout fail.
 type countingGit struct {
 	gitRepo
-	failList  bool
-	failFetch bool
-	calls     int
+	failList     bool
+	failFetch    bool
+	failCheckout bool
+	calls        int
 }
 
 func (c *countingGit) Fetch(remote string) error {
@@ -1197,6 +1226,9 @@ func (c *countingGit) FetchBranch(remote, branch string) error {
 
 func (c *countingGit) CheckoutNewBranch(branch, startPoint string) error {
 	c.calls++
+	if c.failCheckout {
+		return errors.New("checkout: refused")
+	}
 	return c.gitRepo.CheckoutNewBranch(branch, startPoint)
 }
 

@@ -527,7 +527,7 @@ func (m *SessionManager) ensureCanonicalSessionBranch(g gitRepo, polecat string,
 	if currentBranch == "HEAD" && opts.Issue != "" {
 		// A detached worktree names no branch, so the sandbox backend would
 		// refuse "HEAD". Resume the bead's one kept branch, or cut a fresh one if none.
-		branch, err := resumeKeptBranch(g, polecat, opts.Issue, opts.issueNotes)
+		branch, err := m.resumeKeptBranch(g, polecat, opts.Issue, opts.issueNotes)
 		if err == nil {
 			return branch, nil
 		}
@@ -593,11 +593,11 @@ func (m *SessionManager) cutOwnBranchAtTip(g gitRepo, polecat string, opts Sessi
 
 var errNoKeptBranch = errors.New("no kept branch")
 
-// resumeKeptBranch checks out the origin branch the bead kept under the seat's
-// name. Several are refused unless keptBranchToResume picks one from notes: a
-// fresh branch would strand the kept work. None returns errNoKeptBranch. A local
-// branch of that name is never moved; the checkout fails on it instead.
-func resumeKeptBranch(g gitRepo, polecat, issue, notes string) (string, error) {
+// resumeKeptBranch returns the branch the bead resumes under the seat's name:
+// a new own branch at the tip of another seat's branch the newest rejection
+// names when origin holds it, else the kept branch (several are refused unless
+// keptBranchToResume picks one; none is errNoKeptBranch). No local branch is moved.
+func (m *SessionManager) resumeKeptBranch(g gitRepo, polecat, issue, notes string) (string, error) {
 	// The issue is spliced into the ls-remote glob, so only a bead id, which
 	// holds no glob characters, may reach it.
 	if !beads.IsBeadIDToken(issue) {
@@ -605,6 +605,24 @@ func resumeKeptBranch(g gitRepo, polecat, issue, notes string) (string, error) {
 	}
 	if err := g.Fetch("origin"); err != nil {
 		return "", fmt.Errorf("refresh origin: %w", err)
+	}
+	if rejections := land.Rejections(notes); len(rejections) > 0 {
+		if other := rejections[len(rejections)-1].Branch; otherSeatSameIssueBranch(other, polecat, issue) {
+			hash, err := remoteRefHash(g, "origin", "refs/heads/"+other)
+			if err != nil {
+				return "", fmt.Errorf("list rejected branch: %w", err)
+			}
+			if hash != "" {
+				if err := g.FetchBranch("origin", other); err != nil {
+					return "", fmt.Errorf("fetch %s: %w", other, err)
+				}
+				own := m.freshBranchName(polecat, issue)
+				if err := g.CheckoutNewBranch(own, "origin/"+other); err != nil {
+					return "", fmt.Errorf("check out %s: %w", own, err)
+				}
+				return own, nil
+			}
+		}
 	}
 	refs, err := g.ListRemoteRefsWithHashes("origin", "refs/heads/"+FormatGeneratedBranchName(polecat, issue, ""))
 	if err != nil {
