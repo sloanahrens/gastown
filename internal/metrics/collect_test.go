@@ -430,10 +430,11 @@ func TestCollectRecordsTheDeadlineForAnAbandonedSource(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		const budget = 3 * time.Second
-		release := make(chan struct{})
-		defer close(release)
+		var release sync.WaitGroup
+		release.Add(1)
+		defer release.Done()
 		ignores := sourceFunc{group: "bad", fn: func(context.Context, Env) (map[string]any, error) {
-			<-release
+			release.Wait()
 			return nil, nil
 		}}
 		rec := Collect(context.Background(), envAt(fixedNow()), []Source{ignores}, budget)
