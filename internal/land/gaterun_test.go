@@ -122,6 +122,9 @@ func TestParseGateRunLogTierwall(t *testing.T) {
 		"2026-11-19T10:02:00Z tierwall:   example.test/c TestLate 1s\r\n" +
 		"2026-11-19T10:02:00Z tierwall: WARNING package example.test/a is 42 percent of the tier wall (12.5s of 29.3s)\r\n" +
 		"2026-11-19T10:02:00Z tierwall: tier 29.3s bar 90s OK\r\n" +
+		"2026-11-19T10:02:00Z tierwall: host: at=start load1=11.3 loop=98ms\r\n" +
+		"2026-11-19T10:02:00Z tierwall: host: at=start probe failed\r\n" +
+		"2026-11-19T10:02:00Z tierwall: host: at=end load1=unavailable loop=104ms\r\n" +
 		"2026-11-19T10:02:00Z tierwall: cpus: NumCPU=16 GOMAXPROCS=12 cgroup=max 100000\r\n"
 
 	want := GateRun{
