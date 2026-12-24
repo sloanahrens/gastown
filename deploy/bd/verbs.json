@@ -1,5 +1,5 @@
 {
-  "source": "docs/design/bd-container.md, 'The verb allowlist' (gt-m76aet); from the internal/bdshim handlers, the daemon call census in the design, and bd 1.2.2 (internal/cmdtree/bd-command-tree.json), plus sample add/list from bd b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f (be-1qqu), which the snapshot tree predates, and prime (gt-pjzv1k), the wrapper's read, whose --export and --stealth are refused",
+  "source": "docs/design/bd-container.md, 'The verb allowlist' (gt-m76aet); from the internal/bdshim handlers, the daemon call census in the design, and bd 1.2.2 (internal/cmdtree/bd-command-tree.json), plus sample add/list from bd b7e5e9ceefaf49a701f3e2c1487a72aa0feb077f (be-1qqu), which the snapshot tree predates, and prime (gt-pjzv1k), the wrapper's read, whose --export and --stealth are refused, and history (gt-l4tc8c), a read verb for a bead's commit snapshots and events rows",
   "refused_flags": [
     "C",
     "cpu-profile",
@@ -24,6 +24,7 @@
     {"path": "events tail", "class": "read"},
     {"path": "formula list", "class": "read"},
     {"path": "formula show", "class": "read"},
+    {"path": "history", "class": "read"},
     {"path": "kv get", "class": "read"},
     {"path": "kv list", "class": "read"},
     {"path": "label list", "class": "read"},
