@@ -366,6 +366,8 @@ const (
 	KindHeartbeatStepPanic Kind = "heartbeat-step-panic"
 	// KindBirdRejections: a crew bird is over the om rejection line (gt-r38lj7).
 	KindBirdRejections Kind = "bird-rejections"
+	// KindBirdDirectives: a bird has not proved it read the build rules (gt-0r15s5).
+	KindBirdDirectives Kind = "bird-directives"
 )
 
 // Kinds is every kind an item may carry, in one place for tests and readers
@@ -407,6 +409,7 @@ func Kinds() []Kind {
 		KindNotifyEmailUnconfigured,
 		KindHeartbeatStepPanic,
 		KindBirdRejections,
+		KindBirdDirectives,
 	}
 }
 

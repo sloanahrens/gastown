@@ -391,6 +391,9 @@ const (
 	// RuleBirdRejections is a crew bird over the om rejection line for seven
 	// days; the overseer is told, not woken (gt-r38lj7).
 	RuleBirdRejections = "bird.rejections"
+
+	// RuleBirdDirectives is a bird that has not read the build rules (gt-0r15s5).
+	RuleBirdDirectives = "bird.directives"
 )
 
 var (
@@ -715,6 +718,7 @@ var ruleFlags = map[string]RuleFlags{
 	// is woken to read the panic value (gt-h32bvx).
 	RuleHeartbeatStepPanic: flagsWake,
 	RuleBirdRejections:     flagsAsk,
+	RuleBirdDirectives:     flagsAsk,
 }
 
 // DiskWarnPromoteBeats is how many consecutive heartbeats host.disk_warn must
@@ -850,6 +854,7 @@ var kindRules = map[Kind]string{
 	KindNotifyEmailUnconfigured:       RuleNotifyEmailUnconfigured,
 	KindHeartbeatStepPanic:            RuleHeartbeatStepPanic,
 	KindBirdRejections:                RuleBirdRejections,
+	KindBirdDirectives:                RuleBirdDirectives,
 }
 
 // jobOverdueWakePrefix is the key a job that missed two cadences raises under

@@ -325,6 +325,8 @@ var ruleOwners = map[string]Owner{
 	RuleHeartbeatStepPanic: OwnerOverseer,
 	// A bird over the rejection line is the overseer's to act on (gt-r38lj7).
 	RuleBirdRejections: OwnerOverseer,
+	// A bird that has not read the build rules is the overseer's to tell (gt-0r15s5).
+	RuleBirdDirectives: OwnerOverseer,
 }
 
 // humanFamilies are the rule families the table gives the human as a whole:
