@@ -50,58 +50,6 @@ func attentionSet(t *testing.T, now time.Time) (town string, state attention.Sta
 	return town, state
 }
 
-// The queue is ranked by Jev's needs_human answer, highest first, with the
-// answer drawn beside each item. A low score sinks the item without hiding it,
-// and an item no answer names sorts last rather than leaving the table.
-func TestAttentionTableOrdersByNeedsHumanScore(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	town, _ := attentionSet(t, now)
-	writeAttentionScores(t, town, now)
-
-	view, err := buildAttention(town, now)
-	if err != nil {
-		t.Fatalf("buildAttention: %v", err)
-	}
-	var buf bytes.Buffer
-	if err := attentionReport(&buf, true, false, view, now); err != nil {
-		t.Fatalf("attentionReport: %v", err)
-	}
-	out := buf.String()
-
-	// red-main scores 0.90, esc:hq-3 0.40, and stall:gastown/opal 0.20.
-	want := []string{"red-main:gastown", "esc:hq-3", "stall:gastown/opal"}
-	at := -1
-	for _, key := range want {
-		i := strings.Index(out, key)
-		if i < 0 {
-			t.Fatalf("the table dropped %q:\n%s", key, out)
-		}
-		if i < at {
-			t.Fatalf("%q is out of the score order:\n%s", key, out)
-		}
-		at = i
-	}
-	for _, score := range []string{"0.90", "0.40", "0.20"} {
-		if !strings.Contains(out, score) {
-			t.Errorf("the NEEDS column has no %s:\n%s", score, out)
-		}
-	}
-}
-
-// writeAttentionScores writes answers for the three items attentionSet raises:
-// red-main 0.90, esc:hq-3 0.40 and stall:gastown/opal 0.20, each keyed by the
-// item's first_seen the way the Jev pass writes it.
-func writeAttentionScores(t *testing.T, town string, now time.Time) {
-	t.Helper()
-
-	writeAttentionLines(t, town, []attentionAnswer{
-		{Key: "red-main:gastown", FirstSeen: now.Add(-30 * time.Minute), NeedsHuman: 0.90},
-		{Key: "esc:hq-3", FirstSeen: now.Add(-10 * time.Minute), NeedsHuman: 0.40},
-		{Key: "stall:gastown/opal", FirstSeen: now.Add(-5 * time.Minute), NeedsHuman: 0.20},
-	})
-}
-
 // writeAttentionLines appends answers to the town's answers log, one line each.
 func writeAttentionLines(t *testing.T, town string, lines []attentionAnswer) {
 	t.Helper()
@@ -110,16 +58,6 @@ func writeAttentionLines(t *testing.T, town string, lines []attentionAnswer) {
 		out[i] = l.line()
 	}
 	appendJSONLines(t, attention.AnswersPath(town), out)
-}
-
-// writeAttentionLandings appends landing answers to the town's landing log.
-func writeAttentionLandings(t *testing.T, town string, lines []attentionLanding) {
-	t.Helper()
-	out := make([]any, len(lines))
-	for i, l := range lines {
-		out[i] = l.line()
-	}
-	appendJSONLines(t, attention.LandingRiskPath(town), out)
 }
 
 // appendJSONLines appends one JSON line per value to path, creating the log's
@@ -145,29 +83,8 @@ func appendJSONLines(t *testing.T, path string, lines []any) {
 	}
 }
 
-// attentionLanding is one landing-log line as the battery writes it, for the
-// fixtures: the queue reads the bead, the head and the risk answer from it.
-type attentionLanding struct {
-	Bead  string
-	Head  string
-	Score float64
-}
-
-func (l attentionLanding) line() map[string]any {
-	return map[string]any{
-		"ts":               time.Now(),
-		"bead":             l.Bead,
-		"rig":              "gastown",
-		"head":             l.Head,
-		"answers":          map[string]any{"risk": map[string]any{"score": l.Score, "confidence": 0.8}},
-		"question_version": 1,
-		"model":            "jev-test",
-	}
-}
-
-// attentionAnswer is one answers-log line as the battery writes it, for the
-// fixtures: a written log's shape is the battery's, and the queue reads only the
-// key, the first_seen and the needs_human answer from it.
+// attentionAnswer is one answers-log line as the battery wrote it, for the
+// fixtures: the order row writes one to prove the command no longer reads it.
 type attentionAnswer struct {
 	Key        string
 	FirstSeen  time.Time
@@ -183,211 +100,36 @@ func (a attentionAnswer) line() map[string]any {
 	}
 }
 
-// An item Jev has not answered yet is last but still listed: the score orders
-// the queue and clears nothing from it.
-func TestAttentionTableKeepsAnItemWithNoAnswer(t *testing.T) {
+// The queue lists items oldest first and has no NEEDS column: an answer in
+// attention.jsonl that once filled NEEDS and lifted esc:hq-3 above the older
+// red-main row is not read.
+func TestAttentionTableKeepsArrivalOrderWithoutNeedsColumn(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	town, _ := attentionSet(t, now)
-	// Score only the oldest item; esc:hq-3 keeps no answer.
-	dir := filepath.Join(town, ".runtime", "jev")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := json.Marshal(attentionAnswer{Key: "red-main:gastown",
-		FirstSeen: now.Add(-30 * time.Minute), NeedsHuman: 0.10}.line())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(attention.AnswersPath(town), append(raw, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	view, err := buildAttention(town, now)
-	if err != nil {
-		t.Fatalf("buildAttention: %v", err)
-	}
-	var buf bytes.Buffer
-	if err := attentionReport(&buf, false, false, view, now); err != nil {
-		t.Fatalf("attentionReport: %v", err)
-	}
-	out := buf.String()
-	for _, key := range []string{"red-main:gastown", "esc:hq-3"} {
-		if !strings.Contains(out, key) {
-			t.Errorf("the table dropped %q, which has no answer:\n%s", key, out)
-		}
-	}
-	if red, esc := strings.Index(out, "red-main:gastown"), strings.Index(out, "esc:hq-3"); red > esc {
-		t.Errorf("the answered item is below the unanswered one:\n%s", out)
-	}
-	// The NEEDS column is the third field: a value for the answered item and a
-	// dash for the one Jev has not reached.
-	for _, line := range strings.Split(out, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 3 {
-			continue
-		}
-		switch fields[1] {
-		case "red-main:gastown":
-			if fields[2] != "0.10" {
-				t.Errorf("the answered item reads NEEDS %q, want 0.10 in:\n%s", fields[2], line)
-			}
-		case "esc:hq-3":
-			if fields[2] != "-" {
-				t.Errorf("the unanswered item reads NEEDS %q, want a dash in:\n%s", fields[2], line)
-			}
-		}
-	}
-}
-
-// A log the queue cannot read is named, and its items read "?" rather than "-":
-// an unreadable answers log is not a queue Jev answered nothing about, and the
-// table must not draw it as one (gt-b9j3o.2).
-func TestAttentionTableNamesAnAnswersLogItCannotRead(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	town, _ := attentionSet(t, now)
-
-	// The log exists and is not a file, so it stats, opens, and cannot be read.
-	if err := os.MkdirAll(attention.AnswersPath(town), 0o755); err != nil { //nolint:gosec // G301: a test's own temp town
-		t.Fatal(err)
-	}
-
-	view, err := buildAttention(town, now)
-	if err != nil {
-		t.Fatalf("buildAttention: %v", err)
-	}
-	if view.ScoresErr == nil {
-		t.Fatalf("an unreadable answers log reported no error, scores %v", view.Scores)
-	}
-	var buf bytes.Buffer
-	if err := attentionReport(&buf, false, false, view, now); err != nil {
-		t.Fatalf("attentionReport: %v", err)
-	}
-	out := buf.String()
-
-	if !strings.Contains(out, "NEEDS unavailable") {
-		t.Errorf("the table did not name the answers log it could not read:\n%s", out)
-	}
-	// Every item still stands, and none of them claims Jev answered it.
-	for _, key := range []string{"red-main:gastown", "esc:hq-3"} {
-		found := false
-		for _, line := range strings.Split(out, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) < 3 || fields[1] != key {
-				continue
-			}
-			found = true
-			if fields[2] != "?" {
-				t.Errorf("the item %q reads NEEDS %q, want a question mark in:\n%s", key, fields[2], line)
-			}
-		}
-		if !found {
-			t.Errorf("the table dropped %q whose scores could not be read:\n%s", key, out)
-		}
-	}
-}
-
-// The risk-path items are ranked by the landing battery's risk answer, highest
-// first, in the places the needs_human score gave them: the other kinds keep
-// their order and nothing leaves the table (gt-n8tmf).
-func TestAttentionTableOrdersRiskPathByLandingRisk(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-
-	const (
-		headA = "6cf8b456abcd0123456789abcdef0123456789ab"
-		headB = "0123456789abcdef0123456789abcdef01234567"
-		headC = "fedcba9876543210fedcba9876543210fedcba98"
-	)
-	keyA, keyB, keyC := "risk:gt-a:"+headA[:12], "risk:gt-b:"+headB[:12], "risk:gt-c:"+headC[:12]
-	town := attentionTown(t)
-	state := attention.State{
-		Updated: now,
-		Items: []attention.Item{
-			{Key: keyA, Kind: attention.KindRiskPath, Severity: attention.SeverityLow, Rig: "gastown", Bead: "gt-a", SHA: headA, Summary: "gt-a landed touching cmd", FirstSeen: now.Add(-30 * time.Minute), LastSeen: now},
-			{Key: keyB, Kind: attention.KindRiskPath, Severity: attention.SeverityLow, Rig: "gastown", Bead: "gt-b", SHA: headB, Summary: "gt-b landed touching cmd", FirstSeen: now.Add(-20 * time.Minute), LastSeen: now},
-			{Key: keyC, Kind: attention.KindRiskPath, Severity: attention.SeverityLow, Rig: "gastown", Bead: "gt-c", SHA: headC, Summary: "gt-c landed touching cmd", FirstSeen: now.Add(-10 * time.Minute), LastSeen: now},
-			{Key: "red-main:gastown", Kind: attention.KindRedMain, Severity: attention.SeverityHigh, Rig: "gastown", Bead: "gt-abc", Summary: "main is red", FirstSeen: now.Add(-40 * time.Minute), LastSeen: now},
-		},
-	}
-	if err := attention.WriteState(town, state); err != nil {
-		t.Fatal(err)
-	}
-	// All four items share one needs_human answer, so today's order is by age
-	// and only the landing risk can move the reviews.
 	writeAttentionLines(t, town, []attentionAnswer{
-		{Key: keyA, FirstSeen: now.Add(-30 * time.Minute), NeedsHuman: 0.90},
-		{Key: keyB, FirstSeen: now.Add(-20 * time.Minute), NeedsHuman: 0.90},
-		{Key: keyC, FirstSeen: now.Add(-10 * time.Minute), NeedsHuman: 0.90},
-		{Key: "red-main:gastown", FirstSeen: now.Add(-40 * time.Minute), NeedsHuman: 0.90},
-	})
-	writeAttentionLandings(t, town, []attentionLanding{
-		{Bead: "gt-a", Head: headA, Score: 1},
-		{Bead: "gt-b", Head: headB, Score: 3},
-		{Bead: "gt-c", Head: headC, Score: 2},
+		{Key: "esc:hq-3", FirstSeen: now.Add(-10 * time.Minute), NeedsHuman: 0.99},
+		{Key: "red-main:gastown", FirstSeen: now.Add(-30 * time.Minute), NeedsHuman: 0.10},
 	})
 
 	view, err := buildAttention(town, now)
 	if err != nil {
 		t.Fatalf("buildAttention: %v", err)
-	}
-	if view.RisksErr != nil {
-		t.Fatalf("the landing answers: %v", view.RisksErr)
-	}
-	var buf bytes.Buffer
-	if err := attentionReport(&buf, true, false, view, now); err != nil {
-		t.Fatalf("attentionReport: %v", err)
-	}
-	out := buf.String()
-
-	// red-main is oldest and keeps the lead; the reviews follow in landing risk
-	// order, gt-b (3) first and gt-a (1) last.
-	want := []string{"red-main:gastown", keyB, keyC, keyA}
-	at := -1
-	for _, key := range want {
-		i := strings.Index(out, key)
-		if i < 0 {
-			t.Fatalf("the table dropped %q:\n%s", key, out)
-		}
-		if i < at {
-			t.Fatalf("%q is out of the landing risk order:\n%s", key, out)
-		}
-		at = i
-	}
-}
-
-// A landing log the queue cannot read is named, and the table still prints: the
-// order it keeps is the last answers read, not this read's (gt-n8tmf).
-func TestAttentionTableNamesALandingLogItCannotRead(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	town, _ := attentionSet(t, now)
-
-	// The log exists and is not a file, so it stats, opens, and cannot be read.
-	if err := os.MkdirAll(attention.LandingRiskPath(town), 0o755); err != nil { //nolint:gosec // G301: a test's own temp town
-		t.Fatal(err)
-	}
-
-	view, err := buildAttention(town, now)
-	if err != nil {
-		t.Fatalf("buildAttention: %v", err)
-	}
-	if view.RisksErr == nil {
-		t.Fatalf("an unreadable landing log reported no error, answers %v", view.Risks)
 	}
 	var buf bytes.Buffer
 	if err := attentionReport(&buf, false, false, view, now); err != nil {
 		t.Fatalf("attentionReport: %v", err)
 	}
 	out := buf.String()
-	if !strings.Contains(out, "RISK unavailable") {
-		t.Errorf("the table did not name the landing log it could not read:\n%s", out)
+	if strings.Contains(out, "NEEDS") {
+		t.Errorf("the table still has a NEEDS column:\n%s", out)
 	}
-	for _, key := range []string{"red-main:gastown", "esc:hq-3"} {
-		if !strings.Contains(out, key) {
-			t.Errorf("the table dropped %q whose landing answers could not be read:\n%s", key, out)
-		}
+	red, esc := strings.Index(out, "red-main:gastown"), strings.Index(out, "esc:hq-3")
+	if red < 0 || esc < 0 {
+		t.Fatalf("the table dropped an item:\n%s", out)
+	}
+	if red > esc {
+		t.Errorf("esc:hq-3 moved above the older red-main row:\n%s", out)
 	}
 }
 
