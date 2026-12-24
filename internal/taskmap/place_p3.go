@@ -16,7 +16,6 @@ func init() {
 		Entry{Path: "jev requests", Group: "review", Use: "Use this when a Jev call failed or you need proof of what a battery sent, without its text."},
 		Entry{Path: "jev review-targets", Group: "review", Use: "Use this to have Jev score the files in a deep-review rotation slice so the riskiest are reviewed first."},
 		Entry{Path: "jev scorecard", Group: "review", Use: "Use this to see how well a battery's answers agree with its labels, with precision, recall and a verdict."},
-		Entry{Path: "jev scrubcheck", Group: "review", Use: "Use this to see how much scrubbing the state changes Jev's answers, to judge whether the scrub costs signal."},
 		Entry{Path: "jev spend", Group: "cost", Use: "Use this when you need to know what Jev calls cost over a recent window, by caller."},
 		Entry{Path: "jev submission", Group: "review", Use: "Use this to get Jev's answers on each branch submitted for landing, before it lands."},
 
