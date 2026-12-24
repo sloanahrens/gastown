@@ -19,6 +19,7 @@ import (
 
 var (
 	landSizeStatsWeeks  int
+	landSizeStatsSince  string
 	landSizeStatsJSON   bool
 	landSizeStatsBySeat bool
 )
@@ -50,39 +51,57 @@ Reads the rig landing ledgers the other gt land commands read, keeping the
 landings in the last --weeks weeks ending with the current one, and writes no
 file. --json prints the same numbers.
 
+--since <time>, an RFC 3339 time no later than now, keeps the landings, and with
+--by-seat the reviews, at or after it in place of --weeks; the boundary is kept.
+
 Examples:
   gt land size-stats
   gt land size-stats --weeks 8
+  gt land size-stats --since 2026-12-23T22:43:00-06:00
   gt land size-stats --json`,
 	Args: cobra.NoArgs,
 	RunE: runLandSizeStats,
 }
 
 func init() {
-	landSizeStatsCmd.Flags().IntVar(&landSizeStatsWeeks, "weeks", landSizeStatsDefaultWeeks, "weeks of landings to report, ending with the current one")
-	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsJSON, "json", false, "print the report as JSON")
-	landSizeStatsCmd.Flags().BoolVar(&landSizeStatsBySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected; Verdicts and Rejected are om verdicts only, so gate and conflict rejections are not in them")
+	landSizeStatsBindFlags(landSizeStatsCmd, &landSizeStatsWeeks, &landSizeStatsSince, &landSizeStatsJSON, &landSizeStatsBySeat)
 	landCmd.AddCommand(landSizeStatsCmd)
 }
 
+// landSizeStatsBindFlags registers the size-stats flags on cmd, bound to the
+// given variables, and marks --weeks and --since mutually exclusive. A test
+// binds them to its own variables, so no package-level flag state is shared.
+func landSizeStatsBindFlags(cmd *cobra.Command, weeks *int, since *string, asJSON, bySeat *bool) {
+	cmd.Flags().IntVar(weeks, "weeks", landSizeStatsDefaultWeeks, "weeks of landings to report, ending with the current one")
+	cmd.Flags().StringVar(since, "since", "", "report from this RFC 3339 time, in place of --weeks: the landings at or after it, and with --by-seat the reviews at or after it")
+	cmd.Flags().BoolVar(asJSON, "json", false, "print the report as JSON")
+	cmd.Flags().BoolVar(bySeat, "by-seat", false, "print the seat table in place of the size buckets; a bead reviewed under two or more seat types counts in (mixed), and a seat switch that left no review (a seat that ended before om saw its work) is not detected; Verdicts and Rejected are om verdicts only, so gate and conflict rejections are not in them")
+	cmd.MarkFlagsMutuallyExclusive("weeks", "since")
+}
+
 func runLandSizeStats(cmd *cobra.Command, _ []string) error {
-	return landSizeStatsRun(workspace.FindFromCwdOrError, cmd.OutOrStdout(), time.Now(), landSizeStatsWeeks, landSizeStatsJSON, landSizeStatsBySeat)
+	var since *string
+	if cmd.Flags().Changed("since") {
+		since = &landSizeStatsSince
+	}
+	return landSizeStatsRun(workspace.FindFromCwdOrError, cmd.OutOrStdout(), time.Now(), landSizeStatsWeeks, since, landSizeStatsJSON, landSizeStatsBySeat)
 }
 
 // landSizeStatsRun picks the form the flags name.
-func landSizeStatsRun(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON, bySeat bool) error {
+func landSizeStatsRun(findTown func() (string, error), out io.Writer, now time.Time, weeks int, since *string, asJSON, bySeat bool) error {
 	if bySeat {
-		return landSeatStatsReportFrom(findTown, out, now, weeks, asJSON)
+		return landSeatStatsReportFrom(findTown, out, now, weeks, since, asJSON)
 	}
-	return landSizeStatsReportFrom(findTown, out, now, weeks, asJSON)
+	return landSizeStatsReportFrom(findTown, out, now, weeks, since, asJSON)
 }
 
 // landSizeStatsReport is the document both forms print: the buckets in report
 // order, the count no bucket could take, and the counts the window left out,
-// so a reader knows what the rows do not cover.
+// so a reader knows what the rows do not cover. Since is left out without --since.
 type landSizeStatsReport struct {
 	FirstWeek string                `json:"first_week"`
 	LastWeek  string                `json:"last_week"`
+	Since     string                `json:"since,omitempty"`
 	Buckets   []landSizeStatsBucket `json:"buckets"`
 	// Skipped counts the records no bucket could take: no added lines, no
 	// polecat time, or a time flagged as a bound.
@@ -112,8 +131,8 @@ type landSizeStatsBucket struct {
 // landSizeStatsReportFrom is the command body over explicitly named inputs, so
 // a test supplies the town and the clock without swapping the shared flag
 // variables.
-func landSizeStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON bool) error {
-	report, err := landSizeStatsFromTown(findTown, now, weeks, metrics.WeekOf)
+func landSizeStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, since *string, asJSON bool) error {
+	report, err := landSizeStatsFromTown(findTown, now, weeks, since, metrics.WeekOf)
 	if err != nil {
 		return err
 	}
@@ -126,16 +145,27 @@ func landSizeStatsReportFrom(findTown func() (string, error), out io.Writer, now
 // landSizeStatsFromTown reads the town's landing ledgers and buckets the
 // records landed in the window. weekOf names a timestamp's week; the command
 // passes metrics.WeekOf, and a test passes one that fails, to drive the refusal.
-func landSizeStatsFromTown(findTown func() (string, error), now time.Time, weeks int, weekOf func(string) (string, error)) (landSizeStatsReport, error) {
-	return landSizeStatsFromTownFor(findTown, now, weeks, weekOf, false)
+func landSizeStatsFromTown(findTown func() (string, error), now time.Time, weeks int, since *string, weekOf func(string) (string, error)) (landSizeStatsReport, error) {
+	return landSizeStatsFromTownFor(findTown, now, weeks, since, weekOf, false)
 }
 
 // landSizeStatsFromTownFor is landSizeStatsFromTown; with bySeat it reads the
 // review log and moves a bead reviewed under more than one seat type to (mixed).
-func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, weeks int, weekOf func(string) (string, error), bySeat bool) (landSizeStatsReport, error) {
-	// The flag is refused before the town is resolved and its ledgers read, so
-	// a bad --weeks fails on the flag rather than on a town.
-	if weeks < 1 {
+// A non-nil since replaces the weeks window with the instant it names.
+func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, weeks int, since *string, weekOf func(string) (string, error), bySeat bool) (landSizeStatsReport, error) {
+	// The flags are refused before the town is resolved and its ledgers read, so
+	// a bad --since or --weeks fails on the flag rather than on a town.
+	var sinceAt *time.Time
+	if since != nil {
+		at, err := time.Parse(time.RFC3339, *since)
+		if err != nil {
+			return landSizeStatsReport{}, fmt.Errorf("--since %q: want an RFC 3339 time, for example 2026-12-23T22:43:00-06:00", *since)
+		}
+		if at.After(now) {
+			return landSizeStatsReport{}, fmt.Errorf("--since %q: is after now (%s)", *since, now.Format(time.RFC3339))
+		}
+		sinceAt = &at
+	} else if weeks < 1 {
 		return landSizeStatsReport{}, fmt.Errorf("--weeks %d: want at least 1", weeks)
 	}
 	town, err := findTown()
@@ -146,11 +176,11 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 	if err != nil {
 		return landSizeStatsReport{}, err
 	}
-	firstWeek, lastWeek, err := landSizeStatsWindow(now, weeks, weekOf)
+	firstWeek, lastWeek, err := landSizeStatsWindow(now, weeks, sinceAt, weekOf)
 	if err != nil {
 		return landSizeStatsReport{}, err
 	}
-	kept, outside, noTime, err := landSizeStatsInWindow(recs, firstWeek, lastWeek, weekOf)
+	kept, outside, noTime, err := landSizeStatsInWindow(recs, firstWeek, lastWeek, sinceAt, weekOf)
 	if err != nil {
 		return landSizeStatsReport{}, err
 	}
@@ -173,7 +203,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 			if err != nil {
 				return landSizeStatsReport{}, fmt.Errorf("the week of %s's review: %w", r.BeadID, err)
 			}
-			if week >= firstWeek && week <= lastWeek {
+			if week >= firstWeek && week <= lastWeek && (sinceAt == nil || !r.At.Before(*sinceAt)) {
 				seatReviews = append(seatReviews, r)
 			}
 		}
@@ -184,7 +214,7 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		}
 	}
 	buckets, skipped := reworkstats.SizeStats(kept)
-	return landSizeStatsReport{
+	report := landSizeStatsReport{
 		FirstWeek:     firstWeek,
 		LastWeek:      lastWeek,
 		Buckets:       landSizeStatsBuckets(buckets),
@@ -193,15 +223,26 @@ func landSizeStatsFromTownFor(findTown func() (string, error), now time.Time, we
 		NoLandingTime: noTime,
 		Unreadable:    unreadable,
 		Seats:         reworkstats.SeatStats(kept, seatReviews),
-	}, nil
+	}
+	if sinceAt != nil {
+		report.Since = sinceAt.Format(time.RFC3339Nano)
+	}
+	return report, nil
 }
 
 // landSizeStatsWindow is the weeks the report covers: the week now falls in and
-// the weeks-1 before it, oldest first.
-func landSizeStatsWindow(now time.Time, weeks int, weekOf func(string) (string, error)) (string, string, error) {
+// the weeks-1 before it, oldest first, or with since the week it falls in on.
+func landSizeStatsWindow(now time.Time, weeks int, since *time.Time, weekOf func(string) (string, error)) (string, string, error) {
 	last, err := weekOf(now.Format(time.RFC3339Nano))
 	if err != nil {
 		return "", "", fmt.Errorf("the week of %s: %w", now.Format(time.RFC3339), err)
+	}
+	if since != nil {
+		first, err := weekOf(since.Format(time.RFC3339Nano))
+		if err != nil {
+			return "", "", fmt.Errorf("the week of --since %s: %w", since.Format(time.RFC3339), err)
+		}
+		return first, last, nil
 	}
 	// Subtracting whole weeks keeps the weekday, so its week is the one weeks-1
 	// before the last.
@@ -213,10 +254,9 @@ func landSizeStatsWindow(now time.Time, weeks int, weekOf func(string) (string, 
 }
 
 // landSizeStatsInWindow keeps the records landed in weeks first to last, both
-// included, and counts the ones it leaves out: a landing outside the window,
-// and a record with no landed_at, which is no week's record and is counted
-// rather than read as absent.
-func landSizeStatsInWindow(recs []landings.Record, first, last string, weekOf func(string) (string, error)) ([]landings.Record, int, int, error) {
+// included, and at or after since; it counts the ones it leaves out: a landing
+// outside the window, and a record with no landed_at, counted rather than read.
+func landSizeStatsInWindow(recs []landings.Record, first, last string, since *time.Time, weekOf func(string) (string, error)) ([]landings.Record, int, int, error) {
 	var kept []landings.Record
 	outside, noLandingTime := 0, 0
 	for _, rec := range recs {
@@ -228,8 +268,9 @@ func landSizeStatsInWindow(recs []landings.Record, first, last string, weekOf fu
 		if err != nil {
 			return nil, 0, 0, fmt.Errorf("the week of %s's landing: %w", rec.Bead, err)
 		}
-		// The names carry one format, so they sort as the days they name.
-		if week < first || week > last {
+		// The names carry one format, so they sort as the days they name. The
+		// since cut is by instant: a landing in its week but before it is outside.
+		if week < first || week > last || (since != nil && rec.LandedAt.Before(*since)) {
 			outside++
 			continue
 		}
@@ -271,7 +312,7 @@ func writeLandSizeStatsJSON(w io.Writer, report landSizeStatsReport) error {
 // error.
 func writeLandSizeStatsTable(w io.Writer, report landSizeStatsReport) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "size stats: %s to %s\n", report.FirstWeek, report.LastWeek)
+	fmt.Fprint(&b, landSizeStatsHeader("size stats", report))
 	tw := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "Bucket\tBeads\tMedian min\t2+ attempts\tOver 30 min")
 	for _, row := range report.Buckets {
@@ -294,6 +335,14 @@ func writeLandSizeStatsTable(w io.Writer, report landSizeStatsReport) error {
 	return err
 }
 
+// landSizeStatsHeader names the window a table covers, by --since when set.
+func landSizeStatsHeader(name string, report landSizeStatsReport) string {
+	if report.Since != "" {
+		return fmt.Sprintf("%s: since %s (weeks %s to %s)\n", name, report.Since, report.FirstWeek, report.LastWeek)
+	}
+	return fmt.Sprintf("%s: %s to %s\n", name, report.FirstWeek, report.LastWeek)
+}
+
 // landSizeStatsCountNotes names the counts the window and the reader left out.
 func landSizeStatsCountNotes(report landSizeStatsReport) []string {
 	var notes []string
@@ -314,6 +363,7 @@ func landSizeStatsCountNotes(report landSizeStatsReport) []string {
 type landSeatStatsReport struct {
 	FirstWeek     string                `json:"first_week"`
 	LastWeek      string                `json:"last_week"`
+	Since         string                `json:"since,omitempty"`
 	Seats         []reworkstats.SeatRow `json:"seats"`
 	Outside       int                   `json:"outside_window"`
 	NoLandingTime int                   `json:"no_landing_time"`
@@ -322,8 +372,8 @@ type landSeatStatsReport struct {
 
 // landSeatStatsReportFrom is the --by-seat form: the seat table, or with asJSON
 // the same numbers as one document, over the same town, ledgers and window.
-func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, asJSON bool) error {
-	report, err := landSizeStatsFromTownFor(findTown, now, weeks, metrics.WeekOf, true)
+func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now time.Time, weeks int, since *string, asJSON bool) error {
+	report, err := landSizeStatsFromTownFor(findTown, now, weeks, since, metrics.WeekOf, true)
 	if err != nil {
 		return err
 	}
@@ -331,7 +381,7 @@ func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now
 		return writeLandSeatStatsJSON(out, report)
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "seat stats: %s to %s\n", report.FirstWeek, report.LastWeek)
+	fmt.Fprint(&b, landSizeStatsHeader("seat stats", report))
 	_ = writeLandSeatStatsTable(&b, report.Seats) // a strings.Builder write never fails
 	if notes := landSizeStatsCountNotes(report); len(notes) > 0 {
 		fmt.Fprintf(&b, "\n%s\n", strings.Join(notes, "\n"))
@@ -344,7 +394,7 @@ func landSeatStatsReportFrom(findTown func() (string, error), out io.Writer, now
 func writeLandSeatStatsJSON(w io.Writer, report landSizeStatsReport) error {
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(landSeatStatsReport{report.FirstWeek, report.LastWeek, report.Seats, report.Outside, report.NoLandingTime, report.Unreadable}); err != nil {
+	if err := enc.Encode(landSeatStatsReport{report.FirstWeek, report.LastWeek, report.Since, report.Seats, report.Outside, report.NoLandingTime, report.Unreadable}); err != nil {
 		return fmt.Errorf("writing the seat report: %w", err)
 	}
 	return nil
