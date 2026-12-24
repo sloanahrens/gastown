@@ -108,7 +108,9 @@ func TestIntegrationPushOrAcceptRemoteAhead(t *testing.T) {
 	})
 	t.Run("a deleted published branch is recreated by the push and warned", func(t *testing.T) {
 		t.Parallel()
-		remote := cloneReplayRemote(t, []string{"main", "b"})
+		// "b" first, so the remote's HEAD is main: git refuses to delete the branch a
+		// remote has checked out (receive.denyDeleteCurrent).
+		remote := cloneReplayRemote(t, []string{"b", "main"})
 		host := pushReplayHost(t, remote, "b")
 		commitReplayFile(t, host, "seat.txt", "seat work\n", "seat work")
 		if err := pushOrAcceptRemoteAhead(pushReplayGit(host), host, "b"); err != nil {
