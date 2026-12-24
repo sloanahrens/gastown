@@ -239,6 +239,10 @@ type Daemon struct {
 
 	// escalationCloseRefresh rewrites a live seat's TASK.md before its close nudge; nil writes nothing (gt-qgqtwt).
 	escalationCloseRefresh func(rig, name, beadID string) (session.SandboxTaskRefreshResult, error)
+	// seatCommentAt is the newest comment time each live sandbox seat was refreshed for; only the refresh pass touches it (gt-tudbcw).
+	seatCommentAt map[string]time.Time
+	// seatCommentRunning is the single-flight guard of the comment refresh pass (gt-tudbcw).
+	seatCommentRunning atomic.Bool
 
 	// clock times the daemon's own waits; nil is the real clock.
 	clock clockwork.Clock
@@ -3196,6 +3200,7 @@ func (d *Daemon) Run() (err error) {
 			// that arrives while shutdown is in progress, the rule the patrol
 			// scan arm above also applies to its ticks.
 			escalationCloseTick(d.isShutdownInProgress, d.triggerEscalationClosePass)
+			escalationCloseTick(d.isShutdownInProgress, func() { go d.refreshSeatComments() })
 
 		case <-tickerGroup3.landingInfra:
 			// Landing-infrastructure probe — asks the Forgejo instance and the
