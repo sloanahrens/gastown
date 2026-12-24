@@ -144,6 +144,8 @@ type Finding struct {
 	Detail string `json:"detail,omitempty"`
 	// Class is what om decided the finding is about; an older om writes none (gt-617dce).
 	Class string `json:"class,omitempty"`
+	// OpenSince is the attempt that first raised a carried finding; not om's JSON (gt-hz4n3j).
+	OpenSince int `json:"-"`
 }
 
 // The classes a Finding's Class carries, spelled as om's verdict package spells

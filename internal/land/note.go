@@ -1,6 +1,7 @@
 package land
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -84,8 +85,12 @@ func FormatRejectionNote(n RejectionNote) string {
 	note := header + defuseMarkers(NoteField(n.Reason)) +
 		fmt.Sprintf("\nBranch: %s\nTarget: %s\nMR: %s", n.Branch, n.Target, n.MR)
 	for _, f := range n.Findings {
+		title := defuseMarkers(NoteField(f.Title))
+		if f.OpenSince > 0 {
+			title = strings.TrimSpace(title + " " + fmt.Sprintf(openSinceFormat, f.OpenSince))
+		}
 		note += fmt.Sprintf("\n- id:%s sev:%s %s:%d — %s",
-			NoteField(f.ID), NoteField(f.Severity), defuseFindingPath(NoteField(f.Path)), f.Line, defuseMarkers(NoteField(f.Title)))
+			NoteField(f.ID), NoteField(f.Severity), defuseFindingPath(NoteField(f.Path)), f.Line, title)
 	}
 	if n.Receipt != nil {
 		note += fmt.Sprintf("\nScore: %.4f", n.Receipt.Score)
@@ -308,6 +313,11 @@ func escalatedInLane(notes, branch string, repeat bool) bool {
 // marker quoted inside one of them is content, not a block (gt-9bioi.1).
 var rejectionBlockRE = regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(MergeRejectionNoteMarker) + ` \(attempt [0-9]+\): `)
 
+// openSinceFormat ends a carried finding's title with the attempt that first raised it.
+const openSinceFormat = "(still open from round %d)"
+
+var openSinceRE = regexp.MustCompile(`^(.*?) ?\(still open from round ([0-9]+)\)$`)
+
 // rejectionFindingRE reads one finding line of a rejection block: the
 // "- id:X sev:Y path:line — title" FormatRejectionNote writes. The path is
 // lazy up to the first ":N — ": a path is a file name and never holds that
@@ -527,6 +537,10 @@ func priorReviewFindings(notes string) []Finding {
 		// A block with no class is a review too (gt-1jig), and a review block
 		// answers even when it raised nothing.
 		if n.Kind == "" || n.Kind == string(RejectReview) {
+			// A carried finding keeps the round it was first raised in (gt-hz4n3j).
+			for j := range n.Findings {
+				n.Findings[j].OpenSince = cmp.Or(n.Findings[j].OpenSince, n.Attempt)
+			}
 			return n.Findings
 		}
 		if len(n.Findings) > 0 || n.Approved {
@@ -569,7 +583,13 @@ func parseFindingLine(line string) (Finding, bool) {
 	if err != nil {
 		return Finding{}, false
 	}
-	return Finding{ID: m[1], Severity: m[2], Path: m[3], Line: lineNo, Title: m[5]}, true
+	f := Finding{ID: m[1], Severity: m[2], Path: m[3], Line: lineNo, Title: m[5]}
+	if s := openSinceRE.FindStringSubmatch(f.Title); s != nil {
+		if round, err := strconv.Atoi(s[2]); err == nil {
+			f.Title, f.OpenSince = s[1], round
+		}
+	}
+	return f, true
 }
 
 // EmptyMerge is one empty-merge refusal's evidence (gt-j5cc).
