@@ -283,6 +283,43 @@ func TestPatrolSampleNodeContainersKeepsReadings(t *testing.T) {
 	}
 }
 
+// A node container sample starts on the runner tick's cadence: due starts it,
+// nothing while it runs or inside the cadence. Each start queues two dispatches.
+func TestTriggerNodeContainerSamplerCadence(t *testing.T) {
+	t.Parallel()
+	clock := clockwork.NewFakeClockAt(time.Date(2026, 10, 25, 12, 0, 0, 0, time.UTC))
+	d := nodeDiskDaemon(t, newFakeCLIFor(func(cliCall) cliReply { return cliReply{} }), nodeDiskPatrol(ciCacheTestContext))
+	d.patrolConfig.Patrols.ResourceSampler = &PatrolConfig{Enabled: true}
+	d.clock = clock
+	d.newResourceSampler = func(string, resourcesampler.Clock, time.Duration) resourceTicker { return &fakeResourceTicker{} }
+	var queued []func()
+	d.diskMaint.dispatch = func(fn func()) { queued = append(queued, fn) }
+	run := func() {
+		for _, fn := range queued {
+			fn()
+		}
+		queued = nil
+	}
+	check := func(label string, want int) {
+		if len(queued) != want {
+			t.Errorf("%s: dispatches = %d, want %d", label, len(queued), want)
+		}
+	}
+	d.triggerResourceSampler()
+	check("t0: both start", 2)
+	clock.Advance(60 * time.Second)
+	d.triggerResourceSampler()
+	check("60s: none start while the node sample runs", 2)
+	run()
+	clock.Advance(10 * time.Second)
+	d.triggerResourceSampler()
+	check("70s: both start once nothing runs", 2)
+	run()
+	clock.Advance(10 * time.Second)
+	d.triggerResourceSampler()
+	check("80s: none start inside the cadence", 0)
+}
+
 // TestTickWhileOffT6 is the resource_sampler row: a tick samples only with the patrol on.
 func TestTickWhileOffT6(t *testing.T) {
 	t.Parallel()

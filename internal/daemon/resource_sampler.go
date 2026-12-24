@@ -62,7 +62,9 @@ type resourceSamplerPatrol struct {
 	bdgw     *bdgwRecorder
 	bdgwBusy atomic.Bool
 
-	nodeContainers nodeContainerPrev
+	nodeContainers     nodeContainerPrev
+	nodeContainersBusy atomic.Bool
+	nodeContainersLast time.Time
 }
 
 // tick samples the host once when the last sample is due, and reports whether
@@ -95,6 +97,7 @@ func (d *Daemon) triggerResourceSampler() {
 		d.logger.Printf("resource_sampler: %v", err)
 	}
 	d.triggerRunnerSampler(p, d.clk().Now())
+	d.triggerNodeContainerSampler(p, d.clk().Now())
 	d.triggerBDGWRecord(p)
 }
 
@@ -147,5 +150,24 @@ func (d *Daemon) triggerRunnerSampler(p *resourceSamplerPatrol, now time.Time) {
 		if err := p.runners.tick(ctx); err != nil {
 			d.ciCacheTrimLogf("runner sampler tick", "runner sampler: %v", err)
 		}
+	})
+}
+
+// triggerNodeContainerSampler starts one node container sample beside the runner
+// tick: 54 seconds apart, never two at once, none without a control cluster.
+func (d *Daemon) triggerNodeContainerSampler(p *resourceSamplerPatrol, now time.Time) {
+	if _, configured, _ := ciCacheTrimContext(d.patrol()); !configured ||
+		(!p.nodeContainersLast.IsZero() && now.Sub(p.nodeContainersLast) < 54*time.Second) {
+		return
+	}
+	if !p.nodeContainersBusy.CompareAndSwap(false, true) {
+		return
+	}
+	p.nodeContainersLast = now
+	d.diskMaintenanceSeams().dispatch(func() {
+		defer p.nodeContainersBusy.Store(false)
+		ctx, cancel := context.WithTimeout(context.Background(), runnerSamplerTimeout)
+		defer cancel()
+		p.sampleNodeContainers(ctx, d)
 	})
 }
