@@ -680,39 +680,40 @@ func TestCustomTypesCheck_FixesMissingInfraTypes(t *testing.T) {
 func TestLegacyGastownCheck_IgnoresRigDirectives(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		townDir    bool
-		want       Status
-		wantDetail string
+		townDir bool
+		want    CheckStatus
+		details string
 	}{
 		{true, StatusWarning, ".gastown/ (town root)"},
 		{false, StatusOK, ""},
 	}
 	for _, tc := range cases {
 		townRoot := t.TempDir()
-		// create myrig/.gastown/directives/polecat.md
 		rigFile := writeDoctorTownFile(t, townRoot, "myrig/.gastown/directives/polecat.md", "# polecat\n")
-		if err := os.MkdirAll(filepath.Join(townRoot, "myrig", "crew"), 0755); err != nil {
-			t.Fatalf("mkdir rig: %v", err)
-		}
+		writeDoctorTownFile(t, townRoot, "myrig/crew/README", "")
 		if tc.townDir {
-			if err := os.MkdirAll(filepath.Join(townRoot, ".gastown"), 0755); err != nil {
-				t.Fatalf("mkdir town: %v", err)
-			}
+			writeDoctorTownFile(t, townRoot, ".gastown/old", "")
 		}
 		check := NewLegacyGastownCheck()
-		result := check.Run(&CheckContext{TownRoot: townRoot})
-		if result.Status != tc.want || strings.Join(result.Details, ";") != tc.wantDetail {
-			t.Fatalf("Run = %v %q, want %v %q", result.Status, result.Details, tc.want, tc.wantDetail)
+		got := check.Run(&CheckContext{TownRoot: townRoot})
+		if got.Status != tc.want || strings.Join(got.Details, ";") != tc.details {
+			t.Fatalf("Run = %v %q, want %v %q", got.Status, got.Details, tc.want, tc.details)
 		}
 		if err := check.Fix(&CheckContext{TownRoot: townRoot}); err != nil {
 			t.Fatalf("Fix: %v", err)
 		}
 		if _, err := os.Stat(rigFile); err != nil {
-			t.Fatalf("rig directive gone after Fix: %v", err)
+			t.Fatalf("rig directive removed: %v", err)
 		}
 		if _, err := os.Stat(filepath.Join(townRoot, ".gastown")); !os.IsNotExist(err) {
-			t.Fatalf("town .gastown/ exists after Fix (stat err %v)", err)
+			t.Fatalf("town .gastown/ exists after Fix: %v", err)
 		}
+	}
+	bad := filepath.Join(writeDoctorTownFile(t, t.TempDir(), "blocker", "x"), "sub")
+	check := NewLegacyGastownCheck()
+	check.legacyDirs = []string{bad}
+	if err := check.Fix(&CheckContext{}); err == nil || !strings.Contains(err.Error(), bad) {
+		t.Fatalf("Fix error = %v, want it to name %s", err, bad)
 	}
 }
 
