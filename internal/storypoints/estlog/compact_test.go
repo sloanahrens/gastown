@@ -169,3 +169,12 @@ func TestKeepsLastRecordsRefusesABeadThatLostItsLastRecord(t *testing.T) {
 		t.Errorf("rewrite without gt-a = %v, want an error naming gt-a", err)
 	}
 }
+
+func TestPrunePreCompactReportsADirectoryThatCannotBeListed(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 8, 0, 0, 0, time.UTC)
+	err := prunePreCompact(filepath.Join(t.TempDir(), "absent"), "estimates.jsonl", now)
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "listing") {
+		t.Errorf("prunePreCompact on a missing directory = %v, want a listing error wrapping os.ErrNotExist", err)
+	}
+}
