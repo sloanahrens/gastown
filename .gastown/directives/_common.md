@@ -1,3 +1,3 @@
 ## Docker engine inventory
 
-A change that adds, removes or moves a function running the docker CLI, or shifts lines in a file docs/design/pod-engine.md lists, updates docs/design/pod-engine.md in the same commit, its File, Function, Line and Source cells included; TestEveryEngineSiteHasARowPerFunction checks it.
+A change that adds or removes a docker CLI call, moves one to another function or file, or changes the text of its line updates docs/design/pod-engine.md in the same commit, its File, Function and Source cells included; TestEveryEngineSiteHasARowPerFunction checks it.

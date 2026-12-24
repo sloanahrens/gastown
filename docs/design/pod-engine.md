@@ -4,20 +4,20 @@ The live compose daemon reaches a Docker engine at `DOCKER_HOST=tcp://sweep-dind
 
 ## How to read a row
 
-There is a row for each docker call site in a non-test Go file under `internal/`: a function that runs two docker commands has two rows. A command whose program the scan cannot read, because it is a name the file binds to something other than a literal, a parameter, or an element read by index, has a row too when the daemon reaches its package, marked by what it runs. A runner the daemon reaches that takes its program from a caller is listed under "Runners the caller names" instead, and an unresolved program outside that reach is listed under "Out of the daemon's closure". The guard in `internal/podengine` holds the table and the tree equal: when you add, move or delete a call site, run `go test ./internal/podengine`, and its failure names the row to add or remove. When a row's Line has drifted, `go test ./internal/podengine -update-lines` rewrites it from the row's quoted Source text, found once within the row's function, and prints each change; a row whose text is missing or occurs more than once in its function is printed and left for you to fix.
+There is a row for each docker call site in a non-test Go file under `internal/`: a function that runs two docker commands has two rows. A command whose program the scan cannot read, because it is a name the file binds to something other than a literal, a parameter, or an element read by index, has a row too when the daemon reaches its package, marked by what it runs. A runner the daemon reaches that takes its program from a caller is listed under "Runners the caller names" instead, and an unresolved program outside that reach is listed under "Out of the daemon's closure". The guard in `internal/podengine` holds the table and the tree equal: when you add, move or delete a call site, run `go test ./internal/podengine`, and its failure names the row to add or remove. A row matches its call by its File, Function and Source text, so a change that only moves lines needs no edit here. `go test ./internal/podengine -update-lines` rewrites the Line column, which the guard does not read, from the row's quoted Source text, found once within the row's function, and prints each change; a row whose text is missing or occurs more than once in its function is printed and left for you to fix.
 
 The disposition is the pod's answer for that call:
 
 - **kube-api** — the answer comes from the Kubernetes API or from a Job. The evidence cites the Job renderer line.
 - **mac-job** — only a command or Mac job answers it, and no file in `internal/daemon` calls it. The evidence cites the entry point. The guard refuses a `mac-job` in the daemon package, or for a function a daemon-package file calls.
-- **gated** — a named gate stops the pod from running the call. The disposition cites the gate line and the condition the gate tests.
+- **gated** — a named gate stops the pod from running the call. The disposition cites the gate's file and line, and the condition the gate tests.
 - **degrades** — the call fails in the pod, and the error is logged or recorded without stopping the daemon. The disposition cites the error-handling line and names the effect.
 - **needs-engine `<bead>`** — the call fails in the pod with no gate. The bead that supplies an engine is named, or `no bead yet`, which the closing section lists for the overseer.
 - **container-off `<step>`** — `daemon.container_off` names the step, so the container daemon skips it. No row takes this value today.
 
 The dispositions `deferred`, `unknown` and blank are refused.
 
-A `gated` row's condition is text the cited line must hold, and the guard fails the row when the line does not hold it. A `degrades` row's effect is a static claim the guard does not read: it checks that the cited line exists, not what the line does. Read the line before you rely on the effect.
+A `gated` row's condition is text some line of the cited file must hold, and the guard fails the row when no line of that file holds it; the cited line number is a hint. A `degrades` row's effect is a static claim the guard does not read: it checks that the cited line exists, not what the line does. Read the line before you rely on the effect.
 
 The Evidence column's caller claims are prose the guard does not read. It checks that each cited `file:line` exists and, for a `mac-job` row, that no file in `internal/daemon` calls the function. It does not check that a cited line makes the call the text names, or any claim about imports, such as that `internal/daemon` does not import a package. Read the cited line before you rely on the claim.
 
@@ -37,7 +37,7 @@ sweep-runner-backend: kubernetes
 
 ## The inventory
 
-The Line column is the source line of the call; the Source column is the text on that line. The guard checks both against the tree.
+The Line column is a hint the guard does not read: a blank or stale value passes. The Source column is the text on the call's line. The guard matches each row to one call in its File and Function whose line holds that text, one row per call, and checks that the function holds the text.
 
 The guard in `internal/podengine` is the source of truth for these rows; this table is a reviewer-facing snapshot of what the guard holds, and where the two differ the guard is right.
 
