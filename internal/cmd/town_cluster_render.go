@@ -190,14 +190,17 @@ type clusterRenderFlags struct {
 	bdGatewayChildMemoryLimit string
 	// dashboardCPURequest is the dashboard container's CPU request, written as its
 	// requests.cpu with no limit; empty renders no request, as the dashboard did before.
-	dashboardCPURequest   string
-	daemonClaudeDir       string
-	tracker               bool
-	trackerDSNSecret      string
-	trackerBackup         bool
-	trackerBackupImage    string
+	dashboardCPURequest string
+	daemonClaudeDir     string
+	tracker             bool
+	trackerDSNSecret    string
+	trackerBackup       bool
+	trackerBackupImage  string
+	daemonBdGatewayURL  string
+
+	// trackerBackupHostPath is the host directory the dump pod mounts in place
+	// of the tracker-backup claim; empty mounts the claim and writes the reader.
 	trackerBackupHostPath string
-	daemonBdGatewayURL    string
 	// noDaemonTrackerURL keeps TRACKER_URL off the daemon container while trackerd
 	// renders; it needs tracker.
 	noDaemonTrackerURL bool
@@ -579,11 +582,13 @@ func (f clusterRenderFlags) validate() error {
 		return errors.New("--daemon-tracker-token-secret is set with --no-daemon-tracker-url: the token rides on TRACKER_URL, which that flag keeps off the daemon; drop --no-daemon-tracker-url or the flag")
 	case f.daemonTrackerTokenSecret != "" && strings.TrimSpace(f.daemonTrackerTokenSecret) == "":
 		return errors.New("--daemon-tracker-token-secret is empty: name the Secret, or drop the flag")
-	case f.rehearsal && f.trackerBackupHostPath != "":
+	case f.rehearsal && strings.TrimSpace(f.trackerBackupHostPath) != "":
 		return errors.New("--tracker-backup-host-path is for a live render: a rehearsal writes no tracker dump to a host directory")
-	case f.trackerBackupHostPath != "" && !f.trackerBackup:
+	case f.trackerBackupHostPath != "" && strings.TrimSpace(f.trackerBackupHostPath) == "":
+		return errors.New("--tracker-backup-host-path is empty: name the host directory, or drop the flag")
+	case strings.TrimSpace(f.trackerBackupHostPath) != "" && !f.trackerBackup:
 		return errors.New("--tracker-backup-host-path needs --tracker-backup: the host directory receives the nightly dump, so name --tracker-backup with it, or drop the flag")
-	case f.trackerBackupHostPath != "" && !filepath.IsAbs(f.trackerBackupHostPath):
+	case strings.TrimSpace(f.trackerBackupHostPath) != "" && !filepath.IsAbs(strings.TrimSpace(f.trackerBackupHostPath)):
 		return fmt.Errorf("--tracker-backup-host-path %q must be an absolute path", f.trackerBackupHostPath)
 	case f.rehearsal && f.tracker:
 		return errors.New("--tracker is for a live render: a rehearsal never runs trackerd, so drop --rehearsal or --tracker")
@@ -1195,7 +1200,7 @@ func clusterRenderValues(d clusterRenderDeps, f clusterRenderFlags, findTown fun
 		TrackerDSNSecret:        strings.TrimSpace(f.trackerDSNSecret),
 		TrackerBackup:           f.trackerBackup,
 		TrackerBackupImage:      strings.TrimSpace(f.trackerBackupImage),
-		TrackerBackupHostPath:   f.trackerBackupHostPath,
+		TrackerBackupHostPath:   strings.TrimSpace(f.trackerBackupHostPath),
 		DaemonBdGatewayURL:      strings.TrimSpace(f.daemonBdGatewayURL),
 		BdGatewayCPURequest:     strings.TrimSpace(f.bdGatewayCPURequest),
 		BdGatewayMemoryRequest:  strings.TrimSpace(f.bdGatewayMemoryRequest),
