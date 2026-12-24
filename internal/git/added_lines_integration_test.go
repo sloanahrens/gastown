@@ -35,3 +35,29 @@ func TestIntegrationAddedLinesSinceCountsFromTheMergeBase(t *testing.T) {
 		t.Errorf("AddedLinesSince = %d, want 3", got)
 	}
 }
+
+// TestIntegrationCommittedLinesSinceCountsCommitsOnly: the branch commits 2 new
+// lines, then leaves an untracked 3-line file and an unstaged 4-line append in
+// the worktree. Only the commit counts: 2.
+func TestIntegrationCommittedLinesSinceCountsCommitsOnly(t *testing.T) {
+	t.Parallel()
+	dir := initTestRepo(t)
+	addedWrite(t, dir, "lines.txt", "one\ntwo\nthree\nfour\nfive\n")
+	addedGit(t, dir, "add", "lines.txt")
+	addedGit(t, dir, "commit", "-q", "-m", "five lines")
+
+	addedGit(t, dir, "checkout", "-q", "-b", "feature")
+	addedWrite(t, dir, "lines.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\n")
+	addedGit(t, dir, "commit", "-q", "-am", "two new lines")
+
+	addedWrite(t, dir, "note.txt", "a\nb\nc\n")
+	addedWrite(t, dir, "lines.txt", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\neleven\n")
+
+	got, err := NewGit(dir).CommittedLinesSince(fixtureMainBranch)
+	if err != nil {
+		t.Fatalf("CommittedLinesSince: %v", err)
+	}
+	if got != 2 {
+		t.Errorf("CommittedLinesSince = %d, want 2", got)
+	}
+}

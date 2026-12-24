@@ -258,9 +258,10 @@ type doneSeatGit interface {
 	// CheckoutNewBranch and ResetBranch move a refused rework push to a new branch.
 	CheckoutNewBranch(branch, startPoint string) error
 	ResetBranch(name, ref string) error
-	// AddedLinesSince counts the lines the worktree adds over base: the added-line
-	// check of a file-mode submission counts them after its push.
+	// AddedLinesSince counts the worktree's added lines over base.
 	AddedLinesSince(base string) (int, error)
+	// CommittedLinesSince counts the lines the submission's commits add over base.
+	CommittedLinesSince(base string) (int, error)
 }
 
 // seatGitAdapter adds the recovery a file-mode push falls back to; *git.Git has
@@ -518,7 +519,7 @@ func fileModeLineLimit(warn io.Writer, g doneSeatGit, base string, declared, flo
 		return "", nil
 	}
 	err := done.SeatLineLimit(warn, func() (int, error) {
-		added, err := g.AddedLinesSince("origin/" + base)
+		added, err := g.CommittedLinesSince("origin/" + base)
 		if err != nil {
 			return 0, fmt.Errorf("%w: %w", errLineLimitCount, err)
 		}

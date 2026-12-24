@@ -85,11 +85,14 @@ type fakeDoneSeatGit struct {
 	stripBases []string
 	order      []string
 	stripErr   error
-	// addedCalls counts AddedLinesSince and addedBases records its bases; added and addedErr are what it returns.
+	// addedCalls counts CommittedLinesSince and addedBases records its bases; added and addedErr are what it returns.
 	addedCalls int
 	addedBases []string
 	added      int
 	addedErr   error
+	// worktreeCalls counts AddedLinesSince, which the file-mode check must not call.
+	worktreeCalls int
+	worktree      int
 }
 
 func (f *fakeDoneSeatGit) CurrentBranch() (string, error) { return f.branch, f.branchErr }
@@ -143,11 +146,16 @@ func (f *fakeDoneSeatGit) FetchRefspecWithTimeout(_ string, refspec string, _ ti
 }
 func (f *fakeDoneSeatGit) CountCommitsBehind(string) (int, error) { return f.behind, nil }
 
-func (f *fakeDoneSeatGit) AddedLinesSince(base string) (int, error) {
+func (f *fakeDoneSeatGit) CommittedLinesSince(base string) (int, error) {
 	f.addedCalls++
 	f.addedBases = append(f.addedBases, base)
 	f.order = append(f.order, "added")
 	return f.added, f.addedErr
+}
+
+func (f *fakeDoneSeatGit) AddedLinesSince(string) (int, error) {
+	f.worktreeCalls++
+	return f.worktree, nil
 }
 
 func (f *fakeDoneSeatGit) CheckUncommittedWork() (*git.UncommittedWorkStatus, error) {
@@ -824,6 +832,41 @@ func TestFileModeLineLimitCountError(t *testing.T) {
 		t.Errorf("pushes = %d, AddedLinesSince calls = %d, order %q; want one push then the count", g.pushes, g.addedCalls, g.order)
 	}
 	assertNoResult(t, root)
+}
+
+// TestCommittedLinesFileModeCheck: the file-mode check counts the commits it
+// pushed, not the worktree: 10 committed lines pass beside 400 in the worktree,
+// and 250 are refused beside none (the limit is twice 100).
+func TestCommittedLinesFileModeCheck(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		committed, worktree int
+		wantSplit           bool
+	}{
+		"committed lines within the limit pass beside a full worktree":  {committed: 10, worktree: 400},
+		"committed lines past the limit are refused beside a clean one": {committed: 250, wantSplit: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			g := fileModeLimitGit(tc.committed, nil)
+			g.worktree = tc.worktree
+			root, handled, err := fileModeLimitRun(t, fileModeLimitTask(60, 100), g, io.Discard)
+			if !handled || err != nil {
+				t.Fatalf("runDoneFileMode = (handled %v, %v), want the submission to stand", handled, err)
+			}
+			if g.worktreeCalls != 0 || !slices.Equal(g.addedBases, []string{"origin/main"}) {
+				t.Errorf("worktree calls = %d, committed bases %q; want none and origin/main", g.worktreeCalls, g.addedBases)
+			}
+			raw, err := os.ReadFile(filepath.Join(root, outbox.Dir, outbox.ResultFile))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := outbox.Validate(raw, nil, doneFileSeatBead)
+			if err != nil || (got.Status == outbox.StatusDeferred) != tc.wantSplit {
+				t.Errorf("result = %+v, err %v; want deferred %v", got, err, tc.wantSplit)
+			}
+		})
+	}
 }
 
 // TestFileModeLineLimitMalformed: a limit TASK.md states but the check cannot

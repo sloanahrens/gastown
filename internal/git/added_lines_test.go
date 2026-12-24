@@ -20,6 +20,22 @@ func grepRecords(paths []string) string {
 	return b.String()
 }
 
+// TestCommittedLinesSinceFailsWithoutCount: a diff that fails returns its error
+// and no count, and the untracked files are never listed.
+func TestCommittedLinesSinceFailsWithoutCount(t *testing.T) {
+	t.Parallel()
+	s := newScripted(map[string]reply{
+		"diff --numstat --no-renames --merge-base --end-of-options main HEAD": fail(128, "fatal: bad revision 'main'"),
+	})
+	got, err := NewGitWithExec(t.TempDir(), s.run).CommittedLinesSince("main")
+	if err == nil || !strings.Contains(err.Error(), "git diff --numstat --no-renames --merge-base --end-of-options main HEAD") {
+		t.Fatalf("CommittedLinesSince = %d, %v; want an error naming the diff", got, err)
+	}
+	if got != 0 {
+		t.Errorf("CommittedLinesSince = %d with an error; want 0", got)
+	}
+}
+
 // TestRunawayBeadAddedLinesSinceCountsTrackedAndUntracked: the added column of
 // the tracked numstat adds to the line counts of the untracked files, and a
 // binary file's "-" adds nothing.

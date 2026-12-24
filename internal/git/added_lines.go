@@ -34,6 +34,17 @@ func (g *Git) AddedLinesSince(base string) (int, error) {
 	return tracked + untracked, nil
 }
 
+// CommittedLinesSince returns the lines HEAD's commits add over the merge base of
+// base and HEAD, or the error of the git command that failed. Untracked files and
+// unstaged edits add nothing.
+func (g *Git) CommittedLinesSince(base string) (int, error) {
+	out, err := g.run("diff", "--numstat", "--no-renames", "--merge-base", "--end-of-options", base, "HEAD")
+	if err != nil {
+		return 0, fmt.Errorf("git diff --numstat --no-renames --merge-base --end-of-options %s HEAD: %w", base, err)
+	}
+	return sumNumstatAdded(out)
+}
+
 // sumNumstatAdded adds the added column of numstat output. A line whose added
 // field is "-" is a binary file, which git reports no line count for.
 func sumNumstatAdded(out string) (int, error) {
