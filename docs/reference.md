@@ -2060,7 +2060,7 @@ start of its message, as `WARNING:`, or after a count above zero such as
 matches. It groups the kept lines by pattern key:
 the line with its times, bead ids, hashes, durations and numbers replaced by
 placeholders. Each group records the keyword that kept its first line as
-`matched_on`.
+`matched_on`. It has no row in `gt jev health`.
 
 Each group gets one Jev call with five questions. `is_routine_noise`,
 `needs_action` and `auto_remediable` are `noul` probabilities. `severity` is a
