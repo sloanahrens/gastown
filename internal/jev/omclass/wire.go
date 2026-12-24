@@ -9,8 +9,8 @@ import (
 	"github.com/steveyegge/gastown/internal/land"
 )
 
-// Settings is the operator's configuration for the pass, read from
-// patrols.jev_omclass.
+// Settings is the operator's configuration for the pass. The patrol that read
+// it from patrols.jev_omclass is gone, and the key is retired.
 type Settings struct {
 	// MaxUSDPerDay is the daily cap. Zero takes DefaultMaxUSDPerDay.
 	MaxUSDPerDay float64
