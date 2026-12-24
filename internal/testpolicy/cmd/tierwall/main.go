@@ -63,6 +63,7 @@
 // before the packages' tests start (gt-9i86t3). A graph that is missing,
 // unreadable or malformed prints one line and changes nothing else. A package
 // over 10s also gets a line with its build, link (and ready) and vet actions.
+// A graph with no timed build, link or vet actions prints one line saying so.
 //
 // A package over 40 percent of the tier wall gets a WARNING line after the tier
 // line (gt-3k1qoy). It changes no exit code.
@@ -1014,6 +1015,7 @@ const actionGraphWall = 10 * time.Second
 // start of any action that ran, then a line for each package in walls whose
 // wall is over actionGraphWall. A graph that is missing, unreadable or
 // malformed prints one line and nothing else: the exit code never depends on it.
+// A graph with no timed build, link or vet actions prints one line naming the file.
 func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path string, walls map[string]float64) {
 	data, err := readFile(path)
 	if err != nil {
@@ -1041,6 +1043,10 @@ func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path
 		if a.Mode == "build" || a.Mode == "link" || a.Mode == "vet" {
 			timed = append(timed, a)
 		}
+	}
+	if len(timed) == 0 {
+		fmt.Fprintf(out, "tierwall: actiongraph: %s has no timed build, link or vet actions\n", path)
+		return
 	}
 	took := func(a graphAction) time.Duration { return a.TimeDone.Sub(a.TimeStart) }
 	sort.SliceStable(timed, func(i, j int) bool { return took(timed[i]) > took(timed[j]) })

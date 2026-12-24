@@ -1051,6 +1051,41 @@ func TestActionGraph_BadGraphPrintsOneLineAndKeepsTheExitCode(t *testing.T) {
 	}
 }
 
+// A graph that parsed but holds no timed build, link or vet action prints one
+// line naming the file, so it is not read as a healthy run.
+func TestActionGraph_NoTimedActionsPrintsOneLine(t *testing.T) {
+	t.Parallel()
+	const path = "gate.actiongraph.json"
+	const want = "tierwall: actiongraph: " + path + " has no timed build, link or vet actions"
+	for _, tc := range []struct {
+		name string
+		data []byte
+	}{
+		{"empty", []byte("[]")},
+		{"cache hits only", []byte(`[{"Mode":"build","Package":"example.com/p","TimeStart":"0001-01-01T00:00:00Z","TimeDone":"0001-01-01T00:00:00Z"}]`)},
+		{"no build mode", []byte(`[{"Mode":"test","Package":"example.com/p","TimeStart":"2026-12-24T10:00:00Z","TimeDone":"2026-12-24T10:00:01Z"}]`)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := fixedHost()
+			h.readFile = func(name string) ([]byte, error) {
+				if name != path {
+					return nil, fs.ErrNotExist
+				}
+				return tc.data, nil
+			}
+			var out, errOut bytes.Buffer
+			code := run([]string{"-actiongraph", path}, strings.NewReader(""), &out, &errOut, h)
+			if code != 0 {
+				t.Errorf("exit code = %d, want 0", code)
+			}
+			if got := actionGraphLines(out.String()); len(got) != 1 || got[0] != want {
+				t.Errorf("actiongraph lines = %q, want [%q]", got, want)
+			}
+		})
+	}
+}
+
 // slowPackageLines runs -actiongraph over a stream and a graph and returns the
 // per-package lines, which start with the package path, not a mode.
 func slowPackageLines(t *testing.T, stream, graph string) []string {
