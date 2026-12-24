@@ -252,6 +252,9 @@ type doneSeatGit interface {
 	// RecoverRefusedPush replaces origin's tip for branch with local HEAD when
 	// a rebased rework's push was refused non-fast-forward (gt-1d9w09).
 	RecoverRefusedPush(branch, base string) (recovered bool, diagnosis string, err error)
+	// AddedLinesSince counts the lines the worktree adds over base: the added-line
+	// check of a file-mode submission counts them after its push.
+	AddedLinesSince(base string) (int, error)
 }
 
 // seatGitAdapter adds the recovery a file-mode push falls back to; *git.Git has
@@ -381,11 +384,12 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 				pushFailed = err
 				return err
 			}
-			branch = pushed
-			return nil
 		}
 		branch = pushed
-		return nil
+		// The added-line check runs after the push, so the sandbox never holds the
+		// only copy (gt-oq8lc). A count error returned here writes no result.json; a
+		// size refusal is printed and the submission is written as today.
+		return fileModeLineLimit(warn, g, base, string(data))
 	}
 	// The findings are cleaned once here, so a warning for an empty one prints once.
 	recorded := doneFileFindings(warn, findings)
@@ -419,6 +423,31 @@ func runDoneFileMode(cwd, status string, g doneSeatGit, check func(baseRef strin
 		}
 		return (&beadVerbs{}).writeDeferredOutboxResult(seat, pushFailed)
 	})
+}
+
+// fileModeLineLimit runs the added-line check of a file-mode submission against
+// the limit its TASK.md states, counting origin/<base> after the push. A TASK.md
+// with no limit line runs no count. A size refusal is printed by done.SeatLineLimit
+// and returns nil, so the submission is written as today; a count that cannot be
+// read is returned, and so is a failure before any count (a negative limit).
+func fileModeLineLimit(warn io.Writer, g doneSeatGit, base, taskText string) error {
+	declared, floor, ok := taskfile.LineLimit(taskText)
+	if !ok {
+		return nil
+	}
+	counted := false
+	var countErr error
+	count := func() (int, error) {
+		counted = true
+		added, err := g.AddedLinesSince("origin/" + base)
+		countErr = err
+		return added, err
+	}
+	err := done.SeatLineLimit(warn, count, declared, floor)
+	if err == nil || (counted && countErr == nil) {
+		return nil
+	}
+	return err
 }
 
 // recoverRefusedPush returns nil when branch's non-fast-forward refusal was
