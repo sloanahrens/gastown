@@ -1041,7 +1041,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	// before its ready write, so a first pass files it too; a failed escalation
 	// leaves the ready step unsettled and keeps the seat (gt-t1ymbo).
 	tip := h.seatSubmissionOrigin(rig, issue, decoded)
-	if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
+	if err := h.escalateSeatRefusal(beadID, seat.Address(), issue, decoded, tip); err != nil {
 		return outboxReadyReason + ": " + err.Error()
 	}
 	if tip.Refusal != "" && decoded.Submission != nil {
@@ -1228,7 +1228,7 @@ func (h *patrolScanHost) finishSeatOutbox(rig, name, beadID string, seat supervi
 		}
 		tip := h.seatSubmissionOrigin(rig, issue, decoded)
 		// The escalation belongs to the ready step: until it is filed, the refusal is unraised.
-		if err := h.escalateSeatRefusal(beadID, seat.Address(), tip); err != nil {
+		if err := h.escalateSeatRefusal(beadID, seat.Address(), issue, decoded, tip); err != nil {
 			h.recordAppliedSeatOutbox(rig, name, rec)
 			return outboxReadyReason + ": " + err.Error()
 		}
