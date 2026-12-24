@@ -19,8 +19,10 @@ func deletesBySpecRefusal(description string) (Refusal, bool) {
 	return Refusal{Field: revertwaiver.Label, Reason: deletesBySpecReason}, true
 }
 
-// namesWaivablePath reports whether description holds a file name with an
-// extension or a slashed directory at least two components deep.
+// namesWaivablePath reports whether description holds a path an exact match
+// covers: a file name with an extension, a slashed basename starting upper
+// case (cmd/Makefile), one of the root files Makefile, Dockerfile or LICENSE,
+// or a slashed directory at least two components deep.
 func namesWaivablePath(description string) bool {
 	for _, field := range strings.Fields(description) {
 		token := strings.TrimRight(strings.Trim(field, ",;:()[]<>\"'`!?*"), ".")
@@ -31,9 +33,18 @@ func namesWaivablePath(description string) bool {
 		if dot := strings.LastIndexByte(name, '.'); dot > 0 && dot < len(name)-1 {
 			return true
 		}
+		if strings.Contains(token, "/") && startsUpper(name) {
+			return true
+		}
+		if token == "Makefile" || token == "Dockerfile" || token == "LICENSE" {
+			return true
+		}
 	}
 	return false
 }
+
+// startsUpper reports whether s is non-empty and starts with an ASCII capital.
+func startsUpper(s string) bool { return s != "" && s[0] >= 'A' && s[0] <= 'Z' }
 
 // directedDeletionRefusal refuses a Constraints section whose delete lists name
 // paths the revert waiver would not cover (gt-b4lbxg). It reads no tree.
@@ -81,13 +92,33 @@ func deleteListAfter(fields []string) []string {
 	}
 	return list
 }
+
 func cleanToken(t string) string {
 	return strings.TrimRight(strings.TrimLeft(t, "`\"'([{<*"), "`\"')]}>,.;:!?*")
 }
+
 func isPathToken(t string) bool { return strings.Contains(t, "/") || hasExt(t) }
+
+// hasExt reports whether name ends in a file extension: a dot before a suffix
+// that starts with an ASCII letter (README.md, x.go). A dotted number such as
+// 1.0 is not a file extension.
 func hasExt(name string) bool {
 	dot := strings.LastIndexByte(name, '.')
-	return dot > 0 && dot < len(name)-1
+	if dot <= 0 || dot == len(name)-1 {
+		return false
+	}
+	ext := name[dot+1:]
+	for i := 0; i < len(ext); i++ {
+		c := ext[i]
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		if i == 0 && !letter {
+			return false
+		}
+		if !letter && !(c >= '0' && c <= '9') && c != '_' {
+			return false
+		}
+	}
+	return true
 }
 
 // deleteListProblems names each uncovered token and the form to write.
@@ -108,7 +139,7 @@ func deleteListProblems(list []string, labeled bool) []string {
 			}
 		case !strings.Contains(t, "/"):
 			if hasSlash {
-				out = append(out, fmt.Sprintf("%s: bare file name beside a slashed path, write its path from the repo root (%s)", t, firstSlash[:strings.LastIndexByte(firstSlash, '/')+1]+t))
+				out = append(out, fmt.Sprintf("%s: bare file name beside a slashed path, write its path from the repo root (%s) (a root file goes in its own Delete sentence)", t, firstSlash[:strings.LastIndexByte(firstSlash, '/')+1]+t))
 			}
 		case strings.HasSuffix(t, "/"):
 			if strings.Count(strings.Trim(t, "/"), "/") < 1 {
@@ -116,7 +147,7 @@ func deleteListProblems(list []string, labeled bool) []string {
 			}
 		default:
 			base := t[strings.LastIndexByte(t, '/')+1:]
-			if !hasExt(base) && !(base != "" && base[0] >= 'A' && base[0] <= 'Z') {
+			if !hasExt(base) && !startsUpper(base) {
 				out = append(out, fmt.Sprintf("%s: no extension and no trailing slash, write a directory with its trailing slash (%s/) or a file path with its extension", t, t))
 			}
 		}

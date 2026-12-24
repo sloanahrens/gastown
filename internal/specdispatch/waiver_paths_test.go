@@ -34,6 +34,7 @@ func TestDeletesBySpec(t *testing.T) {
 		}
 	}
 }
+
 func TestDirectedDeletionWaiver(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -42,12 +43,15 @@ func TestDirectedDeletionWaiver(t *testing.T) {
 		refuse            bool
 		wants             []string
 	}{
-		{"labeled bare sibling", "Delete cmd/a/reconcile.go and reconcile_test.go, the branch in cmd/a/main.go", []string{revertwaiver.Label}, true, []string{"reconcile_test.go", "cmd/a/reconcile_test.go"}},
+		{"labeled bare sibling", "Delete cmd/a/reconcile.go and reconcile_test.go, the branch in cmd/a/main.go", []string{revertwaiver.Label}, true, []string{"reconcile_test.go", "cmd/a/reconcile_test.go", "in its own Delete sentence"}},
 		{"unlabeled full path", "Delete cmd/a/reconcile.go and reconcile_test.go, the branch in cmd/a/main.go", nil, true, []string{"cmd/a/reconcile.go", revertwaiver.Label}},
+		{"unlabeled bare then slashed", "Delete reconcile_test.go, lib.sh and cmd/a/reconcile.go", nil, true, []string{"cmd/a/reconcile.go", revertwaiver.Label}},
 		{"labeled dir without slash", "Delete internal/llm", []string{revertwaiver.Label}, true, []string{"internal/llm", "internal/llm/"}},
 		{"labeled shallow dir", "Delete internal/", []string{revertwaiver.Label}, true, []string{"internal/: directory less than two components deep", "internal/old/"}},
 		{"labeled deep dir", "Delete internal/llm/x/", []string{revertwaiver.Label}, false, nil},
+		{"labeled dotted number is not a path", "Delete internal/llm/x/ and 1.0 notes", []string{revertwaiver.Label}, false, nil},
 		{"labeled root file", "Delete README.md", []string{revertwaiver.Label}, false, nil},
+		{"labeled root Makefile", "Delete Makefile", []string{revertwaiver.Label}, false, nil},
 		{"labeled uppercase basename", "Delete cmd/Makefile", []string{revertwaiver.Label}, false, nil},
 		{"labeled removes line full paths", "- This bead removes merged code by design. Deleted: cmd/a/reconcile.go, internal/old/x.go", []string{revertwaiver.Label}, false, nil},
 		{"labeled removes line bad path", "- This bead removes merged code by design. Deleted: internal/llm", []string{revertwaiver.Label}, true, []string{"internal/llm", "internal/llm/"}},
