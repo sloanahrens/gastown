@@ -298,3 +298,25 @@ func TestBlendRefusesAverageWithNoPoint(t *testing.T) {
 		t.Errorf("blendWith returned %+v with the error; want the zero value", got)
 	}
 }
+
+func TestRungForNamesTheOptionalInputs(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name            string
+		embed, declared bool
+		want            string
+	}{
+		{"shape only", false, false, "shape"},
+		{"shape and embed", true, false, "shape-embed"},
+		{"shape, embed and declared", true, true, "all"},
+		{"declared without embed", false, true, "all"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := rungFor(tt.embed, tt.declared); got != tt.want {
+				t.Errorf("rungFor(%v, %v) = %q, want %q", tt.embed, tt.declared, got, tt.want)
+			}
+		})
+	}
+}
