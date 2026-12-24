@@ -118,7 +118,9 @@ func TestCapStatsServesTheLastClosedWindow(t *testing.T) {
 	// The first window peaks at two calls; the second call ends, and the first
 	// is still in flight through the second close.
 	procs[1].finish(0)
-	<-done
+	if callErr := awaitCall(t, done); callErr != nil {
+		t.Fatalf("a call: %v", callErr)
+	}
 	if peak, inFlight, _, _ := e.TakeWindowStats(); peak != 2 || inFlight != 1 {
 		t.Fatalf("first window = (peak %d, in flight %d), want (2, 1)", peak, inFlight)
 	}
@@ -133,5 +135,7 @@ func TestCapStatsServesTheLastClosedWindow(t *testing.T) {
 		t.Errorf("second CapStats = %+v after %+v, want the same", again, got)
 	}
 	procs[0].finish(0)
-	<-done
+	if callErr := awaitCall(t, done); callErr != nil {
+		t.Fatalf("a call: %v", callErr)
+	}
 }
