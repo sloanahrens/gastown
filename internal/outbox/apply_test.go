@@ -225,6 +225,40 @@ func TestNeedsSplitApplyWritesBeforeStatus(t *testing.T) {
 	}
 }
 
+// TestApplyUncheckedMarkWritesNoTicks (gt-5cc67i): a marked refusal writes no tick.
+func TestApplyUncheckedMarkWritesNoTicks(t *testing.T) {
+	t.Parallel()
+	const refusal = "bead gt-swfo9e has 1 unchecked acceptance criteria after the seat's ticks"
+	const withTick = "## Acceptance\n- [x] the first criterion\n- [x] the second criterion\n- [ ] the third criterion"
+	submitted := &Submission{Branch: "polecat/capable/gt-swfo9e", Head: "0123456789abcdef", Target: "main"}
+	held := OriginTip{Head: submitted.Head, Held: true, Refusal: refusal}
+	marked := OriginTip{Head: submitted.Head, Held: true, Refusal: refusal, Unchecked: true}
+	tick := Result{Status: StatusDone, Ticked: []int{0}, Submission: submitted}
+	tests := []struct {
+		name   string
+		r      Result
+		origin OriginTip
+		want   []storeCall
+	}{
+		{"a marked refusal writes no tick", tick, marked, nil},
+		{"an unmarked refusal writes the tick", tick, held, []storeCall{{op: "SetAcceptance", beadID: testBead, text: withTick}}},
+		{"a marked refusal writes the replacement unticked", Result{Status: StatusDone, Ticked: []int{0}, Submission: submitted, Acceptance: strPtr("## Acceptance\n- [ ] the replaced criterion")}, marked, []storeCall{{op: "SetAcceptance", beadID: testBead, text: "## Acceptance\n- [ ] the replaced criterion"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			store := &fakeStore{}
+			var refused *ReadyRefusal
+			if err := Apply(store, testBead, testSeat, acceptance, tt.r, tt.origin); !errors.As(err, &refused) {
+				t.Fatalf("Apply() error = %v, want a ReadyRefusal", err)
+			}
+			if !reflect.DeepEqual(store.calls, tt.want) {
+				t.Errorf("Apply() calls = %#v, want %#v", store.calls, tt.want)
+			}
+		})
+	}
+}
+
 func TestApply(t *testing.T) {
 	t.Parallel()
 	const tickedOneAndThree = `## Acceptance

@@ -61,12 +61,14 @@ type Seat struct {
 // refs/heads/<branch>, Held false when origin holds no branch of that name, and
 // Err the read's own failure. Refusal is the host's refusal of the submission,
 // returned once origin's tip matches; the zero value holds no branch and writes
-// no block.
+// no block. Unchecked marks that Refusal is the unchecked-boxes refusal, so
+// Apply writes none of the result's ticks (gt-5cc67i).
 type OriginTip struct {
-	Head    string
-	Held    bool
-	Err     error
-	Refusal string
+	Head      string
+	Held      bool
+	Err       error
+	Refusal   string
+	Unchecked bool
 }
 
 // ReadyRefusal is origin's final answer that the submission is not landable: no
@@ -162,7 +164,7 @@ func submissionOnOrigin(s *Submission, origin OriginTip) error {
 // beads.AcceptanceBoxes: an index outside that list is an error and no
 // acceptance text is written for it. The acceptance is written only when the
 // replacement or the ticks change the block the host read, and a note only when
-// r.Notes is not empty.
+// r.Notes is not empty. An origin marked Unchecked writes no tick (gt-5cc67i).
 func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, origin OriginTip) error {
 	var errs []error
 	if r.Title != nil {
@@ -182,9 +184,13 @@ func Apply(store Store, beadID string, seat Seat, acceptance string, r Result, o
 	if r.Acceptance != nil {
 		block = *r.Acceptance
 	}
+	ticks := r.Ticked
+	if origin.Unchecked {
+		ticks = nil
+	}
 	if r.Acceptance != nil && strings.TrimSpace(block) == "" {
 		errs = append(errs, fmt.Errorf("outbox: set acceptance of %s: the result's acceptance is empty, so the criteria are not replaced", beadID))
-	} else if updated, err := ticked(block, r.Ticked); err != nil {
+	} else if updated, err := ticked(block, ticks); err != nil {
 		errs = append(errs, fmt.Errorf("outbox: tick acceptance of %s: %w", beadID, err))
 	} else if updated != acceptance {
 		if err := store.SetAcceptance(beadID, updated); err != nil {

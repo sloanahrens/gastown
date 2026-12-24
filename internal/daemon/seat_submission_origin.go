@@ -30,6 +30,7 @@ func (h *patrolScanHost) seatSubmissionOrigin(rig string, issue *beads.Issue, r 
 	if r.Submission != nil && issue != nil && tip.Err == nil {
 		if unchecked := outbox.UncheckedAfterTicks(beads.AcceptanceText(issue), r); len(unchecked) > 0 {
 			tip.Refusal = fmt.Sprintf("bead %s has %d unchecked acceptance criteria after the seat's ticks, so its submission is not accepted: %s", issue.ID, len(unchecked), strings.Join(unchecked, "; "))
+			tip.Unchecked = true
 			return tip
 		}
 	}
