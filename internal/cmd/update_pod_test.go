@@ -12,6 +12,7 @@ import (
 	"time"
 
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
+	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/notify"
 	"github.com/steveyegge/gastown/internal/notify/notifyfake"
@@ -1138,6 +1139,55 @@ func TestRunsInPod(t *testing.T) {
 			}
 			if got := runsInPod(getenv); got != tc.want {
 				t.Errorf("runsInPod = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestUpdatePodInClusterWaitsForForgejoDNS: --pod-in-cluster waits for cluster
+// DNS to answer forgejo before the run reaches the town, a wait error ends the
+// run with no town lookup or update, and without the flag the seam is not
+// called.
+func TestUpdatePodInClusterWaitsForForgejoDNS(t *testing.T) {
+	t.Parallel()
+	waitErr := errors.New("cluster DNS never answered forgejo")
+	podArgs := []string{"--skip", "install", "--pod-in-cluster", "--pod-namespace", podSwapNamespace}
+	cases := []struct {
+		name      string
+		args      []string
+		waitErr   error
+		wantCalls []string
+		wantErr   string
+	}{
+		{"in cluster waits first", podArgs, nil, []string{"wait:" + forgejo.PlaintextHost, "town"}, "the town was reached"},
+		{"wait error ends the run", podArgs, waitErr, []string{"wait:" + forgejo.PlaintextHost}, waitErr.Error()},
+		{"without the flag no wait", []string{"--skip", "install"}, nil, []string{"town"}, "the town was reached"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var calls []string
+			seams := updateSeams{
+				WaitForgejoDNS: func(_ context.Context, host string) error {
+					calls = append(calls, "wait:"+host)
+					return tc.waitErr
+				},
+				FindTownRoot: func() (string, error) {
+					calls = append(calls, "town")
+					return "", errors.New("the town was reached")
+				},
+				Run: func(context.Context, update.Deps, update.Options) (update.State, error) {
+					calls = append(calls, "run")
+					return update.State{Outcome: update.OutcomeOK}, nil
+				},
+				InPod: func() bool { return true },
+			}
+			_, err := runPodCommand(t, seams, tc.args...)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want one containing %q", err, tc.wantErr)
+			}
+			if !slices.Equal(calls, tc.wantCalls) {
+				t.Errorf("calls = %v, want %v", calls, tc.wantCalls)
 			}
 		})
 	}

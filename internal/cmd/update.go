@@ -25,6 +25,7 @@ import (
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/daemon"
 	"github.com/steveyegge/gastown/internal/deps"
+	"github.com/steveyegge/gastown/internal/forgejo"
 	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/installer"
@@ -411,6 +412,10 @@ type updateSeams struct {
 	// gate with the read unwired refuses every pair whose commit differs from
 	// the running one.
 	Ancestry ancestryRead
+	// WaitForgejoDNS waits until cluster DNS answers forgejo with a cluster
+	// address before the run reads Forgejo. productionUpdateSeams binds it to
+	// waitForRegistryDNS; a nil seam skips the wait.
+	WaitForgejoDNS func(ctx context.Context, host string) error
 }
 
 // inPod reports whether the run's process is in a pod: a nil InPod is not.
@@ -440,6 +445,9 @@ func productionUpdateSeams() updateSeams {
 		ImageSwap:  realImageSwap,
 		PodRun:     realRunFunc(),
 		InPod:      func() bool { return runsInPod(os.Getenv) },
+		// An in-cluster run waits for cluster DNS to answer forgejo before it
+		// reads Forgejo, since a pod just after boot can get the host's loopback.
+		WaitForgejoDNS: waitForRegistryDNS,
 		// A pod roll leaves the town's own values file at the pair it rolled to,
 		// so the town's readers see it without an overseer copying the file.
 		WriteTownValues:       imagevalues.Write,
@@ -569,6 +577,11 @@ func runUpdate(cmd *cobra.Command, req updateRequest, seams updateSeams) error {
 			return fmt.Errorf("the --images values file: %w", err)
 		}
 		if err := refusePodImagesWithoutBd(pod, req.Images, imagesValues); err != nil {
+			return err
+		}
+	}
+	if req.PodInCluster && seams.WaitForgejoDNS != nil {
+		if err := seams.WaitForgejoDNS(cmd.Context(), forgejo.PlaintextHost); err != nil {
 			return err
 		}
 	}
