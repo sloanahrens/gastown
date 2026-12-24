@@ -65,7 +65,7 @@ func TestSeatCommentRefresh(t *testing.T) {
 				}
 				return session.SandboxTaskRefreshWritten, nil
 			}
-			for range tt.ticks {
+			for i := 0; i < tt.ticks; i++ {
 				d.refreshSeatComments()
 			}
 			if calls != tt.want {
