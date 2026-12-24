@@ -104,6 +104,9 @@ func revertedMergesReport(g revertReportGit, detect func() (git.RevertReport, er
 			"Refusing to submit rather than risk reverting merged work. "+
 			"Run `git fetch origin && git rebase %s`, then re-run gt done.", target, err, target)
 	}
+	if report.Note != "" {
+		style.PrintWarning("%s", report.Note)
+	}
 	if note := relocatedMergesNote(g, report.Relocated); note != "" {
 		fmt.Print(note)
 	}
