@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -137,8 +138,69 @@ func mayRewriteDescription(next *string, current, actor string, scope api.Scope)
 	if next == nil || *next == current || scope != api.ScopeSeat {
 		return true
 	}
+	return isCrew(actor)
+}
+
+// isCrew reports whether actor is a crew address: exactly three non-empty segments whose middle is "crew".
+func isCrew(actor string) bool {
 	parts := strings.Split(actor, "/")
 	return len(parts) == 3 && parts[0] != "" && parts[1] == "crew" && parts[2] != ""
+}
+
+// descriptionAcceptance is the body under description's first "Acceptance"
+// heading ("## Acceptance" exact wins), up to the next "## " heading. A tick on
+// a blank field writes it into the field (internal/cmd/bead.go).
+func descriptionAcceptance(desc string) string {
+	lines := strings.Split(desc, "\n")
+	start := -1
+	for i, l := range lines {
+		t := strings.TrimSpace(l)
+		if !strings.HasPrefix(t, "## ") {
+			continue
+		}
+		k := strings.ToLower(strings.TrimSpace(t[3:]))
+		if k == "acceptance" {
+			start = i
+			break
+		}
+		if start < 0 && strings.HasPrefix(k, "acceptance") {
+			start = i
+		}
+	}
+	if start < 0 {
+		return ""
+	}
+	end := start + 1
+	for end < len(lines) && !strings.HasPrefix(strings.TrimSpace(lines[end]), "## ") {
+		end++
+	}
+	return strings.TrimSpace(strings.Join(lines[start+1:end], "\n"))
+}
+
+// acceptanceBoxRe matches a checkbox mark in acceptance criteria.
+var acceptanceBoxRe = regexp.MustCompile(`\[[ xX]\]`)
+
+// tickedAcceptance reports whether next is current with only unchecked boxes ticked: equal trimmed and with every checkbox mark blanked, and no checked mark became unchecked.
+func tickedAcceptance(next, current string) bool {
+	cur, nxt := strings.TrimSpace(current), strings.TrimSpace(next)
+	if acceptanceBoxRe.ReplaceAllString(cur, "[ ]") != acceptanceBoxRe.ReplaceAllString(nxt, "[ ]") {
+		return false
+	}
+	curMarks, nxtMarks := acceptanceBoxRe.FindAllString(cur, -1), acceptanceBoxRe.FindAllString(nxt, -1)
+	for i, m := range curMarks {
+		if m != "[ ]" && nxtMarks[i] == "[ ]" {
+			return false
+		}
+	}
+	return true
+}
+
+// mayTickAcceptance reports whether a write may set acceptance to next (nil when absent) over current, as actor with scope. A seat actor that is not crew may only tick boxes; an empty current criteria refuses the change.
+func mayTickAcceptance(next *string, current, actor string, scope api.Scope) bool {
+	if next == nil || *next == current || scope != api.ScopeSeat || isCrew(actor) {
+		return true
+	}
+	return strings.TrimSpace(current) != "" && tickedAcceptance(*next, current)
 }
 
 // acceptanceGuard refuses a write whose if_acceptance digest is not the digest
@@ -170,6 +232,16 @@ func updateInTx(ctx context.Context, tx pgx.Tx, id string, patch api.UpdatePatch
 	}
 	if !mayRewriteDescription(patch.Description, cur.description, api.ActorFrom(ctx), api.ScopeFrom(ctx)) {
 		return api.GuardFailed(fmt.Sprintf("%s: this actor may not change a description", id))
+	}
+	if patch.Acceptance != nil && *patch.Acceptance != cur.acceptance {
+		criteria := cur.acceptance
+		if strings.TrimSpace(criteria) == "" {
+			criteria = descriptionAcceptance(cur.description)
+		}
+		actor := api.ActorFrom(ctx)
+		if !mayTickAcceptance(patch.Acceptance, criteria, actor, api.ScopeFrom(ctx)) {
+			return api.GuardFailed(fmt.Sprintf("%s: actor %q may only tick acceptance boxes; run gt escalate to change the criteria", id, actor))
+		}
 	}
 
 	var sets []string
