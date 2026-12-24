@@ -130,7 +130,8 @@ func unwrapBdData(out []byte) []byte {
 // TO LAND block, "" for a bead whose block carries none. A null closed_at is a
 // nil ClosedAt, which keeps an open bead apart from a closed one. EstimatedAt is
 // the created time of the bead's latest SP ESTIMATE v1 comment, read only for a
-// bead with an sp: label; "" when there is none or it cannot be read.
+// bead with an sp: label by a loader that reads estimates; "" when there is none
+// or it cannot be read.
 type BeadRow struct {
 	ID              string
 	Rig             string
@@ -237,6 +238,18 @@ func LoadBeads(run BdRun, dirs []string, dropped *Dropped) []BeadRow {
 // when the read and the parse both succeeded, stored. A bead that is not closed
 // is read every run and never stored. A nil estimated map caches nothing.
 func LoadBeadsCached(run BdRun, dirs []string, dropped *Dropped, estimated map[string]string) []BeadRow {
+	return loadBeads(run, dirs, dropped, estimated, true)
+}
+
+// LoadBeadsWithoutEstimates is LoadBeads with no estimate reads: no bd comments
+// call is made and no EstimatedAt is set, so a caller that never reads it lists
+// each directory once.
+func LoadBeadsWithoutEstimates(run BdRun, dirs []string, dropped *Dropped) []BeadRow {
+	return loadBeads(run, dirs, dropped, nil, false)
+}
+
+// loadBeads is the loader behind both; readEstimates gates the estimate reads.
+func loadBeads(run BdRun, dirs []string, dropped *Dropped, estimated map[string]string, readEstimates bool) []BeadRow {
 	if dropped == nil {
 		dropped = &Dropped{}
 	}
@@ -286,7 +299,7 @@ func LoadBeadsCached(run BdRun, dirs []string, dropped *Dropped, estimated map[s
 				Branch:          BranchLine(b.Notes),
 				SubmittedAt:     submittedAt,
 			}
-			if hasEstimateLabel(labels) {
+			if readEstimates && hasEstimateLabel(labels) {
 				closed := b.Status == "closed" && b.ClosedAt != nil && *b.ClosedAt != ""
 				at, cached := "", false
 				if estimated != nil && closed {

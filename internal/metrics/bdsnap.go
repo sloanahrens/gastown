@@ -204,7 +204,8 @@ func bdDailyRig(run BdRun, town, rig string, now time.Time) (any, string) {
 	}
 	dir := filepath.Join(town, rig)
 	dropped := &Dropped{}
-	rows := LoadBeads(run, []string{dir}, dropped)
+	// The line counts no estimate, so the rig loads without the comments reads (gt-0s56nc).
+	rows := LoadBeadsWithoutEstimates(run, []string{dir}, dropped)
 	if reason, failed := bdDailyListingFailure(dropped, dir); failed {
 		return BdDailyGap{Date: date, Rig: rig, Gap: reason}, reason
 	}
