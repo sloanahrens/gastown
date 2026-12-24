@@ -132,22 +132,28 @@ func Parse(issue *beads.Issue) Fields {
 
 // Answered reports whether the operator has answered since the overseer's
 // newest note, so the overseer is to act on it. The reply is a person's comment
-// without the prefix, or the answered_at record gt answer sets, after that note;
-// with no note, any reply counts. An agent's comment counts for nothing.
+// without the prefix, or the answered_at record gt answer sets, strictly after
+// that note; with no note, any reply counts even when its time does not parse.
+// An agent's comment counts for nothing.
 func Answered(issue *beads.Issue, comments []beads.Comment) bool {
 	var since time.Time // the newest overseer note's time, zero when there is none
+	noted := false
 	for _, c := range comments {
-		if at := commentTime(c); strings.HasPrefix(c.Text, OverseerPrefix) && at.After(since) {
+		if !strings.HasPrefix(c.Text, OverseerPrefix) {
+			continue
+		}
+		noted = true
+		if at := commentTime(c); at.After(since) {
 			since = at
 		}
 	}
 	for _, c := range comments {
-		if isPerson(c.Author) && !strings.HasPrefix(c.Text, OverseerPrefix) && commentTime(c).After(since) {
+		if isPerson(c.Author) && !strings.HasPrefix(c.Text, OverseerPrefix) && (!noted || commentTime(c).After(since)) {
 			return true
 		}
 	}
 	at, ok := answeredAt(issue)
-	return ok && !at.Before(since)
+	return ok && (!noted || at.After(since))
 }
 
 // commentTime is a comment's time, the zero time when it does not parse.
