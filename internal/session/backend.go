@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/steveyegge/gastown/internal/config"
 	"github.com/steveyegge/gastown/internal/liveness"
@@ -82,6 +83,9 @@ type SpawnSpec struct {
 	// sandbox's runtime archive at /sandbox/.gt/task/TASK.md, outside the
 	// seat's worktree (gt-0ne2hw). Nothing sets it yet (gt-kplyw2).
 	TaskFile []byte
+	// TaskAt is when the spawn started rendering TaskFile, before the render; the
+	// openshell backend keeps it in the seat's record for a refresh (gt-sodcn5).
+	TaskAt time.Time
 	// WaiverFile is the bead description a file-mode seat reads to see its
 	// bead's deletes-by-spec claim, empty for none. A non-empty value is
 	// staged read-only at /sandbox/.gt/task/DELETES_BY_SPEC.md (gt-btubsc).
