@@ -515,9 +515,10 @@ stop at its first `does not exist` error and the second at its first
 `relation "..." already exists` errors (388 here) and NOTICEs, the table count
 then equals the number of CREATE TABLE lines in the create file (128 here), and
 the data pass, run without ON_ERROR_STOP, reported 0 errors and one setval result
-per SELECT line (116 here). The rehearsal did not record the data pass's exit
-status; adding `-v ON_ERROR_STOP=1` to stop at the first data error is
-recommended and not rehearsed.
+per SELECT line (116 here). The 2026-11-28 rehearsal did not record the data
+pass's exit status. Add `-v ON_ERROR_STOP=1` to stop at the first data error:
+the 2026-12-23 restore ran with it and reported no error (see "From the
+off-site copy" below).
 
 Do not run the whole file twice instead: a table with no primary key then loads
 its rows twice (`forgejo_sem_ver` showed 2).
@@ -534,6 +535,37 @@ The 2026-11-28 bundle-layout trial also passed a push: with the hooks running,
 a push to a restored repository was accepted. Its `healthz`, its 15 of 15 HTTP
 clones and its ref counts met the checks above, except for one repository that
 took landings after the dump.
+
+### From the off-site copy (rehearsed 2026-12-23)
+
+Source: the two objects under `forgejo/<date>/` in the backup bucket, about
+1.1 GB; the download took 18 s. Compare each file's size and crc32c with its
+object's.
+
+Restore of the database and repositories into a scratch PostgreSQL 17.11 and
+Forgejo 16.0.5 took 21 min 19 s, of which the data load was 965 s. The data
+pass ran with `ON_ERROR_STOP=1` and no error. 18 repositories were cloned,
+passed fsck and matched their bundles. A push ran the post-receive hook. Branch
+protection counts equaled the dump's.
+
+Rebuild of `gastown-polecat` from the restored bundles took 5 min 32 s. The town
+registry is assumed lost: set `POLE_DOCKER_CLI_IMAGE` to
+`templates.SweepDockerUpstreamImage` (the 2026-12-23 run substituted the same
+index by hand, before that variable existed), and redirect
+`http://forgejo:3000/` to the restored bundles with a git `url.insteadOf`, or
+the build reads the live Forgejo.
+
+Not proven: package data (no copy yet; dv-nzzoq and its chain), every other
+image, the Go module packages, the data volume, Actions history, SSH.
+
+What comes back how:
+
+- `mango/engine`, `mango/ui`, `people-eater/app`, `fractals-nextjs/app` and `arkansas-beaver-committee/app` images: rebuilt from source (not proven).
+- The bare `mango` image: covered by the second copy (dv-nzzoq).
+- Actions history, logs and artifacts, and the rest of the data directory: in the nightly dump, not yet checked after a restore; the restore onto a cluster volume is not rehearsed (gt-ovv71i).
+- SSH: the dump holds no `data/ssh`, so host keys would be new (same bead).
+
+Where the live database is (read 2026-12-24): the cluster's Forgejo uses PostgreSQL in the Mac container `forgejo-db-1` (app.ini `HOST` `host.lima.internal:5442`, volume `forgejo_pgdata` on Docker Desktop), left from `~/forgejo/compose.yml`. Treat it as live: never run `docker compose down -v` or a Docker Desktop reset there, and do not `docker compose up` the whole file, which also defines a second Forgejo server.
 
 ### Timings, 2026-11-18
 
@@ -557,7 +589,6 @@ took landings after the dump.
 - Other Forgejo versions: the split assumes one statement per line.
 - Restore time from a cold cache.
 - The whole-archive listing.
-- `ON_ERROR_STOP` on the data pass.
 - The commands as written: the code block uses `-f` and `grep '^CREATE'` where
   the rehearsal used stdin, `-q` and `grep -E '^CREATE '`, equivalent on this
   dump and not run as written.
