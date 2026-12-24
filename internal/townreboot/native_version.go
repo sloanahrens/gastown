@@ -6,10 +6,10 @@ import (
 	"strings"
 )
 
-// nativeRebuildFix is the repair for a gt-native that trails the pod's commit (gt-paixr6).
+// nativeRebuildFix is the repair for a gt-native that differs from the pod's commit (gt-paixr6).
 const nativeRebuildFix = "rebuild gt-native at the pod's commit: make build in a gastown clone " +
 	"checked out at it, keep the old binary as ~/go/bin/gt-native.bak-<date>-<sha>, " +
-	"copy bin/gt to ~/go/bin/gt-native"
+	"copy ./gt to ~/go/bin/gt-native"
 
 // podCommit reads the commit after the last ": " in the parentheses, and after the "@" when there is one.
 func podCommit(line string) (string, bool) {
@@ -51,7 +51,7 @@ func NativeVersionCheck(run Runner, commit string) Check {
 			return Result{Detail: "the daemon pod's gt version line names no commit", Fix: nativeRebuildFix}
 		}
 		if !commitsAgree(commit, pod) {
-			return Result{Detail: "gt-native " + commit + " trails the pod's " + pod, Fix: nativeRebuildFix}
+			return Result{Detail: "gt-native " + commit + " differs from the daemon pod's " + pod + ": rebuild gt-native when the pod is newer, or wait for the roll when gt-native is newer", Fix: nativeRebuildFix}
 		}
 		return Result{OK: true, Detail: "gt-native " + commit + " matches the pod's " + pod}
 	}}
