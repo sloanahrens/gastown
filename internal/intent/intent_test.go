@@ -200,6 +200,17 @@ func TestRestartsSince(t *testing.T) {
 	}
 }
 
+// A start stamp is in flight while it is younger than StartWindow.
+func TestStartInFlightIsAStampYoungerThanTheWindow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC)
+	young := Record{Starting: []time.Time{now.Add(-time.Minute)}}
+	old := Record{Starting: []time.Time{now.Add(-StartWindow - time.Minute)}}
+	if !young.StartInFlight(now) || old.StartInFlight(now) {
+		t.Fatalf("StartInFlight: a minute old = %v, past the window = %v; want true, false", young.StartInFlight(now), old.StartInFlight(now))
+	}
+}
+
 func TestHoldReason(t *testing.T) {
 	t.Parallel()
 	if got := (Record{Frozen: true, Reason: "budget"}).HoldReason(); !strings.Contains(got, "budget") {

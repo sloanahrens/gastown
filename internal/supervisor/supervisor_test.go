@@ -832,3 +832,78 @@ func TestRespawnRecordsBeforeRunAndSpendsNoBudget(t *testing.T) {
 		t.Fatalf("last action = %+v, want a failed respawn", last)
 	}
 }
+
+// A start stays in flight through a Kill recorded during its executor.
+func TestStartIsInFlightThroughAKill(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	s := h.sup()
+	var during, afterKill bool
+	s.o.Restart = func(seat Seat) error {
+		rec, _ := intent.Read(h.town, IntentSeat(seat))
+		during = rec.StartInFlight(h.now)
+		err := s.Kill(seat, "stuck", "witness")
+		rec, _ = intent.Read(h.town, IntentSeat(seat))
+		afterKill = rec.StartInFlight(h.now)
+		return err
+	}
+	if err := s.Restart(flint, "dead", "daemon"); err != nil || !during || !afterKill {
+		t.Fatalf("Restart = %v; StartInFlight during = %v, after a Kill = %v", err, during, afterKill)
+	}
+}
+
+// Every exit of a restart gives its start stamp back: a success, a failure, a
+// decline, and a hold found at the re-check, which refuses with ErrPaused.
+func TestStartStampIsGivenBackOnEveryExit(t *testing.T) {
+	t.Parallel()
+	ok := func(Seat) error { return nil }
+	cases := []struct {
+		name  string
+		exec  func(Seat) error
+		pause bool
+	}{
+		{"success", ok, false},
+		{"failure", func(Seat) error { return errors.New("claude exited: 401") }, false},
+		{"decline", func(Seat) error { return fmt.Errorf("%w: fork-backed", ErrDeclined) }, false},
+		{"hold re-check exit", ok, true},
+	}
+	for _, tc := range cases {
+		h := newHarness(t)
+		s := h.sup()
+		s.o.Restart = tc.exec
+		var during bool
+		s.hookAfterCount = func() {
+			rec, _ := intent.Read(h.town, IntentSeat(flint))
+			during = rec.StartInFlight(h.now)
+			if tc.pause {
+				h.pause(t)
+			}
+		}
+		err := s.Restart(flint, "dead", "daemon")
+		rec, _ := intent.Read(h.town, IntentSeat(flint))
+		if errors.Is(err, ErrPaused) != tc.pause || !during || rec.StartInFlight(h.now) {
+			t.Fatalf("%s: Restart = %v, in flight during = %v, after = %v", tc.name, err, during, rec.StartInFlight(h.now))
+		}
+	}
+}
+
+// A new start drops a dead start's stamp; a finishing start keeps another's.
+func TestFinishingStartLeavesAnotherStartsStamp(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	other := h.now.Add(-time.Minute)
+	seed := func(r *intent.Record) error {
+		r.Starting = []time.Time{h.now.Add(-31 * time.Minute), other}
+		return nil
+	}
+	if _, err := intent.Update(h.town, IntentSeat(flint), seed); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.sup().Restart(flint, "dead", "daemon"); err != nil {
+		t.Fatal(err)
+	}
+	rec, _ := intent.Read(h.town, IntentSeat(flint))
+	if len(rec.Starting) != 1 || !rec.Starting[0].Equal(other) {
+		t.Fatalf("Starting after = %v, want only the other start's stamp", rec.Starting)
+	}
+}
