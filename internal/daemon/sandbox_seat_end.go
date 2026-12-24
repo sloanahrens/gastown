@@ -1095,12 +1095,23 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	return ""
 }
 
-// recordRefusedSeatTurn records the turn end of a seat whose submission the host
-// refused, through recordLandedTurn: the refusal proves the seat reached gt done
-// and pushed for this bead, as a landing does. A failed write is logged and
-// returned; the first pass ignores it, so the apply keeps its result (gt-spa805).
+// recordRefusedSeatTurn records the stop of a seat whose submission the host
+// refused. A closed bead gets the landed turn end: the refusal proves the seat
+// reached gt done and pushed for it, as a landing does (gt-spa805). An open bead
+// stays hooked, so it gets the escalation stop, which keeps the sandbox while the
+// escalation is open (gt-hl294y). A bead that cannot be read records nothing. A
+// failed read or write is logged and returned; the first pass ignores it, so the
+// apply keeps its result.
 func (h *patrolScanHost) recordRefusedSeatTurn(rig, name, beadID string) error {
-	err := h.recordLandedTurn(rig, name, beadID)
+	issue, err := h.recoveryBeads().Show(beadID)
+	switch {
+	case err != nil:
+		err = fmt.Errorf("cannot read its bead: %w", err)
+	case beads.IssueStatus(strings.TrimSpace(issue.Status)).IsTerminal():
+		err = h.recordLandedTurn(rig, name, beadID)
+	default:
+		err = h.recordEscalationStop(rig, name, beadID, h.d.clk().Now())
+	}
 	if err != nil {
 		h.d.logger.Printf("sandbox seat end %s/%s: the turn end of its refused submission is not recorded: %v", rig, name, err)
 	}
