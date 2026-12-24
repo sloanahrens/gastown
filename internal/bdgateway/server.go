@@ -448,7 +448,7 @@ func CallWrite(verb Verb) bool {
 // actorlessWrite reports whether a call is a write that names no actor: CallWrite
 // marks the verb a write, its root word is neither "sql" nor "sample", and
 // CallActor reads no actor from env or argv. It reads its arguments only and
-// changes nothing. gt-pajify wires the refusal that calls it.
+// changes nothing. serveExec calls it to refuse a write that names no actor.
 func actorlessWrite(verb Verb, env map[string]string, argv []string) bool {
 	if !CallWrite(verb) || CallActor(env, argv) != "" {
 		return false
@@ -456,6 +456,10 @@ func actorlessWrite(verb Verb, env map[string]string, argv []string) bool {
 	root, _, _ := strings.Cut(verb.Name(), " ")
 	return root != sqlVerb && root != "sample"
 }
+
+// actorlessWriteMessage is the refusal for a write that names no actor. It names
+// the two ways to set one and quotes no value from the call.
+const actorlessWriteMessage = "a write must name its actor: set BD_ACTOR or pass --actor"
 
 // serveExec is POST /v1/exec: authenticate, apply the policy, run the call and
 // stream its frames. The HTTP status is decided before anything is written: a
@@ -497,6 +501,12 @@ func (g *Gateway) serveExec(w http.ResponseWriter, r *http.Request) {
 	// answer and the line carry the fixed text and only the refusal is used.
 	if g.reservedRefused(ident.Class, req.Env, req.Argv) {
 		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: CallWrite(verb)}, start, http.StatusForbidden, codeForbidden, "actor is reserved to the operator")
+		return
+	}
+	// A write that names no actor would be recorded as unknown, so it is refused
+	// before bd runs and before the held-edit check's reads.
+	if actorlessWrite(verb, req.Env, req.Argv) {
+		g.refuseLogged(w, false, CallRecord{Class: string(ident.Class), Caller: caller, Proven: provenName(ident), Actor: actor, Argv: req.Argv, Write: true}, start, http.StatusForbidden, codeForbidden, actorlessWriteMessage)
 		return
 	}
 	// The held-edit check reads the bead through the gateway's runner, so it runs
