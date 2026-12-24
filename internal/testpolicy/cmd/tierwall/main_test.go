@@ -1128,6 +1128,24 @@ func TestActionGraph_NamesTheActionsOfAPackageOverTenSeconds(t *testing.T) {
 	}
 }
 
+// A build of the external test package example.com/slow_test finishes after p
+// and is not p's own compile, so build stays p's compile and does not move to
+// start=8s end=9s. Without the _test skip in printPackageActions that later
+// build would take the build slot.
+func TestActionGraph_ExternalTestPackageBuildIsNotPackageBuild(t *testing.T) {
+	t.Parallel()
+	const stream = `{"Action":"pass","Package":"example.com/slow","Elapsed":12}` + "\n"
+	const graph = `[
+{"Mode":"build","Package":"example.com/slow","TimeStart":"2026-12-24T10:00:01Z","TimeDone":"2026-12-24T10:00:09Z"},
+{"Mode":"build","Package":"example.com/slow_test","TimeStart":"2026-12-24T10:00:09Z","TimeDone":"2026-12-24T10:00:10Z"},
+{"Mode":"link","Package":"example.com/slow.test","TimeReady":"2026-12-24T10:00:09Z","TimeStart":"2026-12-24T10:00:10Z","TimeDone":"2026-12-24T10:00:14Z"}
+]`
+	const want = "tierwall: actiongraph: example.com/slow build start=0s end=8s link ready=8s start=9s end=13s"
+	if got := strings.Join(slowPackageLines(t, stream, graph), "\n"); got != want {
+		t.Errorf("package lines:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // A package over 10s whose graph holds no vet action prints its line without a
 // vet segment, and a link with no ready time prints no ready.
 func TestActionGraph_PackageWithNoVetPrintsItsLineWithoutOne(t *testing.T) {

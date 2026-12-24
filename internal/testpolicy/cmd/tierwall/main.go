@@ -1066,10 +1066,15 @@ func printActionGraph(out io.Writer, readFile func(string) ([]byte, error), path
 // from first. A mode the graph does not hold is left out of the line. For
 // build, an action of a test main (a package ending in .test) is skipped: go
 // compiles p.test after p, and build names p's own compile.
+// An external test package (a package ending in _test) compiles after p too,
+// so its build is skipped as well.
 func printPackageActions(out io.Writer, acts []graphAction, first time.Time, walls map[string]float64) {
 	last := map[string]map[string]graphAction{}
 	for _, a := range acts {
 		if a.Mode == "build" && strings.HasSuffix(a.Package, ".test") {
+			continue
+		}
+		if a.Mode == "build" && strings.HasSuffix(a.Package, "_test") {
 			continue
 		}
 		pkg := testPackageOf(a.Package)
