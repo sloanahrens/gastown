@@ -538,6 +538,59 @@ func TestExternalContainerWithoutAnEndpoint(t *testing.T) {
 	}
 }
 
+// TestRefuseUnreachableDockerNamesTheHostCommand: a failed probe refuses each
+// verb with the host command and runs only the probe; a working probe or no
+// external container returns nil (gt-rva8by).
+func TestRefuseUnreachableDockerNamesTheHostCommand(t *testing.T) {
+	t.Parallel()
+	const name, probe = "gt-dolt", "docker version --format {{.Server.Version}}"
+	for _, verb := range []string{"stop", "start", "restart"} {
+		t.Run(verb, func(t *testing.T) {
+			t.Parallel()
+			townRoot := externalContainerTown(t, 3307, name)
+			f := newFakeHost()
+			want := "gt dolt " + verb + ": the server runs in container " + name + " on the host and this gt has no docker socket; on the Mac run: docker " + verb + " " + name
+			err := f.host().RefuseUnreachableDocker(townRoot, verb)
+			if err == nil || err.Error() != want || errors.Unwrap(err) != nil {
+				t.Errorf("RefuseUnreachableDocker(%q) = %v, want %q", verb, err, want)
+			}
+			if cmds := f.commands(); len(cmds) != 1 || cmds[0] != probe {
+				t.Errorf("commands = %q, want only the probe %q", cmds, probe)
+			}
+		})
+	}
+	t.Run("probe succeeds", func(t *testing.T) {
+		t.Parallel()
+		townRoot := externalContainerTown(t, 3307, name)
+		f := newFakeHost().on(probe, fakeReply{stdout: "1.2.3\n"})
+		if err := f.host().RefuseUnreachableDocker(townRoot, "stop"); err != nil {
+			t.Errorf("RefuseUnreachableDocker with a working docker = %v, want nil", err)
+		}
+	})
+	t.Run("no external container", func(t *testing.T) {
+		t.Parallel()
+		townRoot := testTown(t)
+		f := newFakeHost()
+		if err := f.host().RefuseUnreachableDocker(townRoot, "stop"); err != nil {
+			t.Errorf("RefuseUnreachableDocker with no external_container = %v, want nil", err)
+		}
+		if cmds := f.commands(); len(cmds) != 0 {
+			t.Errorf("commands = %q, want none", cmds)
+		}
+	})
+	t.Run("unusable container name", func(t *testing.T) {
+		t.Parallel()
+		townRoot := externalContainerTown(t, 3307, "-v")
+		f := newFakeHost()
+		if err := f.host().RefuseUnreachableDocker(townRoot, "stop"); err == nil {
+			t.Error("RefuseUnreachableDocker with an unusable dolt.external_container succeeded, want an error")
+		}
+		if cmds := f.commands(); len(cmds) != 0 {
+			t.Errorf("commands = %q, want none", cmds)
+		}
+	})
+}
+
 // TestDefaultModeIsUnchanged: with dolt.external_container unset, docker is
 // never run and the host path starts and stops the server as before.
 func TestDefaultModeIsUnchanged(t *testing.T) {
