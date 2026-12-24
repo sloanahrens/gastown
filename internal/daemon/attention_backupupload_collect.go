@@ -44,11 +44,12 @@ func (s *attentionSources) collectHostBackupUpload(context.Context) ([]attention
 	if field == nil {
 		return nil, nil
 	}
-	lastGood := make(map[string]time.Time, 3)
+	lastGood := make(map[string]time.Time, 4)
 	for kind, at := range map[string]time.Time{
 		"forgejo-dump":  field.Value.ForgejoDump,
 		"forgejo-repos": field.Value.ForgejoRepos,
 		"dolt":          field.Value.Dolt,
+		"tracker":       field.Value.Tracker,
 	} {
 		if !at.IsZero() {
 			lastGood[kind] = at
