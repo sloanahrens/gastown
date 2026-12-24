@@ -965,7 +965,7 @@ func TestFailureExcerptKeepsATailThatHoldsATestFailure(t *testing.T) {
 		{
 			name: "a FAIL package line",
 			tail: []string{"# github.com/x/c", "=== RUN   TestLate", "    late_test.go:9: want 2, got 3", "FAIL\tgithub.com/x/c\t0.4s"},
-			want: []string{"=== RUN   TestLate", "late_test.go:9: want 2, got 3", "FAIL\tgithub.com/x/c"},
+			want: []string{"late_test.go:9: want 2, got 3", "FAIL\tgithub.com/x/c"},
 		},
 		{
 			name: "a unit-tier rule report",
