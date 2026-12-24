@@ -33,8 +33,9 @@ gateway's when the recorded flags name each, from the flags the last live render
 recorded and the image values file. Render each runner's Deployment and its
 ConfigMap from its checked-in values. The Services, the claims, the
 ServiceAccount and the tracker backup CronJob are compared beside the
-Deployments, each one the flags render. Read each live object through kubectl
-and print every field the render names and the live object carries
+Deployments, each one the flags render. The people-eater service is compared when the
+flags name its image, and its NetworkPolicies are named as not compared. Read each live
+object through kubectl and print every field the render names and the live object carries
 differently.
 
 An image roll is not a difference: the container images, the runner's included,
@@ -398,6 +399,13 @@ func compareClusterDrift(ctx context.Context, d clusterDriftDeps) error {
 		return fmt.Errorf("cannot build the static objects' targets to compare: %w", err)
 	}
 	targets = append(targets, staticObjects...)
+	// The people-eater service the recorded image renders (gt-8j8584).
+	peTargets, peNotCompared, err := peopleEaterDriftTargets(flags)
+	if err != nil {
+		return fmt.Errorf("cannot render the people-eater service to compare: %w", err)
+	}
+	targets = append(targets, peTargets...)
+	notCompared = append(notCompared, peNotCompared...)
 	if d.cronJobs == nil {
 		return errors.New("no embedded CronJob targets are wired, so the hand-applied CronJobs cannot be compared")
 	}
@@ -484,6 +492,31 @@ func deploymentTarget(name string, deployment k8sdaemon.Deployment) driftTarget 
 		namespace: deployment.Metadata.Namespace,
 		object:    deployment,
 	}
+}
+
+// peopleEaterDriftTargets is the claim, Service, Deployment and funnel CronJob the
+// recorded image renders, with absence as drift. Each NetworkPolicy is named as not
+// compared instead, since drift-rbac.yaml grants no read of it (gt-8j8584).
+func peopleEaterDriftTargets(f clusterRenderFlags) ([]driftTarget, []string, error) {
+	if f.peopleEaterImage == "" {
+		return nil, nil, nil
+	}
+	namespace, docs, err := peopleEaterDocuments(f)
+	if err != nil {
+		return nil, nil, err
+	}
+	var targets []driftTarget
+	var notCompared []string
+	for _, doc := range docs {
+		if doc.Kind == "NetworkPolicy" {
+			notCompared = append(notCompared, "NetworkPolicy/"+doc.Name+": not compared: drift-rbac.yaml grants no read of NetworkPolicies")
+			continue
+		}
+		target := namespacedDriftTarget(doc.Kind, doc.Name, namespace, doc.Value)
+		target.absentIsDrift = true
+		targets = append(targets, target)
+	}
+	return targets, notCompared, nil
 }
 
 // driftTarget is one object a drift run compares: what kind it is, so a refusal

@@ -19,6 +19,7 @@ import (
 	"github.com/steveyegge/gastown/deploy/k8s"
 	k8sdaemon "github.com/steveyegge/gastown/deploy/k8s/daemon"
 	forgejorunner "github.com/steveyegge/gastown/deploy/k8s/forgejo-runner"
+	k8speopleeater "github.com/steveyegge/gastown/deploy/k8s/peopleeater"
 	"github.com/steveyegge/gastown/internal/imagevalues"
 	"github.com/steveyegge/gastown/internal/update"
 )
@@ -1163,6 +1164,81 @@ func TestTownClusterDriftCronJobsReportsAnAbsentCronJob(t *testing.T) {
 		if !slices.Contains(secret, line) && (!strings.HasPrefix(line, resource+": ") || !strings.HasSuffix(line, "observed absent"+driftHiddenMarker)) {
 			t.Errorf("line %q is not %s reported absent", line, resource)
 		}
+	}
+}
+
+// driftPeopleEaterAnswering answers the people-eater objects the flags render as the
+// render writes them, the changed one absent or relabeled, and every other read
+// through answer, since driftAnswering knows no people-eater object (gt-8j8584).
+func driftPeopleEaterAnswering(t *testing.T, answer update.RunFunc, flags clusterRenderFlags, changed string, absent bool) update.RunFunc {
+	t.Helper()
+	_, docs, err := peopleEaterDocuments(flags)
+	if err != nil {
+		t.Fatalf("building the people-eater objects: %v", err)
+	}
+	objects := map[string]any{}
+	for _, doc := range docs {
+		objects[strings.ToLower(doc.Kind)+"/"+doc.Name] = doc.Value
+	}
+	return func(ctx context.Context, dir string, env []string, name string, args ...string) (string, int, error) {
+		if len(args) < 2 || objects[args[1]] == nil {
+			return answer(ctx, dir, env, name, args...)
+		}
+		switch {
+		case args[1] != changed:
+			return driftLiveAnswer(t, objects[args[1]], nil), 0, nil
+		case absent:
+			return "", 0, nil
+		}
+		relabel := func(_ *testing.T, live map[string]any) {
+			driftObjectAt(live, "metadata", "labels")["app.kubernetes.io/managed-by"] = "someone-else"
+		}
+		return driftLiveAnswer(t, objects[args[1]], relabel), 0, nil
+	}
+}
+
+// TestTownClusterDriftComparesThePeopleEaterService: a recorded people-eater image
+// compares its Deployment and funnel CronJob, a difference or an absence exits 1, and
+// a cluster in step exits 0 with each NetworkPolicy named as not compared (gt-8j8584).
+func TestTownClusterDriftComparesThePeopleEaterService(t *testing.T) {
+	t.Parallel()
+	image := "registry.example.test/people-eater@sha256:" + strings.Repeat("5", 64)
+	deployment, cronJob := "deployment/"+k8speopleeater.Name, "cronjob/"+k8speopleeater.FunnelName
+	rows := []struct {
+		name, resource string
+		absent         bool
+		want           int
+	}{
+		{name: "a cluster in step", want: 0},
+		{name: "a differing Deployment", resource: deployment, want: 1},
+		{name: "an absent Deployment", resource: deployment, absent: true, want: 1},
+		{name: "a differing funnel CronJob", resource: cronJob, want: 1},
+	}
+	for _, tc := range rows {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, out, town := driftTestSeams(t, func(f *clusterRenderFlags) { f.peopleEaterImage = image })
+			flags := driftTestFlags(t, town)
+			d.kubectl = driftPeopleEaterAnswering(t, driftAnswering(t, driftTestRendered(t, d, flags), nil), flags, tc.resource, tc.absent)
+			err := runClusterDrift(context.Background(), d)
+			if got := driftExit(err); got != tc.want || (tc.resource != "" && !strings.Contains(out.String(), tc.resource+": ")) {
+				t.Fatalf("exit = %d (err: %v), want %d naming %s; printed:\n%s", got, err, tc.want, tc.resource, out.String())
+			}
+			if n := strings.Count(out.String(), "NetworkPolicy/"); n != 2 {
+				t.Errorf("printed %d NetworkPolicy lines, want 2 not-compared lines:\n%s", n, out.String())
+			}
+		})
+	}
+}
+
+// TestTownClusterDriftRefusesAPeopleEaterImageThatIsNotADigest: an invalid config ends the run before any read (gt-8j8584).
+func TestTownClusterDriftRefusesAPeopleEaterImageThatIsNotADigest(t *testing.T) {
+	t.Parallel()
+	d, _, _ := driftTestSeams(t, func(f *clusterRenderFlags) { f.peopleEaterImage = "registry.example.test/people-eater:latest" })
+	d.kubectl = driftNoRead(t)
+	err := runClusterDrift(context.Background(), d)
+	if got := driftExit(err); got != driftExitUnreadable || !strings.Contains(err.Error(), "Config.Image") {
+		t.Fatalf("exit = %d (err: %v), want %d naming Config.Image", got, err, driftExitUnreadable)
 	}
 }
 
