@@ -52,7 +52,7 @@ type pluginEntry struct {
 // file in one plugin's directory, and a README at the top of ops/plugins.
 func testPlugins() []pluginEntry {
 	return []pluginEntry{
-		{mode: "100755", kind: "blob", path: "ops/plugins/sweep/sweep", body: "#!/bin/sh\necho sweep\n"},
+		{mode: "100755", kind: "blob", path: "ops/plugins/sweep/sweep", body: "echo sweep\n"},
 		{mode: "100644", kind: "blob", path: "ops/plugins/sweep/sweep.toml", body: "name = \"sweep\"\n"},
 		{mode: "100644", kind: "blob", path: "ops/plugins/README.md", body: "plugins\n"},
 	}
