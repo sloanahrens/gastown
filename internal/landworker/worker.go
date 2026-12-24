@@ -1724,12 +1724,14 @@ func (w *Worker) landOne(ctx context.Context, work land.Work, rep *Report) {
 		if (w.PostLand != nil || w.PostLandIntegration != nil) && w.pollDue() {
 			w.guardedPollPending(ctx)
 		}
+		// A busy rig may never reach the pass's end sweep, so sweep before a landing too.
+		w.guardedSweepIfDue(ctx)
 	}
 	// Per bead: a panic fails this bead and the pass goes on. It calls panicFailure,
 	// not infraFailure, since the merge may already be on the target. It skips
 	// countCISilence and countFailingLanding (panicFailure does not call them). The
-	// pending-verdict poll above is guarded separately, so a panic there parks no
-	// bead. The rest of Pass stays unguarded: a crash and restart is right there
+	// pending-verdict poll and sweep above are guarded separately, so a panic there
+	// parks no bead. The rest of Pass stays unguarded: a crash and restart is right there
 	// (gt-32xqe6, gt-7pfcie).
 	defer func() {
 		if r := recover(); r != nil {
@@ -2477,6 +2479,20 @@ func (w *Worker) guardedWatchTarget(ctx context.Context) {
 		}
 	}()
 	w.watchTarget(ctx)
+}
+
+// guardedSweepIfDue guards sweepIfDue: a panic parks no bead, the landing goes on, and sweptAt waits out the interval.
+func (w *Worker) guardedSweepIfDue(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.logf("leftover-branch sweep panicked: %v", r)
+			if w.OnPanic != nil {
+				w.OnPanic(r)
+			}
+			w.sweptAt = w.now()
+		}
+	}()
+	w.sweepIfDue(ctx)
 }
 
 // watchTarget runs the post-landing command for a WatchTarget tip that no

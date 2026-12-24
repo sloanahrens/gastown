@@ -1909,3 +1909,65 @@ func TestSweepRemembersOnlyNotMerged(t *testing.T) {
 		})
 	}
 }
+
+const sweepBoom = "sweep boom"
+const sweepOld = "polecat/old/gt-old+x1"
+
+// panicFetchRemote panics on every target fetch.
+type panicFetchRemote struct{ *fakeRemote }
+
+func (*panicFetchRemote) FetchTarget(string) error { panic(sweepBoom) }
+
+// Red without the sweep in landOne: a local branch the target contains is gone
+// before the pass's ready bead lands.
+func TestLandOneSweepsLocalBranchesBeforeALanding(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.w.WatchTarget = "main"
+	h.remote.localBranches = map[string]string{sweepOld: headFor(sweepOld)}
+	h.remote.localMerged = map[string]bool{sweepOld: true}
+	var swept bool
+	h.lander.fn = func(int, land.Work) (land.Result, error) {
+		swept = slices.Contains(h.remote.localDeleted, sweepOld)
+		return land.Result{LandedCommit: "cccccccccc", PatchID: "pppppppppp"}, nil
+	}
+	if rep := h.w.Pass(context.Background()); rep.Landed != 1 || !swept {
+		t.Fatalf("report %v, swept before landing %v (localDeleted %v); want %s swept first", rep, swept, h.remote.localDeleted, sweepOld)
+	}
+}
+
+// A draining worker sweeps nothing before a landing, and the landing still runs.
+func TestLandOneDrainingSweepsNothingBeforeALanding(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.w.WatchTarget = "main"
+	h.w.Draining = func() bool { return true }
+	h.remote.localBranches = map[string]string{sweepOld: headFor(sweepOld)}
+	h.remote.localMerged = map[string]bool{sweepOld: true}
+	var rep Report
+	work := h.w.landingWork(land.Work{BeadID: "gt-abc", Branch: branch, Head: noteHead, Target: "main", Worker: "opal"}, "gt-abc", false)
+	h.w.landOne(context.Background(), work, &rep)
+	if len(h.lander.calls) != 1 || rep.Landed != 1 || !h.w.sweptAt.IsZero() || h.remote.fetchTargetN != 0 || len(h.remote.localDeleted) != 0 {
+		t.Fatalf("landings %d, report %v, sweptAt %v, fetches %d, localDeleted %v; want the landing and no sweep", len(h.lander.calls), rep, h.w.sweptAt, h.remote.fetchTargetN, h.remote.localDeleted)
+	}
+}
+
+// A panic in the sweep before a landing parks no bead: the landing runs and
+// OnPanic sees the panic once.
+func TestLandOneSweepPanicLeavesTheLanding(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	h.seedReady(t, "gt-abc")
+	h.w.WatchTarget = "main"
+	h.w.Remote = &panicFetchRemote{fakeRemote: h.remote}
+	var panics []string
+	h.w.OnPanic = func(r any) { panics = append(panics, fmt.Sprint(r)) }
+	var rep Report
+	work := h.w.landingWork(land.Work{BeadID: "gt-abc", Branch: branch, Head: noteHead, Target: "main", Worker: "opal"}, "gt-abc", false)
+	h.w.landOne(context.Background(), work, &rep)
+	if len(h.lander.calls) != 1 || rep.Landed != 1 || h.w.bead("gt-abc").parked || len(panics) != 1 || panics[0] != sweepBoom {
+		t.Fatalf("landings %d, report %v, parked %v, OnPanic %q; want gt-abc landed with the sweep's panic once", len(h.lander.calls), rep, h.w.bead("gt-abc").parked, panics)
+	}
+}
