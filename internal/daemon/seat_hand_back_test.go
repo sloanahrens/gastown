@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/steveyegge/gastown/internal/beads"
+	"github.com/steveyegge/gastown/internal/config"
+	"github.com/steveyegge/gastown/internal/notify"
+	"github.com/steveyegge/gastown/internal/patrolscan"
 	"github.com/stretchr/testify/require"
 )
 
@@ -95,4 +99,85 @@ func TestHandBackRecord(t *testing.T) {
 		err := handBackNotice(log.New(&bytes.Buffer{}, "", 0), func(string, string) error { return commentErr }, "gt-1", boxes)
 		require.ErrorIs(t, err, commentErr)
 	})
+}
+
+// failingEscalationCloseClient refuses the escalation close, every other call
+// answering as the store does.
+type failingEscalationCloseClient struct {
+	beads.Client
+	err error
+}
+
+func (c failingEscalationCloseClient) CloseWithReason(string, ...string) error { return c.err }
+
+// TestHandBackEscalation (gt-gxi2nx): a hand-back files one closed low
+// escalation as the seat about its bead, and closes an open one of the same
+// request rather than duplicating it; a failed list, create or close is returned.
+func TestHandBackEscalation(t *testing.T) {
+	t.Parallel()
+	const refusal, seat = "the refusal: unchecked acceptance boxes", endRig + "/polecats/" + endPolecat
+	newHost := func(t *testing.T) *seatEndFake {
+		t.Helper()
+		f := newSeatEndFake(t)
+		f.host.d.clock = newFixedClock()
+		return f
+	}
+
+	t.Run("one closed escalation carries the seat and bead", func(t *testing.T) {
+		t.Parallel()
+		f := newHost(t)
+		require.NoError(t, f.host.handBackEscalation(endBead, seat, refusal))
+		all := outboxPollEscalations(t, f.agentDB)
+		require.Len(t, all, 1)
+		esc := all[0]
+		require.True(t, beads.IssueStatus(esc.Status).IsTerminal())
+		fields := beads.ParseEscalationFields(esc.Description)
+		require.Equal(t, config.SeverityLow, fields.Severity)
+		require.Equal(t, seat, fields.EscalatedBy)
+		require.Equal(t, endBead, fields.RelatedBead)
+		require.Equal(t, refusal, fields.Reason)
+		require.Equal(t, notify.FingerprintLabel(seatEscalationKey(endBead, refusal)), fields.Fingerprint)
+		require.Contains(t, esc.CloseReason, "hand-back")
+		verdict, err := patrolscan.SeatEscalationHold(
+			patrolscan.AgentRecord{State: "stuck", ExitType: patrolscan.ExitEscalated},
+			endRig, endPolecat, endBead,
+			func() ([]patrolscan.Escalation, error) {
+				return []patrolscan.Escalation{{ID: esc.ID, EscalatedBy: fields.EscalatedBy,
+					RelatedBead: fields.RelatedBead, Open: false, CloseReason: esc.CloseReason}}, nil
+			})
+		require.NoError(t, err)
+		require.Equal(t, patrolscan.EscalationResolved, verdict.Verdict)
+	})
+
+	t.Run("an open escalation of the same fingerprint is closed, not duplicated", func(t *testing.T) {
+		t.Parallel()
+		f := newHost(t)
+		seeded, err := beads.CreateEscalationBead(f.agentDB, seatEscalationHeadline(refusal), &beads.EscalationFields{
+			Severity: config.SeverityLow, Reason: refusal, Source: seatEscalationSource,
+			EscalatedBy: seat, RelatedBead: endBead, Fingerprint: notify.FingerprintLabel(seatEscalationKey(endBead, refusal)),
+		})
+		require.NoError(t, err)
+		require.NoError(t, f.host.handBackEscalation(endBead, seat, refusal))
+		all := outboxPollEscalations(t, f.agentDB)
+		require.Len(t, all, 1)
+		require.Equal(t, seeded.ID, all[0].ID)
+		require.True(t, beads.IssueStatus(all[0].Status).IsTerminal())
+	})
+
+	boom := errors.New("bd: database locked")
+	for _, tc := range []struct {
+		name string
+		wrap func(beads.Client) beads.Client
+	}{
+		{"a failed list is returned", func(c beads.Client) beads.Client { return failingListClient{Client: c, err: boom} }},
+		{"a failed create is returned", func(c beads.Client) beads.Client { return failingEscalationClient{Client: c, err: boom} }},
+		{"a failed close is returned", func(c beads.Client) beads.Client { return failingEscalationCloseClient{Client: c, err: boom} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newHost(t)
+			f.host.openRecoveryBeads = func([]string) beads.Client { return tc.wrap(f.agentDB) }
+			require.ErrorIs(t, f.host.handBackEscalation(endBead, seat, refusal), boom)
+		})
+	}
 }
