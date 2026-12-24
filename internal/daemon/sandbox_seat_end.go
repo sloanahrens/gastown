@@ -1013,9 +1013,12 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	store := &seatOutboxStore{bd: bd, actor: seat.Address(), escalate: h.seatEndEscalate, readyMarked: h.readyMarkedFor(rig, name, beadID),
 		logf: h.d.logger.Printf, branchOnOrigin: h.originBranchCheck(rig)}
 	store.releaseOnDefer, store.releaseHolder = seatEndRelease(issue, decoded)
+	noChangeReason := seatEndNoChangeReason(issue, decoded)
 	// The outbox poll records this stop too, so a seat the poll never read does not read as working (gt-uds0gt).
+	// A no-change follow-up closes its bead instead of stopping its seat: the stop
+	// would mark it ESCALATED and keep it hooked, even when the poll recorded it (gt-yrohw3).
 	toApply := decoded
-	if decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
+	if noChangeReason == "" && decoded.Submission == nil && decoded.Escalation != nil && escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		if err := h.recordEscalationStop(rig, name, beadID, h.d.clk().Now()); err != nil {
 			h.d.logger.Printf("sandbox seat end %s/%s: the seat's stop for its escalation is not recorded: %v", rig, name, err)
 		}
@@ -1053,7 +1056,7 @@ func (h *patrolScanHost) applySeatOutbox(rig, name, beadID string) string {
 	}
 	// Decided from the status the pass applies, so a bead another actor holds is not closed (gt-wdbas4).
 	if toApply.Status == outbox.StatusDeferred {
-		store.closeReason = seatEndNoChangeReason(issue, decoded)
+		store.closeReason = noChangeReason
 	}
 	applyErr := outbox.Apply(store, beadID, outbox.Seat{Actor: seat.Address(), Worker: seat.Name}, beads.AcceptanceText(issue), toApply, tip)
 	if applyErr != nil {

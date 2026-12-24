@@ -269,7 +269,18 @@ const (
 	noChangeText   = "NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"
 	noChangeResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: low"}}`
 	noChangeMol    = "gt-wisp-zea81"
+
+	mediumNoChangeText   = "NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: medium"
+	mediumNoChangeResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"NO CHANGE NEEDED this bead: the fix is on main\n\nSeverity: medium"}}`
+	mediumHelpResult     = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: medium"}}`
 )
+
+// recordEscalatedStop seeds the seat's record as the poll's escalation stop leaves it.
+func recordEscalatedStop(t *testing.T, f *seatEndFake) {
+	t.Helper()
+	writeJSONFile(t, intent.Seat{Rig: endRig, Role: constants.RolePolecat, Name: endPolecat}.Path(f.town),
+		intent.Record{SlungBead: endBead, TurnState: string(beads.AgentStateStuck), ExitType: done.ExitEscalated, LastWorkBead: endBead})
+}
 
 // closeRefusingClient refuses its first close, as a store that fails a write does.
 type closeRefusingClient struct {
@@ -308,7 +319,7 @@ func attachMolecule(t *testing.T, f *seatEndFake) {
 
 // A follow-up seat that needs no change closes its bead with its NO CHANGE NEEDED
 // escalation as the reason, and ends its molecule. Without the label, or with
-// another escalation, the bead stays deferred (gt-wdbas4).
+// another escalation, the bead keeps its status (gt-wdbas4, gt-yrohw3).
 func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 	t.Parallel()
 	const helpResult = `{"bead_id":"` + endBead + `","status":"deferred","escalation":{"text":"HELP: a missing file\n\nSeverity: low"}}`
@@ -316,10 +327,14 @@ func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 		name, result, reason string
 		label, mol           bool
 		status               beads.IssueStatus
+		before               func(*testing.T, *seatEndFake)
 	}{
-		{"needs no change", noChangeResult, "no-changes: " + noChangeText, true, true, beads.StatusClosed},
-		{"no follow-up label", noChangeResult, "", false, false, beads.StatusDeferred},
-		{"another escalation", helpResult, "", true, false, beads.StatusDeferred},
+		{"needs no change", noChangeResult, "no-changes: " + noChangeText, true, true, beads.StatusClosed, nil},
+		{"needs no change at medium severity", mediumNoChangeResult, "no-changes: " + mediumNoChangeText, true, true, beads.StatusClosed, nil},
+		{"the poll already recorded its stop", mediumNoChangeResult, "no-changes: " + mediumNoChangeText, true, false, beads.StatusClosed, recordEscalatedStop},
+		{"no follow-up label", noChangeResult, "", false, false, beads.StatusDeferred, nil},
+		{"another escalation", helpResult, "", true, false, beads.StatusDeferred, nil},
+		{"another escalation at medium severity", mediumHelpResult, "", true, false, beads.StatusOpen, nil},
 	} {
 		f := slungSeatEnd(t, tc.result)
 		if tc.label {
@@ -327,6 +342,9 @@ func TestNoBeadAccessSeatEndClosesANoChangeFollowup(t *testing.T) {
 		}
 		if tc.mol {
 			attachMolecule(t, f)
+		}
+		if tc.before != nil {
+			tc.before(t, f)
 		}
 		f.host.applySeatOutbox(endRig, endPolecat, endBead) // a refused outbox leaves the state checked below unchanged
 		issue, err := f.agentDB.Show(endBead)

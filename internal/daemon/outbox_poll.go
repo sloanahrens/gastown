@@ -198,6 +198,17 @@ func (h *patrolScanHost) fileOutboxPollRequest(_ context.Context, req outboxPoll
 	if !escalationStopsSeat(seatEscalationSeverity(decoded.Escalation.Text)) {
 		return nil
 	}
+	// A no-change follow-up closes its bead at its seat end instead of stopping
+	// its seat, so its stop is not recorded (gt-yrohw3). The bead is read only
+	// for such an escalation; a failed read is logged and the stop recorded.
+	if strings.HasPrefix(strings.TrimSpace(decoded.Escalation.Text), "NO CHANGE NEEDED") {
+		issue, err := h.recoveryBeads().Show(req.Bead)
+		if err != nil {
+			h.d.logger.Printf("outbox_poll: seat %s: its bead %s cannot be read, so the stop of its escalation is recorded: %v", req.Seat, req.Bead, err)
+		} else if seatEndNoChangeReason(issue, decoded) != "" {
+			return nil
+		}
+	}
 	if err := h.recordEscalationStop(req.Rig, req.Polecat, req.Bead, h.d.clk().Now()); err != nil {
 		h.d.logger.Printf("outbox_poll: seat %s: the escalation is filed, but the seat's stop is not recorded: %v; the escalation is not filed again", req.Seat, err)
 	}
