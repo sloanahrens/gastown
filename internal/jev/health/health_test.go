@@ -865,3 +865,15 @@ func TestReportHasNoFailcauseRow(t *testing.T) {
 		}
 	}
 }
+
+// TestReportHasNoOMClassRow: a report over an empty config judges every
+// battery in the table, and none of its rows is the omclass battery.
+func TestReportHasNoOMClassRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "omclass" {
+			t.Fatalf("Report row %+v: the omclass battery has no health row", r)
+		}
+	}
+}
