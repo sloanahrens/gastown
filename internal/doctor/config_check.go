@@ -117,20 +117,26 @@ func NewRuntimeGitignoreCheck() *RuntimeGitignoreCheck {
 func (c *RuntimeGitignoreCheck) Run(ctx *CheckContext) *CheckResult {
 	var issues []string
 
-	// Check town-level .gitignore
-	townGitignore := filepath.Join(ctx.TownRoot, ".gitignore")
-	if !c.containsPattern(townGitignore, ".runtime") {
-		issues = append(issues, "Town .gitignore missing .runtime/ pattern")
+	// Check town-level .gitignore only when the town root is a git repo;
+	// without .git nothing there can commit.
+	if _, err := os.Stat(filepath.Join(ctx.TownRoot, ".git")); !os.IsNotExist(err) {
+		townGitignore := filepath.Join(ctx.TownRoot, ".gitignore")
+		if !c.containsPattern(townGitignore, ".runtime") {
+			issues = append(issues, "Town .gitignore missing .runtime/ pattern")
+		}
 	}
 
-	// Check each rig's .gitignore (in their git worktrees)
+	// Check each rig's crew clones; the pattern may live in either
+	// .gitignore or .git/info/exclude.
 	rigs := c.findRigs(ctx.TownRoot)
 	for _, rig := range rigs {
 		// Check crew members
 		for _, crewPath := range crewCloneDirs(filepath.Join(rig, "crew")) {
-			if !c.containsPattern(filepath.Join(crewPath, ".gitignore"), ".runtime") {
+			inGitignore := c.containsPattern(filepath.Join(crewPath, ".gitignore"), ".runtime")
+			inExclude := c.containsPattern(filepath.Join(crewPath, ".git", "info", "exclude"), ".runtime")
+			if !inGitignore && !inExclude {
 				relPath, _ := filepath.Rel(ctx.TownRoot, crewPath)
-				issues = append(issues, fmt.Sprintf("%s .gitignore missing .runtime/ pattern", relPath))
+				issues = append(issues, fmt.Sprintf("%s missing .runtime/ pattern in .gitignore or .git/info/exclude", relPath))
 			}
 		}
 	}
@@ -148,15 +154,16 @@ func (c *RuntimeGitignoreCheck) Run(ctx *CheckContext) *CheckResult {
 		Status:  StatusWarning,
 		Message: fmt.Sprintf("%d location(s) missing .runtime gitignore", len(issues)),
 		Details: issues,
-		FixHint: "Add '.runtime/' to .gitignore files",
+		FixHint: "Add '.runtime/' to .gitignore or .git/info/exclude",
 	}
 }
 
-// containsPattern checks if a gitignore file contains a pattern.
+// containsPattern reports whether the file contains a pattern.
+// A missing or unreadable file counts as lacking the pattern.
 func (c *RuntimeGitignoreCheck) containsPattern(gitignorePath, pattern string) bool {
 	file, err := os.Open(gitignorePath)
 	if err != nil {
-		return false // File doesn't exist
+		return false
 	}
 	defer file.Close()
 

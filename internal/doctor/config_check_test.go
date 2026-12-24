@@ -757,3 +757,40 @@ func TestCustomStatusesCheck_UsesRigScopedBeadsDir(t *testing.T) {
 		t.Fatalf("expected StatusOK after fix, got %v (%v)", result.Status, result.Details)
 	}
 }
+
+func TestRuntimeGitignoreCheck(t *testing.T) {
+	t.Parallel()
+	const c = "gastown/crew/worker"
+	cases := []struct {
+		name   string
+		dirs   []string
+		files  map[string]string
+		status CheckStatus
+		count  int
+	}{
+		{"town without .git and no .gitignore", nil, nil, StatusOK, 0},
+		{"town with .git and no .gitignore", []string{".git"}, nil, StatusWarning, 1},
+		{"clone with pattern only in .git/info/exclude", []string{".git", c + "/.git/info"}, map[string]string{".gitignore": ".runtime/\n", c + "/.git/info/exclude": ".runtime/\n"}, StatusOK, 0},
+		{"clone with pattern in neither file", []string{".git", c}, map[string]string{".gitignore": ".runtime/\n", c + "/.gitignore": "*.log\n"}, StatusWarning, 1},
+		{"clone whose exclude is unreadable", []string{".git", c + "/.git/info/exclude"}, map[string]string{".gitignore": ".runtime/\n"}, StatusWarning, 1},
+		{"clone whose .gitignore is unreadable", []string{".git", c + "/.gitignore"}, map[string]string{".gitignore": ".runtime/\n"}, StatusWarning, 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			townRoot := t.TempDir()
+			for _, dir := range tc.dirs {
+				if err := os.MkdirAll(filepath.Join(townRoot, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for rel, body := range tc.files {
+				writeDoctorTownFile(t, townRoot, rel, body)
+			}
+			result := NewRuntimeGitignoreCheck().Run(&CheckContext{TownRoot: townRoot})
+			if result.Status != tc.status || len(result.Details) != tc.count {
+				t.Fatalf("Run = %v %v, want %v with %d detail(s)", result.Status, result.Details, tc.status, tc.count)
+			}
+		})
+	}
+}
