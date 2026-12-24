@@ -106,7 +106,15 @@ func runWith(ctx context.Context, args []string, getenv func(string) string, std
 		return errors.New("cannot use TRACKER_DSN as a connection string")
 	}
 	defer pool.Close()
+	start := time.Now()
 	rep, err := migrate.Import(ctx, pool, ds, migrate.Options{RigNames: names})
+	rows := 0
+	if err == nil {
+		for _, n := range rep.Written {
+			rows += n
+		}
+	}
+	fmt.Fprintf(stdout, "import transaction: %s (%d rows written)\n", time.Since(start).Round(time.Millisecond), rows)
 	var ve *migrate.VerifyError
 	if errors.As(err, &ve) {
 		for _, p := range ve.Diff.Problems {
