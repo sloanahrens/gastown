@@ -64,9 +64,6 @@ var jevGuardedCommands = []struct {
 	{"requests", nil, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
 		return newJevRequestsCmd(jevRequestsDeps{findTownRoot: findTown, getenv: getenv})
 	}},
-	{"scrubcheck", []string{"--json"}, func(findTown func() (string, error), getenv func(string) string) *cobra.Command {
-		return newJevScrubcheckCmd(jevScrubcheckDeps{findTownRoot: findTown, getenv: getenv})
-	}},
 }
 
 // jevPatrolWriters is every gt jev subcommand that writes the logs instead of
@@ -240,8 +237,20 @@ func TestEveryJevSubcommandIsGuardedOrListedAsAPatrolWriter(t *testing.T) {
 			t.Errorf("the patrol-writer list names %q, which gt jev does not register", name)
 		}
 	}
-	assert.Len(t, guarded, 8, "the bead names eight log-reading subcommands")
+	assert.Len(t, guarded, 7, "gt jev registers seven guarded log-reading subcommands")
 	assert.Len(t, patrol, 6, "the bead names six patrol writers")
+}
+
+// TestJevHasNoScrubcheckSubcommand holds that the scrubcheck tool is deleted:
+// gt jev registers no subcommand named scrubcheck.
+//
+//testpolicy:allow parallel — it reads the shared cobra tree, whose first Commands() call sorts it in place.
+func TestJevHasNoScrubcheckSubcommand(t *testing.T) {
+	for _, sub := range jevCmd.Commands() {
+		if sub.Name() == "scrubcheck" {
+			t.Fatal("gt jev still registers the deleted scrubcheck subcommand")
+		}
+	}
 }
 
 // TestJevPodCommandQuotesFlagValues holds the pod line's shell quoting: a value
@@ -384,17 +393,6 @@ func TestJevCommandsRunUnchangedInsideThePod(t *testing.T) {
 		require.NoError(t, cmd.Execute())
 
 		assert.Contains(t, out.String(), "no requests logged yet")
-	})
-
-	t.Run("scrubcheck", func(t *testing.T) {
-		town := jevPodTestTown(t)
-		var out bytes.Buffer
-		cmd := newJevScrubcheckCmd(jevScrubcheckDeps{findTownRoot: townFinder(town), getenv: inPodEnv()})
-		cmd.SetOut(&out)
-
-		require.NoError(t, cmd.Execute())
-
-		assert.Contains(t, out.String(), "no scrub check log")
 	})
 }
 
