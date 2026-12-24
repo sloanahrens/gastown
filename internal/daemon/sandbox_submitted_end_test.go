@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +17,9 @@ import (
 	"github.com/steveyegge/gastown/internal/beads/beadsfake"
 	"github.com/steveyegge/gastown/internal/constants"
 	"github.com/steveyegge/gastown/internal/dashboard"
+	"github.com/steveyegge/gastown/internal/git"
 	"github.com/steveyegge/gastown/internal/land"
+	"github.com/steveyegge/gastown/internal/notify/notifyfake"
 	"github.com/steveyegge/gastown/internal/session"
 	"github.com/steveyegge/gastown/internal/usageattrib"
 )
@@ -172,5 +175,82 @@ func TestSubmittedSeatEndWritesTheUsageRecord(t *testing.T) {
 					tc.name, rows[0], start, dashboard.UsageClassPolecat)
 			}
 		}
+	}
+}
+
+// movedOffGit is origin for a rework's old branch: the listing answers originRefs and each delete is recorded.
+type movedOffGit struct {
+	*pushStubGit
+	deleteErr error
+	deletes   []string
+}
+
+func (g *movedOffGit) DeleteRemoteBranchIfAt(_, branch, expectedHash string) error {
+	g.deletes = append(g.deletes, branch+"@"+expectedHash)
+	return g.deleteErr
+}
+
+// TestSubmittedSeatEndDeletesTheMovedOffBranch: the record's branch is deleted only at origin's tip when that tip is the bead's live rejected head; every row ends "" (gt-rj521s).
+func TestSubmittedSeatEndDeletesTheMovedOffBranch(t *testing.T) {
+	t.Parallel()
+	const oldBranch, newBranch, rejected, other, submitted = "polecat/toast/gt-hook+x1", "polecat/toast/gt-hook+x2", "1111111", "2222222", "3333333"
+	rejection := land.FormatRejectionNote(land.RejectionNote{Attempt: 1, Reason: "om requested changes", Branch: oldBranch, Target: "main", Head: rejected})
+	ready := land.FormatReadyNote(land.Work{Branch: newBranch, Head: submitted, Target: "main", Worker: "toast"})
+	both := rejection + "\n" + ready
+	for _, tc := range []struct {
+		name, recBranch, tip, notes, wantLog string
+		deleteErr                            string
+		wantDeletes                          []string
+		wantEscalations                      int
+	}{
+		{name: "tip is the rejected head: deleted at it", recBranch: oldBranch, tip: rejected, notes: both,
+			wantDeletes: []string{oldBranch + "@" + rejected}, wantLog: "deleted origin/" + oldBranch + " at " + rejected + ": the submitted head is " + submitted},
+		{name: "tip is not the rejected head: kept, both shas logged, one escalation", recBranch: oldBranch, tip: other, notes: both,
+			wantEscalations: 1, wantLog: "its tip " + other + " is not the rejected head " + rejected},
+		{name: "submission on the record's own branch deletes nothing", recBranch: newBranch, tip: rejected, notes: both},
+		{name: "no rejection head deletes nothing and logs", recBranch: oldBranch, tip: rejected, notes: ready, wantLog: "names no rejected head"},
+		{name: "origin without the branch deletes nothing", recBranch: oldBranch, notes: both, wantLog: "is already gone"},
+		{name: "failed delete is logged and the ready mark stands", recBranch: oldBranch, tip: rejected, notes: both, deleteErr: "stale",
+			wantDeletes: []string{oldBranch + "@" + rejected}, wantLog: "delete origin/" + oldBranch + ": stale (the ready mark stands)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			db := beadsfake.New()
+			if _, err := db.Create(beads.CreateOptions{ID: "gt-hook", Title: "gt-hook", Labels: []string{land.LabelReadyToLand}}); err != nil {
+				t.Fatal(err)
+			}
+			if err := db.Update("gt-hook", beads.UpdateOptions{AppendNotes: tc.notes}); err != nil {
+				t.Fatal(err)
+			}
+			var refs []git.RemoteRef
+			if tc.tip != "" {
+				refs = []git.RemoteRef{{Name: "refs/heads/" + tc.recBranch, Hash: tc.tip}}
+			}
+			origin := &movedOffGit{pushStubGit: &pushStubGit{originRefs: refs}}
+			if tc.deleteErr != "" {
+				origin.deleteErr = errors.New(tc.deleteErr)
+			}
+			escalations := notifyfake.New()
+			var logs bytes.Buffer
+			h := &patrolScanHost{
+				d: &Daemon{config: &Config{TownRoot: t.TempDir()}, logger: log.New(&logs, "", 0), notifier: escalations,
+					openGitFn: func(string) daemonGit { return origin }},
+				openRecoveryBeads: func([]string) beads.Client { return db },
+				seatUsage:         seatUsageHook{list: func(string, string) ([]string, error) { return nil, nil }},
+			}
+			rec := session.SandboxRecord{Session: "gt-sandbox", Rig: "gastown", Polecat: "toast", Branch: tc.recBranch}
+			if got := h.submittedSeatEnd(rec, "gt-hook", func(string, session.SandboxRecord) error { return nil }); got != "" {
+				t.Errorf("submittedSeatEnd = %q, want the sandbox removed", got)
+			}
+			if !slices.Equal(origin.deletes, tc.wantDeletes) {
+				t.Errorf("deletes = %v, want %v", origin.deletes, tc.wantDeletes)
+			}
+			if n := len(escalations.Escalations()); n != tc.wantEscalations {
+				t.Errorf("escalations = %d, want %d", n, tc.wantEscalations)
+			}
+			if tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {
+				t.Errorf("log %q does not name %q", logs.String(), tc.wantLog)
+			}
+		})
 	}
 }
