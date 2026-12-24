@@ -41,6 +41,7 @@ func (h *patrolScanHost) submittedSeatEnd(rec session.SandboxRecord, hook string
 		return "its sandbox is not deleted: " + err.Error()
 	}
 	log("deleted its sandbox at submission, its bead %s waits to land", hook)
+	h.deleteMovedOffBranch(rec, hook, issue.Notes)
 	// The patrol host carries no usage seam, so the write takes the one the
 	// daemon's own seat end wires (sandboxSeatEndHost): the transcript lister and
 	// the usage_records store the landing's end reads.

@@ -1332,6 +1332,48 @@ func (h *patrolScanHost) submissionOrigin(rig string, r outbox.Result) outbox.Or
 	return outbox.OriginTip{Head: sha, Held: held}
 }
 
+// deleteMovedOffBranch deletes the branch a rework moved off: the sandbox record's
+// branch, when the bead's READY TO LAND block names another. origin's tip for it
+// must be the head the live MERGE REJECTION names, and the delete is made at that
+// tip (gt-rj521s). Any other tip is kept with one escalation; a failed delete is
+// logged and the submission's ready mark stands.
+func (h *patrolScanHost) deleteMovedOffBranch(rec session.SandboxRecord, hook, notes string) {
+	branch := strings.TrimSpace(rec.Branch)
+	ready, ok := land.ParseReadyNote(notes)
+	readyBranch := strings.TrimSpace(ready.Branch)
+	if branch == "" || !ok || readyBranch == "" || readyBranch == branch {
+		return
+	}
+	log := func(format string, args ...any) {
+		h.d.logger.Printf("sandbox seat end %s/%s: "+format, append([]any{rec.Rig, rec.Polecat}, args...)...)
+	}
+	head, ok := land.RejectedHead(notes)
+	if !ok {
+		log("origin/%s is kept: bead %s names no rejected head to hold it to", branch, hook)
+		return
+	}
+	g := h.d.gitAt(constants.RigBareRepoPath(filepath.Join(h.town(), rec.Rig)))
+	tip, held, err := originBranchRead(g, branch)
+	switch {
+	case err != nil:
+		log("origin/%s is kept: cannot read its tip: %v", branch, err)
+	case !held:
+		log("origin/%s is already gone", branch)
+	case !land.HeadsEqual(tip, head):
+		log("keep origin/%s: its tip %s is not the rejected head %s that bead %s names", branch, tip, head, hook)
+		msg := fmt.Sprintf("Bead %s was reworked off %s, but origin's tip %s is not the rejected head %s; nothing is deleted.", hook, branch, tip, head)
+		if err := h.d.escalateAlertErr("sandbox-seat-end-moved-off:"+hook+":"+branch, seatEscalationSource, msg); err != nil {
+			log("the escalation about origin/%s is not filed: %v", branch, err)
+		}
+	default:
+		if err := g.DeleteRemoteBranchIfAt("origin", branch, tip); err != nil {
+			log("delete origin/%s: %v (the ready mark stands)", branch, err)
+			return
+		}
+		log("deleted origin/%s at %s: the submitted head is %s", branch, tip, ready.Head)
+	}
+}
+
 // seatOutboxWriteSet is the lookup a retry store skips every write outside of.
 func seatOutboxWriteSet(pending []string) map[string]bool {
 	set := make(map[string]bool, len(pending))
