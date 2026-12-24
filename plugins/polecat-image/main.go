@@ -4,8 +4,8 @@
 // contract; run.sh beside it is the exec shim.
 //
 // It also carries the helper subcommands the Kubernetes cache Jobs run from the
-// image (trim-cache, trim-paths, seed-clone, seed-cache), which is why the image
-// ships this binary.
+// image (trim-paths, seed-clone, seed-cache), which is why the image ships this
+// binary.
 package main
 
 import (

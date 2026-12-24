@@ -264,8 +264,8 @@ RUN groupadd -g 10001 polecat \
 # not, so bd first keeps the bd layer cached and out of the push (gt-kgm97c).
 COPY --chmod=0755 bin/bd /usr/local/bin/bd
 COPY --chmod=0755 bin/gt /usr/local/bin/gt
-# The trim helper a cache-volume container runs; plugin.md, "Per-rig cache
-# volumes", says why the trim has to run in the image.
+# The helper subcommands the Kubernetes cache Jobs run (trim-paths, seed-clone,
+# seed-cache); the polecat-image plugin runs this same binary.
 COPY --chmod=0755 bin/polecat-image /usr/local/bin/polecat-image
 # The entrypoint a tier-sweep runner container runs (cmd/sweep-run, gt-q7wkn); its
 # path is sweeprunner.RunnerCommand, which TestPolecatImageCopiesTheSweepRunner

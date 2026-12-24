@@ -370,8 +370,9 @@ func programAnswer(t *testing.T, tr *testRun, reply *runReply) func(command) res
 
 // TestProgramTrimsAfterAFinishedRun pins the trims a finished run ends with: the
 // tags and the build cache, after it reported the image current (gt-tpg0p.7).
-// A finished run asks docker for no volume at all: the per-rig cache volume trim
-// is gone, so a call to `docker volume` here means it came back (gt-jqcgtz).
+// A finished run asks docker for no volume and logs nothing about the retired
+// POLECAT_CACHE_CAP trim: the per-rig cache volume trim is gone, so a call to
+// `docker volume` or that log line here means it came back (gt-jqcgtz).
 func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 	t.Parallel()
 	tr := newTestRun(t)
@@ -389,6 +390,9 @@ func TestProgramTrimsAfterAFinishedRun(t *testing.T) {
 	tr.wantCall(t, "docker", "image", "prune", "-f")
 	if anyCallNamed(tr.callsTo("docker"), "volume") {
 		t.Errorf("a finished run asked docker for a volume: %v", callLines(tr, "docker"))
+	}
+	if strings.Contains(tr.output(), "POLECAT_CACHE_CAP") {
+		t.Errorf("a finished run logged the retired cache-volume trim: %q", tr.output())
 	}
 }
 
