@@ -202,11 +202,10 @@ func TestFollowupBodyCarriesOMAccount(t *testing.T) {
 // which would release the bead (gt-c94fvn).
 func TestFollowupBodyEndsANoChangeSeatWithoutCommit(t *testing.T) {
 	t.Parallel()
-	const noChange = "If no finding needs a change, change nothing and make no commit: run gt escalate \"NO CHANGE NEEDED this bead: <why, per finding>\", then gt done --status ESCALATED. The overseer closes the bead. Do not use --status DEFERRED, which releases it to another seat."
 	w, res := bundleLanding("gt-abc", bundleFirst, 0.8)
 	g := bundleGroupAt("internal/land", minorAt("internal/land/note.go", 230, "swap the nil check"))
 	body := bundleSpec(w, res, time.Date(2026, 12, 24, 9, 0, 0, 0, time.UTC), g).Body
-	if goal := specdispatch.Sections(body)["goal"]; !strings.Contains(goal, noChange) {
+	if goal := specdispatch.Sections(body)["goal"]; !strings.Contains(goal, strings.TrimSuffix(followupNoChangeNote, "\n")) {
 		t.Errorf("the Goal does not say how a seat with nothing to change ends the bead:\n%s", body)
 	}
 }

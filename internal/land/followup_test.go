@@ -1251,6 +1251,9 @@ func TestFollowupBodyTellsThePolecatAboutTheRevertCheck(t *testing.T) {
 		}
 	}
 	lower := strings.ToLower(created.Body)
+	// The two gt done flags the no-change note names are not overrides.
+	lower = strings.ReplaceAll(lower, "--status escalated", "")
+	lower = strings.ReplaceAll(lower, "--status deferred", "")
 	for _, override := range []string{"allow", "override", "--"} {
 		if strings.Contains(lower, override) {
 			t.Errorf("the body names an override (%q):\n%s", override, created.Body)
