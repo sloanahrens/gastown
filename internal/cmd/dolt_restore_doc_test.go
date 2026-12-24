@@ -112,3 +112,65 @@ func TestDoltRestoreDocStopsAnOlderClient(t *testing.T) {
 		t.Errorf("section 3 does not put command -v dolt and dolt version directly above its dolt backup restore:\n%s", sec3)
 	}
 }
+
+// TestDoltRestoreDocActsOnABadCopy: section 2 says what a restored count outside
+// its backup.json bounds means, section 3 replaces a database only with a night
+// that passed section 2, and section 3 stops and starts the gt-dolt container
+// with docker, since gt dolt stop and start cannot reach it from the pod (gt-rbvr9v).
+func TestDoltRestoreDocActsOnABadCopy(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile(filepath.Join("..", "..", "docs", "dolt-restore.md"))
+	if err != nil {
+		t.Fatalf("reading docs/dolt-restore.md: %v", err)
+	}
+	_, rest, _ := strings.Cut(string(body), "## 2. Restore into a scratch directory and check it")
+	sec2, rest, _ := strings.Cut(rest, "## 3. Replace a live database (operator only)")
+	sec3, _, _ := strings.Cut(rest, "## What the backup does not cover")
+
+	flat2 := strings.Join(strings.Fields(sec2), " ")
+	_, afterCounts, ok := strings.Cut(flat2, "lie between the two, inclusive.")
+	if !ok {
+		t.Fatalf("section 2 has no counts paragraph to follow:\n%s", sec2)
+	}
+	badCopy, _, _ := strings.Cut(afterCounts, "Check the rows you care about")
+	for _, want := range []string{
+		"differs from an equal before and after, or falls outside the two, the copy is not good.",
+		"Do not use that night in section 3.",
+		`gt escalate -s high "Dolt restore check failed: $DB $NIGHT"`,
+		"check an older night",
+	} {
+		if !strings.Contains(badCopy, want) {
+			t.Errorf("section 2 has no bad-copy rule after its counts paragraph carrying %q:\n%s", want, sec2)
+		}
+	}
+
+	_, afterHeading, _ := strings.Cut(sec3, "\n\n")
+	firstPara, _, _ := strings.Cut(afterHeading, "\n\n")
+	if want := "Replace a database only with a night that passed section 2."; !strings.Contains(strings.Join(strings.Fields(firstPara), " "), want) {
+		t.Errorf("section 3's first paragraph does not carry %q:\n%s", want, firstPara)
+	}
+
+	stopped, started := false, false
+	for _, line := range strings.Split(sec3, "\n") {
+		switch line = strings.TrimSpace(line); {
+		case strings.HasPrefix(line, "gt dolt stop"), strings.HasPrefix(line, "gt dolt start"):
+			t.Errorf("section 3 still runs %q; the server is stopped and started with docker:\n%s", line, sec3)
+		case line == "docker stop gt-dolt":
+			stopped = true
+		case line == "docker start gt-dolt":
+			started = true
+		}
+	}
+	if !stopped || !started {
+		t.Errorf("section 3 does not run docker stop gt-dolt and docker start gt-dolt:\n%s", sec3)
+	}
+	flat3 := strings.Join(strings.Fields(sec3), " ")
+	for _, want := range []string{
+		"`gt dolt stop` and `gt dolt start` are not used", "Mac terminal", "daemon pod",
+		"`gt dolt dump`, `docker logs gt-dolt --since 1h`", "gt dolt pause", "gt dolt unpause",
+	} {
+		if !strings.Contains(flat3, want) {
+			t.Errorf("section 3 does not carry %q:\n%s", want, sec3)
+		}
+	}
+}
