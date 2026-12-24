@@ -57,7 +57,7 @@ func run(args []string, w io.Writer, git presubmit.Runner) int {
 		return 0
 	}
 	// One closing hint names the forms that bound a wait, for every finding, a test-context Done arm included (gt-13rkmi, gt-65qqq0).
-	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a synctest bubble joined with synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
+	fmt.Fprintln(w, "testwaits: bound each wait with a select case on a timer or clock (a time.After arm needs //testpolicy:allow no-sleep, as in buildsrc_test.go), a loop condition, a Wait call inside a synctest.Test literal, synctest.Wait, or a non-select form; a select of only data channels and the test's own context counts as no bound")
 	return 1
 }
 

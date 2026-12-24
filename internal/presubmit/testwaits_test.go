@@ -3,6 +3,8 @@ package presubmit
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -246,4 +248,57 @@ func TestReadDiffRefusesAnEmptyBase(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "empty base") {
 		t.Errorf("error = %v, want one naming the empty base", err)
 	}
+}
+
+// TestWaitFormsNamedByTheDirective runs every go testwaits-accepted block in the committed polecat directive through
+// JudgeTestWaits, so the directive names only wait forms the gate accepts (gt-f5bkea).
+func TestWaitFormsNamedByTheDirective(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("..", "..", ".gastown", "directives", "polecat.md"))
+	if err != nil {
+		t.Fatalf("read the polecat directive: %v", err)
+	}
+	blocks := acceptedWaitBlocks(string(data))
+	if len(blocks) < 2 {
+		t.Fatalf("the polecat directive has %d go testwaits-accepted block(s), want at least 2", len(blocks))
+	}
+	for i, body := range blocks {
+		src := "package x\n\nimport \"testing/synctest\"\n\nfunc F(t *testing.T) {\n" + body + "\n}\n"
+		added := make([]int, strings.Count(src, "\n"))
+		for n := range added {
+			added[n] = n + 1
+		}
+		res, err := JudgeTestWaits(strings.NewReader(waitDiff("x_test.go", src, added...)), waitFiles(map[string]string{"x_test.go": src}))
+		if err != nil {
+			t.Fatalf("block %d: JudgeTestWaits: %v", i+1, err)
+		}
+		if len(res.Findings) != 0 {
+			t.Errorf("block %d: findings %v, want none: the directive names a wait form the gate refuses", i+1, res.Findings)
+		}
+	}
+}
+
+// acceptedWaitBlocks returns the body of each go testwaits-accepted fenced block in text: each is one function body.
+func acceptedWaitBlocks(text string) []string {
+	var blocks []string
+	var body []string
+	in := false
+	for _, line := range strings.Split(text, "\n") {
+		switch strings.TrimSpace(line) {
+		case "```go testwaits-accepted":
+			in, body = true, nil
+		case "```":
+			if in {
+				blocks, in = append(blocks, strings.Join(body, "\n")), false
+			}
+		default:
+			if in {
+				body = append(body, line)
+			}
+		}
+	}
+	if in {
+		blocks = append(blocks, strings.Join(body, "\n"))
+	}
+	return blocks
 }
