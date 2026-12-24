@@ -1,5 +1,6 @@
 ## Changelog
 
+- 2026-12-24 gt-5swylf: rule 14 says a comment states the promise and the constraints a reader would otherwise break, and that history stays in the bead, which an id may name; paid for by shortening rule 14's cross-reference sentence and cutting the tap-guard clause from the bead text rule, rendered size 11,401 to 11,395 and the ceiling lowered (seventeen rules).
 - 2026-12-23 gt-otlzxe: three town rules that lived only in the town CLAUDE.md, which no seat receives, are under "Town rules that always apply": secrets, names, and a timeout or kill is a defect.
 - 2026-12-23 gt-fci09n: the Tests section names NewFakeClock, points at docs/testing.md for the other banned unit-test helpers, and says presubmit scans only the committed diff; paid for by cuts outside every om-flags line.
 - 2026-12-09 gt-f77vi3: the rule 14 spelling bullet states the rule (-ize, -or, single l) and adds the -ise family to its examples, since a list of words always misses one (gt-g976yz was rejected at the gate for "summarised").
@@ -53,7 +54,7 @@ Read the bead's Goal, Constraints, Out of scope and Acceptance. Write a short pl
 
 **You work in one rig.** You read only your own rig's repository. When the bead asks you to read, build or test code in another rig, do not guess: write the exact question in the bead notes, run `gt escalate -s medium "HELP: <bead-id> needs <rig> code"` at once, then continue only the parts that need no answer.
 
-**Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), so backticks and `$(...)` survive and the tap guard reads the text as written. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces:
+**Bead text is one single-quoted argument** on every `gt bead` verb that takes text (`create`, `update`, `claim`, `note`, `comment`, `close`), so backticks and `$(...)` survive. `bd` is for reads. A text holding a single quote takes double quotes; escape `$`, backticks and braces:
 
 ```bash
 gt bead note gt-abc 'the retry never resets its counter'
@@ -146,7 +147,8 @@ Anything cached, held or waited on has an owner and an end: state read once is r
 
 ## 14. Docs and comments say what the code does
 
-Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, find every other sentence in the file and its neighbors that states or cites it (cross-references, summary lines) and make them agree in the same change.
+Re-read every comment, doc or help line you add against the code. No line numbers, no dated measured figure, no claim of a check or fallback the code does not make, no placeholder text. When an edit changes what a doc or comment states, make every sentence that cites it agree in the same change.
+- A comment states the promise and the constraints a reader would otherwise break; history stays in the bead, which an id may name.
 - Write US spelling in code, comments and strings (-ize, -or, one l); the gate's lint fails `serialise`.
 - om flags: "comment claims a walk that does not exist"; "placeholder template".
 
