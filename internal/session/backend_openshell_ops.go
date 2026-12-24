@@ -91,6 +91,37 @@ func (b *openshellBackend) pushWork(rec SandboxRecord) error {
 	return nil
 }
 
+// pushEndedSeat pushes the clone branch of the ended sandbox holding the seat
+// name, from inside it, before Prepare's host push and replace (gt-sqpy5w). The
+// replace deletes only a sandbox whose ended marker is present, so the push runs
+// exactly when that delete would follow. Another gateway or sandbox is left to
+// replaceEndedSeat's refusal.
+func (b *openshellBackend) pushEndedSeat(name string) error {
+	rec, ok, err := ReadSandboxRecord(b.townRoot, name)
+	if err != nil {
+		return fmt.Errorf("reading the record of the sandbox holding the name before its push: %w", err)
+	}
+	if !ok || rec.Gateway != b.profile.Gateway || rec.Session != name {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), sandboxPhaseTimeout)
+	defer cancel()
+	out, _, err := b.cli.Exec(ctx, name, nil, []string{"sh", "-c", endedMarkerScript}, nil)
+	if isSandboxNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("asking the sandbox holding the name for its ended marker before its push: %w", err)
+	}
+	if strings.TrimSpace(string(out)) != "present" {
+		return nil
+	}
+	if err := b.pushWork(rec); err != nil && !errors.Is(err, ErrNothingToPush) {
+		return err
+	}
+	return nil
+}
+
 // refusedPush decides a stop's push of branch that origin refused as
 // non-fast-forward. The clone fetches origin's head and classifies it against
 // its own (branchRelation). An origin head that holds the clone's commits

@@ -1112,6 +1112,12 @@ func (b *openshellBackend) Prepare(ctx context.Context, spec SpawnSpec) (*Prepar
 		return nil, fmt.Errorf("sandbox %s: %w", spec.Session, err)
 	}
 
+	// An ended sandbox holding the name keeps commits origin lacks: they are
+	// pushed from inside it before the host push and the replace (gt-sqpy5w).
+	if err := b.pushEndedSeat(spec.Session); err != nil {
+		return nil, err
+	}
+
 	// The clone inside the sandbox fetches the branch, so it must exist on
 	// Forgejo before the sandbox is created.
 	if err := spec.Trace.Phase("push", func() error {
