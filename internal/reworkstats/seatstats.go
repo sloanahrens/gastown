@@ -21,11 +21,11 @@ type SeatRow struct {
 	MedianPolecatMinutes *float64 `json:"median_polecat_minutes"`
 	Verdicts             int      `json:"verdicts"`
 	Rejected             int      `json:"rejected"`
-	// GateRejected and ConflictRejected are absent from the JSON report until
-	// the command reads the rejection ledger: a printed 0 would read as no
-	// rejections rather than as not measured.
-	GateRejected     int `json:"-"`
-	ConflictRejected int `json:"-"`
+	// GateRejected and ConflictRejected are read from the town's rejection
+	// ledger, which starts with the roll that added it: a rejection before that
+	// roll is not counted.
+	GateRejected     int `json:"gate_rejected"`
+	ConflictRejected int `json:"conflict_rejected"`
 }
 
 // rejectKey identifies one rejection of a commit for a distinct count.
