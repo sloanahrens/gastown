@@ -61,6 +61,8 @@ type resourceSamplerPatrol struct {
 
 	bdgw     *bdgwRecorder
 	bdgwBusy atomic.Bool
+
+	nodeContainers nodeContainerPrev
 }
 
 // tick samples the host once when the last sample is due, and reports whether
@@ -117,6 +119,13 @@ func (d *Daemon) resourceSampler() *resourceSamplerPatrol {
 		}
 	}
 	return d.samplerPatrol
+}
+
+// sampleNodeContainers hands the kept node readings to appendNodeContainerRows
+// and keeps what it returns, so the next sample measures cpu_pct against this
+// one.
+func (p *resourceSamplerPatrol) sampleNodeContainers(ctx context.Context, d *Daemon) {
+	p.nodeContainers = d.appendNodeContainerRows(ctx, p.nodeContainers)
 }
 
 // runnerSamplerTimeout bounds one runner tick, so a stuck kubectl cannot hold it.

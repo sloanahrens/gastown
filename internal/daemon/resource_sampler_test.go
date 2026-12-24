@@ -246,6 +246,43 @@ func TestTriggerRunnerSampler(t *testing.T) {
 	})
 }
 
+// The patrol keeps each node's container readings between samples, so two
+// calls through its method measure cpu_pct on the second.
+func TestPatrolSampleNodeContainersKeepsReadings(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 24, 13, 30, 0, 0, time.UTC)
+	t1 := t0.Add(time.Minute)
+	summaries := []string{
+		containerStatsSummary("node-a", t0.Format(time.RFC3339), 1_000_000_000, 0),
+		containerStatsSummary("node-a", t1.Format(time.RFC3339), 31_000_000_000, 15_000_000_000),
+	}
+	calls := 0
+	cli := newFakeCLIFor(func(c cliCall) cliReply {
+		if cacheTrimVerb(c.args) == "get nodes -o name" {
+			return cliReply{stdout: "node/node-a\n"}
+		}
+		reply := cliReply{stdout: summaries[min(calls, 1)]}
+		calls++
+		return reply
+	})
+	d := nodeDiskDaemon(t, cli, nodeDiskPatrol(ciCacheTestContext))
+	d.clock = clockwork.NewFakeClockAt(t0)
+	p := d.resourceSampler()
+	metrics := filepath.Join(d.config.TownRoot, ".runtime", "metrics")
+	p.sampleNodeContainers(context.Background(), d)
+	d.clock = clockwork.NewFakeClockAt(t1)
+	p.sampleNodeContainers(context.Background(), d)
+	rows := sandboxSamplerDayRows(t, metrics, t1)
+	if len(rows) != 4 {
+		t.Fatalf("rows = %d, want 4: one per container per sample", len(rows))
+	}
+	for i, want := range []float64{50, 25} {
+		if got := rows[2+i].CPUPct; got == nil || *got != want {
+			t.Errorf("second call row %d cpu_pct = %v, want %v", i, got, want)
+		}
+	}
+}
+
 // TestTickWhileOffT6 is the resource_sampler row: a tick samples only with the patrol on.
 func TestTickWhileOffT6(t *testing.T) {
 	t.Parallel()
