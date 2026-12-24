@@ -58,6 +58,9 @@ type resourceSamplerPatrol struct {
 	runners     *runnerSampler
 	runnersBusy atomic.Bool
 	runnersLast time.Time
+
+	bdgw     *bdgwRecorder
+	bdgwBusy atomic.Bool
 }
 
 // tick samples the host once when the last sample is due, and reports whether
@@ -90,6 +93,7 @@ func (d *Daemon) triggerResourceSampler() {
 		d.logger.Printf("resource_sampler: %v", err)
 	}
 	d.triggerRunnerSampler(p, d.clk().Now())
+	d.triggerBDGWRecord(p)
 }
 
 // resourceSampler returns the patrol, building the sampler on first use.
@@ -109,6 +113,7 @@ func (d *Daemon) resourceSampler() *resourceSamplerPatrol {
 			sampler:  build(filepath.Join(d.config.TownRoot, ".runtime", "metrics"), d.clk(), interval),
 			interval: interval,
 			runners:  newRunnerSampler(d),
+			bdgw:     newBDGWRecorder(d),
 		}
 	}
 	return d.samplerPatrol
