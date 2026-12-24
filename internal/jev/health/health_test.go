@@ -885,3 +885,15 @@ func TestJudgeLastRunUnreadable(t *testing.T) {
 		})
 	}
 }
+
+// TestReportHasNoLogtriageRow: a report over an empty config judges every
+// battery in the table, and none of its rows is the logtriage battery.
+func TestReportHasNoLogtriageRow(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	for _, r := range health.Report(health.Config{}, nil, nil, now) {
+		if r.Name == "logtriage" {
+			t.Fatalf("Report row %+v: the logtriage battery has no health row", r)
+		}
+	}
+}

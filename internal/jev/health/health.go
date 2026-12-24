@@ -21,7 +21,6 @@ import (
 	"github.com/steveyegge/gastown/internal/jev/drift"
 	"github.com/steveyegge/gastown/internal/jev/failcause"
 	"github.com/steveyegge/gastown/internal/jev/landing"
-	"github.com/steveyegge/gastown/internal/jev/logtriage"
 	"github.com/steveyegge/gastown/internal/jev/notes"
 	"github.com/steveyegge/gastown/internal/jev/omclass"
 	"github.com/steveyegge/gastown/internal/jev/progress"
@@ -172,10 +171,6 @@ var Batteries = []Battery{
 	{
 		Name: "landing", ConfigKey: "jev_landing", Cadence: QuarterHour,
 		Caller: landing.Caller, LogPath: landing.LogPath, CursorPath: landing.CursorPath,
-	},
-	{
-		Name: "logtriage", ConfigKey: "jev_logtriage", Cadence: QuarterHour,
-		Caller: logtriage.Caller, LogPath: logtriage.LogPath, CursorPath: logtriage.CursorPath,
 	},
 	{
 		Name: "notes", ConfigKey: "jev_notes", Cadence: Weekly,
