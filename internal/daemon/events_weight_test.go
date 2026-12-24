@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"log"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -8,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jonboulle/clockwork"
 	"github.com/steveyegge/gastown/internal/testutil"
 )
 
@@ -136,4 +138,66 @@ func TestEventsWeightSave(t *testing.T) {
 			t.Fatalf("Save = %v; want invalid database name", err)
 		}
 	})
+}
+
+func TestAppendNewEventsRecordsEventsWeight(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 10, 31, 10, 5, 0, 0, time.UTC)
+	old := `{"counted_at":"2026-10-30T08:00:00Z","hours":{"2026-10-30T08:00:00Z":{"gt-1":7}}}`
+	boundary := `{"id":"e1","created_at":"2026-10-31 10:00:00","issue_id":"gt-1"}`
+	new1 := `{"id":"e2","created_at":"2026-10-31 10:02:00","issue_id":"gt-1"}`
+	new2 := `{"id":"e3","created_at":"2026-10-31 10:02:00","issue_id":"gt-2"}`
+	for _, tc := range []struct {
+		name, seedPath, seedBody, wantLog, wantStored string
+		stage                                         []string
+		failSave                                      bool
+		wantRows                                      int
+		wantHours                                     map[string]int64
+	}{
+		{"counts each new row once", ".runtime/events-weight/hq.json", "", "", "", []string{boundary, new1, new2}, false, 3, map[string]int64{"gt-1": int64(len(new1)), "gt-2": int64(len(new2))}},
+		{"no new rows still moves counted_at", ".runtime/events-weight/hq.json", old, "", "", []string{boundary}, false, 1, nil},
+		{"failed load leaves the export and stored file", ".runtime", "x", "reading the events weight", "x", []string{new1}, false, 2, nil},
+		{"failed add leaves counted_at stale", ".runtime/events-weight/hq.json", old, "adding to the events weight", old, []string{`{"id":"e2","created_at":"2026-10-31 10:02:00"}`}, false, 2, nil},
+		{"failed save leaves counted_at stale", ".runtime/events-weight/hq.json", old, "saving the events weight", old, []string{new1}, true, 2, nil},
+		{"unparsable record is replaced", ".runtime/events-weight/hq.json", "{", "replacing the unparsable events weight", "", []string{new1}, false, 2, map[string]int64{"gt-1": int64(len(new1))}},
+		{"wrong-shape record is replaced", ".runtime/events-weight/hq.json", `{"hours":[]}`, "replacing the unparsable events weight", "", []string{new1}, false, 2, map[string]int64{"gt-1": int64(len(new1))}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var logs strings.Builder
+			d, _ := backupTestDaemon(t)
+			d.clock = clockwork.NewFakeClockAt(now)
+			d.logger = log.New(&logs, "", 0)
+			town := d.config.TownRoot
+			writeEventsWeight(t, filepath.Join(town, tc.seedPath), tc.seedBody)
+			dir := t.TempDir()
+			seedEventsExport(t, dir, eventsTestRow{"e1", "2026-10-31 10:00:00"})
+			state, err := readEventsExportState(dir)
+			if err != nil {
+				t.Fatalf("reading the seeded state: %v", err)
+			}
+			ops := osEventsExportOps()
+			if tc.failSave {
+				ops.saveFn = func(*EventsWeight) error { return os.ErrInvalid }
+			}
+			rows, err := d.appendNewEventsWith(ops, "hq", dir, t.TempDir(), time.Minute, stagedEventsExport(tc.stage...), state)
+			if err != nil || rows != tc.wantRows {
+				t.Fatalf("appendNewEventsWith = %d, %v; want %d, nil", rows, err, tc.wantRows)
+			}
+			if tc.wantLog != "" && !strings.Contains(logs.String(), tc.wantLog) {
+				t.Fatalf("logs = %q, want %q", logs.String(), tc.wantLog)
+			}
+			if tc.wantStored != "" {
+				got, err := os.ReadFile(filepath.Join(town, tc.seedPath))
+				if err != nil || string(got) != tc.wantStored {
+					t.Fatalf("stored %s = %q, %v; want %q unchanged", tc.seedPath, got, err, tc.wantStored)
+				}
+				return
+			}
+			w, err := LoadEventsWeight(town, "hq")
+			if err != nil || !w.CountedAt.Equal(now) || !reflect.DeepEqual(w.Hours[now.Truncate(time.Hour)], tc.wantHours) {
+				t.Fatalf("LoadEventsWeight = %+v, %v; want counted_at %v and hours %v", w, err, now, tc.wantHours)
+			}
+		})
+	}
 }
