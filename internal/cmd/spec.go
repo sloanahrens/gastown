@@ -1603,7 +1603,7 @@ func specRiskGlobs(reader treeReader, ref string) ([]string, string) {
 	return land.ParseRiskPathGlobs(text), ""
 }
 
-// specPinnedBy maps each Go file docs/design/pod-engine.md pins by line to that
+// specPinnedBy maps each Go file docs/design/pod-engine.md lists call lines from to that
 // document, read at the same ref as the inventory with presubmit.PinnedFiles,
 // the parse the inventory test reads. A document absent at ref is an empty map
 // and no error, as the risk list is. Any other read or parse failure also

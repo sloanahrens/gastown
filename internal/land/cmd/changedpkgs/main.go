@@ -14,16 +14,16 @@
 // The internal/cmd guard judges a non-cmd Go change by the gt and bd
 // invocations the file holds at the base and at HEAD, read from git (gt-jvv5qb).
 //
-// The pod-engine inventory (gt-tk6l7k) pins file lines in
-// docs/design/pod-engine.md, and internal/podengine's tests fail when a pinned
-// line moves. A file is pinned when the doc's inventory File column names it,
+// The pod-engine inventory (gt-tk6l7k) lists call lines from files in
+// docs/design/pod-engine.md, and internal/podengine's tests fail when a listed
+// call moves. A file is pinned when the doc's inventory File column names it,
 // or when the doc cites a Go file with a line anywhere (a prose line ref or an
 // Evidence cell). The package list names ./internal/podengine when the branch
 // changes a pinned file. The doc must be readable: a branch never passes
 // presubmit because the pins it may touch could not be read. -podengine-recovery
 // runs the inventory tests and, when a pinned file moved and they fail, prints
 // the one-line recovery. presubmit calls it once, after its changed-package
-// tests fail, so the hint prints once and names the renumber steps.
+// tests fail, so the hint prints once.
 //
 // The list also names the direct importers of the changed packages
 // (gt-cwkzxk): a change to internal/rig tests internal/townstate, whose test

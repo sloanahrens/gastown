@@ -94,7 +94,7 @@ func TestFollowupGroupPinnedReadsDocOnce(t *testing.T) {
 // pin files a body without that sentence (gt-w1dc6n).
 func TestFollowupBodyPinned(t *testing.T) {
 	t.Parallel()
-	const pinned = "docs/design/pod-engine.md pins this file by line: edit it too, line numbers only, by running go test ./internal/podengine -update-lines; it is the third file this bead may touch, with the source file and its test file"
+	const pinned = "docs/design/pod-engine.md lists this file's call lines: edit it too when a call's function or line text changes, by running go test ./internal/podengine -update-lines; it is the third file this bead may touch, with the source file and its test file"
 	cases := []struct {
 		name    string
 		finding Finding
